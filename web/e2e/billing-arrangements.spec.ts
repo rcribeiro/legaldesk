@@ -301,3 +301,45 @@ test("a payor without CPF is saved with a warning naming it", async ({ page }) =
   await page.getByRole("button", { name: "Salvar regra" }).click();
   await expect(page.getByText(`${maria} não tem CPF/CNPJ: complete o cadastro antes de faturar.`)).toBeVisible();
 });
+
+// A child Matter rides its parent's arrangements (docs/specs/billing-arrangements.md §2 rule 16): making an existing Matter a child
+// asks to move its coverage, then saves; its Billing card is read-only. Synthetic data only.
+test("making a matter a child moves its billing coverage to the parent's arrangement and saves", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now();
+  const client = `Cliente Filho E2E ${stamp}`;
+  await page.goto("/clients/new");
+  await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
+  await page.getByRole("textbox", { name: "Razão social" }).fill(client);
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+  const clientUrl = page.url();
+
+  for (const title of ["Contrato principal E2E", "Caso que vira filho E2E"]) {
+    await page.goto(clientUrl);
+    await page.getByRole("link", { name: "Novo caso" }).click();
+    await page.getByRole("textbox", { name: "Título" }).fill(title);
+    await page.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(title);
+  }
+
+  // The second Matter has its own arrangement; choosing the parent is refused until its coverage moves: the editor asks, moves, saves.
+  const parentSelect = page.getByRole("combobox", { name: "Caso principal" });
+  const parentValue = await parentSelect.locator("option", { hasText: "Contrato principal E2E" }).getAttribute("value");
+  await parentSelect.selectOption(parentValue!);
+  await page.getByRole("button", { name: "Salvar" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("Mover a cobertura para a regra do caso principal?");
+  await dialog.getByRole("button", { name: "Mover e salvar" }).click();
+  await expect(page.getByText("Caso salvo.")).toBeVisible();
+
+  // Its Billing card now names the parent's arrangement for every kind and is read-only.
+  await page.reload();
+  const card = page.getByRole("region", { name: "Faturamento" });
+  await expect(card.getByTestId("child-of-parent")).toContainText(
+    "Faturado pela regra de faturamento do caso principal",
+  );
+  for (const button of await card.getByRole("button", { name: /Trocar regra/ }).all()) {
+    await expect(button).toBeDisabled();
+  }
+});

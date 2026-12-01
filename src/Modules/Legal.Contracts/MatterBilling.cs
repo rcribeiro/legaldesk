@@ -14,10 +14,17 @@ public interface IMatterBillingSetup
     Task OnMatterCreatedAsync(NewMatter matter, string user, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Before a Matter is made a child of <paramref name="parentMatterId"/>: null when its coverage this month already rides the parent's
-    /// arrangements, else a sentence saying which (the Matter save is refused with it; the User moves the coverage first).
+    /// Before a Matter is made a child of <paramref name="parentMatterId"/>: null when its coverage from the current month on (every
+    /// future-dated row) already rides the parent's arrangements, else a sentence saying which (the Matter save is refused with it; the
+    /// User moves the coverage first).
     /// </summary>
     Task<string?> ChildCoverageProblemAsync(Guid matterId, Guid parentMatterId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// After a Matter was saved as a child of <paramref name="parentMatterId"/>: Billing makes its coverage from the current month on follow
+    /// the parent's, under the Matter's lock (closes the race between the check and the save).
+    /// </summary>
+    Task OnParentSetAsync(Guid matterId, Guid parentMatterId, string user, CancellationToken cancellationToken);
 
     /// <summary>
     /// Pre-load: migrated Matters (already saved) and the Payor the legacy gave each. Re-runnable: each Matter's own arrangement

@@ -131,7 +131,8 @@ internal sealed partial class BillingArrangementsPreload(
     /// Billing-arrangements §2 rule 16 for LegalDesk 12's children (<c>CAD_CASO.ID_CASO_MAE</c>; SISJURI's are its groups'): each kind of
     /// a child moves, all its months, onto the arrangement that bills its parent's same kind this month; the child's own arrangement,
     /// left empty, is deactivated. A child whose own Payors differ from its parent's arrangement's gets the informational Data Issue
-    /// <c>group-member-own-payors</c> with its LegalDesk 12 Payor code. Children are a few per parent: a few statements per child.
+    /// <c>group-member-own-payors</c> with its LegalDesk 12 Payor code. Parents go before their children (by depth), so a grandchild
+    /// ends on the top Matter's arrangement. Children are a few per parent: a few statements per child.
     /// </summary>
     private async Task<(List<Guid> Records, List<DataIssueInput> Issues)> ChildrenRideParentsAsync(PreloadContext context, string s, HashSet<string> handled, CancellationToken ct)
     {
@@ -162,6 +163,20 @@ internal sealed partial class BillingArrangementsPreload(
         var issues = new List<DataIssueInput>();
         var touched = new HashSet<Guid>();
         var month = Months.Start(clock.Today);
+
+        // Parents before their children (a grandchild follows its parent once the parent rides the grandparent).
+        int Depth(Guid id)
+        {
+            var depth = 0;
+            for (var at = id; summaries.GetValueOrDefault(at)?.ParentMatterId is { } up && summaries.ContainsKey(up) && depth < 50; at = up)
+            {
+                depth++;
+            }
+
+            return depth;
+        }
+
+        legacy = [.. legacy.OrderBy(l => ids.TryGetValue(l.Child, out var id) ? Depth(id) : 0)];
         foreach (var (child, payor) in legacy)
         {
             if (!ids.TryGetValue(child, out var childId) || summaries.GetValueOrDefault(childId)?.ParentMatterId is not { } parentId)

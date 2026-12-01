@@ -40,7 +40,8 @@ En la lista de asuntos, la columna **Acuerdo de facturación** muestra qué acue
 
 Un asunto con **asunto principal** es un asunto hijo, y siempre se factura con los **acuerdos de facturación del asunto principal**: nunca tiene un acuerdo propio.
 
-- Al abrir un asunto hijo, cada tipo de registro entra en el acuerdo que factura el mismo tipo en el asunto principal, desde el mes de apertura.
+- Al abrir un asunto hijo, cada tipo de registro entra en los acuerdos que facturan el mismo tipo en el asunto principal desde el mes de apertura (con una fecha de apertura pasada, sigue cada cambio de acuerdo que tuvo el principal desde entonces). Si el asunto principal no tiene acuerdo desde ese mes, el hijo recibe uno propio, como cualquier asunto.
+- Cuando cambia el acuerdo de un tipo de registro del asunto principal, sus asuntos hijos (y los hijos de ellos) cambian con él, desde el mes actual; los meses que ya están en una prefactura se quedan donde están.
 - La tarjeta **Facturación** de un asunto hijo dice "Facturado por el acuerdo de facturación del asunto principal", y **Cambiar acuerdo…** queda deshabilitado: para cambiarlo, cambia el acuerdo del asunto principal.
 - Al indicar un asunto principal en un asunto que ya existe, si sus registros se facturan con otro acuerdo, LegalDesk pregunta si quieres **mover la cobertura al acuerdo del asunto principal**. Si confirmas, cada tipo de registro pasa al acuerdo del asunto principal desde este mes y se guarda el asunto. Los registros de meses anteriores siguen con el acuerdo que los facturaba.
 

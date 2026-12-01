@@ -40,7 +40,8 @@ Na lista de casos, a coluna **Regra de faturamento** mostra que regra fatura cad
 
 Um caso com **caso principal** é um caso filho, e é sempre faturado pelas **regras de faturamento do caso principal**: nunca tem uma regra própria.
 
-- Ao abrir um caso filho, cada tipo de lançamento entra na regra que fatura o mesmo tipo no caso principal, a partir do mês de abertura.
+- Ao abrir um caso filho, cada tipo de lançamento entra nas regras que faturam o mesmo tipo no caso principal desde o mês de abertura (com a data de abertura no passado, ele segue cada troca de regra que o caso principal teve desde então). Se o caso principal não tiver nenhuma regra a partir desse mês, o caso filho recebe uma regra própria, como qualquer caso.
+- Quando a regra de um tipo de lançamento do caso principal muda, os casos filhos (e os filhos deles) mudam junto, a partir do mês atual; meses que já estão numa pré-fatura continuam onde estavam.
 - No quadro **Faturamento** de um caso filho aparece "Faturado pela regra de faturamento do caso principal", e **Trocar regra…** fica desabilitado: para mudar, troque a regra do caso principal.
 - Ao indicar um caso principal num caso que já existe, se os lançamentos dele estiverem em outra regra, o LegalDesk pergunta se quer **mover a cobertura para a regra do caso principal**. Confirmando, cada tipo de lançamento passa para a regra do caso principal a partir deste mês e o caso é salvo. Os lançamentos de meses anteriores continuam com a regra em que estavam.
 

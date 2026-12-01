@@ -676,6 +676,35 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         }, ct).OkAsync(ct);
         var march = (await api.GetFromJsonAsync<JsonObject>($"/api/matters/{childId}/billing-coverage?month=2027-03-01", ct))!["kinds"]!.AsArray();
         Assert.Equal((string)other["id"]!, (string)march.Single(k => (string)k!["itemKind"]! == "Services")!["arrangement"]!["id"]!);
+
+        // Three levels: a grandchild joins the top arrangement, and follows when the top Matter's success fees move.
+        var grandchild = (string)(await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Neto fictício", openedOn = "2026-11-12", parentMatterId = childId }, ct)
+            .OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        async Task<string> KindOn(string matter, string kind, string onMonth) =>
+            (string)(await api.GetFromJsonAsync<JsonObject>($"/api/matters/{matter}/billing-coverage?month={onMonth}", ct))!["kinds"]!.AsArray()
+                .Single(k => (string)k!["itemKind"]! == kind)!["arrangement"]!["id"]!;
+        Assert.Equal((string)parentOwn["id"]!, await KindOn(grandchild, "Fees", month));
+
+        // A move dated in the past: the children follow from the current month only; their past months keep their arrangement.
+        await api.PostAsJsonAsync($"/api/matters/{parentId}/billing-coverage/move", new { itemKind = "SuccessFees", arrangementId = (string)other["id"]!, fromMonth = "2026-11-01", reason = "Êxito junto" }, ct).OkAsync(ct);
+        foreach (var id in new[] { childId, grandchild })
+        {
+            Assert.Equal((string)other["id"]!, await KindOn(id, "SuccessFees", month));
+            if (string.CompareOrdinal(month, "2026-12-01") >= 0)
+            {
+                Assert.Equal((string)parentOwn["id"]!, await KindOn(id, "SuccessFees", "2026-11-01"));
+            }
+        }
+
+        // A backdated child copies the parent's coverage segment by segment: the expenses moved this month, so before it they were
+        // billed by the parent's own arrangement and from it by the other.
+        var backdated = (string)(await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Filho retroativo", openedOn = "2026-11-04", parentMatterId = parentId }, ct)
+            .OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        Assert.Equal((string)other["id"]!, await KindOn(backdated, "Expenses", month));
+        if (string.CompareOrdinal(month, "2026-12-01") >= 0)
+        {
+            Assert.Equal((string)parentOwn["id"]!, await KindOn(backdated, "Expenses", "2026-11-01"));
+        }
     }
 
     private static string TenantMonth() =>

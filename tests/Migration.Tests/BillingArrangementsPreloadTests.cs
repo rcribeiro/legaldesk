@@ -119,6 +119,10 @@ public sealed class BillingArrangementsPreloadTests(DatabaseFixture database, Le
         var childIssue = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
             .SingleAsync(i => i.Entity == "matter" && i.Code == "group-member-own-payors" && i.LegacyId == "m-3", ct);
         Assert.Equal("pg-acme:100", childIssue.LegacyValue);
+        // m-22, m-3's child, rides the top Matter's arrangement too (parents are followed before their children); same Payor, no issue.
+        Assert.Equal(4, await billing.Coverage.CountAsync(c => c.MatterId == matters["m-22"] && c.ArrangementId == m2Own.Id, ct));
+        Assert.False(await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
+            .AnyAsync(i => i.Code == "group-member-own-payors" && i.LegacyId == "m-22", ct));
 
         // m-1's own arrangement keeps its expenses (no rule bills them) and stays active.
         var own = await billing.Arrangements.AsNoTracking().Include(a => a.Coverage).SingleAsync(a => a.LegacySource == "ldesk.cad_caso" && a.LegacyId == "m-1", ct);

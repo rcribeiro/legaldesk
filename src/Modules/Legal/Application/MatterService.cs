@@ -489,6 +489,7 @@ internal sealed partial class MatterService(
         }
 
         var routeBefore = RouteKey(matter);
+        var parentBefore = matter.ParentMatterId;
         matter.Update(data, actor.Login, clock.Now);
         try
         {
@@ -503,6 +504,15 @@ internal sealed partial class MatterService(
         {
             await routes.NotifyAsync([matter.Id], ct); // the Matter review route (ADR-0053 §3)
         }
+
+        if (matter.ParentMatterId is { } newParent && newParent != parentBefore)
+        {
+            foreach (var setup in billing)
+            {
+                await setup.OnParentSetAsync(matter.Id, newParent, actor.Login, ct); // Billing re-checks under its lock (rule 16)
+            }
+        }
+
         await LegalDataIssues.ResolveAfterMatterSaveAsync(dataIssues, matter.Id, actor.Login, ct);
         return Outcome<Matter>.Ok(matter);
     }

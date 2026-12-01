@@ -52,6 +52,7 @@ public static class BillingModule
         services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, BillingSettings>();
         services.AddScoped<PrebillHold>();
         services.AddScoped<BillingArrangementService>();
+        services.AddScoped<ChildCoverage>();
         services.AddScoped<Demo.BillingDemoData>(); // the demo Tenant's seed only (make seed)
         services.AddScoped<MatterBillingSetup>();
         services.AddScoped<IMatterBillingSetup>(sp => sp.GetRequiredService<MatterBillingSetup>());
