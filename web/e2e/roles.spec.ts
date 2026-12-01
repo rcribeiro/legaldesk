@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { firmToday } from "../src/features/billing-arrangements/firm-month";
 import { type DemoLogin, signIn } from "./sign-in";
 
 /**
@@ -11,7 +12,7 @@ type Call = { method: "GET" | "POST"; path: string; body?: unknown };
 
 /** The Administrator may do everything: its "forbidden" is null. */
 
-const today = new Date().toISOString().slice(0, 10);
+const today = firmToday();
 const roles: { user: DemoLogin; profile: string; allowed: Call; forbidden: Call | null }[] = [
   {
     user: "ana.admin",

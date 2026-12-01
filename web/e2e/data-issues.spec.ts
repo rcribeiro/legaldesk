@@ -13,6 +13,8 @@ test("a Tenant Admin opens Pendências de cadastro from the sidebar and lists th
 
   // The Client list offers the "Com pendências" filter, as a removable chip.
   await page.getByRole("link", { name: "Clientes" }).click();
+  // Pages load with their route: until the Clients page has rendered, the previous page (with its own filters) stays.
+  await expect(page.getByRole("heading", { level: 1, name: "Clientes" })).toBeVisible();
   await page.getByRole("button", { name: "Mais filtros" }).click();
   await page.getByRole("menuitem", { name: /Com pendências/ }).click();
   await expect(page.getByText("Pendências: Com pendências")).toBeVisible();

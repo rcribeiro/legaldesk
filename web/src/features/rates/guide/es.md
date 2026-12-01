@@ -40,6 +40,38 @@ Cada fila vale desde su mes hasta la siguiente, y dos filas no pueden empezar en
 
 En el registro del cliente, el **tarifario predeterminado** se **copia** a los asuntos nuevos del cliente, desde su mes de apertura. Cambiarlo después no altera los asuntos existentes: cambia las tarifas de cada asunto.
 
+## Excepciones de tarifa
+
+Una **excepción de tarifa** cambia la tarifa horaria de una **categoría** o de un **profesional**, desde un mes y, si quieres, hasta un mes. Están en [Facturación › Excepciones de tarifa](/rates/rules), en el panel **Tarifas** del asunto o en el del cliente. Vale:
+
+- **en un tarifario**: la tarifa propia de un profesional en ese tarifario (por ejemplo, un socio que cobra 650,00 en un tarifario donde su categoría vale 600,00). En un tarifario la excepción es siempre de profesional: la tarifa de la categoría es el propio tarifario;
+- **en un cliente**: en todos los asuntos del cliente. Una reducción del 10% para todo el cliente es **una** excepción, no una por asunto;
+- **en un asunto**: en ese asunto y en los asuntos vinculados que heredan sus excepciones.
+
+**Ajustes:** **sumar porcentaje** (−10% reduce un 10%), **sumar monto** (puede ser negativo), **tarifa horaria fija** y, solo para profesional, **usar la tarifa de la categoría** (ignora la tarifa propia del profesional en el tarifario). Prefiere porcentaje o monto: una tarifa fija no sigue el reajuste anual del tarifario.
+
+**Sumar o reemplazar.** Un porcentaje o monto puede **sumar a las excepciones anteriores** (se aplica sobre la tarifa ya ajustada) o **reemplazarlas** (se aplica sobre la tarifa del tarifario o la tarifa horaria única, ignorando las excepciones anteriores de su tipo). Por ejemplo, con el tarifario en 400,00, una excepción del cliente de −10% y una del asunto de +50,00: sumando, 410,00; reemplazando, 450,00. En el sistema anterior era el campo "Cumulativa?".
+
+**Categoría en la factura.** En una excepción de profesional puedes elegir la categoría impresa en la prefactura y en la factura. No cambia la tarifa.
+
+**Sin superposición.** Dos excepciones del mismo lugar y de la misma categoría o profesional no valen en el mismo mes; finaliza la anterior antes de crear la nueva. Una excepción en una moneda distinta del tarifario del asunto no vale en ese asunto.
+
+**Finalizar y eliminar.** Una excepción que ya empezó se **finaliza** en el último mes en que vale; queda en el historial. Solo se pueden eliminar excepciones que todavía no empezaron.
+
+## Cómo se calcula la tarifa horaria
+
+Para las horas de un profesional en un asunto y un mes, la tarifa horaria sale de estos pasos, en este orden:
+
+1. la tarifa de la **categoría** del profesional ese mes en el tarifario del asunto, o su **tarifa propia** en ese tarifario, si existe;
+2. la **tarifa horaria única** del asunto, si existe, la reemplaza (un asunto vinculado sin tarifa propia usa la del asunto principal);
+3. las excepciones de **categoría**: primero la del cliente, después la del asunto principal (cuando el asunto hereda) y por último la del asunto;
+4. las excepciones del **profesional**, en el mismo orden;
+5. la **tarifa horaria máxima** del asunto limita el resultado, que nunca queda negativo.
+
+El **valor del registro** es la tarifa horaria por el **tiempo facturable** (en minutos ÷ 60), redondeado como el estudio eligió en Configuración › Valor de las horas. Los registros no facturables valen cero. La tarifa horaria nunca se redondea.
+
+**Explicar tarifa.** En el panel Tarifas del asunto, **Explicar tarifa** muestra, para un profesional y un mes, cada paso anterior con el tarifario, la excepción o la tarifa del asunto que lo produjo, el valor antes y después, y la categoría impresa en la factura. Quien puede ver importes de facturación tiene este botón.
+
 ## Historial
 
 Todo cambio de un tarifario, de una vigencia, de las tarifas de un asunto o del tarifario predeterminado de un cliente queda registrado, con quién, cuándo y los valores antes y después.

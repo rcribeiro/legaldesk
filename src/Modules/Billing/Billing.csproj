@@ -10,6 +10,7 @@
     <ProjectReference Include="../Billing.Contracts/Billing.Contracts.csproj" />
     <ProjectReference Include="../Legal.Contracts/Legal.Contracts.csproj" />
     <ProjectReference Include="../TimeExpense.Contracts/TimeExpense.Contracts.csproj" />
+    <ProjectReference Include="../../Platform/Configuration.Contracts/Configuration.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Dashboard.Contracts/Dashboard.Contracts.csproj" />
     <ProjectReference Include="../../Platform/DataIssues.Contracts/DataIssues.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Exports.Contracts/Exports.Contracts.csproj" />

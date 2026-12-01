@@ -4,12 +4,11 @@ En **Administración › Configuración**, los **administradores del estudio** d
 
 ## Registro de horas
 
-| Campo                                                           | Qué hace                                                                                                                                                                                                                             |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Unidad de tiempo (minutos)**                                  | El tiempo registrado se redondea hacia arriba en múltiplos de este valor: 10 (predeterminado), 6, 5, 1 u otro de 1 a 60. Con 6, `0:07` pasa a `0:12`. Vale para registros nuevos y tiempos modificados; los ya guardados no cambian. |
-| **Cliente de tiempo complementario**                            | El cliente interno del estudio. Solo sus asuntos aceptan registros en **fechas futuras**, por ejemplo vacaciones programadas. Vacío, ningún asunto acepta fechas futuras.                                                            |
-| **Asunto de vacaciones**                                        | El asunto del cliente de tiempo complementario donde se registran las vacaciones. Elige antes el cliente.                                                                                                                            |
-| **Mostrar el tiempo facturable en la hoja de tiempo**           | Activado, cada profesional ve, solo para consulta, el tiempo facturable (lo que se cobrará) de sus registros y el total facturable de la semana. Desactivado (predeterminado), solo quienes ven las horas de todos ven esos valores. |
+| Campo                                | Qué hace                                                                                                                                                                                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Unidad de tiempo (minutos)**       | El tiempo registrado se redondea hacia arriba en múltiplos de este valor: 10 (predeterminado), 6, 5, 1 u otro de 1 a 60. Con 6, `0:07` pasa a `0:12`. Vale para registros nuevos y tiempos modificados; los ya guardados no cambian. |
+| **Cliente de tiempo complementario** | El cliente interno del estudio. Solo sus asuntos aceptan registros en **fechas futuras**, por ejemplo vacaciones programadas. Vacío, ningún asunto acepta fechas futuras.                                                            |
+| **Asunto de vacaciones**             | El asunto del cliente de tiempo complementario donde se registran las vacaciones. Elige antes el cliente.                                                                                                                            |
 | **Exigir una justificación para recortar el tiempo facturable** | Activado, quien revisa las horas por asunto debe explicar por qué deja el tiempo facturable por debajo del tiempo trabajado; la justificación queda en el historial del registro. Desactivado (predeterminado), no se pide.          |
 
 Para buscar el cliente, escribe parte del nombre, del código o del CNPJ/CPF y elígelo en la lista; **Quitar** deja el campo vacío. Haz clic en **Guardar**: la pantalla confirma con el número de la nueva versión.
@@ -66,3 +65,7 @@ Donde LegalDesk muestra horas decimales (por ejemplo, en el total de la semana d
 ## Feriados
 
 **Agregar solos los feriados nacionales del próximo año** (apagado por defecto): cada año, desde el 1 de noviembre, si los feriados nacionales del año siguiente todavía no están registrados, LegalDesk los agrega según la ley (Ley 662/1949, Ley 6.802/1980 y Ley 14.759/2023) y avisa a los administradores. Apagado, solo avisa, con el enlace para importarlos en Feriados del estudio. Carnaval, Miércoles de Ceniza, Viernes Santo y Corpus Christi nunca se agregan solos, porque dependen de ley estatal o municipal.
+
+## Valor de las horas
+
+El valor de un registro es la **tarifa horaria por el tiempo facturable**. En **Redondeo del valor de cada registro**, elige redondear **al centavo en cada registro** (lo predeterminado; por ejemplo, 70 minutos a R$ 415,00 valen R$ 484,17) o **no redondear** y dejar el redondeo para el total de la prefactura (los mismos 70 minutos valen R$ 484,1666…). Los estudios que vienen de SISJURI empiezan sin redondear, como él guardaba el valor. El redondeo es siempre comercial: medio centavo redondea hacia arriba.

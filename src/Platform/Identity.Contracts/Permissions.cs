@@ -130,6 +130,16 @@ public static class Permissions
     /// <summary>Record an entry for anyone on a Matter of the User's route, from Revisão por caso (LegalDesk 12 <c>NovoLancamento</c>). Sócio revisor.</summary>
     public const string TimeEntriesRecordOnReview = "time-entries.record-on-review";
 
+    /// <summary>
+    /// See how time is billed on the entries the User sees: Billable Time, the billed-as Professional, the billing status, on a
+    /// Pre-bill, fixed-fee reviewed; filter, sort, export and chart by them (ADR-0036 §11, docs/specs/access-by-permission.md §3.3).
+    /// The plain billable flag is shown to everyone who sees the entry.
+    /// </summary>
+    public const string TimeEntriesViewBilling = "time-entries.view-billing";
+
+    /// <summary>See the Billable Time of one's own entries, without the rest of the billing details (owner, 2026-12-01; LegalDesk 12 <c>TIMESHEET_EXIBIR_TEMPO_REVISADO</c>).</summary>
+    public const string TimeEntriesViewOwnBillableTime = "time-entries.view-own-billable-time";
+
     /// <summary>Every Permission, grouped by area, in the order the Profiles screen shows them.</summary>
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
@@ -167,6 +177,8 @@ public static class Permissions
         new(TimeEntriesEditTeam, PermissionArea.Time),
         new(TimeEntriesUnlockTeamPeriods, PermissionArea.Time),
         new(TimeEntriesUnlockOwnPeriods, PermissionArea.Time),
+        new(TimeEntriesViewBilling, PermissionArea.Time),
+        new(TimeEntriesViewOwnBillableTime, PermissionArea.Time),
         new(TimeEntriesSetBillable, PermissionArea.Time),
         new(TimeEntriesBillingReview, PermissionArea.Time),
         new(TimeEntriesBillingReviewAny, PermissionArea.Time),

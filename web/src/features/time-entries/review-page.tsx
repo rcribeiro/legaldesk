@@ -53,6 +53,7 @@ const STATUSES: ApprovalStatus[] = ["Pending", "Rejected", "Approved"];
 function firstOfLastMonth(today: string): string {
   const d = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() - 1);
+  // eslint-disable-next-line no-restricted-syntax -- arithmetic on a date-only value, not today
   return d.toISOString().slice(0, 10);
 }
 

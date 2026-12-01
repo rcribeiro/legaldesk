@@ -72,11 +72,13 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
         Assert.Equal(2L, settings.Integer("timeExpense.rejectedGraceDays")); // CORTE_FLUXO_REVISAO
         // 3 preferences for the time entry settings and 6 for the Cut-off; each step publishes once (with Legal's numbering, three
         // versions), a rerun nothing.
-        Assert.Equal((9L, 9L), (first.For("tenant-setting").Read, first.For("tenant-setting").Updated));
-        Assert.Equal((9L, 9L), (second.For("tenant-setting").Read, second.For("tenant-setting").Updated));
+        Assert.Equal((10L, 10L), (first.For("tenant-setting").Read, first.For("tenant-setting").Updated));
+        Assert.Equal((10L, 10L), (second.For("tenant-setting").Read, second.For("tenant-setting").Updated));
         Assert.Equal(3, await tenant.ServiceProvider.GetRequiredService<ConfigurationDbContext>().Versions.CountAsync(ct));
         // The Grace Window now applies with the monthly close too (LegalDesk 12 skipped it there).
-        Assert.Equal(["cutoff-monthly-grace:CORTE_FLUXO_REVISAO"], first.For("tenant-setting").Warnings.Select(w => $"{w.Code}:{w.LegacyId}"));
+        // LegalDesk 12 showed revised time to every timekeeper: a Permission per Profile now (access-by-permission §7).
+        Assert.Equal(["billable-time-shown-to-timekeepers:TIMESHEET_EXIBIR_TEMPO_REVISADO", "cutoff-monthly-grace:CORTE_FLUXO_REVISAO"],
+            first.For("tenant-setting").Warnings.Select(w => $"{w.Code}:{w.LegacyId}").Order(StringComparer.Ordinal));
 
         var professionals = await db.Professionals.AsNoTracking().ToDictionaryAsync(p => p.LegacyId!, ct);
         Assert.All(professionals, p => Assert.Equal(periodIds[p.Key], p.Value.Periods.Select(x => x.Id))); // a rerun keeps the periods' ids
@@ -163,5 +165,44 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
             report.For("professional").Issues.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal(4, report.For("professional").Totals["status:Active"]);
         Assert.Equal(2, report.For("professional").Totals["status:Inactive"]);
+    }
+
+    /// <summary>A clock the test moves.</summary>
+    private sealed class TestClock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now.ToUniversalTime();
+    }
+
+    [Fact]
+    public async Task A_rerun_in_a_later_month_keeps_the_periods_and_their_ids()
+    {
+        Assert.SkipUnless(LegacyOracleFixture.Enabled, "Set LEGALDESK_TEST_LEGACY=1 to run Pre-load tests (starts the legacy Oracle).");
+        var ct = TestContext.Current.CancellationToken;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:LegalDesk"] = database.ConnectionString,
+            ["Database:Provider"] = database.Provider.ToString(),
+        }.Concat(storage.Settings)).Build();
+        // The last evening of November in Brasília, then two days later: prof-2's current values differ from its open history
+        // row, so the first run starts a period for them in November; the rerun in December must keep it (not move it).
+        var clock = new TestClock(new DateTimeOffset(2026, 11, 30, 22, 0, 0, TimeSpan.FromHours(-3)));
+        await using var services = PreloadRunner.BuildServices(configuration, s => s.AddSingleton<TimeProvider>(clock));
+
+        await PreloadRunner.RunAsync(services, "prof_months", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        List<(Guid Id, DateOnly StartsOn)> before;
+        await using (var scope = services.CreateTenantScope("prof_months"))
+        {
+            var prof2 = await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().Professionals.AsNoTracking().SingleAsync(p => p.LegacyId == "prof-2", ct);
+            before = prof2.Periods.OrderBy(p => p.StartsOn).Select(p => (p.Id, p.StartsOn)).ToList();
+        }
+
+        Assert.Equal(new DateOnly(2026, 11, 1), before[^1].StartsOn);
+        clock.Now = new DateTimeOffset(2026, 12, 2, 9, 0, 0, TimeSpan.FromHours(-3));
+        await PreloadRunner.RunAsync(services, "prof_months", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        await using var after = services.CreateTenantScope("prof_months");
+        var all = await after.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().Professionals.AsNoTracking().ToListAsync(ct);
+        Assert.Equal(before, all.Single(p => p.LegacyId == "prof-2").Periods.OrderBy(p => p.StartsOn).Select(p => (p.Id, p.StartsOn)));
     }
 }

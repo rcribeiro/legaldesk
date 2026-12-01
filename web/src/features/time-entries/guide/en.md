@@ -121,7 +121,7 @@ Each user records time for **their own timekeeper** and sees their own entries (
 
 What else you can do depends on your **active role** (top right; see the Roles guide):
 
-- **Record and correct other timekeepers' time** (built-in roles Secretariado, Faturista and Administrador): you search for the timekeeper by name or initials on the form and filter the Timesheet by timekeeper (your own by default).
+- **Record and correct other timekeepers' time** (built-in roles Secretariado, Faturista and Administrador): you search for the timekeeper by name or initials on the form and filter the Timesheet by timekeeper (your own by default). Besides your own and your team's time, you see **the time you recorded** for others; the rest of a partner's time, for example, shows only to those with **See every timekeeper's time** or who lead them in a work group. For time brought over from LegalDesk 12, what counts is who entered it there, by user name.
 - **See every timekeeper's time** (Sócio revisor, Faturista, Administrador): you filter the Timesheet by timekeeper.
 
 ### Work groups: your team
@@ -149,7 +149,7 @@ Every entry has two times:
 
 Once a reviewer sets the billable time (for example, in LegalDesk 12, before the migration), it **stays as set**, even if the worked time or the date change later (if the entry is **moved to another matter**, it follows the worked time again, since the decision was about the previous matter's bill), and it may be **more** than the worked time (a firm may bill a minimum, for example): the list shows _above worked_. Billable time goes from zero to 24 hours and isn't rounded again if the firm's billing increment changes.
 
-The **billable** total above the list is the billable time of billable entries; the **Unbilled time** indicator on Home adds up billable time too. Billable time (the **Billable time** column, its filter and sort, the billable total and the export column) shows for users who see everyone's time; other timekeepers see it only if an administrator turns on **Show billable time on the timesheet** in Settings. Without it, the list and exports show worked time only, and filtering or sorting by billable time isn't accepted. Nobody changes billable time on the entry form.
+The **billable** total above the list is the billable time of billable entries; the **Unbilled time** indicator on Home adds up billable time too. **How time is billed** depends on the role. Users with the permission **See how time is billed** (Sócio revisor, Faturista and Administrador de faturamento, by default) see billable time, the billed-as timekeeper, the billing status (billed, written off, on a pre-bill) and the billable total, and filter, sort and export by them. With **See the billable time of their own time**, a timekeeper sees only the billable time of their own entries; the firm decides which roles get it. Everyone else sees worked time and whether the entry is **billable**; an entry that can no longer change shows as locked, without saying which billing step locked it. Filtering or sorting by these details without the permission isn't accepted, and exports leave those columns out. Nobody changes billable time on the entry form.
 
 **All dates:** the **Unbilled time** widget on Home opens the Timesheet with every date instead of one week. The heading says **All dates**, the **Total** covers the whole filtered list, and the day tiles are hidden. **This week** goes back to the week view.
 

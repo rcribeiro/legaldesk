@@ -112,6 +112,30 @@
           "optional": true
         },
         {
+          "target": "[data-tour='arrangement-payor-details-toggle']",
+          "title": {
+            "pt-BR": "Contatos e valores próprios",
+            "en": "Contacts and own values",
+            "es": "Contactos y valores propios"
+          },
+          "body": {
+            "pt-BR": "Quem recebe a fatura de cada pagador (o principal é o A/C) e os valores próprios dele, como a moeda e o idioma da fatura.",
+            "en": "Who receives each payor's invoice (the primary contact is the Attn) and its own values, such as the invoice currency and language.",
+            "es": "Quién recibe la factura de cada pagador (el principal es el destinatario) y sus valores propios, como la moneda y el idioma de la factura."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='arrangement-fixed-fee']",
+          "title": { "pt-BR": "Honorário fixo", "en": "Flat fee", "es": "Honorario fijo" },
+          "body": {
+            "pt-BR": "Nas regras de honorário fixo: moeda, valor de cada parcela, periodicidade, período de referência e primeiro vencimento.",
+            "en": "On flat-fee arrangements: currency, amount of each installment, frequency, reference period and first due date.",
+            "es": "En los acuerdos de honorario fijo: moneda, monto de cada cuota, periodicidad, período de referencia y primer vencimiento."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='arrangement-save']",
           "title": {
             "pt-BR": "Salvar",

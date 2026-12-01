@@ -34,6 +34,7 @@ export function wallClock(iso: string, date: (iso: string) => string, endOfDay =
   if (time === "00:00" && endOfDay) {
     const before = new Date(`${day}T00:00:00Z`);
     before.setUTCDate(before.getUTCDate() - 1);
+    // eslint-disable-next-line no-restricted-syntax -- arithmetic on a date-only value, not today
     return `${date(before.toISOString().slice(0, 10))}, ${endOfDay}`;
   }
   return `${date(day)} ${time}`;

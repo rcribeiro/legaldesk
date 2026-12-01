@@ -1,0 +1,303 @@
+using LegalDesk.Platform.Tenancy.Contracts;
+
+namespace LegalDesk.Modules.Billing.Domain;
+
+/// <summary>How a fixed amount is corrected (spec billing-arrangements.md §4.1; SISJURI <c>TIPOCORRECAO</c> N/I/T). The correction itself is milestone 3.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<FixedFeeCorrection>))]
+public enum FixedFeeCorrection
+{
+    None,
+    Index,
+    ConversionTable,
+}
+
+/// <summary>
+/// A Billing Arrangement's fixed-fee terms (spec billing-arrangements.md §4.1; SISJURI <c>CasoCondicoesTipoFatFA.dfm:99-450</c>,
+/// LegalDesk 12 <c>_FX</c> columns), stored as columns of the arrangement. Instalments are generated from them
+/// (<see cref="FixedFeeSchedule"/>); amounts are billed by the Pre-bill (ADR-0055).
+/// </summary>
+public sealed record FixedFeeTerms
+{
+    public const int DescriptionMaxLength = 200;
+
+    public string? Currency { get; init; }
+
+    /// <summary>The amount of each instalment, in <see cref="Currency"/>.</summary>
+    public decimal? BaseValue { get; init; }
+
+    /// <summary>The date the base value refers to, for its correction.</summary>
+    public DateOnly? BaseDate { get; init; }
+
+    /// <summary>Months between instalments (SISJURI <c>PERCOBFIXO</c>).</summary>
+    public int? PeriodicityMonths { get; init; }
+
+    /// <summary>First instalment's reference period start (SISJURI <c>DATAREFINI</c>).</summary>
+    public DateOnly? ReferenceStart { get; init; }
+
+    /// <summary>Instalments are generated with due dates up to this day (SISJURI <c>DATAREFFIM</c>).</summary>
+    public DateOnly? ReferenceEnd { get; init; }
+
+    /// <summary>The first instalment's due date (SISJURI <c>DATA_VENC</c>).</summary>
+    public DateOnly? FirstDueDate { get; init; }
+
+    public FixedFeeCorrection Correction { get; init; }
+
+    /// <summary>The correction index's code, until Correction Indexes exist (milestone 3).</summary>
+    public string? CorrectionIndex { get; init; }
+
+    public int? CorrectionPeriodicityMonths { get; init; }
+
+    /// <summary>Open-ended: the next instalment is created after each one is billed (SISJURI <c>PARCELAFIXA</c>).</summary>
+    public bool OpenEnded { get; init; }
+
+    /// <summary>Billed when the Matter ends (SISJURI <c>FINALCASO</c>).</summary>
+    public bool BillAtMatterEnd { get; init; }
+
+    /// <summary>The instalments' description on the invoice (SISJURI <c>DESCRICAORELAT</c>).</summary>
+    public string? Description { get; init; }
+
+    /// <summary>
+    /// What "Generate instalments" needs and is missing, as field names (SISJURI requires periodicity, currency, base value,
+    /// both reference dates and the due date, <c>CasoCondicoesTipoFatFA.pas:178-185</c>).
+    /// </summary>
+    public IReadOnlyList<string> MissingForInstalments()
+    {
+        var missing = new List<string>();
+        if (PeriodicityMonths is null)
+        {
+            missing.Add("periodicityMonths");
+        }
+
+        if (string.IsNullOrWhiteSpace(Currency))
+        {
+            missing.Add("currency");
+        }
+
+        if (BaseValue is null)
+        {
+            missing.Add("baseValue");
+        }
+
+        if (ReferenceStart is null)
+        {
+            missing.Add("referenceStart");
+        }
+
+        if (ReferenceEnd is null)
+        {
+            missing.Add("referenceEnd");
+        }
+
+        if (FirstDueDate is null)
+        {
+            missing.Add("firstDueDate");
+        }
+
+        return missing;
+    }
+}
+
+/// <summary>Where a Fixed-fee Instalment is (glossary; spec billing-arrangements.md §4.1).</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<InstalmentStatus>))]
+public enum InstalmentStatus
+{
+    Pending,
+    OnPrebill,
+    Billed,
+    WrittenOff,
+}
+
+/// <summary>
+/// One amount of a Billing Arrangement's fixed-fee terms, with its reference period, due date and Matter, billed once on a
+/// Pre-bill (glossary: Fixed-fee Instalment; SISJURI <c>SSJR.FAT_CONDVENCIMENTOS</c>). Only a pending one can be changed,
+/// approved or deleted (SISJURI <c>CasoVencCondCobFA.pas:161-185</c>): once on a Pre-bill, billed or written off, it is locked.
+/// </summary>
+public sealed class FixedFeeInstalment : IVersioned
+{
+    public const int TextMaxLength = 2000;
+
+    private FixedFeeInstalment()
+    {
+        Currency = CreatedBy = UpdatedBy = "";
+    }
+
+    public Guid Id { get; private set; }
+    public Guid ArrangementId { get; private set; }
+
+    /// <summary>The covered Matter it is billed on (SISJURI <c>FAT_CONDVENCIMENTOS.PASTA</c>).</summary>
+    public Guid MatterId { get; private set; }
+
+    /// <summary>Its number in the arrangement's sequence (SISJURI <c>SEQUENCIA</c>).</summary>
+    public int Number { get; private set; }
+
+    public DateOnly ReferenceStart { get; private set; }
+    public DateOnly ReferenceEnd { get; private set; }
+    public DateOnly DueDate { get; private set; }
+    public decimal BaseValue { get; private set; }
+
+    /// <summary>The corrected value, stored when a correction applies (computed in milestone 3; migrated from <c>VALORATUALIZADO</c>).</summary>
+    public decimal? CorrectedValue { get; private set; }
+
+    public string Currency { get; private set; }
+
+    /// <summary>The invoice text (null: the terms' description).</summary>
+    public string? Description { get; private set; }
+
+    /// <summary>A note for whoever reviews the Pre-bill (SISJURI <c>INSTRUCOES_REVISOR</c>).</summary>
+    public string? ReviewNote { get; private set; }
+
+    public InstalmentStatus Status { get; private set; }
+
+    /// <summary>Approved for billing, when the arrangement's instalments need approval (SISJURI <c>APROVADO</c>).</summary>
+    public bool Approved { get; private set; }
+
+    public string? ApprovedBy { get; private set; }
+    public DateTimeOffset? ApprovedAt { get; private set; }
+
+    /// <summary>Where a migrated row came from (ADR-0016).</summary>
+    public string? LegacySource { get; private set; }
+
+    public string? LegacyId { get; private set; }
+
+    /// <summary>A billed legacy instalment's invoice (number and office), kept for the Invoices slice.</summary>
+    public string? LegacyInvoiceKey { get; private set; }
+
+    public string CreatedBy { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public string UpdatedBy { get; private set; }
+    public DateTimeOffset UpdatedAt { get; private set; }
+    public int Version { get; private set; }
+
+    void IVersioned.IncrementVersion() => Version++;
+
+    public bool Locked => Status != InstalmentStatus.Pending;
+
+    public static FixedFeeInstalment Create(Guid arrangementId, int number, InstalmentData data, string currency, string user, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(now),
+        ArrangementId = arrangementId,
+        Number = number,
+        MatterId = data.MatterId,
+        ReferenceStart = data.ReferenceStart,
+        ReferenceEnd = data.ReferenceEnd,
+        DueDate = data.DueDate,
+        BaseValue = data.BaseValue,
+        Currency = currency,
+        Description = Blank(data.Description),
+        ReviewNote = Blank(data.ReviewNote),
+        Status = InstalmentStatus.Pending,
+        CreatedBy = user,
+        CreatedAt = now,
+        UpdatedBy = user,
+        UpdatedAt = now,
+    };
+
+    /// <summary>Changes a pending instalment; the caller refuses a locked one first.</summary>
+    internal void Set(InstalmentData data, string user, DateTimeOffset now)
+    {
+        MatterId = data.MatterId;
+        ReferenceStart = data.ReferenceStart;
+        ReferenceEnd = data.ReferenceEnd;
+        DueDate = data.DueDate;
+        BaseValue = data.BaseValue;
+        Description = Blank(data.Description);
+        ReviewNote = Blank(data.ReviewNote);
+        Touch(user, now);
+    }
+
+    internal void Approve(bool approved, string user, DateTimeOffset now)
+    {
+        Approved = approved;
+        ApprovedBy = approved ? user : null;
+        ApprovedAt = approved ? now : null;
+        Touch(user, now);
+    }
+
+    /// <summary>Put on a Pre-bill by emission (prebill-emission.md §3.4 step 9); <see cref="Release"/> when that Pre-bill is canceled.</summary>
+    public void MarkOnPrebill(string user, DateTimeOffset now)
+    {
+        Status = InstalmentStatus.OnPrebill;
+        Touch(user, now);
+    }
+
+    public void Release(string user, DateTimeOffset now)
+    {
+        if (Status == InstalmentStatus.OnPrebill)
+        {
+            Status = InstalmentStatus.Pending;
+            Touch(user, now);
+        }
+    }
+
+    /// <summary>The Pre-load: a legacy instalment as SISJURI or LegalDesk 12 has it (ADR-0017).</summary>
+    public void ApplyLegacy(string source, string id, InstalmentStatus status, bool approved, decimal? correctedValue, string? invoiceKey)
+    {
+        LegacySource = source;
+        LegacyId = id;
+        Status = status;
+        Approved = approved;
+        CorrectedValue = correctedValue;
+        LegacyInvoiceKey = invoiceKey;
+    }
+
+    private void Touch(string user, DateTimeOffset now)
+    {
+        UpdatedBy = user;
+        UpdatedAt = now;
+    }
+
+    private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+}
+
+/// <summary>An instalment as sent or as generated.</summary>
+public sealed record InstalmentData(
+    Guid MatterId, DateOnly ReferenceStart, DateOnly ReferenceEnd, DateOnly DueDate, decimal BaseValue, string? Description = null, string? ReviewNote = null);
+
+/// <summary>
+/// "Generate instalments" (spec billing-arrangements.md §4.1), as SISJURI's "Parcelar" does (<c>CasoCondicoesTipoFatFA.pas:171-225</c>):
+/// due dates from the first due date every <see cref="FixedFeeTerms.PeriodicityMonths"/> months while they are on or before the
+/// reference end, each for the base value; each instalment's reference period runs from the first day of the previous due
+/// date's month to the day before the first day of its own due date's month. The first one's period starts at the terms'
+/// reference start, where SISJURI starts it one month before the first due date whatever the periodicity (Domain Expert
+/// question, prebill-emission.md §8). Pure: no I/O, no clock.
+/// </summary>
+public static class FixedFeeSchedule
+{
+    /// <summary>At most this many instalments in one generation (50 years monthly), so a typo can't create millions.</summary>
+    public const int MaxInstalments = 600;
+
+    public static IReadOnlyList<InstalmentData> Generate(FixedFeeTerms terms, Guid matterId)
+    {
+        if (terms.MissingForInstalments().Count > 0 || terms.PeriodicityMonths <= 0)
+        {
+            return [];
+        }
+
+        var p = terms.PeriodicityMonths!.Value;
+        var first = terms.FirstDueDate!.Value;
+        var end = terms.ReferenceEnd!.Value;
+        var list = new List<InstalmentData>();
+        var start = FirstPeriodStart(terms);
+        for (var k = 0; list.Count < MaxInstalments; k++)
+        {
+            var due = first.AddMonths(k * p);
+            if (due > end)
+            {
+                break;
+            }
+
+            var periodEnd = Months.Start(due).AddDays(-1);
+            list.Add(new InstalmentData(matterId, start <= periodEnd ? start : Months.Start(periodEnd), periodEnd, due, terms.BaseValue!.Value, terms.Description));
+            start = Months.Start(due);
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// Where the first instalment's reference period starts: the one rule the Domain Expert's question 3 (prebill-emission.md §8)
+    /// decides. Built: the terms' reference start. SISJURI's alternative would be <c>Months.Start(terms.FirstDueDate!.Value.AddMonths(-1))</c>
+    /// (<c>CasoCondicoesTipoFatFA.pas:204</c>); the answer changes this line only.
+    /// </summary>
+    public static DateOnly FirstPeriodStart(FixedFeeTerms terms) => Months.Start(terms.ReferenceStart!.Value);
+}

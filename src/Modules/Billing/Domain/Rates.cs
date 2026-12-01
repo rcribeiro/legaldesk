@@ -300,6 +300,7 @@ public enum RateSubject
     RateTable,
     MatterRateTerms,
     ClientRateDefault,
+    RateRule,
 }
 
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<RateChangeKind>))]
@@ -315,7 +316,7 @@ public enum RateChangeKind
 /// <summary>
 /// One change of a rate input: who, when, and the values before and after, one per line as <c>field: before → after</c> with
 /// field keys the screen translates (ADR-0041 §8, ADR-0031 §5). Append-only. <see cref="SubjectId"/> is the table, the Matter
-/// (for its terms) or the Client (for its default).
+/// (for its terms), the Client (for its default) or the Rate Rule.
 /// </summary>
 public sealed class RateChange
 {
