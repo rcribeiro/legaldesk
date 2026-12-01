@@ -178,12 +178,14 @@ internal sealed class OutboxClaims(MessagingDbContext db, TimeProvider clock) : 
         return await query.OrderBy(m => m.CreatedAt).ThenBy(m => m.Id).Take(take).ToListAsync(cancellationToken);
     }
 
-    public async Task<bool> TryClaimAsync(Guid id, TimeSpan lease, CancellationToken cancellationToken)
+    public async Task<OutboxClaim?> TryClaimAsync(Guid id, TimeSpan lease, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
-        DateTimeOffset? until = now + lease;
+        DateTimeOffset? until = Whole(now + lease);
         return await db.Messages.Where(m => m.Id == id && m.ProcessedAt == null && (m.LeasedUntil == null || m.LeasedUntil <= now))
-            .ExecuteUpdateAsync(u => u.SetProperty(m => m.LeasedUntil, until), cancellationToken) == 1;
+            .ExecuteUpdateAsync(u => u.SetProperty(m => m.LeasedUntil, until), cancellationToken) == 1
+            ? new OutboxClaim(id, until.Value)
+            : null;
     }
 
     public async Task<IReadOnlyList<Guid>> HeldAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
@@ -199,30 +201,36 @@ internal sealed class OutboxClaims(MessagingDbContext db, TimeProvider clock) : 
             .Select(m => m.Id).ToListAsync(cancellationToken);
     }
 
-    public async Task RenewAsync(IReadOnlyCollection<Guid> ids, TimeSpan lease, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<OutboxClaim>> RenewAsync(IReadOnlyCollection<OutboxClaim> claims, TimeSpan lease, CancellationToken cancellationToken)
     {
-        if (ids.Count == 0)
+        var renewed = new List<OutboxClaim>();
+        DateTimeOffset? until = Whole(clock.GetUtcNow() + lease);
+        foreach (var claim in claims)
         {
-            return;
+            DateTimeOffset? mine = claim.Until;
+            if (await db.Messages.Where(m => m.Id == claim.Id && m.ProcessedAt == null && m.LeasedUntil == mine)
+                    .ExecuteUpdateAsync(u => u.SetProperty(m => m.LeasedUntil, until), cancellationToken) == 1)
+            {
+                renewed.Add(claim with { Until = until.Value });
+            }
         }
 
-        DateTimeOffset? until = clock.GetUtcNow() + lease;
-        var list = ids.ToList();
-        await db.Messages.Where(m => list.Contains(m.Id) && m.ProcessedAt == null)
-            .ExecuteUpdateAsync(u => u.SetProperty(m => m.LeasedUntil, until), cancellationToken);
+        return renewed;
     }
 
-    public async Task ReleaseAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    public async Task ReleaseAsync(IReadOnlyCollection<OutboxClaim> claims, CancellationToken cancellationToken)
     {
-        if (ids.Count == 0)
+        foreach (var claim in claims)
         {
-            return;
+            DateTimeOffset? mine = claim.Until;
+            await db.Messages.Where(m => m.Id == claim.Id && m.ProcessedAt == null && m.LeasedUntil == mine)
+                .ExecuteUpdateAsync(u => u.SetProperty(m => m.LeasedUntil, (DateTimeOffset?)null), cancellationToken);
         }
-
-        var list = ids.ToList();
-        await db.Messages.Where(m => list.Contains(m.Id) && m.ProcessedAt == null)
-            .ExecuteUpdateAsync(u => u.SetProperty(m => m.LeasedUntil, (DateTimeOffset?)null), cancellationToken);
     }
+
+    /// <summary>Whole milliseconds, so the claim compares equal to what both databases store.</summary>
+    private static DateTimeOffset Whole(DateTimeOffset at) =>
+        new(at.UtcTicks - at.UtcTicks % TimeSpan.TicksPerMillisecond, TimeSpan.Zero);
 
     public Task<int> PendingOlderThanAsync(string kind, DateTimeOffset before, CancellationToken cancellationToken) =>
         db.Messages.CountAsync(m => m.ProcessedAt == null && m.Kind == kind && m.CreatedAt < before, cancellationToken);

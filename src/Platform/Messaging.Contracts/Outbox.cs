@@ -164,20 +164,27 @@ public interface IOutboxClaims
     Task<IReadOnlyList<OutboxMessage>> PendingPageAsync(string kind, (DateTimeOffset CreatedAt, Guid Id)? after, int take, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Claims a pending message for <paramref name="lease"/>, whether due or waiting for a retry; false only when a live claim holds
-    /// it (a worker handling it now). An expired claim (a worker that died) is taken at once.
+    /// Claims a pending message for <paramref name="lease"/>, whether due or waiting for a retry; null only when a live claim holds
+    /// it (a worker handling it now). An expired claim (a worker that died) is taken at once. The claim returned is the caller's
+    /// token: renewing and releasing touch the message only while that claim is still the live one.
     /// </summary>
-    Task<bool> TryClaimAsync(Guid id, TimeSpan lease, CancellationToken cancellationToken);
+    Task<OutboxClaim?> TryClaimAsync(Guid id, TimeSpan lease, CancellationToken cancellationToken);
 
     /// <summary>Of these, the ones still pending under a live claim (a worker handling them now).</summary>
     Task<IReadOnlyList<Guid>> HeldAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
-    /// <summary>Extends the caller's claims while its own work goes on.</summary>
-    Task RenewAsync(IReadOnlyCollection<Guid> ids, TimeSpan lease, CancellationToken cancellationToken);
+    /// <summary>Extends the caller's claims while its own work goes on; returns them renewed (a claim lost meanwhile drops out).</summary>
+    Task<IReadOnlyList<OutboxClaim>> RenewAsync(IReadOnlyCollection<OutboxClaim> claims, TimeSpan lease, CancellationToken cancellationToken);
 
-    /// <summary>Releases these claims, cursor and retry time kept: the worker still does their work for other records.</summary>
-    Task ReleaseAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+    /// <summary>
+    /// Releases the caller's claims, cursor and retry time kept: the worker still does their work for other records. A claim that
+    /// expired and was taken by a worker is left alone.
+    /// </summary>
+    Task ReleaseAsync(IReadOnlyCollection<OutboxClaim> claims, CancellationToken cancellationToken);
 
     /// <summary>How many messages of the kind are still pending although created before <paramref name="before"/> (§7: none older than an hour).</summary>
     Task<int> PendingOlderThanAsync(string kind, DateTimeOffset before, CancellationToken cancellationToken);
 }
+
+/// <summary>A caller's claim on an outbox message: its id and the claim's end, which identifies the claim (whole milliseconds).</summary>
+public sealed record OutboxClaim(Guid Id, DateTimeOffset Until);

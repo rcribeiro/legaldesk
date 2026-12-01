@@ -32,9 +32,10 @@ internal sealed class ValuationWriter(BillingDbContext db, BillingClock clock, R
             {
                 return await ValueOnceAsync(entries, cause, ct);
             }
-            catch (DbUpdateException) when (attempt < 5)
+            catch (DbUpdateException e) when (attempt < 5 && (e is DbUpdateConcurrencyException || LegalDesk.Platform.Tenancy.Contracts.DbErrors.IsUniqueViolation(e)))
             {
                 db.ChangeTracker.Clear(); // someone else wrote first: read their valuation and value again
+                await Task.Delay(TimeSpan.FromMilliseconds(20 * attempt), ct);
             }
         }
     }
@@ -458,7 +459,8 @@ internal sealed class ValuationQueries(
 
         var client = (await matters.GetAsync([entry.MatterId], ct)).GetValueOrDefault(entry.MatterId)?.ClientId;
         var lineage = await ValuationReadiness.WithAncestorsAsync(matters, [entry.MatterId], ct);
-        var tables = await db.MatterRateTerms.AsNoTracking().Where(t => t.MatterId == entry.MatterId).Select(t => t.RateTableId).Distinct().ToListAsync(ct);
+        var family = lineage.ToList(); // its Matter's tables and those of the ancestors whose terms it inherits
+        var tables = await db.MatterRateTerms.AsNoTracking().Where(t => family.Contains(t.MatterId)).Select(t => t.RateTableId).Distinct().ToListAsync(ct);
         return pending.Select(m => ValuationScope.FromJson(m.Scope)).Any(s =>
             s.All
             || s.Entries?.Contains(entryId) == true
@@ -490,13 +492,20 @@ internal sealed class ValuationReadiness(
         var touching = await TouchingAsync(matterIds, ct);
 
         // 2. Claim the due ones (no worker handles them meanwhile); wait only for those another worker holds, up to the timeout.
-        var claimed = new List<Guid>();
+        var claimed = new List<OutboxClaim>();
         try
         {
             var held = new List<Guid>();
             foreach (var id in touching)
             {
-                (await outbox.TryClaimAsync(id, TimeSpan.FromMinutes(10), ct) ? claimed : held).Add(id);
+                if (await outbox.TryClaimAsync(id, TimeSpan.FromMinutes(10), ct) is { } claim)
+                {
+                    claimed.Add(claim);
+                }
+                else
+                {
+                    held.Add(id);
+                }
             }
 
             var until = time.GetUtcNow() + timeout;
@@ -505,9 +514,9 @@ internal sealed class ValuationReadiness(
                 var still = (await outbox.HeldAsync(held, ct)).ToHashSet();
                 foreach (var id in held.Where(id => !still.Contains(id)))
                 {
-                    if (await outbox.TryClaimAsync(id, TimeSpan.FromMinutes(10), ct))
+                    if (await outbox.TryClaimAsync(id, TimeSpan.FromMinutes(10), ct) is { } claim)
                     {
-                        claimed.Add(id); // released, or its worker's claim ended: ours now; processed ones simply drop out
+                        claimed.Add(claim); // released, or its worker's claim ended: ours now; processed ones simply drop out
                     }
                 }
 
@@ -541,7 +550,7 @@ internal sealed class ValuationReadiness(
                     }
 
                     revalued += await writer.ValueAsync(page, "pre-bill", ct);
-                    await outbox.RenewAsync(claimed, TimeSpan.FromMinutes(10), ct); // still working: keep the claims
+                    claimed = [.. await outbox.RenewAsync(claimed, TimeSpan.FromMinutes(10), ct)]; // still working: keep the claims
                     after = page[^1].Id;
                     if (page.Count < 1000)
                     {

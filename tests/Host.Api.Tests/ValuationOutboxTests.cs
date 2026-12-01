@@ -59,7 +59,9 @@ public sealed partial class RateRuleApiTests
         // Released (the other worker stopped): ready, M2 valued, the issue resolved.
         await using (var scope = s.Factory.Services.CreateTenantScope("val_ready"))
         {
-            await scope.ServiceProvider.GetRequiredService<IOutboxClaims>().ReleaseAsync([held.Id], ct);
+            // The other worker's claim ends (it stopped).
+            await scope.ServiceProvider.GetRequiredService<MessagingDbContext>().Messages.Where(m => m.Id == held.Id)
+                .ExecuteUpdateAsync(u => u.SetProperty(m => m.LeasedUntil, (DateTimeOffset?)null), ct);
         }
 
         Assert.True((await ReadinessAsync(s, [s.M2], TimeSpan.FromSeconds(1))).Ready);
@@ -126,6 +128,44 @@ public sealed partial class RateRuleApiTests
         }
 
         Assert.Equal(600m, await RateAsync(s, onM1));
+    }
+
+    [Fact]
+    public async Task A_rate_table_change_revalues_the_child_Matter_in_the_worker_and_touches_it_before_a_Pre_bill()
+    {
+        var s = await SetupAsync("val_child");
+        await using var _ = s.Factory;
+        var ct = s.Ct;
+        await EntriesAsync(s); // the table's SR rate: 600
+        var activity = (string)(await s.Api.PostAsJsonAsync("/api/activity-types", new { name = "Revisão" }, ct).OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        var onM3 = (string)(await s.Api.PostAsJsonAsync("/api/time-entries",
+            new { professionalId = s.Cf, matterId = s.M3, activityTypeId = activity, workedOn = "2026-11-03", minutes = 60, narrative = "Pesquisa fictícia", billable = true }, ct)
+            .OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        await DrainAsync(s.Factory, "val_child", ct);
+        Assert.Equal(600m, await RateAsync(s, onM3));
+
+        // The table changes: the worker revalues M3, child of M1, through the table's scope.
+        var table = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rate-tables/{s.Table}", ct))!;
+        await s.Api.PutAsJsonAsync($"/api/rate-tables/{s.Table}/versions/2026-01", new
+        {
+            version = (int)table["version"]!,
+            rates = new[] { new { categoryId = s.Sr, rate = 700m } },
+        }, ct).OkAsync(ct);
+        await DrainAsync(s.Factory, "val_child", ct);
+        Assert.Equal(700m, await RateAsync(s, onM3));
+
+        // A table change a worker is handling right now touches M3: a Pre-bill of M3 waits for it.
+        var held = OutboxMessage.Create(ValuationScope.Kind, new ValuationScope(Tables: [Guid.Parse(s.Table)]).ToJson(), DateTimeOffset.UtcNow);
+        held.RenewLease(DateTimeOffset.UtcNow.AddMinutes(10));
+        await using (var scope = s.Factory.Services.CreateTenantScope("val_child"))
+        {
+            var messaging = scope.ServiceProvider.GetRequiredService<MessagingDbContext>();
+            messaging.Messages.Add(held);
+            await messaging.SaveChangesAsync(ct);
+        }
+
+        var result = await ReadinessAsync(s, [s.M3], TimeSpan.FromMilliseconds(300));
+        Assert.Equal((false, 1), (result.Ready, result.StillHeld));
     }
 
     [Fact]
