@@ -184,6 +184,14 @@ public sealed class TimeEntry : IVersioned
     /// <summary>Open Data Issues of this record (ADR-0028), kept up to date by the Data Issues module, for list filters.</summary>
     public int OpenDataIssues { get; private set; }
 
+    /// <summary>
+    /// The entry this one was copied from (copy to a date, repeat on business days, copy last week; LegalDesk 12 <c>COPIADO</c>,
+    /// docs/specs/timesheet-productivity.md §3.2). No foreign key: the copy outlives a deleted source.
+    /// </summary>
+    public Guid? CopiedFromId { get; private set; }
+
+    internal void MarkCopiedFrom(Guid sourceId) => CopiedFromId = sourceId;
+
     /// <summary>Optimistic concurrency (ADR-0026): checked on update, incremented on every save.</summary>
     public int Version { get; private set; }
 

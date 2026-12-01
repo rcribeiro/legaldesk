@@ -6,6 +6,13 @@ import { defineMessages } from "@/i18n/locale";
  */
 export const problemMessages = defineMessages({
   "pt-BR": {
+    "too-many": "Mais de {max} itens: faça em partes.",
+    "not-business-day": "Este dia não é dia útil no calendário do profissional.",
+    "invalid-range": "A data final é anterior à inicial.",
+    "no-days": "Nenhum dia do período atende à escolha: mude os dias ou inclua os não úteis.",
+    "not-a-monday": "A semana começa na segunda-feira.",
+    "same-week": "Escolha outra semana para copiar.",
+    "nothing-to-copy": "Essa semana não tem lançamentos que você possa copiar.",
     "address-in-use":
       "Este endereço é o endereço de cobrança de um pagador de uma regra de faturamento. Troque o endereço desse pagador na regra antes.",
     required: "Preenchimento obrigatório.",
@@ -178,6 +185,13 @@ export const problemMessages = defineMessages({
     attention: "Alguns campos precisam de atenção.",
   },
   en: {
+    "too-many": "More than {max} items: do it in parts.",
+    "not-business-day": "This day isn't a business day on the timekeeper's calendar.",
+    "invalid-range": "The end date is before the start date.",
+    "no-days": "No day in this range matches: change the days or include non-business days.",
+    "not-a-monday": "A week starts on Monday.",
+    "same-week": "Choose another week to copy to.",
+    "nothing-to-copy": "That week has no entries you can copy.",
     "address-in-use":
       "This address is a payor's billing address on a billing arrangement. Change that payor's address on the arrangement first.",
     required: "This field is required.",
@@ -351,6 +365,13 @@ export const problemMessages = defineMessages({
     attention: "Some fields need your attention.",
   },
   es: {
+    "too-many": "Más de {max} elementos: hazlo por partes.",
+    "not-business-day": "Este día no es hábil en el calendario del profesional.",
+    "invalid-range": "La fecha final es anterior a la inicial.",
+    "no-days": "Ningún día del período coincide: cambia los días o incluye los no hábiles.",
+    "not-a-monday": "La semana empieza el lunes.",
+    "same-week": "Elige otra semana para copiar.",
+    "nothing-to-copy": "Esa semana no tiene registros que puedas copiar.",
     "address-in-use":
       "Esta dirección es la dirección de facturación de un pagador de un acuerdo de facturación. Cambia antes la dirección de ese pagador en el acuerdo.",
     required: "Este campo es obligatorio.",

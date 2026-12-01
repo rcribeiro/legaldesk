@@ -295,3 +295,76 @@ test("a secretary picks a matter for the partner she records for", async ({ page
   await expect(secretary.getByRole("option", { name: new RegExp(title) })).toBeVisible();
   await context.close();
 });
+
+/** An ISO date in the firm's time zone (the demo Tenant's), `days` from today. */
+const isoDay = (days: number) => {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const date = new Date(`${today}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  // eslint-disable-next-line no-restricted-syntax -- arithmetic on a date-only value, not today
+  return date.toISOString().slice(0, 10);
+};
+
+// docs/specs/timesheet-productivity.md §3.2, Acceptance Example 4: repeat an entry over several days; the refused day comes
+// back in the retry list and is created on another date.
+test("an entry is repeated over several days and a refused day is retried on another date", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  await ensureOwnProfessional(page, stamp, randomCpf());
+  const title = `Caso cópia ${stamp}`;
+  await createClientWithMatter(page, `Cliente cópia ${stamp}`, title);
+  const matterId = new URL(page.url()).pathname.split("/").pop()!;
+  const source = isoDay(-10);
+  const narrative = `Acompanhamento fictício ${stamp}`;
+  const created = await page.evaluate(
+    async ({ stamp, matterId, source, narrative }) => {
+      const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+      const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+      const call = (method: string, path: string, body?: unknown) =>
+        fetch(path, {
+          method,
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      const type = await call("POST", "/api/activity-types", { name: `Atividade cópia ${stamp}` });
+      const me = await call("GET", "/api/professionals/me");
+      if (!type.ok || !me.ok) return `setup failed: ${type.status} ${me.status}`;
+      const entry = await call("POST", "/api/time-entries", {
+        professionalId: ((await me.json()) as { id: string }).id,
+        matterId,
+        activityTypeId: ((await type.json()) as { id: string }).id,
+        workedOn: source,
+        minutes: 30,
+        narrative,
+      });
+      return entry.ok ? "ok" : `entry failed: ${entry.status} ${await entry.text()}`;
+    },
+    { stamp, matterId, source, narrative },
+  );
+  expect(created).toBe("ok");
+
+  const monday = (() => {
+    const d = new Date(`${source}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+    // eslint-disable-next-line no-restricted-syntax -- arithmetic on a date-only value, not today
+    return d.toISOString().slice(0, 10);
+  })();
+  await page.goto(`/time-entries?from=${monday}`);
+  const row = page.getByRole("row", { name: new RegExp(narrative) });
+  await row.getByRole("button", { name: "Ações" }).click();
+  await page.getByRole("menuitem", { name: "Copiar para outros dias…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Copiar lançamento" });
+  await dialog.getByLabel("Repetir em vários dias").check();
+  await dialog.getByLabel("De", { exact: true }).fill(isoDay(-1));
+  await dialog.getByLabel("Até", { exact: true }).fill(isoDay(1));
+  await dialog.getByLabel("Incluir fins de semana e feriados").check();
+  await dialog.getByRole("button", { name: "Copiar" }).click();
+
+  // Yesterday and today are created; tomorrow is refused (no future days) and offered again.
+  const result = page.locator("[data-tour='copy-results']");
+  await expect(result).toContainText("2 lançamento(s) criado(s).");
+  await expect(result).toContainText("A data não pode estar no futuro.");
+  await result.locator("input[type=date]").fill(isoDay(-2));
+  await result.getByRole("button", { name: "Tentar de novo" }).click();
+  await expect(result).toContainText("Criado.");
+});

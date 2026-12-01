@@ -43,6 +43,20 @@
           "optional": true
         },
         {
+          "target": "[data-tour='copy-last-week']",
+          "title": {
+            "pt-BR": "Copiar semana anterior",
+            "en": "Copy last week",
+            "es": "Copiar semana anterior"
+          },
+          "body": {
+            "pt-BR": "Copia os lançamentos da semana anterior para os mesmos dias desta semana, só nos dias úteis. Para copiar um lançamento para outros dias, use Ações › Copiar para outros dias.",
+            "en": "Copies last week's entries to the same days of this week, on business days only. To copy one entry to other days, use Actions › Copy to other days.",
+            "es": "Copia los registros de la semana anterior a los mismos días de esta semana, solo en días hábiles. Para copiar un registro a otros días, usa Acciones › Copiar a otros días."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='time-entry-form']",
           "title": {
             "pt-BR": "Caso, atividade, tempo",

@@ -35,6 +35,7 @@ public static class TimeExpenseModule
         services.AddScoped<LegalDesk.Modules.TimeExpense.Contracts.IProfessionalDirectory, ProfessionalDirectory>();
         services.AddScoped<ActivityTypeService>();
         services.AddScoped<TimeEntryService>();
+        services.AddScoped<TimeEntryCopies>();
         services.AddScoped<CutoffExceptionService>();
         services.AddScoped<TimeApprovalService>();
         services.AddScoped<TimeReviewService>(); // Billing Review and the billing actions (ADR-0053)
