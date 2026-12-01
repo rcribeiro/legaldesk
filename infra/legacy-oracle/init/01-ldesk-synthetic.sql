@@ -632,6 +632,10 @@ INSERT INTO ssjr.cad_exchonprof_hist VALUES ('100', '0002', 'AFA', 'EST', NULL, 
 -- Two open-ended ADV exceptions on m-2, the second from June: January to May +10, June on +30 (MAX), only the last one open.
 INSERT INTO ssjr.cad_exchoncateg_hist VALUES ('100', '0002', 'ADV', 'V', 10, '2024-01', NULL);
 INSERT INTO ssjr.cad_exchoncateg_hist VALUES ('100', '0002', 'ADV', 'V', 30, '2024-06', NULL);
+-- CFO on m-2: fixed 450 open from January 2020, and a closed fixed 500 from March 2020 to December 2030 (ending after today):
+-- SISJURI values January and February 2020 at 450, March 2020 to December 2030 at 500 (MAX), and 450 again from 2031.
+INSERT INTO ssjr.cad_exchonprof_hist VALUES ('100', '0002', 'CFO', 'ADV', 'N', 'F', 450, '2020-01', NULL);
+INSERT INTO ssjr.cad_exchonprof_hist VALUES ('100', '0002', 'CFO', 'ADV', 'N', 'F', 500, '2020-03', '2030-12');
 
 -- The bulk entries (m-12, CFO, 30 minutes) as SISJURI valued them: CFO 420 (personal) to June, ADV 450 July to September,
 -- 405 in October (−10%), 425 in November (405 + 20), 472.5 in December (450 × 1.05, replace). LegalDesk 12 keeps the rate

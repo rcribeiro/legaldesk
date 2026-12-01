@@ -102,7 +102,12 @@ public sealed class RatesPreloadTests(DatabaseFixture database, LegacyOracleFixt
         // m-2: the maximum hourly rate and AFA's rule C printing EST; m-6: a flat tariff without amount kept as none, with a Data Issue.
         var m2Terms = Assert.Single(await db.MatterRateTerms.AsNoTracking().Where(t => t.MatterId == matters["m-2"]).ToListAsync(ct));
         Assert.Equal((HourlyTariff.Maximum, 380m), (m2Terms.HourlyTariff, m2Terms.TariffAmount!.Value));
-        var c = Assert.Single(rules, r => r.ScopeId == matters["m-2"] && r.TargetKind == RateTarget.Professional);
+        // CFO on m-2: 450 in January and February 2020, 500 from March 2020 to December 2030 (a closed row ending after today
+        // doesn't stretch the open one), 450 again from January 2031, open.
+        Assert.Equal(["Fixed:450:2020-01:2020-02", "Fixed:500:2020-03:2030-12", "Fixed:450:2031-01:open"], rules
+            .Where(r => r.ScopeId == matters["m-2"] && r.TargetId == cfo).OrderBy(r => r.StartMonth)
+            .Select(r => $"{r.Adjustment}:{r.Amount:0.##}:{Months.Text(r.StartMonth)}:{(r.EndMonth is { } e ? Months.Text(e) : "open")}").ToArray());
+        var c = Assert.Single(rules, r => r.ScopeId == matters["m-2"] && r.TargetKind == RateTarget.Professional && r.TargetId != cfo);
         Assert.Equal((RateAdjustment.UseCategoryRate, categories["cat-est"]), (c.Adjustment, c.InvoiceCategoryId!.Value));
         Assert.Equal(HourlyTariff.None, (await db.MatterRateTerms.AsNoTracking().SingleAsync(t => t.MatterId == matters["m-6"], ct)).HourlyTariff);
         Assert.True(await issues.Issues.AnyAsync(i => i.Code == "tariff-without-amount" && i.RecordId == matters["m-6"], ct));
