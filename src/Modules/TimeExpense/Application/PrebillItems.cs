@@ -70,7 +70,7 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
             // The update takes each row's lock; only entries still free are taken. Then the versions show whether anything was
             // edited after the unit read it (the update itself added one).
             var linked = await context.TimeEntries
-                .Where(e => ids.Contains(e.Id) && !e.OnPreBill && e.BillingStatus == BillingStatus.Unbilled && !e.Reviewed)
+                .Where(e => ids.Contains(e.Id) && !e.OnPreBill && e.BillingStatus == BillingStatus.Unbilled && !e.FixedFeeReviewed)
                 .ExecuteUpdateAsync(s => s.SetProperty(e => e.OnPreBill, true).SetProperty(e => e.Version, e => e.Version + 1), ct);
             if (linked != chunk.Length)
             {
@@ -99,7 +99,7 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
 
     /// <summary>Billable, Unbilled, not on a Pre-bill and not locked by the fixed-fee review (spec §3.4 step 3).</summary>
     private static IQueryable<TimeEntry> Selectable(TimeExpenseDbContext context) =>
-        context.TimeEntries.AsNoTracking().Where(e => e.Billable && e.BillingStatus == BillingStatus.Unbilled && !e.OnPreBill && !e.Reviewed);
+        context.TimeEntries.AsNoTracking().Where(e => e.Billable && e.BillingStatus == BillingStatus.Unbilled && !e.OnPreBill && !e.FixedFeeReviewed);
 
     /// <summary>(matter = m1 AND worked_on BETWEEN f1 AND t1) OR (matter = m2 ...), one term per Matter.</summary>
     private static Expression<Func<TimeEntry, bool>> InRanges(IReadOnlyList<MatterDays> ranges)
