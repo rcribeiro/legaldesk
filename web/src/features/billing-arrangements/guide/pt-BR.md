@@ -32,7 +32,9 @@ Cada pagador tem um ou mais **contatos de faturamento**: quem recebe a fatura de
 - Se um e-mail, telefone ou endereço escolhido for removido do cadastro da pessoa, a tela avisa e usa o principal até você escolher outro.
 - Quando duas pessoas são unificadas, os contatos passam para o cadastro mantido, com o e-mail escolhido.
 
-Abra **Contatos e valores próprios** na linha do pagador para editar.
+Abra **Contatos e valores próprios** na linha do pagador para editar. Para quem ainda não está cadastrado, use **Novo contato**: basta o nome e o e-mail, sem CPF. Se já existir uma pessoa com o mesmo nome e e-mail, ela é usada.
+
+Um **pagador** é o tomador da NFS-e e precisa de CPF ou CNPJ. Uma pessoa sem CPF/CNPJ pode ser escolhida como pagador; a regra é salva com um aviso para completar o cadastro dela antes de faturar.
 
 ## Valores próprios de um pagador
 

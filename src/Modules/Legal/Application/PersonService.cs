@@ -46,6 +46,60 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
         return Outcome<Person>.Ok(person);
     }
 
+    /// <summary>
+    /// A Person created on the spot to receive invoices (ADR-0035 §7; person-contacts-and-names.md, "Creating a contact on the
+    /// spot"): a name and, optionally, an e-mail and a CPF/CNPJ, which isn't required because the Invoice Contact is not the
+    /// taker of the NFS-e (the Payor is). Only Persons without a CPF/CNPJ are reused: one with the same name and e-mail is
+    /// returned instead of a duplicate (LegalDesk 12 refuses a second Person without CPF with the same name,
+    /// <c>PessoaDuplicada.cs:48-56</c>); with no e-mail, a same-name Person without CPF/CNPJ is reported as a warning.
+    /// Two Users creating the same contact at the same instant may both create it (accepted: the Person merge joins them).
+    /// </summary>
+    public async Task<Outcome<InvoiceContactCreated>> CreateInvoiceContactAsync(InvoiceContactPerson data, Actor actor, CancellationToken ct)
+    {
+        var kind = data.Kind ?? PersonKind.Individual;
+        if (!Enum.IsDefined(kind))
+        {
+            return Outcome<InvoiceContactCreated>.Invalid("kind", "invalid-kind", "Choose an individual, a company or a foreign person.");
+        }
+
+        var email = string.IsNullOrWhiteSpace(data.Email) ? null : data.Email.Trim();
+        var identity = new PersonData(kind, data.Name?.Trim() ?? "", TaxId: kind == PersonKind.Foreign ? null : data.TaxId, Email: email);
+        var problems = PersonValidator.Validate(identity, taxIdOptional: true);
+        if (problems.Count > 0)
+        {
+            return Outcome<InvoiceContactCreated>.Invalid(problems);
+        }
+
+        var warnings = new List<FieldProblem>();
+        if (string.IsNullOrWhiteSpace(identity.TaxId))
+        {
+            // Only Persons without a CPF/CNPJ are candidates, read by the indexed name key; e-mails compared in memory.
+            var name = LegalDesk.Platform.Tenancy.Contracts.Lists.ListText.SearchKey(identity.Name);
+            var sameName = await db.Persons.AsNoTracking().AsSplitQuery()
+                .Where(p => p.MergedIntoId == null && p.TaxId == null && p.Kind == kind && p.NameSearch == name)
+                .OrderBy(p => p.CreatedAt).Take(20).ToListAsync(ct);
+            if (email is not null && sameName.FirstOrDefault(p => p.Emails.Any(e => e.ArchivedAt == null && e.SameAs(email))) is { } same)
+            {
+                return Outcome<InvoiceContactCreated>.Ok(InvoiceContactCreated.From(same, created: false, []));
+            }
+
+            if (email is null && sameName.Count > 0)
+            {
+                warnings.Add(new("name", "same-name-exists", "A Person with this name and no CPF/CNPJ already exists: check it isn't the same one."));
+            }
+        }
+        else if (await TaxIdTakenAsync(identity, exceptPersonId: null, ct) is { } taken)
+        {
+            return Outcome<InvoiceContactCreated>.Invalid([taken]);
+        }
+
+        var person = Person.Create(identity, actor.Login, clock.Now);
+        person.MarkInvoiceContact();
+        db.Persons.Add(person);
+        await db.SaveChangesAsync(ct);
+        return Outcome<InvoiceContactCreated>.Ok(InvoiceContactCreated.From(person, created: true, warnings));
+    }
+
     public async Task<Outcome<Person>> UpdateIdentityAsync(Guid id, IdentityEdit edit, Actor actor, CancellationToken ct)
     {
         var person = await db.Persons.AsSplitQuery().FirstOrDefaultAsync(p => p.Id == id, ct);
@@ -68,7 +122,8 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
         var identity = new PersonData(person.Kind, edit.Name ?? "", person.TradeName, edit.TaxId, person.StateRegistration, person.MunicipalRegistration,
             edit.Email, person.Phone);
         var previousTaxId = person.TaxId;
-        var problems = PersonValidator.Validate(identity);
+        // A Person created as an Invoice Contact stays editable without a CPF/CNPJ; any other Person needs one.
+        var problems = PersonValidator.Validate(identity, taxIdOptional: person.CreatedAsInvoiceContact);
         var newTaxId = identity.Kind == PersonKind.Foreign || string.IsNullOrWhiteSpace(identity.TaxId) ? null : TaxId.Normalize(identity.TaxId);
         if (problems.Count == 0 && newTaxId != previousTaxId && await TaxIdTakenAsync(identity, person.Id, ct) is { } taken)
         {
@@ -114,6 +169,24 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
             : new FieldProblem("person.taxId", "duplicate-tax-id", $"This tax ID is already registered for {other.Name} ({other.Id}). Use that Person.");
     }
 }
+
+/// <summary>A Person created to receive invoices: a name, and optionally an e-mail and a CPF/CNPJ (Individual by default).</summary>
+public sealed record InvoiceContactPerson(string? Name, string? Email = null, string? TaxId = null, PersonKind? Kind = null);
+
+/// <summary>
+/// What the Payor screen needs of a contact Person, never more (LGPD): id, kind, name, a CPF/CNPJ (masked by the endpoint),
+/// its active e-mails; whether it was created now, and warnings.
+/// </summary>
+public sealed record InvoiceContactCreated(
+    Guid Id, PersonKind Kind, string Name, string? TaxId, IReadOnlyList<InvoiceContactEmail> Emails, bool Created, IReadOnlyList<FieldProblem> Warnings)
+{
+    public static InvoiceContactCreated From(Person p, bool created, IReadOnlyList<FieldProblem> warnings) => new(
+        p.Id, p.Kind, p.Name, p.TaxId,
+        p.Emails.Where(e => e.ArchivedAt is null).OrderByDescending(e => e.Main).ThenBy(e => e.Id).Select(e => new InvoiceContactEmail(e.Id, e.Address, e.Label, e.Main)).ToList(),
+        created, warnings);
+}
+
+public sealed record InvoiceContactEmail(Guid Id, string Address, string? Label, bool Main);
 
 /// <summary>The identity fields a role's screen edits, and the version they were read at; everything else stays unchanged.</summary>
 public sealed record IdentityEdit(int Version, string? Name, string? TaxId, string? Email);

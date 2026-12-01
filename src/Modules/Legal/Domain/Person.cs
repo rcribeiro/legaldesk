@@ -74,6 +74,14 @@ public sealed class Person : IVersioned
     public string UpdatedBy { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
+    /// <summary>
+    /// Created on the spot as an Invoice Contact (ADR-0035 §7): its CPF/CNPJ may stay blank when its identity is edited. Other
+    /// Persons (Professionals, Clients) keep it required; becoming a Client needs one either way.
+    /// </summary>
+    public bool CreatedAsInvoiceContact { get; private set; }
+
+    internal void MarkInvoiceContact() => CreatedAsInvoiceContact = true;
+
     /// <summary>Open Data Issues of this record (ADR-0028), kept up to date by the Data Issues module, for list filters.</summary>
     public int OpenDataIssues { get; private set; }
 
