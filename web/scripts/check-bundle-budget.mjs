@@ -2,7 +2,8 @@
 // - Entry: the JavaScript every page loads before it renders (the entry chunk and the chunks it imports statically). Pages
 //   are lazy per route (App.tsx), so a Feature's code never belongs here. Measured 189.5 kB gzip on 2026-11-30 (435 kB
 //   before route splitting). The number only goes down: lower ENTRY_BUDGET when the entry shrinks; raising it needs a
-//   reason in the PR (efficiency audit §11, ratchet rule).
+//   reason in the PR (efficiency audit §11, ratchet rule). 2026-12-01: 195.2 → 174.3 kB gzip when the Guided Tours left
+//   the entry (the help registry maps pages to guides through the route table; each guide's tour.json loads with its page).
 // - Home Dashboard (docs/specs/home-dashboard.md §7): the JavaScript only the Home Dashboard route loads (its lazy chunk
 //   with Recharts, and the chunks only it imports) stays at or under 150 kB gzip.
 import { mkdtempSync, rmSync } from "node:fs";
@@ -13,7 +14,7 @@ import { gzipSync } from "node:zlib";
 import { build } from "vite";
 
 const BUDGET = 150 * 1024;
-const ENTRY_BUDGET = 195 * 1024;
+const ENTRY_BUDGET = 178 * 1024;
 const outDir = mkdtempSync(join(tmpdir(), "legaldesk-bundle-"));
 try {
   const result = await build({ logLevel: "silent", build: { outDir, emptyOutDir: true, write: false } });

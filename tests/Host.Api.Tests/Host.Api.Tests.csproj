@@ -14,6 +14,7 @@
     <!-- Shared with the web tests, so the browser and the server agree (durations.json). -->
     <Content Include="../conformance/durations.json" LinkBase="conformance" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../conformance/valuation.json" LinkBase="conformance" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../conformance/prebill-math.json" LinkBase="conformance" CopyToOutputDirectory="PreserveNewest" />
     <!-- Query budgets per request ([QueryBudget], QueryBudget.cs). -->
     <Content Include="../budgets.json" Link="budgets.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

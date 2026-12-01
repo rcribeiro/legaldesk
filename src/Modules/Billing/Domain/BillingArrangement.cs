@@ -21,6 +21,7 @@ public sealed class BillingArrangement : IVersioned
 
     private readonly List<ArrangementPayor> _payors = [];
     private readonly List<BillingCoverage> _coverage = [];
+    private readonly List<ArrangementDiscount> _discounts = [];
 
     private BillingArrangement()
     {
@@ -139,6 +140,29 @@ public sealed class BillingArrangement : IVersioned
     /// <summary>Its instalments need approval before a Pre-bill bills them (LegalDesk 12 <c>REQUER_APROVACAO_PARCELAS</c>, SISJURI <c>APROVAR_PARCELAS</c>).</summary>
     public bool InstalmentsNeedApproval { get; private set; }
 
+    /// <summary>The discounts in print order (spec §3); the first, a percentage on fees for all Matters, is the standard discount.</summary>
+    public IReadOnlyList<ArrangementDiscount> Discounts => _discounts;
+
+    /// <summary>How the Invoice heads the Matters (spec §5). The Pre-bill always keeps each item's real Matter.</summary>
+    public InvoicePresentation Presentation { get; private set; }
+
+    /// <summary>With "as one Matter": the lead Matter (a covered one), or <see cref="PresentedAsTitle"/>.</summary>
+    public Guid? PresentedAsMatterId { get; private set; }
+
+    public string? PresentedAsTitle { get; private set; }
+
+    /// <summary>With "as one Matter": print each line's real Matter.</summary>
+    public bool ShowLineMatter { get; private set; }
+
+    /// <summary>
+    /// The standard discount in <paramref name="month"/> (spec §3): the first discount in force that month, in print order
+    /// (then by id, so the choice is deterministic), when it is a percentage on fees for every Matter. A discount that ended
+    /// or hasn't started is ignored, so the next one in force can be the standard discount.
+    /// </summary>
+    public ArrangementDiscount? StandardDiscountIn(DateOnly month) =>
+        _discounts.Where(d => d.InForce(month)).OrderBy(d => d.SortOrder).ThenBy(d => d.Id).FirstOrDefault()
+            is { Kind: DiscountKind.Percentage, AppliesToFees: true, MatterIdsJson: null } first ? first : null;
+
     public string CreatedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public string UpdatedBy { get; private set; }
@@ -194,6 +218,20 @@ public sealed class BillingArrangement : IVersioned
         {
             InstalmentsNeedApproval = approval;
         }
+
+        if (data.Presentation is { } p)
+        {
+            Presentation = p.Mode;
+            PresentedAsMatterId = p.Mode == InvoicePresentation.AsOneMatter ? p.PresentedAsMatterId : null;
+            PresentedAsTitle = p.Mode == InvoicePresentation.AsOneMatter && !string.IsNullOrWhiteSpace(p.PresentedAsTitle) ? p.PresentedAsTitle.Trim() : null;
+            ShowLineMatter = p.Mode == InvoicePresentation.AsOneMatter && p.ShowLineMatter;
+        }
+
+        if (data.Discounts is { } discounts)
+        {
+            SetDiscounts(discounts, now);
+        }
+
         SetPayors(payors, now);
         Touch(user, now);
     }
@@ -202,6 +240,26 @@ public sealed class BillingArrangement : IVersioned
 
     /// <summary>A Fee Type whose method uses no fixed fee clears the terms (spec §2 rule 14).</summary>
     internal void ClearFixedFee() => FixedFee = new();
+
+    /// <summary>Replaces the discounts in the order sent, keeping the row (and its id) of one sent with its id.</summary>
+    private void SetDiscounts(IReadOnlyList<DiscountData> discounts, DateTimeOffset now)
+    {
+        var existing = _discounts.ToDictionary(d => d.Id);
+        _discounts.Clear();
+        for (var i = 0; i < discounts.Count; i++)
+        {
+            var data = discounts[i];
+            if (data.Id is { } id && existing.Remove(id, out var row))
+            {
+                row.Set(data, i);
+                _discounts.Add(row);
+            }
+            else
+            {
+                _discounts.Add(ArrangementDiscount.Create(Id, data, i, now));
+            }
+        }
+    }
 
     /// <summary>Replaces the Payors, keeping the row (and its id) of a Person that stays.</summary>
     public void SetPayors(IReadOnlyList<PayorData> payors, DateTimeOffset now)
@@ -506,8 +564,17 @@ public sealed class BillingCoverage
     public ItemKind ItemKind { get; private set; }
     public DateOnly FromMonth { get; private set; }
     public DateOnly? ToMonth { get; private set; }
+
+    /// <summary>
+    /// Fees rows only: the Matter discount (%), which replaces the arrangement's standard discount for this Matter (spec §1.1, §3;
+    /// SISJURI per-Caso <c>DESCPADRAO</c>).
+    /// </summary>
+    public decimal? MatterDiscountPercent { get; private set; }
+
     public string CreatedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+
+    internal void SetMatterDiscount(decimal? percent) => MatterDiscountPercent = ItemKind == ItemKind.Fees ? percent : null;
 
     public static BillingCoverage Create(Guid arrangementId, Guid matterId, ItemKind kind, DateOnly from, DateOnly? to, string user, DateTimeOffset now) => new()
     {
@@ -554,9 +621,12 @@ public static class Months
 /// <summary>An arrangement's settings as sent (Payors and Coverage apart).</summary>
 /// <param name="FixedFee">Null keeps the fixed-fee terms.</param>
 /// <param name="InstalmentsNeedApproval">Null keeps the setting.</param>
+/// <param name="Discounts">Null keeps the discounts; a list replaces them.</param>
+/// <param name="Presentation">Null keeps the presentation settings.</param>
 public sealed record ArrangementData(
     string Name, Guid? FeeTypeId, string Currency, string InvoiceLanguage, string? CoverLetterLanguage, string? Narrative, string? Notes,
-    FixedFeeTerms? FixedFee = null, bool? InstalmentsNeedApproval = null);
+    FixedFeeTerms? FixedFee = null, bool? InstalmentsNeedApproval = null, IReadOnlyList<DiscountData>? Discounts = null,
+    PresentationData? Presentation = null);
 
 /// <summary>
 /// A Payor as sent: <see cref="AddressId"/> null means the Person's main address. <see cref="Overrides"/> and

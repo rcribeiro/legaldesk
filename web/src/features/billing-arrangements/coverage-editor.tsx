@@ -7,22 +7,25 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
+import type { Locale } from "@/i18n/locale";
 import { useApi } from "@/useApi";
 
 import { fromMonthInput, ITEM_KINDS, toMonthInput, type Arrangement, type ItemKind } from "./api";
+import { formatDecimalInput, parseDecimalInput } from "./decimal-input";
 import { billingMessages } from "./messages";
 import { firmMonth } from "./firm-month";
 
-type Row = { key: string; matterId: string; itemKind: ItemKind; from: string; to: string };
+type Row = { key: string; matterId: string; itemKind: ItemKind; from: string; to: string; discount: string };
 
 let next = 0;
-const rowsOf = (a: Arrangement): Row[] =>
+const rowsOf = (a: Arrangement, locale: Locale): Row[] =>
   a.coverage.map((c) => ({
     key: c.id,
     matterId: c.matterId,
     itemKind: c.itemKind,
     from: toMonthInput(c.fromMonth),
     to: toMonthInput(c.toMonth),
+    discount: formatDecimalInput(c.matterDiscountPercent, locale),
   }));
 
 /**
@@ -40,9 +43,9 @@ export function CoverageEditor({
   onSaved: (a: Arrangement, message: string) => void;
 }) {
   const api = useApiClient();
-  const { m } = useI18n(billingMessages);
+  const { m, locale } = useI18n(billingMessages);
   const { m: pm } = useI18n(problemMessages);
-  const [rows, setRows] = useState<Row[]>(() => rowsOf(arrangement));
+  const [rows, setRows] = useState<Row[]>(() => rowsOf(arrangement, locale));
   const [reason, setReason] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
@@ -62,6 +65,12 @@ export function CoverageEditor({
   const matterOptions = new Map([...known, ...options] as [string, string][]);
 
   async function save() {
+    const notNumbers = rows.flatMap((r, i) =>
+      r.itemKind === "Fees" && Number.isNaN(parseDecimalInput(r.discount, locale))
+        ? [`coverage[${i}].matterDiscountPercent`]
+        : [],
+    );
+    if (notNumbers.length > 0) return setErrors(Object.fromEntries(notNumbers.map((k) => [k, m.invalidNumber])));
     setBusy(true);
     setFailure(null);
     const result = await api
@@ -73,6 +82,7 @@ export function CoverageEditor({
           itemKind: r.itemKind,
           fromMonth: fromMonthInput(r.from),
           toMonth: fromMonthInput(r.to),
+          matterDiscountPercent: r.itemKind === "Fees" ? parseDecimalInput(r.discount, locale) : null,
         })),
       })
       .finally(() => setBusy(false));
@@ -85,7 +95,7 @@ export function CoverageEditor({
     }
     setErrors({});
     setReason("");
-    setRows(rowsOf(result.data));
+    setRows(rowsOf(result.data, locale));
     onSaved(result.data, m.coverageSaved);
   }
 
@@ -100,12 +110,15 @@ export function CoverageEditor({
         <div className="overflow-x-auto rounded-lg border" role="table" aria-label={m.coverage}>
           <div
             role="row"
-            className="grid min-w-[44rem] grid-cols-[1.6fr_1fr_9rem_9rem_auto] gap-2 bg-muted px-3 py-2 text-xs font-semibold text-muted-foreground"
+            className="grid min-w-[52rem] grid-cols-[1.6fr_1fr_9rem_9rem_7rem_auto] gap-2 bg-muted px-3 py-2 text-xs font-semibold text-muted-foreground"
           >
             <span role="columnheader">{m.matter}</span>
             <span role="columnheader">{m.itemKind}</span>
             <span role="columnheader">{m.fromMonth}</span>
             <span role="columnheader">{m.toMonth}</span>
+            <span role="columnheader" title={m.matterDiscountHelp}>
+              {m.matterDiscount}
+            </span>
             <span role="columnheader" className="sr-only">
               {m.remove}
             </span>
@@ -116,12 +129,13 @@ export function CoverageEditor({
               errors[`coverage[${i}].fromMonth`] ??
               errors[`coverage[${i}].toMonth`] ??
               errors[`coverage[${i}].matterId`] ??
-              errors[`coverage[${i}].itemKind`];
+              errors[`coverage[${i}].itemKind`] ??
+              errors[`coverage[${i}].matterDiscountPercent`];
             return (
               <div
                 key={row.key}
                 role="row"
-                className="grid min-w-[44rem] grid-cols-[1.6fr_1fr_9rem_9rem_auto] items-center gap-2 border-t px-3 py-2"
+                className="grid min-w-[52rem] grid-cols-[1.6fr_1fr_9rem_9rem_7rem_auto] items-center gap-2 border-t px-3 py-2"
               >
                 <span role="cell" className="flex items-center gap-2">
                   <Select
@@ -172,6 +186,19 @@ export function CoverageEditor({
                     onChange={(e) => set(i, { to: e.target.value })}
                   />
                 </span>
+                <span role="cell" data-tour={i === 0 ? "coverage-matter-discount" : undefined}>
+                  {row.itemKind === "Fees" && (
+                    <Input
+                      inputMode="decimal"
+                      aria-label={`${m.matterDiscount} ${i + 1}`}
+                      placeholder={m.standardDiscountShort}
+                      value={row.discount}
+                      disabled={!canEdit}
+                      aria-invalid={!!errors[`coverage[${i}].matterDiscountPercent`]}
+                      onChange={(e) => set(i, { discount: e.target.value })}
+                    />
+                  )}
+                </span>
                 <span role="cell">
                   {canEdit && (
                     <Button
@@ -186,7 +213,7 @@ export function CoverageEditor({
                   )}
                 </span>
                 {error && (
-                  <p role="alert" className="col-span-5 text-xs text-destructive">
+                  <p role="alert" className="col-span-6 text-xs text-destructive">
                     {error}
                   </p>
                 )}
@@ -212,6 +239,7 @@ export function CoverageEditor({
                   key: `new-${next++}`,
                   matterId: "",
                   itemKind: "Fees",
+                  discount: "",
                   from: firmMonth(),
                   to: "",
                 },
