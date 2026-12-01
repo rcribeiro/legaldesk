@@ -270,7 +270,7 @@ public sealed class BillingIssueApiTests(DatabaseFixture database)
         var category = (string)(await admin.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct).OkAsync(ct, HttpStatusCode.Created))["id"]!;
         var person = (string)(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Ana Fictícia", taxId = "11144477735" }, ct).OkAsync(ct, HttpStatusCode.Created))["id"]!;
         var professional = (string)(await admin.PostAsJsonAsync("/api/professionals",
-            new { personId = person, initials = "AF", startedOn = "2024-01-02", login = "ana.admin", period = new { categoryId = category, partner = false, dailyHours = 8m } }, ct)
+            new { personId = person, initials = "AF", startedOn = "2024-01-02", login = "ana.admin", period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 8m } }, ct)
             .OkAsync(ct, HttpStatusCode.Created))["id"]!;
         var type = (string)(await admin.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct).OkAsync(ct, HttpStatusCode.Created))["id"]!;
         return new Setup(factory, admin, factory.CreateClient().As("fabio.billing", tenant, "user"), factory.CreateClient().As("bruno.lawyer", tenant, "user"), professional, type);

@@ -37,7 +37,7 @@ public sealed class TimeEntriesPreloadRerunTests(DatabaseFixture database)
         var category = await IdAsync(admin.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct), ct);
         var person = await IdAsync(admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Bruno Fictício", taxId = "39053344705" }, ct), ct);
         var professional = await IdAsync(admin.PostAsJsonAsync("/api/professionals",
-            new { personId = person, initials = "BF", startedOn = "2020-01-02", period = new { categoryId = category, partner = false, dailyHours = 8m } }, ct), ct);
+            new { personId = person, initials = "BF", startedOn = "2020-01-02", period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 8m } }, ct), ct);
         var client = await IdAsync(admin.PostAsJsonAsync("/api/clients", new
         {
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11222333000181", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },

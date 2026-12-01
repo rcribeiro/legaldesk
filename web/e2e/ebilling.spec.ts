@@ -37,10 +37,20 @@ async function setUp(page: Page, stamp: number) {
     taxId: randomCpf(),
   });
   const initials = `EB${stamp}`.slice(0, 10);
+  // Every Professional Period has an Office and a Practice Group: the demo Tenant's (`make seed`).
+  const offices = await apiCall(page, "GET", "/api/reference-lists/offices?search=SP-DEMO");
+  const groups = await apiCall(page, "GET", "/api/reference-lists/practice-groups?search=CONT");
+  const firstId = (r: { json: Record<string, unknown> | null }) => (r.json!.items as { id: string }[])[0].id;
   const professional = await apiCall(page, "POST", "/api/professionals", {
     personId: person.json!.id,
     initials,
-    period: { categoryId: category.json!.id, partner: false, dailyHours: 8 },
+    period: {
+      categoryId: category.json!.id,
+      partner: false,
+      dailyHours: 8,
+      officeId: firstId(offices),
+      practiceGroupId: firstId(groups),
+    },
   });
   expect(professional.status).toBe(201);
   const activity = `Pesquisa EB ${stamp}`;

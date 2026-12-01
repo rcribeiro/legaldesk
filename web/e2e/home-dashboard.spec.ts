@@ -177,7 +177,26 @@ async function ensureProfessional(page: Page, login: "ana.admin" | "bruno.lawyer
         personId: ((await person.json()) as { id: string }).id,
         initials: unique,
         login,
-        period: { categoryId: ((await category.json()) as { id: string }).id, partner: false, dailyHours: 8 },
+        period: {
+          categoryId: ((await category.json()) as { id: string }).id,
+          partner: false,
+          dailyHours: 8,
+          // Every Professional Period has an Office and a Practice Group: the demo Tenant's (`make seed`).
+          officeId: (
+            (await (
+              await fetch("/api/reference-lists/offices?search=SP-DEMO", {
+                headers: { Authorization: `Bearer ${token}` },
+              })
+            ).json()) as { items: { id: string }[] }
+          ).items[0].id,
+          practiceGroupId: (
+            (await (
+              await fetch("/api/reference-lists/practice-groups?search=CONT", {
+                headers: { Authorization: `Bearer ${token}` },
+              })
+            ).json()) as { items: { id: string }[] }
+          ).items[0].id,
+        },
       });
       return professional.ok || professional.status === 422 ? "ok" : `professional failed: ${professional.status}`;
     },

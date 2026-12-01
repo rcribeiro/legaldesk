@@ -68,6 +68,13 @@ export const NAV_GROUPS: NavGroup[] = [
         tour: "nav-billing-issues",
         permission: "billing-issues.view",
       },
+      {
+        to: "/rates/tables",
+        label: "rateTables",
+        icon: "table_chart",
+        tour: "nav-rate-tables",
+        permission: ["rates.view", "rates.edit"],
+      },
     ],
   },
   {

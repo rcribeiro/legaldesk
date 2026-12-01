@@ -1,0 +1,375 @@
+# Spec: Pre-bill Emission (hourly and fixed fee), Pre-load of Billing Arrangements and the Pre-bill Parity Run
+
+**Status:** Proposed 2026-12-01 for milestone 2 of the billing baseline ("Pre-bills for hourly and fixed fee, with discounts, Payor splits, Invoice Contacts, Billing Issues and review by Matter; Pre-load of Billing Arrangements; Parity Report v1", target 10–12 Dec 2026). ADR-0055 records the decisions that bind other Features. Follows ADR-0045 (Billing Arrangements, Billing Issues), ADR-0047 (Pre-bill Batches), ADR-0041 as amended by ADR-0053 §8 (valuations from Billable Time), ADR-0053 (Billing Review, hold setting), ADR-0039 (rates), ADR-0036 and `docs/specs/access-by-permission.md` (Permissions), ADR-0028/0029/0030 (Data Issues, Legacy Archive), ADR-0026 (portable data), ADR-0048 (no OFFSET, exports in the worker). Wording follows `GLOSSARY.md` and `docs/terminology.md`; legacy evidence is cited as `file:line` (ADR-0014).
+
+Abbreviations: `S11` = `/mnt/e/Projetos/sisjuriv11`; `OBJ` = `S11/BCSFaturamento/Scripts/Atualizacao/02 - Objetos BCSFaturamento Versao Atual.sql`; `ATU` = `S11/BCSFaturamento/Scripts/Atualizacao/00 - Atualizacao.sql`; `LD` = `/mnt/e/Projetos/_trunk/LegalDesk`; `BO` = `LD/Banco de dados/Oracle/BackOffice LegalDesk 01 - Estrutura Dados.sql`; `BKO` = `LD/.ia/BackOffice`; `STR` = the legacy structure print of 2026-11-30 (`make legacy-structure`, dictionary views only, no rows, not committed) of `RCR.PRE_FATURA`, `RCR.PRE_FATPASTA`, `RCR.PRE_TOTADV`, `RCR.FATURA`, `RCR.FATPASTA`, `RCR.TOTADV`, `SSJR.TIME_SHEET_FATURA`, `SSJR.DESPESA_FATURA`, `SSJR.LANCTABELADO_FATURA`, `SSJR.CONDVENCIMENTOS_FATURA`, `SSJR.FAT_PREFATURA_PAGADORES`, `RCR.COBRANCAPREFAT`, `RCR.FATURAMINUTA`, `RCR.FILA_IMPRESSAO`, `RCR.FILA_IMPRESSAOCASOS`, `SSJR.FAT_CONDVENCIMENTOS`, `SSJR.CAD_MULTIPAYER_PASTA`, `RCR.COPIAFATURA`, `SSJR.FAT_LIMITE_MULTIPAYER`, `SSJR.FAT_PERCENTUAL_RATEIO_FATURA`, `SSJR.FAT_SALDOLIMITE`; `BA` = `docs/specs/billing-arrangements.md`; `PB` = `docs/specs/prebill-batches.md`; `RV` = `docs/specs/rates-and-valuation.md`; `TR` = `docs/specs/time-review-by-matter.md`.
+
+## 1. Status and scope
+
+**In:** the Pre-bill (header per Billing Arrangement and period, a section per Matter, lines linked to the items they bill, the snapshot of the arrangement, totals, history, states); emission for the **hourly** method and the **fixed by instalments** method (`BA` §4); the one pure money function that turns valuations, instalments, discounts and Payor shares into amounts (`BA` §3 and §5, `BA` plan step 5); Payor splits with the leftover-cent rule; Invoice Contacts and per-Payor overrides copied into the snapshot (`BA` plan step 4); the Billing Issues emission raises (`BA` §13); the hold setting and the line's two review states (`TR` plan step 8); the minimal Pre-bill Batch that runs emission in M2 (`PB` plan steps 2 and 4, reduced); the Pre-bill list and page (read-only, cancel); the Pre-load of Billing Arrangements and instalments (`BA` §8, plan step 7) and what happens to open legacy pre-bills; the **Pre-bill Parity Run** (Parity Report v1); Permissions; volumes and performance.
+
+**Out (named so later Specs keep them):** Misto, Valor mínimo, overall and per-invoice caps, success fees, monetary correction of fixed amounts and currency conversion (milestone 3: each method's Spec; until then the arrangement gets Billing Issue `billing-method-not-available` or `missing-exchange-rate`, §3.9); expenses and flat-fee services (no expense or service records exist yet; the model has their line kinds, §3.1); **Pre-bill review** (editing lines, invoice discount typed by a reviewer, forwarding, recall; its own Spec, with ADR-0053's billed-as switch-over, `TR` plan step 9); Batch Filters, schedules, SSE progress, notifications, check only, skip review and PDF packages (`PB`, milestone 4); Draft Invoices and Invoices (milestone 5); gross-up and taxes (Regulation Reference).
+
+**In plain words.** The billing operator picks a month and some Billing Arrangements (or a Client, or all) and clicks "Gerar pré-faturas". In the background the platform takes, for each arrangement, the billable time of its Matters in that month that is not billed yet, values it with the rates already computed for each entry, adds the fixed-fee instalments that are due, applies the arrangement's discounts, splits everything among its Payors, and saves one Pre-bill with a section per Matter. Each Pre-bill keeps a copy of the arrangement as it was, so later changes don't move it. When something prevents a correct Pre-bill (a missing rate, discounts above the fees, time still waiting for the partner's review when the firm asked to wait) that arrangement gets a Billing Issue and the others continue. Before Cutover, the same arithmetic is run over SISJURI's invoices of the last twelve closed months and the Migration Report shows, for each one, whether the platform reaches the same amounts or why not.
+
+## 2. Terms
+
+No new glossary term except one entry proposed with this Spec:
+
+| Term | pt-BR | en (UI) | es | Meaning |
+|---|---|---|---|---|
+| Fixed-fee Instalment | Parcela | Installment | Cuota | One amount of a **Billing Arrangement**'s fixed-fee terms, with its reference period, due date and Matter, billed once on a **Pre-bill** (`BA` §4.1; SISJURI `SSJR.FAT_CONDVENCIMENTOS`) |
+
+Screen words (not domain terms): "Seção do caso" (a Pre-bill's Matter section), "Valores mudaram desde a geração" (`ADR-0041` §5 flag), "Incluído no honorário fixo" (a time line consumed by an instalment, §3.4).
+
+## 3. Behaviour
+
+### 3.1 The Pre-bill
+
+A Pre-bill belongs to one Billing Arrangement and one emission (one Pre-bill Batch unit, ADR-0047 §3). It is made of a header, Matter sections, lines, discount lines and Payor amounts. Everything that decides an amount is stored on it, so it can be shown, explained and audited without reading the arrangement again.
+
+**Header** (`prebill`):
+
+| Field | pt-BR | en | es | Rules |
+|---|---|---|---|---|
+| number | Número | Number | Número | Sequential per Tenant, reserved by the unit (gaps allowed: a rolled-back unit loses its number, as SISJURI's sequence does, `RCR.PRE_FATURA.NUMERO`, STR) |
+| arrangement, client | Regra, cliente | Arrangement, client | Acuerdo, cliente | Foreign keys inside Billing (arrangement) and to Legal (Client, ADR-0031) |
+| state | Situação | Status | Estado | §3.2 |
+| feesFrom, feesTo | Período de honorários | Fees period | Período de honorarios | From the batch (`PB` §3.1); `from` optional (null = everything pending up to `to`) |
+| itemKinds | Tipos de lançamento | Item kinds | Tipos de registro | The kinds the batch asked for that this arrangement covers; M2 bills **fees** only |
+| currency | Moeda | Billing currency | Moneda de facturación | The arrangement's, from the snapshot |
+| billingAttorney, billingOffice | Sócio responsável, escritório faturador | Billing attorney, billing office | Socio a cargo, oficina | Copied from the snapshot as columns, for filters |
+| snapshot | Condições da regra | Arrangement terms | Condiciones del acuerdo | JSON (`JsonColumn`): §3.3. Never changed after generation |
+| totals | Totais | Totals | Totales | fees gross, discounts, fees net, expenses (0 in M2), total; recomputed on every change of lines (review, later) |
+| engineVersion | | | | Version of the pure function (§3.6) that computed it |
+| valuesChanged, valuesChangedBy | Valores mudaram desde a geração | Values changed since generated | Los valores cambiaron | ADR-0041 §5: set when a line's Time Entry is revalued while the Pre-bill is *Em revisão*; the difference in the Pre-bill currency |
+| batch, batchUnit | Lote | Batch | Lote | `batch_unit_id` unique (ADR-0047 §4) |
+| generatedBy/At, canceledBy/At, cancelReason | | | | History; the full trail is in `prebill_event` |
+| version | | | | `IVersioned` (ADR-0026) |
+
+**Matter section** (`prebill_matter`): one per Matter with at least one line: Matter, its position on the Pre-bill (Matter code order), fees gross (sum of its rounding groups, §3.6 step 1, plus its instalment lines), each kind's subtotal, discounts, net. Presentation "as one Matter" (`BA` §5) is applied by the Invoice layout, never here: the Pre-bill always keeps each item's real Matter.
+
+**Line** (`prebill_line`):
+
+| Field | Rules |
+|---|---|
+| kind | `time` (M2), `instalment` (M2), `time-in-fixed-fee` (M2, §3.4, amount 0), later `service`, `expense`, `success-fee`, `minimum-adjustment`, `mixed-excess`, `cap-excess` (each by its method's Spec) |
+| source | `time_entry` id or `fixed_fee_instalment` id; unique among the Pre-bill's lines |
+| matter | The item's real Matter |
+| day | Time Entry day or instalment due date |
+| billedAs, category, invoiceCategory | From the valuation used (RV "Valuation"): the billed-as Professional, the Category of its Professional Period for the month, and the Category to print when a Rate Rule names one |
+| minutes | The entry's **Billable Time** at generation (ADR-0053 §8), copied because a later revaluation must be explainable against it |
+| rate, rateCurrency, value | The valuation's rate, the Rate Table currency and value (raw or 2 decimals per the Tenant's rounding mode, RV step 6) |
+| valuation, fingerprint | The `time_entry_valuation` id and inputs fingerprint used (ADR-0041 §5) |
+| factor | Conversion factor to the Pre-bill currency; 1 in M2 (a different currency is `missing-exchange-rate`, §3.9) |
+| reviewState | The entry's approval and Billing Review states at generation, for display (`TR` §3.3 "the Pre-bill line keeps both states for display") |
+| overrides | Nullable Billable Time, billable flag, billed-as, Narrative: reserved for the Pre-bill review Spec (ADR-0053 §4 last bullet: from the Pre-bill on, billing changes the line, never the entry). Null in M2 |
+| instalment | For `instalment`: number of total, reference period, base and billed value, description (`BA` §4.1) |
+
+The Narrative, Activity Type, Worked Time and e-billing codes are read from the Time Entry when shown: the entry is locked while on a Pre-bill (`TimeEntry.Locked`, ADR-0053 §4), so copying them would only cost space (about 70% of a line's bytes).
+
+**Discount line** (`prebill_discount`): Matter, Payor (null when it applies to all), source (arrangement discount id, Matter discount, Payor discount, and later invoice discount and cap excess), label in the invoice language, kind (percentage or fixed), percentage, base, amount, itemised, order (`BA` §3 print order).
+
+**Payor amount** (`prebill_payor_amount`): Payor (position in the snapshot), Matter, Item Kind, gross, discounts, net. Σ over Payors = the Matter's amounts exactly (§3.6 step 6). Each Payor's Invoice (milestone 5) is the sum of its rows.
+
+**History** (`prebill_event`): generated (batch, unit, counts), values changed (by which revaluation message), canceled (reason), and later every review action; who and when.
+
+### 3.2 States
+
+| State | pt-BR | en | es | Arrives |
+|---|---|---|---|---|
+| `in-review` | Em revisão | In review | En revisión | **M2**: every generated Pre-bill starts here |
+| `canceled` | Cancelada | Canceled | Cancelada | **M2** |
+| `forwarded-draft`, `forwarded-invoice` | Encaminhada para minuta / para faturar | Ready for draft invoice / Ready to bill | Enviada a borrador / a facturar | Pre-bill review Spec; batches that skip review (`PB` §3.3, M4) |
+| `draft-issued` | Minuta emitida | Draft invoice issued | Borrador emitido | Draft Invoice Spec (M5) |
+| `invoiced` | Faturada | Billed | Facturada | Invoice Spec (M5) |
+
+There is **no "draft" Pre-bill state**: what an operator wants to see before generating is *Check only* (`PB` §8, M4), and the draft the Client approves is the **Draft Invoice** (glossary). SISJURI's eleven situations (`RCR.PRE_FATURA.SITUACAO` 0–10, STR; meanings `docs/legacy/prebill-batch-research.md` §2.5) and LegalDesk 12 BackOffice's `P, R, AF, EF, EM, ME, FT, C` (`BKO/10-estados-e-regras.md:9-18`) map onto these when their Specs arrive; none is migrated (§6.3).
+
+**Cancel** (M2): *Em revisão* → *Cancelada*, with a reason (≤ 2,000, as LegalDesk 12 `CancelamentoPrefatura`, `BKO/10-estados-e-regras.md:40`), in one transaction: the lines stay for history; the Time Entries are released through Time & Expense's contract (§3.7); instalments go back to *pending*; Billing Issues are not touched. A canceled Pre-bill never comes back; the next batch makes a new one (`PB` §3.4).
+
+**Versioning.** The header is `IVersioned`. Generation writes revision 1; each later change (review, M4+) is one `prebill_event` row with the values before and after and bumps the version; lines are updated in place, never copied. LegalDesk 12 BackOffice copies the whole composition per revision (`FAT_PREFAT_REV_BKO`, `FAT_PREFAT_ITEM_BKO`, BO:7698-7859): for a 1,000-line Pre-bill reviewed ten times that is 10,000 line rows; an event log gives the same audit at one row per change.
+
+### 3.3 The snapshot
+
+Taken in the unit's transaction from the arrangement as it is when the unit runs (ADR-0047 §7): Fee Type and billing method; currency and languages; billing office and attorney; payment method and bank account; invoice template; presentation (`BA` §5); `draftRequired`; the **Payors** in their order with shares, billing addresses, PO numbers, **Invoice Contacts** (primary first) and **per-Payor overrides already resolved to effective values** with their origin ("da regra" / "deste pagador", `BA` §1.2); the **discounts** in force for the period (`BA` §3, with each coverage row's Matter discount); the fixed-fee terms used (`BA` §4.1); the coverage rows that routed the items; the arrangement's `version`. About 2–20 KB of JSON per Pre-bill.
+
+Rules: `BA` §2 rule 10 (a change to the arrangement never changes an open Pre-bill; the arrangement shows "N pré-faturas abertas usam os valores anteriores"); the Invoice (M5) reads Payors, contacts and overrides from the snapshot, never from the arrangement.
+
+### 3.4 What a unit bills (M2)
+
+For arrangement *A*, fees period [*from*, *to*] and Item Kinds *K* of the batch:
+
+1. **Gates.** If *A* is not ready to bill (`BA` §2 rule 7) → `arrangement-not-ready`. If its method is not hourly or fixed by instalments → `billing-method-not-available` (§3.9). If fees billing is stopped on *A* (`billingStopped`, `BA` §1) → nothing to bill for fees.
+2. **Routing.** Fees coverage rows of *A* (`BA` §1.1) give, per Matter, the months *A* bills; intersected with [*from*, *to*] they give **date ranges per Matter**. Items outside them belong to other arrangements or to nobody (`not-covered`, raised by the Coverage Check, ADR-0045 §2).
+3. **Time Entries** (hourly, and fixed by instalments for §3.4 step 5): billable, *Unbilled*, not on a Pre-bill, not locked by the fixed-fee review (`TimeEntry.Locked` false), dated in the ranges, read through `IPrebillItems.PageTimeAsync` (`TimeExpense.Contracts`, new) in pages of 2,000 by keyset (`matter_id`, `worked_on`, `id`). Non-billable entries are never selected (SISJURI `cobrar = 'S'`, ATU:4548-4549; `docs/legacy/prebill-batch-research.md` §2.2). Entries already on an open Pre-bill are not selected (`PB` §3.4).
+4. **Valuations.** The unit drains the pending revaluation messages of its Matters first (ADR-0041 §6, ADR-0047 §7), then reads each entry's current valuation (Billing's own `time_entry_valuation`, by primary key in IN lists of 500). A valuation whose trace says *no rate*, *no Professional Period* or *no Matter Rate Terms* becomes `missing-rate`, `missing-professional-period` or `missing-rate-table`; two Rate Table currencies among one Matter's hours become `rate-table-currency` (SISJURI aborts the run there, OBJ:8255); a Rate Table currency other than the arrangement's (or a Payor's) becomes `missing-exchange-rate` until Exchange Rates exist (M3).
+5. **Fixed by instalments.** Instalments of *A* that are *pending*, approved when `instalmentsNeedApproval` (else `instalment-not-approved`, naming them), with a **due date ≤ *to* + the lead days** (Tenant Setting `billing.instalmentLeadDays`, national and foreign, from SISJURI's `SUGVENCNAC` / `SUGVENCINTER`: SISJURI offers an instalment when `today + lead days ≥ due date`, OBJ:463-470, `B.SITUACAO = 'N'`). Each becomes an `instalment` line on **its Matter** (the instalment's Matter, §6.1; the Matter SISJURI keeps it on, `FAT_CONDVENCIMENTOS.PASTA`, STR) at its base value; terms with a correction index are `billing-method-not-available` until M3 (`PB` §3.6). Missing required terms → `fixed-fee-incomplete`.
+   **Time of a fixed-fee arrangement:** when the Tenant Setting `billing.fixedFeeConsumesTime` is on (SISJURI preference `VINCTSFATFIXO`, OBJ:7628; cursor `CTimeSheet4` links the Caso's time entries dated in the instalment's reference period to the fixed invoice, OBJ:7019-7058), the billable Time Entries of *A*'s Matters dated in a billed instalment's reference period become `time-in-fixed-fee` lines at amount 0 ("Incluído no honorário fixo"), keep their valuation for reports, and are billed with the instalment. Off: they stay Unbilled. Default and meaning to be confirmed (§8, question 1).
+6. **Hold setting** (`billing.holdPrebillsUntilTimeReviewed`, ADR-0053 §8, `TR` example 19): when on and any selected billable entry is *Pending* in Billing Review, the unit raises `time-not-reviewed` naming each Matter and its count, and generates nothing.
+7. **Compute** with the pure function (§3.6). Discounts above the amount they apply to → `discounts-exceed-amount` (`BA` §3 step 8).
+8. **Nothing to bill** when no line results; the unit says which open Pre-bills hold the rest (`PB` §3.4).
+9. **Write**, in the unit's single transaction (ADR-0047 §3): header, sections, lines (batched inserts of 500), discount lines, Payor amounts, event; link the items (§3.7); mark instalments *on a Pre-bill*; raise or reopen Billing Issues, or resolve the arrangement's open emission Issues for this batch's parameters (`BA` §13 lifecycle); commit.
+
+One Billing Issue per cause (`BA` §13): a unit with three Categories missing in one Rate Table raises one `missing-rate` listing the three. The unit collects every cause it can see before stopping (it does not stop at the first), so the operator fixes them in one pass.
+
+### 3.5 Examples of what reaches a Pre-bill
+
+Hourly arrangement, November 2026: BF's 3 entries of 60 minutes at 400,00 and CF's 2 entries of 90 minutes at 650,00 on M1 → section M1: BF group 1.200,00, CF group 1.950,00, fees gross 3.150,00. Fixed by instalments, R$ 5.000,00 monthly, instalment 3/12 for 11/2026 due 05/12/2026, lead days 10, batch up to 30/11/2026: 05/12 ≤ 30/11 + 10 → billed on M1 (its Matter) as "Parcela 3/12 – 11/2026" 5.000,00; with `fixedFeeConsumesTime` on, the 6 November entries of M1 are listed at 0,00 under it.
+
+### 3.6 The money function (one function, one rounding rule)
+
+`PrebillMath.Compute(input) → result`, pure, in `Billing.Domain`, decimal only, no I/O, no clock. Input: per Matter the valued lines (value, rate, rate currency, factor, billed-as, invoice Category), instalment amounts, the snapshot's discounts and Payors; optional invoice discount (for review and the Parity Run). Output: rounding groups, Matter gross, discount lines, Payor amounts, totals, and the Billing Issues it detects. The same function serves emission, the Pre-bill review's recomputation (later), the Parity Run (§7) and Check only (M4). **The one rounding rule** is `Money.Round` (2 decimals, midpoint away from zero, Oracle's `ROUND`; RV step 6), applied only at the points below; every other intermediate is exact.
+
+1. **Rounding groups.** A Matter's time fees are the sum, per **rounding group** (Matter, billed-as Professional, rate, invoice Category, rate currency, factor), of `Money.Round(Σ values × factor)`. SISJURI does exactly this (`SSJR.FAT_VW_FATURAMENTO_TS_RESADVG`: `Round(sum(valor_advg) × indice, 2)` grouped by Caso, Professional, rate, index, currency and Category, ATU:2243-2254; summed per Caso by `FAT_VW_FATURAMENTO_TS_PASTA`, ATU:2256-2266), and LegalDesk 12's engine reproduces it (`BKO/11-calculos.md` §2, "Bruto do caso"). With the Tenant's raw rounding mode, two entries of 30 minutes at 283,33 by two Professionals give 141,67 + 141,67 = **283,34**; by one Professional, **283,33**. With the 2-decimal mode each value is already rounded (RV step 6) and the group sum is exact. Instalment amounts are already in cents. **Matter gross** = Σ groups + instalments.
+2. **Cap excess and minimum** (milestone 3): zero in M2; the slot exists in the order of `BA` §3 step 2.
+3. **Percentage discounts**, per Matter, each `Money.Round(base × % / 100)` once, base = the Matter's gross (default, SISJURI `descontoincond = descpadrao / 100 × valorh_faturado`, OBJ:12982, 13066) or the amount after the discounts above it when the discount says so. The coverage row's Matter discount replaces the standard one for that Matter (`BA` §3). **Fixed instalments are fees** and take percentage discounts: SISJURI applies `descpadrao` to `valorh_faturado`, which for a fixed invoice is the fixed value (`DECODE(vlcFixo, 'S', vliValorHFaturado1, …)`, OBJ:12954).
+4. **Fixed-amount discounts** (and later the reviewer's invoice discount): spread over the Matters in proportion to their base with **`Allocation.Spread`** (below).
+5. **Discounts never exceed** the amount they apply to (`BA` §3 step 8): checked per Matter and in total → `discounts-exceed-amount` listing each discount, its base and the excess.
+6. **Payor split.** Each Matter's gross, and each of its discount lines, is split among the Payors by share with `Allocation.Spread`, so Σ Payors = Matter exactly, for every line. A Payor with its own discount (`BA` §1.2) gets its percentage discount lines recomputed on its share of the gross, `Money.Round(gross_p × %_p / 100)`, replacing its split of the arrangement's percentage discounts (ADR-0045 §4); fixed amounts still split by share.
+7. **Totals** = sums of the stored, rounded amounts (never re-rounded).
+
+**`Allocation.Spread(amount, parts)`** (one routine for every spread: discounts over Matters, amounts over Payors, and later amounts over e-billing lines): each part gets `Money.Round(amount × base_i / Σ base)` (for Payors, `amount × share_i / 100`); the remainder `amount − Σ parts` (positive or negative, in cents) goes **whole to the part with the largest base after conversion to the Pre-bill currency**, ties to the **earliest** part: the lowest Matter code for Matters, the first Payor in the arrangement's order for Payors (product owner decision 35, 2026-11-30, `BA` §3 step 7; extended here to Payor splits, §8 decision B). Examples: 100,00 over three Matters of 1.000,00 → 33,33 each, remainder 0,01 to the lowest Matter code → 33,34 / 33,33 / 33,33. 100,01 split 50/50 → 50,01 + 50,01 = 100,02, remainder −0,01 to the first Payor → **50,00** and **50,01**.
+
+**Intentional Divergences from SISJURI** (each declared by the Parity Run, §7): SISJURI rounds each Payor's share on its own (`round(g.valorh_faturado × f.percentual / 100, 2)`, OBJ:11888-11893; split of `pd_multipayer`, OBJ:14675-14681), so its Payor Invoices can add up to a cent more or less than the Pre-bill (it even special-cases "100,05 / 2", OBJ:10185-10186): `prebill-payor-cent`. SISJURI never applies the remainder of a spread discount (Suspect 7, `docs/legacy/billing-arrangements-research.md` §4.6): `prebill-discount-remainder`.
+
+The function is tested by unit tests and by conformance vectors in `tests/conformance/prebill-math.json` (input, expected groups, lines and Payor amounts), each Acceptance Example a vector. The web never computes an amount (it displays the server's), so there is no TypeScript runner; if it ever does, it runs the same file.
+
+### 3.7 Linking items (Time & Expense contract)
+
+`IPrebillItems` (`TimeExpense.Contracts`, implemented by Time & Expense, used inside Billing's unit transaction on the same connection, as ADR-0047 §7 and its Consequences ask):
+
+- `PageTimeAsync(ranges per Matter, after, 2000)` → entries (id, Matter, day, Billable Time, billable, billed-as, approval and Billing Review states, version, locked).
+- `LinkAsync(entries with the versions read)`: per 500 ids, `SELECT id, version … FOR UPDATE` (portable on both databases), compare with the versions read, then `UPDATE time_entry SET on_pre_bill = 1, version = version + 1 WHERE id IN (…) AND on_pre_bill = 0 AND billing_status = 'Unbilled'`; any mismatch or affected count below the expected throws `concurrent-change` and the unit retries (ADR-0047 §5, `PB` example 5). An edit after the commit gets `entry-locked`.
+- `UnlinkAsync(ids)`: on cancel; `on_pre_bill = 0`, version + 1.
+
+Which Pre-bill an entry is on is answered by Billing's `prebill_line (source_kind, source_id)` index, so Time & Expense keeps only its flag (no reference to a Billing table). Revaluation of an entry on an *Em revisão* Pre-bill (ADR-0041 §5) compares the new valuation's fingerprint with the line's and sets the header's "values changed" flag and difference in the same worker batch; it never changes the line.
+
+### 3.8 Payors, Invoice Contacts and per-Payor overrides
+
+Built on the arrangement by `BA` plan step 4 (Invoice Contacts on the arrangement's Payors, ADR-0035 slice 6 retargeted; overrides with effective values). Emission only reads them into the snapshot (§3.3). In M2 they change amounts in two ways: the Payor's share (§3.6 step 6) and its discount override. A Payor currency override different from the arrangement's needs an Exchange Rate (`missing-exchange-rate` until M3); the other overrides (template, languages, bank account, office, ISS, closing type, service code, draft required, email) are carried for the Draft Invoice and Invoice Specs.
+
+### 3.9 Billing Issues raised by emission
+
+The codes of `BA` §13 that M2 can meet, plus three:
+
+| Code | Raised when | Where to fix |
+|---|---|---|
+| `missing-rate`, `missing-professional-period`, `missing-rate-table`, `rate-table-currency` | From the entries' valuations (§3.4 step 4) | as `BA` §13 |
+| `missing-exchange-rate` | A conversion is needed (Rate Table or Payor currency ≠ Pre-bill currency); always in M2, since Exchange Rates arrive in M3 (decision 37) | Exchange Rates (M3); until then, the arrangement or the Rate Table |
+| `discounts-exceed-amount` | §3.6 step 5 | Arrangement, Discounts tab |
+| `arrangement-not-ready`, `fixed-fee-incomplete` | §3.4 steps 1 and 5 | Arrangement |
+| `time-not-reviewed` (ADR-0053 §8) | Hold setting on and billable entries *Pending* in Billing Review; one Issue naming each Matter and count | Revisão por caso, filtered by the Matters |
+| **`instalment-not-approved`** (new) | An instalment due in the period needs approval and has none (SISJURI `APROVADO`, `FAT_CONDVENCIMENTOS`, STR; the view's `parcela_aprovada`, OBJ:446) | Arrangement, Fixed fee tab |
+| **`billing-method-not-available`** (new, temporary) | The arrangement's method is Misto, Valor mínimo or hourly with a cap, or its fixed terms correct by an index (milestone 3). Dismissable; removed by milestone 3 | None until then; the text says which release brings it |
+
+Texts in pt-BR, en and es, with "Onde corrigir", in `features/billing-issues/messages` as the existing codes. `not-covered` stays the Coverage Check's (`BA` §13a); the batch page shows the count of open `not-covered` Issues of the batch's Clients so the operator sees uncovered work before billing.
+
+### 3.10 Running emission in M2: the minimal Pre-bill Batch
+
+Every generation is a Pre-bill Batch (ADR-0047 §1). M2 ships the batch **core** of `PB` plan step 4 without what milestone 4 adds:
+
+- **In M2:** `prebill_batch`, `prebill_batch_unit`, `prebill_arrangement_claim` (both migrations); units run on the existing worker queue (`IJobQueue`, `Platform/Jobs`, one job per unit, `JobLimits(PerTenant: billing.prebillBatchParallelism)`); lease, retry 3 times, `failed`, `skipped-in-other-batch`, idempotent by `batch_unit_id`; criteria **arrangements**, **Clients** or **all**, the fees period (`to` required), initial status *Em revisão* only; outcome counts on the batch page by polling `GET /api/prebill-batches/{id}` every 5 s (no SSE yet); "Reprocessar" from Billing Issues (`BA` §13) as a successor batch; cancel and re-run failed.
+- **M4 adds** Batch Filters and every criterion of `PB` §3.2, schedules, SSE and ETA, notifications, check only, skip review, PDF package, auto-pause.
+- **Entry points:** "Gerar pré-faturas" on Faturamento › Pré-faturas (dialog: arrangements or Clients picker, or all; period), and "Gerar pré-fatura" on an arrangement's page (that arrangement; 409 `arrangement-in-batch` when it is in a running batch, ADR-0047 §6).
+
+### 3.11 API
+
+| Method and path | Permission | Notes |
+|---|---|---|
+| `POST /api/prebill-batches` | `prebill-batches.run` | M2 body: `{ arrangementIds? , clientIds?, all?, feesTo, feesFrom?, itemKinds }`; 202 + id; `Idempotency-Key` as `PB` §11 |
+| `GET /api/prebill-batches/{id}`, `…/units?outcome=&after=` | owner or `prebill-batches.view-all` | header with counts; units keyset (outcome, weight desc, id) |
+| `GET /api/prebills?state=&clientId=&arrangementId=&batchId=&billingAttorneyId=&feesTo=&after=&pageSize=` | `prebills.view` | keyset on (generated_at desc, id desc), 25–100; counts per state with the first page only |
+| `GET /api/prebills/{id}` | `prebills.view` | header, snapshot summary, Matter sections, discount lines, Payor amounts, Billing Issues of its unit |
+| `GET /api/prebills/{id}/lines?matterId=&kind=&after=&pageSize=` | `prebills.view` | keyset on (matter position, kind, day, id), ≤ 200 |
+| `POST /api/prebills/{id}/cancel` | `prebills.cancel` | `{ version, reason }`; 409 on stale version or state |
+| `GET /api/prebills/{id}/history` | `prebills.view` | events |
+| Exports source `prebills` and `prebill-lines` | `prebills.view` | ADR-0048; amounts need `billing.view-amounts` |
+
+Without `billing.view-amounts` every money field (rates, values, gross, discounts, net, totals, Payor amounts) is absent (null) in responses and exports, and filters or sorts on them answer 422 `field-not-permitted` (RV §3, `access-by-permission.md` §3.3); counts, Matters, Professionals, minutes and states remain.
+
+### 3.12 Permissions
+
+| Permission | pt-BR | en | es | Allows | Built-in grants |
+|---|---|---|---|---|---|
+| `prebills.view` (new) | Ver pré-faturas | View prebills | Ver prefacturas | List, open and export Pre-bills; menu Faturamento › Pré-faturas | Administrador, Sócio revisor, Faturista, Administrador de faturamento, Administrador financeiro; and every Profile holding `prebill-batches.run` or `prebills.cancel` (rule "view follows edit", `access-by-permission.md` §3.5) |
+| `prebills.cancel` (new) | Cancelar pré-faturas | Cancel prebills | Cancelar prefacturas | Cancel a Pre-bill *Em revisão* | Administrador, Faturista, Administrador de faturamento (LegalDesk 12 keeps cancel apart from review: only the `CANCELAR` grant cancels, "o revisor atual não cancela", `BKO/10-estados-e-regras.md:40`) |
+| `prebill-batches.run`, `.view-all` | as `PB` §10 | | | Generate (M2), see every batch | as `PB` §10 (migration of M2 grants `run` and `view-all`; the other three with M4) |
+| `billing.view-amounts` | as RV §3 | | | Every amount above | as RV §3 |
+| `billing-arrangements.view` | as `access-by-permission.md` | | | The link from a Pre-bill to its arrangement | unchanged |
+| `billing-issues.view`, `.dismiss` | as `BA` §13a | | | | unchanged |
+
+A Pre-bill is a firm-wide billing record: `prebills.view` sees every Pre-bill, whatever the User's Matter visibility (as batches, ADR-0047 §14). Per-reviewer visibility (a partner sees the Pre-bills of their Matters) belongs to the Pre-bill review Spec. One migration, both providers, built-in Profiles only, a Profiles history row by `system` (as `BillingArrangementsView`).
+
+### 3.13 Screens (web `features/prebills`, with Feature Guide and Guided Tour)
+
+- **Faturamento › Pré-faturas**: list per `docs/ux/reference-patterns.md`: status tabs *Em revisão / Canceladas / Todas* with counts; filter chips Cliente, Regra, Sócio responsável, Lote, Período; columns number, Client, arrangement, period, Matters, minutes, fees net and total (with `billing.view-amounts`), state, generated; row "Ações": *Abrir*, *Cancelar* (with `prebills.cancel`; reason dialog); primary button *Gerar pré-faturas*.
+- **Pre-bill page**: header (number, arrangement link, Client, period, state, totals), banner "Valores mudaram desde a geração: −40,00" (when flagged), Payors panel (share, effective overrides with their origin, primary Invoice Contact, net per Payor), Matter sections collapsible with their lines paged (50 per page, "Carregar mais"), each line showing Professional, day, Narrative, Billable Time, rate, value and the two review badges; discount lines under each section in `BA` §3's order; History.
+- **Batch page (minimal)**: state, counts per outcome as chips, unit table paged, links to Pre-bills and Billing Issues; polling every 5 s.
+- Disabled actions say why ("Pré-fatura cancelada", "Seu perfil não permite cancelar pré-faturas"); every action confirms with a banner.
+- Feature Guide sections (pt-BR, en, es): what a Pre-bill is and why it keeps the arrangement's terms; why some entries are not on it (not covered, non-billable, on another open Pre-bill, waiting for review); how discounts and Payor splits are computed, with the cent rule; why an arrangement got a Billing Issue. Help Assistant golden cases for each.
+
+### 3.14 Audit
+
+`prebill_event` per Pre-bill; the batch's own audit (ADR-0047 §15); Billing Issues' history (`BA` §13a); item link and unlink are Time Entry history rows (kind `billing`, actions `on-prebill`, `off-prebill`, `TR` §3.1).
+
+## 4. Volumes and performance
+
+**Expected volumes per Tenant** (assumptions until the Readiness Scan of the pilot counts `RCR.PRE_FATURA`, `RCR.FATURA`, `SSJR.TIME_SHEET_FATURA` and `SSJR.FAT_CONDVENCIMENTOS`; the largest firm is the planning case of `exports.md` §3 and RV):
+
+| Table | Typical now | Largest now | Largest in 5 years |
+|---|---|---|---|
+| `prebill` | 1,000 a month | 20,000 a month (one per active arrangement) | 1,200,000 |
+| `prebill_line` | 30,000 a month | 300,000 a month (each billed Time Entry once, plus instalments) | 15,000,000 |
+| `prebill_matter` | 1.3 per Pre-bill | | 1,600,000 |
+| `prebill_discount` | ≤ 2 per Matter section | | 3,000,000 |
+| `prebill_payor_amount` | Payors × Matters × kinds (1–3 Payors) | | 4,000,000 |
+| `prebill_event` | ~3 per Pre-bill in M2 (generated, values changed, canceled) | | 6,000,000 (review adds more) |
+| `fixed_fee_instalment` | 2,000 | 300,000 (50,000 fixed arrangements × 12 a year × 5 years migrated) | 3,000,000 |
+| `prebill_batch_unit` | = Pre-bills + Issues + nothing-to-bill | | 2,000,000 (compacted after 24 months, ADR-0047 §15) |
+| `prebill_parity` (Pre-load only) | 10,000 invoice-Matter rows | 600,000 (12 months of a 50,000-invoices-a-year firm × Matters) | — (last two runs kept) |
+
+**Queries and indexes** (both migrations):
+
+- *Unit, items:* `time_entry` by `(matter_id, worked_on)` (existing) per Matter range, with the predicates billable, Unbilled, not on a Pre-bill, not locked; ranges OR-ed in chunks of 100 Matters, keyset on (`matter_id`, `worked_on`, `id`) in pages of 2,000. An arrangement covers one Matter typically and a few thousand at most (`BA` §7.1).
+- *Unit, valuations:* `time_entry_valuation` by primary key, IN lists of 500 (Oracle's 1,000 limit).
+- *Unit, instalments:* `fixed_fee_instalment (arrangement_id, status, due_date)` (new).
+- *Unit, writes:* one header insert and update, lines in multi-row inserts of 500, sections, discounts, Payor amounts in one insert each; link per 500 (§3.7). **≤ 20 statements for a Pre-bill of ≤ 2,000 lines**, +6 per further 2,000 (ADR-0047 §8).
+- *List:* `prebill (state, generated_at, id)`, `(client_id, generated_at, id)`, `(arrangement_id, generated_at, id)`, `(batch_id)`, `(billing_attorney_id, generated_at, id)`, unique `(number)`, unique `(batch_unit_id)` (nullable; both databases allow several nulls in a unique index). Counts per state: one grouped count over `(state, …)`.
+- *Lines of a section:* `prebill_line (prebill_id, matter_position, kind, day, id)`; *which Pre-bill holds an item:* `prebill_line (source_kind, source_id)`.
+- *Revaluation flag:* the worker's revaluation batch (≤ 1,000 entries, RV) looks up their lines by `(source_kind, source_id)` IN lists, then updates at most the affected headers.
+- *Parity:* legacy invoices keyset on (`ORGNCODIG`, `NUMERO`) in pages of 500 with their `TIME_SHEET_FATURA` and `CONDVENCIMENTOS_FATURA` rows in one query per page each; the migrated entries by legacy key IN lists of 500.
+
+**Pagination:** lists keyset 25–100; lines keyset ≤ 200; batch units keyset 50; parity CSV through Exports (pages of 2,000). Never OFFSET.
+
+**Memory per request and per unit:**
+- *Unit (worker):* one page of 2,000 items (≈ 400 KB with their valuations), the rounding-group accumulators (≤ one per Professional and rate per Matter: < 1 MB for 10,000 lines), the snapshot (≤ 20 KB), lines buffered 500 at a time for insertion. **Budget: ≤ 16 MB at 1,000 lines, ≤ 32 MB at 10,000, hard cap 64 MB** (ADR-0047 §8); a Pre-bill above 10,000 lines is still produced page by page. Four parallel units ≤ 128 MB plus the batch read cache (≤ 256 MB, ADR-0047).
+- *CPU:* `PrebillMath` is O(lines + Matters × (discounts + Payors)); accumulators in a dictionary keyed by a struct (no per-line allocation beyond the row read); **≤ 10 ms for 10,000 lines**. A unit is I/O-bound: p50 ≤ 0.5 s, p95 ≤ 2 s, 1,000 lines ≤ 5 s (`PB` §15).
+- *API:* a Pre-bill page holds the header, ≤ 500 sections (larger ones paged) and one page of ≤ 200 lines: < 1 MB on the server, < 200 KB to the browser. The browser never holds more than one page of lines per open section.
+- *Parity Run:* one page of 500 invoices and their item links (≈ 20,000 rows) at a time: ≤ 32 MB.
+
+**Time and timeouts:** list and page requests < 300 ms p95; cancel < 1 s for 1,000 lines (one unlink per 500); generation always in the worker (202). Batch budgets: `PB` §15 (5,000 arrangements in ≤ 15 min at parallelism 4) apply to M2 with the minimal batch. Parity Run: ≈ 1 ms of compute per invoice plus reads; 50,000 invoices ≤ 5 min, 250,000 ≤ 25 min, one worker slot per Tenant, in the Pre-load job.
+
+**Load on others:** a unit's transaction holds row locks only on its own items (locked at link time, per 500) and its own new rows, for ≤ 5 s at 1,000 lines; a timekeeper saving one of those entries waits at most that long, then gets `entry-locked`. Revaluation adds one indexed lookup per batch of 1,000 entries.
+
+**How it is tested:** unit tests and conformance vectors for `PrebillMath` and `Allocation.Spread`; integration tests on PostgreSQL and Oracle (CI) for generation, link under concurrency (`PB` example 5), cancel, Billing Issues, permissions and the amount gate, list keyset without gaps or repeats; the Parity Run against the synthetic legacy Oracle (`LEGALDESK_TEST_LEGACY=1`); performance suite case (weekly): 5,000 arrangements, 250,000 entries, 1,000-line Pre-bill under the budgets above, statements counted per unit.
+
+## 5. Acceptance Examples
+
+Synthetic Tenant as RV and `BA` §9: Client **Empresa Fictícia Ltda**, Matters **M1** "Consultoria Fictícia" and **M2** "Contencioso Fictício", Professionals **BF** (ADV, 400,00/h) and **CF** (SR, personal rate 650,00/h), Rate Table PAD in BRL, Tenant rounding mode 2 decimals unless said. Fee Types HORA (hourly) and FIXO (fixed by instalments). November 2026; batch up to 30/11/2026.
+
+1. **Hourly.** Arrangement "0001 – Consultoria Fictícia" (HORA, standard discount 10%) covers M1's fees. BF: 3 entries of 60 min; CF: 2 entries of 90 min. The Pre-bill has section M1 with groups BF 1.200,00 and CF 1.950,00, gross 3.150,00, line "Desconto contratual 10%" 315,00, net 2.835,00; the five entries are on the Pre-bill and locked.
+2. **Rounding groups.** Tenant mode raw. BF and CF each record 30 min on M1 at a rate of 283,33 (Matter flat rate): groups 141,67 + 141,67 = **283,34**. Had BF recorded both: one group, **283,33**.
+3. **Payor split and the cent.** Arrangement with Payors Empresa Fictícia 50% and Fictícia Holding 50% (in that order) and gross 100,01, no discount: Empresa Fictícia **50,00**, Fictícia Holding **50,01**; the Pre-bill total is 100,01. SISJURI would have issued 50,01 + 50,01 (Parity outcome `payor-cent`).
+4. **Spread discount.** A fixed-amount discount "Desconto fidelidade" 100,00 over M1, M2, M3 each with gross 1.000,00: 33,34 / 33,33 / 33,33 (remainder to the lowest Matter code).
+5. **Payor discount.** Payors 60/40, the holding with its own discount 20%, arrangement standard 10%, gross 1.000,00: Empresa Fictícia gross 600,00, discount 60,00; holding gross 400,00, discount 80,00; Pre-bill discounts 140,00.
+6. **Fixed by instalments.** Arrangement "Fixo mensal Fictícia" (FIXO, R$ 5.000,00 monthly, 12 instalments on M1, lead days 10). Instalment 3/12 (reference 11/2026, due 05/12/2026) is billed on M1 at 5.000,00 with the standard discount 10% (500,00). Instalment 4/12 (due 05/01/2027) is not. With `fixedFeeConsumesTime` on, M1's 6 November entries are lines at 0,00 "Incluído no honorário fixo" and become billed with the instalment.
+7. **Approval needed.** Same arrangement with `instalmentsNeedApproval`; instalment 3/12 not approved: no Pre-bill, Billing Issue `instalment-not-approved` naming "Parcela 3/12 – 11/2026". After approval, "Reprocessar" generates it and the Issue is Resolved.
+8. **Hold setting.** `billing.holdPrebillsUntilTimeReviewed` on; one of M1's 5 billable entries is *Pending* in Billing Review: no Pre-bill, `time-not-reviewed` "1 lançamento de M1 aguarda revisão por caso" (`TR` example 19).
+9. **Missing rate.** CF's Category has no rate in PAD for 2026-11 (valuation trace *no rate*): `missing-rate` names PAD, SR, 2026-11, 2 entries, 1 Professional; nothing is generated for that arrangement; the others in the batch are.
+10. **Method not yet available.** An arrangement migrated as Misto: `billing-method-not-available` "Cobrança mista chega na próxima versão"; dismissable.
+11. **Currency.** M2's Rate Table in USD under a BRL arrangement: `missing-exchange-rate` (USD → BRL).
+12. **Snapshot.** Pre-bill P1 generated with discount 10%; the arrangement's discount changes to 15%: P1 still shows 10% and the arrangement says "1 pré-fatura aberta usa os valores anteriores" (`BA` example 10).
+13. **Already on an open Pre-bill.** P1 *Em revisão* holds M1's 5 November entries; BF records 2 more November entries; a new batch for November creates P2 with the 2 only; P1 unchanged.
+14. **Cancel.** Canceling P2 with reason "Gerada com período errado" releases its 2 entries (Unbilled, not on a Pre-bill, editable again); the next batch puts them on P3.
+15. **Values changed.** An entry on P1 is revalued from 400,00 to 360,00 by a new Client Rate Rule: P1's line keeps 400,00; the header shows "Valores mudaram desde a geração: −40,00".
+16. **Concurrent edit.** A unit reads BF's entry; BF edits its Narrative before the commit: the link sees a new version, the unit retries and bills the edited entry (`PB` example 5).
+17. **Amount gate.** `diego.billing` without `billing.view-amounts` (a custom Profile) opens P1: Matters, Professionals, minutes and states shown; every amount null; sorting by total answers 422 `field-not-permitted`.
+18. **Permissions.** `bruno.lawyer`: `GET /api/prebills` 403 and no menu; `carla.partner` (Sócio revisor) sees P1 but "Cancelar" is disabled; `fabio.clerk` (Faturista) cancels.
+
+Pre-load and Parity examples are in §6 and §7.
+
+## 6. Pre-load
+
+### 6.1 Billing Arrangements and instalments
+
+`BA` §8 is the mapping (SISJURI groups `decode(pastamaefilho, -1, decode(contrato, -1, pasta, contrato), pastamaefilho)`, `PASTABELADO` / `PASTADESPESA` coverage, Payors from `CAD_MULTIPAYER_PASTA`, Invoice Contacts from `RCR.COPIAFATURA`, LegalDesk 12 `CAD_REGRA_FATURAMENTO*` with coverage conflicts and per-Payor overrides, Data Issues `arrangement-member-differs`, `coverage-conflict`, `arrangement-created`, `misto-allowance-one-instalment`, `payor-duplicate`). This Spec adds:
+
+| Source | Becomes | Rule |
+|---|---|---|
+| `SSJR.FAT_CONDVENCIMENTOS` (`COD_CLIENTE`, `PASTA`, `SEQUENCIA`, `VALORBASE`, `VALORATUALIZADO`, `DATAVENCIMENTO`, `DATAINICIAL`, `DATAFINAL`, `DESCRICAO`, `SITUACAO` N/F/W, `APROVADO`, `INSTRUCOES_REVISOR`, `FATURA`, `ORGNCODIG`, STR) | `fixed_fee_instalment` of the arrangement of the Caso's group, **Matter = `PASTA`**, legacy key `ssjr.fat_condvencimentos:<cod_cliente>/<pasta>/<sequencia>` | N → pending, F → billed (with the legacy invoice key kept for M5), W → written off; `APROVADO` → approved; `VALORATUALIZADO` kept as the stored corrected value (correction is M3). LegalDesk 12's synced copy has `DATA_INICIAL`/`DATA_FINAL` swapped (Suspect, `docs/legacy/billing-arrangements-research.md` §6): SISJURI is read when available |
+| LegalDesk 12 `CAD_REGRA_FATURAMENTO_PARCELA` | instalments of the rule's arrangement, Matter = the rule's first Matter by code | legacy key `ldesk.cad_regra_faturamento_parcela:<ID>` |
+| SISJURI preferences `SUGVENCNAC`, `SUGVENCINTER`, `VINCTSFATFIXO` | Tenant Settings `billing.instalmentLeadDays` (national, foreign) and `billing.fixedFeeConsumesTime` | general level; per-Client values of `SUGVENC*` (`CAD_FN_PREFERENCIA(…, COD_CLIENTE, …)`, OBJ:467) are a Readiness Scan finding, not mapped |
+| `RCR.PASTA.DESCPADRAO` per Caso | Matter discount of its fees coverage (`BA` §8) | |
+
+### 6.2 Synthetic legacy schema
+
+`infra/legacy-oracle/init` gains `RCR.PASTA` (billing columns only), `SSJR.CAD_MULTIPAYER_PASTA`, `RCR.COPIAFATURA`, `SSJR.FAT_CONDVENCIMENTOS`, `LDESK.CAD_REGRA_FATURAMENTO` and children, `RCR.PRE_FATURA`, `RCR.PRE_FATPASTA`, `RCR.FATURA`, `RCR.FATPASTA`, `SSJR.TIME_SHEET_FATURA`, `SSJR.CONDVENCIMENTOS_FATURA`, `SSJR.FAT_PREFATURA_PAGADORES` with the columns STR prints that the steps read, and fictitious rows for every Acceptance Example (amounts computed by hand from SISJURI's formulas cited in §3.6).
+
+### 6.3 Open legacy pre-bills: archived, not migrated (decision A, §8)
+
+Pre-bills that are open at the Cutover (SISJURI `RCR.PRE_FATURA` in situations 1, 2, 3, 4, 7, 8, 9, 10; LegalDesk 12 BackOffice `FAT_PREFATURA_BKO` in `P`, `R`, `AF`, `EF`, `EM`) are **not migrated as Pre-bills**:
+
+- Their tables are archived in full (ADR-0029/0030): `RCR.PRE_FATURA`, `RCR.PRE_FATPASTA`, `RCR.PRE_TOTADV`, `RCR.COBRANCAPREFAT`, `SSJR.FAT_PREFATURA_PAGADORES`, and LegalDesk 12 `FAT_PREFATURA_BKO`, `FAT_PREFAT_REV_BKO`, `FAT_PREFAT_REG_BKO`, `FAT_PREFAT_CASO_BKO`, `FAT_PREFAT_PAG_BKO`, `FAT_PREFAT_ITEM_BKO`, `FAT_PREFAT_TS_BKO` (BO:7643-7859). The invoice tables the Parity Run reads (`RCR.FATURA`, `RCR.FATPASTA`, `RCR.TOTADV`, `SSJR.TIME_SHEET_FATURA`, `SSJR.CONDVENCIMENTOS_FATURA`) are archived by the same step, so a Parity Run can be repeated from the Legacy Archive; their mapping is milestone 5's.
+- Their Time Entries migrate **Unbilled and not on a Pre-bill** (today `TimeEntriesPreload` sets `onPreBill` from `ID_PREFATURA`, `src/Modules/TimeExpense/Preload/TimeEntriesPreload.cs:363`, which would leave them locked with no Pre-bill to release them; the fixed-fee review lock `ID_REVISAO_FIXO` stays), with Data Issue **`on-open-legacy-prebill`** naming the legacy pre-bill number and situation. Review edits already made in the legacy review are on the entries themselves (SISJURI's `TEMPO_FATU`, migrated as Billable Time through LegalDesk 12's `HORA_REVISADA`, `TR` §6), so the first platform batch rebuilds the same Pre-bill content; what is lost is only pre-bill-level text (SISJURI `OBS_FATURAMENTO`, `PRE_FATPASTA.OBSERVACAO_REVISOR` / `OBSERVACAO_FATURISTA`, STR), which stays readable in the Legacy Archive and is named by the Data Issue.
+- **Draft Invoices issued and not yet invoiced or canceled** (SISJURI `RCR.FATURAMINUTA` pending; LegalDesk 12 `ME`) are a **Problem** `open-legacy-draft-invoice` (blocks the Cutover, ADR-0028): the Client already received them with numbers and amounts, so the firm issues or cancels them in the legacy system before the final delta (ADR-0001). The Readiness Scan counts open pre-bills per situation and open Draft Invoices, so the firm plans its last legacy billing cycle.
+- Closed pre-bills (situations 0, 5, 6, invoiced) are archived only.
+
+Why not migrate them: SISJURI rebuilds a pre-bill on every change (`pdGeraPreFatura` deletes and re-inserts it, OBJ:9367-9372), its totals depend on its per-user working tables (`FAT_CASOSTMP_FATURA_PREFAT`, `FAT_PASTAFATURAMENTO`), and its eleven situations and LegalDesk 12's revisions have no faithful image in a Pre-bill *Em revisão* without its review history; regenerating from migrated entries gives a correct, explained Pre-bill at the cost of redoing pre-bill-level notes.
+
+## 7. Pre-bill Parity Run (Parity Report v1)
+
+**Goal.** Prove before Cutover that the platform's Pre-bill arithmetic reaches the amounts SISJURI invoiced, and explain every difference, for the methods M2 supports. It runs at the end of the Billing Pre-load (and in a Readiness Scan, in memory), after the arrangements, instalments and valuations (RV's Parity Run) are loaded.
+
+**Scope.** SISJURI invoices (`RCR.FATURA`, STR) with `SITUACAO` in (`A`, `P`, `V`) (not `C`), `DATA_EMI` in the **last 12 closed months** before the Pre-load (a setting of the run), `CONDICAOEXITO = 0`, `FATURAADICIONAL = 0`. One **comparison unit** per legacy pre-bill (`NUMPREFAT`), or per fixed invoice group (`FIXO = 'S'`, no pre-bill: SISJURI emits fixed instalments straight from the print queue, `RCR.VW_FILA_IMPRESSAO_FAT_FIXO`, OBJ:340-470), gathering the per-Payor invoices of one emission (`FATURA_MULTIPAYER`, `MULTIPLOSPAGADORESPERC`, STR).
+
+**Inputs replayed.** The items billed: `SSJR.TIME_SHEET_FATURA` rows (`SITUACAO = 'F'`, `VALIDA = 'S'`) and `SSJR.CONDVENCIMENTOS_FATURA` rows of the unit's invoices, mapped to migrated Time Entries (by `COD_TIMESHEET` = `RCR.TIME_SHEET.NUMERO`) and instalments (by legacy key). Values: the entries' **frozen legacy valuations** (RV Pre-load: billed entries keep `RCR.TIME_SHEET.VALOR`), so the run tests the Pre-bill arithmetic, not the rates (which RV's Parity Run already tests). Payor shares: **the invoice's own percentages** (`MULTIPLOSPAGADORESPERC` per invoice), not today's. Discounts: the migrated arrangement's terms; the legacy invoice discount (`FATURA.DESCONTO` beyond the standard discount, spread as `FATPASTA.DESCONTO2`, STR) replayed as a reviewer's invoice discount in *replace* mode (`BA` §3 step 6, SISJURI OBJ:13192-13216). Arrangement: the migrated arrangement whose fees coverage routes the unit's Matters at the invoice's reference month (`ANOMES_REFFIMH`).
+
+**Compared** (to the cent): per Matter, fees gross (`FATPASTA.VALOR_H`, summed over the Payor invoices), standard discount (`FATURA.DESCONTO` less the spread part) and spread discount (`FATPASTA.DESCONTO2`); per Payor invoice, `VALOR_FAT_H` and `DESCONTO`; per unit, the total.
+
+**Outcomes** (each unit gets the first that applies; per-Matter details kept):
+
+| Outcome | When | Kind |
+|---|---|---|
+| `out-of-scope` | The unit has a method or part M2 doesn't compute: Misto or Valor mínimo (`TPCOBHORA = TPCOBFIXO = 'S'`), a cap (cap excess `FATPASTA.DESCONTO` ≠ 0, or the Caso has `VALORLIMITEHORA` / `VALORLIMITEFAT`), flat-fee services (`VALORHTABELADO` ≠ 0), a conversion (`INDICE` ≠ 1 or currencies differ), expense-only invoices; the reason is kept | counted, not flagged |
+| `item-missing` | An item of the legacy invoice has no migrated Time Entry or instalment | flagged |
+| `grouping-differs` | The unit's Matters are routed to more than one migrated arrangement (the Pre-load grouping would split this invoice) | flagged (checks `BA` §8) |
+| `equal` | Every compared amount equal | — |
+| `payor-cent` | Only Payor amounts differ, each by ≤ 0,01, and the unit total equals ours or SISJURI's Payor invoices add up to more or less than its pre-bill by the same cents | explained: Intentional Divergence `prebill-payor-cent` (§3.6) |
+| `discount-remainder` | Only the spread discount differs, by ≤ 0,01 per Matter | explained: `prebill-discount-remainder` (§3.6) |
+| `legacy-value-typed` | The operator typed the fees or expenses on the print queue (`FATURA.VLFIXOH` / `VLFIXOD` = `'S'`; the computed value is `VALOR_FAT_H_ORIG`, STR) and ours equals the original | explained (the run shows both) |
+| `terms-changed` | Only the standard discount differs and the discount % implied by the invoice differs from the migrated arrangement's (the Caso's `DESCPADRAO` changed after the invoice; SISJURI keeps no history of it) | explained, listed for the firm to glance at |
+| `differs` | anything else | flagged (`prebill-differs`) |
+
+**Report.** Section "Pré-faturas" of the Migration Report (ADR-0028): counts per outcome and per out-of-scope reason; per currency, the legacy and our totals of in-scope units; each flagged unit with its legacy keys (pre-bill number, invoice numbers and office), Client and Matter codes, month, and both amounts per compared field; exportable as CSV (amounts need `billing.view-amounts`). The run's `PreloadReport` carries counts and legacy keys only (ADR-0025), with `prebill-payor-cent`, `prebill-discount-remainder` and `legacy-value-typed` declared in `IPreloadStep.Divergences` and explained in `features/migration-report/messages.ts`. The acceptance of a Pre-load shows the flagged count. Kept: `prebill_parity` (run, unit, Matter, outcome, reason, legacy and our amounts) for the last two runs.
+
+**In CI.** `tests/Migration.Tests` (shard on the synthetic legacy Oracle) loads §6.2's rows and asserts the outcome counts: one unit `equal` per §5 example that applies (1, 2, 4, 5, 6), one of each explained outcome (`payor-cent` from example 3, `discount-remainder`, `legacy-value-typed`, `terms-changed`), one of each flagged outcome, and one `out-of-scope` per reason.
+
+**Parity example.** Legacy pre-bill 7001 (synthetic) for M1, November 2026: 5 entries valued 3.150,00, `DESCPADRAO` 10%, two Payor invoices at 50%: SISJURI `FATPASTA.VALOR_H` 1.575,00 + 1.575,00, `DESCONTO` 157,50 + 157,50. Ours: gross 3.150,00 split 1.575,00 / 1.575,00, discount 315,00 split 157,50 / 157,50 → `equal`. Pre-bill 7002 with gross 100,01 at 50/50: SISJURI 50,01 + 50,01, ours 50,00 + 50,01 → `payor-cent`.
+
+## 8. Open questions
+
+**Domain Expert** (researched first):
+
+1. **Hours of a fixed-fee arrangement.** *Checked:* SISJURI links the time entries of a pure fixed Caso dated in the instalment's reference period to the fixed invoice when the preference `VINCTSFATFIXO` is `S` (`CTimeSheet4`, OBJ:7019-7058; preference read at OBJ:7628; the instalment's period is `DATAINICIAL`/`DATAFINAL`, OBJ:364-372); the preference's default and meaning are not in the help we have (`BCSFaturamento/Docs` is unreadable on the share) and LegalDesk 12 never billed fixed fees (`BKO/07-o-que-nao-esta-pronto.md:29`). *Built:* Tenant Setting `billing.fixedFeeConsumesTime`, migrated from `VINCTSFATFIXO`, default **on** for new Tenants: such entries are listed at 0,00 "Incluído no honorário fixo" and billed with the instalment. *Question:* is "on" the right default, and with "off", should those entries stay Unbilled indefinitely (SISJURI's behaviour), or be marked non-billable, or something else? Entries outside any instalment's reference period (after the last instalment) stay Unbilled in both cases: is that right?
+2. **Lead days for instalments.** *Checked:* SISJURI offers an instalment when `today + SUGVENCNAC` (or `SUGVENCINTER` for a foreign currency) `≥ DATAVENCIMENTO` (OBJ:463-470), with per-Client values (OBJ:467). *Built:* due date ≤ the batch's "up to" date + `billing.instalmentLeadDays` (the batch date replaces "today", so a re-run of November gives the same result). *Question:* for a new Tenant, what default (SISJURI's installation default is not in the scripts we have: `04 - Adicional BCSFaturamento` and `ATU` only read it)? Proposed 0.
+
+**Product owner** (decisions taken in this Spec, to confirm):
+
+- **A. Open legacy pre-bills are archived, not migrated**; their entries migrate Unbilled with Data Issue `on-open-legacy-prebill`; open Draft Invoices block the Cutover (`open-legacy-draft-invoice`) (§6.3).
+- **B. The leftover-cent rule of decision 35 also splits amounts among Payors** (remainder to the largest share, ties to the first Payor), an Intentional Divergence from SISJURI's independent rounding (§3.6).
+- **C. M2 bills fees only** (time and fixed instalments); expenses and flat-fee services wait for their records; Misto, Valor mínimo, caps, correction and conversion raise `billing-method-not-available` / `missing-exchange-rate` until milestone 3 (§1, §3.9).
+- **D. Fixed instalments go through a Pre-bill** (reviewed like hours), where SISJURI emits them straight from the print queue; the Parity Run compares them with the fixed invoices (§7).
+- **E. Pre-bill history is an event log**, not LegalDesk 12's full copy per revision (§3.2).
+- **F. `prebills.view` / `prebills.cancel`** with the grants of §3.12; cancel apart from review, as LegalDesk 12.
+
+## 9. Delivery plan (PR-sized, milestone 2: ready on main 10–12 Dec 2026)
+
+Dependencies: rates (#136 tables and terms, #139 rules, #140 engine and `Money.Round`, #141 Pre-load and valuation Parity Run, and **rates step 5**, stored valuations and the outbox, branch `billing/rates-6-valuations`) and review by Matter (`TR` step 5, Billing Review state). Steps 2–6 and the UI of 8 **start now**, before rates merge; 7 and 9 need rates step 5 and #141.
+
+| # | PR (label) | Contents | Needs | Start → ready |
+|---|---|---|---|---|
+| 1 | This Spec, ADR-0055, glossary and amendment notes (`internal`) | | — | 1 Dec |
+| 2 | Invoice Contacts and per-Payor overrides (`feature`, `BA` step 4) | contacts on the arrangement's Payors, override columns with effective values, Feature Guide; `BA` examples 7, 8 | — | 1 → 3 Dec |
+| 3 | Discounts, presentation and `PrebillMath` (`feature`, `BA` step 5) | discount list and Matter discount on screens; `Money.Round` (from #140, or moved to `Billing.Domain` first if #140 lags), `Allocation.Spread`, `PrebillMath` with `tests/conformance/prebill-math.json`; §5 examples 1–5 as vectors; `BA` examples 11–13 | — | 1 → 4 Dec |
+| 4 | Fixed-fee terms and instalments (`feature`, `BA` step 6) | terms, `fixed_fee_instalment` with Matter, generation, approval, locks; Tenant Settings `billing.instalmentLeadDays`, `billing.fixedFeeConsumesTime`; `BA` example 9 | — | 2 → 5 Dec |
+| 5 | Pre-bill core and minimal batch (`feature`) | `prebill*` and `prebill_batch*` tables (both migrations), `IPrebillItems` in Time & Expense (page, link, unlink), units on `IJobQueue` with a test generator, cancel, Permissions migration (`prebills.view`, `prebills.cancel`, M2 `prebill-batches.*` grants); `PB` examples 3, 4, 7, 16; §5 examples 13, 14, 16 with the test generator | — | 2 → 6 Dec |
+| 6 | Pre-load of arrangements and instalments (`feature`, `BA` step 7) | §6.1 and `BA` §8, synthetic legacy tables (§6.2), open legacy pre-bills (§6.3) including the `TimeEntriesPreload` change, Readiness Scan counts; `BA` examples 16, 17, 22 | — | 2 → 7 Dec |
+| 7 | Emission for hourly and fixed fee (`feature`) | the real generator (§3.4), valuation drain and read, Billing Issues incl. the three new codes, hold setting (`TR` step 8), snapshot, revaluation flag; §5 examples 1–12, 15, 17 | 3, 4, 5, rates step 5, `TR` step 5 | 5 → 9 Dec |
+| 8 | Pre-bill screens (`feature`) | list, page, batch page (minimal), generate dialogs, cancel, Feature Guide and Tours, e2e; §5 example 18 | 5 (API); UI from 4 Dec on the API contract | 4 → 10 Dec |
+| 9 | Pre-bill Parity Run (`feature`) | §7, Migration Report section and CSV, divergence texts, CI on the synthetic legacy | 3, 4, 6, #141 | 7 → 11 Dec |
+| 10 | Performance suite case and tuning (`internal`) | §4 budgets, statements per unit | 7 | 10 → 12 Dec |
+
+**Critical path:** rates step 5 on main by **5 Dec** → step 7 (9 Dec) → step 9 (11 Dec). If rates step 5 slips, step 7 is built against `IValuationReader` with an in-memory fake and merges the day after rates step 5; milestone 2 moves one day per day of slip. Local builds share one dotnet slot (agent rules); CI runs both databases.
+
+**After milestone 2:** Pre-bill review Spec (line edits, invoice discount on screen, forwarding, billed-as switch-over, `TR` step 9); milestone 3 methods (each removes its `billing-method-not-available` case); Batch Filters and the rest of `PB` (milestone 4).
