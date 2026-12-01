@@ -184,7 +184,10 @@ export const dataIssueMessages = defineMessages({
     "scheduled-vacation": "Férias agendadas",
     "vacation-day-not-created": "Dia de férias sem lançamento",
     "vacation-day-not-created.help":
-      "As férias aprovadas no sistema anterior foram agendadas, mas este dia não recebeu lançamento (o valor diz o motivo). Lance o dia ou ajuste as férias.",
+      "As férias aprovadas no sistema anterior foram agendadas, mas este dia não recebeu lançamento (o valor diz o motivo). Resolva o motivo e salve as férias de novo em Tempo › Férias: salvar cria os dias que faltam.",
+    "vacation-template-matter-not-internal": "Caso do modelo de férias trocado",
+    "vacation-template-matter-not-internal.help":
+      "O caso do modelo das férias não é do cliente interno do escritório; os lançamentos foram para o caso de férias de Configurações. Confira os lançamentos das férias.",
     "vacation-was-pending-approval": "Férias que estavam em aprovação",
     "vacation-was-pending-approval.help":
       "No sistema anterior estas férias ainda aguardavam aprovação. Elas foram agendadas e os lançamentos estão pendentes: aprovar ou recusar os lançamentos decide as férias.",
@@ -526,7 +529,10 @@ export const dataIssueMessages = defineMessages({
     "scheduled-vacation": "Scheduled vacation",
     "vacation-day-not-created": "Vacation day without an entry",
     "vacation-day-not-created.help":
-      "The vacation approved in the previous system was scheduled, but this day got no entry (the value says why). Record the day or change the vacation.",
+      "The vacation approved in the previous system was scheduled, but this day got no entry (the value says why). Fix the reason and save the vacation again in Time › Vacations: saving creates the missing days.",
+    "vacation-template-matter-not-internal": "Vacation template matter replaced",
+    "vacation-template-matter-not-internal.help":
+      "The vacation template's matter isn't a matter of the firm's internal client; the entries went to the vacation matter in Settings. Check the vacation's entries.",
     "vacation-was-pending-approval": "Vacation that was awaiting approval",
     "vacation-was-pending-approval.help":
       "In the previous system this vacation was still awaiting approval. It was scheduled and its entries are pending: approving or rejecting the entries decides it.",
@@ -868,7 +874,10 @@ export const dataIssueMessages = defineMessages({
     "scheduled-vacation": "Vacaciones programadas",
     "vacation-day-not-created": "Día de vacaciones sin registro",
     "vacation-day-not-created.help":
-      "Las vacaciones aprobadas en el sistema anterior se programaron, pero este día no recibió registro (el valor dice el motivo). Registra el día o ajusta las vacaciones.",
+      "Las vacaciones aprobadas en el sistema anterior se programaron, pero este día no recibió registro (el valor dice el motivo). Resuelve el motivo y guarda las vacaciones de nuevo en Tiempo › Vacaciones: guardar crea los días que faltan.",
+    "vacation-template-matter-not-internal": "Asunto de la plantilla de vacaciones reemplazado",
+    "vacation-template-matter-not-internal.help":
+      "El asunto de la plantilla de vacaciones no es del cliente interno del estudio; los registros fueron al asunto de vacaciones de Configuración. Revisa los registros de las vacaciones.",
     "vacation-was-pending-approval": "Vacaciones que estaban en aprobación",
     "vacation-was-pending-approval.help":
       "En el sistema anterior estas vacaciones aún esperaban aprobación. Se programaron y sus registros están pendientes: aprobar o rechazar los registros las decide.",

@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Application;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
@@ -24,7 +25,7 @@ namespace LegalDesk.Modules.TimeExpense.Preload;
 /// requests are already Time Entries (TimeEntriesPreload); rejected and canceled ones stay archived.
 /// </summary>
 internal sealed class ScheduledVacationsPreload(
-    TimeExpenseDbContext db, ScheduledVacationService vacations, IMatterDirectory matters, IDataIssues issues) : IPreloadStep
+    TimeExpenseDbContext db, ScheduledVacationService vacations, IMatterDirectory matters, IDataIssues issues, IBusinessDays businessDays) : IPreloadStep
 {
     private const string Source = "ldesk.cad_agendamento_ferias";
     private const string ProfessionalSource = "ldesk.cad_profissional";
@@ -33,6 +34,7 @@ internal sealed class ScheduledVacationsPreload(
     public const string DayNotCreated = "vacation-day-not-created";
     public const string TemplateUnmapped = "vacation-template-unmapped";
     public const string WasPendingApproval = "vacation-was-pending-approval";
+    public const string TemplateMatterNotInternal = "vacation-template-matter-not-internal";
 
     /// <summary>The Pre-load records for the Professional, past closed periods and closed Matters, as LegalDesk 12's worker did.</summary>
     private static readonly Actor Migration = new("migration", [],
@@ -46,7 +48,7 @@ internal sealed class ScheduledVacationsPreload(
     public IReadOnlyCollection<string> MappedColumns { get; } =
     [
         "CAD_AGENDAMENTO_FERIAS.ID_AGENDAMENTO_FERIAS", "CAD_AGENDAMENTO_FERIAS.ID_PROFISSIONAL", "CAD_AGENDAMENTO_FERIAS.SITUACAO",
-        "CAD_AGENDAMENTO_FERIAS.PERIODO_INICIAL", "CAD_AGENDAMENTO_FERIAS.APROVACAO_GESTOR", "CAD_AGENDAMENTO_FERIAS.PERIODO_FINAL", "CAD_AGENDAMENTO_FERIAS.TIMESHEET_MODEL",
+        "CAD_AGENDAMENTO_FERIAS.PERIODO_INICIAL", "CAD_AGENDAMENTO_FERIAS.PERIODO_FINAL", "CAD_AGENDAMENTO_FERIAS.TIMESHEET_MODEL",
         "CAD_AGENDAMENTO_FERIAS.TIMESHEET_FINALIZADO",
     ];
 
@@ -56,10 +58,12 @@ internal sealed class ScheduledVacationsPreload(
     {
         var report = context.Report.For(Entity);
         var rows = new List<Row>();
+        // The days as the firm saw them: in the Tenant's time zone (the business-day calendar holds it), not the server's.
+        var zone = (await businessDays.GetAsync(ct)).TimeZone.Id;
         await foreach (var values in context.Source.QueryAsync(
             "SELECT a.id_agendamento_ferias, a.id_profissional, " +
-            "TO_CHAR(a.periodo_inicial AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS inicio, " +
-            "TO_CHAR(a.periodo_final AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS fim, a.timesheet_model, a.situacao " +
+            $"TO_CHAR(a.periodo_inicial AT TIME ZONE '{zone}', 'YYYY-MM-DD') AS inicio, " +
+            $"TO_CHAR(a.periodo_final AT TIME ZONE '{zone}', 'YYYY-MM-DD') AS fim, a.timesheet_model, a.situacao " +
             $"FROM {context.Source.Schema}.cad_agendamento_ferias a " +
             "WHERE (a.situacao = 'F' AND NVL(a.timesheet_finalizado, 'N') = 'N') OR a.situacao = 'EA' ORDER BY a.id_agendamento_ferias", ct))
         {
@@ -87,9 +91,13 @@ internal sealed class ScheduledVacationsPreload(
         var records = new List<Guid>();
         foreach (var (row, template) in templates)
         {
-            if (existing.ContainsKey(row.Id))
+            if (existing.TryGetValue(row.Id, out var scheduled))
             {
-                report.CountUpdated(); // scheduled by an earlier run: its entries exist (or their issues were raised then)
+                // Scheduled by an earlier run: the days still without their entry (refused then, or a crash mid-run) are tried again.
+                report.CountUpdated();
+                records.Add(scheduled);
+                var again = await vacations.FillMissingDaysAsync(scheduled, Migration, ct) ?? [];
+                RaiseFor(scheduled, row, template, again, unmapped: Unmapped(template, matterIds, types), fellBack: false);
                 continue;
             }
 
@@ -110,6 +118,14 @@ internal sealed class ScheduledVacationsPreload(
             var input = new ScheduledVacationInput(professionalId, from, to, template.Minutes is > 0 and <= 1440 ? template.Minutes : null,
                 matterId, typeId, template.Narrative, template.Note);
             var outcome = await vacations.CreateAsync(input, Migration, (Source, row.Id), ct);
+            var fellBack = false;
+            if (outcome.Value is null && matterId is not null && outcome.Problems.Any(p => p.Code == "vacation-matter-not-of-client"))
+            {
+                // The template's Matter is not the firm's internal client's (moved since): the Vacation Matter setting, and a Data Issue.
+                outcome = await vacations.CreateAsync(input with { MatterId = null }, Migration, (Source, row.Id), ct);
+                fellBack = true;
+            }
+
             if (outcome.Value is not { } result)
             {
                 // Without a Vacation Matter or Activity Type (settings) or with an invalid range: the approved vacation must not
@@ -119,20 +135,30 @@ internal sealed class ScheduledVacationsPreload(
             }
 
             report.CountCreated();
-            var vacationId = result.Vacation.Id;
-            records.Add(vacationId);
+            records.Add(result.Vacation.Id);
+            RaiseFor(result.Vacation.Id, row, template, result.Days, Unmapped(template, matterIds, types), fellBack);
+        }
+
+        // Every issue of the vacation, on the first run and on each rerun (the sync resolves those no longer raised).
+        void RaiseFor(Guid vacationId, Row row, Template template, IReadOnlyList<CopyItem> days, bool unmapped, bool fellBack)
+        {
             if (row.InApproval)
             {
                 // Not decided in LegalDesk 12: its entries are Pending, so their Time Approval is now the decision point (owner, 2026-12-01).
                 raised.Add(new DataIssueInput(Entity, vacationId, WasPendingApproval, row.Id, "EA"));
             }
 
-            if ((template.Matter is not null && matterId is null) || (template.ActivityType is not null && typeId is null))
+            if (unmapped)
             {
                 raised.Add(new DataIssueInput(Entity, vacationId, TemplateUnmapped, row.Id, $"{template.Matter}/{template.ActivityType}"));
             }
 
-            foreach (var day in result.Days.Where(d => !d.Ok))
+            if (fellBack)
+            {
+                raised.Add(new DataIssueInput(Entity, vacationId, TemplateMatterNotInternal, row.Id, template.Matter));
+            }
+
+            foreach (var day in days.Where(d => !d.Ok))
             {
                 raised.Add(new DataIssueInput(Entity, vacationId, DayNotCreated, row.Id,
                     $"{day.WorkedOn:yyyy-MM-dd}: {string.Join(", ", day.Problems.Select(p => p.Code))}"));
@@ -146,6 +172,10 @@ internal sealed class ScheduledVacationsPreload(
 
         await issues.SyncMigrationIssuesAsync(Entity, records, raised, ct);
     }
+
+    /// <summary>The template names a Matter or Activity Type the Pre-load didn't migrate: the settings' default was used.</summary>
+    private static bool Unmapped(Template template, IReadOnlyDictionary<string, Guid> matterIds, IReadOnlyDictionary<string, Guid> types) =>
+        (template.Matter is { } m && !matterIds.ContainsKey(m)) || (template.ActivityType is { } t && !types.ContainsKey(t));
 
     private static DateOnly? Day(string? text) =>
         DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;

@@ -27,10 +27,12 @@ public sealed class ScheduledVacationsPreloadTests(DatabaseFixture database, Leg
         await using var services = PreloadRunner.BuildServices(configuration);
 
         var first = (await PreloadRunner.RunAsync(services, "vacation_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct)).For("scheduled-vacation");
-        Assert.Equal((2L, 2L), (first.Read, first.Created)); // af-1 approved and af-3 in approval; af-2 is finished
+        Assert.Equal((3L, 3L), (first.Read, first.Created)); // af-1 and af-4 approved, af-3 in approval; af-2 is finished
         Assert.Contains(first.Issues, i => i.Code == "vacation-was-pending-approval" && i.LegacyId == "af-3");
+        Assert.Contains(first.Issues, i => i.Code == "vacation-template-matter-not-internal" && i.LegacyId == "af-4");
         var second = (await PreloadRunner.RunAsync(services, "vacation_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct)).For("scheduled-vacation");
-        Assert.Equal((0L, 2L), (second.Created, second.Updated));
+        Assert.Equal((0L, 3L), (second.Created, second.Updated));
+        Assert.Contains(second.Issues, i => i.Code == "vacation-was-pending-approval" && i.LegacyId == "af-3"); // raised again, not resolved
 
         await using var tenant = services.CreateTenantScope("vacation_preload");
         var db = tenant.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
@@ -39,5 +41,15 @@ public sealed class ScheduledVacationsPreloadTests(DatabaseFixture database, Leg
         var entries = await db.TimeEntries.AsNoTracking().Where(e => e.ScheduledVacationId == vacation.Id).ToListAsync(ct);
         Assert.Equal(5 - first.Issues.Count(i => i.Code == "vacation-day-not-created" && i.LegacyId == "af-1"), entries.Count); // Monday to Friday, less any refused day
         Assert.All(entries, e => Assert.Equal("Férias fictícias", e.Narrative));
+
+        // A day lost since the first run (a crash, a refusal fixed later) is created again by the next run, and only that day.
+        await db.TimeEntries.Where(e => e.Id == entries[0].Id).ExecuteDeleteAsync(ct);
+        await PreloadRunner.RunAsync(services, "vacation_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        Assert.Equal(entries.Count, await db.TimeEntries.CountAsync(e => e.ScheduledVacationId == vacation.Id, ct));
+
+        // af-4 went to the Vacation Matter setting, not its template's Matter of another client.
+        var moved = await db.ScheduledVacations.AsNoTracking().SingleAsync(v => v.LegacyId == "af-4", ct);
+        Assert.NotEqual(Guid.Empty, moved.MatterId);
+        Assert.Equal(vacation.MatterId, moved.MatterId);
     }
 }

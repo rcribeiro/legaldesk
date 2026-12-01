@@ -454,7 +454,8 @@ INSERT INTO ldesk.sis_cronometro (id_cronometro, id_profissional, titulo, tempo_
 INSERT INTO ldesk.sis_cronometro (id_cronometro, id_profissional, titulo, tempo_inicial, tempo_transcorrido, ativo, campos, data_inclusao)
   VALUES ('tm-4', 'prof-1', 'Madrugada', TIMESTAMP '2025-02-05 01:30:00 -03:00', 120000, 'N', '{}', TIMESTAMP '2025-02-05 01:30:00 -03:00');
 -- Vacation requests (LDESK.CAD_AGENDAMENTO_FERIAS, columns of Model/Models/AgendamentoDeFerias.cs, without tablespaces): one approved
--- whose entries the worker hadn't created and one still in approval (both migrated as Scheduled Vacations), one already finished (left).
+-- whose entries the worker hadn't created, one with a template Matter of another client and one still in approval (migrated as
+-- Scheduled Vacations), one already finished (left).
 CREATE TABLE ldesk.cad_agendamento_ferias (
   id_agendamento_ferias VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_profissional VARCHAR2(50) NOT NULL,
   id_profissional_responsavel VARCHAR2(50), id_profissional_rh VARCHAR2(50), situacao VARCHAR2(2), aprovacao_gestor VARCHAR2(2), aprovacao_rh VARCHAR2(2),
@@ -467,6 +468,9 @@ INSERT INTO ldesk.cad_agendamento_ferias (id_agendamento_ferias, id_profissional
   VALUES ('af-2', 'prof-1', 'F', 'A', 'A', TIMESTAMP '2024-07-01 00:00:00 -03:00', TIMESTAMP '2024-07-05 00:00:00 -03:00', 'S');
 INSERT INTO ldesk.cad_agendamento_ferias (id_agendamento_ferias, id_profissional, situacao, aprovacao_gestor, aprovacao_rh, periodo_inicial, periodo_final, timesheet_model, timesheet_finalizado)
   VALUES ('af-3', 'prof-1', 'EA', 'EA', 'EA', TIMESTAMP '2030-04-01 00:00:00 -03:00', TIMESTAMP '2030-04-05 00:00:00 -03:00', '{"TipoAtividadeId":"act-1"}', 'N');
+-- af-4: its template's Matter (m-6) is not the internal client's; it falls back to the Vacation Matter setting with a Data Issue.
+INSERT INTO ldesk.cad_agendamento_ferias (id_agendamento_ferias, id_profissional, situacao, aprovacao_gestor, aprovacao_rh, periodo_inicial, periodo_final, timesheet_model, timesheet_finalizado)
+  VALUES ('af-4', 'prof-1', 'F', 'A', 'A', TIMESTAMP '2030-05-06 00:00:00 -03:00', TIMESTAMP '2030-05-10 00:00:00 -03:00', '{"CasoId":"m-6","TipoAtividadeId":"act-1"}', 'N');
 -- Preferences (LDESK.SIS_PREFERENCIA, "Instalação LegalDesk 01 - Estrutura Dados.sql":366-390, without tablespaces), only those
 -- the Pre-load maps to Tenant Settings (ADR-0044): a 6-minute Billing Increment, the Complementary Time Client and its Vacation
 -- Matter (ids of CAD_CLIENTE and CAD_CASO, as LegalDesk 12 stores them).
