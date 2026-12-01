@@ -90,6 +90,10 @@ An arrangement is **ready to bill** when it covers at least one matter this mont
 
 On the list, the **Ready to bill**, **Incomplete** and **Inactive** tabs show how many arrangements are in each.
 
+## Generate an arrangement's pre-bill
+
+On the arrangement's page, **Generate pre-bill** generates the [pre-bill](/prebills) of this arrangement only, for the period you choose. If the arrangement is already in a running batch, the page says so. An incomplete arrangement doesn't get a pre-bill: it gets a billing issue saying what's missing. An inactive arrangement can't generate one: activate it first.
+
 ## No item is left without an arrangement
 
 Your firm must never lose billing because a matter has no arrangement. So:
