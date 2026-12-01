@@ -14,6 +14,18 @@ Un **registro de horas** anota el tiempo que un profesional trabajó en un asunt
 
 La pantalla lo confirma al instante (por ejemplo, "Registro guardado: 1:30 en 100/0001 · Consultoría") y limpia el formulario, conservando el profesional y la fecha, para que registres el siguiente enseguida.
 
+## Cronómetros
+
+El **cronómetro** de la barra superior mide el tiempo de una tarea mientras trabajas. Ábrelo para iniciar un nuevo cronómetro (con un título, si quieres), pausar o reanudar uno, guardarlo como registro o eliminarlo. Puedes tener hasta 20 cronómetros; solo uno corre a la vez, así que iniciar uno pausa el que estaba en marcha.
+
+Los cronómetros se guardan en LegalDesk, no en el navegador: un cronómetro sigue contando si cierras la pestaña o la computadora, y ves los mismos cronómetros en otra computadora o en el celular.
+
+- **Atajos:** **Alt+Shift+T** inicia o pausa tu último cronómetro (o inicia uno nuevo), y **Alt+Shift+S** lo guarda como registro.
+- **Guardar como registro** abre el formulario con el asunto, la actividad, la descripción y el tiempo del cronómetro. El minuto iniciado cuenta, y el tiempo se redondea hacia arriba en la unidad de tiempo del estudio, como en cualquier registro. El registro sigue todas las reglas de un registro nuevo; una vez guardado, el cronómetro desaparece. Si no se puede guardar, el cronómetro sigue.
+- **Un cronómetro que pasó la medianoche** registra el tiempo en el día en que empezó; el formulario lo avisa, y puedes cambiar la fecha.
+- **Tiempo fuera:** si un cronómetro está en marcha y vuelves después de algunos minutos sin usar LegalDesk en este navegador (10, por defecto), te pregunta qué hacer con ese tiempo: mantenerlo, descartarlo o moverlo a un nuevo cronómetro en pausa.
+- Un cronómetro en marcha hace más de 10 horas muestra un aviso, por si quedó encendido por error; LegalDesk nunca detiene un cronómetro por su cuenta.
+
 ## Encontrar el asunto
 
 Al hacer clic en el campo **Asunto**, antes de escribir, aparecen hasta tres grupos de hasta 10 asuntos:

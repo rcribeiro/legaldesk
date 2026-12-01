@@ -62,6 +62,7 @@ import { ProfessionalPicker } from "./professional-picker";
 import { WeekNavigator } from "./week-navigator";
 import { WeekGrid } from "./week-grid";
 import { weekGridMessages } from "./week-grid-messages";
+import type { TimerList } from "@/features/time-entries/timer-api";
 
 const DEFAULT_SETTINGS: TimeEntrySettings = { incrementMinutes: 10, display: "HM", maxMinutesPerDay: 1440 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -177,6 +178,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const matterId = params.get("matterId") ?? "";
   const entryId = params.get("entry") ?? "";
   const withIssues = params.get("withIssues") ?? "";
+  // "Salvar como lançamento" from the header Timer: /time-entries/new?timer=<id> (docs/specs/timesheet-productivity.md §3.1).
+  const timerId = params.get("timer") ?? "";
+  const timers = useApi<TimerList>(timerId ? "/api/timers" : null);
+  const timer = timers.status === "ok" ? timers.data.timers.find((t) => t.id === timerId) : undefined;
   const page = Number(params.get("page") ?? "1");
   const pageSize = Number(params.get("pageSize") ?? "50");
   const rawProfessional = params.get("professionalId");
@@ -511,10 +516,11 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         </div>
       )}
 
-      {addOpen && !entryId && me !== undefined && (
+      {addOpen && !entryId && me !== undefined && (!timerId || timers.status !== "loading") && (
         <div id="quick-add-panel">
           <TimeEntryForm
-            key={`new-${matterId}`}
+            key={`new-${matterId}-${timer?.id ?? ""}`}
+            timer={timer}
             initialMatterId={matterId || undefined}
             recordsForOthers={recordsForSomeone}
             professionalSearchPath={recordsForOthers ? undefined : TEAM_RECORD_SEARCH}
@@ -525,7 +531,11 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             isClosed={isClosed}
             minDay={minDay}
             autoFocus
-            onSaved={() => setRefresh((x) => x + 1)}
+            onSaved={() => {
+              setRefresh((x) => x + 1);
+              // The Timer became this entry and is gone: back to the Timesheet, so it can't be saved twice.
+              if (timer) closeQuickAdd();
+            }}
             onCancel={closeQuickAdd}
             onProfessionalChange={(id) => {
               setRecordingFor(id);

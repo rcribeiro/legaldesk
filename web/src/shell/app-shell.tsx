@@ -18,6 +18,7 @@ import { ExportToasts } from "@/features/exports/export-toasts";
 import { NotificationBell } from "@/features/notifications/notification-bell";
 import { notificationMessages } from "@/features/notifications/messages";
 import { ProfileSwitcher } from "@/features/profiles/profile-switcher";
+import { TimerButton } from "@/features/time-entries/timer-button";
 import { AssistanceProvider } from "@/help/assistance";
 import { useAssistance } from "@/help/assistance-context";
 import { helpMessages } from "@/help/messages";
@@ -255,6 +256,9 @@ function Header({
         <div data-slot="profile-switcher" className="flex items-center px-2 empty:hidden">
           <ProfileSwitcher />
         </div>
+
+        {/* Timers (docs/specs/timesheet-productivity.md §3.1): for Users who record their own time. */}
+        <TimerButton enabled={can("time-entries.record")} />
 
         <NotificationBell />
 

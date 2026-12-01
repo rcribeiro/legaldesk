@@ -14,6 +14,18 @@ A **time entry** records the time a timekeeper worked on a matter on one day: th
 
 The page confirms right away (for example, "Time entry saved: 1:30 on 100/0001 · Advice") and clears the form, keeping the timekeeper and the date, so you can record the next entry immediately.
 
+## Timers
+
+The **timer** in the top bar times a task while you work. Open it to start a new timer (with a label, if you like), pause or resume one, save it as a time entry or delete it. You can keep up to 20 timers; only one runs at a time, so starting one pauses the one that was running.
+
+Timers are kept by LegalDesk, not by your browser: a timer keeps counting if you close the tab or the laptop, and you see the same timers on another computer or phone.
+
+- **Shortcuts:** **Alt+Shift+T** starts or pauses your last timer (or starts a new one), and **Alt+Shift+S** saves it as a time entry.
+- **Save as time entry** opens the entry form filled in with the timer's matter, activity, narrative and time. A started minute counts, and the time is rounded up to the firm's billing increment, as for any entry. The entry follows every rule of a new entry; when it is saved, the timer goes away. If it can't be saved, the timer stays.
+- **A timer that ran past midnight** records its time on the day it started; the form says so, and you can change the date.
+- **Time away:** if a timer is running and you come back after some minutes without using LegalDesk in this browser (10 by default), it asks what to do with that time: keep it, discard it, or move it to a new paused timer.
+- A timer running for more than 10 hours shows a warning, in case it was left on by mistake; LegalDesk never stops a timer on its own.
+
 ## Finding the matter
 
 When you click the **Matter** field, before typing, up to three groups of up to 10 matters appear:

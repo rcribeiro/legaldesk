@@ -477,3 +477,55 @@ test("the week grid records a new entry typed into an empty cell", async ({ page
   await expect(grid.getByRole("status")).toContainText("Lançamento salvo: 1:30");
   await expect(row.locator("input[value='1:30']")).toHaveCount(1);
 });
+
+// docs/specs/timesheet-productivity.md §3.1, Acceptance Examples 1-2: a Timer from the header, saved as a time entry.
+test("a timer is started from the header and saved as a time entry", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  await ensureOwnProfessional(page, stamp, randomCpf());
+  const title = `Caso cronômetro ${stamp}`;
+  await createClientWithMatter(page, `Cliente cronômetro ${stamp}`, title);
+  const matterId = new URL(page.url()).pathname.split("/").pop()!;
+  const label = `Ligação ${stamp}`;
+  const created = await page.evaluate(
+    async ({ stamp, matterId, label }) => {
+      const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+      const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+      const call = (method: string, path: string, body?: unknown) =>
+        fetch(path, {
+          method,
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      const type = await call("POST", "/api/activity-types", { name: `Atividade cronômetro ${stamp}` });
+      if (!type.ok) return `type failed: ${type.status}`;
+      const timer = await call("POST", "/api/timers", {
+        title: label,
+        matterId,
+        activityTypeId: ((await type.json()) as { id: string }).id,
+        start: true,
+      });
+      return timer.ok ? "ok" : `timer failed: ${timer.status} ${await timer.text()}`;
+    },
+    { stamp, matterId, label },
+  );
+  expect(created).toBe("ok");
+
+  // The header shows the running Timer; its menu lists it.
+  await page.goto("/time-entries");
+  const button = page.locator("[data-tour='timer-button']");
+  await expect(button).toHaveAccessibleName(/Cronômetro rodando/);
+  await button.click();
+  const item = page.locator("[data-tour='timer-panel'] li").filter({ hasText: label });
+  await expect(item).toBeVisible();
+  await item.getByRole("button", { name: "Salvar como lançamento" }).click();
+
+  // The form is filled in from the Timer: the matter is there, the narrative is typed, and the Timer goes away.
+  await expect(page).toHaveURL(/timer=/);
+  await expect(page.getByText(title).first()).toBeVisible();
+  await page.getByRole("textbox", { name: "Descrição" }).fill(`Ligação fictícia ${stamp}`);
+  await page.getByRole("button", { name: "Salvar lançamento" }).click();
+  await expect(page.getByRole("row", { name: new RegExp(`Ligação fictícia ${stamp}`) })).toBeVisible();
+  await button.click();
+  await expect(page.locator("[data-tour='timer-panel'] li").filter({ hasText: label })).toHaveCount(0);
+});
