@@ -187,7 +187,7 @@ Every generation is a Pre-bill Batch (ADR-0047 §1). M2 ships the batch **core**
 | `GET /api/prebills/{id}/history` | `prebills.view` | events |
 | Exports source `prebills` and `prebill-lines` | `prebills.view` | ADR-0048; amounts need `billing.view-amounts` |
 
-Without `billing.view-amounts` every money field (rates, values, gross, discounts, net, totals, Payor amounts) is absent (null) in responses and exports, and filters or sorts on them answer 422 `field-not-permitted` (RV §3, `access-by-permission.md` §3.3); counts, Matters, Professionals, minutes and states remain.
+Without `billing.view-amounts` every money field (rates, values, gross, discounts, net, totals, Payor amounts) is absent (null) in responses and exports, and filters or sorts on them answer 422 `field-not-permitted` (RV §3, `access-by-permission.md` §3.3); counts, Matters, Professionals, minutes and states remain. JSON fields go through allow-lists in `PrebillService`: the snapshot (`ShownWithoutAmounts`), an instalment line (`InstalmentWithoutAmounts`: number, reference, description; never the base or corrected value) and each history event's detail (`EventDetailWithoutAmounts`: counts, batch number, and `before`/`after` only when they name a state; the "values changed" difference is hidden).
 
 ### 3.12 Permissions
 

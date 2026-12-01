@@ -186,14 +186,70 @@ internal sealed class PrebillService(BillingDbContext db, IClientDirectory clien
         var next = rows.Count > pageSize ? new LineCursor(page[^1].MatterPosition, page[^1].Day, page[^1].Id).ToString() : null;
         return new PrebillLinePage(page.Select(l => new PrebillLineView(
             l.Id, l.Kind, l.SourceId, l.MatterId, l.Day, l.BilledAsId, l.CategoryId, l.InvoiceCategoryId, l.Minutes,
-            amounts ? l.Rate : null, l.RateCurrency, amounts ? l.Value : null, l.Factor, l.ReviewState, l.Instalment)).ToList(), next, pageSize);
+            amounts ? l.Rate : null, l.RateCurrency, amounts ? l.Value : null, l.Factor, l.ReviewState, InstalmentFor(l.Instalment, amounts))).ToList(), next, pageSize);
     }
 
-    public async Task<IReadOnlyList<PrebillEventView>?> HistoryAsync(Guid id, CancellationToken ct) =>
-        await db.Prebills.AnyAsync(p => p.Id == id, ct)
-            ? await db.PrebillEvents.AsNoTracking().Where(e => e.PrebillId == id).OrderBy(e => e.At).ThenBy(e => e.Id)
-                .Select(e => new PrebillEventView(e.Kind, e.At, e.By, e.Version, e.Reason, e.Detail)).ToListAsync(ct)
-            : null;
+    /// <summary>The Pre-bill's events; without <c>billing.view-amounts</c> each detail keeps only <see cref="EventDetailWithoutAmounts"/>.</summary>
+    public async Task<IReadOnlyList<PrebillEventView>?> HistoryAsync(Guid id, Actor actor, CancellationToken ct)
+    {
+        if (!await db.Prebills.AnyAsync(p => p.Id == id, ct))
+        {
+            return null;
+        }
+
+        var amounts = actor.Can(ViewAmounts);
+        var events = await db.PrebillEvents.AsNoTracking().Where(e => e.PrebillId == id).OrderBy(e => e.At).ThenBy(e => e.Id)
+            .Select(e => new PrebillEventView(e.Kind, e.At, e.By, e.Version, e.Reason, e.Detail)).ToListAsync(ct);
+        return amounts ? events : events.Select(e => e with { Detail = Gate(e.Detail, EventDetailWithoutAmounts) }).ToList();
+    }
+
+    /// <summary>
+    /// An instalment line's fields shown without amounts (spec §3.11): its number, reference period and description; the base and
+    /// corrected values are amounts. An allow-list, so a field added later is hidden until it is named here.
+    /// </summary>
+    public static readonly IReadOnlySet<string> InstalmentWithoutAmounts = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "number", "reference", "description", "Description",
+    };
+
+    /// <summary>
+    /// Event detail fields shown without amounts: counts, the batch number, and <c>before</c>/<c>after</c> only when they name a
+    /// state (a cancel's "InReview" → "Canceled"); a number there is an amount (the "values changed" difference) and is hidden.
+    /// </summary>
+    public static readonly IReadOnlySet<string> EventDetailWithoutAmounts = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "batch", "matters", "lines", "minutes", "released", "instalments", "before", "after",
+    };
+
+    internal static string? InstalmentFor(string? json, bool amounts) => amounts ? json : Gate(json, InstalmentWithoutAmounts);
+
+    /// <summary>A flat JSON object keeping only the allowed keys, and among them no number under before/after. Unreadable → null.</summary>
+    internal static string? Gate(string? json, IReadOnlySet<string> allowed)
+    {
+        if (string.IsNullOrEmpty(json))
+        {
+            return json;
+        }
+
+        JsonNode? node;
+        try
+        {
+            node = JsonNode.Parse(json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        if (node is not JsonObject o)
+        {
+            return null;
+        }
+
+        var kept = new JsonObject(o.Where(p => allowed.Contains(p.Key) && !(p.Key is "before" or "after" && p.Value is JsonValue v && v.GetValueKind() == JsonValueKind.Number))
+            .Select(p => KeyValuePair.Create(p.Key, p.Value?.DeepClone())));
+        return kept.ToJsonString();
+    }
 
     /// <summary>
     /// <i>Em revisão</i> → <i>Cancelada</i> with a reason, in one transaction (spec §3.2): the lines stay for history, the Time Entries
