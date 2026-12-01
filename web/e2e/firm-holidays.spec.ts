@@ -39,7 +39,7 @@ test("a Tenant Admin adds, edits and deletes a firm holiday", async ({ page }) =
   await expect(stateRow).toContainText("SP");
   await expect(stateRow).toContainText("4 h sem expediente");
   await page.getByRole("tab", { name: /Estadual/ }).click();
-  await expect(row).toHaveCount(0);
+  await expect(page.getByRole("cell", { name, exact: true })).toHaveCount(0); // the whole-firm one is filtered out
   await expect(stateRow).toBeVisible();
   await page.getByRole("tab", { name: /Todos/ }).click();
   await stateRow.getByRole("button", { name: "Ações" }).click();
