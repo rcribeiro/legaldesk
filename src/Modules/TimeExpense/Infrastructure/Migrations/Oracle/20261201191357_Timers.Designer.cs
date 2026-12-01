@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleTimeExpenseDbContext))]
-    [Migration("20261201184318_Timers")]
+    [Migration("20261201191357_Timers")]
     partial class Timers
     {
         /// <inheritdoc />
@@ -1216,7 +1216,6 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnName("NOTE");
 
                     b.Property<string>("Owner")
-                        .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("NVARCHAR2(200)")
                         .HasColumnName("OWNER");

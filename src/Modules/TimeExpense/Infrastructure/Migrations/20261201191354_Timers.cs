@@ -16,7 +16,7 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
-                    owner = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    owner = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
                     professional_id = table.Column<Guid>(type: "uuid", nullable: false),
                     matter_id = table.Column<Guid>(type: "uuid", nullable: true),
                     activity_type_id = table.Column<Guid>(type: "uuid", nullable: true),

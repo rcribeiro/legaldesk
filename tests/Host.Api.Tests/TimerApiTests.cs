@@ -162,7 +162,7 @@ public sealed class TimerApiTests(DatabaseFixture database)
             var bruno = await db.Professionals.SingleAsync(p => p.Login == "bruno.lawyer", ct);
             for (var i = 0; i < 2; i++)
             {
-                db.Timers.Add(LegalDesk.Modules.TimeExpense.Domain.Timer.Create(null, bruno.Id, new(null, null, null, null, $"Migrado {i}"), new DateOnly(2025, 2, 3), 60, s.Clock.Now));
+                db.Timers.Add(LegalDesk.Modules.TimeExpense.Domain.Timer.Create(null, bruno.Id, new(null, null, null, null, $"Migrado {i}"), new DateOnly(2025, 2, 3), 60, s.Clock.Now.ToUniversalTime()));
             }
 
             await db.SaveChangesAsync(ct);
