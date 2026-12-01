@@ -417,12 +417,13 @@ test("the week grid changes an entry's time when a new time is typed into its ce
   await page.goto(`/time-entries?from=${day}&view=week-grid`);
   const grid = page.locator("[data-tour='week-grid']");
   const row = grid.getByRole("row").filter({ hasText: title });
-  const cell = row.locator("input[value='1:00']");
-  await expect(cell).toHaveCount(1);
+  // The cell by its accessible name (Matter and day): its value changes as the time is typed.
+  const cell = row.getByRole("textbox", { name: new RegExp(`${day.slice(8, 10)}/${day.slice(5, 7)}`) });
+  await expect(cell).toHaveValue("1:00");
   await cell.fill("2");
   await cell.press("Enter");
   await expect(grid.getByRole("status")).toContainText("Tempo atualizado: 2:00.");
-  await expect(row.locator("input[value='2:00']")).toHaveCount(1);
+  await expect(cell).toHaveValue("2:00");
 
   // A future day's cell is read-only and says why under the grid.
   const future = gridDay(1);
