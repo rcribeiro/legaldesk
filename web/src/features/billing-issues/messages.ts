@@ -10,6 +10,7 @@ import { defineMessages, interpolate } from "@/i18n/locale";
 export const BILLING_ISSUE_CODES = [
   "not-covered",
   "arrangement-repaired",
+  "child-not-on-parent",
   "missing-rate",
   "missing-professional-period",
   "missing-rate-table",
@@ -70,6 +71,7 @@ export type BillingIssueEvent = {
 export function fixLink(issue: Pick<BillingIssue, "code" | "matter" | "arrangement">): string | null {
   switch (issue.code) {
     case "not-covered":
+    case "child-not-on-parent":
       return issue.matter ? `/matters/${issue.matter.id}` : null;
     case "arrangement-repaired":
     case "discounts-exceed-amount":
@@ -165,6 +167,10 @@ export const billingIssueMessages = defineMessages({
     "help.arrangement-repaired":
       "O caso estava sem regra de faturamento; o LegalDesk criou a regra própria dele. Revise-a e salve.",
     "fix.arrangement-repaired": "A regra de faturamento",
+    "code.child-not-on-parent": "Caso filho fora da regra do caso principal",
+    "help.child-not-on-parent":
+      "Um caso filho é faturado pelas regras do caso principal, mas este tipo de lançamento não pôde ser movido para a regra do caso principal (por exemplo, porque o mês já está numa pré-fatura). Troque a regra no cartão Faturamento do caso principal ou do caso filho.",
+    "fix.child-not-on-parent": "O cartão Faturamento do caso",
     "code.missing-rate": "Categoria sem valor na tabela",
     "help.missing-rate": "Uma categoria de profissional não tem valor na tabela de honorários do caso para o mês.",
     "fix.missing-rate": "Tabela de honorários, mês e categoria",
@@ -294,6 +300,10 @@ export const billingIssueMessages = defineMessages({
     "help.arrangement-repaired":
       "The matter had no billing arrangement; LegalDesk created its own one. Review it and save.",
     "fix.arrangement-repaired": "The billing arrangement",
+    "code.child-not-on-parent": "Child matter off the parent's arrangement",
+    "help.child-not-on-parent":
+      "A child matter is billed by its parent matter's arrangements, but this kind of item couldn't be moved to the parent's arrangement (for example, because the month is already on a pre-bill). Change the arrangement on the Billing card of the parent or the child matter.",
+    "fix.child-not-on-parent": "The matter's Billing card",
     "code.missing-rate": "Category with no rate",
     "help.missing-rate": "A timekeeper category has no rate in the matter's rate table for the month.",
     "fix.missing-rate": "Rate table, month and category",
@@ -422,6 +432,10 @@ export const billingIssueMessages = defineMessages({
     "help.arrangement-repaired":
       "El asunto no tenía acuerdo de facturación; LegalDesk creó el suyo propio. Revísalo y guárdalo.",
     "fix.arrangement-repaired": "El acuerdo de facturación",
+    "code.child-not-on-parent": "Asunto hijo fuera del acuerdo del principal",
+    "help.child-not-on-parent":
+      "Un asunto hijo se factura con los acuerdos del asunto principal, pero este tipo de registro no se pudo mover al acuerdo del principal (por ejemplo, porque el mes ya está en una prefactura). Cambia el acuerdo en la tarjeta Facturación del asunto principal o del hijo.",
+    "fix.child-not-on-parent": "La tarjeta Facturación del asunto",
     "code.missing-rate": "Categoría sin tarifa",
     "help.missing-rate":
       "Una categoría de profesional no tiene tarifa en la tabla de honorarios del asunto para el mes.",

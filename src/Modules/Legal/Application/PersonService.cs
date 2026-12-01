@@ -369,6 +369,18 @@ internal sealed class MatterDirectory(LegalDbContext db) : IMatterDirectory
         return result;
     }
 
+    public async Task<IReadOnlyList<(Guid MatterId, Guid ParentMatterId)>> ParentLinksAfterAsync(Guid? after, int limit, CancellationToken ct)
+    {
+        var query = db.Matters.AsNoTracking().Where(m => m.ParentMatterId != null);
+        if (after is { } a)
+        {
+            query = query.Where(m => m.Id.CompareTo(a) > 0);
+        }
+
+        return (await query.OrderBy(m => m.Id).Take(limit).Select(m => new { m.Id, Parent = m.ParentMatterId!.Value }).ToListAsync(ct))
+            .Select(m => (m.Id, m.Parent)).ToList();
+    }
+
     public async Task<IReadOnlyList<Guid>> DescendantsAsync(IReadOnlyCollection<Guid> parentIds, CancellationToken ct)
     {
         // A root that is itself a descendant of another root is returned too (a save can touch a parent and its child at once).

@@ -84,33 +84,43 @@ internal sealed class MatterBillingSetup(
     {
         var current = Months.Start(clock.Today);
         var rows = await db.Coverage.AsNoTracking().Where(c => (c.MatterId == matterId || c.MatterId == parentMatterId) && (c.ToMonth == null || c.ToMonth >= current))
-            .Join(db.Arrangements, c => c.ArrangementId, a => a.Id, (c, a) => new { c.MatterId, c.ItemKind, c.FromMonth, c.ToMonth, a.Id, a.Code, a.Name })
-            .ToListAsync(ct);
-        string Segments(Guid matter, ItemKind kind) => string.Join(";", rows.Where(r => r.MatterId == matter && r.ItemKind == kind).OrderBy(r => r.FromMonth)
-            .Select(r => $"{(r.FromMonth < current ? current : r.FromMonth)}..{r.ToMonth}:{r.Id}"));
+            .Select(c => new ChildCoverage.Row(c.MatterId, c.ItemKind, c.FromMonth, c.ToMonth, c.ArrangementId)).ToListAsync(ct);
+        var wrong = ChildCoverage.Differences([.. rows.Where(r => r.MatterId == matterId)], [.. rows.Where(r => r.MatterId == parentMatterId)], current);
+        if (wrong.Count == 0)
+        {
+            return null;
+        }
+
         var parentCode = (await matters.GetAsync([parentMatterId], ct)).GetValueOrDefault(parentMatterId)?.Code ?? "";
-        var wrong = rows.Where(r => r.MatterId == parentMatterId).GroupBy(r => r.ItemKind)
-            .Where(g => Segments(matterId, g.Key) != Segments(parentMatterId, g.Key))
-            .Select(g => g.OrderBy(r => r.FromMonth).First())
-            .Select(r => $"{r.ItemKind}: {ChildCoverage.Message(parentCode, r.Code, r.Name)}").ToList();
-        return wrong.Count == 0 ? null : string.Join(" ", wrong);
+        var billing = await ChildCoverage.ParentArrangementsAsync(db, parentMatterId, current, ct);
+        return string.Join(" ", wrong.Select(k => billing.TryGetValue(k, out var a)
+            ? $"{k}: {ChildCoverage.Message(parentCode, a.Code, a.Name)}"
+            : $"{k}: This Matter is a child of {parentCode}: it is billed by its parent's arrangements."));
     }
 
     /// <summary>
-    /// After Legal saved a Matter as a child (rule 16): under the Matter's lock, each kind of the parent from the current month on is
-    /// followed, so a race between the check and the save (or a parent that moved meanwhile) never leaves the child elsewhere.
+    /// After Legal saved a Matter as a child (rule 16): under the locks of the Matter and its own sub-Matters, each kind of the parent from
+    /// the current month on is followed by all of them, so a race between the check and the save (or a parent that moved meanwhile) never
+    /// leaves them elsewhere. Should it fail after Legal's commit, the nightly Coverage Check repairs it (CoverageCheck.RepairChildrenAsync).
     /// </summary>
     public async Task OnParentSetAsync(Guid matterId, Guid parentMatterId, string user, CancellationToken ct)
     {
+        // The Matter's own sub-Matters ride it, so they follow too (every level), all under their locks in a fixed order.
+        var tree = await children.TreeAsync([matterId], ct);
+        var followers = ChildCoverage.Below(tree, matterId).Prepend(matterId).ToList();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await db.NextAsync(BillingArrangementService.LockKey(matterId), ct);
+        foreach (var id in followers.Order())
+        {
+            await db.NextAsync(BillingArrangementService.LockKey(id), ct);
+        }
+
         var current = Months.Start(clock.Today);
         var rows = await db.Coverage.AsNoTracking().Where(c => c.MatterId == parentMatterId && (c.ToMonth == null || c.ToMonth >= current))
             .OrderBy(c => c.ItemKind).ThenBy(c => c.FromMonth).ToListAsync(ct);
         var now = clock.Now;
         foreach (var r in rows)
         {
-            await children.FollowAsync([matterId], r.ItemKind, r.FromMonth, r.ToMonth, r.ArrangementId, ChildCoverage.FollowReason, user, now, ct);
+            await children.FollowAsync(followers, r.ItemKind, r.FromMonth, r.ToMonth, r.ArrangementId, ChildCoverage.FollowReason, user, now, ct);
             await db.SaveChangesAsync(ct);
         }
 

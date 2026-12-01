@@ -26,6 +26,7 @@ internal sealed partial class CoverageCheck(
         if (matterIds is null)
         {
             await RepairMattersWithoutCoverageAsync(ct);
+            await RepairChildrenAsync(user, ct);
 
             // The month turned: the stored statuses become this month's (the list only reads them).
             var month = Months.Start(clock.Today);
@@ -158,6 +159,98 @@ internal sealed partial class CoverageCheck(
         }
     }
 
+    /// <summary>
+    /// Rule 16's repair: every child Matter (keyset pages of 500) whose coverage from the current month differs, month by month, from its
+    /// parent's is made to follow again (as after a re-parenting whose follow failed after Legal's commit). What still differs (a month on
+    /// a Pre-bill, a failure) opens Billing Issue <c>child-not-on-parent</c> per kind; an open one whose child rides its parent again is
+    /// resolved. Per page: one query for the links, one for the coverage of the page's children and parents.
+    /// </summary>
+    private async Task RepairChildrenAsync(string user, CancellationToken ct)
+    {
+        var current = Months.Start(clock.Today);
+        Guid? after = null;
+        while (await matters.ParentLinksAfterAsync(after, 500, ct) is { Count: > 0 } links)
+        {
+            after = links[^1].MatterId;
+            var differing = await DifferingAsync(links, current, ct);
+            foreach (var (child, parent) in links.Where(l => differing.ContainsKey(l.MatterId)))
+            {
+                try
+                {
+                    await setup.OnParentSetAsync(child, parent, user, ct);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    db.ChangeTracker.Clear();
+                    LogChildRepairFailed(logger, child, e);
+                }
+            }
+
+            var left = differing.Count == 0 ? differing : await DifferingAsync(links.Where(l => differing.ContainsKey(l.MatterId)).ToList(), current, ct);
+            await RecordChildIssuesAsync(links.Select(l => l.MatterId).ToList(), left, current, user, ct);
+        }
+    }
+
+    private async Task<Dictionary<Guid, List<ItemKind>>> DifferingAsync(IReadOnlyList<(Guid MatterId, Guid ParentMatterId)> links, DateOnly current, CancellationToken ct)
+    {
+        var ids = links.SelectMany(l => new[] { l.MatterId, l.ParentMatterId }).Distinct().ToList();
+        var rows = new List<ChildCoverage.Row>();
+        foreach (var chunk in ids.Chunk(500))
+        {
+            var list = chunk.ToList();
+            rows.AddRange(await db.Coverage.AsNoTracking().Where(c => list.Contains(c.MatterId) && (c.ToMonth == null || c.ToMonth >= current))
+                .Select(c => new ChildCoverage.Row(c.MatterId, c.ItemKind, c.FromMonth, c.ToMonth, c.ArrangementId)).ToListAsync(ct));
+        }
+
+        var byMatter = rows.ToLookup(r => r.MatterId);
+        var result = new Dictionary<Guid, List<ItemKind>>();
+        foreach (var (child, parent) in links)
+        {
+            if (ChildCoverage.Differences([.. byMatter[child]], [.. byMatter[parent]], current) is { Count: > 0 } kinds)
+            {
+                result[child] = kinds;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Opens <c>child-not-on-parent</c> for what still differs and resolves the page's open ones that don't any more.</summary>
+    private async Task RecordChildIssuesAsync(List<Guid> page, Dictionary<Guid, List<ItemKind>> left, DateOnly current, string user, CancellationToken ct)
+    {
+        var open = await db.Issues.Where(i => i.Code == BillingIssue.ChildNotOnParent && page.Contains(i.MatterId) && i.State == BillingIssueState.Open).ToListAsync(ct);
+        var now = clock.Now;
+        var fixedIds = open.Where(i => !(left.TryGetValue(i.MatterId, out var kinds) && kinds.Contains(i.ItemKind))).Select(i => i.Id).ToList();
+        var summaries = left.Count == 0 ? new Dictionary<Guid, MatterSummary>() : (await matters.GetAsync(left.Keys.ToList(), ct)).ToDictionary();
+        foreach (var (child, kinds) in left)
+        {
+            foreach (var kind in kinds.Where(k => !open.Any(i => i.MatterId == child && i.ItemKind == k)))
+            {
+                var existing = await db.Issues.FirstOrDefaultAsync(i => i.Code == BillingIssue.ChildNotOnParent && i.MatterId == child && i.ItemKind == kind && i.Month == current, ct);
+                if (existing is not null)
+                {
+                    existing.Reopen(summaries.GetValueOrDefault(child)?.ClientId);
+                    db.IssueEvents.Add(BillingIssueEvent.Record(existing.Id, BillingIssueEventKind.Recurred, user, now));
+                    continue;
+                }
+
+                var issue = BillingIssue.Open(BillingIssue.ChildNotOnParent, child, summaries.GetValueOrDefault(child)?.ClientId, kind, current, user, now, clock.Today);
+                db.Issues.Add(issue);
+                db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Raised, user, now));
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        if (fixedIds.Count > 0)
+        {
+            db.ChangeTracker.Clear();
+            await BillingIssueResolution.ResolveAsync(db, fixedIds, alsoDismissed: false, user, now, ct);
+            await db.SaveChangesAsync(ct);
+        }
+
+        db.ChangeTracker.Clear();
+    }
+
     /// <summary>The months of unbilled work no coverage row includes.</summary>
     internal async Task<IReadOnlyList<(Guid MatterId, ItemKind Kind, DateOnly Month, int Items, DateTimeOffset? ChangedAt)>> UncoveredAsync(
         IReadOnlyList<UnbilledMonth> unbilled, CancellationToken ct)
@@ -230,6 +323,9 @@ internal sealed partial class CoverageCheck(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Matter {MatterId} has no Billing Arrangement and repairing it failed; the next Coverage Check tries again")]
     private static partial void LogRepairFailed(ILogger logger, Guid matterId, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Child Matter {MatterId} couldn't follow its parent's arrangements; the issue stays open and the next Coverage Check tries again")]
+    private static partial void LogChildRepairFailed(ILogger logger, Guid matterId, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "A requested Coverage Check failed")]
     private static partial void LogRequestFailed(ILogger logger, Exception exception);

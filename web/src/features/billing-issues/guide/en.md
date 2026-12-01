@@ -5,6 +5,7 @@ A **billing issue** is something that keeps the firm from billing work correctly
 ## What shows up today
 
 - **Entries with no billing arrangement**: a matter has unbilled entries of one kind (fees, flat-fee services, expenses or success fees) in a month that no [billing arrangement](/billing-arrangements) covers. They won't go on any pre-bill until an arrangement covers them. The issue is raised as soon as the entry is saved, and also by the nightly check.
+- **Child matter off the parent's arrangement**: a child matter is billed by its parent matter's arrangements, but one of its kinds of item couldn't be moved to the parent's arrangement in the nightly check (for example, because the month is already on a pre-bill). Change the arrangement on the Billing card: the issue resolves at the next check.
 - **Arrangement created automatically**: a matter was left with no arrangement at all (for example, because creating it failed part-way) and LegalDesk created its own one. Open the arrangement, check its payors and terms and save it: the issue resolves.
 
 Prebill generation also records here whatever stops an arrangement's prebill. That **arrangement gets no prebill at all**, and the others in the batch carry on as usual. It gathers every cause it finds at once, so you fix them in one pass:
@@ -24,6 +25,7 @@ Once the cause is fixed, the next prebill generation for that arrangement genera
 Every issue says **where to fix** it. Use **Actions › Fix** to go straight to that screen:
 
 - Entries with no arrangement: the matter's **Billing** card, with **Change arrangement…**. As soon as an arrangement covers the month, the issue resolves on its own. It also resolves when the entries leave that month or are billed.
+- Child matter off the parent's arrangement: the matter's Billing card.
 - Arrangement created automatically: the billing arrangement itself.
 
 The matter's **Billing** card also lists the months with no arrangement, with a link to the matter's issues.

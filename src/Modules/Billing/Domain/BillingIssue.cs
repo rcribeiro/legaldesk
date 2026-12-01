@@ -24,10 +24,16 @@ public sealed class BillingIssue
     /// <summary>A Matter had no Billing Arrangement at all (its creation failed part-way); the Coverage Check made its own one.</summary>
     public const string ArrangementRepaired = "arrangement-repaired";
 
+    /// <summary>
+    /// A child Matter's kind isn't on its parent's arrangement from the current month (rule 16) and the nightly Coverage Check couldn't
+    /// move it (e.g. the month is on a Pre-bill): the billing team moves it. Resolved by the check once the child rides the parent.
+    /// </summary>
+    public const string ChildNotOnParent = "child-not-on-parent";
+
     /// <summary>Every code of spec §13, in the order the screen lists them. Only the first two are raised before Pre-bill emission.</summary>
     public static readonly IReadOnlyList<string> Codes =
     [
-        NotCovered, ArrangementRepaired, "missing-rate", "missing-professional-period", "missing-rate-table", "rate-table-currency",
+        NotCovered, ArrangementRepaired, ChildNotOnParent, "missing-rate", "missing-professional-period", "missing-rate-table", "rate-table-currency",
         "missing-exchange-rate", "discounts-exceed-amount", "arrangement-not-ready", "fixed-fee-incomplete", "missing-correction-index",
         "valuation-pending",
         NotReconciled, "time-not-reviewed", "instalment-not-approved", "billing-method-not-available",

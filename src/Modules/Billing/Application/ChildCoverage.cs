@@ -27,6 +27,33 @@ internal sealed class ChildCoverage(BillingDbContext db, BillingClock clock, IMa
             .GroupBy(r => r.ItemKind).ToDictionary(g => g.Key, g => (g.First().Id, g.First().Code, g.First().Name));
     }
 
+    /// <summary>A coverage row as the month-by-month comparison reads it.</summary>
+    public sealed record Row(Guid MatterId, ItemKind Kind, DateOnly From, DateOnly? To, Guid ArrangementId);
+
+    /// <summary>
+    /// The kinds whose arrangement differs between child and parent in some month from <paramref name="current"/> on, compared month
+    /// by month (not by row boundaries: two rows on the same arrangement equal one row). Coverage only changes at a row's first month or
+    /// the month after its last, so those months are enough to compare. A month the parent has no coverage for doesn't constrain.
+    /// </summary>
+    public static List<ItemKind> Differences(IReadOnlyCollection<Row> child, IReadOnlyCollection<Row> parent, DateOnly current)
+    {
+        var result = new List<ItemKind>();
+        foreach (var kind in Enum.GetValues<ItemKind>())
+        {
+            var mine = child.Where(r => r.Kind == kind).ToList();
+            var theirs = parent.Where(r => r.Kind == kind).ToList();
+            var months = mine.Concat(theirs).SelectMany(r => new[] { r.From, r.To is { } t ? t.AddMonths(1) : DateOnly.MinValue })
+                .Where(m => m > current).Append(current).Distinct();
+            static Guid? At(List<Row> rows, DateOnly month) => rows.FirstOrDefault(r => r.From <= month && (r.To is null || r.To >= month))?.ArrangementId;
+            if (months.Any(m => At(theirs, m) is { } p && At(mine, m) != p))
+            {
+                result.Add(kind);
+            }
+        }
+
+        return result;
+    }
+
     public static string Message(string parentCode, string arrangementCode, string arrangementName) =>
         $"This Matter is a child of {parentCode}: it is billed by its parent's arrangement {arrangementCode} · {arrangementName}.";
 
