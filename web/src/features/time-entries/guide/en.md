@@ -201,4 +201,8 @@ In **Time › Matter review**, a matter's responsible attorney, matter reviewer 
 
 **Mark all as reviewed** reviews at once, after you confirm the count, every entry of the matter left to review in the period (up to 2,000; choose a shorter period if there are more). If your firm requires it, cutting billable time below the worked time asks for a **reason**, kept in the entry's history.
 
+On the matters list, choose the period (the page opens on the last month) and, if you want, a **client**. When you review many matters and the period is longer than 31 days, the page asks for a client or a shorter period before listing.
+
+On a matter's entries you also **approve**, **reject** (with reasons) and **undo the approval**, as in Time approval, and, under **Actions**, **change the billed-as timekeeper** (who the time is billed as), if your role allows it. Nobody approves their own time without the permission to approve everyone's time.
+
 The actions depend on your role's permissions (**Review time by matter**, **Edit billable time**, **Edit narratives in review**, **Mark time as billable or non-billable**); the ones it doesn't allow show disabled, with the reason.

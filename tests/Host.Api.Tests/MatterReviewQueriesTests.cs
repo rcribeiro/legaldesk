@@ -63,10 +63,37 @@ public sealed class MatterReviewQueriesTests(DatabaseFixture database)
         Assert.Null(second["next"]);
         Assert.Equal(HttpStatusCode.Forbidden, (await davi.GetAsync($"/api/time-entries/matter-review/entries?matterId={team.Matter}&{period}", ct)).StatusCode);
 
+        // A second Matter on Carla's route: keyset pages of one Matter each, counts on the first page only.
+        var clientId = (string)(await WorkGroupTeam.JsonAsync(await admin.GetAsync($"/api/matters/{team.Matter}", ct), ct))["client"]!["id"]!;
+        var second2 = await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/matters", new
+        {
+            clientId,
+            title = "Segundo Caso Fictício",
+            openedOn = "2024-01-02",
+            otherReviewerIds = new[] { team.Carla },
+        }, ct), ct, HttpStatusCode.Created);
+        await WorkGroupTeam.JsonAsync(await team.Lawyer.PostAsJsonAsync("/api/time-entries", new
+        {
+            professionalId = team.Bruno,
+            matterId = (string)second2["id"]!,
+            activityTypeId = team.ActivityType,
+            workedOn = $"{day:yyyy-MM-dd}",
+            minutes = 40,
+            narrative = "Pesquisa fictícia",
+        }, ct), ct, HttpStatusCode.Created);
+        var page1 = await WorkGroupTeam.JsonAsync(await carla.GetAsync($"/api/time-entries/matter-review/matters?{period}&pageSize=1", ct), ct);
+        Assert.Equal((1, 4), (page1["items"]!.AsArray().Count, (int)page1["counts"]!["pending"]!));
+        var page2 = await WorkGroupTeam.JsonAsync(await carla.GetAsync(
+            $"/api/time-entries/matter-review/matters?{period}&pageSize=1&after={Uri.EscapeDataString((string)page1["next"]!)}", ct), ct);
+        Assert.Single(page2["items"]!.AsArray());
+        Assert.Null(page2["counts"]);
+        Assert.Null(page2["next"]);
+        Assert.NotEqual((string)page1["items"]![0]!["matter"]!["id"]!, (string)page2["items"]![0]!["matter"]!["id"]!);
+
         // The Reviewed tab after a matter-wide mark.
         await WorkGroupTeam.JsonAsync(await carla.PostAsJsonAsync("/api/time-entries/billing-review/matter",
             new { matterId = team.Matter, from = $"{day.AddDays(-5):yyyy-MM-dd}", to = $"{day:yyyy-MM-dd}", expectedPending = 3 }, ct), ct);
         var reviewed = await WorkGroupTeam.JsonAsync(await carla.GetAsync($"/api/time-entries/matter-review/matters?{period}&status=Reviewed", ct), ct);
-        Assert.Equal((0, 3), ((int)reviewed["counts"]!["pending"]!, (int)reviewed["counts"]!["reviewed"]!));
+        Assert.Equal((1, 3), ((int)reviewed["counts"]!["pending"]!, (int)reviewed["counts"]!["reviewed"]!)); // the second Matter's entry waits
     }
 }

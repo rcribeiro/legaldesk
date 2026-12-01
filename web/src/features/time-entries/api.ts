@@ -100,8 +100,11 @@ export type MatterReviewRow = {
 
 export type MatterReviewPageData = {
   items: MatterReviewRow[];
-  counts: { pending: number; reviewed: number };
+  /** On the first page only; later pages send null (the screen keeps the first page's counts). */
+  counts: { pending: number; reviewed: number } | null;
   next: string | null;
+  /** The route is too large for this period without a Client: the screen asks for one or a shorter period. */
+  narrowFilter?: boolean;
 };
 
 export type MatterEntriesPageData = { items: TimeEntry[]; role: MatterReviewRole | null; next: string | null };

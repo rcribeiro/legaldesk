@@ -51,6 +51,8 @@ export const NAV_GROUPS: NavGroup[] = [
           "time-entries.edit-narrative",
           "time-entries.set-billable",
           "time-entries.billing-review-any",
+          // Anyone who records time may be on a Matter's route (Example 12): the screen says what their Profile allows.
+          "time-entries.record",
         ],
       },
       { to: "/professionals", label: "professionals", icon: "badge", tour: "nav-professionals" },

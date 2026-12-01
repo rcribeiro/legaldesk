@@ -18,9 +18,14 @@ import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
+import { ClientPicker, type PickedClient } from "@/features/matters/client-picker";
+
 import {
   matterCode,
+  type ApprovalItemResult,
   type BillingReviewItemResult,
+  type ProfessionalOption,
+  type RejectionReason,
   type MatterEntriesPageData,
   type MatterReviewPageData,
   type MatterReviewRole,
@@ -29,13 +34,16 @@ import {
 import { ApprovalBadge } from "./approval-badge";
 import { formatDuration, parseDuration } from "./duration";
 import { matterReviewMessages } from "./matter-review-messages";
+import { ProfessionalPicker } from "./professional-picker";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 type Tab = "Pending" | "Reviewed" | "";
 
-function firstOfLastMonth(today: string): string {
-  const d = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
+/** The day after the same day last month (yyyy-MM-dd): the screen opens on one month, so a large route answers at once. */
+function oneMonthBefore(today: string): string {
+  const d = new Date(`${today}T00:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() - 1);
+  d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
 
@@ -44,7 +52,7 @@ function usePeriod() {
   const { today } = useCurrentUser();
   const list = useListUrl();
   const { params } = list;
-  const from = ISO_DATE.test(params.get("from") ?? "") ? params.get("from")! : firstOfLastMonth(today);
+  const from = ISO_DATE.test(params.get("from") ?? "") ? params.get("from")! : oneMonthBefore(today);
   const to = ISO_DATE.test(params.get("to") ?? "") ? params.get("to")! : today;
   const raw = params.get("status");
   const status: Tab = raw === "Reviewed" ? "Reviewed" : raw === "all" ? "" : "Pending";
@@ -64,6 +72,8 @@ export function MatterReviewPage() {
   const { params, go, clearAll, from, to, status, after } = usePeriod();
   const { confirm, dialog } = useConfirm();
   const onlyResponsible = params.get("onlyResponsible") === "true";
+  const clientId = params.get("clientId") ?? "";
+  const [client, setClient] = useState<PickedClient | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const query = new URLSearchParams(
@@ -72,12 +82,18 @@ export function MatterReviewPage() {
       to,
       status,
       after,
+      clientId,
       onlyResponsible: onlyResponsible ? "true" : "",
       r: String(refresh),
     }).filter(([, v]) => v),
   ).toString();
   const list = useApi<MatterReviewPageData>(from <= to ? `/api/time-entries/matter-review/matters?${query}` : null);
   const items = list.status === "ok" ? list.data.items : null;
+  // The tabs' counts come with the first page; later pages keep them.
+  const [counts, setCounts] = useState<{ pending: number; reviewed: number } | null>(null);
+  const fresh = list.status === "ok" ? list.data.counts : null;
+  if (fresh && fresh !== counts) setCounts(fresh); // adjusting state while rendering, as React documents for derived state
+  const narrow = list.status === "ok" && !!list.data.narrowFilter;
   const mayReview = can("time-entries.billing-review");
   const roleLabel = (role: MatterReviewRole) =>
     role === "Responsible" ? m.roleResponsible : role === "Reviewer" ? m.roleReviewer : m.roleOther;
@@ -137,6 +153,28 @@ export function MatterReviewPage() {
             onChange={(e) => ISO_DATE.test(e.target.value) && change({ to: e.target.value })}
           />
         </Field>
+        <div className="w-72">
+          {clientId ? (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setClient(null);
+                change({ clientId: "" });
+              }}
+            >
+              <Icon name="close" size="sm" /> {client ? `${client.code} · ${client.name}` : m.client}
+            </Button>
+          ) : (
+            <ClientPicker
+              id="matter-review-client"
+              label={m.client}
+              onPick={(picked) => {
+                setClient(picked);
+                change({ clientId: picked.id });
+              }}
+            />
+          )}
+        </div>
         <label className="flex items-center gap-2 text-sm">
           <Checkbox
             checked={onlyResponsible}
@@ -149,22 +187,27 @@ export function MatterReviewPage() {
         value={status === "" ? "all" : status}
         onChange={(value) => change({ status: value })}
         tabs={[
-          { value: "Pending", label: m.tabPending, count: list.status === "ok" ? list.data.counts.pending : undefined },
+          { value: "Pending", label: m.tabPending, count: counts?.pending },
           {
             value: "Reviewed",
             label: m.tabReviewed,
-            count: list.status === "ok" ? list.data.counts.reviewed : undefined,
+            count: counts?.reviewed,
             tone: "success",
           },
           {
             value: "all",
             label: m.tabAll,
-            count: list.status === "ok" ? list.data.counts.pending + list.data.counts.reviewed : undefined,
+            count: counts ? counts.pending + counts.reviewed : undefined,
           },
         ]}
       />
       {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
-      {items && items.length === 0 ? (
+      {narrow ? (
+        <p role="status" className="rounded-sm border bg-muted p-3 text-sm">
+          <Icon name="filter_alt" className="mr-1 align-[-2px]" />
+          {m.narrowFilter}
+        </p>
+      ) : items && items.length === 0 ? (
         <EmptyState icon="fact_check" title={m.emptyTitle} body={m.emptyBody} />
       ) : (
         <div data-tour="matter-review-list" data-testid="matter-review-list">
@@ -282,6 +325,9 @@ export function MatterReviewEntriesPage() {
   const [busy, setBusy] = useState(false);
   const [narrative, setNarrative] = useState<{ entry: TimeEntry; text: string } | null>(null);
   const [cut, setCut] = useState<{ entry: TimeEntry; text: string; justification: string } | null>(null);
+  const [rejecting, setRejecting] = useState<{ entries: TimeEntry[]; reasonIds: string[]; note: string } | null>(null);
+  const [billedAs, setBilledAs] = useState<{ entry: TimeEntry; who: ProfessionalOption | null } | null>(null);
+  const reasons = useApi<RejectionReason[]>(rejecting ? "/api/rejection-reasons?active=true" : null);
   const query = new URLSearchParams(
     Object.entries({ matterId: matterId ?? "", from, to, status, after, r: String(refresh) }).filter(([, v]) => v),
   ).toString();
@@ -331,6 +377,43 @@ export function MatterReviewEntriesPage() {
     return refused.length === 0;
   }
 
+  /** Quality actions on the Matter route (ADR-0053 §3, §3.5): approve, reject with reasons, undo; answered per entry. */
+  async function approval(
+    action: "Approve" | "Reject" | "Undo",
+    entries: TimeEntry[],
+    reject?: { reasonIds: string[]; note: string },
+  ) {
+    setBusy(true);
+    setBanner(null);
+    const result = await api.post<{ results: ApprovalItemResult[]; done: number }>("/api/time-entries/approval", {
+      action,
+      items: entries.map((e) => ({ id: e.id, version: e.version })),
+      ...(reject ?? {}),
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setBanner({ kind: "error", text: result.problems[0]?.message ?? result.message });
+      return false;
+    }
+    const refused = result.data.results.filter((r) => !r.ok);
+    const done = format(m.done, { count: count(result.data.done) });
+    const why = [...new Set(refused.map((r) => reasonFor(r.code)))].join("; ");
+    setBanner(
+      refused.length === 0
+        ? { kind: "ok", text: done }
+        : {
+            kind: result.data.done ? "ok" : "error",
+            text: `${result.data.done ? `${done} ` : ""}${format(m.notDone, { count: count(refused.length), reasons: why })}`,
+          },
+    );
+    setSelected(new Set());
+    setRefresh((r) => r + 1);
+    return refused.length === 0;
+  }
+
+  const mayApprove = can("time-entries.approve") || can("time-entries.approve-any");
+  const mayReject = can("time-entries.reject") || can("time-entries.approve-any");
+  const mayBilledAs = can("time-entries.change-billed-as");
   const mayReview = can("time-entries.billing-review");
   const mayCut = can("time-entries.edit-billable-time");
   const mayBillable = can("time-entries.set-billable");
@@ -421,6 +504,30 @@ export function MatterReviewEntriesPage() {
           onClick={() => void act("set-billable", chosen, () => ({ billable: true }))}
         >
           <Icon name="attach_money" /> {m.markBillable}
+        </Button>
+        <Button
+          variant="outline"
+          disabled={busy || chosen.length === 0 || !mayApprove}
+          title={mayApprove ? undefined : m.approveNotPermitted}
+          onClick={() => void approval("Approve", chosen)}
+        >
+          <Icon name="check" /> {m.approve}
+        </Button>
+        <Button
+          variant="outline"
+          disabled={busy || chosen.length === 0 || !mayReject}
+          title={mayReject ? undefined : m.rejectNotPermitted}
+          onClick={() => setRejecting({ entries: chosen, reasonIds: [], note: "" })}
+        >
+          <Icon name="undo" /> {m.reject}
+        </Button>
+        <Button
+          variant="outline"
+          disabled={busy || chosen.length === 0 || !mayApprove}
+          title={mayApprove ? undefined : m.approveNotPermitted}
+          onClick={() => void approval("Undo", chosen)}
+        >
+          <Icon name="settings_backup_restore" /> {m.undoApproval}
         </Button>
       </div>
       {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
@@ -535,6 +642,14 @@ export function MatterReviewEntriesPage() {
                             <Icon name="edit_note" size="sm" /> {m.editNarrative}
                             {why(x) && <span className="text-xs">— {why(x)}</span>}
                           </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={busy || !mayBilledAs || !!why(x)}
+                            onSelect={() => setBilledAs({ entry: x, who: null })}
+                          >
+                            <Icon name="person_search" size="sm" /> {m.changeBilledAs}
+                            {why(x) && <span className="text-xs">— {why(x)}</span>}
+                            {!why(x) && !mayBilledAs && <span className="text-xs">— {m.notPermitted}</span>}
+                          </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </Td>
@@ -633,6 +748,88 @@ export function MatterReviewEntriesPage() {
               onChange={(e) => setNarrative({ ...narrative, text: e.target.value })}
             />
           </Field>
+        )}
+      </Dialog>
+      <Dialog
+        open={!!rejecting}
+        onOpenChange={(open) => !open && setRejecting(null)}
+        title={m.rejectTitle}
+        closeLabel={m.cancel}
+        footer={
+          rejecting && (
+            <Button
+              disabled={busy || rejecting.reasonIds.length === 0}
+              onClick={() =>
+                void approval("Reject", rejecting.entries, {
+                  reasonIds: rejecting.reasonIds,
+                  note: rejecting.note,
+                }).then((ok) => ok && setRejecting(null))
+              }
+            >
+              {m.reject}
+            </Button>
+          )
+        }
+      >
+        {rejecting && (
+          <div className="flex flex-col gap-3">
+            <fieldset className="flex flex-col gap-1">
+              <legend className="text-xs font-semibold">{m.reasons}</legend>
+              {(reasons.status === "ok" ? reasons.data : []).map((r) => (
+                <label key={r.id} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={rejecting.reasonIds.includes(r.id)}
+                    onChange={(e) =>
+                      setRejecting({
+                        ...rejecting,
+                        reasonIds: e.target.checked
+                          ? [...rejecting.reasonIds, r.id]
+                          : rejecting.reasonIds.filter((id) => id !== r.id),
+                      })
+                    }
+                  />
+                  {r.name}
+                </label>
+              ))}
+            </fieldset>
+            <Field id="matter-review-reject-note" label={m.note}>
+              <Textarea
+                value={rejecting.note}
+                maxLength={2000}
+                onChange={(e) => setRejecting({ ...rejecting, note: e.target.value })}
+              />
+            </Field>
+          </div>
+        )}
+      </Dialog>
+      <Dialog
+        open={!!billedAs}
+        onOpenChange={(open) => !open && setBilledAs(null)}
+        title={m.changeBilledAs}
+        description={m.billedAsHelp}
+        closeLabel={m.cancel}
+        footer={
+          billedAs && (
+            <Button
+              disabled={busy || !billedAs.who}
+              onClick={() =>
+                void act("set-billed-as", [billedAs.entry], () => ({ billedAsProfessionalId: billedAs.who!.id })).then(
+                  (ok) => ok && setBilledAs(null),
+                )
+              }
+            >
+              {m.save}
+            </Button>
+          )
+        }
+      >
+        {billedAs && (
+          <ProfessionalPicker
+            label={m.billedAs}
+            placeholder={m.billedAs}
+            value={billedAs.who}
+            onChange={(who) => setBilledAs({ ...billedAs, who })}
+          />
         )}
       </Dialog>
     </section>

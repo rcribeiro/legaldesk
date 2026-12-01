@@ -201,4 +201,8 @@ En **Tiempo › Revisión por asunto**, el socio responsable, el revisor del asu
 
 **Marcar todos como revisados** revisa de una vez, después de confirmar la cantidad, todos los registros por revisar del asunto en el período (hasta 2.000; elige un período más corto si hay más). Si el estudio lo exige, recortar el tiempo facturable por debajo del trabajado pide una **justificación**, que queda en el historial del registro.
 
+En la lista de asuntos, elige el período (la pantalla abre en el último mes) y, si quieres, un **cliente**. Cuando revisas muchos asuntos y el período pasa de 31 días, la pantalla pide un cliente o un período más corto antes de listar.
+
+En los registros de un asunto también **apruebas**, **rechazas** (con los motivos) y **deshaces la aprobación**, como en la Aprobación de horas, y, en **Acciones**, **cambias el profesional facturado** (a nombre de quién se facturan las horas), si tu perfil lo permite. Nadie aprueba sus propias horas sin el permiso de aprobar las horas de todos.
+
 Las acciones dependen de los permisos de tu perfil (**Revisar horas por asunto**, **Editar tiempo facturable**, **Editar la descripción en la revisión**, **Definir si las horas son facturables**); las que no permite aparecen deshabilitadas, con el motivo.

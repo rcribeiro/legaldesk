@@ -54,66 +54,76 @@ internal sealed class MatterReviewQueries(TimeExpenseDbContext db, IMatterDirect
 
         if (q.ClientId is null && q.MatterId is null && end.DayNumber - start.DayNumber >= NarrowDays && await routes.CountAsync(ct) > LargeRoute)
         {
-            return Outcome<MatterReviewPage>.Invalid("from", "narrow-the-filter", $"Choose a client or a period of at most {NarrowDays} days.");
+            // Not an error: the screen asks for a Client or a shorter period (Example 23).
+            return Outcome<MatterReviewPage>.Ok(new MatterReviewPage([], null, null, NarrowFilter: true));
         }
 
-        var rows = from e in db.TimeEntries.AsNoTracking()
-                   join r in routes on e.MatterId equals r.MatterId
-                   where e.WorkedOn >= start && e.WorkedOn <= end
-                   select new { e, r.MatterCode, r.Role };
+        var entries = db.TimeEntries.AsNoTracking().Where(e => e.WorkedOn >= start && e.WorkedOn <= end);
         if (q.ProfessionalId is { } p)
         {
-            rows = rows.Where(x => x.e.ProfessionalId == p);
+            entries = entries.Where(e => e.ProfessionalId == p);
         }
 
         if (q.ApprovalStatus is { } approval)
         {
-            rows = rows.Where(x => x.e.ApprovalStatus == approval);
+            entries = entries.Where(e => e.ApprovalStatus == approval);
         }
 
-        // The tabs' counts: one aggregate over the same join, without the page.
-        var counts = await rows.GroupBy(x => 1).Select(g => new
+        // The tabs' counts: one aggregate over the route, on the first page only (the screen keeps them while it pages).
+        MatterReviewCounts? counts = null;
+        if (string.IsNullOrEmpty(q.After))
         {
-            Pending = g.Sum(x => x.e.BillingReviewStatus == BillingReviewStatus.Pending ? 1 : 0),
-            Reviewed = g.Sum(x => x.e.BillingReviewStatus == BillingReviewStatus.Reviewed ? 1 : 0),
-        }).FirstOrDefaultAsync(ct);
+            var sums = await (from e in entries join r in routes on e.MatterId equals r.MatterId select e).GroupBy(e => 1).Select(g => new
+            {
+                Pending = g.Sum(e => e.BillingReviewStatus == BillingReviewStatus.Pending ? 1 : 0),
+                Reviewed = g.Sum(e => e.BillingReviewStatus == BillingReviewStatus.Reviewed ? 1 : 0),
+            }).FirstOrDefaultAsync(ct);
+            counts = new MatterReviewCounts(sums?.Pending ?? 0, sums?.Reviewed ?? 0);
+        }
+
         if (q.Status is { } status)
         {
-            rows = rows.Where(x => x.e.BillingReviewStatus == status);
+            entries = entries.Where(e => e.BillingReviewStatus == status);
         }
 
-        var grouped = rows.GroupBy(x => new { x.MatterCode, x.e.MatterId, x.Role }).Select(g => new
-        {
-            g.Key.MatterCode,
-            g.Key.MatterId,
-            g.Key.Role,
-            Entries = g.Count(),
-            Worked = g.Sum(x => (long)x.e.WorkedMinutes),
-            Billable = g.Sum(x => x.e.Billable ? (long)(x.e.BillableMinutesSet ?? x.e.WorkedMinutes) : 0L),
-            Pending = g.Sum(x => x.e.BillingReviewStatus == BillingReviewStatus.Pending ? 1 : 0),
-            Reviewed = g.Sum(x => x.e.BillingReviewStatus == BillingReviewStatus.Reviewed ? 1 : 0),
-            ApprovalPending = g.Sum(x => x.e.ApprovalStatus == Domain.ApprovalStatus.Pending ? 1 : 0),
-            Rejected = g.Sum(x => x.e.ApprovalStatus == Domain.ApprovalStatus.Rejected ? 1 : 0),
-            Above = g.Sum(x => (x.e.BillableMinutesSet ?? x.e.WorkedMinutes) > x.e.WorkedMinutes ? 1 : 0),
-        });
+        // The page: the next route rows by (Matter Code, id) that have an entry in the period (a semi-join that stops at the page
+        // size, served by matter_review_route (professional_id, matter_code, matter_id) and time_entry (matter_id, worked_on)),
+        // then the sums of those Matters only: a page never aggregates the whole route.
+        var pageRoutes = routes;
         if (MatterCursor.Parse(q.After) is { } after)
         {
-            grouped = grouped.Where(g => string.Compare(g.MatterCode, after.Code) > 0 || (g.MatterCode == after.Code && g.MatterId.CompareTo(after.Id) > 0));
+            pageRoutes = pageRoutes.Where(r => string.Compare(r.MatterCode, after.Code) > 0 || (r.MatterCode == after.Code && r.MatterId.CompareTo(after.Id) > 0));
         }
 
-        var page = await grouped.OrderBy(g => g.MatterCode).ThenBy(g => g.MatterId).Take(pageSize + 1).ToListAsync(ct);
+        var page = await pageRoutes.Where(r => entries.Any(e => e.MatterId == r.MatterId))
+            .OrderBy(r => r.MatterCode).ThenBy(r => r.MatterId).Take(pageSize + 1)
+            .Select(r => new { r.MatterId, r.MatterCode, r.Role }).ToListAsync(ct);
         var shown = page.Take(pageSize).ToList();
-        var info = await matters.GetAsync(shown.Select(g => g.MatterId).ToList(), ct);
-        var items = shown.Select(g =>
+        var ids = shown.Select(r => r.MatterId).ToList();
+        var sumsByMatter = (await entries.Where(e => ids.Contains(e.MatterId)).GroupBy(e => e.MatterId).Select(g => new
         {
-            var m = info.GetValueOrDefault(g.MatterId);
+            MatterId = g.Key,
+            Entries = g.Count(),
+            Worked = g.Sum(e => (long)e.WorkedMinutes),
+            Billable = g.Sum(e => e.Billable ? (long)(e.BillableMinutesSet ?? e.WorkedMinutes) : 0L),
+            Pending = g.Sum(e => e.BillingReviewStatus == BillingReviewStatus.Pending ? 1 : 0),
+            Reviewed = g.Sum(e => e.BillingReviewStatus == BillingReviewStatus.Reviewed ? 1 : 0),
+            ApprovalPending = g.Sum(e => e.ApprovalStatus == Domain.ApprovalStatus.Pending ? 1 : 0),
+            Rejected = g.Sum(e => e.ApprovalStatus == Domain.ApprovalStatus.Rejected ? 1 : 0),
+            Above = g.Sum(e => (e.BillableMinutesSet ?? e.WorkedMinutes) > e.WorkedMinutes ? 1 : 0),
+        }).ToListAsync(ct)).ToDictionary(g => g.MatterId);
+        var info = await matters.GetAsync(ids, ct);
+        var items = shown.Where(r => sumsByMatter.ContainsKey(r.MatterId)).Select(r =>
+        {
+            var g = sumsByMatter[r.MatterId];
+            var m = info.GetValueOrDefault(r.MatterId);
             return new MatterReviewRow(
-                new MatterRef(g.MatterId, m?.Number ?? "", m?.Title ?? "", m?.ClientId ?? Guid.Empty, m?.ClientCode ?? "", m?.ClientName ?? "", m?.Closed ?? false, m?.ClosedOn,
-                    m?.TimeEntriesBlocked ?? false, g.MatterCode),
-                g.Role, g.Entries, g.Worked, g.Billable, g.Pending, g.Reviewed, g.ApprovalPending, g.Rejected, g.Above > 0);
+                new MatterRef(r.MatterId, m?.Number ?? "", m?.Title ?? "", m?.ClientId ?? Guid.Empty, m?.ClientCode ?? "", m?.ClientName ?? "", m?.Closed ?? false, m?.ClosedOn,
+                    m?.TimeEntriesBlocked ?? false, r.MatterCode),
+                r.Role, g.Entries, g.Worked, g.Billable, g.Pending, g.Reviewed, g.ApprovalPending, g.Rejected, g.Above > 0);
         }).ToList();
         var next = page.Count > pageSize ? new MatterCursor(shown[^1].MatterCode, shown[^1].MatterId).ToString() : null;
-        return Outcome<MatterReviewPage>.Ok(new MatterReviewPage(items, new MatterReviewCounts(counts?.Pending ?? 0, counts?.Reviewed ?? 0), next));
+        return Outcome<MatterReviewPage>.Ok(new MatterReviewPage(items, counts, next));
     }
 
     /// <summary>One Matter's entries in a period (level 2): the route on that Matter (read from the Matter now) or <c>billing-review-any</c>.</summary>
@@ -224,7 +234,11 @@ public sealed record MatterReviewRow(
 
 public sealed record MatterReviewCounts(int Pending, int Reviewed);
 
-public sealed record MatterReviewPage(IReadOnlyList<MatterReviewRow> Items, MatterReviewCounts Counts, string? Next);
+/// <summary>
+/// A page of level 1: <paramref name="Counts"/> on the first page only (null after); <paramref name="NarrowFilter"/> when the
+/// route is too large for the period without a Client or Matter (the screen asks for one).
+/// </summary>
+public sealed record MatterReviewPage(IReadOnlyList<MatterReviewRow> Items, MatterReviewCounts? Counts, string? Next, bool NarrowFilter = false);
 
 public sealed record MatterEntriesQuery(
     Guid MatterId, DateOnly? From, DateOnly? To, BillingReviewStatus? Status, Guid? ProfessionalId, ApprovalStatus? ApprovalStatus, string? After, int PageSize);

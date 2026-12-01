@@ -201,4 +201,8 @@ Em **Tempo › Revisão por caso**, o sócio responsável, o revisor do caso e o
 
 **Marcar todos como revisados** revisa de uma vez, depois de confirmar a quantidade, todos os lançamentos a revisar do caso no período (até 2.000; escolha um período menor se houver mais). Se o escritório exigir, cortar o tempo revisado abaixo do trabalhado pede uma **justificativa**, que fica no histórico do lançamento.
 
+Na lista de casos, escolha o período (a tela abre no último mês) e, se quiser, um **cliente**. Quando você revisa muitos casos e o período passa de 31 dias, a tela pede um cliente ou um período menor antes de listar.
+
+Nos lançamentos de um caso você também **aprova**, **recusa** (com os motivos) e **desfaz a aprovação**, como na Revisão de horas, e, em **Ações**, **altera o profissional revisado** (em nome de quem as horas serão cobradas), se o seu perfil permite. Ninguém aprova as próprias horas sem a permissão de aprovar as horas de todos.
+
 As ações dependem das permissões do seu perfil (**Revisar horas por caso**, **Editar tempo revisado**, **Editar descrição na revisão**, **Definir se as horas são cobráveis**); as que ele não permite aparecem desabilitadas com o motivo.
