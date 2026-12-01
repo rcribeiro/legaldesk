@@ -27,19 +27,28 @@ export default async function globalSetup() {
 async function turnOffAutomaticTours() {
   const browser = await chromium.launch();
   try {
-    await Promise.all(
-      demoUsers().map(async (user) => {
-        const page = await browser.newPage({ baseURL: "http://localhost:5173", locale: "pt-BR" });
+    // One User at a time: ten browsers signing in at once on a cold stack overload a CI runner.
+    for (const user of demoUsers()) {
+      const page = await browser.newPage({ baseURL: "http://localhost:5173", locale: "pt-BR" });
+      try {
         await signIn(page, user);
-        const response = await page.request.put("/api/me/preferences/tours.auto", {
-          headers: { Authorization: `Bearer ${await accessToken(page)}` },
-          data: { value: "off" },
-        });
-        if (!response.ok())
-          throw new Error(`Could not turn off automatic tours for ${user}: HTTP ${response.status()}`);
-        await page.close();
-      }),
-    );
+      } catch (error) {
+        // Say who and where: the Keycloak page, an app error or the home page still loading.
+        const text = (
+          await page
+            .locator("body")
+            .innerText()
+            .catch(() => "")
+        ).slice(0, 500);
+        throw new Error(`Sign-in of ${user} failed at ${page.url()}: ${text}`, { cause: error });
+      }
+      const response = await page.request.put("/api/me/preferences/tours.auto", {
+        headers: { Authorization: `Bearer ${await accessToken(page)}` },
+        data: { value: "off" },
+      });
+      if (!response.ok()) throw new Error(`Could not turn off automatic tours for ${user}: HTTP ${response.status()}`);
+      await page.close();
+    }
   } finally {
     await browser.close();
   }
