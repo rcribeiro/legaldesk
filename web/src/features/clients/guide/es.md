@@ -57,7 +57,7 @@ El administrador del estudio define los campos personalizados y el diseño de la
 
 ## Facturación electrónica LEDES
 
-En la pantalla de un cliente ya guardado, la sección **Facturación electrónica LEDES** la activa para el cliente: marca **¿Usa facturación electrónica LEDES?**, elige el **conjunto de códigos**, el **formato LEDES** y los **códigos obligatorios** (tarea y actividad, por defecto). Desde entonces, quien registra horas en los asuntos del cliente elige esos códigos. Solo los perfiles con el permiso **Gestionar los códigos LEDES y la facturación electrónica LEDES de los clientes** cambian la sección; cambiarla nunca altera las horas ya registradas. Los códigos están en [Administración › Códigos LEDES](/ebilling/code-sets).
+En la pantalla de un cliente ya guardado, la sección **Facturación electrónica LEDES** la activa para el cliente: marca **¿Usa facturación electrónica LEDES?**, elige el **conjunto de códigos**, el **formato LEDES** y los **códigos obligatorios** (tarea y actividad, por defecto). Desde entonces, quien registra horas en los asuntos del cliente elige esos códigos. La sección aparece para quien ve los acuerdos de facturación o gestiona la facturación electrónica LEDES; solo los perfiles con el permiso **Gestionar los códigos LEDES y la facturación electrónica LEDES de los clientes** la cambian; cambiarla nunca altera las horas ya registradas. Los códigos están en [Administración › Códigos LEDES](/ebilling/code-sets).
 
 ## Ordenar, filtrar y exportar
 

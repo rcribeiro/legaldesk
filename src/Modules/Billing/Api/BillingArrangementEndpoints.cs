@@ -15,9 +15,13 @@ namespace LegalDesk.Modules.Billing.Api;
 /// </summary>
 internal static class BillingArrangementEndpoints
 {
+    /// <summary>Who reads Billing Arrangements, Fee Types and a Matter's Billing card (an edit Permission implies the view).</summary>
+    internal static readonly string[] ReadPermissions = [Permissions.BillingArrangementsView, Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsFeeTypes];
+
     public static void Map(IEndpointRouteBuilder endpoints)
     {
-        var read = endpoints.MapGroup("/api/billing-arrangements").RequireAuthorization().WithTags("Billing arrangements");
+        // Reading billing data is a Permission (ADR-0036 §11, docs/specs/access-by-permission.md §3.3): view, or the edit ones.
+        var read = endpoints.MapGroup("/api/billing-arrangements").RequirePermission(ReadPermissions).WithTags("Billing arrangements");
         var edit = endpoints.MapGroup("/api/billing-arrangements").RequirePermission(Permissions.BillingArrangementsEdit).WithTags("Billing arrangements");
 
         // sort and f as in /api/clients (docs/ux/list-parity.md).
@@ -55,7 +59,7 @@ internal static class BillingArrangementEndpoints
         // A Matter's Billing card and "Change arrangement…" (spec §7).
         var matters = endpoints.MapGroup("/api/matters/{matterId:guid}/billing-coverage").WithTags("Billing arrangements");
         matters.MapGet("/", async (Guid matterId, DateOnly? month, BillingArrangementService service, BillingClock clock, CancellationToken ct) =>
-            Results.Ok(await service.MatterCoverageAsync(matterId, month ?? clock.Today, ct))).RequireAuthorization();
+            Results.Ok(await service.MatterCoverageAsync(matterId, month ?? clock.Today, ct))).RequirePermission(ReadPermissions);
 
         // Billing Issues (spec §13, §13a): the list for billing-issues.view; dismiss and reopen for billing-issues.dismiss.
         var issues = endpoints.MapGroup("/api/billing-issues").WithTags("Billing issues");
