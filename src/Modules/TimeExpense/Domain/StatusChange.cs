@@ -5,6 +5,9 @@ public enum StatusChangeKind
 {
     Deactivated,
     Reactivated,
+
+    /// <summary>The Office and Practice Group of one past or current Professional Period were corrected (the reason says which month).</summary>
+    PeriodCorrected,
 }
 
 /// <summary>

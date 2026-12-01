@@ -55,12 +55,18 @@ public sealed class OfficeCalendarApiTests(DatabaseFixture database)
         {
             var person = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name, taxId }, ct), ct, HttpStatusCode.Created))["id"]!;
             return (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
-                new { personId = person, initials, startedOn = "2027-01-04", login, period = new { categoryId = category, partner = false, dailyHours = 8m, officeId = office } }, ct), ct, HttpStatusCode.Created))["id"]!;
+                new { personId = person, initials, startedOn = "2027-01-04", login, period = new { practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 8m, officeId = office } }, ct), ct, HttpStatusCode.Created))["id"]!;
         }
 
         var bruno = await ProfessionalAsync("Bruno Fictício", "39053344705", "BF", "bruno.lawyer", sp);
         var carla = await ProfessionalAsync("Carla Fictícia", "11144477735", "CF", "carla.lawyer", rj);
-        var dora = await ProfessionalAsync("Dora Fictícia", "52998224725", "DF", "dora.lawyer", null);
+        // Dora is a migrated Professional still without an Office (a Data Issue): every new one must have one (owner, 2026-12-01).
+        var dora = await ProfessionalAsync("Dora Fictícia", "52998224725", "DF", "dora.lawyer", sp);
+        await using (var legacy = factory.Services.CreateTenantScope(tenant))
+        {
+            await legacy.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().Database
+                .ExecuteSqlAsync($"UPDATE professional_period SET office_id = NULL WHERE professional_id = {Guid.Parse(dora)}", ct);
+        }
         var client = await JsonAsync(await admin.PostAsJsonAsync("/api/clients", new
         {
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11222333000181", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
