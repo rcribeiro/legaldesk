@@ -109,8 +109,9 @@ internal sealed class AccessCache
     public const long SizeLimitBytes = 32L * 1024 * 1024;
 
     /// <summary>
-    /// Only bounds memory and the rare change the generation misses (a migration that grants Permissions to built-in Profiles
-    /// while the API runs; a deploy normally restarts it): every change made through the platform takes effect at once.
+    /// Only bounds memory: every change made through the platform, and every Tenant migration (which may grant Permissions to
+    /// built-in Profiles with SQL), moves the generation on, so it takes effect at once. Only a manual SQL edit of the access
+    /// tables waits for the expiry.
     /// </summary>
     public static readonly TimeSpan Expiry = TimeSpan.FromSeconds(60);
 

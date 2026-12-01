@@ -8,7 +8,7 @@ namespace LegalDesk.Platform.Identity.Infrastructure;
 /// Profiles, their Permissions, the Tenant's Users and their Profiles, and the history of changes, inside one Tenant schema
 /// (ADR-0036). Never call HasDefaultSchema here (ADR-0026).
 /// </summary>
-public class IdentityDbContext(DbContextOptions options) : DbContext(options)
+public class IdentityDbContext(DbContextOptions options) : DbContext(options), IAfterTenantMigration
 {
     public DbSet<Profile> Profiles => Set<Profile>();
 
@@ -44,6 +44,12 @@ public class IdentityDbContext(DbContextOptions options) : DbContext(options)
         await transaction.CommitAsync(cancellationToken);
         return count;
     }
+
+    /// <summary>
+    /// Migrations may grant or revoke Permissions of built-in Profiles with SQL (any module's, e.g. Billing's): after a Tenant
+    /// schema is migrated, its access generation moves on, so no instance keeps serving access cached before them.
+    /// </summary>
+    public async Task AfterTenantMigrationAsync(CancellationToken cancellationToken) => await BumpGenerationAsync(cancellationToken);
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
         ChangesAccess()

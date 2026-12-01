@@ -113,5 +113,10 @@ public sealed class TenantProvisioner(
             logger.LogInformation("Migrating module {Module} in {Schema}", migrator.Module, schemaName);
             await migrator.MigrateAsync(schemaName, cancellationToken);
         }
+
+        foreach (var migrator in migrators)
+        {
+            await migrator.AfterAllModulesAsync(schemaName, cancellationToken);
+        }
     }
 }
