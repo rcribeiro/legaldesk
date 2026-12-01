@@ -22,7 +22,7 @@ public static class TimeEntryBatches
 /// <c>ReplicarTsData</c> also saves each day in its own transaction and goes on, TimesheetViewsController.cs:794-839).
 /// Business days are those of the Office calendar of each day's Professional Period (ADR-0054 §5); a partial holiday counts.
 /// </summary>
-internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbContext db, IBusinessDays businessDays)
+internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbContext db, IBusinessDays businessDays, LegalDesk.Modules.Legal.Contracts.IMatterDirectory matters)
 {
     private static readonly IReadOnlyDictionary<string, string> DaysParams =
         new Dictionary<string, string> { ["days"] = TimeEntryBatches.MaxItems.ToString(System.Globalization.CultureInfo.InvariantCulture) };
@@ -139,6 +139,73 @@ internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbCon
         return Outcome<CopyBatch>.Ok(new CopyBatch(items));
     }
 
+    /// <summary>
+    /// Copies one entry to several Matters (docs/specs/timesheet-productivity.md §3.4; LegalDesk 12 <c>ReplicarTs</c>,
+    /// TimesheetViewsController.cs:395-534): the same day, Activity Type, narrative and time unless a row overrides them, each with
+    /// its own Matter's e-billing codes (the row's; otherwise the source's when the Matter is the same Client's, as LegalDesk 12
+    /// kept them, replicar-ts.js:233-256; otherwise none, which a Matter that requires codes refuses). Each copy is saved on its own;
+    /// the answer lists each row by its Matter.
+    /// </summary>
+    public async Task<Outcome<CopyBatch>> CopyToMattersAsync(Guid id, CopyToMattersInput input, Actor actor, CancellationToken ct)
+    {
+        var rows = input.Items ?? [];
+        if (rows.Count == 0)
+        {
+            return Outcome<CopyBatch>.Invalid("items", "required", "Choose at least one Matter.");
+        }
+
+        if (rows.Count > TimeEntryBatches.MaxMatters)
+        {
+            return Outcome<CopyBatch>.Invalid([new("items", "too-many", $"Copy to at most {TimeEntryBatches.MaxMatters} Matters at a time.",
+                new Dictionary<string, string> { ["max"] = TimeEntryBatches.MaxMatters.ToString(System.Globalization.CultureInfo.InvariantCulture) })]);
+        }
+
+        var problems = new List<FieldProblem>();
+        var seen = new HashSet<Guid>();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (rows[i].MatterId is not { } m)
+            {
+                problems.Add(new($"items[{i}].matterId", "required", "Choose the Matter."));
+            }
+            else if (!seen.Add(m))
+            {
+                problems.Add(new($"items[{i}].matterId", "duplicate-matter", "This Matter is already in the list."));
+            }
+            else if (rows[i].Minutes is < 1 or > Domain.TimeEntryRules.MinutesPerDay)
+            {
+                problems.Add(new($"items[{i}].minutes", "invalid-duration", "The time is more than 0 and at most 24 hours."));
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            return Outcome<CopyBatch>.Invalid(problems);
+        }
+
+        if (await entries.SourceAsync(id, actor, ct) is not { } source)
+        {
+            return Outcome<CopyBatch>.Missing();
+        }
+
+        // Which Client each Matter belongs to, in one read: the source's codes follow only within the same Client.
+        var clients = await matters.GetAsync([source.MatterId, .. seen], ct);
+        var sourceClient = clients.GetValueOrDefault(source.MatterId)?.ClientId;
+        var items = new List<CopyItem>(rows.Count);
+        using (entries.Batch())
+        {
+            foreach (var row in rows)
+            {
+                var matterId = row.MatterId!.Value;
+                var sameClient = sourceClient is not null && clients.GetValueOrDefault(matterId)?.ClientId == sourceClient;
+                var codes = row.Ebilling ?? (sameClient ? EbillingInput.Of(source.Ebilling) : null);
+                items.Add(await CopyOneAsync(source, source.WorkedOn, actor, ct, matterId, row.Minutes, row.Narrative, codes));
+            }
+        }
+
+        return Outcome<CopyBatch>.Ok(new CopyBatch(items));
+    }
+
     /// <summary>The Professional's working days: business days or partial holidays of each month's Office calendar.</summary>
     private async Task<Func<DateOnly, bool>> WorkingDaysAsync(Guid professionalId, CancellationToken ct)
     {
@@ -155,11 +222,16 @@ internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbCon
     /// One copy, saved in its own transaction. A database refusal (a concurrent save, a constraint, a lock timeout) fails this copy only: its
     /// transaction is rolled back, the tracked changes are dropped and the batch goes on.
     /// </summary>
-    private async Task<CopyItem> CopyOneAsync(TimeEntry source, DateOnly day, Actor actor, CancellationToken ct)
+    private async Task<CopyItem> CopyOneAsync(
+        TimeEntry source, DateOnly day, Actor actor, CancellationToken ct, Guid? matterId = null, int? minutes = null, string? narrative = null,
+        EbillingInput? ebilling = null)
     {
         try
         {
-            return Item(source.Id, day, await entries.CopyAsync(source, day, actor, ct, quiet: true));
+            var outcome = matterId is { } m
+                ? await entries.CopyToMatterAsync(source, m, minutes, narrative, ebilling, actor, ct)
+                : await entries.CopyAsync(source, day, actor, ct, quiet: true);
+            return Item(source.Id, day, outcome) with { MatterId = matterId };
         }
         catch (Exception e) when (e is DbUpdateException or System.Data.Common.DbException)
         {
@@ -181,8 +253,16 @@ public sealed record RepeatInput(DateOnly? From, DateOnly? To, IReadOnlyList<int
 /// <summary>Two Mondays: the week to copy and the week to copy it to.</summary>
 public sealed record CopyWeekInput(Guid? ProfessionalId, DateOnly? FromWeek, DateOnly? ToWeek);
 
-/// <summary>One copy: its source, its day, and the new entry or why it was refused.</summary>
-public sealed record CopyItem(Guid SourceId, DateOnly WorkedOn, bool Ok, Guid? EntryId, IReadOnlyList<FieldProblem> Problems);
+/// <summary>One copy: its source, its day (and Matter, when copied to Matters), and the new entry or why it was refused.</summary>
+public sealed record CopyItem(Guid SourceId, DateOnly WorkedOn, bool Ok, Guid? EntryId, IReadOnlyList<FieldProblem> Problems)
+{
+    public Guid? MatterId { get; init; }
+}
+
+/// <summary>A Matter to copy to, with the time, narrative and e-billing codes when they differ from the source's.</summary>
+public sealed record CopyToMatterRow(Guid? MatterId, int? Minutes, string? Narrative, EbillingInput? Ebilling);
+
+public sealed record CopyToMattersInput(IReadOnlyList<CopyToMatterRow>? Items);
 
 public sealed record CopyBatch(IReadOnlyList<CopyItem> Items)
 {

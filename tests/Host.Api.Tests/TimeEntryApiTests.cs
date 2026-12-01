@@ -790,6 +790,43 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
     }
 
     [Fact]
+    public async Task An_entry_is_copied_to_several_matters_each_saved_or_refused_on_its_own()
+    {
+        // docs/specs/timesheet-productivity.md §3.4, Acceptance Example 6.
+        var s = await StartAsync("te_copy_matters");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        async Task<string> MatterAsync(string title) =>
+            (string)(await JsonAsync(await s.Admin.PostAsJsonAsync("/api/matters", new { clientId = s.ClientId, title, openedOn = "2024-01-02" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        var second = await MatterAsync("Contencioso Fictício");
+        var blocked = await MatterAsync("Caso bloqueado fictício");
+        await JsonAsync(await s.Admin.PostAsJsonAsync($"/api/matters/{blocked}/block-time-entries", new { reason = "Suspenso" }, ct), ct);
+        var source = (string)(await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today.AddDays(-1), 90, "Reunião fictícia"), ct), ct, HttpStatusCode.Created))["id"]!;
+
+        // 90 minutes split in two: 45 each, rounded up to 50; the blocked Matter is refused and the rest saved.
+        var batch = await JsonAsync(await s.Lawyer.PostAsJsonAsync($"/api/time-entries/{source}/copy-to-matters", new
+        {
+            items = new object[]
+            {
+                new { matterId = second, minutes = 45 },
+                new { matterId = blocked, minutes = 45 },
+                new { matterId = s.MatterId, minutes = 45, narrative = "Reunião fictícia (parte 2)" },
+            },
+        }, ct), ct);
+        var items = batch["items"]!.AsArray();
+        Assert.Equal(2, (int)batch["created"]!);
+        var refused = items.Single(i => !(bool)i!["ok"]!)!;
+        Assert.Equal((blocked, "matter-time-entries-blocked"), ((string)refused["matterId"]!, (string)refused["problems"]![0]!["code"]!));
+        var copy = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/{(string)items.First(i => (string)i!["matterId"]! == second)!["entryId"]!}", ct), ct);
+        Assert.Equal((50, "Reunião fictícia", true), ((int)copy["minutes"]!, (string)copy["narrative"]!, (bool)copy["copied"]!));
+
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync($"/api/time-entries/{source}/copy-to-matters", new { items = new object[] { new { matterId = second }, new { matterId = second } } }, ct), "duplicate-matter", ct);
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync($"/api/time-entries/{source}/copy-to-matters", new { items = Array.Empty<object>() }, ct), "required", ct);
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync($"/api/time-entries/{source}/copy-to-matters",
+            new { items = Enumerable.Range(0, 51).Select(_ => new { matterId = Guid.NewGuid() }).ToArray() }, ct), "too-many", ct);
+    }
+
+    [Fact]
     public async Task A_week_is_copied_to_the_same_weekdays_of_another_and_a_holiday_comes_back_to_retry()
     {
         // docs/specs/timesheet-productivity.md §3.2 and Acceptance Example 5.

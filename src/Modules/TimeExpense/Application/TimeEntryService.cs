@@ -828,6 +828,16 @@ internal sealed partial class TimeEntryService(
     /// e-billing codes on <paramref name="workedOn"/>, under every rule of a new entry, marked as its copy. Billed-as, Billable
     /// Time and every review start fresh, as LegalDesk 12's copy resets them (TimesheetViewsController.cs:593-603).
     /// </summary>
+    /// <summary>
+    /// A copy of <paramref name="source"/> on another Matter (copy to Matters, docs/specs/timesheet-productivity.md §3.4): its day,
+    /// Activity Type, note and billable flag; the time and narrative given or the source's; the e-billing codes given. Quiet (ids only).
+    /// </summary>
+    internal Task<Outcome<TimeEntryView>> CopyToMatterAsync(
+        TimeEntry source, Guid matterId, int? minutes, string? narrative, EbillingInput? ebilling, Actor actor, CancellationToken ct) =>
+        CreateAsync(new TimeEntryInput(source.ProfessionalId, matterId, source.ActivityTypeId, source.WorkedOn,
+            minutes ?? source.WorkedMinutes, string.IsNullOrWhiteSpace(narrative) ? source.Narrative : narrative, source.Note, source.Billable, Ebilling: ebilling),
+            actor, billableCopied: true, ct, copiedFrom: source.Id, quiet: true);
+
     /// <param name="quiet">In a batch: answers the new id only (<see cref="IdOnly"/>).</param>
     internal Task<Outcome<TimeEntryView>> CopyAsync(TimeEntry source, DateOnly workedOn, Actor actor, CancellationToken ct, bool quiet = false) =>
         CreateAsync(new TimeEntryInput(source.ProfessionalId, source.MatterId, source.ActivityTypeId, workedOn,

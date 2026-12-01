@@ -100,6 +100,9 @@ internal static class TimeEntryEndpoints
         entries.MapPost("/{id:guid}/repeat", async (Guid id, RepeatInput request, TimeEntryCopies copies, HttpContext http, CancellationToken ct) =>
             ToHttp(await copies.RepeatAsync(id, request, await ActorOfAsync(http), ct)));
 
+        entries.MapPost("/{id:guid}/copy-to-matters", async (Guid id, CopyToMattersInput request, TimeEntryCopies copies, HttpContext http, CancellationToken ct) =>
+            ToHttp(await copies.CopyToMattersAsync(id, request, await ActorOfAsync(http), ct)));
+
         entries.MapPost("/copy-week", async (CopyWeekInput request, TimeEntryCopies copies, HttpContext http, CancellationToken ct) =>
             ToHttp(await copies.CopyWeekAsync(request, await ActorOfAsync(http), ct)));
 
