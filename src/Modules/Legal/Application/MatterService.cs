@@ -692,7 +692,7 @@ internal sealed partial class MatterService(
 
     /// <summary>What the Matter review route reads from a Matter, as one comparable text.</summary>
     private static string RouteKey(Matter m) =>
-        $"{m.ResponsiblePartnerId}|{m.ReviewerProfessionalId}|{string.Join(",", m.OtherReviewers.Select(r => r.ProfessionalId).Order())}|{m.Code}";
+        $"{m.ResponsiblePartnerId}|{m.ReviewerProfessionalId}|{string.Join(",", m.OtherReviewers.Select(r => r.ProfessionalId).Order())}|{m.Code}|{m.ClientId}";
 
     [Microsoft.Extensions.Logging.LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Error, Message = "The Billing Arrangement of new Matter {MatterId} was not created; it will be repaired")]
     private static partial void LogBillingSetupFailed(Microsoft.Extensions.Logging.ILogger logger, Guid matterId, Exception exception);
