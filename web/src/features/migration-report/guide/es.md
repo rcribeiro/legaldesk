@@ -21,6 +21,12 @@ En la precarga, LegalDesk calcula el valor de cada registro de horas traído del
 
 Los totales por moneda de los registros aún no facturados muestran cuánto facturaría cada sistema después del cambio, y la lista a revisar se puede exportar. Resuelve los registros a revisar antes de aceptar.
 
+## Reglas, prefacturas y borradores del sistema anterior
+
+- **Reglas de facturación:** cada regla del sistema anterior se convierte en un acuerdo de facturación, con sus pagadores y sus asuntos. Solo las reglas activas reciben asuntos. Un asunto que estaba en dos reglas activas queda, para cada tipo de registro, en la más reciente, con la pendiente **Asunto en dos reglas de facturación**; un asunto sin regla queda con un acuerdo propio, con la pendiente **Asunto sin regla de facturación**. Ninguna bloquea la migración final.
+- **Las prefacturas abiertas no se traen.** Los registros de una prefactura aún abierta (pendiente, revisada, en análisis…) llegan **pendientes de facturación**, libres para facturarse en LegalDesk, con la pendiente **Estaba en una prefactura abierta del sistema anterior**. El tiempo revisado viene en cada registro; las observaciones de la prefactura antigua siguen en el archivo del sistema anterior. Un registro pendiente en una prefactura **ya facturada** llega bloqueado, para que nunca se cobre dos veces, con la pendiente **En una prefactura ya facturada del sistema anterior**. El escaneo de preparación cuenta las prefacturas abiertas por estado, para que el despacho planifique su último cierre en el sistema anterior.
+- **Los borradores enviados al cliente y aún no facturados bloquean la migración final.** El cliente ya tiene su número e importe: factúralos o cancélalos en el sistema anterior antes de la última ejecución.
+
 ## Aceptar el informe
 
 En el paso a producción, el estudio revisa y acepta el informe de la última precarga (o del delta):

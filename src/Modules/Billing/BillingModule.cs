@@ -76,6 +76,8 @@ public static class BillingModule
         services.TryAddScoped<Application.Prebills.IPrebillGenerator, Application.Prebills.EmissionNotAvailable>();
         services.AddJobHandler<Application.Prebills.PrebillBatchExpansion>();
         services.AddJobHandler<Application.Prebills.PrebillUnitRunner>();
+        services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.BillingArrangementsPreload>(); // billing-arrangements §8
+        services.AddScoped<LegalDesk.Platform.DataIssues.Contracts.IDataIssueRecords, InstalmentDataIssueRecords>();
         return services;
     }
 

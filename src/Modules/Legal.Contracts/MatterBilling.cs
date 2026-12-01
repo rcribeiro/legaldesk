@@ -59,5 +59,28 @@ public static class MatterPayorIssues
     /// <summary>The legacy had the same Person twice as a Payor of the Matter; both rows were migrated (raised by Billing's migration).</summary>
     public const string Duplicate = "payor-duplicate";
 
-    public static IReadOnlyList<string> Codes { get; } = [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate];
+    /// <summary>
+    /// Every code a valid save of the arrangement that bills the Matter's fees settles, and a save of the Matter never does: the legacy
+    /// Payor's, and those Billing's Pre-load raises (<see cref="RaisedByBillingPreload"/>).
+    /// </summary>
+    public static IReadOnlyList<string> Codes { get; } =
+        [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate, CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated];
+
+    /// <summary>
+    /// The Matter was in two LegalDesk 12 billing rules: it went to the most recently created one (raised by Billing's Pre-load,
+    /// docs/specs/billing-arrangements.md §8). The value names both rules.
+    /// </summary>
+    public const string CoverageConflict = "coverage-conflict";
+
+    /// <summary>The Matter was in no LegalDesk 12 billing rule: it keeps its own Billing Arrangement (raised by Billing's Pre-load).</summary>
+    public const string ArrangementCreated = "arrangement-created";
+
+    /// <summary>The Matter's billing rule had Payor shares that don't add up to 100% (raised by Billing's Pre-load). The value is their sum.</summary>
+    public const string PayorSharesNot100 = "payor-shares-not-100";
+
+    /// <summary>A Payor of the Matter's billing rule wasn't migrated and was left out (raised by Billing's Pre-load). The value is its legacy id.</summary>
+    public const string PayorNotMigrated = "payor-not-migrated";
+
+    /// <summary>The Matter issues Billing's Pre-load step raises and owns: Legal's step never resolves them.</summary>
+    public static IReadOnlyList<string> RaisedByBillingPreload { get; } = [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated];
 }
