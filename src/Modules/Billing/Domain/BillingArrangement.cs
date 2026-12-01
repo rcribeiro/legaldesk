@@ -152,6 +152,73 @@ public sealed class BillingArrangement : IVersioned
     /// <summary>Its instalments need approval before a Pre-bill bills them (LegalDesk 12 <c>REQUER_APROVACAO_PARCELAS</c>, SISJURI <c>APROVAR_PARCELAS</c>).</summary>
     public bool InstalmentsNeedApproval { get; private set; }
 
+    /// <summary>Misto excess terms (spec billing-methods-m3.md §3.2), columns prefixed excess_.</summary>
+    public ExcessTerms Excess
+    {
+        get => new()
+        {
+            FrequencyMonths = ExcessFrequencyMonths,
+            AllowanceKind = ExcessAllowanceKind,
+            AllowanceValue = ExcessAllowanceValue,
+            AllowanceHours = ExcessAllowanceHours,
+        };
+        private set
+        {
+            ExcessFrequencyMonths = value.FrequencyMonths;
+            ExcessAllowanceKind = value.AllowanceKind;
+            ExcessAllowanceValue = value.AllowanceKind == AllowanceKind.Value ? value.AllowanceValue : null;
+            ExcessAllowanceHours = value.AllowanceKind == AllowanceKind.Hours ? value.AllowanceHours : null;
+        }
+    }
+
+    public int? ExcessFrequencyMonths { get; private set; }
+    public AllowanceKind? ExcessAllowanceKind { get; private set; }
+    public decimal? ExcessAllowanceValue { get; private set; }
+    public decimal? ExcessAllowanceHours { get; private set; }
+
+    /// <summary>Valor mínimo variant (spec billing-methods-m3.md §3.3), columns prefixed minimum_; the minimum is the fixed base value.</summary>
+    public MinimumTerms Minimum
+    {
+        get => new() { Variant = MinimumVariant, DiscountPercent = MinimumDiscountPercent, AllowanceHours = MinimumAllowanceHours };
+        private set
+        {
+            MinimumVariant = value.Variant;
+            MinimumDiscountPercent = value.Variant == Domain.MinimumVariant.MinimumDiscount ? value.DiscountPercent : null;
+            MinimumAllowanceHours = value.Variant == Domain.MinimumVariant.HourAllowance ? value.AllowanceHours : null;
+        }
+    }
+
+    public MinimumVariant? MinimumVariant { get; private set; }
+    public decimal? MinimumDiscountPercent { get; private set; }
+    public decimal? MinimumAllowanceHours { get; private set; }
+
+    /// <summary>Caps (spec billing-methods-m3.md §3.4-3.5), columns prefixed cap_.</summary>
+    public CapTerms Caps
+    {
+        get => new() { Currency = CapCurrency, OverallAmount = CapOverallAmount, OpeningConsumed = CapOpeningConsumed, InvoiceAmount = CapInvoiceAmount };
+        private set
+        {
+            CapCurrency = value.Currency;
+            CapOverallAmount = value.OverallAmount;
+            CapOpeningConsumed = value.OverallAmount is null ? null : value.OpeningConsumed;
+            CapInvoiceAmount = value.InvoiceAmount;
+        }
+    }
+
+    public string? CapCurrency { get; private set; }
+    public decimal? CapOverallAmount { get; private set; }
+    public decimal? CapOpeningConsumed { get; private set; }
+    public decimal? CapInvoiceAmount { get; private set; }
+
+    /// <summary>What open and billed Pre-bills reserved of the overall cap: the running sum of the Cap Ledger (spec §3.4).</summary>
+    public decimal CapReserved { get; private set; }
+
+    /// <summary>The Carried Balance of the per-invoice cap: the running sum of the Cap Ledger's carries and draws (spec §3.5).</summary>
+    public decimal CarriedBalance { get; private set; }
+
+    /// <summary>What is left of the overall cap; null without one. Never below zero (SISJURI <c>RCR.LIMITE</c>).</summary>
+    public decimal? CapRemaining => CapOverallAmount is { } cap ? Math.Max(cap - (CapOpeningConsumed ?? 0m) - CapReserved, 0m) : null;
+
     /// <summary>The discounts in print order (spec §3); the first, a percentage on fees for all Matters, is the standard discount.</summary>
     public IReadOnlyList<ArrangementDiscount> Discounts => _discounts;
 
@@ -229,6 +296,21 @@ public sealed class BillingArrangement : IVersioned
             };
         }
 
+        if (data.Excess is { } excess)
+        {
+            Excess = excess;
+        }
+
+        if (data.Minimum is { } minimum)
+        {
+            Minimum = minimum;
+        }
+
+        if (data.Caps is { } caps)
+        {
+            Caps = caps with { Currency = string.IsNullOrWhiteSpace(caps.Currency) ? null : caps.Currency.Trim().ToUpperInvariant() };
+        }
+
         if (data.InstalmentsNeedApproval is { } approval)
         {
             InstalmentsNeedApproval = approval;
@@ -264,6 +346,38 @@ public sealed class BillingArrangement : IVersioned
 
     /// <summary>A Fee Type whose method uses no fixed fee clears the terms (spec §2 rule 14).</summary>
     internal void ClearFixedFee() => FixedFee = new();
+
+    /// <summary>A Fee Type change clears the terms the new method doesn't use (spec §2 rule 14; billing-methods-m3.md §3.6).</summary>
+    internal void ClearMethodTerms(BillingMethod? method)
+    {
+        if (method != BillingMethod.Mixed)
+        {
+            Excess = new();
+        }
+
+        if (method != BillingMethod.MinimumValue)
+        {
+            Minimum = new();
+        }
+
+        if (method is not (BillingMethod.HourlyOverallCap or BillingMethod.HourlyInvoiceCap))
+        {
+            Caps = new();
+        }
+    }
+
+    /// <summary>Emission and the Pre-load move the running cap amounts with a <see cref="CapLedgerEntry"/> in the same transaction.</summary>
+    internal void Apply(CapLedgerEntry entry)
+    {
+        if (entry.Kind is CapLedgerKind.Carry or CapLedgerKind.Draw)
+        {
+            CarriedBalance += entry.Amount;
+        }
+        else
+        {
+            CapReserved += entry.Amount;
+        }
+    }
 
     /// <summary>Replaces the discounts in the order sent, keeping the row (and its id) of one sent with its id.</summary>
     private void SetDiscounts(IReadOnlyList<DiscountData> discounts, DateTimeOffset now)
@@ -681,7 +795,7 @@ public static class Months
 public sealed record ArrangementData(
     string Name, Guid? FeeTypeId, string Currency, string InvoiceLanguage, string? CoverLetterLanguage, string? Narrative, string? Notes,
     FixedFeeTerms? FixedFee = null, bool? InstalmentsNeedApproval = null, IReadOnlyList<DiscountData>? Discounts = null,
-    PresentationData? Presentation = null);
+    PresentationData? Presentation = null, ExcessTerms? Excess = null, MinimumTerms? Minimum = null, CapTerms? Caps = null);
 
 /// <summary>
 /// A Payor as sent: <see cref="AddressId"/> null means the Person's main address. <see cref="Overrides"/> and

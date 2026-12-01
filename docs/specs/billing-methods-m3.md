@@ -113,7 +113,7 @@ Terms: `invoiceCap` amount, in the overall cap's currency (BA §1). SISJURI (`VA
 | `billing_period` (new) | one per Excess Period or Minimum Period billed or started | arrangement, kind (excess / minimum), from and to months, state (*Open / OnPrebill / Billed*), Pre-bill id, billed amount, legacy key |
 | `cap_ledger` (new) | one per Pre-bill of a capped arrangement, one per cancellation | arrangement, Pre-bill, kind (*reserve / release / carry / draw*), amount in cap currency, at, legacy key |
 
-Every write happens in the unit's transaction (PE §3.4 step 9), under the arrangement's emission lock that the unit already holds (ADR-0047 §3), so two units never consume the same remaining. The arrangement's screen shows the remaining cap and the carried balance; the Arrangements list gains `capRemaining` and `carriedBalance` as list fields (filter, sort, export).
+Every write happens in the unit's transaction (PE §3.4 step 9), under the arrangement's emission lock that the unit already holds (ADR-0047 §3), so two units never consume the same remaining. The arrangement's screen shows the remaining cap and the carried balance; the Arrangements list gains `capCurrency`, `capReserved` and `carriedBalance` as list fields (filter, sort, export); the remaining cap is computed (amount − opening − reserved), so it is exported, not filtered.
 
 ### 3.7 Billing Issues (new codes, `BA` §13)
 

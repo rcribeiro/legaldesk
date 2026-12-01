@@ -101,6 +101,8 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
         Assert.Equal("103/1", group.LegacyId);
         Assert.Equal(("MISTO", "BRL", InvoicePresentation.AsOneMatter, (Guid?)matters["m-12"], true),
             (feeTypes[group.FeeTypeId!.Value], group.Currency, group.Presentation, group.PresentedAsMatterId, group.Active));
+        // Misto excess terms from the mother (billing-methods-m3.md §6): quarterly, the corrected base value as the allowance ('V').
+        Assert.Equal(new ExcessTerms { FrequencyMonths = 3, AllowanceKind = AllowanceKind.Value, AllowanceValue = 31500.50m }, group.Excess);
         string Kinds(IEnumerable<BillingCoverage> coverage, string matter) =>
             string.Join(",", coverage.Where(c => c.MatterId == matters[matter]).Select(c => c.ItemKind.ToString()).Order(StringComparer.Ordinal));
         Assert.Equal("Expenses,Fees,Services,SuccessFees", Kinds(group.Coverage, "m-12"));
@@ -127,6 +129,7 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
 
         // A Caso alone keeps its own arrangement, which takes its settings: m-7 hourly with a cap, in dollars.
         Assert.Equal(("HORA-LG", "USD"), (feeTypes[own["m-7"].FeeTypeId!.Value], own["m-7"].Currency));
+        Assert.Equal(new CapTerms { Currency = "USD", OverallAmount = 50000m, OpeningConsumed = 45000m, InvoiceAmount = 10000m }, own["m-7"].Caps);
         Assert.Equal([(persons["p-acme"], 50m), (persons["p-globex"], 50m)], own["m-7"].Payors.Select(p => (p.PersonId, p.Share)).OrderBy(p => p.PersonId == persons["p-acme"] ? 0 : 1));
         // m-4 is billed by a LegalDesk 12 rule, and Caso 1 of client 100 matches two Matters: SISJURI leaves them as they are.
         Assert.False(await billing.Coverage.AnyAsync(c => (c.MatterId == matters["m-4"] || c.MatterId == matters["m-1"]) && c.ArrangementId == group.Id, ct));

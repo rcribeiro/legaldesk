@@ -44,7 +44,7 @@ export type ArrangementStatus = "Ready" | "Incomplete" | "Inactive";
 
 /** What keeps an arrangement from billing (spec §2 rule 7). */
 export type MissingCode =
-  "coverage" | "payors" | "fee-type" | "overall-cap" | "invoice-cap" | "fixed-fee" | "excess-terms";
+  "coverage" | "payors" | "fee-type" | "overall-cap" | "invoice-cap" | "fixed-fee" | "excess-terms" | "minimum-terms";
 
 export type FeeTypeRef = Pick<FeeType, "id" | "code" | "name" | "nameEn" | "nameEs" | "method" | "active">;
 
@@ -246,7 +246,37 @@ export type Arrangement = {
   instalmentsNeedApproval: boolean;
   discounts: Discount[];
   presentation: Presentation;
+  excess: ExcessTerms;
+  minimum: MinimumTerms;
+  caps: CapTerms;
+  capState: CapState;
 };
+
+/** Misto excess terms (billing-methods-m3.md §3.2). */
+export type ExcessTerms = {
+  frequencyMonths: number | null;
+  allowanceKind: "Value" | "Hours" | null;
+  allowanceValue: number | null;
+  allowanceHours: number | null;
+};
+
+/** Valor mínimo variant (§3.3); the minimum is the flat fee's base value. */
+export type MinimumTerms = {
+  variant: "Plain" | "MinimumDiscount" | "HourAllowance" | null;
+  discountPercent: number | null;
+  allowanceHours: number | null;
+};
+
+/** Caps (§3.4-3.5). */
+export type CapTerms = {
+  currency: string | null;
+  overallAmount: number | null;
+  openingConsumed: number | null;
+  invoiceAmount: number | null;
+};
+
+/** The running cap amounts, written by pre-bills (read-only). */
+export type CapState = { reserved: number; remaining: number | null; carriedBalance: number };
 
 export type ArrangementChange = {
   id: string;

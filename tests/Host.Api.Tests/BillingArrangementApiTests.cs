@@ -175,6 +175,82 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
     }
 
     [Fact]
+    [QueryBudget("GET /api/billing-arrangements/{id}/cap-ledger")]
+    public async Task Mixed_minimum_and_cap_terms_are_kept_for_their_method_only_and_the_cap_ledger_pages_newest_first()
+    {
+        // billing-methods-m3.md §3.6-3.8: each method keeps only its own terms; what is missing keeps the arrangement incomplete.
+        var (factory, api, ct) = await ApiAsync("ba_m3");
+        await using var _ = factory;
+        var client = await ClientAsync(api, "11.222.333/0001-81", ct);
+        var matter = await MatterAsync(api, client, "Consultoria", ct);
+        var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
+        var id = (string)arrangement["id"]!;
+        var payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }).ToList();
+        object Body(JsonObject a, string feeType, object? excess = null, object? minimum = null, object? caps = null) => new
+        {
+            version = (int)a["version"]!,
+            name = (string)a["name"]!,
+            feeTypeId = feeType,
+            currency = "BRL",
+            invoiceLanguage = "pt-BR",
+            payors,
+            excess,
+            minimum,
+            caps,
+        };
+
+        var misto = await FeeTypeAsync(api, "MISTO", ct);
+        Assert.Equal("excess.allowanceValue:invalid-value", Path(await ProblemAsync(await api.PutAsJsonAsync($"/api/billing-arrangements/{id}",
+            Body(arrangement, misto, excess: new { frequencyMonths = 3, allowanceKind = "Value", allowanceValue = -1m }), ct), ct)));
+        var mixed = await api.PutAsJsonAsync($"/api/billing-arrangements/{id}",
+            Body(arrangement, misto, excess: new { frequencyMonths = 3, allowanceKind = "Hours", allowanceHours = 60m, allowanceValue = 30000m }), ct).OkAsync(ct);
+        Assert.Equal((3, "Hours", 60m), ((int)mixed["excess"]!["frequencyMonths"]!, (string)mixed["excess"]!["allowanceKind"]!, (decimal)mixed["excess"]!["allowanceHours"]!));
+        Assert.Null(mixed["excess"]!["allowanceValue"]); // the other kind's value isn't kept
+        Assert.Equal(["fixed-fee"], mixed["missing"]!.AsArray().Select(m => (string)m!).ToArray());
+
+        // Changing to minimum value clears the excess terms and starts plain.
+        var minimum = await api.PutAsJsonAsync($"/api/billing-arrangements/{id}", Body(mixed, await FeeTypeAsync(api, "MINIMO", ct)), ct).OkAsync(ct);
+        Assert.Null(minimum["excess"]!["frequencyMonths"]);
+        Assert.Equal("Plain", (string)minimum["minimum"]!["variant"]!);
+        Assert.DoesNotContain("minimum-terms", minimum["missing"]!.AsArray().Select(m => (string)m!));
+        var discounted = await api.PutAsJsonAsync($"/api/billing-arrangements/{id}", Body(minimum, (string)minimum["feeType"]!["id"]!,
+            minimum: new { variant = "MinimumDiscount" }), ct).OkAsync(ct);
+        Assert.Contains("minimum-terms", discounted["missing"]!.AsArray().Select(m => (string)m!)); // a discount without its percentage
+
+        // Caps: the overall cap with what was used before; the remaining is computed.
+        var capped = await api.PutAsJsonAsync($"/api/billing-arrangements/{id}", Body(discounted, await FeeTypeAsync(api, "HORA-LG", ct),
+            caps: new { currency = "usd", overallAmount = 50000m, openingConsumed = 45000m }), ct).OkAsync(ct);
+        Assert.Equal(("USD", 50000m, 45000m), ((string)capped["caps"]!["currency"]!, (decimal)capped["caps"]!["overallAmount"]!, (decimal)capped["caps"]!["openingConsumed"]!));
+        Assert.Equal((5000m, 0m, 0m), ((decimal)capped["capState"]!["remaining"]!, (decimal)capped["capState"]!["reserved"]!, (decimal)capped["capState"]!["carriedBalance"]!));
+        Assert.Null(capped["minimum"]!["variant"]);
+        Assert.Equal("Ready", (string)capped["status"]!);
+
+        // The Cap Ledger: newest first, keyset; amounts need billing.view-amounts.
+        await using (var scope = factory.Services.CreateTenantScope("ba_m3"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var start = DateTimeOffset.UtcNow.AddMinutes(-10);
+            for (var i = 0; i < 3; i++)
+            {
+                db.CapLedger.Add(LegalDesk.Modules.Billing.Domain.CapLedgerEntry.Create(Guid.Parse(id), null, LegalDesk.Modules.Billing.Domain.CapLedgerKind.Reserve,
+                    1000m * (i + 1), "USD", "t", start.AddMinutes(i)));
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        var page = await api.MeasuredGetAsync("GET /api/billing-arrangements/{id}/cap-ledger", $"/api/billing-arrangements/{id}/cap-ledger?pageSize=2", ct).OkAsync(ct);
+        Assert.Equal([3000m, 2000m], page["items"]!.AsArray().Select(e => (decimal)e!["amount"]!).ToArray());
+        var next = page["next"]!;
+        var rest = await api.GetFromJsonAsync<JsonObject>(
+            $"/api/billing-arrangements/{id}/cap-ledger?pageSize=2&beforeAt={Uri.EscapeDataString((string)next["beforeAt"]!)}&beforeId={next["beforeId"]}", ct);
+        Assert.Equal([1000m], rest!["items"]!.AsArray().Select(e => (decimal)e!["amount"]!).ToArray());
+        Assert.Null(rest["next"]);
+        var noAmounts = factory.CreateClient().As("bruno.lawyer", "ba_m3", "user");
+        Assert.Equal(HttpStatusCode.Forbidden, (await noAmounts.GetAsync($"/api/billing-arrangements/{id}/cap-ledger", ct)).StatusCode);
+    }
+
+    [Fact]
     public async Task Only_Profiles_with_billing_arrangements_edit_change_arrangements_and_the_Billing_administrator_has_it()
     {
         var (factory, api, ct) = await ApiAsync("ba_perm");

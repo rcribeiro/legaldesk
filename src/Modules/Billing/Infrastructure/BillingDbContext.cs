@@ -42,6 +42,8 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<LegalDesk.Modules.Billing.Preload.PrebillParityAmountRow> PrebillParityAmounts => Set<LegalDesk.Modules.Billing.Preload.PrebillParityAmountRow>();
     public DbSet<LegalDesk.Modules.Billing.Preload.PrebillParityLineRow> PrebillParityLines => Set<LegalDesk.Modules.Billing.Preload.PrebillParityLineRow>();
     public DbSet<FixedFeeInstalment> Instalments => Set<FixedFeeInstalment>();
+    public DbSet<BillingPeriod> BillingPeriods => Set<BillingPeriod>();
+    public DbSet<CapLedgerEntry> CapLedger => Set<CapLedgerEntry>();
     public DbSet<Prebill> Prebills => Set<Prebill>();
     public DbSet<PrebillMatter> PrebillMatters => Set<PrebillMatter>();
     public DbSet<PrebillLine> PrebillLines => Set<PrebillLine>();
@@ -92,6 +94,9 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
             t.HasAllowedValues<ArrangementStatus>(this, "status");
             t.HasAllowedValues<FixedFeeCorrection>(this, "fixed_correction");
             t.HasAllowedValues<InvoicePresentation>(this, "presentation");
+            t.HasAllowedValues<AllowanceKind>(this, "excess_allowance_kind");
+            t.HasAllowedValues<MinimumVariant>(this, "minimum_variant");
+            t.HasRange(this, "minimum_discount_percent", 0.01m, 100m);
         });
         arrangement.Property(a => a.Id).ValueGeneratedNever();
         arrangement.Property(a => a.Code).HasMaxLength(20);
@@ -166,6 +171,59 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         arrangement.Property(a => a.FixedCorrection).HasConversion<string>().HasMaxLength(20);
         arrangement.Property(a => a.FixedCorrectionIndex).HasMaxLength(20);
         arrangement.Property(a => a.FixedDescription).HasMaxLength(FixedFeeTerms.DescriptionMaxLength);
+
+        // Misto, Valor mínimo and caps (billing-methods-m3.md §3.6), columns prefixed excess_, minimum_ and cap_.
+        arrangement.Ignore(a => a.Excess);
+        arrangement.Ignore(a => a.Minimum);
+        arrangement.Ignore(a => a.Caps);
+        arrangement.Ignore(a => a.CapRemaining);
+        arrangement.Property(a => a.ExcessAllowanceKind).HasConversion<string>().HasMaxLength(20);
+        arrangement.Property(a => a.ExcessAllowanceValue).HasPrecision(18, 2);
+        arrangement.Property(a => a.ExcessAllowanceHours).HasPrecision(9, 2);
+        arrangement.Property(a => a.MinimumVariant).HasConversion<string>().HasMaxLength(20);
+        arrangement.Property(a => a.MinimumDiscountPercent).HasPrecision(5, 2);
+        arrangement.Property(a => a.MinimumAllowanceHours).HasPrecision(9, 2);
+        arrangement.Property(a => a.CapCurrency).HasMaxLength(3);
+        arrangement.Property(a => a.CapOverallAmount).HasPrecision(18, 2);
+        arrangement.Property(a => a.CapOpeningConsumed).HasPrecision(18, 2);
+        arrangement.Property(a => a.CapInvoiceAmount).HasPrecision(18, 2);
+        arrangement.Property(a => a.CapReserved).HasPrecision(18, 2);
+        arrangement.Property(a => a.CarriedBalance).HasPrecision(18, 2);
+
+        // Excess and Minimum Periods (billing-methods-m3.md §3.6): one per arrangement, kind and first month.
+        var period = modelBuilder.Entity<BillingPeriod>();
+        period.ToTable(this.PortableTable("billing_period"), t =>
+        {
+            t.HasAllowedValues<BillingPeriodKind>(this, "kind");
+            t.HasAllowedValues<BillingPeriodState>(this, "state");
+        });
+        period.Property(p => p.Id).ValueGeneratedNever();
+        period.HasOne<BillingArrangement>().WithMany().HasForeignKey(p => p.ArrangementId).OnDelete(DeleteBehavior.Restrict);
+        period.HasIndex(p => new { p.ArrangementId, p.Kind, p.FromMonth }).IsUnique()
+            .HasDatabaseName(this.IsOracle() ? "UX_BILLING_PERIOD_FROM" : "ux_billing_period_from");
+        period.HasIndex(p => p.PrebillId); // cancelling a Pre-bill reopens its periods
+        period.Property(p => p.Kind).HasConversion<string>().HasMaxLength(20);
+        period.Property(p => p.State).HasConversion<string>().HasMaxLength(20);
+        period.Property(p => p.BilledAmount).HasPrecision(18, 2);
+        period.Property(p => p.LegacySource).HasMaxLength(60);
+        period.Property(p => p.LegacyId).HasMaxLength(100);
+        period.HasIndex(p => new { p.LegacySource, p.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+
+        // The Cap Ledger (glossary; billing-methods-m3.md §3.6): append-only.
+        var ledger = modelBuilder.Entity<CapLedgerEntry>();
+        ledger.ToTable(this.PortableTable("cap_ledger"), t => t.HasAllowedValues<CapLedgerKind>(this, "kind"));
+        ledger.Property(e => e.Id).ValueGeneratedNever();
+        ledger.HasOne<BillingArrangement>().WithMany().HasForeignKey(e => e.ArrangementId).OnDelete(DeleteBehavior.Restrict);
+        ledger.HasIndex(e => new { e.ArrangementId, e.At, e.Id }) // the ledger page (keyset) and the nightly recompute
+            .HasDatabaseName(this.IsOracle() ? "IX_CAP_LEDGER_ARRANGEMENT" : "ix_cap_ledger_arrangement");
+        ledger.HasIndex(e => e.PrebillId); // cancellation finds what a Pre-bill moved
+        ledger.Property(e => e.Kind).HasConversion<string>().HasMaxLength(20);
+        ledger.Property(e => e.Amount).HasPrecision(18, 2);
+        ledger.Property(e => e.Currency).HasMaxLength(3);
+        ledger.Property(e => e.CreatedBy).HasMaxLength(200);
+        ledger.Property(e => e.LegacySource).HasMaxLength(60);
+        ledger.Property(e => e.LegacyId).HasMaxLength(100);
+        ledger.HasIndex(e => new { e.LegacySource, e.LegacyId }).IsUnique();
 
         // Fixed-fee Instalments (glossary; spec §4.1, prebill-emission.md §4). matter_id references Legal's matter: a cross-module
         // foreign key written as SQL in the migration (ADR-0031).

@@ -61,6 +61,14 @@ Numa regra cujo tipo de honorário é **fixo – parcelado**, preencha as **cond
 
 As parcelas do SISJURI vieram para a regra que faturava os honorários do caso no mês de referência da parcela, com o mesmo valor, vencimento e período. As **pendentes** continuam pendentes; as **faturadas** vieram faturadas, com o número das faturas de cada pagador; as **baixadas** vieram baixadas. Nenhuma parcela é cobrada duas vezes: na dúvida, ela vem como faturada, com uma pendência de cadastro para conferir. A numeração é da regra (uma regra com vários casos numera as parcelas de todos eles pela data de vencimento). As condições de êxito não são parcelas e ficam guardadas para o honorário de êxito.
 
+## Misto, valor mínimo e limites
+
+No **misto**, além das condições do fixo, preencha o **excedente**: o **período de excedente** (de quantos em quantos meses as horas são somadas, contando da referência inicial do fixo) e a **franquia**, que é o que o fixo já inclui, em valor ou em horas. Em cada período, as horas que passarem da franquia são o excedente.
+
+No **valor mínimo**, o mínimo é o **valor base** do fixo e o período é a **periodicidade** do fixo. Em **Cálculo**, uma regra nova usa _o maior entre as horas e o mínimo_. As regras trazidas do sistema anterior podem usar um dos outros dois cálculos que ele tinha: _excedente mais o mínimo com desconto_ (o desconto vale sobre o mínimo, mesmo quando as horas passam dele) ou _mínimo mais as horas além das incluídas_. Se o sistema anterior não dizia qual era, o campo fica em branco e a regra fica incompleta até alguém escolher.
+
+Nos tipos **com limite**, preencha o **limite geral** (para a regra toda), o **limite por fatura** (para cada pré-fatura) ou os dois, na **moeda dos limites** (em branco, a moeda da regra). O **saldo inicial** é o que já tinha sido consumido do limite geral antes deste sistema. A tela mostra o **disponível do limite geral**, o que foi **consumido em pré-faturas** e o **saldo a faturar** do limite por fatura; esses valores não são digitados.
+
 ## Descontos
 
 Cada regra tem a sua lista de **descontos**, na ordem em que você os quer. Para cada um:
@@ -99,7 +107,7 @@ Um caso filho (com **caso principal**) é sempre faturado pelas regras do caso p
 
 ## Pronta para faturar
 
-Uma regra está **pronta para faturar** quando cobre pelo menos um caso no mês atual, os percentuais dos pagadores somam 100% e tem tudo o que o seu tipo de honorário exige. Uma regra **incompleta** pode ser salva; a tela lista o que falta, e ela não fatura enquanto estiver assim. Os tipos de honorário com fixo, limite ou mínimo ficam incompletos até as condições do fixo e os limites chegarem ao sistema.
+Uma regra está **pronta para faturar** quando cobre pelo menos um caso no mês atual, os percentuais dos pagadores somam 100% e tem tudo o que o seu tipo de honorário exige. Uma regra **incompleta** pode ser salva; a tela lista o que falta, e ela não fatura enquanto estiver assim. No misto, a regra precisa também do período de excedente e da franquia; no valor mínimo, de como o mínimo é calculado; nos tipos com limite, do valor do limite.
 
 Na lista, as abas **Prontas para faturar**, **Incompletas** e **Inativas** mostram quantas regras há em cada situação.
 

@@ -61,6 +61,14 @@ On an arrangement whose fee type is **flat fee in installments**, fill in the **
 
 SISJURI's installments went to the arrangement that billed the matter's fees in the installment's reference month, with the same amount, due date and period. **Pending** ones are still pending; **billed** ones came over billed, with each payor's invoice number; **written-off** ones came over written off. No installment is billed twice: when in doubt it comes over billed, with a data issue to check. Numbers belong to the arrangement (an arrangement with several matters numbers all their installments by due date). Contingency fee conditions aren't installments and are kept for contingency fees.
 
+## Mixed fees, minimum fees and caps
+
+For a **mixed** fee, besides the flat fee terms, fill in the **excess**: the **excess period** (every how many months the hours are added up, counted from the flat fee's reference start) and the **allowance**, what the flat fee already includes, as an amount or as hours. In each period, the hours above the allowance are the excess.
+
+For a **minimum fee**, the minimum is the flat fee's **base amount** and the period is the flat fee's **frequency**. Under **Calculation**, a new arrangement uses _the greater of the hours and the minimum_. Arrangements brought over from the previous system may use one of the two other calculations it had: _excess plus the discounted minimum_ (the discount applies to the minimum even when the hours exceed it) or _minimum plus the hours beyond those included_. If the previous system didn't say which, the field is blank and the arrangement stays incomplete until someone chooses.
+
+For **capped** fee types, fill in the **overall cap** (for the whole arrangement), the **per-invoice cap** (for each pre-bill) or both, in the **cap currency** (blank: the arrangement's currency). The **opening amount used** is what had already been used of the overall cap before this system. The page shows the **overall cap remaining**, what was **used by pre-bills** and the per-invoice cap's **carried-over amount**; these aren't typed in.
+
 ## Discounts
 
 Each arrangement has its own list of **discounts**, in the order you want them. For each one:
@@ -99,7 +107,7 @@ A child matter (one with a **parent matter**) is always billed by the parent mat
 
 ## Ready to bill
 
-An arrangement is **ready to bill** when it covers at least one matter this month, its payors' shares add up to 100% and it has everything its fee type needs. An **incomplete** arrangement can be saved; the page lists what's missing, and it doesn't bill until then. Fee types with a flat fee, a cap or a minimum stay incomplete until flat fee terms and caps arrive in the system.
+An arrangement is **ready to bill** when it covers at least one matter this month, its payors' shares add up to 100% and it has everything its fee type needs. An **incomplete** arrangement can be saved; the page lists what's missing, and it doesn't bill until then. A mixed fee also needs its excess period and allowance; a minimum fee, how the minimum is computed; a capped fee type, the cap amount.
 
 On the list, the **Ready to bill**, **Incomplete** and **Inactive** tabs show how many arrangements are in each.
 

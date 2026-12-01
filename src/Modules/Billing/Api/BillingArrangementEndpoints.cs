@@ -24,6 +24,17 @@ internal static class BillingArrangementEndpoints
         var read = endpoints.MapGroup("/api/billing-arrangements").RequirePermission(ReadPermissions).WithTags("Billing arrangements");
         var edit = endpoints.MapGroup("/api/billing-arrangements").RequirePermission(Permissions.BillingArrangementsEdit).WithTags("Billing arrangements");
 
+        // The Cap Ledger (billing-methods-m3.md §3.6): amounts, so it also needs billing.view-amounts. Newest first, keyset.
+        read.MapGet("/{id:guid}/cap-ledger", async (Guid id, DateTimeOffset? beforeAt, Guid? beforeId, int? pageSize, CapLedgerService service, HttpContext http, CancellationToken ct) =>
+        {
+            if (!await http.HasPermissionAsync(Permissions.BillingViewAmounts))
+            {
+                return Results.Forbid();
+            }
+
+            return await service.ListAsync(id, beforeAt, beforeId, pageSize ?? 50, ct) is { } page ? Results.Ok(page) : Results.NotFound();
+        });
+
         // sort and f as in /api/clients (docs/ux/list-parity.md).
         read.MapGet("/", async (Guid? clientId, Guid? feeTypeId, Guid? matterId, string? search, ArrangementStatus? status, int? page, int? pageSize,
             string? sort, string[]? f, Guid[]? ids, BillingArrangementService service, CancellationToken ct) =>
@@ -136,7 +147,8 @@ internal static class BillingArrangementEndpoints
 
 /// <summary>An arrangement's settings as sent. Currency and languages default to the Client's defaults (today BRL and Portuguese).</summary>
 /// <remarks>
-/// <see cref="FixedFee"/>, <see cref="InstalmentsNeedApproval"/>, <see cref="Discounts"/> and <see cref="Presentation"/> left out keep
+/// <see cref="FixedFee"/>, <see cref="InstalmentsNeedApproval"/>, <see cref="Discounts"/>, <see cref="Presentation"/>, <see cref="Excess"/>,
+/// <see cref="Minimum"/> and <see cref="Caps"/> left out keep
 /// what the arrangement has.
 /// </remarks>
 internal record ArrangementRequest(string? Name, Guid? FeeTypeId, string? Currency, string? InvoiceLanguage, string? CoverLetterLanguage, string? Narrative, string? Notes)
@@ -149,8 +161,18 @@ internal record ArrangementRequest(string? Name, Guid? FeeTypeId, string? Curren
 
     public PresentationData? Presentation { get; init; }
 
+    /// <summary>Misto excess terms (billing-methods-m3.md §3.2); kept only when the Fee Type is mixed.</summary>
+    public ExcessTerms? Excess { get; init; }
+
+    /// <summary>Valor mínimo variant (§3.3); kept only when the Fee Type is minimum value.</summary>
+    public MinimumTerms? Minimum { get; init; }
+
+    /// <summary>Caps (§3.4-3.5); kept only when the Fee Type is hourly with a cap.</summary>
+    public CapTerms? Caps { get; init; }
+
     public ArrangementData ToData() => new(Name ?? "", FeeTypeId, Currency ?? BillingArrangement.DefaultCurrency, InvoiceLanguage ?? BillingArrangement.DefaultLanguage,
-        string.IsNullOrWhiteSpace(CoverLetterLanguage) ? null : CoverLetterLanguage, Narrative, Notes, FixedFee, InstalmentsNeedApproval, Discounts, Presentation);
+        string.IsNullOrWhiteSpace(CoverLetterLanguage) ? null : CoverLetterLanguage, Narrative, Notes, FixedFee, InstalmentsNeedApproval, Discounts, Presentation,
+        Excess, Minimum, Caps);
 }
 
 /// <summary><see cref="Payors"/> empty or missing: the Client's Person pays 100% at its main address.</summary>

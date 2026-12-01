@@ -32,6 +32,8 @@ import {
   WHOLE_NUMBER_FIELDS,
 } from "./fixed-fee-rows";
 import { formatDecimalInput, parseDecimalInput } from "./decimal-input.ts";
+import { MethodTermsEditor } from "./method-terms-editor";
+import { methodTermsBody, methodTermsNumberErrors, methodTermsOf, type MethodTermsRow } from "./method-terms-rows";
 import { billingMessages } from "./messages";
 import {
   discountNumberErrors,
@@ -153,6 +155,7 @@ export function ArrangementEditor() {
   const [payors, setPayors] = useState<PayorRow[]>([]);
   const [fixedFee, setFixedFee] = useState<FixedFeeRow>(() => fixedFeeOf(null, "pt-BR"));
   const [needApproval, setNeedApproval] = useState(false);
+  const [methodTerms, setMethodTerms] = useState<MethodTermsRow>(() => methodTermsOf(null, null, null, "pt-BR"));
   const [discounts, setDiscounts] = useState<DiscountRow[]>([]);
   const [presentation, setPresentation] = useState<PresentationRow>({
     mode: "EachMatter",
@@ -176,6 +179,7 @@ export function ArrangementEditor() {
     setPayors(payorsOf(a, locale));
     setFixedFee(fixedFeeOf(a.fixedFee, locale));
     setNeedApproval(a.instalmentsNeedApproval);
+    setMethodTerms(methodTermsOf(a.excess, a.minimum, a.caps, locale));
     setDiscounts(discountRowsOf(a, locale));
     setPresentation(presentationOf(a));
     setClient(a.client);
@@ -229,12 +233,16 @@ export function ArrangementEditor() {
         Number.isNaN(parseDecimalInput(p.overrides.discount, locale)) ? [`payors[${i}].overrides.discount`] : [],
       ),
       ...(usesFixedFee ? fixedFeeNumberErrors(fixedFee, locale) : []),
+      ...methodTermsNumberErrors(methodTerms, chosenMethod, locale),
       ...discountNumberErrors(discounts, locale),
     ];
     if (notNumbers.length > 0) {
       setErrors(
         Object.fromEntries(
-          notNumbers.map((k) => [k, WHOLE_NUMBER_FIELDS.includes(k) ? m.invalidWholeNumber : m.invalidNumber]),
+          notNumbers.map((k) => [
+            k,
+            WHOLE_NUMBER_FIELDS.includes(k) || k === "excess.frequencyMonths" ? m.invalidWholeNumber : m.invalidNumber,
+          ]),
         ),
       );
       return setBanner({ kind: "error", text: pm.attention });
@@ -270,6 +278,7 @@ export function ArrangementEditor() {
       })),
       fixedFee: usesFixedFee ? fixedFeeBody(fixedFee, locale) : null,
       instalmentsNeedApproval: needApproval,
+      ...methodTermsBody(methodTerms, chosenMethod, locale),
       discounts: discountsBody(discounts, locale),
       presentation: presentationBody(presentation),
     };
@@ -545,6 +554,16 @@ export function ArrangementEditor() {
             disabled={!canEdit}
           />
         )}
+
+        <MethodTermsEditor
+          method={chosenMethod}
+          value={methodTerms}
+          onChange={setMethodTerms}
+          capState={loaded?.capState ?? null}
+          currency={settings.currency.trim().toUpperCase() || "BRL"}
+          errors={errors}
+          disabled={!canEdit}
+        />
 
         <DiscountsEditor
           rows={discounts}

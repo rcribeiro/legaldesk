@@ -31,6 +31,9 @@ internal sealed partial class BillingArrangementService(
         .Code("fixedCurrency", a => a.FixedCurrency)
         .Date("fixedFirstDueDate", a => a.FixedFirstDueDate)
         .Date("fixedReferenceEnd", a => a.FixedReferenceEnd)
+        .Code("capCurrency", a => a.CapCurrency)
+        .Number("capReserved", a => a.CapReserved)
+        .Number("carriedBalance", a => a.CarriedBalance)
         .Instant("updatedAt", a => a.UpdatedAt)
         .ThenBy(a => a.Id)
         .SortByDefault("name,code");
@@ -85,7 +88,14 @@ internal sealed partial class BillingArrangementService(
             ("fixed_currency", r => r.A.FixedCurrency), ("fixed_base_value", r => r.A.FixedBaseValue), ("fixed_periodicity_months", r => r.A.FixedPeriodicityMonths),
             ("fixed_reference_start", r => r.A.FixedReferenceStart), ("fixed_reference_end", r => r.A.FixedReferenceEnd),
             ("fixed_first_due_date", r => r.A.FixedFirstDueDate), ("fixed_correction", r => r.A.FixedCorrection.ToString()),
-            ("fixed_open_ended", r => r.A.FixedOpenEnded), ("instalments_need_approval", r => r.A.InstalmentsNeedApproval)]);
+            ("fixed_open_ended", r => r.A.FixedOpenEnded), ("instalments_need_approval", r => r.A.InstalmentsNeedApproval),
+            ("excess_frequency_months", r => r.A.ExcessFrequencyMonths), ("excess_allowance_kind", r => r.A.ExcessAllowanceKind?.ToString()),
+            ("excess_allowance_value", r => r.A.ExcessAllowanceValue), ("excess_allowance_hours", r => r.A.ExcessAllowanceHours),
+            ("minimum_variant", r => r.A.MinimumVariant?.ToString()), ("minimum_discount_percent", r => r.A.MinimumDiscountPercent),
+            ("minimum_allowance_hours", r => r.A.MinimumAllowanceHours), ("cap_currency", r => r.A.CapCurrency),
+            ("cap_overall_amount", r => r.A.CapOverallAmount), ("cap_opening_consumed", r => r.A.CapOpeningConsumed),
+            ("cap_reserved", r => r.A.CapReserved), ("cap_remaining", r => r.A.CapRemaining), ("cap_invoice_amount", r => r.A.CapInvoiceAmount),
+            ("carried_balance", r => r.A.CarriedBalance)]);
     }
 
     /// <summary>The list's filters, except the status (the status tabs count across it).</summary>
@@ -202,6 +212,10 @@ internal sealed partial class BillingArrangementService(
             return Outcome<ArrangementView>.Invalid(problems);
         }
 
+        var createdMethod = data.FeeTypeId is { } typeId
+            ? await db.FeeTypes.AsNoTracking().Where(t => t.Id == typeId).Select(t => (BillingMethod?)t.Method).FirstOrDefaultAsync(ct)
+            : null;
+        data = ForMethod(data, createdMethod);
         var code = (await db.NextAsync(CodeCounter, ct)).ToString(CultureInfo.InvariantCulture);
         var arrangement = BillingArrangement.Create(clientId, code, data, payors, actor.Login, clock.Now);
         arrangement.MarkPayorsChangedByUser(); // made by a User: never the Pre-load's to replace
@@ -247,6 +261,10 @@ internal sealed partial class BillingArrangementService(
                 data = data with { FixedFee = null };
                 arrangement.ClearFixedFee();
             }
+
+            // billing-methods-m3.md §3.6: the terms the new method doesn't use are cleared; a new Valor mínimo starts plain.
+            arrangement.ClearMethodTerms(method);
+            data = ForMethod(data, method);
         }
 
         var payorsBefore = PayorsKey(arrangement.Payors);
@@ -938,11 +956,24 @@ internal sealed partial class BillingArrangementService(
             problems.AddRange(ValidateFixedFee(terms));
         }
 
+        problems.AddRange(MethodTermsValidation.Validate(data.Excess, data.Minimum, data.Caps));
+
         problems.AddRange(ValidateDiscounts(data.Discounts, coveredMatters));
         problems.AddRange(ValidatePresentation(data.Presentation, coveredMatters));
         problems.AddRange(await ValidatePayorsAsync(payors, ct));
         return problems;
     }
+
+    /// <summary>
+    /// Keeps only the terms the method uses (billing-methods-m3.md §3.6); a new Valor mínimo starts plain (billing-arrangements.md
+    /// §4.2), a migrated one keeps what the Pre-load set, even no variant.
+    /// </summary>
+    private static ArrangementData ForMethod(ArrangementData data, BillingMethod? method) => data with
+    {
+        Excess = method == BillingMethod.Mixed ? data.Excess : null,
+        Minimum = method == BillingMethod.MinimumValue ? data.Minimum ?? new MinimumTerms { Variant = MinimumVariant.Plain } : null,
+        Caps = method is BillingMethod.HourlyOverallCap or BillingMethod.HourlyInvoiceCap ? data.Caps : null,
+    };
 
     /// <summary>Spec §4.1: each value that is there is valid; what is missing only keeps the arrangement incomplete.</summary>
     private static IEnumerable<FieldProblem> ValidateFixedFee(FixedFeeTerms t)
@@ -1357,10 +1388,18 @@ internal sealed partial class BillingArrangementService(
                 missing.Add("fee-type");
                 break;
             case BillingMethod.HourlyOverallCap:
-                missing.Add("overall-cap");
+                if (a.CapOverallAmount is null)
+                {
+                    missing.Add("overall-cap");
+                }
+
                 break;
             case BillingMethod.HourlyInvoiceCap:
-                missing.Add("invoice-cap");
+                if (a.CapInvoiceAmount is null)
+                {
+                    missing.Add("invoice-cap");
+                }
+
                 break;
             case BillingMethod.FixedInstalments:
                 if (a.FixedFee.MissingForInstalments().Count > 0)
@@ -1370,11 +1409,29 @@ internal sealed partial class BillingArrangementService(
 
                 break;
             case BillingMethod.MinimumValue:
-                missing.Add("fixed-fee");
+                // The minimum is the fixed base value (billing-methods-m3.md §3.3); periods follow the fixed periodicity.
+                if (a.FixedFee.Currency is null || a.FixedFee.BaseValue is null || a.FixedFee.PeriodicityMonths is null || a.FixedFee.ReferenceStart is null)
+                {
+                    missing.Add("fixed-fee");
+                }
+
+                if (!a.Minimum.Complete)
+                {
+                    missing.Add("minimum-terms");
+                }
+
                 break;
             case BillingMethod.Mixed:
-                missing.Add("fixed-fee");
-                missing.Add("excess-terms");
+                if (a.FixedFee.MissingForInstalments().Count > 0)
+                {
+                    missing.Add("fixed-fee");
+                }
+
+                if (!a.Excess.Complete)
+                {
+                    missing.Add("excess-terms");
+                }
+
                 break;
         }
 
@@ -1429,7 +1486,8 @@ internal sealed partial class BillingArrangementService(
                     c.ItemKind, c.FromMonth, c.ToMonth, c.Covers(clock.Today), c.MatterDiscountPercent)).ToList(),
             a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt, [.. warnings ?? [], .. PayorsWithoutAddress(ordered, people, addresses)], a.FixedFee, a.InstalmentsNeedApproval,
             a.Discounts.OrderBy(d => d.SortOrder).ThenBy(d => d.Id).Select(d => DiscountView.From(d, d == a.StandardDiscountIn(clock.Today))).ToList(),
-            new PresentationData(a.Presentation, a.PresentedAsMatterId, a.PresentedAsTitle, a.ShowLineMatter));
+            new PresentationData(a.Presentation, a.PresentedAsMatterId, a.PresentedAsTitle, a.ShowLineMatter),
+            a.Excess, a.Minimum, a.Caps, new CapStateView(a.CapReserved, a.CapRemaining, a.CarriedBalance));
     }
 
     /// <summary>
@@ -1483,6 +1541,10 @@ internal sealed partial class BillingArrangementService(
             ["notes"] = a.Notes ?? "",
             ["fixedFee"] = FixedFeeText(a.FixedFee),
             ["instalmentsNeedApproval"] = a.InstalmentsNeedApproval ? "yes" : "no",
+            ["excess"] = a.Excess.IsEmpty ? "" : $"every {a.ExcessFrequencyMonths} months, allowance {a.ExcessAllowanceKind} {(a.ExcessAllowanceKind == AllowanceKind.Hours ? a.ExcessAllowanceHours : a.ExcessAllowanceValue)}",
+            ["minimum"] = a.MinimumVariant is null ? "" : $"{a.MinimumVariant} {a.MinimumDiscountPercent?.ToString("0.00", CultureInfo.InvariantCulture)}{a.MinimumAllowanceHours?.ToString("0.##", CultureInfo.InvariantCulture)}".Trim(),
+            ["caps"] = a.CapOverallAmount is null && a.CapInvoiceAmount is null ? ""
+                : $"{a.CapCurrency} overall {a.CapOverallAmount?.ToString("0.00", CultureInfo.InvariantCulture)} consumed before {a.CapOpeningConsumed?.ToString("0.00", CultureInfo.InvariantCulture)} per invoice {a.CapInvoiceAmount?.ToString("0.00", CultureInfo.InvariantCulture)}",
             ["discounts"] = string.Join("; ", a.Discounts.OrderBy(d => d.SortOrder).Select(d => d.Describe())),
             ["presentation"] = a.Presentation == InvoicePresentation.EachMatter ? "EachMatter"
                 : $"AsOneMatter {a.PresentedAsTitle ?? a.PresentedAsMatterId?.ToString()}{(a.ShowLineMatter ? " showLineMatter" : "")}",
@@ -1563,7 +1625,10 @@ public sealed record ArrangementView(
     string? CoverLetterLanguage, string? Narrative, string? Notes, bool Active, string? InactiveReason, ArrangementStatus Status, IReadOnlyList<string> Missing,
     IReadOnlyList<PayorView> Payors, IReadOnlyList<CoverageView> Coverage, string? LegacyId, string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy,
     DateTimeOffset UpdatedAt, IReadOnlyList<FieldProblem> Warnings, FixedFeeTerms FixedFee, bool InstalmentsNeedApproval,
-    IReadOnlyList<DiscountView> Discounts, PresentationData Presentation);
+    IReadOnlyList<DiscountView> Discounts, PresentationData Presentation, ExcessTerms Excess, MinimumTerms Minimum, CapTerms Caps, CapStateView CapState);
+
+/// <summary>The running cap amounts (billing-methods-m3.md §3.4-3.5): read-only, written by emission.</summary>
+public sealed record CapStateView(decimal Reserved, decimal? Remaining, decimal CarriedBalance);
 
 /// <param name="MatterDiscountPercent">Fees rows only: replaces the standard discount for this Matter (spec §1.1, §3).</param>
 public sealed record CoverageInput(Guid MatterId, ItemKind ItemKind, DateOnly FromMonth, DateOnly? ToMonth, decimal? MatterDiscountPercent = null);

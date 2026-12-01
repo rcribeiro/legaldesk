@@ -43,13 +43,14 @@ internal sealed partial class BillingArrangementsPreload
 
     /// <summary>
     /// The columns whose values become platform data. <c>IDIOMA</c> and <c>IDIOMA_CARTA_COB</c> are only compared between members (their
-    /// codes aren't mapped to the platform's languages yet) and <c>VALORLIMITEHORA</c> only picks the Fee Type (the cap itself waits for
-    /// milestone 3): archived only.
+    /// codes aren't mapped to the platform's languages yet): archived only. The Misto, Valor mínimo and cap terms are mapped by
+    /// <see cref="MethodTermsFor"/> (billing-methods-m3.md §6); their consumption and carried balance come with the emission slices.
     /// </summary>
     private static readonly IReadOnlyList<string> SisjuriColumns =
     [
         .. Columns("RCR.PASTA", "COD_CLIENTE", "PASTA", "PASTAMAEFILHO", "CONTRATO", "PASTABELADO", "PASTADESPESA", "COBRARTABELADO", "DESPESAS", "DESCPADRAO",
-            "COD_ENDERECO", "MOEDA", "TITULO", "TPCOBHORA", "TPCOBFIXO", "TPCOBNCOBRAR", "TIPOCOBEXCE", "EXCEDENTEFIXO"),
+            "COD_ENDERECO", "MOEDA", "TITULO", "TPCOBHORA", "TPCOBFIXO", "TPCOBNCOBRAR", "TIPOCOBEXCE", "EXCEDENTEFIXO", "VALORLIMITEHORA", "PERCOBEXCEDENTE",
+            "LIMHORADESC", "VALORBASE", "VALORATUALIZADO", "MOEDALIMITEHORA", "SALDOINICIALHORA", "VALORLIMITEFAT"),
         .. Columns("SSJR.CAD_MULTIPAYER_PASTA", "COD_CLIENTE", "PASTA", "COD_ENDERECO", "PERCENTUAL"),
         .. Columns("RCR.COPIAFATURA", "CFANCODCLIENTE", "CFANCODPASTA", "CFANCODENDERECO"),
         // SISJURI's instalments (prebill-emission.md §6.1.1); DATAATUALIZACAO, TIPO_FATURA and EXITO's success-fee rows wait for milestone 3.
@@ -103,7 +104,8 @@ internal sealed partial class BillingArrangementsPreload
             await foreach (var values in context.Source.QueryAsync($"""
                 SELECT p.cod_cliente, p.pasta, p.pastamaefilho, p.contrato, p.pastabelado, p.pastadespesa, p.cobrartabelado, p.despesas, p.descpadrao,
                        p.cod_endereco, p.moeda, p.idioma, p.idioma_carta_cob, p.titulo, p.tpcobhora, p.tpcobfixo, p.tpcobncobrar, p.tipocobexce,
-                       p.excedentefixo, p.valorlimitehora
+                       p.excedentefixo, p.valorlimitehora, p.percobexcedente, p.limhoradesc, p.valorbase, p.valoratualizado, p.moedalimitehora,
+                       p.saldoinicialhora, p.valorlimitefat
                 FROM rcr.pasta p
                 WHERE p.cod_cliente IN ({InList(clients)})
                 ORDER BY p.cod_cliente, p.pasta
@@ -408,6 +410,7 @@ internal sealed partial class BillingArrangementsPreload
 
             var feeType = FeeTypeFor(mother) is { } code && feeTypes.TryGetValue(code, out var type) ? type : (Guid?)null;
             var currency = mother.Currency is { Length: 3 } iso && iso.All(char.IsAsciiLetterUpper) ? iso : null;
+            var terms = MethodTermsFor(mother, FeeTypeFor(mother));
             BillingArrangement arrangement;
             if (members.Count > 1)
             {
@@ -421,7 +424,7 @@ internal sealed partial class BillingArrangementsPreload
                         ?? [new PayorData(client.PersonId, null, 100m)];
                     arrangement = BillingArrangement.Create(motherMatter.ClientId, (nextCode++).ToString("D4", CultureInfo.InvariantCulture),
                         new ArrangementData(GroupName(mother), feeType, currency ?? BillingArrangement.DefaultCurrency, BillingArrangement.DefaultLanguage, null, null, null,
-                            Presentation: presentation), initial, Actor, now);
+                            Presentation: presentation, Excess: terms.Excess, Minimum: terms.Minimum, Caps: terms.Caps), initial, Actor, now);
                     arrangement.SetLegacyKey(GroupSource, group.LegacyKey);
                     if (shares is not null)
                     {
@@ -432,7 +435,7 @@ internal sealed partial class BillingArrangementsPreload
                     touched.Add(arrangement.Id);
                     report.CountCreated();
                 }
-                else if (Apply(arrangement, GroupName(mother), feeType, currency, presentation, shares, now))
+                else if (Apply(arrangement, GroupName(mother), feeType, currency, presentation, shares, terms, now))
                 {
                     touched.Add(arrangement.Id);
                     report.CountUpdated();
@@ -447,7 +450,7 @@ internal sealed partial class BillingArrangementsPreload
             else if (own.TryGetValue(legacyOf[members[0].Key], out arrangement!))
             {
                 // A Caso alone: its Matter's own arrangement takes the Caso's settings (and bills again if a past run grouped it).
-                if (Apply(arrangement, arrangement.Name, feeType, currency, null, shares, now))
+                if (Apply(arrangement, arrangement.Name, feeType, currency, null, shares, terms, now))
                 {
                     touched.Add(arrangement.Id);
                 }
@@ -514,7 +517,8 @@ internal sealed partial class BillingArrangementsPreload
     /// writes nothing). Payors are left as they are when <paramref name="payors"/> is null or a User changed them; a Payor that stays keeps
     /// its address, PO number and overrides.
     /// </summary>
-    private static bool Apply(BillingArrangement arrangement, string name, Guid? feeType, string? currency, PresentationData? presentation, List<PayorData>? payors, DateTimeOffset now)
+    private static bool Apply(BillingArrangement arrangement, string name, Guid? feeType, string? currency, PresentationData? presentation, List<PayorData>? payors,
+        MethodTermsSet terms, DateTimeOffset now)
     {
         // A later run whose legacy Payors give nothing (none brought over, or a Person twice) hands the Payors back to Legal's step,
         // which restores the Matter's single legacy Payor from the next run; Payors a User changed stay the User's.
@@ -536,12 +540,13 @@ internal sealed partial class BillingArrangementsPreload
         }
 
         var data = new ArrangementData(name, feeType ?? arrangement.FeeTypeId, currency ?? arrangement.Currency, arrangement.InvoiceLanguage, arrangement.CoverLetterLanguage,
-            arrangement.Narrative, arrangement.Notes, Presentation: presentation);
+            arrangement.Narrative, arrangement.Notes, Presentation: presentation, Excess: terms.Excess, Minimum: terms.Minimum, Caps: terms.Caps);
         // Compared as sets (Person and share, sorted): the database returns owned rows in no particular order.
         var samePayors = payors is null || (payors.Select(p => (p.PersonId, p.Share)).Order().SequenceEqual(arrangement.Payors.Select(p => (p.PersonId, p.Share)).Order())
             && payors.All(p => p.Contacts is null || arrangement.Payors.First(a => a.PersonId == p.PersonId).Contacts.Select(c => c.PersonId).Order().SequenceEqual(p.Contacts.Select(c => c.PersonId).Order())));
         var same = BillingArrangement.Normalize(name) == arrangement.Name && data.FeeTypeId == arrangement.FeeTypeId && data.Currency == arrangement.Currency
-            && (presentation is null || (presentation.Mode == arrangement.Presentation && presentation.PresentedAsMatterId == arrangement.PresentedAsMatterId));
+            && (presentation is null || (presentation.Mode == arrangement.Presentation && presentation.PresentedAsMatterId == arrangement.PresentedAsMatterId))
+            && terms.Excess == arrangement.Excess && terms.Minimum == arrangement.Minimum && terms.Caps == arrangement.Caps;
         // From now on the Payors are Billing's to keep (Legal's step stops restoring the Matter's legacy Payor): set once, first run only.
         var owned = payors is not null && !arrangement.PayorsSetByBillingPreload;
         if (owned)
@@ -780,9 +785,62 @@ internal sealed partial class BillingArrangementsPreload
         _ when c.NoCharge => "NCOBRAR",
         (true, true) => c.ExcessType is not null && c.ExcessWithFixed ? "MINIMO" : "MISTO",
         (false, true) => "FIXO",
-        (true, false) => c.HourCap is > 0m ? "HORA-LG" : "HORA",
+        (true, false) => c.HourCap is > 0m ? "HORA-LG" : c.InvoiceCap is > 0m ? "HORA-LF" : "HORA",
         _ => null,
     };
+
+    /// <summary>
+    /// The Misto, Valor mínimo and cap terms of a Caso (billing-methods-m3.md §6), each empty when its method doesn't use it (so a
+    /// re-run after a Fee Type change clears them). Contract children inherit the mother's (ATU:4205-4225): only the mother is read.
+    /// <list type="bullet">
+    /// <item>Misto: the Excess Period is <c>PERCOBEXCEDENTE</c>; <c>TIPOCOBEXCE = 'H'</c> allows <c>LIMHORADESC</c> hours, otherwise the
+    /// allowance is <c>nvl(VALORATUALIZADO, VALORBASE)</c>. <c>LIMHORADESC</c> null: SISJURI skips the excess logic (OBJ:12720) and bills the
+    /// hours in full, so the allowance is 0.</item>
+    /// <item>Valor mínimo: <c>'V'</c> discounts <c>LIMHORADESC</c>% off the minimum (0: plain), <c>'H'</c> allows <c>LIMHORADESC</c> hours;
+    /// <c>LIMHORADESC</c> null leaves no variant (incomplete until someone chooses; never a plain minimum, §3.3).</item>
+    /// <item>Caps: <c>VALORLIMITEHORA</c> and <c>VALORLIMITEFAT</c> above zero, in <c>MOEDALIMITEHORA</c>; <c>SALDOINICIALHORA</c> is the
+    /// opening consumed (SISJURI's invoiced consumption is added by the cap slice's pass).</item>
+    /// </list>
+    /// </summary>
+    private static MethodTermsSet MethodTermsFor(Caso c, string? feeTypeCode)
+    {
+        var excess = new ExcessTerms();
+        var minimum = new MinimumTerms();
+        var caps = new CapTerms();
+        switch (feeTypeCode)
+        {
+            case "MISTO":
+                excess = c.ExcessType == "H" && c.HourLimit is { } hours
+                    ? new ExcessTerms { FrequencyMonths = Frequency(c.ExcessMonths), AllowanceKind = AllowanceKind.Hours, AllowanceHours = Round(hours) }
+                    : new ExcessTerms { FrequencyMonths = Frequency(c.ExcessMonths), AllowanceKind = AllowanceKind.Value, AllowanceValue = c.HourLimit is null ? 0m : Round(c.UpdatedBase ?? c.Base) };
+                break;
+            case "MINIMO":
+                minimum = c.HourLimit switch
+                {
+                    null => new MinimumTerms(),
+                    var h when c.ExcessType == "H" => new MinimumTerms { Variant = MinimumVariant.HourAllowance, AllowanceHours = Round(h) },
+                    var p when p is > 0m and <= 100m => new MinimumTerms { Variant = MinimumVariant.MinimumDiscount, DiscountPercent = Round(p) },
+                    _ => new MinimumTerms { Variant = MinimumVariant.Plain },
+                };
+                break;
+            case "HORA-LG" or "HORA-LF":
+                caps = new CapTerms
+                {
+                    Currency = c.CapCurrency is { Length: 3 } iso && iso.All(char.IsAsciiLetterUpper) ? iso : null,
+                    OverallAmount = c.HourCap is > 0m ? Round(c.HourCap) : null,
+                    OpeningConsumed = c.HourCap is > 0m ? Math.Max(decimal.Round(c.CapOpening ?? 0m, 2), 0m) : null,
+                    InvoiceAmount = c.InvoiceCap is > 0m ? Round(c.InvoiceCap) : null,
+                };
+                break;
+        }
+
+        return new(excess, minimum, caps);
+
+        static int? Frequency(decimal? m) => m is >= 1m and <= 120m ? (int)m.Value : null;
+        static decimal? Round(decimal? v) => v is { } d ? decimal.Round(d, 2) : null;
+    }
+
+    private sealed record MethodTermsSet(ExcessTerms Excess, MinimumTerms Minimum, CapTerms Caps);
 
     /// <summary>The values a member must share with its mother (spec §8): currency, languages and, in a contract group, Payors.</summary>
     private static Dictionary<string, string> Signature(Caso c, string? payors)
@@ -832,7 +890,8 @@ internal sealed partial class BillingArrangementsPreload
     private sealed record Caso(
         string ClientText, string PastaText, string? MotherOf, string? ContractOf, string? ServicesCaso, string? ExpensesCaso, bool ServicesNotBilled,
         bool ExpensesNotBilled, decimal? Discount, string? Address, string? Currency, string? Language, string? LetterLanguage, string? Title, bool Hourly,
-        bool Fixed, bool NoCharge, string? ExcessType, bool ExcessWithFixed, decimal? HourCap)
+        bool Fixed, bool NoCharge, string? ExcessType, bool ExcessWithFixed, decimal? HourCap, decimal? ExcessMonths = null, decimal? HourLimit = null,
+        decimal? Base = null, decimal? UpdatedBase = null, string? CapCurrency = null, decimal? CapOpening = null, decimal? InvoiceCap = null)
     {
         public string Client { get; } = Code(ClientText);
         public string Key { get; } = CasoKey(ClientText, PastaText);
@@ -849,7 +908,9 @@ internal sealed partial class BillingArrangementsPreload
             return new(Text(values, "COD_CLIENTE")!, Text(values, "PASTA")!, Pointer("PASTAMAEFILHO"), Pointer("CONTRATO"), Pointer("PASTABELADO"), Pointer("PASTADESPESA"),
                 Text(values, "COBRARTABELADO") == "2", Text(values, "DESPESAS") == "3", Number("DESCPADRAO"), Text(values, "COD_ENDERECO"), Text(values, "MOEDA"),
                 Text(values, "IDIOMA"), Text(values, "IDIOMA_CARTA_COB"), Text(values, "TITULO"), Text(values, "TPCOBHORA") == "S", Text(values, "TPCOBFIXO") == "S",
-                Text(values, "TPCOBNCOBRAR") == "S", Text(values, "TIPOCOBEXCE"), Text(values, "EXCEDENTEFIXO") == "S", Number("VALORLIMITEHORA"));
+                Text(values, "TPCOBNCOBRAR") == "S", Text(values, "TIPOCOBEXCE"), Text(values, "EXCEDENTEFIXO") == "S", Number("VALORLIMITEHORA"),
+                Number("PERCOBEXCEDENTE"), Number("LIMHORADESC"), Number("VALORBASE"), Number("VALORATUALIZADO"), Text(values, "MOEDALIMITEHORA")?.Trim().ToUpperInvariant(),
+                Number("SALDOINICIALHORA"), Number("VALORLIMITEFAT"));
         }
     }
 }
