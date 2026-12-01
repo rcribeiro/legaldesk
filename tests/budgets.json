@@ -1,9 +1,12 @@
 {
-  "$comment": "CI budgets (efficiency audit §11). queries: the most database commands one request may run, asserted by [QueryBudget] tests (tests/Host.Api.Tests/QueryBudget.cs). Numbers only go down: lower one whenever a change makes the request cheaper; raising one needs a line in the Spec's 'Volumes and performance' section saying why, and the reviewer checks it.",
+  "$comment": "CI budgets (efficiency audit §11). queries: the most database commands one request may run, asserted by [QueryBudget] tests (tests/Host.Api.Tests/QueryBudget.cs). Numbers only go down: lower one whenever a change makes the request cheaper; raising one needs a line in the Spec's 'Volumes and performance' section saying why, and the reviewer checks it. queriesOracle: the same keys where Oracle runs a different number of commands, used when LEGALDESK_TEST_DATABASE=oracle (keys not listed there use queries); Oracle's EF provider saves each table's rows in a batch of its own (array binding), so a save touching k tables is k commands where PostgreSQL sends one batch.",
   "queries": {
     "GET /api/me/access": 2,
     "GET /api/me/access (first request)": 6,
     "GET /api/access/profiles": 4,
     "POST /api/time-entries/transfer (500 entries)": 21
+  },
+  "queriesOracle": {
+    "POST /api/time-entries/transfer (500 entries)": 23
   }
 }
