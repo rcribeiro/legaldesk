@@ -46,6 +46,10 @@ internal static class ProfessionalEndpoints
         admin.MapPut("/{id:guid}", async (Guid id, UpdateProfessionalRequest request, ProfessionalService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.UpdateAsync(id, new UpdateProfessional(request.Version, request.ToData(), request.Period), ActorOf(http), ct)));
 
+        // Corrects only the Office and Practice Group of one period (owner, 2026-12-01), e.g. a migrated month without them.
+        admin.MapPost("/{id:guid}/periods/{periodId:guid}/correct", async (Guid id, Guid periodId, CorrectPeriodInput request, ProfessionalService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.CorrectPeriodAsync(id, periodId, request, ActorOf(http), ct)));
+
         admin.MapPost("/{id:guid}/deactivate", async (Guid id, StatusRequest request, ProfessionalService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.DeactivateAsync(id, request.Reason, request.On, request.Version, ActorOf(http), ct)));
 

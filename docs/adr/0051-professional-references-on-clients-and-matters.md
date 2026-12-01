@@ -34,6 +34,8 @@ B is the cleaner model if Legal were starting today, and the only one that lets 
 
 ## Consequences
 
+- *Note (owner, 2026-12-01):* a Professional always has an Office and a Practice Group (required on every Professional Period; `docs/specs/pilot-fields.md` §3), so a Client's or Matter's Professional always has the Office whose calendar counts their days (ADR-0054 §4).
+
 - One Time & Expense migration per new Professional column in Legal; the comment on the column says so, and `ModuleOrderTests` enforces it.
 - `IProfessionalDirectory` becomes the way any earlier module reads Professionals (Billing, registered later, may still use foreign keys the ordinary way).
 - On a Tenant created from scratch, Legal's columns exist before their constraints, for the length of one provisioning run; no row can be written in between.

@@ -42,10 +42,10 @@ public sealed class CutoffApiTests(DatabaseFixture database)
         var category = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct), ct, HttpStatusCode.Created))["id"]!;
         var person = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Bruno Fictício", taxId = "39053344705" }, ct), ct, HttpStatusCode.Created))["id"]!;
         var bruno = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
-            new { personId = person, initials = "BF", startedOn = "2024-01-02", login = "bruno.lawyer", period = new { categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
+            new { personId = person, initials = "BF", startedOn = "2024-01-02", login = "bruno.lawyer", period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
         var carlaPerson = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Carla Fictícia", taxId = "11144477735" }, ct), ct, HttpStatusCode.Created))["id"]!;
         var carla = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
-            new { personId = carlaPerson, initials = "CF", startedOn = "2024-01-02", period = new { categoryId = category, partner = true, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
+            new { personId = carlaPerson, initials = "CF", startedOn = "2024-01-02", period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = true, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
         var client = await JsonAsync(await admin.PostAsJsonAsync("/api/clients", new
         {
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11222333000181", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
@@ -149,7 +149,7 @@ public sealed class CutoffApiTests(DatabaseFixture database)
         var category = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct), ct, HttpStatusCode.Created))["id"]!;
         var person = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Bruno Fictício", taxId = "39053344705" }, ct), ct, HttpStatusCode.Created))["id"]!;
         var bruno = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
-            new { personId = person, initials = "BF", startedOn = "2024-01-02", login = "bruno.lawyer", period = new { categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
+            new { personId = person, initials = "BF", startedOn = "2024-01-02", login = "bruno.lawyer", period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
         var client = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/clients", new
         {
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11222333000181", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
@@ -198,7 +198,7 @@ public sealed class CutoffApiTests(DatabaseFixture database)
         await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/dora.revisora/profiles", new { profileIds = new[] { (string)unlocker["id"]! } }, ct), ct);
         var doraPerson = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Dora Fictícia", taxId = "11144477735" }, ct), ct, HttpStatusCode.Created))["id"]!;
         var dora = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
-            new { personId = doraPerson, initials = "DF", startedOn = "2024-01-02", login = "dora.revisora", period = new { categoryId = category, partner = true, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
+            new { personId = doraPerson, initials = "DF", startedOn = "2024-01-02", login = "dora.revisora", period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = true, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
         var reviewer = factory.CreateClient().As("dora.revisora", tenant, "user");
         var own = await reviewer.PostAsJsonAsync("/api/cutoff-unlocks", new { professionalId = dora, from = "2026-11-01", to = "2026-11-30", until = "2026-12-10T18:00", reason = "Próprio" }, ct);
         Assert.Equal(HttpStatusCode.Forbidden, own.StatusCode);
@@ -272,7 +272,7 @@ public sealed class CutoffApiTests(DatabaseFixture database)
         {
             var person = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name, taxId = cpf }, ct), ct, HttpStatusCode.Created))["id"]!;
             return (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
-                new { personId = person, initials, startedOn = "2024-01-02", login, period = new { categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
+                new { personId = person, initials, startedOn = "2024-01-02", login, period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
         }
 
         var bruno = await ProfessionalAsync("Bruno Fictício", "39053344705", "BF", "bruno.lawyer");

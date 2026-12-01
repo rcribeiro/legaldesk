@@ -100,8 +100,40 @@ internal static class TimeExpenseDataIssues
     /// <summary>A legacy legal group (<c>ID_GRUPOJURIDICO</c>) with no migrated Practice Group: the period has none.</summary>
     public const string PracticeGroupNotFound = "practice-group-not-found";
 
+    /// <summary>
+    /// The legacy Professional has no Office now (<c>CAD_PROFISSIONAL.ID_ESCRITORIO</c>) or in some month of its history (<c>CAD_RESUMOHISTORICO.ID_ESCRITORIO</c>); the value lists them ("current; 2021-05": the start months of the history rows): every Professional Period needs one
+    /// (owner, 2026-12-01; ADR-0054 §4); until it is set, those days count the whole-firm and national holidays.
+    /// </summary>
+    public const string OfficeMissing = "office-missing";
+
+    /// <summary>The legacy Professional has no legal group now or in some month of its history (<c>ID_GRUPOJURIDICO</c>); the value lists them: every period needs one.</summary>
+    public const string PracticeGroupMissing = "practice-group-missing";
+
     /// <summary>A legacy placeholder Professional (<c>VIRTUAL = 'S'</c>) used by managerial allocation.</summary>
     public const string VirtualProfessional = "virtual-professional";
+
+    /// <summary>
+    /// A missing Office or Practice Group is settled only when no period of the Professional lacks it any more: a save of other
+    /// fields doesn't settle months still without one (owner, 2026-12-01). Past periods are filled with "Corrigir período".
+    /// </summary>
+    public static async Task ResolveMissingEntriesAsync(IDataIssues issues, Domain.Professional professional, string user, CancellationToken ct)
+    {
+        var settled = new List<string>();
+        if (professional.Periods.All(p => p.OfficeId is not null))
+        {
+            settled.Add(OfficeMissing);
+        }
+
+        if (professional.Periods.All(p => p.PracticeGroupId is not null))
+        {
+            settled.Add(PracticeGroupMissing);
+        }
+
+        if (settled.Count > 0)
+        {
+            await issues.ResolveAsync(Professional, professional.Id, settled, user, ct);
+        }
+    }
 
     /// <summary>
     /// Saving a Professional validly settles the issues about its own fields and history (the User has seen and confirmed
@@ -114,6 +146,7 @@ internal static class TimeExpenseDataIssues
         await issues.ResolveAsync(Professional, professional.Id,
             [HistoryGap, HistoryOverlap, HistoryCurrentMismatch, HistoryInvalidMonth, HistoryCategoryMissing, InvalidDailyHours, VirtualProfessional,
              OfficeNotFound, PracticeGroupNotFound], user, ct);
+        await ResolveMissingEntriesAsync(issues, professional, user, ct);
         if (person?.Kind == PersonKinds.Individual)
         {
             await issues.ResolveAsync(Professional, professional.Id, [PersonNotIndividual], user, ct);

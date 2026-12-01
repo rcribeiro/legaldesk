@@ -25,7 +25,14 @@ import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
-import { dataIssueMessages, describeIssue, entityLabel as entityOf, issueKey, type DataIssue } from "./messages";
+import {
+  dataIssueMessages,
+  describeIssue,
+  entityLabel as entityOf,
+  issueKey,
+  legacyValueText,
+  type DataIssue,
+} from "./messages";
 
 type Page = {
   items: { issue: DataIssue; record: { label: string; link: string | null } | null }[];
@@ -277,7 +284,7 @@ export function DataIssuesPage() {
                         <span className="font-semibold">{label}</span>
                         <span className="block text-xs text-muted-foreground">{help}</span>
                       </Td>
-                      <Td className="font-mono text-xs break-all">{issue.legacyValue ?? "—"}</Td>
+                      <Td className="font-mono text-xs break-all">{legacyValueText(m, issue.legacyValue) ?? "—"}</Td>
                       <Td className="tabular-nums">{date(issue.raisedAt.slice(0, 10))}</Td>
                       <Td>
                         <Badge
