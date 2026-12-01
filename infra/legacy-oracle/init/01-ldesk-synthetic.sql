@@ -465,8 +465,8 @@ INSERT INTO ldesk.cad_agendamento_ferias (id_agendamento_ferias, id_profissional
   VALUES ('af-1', 'prof-1', 'F', 'A', 'A', TIMESTAMP '2030-03-04 00:00:00 -03:00', TIMESTAMP '2030-03-08 00:00:00 -03:00', '{"TipoAtividadeId":"act-1","Descricao":"Férias fictícias"}', 'N');
 INSERT INTO ldesk.cad_agendamento_ferias (id_agendamento_ferias, id_profissional, situacao, aprovacao_gestor, aprovacao_rh, periodo_inicial, periodo_final, timesheet_finalizado)
   VALUES ('af-2', 'prof-1', 'F', 'A', 'A', TIMESTAMP '2024-07-01 00:00:00 -03:00', TIMESTAMP '2024-07-05 00:00:00 -03:00', 'S');
-INSERT INTO ldesk.cad_agendamento_ferias (id_agendamento_ferias, id_profissional, situacao, aprovacao_gestor, aprovacao_rh, periodo_inicial, periodo_final, timesheet_finalizado)
-  VALUES ('af-3', 'prof-1', 'EA', 'EA', 'EA', TIMESTAMP '2030-04-01 00:00:00 -03:00', TIMESTAMP '2030-04-05 00:00:00 -03:00', 'N');
+INSERT INTO ldesk.cad_agendamento_ferias (id_agendamento_ferias, id_profissional, situacao, aprovacao_gestor, aprovacao_rh, periodo_inicial, periodo_final, timesheet_model, timesheet_finalizado)
+  VALUES ('af-3', 'prof-1', 'EA', 'EA', 'EA', TIMESTAMP '2030-04-01 00:00:00 -03:00', TIMESTAMP '2030-04-05 00:00:00 -03:00', '{"TipoAtividadeId":"act-1"}', 'N');
 -- Preferences (LDESK.SIS_PREFERENCIA, "Instalação LegalDesk 01 - Estrutura Dados.sql":366-390, without tablespaces), only those
 -- the Pre-load maps to Tenant Settings (ADR-0044): a 6-minute Billing Increment, the Complementary Time Client and its Vacation
 -- Matter (ids of CAD_CLIENTE and CAD_CASO, as LegalDesk 12 stores them).
