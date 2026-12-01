@@ -39,6 +39,12 @@ internal sealed class ProfessionalsPreload(
         }
     }
 
+    /// <summary>
+    /// The token for "the current value" in an office-missing / practice-group-missing issue's value ("current; 2021-05"); the
+    /// screen words it in each language (the other items are the start months of the history rows without one).
+    /// </summary>
+    internal const string CurrentToken = "current";
+
     /// <summary>The Office and Practice Group migrated from a legacy value; none: a Data Issue (not in a dry run, where none exists yet).</summary>
     private sealed record Entries(IReadOnlyDictionary<string, Guid> Offices, IReadOnlyDictionary<string, Guid> Groups, bool DryRun)
     {
@@ -54,8 +60,9 @@ internal sealed class ProfessionalsPreload(
             if (legacy is null)
             {
                 // Every Professional Period needs one (owner, 2026-12-01): an empty value, current or of any month of the history,
-                // is migrated empty and listed in one Data Issue per Professional ("atual; 2021-05; …"), never skipped.
-                found.Add((missingCode, month ?? "atual"));
+                // is migrated empty and listed in one Data Issue per Professional ("current; 2021-05; …": the start months of the
+                // history rows), never skipped.
+                found.Add((missingCode, month ?? CurrentToken));
                 return null;
             }
 

@@ -319,6 +319,77 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
         return (string)created["id"]!;
     }
 
+    [Fact]
+    public async Task A_migrated_Professional_without_an_Office_is_asked_for_it_and_its_past_periods_are_corrected_until_the_issue_resolves()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync("prof_fix", "Synthetic Firm prof_fix", ct);
+        }
+
+        var admin = factory.CreateClient().As("ana.admin", "prof_fix", "tenant-admin", "user");
+        var (office, group) = (await StaffReferences.OfficeAsync(admin), await StaffReferences.PracticeGroupAsync(admin));
+        var category = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        var senior = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professional-categories", new { code = "SEN", name = "Sênior" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        var person = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Rita Fictícia", taxId = "39053344705" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        var created = await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
+            new { personId = person, initials = "RF", startedOn = "2023-01-02", period = new { officeId = office, practiceGroupId = group, categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created);
+        var id = (string)created["id"]!;
+        // A second period from 2024 (another Category), then both made as a migration leaves them: no Office, no group.
+        await JsonAsync(await admin.PutAsJsonAsync($"/api/professionals/{id}", new
+        {
+            version = (int)created["version"]!, initials = "RF", startedOn = "2023-01-02", reviewer = false,
+            period = new { officeId = office, practiceGroupId = group, categoryId = senior, partner = false, dailyHours = 8m, effectiveFrom = "2024-01-01" },
+        }, ct), ct);
+        await using (var legacy = factory.Services.CreateTenantScope("prof_fix"))
+        {
+            await legacy.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().Database
+                .ExecuteSqlAsync($"UPDATE professional_period SET office_id = NULL, practice_group_id = NULL WHERE professional_id = {Guid.Parse(id)}", ct);
+            var issues = legacy.ServiceProvider.GetRequiredService<LegalDesk.Platform.DataIssues.Contracts.IDataIssues>();
+            foreach (var code in new[] { "office-missing", "practice-group-missing" })
+            {
+                await issues.RaiseMigrationIssueAsync(new("professional", Guid.Parse(id), code, "prof-x", "current; 2023-01"), ct);
+            }
+        }
+
+        async Task<string[]> OpenAsync()
+        {
+            await using var scope = factory.Services.CreateTenantScope("prof_fix");
+            return (await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.DataIssues.Contracts.IDataIssues>().ForRecordAsync("professional", Guid.Parse(id), ct))
+                .Where(i => i.Status == LegalDesk.Platform.DataIssues.Contracts.DataIssueStatus.Open).Select(i => i.Code).Order(StringComparer.Ordinal).ToArray();
+        }
+
+        // Saving only the nickname is refused: the current period needs its Office and Practice Group.
+        var row = await JsonAsync(await admin.GetAsync($"/api/professionals/{id}", ct), ct);
+        var nickname = new { version = (int)row["version"]!, initials = "RF", displayName = "Rita", startedOn = "2023-01-02", reviewer = false };
+        await AssertProblemAsync(admin.PutAsJsonAsync($"/api/professionals/{id}", nickname, ct), "required", ct);
+
+        // Given for this month on, the save works, but the earlier months still lack them: the issues stay open.
+        row = await JsonAsync(await admin.PutAsJsonAsync($"/api/professionals/{id}", new
+        {
+            version = (int)row["version"]!, initials = "RF", displayName = "Rita", startedOn = "2023-01-02", reviewer = false,
+            period = new { officeId = office, practiceGroupId = group, categoryId = senior, partner = false, dailyHours = 8m },
+        }, ct), ct);
+        Assert.Equal(["office-missing", "practice-group-missing"], await OpenAsync());
+
+        // "Corrigir período" fills each past period without touching its Category or the later ones; then the issues resolve.
+        foreach (var period in row["periods"]!.AsArray().Where(p => p!["office"] is null))
+        {
+            await AssertProblemAsync(admin.PostAsJsonAsync($"/api/professionals/{id}/periods/{(string)period!["id"]!}/correct",
+                new { version = (int)row["version"]!, officeId = office, practiceGroupId = group, reason = " " }, ct), "reason-required", ct);
+            row = await JsonAsync(await admin.PostAsJsonAsync($"/api/professionals/{id}/periods/{(string)period["id"]!}/correct",
+                new { version = (int)row["version"]!, officeId = office, practiceGroupId = group, reason = "Unidade da época" }, ct), ct);
+            Assert.Equal((string)period["category"]!["code"]!, (string)row["periods"]!.AsArray().Single(p => (string)p!["id"]! == (string)period["id"]!)!["category"]!["code"]!);
+        }
+
+        Assert.All(row["periods"]!.AsArray(), p => Assert.Equal(office, (string)p!["office"]!["id"]!));
+        Assert.Empty(await OpenAsync());
+        var history = (await admin.GetFromJsonAsync<JsonArray>($"/api/professionals/{id}/history", ct))!;
+        Assert.Contains(history, h => (string)h!["kind"]! == "PeriodCorrected" && ((string)h["reason"]!).EndsWith("Unidade da época", StringComparison.Ordinal));
+    }
+
     private static async Task AssertProblemAsync(Task<HttpResponseMessage> call, string code, CancellationToken ct)
     {
         var response = await call;

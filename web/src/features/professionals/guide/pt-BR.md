@@ -28,6 +28,8 @@ Cada profissional tem, obrigatoriamente, uma **unidade do escritório** (onde tr
 
 Na migração do LegalDesk 12, a unidade e o grupo jurídico de cada mês vêm do histórico mensal do profissional; um que não foi migrado, ou que estava vazio lá (no cadastro ou em algum mês do histórico), deixa o campo vazio com uma **pendência de cadastro** que lista os meses; nesses meses, os dias do profissional contam só os feriados de todo o escritório e os nacionais.
 
+**Corrigir período.** No histórico de períodos, **Corrigir período** muda só a unidade e o grupo jurídico daquele período, por exemplo um mês migrado sem eles ou com a unidade errada: a categoria, as horas, o sócio e os períodos seguintes não mudam. Informe o motivo; a correção fica no histórico do profissional. Pode ser escolhida uma unidade ou um grupo já desativado, porque o período é passado. A pendência só se resolve quando nenhum período fica sem unidade (ou sem grupo jurídico); salvar outros campos não a resolve.
+
 ## Inativar ou reativar
 
 Abra o profissional e clique em **Inativar**: informe o motivo e a data de saída (hoje ou antes). Para desfazer, clique em **Reativar** e informe o motivo. Tudo fica no histórico de situação, com quem e quando. Profissionais não são excluídos.

@@ -310,6 +310,61 @@ internal sealed partial class ProfessionalService(
             : await ChangeAsync(professional, () => professional.Reactivate(reason ?? "", actor.Login, clock.Now), actor, ct);
     }
 
+    /// <summary>
+    /// Corrects the Office and Practice Group of one Professional Period only (a migrated month without them, a wrong past
+    /// Office), leaving its Category, partner flag and hours and every later period as they are; recorded with the reason in the
+    /// Professional's history. Any existing entry may be chosen, active or not: a past month may name an Office closed since.
+    /// </summary>
+    public async Task<Outcome<ProfessionalView>> CorrectPeriodAsync(Guid id, Guid periodId, CorrectPeriodInput input, Actor actor, CancellationToken ct)
+    {
+        var professional = await db.Professionals.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (professional is null || professional.Periods.All(p => p.Id != periodId))
+        {
+            return Outcome<ProfessionalView>.Missing();
+        }
+
+        if (professional.Version != input.Version)
+        {
+            return Outcome<ProfessionalView>.Conflict();
+        }
+
+        var problems = new List<FieldProblem>();
+        if (string.IsNullOrWhiteSpace(input.Reason))
+        {
+            problems.Add(new("reason", "reason-required", "A reason is required."));
+        }
+
+        foreach (var (path, list, value) in new[] { ("officeId", ReferenceList.Office, input.OfficeId), ("practiceGroupId", ReferenceList.PracticeGroup, input.PracticeGroupId) })
+        {
+            if (value is not { } entryId)
+            {
+                problems.Add(new(path, "required", list == ReferenceList.Office ? "Choose the Office." : "Choose the Practice Group."));
+            }
+            else if (!(await referenceLists.GetAsync(list, [entryId], ct)).ContainsKey(entryId))
+            {
+                problems.Add(new(path, "not-found", "This entry does not exist."));
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            return Outcome<ProfessionalView>.Invalid(problems);
+        }
+
+        db.StatusChanges.Add(professional.CorrectPeriod(periodId, input.OfficeId!.Value, input.PracticeGroupId!.Value, input.Reason!, actor.Login, clock.Now));
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Outcome<ProfessionalView>.Conflict();
+        }
+
+        await TimeExpenseDataIssues.ResolveMissingEntriesAsync(dataIssues, professional, actor.Login, ct);
+        return Outcome<ProfessionalView>.Ok(await ViewAsync(professional, ct, canSeeTaxId: true)); // Tenant Admins only
+    }
+
     public async Task<IReadOnlyList<StatusChange>> HistoryAsync(Guid id, CancellationToken ct) =>
         await db.StatusChanges.AsNoTracking().Where(s => s.ProfessionalId == id).OrderByDescending(s => s.ChangedAt).ToListAsync(ct);
 
@@ -424,11 +479,12 @@ internal sealed partial class ProfessionalService(
                 continue;
             }
 
-            if (value is not { } id || id == saved)
+            if (value == saved)
             {
                 continue;
             }
 
+            var id = value.Value;
             var entry = (await referenceLists.GetAsync(list, [id], ct)).GetValueOrDefault(id);
             if (entry is null)
             {
@@ -490,7 +546,7 @@ internal sealed partial class ProfessionalService(
         var current = professional.PeriodFor(today);
         var (offices, groups) = await EntriesAsync(professional.Periods, ct);
         PeriodView View(ProfessionalPeriod p) => new(p.StartsOn, Ref(p.CategoryId), p.Partner, p.DailyHours,
-            p.OfficeId is { } o ? offices.GetValueOrDefault(o) : null, p.PracticeGroupId is { } g ? groups.GetValueOrDefault(g) : null);
+            p.OfficeId is { } o ? offices.GetValueOrDefault(o) : null, p.PracticeGroupId is { } g ? groups.GetValueOrDefault(g) : null, p.Id);
         return new ProfessionalView(
             professional.Id, professional.Version, personId,
             person is null ? null : new PersonRef(person.Id, person.Kind, person.Name, canSeeTaxId ? person.TaxId : null, person.Email),
@@ -549,7 +605,11 @@ public sealed record ProfessionalCounts(int Active, int Inactive, int All);
 public sealed record ProfessionalPage(IReadOnlyList<ProfessionalListItem> Items, int Total, int Page, int PageSize, ProfessionalCounts Counts);
 
 public sealed record PeriodView(
-    DateOnly StartsOn, CategoryRef Category, bool Partner, decimal DailyHours, ReferenceEntrySummary? Office = null, ReferenceEntrySummary? PracticeGroup = null);
+    DateOnly StartsOn, CategoryRef Category, bool Partner, decimal DailyHours, ReferenceEntrySummary? Office = null, ReferenceEntrySummary? PracticeGroup = null,
+    Guid? Id = null);
+
+/// <summary>A correction of one period's Office and Practice Group, with the version read and why.</summary>
+public sealed record CorrectPeriodInput(int Version, Guid? OfficeId, Guid? PracticeGroupId, string? Reason);
 
 /// <summary>A Professional as the API returns it: <see cref="Current"/> is this month's period, <see cref="Periods"/> the history.</summary>
 public sealed record ProfessionalView(

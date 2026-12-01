@@ -188,6 +188,19 @@ public sealed class Professional : IVersioned
     }
 
     /// <summary>The Professional becomes a role of the kept Person when its Person is merged (ADR-0028).</summary>
+    /// <summary>
+    /// Corrects the Office and Practice Group of one period (e.g. a migrated month without them), without touching its other
+    /// values or any later period, and records it (owner, 2026-12-01). Returns the record of the correction.
+    /// </summary>
+    public StatusChange CorrectPeriod(Guid periodId, Guid officeId, Guid practiceGroupId, string reason, string user, DateTimeOffset now)
+    {
+        var period = _periods.FirstOrDefault(p => p.Id == periodId) ?? throw new DomainException("period-not-found", "This period does not exist.");
+        var change = StatusChange.For(Id, StatusChangeKind.PeriodCorrected, $"{period.StartsOn:yyyy-MM}: {reason.Trim()}", user, now);
+        period.SetReferences(officeId, practiceGroupId);
+        Touch(user, now);
+        return change;
+    }
+
     internal void MoveTo(Guid personId, string user, DateTimeOffset now)
     {
         PersonId = personId;
@@ -315,6 +328,13 @@ public sealed class ProfessionalPeriod
     }
 
     internal void MoveStart(DateOnly startsOn) => StartsOn = startsOn;
+
+    /// <summary>Corrects only the Office and Practice Group; Category, partner flag and hours stay as they are.</summary>
+    internal void SetReferences(Guid officeId, Guid practiceGroupId)
+    {
+        OfficeId = officeId;
+        PracticeGroupId = practiceGroupId;
+    }
 }
 
 /// <summary>What a Professional Period carries.</summary>

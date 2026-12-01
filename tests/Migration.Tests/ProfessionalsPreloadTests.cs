@@ -126,7 +126,7 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
         Assert.Equal("AFA2", issues.Single(i => i.Code == "shared-person" && i.LegacyId == "prof-1").LegacyValue);
         Assert.Equal("2021-05", issues.Single(i => i.Code == "office-missing" && i.LegacyId == "prof-2").LegacyValue);
         Assert.Equal("2021-05; 2022-09; 2025-01", issues.Single(i => i.Code == "practice-group-missing" && i.LegacyId == "prof-2").LegacyValue);
-        Assert.Equal("atual; 2015-02; 2020-01", issues.Single(i => i.Code == "office-missing" && i.LegacyId == "prof-1").LegacyValue);
+        Assert.Equal("current; 2015-02; 2020-01", issues.Single(i => i.Code == "office-missing" && i.LegacyId == "prof-1").LegacyValue);
         Assert.Equal(4, professionals["prof-4"].OpenDataIssues);
 
         // Reactivated here but still inactive in the legacy system: the next run sets it back, and the history says so.
