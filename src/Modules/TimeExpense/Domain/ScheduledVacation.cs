@@ -42,6 +42,11 @@ public sealed class ScheduledVacation : IVersioned
 
     public bool Canceled { get; private set; }
 
+    /// <summary>Where a migrated vacation came from (ADR-0016: LegalDesk 12 <c>CAD_AGENDAMENTO_FERIAS</c>); null for vacations scheduled here.</summary>
+    public string? LegacySource { get; private set; }
+
+    public string? LegacyId { get; private set; }
+
     public string CreatedBy { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
@@ -72,6 +77,12 @@ public sealed class ScheduledVacation : IVersioned
         Note = string.IsNullOrWhiteSpace(data.Note) ? null : data.Note.Trim();
         UpdatedBy = user;
         UpdatedAt = now;
+    }
+
+    internal void SetLegacyKey(string source, string id)
+    {
+        LegacySource = source;
+        LegacyId = id;
     }
 
     public void Cancel(string user, DateTimeOffset now)

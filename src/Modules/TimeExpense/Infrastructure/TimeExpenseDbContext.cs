@@ -307,6 +307,9 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         vacation.Property(v => v.CreatedBy).HasMaxLength(200);
         vacation.Property(v => v.UpdatedBy).HasMaxLength(200);
         vacation.HasIndex(v => new { v.ProfessionalId, v.From });
+        vacation.Property(v => v.LegacySource).HasMaxLength(60);
+        vacation.Property(v => v.LegacyId).HasMaxLength(100);
+        vacation.HasIndex(v => new { v.LegacySource, v.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         vacation.Property(v => v.Version).IsConcurrencyToken();
         entry.HasIndex(e => e.ScheduledVacationId); // a vacation's entries (only vacation entries are not null)
 
