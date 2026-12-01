@@ -41,7 +41,10 @@ public sealed class MatterReviewRouteTests(DatabaseFixture database)
         var m1 = await JsonAsync(await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia", responsiblePartnerId = carla }, ct), ct, HttpStatusCode.Created);
         var m2 = await JsonAsync(await api.PostAsJsonAsync("/api/matters", new
         {
-            clientId = (string)client["id"]!, title = "Contencioso Fictício", responsiblePartnerId = diego, otherReviewerIds = new[] { carla },
+            clientId = (string)client["id"]!,
+            title = "Contencioso Fictício",
+            responsiblePartnerId = diego,
+            otherReviewerIds = new[] { carla },
         }, ct), ct, HttpStatusCode.Created);
         var m1Id = Guid.Parse((string)m1["id"]!);
         var m2Id = Guid.Parse((string)m2["id"]!);
@@ -60,7 +63,10 @@ public sealed class MatterReviewRouteTests(DatabaseFixture database)
         // Example 21: EF added to M1's Other Reviewers is on M1's route within the request; removing her takes it away.
         var edit = new JsonObject
         {
-            ["version"] = (int)m1["version"]!, ["title"] = "Consultoria Fictícia", ["openedOn"] = (string)m1["openedOn"]!, ["confidential"] = false,
+            ["version"] = (int)m1["version"]!,
+            ["title"] = "Consultoria Fictícia",
+            ["openedOn"] = (string)m1["openedOn"]!,
+            ["confidential"] = false,
             ["otherReviewerIds"] = new JsonArray(elisa.ToString()),
         };
         m1 = await JsonAsync(await api.PutAsJsonAsync($"/api/matters/{m1Id}", edit, ct), ct);
@@ -89,7 +95,10 @@ public sealed class MatterReviewRouteTests(DatabaseFixture database)
         var person = (string)(await JsonAsync(await api.PostAsJsonAsync("/api/persons", new { kind = "Individual", name, taxId = cpf }, ct), ct, HttpStatusCode.Created))["id"]!;
         return (string)(await JsonAsync(await api.PostAsJsonAsync("/api/professionals", new
         {
-            personId = person, initials, startedOn = "2020-01-02", period = new { categoryId = category, partner, dailyHours = 8m },
+            personId = person,
+            initials,
+            startedOn = "2020-01-02",
+            period = new { categoryId = category, partner, dailyHours = 8m },
         }, ct), ct, HttpStatusCode.Created))["id"]!;
     }
 
