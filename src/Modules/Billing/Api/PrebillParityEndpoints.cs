@@ -1,8 +1,8 @@
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Billing.Preload;
-using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Exports.Contracts;
+using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -85,7 +85,7 @@ internal sealed class PrebillParityQueries(BillingDbContext db)
         var flagged = PrebillParityOutcome.Flagged.ToList();
         var query = db.PrebillParityUnits.AsNoTracking().Where(u => u.RunId == run && flagged.Contains(u.Outcome)).OrderBy(u => u.Number);
         return ListExport.Of(await query.CountAsync(ct), () => ListPages.DescribeAsync<PrebillParityUnitRow, PrebillParityItem>(
-            ListSnapshot.ReadAsync(db.Database, query.AsAsyncEnumerable, ct), rows => Task.FromResult<IReadOnlyList<PrebillParityItem>>([.. rows.Select(Item)]),
+            ListSnapshot.ReadAsync(db.Database, query.AsAsyncEnumerable, ct), (rows, _) => Task.FromResult<IReadOnlyList<PrebillParityItem>>([.. rows.Select(Item)]),
             cancellationToken: ct), [
             ("outcome", i => i.Outcome), ("legacy_key", i => i.UnitKey), ("kind", i => i.Kind), ("situation", i => i.Situation),
             ("client", i => i.ClientCode), ("month", i => i.Month is { } m ? Months.Text(m) : null), ("currency", i => i.Currency),

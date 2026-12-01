@@ -23,7 +23,7 @@ public sealed class PrebillParityTests
                 [], standardPercent == 0m ? null : standardPercent))],
             [],
             [.. unit.Payors.Select((p, i) => new MathPayor(PrebillParity.PayorId(i), p.Share))],
-            unit.Matters.Sum(m => m.SpreadDiscount) is var spread && spread != 0m ? new MathInvoiceDiscount(DiscountKind.Amount, spread) : null));
+            unit.Matters.Sum(m => m.SpreadDiscount) is var spread && spread != 0m ? new MathInvoiceDiscount(DiscountKind.FixedAmount, spread) : null));
 
     private static ParityResult Classify(ParityUnit unit, decimal standardPercent = 10m) =>
         PrebillParity.Classify(unit, Compute(unit, legacyValues: true, standardPercent), Compute(unit, legacyValues: false, standardPercent));
@@ -78,7 +78,7 @@ public sealed class PrebillParityTests
         var replayed = PrebillMath.Compute(new(
             [new MathMatter(M1, "103/0001", [new MathTimeLine(Cfo, 300m, null, "BRL", 1m, 300m)], []),
              new MathMatter(M2, "103/0002", [new MathTimeLine(Cfo, 600m, null, "BRL", 1m, 600m)], [])],
-            [], [new MathPayor(PrebillParity.PayorId(0), 100m)], new MathInvoiceDiscount(DiscountKind.Amount, 100m)));
+            [], [new MathPayor(PrebillParity.PayorId(0), 100m)], new MathInvoiceDiscount(DiscountKind.FixedAmount, 100m)));
         var result = PrebillParity.Classify(unit, replayed, replayed);
         Assert.Equal(PrebillParityOutcome.DiscountRemainder, result.Outcome);
     }

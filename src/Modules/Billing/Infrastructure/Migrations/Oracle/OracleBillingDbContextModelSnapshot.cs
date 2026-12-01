@@ -2413,6 +2413,235 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.ToTable("BILLING_COUNTER", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Preload.PrebillParityAmountRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<decimal>("LegacyDiscounts")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("DECIMAL(19,2)")
+                        .HasColumnName("LEGACY_DISCOUNTS");
+
+                    b.Property<decimal>("LegacyGross")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("DECIMAL(19,2)")
+                        .HasColumnName("LEGACY_GROSS");
+
+                    b.Property<string>("LegacyKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_KEY");
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("LEVEL");
+
+                    b.Property<Guid?>("MatterId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<decimal>("OurDiscounts")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("DECIMAL(19,2)")
+                        .HasColumnName("OUR_DISCOUNTS");
+
+                    b.Property<decimal>("OurGross")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("DECIMAL(19,2)")
+                        .HasColumnName("OUR_GROSS");
+
+                    b.Property<bool>("Predicted")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("PREDICTED");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("RUN_ID");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("UNIT_ID");
+
+                    b.HasKey("Id")
+                        .HasName("PK_PREBILL_PARITY_AMOUNT");
+
+                    b.HasIndex("RunId")
+                        .HasDatabaseName("IX_PREBILL_PARITY_AMOUNT_RUN_ID");
+
+                    b.HasIndex("UnitId")
+                        .HasDatabaseName("IX_PREBILL_PARITY_AMOUNT_UNIT_ID");
+
+                    b.ToTable("PREBILL_PARITY_AMOUNT", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PREBILL_PARITY_AMOUNT_LEVEL", "LEVEL IN ('Matter', 'Payor')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Preload.PrebillParityLineRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<string>("LegacyId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_ID");
+
+                    b.Property<decimal>("LegacyValue")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("DECIMAL(24,10)")
+                        .HasColumnName("LEGACY_VALUE");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<decimal?>("OurValue")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("DECIMAL(24,10)")
+                        .HasColumnName("OUR_VALUE");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("OUTCOME");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("RUN_ID");
+
+                    b.Property<Guid?>("TimeEntryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("TIME_ENTRY_ID");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("UNIT_ID");
+
+                    b.HasKey("Id")
+                        .HasName("PK_PREBILL_PARITY_LINE");
+
+                    b.HasIndex("RunId")
+                        .HasDatabaseName("IX_PREBILL_PARITY_LINE_RUN_ID");
+
+                    b.HasIndex("UnitId")
+                        .HasDatabaseName("IX_PREBILL_PARITY_LINE_UNIT_ID");
+
+                    b.ToTable("PREBILL_PARITY_LINE", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Preload.PrebillParityUnitRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<string>("ClientCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("NVARCHAR2(50)")
+                        .HasColumnName("CLIENT_CODE");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("CURRENCY");
+
+                    b.Property<int>("DifferingLines")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("DIFFERING_LINES");
+
+                    b.Property<bool?>("GroupingDiffers")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("GROUPING_DIFFERS");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("KIND");
+
+                    b.Property<decimal>("LegacyTotal")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("DECIMAL(19,2)")
+                        .HasColumnName("LEGACY_TOTAL");
+
+                    b.Property<int>("Lines")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("LINES");
+
+                    b.Property<string>("Month")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("REFERENCE_MONTH");
+
+                    b.Property<long>("Number")
+                        .HasColumnType("NUMBER(19)")
+                        .HasColumnName("PREBILL_NUMBER");
+
+                    b.Property<decimal>("OurTotal")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("DECIMAL(19,2)")
+                        .HasColumnName("OUR_TOTAL");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("OUTCOME");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("REASON");
+
+                    b.Property<DateTimeOffset>("RunAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("RUN_AT");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("RUN_ID");
+
+                    b.Property<string>("Situation")
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("SITUATION");
+
+                    b.Property<bool?>("TermsDiffer")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("TERMS_DIFFER");
+
+                    b.Property<string>("UnitKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("UNIT_KEY");
+
+                    b.HasKey("Id")
+                        .HasName("PK_PREBILL_PARITY_UNIT");
+
+                    b.HasIndex("RunAt")
+                        .HasDatabaseName("IX_PREBILL_PARITY_UNIT_RUN_AT");
+
+                    b.HasIndex("RunId", "Kind", "Currency")
+                        .HasDatabaseName("IX_PREBILL_PARITY_UNIT_RUN_ID_KIND_CURRENCY");
+
+                    b.HasIndex("RunId", "Outcome", "Number")
+                        .HasDatabaseName("IX_PREBILL_PARITY_UNIT_RUN_ID_OUTCOME_PREBILL_NUMBER");
+
+                    b.ToTable("PREBILL_PARITY_UNIT", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PREBILL_PARITY_UNIT_KIND", "KIND IN ('Open', 'Invoiced')");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Preload.ValuationParityRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2508,6 +2737,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.HasIndex("TimeEntryId")
                         .HasDatabaseName("IX_VALUATION_PARITY_TIME_ENTRY_ID");
+
+                    b.HasIndex("RunId", "LegacyId")
+                        .HasDatabaseName("IX_VALUATION_PARITY_RUN_ID_LEGACY_ID");
 
                     b.HasIndex("RunId", "Outcome")
                         .HasDatabaseName("IX_VALUATION_PARITY_RUN_ID_OUTCOME");

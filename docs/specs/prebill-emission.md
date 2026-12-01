@@ -346,7 +346,7 @@ This refines §7 after reading the legacy computation again; §7 stays the refer
 
 **Two kinds of unit, one per legacy pre-bill.** A unit is a SISJURI pre-bill (`RCR.PRE_FATURA.NUMERO`, the same number LegalDesk 12 mirrors as `FAT_PREFATURA.CODIGO`, S05:21545-21560), legacy key `rcr.pre_fatura:<numero>`, or a fixed invoice group without one (§7, key `rcr.fatura:<orgncodig>/<numero>`).
 
-- **Invoiced:** emitted in the last 12 closed months, as §7. The truth is the invoices: one `RCR.FATURA` per Payor, so the Payor split is SISJURI's real one.
+- **Invoiced:** emitted in the last 12 closed months, as §7. Payor amounts come from the invoices: one `RCR.FATURA` per Payor, so the Payor split is SISJURI's real one. Matter amounts come from the pre-bill (`PRE_FATPASTA`), because each invoice's `FATPASTA` holds its Payor's rounded share and their sum carries SISJURI's Payor cent.
 - **Open:** every pre-bill open at the run (situations of §6.3), whatever its age. The truth is the pre-bill itself. Its entries migrate Unbilled (§6.3), so this unit tells the firm, before the Cutover, how the first platform Pre-bill for that work will differ from what it is reviewing in the legacy.
 
 **Where SISJURI computes a pre-bill** (`pdGeraPreFatura`, OBJ:9191; inserts OBJ:9372-9440). The pre-bill is rebuilt from per-user working tables on every change, so only its stored results can be compared:

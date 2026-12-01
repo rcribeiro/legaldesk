@@ -1,5 +1,6 @@
-using System.Globalization;
+﻿using System.Globalization;
 using LegalDesk.Modules.Billing.Application;
+using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
@@ -140,21 +141,51 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
 
                 var row = new PrebillParityUnitRow
                 {
-                    Id = Guid.CreateVersion7(runAt), RunId = runId, RunAt = runAt, UnitKey = key, Number = number, Kind = kind,
-                    Situation = header.Situation, Month = header.Month, ClientCode = header.Client, Currency = header.Currency,
-                    Outcome = result.Outcome, Reason = result.Reason, LegacyTotal = result.LegacyTotal, OurTotal = result.OurTotal,
-                    Lines = unit.Unit.Lines.Count, DifferingLines = result.DifferingLines, TermsDiffer = unit.TermsDiffer, GroupingDiffers = unit.GroupingDiffers,
+                    Id = Guid.CreateVersion7(runAt),
+                    RunId = runId,
+                    RunAt = runAt,
+                    UnitKey = key,
+                    Number = number,
+                    Kind = kind,
+                    Situation = header.Situation,
+                    Month = header.Month,
+                    ClientCode = header.Client,
+                    Currency = header.Currency,
+                    Outcome = result.Outcome,
+                    Reason = result.Reason,
+                    LegacyTotal = result.LegacyTotal,
+                    OurTotal = result.OurTotal,
+                    Lines = unit.Unit.Lines.Count,
+                    DifferingLines = result.DifferingLines,
+                    TermsDiffer = unit.TermsDiffer,
+                    GroupingDiffers = unit.GroupingDiffers,
                 };
                 rows.Add(row);
                 amounts.AddRange(result.Amounts.Select(a => new PrebillParityAmountRow
                 {
-                    Id = Guid.CreateVersion7(runAt), RunId = runId, UnitId = row.Id, Level = a.Level, LegacyKey = a.LegacyKey, MatterId = a.MatterId,
-                    LegacyGross = a.LegacyGross, OurGross = a.OurGross, LegacyDiscounts = a.LegacyDiscounts, OurDiscounts = a.OurDiscounts, Predicted = a.Predicted,
+                    Id = Guid.CreateVersion7(runAt),
+                    RunId = runId,
+                    UnitId = row.Id,
+                    Level = a.Level,
+                    LegacyKey = a.LegacyKey,
+                    MatterId = a.MatterId,
+                    LegacyGross = a.LegacyGross,
+                    OurGross = a.OurGross,
+                    LegacyDiscounts = a.LegacyDiscounts,
+                    OurDiscounts = a.OurDiscounts,
+                    Predicted = a.Predicted,
                 }));
                 lines.AddRange(result.Lines.Select(l => new PrebillParityLineRow
                 {
-                    Id = Guid.CreateVersion7(runAt), RunId = runId, UnitId = row.Id, LegacyId = l.LegacyId, TimeEntryId = l.EntryId, MatterId = l.MatterId,
-                    LegacyValue = l.LegacyValue, OurValue = l.OurValue, Outcome = l.Outcome,
+                    Id = Guid.CreateVersion7(runAt),
+                    RunId = runId,
+                    UnitId = row.Id,
+                    LegacyId = l.LegacyId,
+                    TimeEntryId = l.EntryId,
+                    MatterId = l.MatterId,
+                    LegacyValue = l.LegacyValue,
+                    OurValue = l.OurValue,
+                    Outcome = l.Outcome,
                 }));
             }
 
@@ -286,32 +317,17 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
 
             if (invoices.Count > 0)
             {
-                // The invoiced Matters and their spread discount come from the invoices' FATPASTA, summed over the Payor invoices.
-                foreach (var p in invoiced)
-                {
-                    result.Pastas.Remove(p);
-                }
-
                 var numbersOfInvoices = List(invoices.Keys.Select(k => k.Item2).Distinct());
-                var byInvoice = new Dictionary<(long, string, string), Pasta>();
+
+                // The Matters' amounts stay the pre-bill's (PRE_FATPASTA): each Payor invoice's FATPASTA holds its own rounded share, so
+                // their sum already carries SISJURI's Payor cent. Flat-fee services billed on the invoices still take the unit out of scope.
                 await foreach (var r in context.Source.QueryAsync(
-                    $"SELECT {Num("orgncodig")}, {Num("fatura")}, cod_cliente, pasta, {Num("valor_h")}, {Num("desconto")}, {Num("desconto2")}, {Num("valorhtabelado")} FROM rcr.fatpasta WHERE fatura IN ({numbersOfInvoices})", ct))
+                    $"SELECT {Num("orgncodig")}, {Num("fatura")}, {Num("valorhtabelado")} FROM rcr.fatpasta WHERE fatura IN ({numbersOfInvoices}) AND NVL(valorhtabelado, 0) <> 0", ct))
                 {
-                    if (!invoices.TryGetValue((Long(r, "ORGNCODIG"), Long(r, "FATURA")), out var invoice))
+                    if (invoices.TryGetValue((Long(r, "ORGNCODIG"), Long(r, "FATURA")), out var invoice) && result.Pastas.TryGetValue(invoice.Prebill, out var own) && own.Count > 0)
                     {
-                        continue;
+                        own[0] = own[0] with { FlatFee = own[0].FlatFee + (Decimal(r, "VALORHTABELADO") ?? 0m) };
                     }
-
-                    var key = (invoice.Prebill, Text(r, "COD_CLIENTE")!.Trim(), Text(r, "PASTA")!.Trim());
-                    var add = new Pasta(key.Item2, key.Item3, Decimal(r, "VALOR_H") ?? 0m, Decimal(r, "VALORHTABELADO") ?? 0m, Decimal(r, "DESCONTO") ?? 0m, Decimal(r, "DESCONTO2") ?? 0m);
-                    byInvoice[key] = byInvoice.TryGetValue(key, out var sum)
-                        ? sum with { Time = sum.Time + add.Time, FlatFee = sum.FlatFee + add.FlatFee, CapExcess = sum.CapExcess + add.CapExcess, Spread = sum.Spread + add.Spread }
-                        : add;
-                }
-
-                foreach (var (key, pasta) in byInvoice)
-                {
-                    Add(result.Pastas, key.Item1, pasta);
                 }
 
                 // The items billed: each entry once per unit (it is on every Payor invoice of the emission).
@@ -579,7 +595,7 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             [], legacy.StandardPercent.GetValueOrDefault((m.Client, m.Caso)) is var p && p != 0m ? p : null)).ToList();
         var payors = parts.Unit.Payors.Select((p, i) => new MathPayor(PrebillParity.PayorId(i), p.Share)).ToList();
         var spread = parts.Unit.Matters.Sum(m => m.SpreadDiscount);
-        return new(mathMatters, [], payors, spread != 0m ? new MathInvoiceDiscount(DiscountKind.Amount, spread) : null);
+        return new(mathMatters, [], payors, spread != 0m ? new MathInvoiceDiscount(DiscountKind.FixedAmount, spread) : null);
     }
 
     private static void Add<TKey, TValue>(Dictionary<TKey, List<TValue>> map, TKey key, TValue value)

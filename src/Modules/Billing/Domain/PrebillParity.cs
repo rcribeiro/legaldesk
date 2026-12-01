@@ -85,8 +85,9 @@ public static class PrebillParity
             return PrebillParityOutcome.Equal;
         }
 
-        if (timeDiffers && unit.TypedTotal is { } original && original == replayed.Totals.Gross)
+        if (unit.TypedTotal is { } original && original == replayed.Totals.Gross)
         {
+            // The operator typed the fees over SISJURI's own computation, which ours equals.
             return PrebillParityOutcome.LegacyValueTyped;
         }
 

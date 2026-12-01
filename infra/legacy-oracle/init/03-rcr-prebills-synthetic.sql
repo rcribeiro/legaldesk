@@ -90,6 +90,9 @@ INSERT INTO ldesk.fat_prefatura_timesheet VALUES ('pft-1', 'pf-1', 'ts-bulk-0150
 INSERT INTO rcr.pre_fatura VALUES (7301, '103', 5, 'BRL', DATE '2024-08-01', DATE '2024-07-31', 450, 45, 'S', 'N');
 INSERT INTO rcr.pre_fatura VALUES (7302, '103', 5, 'BRL', DATE '2025-01-02', DATE '2024-12-31', 236.25, 23.63, 'S', 'N');
 INSERT INTO rcr.pre_fatura VALUES (7303, '103', 5, 'BRL', DATE '2024-08-01', DATE '2024-07-31', 225, 22.5, 'S', 'N');
+INSERT INTO rcr.pre_fatpasta VALUES (7301, '103', '0001', 450, 0, 0, 0, 450, 'BRL');
+INSERT INTO rcr.pre_fatpasta VALUES (7302, '103', '0001', 236.25, 0, 0, 0, 236.25, 'BRL');
+INSERT INTO rcr.pre_fatpasta VALUES (7303, '103', '0001', 225, 0, 0, 0, 225, 'BRL');
 INSERT INTO rcr.fatura VALUES (1, 9001, 7301, 'A', TRUNC(ADD_MONTHS(SYSDATE, -1), 'MM') + 9, '103', 1, 'BRL', 225, 22.5, 'N', 225, 50, 'N', 0, 0);
 INSERT INTO rcr.fatura VALUES (1, 9002, 7301, 'A', TRUNC(ADD_MONTHS(SYSDATE, -1), 'MM') + 9, '103', 2, 'BRL', 225, 22.5, 'N', 225, 50, 'N', 0, 0);
 INSERT INTO rcr.fatura VALUES (1, 9003, 7302, 'P', TRUNC(ADD_MONTHS(SYSDATE, -1), 'MM') + 9, '103', 1, 'BRL', 118.13, 11.82, 'N', 118.13, 50, 'N', 0, 0);
