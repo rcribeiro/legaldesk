@@ -6,6 +6,13 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 const nativeDialogs = ["alert", "confirm", "prompt"];
+const utcDayRule = {
+  selector:
+    "CallExpression[callee.property.name=/^(slice|substring)$/][callee.object.callee.property.name='toISOString']",
+  message:
+    "toISOString() is UTC: from 21:00 in Brasília its day and month are one ahead. For the firm's today/month use firmToday()/firmMonth() " +
+    "(features/billing-arrangements/firm-month.ts). For arithmetic on a date-only value, disable this line with the reason.",
+};
 const dialogMessage =
   "Never use the browser's native dialogs: use useConfirm()/<ConfirmDialog> from @/components/ui/confirm-dialog.";
 
@@ -24,6 +31,7 @@ export default defineConfig([
       // The browser's own dialogs are never used: ask with the design system's ConfirmDialog (useConfirm) and tell with
       // a banner or toast (components/ui/confirm-dialog.tsx).
       "no-restricted-globals": ["error", ...nativeDialogs.map((name) => ({ name, message: dialogMessage }))],
+      "no-restricted-syntax": ["error", utcDayRule],
       "no-restricted-properties": [
         "error",
         ...["window", "globalThis", "self"].flatMap((object) =>
@@ -42,6 +50,7 @@ export default defineConfig([
     rules: {
       "no-restricted-syntax": [
         "error",
+        utcDayRule,
         {
           selector: "CallExpression[callee.property.name=/^(on|once|waitForEvent)$/][arguments.0.value='dialog']",
           message:

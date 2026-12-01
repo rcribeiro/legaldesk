@@ -103,7 +103,7 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
         await AssertProblemAsync(admin.PostAsJsonAsync("/api/professionals", request with { personId = company, initials = "EF", login = null }, ct), "person-not-individual", ct);
 
         // A promotion scheduled from next month adds a period; this month's values are unchanged.
-        var nextMonth = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(1);
+        var nextMonth = FirmClock.Today().AddMonths(1);
         var nextMonthStart = new DateOnly(nextMonth.Year, nextMonth.Month, 1);
         var update = new
         {
