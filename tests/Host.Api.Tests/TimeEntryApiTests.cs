@@ -282,7 +282,8 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         var current = await JsonAsync(await s.Admin.GetAsync($"/api/time-entries/{id}", ct), ct);
         var result = await JsonAsync(await s.Admin.PostAsJsonAsync("/api/time-entries/billing-review", new
         {
-            action = "set-billable", items = new[] { new { id, version = (int)current["version"]!, billable = false } },
+            action = "set-billable",
+            items = new[] { new { id, version = (int)current["version"]!, billable = false } },
         }, ct), ct);
         Assert.True((bool)result["results"]![0]!["ok"]!, result.ToJsonString());
         return await JsonAsync(await s.Admin.GetAsync($"/api/time-entries/{id}", ct), ct);

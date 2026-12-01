@@ -1,9 +1,9 @@
 using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
-using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.TimeExpense.Application;
@@ -323,7 +323,7 @@ internal sealed class TimeReviewService(
     }
 
     /// <summary>The per-entry checks of who may act (ADR-0053 §3, §6).</summary>
-    private sealed record Who(Actor Actor, Guid? Own, IReadOnlyDictionary<Guid, MatterReviewers> Routes, bool SeesAll, WorkGroupAuthority? Team)
+    private sealed record Who(Actor Actor, Guid? Own, IReadOnlyDictionary<Guid, MatterReviewers> Routes, bool SeesAll, TeamAuthority? Team)
     {
         public BillingReviewItemResult? Refusal(TimeEntry? entry, BillingReviewItem item, string action)
         {

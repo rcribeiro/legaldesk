@@ -26,7 +26,10 @@ public sealed class BillingReviewApiTests(DatabaseFixture database)
         var matter = await WorkGroupTeam.JsonAsync(await admin.GetAsync($"/api/matters/{team.Matter}", ct), ct);
         await WorkGroupTeam.JsonAsync(await admin.PutAsJsonAsync($"/api/matters/{team.Matter}", new
         {
-            version = (int)matter["version"]!, title = (string)matter["title"]!, openedOn = (string)matter["openedOn"]!, confidential = false,
+            version = (int)matter["version"]!,
+            title = (string)matter["title"]!,
+            openedOn = (string)matter["openedOn"]!,
+            confidential = false,
             otherReviewerIds = new[] { team.Carla },
         }, ct), ct);
         var carla = factory.CreateClient().As("carla.lider", tenant, "user");
@@ -36,7 +39,12 @@ public sealed class BillingReviewApiTests(DatabaseFixture database)
         async Task<JsonObject> RecordAsync(HttpClient who, string professional, int minutes) =>
             await WorkGroupTeam.JsonAsync(await who.PostAsJsonAsync("/api/time-entries", new
             {
-                professionalId = professional, matterId = team.Matter, activityTypeId = team.ActivityType, workedOn = day, minutes, narrative = "Pesquisa fictícia",
+                professionalId = professional,
+                matterId = team.Matter,
+                activityTypeId = team.ActivityType,
+                workedOn = day,
+                minutes,
+                narrative = "Pesquisa fictícia",
             }, ct), ct, HttpStatusCode.Created);
         async Task<JsonObject> GetAsync(JsonObject entry) => await WorkGroupTeam.JsonAsync(await admin.GetAsync($"/api/time-entries/{entry["id"]}", ct), ct);
         async Task<JsonObject> ActAsync(HttpClient who, string action, JsonObject entry, object? values = null, string? justification = null)
@@ -49,7 +57,9 @@ public sealed class BillingReviewApiTests(DatabaseFixture database)
 
             var response = await who.PostAsJsonAsync("/api/time-entries/billing-review", new JsonObject
             {
-                ["action"] = action, ["items"] = new JsonArray(item), ["justification"] = justification,
+                ["action"] = action,
+                ["items"] = new JsonArray(item),
+                ["justification"] = justification,
             }, ct);
             return (await WorkGroupTeam.JsonAsync(response, ct))["results"]![0]!.AsObject();
         }
@@ -74,20 +84,32 @@ public sealed class BillingReviewApiTests(DatabaseFixture database)
         var saved = await GetAsync(entry);
         object Edit(JsonObject e, string narrative, string? note) => new
         {
-            version = (int)e["version"]!, professionalId = team.Bruno, matterId = team.Matter, activityTypeId = team.ActivityType, workedOn = day,
-            minutes = (int)e["minutes"]!, narrative, note,
+            version = (int)e["version"]!,
+            professionalId = team.Bruno,
+            matterId = team.Matter,
+            activityTypeId = team.ActivityType,
+            workedOn = day,
+            minutes = (int)e["minutes"]!,
+            narrative,
+            note,
         };
         saved = await WorkGroupTeam.JsonAsync(await team.Lawyer.PutAsJsonAsync($"/api/time-entries/{entry["id"]}", Edit(saved, "Pesquisa fictícia", "nota interna"), ct), ct);
         Assert.Equal("Reviewed", (string)saved["billingReview"]!["status"]!);
         saved = await WorkGroupTeam.JsonAsync(await team.Lawyer.PutAsJsonAsync($"/api/time-entries/{entry["id"]}", Edit(saved, "Pesquisa fictícia revista", "nota interna"), ct), ct);
         Assert.Equal("Pending", (string)saved["billingReview"]!["status"]!);
-        Assert.Equal(50, (int)saved["billableMinutes"]!); // the reviewer's Billable Time stays
+        Assert.Equal(50, (int)(await GetAsync(entry))["billableMinutes"]!); // the reviewer's Billable Time stays (the lawyer doesn't see it)
 
         // Example 13: the timesheet never changes the billable flag or the billed-as Professional.
         var refused = await admin.PutAsJsonAsync($"/api/time-entries/{entry["id"]}", new
         {
-            version = (int)saved["version"]!, professionalId = team.Bruno, matterId = team.Matter, activityTypeId = team.ActivityType, workedOn = day,
-            minutes = 100, narrative = "Pesquisa fictícia revista", billable = false,
+            version = (int)saved["version"]!,
+            professionalId = team.Bruno,
+            matterId = team.Matter,
+            activityTypeId = team.ActivityType,
+            workedOn = day,
+            minutes = 100,
+            narrative = "Pesquisa fictícia revista",
+            billable = false,
         }, ct);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
         Assert.Contains("billable-on-review", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
@@ -124,7 +146,8 @@ public sealed class BillingReviewApiTests(DatabaseFixture database)
         var settings = await WorkGroupTeam.JsonAsync(await admin.GetAsync("/api/configuration/settings", ct), ct);
         await WorkGroupTeam.JsonAsync(await admin.PutAsJsonAsync("/api/configuration/settings", new
         {
-            basedOn = (int)settings["version"]!, values = new Dictionary<string, object?> { ["timeExpense.justifyBillableCuts"] = true },
+            basedOn = (int)settings["version"]!,
+            values = new Dictionary<string, object?> { ["timeExpense.justifyBillableCuts"] = true },
         }, ct), ct);
         var justified = await RecordAsync(team.Lawyer, team.Bruno, 120);
         Assert.Equal("justification-required", Code(await ActAsync(carla, "set-billable-time", justified, new { billableMinutes = 60 })));

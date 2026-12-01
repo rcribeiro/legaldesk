@@ -812,6 +812,23 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("billed_as_professional_id");
 
+                    b.Property<string>("BillingReviewStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("Pending")
+                        .HasColumnName("billing_review_status");
+
+                    b.Property<DateTimeOffset?>("BillingReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("billing_reviewed_at");
+
+                    b.Property<string>("BillingReviewedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("billing_reviewed_by");
+
                     b.Property<string>("BillingStatus")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -847,6 +864,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
                         .HasColumnName("ebilling_task");
+
+                    b.Property<bool>("FixedFeeReviewed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("reviewed");
 
                     b.Property<bool>("HasApprovalResponse")
                         .HasColumnType("boolean")
@@ -911,10 +932,6 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("resubmitted_at");
 
-                    b.Property<bool>("Reviewed")
-                        .HasColumnType("boolean")
-                        .HasColumnName("reviewed");
-
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -966,6 +983,9 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                     b.HasIndex("HasApprovalResponse", "WorkedOn", "CreatedAt", "Id")
                         .HasDatabaseName("ix_time_entry_has_approval_response_worked_on_created_at_id");
 
+                    b.HasIndex("MatterId", "BillingReviewStatus", "WorkedOn", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_time_entry_matter_id_billing_review_status_worked_on_create");
+
                     b.HasIndex("BillingStatus", "Billable", "OnPreBill", "MatterId", "WorkedMinutes", "BillableMinutesSet")
                         .HasDatabaseName("ix_time_entry_billing_status_billable_on_pre_bill_matter_id_wo");
 
@@ -974,6 +994,8 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_STATUS", "approval_status IN ('Pending', 'Approved', 'Rejected')");
 
                             t.HasCheckConstraint("CK_TIME_ENTRY_BILLABLE_MINUTES", "billable_minutes BETWEEN 0 AND 1440");
+
+                            t.HasCheckConstraint("CK_TIME_ENTRY_BILLING_REVIEW_STATUS", "billing_review_status IN ('Pending', 'Reviewed')");
 
                             t.HasCheckConstraint("CK_TIME_ENTRY_BILLING_STATUS", "billing_status IN ('Unbilled', 'Billed', 'WrittenOff')");
 
@@ -1003,6 +1025,18 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("changed_by");
 
+                    b.Property<string>("Changes")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("changes");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("Quality")
+                        .HasColumnName("kind");
+
                     b.Property<string>("Reasons")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
@@ -1031,6 +1065,8 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 
                     b.ToTable("time_entry_approval_history", null, t =>
                         {
+                            t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_HISTORY_KIND", "kind IN ('Quality', 'Billing')");
+
                             t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_HISTORY_STATUS", "status IN ('Pending', 'Approved', 'Rejected')");
                         });
                 });
