@@ -70,6 +70,99 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ArrangementDiscount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AppliesToExpenses")
+                        .HasColumnType("boolean")
+                        .HasColumnName("applies_to_expenses");
+
+                    b.Property<bool>("AppliesToFees")
+                        .HasColumnType("boolean")
+                        .HasColumnName("applies_to_fees");
+
+                    b.Property<bool>("AppliesToServices")
+                        .HasColumnType("boolean")
+                        .HasColumnName("applies_to_services");
+
+                    b.Property<bool>("AppliesToSuccessFees")
+                        .HasColumnType("boolean")
+                        .HasColumnName("applies_to_success_fees");
+
+                    b.Property<Guid>("ArrangementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("arrangement_id");
+
+                    b.Property<string>("Base")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("discount_base");
+
+                    b.Property<DateOnly?>("FromMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("from_month");
+
+                    b.Property<bool>("Itemise")
+                        .HasColumnType("boolean")
+                        .HasColumnName("itemise");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("label");
+
+                    b.Property<string>("LabelEn")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("label_en");
+
+                    b.Property<string>("LabelEs")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("label_es");
+
+                    b.Property<string>("MatterIdsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("matter_ids");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<DateOnly?>("ToMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("to_month");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("discount_value");
+
+                    b.HasKey("Id")
+                        .HasName("pk_billing_arrangement_discount");
+
+                    b.HasIndex("ArrangementId", "SortOrder")
+                        .HasDatabaseName("ix_billing_arrangement_discount_arrangement_id_sort_order");
+
+                    b.ToTable("billing_arrangement_discount", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_DISCOUNT_DISCOUNT_BASE", "discount_base IN ('Gross', 'AfterAbove')");
+
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_DISCOUNT_KIND", "kind IN ('Percentage', 'FixedAmount')");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.BillingArrangement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -229,6 +322,25 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("payors_changed_by_user");
 
+                    b.Property<string>("Presentation")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("presentation");
+
+                    b.Property<Guid?>("PresentedAsMatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("presented_as_matter_id");
+
+                    b.Property<string>("PresentedAsTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("presented_as_title");
+
+                    b.Property<bool>("ShowLineMatter")
+                        .HasColumnType("boolean")
+                        .HasColumnName("show_line_matter");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -288,6 +400,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_FIXED_CORRECTION", "fixed_correction IN ('None', 'Index', 'ConversionTable')");
 
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_PRESENTATION", "presentation IN ('EachMatter', 'AsOneMatter')");
+
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_STATUS", "status IN ('Ready', 'Incomplete', 'Inactive')");
                         });
                 });
@@ -322,6 +436,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("item_kind");
 
+                    b.Property<decimal?>("MatterDiscountPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("matter_discount_percent");
+
                     b.Property<Guid>("MatterId")
                         .HasColumnType("uuid")
                         .HasColumnName("matter_id");
@@ -343,6 +462,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.ToTable("billing_coverage", null, t =>
                         {
                             t.HasCheckConstraint("CK_BILLING_COVERAGE_ITEM_KIND", "item_kind IN ('Fees', 'Services', 'Expenses', 'SuccessFees')");
+
+                            t.HasCheckConstraint("CK_BILLING_COVERAGE_MATTER_DISCOUNT_PERCENT", "matter_discount_percent BETWEEN -99.99 AND 100");
                         });
                 });
 
@@ -2431,6 +2552,16 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasConstraintName("fk_billing_arrangement_change_billing_arrangement_arrangement_");
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ArrangementDiscount", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.BillingArrangement", null)
+                        .WithMany("Discounts")
+                        .HasForeignKey("ArrangementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_billing_arrangement_discount_arrangement");
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.BillingArrangement", b =>
                 {
                     b.HasOne("LegalDesk.Modules.Billing.Domain.FeeType", null)
@@ -2768,6 +2899,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.BillingArrangement", b =>
                 {
                     b.Navigation("Coverage");
+
+                    b.Navigation("Discounts");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateTable", b =>

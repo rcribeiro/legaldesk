@@ -45,6 +45,11 @@ internal static class TimeApprovalEndpoints
         // Billing Review and the billing actions (ADR-0053; docs/specs/time-review-by-matter.md §3.4, §3.9).
         entries.MapPost("/billing-review", async (BillingReviewInput request, TimeReviewService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.ActAsync(request, await ActorOfAsync(http), ct)));
+        // Review edits on the Matter route (§3.6): transfer to another Matter (≤ 500) and change an entry's day.
+        entries.MapPost("/transfer", async (TransferInput request, TimeReviewService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.TransferAsync(request, await ActorOfAsync(http), ct)));
+        entries.MapPost("/{id:guid}/review-edit", async (Guid id, ReviewEditRequest request, TimeReviewService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.EditDayAsync(id, request.Version, request.WorkedOn, await ActorOfAsync(http), ct)));
         entries.MapPost("/billing-review/matter", async (MatterWideInput request, TimeReviewService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.MarkMatterAsync(request, await ActorOfAsync(http), ct)));
 
@@ -86,6 +91,9 @@ internal static class TimeApprovalEndpoints
 
 /// <summary>One entry's approval: <c>Approve</c>, <c>Reject</c> (with <see cref="ReasonIds"/>, at least one, and an optional note) or <c>Undo</c>, with the version read.</summary>
 internal sealed record ApprovalRequest(ApprovalAction? Action, int? Version, IReadOnlyList<Guid>? ReasonIds, string? Note);
+
+/// <summary>A review edit of one entry's day, with the version read.</summary>
+internal sealed record ReviewEditRequest(int? Version, DateOnly? WorkedOn);
 
 /// <summary>Up to 500 entries, each with the version read.</summary>
 internal sealed record BulkApprovalRequest(ApprovalAction? Action, IReadOnlyList<ApprovalItem>? Items, IReadOnlyList<Guid>? ReasonIds, string? Note);

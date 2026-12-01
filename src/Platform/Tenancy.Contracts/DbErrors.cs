@@ -22,6 +22,23 @@ public static partial class DbErrors
         _ => null,
     };
 
+    /// <summary>
+    /// The database broke a lock cycle (PostgreSQL 40P01 deadlock_detected, Oracle ORA-00060): the request can be retried, so
+    /// callers answer 409, never 500.
+    /// </summary>
+    public static bool IsDeadlock(Exception error)
+    {
+        for (var e = error; e is not null; e = e.InnerException)
+        {
+            if (e is Npgsql.PostgresException { SqlState: "40P01" } or Oracle.ManagedDataAccess.Client.OracleException { Number: 60 })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     [GeneratedRegex(@"\((?:[^.()]+\.)?(?<name>[^.()]+)\)", RegexOptions.CultureInvariant)]
     private static partial Regex OracleConstraint();
 }

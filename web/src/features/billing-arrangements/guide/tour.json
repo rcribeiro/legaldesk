@@ -126,12 +126,36 @@
           "optional": true
         },
         {
+          "target": "[data-tour='arrangement-discounts']",
+          "title": { "pt-BR": "Descontos", "en": "Discounts", "es": "Descuentos" },
+          "body": {
+            "pt-BR": "Os descontos da regra, em ordem. O primeiro em vigor, quando é um percentual sobre honorários de todos os casos, é o desconto padrão.",
+            "en": "The arrangement's discounts, in order. The first one in force, when it is a percentage on fees for every matter, is the standard discount.",
+            "es": "Los descuentos del acuerdo, en orden. El primero vigente, cuando es un porcentaje sobre honorarios de todos los asuntos, es el descuento estándar."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='arrangement-fixed-fee']",
           "title": { "pt-BR": "Honorário fixo", "en": "Flat fee", "es": "Honorario fijo" },
           "body": {
             "pt-BR": "Nas regras de honorário fixo: moeda, valor de cada parcela, periodicidade, período de referência e primeiro vencimento.",
             "en": "On flat-fee arrangements: currency, amount of each installment, frequency, reference period and first due date.",
             "es": "En los acuerdos de honorario fijo: moneda, monto de cada cuota, periodicidad, período de referencia y primer vencimiento."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='arrangement-presentation']",
+          "title": {
+            "pt-BR": "Apresentação na fatura",
+            "en": "Invoice presentation",
+            "es": "Presentación en la factura"
+          },
+          "body": {
+            "pt-BR": "Uma seção por caso, ou todos os casos sob um só título.",
+            "en": "One section per matter, or every matter under one heading.",
+            "es": "Una sección por asunto, o todos los asuntos bajo un solo título."
           },
           "optional": true
         },

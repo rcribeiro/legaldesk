@@ -135,15 +135,22 @@ internal static class BillingArrangementEndpoints
 }
 
 /// <summary>An arrangement's settings as sent. Currency and languages default to the Client's defaults (today BRL and Portuguese).</summary>
-/// <remarks><see cref="FixedFee"/> and <see cref="InstalmentsNeedApproval"/> left out keep what the arrangement has.</remarks>
+/// <remarks>
+/// <see cref="FixedFee"/>, <see cref="InstalmentsNeedApproval"/>, <see cref="Discounts"/> and <see cref="Presentation"/> left out keep
+/// what the arrangement has.
+/// </remarks>
 internal record ArrangementRequest(string? Name, Guid? FeeTypeId, string? Currency, string? InvoiceLanguage, string? CoverLetterLanguage, string? Narrative, string? Notes)
 {
     public FixedFeeTerms? FixedFee { get; init; }
 
     public bool? InstalmentsNeedApproval { get; init; }
 
+    public IReadOnlyList<DiscountData>? Discounts { get; init; }
+
+    public PresentationData? Presentation { get; init; }
+
     public ArrangementData ToData() => new(Name ?? "", FeeTypeId, Currency ?? BillingArrangement.DefaultCurrency, InvoiceLanguage ?? BillingArrangement.DefaultLanguage,
-        string.IsNullOrWhiteSpace(CoverLetterLanguage) ? null : CoverLetterLanguage, Narrative, Notes, FixedFee, InstalmentsNeedApproval);
+        string.IsNullOrWhiteSpace(CoverLetterLanguage) ? null : CoverLetterLanguage, Narrative, Notes, FixedFee, InstalmentsNeedApproval, Discounts, Presentation);
 }
 
 /// <summary><see cref="Payors"/> empty or missing: the Client's Person pays 100% at its main address.</summary>

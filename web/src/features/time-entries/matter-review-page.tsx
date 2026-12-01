@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Dialog } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Checkbox, Field, Input, Textarea } from "@/components/ui/form";
+import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
@@ -22,7 +22,9 @@ import { ClientPicker, type PickedClient } from "@/features/matters/client-picke
 
 import {
   matterCode,
+  type ActivityType,
   type ApprovalItemResult,
+  type PickedMatter,
   type BillingReviewItemResult,
   type ProfessionalOption,
   type RejectionReason,
@@ -34,6 +36,10 @@ import {
 import { ApprovalBadge } from "./approval-badge";
 import { formatDuration, parseDuration } from "./duration";
 import { matterReviewMessages } from "./matter-review-messages";
+import { NO_CODES, type EntryCodeValues } from "@/features/ebilling/api";
+
+import { EbillingFields } from "./ebilling-fields";
+import { MatterPicker } from "./matter-picker";
 import { ProfessionalPicker } from "./professional-picker";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -93,7 +99,8 @@ export function MatterReviewPage() {
   // The tabs' counts come with the first page; later pages keep them.
   const [counts, setCounts] = useState<{ pending: number; reviewed: number } | null>(null);
   const fresh = list.status === "ok" ? list.data.counts : null;
-  if (fresh && fresh !== counts) setCounts(fresh); // adjusting state while rendering, as React documents for derived state
+  // A first page sets them (null on a mass-litigation route: tabs without numbers); later pages keep them.
+  if (list.status === "ok" && !after && fresh !== counts) setCounts(fresh); // adjusting state while rendering (React's derived state)
   const narrow = list.status === "ok" && !!list.data.narrowFilter;
   const mayReview = can("time-entries.billing-review");
   const roleLabel = (role: MatterReviewRole) =>
@@ -325,6 +332,22 @@ export function MatterReviewEntriesPage() {
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [narrative, setNarrative] = useState<{ entry: TimeEntry; text: string } | null>(null);
+  // Review edits (docs/specs/time-review-by-matter.md §3.6): transfer, a new day, and recording on this Matter.
+  const [transfer, setTransfer] = useState<{
+    entries: TimeEntry[];
+    to: PickedMatter | null;
+    codes: EntryCodeValues;
+  } | null>(null);
+  const [newDay, setNewDay] = useState<{ entry: TimeEntry; day: string } | null>(null);
+  const [recording, setRecording] = useState<{
+    who: ProfessionalOption | null;
+    activityTypeId: string;
+    day: string;
+    time: string;
+    narrative: string;
+    codes: EntryCodeValues;
+  } | null>(null);
+  const types = useApi<ActivityType[]>(recording ? "/api/activity-types?active=true" : null);
   const [cut, setCut] = useState<{ entry: TimeEntry; text: string; justification: string } | null>(null);
   const [rejecting, setRejecting] = useState<{ entries: TimeEntry[]; reasonIds: string[]; note: string } | null>(null);
   const [billedAs, setBilledAs] = useState<{ entry: TimeEntry; who: ProfessionalOption | null } | null>(null);
@@ -415,6 +438,59 @@ export function MatterReviewEntriesPage() {
   const mayApprove = can("time-entries.approve") || can("time-entries.approve-any");
   const mayReject = can("time-entries.reject") || can("time-entries.approve-any");
   const mayBilledAs = can("time-entries.change-billed-as");
+  const mayTransfer = can("time-entries.transfer");
+  const mayEditDay = can("time-entries.edit-day");
+  const mayRecord = can("time-entries.record-on-review");
+
+  /** A review edit's answer per entry (transfer or a new day), told in the banner like the billing actions. */
+  async function reviewEdit(path: string, body: unknown) {
+    setBusy(true);
+    setBanner(null);
+    const result = await api.post<{ results: BillingReviewItemResult[]; done: number }>(path, body);
+    setBusy(false);
+    if (!result.ok) {
+      setBanner({ kind: "error", text: result.problems[0]?.message ?? result.message });
+      return false;
+    }
+    const refused = result.data.results.filter((r) => !r.ok);
+    const done = format(m.done, { count: count(result.data.done) });
+    const why = [...new Set(refused.map((r) => r.message ?? reasonFor(r.code)))].join("; ");
+    setBanner(
+      refused.length === 0
+        ? { kind: "ok", text: done }
+        : {
+            kind: result.data.done ? "ok" : "error",
+            text: `${result.data.done ? `${done} ` : ""}${format(m.notDone, { count: count(refused.length), reasons: why })}`,
+          },
+    );
+    setSelected(new Set());
+    setRefresh((r) => r + 1);
+    return refused.length === 0;
+  }
+
+  async function record() {
+    if (!recording?.who || !matterId) return;
+    const minutes = parseDuration(recording.time);
+    setBusy(true);
+    const result = await api.post<TimeEntry>("/api/time-entries", {
+      professionalId: recording.who.id,
+      matterId,
+      activityTypeId: recording.activityTypeId,
+      workedOn: recording.day,
+      minutes,
+      narrative: recording.narrative.trim(),
+      ebilling: recording.codes,
+      onReview: true,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setBanner({ kind: "error", text: result.problems[0]?.message ?? result.message });
+      return;
+    }
+    setRecording(null);
+    setBanner({ kind: "ok", text: m.recorded });
+    setRefresh((r) => r + 1);
+  }
   const mayReview = can("time-entries.billing-review");
   const mayCut = can("time-entries.edit-billable-time");
   const mayBillable = can("time-entries.set-billable");
@@ -530,7 +606,42 @@ export function MatterReviewEntriesPage() {
         >
           <Icon name="settings_backup_restore" /> {m.undoApproval}
         </Button>
+        <Button
+          variant="outline"
+          disabled={busy || chosen.length === 0 || !mayTransfer}
+          title={mayTransfer ? undefined : m.notPermitted}
+          onClick={() => setTransfer({ entries: chosen, to: null, codes: NO_CODES })}
+        >
+          <Icon name="drive_file_move" /> {m.transfer}
+        </Button>
+        <Button
+          variant="outline"
+          disabled={busy || !mayRecord}
+          title={mayRecord ? undefined : m.notPermitted}
+          data-tour="matter-review-record"
+          onClick={() =>
+            setRecording({ who: null, activityTypeId: "", day: to, time: "", narrative: "", codes: NO_CODES })
+          }
+        >
+          <Icon name="more_time" /> {m.recordHere}
+        </Button>
       </div>
+      {(!mayReview || !mayApprove || !mayReject || !mayBillable || !mayTransfer || !mayRecord) && (
+        <p className="text-xs text-muted-foreground" id="matter-review-disabled-reasons">
+          {format(m.disabledReasons, {
+            actions: [
+              !mayReview && m.markReviewed,
+              !mayBillable && m.markNotBillable,
+              !mayApprove && m.approve,
+              !mayReject && m.reject,
+              !mayTransfer && m.transfer,
+              !mayRecord && m.recordHere,
+            ]
+              .filter(Boolean)
+              .join(", "),
+          })}
+        </p>
+      )}
       {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
       {items && items.length === 0 ? (
         <EmptyState icon="fact_check" title={m.emptyTitle} body={m.emptyBody} />
@@ -650,6 +761,16 @@ export function MatterReviewEntriesPage() {
                             <Icon name="person_search" size="sm" /> {m.changeBilledAs}
                             {why(x) && <span className="text-xs">— {why(x)}</span>}
                             {!why(x) && !mayBilledAs && <span className="text-xs">— {m.notPermitted}</span>}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={busy || !mayEditDay || x.locked || x.approval.status === "Approved"}
+                            onSelect={() => setNewDay({ entry: x, day: x.workedOn })}
+                          >
+                            <Icon name="event" size="sm" /> {m.editDay}
+                            {x.approval.status === "Approved" && !x.locked && (
+                              <span className="text-xs">— {m.approvedReason}</span>
+                            )}
+                            {!mayEditDay && <span className="text-xs">— {m.notPermitted}</span>}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -831,6 +952,150 @@ export function MatterReviewEntriesPage() {
             value={billedAs.who}
             onChange={(who) => setBilledAs({ ...billedAs, who })}
           />
+        )}
+      </Dialog>
+      <Dialog
+        open={!!transfer}
+        onOpenChange={(open) => !open && setTransfer(null)}
+        title={m.transfer}
+        description={m.transferHelp}
+        closeLabel={m.cancel}
+        footer={
+          transfer && (
+            <Button
+              disabled={busy || !transfer.to}
+              onClick={() =>
+                void reviewEdit("/api/time-entries/transfer", {
+                  matterId: transfer.to!.id,
+                  // The new Matter's e-billing codes when its Profile asks for them (ADR-0037); otherwise each entry keeps its own.
+                  ebilling:
+                    transfer.codes.phase || transfer.codes.task || transfer.codes.activity ? transfer.codes : null,
+                  items: transfer.entries.map((e) => ({ id: e.id, version: e.version })),
+                }).then((ok) => ok && setTransfer(null))
+              }
+            >
+              {m.transfer}
+            </Button>
+          )
+        }
+      >
+        {transfer && (
+          <div className="flex flex-col gap-3">
+            <Field id="matter-review-transfer" label={m.matter}>
+              <MatterPicker
+                id="matter-review-transfer"
+                value={transfer.to}
+                onChange={(to) => setTransfer({ ...transfer, to })}
+              />
+            </Field>
+            <EbillingFields
+              matterId={transfer.to?.id ?? null}
+              value={transfer.codes}
+              onChange={(codes) => setTransfer({ ...transfer, codes })}
+              errors={{}}
+            />
+          </div>
+        )}
+      </Dialog>
+      <Dialog
+        open={!!newDay}
+        onOpenChange={(open) => !open && setNewDay(null)}
+        title={m.editDay}
+        closeLabel={m.cancel}
+        footer={
+          newDay && (
+            <Button
+              disabled={busy || !ISO_DATE.test(newDay.day)}
+              onClick={() =>
+                void reviewEdit(`/api/time-entries/${newDay.entry.id}/review-edit`, {
+                  version: newDay.entry.version,
+                  workedOn: newDay.day,
+                }).then((ok) => ok && setNewDay(null))
+              }
+            >
+              {m.save}
+            </Button>
+          )
+        }
+      >
+        {newDay && (
+          <Field id="matter-review-day" label={m.date}>
+            <Input type="date" value={newDay.day} onChange={(e) => setNewDay({ ...newDay, day: e.target.value })} />
+          </Field>
+        )}
+      </Dialog>
+      <Dialog
+        open={!!recording}
+        onOpenChange={(open) => !open && setRecording(null)}
+        title={m.recordHere}
+        closeLabel={m.cancel}
+        footer={
+          recording && (
+            <Button
+              disabled={
+                busy ||
+                !recording.who ||
+                !recording.activityTypeId ||
+                !ISO_DATE.test(recording.day) ||
+                !parseDuration(recording.time) ||
+                !recording.narrative.trim()
+              }
+              onClick={() => void record()}
+            >
+              {m.save}
+            </Button>
+          )
+        }
+      >
+        {recording && (
+          <div className="flex flex-col gap-3">
+            <ProfessionalPicker
+              label={m.professional}
+              placeholder={m.professional}
+              value={recording.who}
+              onChange={(who) => setRecording({ ...recording, who })}
+            />
+            <Field id="matter-review-record-activity" label={m.activity}>
+              <Select
+                value={recording.activityTypeId}
+                onChange={(e) => setRecording({ ...recording, activityTypeId: e.target.value })}
+              >
+                <option value="" />
+                {(types.status === "ok" ? types.data : []).map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field id="matter-review-record-day" label={m.date}>
+              <Input
+                type="date"
+                value={recording.day}
+                onChange={(e) => setRecording({ ...recording, day: e.target.value })}
+              />
+            </Field>
+            <Field id="matter-review-record-time" label={m.worked}>
+              <Input
+                value={recording.time}
+                placeholder="1:30"
+                onChange={(e) => setRecording({ ...recording, time: e.target.value })}
+              />
+            </Field>
+            <Field id="matter-review-record-narrative" label={m.narrative}>
+              <Textarea
+                value={recording.narrative}
+                maxLength={4000}
+                onChange={(e) => setRecording({ ...recording, narrative: e.target.value })}
+              />
+            </Field>
+            <EbillingFields
+              matterId={matterId ?? null}
+              value={recording.codes}
+              onChange={(codes) => setRecording({ ...recording, codes })}
+              errors={{}}
+            />
+          </div>
         )}
       </Dialog>
     </section>
