@@ -34,6 +34,7 @@ test("a silent token renewal refetches nothing on the open screen", async ({ pag
 
   // The next request the User makes carries the renewed token.
   const tokenAfter = await storedToken();
+  authorizations.clear(); // the bell may have polled with the old token before the renewal: only what follows counts
   await page.getByRole("link", { name: "Profissionais" }).first().click();
   await expect.poll(() => authorizations.has(`Bearer ${tokenAfter}`)).toBe(true);
   expect(authorizations.has(`Bearer ${tokenBefore}`)).toBe(false);
