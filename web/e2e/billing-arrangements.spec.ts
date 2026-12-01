@@ -154,6 +154,8 @@ test("a Tenant Admin sends a payor's invoice to another person and bills that pa
   await contacts.getByRole("radio").nth(1).check();
   await page.getByRole("button", { name: "Salvar regra" }).click();
   await expect(page.getByText("Regra de faturamento salva.")).toBeVisible();
+  // Saved at the bottom of the editor: the banner at the top is brought into view.
+  await expect(page.getByTestId("result-banner")).toBeInViewport();
   await expect(page.getByTestId("payors-own-values")).toContainText("1 pagador(es) têm valores próprios");
 
   await page.reload();
@@ -178,6 +180,12 @@ test("an Advogado opens a matter without its billing card or the arrangements me
     return (await fetch("/api/billing-arrangements", { headers: { Authorization: `Bearer ${token}` } })).status;
   });
   expect(status).toBe(403);
+  // Opening the list by its address says there is no access, with nothing to filter or export.
+  await page.goto("/billing-arrangements");
+  await expect(page.getByTestId("no-access")).toContainText("Você não tem acesso a esta lista");
+  await expect(page.getByText("HTTP 403")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Exportar/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Limpar filtros" })).toHaveCount(0);
 });
 
 // Flat fee terms and installments (docs/specs/billing-arrangements.md §4.1).

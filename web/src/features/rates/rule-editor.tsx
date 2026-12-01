@@ -6,6 +6,7 @@ import { RecordPicker, type PickerOption } from "@/components/record-picker";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
+import { MonthInput } from "@/components/ui/month-input";
 import { firmMonth } from "@/features/billing-arrangements/firm-month";
 import { ProfessionalPicker } from "@/features/professionals/professional-picker";
 import { useI18n } from "@/i18n/i18n";
@@ -339,10 +340,10 @@ export function RuleEditor({
         </Field>
       )}
       <Field id="rule-start" label={m.startMonth} required error={errors.startMonth}>
-        <Input type="month" value={draft.start} onChange={(e) => set({ start: e.target.value })} />
+        <MonthInput value={draft.start} onChange={(e) => set({ start: e.target.value })} />
       </Field>
       <Field id="rule-end" label={m.endMonth} help={m.endHelp} error={errors.endMonth}>
-        <Input type="month" value={draft.end} onChange={(e) => set({ end: e.target.value })} />
+        <MonthInput value={draft.end} onChange={(e) => set({ end: e.target.value })} />
       </Field>
       <Field id="rule-note" label={m.note} error={errors.note} className="sm:col-span-2 lg:col-span-4">
         <Textarea value={draft.note} maxLength={500} onChange={(e) => set({ note: e.target.value })} />

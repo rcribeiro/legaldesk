@@ -9,6 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
+import { Banner } from "@/components/ui/banner";
+import { MonthInput } from "@/components/ui/month-input";
 import { useI18n } from "@/i18n/i18n";
 import type { Locale } from "@/i18n/locale";
 import { useApi } from "@/useApi";
@@ -18,6 +20,7 @@ import { GenerateDialog } from "@/features/prebills/generate-dialog";
 import { prebillMessages } from "@/features/prebills/messages";
 
 import { feeTypeName, type Arrangement, type ArrangementChange, type FeeType } from "./api";
+import { feeTypeOptionLabel } from "./fee-type-label";
 import { CoverageEditor } from "./coverage-editor";
 import { FixedFeeTermsEditor, InstalmentsPanel } from "./fixed-fee-editor";
 import {
@@ -375,14 +378,7 @@ export function ArrangementEditor() {
         </div>
       )}
 
-      {banner && (
-        <p
-          role={banner.kind === "error" ? "alert" : "status"}
-          className={banner.kind === "error" ? "text-destructive" : "text-success"}
-        >
-          {banner.text}
-        </p>
-      )}
+      {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
 
       {deactivating && (
         <form
@@ -393,7 +389,7 @@ export function ArrangementEditor() {
           }}
         >
           <Field id="arrangement-last-month" label={m.lastMonth} help={m.deactivateHelp} error={errors.lastMonth}>
-            <Input type="month" value={lastMonth} onChange={(e) => setLastMonth(e.target.value)} />
+            <MonthInput value={lastMonth} onChange={(e) => setLastMonth(e.target.value)} />
           </Field>
           <Field id="arrangement-reason" label={m.reason} required error={errors.reason} className="min-w-64 flex-1">
             <Input value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
@@ -444,7 +440,7 @@ export function ArrangementEditor() {
               <option value="" />
               {activeTypes.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {feeTypeName(t, locale)} ({m[`method.${t.method}`]})
+                  {feeTypeOptionLabel(feeTypeName(t, locale), m[`method.${t.method}`])}
                 </option>
               ))}
             </Select>

@@ -302,11 +302,12 @@ internal sealed class FixedFeeService(BillingDbContext db, BillingClock clock, I
 public sealed record InstalmentView(
     Guid Id, int Version, int Number, Guid MatterId, string? MatterNumber, string? MatterTitle, DateOnly ReferenceStart, DateOnly ReferenceEnd, DateOnly DueDate,
     decimal BaseValue, decimal? CorrectedValue, string Currency, string? Description, string? ReviewNote, InstalmentStatus Status, bool Approved,
-    string? ApprovedBy, DateTimeOffset? ApprovedAt, bool Locked, string? LegacyId)
+    string? ApprovedBy, DateTimeOffset? ApprovedAt, bool Locked, string? LegacyId, string? MatterCode = null)
 {
     public static InstalmentView From(FixedFeeInstalment i, MatterSummary? m) => new(
         i.Id, i.Version, i.Number, i.MatterId, m?.Number, m?.Title, i.ReferenceStart, i.ReferenceEnd, i.DueDate, i.BaseValue, i.CorrectedValue, i.Currency,
-        i.Description, i.ReviewNote, i.Status, i.Approved, i.ApprovedBy, i.ApprovedAt, i.Locked, i.LegacyId);
+        i.Description, i.ReviewNote, i.Status, i.Approved, i.ApprovedBy, i.ApprovedAt, i.Locked, i.LegacyId,
+        string.IsNullOrEmpty(m?.Code) ? m?.Number : m.Code);
 }
 
 public sealed record InstalmentCursor(DateOnly DueDate, int Number);

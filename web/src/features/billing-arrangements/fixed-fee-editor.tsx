@@ -294,7 +294,9 @@ export function InstalmentsPanel({
                 return (
                   <tr key={i.id} className="border-t">
                     <td className="px-3 py-2 tabular-nums">{i.number}</td>
-                    <td className="px-3 py-2">{i.matterNumber}</td>
+                    <td className="px-3 py-2" title={i.matterTitle ?? undefined}>
+                      {i.matterCode ?? i.matterNumber}
+                    </td>
                     <td className="px-3 py-2 tabular-nums">
                       {date(i.referenceStart)} – {date(i.referenceEnd)}
                     </td>

@@ -22,6 +22,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/component
 import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
+import { Banner } from "@/components/ui/banner";
+import { MonthInput } from "@/components/ui/month-input";
 import { firmMonth } from "@/features/billing-arrangements/firm-month";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
@@ -138,11 +140,7 @@ export function RateTablesPage() {
         />
       </Field>
       <Field id="rate-table-month" label={m.firstMonth} required error={errors.effectiveFrom}>
-        <Input
-          type="month"
-          value={creating.month}
-          onChange={(e) => setCreating({ ...creating, month: e.target.value })}
-        />
+        <MonthInput value={creating.month} onChange={(e) => setCreating({ ...creating, month: e.target.value })} />
       </Field>
       <div className="flex gap-2 sm:col-span-2 lg:col-span-4">
         <Button type="submit" disabled={busy}>
@@ -183,14 +181,7 @@ export function RateTablesPage() {
       </div>
       <p className="text-sm text-muted-foreground">{m.rateTablesIntro}</p>
 
-      {banner && (
-        <p
-          role={banner.kind === "error" ? "alert" : "status"}
-          className={banner.kind === "error" ? "text-destructive" : "text-success"}
-        >
-          {banner.text}
-        </p>
-      )}
+      {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
       {form}
 
       <FilterBar filters={[]} values={{}} onChange={go} advanced={{ fields: advanced, conditions }} />

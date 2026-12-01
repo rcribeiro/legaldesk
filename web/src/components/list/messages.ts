@@ -7,6 +7,9 @@ export const listMessages = defineMessages({
     clear: "Limpar pesquisa",
     moreFilters: "Mais filtros",
     clearFilters: "Limpar filtros",
+    noAccessTitle: "Você não tem acesso a esta lista",
+    noAccessBody:
+      "O seu perfil não permite consultar estes registros. Se precisar deles, peça a um administrador do escritório.",
     removeFilter: "Remover filtro {name}",
     all: "Todos",
     perPage: "Por página",
@@ -75,6 +78,8 @@ export const listMessages = defineMessages({
     clear: "Clear search",
     moreFilters: "More filters",
     clearFilters: "Clear filters",
+    noAccessTitle: "You don't have access to this list",
+    noAccessBody: "Your role doesn't allow viewing these records. If you need them, ask a firm administrator.",
     removeFilter: "Remove filter {name}",
     all: "All",
     perPage: "Per page",
@@ -143,6 +148,9 @@ export const listMessages = defineMessages({
     clear: "Borrar búsqueda",
     moreFilters: "Más filtros",
     clearFilters: "Borrar filtros",
+    noAccessTitle: "No tienes acceso a esta lista",
+    noAccessBody:
+      "Tu perfil no permite consultar estos registros. Si los necesitas, pídeselo a un administrador del estudio.",
     removeFilter: "Quitar filtro {name}",
     all: "Todos",
     perPage: "Por página",

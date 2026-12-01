@@ -7,12 +7,13 @@ import {
   EmptyState,
   FilterBar,
   ListError,
+  NoAccess,
   ResultCount,
   RowActionsTrigger,
   SkeletonRows,
   StatusTabs,
 } from "@/components/list/list-controls";
-import type { FilterField } from "@/components/list/list-query";
+import { isForbidden, type FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
 import { ExportButton } from "@/components/list/sort-filter";
 import { useListUrl } from "@/components/list/use-list-url";
@@ -24,6 +25,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/component
 import { Field, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
+import { Banner } from "@/components/ui/banner";
 import { ITEM_KINDS } from "@/features/billing-arrangements/api";
 import { billingMessages } from "@/features/billing-arrangements/messages";
 import { ClientPicker } from "@/features/matters/client-picker";
@@ -239,14 +241,7 @@ export function BillingIssuesPage() {
         </span>
       </div>
 
-      {banner && (
-        <p
-          role={banner.kind === "error" ? "alert" : "status"}
-          className={banner.kind === "error" ? "text-destructive" : "text-success"}
-        >
-          {banner.text}
-        </p>
-      )}
+      {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
 
       {codes.length > 0 && (
         <div className="flex flex-col gap-1" data-tour="billing-issues-types">
@@ -311,7 +306,8 @@ export function BillingIssuesPage() {
         ]}
       />
 
-      {result.status === "error" && <ListError message={m.loadError} onClear={clearAll} />}
+      {result.status === "error" &&
+        (isForbidden(result) ? <NoAccess /> : <ListError message={m.loadError} onClear={clearAll} />)}
       <ResultCount count={total} />
       {result.status === "ok" && result.data.items.length === 0 ? (
         conditions.length > 0 || values.clientId || values.code || values.arrangementId || values.batchId ? (

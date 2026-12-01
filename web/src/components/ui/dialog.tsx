@@ -38,6 +38,8 @@ export function Dialog({
         <Radix.Overlay className="fixed inset-0 z-50 bg-[color-mix(in_srgb,var(--ds-background-backdrop)_30%,transparent)]" />
         <Radix.Content
           data-tour={tour}
+          // Without a description the dialog is named by its title only: never the title read again as its body.
+          {...(description ? {} : { "aria-describedby": undefined })}
           className={cn(
             "fixed top-1/2 left-1/2 z-50 flex max-h-[90vh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col rounded-md border bg-background shadow-[var(--ds-elevation-sm)] outline-none",
             className,
@@ -51,10 +53,8 @@ export function Dialog({
               </Button>
             </Radix.Close>
           </div>
-          {description ? (
+          {description && (
             <Radix.Description className="px-4 pt-3 text-sm text-muted-foreground">{description}</Radix.Description>
-          ) : (
-            <Radix.Description className="sr-only">{title}</Radix.Description>
           )}
           <div className="flex flex-col gap-3 overflow-y-auto p-4">{children}</div>
           {footer && <div className="flex flex-wrap justify-end gap-2 border-t px-4 py-3">{footer}</div>}
