@@ -20,7 +20,7 @@ namespace LegalDesk.Platform.Tenancy.Contracts;
 /// <see cref="OracleCurrentSchema"/> sets <c>CURRENT_SCHEMA</c> on open.
 /// </para>
 /// </summary>
-public sealed class TenantDatabase : IAsyncDisposable
+public sealed class TenantDatabase : IAsyncDisposable, IDisposable
 {
     /// <summary>The search path of a PostgreSQL connection no Tenant context has claimed: a schema that never exists.</summary>
     public const string NoTenantSearchPath = "legaldesk_no_tenant";
@@ -52,6 +52,8 @@ public sealed class TenantDatabase : IAsyncDisposable
         new(TenantDbContextExtensions.GetDatabaseProvider(configuration), TenantDbContextExtensions.GetConnectionString(configuration));
 
     public ValueTask DisposeAsync() => postgres?.DisposeAsync() ?? ValueTask.CompletedTask;
+
+    public void Dispose() => postgres?.Dispose();
 }
 
 /// <summary>
