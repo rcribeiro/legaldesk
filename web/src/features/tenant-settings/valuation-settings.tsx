@@ -18,7 +18,7 @@ const messages = defineMessages({
     "rounding.two-decimals": "Ao centavo, em cada lançamento",
     "rounding.raw": "Sem arredondar (só no total da pré-fatura)",
     help: "O valor de um lançamento é o valor-hora vezes o tempo revisado. Arredondar ao centavo em cada lançamento é o padrão; escritórios que vieram do SISJURI mantêm o valor sem arredondar, como ele guardava.",
-    save: "Salvar",
+    save: "Salvar arredondamento",
     saved: "Arredondamento salvo.",
   },
   en: {
@@ -27,7 +27,7 @@ const messages = defineMessages({
     "rounding.two-decimals": "To the cent, per time entry",
     "rounding.raw": "Unrounded (rounded on the pre-bill total only)",
     help: "A time entry's value is the hourly rate times its billable time. Rounding to the cent per entry is the default; firms that came from SISJURI keep unrounded values, as it stored them.",
-    save: "Save",
+    save: "Save rounding",
     saved: "Rounding saved.",
   },
   es: {
@@ -36,7 +36,7 @@ const messages = defineMessages({
     "rounding.two-decimals": "Al centavo, en cada registro",
     "rounding.raw": "Sin redondear (solo en el total de la prefactura)",
     help: "El valor de un registro es la tarifa horaria por el tiempo facturable. Redondear al centavo en cada registro es lo predeterminado; los estudios que vienen de SISJURI mantienen el valor sin redondear, como él lo guardaba.",
-    save: "Guardar",
+    save: "Guardar redondeo",
     saved: "Redondeo guardado.",
   },
 });
