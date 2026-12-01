@@ -174,6 +174,16 @@ public sealed class CutoffApiTests(DatabaseFixture database)
         Assert.Single((await JsonAsync(await lawyer.GetAsync("/api/time-entries/cutoff/status", ct), ct))["unlocks"]!.AsArray());
         // Whoever records for others sees the unlocks of the Professionals they record for (the Administrator: everyone's).
         Assert.Equal(bruno, (string)(await JsonAsync(await admin.GetAsync("/api/time-entries/cutoff/status", ct), ct))["unlocks"]![0]!["professionalId"]!);
+        // A secretary (Secretariado: record-for-others, no view-all, no Work Group) recording for BF sees BF's closes and unlock when
+        // the Timesheet asks for BF (docs/specs/access-by-permission.md §3.4); not on her own status, and not a plain lawyer.
+        var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/iris.secretaria/profiles",
+            new { profileIds = new[] { (string)profiles.Single(p => (string?)p!["builtInKey"] == "secretary")!["id"]! } }, ct), ct);
+        var secretary = factory.CreateClient().As("iris.secretaria", tenant, "user");
+        Assert.Empty((await JsonAsync(await secretary.GetAsync("/api/time-entries/cutoff/status", ct), ct))["unlocks"]!.AsArray());
+        var brunoStatus = await JsonAsync(await secretary.GetAsync($"/api/time-entries/cutoff/status?professionalId={bruno}", ct), ct);
+        Assert.Equal([bruno], brunoStatus["unlocks"]!.AsArray().Select(u => (string)u!["professionalId"]!));
+        Assert.Equal("2026-11-30", (string?)brunoStatus["closedThrough"]);
 
         // A save through the unlock is audited on the entry: who, when, which unlock and its reason.
         await using (var scope = factory.Services.CreateTenantScope(tenant))
