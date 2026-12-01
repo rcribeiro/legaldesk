@@ -263,7 +263,15 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
     private static long Long(IReadOnlyDictionary<string, object?> r, string column) => (long)(Decimal(r, column) ?? 0m);
 
     /// <summary>A legacy code, trimmed; empty when null (a key column the legacy left empty never stops the run).</summary>
-    private static string Key(IReadOnlyDictionary<string, object?> r, string column) => Text(r, column)?.Trim() ?? "";
+    /// <summary>
+    /// A legacy code as a key: trimmed, and without leading zeros when numeric, so SISJURI's numeric <c>PASTA</c> (1) matches LegalDesk
+    /// 12's padded Caso code ('0001') and text copies of either; the same rule as the arrangements' Pre-load (<c>Code</c>).
+    /// </summary>
+    private static string Key(IReadOnlyDictionary<string, object?> r, string column)
+    {
+        var t = Text(r, column)?.Trim() ?? "";
+        return t.Length > 0 && t.All(char.IsAsciiDigit) ? (t.TrimStart('0') is { Length: > 0 } n ? n : "0") : t;
+    }
 
     private static async Task<LegacyPage> LegacyPageAsync(PreloadContext context, (long Number, ParityUnitKind Kind)[] page, Optional optional, CancellationToken ct)
     {
