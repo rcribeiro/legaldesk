@@ -53,7 +53,7 @@ public sealed partial class LegacySettingsTests(LegacyOracleFixture legacy)
                 (_, "CLIENTE_TEMPOCOMP") when sql.Contains("sis_preferencia_perfil", StringComparison.Ordinal) =>
                     [new() { ["VALOR"] = "c-acme-02", ["N"] = 3m }],
                 (_, "CLIENTE_TEMPOCOMP") when sql.Contains("sis_preferencia_tela", StringComparison.Ordinal) =>
-                    throw new Oracle.ManagedDataAccess.Client.OracleException(942, "", "", "ORA-00942: table or view LDESK.X does not exist"),
+                    throw new MissingTable("ORA-00942: table or view \"LDESK\".\"SIS_PREFERENCIA_TELA\" does not exist"),
                 _ => [],
             };
             foreach (var row in rows)
@@ -105,6 +105,9 @@ public sealed partial class LegacySettingsTests(LegacyOracleFixture legacy)
         Assert.Contains("SISJURI SSJR.CAD_PREFERENCIA: not present", unknown, StringComparison.Ordinal);
         Assert.Contains("LegalDesk 12 LDESK.SIS_PREFERENCIA: not present", unknown, StringComparison.Ordinal);
     }
+
+    /// <summary>What ODP.NET throws for a table the login can't see (OracleException has no public constructor).</summary>
+    private sealed class MissingTable(string message) : System.Data.Common.DbException(message);
 
     [GeneratedRegex(@"(?:FROM|JOIN)\s+[A-Z0-9_]+\.(?<table>[A-Za-z0-9_]+)", RegexOptions.IgnoreCase)]
     private static partial Regex SourceTable();
