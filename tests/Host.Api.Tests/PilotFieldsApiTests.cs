@@ -126,7 +126,7 @@ public sealed class PilotFieldsApiTests(DatabaseFixture database)
         // The partner flag is this month's: a Professional who becomes a partner only from next month can't be chosen yet.
         var future = await ProfessionalAsync(api, category, "FFS", "Fábio Fictício Sócio", "52998224725", partner: false, reviewer: false, ct);
         var futureRow = await JsonAsync(await api.GetAsync($"/api/professionals/{future}", ct), ct);
-        var nextMonth = DateTime.UtcNow.AddMonths(1);
+        var nextMonth = FirmClock.Today().AddMonths(1);
         await JsonAsync(await api.PutAsJsonAsync($"/api/professionals/{future}", new
         {
             version = (int)futureRow["version"]!,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useAuth } from "react-oidc-context";
+import { accessToken } from "@/auth/token";
 
 import { MAX_WIDGETS, streamBatch, type BatchError, type LayoutWidget } from "./api";
 
@@ -20,7 +20,6 @@ export const LOAD_MARGIN = "400px";
  * newer request for a key makes older answers for it stale, and they are dropped; leaving the page aborts everything.
  */
 export function useWidgetData(widgets: readonly LayoutWidget[]) {
-  const token = useAuth().user?.access_token;
   const [states, setStates] = useState<Record<string, WidgetState>>({});
   const requested = useRef(new Map<string, number>());
   const sequence = useRef(0);
@@ -55,7 +54,7 @@ export function useWidgetData(widgets: readonly LayoutWidget[]) {
       const controller = new AbortController();
       controllers.current.add(controller);
       void streamBatch(
-        token,
+        accessToken(),
         keys.map((key) => ({ key, settings: settingsOf.current.get(key) })),
         refresh,
         controller.signal,
@@ -82,7 +81,7 @@ export function useWidgetData(widgets: readonly LayoutWidget[]) {
         },
       ).finally(() => controllers.current.delete(controller));
     },
-    [token],
+    [], // the token is read per batch: a renewal reloads nothing
   );
 
   /** Queues Widgets that came near the viewport; the ones queued together go in one batch. */

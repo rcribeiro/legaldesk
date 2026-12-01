@@ -16,6 +16,8 @@ import { ClientPicker } from "@/features/matters/client-picker";
 
 import { feeTypeName, type Arrangement, type ArrangementChange, type FeeType } from "./api";
 import { CoverageEditor } from "./coverage-editor";
+import { FixedFeeTermsEditor, InstalmentsPanel } from "./fixed-fee-editor";
+import { FIXED_METHODS, fixedFeeBody, fixedFeeNumberErrors, fixedFeeOf, type FixedFeeRow } from "./fixed-fee-rows";
 import { billingMessages } from "./messages";
 import { PayorsEditor, type PayorRow } from "./payors-editor";
 import { firmMonth } from "./firm-month";
@@ -50,6 +52,24 @@ const payorsOf = (a: Arrangement): PayorRow[] =>
     addresses: p.addresses,
     share: p.share,
     poNumber: p.poNumber ?? "",
+    contacts: p.contacts.map((c) => ({
+      personId: c.personId,
+      personName: c.personName ?? c.personId,
+      // A choice that fell back from a removed contact point is sent blank (the main one), so it never blocks a save.
+      emailId: c.fallback.includes("email") ? "" : (c.emailId ?? ""),
+      addressId: c.fallback.includes("address") ? "" : (c.addressId ?? ""),
+      phoneId: c.fallback.includes("phone") ? "" : (c.phoneId ?? ""),
+      primary: c.primary,
+      emails: c.emails,
+      phones: c.phones,
+      addresses: c.addresses,
+      fallback: c.fallback,
+    })),
+    overrides: {
+      currency: p.overrides.currency ?? "",
+      invoiceLanguage: p.overrides.invoiceLanguage ?? "",
+      coverLetterLanguage: p.overrides.coverLetterLanguage ?? "",
+    },
   }));
 
 /** Create or edit a Billing Arrangement: settings, Payors, coverage, status and history (docs/specs/billing-arrangements.md §7). */
@@ -78,6 +98,8 @@ export function ArrangementEditor() {
     notes: "",
   });
   const [payors, setPayors] = useState<PayorRow[]>([]);
+  const [fixedFee, setFixedFee] = useState<FixedFeeRow>(() => fixedFeeOf(null, "pt-BR"));
+  const [needApproval, setNeedApproval] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -92,6 +114,8 @@ export function ArrangementEditor() {
     setLoaded(a);
     setSettings(settingsOf(a));
     setPayors(payorsOf(a));
+    setFixedFee(fixedFeeOf(a.fixedFee, locale));
+    setNeedApproval(a.instalmentsNeedApproval);
     setClient(a.client);
     setRefresh((r) => r + 1);
   };
@@ -128,6 +152,11 @@ export function ArrangementEditor() {
 
   async function save() {
     if (!client) return setErrors({ clientId: pm.required });
+    const notNumbers = usesFixedFee ? fixedFeeNumberErrors(fixedFee, locale) : [];
+    if (notNumbers.length > 0) {
+      setErrors(Object.fromEntries(notNumbers.map((k) => [k, m.invalidNumber])));
+      return setBanner({ kind: "error", text: pm.attention });
+    }
     setBusy(true);
     setBanner(null);
     const body = {
@@ -143,7 +172,21 @@ export function ArrangementEditor() {
         addressId: p.addressId,
         share: p.share ?? 0,
         poNumber: p.poNumber.trim() || null,
+        overrides: {
+          currency: p.overrides.currency.trim() || null,
+          invoiceLanguage: p.overrides.invoiceLanguage || null,
+          coverLetterLanguage: p.overrides.coverLetterLanguage || null,
+        },
+        contacts: p.contacts.map((c) => ({
+          personId: c.personId,
+          emailId: c.emailId || null,
+          addressId: c.addressId || null,
+          phoneId: c.phoneId || null,
+          primary: c.primary,
+        })),
       })),
+      fixedFee: usesFixedFee ? fixedFeeBody(fixedFee, locale) : null,
+      instalmentsNeedApproval: needApproval,
     };
     const result = await (
       isNew
@@ -152,7 +195,10 @@ export function ArrangementEditor() {
     ).finally(() => setBusy(false));
     if (!result.ok) return fail(result.status, result.problems, result.message);
     setErrors({});
-    setBanner({ kind: "ok", text: m.arrangementSaved });
+    setBanner({
+      kind: "ok",
+      text: result.data.warnings.length > 0 ? `${m.arrangementSaved} ${m.contactFallback}` : m.arrangementSaved,
+    });
     if (isNew) navigate(`/billing-arrangements/${result.data.id}`, { replace: true });
     show(result.data);
   }
@@ -181,6 +227,8 @@ export function ArrangementEditor() {
   const tones = { Ready: "success", Incomplete: "warning", Inactive: "neutral" } as const;
   const activeTypes =
     feeTypes.status === "ok" ? feeTypes.data.filter((t) => t.active || t.id === settings.feeTypeId) : [];
+  const chosenMethod = activeTypes.find((t) => t.id === settings.feeTypeId)?.method;
+  const usesFixedFee = chosenMethod !== undefined && FIXED_METHODS.includes(chosenMethod);
 
   return (
     <section className="flex flex-col gap-6" aria-labelledby="arrangement-heading">
@@ -356,9 +404,30 @@ export function ArrangementEditor() {
 
         <div data-tour="arrangement-payors-section">
           {(loaded || payors.length > 0) && (
-            <PayorsEditor rows={payors} onChange={setPayors} errors={errors} disabled={!canEdit} />
+            <PayorsEditor
+              rows={payors}
+              onChange={setPayors}
+              errors={errors}
+              disabled={!canEdit}
+              terms={{
+                currency: settings.currency.trim().toUpperCase(),
+                invoiceLanguage: settings.invoiceLanguage,
+                coverLetterLanguage: settings.coverLetterLanguage,
+              }}
+            />
           )}
         </div>
+
+        {usesFixedFee && (
+          <FixedFeeTermsEditor
+            value={fixedFee}
+            onChange={setFixedFee}
+            needApproval={needApproval}
+            onNeedApproval={setNeedApproval}
+            errors={errors}
+            disabled={!canEdit}
+          />
+        )}
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -379,6 +448,17 @@ export function ArrangementEditor() {
           )}
         </div>
       </form>
+
+      {loaded && loaded.feeType && FIXED_METHODS.includes(loaded.feeType.method) && (
+        <InstalmentsPanel
+          arrangement={loaded}
+          canEdit={canEdit && loaded.active}
+          onChanged={(text) => {
+            setBanner({ kind: "ok", text });
+            void api.get<Arrangement>(`/api/billing-arrangements/${loaded.id}`).then((r) => r.ok && show(r.data));
+          }}
+        />
+      )}
 
       {loaded && (
         <div data-tour="arrangement-coverage-section">

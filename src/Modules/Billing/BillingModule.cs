@@ -30,6 +30,11 @@ public static class BillingModule
         services.AddScoped<FeeTypeService>();
         services.AddScoped<RateTableService>();
         services.AddScoped<MatterRateTermsService>();
+        services.AddScoped<RateRuleService>();
+        services.AddScoped<RateContextLoader>();
+        services.AddScoped<ValuationService>();
+        services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, BillingSettings>();
+        services.AddListExportSource<Api.RateRuleExportSource>();
         services.AddListExportSource<Api.RateTableExportSource>();
         // Hold Pre-bills until time is reviewed (ADR-0053 §8): the setting and the check the Pre-bill emission calls.
         services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, BillingSettings>();
@@ -51,6 +56,8 @@ public static class BillingModule
         services.AddScoped<EbillingProfileService>();
         services.AddScoped<IEbillingProfiles, EbillingProfiles>(); // replaces Time & Expense's fallback (ADR-0037 §2)
         services.AddListExportSource<Api.BillingIssueExportSource>();
+        services.AddScoped<FixedFeeService>();
+        services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, FixedFeeSettings>();
         return services;
     }
 
@@ -68,6 +75,8 @@ public static class BillingModule
         BillingArrangementEndpoints.Map(endpoints);
         EbillingProfileEndpoints.Map(endpoints);
         RateEndpoints.Map(endpoints);
+        RateRuleEndpoints.Map(endpoints);
+        FixedFeeEndpoints.Map(endpoints);
         return endpoints;
     }
 }

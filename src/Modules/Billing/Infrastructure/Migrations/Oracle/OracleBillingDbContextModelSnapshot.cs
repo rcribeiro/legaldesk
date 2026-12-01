@@ -66,7 +66,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.ToTable("BILLING_ARRANGEMENT_CHANGE", null, t =>
                         {
-                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_CHANGE_KIND", "KIND IN ('Created', 'Updated', 'CoverageChanged', 'CoverageMovedIn', 'CoverageMovedOut', 'Deactivated', 'Activated', 'PayorsMerged')");
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_CHANGE_KIND", "KIND IN ('Created', 'Updated', 'CoverageChanged', 'CoverageMovedIn', 'CoverageMovedOut', 'Deactivated', 'Activated', 'PayorsMerged', 'InstalmentsGenerated', 'InstalmentAdded', 'InstalmentChanged', 'InstalmentApproved', 'InstalmentUnapproved', 'InstalmentDeleted')");
                         });
                 });
 
@@ -115,10 +115,72 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("FEE_TYPE_ID");
 
+                    b.Property<string>("FixedBaseDate")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("FIXED_BASE_DATE");
+
+                    b.Property<decimal?>("FixedBaseValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("FIXED_BASE_VALUE");
+
+                    b.Property<bool>("FixedBillAtMatterEnd")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("FIXED_BILL_AT_MATTER_END");
+
+                    b.Property<string>("FixedCorrection")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("FIXED_CORRECTION");
+
+                    b.Property<string>("FixedCorrectionIndex")
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("FIXED_CORRECTION_INDEX");
+
+                    b.Property<int?>("FixedCorrectionPeriodicityMonths")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("FIXED_CORRECTION_PERIODICITY_MONTHS");
+
+                    b.Property<string>("FixedCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("NVARCHAR2(3)")
+                        .HasColumnName("FIXED_CURRENCY");
+
+                    b.Property<string>("FixedDescription")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("FIXED_DESCRIPTION");
+
+                    b.Property<string>("FixedFirstDueDate")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("FIXED_FIRST_DUE_DATE");
+
+                    b.Property<bool>("FixedOpenEnded")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("FIXED_OPEN_ENDED");
+
+                    b.Property<int?>("FixedPeriodicityMonths")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("FIXED_PERIODICITY_MONTHS");
+
+                    b.Property<string>("FixedReferenceEnd")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("FIXED_REFERENCE_END");
+
+                    b.Property<string>("FixedReferenceStart")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("FIXED_REFERENCE_START");
+
                     b.Property<string>("InactiveReason")
                         .HasMaxLength(2000)
                         .HasColumnType("NVARCHAR2(2000)")
                         .HasColumnName("INACTIVE_REASON");
+
+                    b.Property<bool>("InstalmentsNeedApproval")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("INSTALMENTS_NEED_APPROVAL");
 
                     b.Property<string>("InvoiceLanguage")
                         .IsRequired()
@@ -226,6 +288,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.ToTable("BILLING_ARRANGEMENT", null, t =>
                         {
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_FIXED_CORRECTION", "FIXED_CORRECTION IN ('None', 'Index', 'ConversionTable')");
+
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_STATUS", "STATUS IN ('Ready', 'Incomplete', 'Inactive')");
                         });
                 });
@@ -707,6 +771,151 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.FixedFeeInstalment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<bool>("Approved")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("APPROVED");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("APPROVED_AT");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("APPROVED_BY");
+
+                    b.Property<Guid>("ArrangementId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ARRANGEMENT_ID");
+
+                    b.Property<decimal>("BaseValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("BASE_VALUE");
+
+                    b.Property<decimal?>("CorrectedValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("CORRECTED_VALUE");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CREATED_BY");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("NVARCHAR2(3)")
+                        .HasColumnName("CURRENCY");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("DESCRIPTION");
+
+                    b.Property<string>("DueDate")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("DUE_DATE");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_ID");
+
+                    b.Property<string>("LegacyInvoiceKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_INVOICE_KEY");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("LEGACY_SOURCE");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("INSTALMENT_NUMBER");
+
+                    b.Property<string>("ReferenceEnd")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("REFERENCE_END");
+
+                    b.Property<string>("ReferenceStart")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("REFERENCE_START");
+
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("REVIEW_NOTE");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("STATUS");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("UPDATED_AT");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("UPDATED_BY");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION");
+
+                    b.HasKey("Id")
+                        .HasName("PK_FIXED_FEE_INSTALMENT");
+
+                    b.HasIndex("MatterId")
+                        .HasDatabaseName("IX_FIXED_FEE_INSTALMENT_MATTER_ID");
+
+                    b.HasIndex("ArrangementId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("UX_FIXED_FEE_INSTALMENT_NUMBER");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_FIXED_FEE_INSTALMENT_LEGACY_SOURCE_LEGACY_ID")
+                        .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
+
+                    b.HasIndex("ArrangementId", "DueDate", "Number")
+                        .HasDatabaseName("IX_FIXED_FEE_INSTALMENT_LIST");
+
+                    b.HasIndex("ArrangementId", "Status", "DueDate")
+                        .HasDatabaseName("IX_FIXED_FEE_INSTALMENT_DUE");
+
+                    b.ToTable("FIXED_FEE_INSTALMENT", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FIXED_FEE_INSTALMENT_STATUS", "STATUS IN ('Pending', 'OnPrebill', 'Billed', 'WrittenOff')");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.MatterRateTerms", b =>
                 {
                     b.Property<Guid>("Id")
@@ -848,7 +1057,141 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         {
                             t.HasCheckConstraint("CK_RATE_CHANGE_KIND", "KIND IN ('Created', 'Updated', 'VersionSaved', 'VersionRemoved', 'Removed')");
 
-                            t.HasCheckConstraint("CK_RATE_CHANGE_SUBJECT", "SUBJECT IN ('RateTable', 'MatterRateTerms', 'ClientRateDefault')");
+                            t.HasCheckConstraint("CK_RATE_CHANGE_SUBJECT", "SUBJECT IN ('RateTable', 'MatterRateTerms', 'ClientRateDefault', 'RateRule')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<string>("Adjustment")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("NVARCHAR2(30)")
+                        .HasColumnName("ADJUSTMENT");
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("DECIMAL(18,4)")
+                        .HasColumnName("AMOUNT");
+
+                    b.Property<string>("Combine")
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("COMBINE");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CREATED_BY");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("NVARCHAR2(3)")
+                        .HasColumnName("CURRENCY");
+
+                    b.Property<string>("EndMonth")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("END_MONTH");
+
+                    b.Property<Guid?>("InvoiceCategoryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("INVOICE_CATEGORY_ID");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_ID");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("LEGACY_SOURCE");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("NVARCHAR2(500)")
+                        .HasColumnName("NOTE");
+
+                    b.Property<decimal?>("Percent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("DECIMAL(9,4)")
+                        .HasColumnName("PERCENT");
+
+                    b.Property<Guid>("ScopeId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("SCOPE_ID");
+
+                    b.Property<string>("ScopeKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("SCOPE_KIND");
+
+                    b.Property<string>("StartMonth")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("START_MONTH");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("TARGET_ID");
+
+                    b.Property<string>("TargetKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("TARGET_KIND");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("UPDATED_AT");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("UPDATED_BY");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION");
+
+                    b.HasKey("Id")
+                        .HasName("PK_RATE_RULE");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_RATE_RULE_LEGACY_SOURCE_LEGACY_ID")
+                        .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
+
+                    b.HasIndex("StartMonth", "Id")
+                        .HasDatabaseName("IX_RATE_RULE_START_MONTH_ID");
+
+                    b.HasIndex("TargetKind", "TargetId")
+                        .HasDatabaseName("IX_RATE_RULE_TARGET_KIND_TARGET_ID");
+
+                    b.HasIndex("ScopeKind", "ScopeId", "TargetKind", "TargetId", "StartMonth")
+                        .HasDatabaseName("IX_RATE_RULE_SCOPE_KIND_SCOPE_ID_TARGET_KIND_TARGET_ID_START_MONTH");
+
+                    b.ToTable("RATE_RULE", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RATE_RULE_ADJUSTMENT", "ADJUSTMENT IN ('Fixed', 'AddAmount', 'AddPercent', 'UseCategoryRate')");
+
+                            t.HasCheckConstraint("CK_RATE_RULE_COMBINE", "COMBINE IN ('Stack', 'Replace')");
+
+                            t.HasCheckConstraint("CK_RATE_RULE_SCOPE_KIND", "SCOPE_KIND IN ('RateTable', 'Client', 'Matter')");
+
+                            t.HasCheckConstraint("CK_RATE_RULE_TARGET_KIND", "TARGET_KIND IN ('Category', 'Professional')");
                         });
                 });
 
@@ -1017,6 +1360,21 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                                 .HasColumnType("RAW(16)")
                                 .HasColumnName("ARRANGEMENT_ID");
 
+                            b1.Property<string>("CoverLetterLanguageOverride")
+                                .HasMaxLength(5)
+                                .HasColumnType("NVARCHAR2(5)")
+                                .HasColumnName("COVER_LETTER_LANGUAGE_OVERRIDE");
+
+                            b1.Property<string>("CurrencyOverride")
+                                .HasMaxLength(3)
+                                .HasColumnType("NVARCHAR2(3)")
+                                .HasColumnName("CURRENCY_OVERRIDE");
+
+                            b1.Property<string>("InvoiceLanguageOverride")
+                                .HasMaxLength(5)
+                                .HasColumnType("NVARCHAR2(5)")
+                                .HasColumnName("INVOICE_LANGUAGE_OVERRIDE");
+
                             b1.Property<Guid>("PersonId")
                                 .HasColumnType("RAW(16)")
                                 .HasColumnName("PERSON_ID");
@@ -1051,6 +1409,67 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                             b1.WithOwner()
                                 .HasForeignKey("ArrangementId")
                                 .HasConstraintName("FK_BILLING_ARRANGEMENT_PAYOR_BILLING_ARRANGEMENT_ARRANGEMENT_ID");
+
+                            b1.OwnsMany("LegalDesk.Modules.Billing.Domain.InvoiceContact", "Contacts", b2 =>
+                                {
+                                    b2.Property<Guid>("Id")
+                                        .HasColumnType("RAW(16)")
+                                        .HasColumnName("ID");
+
+                                    b2.Property<Guid?>("AddressId")
+                                        .HasColumnType("RAW(16)")
+                                        .HasColumnName("ADDRESS_ID");
+
+                                    b2.Property<Guid?>("EmailId")
+                                        .HasColumnType("RAW(16)")
+                                        .HasColumnName("EMAIL_ID");
+
+                                    b2.Property<bool>("IsPrimary")
+                                        .HasColumnType("NUMBER(1)")
+                                        .HasColumnName("IS_PRIMARY");
+
+                                    b2.Property<Guid>("PayorId")
+                                        .HasColumnType("RAW(16)")
+                                        .HasColumnName("PAYOR_ID");
+
+                                    b2.Property<Guid>("PersonId")
+                                        .HasColumnType("RAW(16)")
+                                        .HasColumnName("PERSON_ID");
+
+                                    b2.Property<Guid?>("PhoneId")
+                                        .HasColumnType("RAW(16)")
+                                        .HasColumnName("PHONE_ID");
+
+                                    b2.Property<int>("SortOrder")
+                                        .HasColumnType("NUMBER(10)")
+                                        .HasColumnName("SORT_ORDER");
+
+                                    b2.HasKey("Id")
+                                        .HasName("PK_BILLING_ARRANGEMENT_PAYOR_CONTACT");
+
+                                    b2.HasIndex("AddressId")
+                                        .HasDatabaseName("IX_BILLING_ARRANGEMENT_PAYOR_CONTACT_ADDRESS_ID");
+
+                                    b2.HasIndex("EmailId")
+                                        .HasDatabaseName("IX_BILLING_ARRANGEMENT_PAYOR_CONTACT_EMAIL_ID");
+
+                                    b2.HasIndex("PersonId")
+                                        .HasDatabaseName("IX_BILLING_ARRANGEMENT_PAYOR_CONTACT_PERSON_ID");
+
+                                    b2.HasIndex("PhoneId")
+                                        .HasDatabaseName("IX_BILLING_ARRANGEMENT_PAYOR_CONTACT_PHONE_ID");
+
+                                    b2.HasIndex("PayorId", "SortOrder")
+                                        .HasDatabaseName("IX_BILLING_ARRANGEMENT_PAYOR_CONTACT_PAYOR_ID_SORT_ORDER");
+
+                                    b2.ToTable("BILLING_ARRANGEMENT_PAYOR_CONTACT", (string)null);
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("PayorId")
+                                        .HasConstraintName("FK_BILLING_ARRANGEMENT_PAYOR_CONTACT_PAYOR");
+                                });
+
+                            b1.Navigation("Contacts");
                         });
 
                     b.Navigation("Payors");
@@ -1093,6 +1512,16 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_CLIENT_RATE_DEFAULT_RATE_TABLE_RATE_TABLE_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.FixedFeeInstalment", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.BillingArrangement", null)
+                        .WithMany()
+                        .HasForeignKey("ArrangementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_FIXED_FEE_INSTALMENT_BILLING_ARRANGEMENT_ARRANGEMENT_ID");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.MatterRateTerms", b =>

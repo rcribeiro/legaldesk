@@ -27,6 +27,10 @@ internal sealed partial class BillingArrangementService(
         .Reference("feeTypeId", a => a.FeeTypeId)
         .Code("currency", a => a.Currency)
         .Boolean("active", a => a.Active)
+        .Boolean("instalmentsNeedApproval", a => a.InstalmentsNeedApproval)
+        .Code("fixedCurrency", a => a.FixedCurrency)
+        .Date("fixedFirstDueDate", a => a.FixedFirstDueDate)
+        .Date("fixedReferenceEnd", a => a.FixedReferenceEnd)
         .Instant("updatedAt", a => a.UpdatedAt)
         .ThenBy(a => a.Id)
         .SortByDefault("name,code");
@@ -77,7 +81,11 @@ internal sealed partial class BillingArrangementService(
             }, cancellationToken: ct), [
             ("code", r => r.A.Code), ("name", r => r.A.Name), ("client_code", r => r.C?.Code), ("client_name", r => r.C?.Name),
             ("fee_type", r => r.A.FeeTypeId is { } f ? feeTypes.GetValueOrDefault(f) : null),
-            ("currency", r => r.A.Currency), ("status", r => r.A.Status.ToString()), ("active", r => r.A.Active)]);
+            ("currency", r => r.A.Currency), ("status", r => r.A.Status.ToString()), ("active", r => r.A.Active),
+            ("fixed_currency", r => r.A.FixedCurrency), ("fixed_base_value", r => r.A.FixedBaseValue), ("fixed_periodicity_months", r => r.A.FixedPeriodicityMonths),
+            ("fixed_reference_start", r => r.A.FixedReferenceStart), ("fixed_reference_end", r => r.A.FixedReferenceEnd),
+            ("fixed_first_due_date", r => r.A.FixedFirstDueDate), ("fixed_correction", r => r.A.FixedCorrection.ToString()),
+            ("fixed_open_ended", r => r.A.FixedOpenEnded), ("instalments_need_approval", r => r.A.InstalmentsNeedApproval)]);
     }
 
     /// <summary>The list's filters, except the status (the status tabs count across it).</summary>
@@ -183,6 +191,7 @@ internal sealed partial class BillingArrangementService(
         // A new arrangement copies the Client's defaults (ADR-0045 §3): today, its Person paying 100% at its main address.
         payors = payors is { Count: > 0 } ? payors : [new PayorData(client.PersonId, null, 100m)];
         payors = await WithMainAddressesAsync(payors, ct);
+        (payors, var warnings) = await DropArchivedChoicesAsync(payors, ct);
         var problems = await ValidateAsync(clientId, null, data, payors, ct);
         if (problems.Count > 0)
         {
@@ -195,7 +204,7 @@ internal sealed partial class BillingArrangementService(
         db.Arrangements.Add(arrangement);
         db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.Created, null, null, actor.Login, clock.Now));
         await db.SaveChangesAsync(ct);
-        return Outcome<ArrangementView>.Ok(await ViewAsync(arrangement, ct));
+        return Outcome<ArrangementView>.Ok(await ViewAsync(arrangement, ct, warnings));
     }
 
     public async Task<Outcome<ArrangementView>> UpdateAsync(Guid id, int version, ArrangementData data, IReadOnlyList<PayorData> payors, Actor actor, CancellationToken ct)
@@ -212,10 +221,27 @@ internal sealed partial class BillingArrangementService(
         }
 
         payors = await WithMainAddressesAsync(payors, ct);
+        (payors, var warnings) = await DropArchivedChoicesAsync(payors, ct);
         var problems = await ValidateAsync(arrangement.ClientId, arrangement.Id, data, payors, ct);
         if (problems.Count > 0)
         {
             return Outcome<ArrangementView>.Invalid(problems);
+        }
+
+        if (data.FeeTypeId != arrangement.FeeTypeId)
+        {
+            // Spec §2 rule 14: refused while pending instalments exist; a method with no fixed fee clears the terms.
+            if (await db.Instalments.AnyAsync(i => i.ArrangementId == arrangement.Id && i.Status == InstalmentStatus.Pending, ct))
+            {
+                return Outcome<ArrangementView>.Invalid("feeTypeId", "pending-instalments", "Delete or bill the pending instalments before changing the Fee Type.");
+            }
+
+            var method = await db.FeeTypes.AsNoTracking().Where(t => t.Id == data.FeeTypeId).Select(t => (BillingMethod?)t.Method).FirstOrDefaultAsync(ct);
+            if (method is not (BillingMethod.FixedInstalments or BillingMethod.Mixed or BillingMethod.MinimumValue))
+            {
+                data = data with { FixedFee = null };
+                arrangement.ClearFixedFee();
+            }
         }
 
         var payorsBefore = PayorsKey(arrangement.Payors);
@@ -250,7 +276,7 @@ internal sealed partial class BillingArrangementService(
         }
 
         await ResolveRepairedAsync(arrangement.Id, actor.Login, ct);
-        return Outcome<ArrangementView>.Ok(await ViewAsync(arrangement, ct));
+        return Outcome<ArrangementView>.Ok(await ViewAsync(arrangement, ct, warnings));
     }
 
     /// <summary>
@@ -627,9 +653,13 @@ internal sealed partial class BillingArrangementService(
     public async Task<IReadOnlyList<PayorCandidate>> PayorCandidatesAsync(string search, Actor actor, CancellationToken ct)
     {
         var found = await persons.SearchAsync(search, 10, ct);
-        var addresses = await persons.AddressesAsync(found.Select(p => p.Id).ToList(), ct);
+        var ids = found.Select(p => p.Id).ToList();
+        var addresses = await persons.AddressesAsync(ids, ct);
+        var points = await persons.ContactPointsAsync(ids, ct);
         var full = actor.Can(LegalDesk.Platform.Identity.Contracts.Permissions.ClientsExportTaxIds);
-        return found.Select(p => new PayorCandidate(p.Id, p.Name, p.Kind, full ? p.TaxId : MaskCpf(p.TaxId), addresses.GetValueOrDefault(p.Id) ?? [])).ToList();
+        return found.Select(p => new PayorCandidate(p.Id, p.Name, p.Kind, full ? p.TaxId : MaskCpf(p.TaxId), addresses.GetValueOrDefault(p.Id) ?? [],
+            points.GetValueOrDefault(p.Id)?.Emails.Where(e => !e.Archived).ToList() ?? [],
+            points.GetValueOrDefault(p.Id)?.Phones.Where(e => !e.Archived).ToList() ?? [])).ToList();
     }
 
     /// <summary>***.456.789-** for a CPF; anything else as it is (the same rule as the Clients export).</summary>
@@ -701,7 +731,9 @@ internal sealed partial class BillingArrangementService(
     internal const string CodeCounter = "arrangement";
 
     private static string PayorsKey(IEnumerable<ArrangementPayor> payors) =>
-        string.Join(';', payors.OrderBy(p => p.PersonId).Select(p => $"{p.PersonId}/{p.AddressId}/{p.Share.ToString(CultureInfo.InvariantCulture)}/{p.PoNumber}"));
+        string.Join(';', payors.OrderBy(p => p.PersonId).Select(p => $"{p.PersonId}/{p.AddressId}/{p.Share.ToString(CultureInfo.InvariantCulture)}/{p.PoNumber}"
+            + $"/{p.CurrencyOverride}/{p.InvoiceLanguageOverride}/{p.CoverLetterLanguageOverride}/"
+            + string.Join(',', p.Contacts.OrderBy(c => c.SortOrder).Select(c => $"{c.PersonId}:{c.EmailId}:{c.AddressId}:{c.PhoneId}:{c.IsPrimary}"))));
 
     internal static string LockKey(Guid matterId) => $"coverage:{matterId}";
 
@@ -787,8 +819,61 @@ internal sealed partial class BillingArrangementService(
             }
         }
 
+        if (data.FixedFee is { } terms)
+        {
+            problems.AddRange(ValidateFixedFee(terms));
+        }
+
         problems.AddRange(await ValidatePayorsAsync(payors, ct));
         return problems;
+    }
+
+    /// <summary>Spec §4.1: each value that is there is valid; what is missing only keeps the arrangement incomplete.</summary>
+    private static IEnumerable<FieldProblem> ValidateFixedFee(FixedFeeTerms t)
+    {
+        if (t.Currency is { } c && !string.IsNullOrWhiteSpace(c) && (c.Trim().Length != 3 || !c.Trim().All(char.IsAsciiLetter)))
+        {
+            yield return new("fixedFee.currency", "invalid-currency", "Use the currency's three-letter code, for example BRL or USD.");
+        }
+
+        if (t.BaseValue is { } v && (v <= 0 || decimal.Round(v, 2) != v || v > 999_999_999_999m))
+        {
+            yield return new("fixedFee.baseValue", "invalid-value", "More than zero, with up to two decimals.");
+        }
+
+        if (t.PeriodicityMonths is { } p && (p < 1 || p > 120))
+        {
+            yield return new("fixedFee.periodicityMonths", "invalid-value", "From 1 to 120 months.");
+        }
+
+        if (t.CorrectionPeriodicityMonths is { } cp && (cp < 1 || cp > 120))
+        {
+            yield return new("fixedFee.correctionPeriodicityMonths", "invalid-value", "From 1 to 120 months.");
+        }
+
+        if (!Enum.IsDefined(t.Correction))
+        {
+            yield return new("fixedFee.correction", "invalid-value", "Choose none, an index or a conversion table.");
+        }
+        else if (t.Correction != FixedFeeCorrection.None && string.IsNullOrWhiteSpace(t.CorrectionIndex))
+        {
+            yield return new("fixedFee.correctionIndex", "required", "Name the index or table that corrects the amount.");
+        }
+
+        if (t.ReferenceStart is { } start && t.ReferenceEnd is { } end && end < start)
+        {
+            yield return new("fixedFee.referenceEnd", "before-reference-start", "The reference end can't be before its start.");
+        }
+
+        if (t.ReferenceStart is { } s2 && t.FirstDueDate is { } due && Months.Start(due) <= Months.Start(s2))
+        {
+            yield return new("fixedFee.firstDueDate", "due-before-reference", "The first due date falls after the month its reference period starts in.");
+        }
+
+        if (t.Description is { } d && d.Trim().Length > FixedFeeTerms.DescriptionMaxLength)
+        {
+            yield return new("fixedFee.description", "too-long", $"At most {FixedFeeTerms.DescriptionMaxLength} characters.");
+        }
     }
 
     /// <summary>Spec §2 rule 8, on every save: each Person once, shares more than 0 with two decimals adding up to exactly 100.00.</summary>
@@ -834,7 +919,25 @@ internal sealed partial class BillingArrangementService(
             {
                 problems.Add(new($"payors[{i}].personId", "payor-duplicate", "This Person is already a Payor of the arrangement."));
             }
+
+            if (payor.Overrides is { } o)
+            {
+                if (o.Currency is { } currency && (currency.Length != 3 || !currency.All(char.IsAsciiLetter)))
+                {
+                    problems.Add(new($"payors[{i}].overrides.currency", "invalid-currency", "Use the currency's three-letter code, for example BRL or USD."));
+                }
+
+                foreach (var (field, language) in new[] { ("invoiceLanguage", o.InvoiceLanguage), ("coverLetterLanguage", o.CoverLetterLanguage) })
+                {
+                    if (language is not null && !BillingArrangement.Languages.Contains(language))
+                    {
+                        problems.Add(new($"payors[{i}].overrides.{field}", "invalid-language", "Choose Portuguese, English or Spanish."));
+                    }
+                }
+            }
         }
+
+        problems.AddRange(await ValidateContactsAsync(payors, ct));
 
         var total = payors.Sum(p => p.Share);
         if (problems.Count == 0 && total != 100m)
@@ -845,10 +948,142 @@ internal sealed partial class BillingArrangementService(
         return problems;
     }
 
+    /// <summary>
+    /// ADR-0035 §7: on each Payor, at least one Invoice Contact and exactly one primary; each Person once, existing and not merged;
+    /// every contact point chosen is that Person's own and not archived (person-contacts-and-names.md, "Role choices").
+    /// </summary>
+    private async Task<IEnumerable<FieldProblem>> ValidateContactsAsync(IReadOnlyList<PayorData> payors, CancellationToken ct)
+    {
+        var problems = new List<FieldProblem>();
+        var ids = payors.SelectMany(p => p.Contacts ?? []).Select(c => c.PersonId).Distinct().ToList();
+        if (ids.Count == 0 && payors.All(p => p.Contacts is null))
+        {
+            return problems;
+        }
+
+        var people = await persons.GetAsync(ids, ct);
+        var points = await persons.ContactPointsAsync(ids, ct);
+        for (var i = 0; i < payors.Count; i++)
+        {
+            if (payors[i].Contacts is not { } contacts)
+            {
+                continue;
+            }
+
+            if (contacts.Count == 0)
+            {
+                problems.Add(new($"payors[{i}].contacts", "required", "A Payor needs at least one Invoice Contact."));
+                continue;
+            }
+
+            if (contacts.Count(c => c.Primary) != 1)
+            {
+                problems.Add(new($"payors[{i}].contacts", "one-primary", "Exactly one Invoice Contact must be the primary one."));
+            }
+
+            for (var j = 0; j < contacts.Count; j++)
+            {
+                var contact = contacts[j];
+                var path = $"payors[{i}].contacts[{j}]";
+                if (!people.TryGetValue(contact.PersonId, out var person))
+                {
+                    problems.Add(new($"{path}.personId", "not-found", "This Person does not exist."));
+                    continue;
+                }
+
+                if (person.MergedIntoId is not null)
+                {
+                    problems.Add(new($"{path}.personId", "merged-person", "This Person was merged into another; choose the kept Person."));
+                }
+
+                if (contacts.Take(j).Any(c => c.PersonId == contact.PersonId))
+                {
+                    problems.Add(new($"{path}.personId", "contact-duplicate", "This Person is already an Invoice Contact of this Payor."));
+                }
+
+                var own = points.GetValueOrDefault(contact.PersonId);
+                foreach (var (field, id, list) in new[]
+                {
+                    ("emailId", contact.EmailId, own?.Emails), ("addressId", contact.AddressId, own?.Addresses), ("phoneId", contact.PhoneId, own?.Phones),
+                })
+                {
+                    if (id is not { } chosen)
+                    {
+                        continue;
+                    }
+
+                    var point = (list ?? []).FirstOrDefault(x => x.Id == chosen);
+                    if (point is null)
+                    {
+                        problems.Add(new($"{path}.{field}", "contact-point-not-of-person", "Choose one of this contact's own e-mails, addresses or phones."));
+                    }
+
+                }
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>
+    /// A contact point chosen earlier and archived since (ADR-0035 §3) never blocks a save: the choice becomes blank (the
+    /// Person's main one), and the save answers with a warning naming it, so unrelated changes go through.
+    /// </summary>
+    private async Task<(IReadOnlyList<PayorData> Payors, List<FieldProblem> Warnings)> DropArchivedChoicesAsync(IReadOnlyList<PayorData> payors, CancellationToken ct)
+    {
+        var warnings = new List<FieldProblem>();
+        var ids = payors.SelectMany(p => p.Contacts ?? []).Select(c => c.PersonId).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return (payors, warnings);
+        }
+
+        var points = await persons.ContactPointsAsync(ids, ct);
+        bool Archived(IReadOnlyList<ContactPointSummary>? list, Guid? id) => id is { } x && (list ?? []).Any(p => p.Id == x && p.Archived);
+        var result = payors.Select((p, i) => p.Contacts is not { } contacts ? p : p with
+        {
+            Contacts = contacts.Select((c, j) =>
+            {
+                var own = points.GetValueOrDefault(c.PersonId);
+                var path = $"payors[{i}].contacts[{j}]";
+                var cleaned = c;
+                if (Archived(own?.Emails, c.EmailId))
+                {
+                    cleaned = cleaned with { EmailId = null };
+                    warnings.Add(new($"{path}.emailId", "contact-point-archived", "The chosen e-mail was removed from the Person; the main one is used."));
+                }
+
+                if (Archived(own?.Phones, c.PhoneId))
+                {
+                    cleaned = cleaned with { PhoneId = null };
+                    warnings.Add(new($"{path}.phoneId", "contact-point-archived", "The chosen phone was removed from the Person; the main one is used."));
+                }
+
+                if (Archived(own?.Addresses, c.AddressId))
+                {
+                    cleaned = cleaned with { AddressId = null };
+                    warnings.Add(new($"{path}.addressId", "contact-point-archived", "The chosen address was removed from the Person; the Payor's billing address is used."));
+                }
+
+                return cleaned;
+            }).ToList(),
+        }).ToList();
+        return (result, warnings);
+    }
+
     /// <summary>A Payor sent without an address is billed at its Person's main address (if it has one).</summary>
     private async Task<IReadOnlyList<PayorData>> WithMainAddressesAsync(IReadOnlyList<PayorData> payors, CancellationToken ct)
     {
-        payors = payors.Select(p => p with { PoNumber = string.IsNullOrWhiteSpace(p.PoNumber) ? null : p.PoNumber.Trim() }).ToList();
+        payors = payors.Select(p => p with
+        {
+            PoNumber = string.IsNullOrWhiteSpace(p.PoNumber) ? null : p.PoNumber.Trim(),
+            Overrides = p.Overrides is { } o
+                ? new PayorOverrides(
+                    string.IsNullOrWhiteSpace(o.Currency) ? null : o.Currency.Trim().ToUpperInvariant(),
+                    string.IsNullOrWhiteSpace(o.InvoiceLanguage) ? null : o.InvoiceLanguage,
+                    string.IsNullOrWhiteSpace(o.CoverLetterLanguage) ? null : o.CoverLetterLanguage)
+                : null,
+        }).ToList();
         var missing = payors.Where(p => p.AddressId is null).Select(p => p.PersonId).Distinct().ToList();
         if (missing.Count == 0)
         {
@@ -886,7 +1121,14 @@ internal sealed partial class BillingArrangementService(
             case BillingMethod.HourlyInvoiceCap:
                 missing.Add("invoice-cap");
                 break;
-            case BillingMethod.FixedInstalments or BillingMethod.MinimumValue:
+            case BillingMethod.FixedInstalments:
+                if (a.FixedFee.MissingForInstalments().Count > 0)
+                {
+                    missing.Add("fixed-fee");
+                }
+
+                break;
+            case BillingMethod.MinimumValue:
                 missing.Add("fixed-fee");
                 break;
             case BillingMethod.Mixed:
@@ -919,13 +1161,15 @@ internal sealed partial class BillingArrangementService(
     private static ArrangementStatus StatusOf(BillingArrangement a, IReadOnlyList<string> missing) =>
         !a.Active ? ArrangementStatus.Inactive : missing.Count == 0 ? ArrangementStatus.Ready : ArrangementStatus.Incomplete;
 
-    private async Task<ArrangementView> ViewAsync(BillingArrangement a, CancellationToken ct)
+    private async Task<ArrangementView> ViewAsync(BillingArrangement a, CancellationToken ct, IReadOnlyList<FieldProblem>? warnings = null)
     {
         var client = (await clients.GetAsync([a.ClientId], ct)).GetValueOrDefault(a.ClientId);
         var feeType = a.FeeTypeId is { } f ? await db.FeeTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == f, ct) : null;
         var personIds = a.Payors.Select(p => p.PersonId).ToList();
-        var people = await persons.GetAsync(personIds, ct);
+        var contactIds = a.Payors.SelectMany(p => p.Contacts).Select(c => c.PersonId).ToList();
+        var people = await persons.GetAsync(personIds.Concat(contactIds).Distinct().ToList(), ct);
         var addresses = await persons.AddressesAsync(personIds, ct);
+        var points = await persons.ContactPointsAsync(contactIds.Distinct().ToList(), ct);
         var found = await matters.GetAsync(a.Coverage.Select(c => c.MatterId).Distinct().ToList(), ct);
         var missing = Missing(a, feeType, clock.Today);
         return new ArrangementView(
@@ -935,18 +1179,55 @@ internal sealed partial class BillingArrangementService(
             a.Payors.Select(p => new PayorView(
                 p.Id, p.PersonId, people.GetValueOrDefault(p.PersonId)?.Name, p.AddressId,
                 (addresses.GetValueOrDefault(p.PersonId) ?? []).FirstOrDefault(x => x.Id == p.AddressId)?.Label, p.Share, p.PoNumber,
-                addresses.GetValueOrDefault(p.PersonId) ?? [])).ToList(),
+                addresses.GetValueOrDefault(p.PersonId) ?? [],
+                new PayorOverrides(p.CurrencyOverride, p.InvoiceLanguageOverride, p.CoverLetterLanguageOverride), PayorTerms.Resolve(a, p),
+                p.Contacts.OrderByDescending(c => c.IsPrimary).ThenBy(c => c.SortOrder).Select(c => ContactView(c, people, points)).ToList())).ToList(),
             a.Coverage.OrderBy(c => found.GetValueOrDefault(c.MatterId)?.Number.PadLeft(10, '0')).ThenBy(c => c.ItemKind).ThenBy(c => c.FromMonth)
                 .Select(c => new CoverageView(c.Id, c.MatterId, found.GetValueOrDefault(c.MatterId)?.Number, found.GetValueOrDefault(c.MatterId)?.Title,
                     c.ItemKind, c.FromMonth, c.ToMonth, c.Covers(clock.Today))).ToList(),
-            a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt);
+            a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt, warnings ?? [], a.FixedFee, a.InstalmentsNeedApproval);
+    }
+
+    /// <summary>
+    /// An Invoice Contact with its chosen contact points resolved; a blank or archived choice shows the Person's main one, and
+    /// <see cref="InvoiceContactView.Fallback"/> says which choices fell back from an archived one (ADR-0035 §3).
+    /// </summary>
+    private static InvoiceContactView ContactView(InvoiceContact c, IReadOnlyDictionary<Guid, PersonSummary> people, IReadOnlyDictionary<Guid, PersonContactPoints> points)
+    {
+        var own = points.GetValueOrDefault(c.PersonId);
+        var fallback = new List<string>();
+        string? Resolve(string field, Guid? id, IReadOnlyList<ContactPointSummary>? list, bool mainWhenBlank)
+        {
+            var chosen = id is { } x ? (list ?? []).FirstOrDefault(p => p.Id == x) : null;
+            if (chosen is { Archived: false })
+            {
+                return chosen.Label;
+            }
+
+            if (chosen is not null)
+            {
+                fallback.Add(field);
+            }
+
+            return mainWhenBlank || chosen is not null ? (list ?? []).FirstOrDefault(p => p is { Main: true, Archived: false })?.Label : null;
+        }
+
+        var email = Resolve("email", c.EmailId, own?.Emails, mainWhenBlank: true);
+        var phone = Resolve("phone", c.PhoneId, own?.Phones, mainWhenBlank: true);
+        // A blank delivery address is the Payor's billing address, not the contact's main address.
+        var address = Resolve("address", c.AddressId, own?.Addresses, mainWhenBlank: false);
+        return new InvoiceContactView(
+            c.Id, c.PersonId, people.GetValueOrDefault(c.PersonId)?.Name, c.EmailId, email, c.AddressId, address, c.PhoneId, phone, c.IsPrimary, fallback,
+            (own?.Emails ?? []).Where(p => !p.Archived).ToList(), (own?.Phones ?? []).Where(p => !p.Archived).ToList(),
+            (own?.Addresses ?? []).Where(p => !p.Archived).ToList());
     }
 
     /// <summary>The fields history compares, keyed as the screen translates them.</summary>
     private async Task<Dictionary<string, string>> DescribeAsync(BillingArrangement a, CancellationToken ct)
     {
         var feeType = a.FeeTypeId is { } f ? await db.FeeTypes.AsNoTracking().Where(t => t.Id == f).Select(t => t.Code).FirstOrDefaultAsync(ct) : null;
-        var names = await persons.GetAsync(a.Payors.Select(p => p.PersonId).ToList(), ct);
+        var names = await persons.GetAsync(a.Payors.Select(p => p.PersonId).Concat(a.Payors.SelectMany(p => p.Contacts).Select(c => c.PersonId)).Distinct().ToList(), ct);
+        string Name(Guid id) => names.GetValueOrDefault(id)?.Name ?? id.ToString();
         return new()
         {
             ["name"] = a.Name,
@@ -956,11 +1237,24 @@ internal sealed partial class BillingArrangementService(
             ["coverLetterLanguage"] = a.CoverLetterLanguage ?? "",
             ["narrative"] = a.Narrative ?? "",
             ["notes"] = a.Notes ?? "",
+            ["fixedFee"] = FixedFeeText(a.FixedFee),
+            ["instalmentsNeedApproval"] = a.InstalmentsNeedApproval ? "yes" : "no",
             ["payors"] = string.Join("; ", a.Payors.Select(p =>
-                $"{names.GetValueOrDefault(p.PersonId)?.Name ?? p.PersonId.ToString()} {p.Share.ToString("0.00", CultureInfo.InvariantCulture)}%"
-                + (p.PoNumber is null ? "" : $" PO {p.PoNumber}"))),
+                $"{Name(p.PersonId)} {p.Share.ToString("0.00", CultureInfo.InvariantCulture)}%"
+                + (p.PoNumber is null ? "" : $" PO {p.PoNumber}")
+                + (p.CurrencyOverride is null ? "" : $" currency {p.CurrencyOverride}")
+                + (p.InvoiceLanguageOverride is null ? "" : $" invoiceLanguage {p.InvoiceLanguageOverride}")
+                + (p.CoverLetterLanguageOverride is null ? "" : $" coverLetterLanguage {p.CoverLetterLanguageOverride}"))),
+            ["invoiceContacts"] = string.Join("; ", a.Payors.Select(p =>
+                $"{Name(p.PersonId)}: " + string.Join(", ", p.Contacts.OrderByDescending(c => c.IsPrimary).ThenBy(c => c.SortOrder)
+                    .Select(c => Name(c.PersonId) + (c.IsPrimary ? " (A/C)" : ""))))),
         };
     }
+
+    private static string FixedFeeText(FixedFeeTerms t) => t.MissingForInstalments().Count == 6 && t.BaseDate is null
+        ? ""
+        : string.Create(CultureInfo.InvariantCulture,
+            $"{t.Currency} {t.BaseValue:0.00} every {t.PeriodicityMonths} months, reference {t.ReferenceStart:yyyy-MM-dd}..{t.ReferenceEnd:yyyy-MM-dd}, first due {t.FirstDueDate:yyyy-MM-dd}{(t.Correction == FixedFeeCorrection.None ? "" : $", correction {t.Correction} {t.CorrectionIndex}")}{(t.OpenEnded ? ", open-ended" : "")}{(t.BillAtMatterEnd ? ", at the end of the Matter" : "")}");
 
     private static string? Diff(Dictionary<string, string> before, Dictionary<string, string> after)
     {
@@ -993,7 +1287,15 @@ public sealed record ArrangementSummary(
     IReadOnlyList<string> Missing, int Matters, int Version, DateTimeOffset UpdatedAt);
 
 public sealed record PayorView(
-    Guid Id, Guid PersonId, string? PersonName, Guid? AddressId, string? AddressLabel, decimal Share, string? PoNumber, IReadOnlyList<PersonAddressSummary> Addresses);
+    Guid Id, Guid PersonId, string? PersonName, Guid? AddressId, string? AddressLabel, decimal Share, string? PoNumber, IReadOnlyList<PersonAddressSummary> Addresses,
+    PayorOverrides Overrides, EffectivePayorTerms Effective, IReadOnlyList<InvoiceContactView> Contacts);
+
+/// <param name="Fallback">The choices (email, phone, address) that pointed at an archived contact point and now show the main one.</param>
+/// <param name="Emails">The contact's e-mails to choose from (not archived); <paramref name="Phones"/> and <paramref name="Addresses"/> likewise.</param>
+public sealed record InvoiceContactView(
+    Guid Id, Guid PersonId, string? PersonName, Guid? EmailId, string? Email, Guid? AddressId, string? AddressLabel, Guid? PhoneId, string? Phone,
+    bool Primary, IReadOnlyList<string> Fallback, IReadOnlyList<ContactPointSummary> Emails, IReadOnlyList<ContactPointSummary> Phones,
+    IReadOnlyList<ContactPointSummary> Addresses);
 
 public sealed record CoverageView(Guid Id, Guid MatterId, string? MatterNumber, string? MatterTitle, ItemKind ItemKind, DateOnly FromMonth, DateOnly? ToMonth, bool InForce);
 
@@ -1001,7 +1303,7 @@ public sealed record ArrangementView(
     Guid Id, int Version, string Code, string Name, ClientRef Client, Guid? ClientPersonId, FeeTypeRef? FeeType, string Currency, string InvoiceLanguage,
     string? CoverLetterLanguage, string? Narrative, string? Notes, bool Active, string? InactiveReason, ArrangementStatus Status, IReadOnlyList<string> Missing,
     IReadOnlyList<PayorView> Payors, IReadOnlyList<CoverageView> Coverage, string? LegacyId, string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt, IReadOnlyList<FieldProblem> Warnings, FixedFeeTerms FixedFee, bool InstalmentsNeedApproval);
 
 public sealed record CoverageInput(Guid MatterId, ItemKind ItemKind, DateOnly FromMonth, DateOnly? ToMonth);
 
@@ -1019,4 +1321,6 @@ public sealed record MatterCoverageView(
 /// <summary>An open "not covered" Billing Issue of the Matter: unbilled items of a kind in a month that no arrangement bills.</summary>
 public sealed record UncoveredMonth(ItemKind ItemKind, DateOnly Month, int Items);
 
-public sealed record PayorCandidate(Guid Id, string Name, string Kind, string? TaxId, IReadOnlyList<PersonAddressSummary> Addresses);
+public sealed record PayorCandidate(
+    Guid Id, string Name, string Kind, string? TaxId, IReadOnlyList<PersonAddressSummary> Addresses, IReadOnlyList<ContactPointSummary> Emails,
+    IReadOnlyList<ContactPointSummary> Phones);

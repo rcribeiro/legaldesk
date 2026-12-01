@@ -85,6 +85,60 @@ public sealed class BillingArrangement : IVersioned
     public IReadOnlyList<ArrangementPayor> Payors => _payors;
     public IReadOnlyList<BillingCoverage> Coverage => _coverage;
 
+    /// <summary>The fixed-fee terms (spec §4.1), for the methods that use them; all null otherwise. Stored as the fixed_* columns.</summary>
+    public FixedFeeTerms FixedFee
+    {
+        get => new()
+        {
+            Currency = FixedCurrency,
+            BaseValue = FixedBaseValue,
+            BaseDate = FixedBaseDate,
+            PeriodicityMonths = FixedPeriodicityMonths,
+            ReferenceStart = FixedReferenceStart,
+            ReferenceEnd = FixedReferenceEnd,
+            FirstDueDate = FixedFirstDueDate,
+            Correction = FixedCorrection,
+            CorrectionIndex = FixedCorrectionIndex,
+            CorrectionPeriodicityMonths = FixedCorrectionPeriodicityMonths,
+            OpenEnded = FixedOpenEnded,
+            BillAtMatterEnd = FixedBillAtMatterEnd,
+            Description = FixedDescription,
+        };
+        private set
+        {
+            FixedCurrency = value.Currency;
+            FixedBaseValue = value.BaseValue;
+            FixedBaseDate = value.BaseDate;
+            FixedPeriodicityMonths = value.PeriodicityMonths;
+            FixedReferenceStart = value.ReferenceStart;
+            FixedReferenceEnd = value.ReferenceEnd;
+            FixedFirstDueDate = value.FirstDueDate;
+            FixedCorrection = value.Correction;
+            FixedCorrectionIndex = value.CorrectionIndex;
+            FixedCorrectionPeriodicityMonths = value.CorrectionPeriodicityMonths;
+            FixedOpenEnded = value.OpenEnded;
+            FixedBillAtMatterEnd = value.BillAtMatterEnd;
+            FixedDescription = value.Description;
+        }
+    }
+
+    public string? FixedCurrency { get; private set; }
+    public decimal? FixedBaseValue { get; private set; }
+    public DateOnly? FixedBaseDate { get; private set; }
+    public int? FixedPeriodicityMonths { get; private set; }
+    public DateOnly? FixedReferenceStart { get; private set; }
+    public DateOnly? FixedReferenceEnd { get; private set; }
+    public DateOnly? FixedFirstDueDate { get; private set; }
+    public FixedFeeCorrection FixedCorrection { get; private set; }
+    public string? FixedCorrectionIndex { get; private set; }
+    public int? FixedCorrectionPeriodicityMonths { get; private set; }
+    public bool FixedOpenEnded { get; private set; }
+    public bool FixedBillAtMatterEnd { get; private set; }
+    public string? FixedDescription { get; private set; }
+
+    /// <summary>Its instalments need approval before a Pre-bill bills them (LegalDesk 12 <c>REQUER_APROVACAO_PARCELAS</c>, SISJURI <c>APROVAR_PARCELAS</c>).</summary>
+    public bool InstalmentsNeedApproval { get; private set; }
+
     public string CreatedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public string UpdatedBy { get; private set; }
@@ -126,11 +180,28 @@ public sealed class BillingArrangement : IVersioned
         CoverLetterLanguage = data.CoverLetterLanguage;
         Narrative = string.IsNullOrWhiteSpace(data.Narrative) ? null : data.Narrative.Trim();
         Notes = string.IsNullOrWhiteSpace(data.Notes) ? null : data.Notes.Trim();
+        if (data.FixedFee is { } terms)
+        {
+            FixedFee = terms with
+            {
+                Currency = string.IsNullOrWhiteSpace(terms.Currency) ? null : terms.Currency.Trim().ToUpperInvariant(),
+                CorrectionIndex = string.IsNullOrWhiteSpace(terms.CorrectionIndex) ? null : terms.CorrectionIndex.Trim(),
+                Description = string.IsNullOrWhiteSpace(terms.Description) ? null : terms.Description.Trim(),
+            };
+        }
+
+        if (data.InstalmentsNeedApproval is { } approval)
+        {
+            InstalmentsNeedApproval = approval;
+        }
         SetPayors(payors, now);
         Touch(user, now);
     }
 
     internal void MarkPayorsChangedByUser() => PayorsChangedByUser = true;
+
+    /// <summary>A Fee Type whose method uses no fixed fee clears the terms (spec §2 rule 14).</summary>
+    internal void ClearFixedFee() => FixedFee = new();
 
     /// <summary>Replaces the Payors, keeping the row (and its id) of a Person that stays.</summary>
     public void SetPayors(IReadOnlyList<PayorData> payors, DateTimeOffset now)
@@ -142,12 +213,14 @@ public sealed class BillingArrangement : IVersioned
         {
             if (existing.TryGetValue(p.PersonId, out var row))
             {
-                row.Set(p);
+                row.Set(p, now);
                 _payors.Add(row);
             }
             else
             {
-                _payors.Add(new ArrangementPayor(Guid.CreateVersion7(now), p.PersonId, p.AddressId, p.Share, p.PoNumber));
+                var payor = new ArrangementPayor(Guid.CreateVersion7(now), p.PersonId, p.AddressId, p.Share, p.PoNumber);
+                payor.Set(p, now);
+                _payors.Add(payor);
             }
         }
     }
@@ -188,9 +261,17 @@ public sealed class BillingArrangement : IVersioned
     /// </summary>
     internal bool MovePayors(IReadOnlySet<Guid> merged, Guid kept)
     {
+        // Invoice Contacts are a role of their Person too (ADR-0035 §6): they move to the kept Person with their contact points,
+        // whose ids the merge keeps.
+        var contactsMoved = false;
+        foreach (var payor in _payors)
+        {
+            contactsMoved |= payor.MoveContacts(merged, kept);
+        }
+
         if (!_payors.Any(p => merged.Contains(p.PersonId)))
         {
-            return false;
+            return contactsMoved;
         }
 
         var keptOwn = _payors.Where(p => p.PersonId == kept).ToHashSet();
@@ -220,6 +301,8 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
 {
     public const int PoNumberMaxLength = 50;
 
+    private readonly List<InvoiceContact> _contacts = [];
+
     public Guid Id { get; private set; } = id;
     public Guid PersonId { get; private set; } = personId;
 
@@ -232,22 +315,177 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
     /// <summary>The client's purchase order number for this Payor's invoices (LegalDesk 12 <c>PO_NUMBER</c>).</summary>
     public string? PoNumber { get; private set; } = poNumber;
 
-    internal void Set(PayorData data)
+    /// <summary>
+    /// Per-Payor override of the arrangement's Billing Currency (spec §1.2; LegalDesk 12 <c>ID_MOEDA</c>): null means the
+    /// arrangement's. Its Invoice is in this currency; the conversion is the Pre-bill's (Exchange Rates).
+    /// </summary>
+    public string? CurrencyOverride { get; private set; }
+
+    /// <summary>Per-Payor override of the invoice language (LegalDesk 12 <c>ID_IDIOMARELATORIO</c>); null means the arrangement's.</summary>
+    public string? InvoiceLanguageOverride { get; private set; }
+
+    /// <summary>Per-Payor override of the cover letter language (LegalDesk 12 <c>ID_IDIOMACARTA</c>); null means the arrangement's.</summary>
+    public string? CoverLetterLanguageOverride { get; private set; }
+
+    /// <summary>
+    /// Who receives this Payor's Invoice (glossary: Invoice Contact; ADR-0035 §7): exactly one primary (the addressee, "A/C"),
+    /// the others copied, in <see cref="InvoiceContact.SortOrder"/>.
+    /// </summary>
+    public IReadOnlyList<InvoiceContact> Contacts => _contacts;
+
+    /// <summary>Whether any override is set: the arrangement warns "N pagadores têm valores próprios".</summary>
+    public bool HasOverrides => CurrencyOverride is not null || InvoiceLanguageOverride is not null || CoverLetterLanguageOverride is not null;
+
+    internal void Set(PayorData data, DateTimeOffset now)
     {
         AddressId = data.AddressId;
         Share = data.Share;
         PoNumber = data.PoNumber;
+        if (data.Overrides is { } o)
+        {
+            CurrencyOverride = o.Currency;
+            InvoiceLanguageOverride = o.InvoiceLanguage;
+            CoverLetterLanguageOverride = o.CoverLetterLanguage;
+        }
+
+        if (data.Contacts is { } contacts)
+        {
+            SetContacts(contacts, now);
+        }
+        else if (_contacts.Count == 0)
+        {
+            // A new Payor starts with itself as its primary Invoice Contact, at its main e-mail (ADR-0035 §7).
+            _contacts.Add(new InvoiceContact(Guid.CreateVersion7(now), PersonId, null, null, null, true, 0));
+        }
+    }
+
+    /// <summary>Replaces the Invoice Contacts, keeping the row (and its id) of a Person that stays.</summary>
+    private void SetContacts(IReadOnlyList<InvoiceContactData> contacts, DateTimeOffset now)
+    {
+        var existing = _contacts.GroupBy(c => c.PersonId).ToDictionary(g => g.Key, g => g.First());
+        _contacts.Clear();
+        for (var i = 0; i < contacts.Count; i++)
+        {
+            var data = contacts[i];
+            var row = existing.TryGetValue(data.PersonId, out var found) ? found : new InvoiceContact(Guid.CreateVersion7(now), data.PersonId, null, null, null, false, i);
+            row.Set(data, i);
+            _contacts.Add(row);
+        }
     }
 
     internal void MoveTo(Guid personId) => PersonId = personId;
+
+    /// <summary>Contacts on a merged Person move to the kept one; if the kept one was already a contact, one row stays (the primary).</summary>
+    internal bool MoveContacts(IReadOnlySet<Guid> merged, Guid kept)
+    {
+        if (!_contacts.Any(c => merged.Contains(c.PersonId)))
+        {
+            return false;
+        }
+
+        foreach (var contact in _contacts.Where(c => merged.Contains(c.PersonId)))
+        {
+            contact.MoveTo(kept);
+        }
+
+        foreach (var group in _contacts.GroupBy(c => c.PersonId).Where(g => g.Count() > 1).ToList())
+        {
+            var ordered = group.OrderByDescending(c => c.IsPrimary).ThenBy(c => c.SortOrder).ThenBy(c => c.Id).ToList();
+            foreach (var other in ordered.Skip(1))
+            {
+                _contacts.Remove(other);
+            }
+        }
+
+        return true;
+    }
 
     internal void Absorb(ArrangementPayor other)
     {
         Share += other.Share;
         AddressId ??= other.AddressId;
         PoNumber ??= other.PoNumber;
+        CurrencyOverride ??= other.CurrencyOverride;
+        InvoiceLanguageOverride ??= other.InvoiceLanguageOverride;
+        CoverLetterLanguageOverride ??= other.CoverLetterLanguageOverride;
+        var next = _contacts.Count == 0 ? 0 : _contacts.Max(c => c.SortOrder) + 1;
+        foreach (var c in other._contacts.Where(c => _contacts.All(mine => mine.PersonId != c.PersonId)).OrderBy(c => c.SortOrder))
+        {
+            // A copy: an owned row never changes owner (EF Core).
+            _contacts.Add(new InvoiceContact(Guid.CreateVersion7(), c.PersonId, c.EmailId, c.AddressId, c.PhoneId, false, next++));
+        }
+
+        if (_contacts.Count > 0 && !_contacts.Any(c => c.IsPrimary))
+        {
+            _contacts.OrderBy(c => c.SortOrder).First().Promote();
+        }
     }
 }
+
+/// <summary>
+/// A Person who receives a Payor's Invoices (glossary: Invoice Contact; ADR-0035 §7), reached at contact points chosen for the
+/// role by reference (never copied). Blank e-mail or phone means the Person's main one; a blank delivery address means the
+/// Payor's billing address, where the invoice and the NFS-e go by default (ADR-0045 §4).
+/// </summary>
+public sealed class InvoiceContact(Guid id, Guid personId, Guid? emailId, Guid? addressId, Guid? phoneId, bool isPrimary, int sortOrder)
+{
+    public Guid Id { get; private set; } = id;
+    public Guid PersonId { get; private set; } = personId;
+    public Guid? EmailId { get; private set; } = emailId;
+
+    /// <summary>The delivery address, only when the invoice is mailed somewhere other than the Payor's billing address.</summary>
+    public Guid? AddressId { get; private set; } = addressId;
+
+    public Guid? PhoneId { get; private set; } = phoneId;
+
+    /// <summary>The addressee ("A/C"); exactly one per Payor.</summary>
+    public bool IsPrimary { get; private set; } = isPrimary;
+
+    public int SortOrder { get; private set; } = sortOrder;
+
+    internal void Set(InvoiceContactData data, int order)
+    {
+        EmailId = data.EmailId;
+        AddressId = data.AddressId;
+        PhoneId = data.PhoneId;
+        IsPrimary = data.Primary;
+        SortOrder = order;
+    }
+
+    internal void MoveTo(Guid personId) => PersonId = personId;
+
+    internal void Promote() => IsPrimary = true;
+}
+
+/// <summary>
+/// The terms that apply to one Payor's Invoice (spec §1.2): each override when set, else the arrangement's value, with where
+/// it came from ("da regra" / "deste pagador"). The screen shows them; the Pre-bill snapshot stores them resolved (ADR-0055 §1).
+/// </summary>
+public static class PayorTerms
+{
+    public static EffectivePayorTerms Resolve(BillingArrangement arrangement, ArrangementPayor payor) => new(
+        Pick(payor.CurrencyOverride, arrangement.Currency),
+        Pick(payor.InvoiceLanguageOverride, arrangement.InvoiceLanguage),
+        Pick(payor.CoverLetterLanguageOverride, arrangement.CoverLetterLanguage));
+
+    private static Effective<T> Pick<T>(T? own, T? arrangement) =>
+        own is not null ? new(own, EffectiveOrigin.Payor) : new(arrangement, EffectiveOrigin.Arrangement);
+}
+
+/// <summary>Where an effective value comes from.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<EffectiveOrigin>))]
+public enum EffectiveOrigin
+{
+    /// <summary>The arrangement's value ("da regra").</summary>
+    Arrangement,
+
+    /// <summary>This Payor's own value ("deste pagador").</summary>
+    Payor,
+}
+
+public sealed record Effective<T>(T? Value, EffectiveOrigin Origin);
+
+public sealed record EffectivePayorTerms(Effective<string> Currency, Effective<string> InvoiceLanguage, Effective<string> CoverLetterLanguage);
 
 /// <summary>
 /// One row of an arrangement's Billing Coverage (glossary: Billing Coverage): it bills one kind of item of one Matter from
@@ -314,11 +552,24 @@ public static class Months
 }
 
 /// <summary>An arrangement's settings as sent (Payors and Coverage apart).</summary>
+/// <param name="FixedFee">Null keeps the fixed-fee terms.</param>
+/// <param name="InstalmentsNeedApproval">Null keeps the setting.</param>
 public sealed record ArrangementData(
-    string Name, Guid? FeeTypeId, string Currency, string InvoiceLanguage, string? CoverLetterLanguage, string? Narrative, string? Notes);
+    string Name, Guid? FeeTypeId, string Currency, string InvoiceLanguage, string? CoverLetterLanguage, string? Narrative, string? Notes,
+    FixedFeeTerms? FixedFee = null, bool? InstalmentsNeedApproval = null);
 
-/// <summary>A Payor as sent: <see cref="AddressId"/> null means the Person's main address.</summary>
-public sealed record PayorData(Guid PersonId, Guid? AddressId, decimal Share, string? PoNumber = null);
+/// <summary>
+/// A Payor as sent: <see cref="AddressId"/> null means the Person's main address. <see cref="Overrides"/> and
+/// <see cref="Contacts"/> null keep what the Payor has (a new Payor: no overrides, itself as primary Invoice Contact).
+/// </summary>
+public sealed record PayorData(
+    Guid PersonId, Guid? AddressId, decimal Share, string? PoNumber = null, PayorOverrides? Overrides = null, IReadOnlyList<InvoiceContactData>? Contacts = null);
+
+/// <summary>A Payor's own values (spec §1.2): null means the arrangement's.</summary>
+public sealed record PayorOverrides(string? Currency = null, string? InvoiceLanguage = null, string? CoverLetterLanguage = null);
+
+/// <summary>An Invoice Contact as sent: blank e-mail or phone means the Person's main one; blank address, the Payor's billing address.</summary>
+public sealed record InvoiceContactData(Guid PersonId, Guid? EmailId = null, Guid? AddressId = null, Guid? PhoneId = null, bool Primary = false);
 
 /// <summary>Whether an arrangement can bill (spec §2 rule 7). Declared in the order the list's tabs show them.</summary>
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ArrangementStatus>))]
@@ -341,6 +592,12 @@ public enum ArrangementChangeKind
     Deactivated,
     Activated,
     PayorsMerged,
+    InstalmentsGenerated,
+    InstalmentAdded,
+    InstalmentChanged,
+    InstalmentApproved,
+    InstalmentUnapproved,
+    InstalmentDeleted,
 }
 
 /// <summary>

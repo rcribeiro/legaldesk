@@ -52,6 +52,7 @@ public static class TimeExpenseModule
         services.TryAddScoped<LegalDesk.Modules.Billing.Contracts.IEbillingProfiles, NoEbillingProfiles>();
         services.AddScoped<IUnbilledWork, UnbilledWork>();
         services.AddScoped<ICategoryDirectory, CategoryDirectory>();
+        services.AddScoped<IProfessionalPeriods, ProfessionalPeriods>();
         services.AddScoped<ITimeBillingReview, TimeBillingReview>(); // what a held Pre-bill waits for (ADR-0053 §8)
         services.AddScoped<MatterLookupService>();
         services.AddScoped<ITenantSettingsProvider, TimeExpenseSettings>();

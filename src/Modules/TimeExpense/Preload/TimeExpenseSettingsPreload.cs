@@ -45,6 +45,9 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
         new("billing-increment-not-mapped", "adr-0044"), // not a whole number of 1 to 60 minutes: the default (10) applies
         new("complementary-time-client-not-migrated", "adr-0044"), // the Client wasn't migrated: no Complementary Time Client
         new("vacation-matter-not-mapped", "adr-0044"), // not migrated, or not a Matter of that Client: no Vacation Matter
+        // LegalDesk 12 showed revised time to every timekeeper: here a Permission per Profile (time-entries.view-own-billable-time,
+        // owner 2026-12-01), which the Tenant Admin grants to the Profiles that should see it (no Profiles Pre-load yet).
+        new("billable-time-shown-to-timekeepers", "adr-0036"),
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -68,9 +71,9 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
             [TimeExpenseSettings.BillingIncrementMinutes] = TenantSettingValues.ToJson(null),
             [TimeExpenseSettings.ComplementaryTimeClientId] = TenantSettingValues.ToJson(null),
             [TimeExpenseSettings.VacationMatterId] = TenantSettingValues.ToJson(null),
-            // S is on; N or empty off (general level only; other levels are a Readiness Scan finding, as the Cut-off's).
+            // S is on; N or empty off (general level only; other levels are a Readiness Scan finding, as the Cut-off's). The
+            // revised-time preference is reported, not mapped: the view-billing Permissions replace it (ADR-0036).
             [TimeExpenseSettings.JustifyBillableCuts] = TenantSettingValues.ToJson(preferences.GetValueOrDefault(JustifyCuts) == "S"),
-            [TimeExpenseSettings.ShowBillableTimeOnTimesheet] = TenantSettingValues.ToJson(preferences.GetValueOrDefault(ShowRevisedTime) == "S"),
         };
 
         var increment = preferences.GetValueOrDefault(Increment);
@@ -84,6 +87,11 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
             {
                 report.Warning("billing-increment-not-mapped", Increment);
             }
+        }
+
+        if (string.Equals(preferences.GetValueOrDefault(ShowRevisedTime), "S", StringComparison.OrdinalIgnoreCase))
+        {
+            report.Warning("billable-time-shown-to-timekeepers", ShowRevisedTime);
         }
 
         // In a dry run Legal's step wrote nothing yet, so the Client and Matter can't be looked up: nothing to check or write.

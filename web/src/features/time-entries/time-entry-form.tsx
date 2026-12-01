@@ -110,7 +110,7 @@ export function TimeEntryForm({
   const professionalId = professional?.id ?? "";
   // Billed as (ADR-0036 §8): only with time-entries.change-billed-as, and never on the User's own time; empty = the worker.
   const [billedAs, setBilledAs] = useState<ProfessionalOption | null>(
-    entry && entry.billedAs.id !== entry.professional.id ? { ...entry.billedAs, displayName: null } : null,
+    entry?.billedAs && entry.billedAs.id !== entry.professional.id ? { ...entry.billedAs, displayName: null } : null,
   );
   const billedAsRef = useRef<HTMLInputElement>(null);
   // Billed-as and billable change only on Revisão por caso (ADR-0053 §7): the form never sends them.

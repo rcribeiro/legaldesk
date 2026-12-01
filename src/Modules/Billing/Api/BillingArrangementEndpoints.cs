@@ -130,10 +130,15 @@ internal static class BillingArrangementEndpoints
 }
 
 /// <summary>An arrangement's settings as sent. Currency and languages default to the Client's defaults (today BRL and Portuguese).</summary>
+/// <remarks><see cref="FixedFee"/> and <see cref="InstalmentsNeedApproval"/> left out keep what the arrangement has.</remarks>
 internal record ArrangementRequest(string? Name, Guid? FeeTypeId, string? Currency, string? InvoiceLanguage, string? CoverLetterLanguage, string? Narrative, string? Notes)
 {
+    public FixedFeeTerms? FixedFee { get; init; }
+
+    public bool? InstalmentsNeedApproval { get; init; }
+
     public ArrangementData ToData() => new(Name ?? "", FeeTypeId, Currency ?? BillingArrangement.DefaultCurrency, InvoiceLanguage ?? BillingArrangement.DefaultLanguage,
-        string.IsNullOrWhiteSpace(CoverLetterLanguage) ? null : CoverLetterLanguage, Narrative, Notes);
+        string.IsNullOrWhiteSpace(CoverLetterLanguage) ? null : CoverLetterLanguage, Narrative, Notes, FixedFee, InstalmentsNeedApproval);
 }
 
 /// <summary><see cref="Payors"/> empty or missing: the Client's Person pays 100% at its main address.</summary>
@@ -147,10 +152,13 @@ internal sealed record UpdateArrangementRequest(
     IReadOnlyList<PayorRequest>? Payors)
     : ArrangementRequest(Name, FeeTypeId, Currency, InvoiceLanguage, CoverLetterLanguage, Narrative, Notes);
 
-/// <summary>A Payor as sent: no address means the Person's main address.</summary>
-internal sealed record PayorRequest(Guid PersonId, Guid? AddressId, decimal Share, string? PoNumber)
+/// <summary>
+/// A Payor as sent: no address means the Person's main address. <see cref="Overrides"/> or <see cref="Contacts"/> left out keep
+/// what the Payor has (a new Payor: no overrides, itself as its primary Invoice Contact).
+/// </summary>
+internal sealed record PayorRequest(Guid PersonId, Guid? AddressId, decimal Share, string? PoNumber, PayorOverrides? Overrides, IReadOnlyList<InvoiceContactData>? Contacts)
 {
-    public PayorData ToData() => new(PersonId, AddressId, Share, PoNumber);
+    public PayorData ToData() => new(PersonId, AddressId, Share, PoNumber, Overrides, Contacts);
 }
 
 internal sealed record CoverageRequest(int? Version, IReadOnlyList<CoverageInput>? Coverage, string? Reason);

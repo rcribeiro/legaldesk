@@ -302,6 +302,16 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
 
         await dataIssues.SyncMigrationIssuesAsync(TimeExpenseDataIssues.WorkGroup, ids, issues, ct);
         report.Totals["active"] = await db.WorkGroups.LongCountAsync(g => g.LegacySource == GroupSource && g.Active, ct);
+
+        // Readiness (docs/specs/access-by-permission.md §3.6, records-for-others-unscoped): Users who record for others without
+        // view-all and lead no time-entries group see only what they record (ADR-0036 §11). A count, never their names (ADR-0025).
+        var recorders = await users.HoldingAsync([Permissions.TimeEntriesRecordForOthers], ct);
+        var seeAll = await users.MayEverAsync(recorders.ToList(), [Permissions.TimeEntriesViewAll, Permissions.TimeEntriesApproveAny], ct);
+        var leaderLogins = (await db.WorkGroups.AsNoTracking().Where(g => g.Active && g.ForTimeEntries).ToListAsync(ct))
+            .SelectMany(g => g.Members.Where(m => m.Role == WorkGroupRole.Leader).Select(m => m.ProfessionalId)).Distinct().ToList();
+        var leading = (await db.Professionals.AsNoTracking().WhereIn(p => p.Id, leaderLogins).Where(p => p.Login != null).Select(p => p.Login!).ToListAsync(ct))
+            .ToHashSet(StringComparer.Ordinal);
+        report.Totals["recordsForOthersUnscoped"] = recorders.Count(l => !seeAll.Contains(l) && !leading.Contains(l));
     }
 
     private static string Settings(WorkGroup g) =>
