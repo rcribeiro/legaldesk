@@ -133,14 +133,50 @@ public sealed class AccessCacheTests(DatabaseFixture database)
             {
                 await call;
             }
-            catch (OperationCanceledException)
+            catch (Exception e) when (e is OperationCanceledException or System.Data.Common.DbException)
             {
-                // the aborted request's own wait
+                // The aborted request's own failure, whatever form it takes: its wait ends (OperationCanceledException), or its
+                // own generation read is cancelled, which ODP.NET reports as ORA-01013 (an OracleException), not as a
+                // cancellation. Only the callers that stay are under test.
             }
 
             await scope.DisposeAsync();
             return null;
         }
+    }
+
+    /// <summary>
+    /// Deterministic: the caller that starts a shared load leaves (its token cancelled, its own resources disposed) while the
+    /// load is held half-way; the load still completes for the callers that stayed, and is cached.
+    /// </summary>
+    [Fact]
+    public async Task A_shared_load_finishes_for_the_callers_that_stay_when_the_caller_that_started_it_leaves()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var cache = new BoundedCache("test", sizeLimitBytes: 1_000);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loads = 0;
+        async Task<string> Load()
+        {
+            Interlocked.Increment(ref loads);
+            started.SetResult();
+            await release.Task; // the database round trip, held until the first caller has left
+            return "access";
+        }
+
+        using var leave = new CancellationTokenSource();
+        var first = cache.GetOrLoadAsync("k", Load, TimeSpan.FromMinutes(1), _ => 10, leave.Token);
+        await started.Task;
+        var stayed = Enumerable.Range(0, 5).Select(i => cache.GetOrLoadAsync("k", Load, TimeSpan.FromMinutes(1), _ => 10, ct)).ToList();
+
+        await leave.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        release.SetResult();
+
+        Assert.All(await Task.WhenAll(stayed), v => Assert.Equal("access", v));
+        Assert.Equal("access", await cache.GetOrLoadAsync("k", () => Task.FromResult("reloaded"), TimeSpan.FromMinutes(1), _ => 10, ct));
+        Assert.Equal(1, loads);
     }
 
     [Fact]
