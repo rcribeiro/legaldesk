@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 {
     [DbContext(typeof(TimeExpenseDbContext))]
-    [Migration("20261201033458_BillingReview")]
+    [Migration("20261201140000_BillingReview")]
     partial class BillingReview
     {
         /// <inheritdoc />
