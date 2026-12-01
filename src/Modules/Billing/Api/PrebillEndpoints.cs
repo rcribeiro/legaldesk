@@ -30,8 +30,8 @@ internal static class PrebillEndpoints
         prebills.MapGet("/{id:guid}/lines", async (Guid id, Guid? matterId, PrebillLineKind? kind, string? after, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
             await service.LinesAsync(id, matterId, kind, after, pageSize ?? 50, await ActorAsync(http), ct) is { } page ? Results.Ok(page) : Results.NotFound())
             .RequirePermission(Permissions.PrebillsView);
-        prebills.MapGet("/{id:guid}/history", async (Guid id, PrebillService service, CancellationToken ct) =>
-            await service.HistoryAsync(id, ct) is { } history ? Results.Ok(history) : Results.NotFound())
+        prebills.MapGet("/{id:guid}/history", async (Guid id, PrebillService service, HttpContext http, CancellationToken ct) =>
+            await service.HistoryAsync(id, await ActorAsync(http), ct) is { } history ? Results.Ok(history) : Results.NotFound())
             .RequirePermission(Permissions.PrebillsView);
         prebills.MapPost("/{id:guid}/cancel", async (Guid id, CancelPrebillRequest request, PrebillService service, HttpContext http, CancellationToken ct) =>
             await service.CancelAsync(id, request.Version ?? 0, request.Reason, await ActorAsync(http), ct) switch
