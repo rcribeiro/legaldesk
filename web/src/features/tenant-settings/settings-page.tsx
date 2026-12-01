@@ -16,6 +16,7 @@ import { HolidaySettings } from "./holiday-settings";
 import { CutoffSettings, type SettingsResponse } from "./cutoff-settings";
 import { tenantSettingsMessages } from "./messages";
 import { NumberingSettings } from "./numbering-settings";
+import { ValuationSettings } from "./valuation-settings";
 
 const INCREMENT = "timeExpense.billingIncrementMinutes";
 const CLIENT = "timeExpense.complementaryTimeClientId";
@@ -231,6 +232,7 @@ export function SettingsPage() {
       <ExportSettings settings={loaded} onSaved={apply} />
       <HolidaySettings settings={loaded} onSaved={apply} />
       <NumberingSettings settings={loaded} onSaved={apply} />
+      <ValuationSettings settings={loaded} onSaved={apply} />
     </section>
   );
 }

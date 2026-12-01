@@ -8,16 +8,20 @@ using Microsoft.EntityFrameworkCore;
 namespace LegalDesk.Modules.TimeExpense.Application;
 
 /// <summary>
-/// Whose Time Entries a User sees (ADR-0036): everyone's with <c>time-entries.view-all</c>,
-/// <c>time-entries.record-for-others</c> or <c>time-entries.approve-any</c>, otherwise the Professional linked to their sign-in and the team they lead through
-/// Work Groups with the time-entries purpose, on the days they led them (ADR-0043). The one rule behind the
+/// Whose Time Entries a User sees (ADR-0036): everyone's with <c>time-entries.view-all</c> or <c>time-entries.approve-any</c>,
+/// otherwise the Professional linked to their sign-in and the team they lead through Work Groups with the time-entries purpose,
+/// on the days they led them (ADR-0043), plus, with <c>time-entries.record-for-others</c>, the entries they recorded themselves
+/// (ADR-0036 §11: recording for others no longer shows everyone's time; docs/specs/access-by-permission.md §3.4). The one rule behind the
 /// time entries list and the Home Dashboard's time Datasets (ADR-0040 §1: the same code as the list endpoint).
 /// </summary>
 internal static class TimeEntryScope
 {
     public static bool SeesAll(IReadOnlySet<string>? permissions) =>
-        permissions is not null && (permissions.Contains(Permissions.TimeEntriesViewAll) || permissions.Contains(Permissions.TimeEntriesRecordForOthers)
+        permissions is not null && (permissions.Contains(Permissions.TimeEntriesViewAll)
             || permissions.Contains(Permissions.TimeEntriesApproveAny)); // who may approve anyone's time sees it (ADR-0042 §5)
+
+    /// <summary>With <c>time-entries.record-for-others</c> a User also sees the entries they recorded, for whomever (ADR-0036 §11).</summary>
+    public static bool SeesRecorded(IReadOnlySet<string>? permissions) => permissions?.Contains(Permissions.TimeEntriesRecordForOthers) == true;
 
     /// <summary>At most this many (Professional, days) ranges in one visibility filter; beyond it the exact subquery filter is used.</summary>
     public const int MaxRanges = 1_000;
@@ -36,23 +40,33 @@ internal static class TimeEntryScope
     /// is the context the entries are read from. Null when the User is no Professional.
     /// </summary>
     public static async Task<Expression<Func<TimeEntry, bool>>?> VisibleAsync(
-        TimeExpenseDbContext db, WorkGroupDirectory directory, string login, CancellationToken ct, Microsoft.Extensions.Logging.ILogger? logger = null)
+        TimeExpenseDbContext db, WorkGroupDirectory directory, string login, CancellationToken ct, Microsoft.Extensions.Logging.ILogger? logger = null,
+        bool recorded = false)
     {
         var authority = await directory.AuthorityAsync(login, WorkGroupPurpose.TimeEntries, ct);
         var own = authority.Own ?? await OwnProfessionalIdAsync(db, login, ct);
         if (own is not { } id)
         {
-            return null;
+            // A User who is no Professional (a secretary, say) still sees what they recorded for others.
+            return recorded ? RecordedBy(null, login) : null;
         }
 
         var ranges = authority.Periods.SelectMany(p => Merge(p.Value).Select(r => (Professional: p.Key, r.From, r.To))).ToList();
         if (ranges.Count > MaxRanges)
         {
             Fallback(logger, ranges.Count);
-            return Exact(db, id);
+            return recorded ? RecordedBy(Exact(db, id), login) : Exact(db, id);
         }
 
-        return Ranges(id, ranges);
+        return recorded ? RecordedBy(Ranges(id, ranges), login) : Ranges(id, ranges);
+    }
+
+    /// <summary><paramref name="visible"/> <c>OR created_by = login</c> (index <c>time_entry (created_by, worked_on)</c>).</summary>
+    private static Expression<Func<TimeEntry, bool>> RecordedBy(Expression<Func<TimeEntry, bool>>? visible, string login)
+    {
+        var entry = visible?.Parameters[0] ?? Expression.Parameter(typeof(TimeEntry), "e");
+        Expression mine = Expression.Equal(Expression.Property(entry, nameof(TimeEntry.CreatedBy)), Parameter(login));
+        return Expression.Lambda<Func<TimeEntry, bool>>(visible is null ? mine : Expression.OrElse(visible.Body, mine), entry);
     }
 
     /// <summary>

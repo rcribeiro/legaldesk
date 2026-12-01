@@ -1,4 +1,5 @@
 using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Identity.Contracts;
@@ -12,7 +13,7 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// time is recorded (as in LegalDesk 12, a secretary recording for a lawyer sees the lawyer's), Legal's search with those
 /// boosted, and whether each Matter can take an entry on the day.
 /// </summary>
-internal sealed class MatterLookupService(TimeExpenseDbContext db, IMatterSearch search, TimeExpenseClock clock)
+internal sealed class MatterLookupService(TimeExpenseDbContext db, IMatterSearch search, TimeExpenseClock clock, IWorkGroupDirectory workGroups)
 {
     /// <summary>Recent covers this many days (product owner, 2026-11-30; LegalDesk 12: 30).</summary>
     public const int RecentDays = 60;
@@ -27,12 +28,12 @@ internal sealed class MatterLookupService(TimeExpenseDbContext db, IMatterSearch
     {
         var own = await TimeEntryScope.OwnProfessionalIdAsync(db, actor.Login, ct);
         var professionalId = query.ProfessionalId ?? own;
-        if (professionalId is { } pid && pid != own && !TimeEntryScope.SeesAll(actor.Permissions))
+        var workedOn = query.WorkedOn ?? clock.Today;
+        if (professionalId is { } pid && pid != own && !TimeEntryScope.SeesAll(actor.Permissions) && !await MayRecordForAsync(actor, pid, workedOn, ct))
         {
             return LookupOutcome.Forbidden;
         }
 
-        var workedOn = query.WorkedOn ?? clock.Today;
         var closedExempt = actor.Can(Permissions.TimeEntriesClosedMatter);
         IReadOnlyList<Guid> recent = [], favorites = [], mine = [];
         if (professionalId is { } p)
@@ -82,11 +83,21 @@ internal sealed class MatterLookupService(TimeExpenseDbContext db, IMatterSearch
             ? db.Database.ExecuteSqlAsync($"SELECT ID FROM PROFESSIONAL WHERE ID = {professionalId} FOR UPDATE", ct)
             : db.Database.ExecuteSqlAsync($"SELECT id FROM professional WHERE id = {professionalId} FOR UPDATE", ct);
 
+    /// <summary>
+    /// Whether the actor may record time for <paramref name="professionalId"/> on <paramref name="day"/>, as the Timesheet form
+    /// would: <c>record-for-others</c> for anyone; or <c>record</c> and <c>edit-team</c> with the Work Group's record right
+    /// (ADR-0036 §11, ADR-0043). The Matter picker then searches for them.
+    /// </summary>
+    private async Task<bool> MayRecordForAsync(Actor actor, Guid professionalId, DateOnly day, CancellationToken ct) =>
+        actor.Can(Permissions.TimeEntriesRecordForOthers)
+        || (actor.Can(Permissions.TimeEntriesRecord) && actor.Can(Permissions.TimeEntriesEditTeam)
+            && await workGroups.CanAsync(actor.Login, WorkGroupRight.Record, professionalId, WorkGroupPurpose.TimeEntries, day, ct));
+
     /// <summary>Stars or un-stars a Matter for a Professional; whoever may record time for the Professional may do it.</summary>
     public async Task<FavoriteOutcome> SetFavoriteAsync(Guid professionalId, Guid matterId, bool favorite, Actor actor, CancellationToken ct)
     {
-        var mayRecord = actor.Can(Permissions.TimeEntriesRecordForOthers)
-            || (actor.Can(Permissions.TimeEntriesRecord) && await TimeEntryScope.OwnProfessionalIdAsync(db, actor.Login, ct) == professionalId);
+        var mayRecord = (actor.Can(Permissions.TimeEntriesRecord) && await TimeEntryScope.OwnProfessionalIdAsync(db, actor.Login, ct) == professionalId)
+            || await MayRecordForAsync(actor, professionalId, clock.Today, ct);
         if (!mayRecord)
         {
             return FavoriteOutcome.Forbidden;

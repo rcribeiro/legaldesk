@@ -27,6 +27,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<MatterRateTerms> MatterRateTerms => Set<MatterRateTerms>();
     public DbSet<ClientRateDefault> ClientRateDefaults => Set<ClientRateDefault>();
     public DbSet<RateChange> RateChanges => Set<RateChange>();
+    public DbSet<RateRule> RateRules => Set<RateRule>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -102,6 +103,25 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
             payor.HasIndex("ArrangementId", nameof(ArrangementPayor.PersonId));
             payor.HasIndex(p => p.PersonId);
             payor.HasIndex(p => p.AddressId);
+            payor.Property(p => p.CurrencyOverride).HasMaxLength(3);
+            payor.Property(p => p.InvoiceLanguageOverride).HasMaxLength(5);
+            payor.Property(p => p.CoverLetterLanguageOverride).HasMaxLength(5);
+
+            // Invoice Contacts (ADR-0035 §7, spec §1.2). person_id references Legal's person, and email_id, address_id and
+            // phone_id its contact points (never deleted, ADR-0035 §3): cross-module foreign keys written as SQL in the migration.
+            payor.OwnsMany(p => p.Contacts, contact =>
+            {
+                contact.ToTable(this.PortableTable("billing_arrangement_payor_contact"));
+                contact.WithOwner().HasForeignKey("PayorId").HasConstraintName(this.IsOracle() ? "FK_BILLING_ARRANGEMENT_PAYOR_CONTACT_PAYOR" : "fk_billing_arrangement_payor_contact_payor"); // within PostgreSQL's 63 characters
+                contact.HasKey(c => c.Id);
+                contact.Property(c => c.Id).ValueGeneratedNever();
+                contact.HasIndex("PayorId", nameof(InvoiceContact.SortOrder));
+                contact.HasIndex(c => c.PersonId); // merges and "used as Invoice Contact" look Persons up
+                contact.HasIndex(c => c.EmailId);
+                contact.HasIndex(c => c.AddressId);
+                contact.HasIndex(c => c.PhoneId);
+            });
+            payor.Navigation(p => p.Contacts).HasField("_contacts");
         });
         arrangement.Navigation(a => a.Payors).HasField("_payors");
         arrangement.HasMany(a => a.Coverage).WithOne().HasForeignKey(c => c.ArrangementId).OnDelete(DeleteBehavior.Cascade);
@@ -228,6 +248,35 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         clientDefault.HasOne<RateTable>().WithMany().HasForeignKey(d => d.RateTableId).OnDelete(DeleteBehavior.Restrict);
         clientDefault.Property(d => d.UpdatedBy).HasMaxLength(200);
         clientDefault.Property(d => d.Version).IsConcurrencyToken();
+
+        // Rate Rules (ADR-0039). scope_id and target_id point to this module's tables or to other modules' (Client, Matter, Category,
+        // Professional) depending on their kind, so they carry no foreign key; the service checks them on save.
+        var rule = modelBuilder.Entity<RateRule>();
+        rule.ToTable(this.PortableTable("rate_rule"), t =>
+        {
+            t.HasAllowedValues<RateScope>(this, "scope_kind");
+            t.HasAllowedValues<RateTarget>(this, "target_kind");
+            t.HasAllowedValues<RateAdjustment>(this, "adjustment");
+            t.HasAllowedValues<RateCombine>(this, "combine");
+        });
+        rule.Property(r => r.Id).ValueGeneratedNever();
+        rule.Property(r => r.ScopeKind).HasConversion<string>().HasMaxLength(20);
+        rule.Property(r => r.TargetKind).HasConversion<string>().HasMaxLength(20);
+        rule.Property(r => r.Adjustment).HasConversion<string>().HasMaxLength(30);
+        rule.Property(r => r.Combine).HasConversion<string>().HasMaxLength(20);
+        rule.Property(r => r.Amount).HasPrecision(18, 4);
+        rule.Property(r => r.Percent).HasPrecision(9, 4);
+        rule.Property(r => r.Currency).HasMaxLength(3);
+        rule.Property(r => r.Note).HasMaxLength(RateRule.NoteMaxLength);
+        rule.Property(r => r.CreatedBy).HasMaxLength(200);
+        rule.Property(r => r.UpdatedBy).HasMaxLength(200);
+        rule.Property(r => r.LegacySource).HasMaxLength(60);
+        rule.Property(r => r.LegacyId).HasMaxLength(100);
+        rule.Property(r => r.Version).IsConcurrencyToken();
+        rule.HasIndex(r => new { r.ScopeKind, r.ScopeId, r.TargetKind, r.TargetId, r.StartMonth }); // overlap check and a scope's rules
+        rule.HasIndex(r => new { r.TargetKind, r.TargetId }); // a Professional's or Category's rules
+        rule.HasIndex(r => new { r.StartMonth, r.Id }); // the list's default order
+        rule.HasIndex(r => new { r.LegacySource, r.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
 
         var rateChange = modelBuilder.Entity<RateChange>();
         rateChange.ToTable(this.PortableTable("rate_change"), t =>

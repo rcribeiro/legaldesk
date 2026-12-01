@@ -396,6 +396,8 @@ UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'R', id_profissional_reprovacao
   data_reprovacao = TIMESTAMP '2024-03-05 10:00:00 -03:00', justificativa_profissional = 'A pesquisa está na descrição',
   possui_justificativa = 'S', situacao_justificativa = 'P', data_alteracao = TIMESTAMP '2024-03-06 15:30:00 -03:00' WHERE id_timesheet = 'ts-1';
 UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'A' WHERE id_timesheet = 'ts-2';
+-- ts-2 recorded by a secretary for prof-2 (LegalDesk 12 keeps the sign-in name as typed): the Pre-load's created_by.
+UPDATE ldesk.fat_timesheet SET usuario_inclusao = 'Sara.Secretaria' WHERE id_timesheet = 'ts-2';
 UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'R', id_profissional_reprovacao = 'prof-2', data_reprovacao = TIMESTAMP '2022-05-03 09:00:00 -03:00',
   justificativa_profissional = 'Discordo', possui_justificativa = 'S', situacao_justificativa = 'R' WHERE id_timesheet = 'ts-4';
 UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'X' WHERE id_timesheet = 'ts-7';

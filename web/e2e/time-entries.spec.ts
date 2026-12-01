@@ -277,3 +277,22 @@ test("the matter picker finds a matter by its words and keeps favorites", async 
     "false",
   );
 });
+
+// docs/specs/access-by-permission.md example 10: a secretary (Secretariado: record-for-others, no view-all) records for a
+// partner outside any Work Group of hers, so the Matter picker searches for that partner. Synthetic data only.
+test("a secretary picks a matter for the partner she records for", async ({ page, browser }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  const title = `Parecer secretaria ${stamp}`;
+  await createClientWithMatter(page, `Cliente secretaria ${stamp}`, title);
+
+  const context = await browser.newContext();
+  const secretary = await context.newPage();
+  await signIn(secretary, "iris.secretary");
+  await secretary.goto("/time-entries/new");
+  await secretary.getByRole("combobox", { name: "Profissional" }).fill("CAR");
+  await secretary.getByRole("option", { name: /CAR/ }).first().click();
+  await secretary.getByRole("combobox", { name: "Caso" }).fill(`secretaria ${stamp}`);
+  await expect(secretary.getByRole("option", { name: new RegExp(title) })).toBeVisible();
+  await context.close();
+});

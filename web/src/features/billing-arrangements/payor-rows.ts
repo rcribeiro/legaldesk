@@ -1,0 +1,38 @@
+import type { ContactPoint, PayorCandidate } from "./api";
+
+/** An Invoice Contact as the screen edits it ("" = blank: the main e-mail/phone, the Payor's billing address). */
+export type ContactRow = {
+  personId: string;
+  personName: string;
+  emailId: string;
+  addressId: string;
+  phoneId: string;
+  primary: boolean;
+  emails: ContactPoint[];
+  phones: ContactPoint[];
+  addresses: ContactPoint[];
+  fallback: string[];
+};
+
+/** A Payor's own values as typed ("" = the arrangement's). */
+export type OverrideRow = { currency: string; invoiceLanguage: string; coverLetterLanguage: string };
+
+/** The arrangement's values the overrides fall back to. */
+export type ArrangementTerms = { currency: string; invoiceLanguage: string; coverLetterLanguage: string };
+
+export const hasOverrides = (o: OverrideRow) => !!(o.currency.trim() || o.invoiceLanguage || o.coverLetterLanguage);
+
+export function contactFrom(person: PayorCandidate, primary: boolean): ContactRow {
+  return {
+    personId: person.id,
+    personName: person.name,
+    emailId: "",
+    addressId: "",
+    phoneId: "",
+    primary,
+    emails: person.emails,
+    phones: person.phones,
+    addresses: person.addresses.map((a) => ({ id: a.id, label: a.label, main: a.main, archived: false })),
+    fallback: [],
+  };
+}

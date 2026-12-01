@@ -91,6 +91,8 @@ export const migrationReportMessages = defineMessages({
     "total:minutes:Billed": "Minutos faturados",
     "total:minutes:WrittenOff": "Minutos em write-off",
     "total:legacyMinutes": "Minutos lidos do sistema anterior",
+    "total:recordsForOthersUnscoped":
+      "Usuários que lançam horas para outros, não veem as horas de todos e não lideram grupo de trabalho (verão só o que lançarem)",
     rebuiltHelp: "Refeitos a partir do histórico mensal do sistema anterior: não há um para cada linha lida.",
     "entity:archive": "Arquivo do sistema anterior",
     controlTotals: "Totais no novo sistema",
@@ -400,6 +402,8 @@ export const migrationReportMessages = defineMessages({
     "total:minutes:Billed": "Billed minutes",
     "total:minutes:WrittenOff": "Written-off minutes",
     "total:legacyMinutes": "Minutes read from the previous system",
+    "total:recordsForOthersUnscoped":
+      "Users who record time for others, don't see everyone's time and lead no work group (they will see only what they record)",
     rebuiltHelp: "Rebuilt from the legacy system's monthly history: there isn't one per row read.",
     "entity:archive": "Legacy archive",
     controlTotals: "Totals in the new system",
@@ -712,6 +716,8 @@ export const migrationReportMessages = defineMessages({
     "total:minutes:Billed": "Minutos facturados",
     "total:minutes:WrittenOff": "Minutos castigados",
     "total:legacyMinutes": "Minutos leídos del sistema anterior",
+    "total:recordsForOthersUnscoped":
+      "Usuarios que registran horas para otros, no ven las horas de todos y no lideran grupo de trabajo (verán solo lo que registren)",
     rebuiltHelp: "Rehechos a partir del historial mensual del sistema anterior: no hay uno por cada fila leída.",
     "entity:archive": "Archivo del sistema anterior",
     controlTotals: "Totales en el nuevo sistema",
