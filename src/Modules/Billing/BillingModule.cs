@@ -30,6 +30,8 @@ public static class BillingModule
         services.AddScoped<FeeTypeService>();
         services.AddScoped<RateTableService>();
         services.AddScoped<MatterRateTermsService>();
+        services.AddScoped<RateRuleService>();
+        services.AddListExportSource<Api.RateRuleExportSource>();
         services.AddListExportSource<Api.RateTableExportSource>();
         services.AddScoped<BillingArrangementService>();
         services.AddScoped<Demo.BillingDemoData>(); // the demo Tenant's seed only (make seed)
@@ -65,6 +67,7 @@ public static class BillingModule
         BillingArrangementEndpoints.Map(endpoints);
         EbillingProfileEndpoints.Map(endpoints);
         RateEndpoints.Map(endpoints);
+        RateRuleEndpoints.Map(endpoints);
         return endpoints;
     }
 }

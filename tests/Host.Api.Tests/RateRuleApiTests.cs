@@ -1,0 +1,153 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LegalDesk.Host.Api.Tests;
+
+/// <summary>Rate Rules (docs/specs/rates-and-valuation.md, "Rate Rule"; ADR-0039). Synthetic data only.</summary>
+public sealed class RateRuleApiTests(DatabaseFixture database)
+{
+    [Fact]
+    public async Task Rules_of_one_scope_and_target_never_share_a_month_and_each_scope_takes_its_targets()
+    {
+        var s = await SetupAsync("rate_rules");
+        await using var _ = s.Factory;
+        var ct = s.Ct;
+
+        // Example 10: an open M1 ADV rule from 2026-11 refuses a second from 2027-03, until it ends in 2027-02.
+        var first = await s.Api.PostAsJsonAsync("/api/rate-rules", Rule("Matter", s.M1, "Category", s.Adv, "AddAmount", amount: 50m, start: "2026-11-01"), ct).OkAsync(ct, HttpStatusCode.Created);
+        Assert.Equal(("BRL", "Stack"), ((string)first["currency"]!, (string)first["combine"]!));
+        Assert.Equal("ADV", (string)first["target"]!["code"]!);
+        Assert.Equal("startMonth:rule-overlap", await ProblemAsync(s.Api.PostAsJsonAsync("/api/rate-rules",
+            Rule("Matter", s.M1, "Category", s.Adv, "AddPercent", percent: -5m, start: "2027-03-01"), ct), ct));
+        var ended = await s.Api.PutAsJsonAsync($"/api/rate-rules/{first["id"]}", Rule("Matter", s.M1, "Category", s.Adv, "AddAmount", amount: 50m, start: "2026-11-01", end: "2027-02-01",
+            version: (int)first["version"]!), ct).OkAsync(ct);
+        Assert.Equal("2027-02-01", (string)ended["endMonth"]!);
+        await s.Api.PostAsJsonAsync("/api/rate-rules", Rule("Matter", s.M1, "Category", s.Adv, "AddPercent", percent: -5m, start: "2027-03-01"), ct).OkAsync(ct, HttpStatusCode.Created);
+        await s.Api.PostAsJsonAsync("/api/rate-rules", Rule("Matter", s.M2, "Category", s.Adv, "AddPercent", percent: -5m, start: "2027-03-01"), ct).OkAsync(ct, HttpStatusCode.Created);
+
+        // A table rule targets a Professional only; "use the Category rate" too; a percentage is at least −100.
+        Assert.Equal("targetKind:table-rule-needs-professional", await ProblemAsync(s.Api.PostAsJsonAsync("/api/rate-rules",
+            Rule("RateTable", s.Table, "Category", s.Adv, "Fixed", amount: 650m, start: "2026-01-01"), ct), ct));
+        Assert.Equal("adjustment:category-rate-needs-professional", await ProblemAsync(s.Api.PostAsJsonAsync("/api/rate-rules",
+            Rule("Client", s.Client, "Category", s.Adv, "UseCategoryRate", start: "2026-01-01"), ct), ct));
+        Assert.Equal("percent:invalid-percent", await ProblemAsync(s.Api.PostAsJsonAsync("/api/rate-rules",
+            Rule("Client", s.Client, "Category", s.Adv, "AddPercent", percent: -101m, start: "2026-01-01"), ct), ct));
+        Assert.Equal("endMonth:end-before-start", await ProblemAsync(s.Api.PostAsJsonAsync("/api/rate-rules",
+            Rule("Client", s.Client, "Category", s.Adv, "AddPercent", percent: -10m, start: "2026-11-01", end: "2026-10-01"), ct), ct));
+
+        // Examples 1 and 6: CF's personal rate on the table, and a CF "use Category rate" rule printing another Category.
+        var personal = await s.Api.PostAsJsonAsync("/api/rate-rules", Rule("RateTable", s.Table, "Professional", s.Cf, "Fixed", amount: 650m, start: "2026-01-01"), ct).OkAsync(ct, HttpStatusCode.Created);
+        Assert.Null(personal["combine"]);
+        var c = await s.Api.PostAsJsonAsync("/api/rate-rules", Rule("Matter", s.M1, "Professional", s.Cf, "UseCategoryRate", start: "2026-11-01", invoiceCategory: s.Est), ct).OkAsync(ct, HttpStatusCode.Created);
+        Assert.Equal("EST", (string)c["invoiceCategory"]!["code"]!);
+        Assert.Null(c["currency"]);
+
+        // Client rule (example 2) and the Matter's card lists own, inherited and table rules with where each comes from.
+        await s.Api.PostAsJsonAsync("/api/rate-rules", Rule("Client", s.Client, "Category", s.Adv, "AddPercent", percent: -10m, start: "2026-11-01"), ct).OkAsync(ct, HttpStatusCode.Created);
+        var forM3 = (await s.Api.GetFromJsonAsync<JsonArray>($"/api/matters/{s.M3}/rate-rules", ct))!;
+        Assert.Equal(["RateTable", "Client", "Matter", "Matter", "Matter"], forM3.Select(r => (string)r!["scopeKind"]!).ToArray());
+        Assert.All(forM3.Where(r => (string)r!["scopeKind"]! == "Matter"), r => Assert.Equal(s.M1, (string)r!["scope"]!["id"]!));
+
+        // The list pages by keyset in its default order: the second page starts after the first's last row.
+        var page1 = (await s.Api.GetFromJsonAsync<JsonObject>("/api/rate-rules?pageSize=2", ct))!;
+        var page2 = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rate-rules?pageSize=2&after={(string)page1["next"]!}", ct))!;
+        Assert.Empty(page1["items"]!.AsArray().Select(r => (string)r!["id"]!).Intersect(page2["items"]!.AsArray().Select(r => (string)r!["id"]!)));
+
+        // An amount on a scope without any Rate Table needs its currency typed: never a guess.
+        var bare = await s.Api.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Outra Empresa Fictícia", taxId = "12.ABC.345/01DE-35", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        Assert.Equal("currency:currency-required", await ProblemAsync(s.Api.PostAsJsonAsync("/api/rate-rules",
+            Rule("Client", (string)bare["id"]!, "Category", s.Adv, "AddAmount", amount: 10m, start: "2026-11-01", currency: null), ct), ct));
+
+        // M3 stops inheriting: its card no longer lists M1's rules.
+        var m3Terms = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/matters/{s.M3}/rate-terms", ct))!["terms"]!.AsArray().Single()!;
+        await s.Api.PutAsJsonAsync($"/api/matters/{s.M3}/rate-terms", new
+        {
+            terms = new[] { new { id = (string)m3Terms["id"]!, version = (int)m3Terms["version"]!, effectiveFrom = (string)m3Terms["effectiveFrom"]!, rateTableId = (string)m3Terms["rateTable"]!["id"]!, inheritParentRules = false } },
+        }, ct).OkAsync(ct);
+        Assert.DoesNotContain((await s.Api.GetFromJsonAsync<JsonArray>($"/api/matters/{s.M3}/rate-rules", ct))!, r => (string)r!["scope"]!["id"]! == s.M1);
+
+        // The list counts by status, filters and exports.
+        var list = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rate-rules?scopeKind=Matter&scopeId={s.M1}", ct))!;
+        Assert.Equal(3, (int)list["counts"]!["all"]!);
+        var csv = await s.Api.ExportStringAsync("rate-rules", "sort=startMonth", ct);
+        Assert.Contains("UseCategoryRate", csv, StringComparison.Ordinal);
+        Assert.Equal(6, csv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length - 1);
+
+        // A rule that already applied can't be deleted, only ended; one that hasn't started can.
+        Assert.Equal("id:rule-in-use", await ProblemAsync(s.Api.DeleteAsync($"/api/rate-rules/{c["id"]}?version={(int)c["version"]!}", ct), ct));
+        var future = await s.Api.PostAsJsonAsync("/api/rate-rules", Rule("Matter", s.M2, "Professional", s.Cf, "AddAmount", amount: 10m, start: "2099-01-01"), ct).OkAsync(ct, HttpStatusCode.Created);
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Api.DeleteAsync($"/api/rate-rules/{future["id"]}?version={(int)future["version"]!}", ct)).StatusCode);
+        var history = (await s.Api.GetFromJsonAsync<JsonArray>($"/api/rate-rules/{first["id"]}/history", ct))!;
+        Assert.Equal(["Updated", "Created"], history.Select(h => (string)h!["kind"]!).ToArray());
+        Assert.Contains("endMonth:  → 2027-02", (string)history[0]!["detail"]!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Two_overlapping_rules_saved_at_once_leave_one_and_a_lawyer_never_reads_rules()
+    {
+        var s = await SetupAsync("rate_rules_race");
+        await using var _ = s.Factory;
+        var ct = s.Ct;
+        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(i =>
+            s.Factory.CreateClient().As("ana.admin", "rate_rules_race", "tenant-admin", "user")
+                .PostAsJsonAsync("/api/rate-rules", Rule("Client", s.Client, "Category", s.Adv, "AddPercent", percent: -i, start: $"2026-{i + 1:00}-01"), ct)));
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+
+        var lawyer = s.Factory.CreateClient().As("bruno.lawyer", "rate_rules_race", "user");
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync("/api/rate-rules", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync($"/api/matters/{s.M1}/rate-rules", ct)).StatusCode);
+    }
+
+    private static object Rule(string scopeKind, string scopeId, string targetKind, string targetId, string adjustment, decimal? amount = null, decimal? percent = null,
+        string start = "2026-11-01", string? end = null, string? invoiceCategory = null, int? version = null, string? currency = "BRL") =>
+        new { version, scopeKind, scopeId, targetKind, targetId, adjustment, amount, percent, currency, startMonth = start, endMonth = end, invoiceCategoryId = invoiceCategory };
+
+    private static async Task<string> ProblemAsync(Task<HttpResponseMessage> call, CancellationToken ct)
+    {
+        var response = await call;
+        var body = await response.Content.ReadAsStringAsync(ct);
+        Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity, $"{(int)response.StatusCode}: {body}");
+        var problem = JsonNode.Parse(body)!["problems"]!.AsArray().First()!;
+        return $"{problem["path"]}:{problem["code"]}";
+    }
+
+    /// <summary>The Spec's Acceptance Examples setting: table PAD (BRL), Categories SR, ADV, EST, Professional CF, Client, M1, M2 and M3 child of M1.</summary>
+    private async Task<Setup> SetupAsync(string tenant)
+    {
+        var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, TestContext.Current.CancellationToken);
+        }
+
+        var ct = TestContext.Current.CancellationToken;
+        var api = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        async Task<string> Id(Task<HttpResponseMessage> call) => (string)(await call.OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        var sr = await Id(api.PostAsJsonAsync("/api/professional-categories", new { code = "SR", name = "Sócio" }, ct));
+        var adv = await Id(api.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct));
+        var est = await Id(api.PostAsJsonAsync("/api/professional-categories", new { code = "EST", name = "Estagiário" }, ct));
+        var table = await Id(api.PostAsJsonAsync("/api/rate-tables", new { code = "PAD", name = "Padrão", currency = "BRL", effectiveFrom = "2026-01-01" }, ct));
+        var person = await Id(api.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Carlos Fictício", taxId = "11144477735" }, ct));
+        var cf = await Id(api.PostAsJsonAsync("/api/professionals",
+            new { personId = person, initials = "CF", startedOn = "2024-01-02", period = new { officeId = await StaffReferences.OfficeAsync(api), practiceGroupId = await StaffReferences.PracticeGroupAsync(api), categoryId = sr, partner = true, dailyHours = 8m } }, ct));
+        var client = await Id(api.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct));
+        await api.PutAsJsonAsync($"/api/clients/{client}/rate-default", new { version = 0, rateTableId = table }, ct).OkAsync(ct);
+        var m1 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Consultoria Fictícia", openedOn = "2026-01-05" }, ct));
+        var m2 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Contencioso Fictício", openedOn = "2026-01-05" }, ct));
+        var m3 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Recurso Fictício", openedOn = "2026-01-05", parentMatterId = m1 }, ct));
+        return new(factory, api, ct, table, client, m1, m2, m3, sr, adv, est, cf);
+    }
+
+    private sealed record Setup(ApiFactory Factory, HttpClient Api, CancellationToken Ct, string Table, string Client, string M1, string M2, string M3,
+        string Sr, string Adv, string Est, string Cf);
+}

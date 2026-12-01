@@ -75,6 +75,13 @@ export const NAV_GROUPS: NavGroup[] = [
         tour: "nav-rate-tables",
         permission: ["rates.view", "rates.edit"],
       },
+      {
+        to: "/rates/rules",
+        label: "rateRules",
+        icon: "tune",
+        tour: "nav-rate-rules",
+        permission: ["rates.view", "rates.edit"],
+      },
     ],
   },
   {

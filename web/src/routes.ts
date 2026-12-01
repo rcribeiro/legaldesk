@@ -29,6 +29,7 @@ export const PAGES = {
   "/billing-issues": "features/billing-issues/billing-issues-page",
   "/rates/tables": "features/rates/rate-tables-page",
   "/rates/tables/:id": "features/rates/rate-table-page",
+  "/rates/rules": "features/rates/rate-rules-page",
   "/data-issues": "features/data-issues/data-issues-page",
   "/persons/merge": "features/person-merge/person-merge-page",
   "/migration-report": "features/migration-report/migration-report-page",

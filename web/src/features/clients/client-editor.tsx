@@ -640,7 +640,7 @@ export function ClientEditor() {
         </div>
       )}
       {!isNew && loaded && <ClientEbillingCard clientId={loaded.id} />}
-      {!isNew && loaded && <ClientRatesCard clientId={loaded.id} />}
+      {!isNew && loaded && <ClientRatesCard clientId={loaded.id} code={loaded.code} name={loaded.person.name} />}
     </section>
   );
 }

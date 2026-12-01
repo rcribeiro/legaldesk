@@ -75,3 +75,63 @@ export function parseRate(text: string, locale: string): number | null {
   if (!/^\d+(\.\d{1,4})?$/.test(normalized)) return null;
   return Number(normalized);
 }
+
+export const RATE_SCOPES = ["RateTable", "Client", "Matter"] as const;
+export type RateScope = (typeof RATE_SCOPES)[number];
+export const RATE_TARGETS = ["Category", "Professional"] as const;
+export type RateTarget = (typeof RATE_TARGETS)[number];
+export const RATE_ADJUSTMENTS = ["AddPercent", "AddAmount", "Fixed", "UseCategoryRate"] as const;
+export type RateAdjustment = (typeof RATE_ADJUSTMENTS)[number];
+export type RateCombine = "Stack" | "Replace";
+export type RateRuleStatus = "InForce" | "Scheduled" | "Ended";
+
+export type RateRef = { id: string; code: string; name: string };
+
+export type RateRule = {
+  id: string;
+  version: number;
+  scopeKind: RateScope;
+  scope: RateRef;
+  targetKind: RateTarget;
+  target: RateRef;
+  adjustment: RateAdjustment;
+  amount: number | null;
+  percent: number | null;
+  currency: string | null;
+  combine: RateCombine | null;
+  invoiceCategory: RateRef | null;
+  startMonth: string;
+  endMonth: string | null;
+  note: string | null;
+  status: RateRuleStatus;
+  legacyId: string | null;
+};
+
+export type RateRulePage = {
+  items: RateRule[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: { inForce: number; scheduled: number; ended: number; all: number };
+};
+
+/** "−10%", "+50,00 BRL", "700,00 BRL", in the User's language (`number` formats with the locale). */
+export function adjustmentText(
+  r: Pick<RateRule, "adjustment" | "amount" | "percent" | "currency">,
+  number: (value: number, digits?: number) => string,
+  useCategoryLabel: string,
+): string {
+  const sign = (v: number) => (v < 0 ? "−" : "+");
+  switch (r.adjustment) {
+    case "AddPercent":
+      return `${sign(r.percent ?? 0)}${number(Math.abs(r.percent ?? 0), decimals(r.percent ?? 0))}%`;
+    case "AddAmount":
+      return `${sign(r.amount ?? 0)}${number(Math.abs(r.amount ?? 0))} ${r.currency ?? ""}`.trim();
+    case "Fixed":
+      return `${number(r.amount ?? 0)} ${r.currency ?? ""}`.trim();
+    default:
+      return useCategoryLabel;
+  }
+}
+
+const decimals = (v: number) => Math.min(4, (String(v).split(".")[1] ?? "").length);
