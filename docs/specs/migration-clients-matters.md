@@ -189,19 +189,6 @@ make legacy-structure OBJECTS="SSJR.CAD_FN_NUMERACAOCASO,FAT_CORRECAOINDICE"
 - The tool (`structure` command of `src/Host.Migration`, `LegacyStructure.cs`) reads only Oracle dictionary views from a whitelist in code, checked before every query and by `LegacyStructureTests`; it never reads a table's rows. Anything that looks like a CPF, CNPJ or e-mail address in the source is masked.
 - Output goes to the console and to `migration-reports/structure-<timestamp>.txt`. It holds code only, so it can be shared with engineering and agents. To see the source of objects in another schema, the login needs `EXECUTE` on them (or `SELECT ANY DICTIONARY`).
 
-### Checking legacy settings: `make legacy-settings`
-
-To check how a legacy installation is configured (rather than trusting the install scripts), the person who holds the copy prints named preferences as aggregates:
-
-```bash
-make legacy-settings KEYS="SUGVENCNAC,SUGVENCINTER,VINCTSFATFIXO,PERIODO_TS_FIXO,LD_BACKOFFICE"
-```
-
-- Same `.env.legacy` login and dev container as `make legacy-structure`; read-only.
-- Per key: SISJURI's global value in `SSJR.CAD_PREFERENCIA` (and whether it allows exceptions), and its exceptions in `SSJR.CAD_PREFEXCECAO` as value → count, per CODIGO1 (the Client, as `CAD_FN_PREFERENCIA(nome, cod_cliente, …)` passes it) and per CODIGO1 + CODIGO2; LegalDesk 12's value in `SIS_PREFERENCIA` (one row per licence) and its exceptions per Profile, User and screen as value → count. SISJURI resolves an exception only when the preference's `EXCECAO` is `S`; the print says when exceptions exist but are ignored.
-- Never a Client, User, Profile or screen code: every query (`settings` command of `src/Host.Migration`, `LegacySettings.cs`) is a `SELECT … GROUP BY` over those six tables with the key bound as a parameter, checked by `LegacySettingsTests`. A LegalDesk 12 lookup preference (`TIPO` `L`, e.g. `CLIENTE_TEMPOCOMP`) holds a record id, printed as "(a record id)". A key that names a Client in SISJURI's own value is the one thing the tool can't recognise: don't ask for such keys. Values that look like a CPF, CNPJ or e-mail are masked, and the script refuses to print a report that still has one.
-- Output goes to the console and to `migration-reports/settings-<timestamp>.txt`, safe to share.
-
 ### The manual way (any environment)
 
 1. **A read-only legacy user:** `SELECT` on `LDESK.CAD_PESSOA`, `CAD_PESSOAENDERECO`, `CAD_CLIENTE`, `CAD_CLIENTEPAGADOR`, `CAD_CASO`, `CAD_CIDADE`, `CAD_ESTADO` and `CAD_PAIS`. To check whether `CAD_CIDADE.CODIGO_IBGE` exists, the tool reads `ALL_TAB_COLUMNS`, which every login can. The tool never writes to the legacy database.

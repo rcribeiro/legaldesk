@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # One command for the Pre-load (ADR-0017): `make preload-check` (dry run = Readiness Scan) or `make preload` (load).
 # `make legacy-structure OBJECTS="A,OWNER.B"` (mode `structure`) prints the code and DDL of named objects, never rows.
-# `make legacy-settings KEYS="SUGVENCNAC,LD_BACKOFFICE"` (mode `settings`) prints named preferences as aggregates: the global
-# value and how many exceptions (per Client, Profile, User, screen) hold each value, never which ones.
 # Reads the legacy connection from .env.legacy (git-ignored), runs the migration tool in the dev container against the
 # local database, saves the report in migration-reports/ and prints only counts and codes (ADR-0025).
 set -euo pipefail
@@ -11,10 +9,6 @@ mode="${1:-check}"
 objects="${2:-}"
 if [[ $mode == structure && -z "$objects" ]]; then
   echo 'Name the objects: make legacy-structure OBJECTS="SSJR.CAD_PK_HISTORICO,FAT_CORRECAOINDICE"'
-  exit 1
-fi
-if [[ $mode == settings && -z "$objects" ]]; then
-  echo 'Name the preferences: make legacy-settings KEYS="SUGVENCNAC,SUGVENCINTER,LD_BACKOFFICE"'
   exit 1
 fi
 
@@ -37,7 +31,7 @@ if (( ${#missing[@]} )); then
   exit 1
 fi
 
-if [[ $mode != structure && $mode != settings ]]; then # these commands need only the dev container, not the stack
+if [[ $mode != structure ]]; then # the structure command needs only the dev container, not the stack
   echo "Starting the local stack (if needed)…"
   make -s up >/dev/null 2>&1 || { echo "Could not start the local stack. Is Docker Desktop running? Try: make up"; exit 1; }
 fi
@@ -85,28 +79,6 @@ if [[ $mode == structure ]]; then
   fi
   echo
   echo "Saved: $report (code and structure only, no rows: safe to share)."
-  exit 0
-fi
-if [[ $mode == settings ]]; then
-  # Aggregates only: read-only SELECTs with GROUP BY on the preference tables (LegacySettings.cs), never codes or names.
-  report="migration-reports/settings-$(date +%Y%m%d-%H%M%S).txt"
-  docker exec -u ubuntu -w "$PWD" \
-    -e LEGACY_CONNECTION="User Id=${LEGACY_DB_USER};Password=${LEGACY_DB_PASSWORD};Data Source=${legacy_host}:${LEGACY_DB_PORT:-1521}/${LEGACY_DB_SERVICE}" \
-    -e Logging__LogLevel__Default=Error \
-    "$container" bash -c 'out=/tmp/legaldesk-preload; dotnet build src/Host.Migration -v q -nologo --artifacts-path $out > $out.log 2>&1 || { grep -E "error" $out.log | sort -u | head -5; echo "The migration tool did not build (see above)."; exit 1; }; dotnet $out/bin/Host.Migration/debug/LegalDesk.Host.Migration.dll settings --keys "$0" --legacy-schema "$1" --output "$2" > /dev/null 2>$out.err || { grep -v -E "^   at |^--- End of stack|^https://docs.oracle" $out.err | grep -o -E "ORA-[0-9]{5}[^.]*" | sort -u | head -5; exit 1; }' \
-    "$objects" "${LEGACY_SCHEMA:-LDESK}" "$PWD/$report" || true
-  if [[ ! -s "$report" ]]; then
-    echo "→ Nothing was written. Paste the lines above into the chat (they contain no data from the copy)."
-    exit 1
-  fi
-  # Second guard, as for the Pre-load report: refuse to show anything that looks like a CPF, CNPJ or e-mail address.
-  if grep -Eq '[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}|[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}/[0-9A-Z]{4}-[0-9]{2}|[^" ]+@[^" ]+\.[a-z]{2,}' "$report"; then
-    echo "The report contains something that looks like personal data; it was not printed. Keep it local and tell Claude."
-    exit 1
-  fi
-  cat "$report"
-  echo
-  echo "Saved: $report (values and counts only, no Client, User or Profile codes: safe to share)."
   exit 0
 fi
 report="migration-reports/$( [[ $mode == check ]] && echo readiness || echo preload )-$(date +%Y%m%d-%H%M%S).json"

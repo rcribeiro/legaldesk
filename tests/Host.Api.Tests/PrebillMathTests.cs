@@ -33,9 +33,12 @@ public sealed class PrebillMathTests
         var matters = input["matters"]!.AsArray().Select(m => new MathMatter(
             Id((string)m!["id"]!), (string)m["id"]!,
             (m["time"]?.AsArray() ?? []).Select(t => new MathTimeLine(
-                Id((string)t!["billedAs"]!), D(t["rate"]), (string?)t["invoiceCategory"], (string?)t["rateCurrency"] ?? "BRL", t["factor"] is null ? 1m : D(t["factor"]), D(t["value"]))).ToList(),
+                Id((string)t!["billedAs"]!), D(t["rate"]), (string?)t["invoiceCategory"], (string?)t["rateCurrency"] ?? "BRL", t["factor"] is null ? 1m : D(t["factor"]), D(t["value"]),
+                t["month"] is null ? null : Month(t["month"]))).ToList(),
             (m["instalments"]?.AsArray() ?? []).Select(D).ToList(),
-            m["matterDiscount"] is null ? null : D(m["matterDiscount"]))).ToList();
+            m["matterDiscount"] is null ? null : D(m["matterDiscount"]),
+            m["instalmentMonths"]?.AsArray().Select(Month).ToList(),
+            m["matterDiscountByMonth"]?.AsObject().ToDictionary(x => Month(JsonValue.Create(x.Key)), x => x.Value is null ? (decimal?)null : D(x.Value)))).ToList();
         var discounts = input["discounts"]!.AsArray().Select(d => new MathDiscount(
             (string)d!["id"]!, Enum.Parse<DiscountKind>((string)d["kind"]!), D(d["value"]),
             d["base"] is null ? DiscountBase.Gross : Enum.Parse<DiscountBase>((string)d["base"]!),
@@ -45,13 +48,16 @@ public sealed class PrebillMathTests
             ? new MathInvoiceDiscount(Enum.Parse<DiscountKind>((string)i["kind"]!), D(i["value"]), (bool?)i["replace"] ?? true)
             : null;
 
-        var result = PrebillMath.Compute(new PrebillMathInput(matters, discounts, payors, invoice));
+        var byMonth = input["discountsByMonth"]?.AsObject().ToDictionary(
+            x => Month(JsonValue.Create(x.Key)), x => (IReadOnlyList<MathDiscount>)x.Value!.AsArray().Select(id => discounts.Single(d => d.Id == (string)id!)).ToList());
+
+        var result = PrebillMath.Compute(new PrebillMathInput(matters, discounts, payors, invoice, byMonth));
 
         var expected = c["expected"]!;
         Assert.Equal(Strings(expected["groups"]), result.Groups.Select(g => $"{names[g.MatterId]}/{names[g.BilledAs]} {M(g.Amount)}"));
         Assert.Equal(Strings(expected["matters"]), result.Matters.Select(m => $"{names[m.MatterId]} {M(m.Gross)} {M(m.Discounts)} {M(m.Net)}"));
         Assert.Equal(Strings(expected["discounts"]), result.Discounts.Select(d =>
-            $"{names[d.MatterId]} {(d.PayorId is { } p ? names[p] : "-")} {d.Source} {d.DiscountId ?? "-"} {M(d.Amount)}"));
+            $"{names[d.MatterId]} {(d.PayorId is { } p ? names[p] : "-")} {d.Source} {d.DiscountId ?? "-"} {M(d.Amount)}{(d.Month is { } month ? " " + month.ToString("yyyy-MM", CultureInfo.InvariantCulture) : "")}"));
         Assert.Equal(Strings(expected["payors"]), result.Payors.Select(p => $"{names[p.PayorId]} {names[p.MatterId]} {M(p.Gross)} {M(p.Discounts)} {M(p.Net)}"));
         Assert.Equal((string)expected["totals"]!, $"{M(result.Totals.Gross)} {M(result.Totals.Discounts)} {M(result.Totals.Net)}");
         Assert.Equal(Strings(expected["issues"]), result.Issues.Select(x => $"{x.Code}{(x.MatterId is { } m ? " " + names[m] : "")}"));
@@ -124,6 +130,67 @@ public sealed class PrebillMathTests
     }
 
     /// <summary>
+    /// Dated discounts (owner decision 7C, spec §3.6 step 3), over 3,000 seeded random Pre-bills split by month: the rounding groups
+    /// are those of the same Pre-bill not split; every split still reconciles to the cent; a split line names a month of its Matter;
+    /// a month only takes the discounts in force in it. And a Pre-bill of a single month split by month computes exactly as one not split.
+    /// </summary>
+    [Fact]
+    public void Discounts_split_by_month_reconcile_and_one_month_is_the_same_as_none()
+    {
+        var random = new Random(7);
+        var monthsAll = new[] { new DateOnly(2026, 8, 1), new DateOnly(2026, 9, 1), new DateOnly(2026, 10, 1) };
+        for (var run = 0; run < 3000; run++)
+        {
+            var undated = RandomInput(random);
+            var count = random.Next(1, 4);
+            var months = monthsAll.Take(count).ToArray();
+            var matters = undated.Matters.Select(m => m with
+            {
+                Time = [.. m.Time.Select(t => t with { Month = months[random.Next(count)] })],
+                InstalmentMonths = [.. m.Instalments.Select(_ => months[random.Next(count)])],
+                MatterDiscountByMonth = months.ToDictionary(x => x, _ => random.Next(3) == 0 ? random.Next(0, 3000) / 100m : (decimal?)null),
+            }).ToList();
+            var byMonth = months.ToDictionary(x => x, x => (IReadOnlyList<MathDiscount>)undated.Discounts.Where(d => random.Next(3) > 0).ToList());
+            var r = PrebillMath.Compute(undated with { Matters = matters, DiscountsByMonth = byMonth });
+
+            Assert.Equal(PrebillMath.Compute(undated).Groups, r.Groups);
+            Assert.All(r.Discounts.Where(d => d.Source == DiscountSource.Arrangement), d => Assert.Contains(byMonth[d.Month!.Value], x => x.Id == d.DiscountId));
+            Assert.All(r.Discounts.Where(d => d.Source != DiscountSource.Invoice), d => Assert.NotNull(d.Month));
+            foreach (var m in r.Matters)
+            {
+                var matter = matters.Single(x => x.MatterId == m.MatterId);
+                var own = matter.Time.Select(t => t.Month!.Value).Concat(matter.InstalmentMonths!).ToHashSet();
+                Assert.All(r.Discounts.Where(d => d.MatterId == m.MatterId && d.Month is not null && own.Count > 0), d => Assert.Contains(d.Month!.Value, own));
+                Assert.Equal(m.Gross, r.Payors.Where(p => p.MatterId == m.MatterId).Sum(p => p.Gross));
+                Assert.Equal(m.Discounts, r.Payors.Where(p => p.MatterId == m.MatterId).Sum(p => p.Discounts));
+                Assert.Equal(m.Discounts, r.Discounts.Where(d => d.MatterId == m.MatterId).Sum(d => d.Amount));
+            }
+
+            Assert.All(r.Discounts, d => Assert.Equal(d.Amount, Math.Round(d.Amount, 2)));
+            Assert.Equal(r.Totals.Discounts, r.Discounts.Sum(d => d.Amount));
+
+            // One month: the same as not split (same discounts, the Matter's own discount as its single value).
+            var one = monthsAll[1];
+            var single = undated with
+            {
+                Matters = [.. undated.Matters.Select(m => m with
+                {
+                    Time = [.. m.Time.Select(t => t with { Month = one })],
+                    InstalmentMonths = [.. m.Instalments.Select(_ => one)],
+                    MatterDiscountByMonth = new Dictionary<DateOnly, decimal?> { [one] = m.MatterDiscountPercent },
+                })],
+                DiscountsByMonth = new Dictionary<DateOnly, IReadOnlyList<MathDiscount>> { [one] = undated.Discounts },
+            };
+            var a = PrebillMath.Compute(undated);
+            var b = PrebillMath.Compute(single);
+            Assert.Equal(a.Matters, b.Matters);
+            Assert.Equal(a.Payors, b.Payors);
+            Assert.Equal(a.Totals, b.Totals);
+            Assert.Equal(a.Discounts, b.Discounts.Select(d => d with { Month = null }));
+        }
+    }
+
+    /// <summary>
     /// The memory budget of prebill-emission.md §4 for the function, measured without a clock: 10,000 lines allocate a bounded
     /// amount (accumulators per rounding group, not per line). The wall-clock budget (≤ 10 ms) is the performance suite's.
     /// </summary>
@@ -192,6 +259,8 @@ public sealed class PrebillMathTests
             : null;
         return new PrebillMathInput(matters, discounts, payors, invoice);
     }
+
+    private static DateOnly Month(JsonNode? node) => DateOnly.ParseExact((string)node! + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static decimal D(JsonNode? node) => decimal.Parse((string)node!, CultureInfo.InvariantCulture);
 

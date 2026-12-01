@@ -1,5 +1,5 @@
 {
-  "about": "Conformance vectors of PrebillMath (ADR-0055 §4; docs/specs/prebill-emission.md §3.6 and §5; docs/specs/billing-arrangements.md §3 and §9). Amounts are strings (exact decimals). Ids are names; the runner turns them into fixed ids. Matters and Payors are listed in Matter code order and the arrangement's Payor order.",
+  "about": "Conformance vectors of PrebillMath (ADR-0055 §4; docs/specs/prebill-emission.md §3.6 and §5; docs/specs/billing-arrangements.md §3 and §9). Amounts are strings (exact decimals). Ids are names; the runner turns them into fixed ids. Matters and Payors are listed in Matter code order and the arrangement's Payor order. Dated discounts (owner decision 7C, spec §3.6 step 3): a time line may carry \"month\" (yyyy-MM), a Matter \"instalmentMonths\" and \"matterDiscountByMonth\", and the input \"discountsByMonth\" (the ids of \"discounts\" in force in each month); a discount line split by month ends with its month.",
   "cases": [
     {
       "name": "Example 1: hourly, rounding groups per Professional and the standard discount",
@@ -902,6 +902,411 @@
           "Y A 500.00 25.00 475.00"
         ],
         "totals": "1000.00 100.00 900.00",
+        "issues": []
+      }
+    },
+    {
+      "name": "Dated 1: the standard discount starts in the second month billed",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "400.00",
+                "value": "400.00",
+                "month": "2026-09"
+              },
+              {
+                "billedAs": "BF",
+                "rate": "400.00",
+                "value": "400.00",
+                "month": "2026-09"
+              },
+              {
+                "billedAs": "BF",
+                "rate": "400.00",
+                "value": "400.00",
+                "month": "2026-10"
+              }
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          }
+        ],
+        "discountsByMonth": {
+          "2026-09": [],
+          "2026-10": [
+            "standard"
+          ]
+        },
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ]
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 1200.00"
+        ],
+        "matters": [
+          "M1 1200.00 40.00 1160.00"
+        ],
+        "discounts": [
+          "M1 - Arrangement standard 40.00 2026-10"
+        ],
+        "payors": [
+          "EF M1 1200.00 40.00 1160.00"
+        ],
+        "totals": "1200.00 40.00 1160.00",
+        "issues": []
+      }
+    },
+    {
+      "name": "Dated 2: a Matter discount that ends in September gives way to the standard discount in October",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "CF",
+                "rate": "650.00",
+                "value": "975.00",
+                "month": "2026-09"
+              },
+              {
+                "billedAs": "CF",
+                "rate": "650.00",
+                "value": "650.00",
+                "month": "2026-10"
+              }
+            ],
+            "matterDiscountByMonth": {
+              "2026-09": "20.00",
+              "2026-10": null
+            }
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          }
+        ],
+        "discountsByMonth": {
+          "2026-09": [
+            "standard"
+          ],
+          "2026-10": [
+            "standard"
+          ]
+        },
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ]
+      },
+      "expected": {
+        "groups": [
+          "M1/CF 1625.00"
+        ],
+        "matters": [
+          "M1 1625.00 260.00 1365.00"
+        ],
+        "discounts": [
+          "M1 - Matter - 195.00 2026-09",
+          "M1 - Arrangement standard 65.00 2026-10"
+        ],
+        "payors": [
+          "EF M1 1625.00 260.00 1365.00"
+        ],
+        "totals": "1625.00 260.00 1365.00",
+        "issues": []
+      }
+    },
+    {
+      "name": "Dated 3: a Payor's own discount across two months, the standard discount in force in the first only",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "400.00",
+                "value": "1000.00",
+                "month": "2026-09"
+              },
+              {
+                "billedAs": "BF",
+                "rate": "400.00",
+                "value": "500.00",
+                "month": "2026-10"
+              }
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          }
+        ],
+        "discountsByMonth": {
+          "2026-09": [
+            "standard"
+          ],
+          "2026-10": []
+        },
+        "payors": [
+          {
+            "id": "P1",
+            "share": "60.00",
+            "discount": "5.00"
+          },
+          {
+            "id": "P2",
+            "share": "40.00"
+          }
+        ]
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 1500.00"
+        ],
+        "matters": [
+          "M1 1500.00 85.00 1415.00"
+        ],
+        "discounts": [
+          "M1 - Arrangement standard 40.00 2026-09",
+          "M1 P1 Payor - 30.00 2026-09",
+          "M1 P1 Payor - 15.00 2026-10"
+        ],
+        "payors": [
+          "P1 M1 900.00 45.00 855.00",
+          "P2 M1 600.00 40.00 560.00"
+        ],
+        "totals": "1500.00 85.00 1415.00",
+        "issues": []
+      }
+    },
+    {
+      "name": "Dated 4: the group's leftover cent goes to the first month and each month's discount is rounded once",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "283.33",
+                "value": "141.665",
+                "month": "2026-09"
+              },
+              {
+                "billedAs": "BF",
+                "rate": "283.33",
+                "value": "141.665",
+                "month": "2026-10"
+              }
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          },
+          {
+            "id": "loyalty",
+            "kind": "Percentage",
+            "value": "10.00"
+          }
+        ],
+        "discountsByMonth": {
+          "2026-09": [
+            "standard"
+          ],
+          "2026-10": [
+            "loyalty"
+          ]
+        },
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ]
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 283.33"
+        ],
+        "matters": [
+          "M1 283.33 28.34 254.99"
+        ],
+        "discounts": [
+          "M1 - Arrangement standard 14.17 2026-09",
+          "M1 - Arrangement loyalty 14.17 2026-10"
+        ],
+        "payors": [
+          "EF M1 283.33 28.34 254.99"
+        ],
+        "totals": "283.33 28.34 254.99",
+        "issues": []
+      }
+    },
+    {
+      "name": "Dated 5: a fixed amount in force in October only is spread over October's fees of each Matter",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "400.00",
+                "value": "1000.00",
+                "month": "2026-09"
+              },
+              {
+                "billedAs": "BF",
+                "rate": "400.00",
+                "value": "1000.00",
+                "month": "2026-10"
+              }
+            ]
+          },
+          {
+            "id": "M2",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "400.00",
+                "value": "500.00",
+                "month": "2026-10"
+              }
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "fixed",
+            "kind": "FixedAmount",
+            "value": "100.00"
+          }
+        ],
+        "discountsByMonth": {
+          "2026-09": [],
+          "2026-10": [
+            "fixed"
+          ]
+        },
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ]
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 2000.00",
+          "M2/BF 500.00"
+        ],
+        "matters": [
+          "M1 2000.00 66.67 1933.33",
+          "M2 500.00 33.33 466.67"
+        ],
+        "discounts": [
+          "M1 - Arrangement fixed 66.67 2026-10",
+          "M2 - Arrangement fixed 33.33 2026-10"
+        ],
+        "payors": [
+          "EF M1 2000.00 66.67 1933.33",
+          "EF M2 500.00 33.33 466.67"
+        ],
+        "totals": "2500.00 100.00 2400.00",
+        "issues": []
+      }
+    },
+    {
+      "name": "Dated 6: a fixed-fee instalment takes the discounts of its reference month",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "instalments": [
+              "5000.00",
+              "5000.00"
+            ],
+            "instalmentMonths": [
+              "2026-09",
+              "2026-10"
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          },
+          {
+            "id": "promo",
+            "kind": "Percentage",
+            "value": "5.00"
+          }
+        ],
+        "discountsByMonth": {
+          "2026-09": [
+            "standard"
+          ],
+          "2026-10": [
+            "standard",
+            "promo"
+          ]
+        },
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ]
+      },
+      "expected": {
+        "groups": [],
+        "matters": [
+          "M1 10000.00 1250.00 8750.00"
+        ],
+        "discounts": [
+          "M1 - Arrangement standard 500.00 2026-09",
+          "M1 - Arrangement standard 500.00 2026-10",
+          "M1 - Arrangement promo 250.00 2026-10"
+        ],
+        "payors": [
+          "EF M1 10000.00 1250.00 8750.00"
+        ],
+        "totals": "10000.00 1250.00 8750.00",
         "issues": []
       }
     }

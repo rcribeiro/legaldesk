@@ -48,6 +48,7 @@ Cada caso da pré-fatura mostra seus honorários brutos, os **descontos** em lin
 
 - Um desconto percentual é calculado uma vez sobre os honorários do caso e arredondado em centavos. O desconto do caso, quando existe, substitui o desconto padrão da regra para aquele caso.
 - Um desconto em valor fixo é dividido entre os casos na proporção dos honorários de cada um.
+- **Por que a pré-fatura mostra o mesmo desconto duas vezes?** Quando a pré-fatura cobre mais de um mês e os descontos em vigor mudam entre esses meses (um desconto que começa ou termina no meio do período, ou um desconto do caso que muda), cada mês recebe os seus: as horas de setembro têm o desconto de setembro, e as de outubro, o de outubro; uma parcela de honorário fixo conta no seu mês de referência. Cada linha mostra então o mês a que se refere, por exemplo "horas e parcelas de 09/2026", e a base daquele mês. Quando os descontos são os mesmos em todos os meses, há uma linha só por desconto.
 - Os descontos nunca passam do valor a que se aplicam: se passariam, a regra fica com a pendência **Descontos maiores que o valor**.
 
 Quando a regra tem mais de um **pagador**, cada caso mostra a parte de cada um, pela participação. Um pagador com desconto próprio tem o desconto calculado sobre a parte dele, no lugar dos descontos percentuais da regra. O quadro **Pagadores** mostra a participação, o desconto, a moeda, o idioma da fatura (com a indicação **da regra** ou **deste pagador**) e o contato principal.

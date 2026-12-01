@@ -52,7 +52,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         var row = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={arrangement["id"]}", ct))!["items"]![0]!;
         var page = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}", ct))!;
         Assert.Equal((1200.00m, 120.00m, 1080.00m), ((decimal)page["totals"]!["feesGross"]!, (decimal)page["totals"]!["discounts"]!, (decimal)page["totals"]!["total"]!));
-        Assert.Equal("prebill-math/1", (string)page["engineVersion"]!);
+        Assert.Equal("prebill-math/2", (string)page["engineVersion"]!);
         var discount = page["sections"]![0]!["discountLines"]!.AsArray().Single()!;
         Assert.Equal(("Desconto contratual", 10m, 120.00m), ((string)discount["label"]!, (decimal)discount["percent"]!, (decimal)discount["amount"]!));
         var payors = page["payorAmounts"]!.AsArray();
@@ -210,7 +210,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     }
 
     [Fact(Timeout = 180_000)]
-    public async Task A_Matter_discount_that_changes_between_the_months_billed_stops_the_Pre_bill()
+    public async Task A_Matter_discount_that_changes_between_the_months_billed_applies_per_month()
     {
         var s = await SetupAsync("pe_matter_discount");
         await using var _ = s;
@@ -227,14 +227,15 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         await s.EntryAsync(s.M1, s.Cf, "2026-09-10", 60);
         await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 60);
 
+        // Owner decision 7C: September's time takes September's Matter discount, October's takes October's (spec §3.6 step 3).
         var batch = await s.BatchAsync(new { arrangementIds = new[] { (string)arrangement["id"]! }, feesTo = "2026-10-31" });
-        var issue = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?batchId={batch}", ct))!["items"]!.AsArray().Single()!;
-        Assert.Equal("discounts-differ-by-month", (string)issue["code"]!);
-
-        // One month at a time, each is billed with its own Matter discount.
-        await s.BatchAsync(new { arrangementIds = new[] { (string)arrangement["id"]! }, feesFrom = "2026-10-01", feesTo = "2026-10-31" });
-        var row = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={arrangement["id"]}", ct))!["items"]![0]!;
-        Assert.Equal(380.00m, (decimal)row["total"]!); // 400,00 less 5%
+        Assert.Empty((await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?batchId={batch}", ct))!["items"]!.AsArray());
+        var id = (string)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={arrangement["id"]}", ct))!["items"]![0]!["id"]!;
+        var page = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}", ct))!;
+        Assert.Equal((800.00m, 60.00m, 740.00m), ((decimal)page["totals"]!["feesGross"]!, (decimal)page["totals"]!["discounts"]!, (decimal)page["totals"]!["total"]!));
+        Assert.Equal(
+            [("2026-09-01", 10m, 400.00m, 40.00m), ("2026-10-01", 5m, 400.00m, 20.00m)],
+            page["sections"]![0]!["discountLines"]!.AsArray().Select(d => ((string)d!["month"]!, (decimal)d["percent"]!, (decimal)d["base"]!, (decimal)d["amount"]!)));
     }
 
     [Fact(Timeout = 180_000)]
