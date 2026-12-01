@@ -65,6 +65,67 @@ public sealed partial class RateRuleApiTests
         Assert.True((await ReadinessAsync(s, [s.M2], TimeSpan.FromSeconds(1))).Ready);
         Assert.Equal(600m, await RateAsync(s, onM2));
         Assert.Equal(BillingIssueState.Resolved, await IssueStateAsync(s, s.M2));
+
+        // A failing "every entry" change waiting for its retry, and one whose worker died (its claim expired), never make a Pre-bill
+        // wait: the readiness check claims them and values its own Matters itself; the failing one keeps its retry time.
+        var failing = OutboxMessage.Create(ValuationScope.Kind, new ValuationScope(All: true).ToJson(), DateTimeOffset.UtcNow);
+        failing.MarkFailed("synthetic failure", DateTimeOffset.UtcNow.AddMinutes(16));
+        var orphan = OutboxMessage.Create(ValuationScope.Kind, new ValuationScope(Matters: [Guid.Parse(s.M2)]).ToJson(), DateTimeOffset.UtcNow);
+        orphan.RenewLease(DateTimeOffset.UtcNow.AddMinutes(-1));
+        await using (var scope = s.Factory.Services.CreateTenantScope("val_ready"))
+        {
+            var messaging = scope.ServiceProvider.GetRequiredService<MessagingDbContext>();
+            messaging.Messages.AddRange(failing, orphan);
+            await messaging.SaveChangesAsync(ct);
+        }
+
+        var quick = await ReadinessAsync(s, [s.M2], TimeSpan.FromSeconds(5));
+        Assert.Equal((true, 0), (quick.Ready, quick.StillHeld));
+        await using (var scope = s.Factory.Services.CreateTenantScope("val_ready"))
+        {
+            var row = await scope.ServiceProvider.GetRequiredService<MessagingDbContext>().Messages.AsNoTracking().SingleAsync(m => m.Id == failing.Id, ct);
+            Assert.Equal((null, (DateTimeOffset?)null), (row.ProcessedAt, row.LeasedUntil));
+            Assert.True(row.NextAttemptAt > DateTimeOffset.UtcNow.AddMinutes(15));
+        }
+    }
+
+    [Fact]
+    public async Task A_valuation_written_by_another_worker_at_the_same_moment_never_fails_the_batch_nor_doubles_the_history()
+    {
+        var s = await SetupAsync("val_race");
+        await using var _ = s.Factory;
+        var ct = s.Ct;
+        var (onM1, _) = await EntriesAsync(s);
+        await DrainAsync(s.Factory, "val_race", ct);
+        var entryId = Guid.Parse(onM1);
+        await using (var scope = s.Factory.Services.CreateTenantScope("val_race"))
+        {
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Valuations.Where(v => v.TimeEntryId == entryId).ExecuteDeleteAsync(ct);
+        }
+
+        await using (var scope = s.Factory.Services.CreateTenantScope("val_race"))
+        {
+            var writer = scope.ServiceProvider.GetRequiredService<ValuationWriter>();
+            var facts = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.TimeExpense.Contracts.ITimeEntryFacts>();
+            var page = await facts.FilteredPageAsync(new(EntryIds: [entryId], UnbilledOnly: false), null, 10, ct);
+
+            // "Another worker" inserts the same entry's valuation between this writer's read and its save.
+            writer.BeforeSaveForTests = async () =>
+            {
+                await using var other = s.Factory.Services.CreateTenantScope("val_race");
+                await other.ServiceProvider.GetRequiredService<ValuationWriter>().ValueAsync(page, "other-worker", ct);
+            };
+            await writer.ValueAsync(page, "this-worker", ct);
+        }
+
+        await using (var scope = s.Factory.Services.CreateTenantScope("val_race"))
+        {
+            var billing = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            Assert.Equal("other-worker", await billing.Valuations.Where(v => v.TimeEntryId == entryId).Select(v => v.Cause).SingleAsync(ct));
+            Assert.Equal(0, await billing.ValuationChanges.CountAsync(c => c.TimeEntryId == entryId && c.NewCause == "this-worker", ct));
+        }
+
+        Assert.Equal(600m, await RateAsync(s, onM1));
     }
 
     [Fact]
@@ -119,7 +180,7 @@ public sealed partial class RateRuleApiTests
     }
 
     [Fact]
-    public async Task A_run_stops_at_its_budget_and_cap_renewing_its_lease_and_the_next_run_resumes_from_the_cursor()
+    public async Task A_run_stops_at_its_budget_and_cap_small_changes_go_first_and_a_long_one_resumes_from_its_cursor_with_its_lease_renewed()
     {
         var s = await SetupAsync("val_fair");
         await using var _ = s.Factory;
@@ -127,7 +188,7 @@ public sealed partial class RateRuleApiTests
         await DrainAsync(s.Factory, "val_fair", ct);
         await using var scope = s.Factory.Services.CreateTenantScope("val_fair");
         var db = scope.ServiceProvider.GetRequiredService<MessagingDbContext>();
-        var slow = OutboxMessage.Create("test-slow", "{}", DateTimeOffset.UtcNow.AddSeconds(-2));
+        var slow = OutboxMessage.Create("test-slow", "{\"all\":true}", DateTimeOffset.UtcNow.AddSeconds(-2)); // oldest, but long
         db.Messages.Add(slow);
         for (var i = 0; i < OutboxDispatcher.PerRun + 5; i++)
         {
@@ -138,24 +199,33 @@ public sealed partial class RateRuleApiTests
         db.ChangeTracker.Clear();
         var handler = new SteppingHandler(scope.ServiceProvider);
         var dispatcher = new OutboxDispatcher(db, [handler, new FastHandler()], TimeProvider.System, NullLogger<OutboxDispatcher>.Instance);
+        Task<int> FastLeftAsync() => db.Messages.CountAsync(m => m.Kind == "test-fast" && m.ProcessedAt == null, ct);
+        Task<OutboxMessage> SlowAsync() => db.Messages.AsNoTracking().SingleAsync(m => m.Id == slow.Id, ct);
 
-        // The slow message (the oldest) does one step per run (its time is up), its lease renewed while it works, then yields with its cursor.
+        // Run 1: the small changes first, at most PerRun of them.
         await dispatcher.RunAsync(ct);
-        var row = await db.Messages.AsNoTracking().SingleAsync(m => m.Id == slow.Id, ct);
-        Assert.Equal(("1", null), (row.Cursor, row.ProcessedAt));
+        Assert.Equal(5, await FastLeftAsync());
+        Assert.Null((await SlowAsync()).Cursor);
+
+        // Run 2: the other small ones, then one step of the long one: its lease renewed while it works, then released with its cursor.
+        await dispatcher.RunAsync(ct);
+        Assert.Equal(0, await FastLeftAsync());
+        var row = await SlowAsync();
+        Assert.Equal(("1", null, null), (row.Cursor, row.ProcessedAt, row.LeasedUntil));
         Assert.True(handler.LeaseSeen > DateTimeOffset.UtcNow.AddMinutes(9));
         Assert.True(row.NextAttemptAt <= DateTimeOffset.UtcNow);
 
+        // A small change saved while the long one is under way goes before its next step (no head-of-line blocking).
+        db.Messages.Add(OutboxMessage.Create("test-fast", "{\"n\":99}", DateTimeOffset.UtcNow));
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
         await dispatcher.RunAsync(ct);
+        Assert.Equal((0, "2"), (await FastLeftAsync(), (await SlowAsync()).Cursor));
+
         await dispatcher.RunAsync(ct);
-        row = await db.Messages.AsNoTracking().SingleAsync(m => m.Id == slow.Id, ct);
+        row = await SlowAsync();
         Assert.Equal("3", row.Cursor);
         Assert.NotNull(row.ProcessedAt);
-
-        // At most PerRun messages a run: the third run finished the slow one and PerRun - 1 fast ones, the next run the rest.
-        Assert.Equal(6, await db.Messages.CountAsync(m => m.Kind == "test-fast" && m.ProcessedAt == null, ct));
-        await dispatcher.RunAsync(ct);
-        Assert.Equal(0, await db.Messages.CountAsync(m => m.Kind == "test-fast" && m.ProcessedAt == null, ct));
     }
 
     private sealed class SteppingHandler(IServiceProvider services) : IOutboxHandler

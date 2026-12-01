@@ -52,6 +52,10 @@ namespace LegalDesk.Platform.Messaging.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(60)")
                         .HasColumnName("KIND");
 
+                    b.Property<DateTimeOffset?>("LeasedUntil")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("LEASED_UNTIL");
+
                     b.Property<DateTimeOffset>("NextAttemptAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("NEXT_ATTEMPT_AT");

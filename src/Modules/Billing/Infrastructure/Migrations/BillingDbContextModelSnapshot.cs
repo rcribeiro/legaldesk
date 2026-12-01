@@ -1164,6 +1164,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("valued_at");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
                     b.HasKey("TimeEntryId")
                         .HasName("pk_time_entry_valuation");
 

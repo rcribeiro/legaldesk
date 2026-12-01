@@ -16,7 +16,30 @@ namespace LegalDesk.Modules.Billing.Application;
 /// </summary>
 internal sealed class ValuationWriter(BillingDbContext db, BillingClock clock, RateContextLoader loader, IProfessionalPeriods periods, ITenantSettings settings)
 {
+    /// <summary>Tests only: runs just before the batch is saved (to write a conflicting valuation from "another worker").</summary>
+    internal Func<Task>? BeforeSaveForTests { get; set; }
+
+    /// <summary>
+    /// Values a batch. Conflict-safe: when another writer (the worker, a Pre-bill's readiness check) inserted or changed one of
+    /// these valuations meanwhile, the save fails on the key or the version and the batch is read and valued again, so it never
+    /// fails and never writes the same change into the history twice.
+    /// </summary>
     public async Task<int> ValueAsync(IReadOnlyList<TimeEntryFact> entries, string cause, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await ValueOnceAsync(entries, cause, ct);
+            }
+            catch (DbUpdateException) when (attempt < 5)
+            {
+                db.ChangeTracker.Clear(); // someone else wrote first: read their valuation and value again
+            }
+        }
+    }
+
+    private async Task<int> ValueOnceAsync(IReadOnlyList<TimeEntryFact> entries, string cause, CancellationToken ct)
     {
         if (entries.Count == 0)
         {
@@ -58,6 +81,12 @@ internal sealed class ValuationWriter(BillingDbContext db, BillingClock clock, R
             {
                 current.Thaw();
             }
+        }
+
+        if (BeforeSaveForTests is { } hook)
+        {
+            BeforeSaveForTests = null;
+            await hook();
         }
 
         await db.SaveChangesAsync(ct);
@@ -144,7 +173,10 @@ internal sealed class ValuationOutboxHandler(BillingDbContext db, ITimeEntryFact
         return true;
     }
 
-    /// <summary>The Matters a scope names: its Matters with their descendants, the Clients' Matters, and those whose terms use the tables.</summary>
+    /// <summary>
+    /// The Matters a scope names: its Matters and the Matters whose terms use its tables, each with its descendants (they inherit
+    /// rules and tariff terms, ADR-0039 §2), and the Clients' Matters.
+    /// </summary>
     private async Task<List<Guid>> MattersAsync(ValuationScope scope, CancellationToken ct)
     {
         var result = new HashSet<Guid>();
@@ -153,15 +185,16 @@ internal sealed class ValuationOutboxHandler(BillingDbContext db, ITimeEntryFact
             result.UnionWith(await matters.IdsOfClientsAsync(clients, ct));
         }
 
+        var named = new HashSet<Guid>(scope.Matters ?? []);
         if (scope.Tables is { Count: > 0 } tables)
         {
             var ids = tables.ToList();
-            result.UnionWith(await db.MatterRateTerms.AsNoTracking().Where(t => ids.Contains(t.RateTableId)).Select(t => t.MatterId).Distinct().ToListAsync(ct));
+            named.UnionWith(await db.MatterRateTerms.AsNoTracking().Where(t => ids.Contains(t.RateTableId)).Select(t => t.MatterId).Distinct().ToListAsync(ct));
         }
 
-        if (scope.Matters is { Count: > 0 } named)
+        if (named.Count > 0)
         {
-            // A Matter's rules reach its descendants that inherit (ADR-0039 §2): read the named Matters' Clients' Matters once, then walk down.
+            // Read the named Matters' Clients' Matters once, then walk down.
             var found = await matters.GetAsync(named, ct);
             var family = await matters.GetAsync(await matters.IdsOfClientsAsync([.. found.Values.Select(m => m.ClientId).Distinct()], ct), ct);
             var children = family.Values.Where(m => m.ParentMatterId is not null).ToLookup(m => m.ParentMatterId!.Value, m => m.Id);
@@ -256,38 +289,55 @@ internal sealed partial class ValuationChecks(
 {
     internal const string RoundingKey = "valuation-rounding";
 
-    /// <summary>True when it published a revaluation of every entry (a new engine version or rounding mode).</summary>
+    /// <summary>
+    /// True when it published a revaluation of every entry (a new engine version or rounding mode). The counters and the message are
+    /// saved in one transaction under one lock row, so two workers (or a worker and a Pre-bill) never both miss or both publish it.
+    /// </summary>
     public async Task<bool> SettingsAsync(CancellationToken ct)
     {
+        var rounding = BillingSettings.Of(await settings.GetAsync(ct));
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.NextAsync("valuation-settings-lock", ct); // serializes the checks of one Tenant until commit
         var reasons = new List<string>();
         if (await db.NextAsync($"valuation-engine:{ValuationEngine.Version}", ct) == 1)
         {
             reasons.Add("engine");
         }
 
-        if (await RoundingChangedAsync(BillingSettings.Of(await settings.GetAsync(ct)), ct))
+        if (await RoundingChangedAsync(rounding, ct))
         {
             reasons.Add("rounding");
         }
 
-        if (reasons.Count == 0)
+        if (reasons.Count > 0)
         {
-            return false;
+            await PublishAsync(string.Join(',', reasons), ct);
         }
 
-        await PublishAsync(string.Join(',', reasons), ct);
-        return true;
+        await transaction.CommitAsync(ct);
+        db.ChangeTracker.Clear();
+        return reasons.Count > 0;
     }
 
-    /// <summary>The daily reconciliation; once per Tenant day.</summary>
+    /// <summary>The daily reconciliation; once per Tenant day (the day's counter and the message in one transaction).</summary>
     public async Task<ValuationCheckRun?> NightlyAsync(CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (await db.NextAsync($"valuation-check:{clock.Today:yyyy-MM-dd}", ct) != 1)
         {
-            return null;
+            return null; // rolled back on dispose: nothing changed
         }
 
-        return await PublishAsync("nightly", ct);
+        var run = await PublishAsync("nightly", ct);
+        await transaction.CommitAsync(ct);
+        db.ChangeTracker.Clear();
+        var old = await db.ValuationChecks.OrderByDescending(c => c.CheckedAt).Skip(90).Select(c => c.Id).Take(1000).ToListAsync(ct);
+        if (old.Count > 0)
+        {
+            await db.ValuationChecks.Where(c => old.Contains(c.Id)).ExecuteDeleteAsync(ct); // the last 90 runs are kept
+        }
+
+        return run;
     }
 
     private async Task<ValuationCheckRun> PublishAsync(string reason, CancellationToken ct)
@@ -303,12 +353,6 @@ internal sealed partial class ValuationChecks(
         db.ValuationChecks.Add(run);
         db.Outbox.Add(OutboxMessage.Create(ValuationScope.Kind, new ValuationScope(All: true).ToJson(), now));
         await db.SaveChangesAsync(ct);
-        var keep = await db.ValuationChecks.OrderByDescending(c => c.CheckedAt).Skip(90).Select(c => c.CheckedAt).FirstOrDefaultAsync(ct);
-        if (keep != default)
-        {
-            await db.ValuationChecks.Where(c => c.CheckedAt <= keep).ExecuteDeleteAsync(ct);
-        }
-
         if (!run.Clean)
         {
             LogProblem(stale, billedChanged);
@@ -318,8 +362,8 @@ internal sealed partial class ValuationChecks(
     }
 
     /// <summary>
-    /// Whether the mode differs from the last one seen. The last mode is one counter row (upserted); going back to an earlier mode
-    /// is a change too. The first time ever it records the mode and counts as a change only if it isn't the default.
+    /// Whether the mode differs from the last one seen (one counter row, updated in place under the caller's lock; inserted the first
+    /// time). Going back to an earlier mode is a change too; the first sight counts as a change only if it isn't the default.
     /// </summary>
     private async Task<bool> RoundingChangedAsync(ValuationRounding rounding, CancellationToken ct)
     {
@@ -330,11 +374,14 @@ internal sealed partial class ValuationChecks(
             return false;
         }
 
-        if (await db.Counters.Where(c => c.Key == RoundingKey).ExecuteUpdateAsync(u => u.SetProperty(c => c.Value, mode), ct) == 0)
+        if (last is null)
         {
             db.Counters.Add(new BillingCounter { Key = RoundingKey, Value = mode });
             await db.SaveChangesAsync(ct);
-            db.ChangeTracker.Clear();
+        }
+        else
+        {
+            await db.Counters.Where(c => c.Key == RoundingKey).ExecuteUpdateAsync(u => u.SetProperty(c => c.Value, mode), ct);
         }
 
         return last is not null || rounding != default;
@@ -460,7 +507,7 @@ internal sealed class ValuationReadiness(
                 {
                     if (await outbox.TryClaimAsync(id, TimeSpan.FromMinutes(10), ct))
                     {
-                        claimed.Add(id); // released or its lease ended: ours now; processed ones simply drop out
+                        claimed.Add(id); // released, or its worker's claim ended: ours now; processed ones simply drop out
                     }
                 }
 
@@ -494,6 +541,7 @@ internal sealed class ValuationReadiness(
                     }
 
                     revalued += await writer.ValueAsync(page, "pre-bill", ct);
+                    await outbox.RenewAsync(claimed, TimeSpan.FromMinutes(10), ct); // still working: keep the claims
                     after = page[^1].Id;
                     if (page.Count < 1000)
                     {
@@ -516,7 +564,7 @@ internal sealed class ValuationReadiness(
         var lineage = await WithAncestorsAsync(matters, matterIds, ct); // a change on a parent reaches its children
         var mine = matterIds.ToHashSet();
         var clients = (await matters.GetAsync(matterIds, ct)).Values.Select(m => m.ClientId).ToHashSet();
-        var ids = matterIds.ToList();
+        var ids = lineage.ToList(); // the tables of the Matters and of the ancestors whose tariff terms they inherit
         var tables = (await db.MatterRateTerms.AsNoTracking().Where(t => ids.Contains(t.MatterId)).Select(t => t.RateTableId).Distinct().ToListAsync(ct)).ToHashSet();
         var result = new List<Guid>();
         (DateTimeOffset, Guid)? after = null;

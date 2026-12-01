@@ -44,13 +44,17 @@ internal sealed partial class OutboxDispatcher(MessagingDbContext db, IEnumerabl
         while (started < limit && clock.GetUtcNow() < deadline)
         {
             var now = clock.GetUtcNow();
-            var query = db.Messages.Where(m => m.ProcessedAt == null && m.NextAttemptAt <= now);
+            var query = db.Messages.Where(m => m.ProcessedAt == null && m.NextAttemptAt <= now && (m.LeasedUntil == null || m.LeasedUntil <= now));
             if (kind is not null)
             {
                 query = query.Where(m => m.Kind == kind);
             }
 
-            var pending = await query.OrderBy(m => m.CreatedAt).ThenBy(m => m.Id).Take(Batch).ToListAsync(cancellationToken);
+            // Small targeted changes first, then the long ones (every entry, or one already under way): a long change spanning many
+            // runs never holds back an entry's or a Matter's change saved after it (no head-of-line blocking).
+            var pending = await query
+                .OrderBy(m => m.Cursor != null || m.Scope.Contains("\"all\":true") ? 1 : 0)
+                .ThenBy(m => m.CreatedAt).ThenBy(m => m.Id).Take(Batch).ToListAsync(cancellationToken);
             if (pending.Count == 0)
             {
                 break;
@@ -70,8 +74,8 @@ internal sealed partial class OutboxDispatcher(MessagingDbContext db, IEnumerabl
                 // still due moves its next attempt 10 minutes on. A worker that dies leaves it due again when the lease ends.
                 var due = first.NextAttemptAt;
                 var lease = now.AddMinutes(10);
-                if (await db.Messages.Where(m => m.Id == first.Id && m.ProcessedAt == null && m.NextAttemptAt == due)
-                        .ExecuteUpdateAsync(u => u.SetProperty(m => m.NextAttemptAt, lease), cancellationToken) != 1)
+                if (await db.Messages.Where(m => m.Id == first.Id && m.ProcessedAt == null && m.NextAttemptAt == due && (m.LeasedUntil == null || m.LeasedUntil <= now))
+                        .ExecuteUpdateAsync(u => u.SetProperty(m => m.NextAttemptAt, lease).SetProperty(m => m.LeasedUntil, lease), cancellationToken) != 1)
                 {
                     continue;
                 }
@@ -177,9 +181,9 @@ internal sealed class OutboxClaims(MessagingDbContext db, TimeProvider clock) : 
     public async Task<bool> TryClaimAsync(Guid id, TimeSpan lease, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
-        var until = now + lease;
-        return await db.Messages.Where(m => m.Id == id && m.ProcessedAt == null && m.NextAttemptAt <= now)
-            .ExecuteUpdateAsync(u => u.SetProperty(m => m.NextAttemptAt, until), cancellationToken) == 1;
+        DateTimeOffset? until = now + lease;
+        return await db.Messages.Where(m => m.Id == id && m.ProcessedAt == null && (m.LeasedUntil == null || m.LeasedUntil <= now))
+            .ExecuteUpdateAsync(u => u.SetProperty(m => m.LeasedUntil, until), cancellationToken) == 1;
     }
 
     public async Task<IReadOnlyList<Guid>> HeldAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
@@ -191,8 +195,21 @@ internal sealed class OutboxClaims(MessagingDbContext db, TimeProvider clock) : 
 
         var now = clock.GetUtcNow();
         var list = ids.ToList();
-        return await db.Messages.AsNoTracking().Where(m => list.Contains(m.Id) && m.ProcessedAt == null && m.NextAttemptAt > now)
+        return await db.Messages.AsNoTracking().Where(m => list.Contains(m.Id) && m.ProcessedAt == null && m.LeasedUntil > now)
             .Select(m => m.Id).ToListAsync(cancellationToken);
+    }
+
+    public async Task RenewAsync(IReadOnlyCollection<Guid> ids, TimeSpan lease, CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        DateTimeOffset? until = clock.GetUtcNow() + lease;
+        var list = ids.ToList();
+        await db.Messages.Where(m => list.Contains(m.Id) && m.ProcessedAt == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(m => m.LeasedUntil, until), cancellationToken);
     }
 
     public async Task ReleaseAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
@@ -202,10 +219,9 @@ internal sealed class OutboxClaims(MessagingDbContext db, TimeProvider clock) : 
             return;
         }
 
-        var now = clock.GetUtcNow();
         var list = ids.ToList();
         await db.Messages.Where(m => list.Contains(m.Id) && m.ProcessedAt == null)
-            .ExecuteUpdateAsync(u => u.SetProperty(m => m.NextAttemptAt, now), cancellationToken);
+            .ExecuteUpdateAsync(u => u.SetProperty(m => m.LeasedUntil, (DateTimeOffset?)null), cancellationToken);
     }
 
     public Task<int> PendingOlderThanAsync(string kind, DateTimeOffset before, CancellationToken cancellationToken) =>

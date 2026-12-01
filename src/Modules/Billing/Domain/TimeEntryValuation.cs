@@ -48,6 +48,9 @@ public sealed class TimeEntryValuation
     /// <summary>When it was frozen (its entry billed or written off); the §7 check proves nothing changed it after.</summary>
     public DateTimeOffset? FrozenAt { get; private set; }
 
+    /// <summary>Bumped on every change: two writers valuing the same entry at once can't both win (the loser retries).</summary>
+    public int Version { get; private set; }
+
     public static TimeEntryValuation From(Guid entryId, ValuationResult result, ValuationState state, string cause, DateTimeOffset now)
     {
         var valuation = new TimeEntryValuation { TimeEntryId = entryId };
@@ -88,6 +91,7 @@ public sealed class TimeEntryValuation
         ValuedAt = now;
         Cause = cause.Length > CauseMaxLength ? cause[..CauseMaxLength] : cause;
         FrozenAt = state == ValuationState.Frozen ? FrozenAt ?? now : null;
+        Version++;
     }
 
     public void Freeze(DateTimeOffset now)
@@ -96,6 +100,7 @@ public sealed class TimeEntryValuation
         {
             State = ValuationState.Frozen;
             FrozenAt = now;
+            Version++;
         }
     }
 
@@ -104,6 +109,7 @@ public sealed class TimeEntryValuation
     {
         State = ValuationState.Current;
         FrozenAt = null;
+        Version++;
     }
 }
 

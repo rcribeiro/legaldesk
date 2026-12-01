@@ -1177,6 +1177,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("VALUED_AT");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION");
+
                     b.HasKey("TimeEntryId")
                         .HasName("PK_TIME_ENTRY_VALUATION");
 

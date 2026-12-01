@@ -38,6 +38,12 @@ public sealed class OutboxMessage
     /// <summary>A handler's progress (e.g. the last entry it revalued), so a restarted worker resumes, not restarts.</summary>
     public string? Cursor { get; private set; }
 
+    /// <summary>
+    /// Until when a worker (or a Pre-bill's readiness check) holds it: a live claim, unlike <see cref="NextAttemptAt"/> in the future
+    /// after a failure, which is only a backoff. Null when nobody holds it; an expired one is free to claim at once.
+    /// </summary>
+    public DateTimeOffset? LeasedUntil { get; private set; }
+
     public static OutboxMessage Create(string kind, string scope, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(now),
@@ -51,6 +57,7 @@ public sealed class OutboxMessage
     {
         ProcessedAt = now;
         Error = null;
+        LeasedUntil = null;
     }
 
     public void MarkFailed(string error, DateTimeOffset retryAt)
@@ -58,6 +65,7 @@ public sealed class OutboxMessage
         Attempts++;
         Error = error.Length > 2000 ? error[..2000] : error;
         NextAttemptAt = retryAt;
+        LeasedUntil = null;
     }
 
     public void Progress(string cursor) => Cursor = cursor;
@@ -65,11 +73,19 @@ public sealed class OutboxMessage
     /// <summary>A newer identical change was coalesced into this one: its work must start over, so nothing after the cursor is lost.</summary>
     public void RestartProgress() => Cursor = null;
 
-    /// <summary>Extends the claim while the handler works (saved with its progress).</summary>
-    public void RenewLease(DateTimeOffset until) => NextAttemptAt = until;
+    /// <summary>A worker's claim, extended while the handler works (saved with its progress).</summary>
+    public void RenewLease(DateTimeOffset until)
+    {
+        NextAttemptAt = until;
+        LeasedUntil = until;
+    }
 
     /// <summary>Its run's time is up: released with its cursor, due again now, so the next run (or another Tenant first) goes on.</summary>
-    public void Yield(DateTimeOffset now) => NextAttemptAt = now;
+    public void Yield(DateTimeOffset now)
+    {
+        NextAttemptAt = now;
+        LeasedUntil = null;
+    }
 }
 
 /// <summary>Maps <see cref="OutboxMessage"/> in a publisher's DbContext without migrations (the Messaging module owns the table).</summary>
@@ -92,6 +108,11 @@ public static class OutboxModel
         message.Property(m => m.Scope).HasMaxLength(OutboxMessage.ScopeMaxLength).HasPortableName(context, "scope_json");
         message.Property(m => m.Error).HasMaxLength(2000);
         message.Property(m => m.Cursor).HasMaxLength(200);
+        if (!ownsTable)
+        {
+            message.Ignore(m => m.LeasedUntil); // publishers only insert; the claim is the Messaging module's
+        }
+
         message.HasIndex(m => new { m.ProcessedAt, m.NextAttemptAt, m.CreatedAt }); // the dispatcher's pending query
     }
 }
@@ -142,13 +163,19 @@ public interface IOutboxClaims
     /// <summary>Pending messages of the kind after <paramref name="after"/> (creation time, id), oldest first.</summary>
     Task<IReadOnlyList<OutboxMessage>> PendingPageAsync(string kind, (DateTimeOffset CreatedAt, Guid Id)? after, int take, CancellationToken cancellationToken);
 
-    /// <summary>Claims a due message for <paramref name="lease"/>; false when another worker holds it or it waits for a retry.</summary>
+    /// <summary>
+    /// Claims a pending message for <paramref name="lease"/>, whether due or waiting for a retry; false only when a live claim holds
+    /// it (a worker handling it now). An expired claim (a worker that died) is taken at once.
+    /// </summary>
     Task<bool> TryClaimAsync(Guid id, TimeSpan lease, CancellationToken cancellationToken);
 
-    /// <summary>Of these, the ones still pending and held (claimed by another worker, or waiting for a retry).</summary>
+    /// <summary>Of these, the ones still pending under a live claim (a worker handling them now).</summary>
     Task<IReadOnlyList<Guid>> HeldAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
-    /// <summary>Makes these claimed messages due again now, cursor kept: the worker still does their work for other records.</summary>
+    /// <summary>Extends the caller's claims while its own work goes on.</summary>
+    Task RenewAsync(IReadOnlyCollection<Guid> ids, TimeSpan lease, CancellationToken cancellationToken);
+
+    /// <summary>Releases these claims, cursor and retry time kept: the worker still does their work for other records.</summary>
     Task ReleaseAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
     /// <summary>How many messages of the kind are still pending although created before <paramref name="before"/> (§7: none older than an hour).</summary>

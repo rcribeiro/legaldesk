@@ -300,6 +300,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         var valuation = modelBuilder.Entity<TimeEntryValuation>();
         valuation.ToTable(this.PortableTable("time_entry_valuation"), t => t.HasAllowedValues<ValuationState>(this, "state"));
         valuation.HasKey(v => v.TimeEntryId);
+        valuation.Property(v => v.Version).IsConcurrencyToken();
         valuation.Property(v => v.TimeEntryId).ValueGeneratedNever();
         valuation.Property(v => v.Rate).HasPrecision(24, 10).HasPortableName(this, "rate_value");
         valuation.Property(v => v.Value).HasPrecision(24, 10).HasPortableName(this, "entry_value");
