@@ -19,6 +19,12 @@ internal sealed class SharedEntryService(
     TimeExpenseDbContext db, TimeEntryService entries, INotifications notifications, LegalDesk.Platform.DataIssues.Contracts.IDataIssues dataIssues, TimeExpenseClock clock)
 {
     public const string SharedKind = "time-entries.shared";
+
+    /// <summary>The offerer's notice that a source change could not reach a colleague's accepted entry (spec §3.10, "Sync after acceptance").</summary>
+    public const string SyncRefusedKind = "time-entries.shared-sync-refused";
+
+    /// <summary>Each offer's notice links to the inbox with its own id, so it can be taken back when the offer leaves Pending.</summary>
+    public static string Link(Guid offerId) => $"/time-entries/shared?offer={offerId:N}";
     public const int MaxBulk = 50;
 
     public async Task<Outcome<IReadOnlyList<SharedEntryView>>> OfferAsync(Guid entryId, IReadOnlyList<ShareInput> colleagues, Actor actor, CancellationToken ct)
@@ -98,7 +104,7 @@ internal sealed class SharedEntryService(
             {
                 ["offeredBy"] = offeredBy,
                 ["day"] = source.WorkedOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            }, "/time-entries/shared"), ct);
+            }, Link(offer.Id)), ct);
         }
 
         return Outcome<IReadOnlyList<SharedEntryView>>.Ok(await ViewsAsync([.. existing, .. added], actor, ct));
@@ -131,6 +137,7 @@ internal sealed class SharedEntryService(
 
         offer.Withdraw(clock.Now);
         await db.SaveChangesAsync(ct);
+        await NoticeGoneAsync(notifications, db, [offer], ct);
         return Outcome<SharedEntryView>.Ok((await ViewsAsync([offer], actor, ct))[0]);
     }
 
@@ -181,6 +188,7 @@ internal sealed class SharedEntryService(
         offer.Accept(entry.Id, entry.Version, edited: edits is not null, actor.Login, clock.Now);
         await db.SaveChangesAsync(ct);
         await dataIssues.ResolveAsync(TimeExpenseDataIssues.SharedEntry, offer.Id, null, actor.Login, ct); // answered: a migrated status is settled
+        await NoticeGoneAsync(notifications, db, [offer], ct);
         return Outcome<SharedEntryView>.Ok((await ViewsAsync([offer], actor, ct))[0]);
     }
 
@@ -199,6 +207,7 @@ internal sealed class SharedEntryService(
         found.Offer.Reject(note, actor.Login, clock.Now);
         await db.SaveChangesAsync(ct);
         await dataIssues.ResolveAsync(TimeExpenseDataIssues.SharedEntry, found.Offer.Id, null, actor.Login, ct);
+        await NoticeGoneAsync(notifications, db, [found.Offer], ct);
         return Outcome<SharedEntryView>.Ok((await ViewsAsync([found.Offer], actor, ct))[0]);
     }
 
@@ -266,6 +275,25 @@ internal sealed class SharedEntryService(
             views.GetValueOrDefault(o.SourceEntryId))).ToList();
     }
 
+    /// <summary>Takes back the bell notices of offers that left Pending (LegalDesk 12 removed its "shared-ts", TsVinculadosNotificacao.cs:109-128).</summary>
+    internal static async Task NoticeGoneAsync(INotifications notifications, TimeExpenseDbContext db, IReadOnlyCollection<SharedEntry> offers, CancellationToken ct)
+    {
+        if (offers.Count == 0)
+        {
+            return;
+        }
+
+        var ids = offers.Select(o => o.ColleagueProfessionalId).Distinct().ToList();
+        var logins = await db.Professionals.AsNoTracking().Where(p => ids.Contains(p.Id) && p.Login != null).ToDictionaryAsync(p => p.Id, p => p.Login!, ct);
+        foreach (var offer in offers)
+        {
+            if (logins.TryGetValue(offer.ColleagueProfessionalId, out var login))
+            {
+                await notifications.WithdrawAsync(login, SharedKind, Link(offer.Id), ct);
+            }
+        }
+    }
+
     private static (DateTimeOffset At, Guid Id)? Cursor(string? after)
     {
         var parts = after?.Split('_');
@@ -282,7 +310,7 @@ internal sealed class SharedEntryService(
 /// rejected, or the source moves to another day, it follows no more. Deleting the source withdraws its pending offers; deleting
 /// the colleague's entry withdraws its offer. Never loops back.
 /// </summary>
-internal sealed class SharedEntrySync(TimeExpenseDbContext db, IServiceProvider services) : IEntryChangeHandler
+internal sealed class SharedEntrySync(TimeExpenseDbContext db, IServiceProvider services, INotifications notifications, TimeExpenseClock clock) : IEntryChangeHandler
 {
     /// <summary>The sync writes the colleague's entry as whoever records for them would; it never passes a closed period.</summary>
     private static readonly Actor Sync = new("shared-entry-sync", [], new HashSet<string>(StringComparer.Ordinal) { Permissions.TimeEntriesRecordForOthers });
@@ -304,6 +332,7 @@ internal sealed class SharedEntrySync(TimeExpenseDbContext db, IServiceProvider 
 
         var offers = await db.SharedEntries.Where(s => s.SourceEntryId == entry.Id && s.Status == SharedEntryStatus.Accepted && (s.SyncTime || s.SyncNarrative)).ToListAsync(ct);
         var service = services.GetRequiredService<TimeEntryService>();
+        var refused = new List<(SharedEntry Offer, TimeEntry Colleague)>();
         foreach (var offer in offers)
         {
             var colleague = offer.ColleagueEntryId is { } cid ? await db.TimeEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Id == cid, ct) : null;
@@ -324,6 +353,10 @@ internal sealed class SharedEntrySync(TimeExpenseDbContext db, IServiceProvider 
                 {
                     offer.Synced(view.Version);
                 }
+                else
+                {
+                    refused.Add((offer, colleague)); // left as it was (a closed period, a blocked Matter, a daily limit): the offerer is told
+                }
             }
             finally
             {
@@ -332,18 +365,36 @@ internal sealed class SharedEntrySync(TimeExpenseDbContext db, IServiceProvider 
         }
 
         await db.SaveChangesAsync(ct);
+        if (refused.Count == 0)
+        {
+            return;
+        }
+
+        // Who offered hears which colleague's entry kept its old values, and the day: never the Matter or the narrative (ADR-0048 §7).
+        var ids = refused.Select(r => r.Colleague.ProfessionalId).Distinct().ToList();
+        var initials = await db.Professionals.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Initials, ct);
+        foreach (var (offer, colleague) in refused)
+        {
+            await notifications.NotifyAsync(new Notice(offer.OfferedBy, SharedEntryService.SyncRefusedKind, new Dictionary<string, string>
+            {
+                ["colleague"] = initials.GetValueOrDefault(colleague.ProfessionalId) ?? "",
+                ["day"] = colleague.WorkedOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            }, $"/time-entries?entry={entry.Id}"), ct);
+        }
     }
 
     public async Task DeletedAsync(Guid entryId, CancellationToken ct)
     {
-        var now = DateTimeOffset.UtcNow;
-        foreach (var offer in await db.SharedEntries.Where(s => (s.SourceEntryId == entryId && s.Status == SharedEntryStatus.Pending)
-            || (s.ColleagueEntryId == entryId && s.Status == SharedEntryStatus.Accepted)).ToListAsync(ct))
+        var now = clock.Now;
+        var gone = await db.SharedEntries.Where(s => (s.SourceEntryId == entryId && s.Status == SharedEntryStatus.Pending)
+            || (s.ColleagueEntryId == entryId && s.Status == SharedEntryStatus.Accepted)).ToListAsync(ct);
+        foreach (var offer in gone)
         {
             offer.Withdraw(now);
         }
 
         await db.SaveChangesAsync(ct);
+        await SharedEntryService.NoticeGoneAsync(notifications, db, gone.Where(o => o.AnsweredBy is null).ToList(), ct); // the pending ones' notices
     }
 }
 

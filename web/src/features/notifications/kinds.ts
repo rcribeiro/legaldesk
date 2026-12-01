@@ -81,11 +81,30 @@ export const NOTIFICATION_KINDS: Record<string, KindText> = {
       en: sharedNotificationMessages.en.kindLabel,
       es: sharedNotificationMessages.es.kindLabel,
     },
-    text: (values, locale) => {
-      const day = /^\d{4}-\d{2}-\d{2}$/.test(values.day ?? "")
-        ? new Intl.DateTimeFormat(locale, { timeZone: "UTC" }).format(new Date(`${values.day}T00:00:00Z`))
-        : "";
-      return interpolate(sharedNotificationMessages[locale].notify, { who: values.offeredBy ?? "", day });
+    text: (values, locale) =>
+      interpolate(sharedNotificationMessages[locale].notify, {
+        who: values.offeredBy ?? "",
+        day: isoDay(values.day, locale),
+      }),
+  },
+  // A change of the User's entry couldn't reach a colleague's accepted copy (spec §3.10): which colleague and the day.
+  "time-entries.shared-sync-refused": {
+    label: {
+      "pt-BR": sharedNotificationMessages["pt-BR"].syncLabel,
+      en: sharedNotificationMessages.en.syncLabel,
+      es: sharedNotificationMessages.es.syncLabel,
     },
+    text: (values, locale) =>
+      interpolate(sharedNotificationMessages[locale].syncNotify, {
+        who: values.colleague ?? "",
+        day: isoDay(values.day, locale),
+      }),
   },
 };
+
+/** An ISO day from a notification's values, as a date in the User's language; empty when absent. */
+function isoDay(value: string | undefined, locale: Locale): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value ?? "")
+    ? new Intl.DateTimeFormat(locale, { timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`))
+    : "";
+}

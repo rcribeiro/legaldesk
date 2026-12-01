@@ -38,15 +38,28 @@ public sealed class SharedEntryApiTests(DatabaseFixture database)
         var carlasEntry = (string)accepted["colleagueEntryId"]!;
         var mine = await carla.GetFromJsonAsync<JsonObject>($"/api/time-entries/{carlasEntry}", ct);
         Assert.Equal((team.Carla, 60, "Audiência fictícia", true), ((string)mine!["professional"]!["id"]!, (int)mine["minutes"]!, (string)mine["narrative"]!, (bool)mine["billable"]!));
+        // Answered: the bell's notice of the offer is taken back.
+        Assert.DoesNotContain((await carla.GetFromJsonAsync<JsonObject>("/api/notifications", ct))!["items"]!.AsArray(), n => (string?)n!["kind"] == "time-entries.shared");
 
         // Bruno changes his entry: Carla's follows while it is Pending.
         source = await UpdateAsync(team.Lawyer, team, source, 90, "Audiência fictícia e ata", ct);
         mine = await carla.GetFromJsonAsync<JsonObject>($"/api/time-entries/{carlasEntry}", ct);
         Assert.Equal((90, "Audiência fictícia e ata"), ((int)mine!["minutes"]!, (string)mine["narrative"]!));
 
+        // A change Carla's day can't take (it would pass 24 hours) leaves hers as it was, and Bruno is told.
+        await JsonAsync<JsonObject>(await carla.PostAsJsonAsync("/api/time-entries", new
+        {
+            professionalId = team.Carla, matterId = team.Matter, activityTypeId = team.ActivityType, workedOn = "2026-12-09", minutes = 1350, narrative = "Plantão fictício",
+        }, ct), ct, HttpStatusCode.Created);
+        source = await UpdateAsync(team.Lawyer, team, source, 120, "Audiência fictícia longa", ct);
+        mine = await carla.GetFromJsonAsync<JsonObject>($"/api/time-entries/{carlasEntry}", ct);
+        Assert.Equal(90, (int)mine!["minutes"]!);
+        Assert.Contains((await team.Lawyer.GetFromJsonAsync<JsonObject>("/api/notifications", ct))!["items"]!.AsArray(),
+            n => (string?)n!["kind"] == "time-entries.shared-sync-refused" && (string?)n!["values"]!["colleague"] == "CF");
+
         // Carla edits hers: it follows no more.
         mine = await UpdateAsync(carla, team, mine, 30, "Ata fictícia", ct, team.Carla);
-        source = await UpdateAsync(team.Lawyer, team, source, 120, "Audiência fictícia longa", ct);
+        source = await UpdateAsync(team.Lawyer, team, source, 60, "Audiência fictícia curta", ct);
         mine = await carla.GetFromJsonAsync<JsonObject>($"/api/time-entries/{carlasEntry}", ct);
         Assert.Equal((30, "Ata fictícia"), ((int)mine!["minutes"]!, (string)mine["narrative"]!));
 
@@ -80,10 +93,11 @@ public sealed class SharedEntryApiTests(DatabaseFixture database)
         var rest = await carla.GetFromJsonAsync<JsonObject>($"/api/shared-entries?pageSize=1&after={(string)page["next"]!}", ct);
         Assert.NotEqual((string)page["items"]![0]!["id"]!, (string)rest!["items"]![0]!["id"]!);
 
-        // The source deleted: Carla's pending offer is withdrawn.
+        // The source deleted: Carla's pending offer is withdrawn, and its notice taken back (the other stays).
         Assert.Equal(HttpStatusCode.NoContent, (await team.Lawyer.DeleteAsync($"/api/time-entries/{(string)first["id"]!}?version={(int)first["version"]!}", ct)).StatusCode);
         var withdrawn = await carla.GetFromJsonAsync<JsonObject>("/api/shared-entries?status=Withdrawn", ct);
         Assert.Single(withdrawn!["items"]!.AsArray());
+        Assert.Single((await carla.GetFromJsonAsync<JsonObject>("/api/notifications", ct))!["items"]!.AsArray(), n => (string?)n!["kind"] == "time-entries.shared");
 
         // Not to oneself; not to a Professional without a sign-in (LegalDesk 12: "ainda não é usuário do sistema").
         await WorkGroupTeam.AssertProblemAsync(team.Lawyer.PostAsJsonAsync($"/api/time-entries/{(string)second["id"]!}/shares", new { colleagues = new[] { new { professionalId = team.Bruno } } }, ct), "share-with-self", ct);
