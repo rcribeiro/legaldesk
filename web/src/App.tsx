@@ -1,6 +1,6 @@
 import { Fragment, lazy, Suspense, type ReactNode } from "react";
 import { useAuth } from "react-oidc-context";
-import { Route, Routes } from "react-router";
+import { Route, Routes, useLocation } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/icon";
 import { HomePage } from "@/features/home-dashboard/home-dashboard-page";
 import { type PagePath } from "@/routes";
 import { AppShell } from "@/shell/app-shell";
+import { RouteErrorBoundary } from "@/shell/route-error-boundary";
 import { useI18n } from "@/i18n/i18n";
 import { LanguageSelect } from "@/i18n/language-select";
 import { ThemeToggle } from "@/theme/theme-toggle";
@@ -193,22 +194,25 @@ export default function App() {
 function AppRoutes() {
   const { access } = useAccess();
   const { m } = useI18n(appMessages);
+  const { pathname } = useLocation();
   return (
     <Fragment key={access?.activeProfile?.id ?? "none"}>
-      <Suspense
-        fallback={
-          <p role="status" className="p-6 text-sm text-muted-foreground">
-            {m.loading}
-          </p>
-        }
-      >
-        <Routes>
-          {Object.entries(PAGE_ELEMENTS).map(([path, element]) => (
-            <Route key={path} path={path} element={element} />
-          ))}
-          <Route path="*" element={<HomePage />} />
-        </Routes>
-      </Suspense>
+      <RouteErrorBoundary resetKey={pathname}>
+        <Suspense
+          fallback={
+            <p role="status" className="p-6 text-sm text-muted-foreground">
+              {m.loading}
+            </p>
+          }
+        >
+          <Routes>
+            {Object.entries(PAGE_ELEMENTS).map(([path, element]) => (
+              <Route key={path} path={path} element={element} />
+            ))}
+            <Route path="*" element={<HomePage />} />
+          </Routes>
+        </Suspense>
+      </RouteErrorBoundary>
     </Fragment>
   );
 }
