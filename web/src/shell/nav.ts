@@ -60,7 +60,13 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "billing",
     icon: "request_quote",
     items: [
-      { to: "/billing-arrangements", label: "arrangements", icon: "handshake", tour: "nav-arrangements" },
+      {
+        to: "/billing-arrangements",
+        label: "arrangements",
+        icon: "handshake",
+        tour: "nav-arrangements",
+        permission: ["billing-arrangements.view", "billing-arrangements.edit", "billing-arrangements.fee-types"],
+      },
       {
         to: "/billing-issues",
         label: "billingIssues",

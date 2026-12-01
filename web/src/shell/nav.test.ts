@@ -38,8 +38,7 @@ test("an empty search shows every item the User may see", () => {
     "matters",
     "timesheet",
     "professionals",
-    "arrangements",
-  ]);
+  ]); // no "arrangements": billing data needs billing-arrangements.view (docs/specs/access-by-permission.md §3.3)
 });
 
 test("the search matches translated labels without accents, and group names", () => {

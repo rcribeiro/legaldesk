@@ -15,7 +15,9 @@ internal static class EbillingProfileEndpoints
 {
     public static void Map(IEndpointRouteBuilder endpoints)
     {
-        var read = endpoints.MapGroup("/api/clients/{clientId:guid}/ebilling-profile").RequireAuthorization().WithTags("E-billing");
+        // A Client's billing requirements: billing data (docs/specs/access-by-permission.md §3.3); those who manage them read them too.
+        var read = endpoints.MapGroup("/api/clients/{clientId:guid}/ebilling-profile")
+            .RequirePermission([.. BillingArrangementEndpoints.ReadPermissions, Permissions.EbillingManage]).WithTags("E-billing");
         var manage = endpoints.MapGroup("/api/clients/{clientId:guid}/ebilling-profile").RequirePermission(Permissions.EbillingManage).WithTags("E-billing");
 
         read.MapGet("/", async (Guid clientId, EbillingProfileService service, CancellationToken ct) =>

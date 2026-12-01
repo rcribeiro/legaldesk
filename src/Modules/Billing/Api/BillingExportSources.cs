@@ -15,7 +15,8 @@ internal sealed class BillingArrangementExportSource(BillingArrangementService s
     public IReadOnlyDictionary<string, string> Names { get; } =
         new Dictionary<string, string> { ["pt-BR"] = "Regras de faturamento", ["en"] = "Billing arrangements", ["es"] = "Acuerdos de facturación" };
 
-    public IReadOnlyList<string> Permissions => [];
+    /// <summary>The list's read gate (docs/specs/access-by-permission.md §3.3): an export needs what the screen needs.</summary>
+    public IReadOnlyList<string> Permissions => BillingArrangementEndpoints.ReadPermissions;
 
     public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
     {
@@ -40,7 +41,8 @@ internal sealed class FeeTypeExportSource(FeeTypeService service) : IListExportS
     public IReadOnlyDictionary<string, string> Names { get; } =
         new Dictionary<string, string> { ["pt-BR"] = "Tipos de honorário", ["en"] = "Fee types", ["es"] = "Tipos de honorarios" };
 
-    public IReadOnlyList<string> Permissions => [];
+    /// <summary>The list's read gate (docs/specs/access-by-permission.md §3.3): an export needs what the screen needs.</summary>
+    public IReadOnlyList<string> Permissions => BillingArrangementEndpoints.ReadPermissions;
 
     public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
     {

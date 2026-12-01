@@ -57,7 +57,7 @@ Os campos personalizados e o layout da tela são definidos pelo administrador do
 
 ## E-billing
 
-Na tela de um cliente já salvo, a seção **E-billing** liga o faturamento eletrônico LEDES do cliente: marque **Utiliza e-billing**, escolha o **conjunto de códigos**, o **formato LEDES** e os **códigos obrigatórios** (tarefa e atividade, por padrão). A partir daí, quem lança horas nos casos do cliente escolhe esses códigos. Só perfis com a permissão **Cadastrar códigos de e-billing e o e-billing dos clientes** alteram a seção; mudá-la nunca altera horas já lançadas. Os códigos ficam em [Administração › Códigos de e-billing](/ebilling/code-sets).
+Na tela de um cliente já salvo, a seção **E-billing** liga o faturamento eletrônico LEDES do cliente: marque **Utiliza e-billing**, escolha o **conjunto de códigos**, o **formato LEDES** e os **códigos obrigatórios** (tarefa e atividade, por padrão). A partir daí, quem lança horas nos casos do cliente escolhe esses códigos. A seção aparece para quem vê as regras de faturamento ou cadastra o e-billing; só perfis com a permissão **Cadastrar códigos de e-billing e o e-billing dos clientes** alteram a seção; mudá-la nunca altera horas já lançadas. Os códigos ficam em [Administração › Códigos de e-billing](/ebilling/code-sets).
 
 ## Ordenar, filtrar e exportar
 
