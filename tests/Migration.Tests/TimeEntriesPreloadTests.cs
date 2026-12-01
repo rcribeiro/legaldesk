@@ -139,7 +139,7 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal(["matter-not-migrated:ts-6"], r.Problems.Select(f => $"{f.Code}:{f.LegacyId}"));
         Assert.Equal(Expected, r.Issues.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal(
-            ["approval-not-cutoff:FAT_TIMESHEET.FLUXO_APROVACAO", "billable-time-explicit:FAT_TIMESHEET.HORA_REVISADA", "justified-rejection-pending:ts-1", "self-approval:ts-4"],
+            ["approval-not-cutoff:FAT_TIMESHEET.FLUXO_APROVACAO", "approval-route-unknown:FAT_TIMESHEET.FLUXO_APROVACAO", "billable-time-explicit:FAT_TIMESHEET.HORA_REVISADA", "justified-rejection-pending:ts-1", "self-approval:ts-4"],
             r.Warnings.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal((2L, created ? 2L : 0L), (report.For("rejection-reason").Read, report.For("rejection-reason").Created));
         Assert.Equal((3L + Bulk, 3L + Bulk), (report.For("time-entry-rejection-reason").Read, report.For("time-entry-rejection-reason").Created));
