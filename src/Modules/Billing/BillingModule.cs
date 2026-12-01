@@ -33,10 +33,9 @@ public static class BillingModule
         services.AddScoped<RateRuleService>();
         services.AddScoped<RateContextLoader>();
         services.AddScoped<ValuationService>();
-        services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, BillingSettings>();
         services.AddListExportSource<Api.RateRuleExportSource>();
         services.AddListExportSource<Api.RateTableExportSource>();
-        // Hold Pre-bills until time is reviewed (ADR-0053 §8): the setting and the check the Pre-bill emission calls.
+        // Billing's Tenant Settings (valuation rounding; hold Pre-bills until time is reviewed, ADR-0053 §8) and the hold check.
         services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, BillingSettings>();
         services.AddScoped<PrebillHold>();
         services.AddScoped<BillingArrangementService>();

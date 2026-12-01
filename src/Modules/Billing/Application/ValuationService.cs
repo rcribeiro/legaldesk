@@ -16,7 +16,15 @@ internal sealed class BillingSettings : ITenantSettingsProvider
     public const string TwoDecimals = "two-decimals";
     public const string Raw = "raw";
 
-    public IReadOnlyList<TenantSettingDefinition> Definitions { get; } = [new(ValuationRounding, TenantSettingType.Text, TwoDecimals)];
+    /// <summary>
+    /// Hold Pre-bills until time is reviewed (ADR-0053 §8; docs/specs/time-review-by-matter.md plan step 8), off by default: on,
+    /// an arrangement whose items include a billable entry still Pending in Billing Review gets no Pre-bill and a Billing Issue
+    /// <c>time-not-reviewed</c> (<see cref="PrebillHold"/>). No screen until the Pre-bill emission calls it.
+    /// </summary>
+    public const string HoldPrebillsUntilTimeReviewed = "billing.holdPrebillsUntilTimeReviewed";
+
+    public IReadOnlyList<TenantSettingDefinition> Definitions { get; } =
+        [new(ValuationRounding, TenantSettingType.Text, TwoDecimals), new(HoldPrebillsUntilTimeReviewed, TenantSettingType.Boolean, false)];
 
     public Task<IReadOnlyList<ConfigurationProblem>> ValidateAsync(TenantSettingValues values, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
     {
