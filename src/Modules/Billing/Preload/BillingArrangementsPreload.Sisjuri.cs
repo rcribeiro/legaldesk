@@ -52,10 +52,16 @@ internal sealed partial class BillingArrangementsPreload
             "COD_ENDERECO", "MOEDA", "TITULO", "TPCOBHORA", "TPCOBFIXO", "TPCOBNCOBRAR", "TIPOCOBEXCE", "EXCEDENTEFIXO"),
         .. Columns("SSJR.CAD_MULTIPAYER_PASTA", "COD_CLIENTE", "PASTA", "COD_ENDERECO", "PERCENTUAL"),
         .. Columns("RCR.COPIAFATURA", "CFANCODCLIENTE", "CFANCODPASTA", "CFANCODENDERECO"),
+        // SISJURI's instalments (prebill-emission.md §6.1.1); DATAATUALIZACAO, TIPO_FATURA and EXITO's success-fee rows wait for milestone 3.
+        .. Columns("SSJR.FAT_CONDVENCIMENTOS", "COD_CLIENTE", "PASTA", "SEQUENCIA", "VALORBASE", "VALORATUALIZADO", "DATAVENCIMENTO", "DATAINICIAL", "DATAFINAL",
+            "DESCRICAO", "SITUACAO", "APROVADO", "INSTRUCOES_REVISOR", "FATURA", "ORGNCODIG", "WONCODIGO", "EXITO"),
+        .. Columns("SSJR.CONDVENCIMENTOS_FATURA", "COD_CLIENTE", "PASTA", "SEQUENCIA", "FATURA", "ORGNCODIG", "VALIDA"),
+        .. Columns("SSJR.CONDVENCIMENTOS_MINUTA", "COD_CLIENTE", "PASTA", "SEQUENCIA", "MINUTA", "ORGNCODIG", "VALIDA"),
+        "RCR.PASTA.MOEDACOND",
     ];
 
     /// <summary>The Matter codes this part raises and syncs on the Matters it takes (every Billing Pre-load code but the rules' coverage ones).</summary>
-    private static bool GroupOwns(string code) => code is not (CoverageConflict or ArrangementCreated or LegacyRuleNotApplied) && MatterPayorIssues.RaisedByBillingPreload.Contains(code);
+    private static bool GroupOwns(string code) => code is not (CoverageConflict or ArrangementCreated or LegacyRuleNotApplied or CoverageLeftOnRule) && MatterPayorIssues.RaisedByBillingPreload.Contains(code);
 
     /// <summary>Maps SISJURI's groups; returns the legacy ids of the Matters it took (their Billing issues are its own).</summary>
     private async Task<HashSet<string>> GroupsAsync(PreloadContext context, string s, IReadOnlySet<string> ruleMatters, CancellationToken ct)
@@ -417,6 +423,11 @@ internal sealed partial class BillingArrangementsPreload
                         new ArrangementData(GroupName(mother), feeType, currency ?? BillingArrangement.DefaultCurrency, BillingArrangement.DefaultLanguage, null, null, null,
                             Presentation: presentation), initial, Actor, now);
                     arrangement.SetLegacyKey(GroupSource, group.LegacyKey);
+                    if (shares is not null)
+                    {
+                        arrangement.MarkPayorsSetByBillingPreload(); // the Payors came from the legacy billing data: Billing's from now on
+                    }
+
                     db.Arrangements.Add(arrangement);
                     touched.Add(arrangement.Id);
                     report.CountCreated();
@@ -523,9 +534,16 @@ internal sealed partial class BillingArrangementsPreload
             && payors.All(p => p.Contacts is null || arrangement.Payors.First(a => a.PersonId == p.PersonId).Contacts.Select(c => c.PersonId).Order().SequenceEqual(p.Contacts.Select(c => c.PersonId).Order())));
         var same = BillingArrangement.Normalize(name) == arrangement.Name && data.FeeTypeId == arrangement.FeeTypeId && data.Currency == arrangement.Currency
             && (presentation is null || (presentation.Mode == arrangement.Presentation && presentation.PresentedAsMatterId == arrangement.PresentedAsMatterId));
+        // From now on the Payors are Billing's to keep (Legal's step stops restoring the Matter's legacy Payor): set once, first run only.
+        var owned = payors is not null && !arrangement.PayorsSetByBillingPreload;
+        if (owned)
+        {
+            arrangement.MarkPayorsSetByBillingPreload();
+        }
+
         if (same && samePayors)
         {
-            return false;
+            return owned;
         }
 
         arrangement.Update(data, samePayors ? null : payors, Actor, now);

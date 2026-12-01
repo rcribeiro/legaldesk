@@ -17,6 +17,8 @@ Los valores de un acuerdo nuevo se **copian** del cliente al crearlo. Cambiar el
 
 Los **pagadores** son de cada acuerdo: quién paga sus facturas y en qué porcentaje. Cada pagador es una persona con CPF o CNPJ (o extranjera), aparece una vez y tiene una **dirección de facturación**, que debe ser suya: **la factura y la NFS-e van a esa dirección**. Sin dirección elegida, vale la dirección principal.
 
+Si la persona del pagador no tiene ninguna dirección, el pagador queda sin **dirección de facturación**. El acuerdo sigue **Listo para facturar** y las prefacturas por hora se generan, pero la pantalla muestra "Revisa antes de facturar": agrega una dirección a la persona y elígela en el pagador antes de emitir la factura, que se envía a esa dirección.
+
 Los porcentajes tienen hasta dos decimales y deben sumar **exactamente 100 %**; el sistema lo verifica al guardar. Por ejemplo, 60 % y 40 % se aceptan; 60 % y 30 %, no. Cada pagador puede tener el **número de orden de compra** del cliente, impreso en sus facturas.
 
 Cuando se unifican dos personas, los pagadores pasan al registro conservado; si ambas pagaban el mismo acuerdo, los porcentajes se suman.
@@ -46,13 +48,18 @@ Junto a cada uno, la pantalla muestra el **valor efectivo** y de dónde viene: "
 
 En un acuerdo cuyo tipo de honorario es **fijo en cuotas**, completa las **condiciones del fijo**: la moneda, el **monto base** de cada cuota, la **periodicidad** (cada cuántos meses), la **referencia inicial y final** y el **primer vencimiento**. Sin ellas, el acuerdo queda incompleto.
 
-**Generar cuotas** las crea a partir de esas condiciones: la primera vence en el primer vencimiento y las siguientes cada tantos meses, mientras el vencimiento no pase de la referencia final. Cada cuota tiene su **período de referencia**: desde el primer día del mes del vencimiento anterior hasta el último día del mes anterior a su vencimiento (la primera empieza en la referencia inicial). Por ejemplo, mensual con primer vencimiento el 05/10/2026: la cuota que vence el 05/12/2026 es la de noviembre de 2026. Las cuotas quedan en el asunto de menor número que factura el acuerdo.
+**Generar cuotas** las crea a partir de esas condiciones: la primera vence en el primer vencimiento y las siguientes cada tantos meses, mientras el vencimiento no pase de la referencia final. Cada cuota tiene su **período de referencia**: desde el primer día del mes del vencimiento anterior hasta el último día del mes anterior a su vencimiento (el de la primera cuota es siempre el mes anterior al primer vencimiento, cualquiera sea la periodicidad, como en SISJURI). Por ejemplo, mensual con primer vencimiento el 05/10/2026: la cuota que vence el 05/12/2026 es la de noviembre de 2026. La referencia final limita los vencimientos, no los períodos: con referencia de diciembre a febrero y primer vencimiento el 10/01, salen dos cuotas (de diciembre y de enero); para tener la de febrero, usa una referencia final en marzo. Las cuotas quedan en el asunto de menor número que factura el acuerdo.
 
 - Solo puedes generar de nuevo después de eliminar las cuotas pendientes.
 - Una cuota **pendiente** puede cambiarse (vencimiento, monto) o eliminarse.
 - Con **Cuotas requieren aprobación**, cada cuota se aprueba en la lista de cuotas.
 - Mientras haya cuotas pendientes, no se puede cambiar el tipo de honorario del acuerdo.
 - La actualización por índice y las cuotas fijas que se renuevan solas quedan registradas en el acuerdo; la actualización todavía no se calcula.
+- La cuota entra en la prefactura cuando su vencimiento está dentro de la **anticipación** de Configuración › Honorario fijo (en reales o en moneda extranjera). Un cliente puede tener anticipación propia, en la ficha del cliente; en blanco rige la del estudio.
+
+### Cuotas traídas de SISJURI
+
+Las cuotas de SISJURI vinieron al acuerdo que facturaba los honorarios del asunto en el mes de referencia de la cuota, con el mismo monto, vencimiento y período. Las **pendientes** siguen pendientes; las **facturadas** vinieron facturadas, con el número de factura de cada pagador; las **dadas de baja** vinieron dadas de baja. Ninguna cuota se cobra dos veces: ante la duda viene como facturada, con una incidencia de registro para revisar. La numeración es del acuerdo (un acuerdo con varios asuntos numera las cuotas de todos por fecha de vencimiento). Las condiciones de éxito no son cuotas y quedan guardadas para el honorario de éxito.
 
 ## Descuentos
 
@@ -85,6 +92,10 @@ Cada fila de la **cobertura** dice qué tipo de registro de un asunto factura el
 En la pantalla del asunto, en el recuadro **Facturación**, usa **Cambiar acuerdo…** en un tipo de registro, elige el nuevo acuerdo (del mismo cliente), el mes desde el que factura y el motivo. El acuerdo actual deja de facturar ese tipo el mes anterior; los registros de meses anteriores se quedan con él. Ambos acuerdos registran el cambio en su historial.
 
 Por ejemplo, para facturar los gastos de los asuntos 0001 y 0002 en un acuerdo "Gastos trimestrales" desde enero de 2027: un gasto de 0001 del 20/12/2026 se queda con el acuerdo propio del asunto; uno del 05/01/2027 va a "Gastos trimestrales"; las horas de 0001 siguen en su acuerdo propio.
+
+## Asuntos hijos
+
+Un asunto hijo (con **asunto principal**) siempre se factura con los acuerdos del asunto principal: cada tipo de registro del hijo queda en el acuerdo que factura el mismo tipo en el principal. Por eso LegalDesk rechaza agregar un asunto hijo a un acuerdo que no factura al principal, o mover un tipo de registro del hijo a un acuerdo distinto del del principal; el mensaje indica el acuerdo correcto. En la tarjeta **Facturación** del asunto hijo, **Cambiar acuerdo…** queda deshabilitado.
 
 ## Listo para facturar
 

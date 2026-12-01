@@ -96,6 +96,13 @@ internal static class TimeEntryEndpoints
             return outcome.Value is not null ? Results.NoContent() : ToHttp(outcome);
         });
 
+        // Copying (docs/specs/timesheet-productivity.md §3.2): each copy saved or refused on its own, answered per item.
+        entries.MapPost("/{id:guid}/repeat", async (Guid id, RepeatInput request, TimeEntryCopies copies, HttpContext http, CancellationToken ct) =>
+            ToHttp(await copies.RepeatAsync(id, request, await ActorOfAsync(http), ct)));
+
+        entries.MapPost("/copy-week", async (CopyWeekInput request, TimeEntryCopies copies, HttpContext http, CancellationToken ct) =>
+            ToHttp(await copies.CopyWeekAsync(request, await ActorOfAsync(http), ct)));
+
         entries.MapPost("/{id:guid}/duplicate", async (Guid id, DuplicateRequest? request, TimeEntryService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.DuplicateAsync(id, request?.WorkedOn, await ActorOfAsync(http), ct), created: true));
 
@@ -138,6 +145,13 @@ internal static class TimeEntryEndpoints
         { Stale: true } => Results.Conflict(new { message = "This time entry changed since you loaded it. Reload it and try again." }),
         { Forbidden: true } => Results.Json(new { message = outcome.Problems.FirstOrDefault()?.Message ?? "Your profile doesn't allow this.", problems = outcome.Problems }, statusCode: StatusCodes.Status403Forbidden),
         { Value: { } entry } => created ? Results.Created($"/api/time-entries/{entry.Id}", entry) : Results.Ok(entry),
+        _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
+    };
+
+    private static IResult ToHttp(Outcome<CopyBatch> outcome) => outcome switch
+    {
+        { NotFound: true } => Results.NotFound(),
+        { Value: { } batch } => Results.Ok(batch),
         _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
     };
 

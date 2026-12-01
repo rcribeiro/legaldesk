@@ -20,6 +20,7 @@ import { IssuesBadge } from "@/features/data-issues/issues-badge";
 import { inGraceWindow, matterCode, type TimeEntry } from "./api";
 import { ApprovalBadge, RejectionDetails } from "./approval-badge";
 import { formatDuration } from "./duration";
+import { copyMessages } from "./copy-messages";
 import { timeEntryMessages } from "./messages";
 
 /** A menu item that, when disabled, shows its reason next to the label (docs/ux/reference-patterns.md). */
@@ -53,6 +54,7 @@ export function TimeEntriesTable({
   sortsByBilling = false,
   onEdit,
   onDuplicate,
+  onCopy,
   onDelete,
   mayChange,
   mayDelete = mayChange,
@@ -86,12 +88,15 @@ export function TimeEntriesTable({
   reclassification?: boolean;
   onEdit: (entry: TimeEntry) => void;
   onDuplicate: (entry: TimeEntry) => void;
+  /** Opens "Copiar para outros dias…" (docs/specs/timesheet-productivity.md §3.2). */
+  onCopy: (entry: TimeEntry) => void;
   onDelete: (entry: TimeEntry) => void;
 }) {
   const { m, date, format } = useI18n(timeEntryMessages);
   const { today } = useCurrentUser();
   const { m: lm } = useI18n(listMessages);
   const { m: am } = useI18n(accessMessages);
+  const { m: cm } = useI18n(copyMessages);
   const [confirming, setConfirming] = useState<string | null>(null);
   const { m: em } = useI18n(ebillingMessages);
   // The e-billing codes column shows only when some listed entry has codes (ADR-0037), so firms without e-billing never see it.
@@ -239,6 +244,7 @@ export function TimeEntriesTable({
                         )}
                         {x.billingStatus === "Billed" && <Badge tone="success">{m.billed}</Badge>}
                         {x.billingStatus === "WrittenOff" && <Badge>{m.writtenOff}</Badge>}
+                        {x.copied && <Badge>{cm.copied}</Badge>}
                         <IssuesBadge count={x.openIssues} />
                       </span>
                     </Td>
@@ -252,6 +258,12 @@ export function TimeEntriesTable({
                             label={m.duplicateToday}
                             reason={duplicateReason}
                             onSelect={() => onDuplicate(x)}
+                          />
+                          <ActionItem
+                            icon="date_range"
+                            label={cm.copyToDays}
+                            reason={mayRecord(x) ? blocked : am.notPermitted}
+                            onSelect={() => onCopy(x)}
                           />
                           <ActionItem
                             icon="delete"

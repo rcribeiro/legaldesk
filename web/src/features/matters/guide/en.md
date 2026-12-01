@@ -36,6 +36,17 @@ The **Billing** card on the matter's page (only for those with **View billing ar
 
 On the matters list, the **Billing arrangement** column shows which arrangement bills each matter this month, linked to it. When kinds of item are billed by different arrangements (for example, the expenses by an arrangement shared by several matters), all of them show, each with the kinds it bills. **No billing arrangement** means nothing of the matter is covered this month. In the **Advanced filter**, the **Billing arrangement** field finds an arrangement by name or code and shows the matters it bills this month; the export has the same arrangements. The column, the filter and the export's columns show only to users with the permission **View billing arrangements** (in the standard profiles: Administrator, Sócio revisor, Faturista, Administrador de faturamento and Administrador financeiro).
 
+## Child matters
+
+A matter with a **parent matter** is a child matter, and it is always billed by the **parent matter's billing arrangements**: it never has an arrangement of its own.
+
+- When a child matter is opened, each kind of item joins the arrangements that bill the same kind on the parent matter from the opening month (with an opening date in the past, it follows every arrangement change the parent had since). If the parent matter has no arrangement from that month, the child gets one of its own, as any matter.
+- When the arrangement for a kind of item of the parent matter changes, its child matters (and their children) change with it, from the current month; months already on a pre-bill stay where they are.
+- A child matter's **Billing** card says "Billed by the parent matter's billing arrangement", and **Change arrangement…** is disabled: to change it, change the parent matter's arrangement.
+- When you set a parent matter on an existing matter whose items are billed by another arrangement, LegalDesk asks whether to **move the billing coverage to the parent matter's arrangement**. If you confirm, each kind of item moves to the parent matter's arrangement from this month and the matter is saved. Items from earlier months stay with the arrangement that billed them.
+
+In the matters list, the **Parent matter** column shows the parent matter's code, linked to it. In the **Advanced filter**, the **Parent matter** field shows a matter's children or, with _is empty_, the matters that aren't anyone's child. The export includes the parent matter's code and title.
+
 ## Close, block and deactivate
 
 - **Close/Reopen** requires a reason, which is kept in the history.

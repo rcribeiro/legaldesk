@@ -30,6 +30,10 @@ Quando o lote termina, **Reprocessar falhas** cria um novo lote, com o mesmo per
 
 Se algum cliente do lote tem lançamentos que nenhuma regra cobre, o lote avisa quantas pendências desse tipo há: esses lançamentos não entram em pré-fatura nenhuma até uma regra cobri-los.
 
+## Lotes de pré-faturas
+
+Em **Faturamento › [Lotes de pré-faturas](/prebill-batches)** ficam os lotes que você iniciou, do mais recente ao mais antigo, nas abas **Em andamento**, **Concluídos**, **Cancelados** e **Todos**. Os lotes em andamento mostram o progresso; os concluídos, quantas regras foram geradas, ficaram com pendências ou falharam. Quem pode ver os lotes de todos marca **Mostrar os lotes de todos**.
+
 ## Por que um lançamento não está na pré-fatura
 
 Um lançamento de horas entra na pré-fatura quando é faturável, ainda não foi faturado, é de um caso e de um mês que a regra cobre e está dentro do período. Ele fica de fora quando:
@@ -57,7 +61,11 @@ Quando a regra tem mais de um **pagador**, cada caso mostra a parte de cada um, 
 
 ## Ver os lançamentos
 
-Clique em **Ver lançamentos** num caso para ver as horas e parcelas dele, 50 por vez, com **Anteriores** e **Próximas**. Abrir outro caso fecha o anterior, para a tela continuar rápida mesmo numa pré-fatura com milhares de lançamentos. Cada lançamento mostra a data, o profissional, as horas faturáveis, o valor-hora, o valor e a situação da aprovação e da revisão por caso no momento da geração.
+Clique em **Ver lançamentos** num caso para ver as horas e parcelas dele, 50 por vez, com **Anteriores** e **Próximas**. Abrir outro caso fecha o anterior, para a tela continuar rápida mesmo numa pré-fatura com milhares de lançamentos. Cada lançamento mostra a data, o tipo de atividade e a descrição, o profissional, as horas faturáveis, o valor-hora, o valor e a situação da aprovação e da revisão por caso no momento da geração.
+
+## Exportar
+
+**Exportar** na lista gera uma planilha das pré-faturas do filtro e da aba atuais; **Exportar lançamentos** na pré-fatura, uma planilha com todos os lançamentos dela, com caso, profissional, tipo de atividade, descrição e horas. Exportações grandes são preparadas em segundo plano e ficam em **Minhas exportações**. Sem a permissão de ver valores, as colunas de valores saem em branco.
 
 ## Valores mudaram desde a geração
 

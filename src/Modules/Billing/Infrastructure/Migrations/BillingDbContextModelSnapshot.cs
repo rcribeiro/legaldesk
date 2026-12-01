@@ -322,6 +322,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("payors_changed_by_user");
 
+                    b.Property<bool>("PayorsSetByBillingPreload")
+                        .HasColumnType("boolean")
+                        .HasColumnName("payors_set_by_billing_preload");
+
                     b.Property<string>("Presentation")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -650,6 +654,51 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.ToTable("billing_issue_event", null, t =>
                         {
                             t.HasCheckConstraint("CK_BILLING_ISSUE_EVENT_KIND", "kind IN ('Raised', 'Resolved', 'Dismissed', 'Reopened', 'Recurred')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ClientInstalmentLeadDays", b =>
+                {
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<int?>("LeadDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("lead_days");
+
+                    b.Property<int?>("LeadDaysForeign")
+                        .HasColumnType("integer")
+                        .HasColumnName("lead_days_foreign");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("ClientId")
+                        .HasName("pk_client_instalment_lead_days");
+
+                    b.ToTable("client_instalment_lead_days", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CLIENT_INSTALMENT_LEAD_DAYS_LEAD_DAYS", "lead_days BETWEEN 0 AND 365");
+
+                            t.HasCheckConstraint("CK_CLIENT_INSTALMENT_LEAD_DAYS_LEAD_DAYS_FOREIGN", "lead_days_foreign BETWEEN 0 AND 365");
                         });
                 });
 

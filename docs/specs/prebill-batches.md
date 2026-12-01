@@ -200,7 +200,7 @@ Runs every unit without saving Pre-bills or Billing Issues. Each unit records ou
 
 | Permission | pt-BR | Allows | Faturista | Others built-in |
 |---|---|---|---|---|
-| `prebill-batches.run` | Lotes de pré-faturas: gerar | Start, pause, resume, cancel and re-run own batches; save and share own Batch Filters | yes | Administrador |
+| `prebill-batches.run` | Lotes de pré-faturas: gerar | Start, pause, resume, cancel and re-run own batches; save and share own Batch Filters | yes | Administrador, Faturista, Administrador de faturamento (migration `GrantPrebillBatchesRunToBillingAdmin`, 2026-12-01) |
 | `prebill-batches.schedule` | Lotes de pré-faturas: agendar | Create and change own Batch Schedules | yes | Administrador |
 | `prebill-batches.view-all` | Lotes de pré-faturas: ver todos | See every batch of the Tenant | yes | Administrador, Sócio revisor |
 | `prebill-batches.manage-all` | Lotes de pré-faturas: gerenciar todos | Pause, resume, cancel and re-run **anyone's** batch; change, suspend or delete anyone's shared Batch Filter or Schedule | **yes** (decided 2026-11-29) | Administrador |

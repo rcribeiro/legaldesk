@@ -49,6 +49,7 @@ const BillingIssuesPage = lazy(() =>
 );
 const PrebillsPage = lazy(() => import("@/features/prebills/prebills-page").then((m) => ({ default: m.PrebillsPage })));
 const PrebillPage = lazy(() => import("@/features/prebills/prebill-page").then((m) => ({ default: m.PrebillPage })));
+const BatchesPage = lazy(() => import("@/features/prebills/batches-page").then((m) => ({ default: m.BatchesPage })));
 const BatchPage = lazy(() => import("@/features/prebills/batch-page").then((m) => ({ default: m.BatchPage })));
 const ClientEditor = lazy(() => import("@/features/clients/client-editor").then((m) => ({ default: m.ClientEditor })));
 const ClientsPage = lazy(() => import("@/features/clients/clients-page").then((m) => ({ default: m.ClientsPage })));
@@ -151,6 +152,7 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/billing-issues": <BillingIssuesPage />,
   "/prebills": <PrebillsPage />,
   "/prebills/:id": <PrebillPage />,
+  "/prebill-batches": <BatchesPage />,
   "/prebill-batches/:id": <BatchPage />,
   "/rates/tables": <RateTablesPage />,
   "/rates/tables/:id": <RateTablePage />,

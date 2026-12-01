@@ -8,9 +8,23 @@ public interface IMatterBillingSetup
 {
     /// <summary>
     /// A Matter was created in the app (and saved): it gets its own Billing Arrangement covering every kind of item from its
-    /// opening month, with the Client's Person paying 100% at <see cref="NewMatter.ClientMainAddressId"/>.
+    /// opening month, with the Client's Person paying 100% at <see cref="NewMatter.ClientMainAddressId"/>. A child Matter (with a
+    /// <see cref="NewMatter.ParentMatterId"/>) gets none: each kind joins the arrangement billing its parent's same kind that month.
     /// </summary>
     Task OnMatterCreatedAsync(NewMatter matter, string user, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Before a Matter is made a child of <paramref name="parentMatterId"/>: null when its coverage from the current month on (every
+    /// future-dated row) already rides the parent's arrangements, else a sentence saying which (the Matter save is refused with it; the
+    /// User moves the coverage first).
+    /// </summary>
+    Task<string?> ChildCoverageProblemAsync(Guid matterId, Guid parentMatterId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// After a Matter was saved as a child of <paramref name="parentMatterId"/>: Billing makes its coverage from the current month on follow
+    /// the parent's, under the Matter's lock (closes the race between the check and the save).
+    /// </summary>
+    Task OnParentSetAsync(Guid matterId, Guid parentMatterId, string user, CancellationToken cancellationToken);
 
     /// <summary>
     /// Pre-load: migrated Matters (already saved) and the Payor the legacy gave each. Re-runnable: each Matter's own arrangement
@@ -21,7 +35,7 @@ public interface IMatterBillingSetup
 
 /// <summary>A Matter just created, with what its own Billing Arrangement copies from it and its Client.</summary>
 public sealed record NewMatter(
-    Guid MatterId, string Number, string Title, DateOnly OpenedOn, Guid ClientId, Guid ClientPersonId, Guid? ClientMainAddressId);
+    Guid MatterId, string Number, string Title, DateOnly OpenedOn, Guid ClientId, Guid ClientPersonId, Guid? ClientMainAddressId, Guid? ParentMatterId = null);
 
 /// <summary>A migrated Matter, its legacy key and the Payor resolved from the legacy (at 100%).</summary>
 public sealed record MigratedMatter(
@@ -66,7 +80,7 @@ public static class MatterPayorIssues
     public static IReadOnlyList<string> Codes { get; } =
         [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate, CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated,
             PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied, MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid,
-            GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied];
+            GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule];
 
     /// <summary>
     /// The Matter was in two LegalDesk 12 billing rules: it went to the most recently created one (raised by Billing's Pre-load,
@@ -136,8 +150,15 @@ public static class MatterPayorIssues
     /// </summary>
     public const string LegacyRuleNotApplied = "legacy-rule-not-applied";
 
+    /// <summary>
+    /// A LegalDesk 12 rule stopped billing the Matter (the rule became inactive, the Matter left it, or LegalDesk 12 wasn't the
+    /// back-office) but the Matter has no own arrangement to go back to: its coverage stays on the rule's arrangement, which bills it
+    /// no more (raised by Billing's Pre-load). The value names the rules.
+    /// </summary>
+    public const string CoverageLeftOnRule = "coverage-left-on-rule";
+
     /// <summary>The Matter issues Billing's Pre-load step raises and owns: Legal's step never resolves them.</summary>
     public static IReadOnlyList<string> RaisedByBillingPreload { get; } =
         [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated, PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied,
-         MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid, GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied];
+         MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid, GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule];
 }

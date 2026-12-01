@@ -25,9 +25,19 @@ public interface IPrebillItems
     /// </summary>
     Task LinkAsync(IReadOnlyList<PrebillItemVersion> items, DbTransaction transaction, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// What a Pre-bill page shows of its time lines (ADR-0055 §2: read from the entry, which is locked while on a Pre-bill): the
+    /// Narrative and the Activity Type's name, for at most one page of lines
+    /// (≤ 200 ids), read in IN lists of 500. Ids that are no Time Entry are left out.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, PrebillTimeText>> TextsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
     /// <summary>Releases these entries from a canceled Pre-bill: Unbilled and editable again.</summary>
     Task UnlinkAsync(IReadOnlyCollection<Guid> ids, DbTransaction transaction, CancellationToken cancellationToken);
 }
+
+/// <summary>A time line's text on a Pre-bill page: its entry's Narrative and Activity Type.</summary>
+public sealed record PrebillTimeText(string? Narrative, string? ActivityType);
 
 /// <summary>The days of one Matter a unit bills: from <paramref name="From"/> (null: everything pending) to <paramref name="To"/>.</summary>
 public sealed record MatterDays(Guid MatterId, DateOnly? From, DateOnly To);

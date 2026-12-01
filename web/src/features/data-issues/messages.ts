@@ -266,6 +266,9 @@ export const dataIssueMessages = defineMessages({
     "invoice-copy-not-migrated": "Cópia da fatura para endereço não trazido",
     "invoice-copy-not-migrated.help":
       "O caso mandava uma cópia da fatura para um endereço (código ao lado) que não foi trazido. Inclua o destinatário nos contatos de faturamento da regra e salve.",
+    "coverage-left-on-rule": "Caso ficou numa regra que não o fatura mais",
+    "coverage-left-on-rule.help":
+      "A regra de faturamento do sistema anterior (ao lado) deixou de faturar este caso, mas ele não tem uma regra própria para onde voltar: os lançamentos continuam nessa regra, que não fatura mais. Troque a regra no cartão Faturamento do caso.",
     "legacy-rule-not-applied": "Regra de faturamento do LegalDesk 12 não trazida",
     "legacy-rule-not-applied.help":
       "O caso estava numa regra de faturamento do LegalDesk 12 (ao lado), mas o escritório faturava pelo SISJURI, e o LegalDesk 12 nunca faturou por essa regra. A regra não foi trazida (fica no arquivo do sistema anterior); o caso ficou com a regra de faturamento do SISJURI. Aceite a pendência depois de conferir.",
@@ -278,6 +281,24 @@ export const dataIssueMessages = defineMessages({
     "matter-discount-invalid": "Desconto do caso fora do limite",
     "matter-discount-invalid.help":
       "O desconto do caso no SISJURI (ao lado) fica fora de −99,99% a 100%: o caso ficou sem desconto. Informe o desconto certo na regra de faturamento e salve.",
+    "instalment-not-offered-in-legacy": "Parcela que o SISJURI não oferecia para faturar",
+    "instalment-not-offered-in-legacy.help":
+      "A parcela está pendente, mas o caso no SISJURI (situação ao lado) não estava pronto para faturar o fixo: não era de honorário fixo, tinha os honorários encerrados, cadastro não definitivo ou estava em conferência. Ela veio pendente e pode ir para a pré-fatura. Confira se ainda deve ser cobrada e aceite a pendência, ou exclua a parcela.",
+    "instalment-on-open-legacy-draft": "Parcela em minuta aberta no SISJURI",
+    "instalment-on-open-legacy-draft.help":
+      "A parcela estava numa minuta de fatura ainda aberta no SISJURI (unidade e número ao lado). Ela veio pendente e será faturada pelo LegalDesk. Emita ou cancele a minuta no SISJURI antes da virada, para não faturar duas vezes, e aceite a pendência.",
+    "instalment-billed-without-invoice": "Parcela faturada sem fatura",
+    "instalment-billed-without-invoice.help":
+      "No SISJURI a parcela estava como faturada, mas sem nenhuma fatura válida ligada a ela. Para nunca ser cobrada duas vezes, veio como faturada. Confira no SISJURI e aceite a pendência.",
+    "instalment-situation-unknown": "Situação da parcela desconhecida",
+    "instalment-situation-unknown.help":
+      "A situação da parcela no SISJURI (ao lado) não é pendente, faturada nem baixada. Para nunca ser cobrada duas vezes, veio como faturada. Confira no SISJURI e aceite a pendência.",
+    "instalment-currency-differs": "Moeda do fixo diferente da regra",
+    "instalment-currency-differs.help":
+      "A moeda do honorário fixo do caso no SISJURI (ao lado) é diferente da moeda da regra de faturamento. O valor da parcela veio como estava, na moeda da regra. Confira o valor ou a moeda da regra.",
+    "instalment-outside-coverage": "Parcela fora do período da regra",
+    "instalment-outside-coverage.help":
+      "Nenhuma regra faturava os honorários do caso no mês de referência da parcela (ao lado). Ela ficou na regra mais próxima no tempo. Confira a regra da parcela.",
     "instalment-on-open-legacy-prebill": "Parcela em pré-fatura aberta no sistema anterior",
     "instalment-on-open-legacy-prebill.help":
       "A parcela estava numa pré-fatura ainda aberta (número e situação ao lado). Pré-faturas abertas não são trazidas: a parcela veio pendente, liberada para ser faturada no LegalDesk. Aceite a pendência depois de conferir.",
@@ -290,9 +311,9 @@ export const dataIssueMessages = defineMessages({
     "instalment-value-not-positive": "Parcela sem valor",
     "instalment-value-not-positive.help":
       "O valor base da parcela era zero ou negativo. Informe o valor certo na regra de faturamento.",
-    "instalment-corrected-not-positive": "Valor corrigido da parcela negativo",
+    "instalment-corrected-not-positive": "Valor corrigido da parcela zero ou negativo",
     "instalment-corrected-not-positive.help":
-      "O valor corrigido da parcela no sistema anterior era negativo (valor ao lado) e não foi usado; vale o valor base. Confira a parcela.",
+      "O valor corrigido da parcela no sistema anterior era zero ou negativo (valor ao lado) e não foi usado; vale o valor base. Confira a parcela.",
     "instalment-due-date-repaired": "Vencimento da parcela preenchido",
     "instalment-due-date-repaired.help":
       "A parcela não tinha data de vencimento; foi usado o fim (ou o início) do período de referência. Confira o vencimento na regra de faturamento.",
@@ -576,6 +597,9 @@ export const dataIssueMessages = defineMessages({
     "invoice-copy-not-migrated": "Invoice copy to an address that wasn't brought over",
     "invoice-copy-not-migrated.help":
       "The matter sent a copy of its invoices to an address (code shown) that wasn't brought over. Add the recipient to the arrangement's invoice contacts and save it.",
+    "coverage-left-on-rule": "Matter left on an arrangement that no longer bills it",
+    "coverage-left-on-rule.help":
+      "The previous system's billing rule (shown) no longer bills this matter, but the matter has no arrangement of its own to go back to: its items stay on that rule's arrangement, which no longer bills. Change the arrangement on the matter's Billing card.",
     "legacy-rule-not-applied": "LegalDesk 12 billing rule not brought over",
     "legacy-rule-not-applied.help":
       "The matter was in a LegalDesk 12 billing rule (shown), but the firm billed through SISJURI and LegalDesk 12 never billed by that rule. The rule wasn't brought over (it stays in the previous system's archive); the matter has its SISJURI billing arrangement. Accept the issue once checked.",
@@ -588,6 +612,24 @@ export const dataIssueMessages = defineMessages({
     "matter-discount-invalid": "Matter discount out of range",
     "matter-discount-invalid.help":
       "The matter's discount in SISJURI (shown) is outside −99.99% to 100%: the matter came over without a discount. Enter the right discount on the billing arrangement and save it.",
+    "instalment-not-offered-in-legacy": "Installment SISJURI didn't offer for billing",
+    "instalment-not-offered-in-legacy.help":
+      "The installment is pending, but its matter in SISJURI (status shown) wasn't ready to bill the flat fee: it wasn't a flat fee matter, its fees were closed, its record wasn't final, or it was under review. It came over pending and can go on a prebill. Check whether it should still be billed, then accept the issue or delete the installment.",
+    "instalment-on-open-legacy-draft": "Installment on an open draft invoice in SISJURI",
+    "instalment-on-open-legacy-draft.help":
+      "The installment was on a draft invoice still open in SISJURI (office and number shown). It came in pending and LegalDesk will bill it. Issue or cancel the draft in SISJURI before the cutover so it isn't billed twice, then accept the issue.",
+    "instalment-billed-without-invoice": "Installment billed with no invoice",
+    "instalment-billed-without-invoice.help":
+      "SISJURI had the installment as billed, but with no valid invoice linked to it. So it's never billed twice, it came in as billed. Check in SISJURI, then accept the issue.",
+    "instalment-situation-unknown": "Unknown installment status",
+    "instalment-situation-unknown.help":
+      "The installment's status in SISJURI (shown) isn't pending, billed or written off. So it's never billed twice, it came in as billed. Check in SISJURI, then accept the issue.",
+    "instalment-currency-differs": "Flat fee currency differs from the arrangement's",
+    "instalment-currency-differs.help":
+      "The matter's flat fee currency in SISJURI (shown) differs from the billing arrangement's currency. The installment's amount came over as it was, in the arrangement's currency. Check the amount or the arrangement's currency.",
+    "instalment-outside-coverage": "Installment outside the arrangement's period",
+    "instalment-outside-coverage.help":
+      "No billing arrangement billed the matter's fees in the installment's reference month (shown). It went to the arrangement nearest in time. Check the installment's arrangement.",
     "instalment-on-open-legacy-prebill": "Installment on an open prebill in the previous system",
     "instalment-on-open-legacy-prebill.help":
       "The installment was on a prebill that was still open (number and status shown). Open prebills aren't brought over: the installment came in pending, free to be billed in LegalDesk. Accept the issue once checked.",
@@ -600,9 +642,9 @@ export const dataIssueMessages = defineMessages({
     "instalment-value-not-positive": "Installment with no amount",
     "instalment-value-not-positive.help":
       "The installment's base amount was zero or less. Enter the right amount on the billing arrangement.",
-    "instalment-corrected-not-positive": "Negative adjusted installment amount",
+    "instalment-corrected-not-positive": "Zero or negative adjusted installment amount",
     "instalment-corrected-not-positive.help":
-      "The installment's adjusted amount in the previous system was negative (shown) and wasn't used; the base amount applies. Check the installment.",
+      "The installment's adjusted amount in the previous system was zero or negative (shown) and wasn't used; the base amount applies. Check the installment.",
     "instalment-due-date-repaired": "Installment due date filled in",
     "instalment-due-date-repaired.help":
       "The installment had no due date; the end (or start) of its reference period was used. Check the due date on the billing arrangement.",
@@ -889,6 +931,9 @@ export const dataIssueMessages = defineMessages({
     "invoice-copy-not-migrated": "Copia de la factura a una dirección que no se trajo",
     "invoice-copy-not-migrated.help":
       "El asunto enviaba una copia de sus facturas a una dirección (código al lado) que no se trajo. Agrega el destinatario a los contactos de facturación del acuerdo y guárdalo.",
+    "coverage-left-on-rule": "Asunto quedó en un acuerdo que ya no lo factura",
+    "coverage-left-on-rule.help":
+      "La regla de facturación del sistema anterior (al lado) dejó de facturar este asunto, pero el asunto no tiene un acuerdo propio al cual volver: sus registros siguen en ese acuerdo, que ya no factura. Cambia el acuerdo en la tarjeta Facturación del asunto.",
     "legacy-rule-not-applied": "Regla de facturación de LegalDesk 12 no traída",
     "legacy-rule-not-applied.help":
       "El asunto estaba en una regla de facturación de LegalDesk 12 (al lado), pero el despacho facturaba con SISJURI y LegalDesk 12 nunca facturó con esa regla. La regla no se trajo (queda en el archivo del sistema anterior); el asunto tiene su acuerdo de facturación de SISJURI. Acepta la pendiente después de revisarla.",
@@ -901,6 +946,24 @@ export const dataIssueMessages = defineMessages({
     "matter-discount-invalid": "Descuento del asunto fuera de rango",
     "matter-discount-invalid.help":
       "El descuento del asunto en SISJURI (al lado) está fuera de −99,99% a 100%: el asunto llegó sin descuento. Ingresa el descuento correcto en el acuerdo de facturación y guárdalo.",
+    "instalment-not-offered-in-legacy": "Cuota que SISJURI no ofrecía para facturar",
+    "instalment-not-offered-in-legacy.help":
+      "La cuota está pendiente, pero su asunto en SISJURI (estado al lado) no estaba listo para facturar el fijo: no era de honorario fijo, tenía los honorarios cerrados, el registro no era definitivo o estaba en revisión. Vino pendiente y puede ir a una prefactura. Revisa si todavía debe cobrarse y acepta la incidencia, o elimina la cuota.",
+    "instalment-on-open-legacy-draft": "Cuota en un borrador de factura abierto en SISJURI",
+    "instalment-on-open-legacy-draft.help":
+      "La cuota estaba en un borrador de factura todavía abierto en SISJURI (oficina y número al lado). Vino pendiente y LegalDesk la facturará. Emite o cancela el borrador en SISJURI antes del cambio de sistema, para no facturarla dos veces, y acepta la incidencia.",
+    "instalment-billed-without-invoice": "Cuota facturada sin factura",
+    "instalment-billed-without-invoice.help":
+      "En SISJURI la cuota figuraba como facturada, pero sin ninguna factura válida vinculada. Para no cobrarla nunca dos veces, vino como facturada. Revísala en SISJURI y acepta la incidencia.",
+    "instalment-situation-unknown": "Estado de la cuota desconocido",
+    "instalment-situation-unknown.help":
+      "El estado de la cuota en SISJURI (al lado) no es pendiente, facturada ni dada de baja. Para no cobrarla nunca dos veces, vino como facturada. Revísala en SISJURI y acepta la incidencia.",
+    "instalment-currency-differs": "Moneda del fijo distinta de la del acuerdo",
+    "instalment-currency-differs.help":
+      "La moneda del honorario fijo del asunto en SISJURI (al lado) es distinta de la del acuerdo de facturación. El monto de la cuota vino tal cual, en la moneda del acuerdo. Revisa el monto o la moneda del acuerdo.",
+    "instalment-outside-coverage": "Cuota fuera del período del acuerdo",
+    "instalment-outside-coverage.help":
+      "Ningún acuerdo facturaba los honorarios del asunto en el mes de referencia de la cuota (al lado). Quedó en el acuerdo más cercano en el tiempo. Revisa el acuerdo de la cuota.",
     "instalment-on-open-legacy-prebill": "Cuota en una prefactura abierta del sistema anterior",
     "instalment-on-open-legacy-prebill.help":
       "La cuota estaba en una prefactura aún abierta (número y estado al lado). Las prefacturas abiertas no se traen: la cuota llegó pendiente, libre para facturarse en LegalDesk. Acepta la pendiente después de revisarla.",
@@ -913,9 +976,9 @@ export const dataIssueMessages = defineMessages({
     "instalment-value-not-positive": "Cuota sin importe",
     "instalment-value-not-positive.help":
       "El importe base de la cuota era cero o negativo. Indica el importe correcto en el acuerdo de facturación.",
-    "instalment-corrected-not-positive": "Importe ajustado de la cuota negativo",
+    "instalment-corrected-not-positive": "Importe ajustado de la cuota cero o negativo",
     "instalment-corrected-not-positive.help":
-      "El importe ajustado de la cuota en el sistema anterior era negativo (al lado) y no se usó; vale el importe base. Revisa la cuota.",
+      "El importe ajustado de la cuota en el sistema anterior era cero o negativo (al lado) y no se usó; vale el importe base. Revisa la cuota.",
     "instalment-due-date-repaired": "Vencimiento de la cuota completado",
     "instalment-due-date-repaired.help":
       "La cuota no tenía fecha de vencimiento; se usó el fin (o el inicio) de su período de referencia. Revisa el vencimiento en el acuerdo de facturación.",

@@ -90,6 +90,13 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: "prebills.view",
       },
       {
+        to: "/prebill-batches",
+        label: "prebillBatches",
+        icon: "dynamic_feed",
+        tour: "nav-prebill-batches",
+        permission: ["prebill-batches.run", "prebill-batches.view-all"],
+      },
+      {
         to: "/billing-issues",
         label: "billingIssues",
         icon: "assignment_late",

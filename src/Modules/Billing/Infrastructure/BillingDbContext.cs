@@ -27,6 +27,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<RateTableVersion> RateTableVersions => Set<RateTableVersion>();
     public DbSet<MatterRateTerms> MatterRateTerms => Set<MatterRateTerms>();
     public DbSet<ClientRateDefault> ClientRateDefaults => Set<ClientRateDefault>();
+    public DbSet<ClientInstalmentLeadDays> ClientLeadDays => Set<ClientInstalmentLeadDays>();
     public DbSet<RateChange> RateChanges => Set<RateChange>();
     public DbSet<RateRule> RateRules => Set<RateRule>();
     public DbSet<TimeEntryValuation> Valuations => Set<TimeEntryValuation>();
@@ -349,6 +350,20 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         clientDefault.HasOne<RateTable>().WithMany().HasForeignKey(d => d.RateTableId).OnDelete(DeleteBehavior.Restrict);
         clientDefault.Property(d => d.UpdatedBy).HasMaxLength(200);
         clientDefault.Property(d => d.Version).IsConcurrencyToken();
+
+        // A Client's own instalment lead days (prebill-emission.md §3.4 step 5): one row per Client that has them, read by emission by key.
+        var leadDays = modelBuilder.Entity<ClientInstalmentLeadDays>();
+        leadDays.ToTable(this.PortableTable("client_instalment_lead_days"), t =>
+        {
+            t.HasRange(this, "lead_days", 0, ClientInstalmentLeadDays.MaxDays);
+            t.HasRange(this, "lead_days_foreign", 0, ClientInstalmentLeadDays.MaxDays);
+        });
+        leadDays.HasKey(d => d.ClientId);
+        leadDays.Property(d => d.ClientId).ValueGeneratedNever();
+        leadDays.Property(d => d.LegacySource).HasMaxLength(60);
+        leadDays.Property(d => d.UpdatedBy).HasMaxLength(200);
+        leadDays.Property(d => d.Version).IsConcurrencyToken();
+        leadDays.Ignore(d => d.Empty);
 
         // Rate Rules (ADR-0039). scope_id and target_id point to this module's tables or to other modules' (Client, Matter, Category,
         // Professional) depending on their kind, so they carry no foreign key; the service checks them on save.

@@ -35,6 +35,8 @@ public static class TimeExpenseModule
         services.AddScoped<LegalDesk.Modules.TimeExpense.Contracts.IProfessionalDirectory, ProfessionalDirectory>();
         services.AddScoped<ActivityTypeService>();
         services.AddScoped<TimeEntryService>();
+        services.AddScoped<TimeEntryCopies>();
+        services.AddScoped<TimerService>();
         services.AddScoped<CutoffExceptionService>();
         services.AddScoped<TimeApprovalService>();
         services.AddScoped<TimeReviewService>(); // Billing Review and the billing actions (ADR-0053)
@@ -71,6 +73,7 @@ public static class TimeExpenseModule
         services.AddScoped<IPreloadStep, ProfessionalsPreload>();
         services.AddScoped<IPreloadStep, TimeEntriesPreload>();
         services.AddScoped<IPreloadStep, FavoriteMattersPreload>();
+        services.AddScoped<IPreloadStep, TimersPreload>();
         services.AddScoped<IPreloadStep, TimeExpenseSettingsPreload>();
         services.AddScoped<IPreloadStep, CutoffSettingsPreload>();
         services.AddScoped<IPreloadStep, WorkGroupsPreload>();
@@ -100,6 +103,7 @@ public static class TimeExpenseModule
         TimeApprovalEndpoints.Map(endpoints);
         WorkGroupEndpoints.Map(endpoints);
         EbillingEndpoints.Map(endpoints);
+        TimerEndpoints.Map(endpoints);
         return endpoints;
     }
 }

@@ -588,6 +588,211 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
     }
 
     /// <summary>This month in the Tenant's time zone, as the server's clock reads "this month" (not UTC: they differ for 3 hours a month).</summary>
+    [Fact]
+    public async Task Rule_16_a_child_Matter_rides_its_parents_arrangements()
+    {
+        var (factory, api, ct) = await ApiAsync("ba_child");
+        await using var _ = factory;
+        var client = await ClientAsync(api, "11.222.333/0001-81", ct);
+        var parent = await MatterAsync(api, client, "Contrato principal fictício", ct, openedOn: "2026-11-03");
+        var parentId = (string)parent["id"]!;
+        var parentOwn = await api.OwnArrangementAsync(parentId, ct);
+        var month = FirmClock.ThisMonth().ToString("yyyy-MM-01");
+
+        // A new child gets no arrangement of its own: each kind joins the parent's arrangement from its opening month.
+        var child = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Filho fictício", openedOn = "2026-11-10", parentMatterId = parentId }, ct)
+            .OkAsync(ct, HttpStatusCode.Created);
+        var childId = (string)child["id"]!;
+        var card = (await api.GetFromJsonAsync<JsonObject>($"/api/matters/{childId}/billing-coverage", ct))!;
+        Assert.All(card["kinds"]!.AsArray(), k => Assert.Equal((string)parentOwn["id"]!, (string)k!["arrangement"]!["id"]!));
+        Assert.Single((await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements?clientId={client["id"]}&pageSize=100", ct))!["items"]!.AsArray());
+
+        // Moving a kind of the child elsewhere is refused, naming the parent's arrangement; moving the parent's own is allowed.
+        var other = await api.PostAsJsonAsync("/api/billing-arrangements", new { clientId = (string)client["id"]!, name = "Outra regra", feeTypeId = await FeeTypeAsync(api, "HORA", ct) }, ct)
+            .OkAsync(ct, HttpStatusCode.Created);
+        var refused = await api.PostAsJsonAsync($"/api/matters/{childId}/billing-coverage/move", new { itemKind = "Expenses", arrangementId = (string)other["id"]!, fromMonth = month, reason = "Teste" }, ct);
+        Assert.Equal("arrangementId:child-matter-rides-parent", Path(await ProblemAsync(refused, ct)));
+
+        // Adding the child to another arrangement's coverage is refused too.
+        other = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{other["id"]}", ct))!;
+        var adding = await api.PutAsJsonAsync($"/api/billing-arrangements/{other["id"]}/coverage", new
+        {
+            version = (int)other["version"]!,
+            coverage = new[] { new { matterId = childId, itemKind = "Services", fromMonth = "2027-06-01" } },
+        }, ct);
+        Assert.Equal("coverage[0].matterId:child-matter-rides-parent", Path(await ProblemAsync(adding, ct)));
+
+        // An existing Matter on its own arrangement can't become a child until its coverage rides the parent; moving each kind there
+        // (as the editor does after asking) lets the save through.
+        var loose = await MatterAsync(api, client, "Caso solto fictício", ct, openedOn: "2026-11-04");
+        var looseId = (string)loose["id"]!;
+        loose = (await api.GetFromJsonAsync<JsonObject>($"/api/matters/{looseId}", ct))!;
+        object Body(JsonObject m) => new { version = (int)m["version"]!, title = (string)m["title"]!, openedOn = (string)m["openedOn"]!, confidential = false, parentMatterId = parentId };
+        var becoming = await api.PutAsJsonAsync($"/api/matters/{looseId}", Body(loose), ct);
+        Assert.Equal("parentMatterId:child-matter-rides-parent", Path(await ProblemAsync(becoming, ct)));
+        foreach (var kind in new[] { "Fees", "Services", "Expenses", "SuccessFees" })
+        {
+            await api.PostAsJsonAsync($"/api/matters/{looseId}/billing-coverage/move", new { itemKind = kind, arrangementId = (string)parentOwn["id"]!, fromMonth = month, reason = "Caso filho" }, ct).OkAsync(ct);
+        }
+
+        await api.PutAsJsonAsync($"/api/matters/{looseId}", Body(loose), ct).OkAsync(ct);
+
+        // The Matters list shows and filters by the parent; the export carries its code.
+        var children = (await api.GetFromJsonAsync<JsonObject>($"/api/matters?f=parentMatterId:in:{parentId}&pageSize=100", ct))!["items"]!.AsArray();
+        Assert.Equal(["Caso solto fictício", "Filho fictício"], children.Select(c => (string)c!["title"]!).Order(StringComparer.Ordinal));
+        Assert.All(children, c => Assert.Equal((string)parent["code"]!, (string)c!["parentMatter"]!["code"]!));
+        var roots = (await api.GetFromJsonAsync<JsonObject>("/api/matters?f=parentMatterId:empty&pageSize=100", ct))!["items"]!.AsArray();
+        Assert.Equal(["Contrato principal fictício"], roots.Select(c => (string)c!["title"]!));
+
+        // When the parent's kind moves, its children move with it, in the same action.
+        await api.PostAsJsonAsync($"/api/matters/{parentId}/billing-coverage/move", new { itemKind = "Expenses", arrangementId = (string)other["id"]!, fromMonth = month, reason = "Despesas juntas" }, ct).OkAsync(ct);
+        foreach (var id in new[] { childId, looseId })
+        {
+            var kinds = (await api.GetFromJsonAsync<JsonObject>($"/api/matters/{id}/billing-coverage", ct))!["kinds"]!.AsArray();
+            Assert.Equal((string)other["id"]!, (string)kinds.Single(k => (string)k!["itemKind"]! == "Expenses")!["arrangement"]!["id"]!);
+            Assert.Equal((string)parentOwn["id"]!, (string)kinds.Single(k => (string)k!["itemKind"]! == "Fees")!["arrangement"]!["id"]!);
+        }
+
+        // A coverage save that gives the parent's services to another arrangement from 2027-03 takes the children's along.
+        other = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{other["id"]}", ct))!;
+        var services = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{parentOwn["id"]}", ct))!;
+        await api.PutAsJsonAsync($"/api/billing-arrangements/{services["id"]}/coverage", new
+        {
+            version = (int)services["version"]!,
+            coverage = services["coverage"]!.AsArray().Select(c => new
+            {
+                matterId = (string)c!["matterId"]!,
+                itemKind = (string)c["itemKind"]!,
+                fromMonth = (string)c["fromMonth"]!,
+                toMonth = (string)c["matterId"]! == parentId && (string)c["itemKind"]! == "Services" ? "2027-02-01" : (string?)c["toMonth"],
+            }),
+        }, ct).OkAsync(ct);
+        var later = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{other["id"]}", ct))!;
+        await api.PutAsJsonAsync($"/api/billing-arrangements/{other["id"]}/coverage", new
+        {
+            version = (int)later["version"]!,
+            coverage = later["coverage"]!.AsArray().Select(c => new { matterId = (string)c!["matterId"]!, itemKind = (string)c["itemKind"]!, fromMonth = (string)c["fromMonth"]!, toMonth = (string?)c["toMonth"] })
+                .Append(new { matterId = parentId, itemKind = "Services", fromMonth = "2027-03-01", toMonth = (string?)null }),
+        }, ct).OkAsync(ct);
+        var march = (await api.GetFromJsonAsync<JsonObject>($"/api/matters/{childId}/billing-coverage?month=2027-03-01", ct))!["kinds"]!.AsArray();
+        Assert.Equal((string)other["id"]!, (string)march.Single(k => (string)k!["itemKind"]! == "Services")!["arrangement"]!["id"]!);
+
+        // Three levels: a grandchild joins the top arrangement, and follows when the top Matter's success fees move.
+        var grandchild = (string)(await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Neto fictício", openedOn = "2026-11-12", parentMatterId = childId }, ct)
+            .OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        async Task<string> KindOn(string matter, string kind, string onMonth) =>
+            (string)(await api.GetFromJsonAsync<JsonObject>($"/api/matters/{matter}/billing-coverage?month={onMonth}", ct))!["kinds"]!.AsArray()
+                .Single(k => (string)k!["itemKind"]! == kind)!["arrangement"]!["id"]!;
+        Assert.Equal((string)parentOwn["id"]!, await KindOn(grandchild, "Fees", month));
+
+        // A move dated in the past: the children follow from the current month only; their past months keep their arrangement.
+        await api.PostAsJsonAsync($"/api/matters/{parentId}/billing-coverage/move", new { itemKind = "SuccessFees", arrangementId = (string)other["id"]!, fromMonth = "2026-11-01", reason = "Êxito junto" }, ct).OkAsync(ct);
+        foreach (var id in new[] { childId, grandchild })
+        {
+            Assert.Equal((string)other["id"]!, await KindOn(id, "SuccessFees", month));
+            if (string.CompareOrdinal(month, "2026-12-01") >= 0)
+            {
+                Assert.Equal((string)parentOwn["id"]!, await KindOn(id, "SuccessFees", "2026-11-01"));
+            }
+        }
+
+        // A backdated child copies the parent's coverage segment by segment: the expenses moved this month, so before it they were
+        // billed by the parent's own arrangement and from it by the other.
+        var backdated = (string)(await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Filho retroativo", openedOn = "2026-11-04", parentMatterId = parentId }, ct)
+            .OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        Assert.Equal((string)other["id"]!, await KindOn(backdated, "Expenses", month));
+        if (string.CompareOrdinal(month, "2026-12-01") >= 0)
+        {
+            Assert.Equal((string)parentOwn["id"]!, await KindOn(backdated, "Expenses", "2026-11-01"));
+        }
+    }
+
+    [Fact]
+    public async Task Rule_16_re_parenting_takes_sub_Matters_along_compares_month_by_month_and_the_nightly_check_repairs_a_child()
+    {
+        var (factory, api, ct) = await ApiAsync("ba_child_repair");
+        await using var _ = factory;
+        var client = await ClientAsync(api, "11.222.333/0001-81", ct);
+        var month = FirmClock.ThisMonth().ToString("yyyy-MM-01");
+        var top = await MatterAsync(api, client, "Principal fictício", ct, openedOn: "2026-11-02");
+        var topOwn = await api.OwnArrangementAsync((string)top["id"]!, ct);
+
+        // A Matter with its own child: moving both kinds onto the top arrangement, then making it a child of the top Matter.
+        var middle = await MatterAsync(api, client, "Intermediário fictício", ct, openedOn: "2026-11-03");
+        var middleId = (string)middle["id"]!;
+        var below = (string)(await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Neto fictício", openedOn = "2026-11-04", parentMatterId = middleId }, ct)
+            .OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        foreach (var kind in new[] { "Fees", "Services", "Expenses", "SuccessFees" })
+        {
+            // Two moves on the same arrangement leave two rows; month by month they still equal the top's one row.
+            await api.PostAsJsonAsync($"/api/matters/{middleId}/billing-coverage/move", new { itemKind = kind, arrangementId = (string)topOwn["id"]!, fromMonth = month, reason = "Junto" }, ct).OkAsync(ct);
+        }
+
+        middle = (await api.GetFromJsonAsync<JsonObject>($"/api/matters/{middleId}", ct))!;
+        await api.PutAsJsonAsync($"/api/matters/{middleId}", new { version = (int)middle["version"]!, title = (string)middle["title"]!, openedOn = (string)middle["openedOn"]!, confidential = false, parentMatterId = (string)top["id"]! }, ct)
+            .OkAsync(ct);
+        async Task<string> FeesOf(string matter) =>
+            (string)(await api.GetFromJsonAsync<JsonObject>($"/api/matters/{matter}/billing-coverage", ct))!["kinds"]!.AsArray()
+                .Single(k => (string)k!["itemKind"]! == "Fees")!["arrangement"]!["id"]!;
+        Assert.Equal((string)topOwn["id"]!, await FeesOf(below)); // the sub-Matter followed
+
+        // A child left elsewhere (a follow that failed after Legal's save): the nightly check moves it back and resolves its issue.
+        var stray = await api.PostAsJsonAsync("/api/billing-arrangements", new { clientId = (string)client["id"]!, name = "Avulsa", feeTypeId = await FeeTypeAsync(api, "HORA", ct) }, ct)
+            .OkAsync(ct, HttpStatusCode.Created);
+        await using (var scope = factory.Services.CreateTenantScope("ba_child_repair"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var belowId = Guid.Parse(below);
+            var strayId = Guid.Parse((string)stray["id"]!);
+            await db.Coverage.Where(c => c.MatterId == belowId && c.ItemKind == ItemKind.Fees).ExecuteUpdateAsync(u => u.SetProperty(c => c.ArrangementId, strayId), ct);
+            db.Issues.Add(LegalDesk.Modules.Billing.Domain.BillingIssue.Open("child-not-on-parent", belowId, Guid.Parse((string)client["id"]!), ItemKind.Expenses,
+                FirmClock.ThisMonth(), "test", DateTimeOffset.UtcNow, FirmClock.ThisMonth()));
+            await db.SaveChangesAsync(ct);
+        }
+
+        Assert.Equal((string)stray["id"]!, await FeesOf(below));
+        await using (var scope = factory.Services.CreateTenantScope("ba_child_repair"))
+        {
+            await LegalDesk.Modules.Billing.BillingModule.RunCoverageCheckAsync(scope.ServiceProvider, ct);
+        }
+
+        Assert.Equal((string)topOwn["id"]!, await FeesOf(below));
+        var issues = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?matterId={below}&code=child-not-on-parent", ct))!["items"]!.AsArray();
+        Assert.Equal("Resolved", (string)Assert.Single(issues)!["state"]!);
+
+        // A month already on a Pre-bill of the stray arrangement can't move: the child stays there and the issue opens for its fees.
+        var belowGuid = Guid.Parse(below);
+        await using (var scope = factory.Services.CreateTenantScope("ba_child_repair"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var strayId = Guid.Parse((string)stray["id"]!);
+            await db.Coverage.Where(c => c.MatterId == belowGuid && c.ItemKind == ItemKind.Fees).ExecuteUpdateAsync(u => u.SetProperty(c => c.ArrangementId, strayId), ct);
+            db.Prebills.Add(LegalDesk.Modules.Billing.Domain.Prebill.Generate(990001, strayId, Guid.Parse((string)client["id"]!), null, FirmClock.ThisMonth().AddMonths(1).AddDays(-1),
+                "Fees", "BRL", null, null, "{}", "test", null, null, "test", DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (var scope = factory.Services.CreateTenantScope("ba_child_repair"))
+        {
+            await LegalDesk.Modules.Billing.BillingModule.RunCoverageCheckAsync(scope.ServiceProvider, ct);
+        }
+
+        Assert.Equal((string)stray["id"]!, await FeesOf(below));
+        var blocked = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?matterId={below}&code=child-not-on-parent&state=Open", ct))!["items"]!.AsArray();
+        Assert.Equal("Fees", (string)Assert.Single(blocked)!["itemKind"]!);
+
+        // No longer a child: the next check resolves its issue.
+        var belowMatter = (await api.GetFromJsonAsync<JsonObject>($"/api/matters/{below}", ct))!;
+        await api.PutAsJsonAsync($"/api/matters/{below}", new { version = (int)belowMatter["version"]!, title = (string)belowMatter["title"]!, openedOn = (string)belowMatter["openedOn"]!, confidential = false, parentMatterId = (string?)null }, ct)
+            .OkAsync(ct);
+        await using (var scope = factory.Services.CreateTenantScope("ba_child_repair"))
+        {
+            await LegalDesk.Modules.Billing.BillingModule.RunCoverageCheckAsync(scope.ServiceProvider, ct);
+        }
+
+        Assert.Empty((await api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?matterId={below}&code=child-not-on-parent&state=Open", ct))!["items"]!.AsArray());
+    }
+
     private static string TenantMonth() =>
         TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, LegalDesk.Platform.Calendar.Contracts.BusinessCalendar.DefaultTimeZone).ToString("yyyy-MM-01", System.Globalization.CultureInfo.InvariantCulture);
 

@@ -140,6 +140,16 @@ O Início segue a mesma regra: os seus indicadores de horas contam as horas que 
 
 O Timesheet mostra uma semana por vez, de segunda a domingo. Use **Semana anterior**, **Esta semana** e **Próxima semana**. Cada dia mostra o total de horas lançadas (hoje fica destacado); clique em um dia para ver só os lançamentos dele, e clique de novo para voltar à semana. Acima da lista aparecem o **total da semana**, também em horas decimais (por exemplo, 1:30 = 1,50 h, sempre com duas casas, arredondadas a partir do total em minutos), e, para quem pode vê-lo, o **tempo cobrável**.
 
+## Grade semanal
+
+**Grade** (ao lado de **Lista**, quando você vê a semana de um profissional) mostra a semana como uma tabela: uma linha por caso (seus **casos favoritos** primeiro, com estrela, depois os casos com horas na semana, depois os que você adicionar em **Adicionar caso**) e uma coluna por dia, com o total do dia no topo. Cada célula é o tempo lançado naquele caso e dia.
+
+- Digite o tempo numa célula vazia (1:30, 1,5, 90m) e tecle **Enter**: abaixo da grade, escolha o **tipo de atividade** e escreva a **descrição**, e salve. O tempo é arredondado para cima na unidade de tempo do escritório, como em qualquer lançamento.
+- Numa célula com um lançamento, digitar outro tempo altera o tempo desse lançamento. Numa célula com vários lançamentos, **Enter** os lista, com um link para editá-los na lista.
+- Quando o caso tem e-billing, o lançamento novo pede também os **códigos de e-billing**. O tipo de atividade começa com o último que você usou.
+- As **setas** movem entre as células, **Ctrl+D** copia os lançamentos da célula para o dia seguinte, **Esc** desfaz o que foi digitado.
+- Não é possível digitar numa célula de dia futuro ou fechado, de caso com lançamentos bloqueados, de lançamento bloqueado, ou de dia com vários lançamentos no caso (edite-os na lista); o motivo aparece abaixo da grade quando a célula está selecionada. Enquanto a semana carrega, ou quando ela tem mais lançamentos do que a grade mostra, nada pode ser digitado.
+
 ## Tempo trabalhado e tempo revisado
 
 Cada lançamento tem dois tempos:
@@ -159,7 +169,12 @@ No menu **Ações** de cada lançamento:
 
 - **Editar** abre o lançamento no formulário.
 - **Duplicar para hoje** cria uma cópia com a data de hoje: útil para trabalhos que se repetem. A cópia é um lançamento novo: seu tempo é arredondado na unidade de tempo atual do escritório. Editar um lançamento sem redigitar o tempo nunca muda o tempo salvo.
+- **Copiar para outros dias…** copia o lançamento para **uma data** ou o **repete** em vários dias: escolha o primeiro e o último dia (até 62 dias de cada vez) e, se quiser, só alguns dias da semana (toda segunda-feira, por exemplo). Só os **dias úteis** do calendário do seu escritório recebem cópia: fins de semana e feriados do escritório ficam de fora (dias de meio expediente contam), a não ser que você marque **Incluir fins de semana e feriados**, para um plantão por exemplo. O dia do lançamento original não é copiado de novo.
 - **Excluir** pede confirmação na própria linha.
+
+**Copiar semana anterior** (acima da lista, na visão da semana) copia cada lançamento da semana anterior para o mesmo dia da semana que você está vendo, para você ou para o profissional que você está vendo, se puder lançar as horas dele.
+
+Cada cópia é um lançamento novo e passa por todas as regras de um lançamento novo (dias futuros, corte, casos encerrados ou bloqueados, 24 horas e o limite diário). Cada dia é salvo por si: os que passam são criados, e o quadro de resultado lista os que não foram, com o motivo, para você escolher outra data e **Tentar de novo**. Por exemplo, um dia que é feriado na semana de destino volta com "não é dia útil". As cópias mostram o selo **Copiado** e podem ser encontradas pelo filtro **Copiado**; a exportação tem a coluna _copied_.
 
 Lançamentos **faturados**, em **write-off**, **revisados** ou em **pré-fatura** aparecem com o selo **Bloqueado** e não podem ser editados nem excluídos (o menu mostra o motivo). Isso vale também para os lançamentos trazidos do sistema anterior nessas situações. Lançamentos migrados sem descrição precisam de uma antes de serem salvos de novo.
 

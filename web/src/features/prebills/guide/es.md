@@ -30,6 +30,10 @@ Cuando el lote termina, **Reprocesar fallidos** crea un nuevo lote, con el mismo
 
 Si algún cliente del lote tiene registros que ningún acuerdo cubre, el lote avisa cuántos pendientes de ese tipo hay: esos registros no entran en ninguna prefactura hasta que un acuerdo los cubra.
 
+## Lotes de prefacturas
+
+En **Facturación › [Lotes de prefacturas](/prebill-batches)** están los lotes que iniciaste, del más reciente al más antiguo, en las pestañas **En curso**, **Terminados**, **Cancelados** y **Todos**. Los lotes en curso muestran su avance; los terminados, cuántos acuerdos se generaron, quedaron con pendientes o fallaron. Quien puede ver los lotes de todos marca **Mostrar los lotes de todos**.
+
 ## Por qué un registro no está en la prefactura
 
 Un registro de horas entra en la prefactura cuando es facturable, todavía no se facturó, es de un asunto y un mes que el acuerdo cubre y está dentro del período. Queda fuera cuando:
@@ -57,7 +61,11 @@ Cuando el acuerdo tiene más de un **pagador**, cada asunto muestra la parte de 
 
 ## Ver los registros
 
-Haz clic en **Ver registros** en un asunto para ver sus horas y cuotas, 50 por vez, con **Anteriores** y **Siguientes**. Abrir otro asunto cierra el anterior, para que la pantalla siga rápida incluso en una prefactura con miles de registros. Cada registro muestra la fecha, el profesional, las horas facturables, la tarifa, el importe y el estado de la aprobación y de la revisión por asunto al momento de la generación.
+Haz clic en **Ver registros** en un asunto para ver sus horas y cuotas, 50 por vez, con **Anteriores** y **Siguientes**. Abrir otro asunto cierra el anterior, para que la pantalla siga rápida incluso en una prefactura con miles de registros. Cada registro muestra la fecha, el tipo de actividad y la descripción, el profesional, las horas facturables, la tarifa, el importe y el estado de la aprobación y de la revisión por asunto al momento de la generación.
+
+## Exportar
+
+**Exportar** en la lista genera una planilla de las prefacturas del filtro y la pestaña actuales; **Exportar registros** en una prefactura, una planilla con todos sus registros, con asunto, profesional, tipo de actividad, descripción y horas. Las exportaciones grandes se preparan en segundo plano y quedan en **Mis exportaciones**. Sin el permiso para ver importes, las columnas de importes salen en blanco.
 
 ## Los valores cambiaron desde la generación
 

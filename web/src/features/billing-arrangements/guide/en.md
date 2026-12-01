@@ -17,6 +17,8 @@ A new arrangement's values are **copied** from the client when it's created. Cha
 
 **Payors** belong to each arrangement: who pays its invoices and what share. Each payor is a person with a CPF or CNPJ (or foreign), appears once and has a **billing address**, which must be one of its own: **the invoice and the NFS-e go to that address**. With no address chosen, the main address applies.
 
+If the payor's person has no address at all, the payor has no **billing address**. The arrangement stays **Ready to bill** and hourly prebills are still generated, but the screen shows "Check before invoicing": add an address to the person and choose it on the payor before the invoice is issued, since the invoice goes to that address.
+
 Shares have up to two decimals and must add up to **exactly 100%**; the system checks when you save. For example, 60% and 40% are accepted; 60% and 30% aren't. Each payor can have the client's **PO number**, printed on its invoices.
 
 When two people are merged, the payors move to the record kept; if both paid the same arrangement, their shares are added up.
@@ -46,13 +48,18 @@ Next to each one, the screen shows the **effective value** and where it comes fr
 
 On an arrangement whose fee type is **flat fee in installments**, fill in the **flat fee terms**: the currency, the **base amount** of each installment, the **frequency** (every how many months), the **reference start and end** and the **first due date**. Without them, the arrangement is incomplete.
 
-**Generate installments** creates them from these terms: the first is due on the first due date and the next ones every so many months, as long as the due date is not after the reference end. Each installment has its **reference period**: from the first day of the previous due date's month to the last day of the month before its own due date (the first starts at the reference start). For example, monthly with the first due date on 10/05/2026: the installment due on 12/05/2026 is November 2026's. The installments go on the arrangement's matter with the lowest number.
+**Generate installments** creates them from these terms: the first is due on the first due date and the next ones every so many months, as long as the due date is not after the reference end. Each installment has its **reference period**: from the first day of the previous due date's month to the last day of the month before its own due date (the first installment's is always the month before the first due date, whatever the frequency, as in SISJURI). For example, monthly with the first due date on 10/05/2026: the installment due on 12/05/2026 is November 2026's. The reference end limits due dates, not periods: with a December to February reference and the first due date on January 10, you get two installments (December's and January's); to get February's, set the reference end in March. The installments go on the arrangement's matter with the lowest number.
 
 - You can generate again only after deleting the pending installments.
 - A **pending** installment can be changed (due date, amount) or deleted.
 - With **Installments need approval**, each installment is approved in the installments list.
 - While there are pending installments, the arrangement's fee type can't be changed.
 - Adjustment by an index and recurring installments are recorded on the arrangement; the adjustment is not computed yet.
+- An installment goes on a prebill once its due date is within the **lead time** in Settings › Flat fee (in reais or in a foreign currency). A client can have its own lead time, on the client's page; blank uses the firm's.
+
+### Installments brought over from SISJURI
+
+SISJURI's installments went to the arrangement that billed the matter's fees in the installment's reference month, with the same amount, due date and period. **Pending** ones are still pending; **billed** ones came over billed, with each payor's invoice number; **written-off** ones came over written off. No installment is billed twice: when in doubt it comes over billed, with a data issue to check. Numbers belong to the arrangement (an arrangement with several matters numbers all their installments by due date). Contingency fee conditions aren't installments and are kept for contingency fees.
 
 ## Discounts
 
@@ -85,6 +92,10 @@ Each **coverage** row says which kind of item of a matter the arrangement bills,
 On the matter's page, in the **Billing** card, use **Change arrangement…** on a kind of item, choose the new arrangement (of the same client), the month it bills from and the reason. The current arrangement stops billing that kind the month before; items of earlier months stay with it. Both arrangements record the change in their history.
 
 For example, to bill the expenses of matters 0001 and 0002 on a "Quarterly expenses" arrangement from January 2027: an expense of 0001 dated 12/20/2026 stays with the matter's own arrangement; one dated 01/05/2027 goes to "Quarterly expenses"; 0001's time stays on its own arrangement.
+
+## Child matters
+
+A child matter (one with a **parent matter**) is always billed by the parent matter's arrangements: each kind of item of the child stays on the arrangement that bills the same kind on the parent. So LegalDesk refuses to add a child matter to an arrangement that doesn't bill its parent, or to move a kind of item of the child to an arrangement other than the parent's; the message names the right arrangement. On the child matter's **Billing** card, **Change arrangement…** is disabled.
 
 ## Ready to bill
 

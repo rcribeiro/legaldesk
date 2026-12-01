@@ -5,6 +5,7 @@ Uma **pendência de faturamento** é algo que impede o escritório de faturar co
 ## O que aparece hoje
 
 - **Lançamentos sem regra de faturamento**: um caso tem lançamentos ainda não faturados de um tipo (honorários, tabelado, despesas ou êxito) num mês que nenhuma [regra de faturamento](/billing-arrangements) cobre. Eles não vão para nenhuma pré-fatura até que uma regra os cubra. A pendência é aberta assim que o lançamento é salvo e também na conferência de toda noite.
+- **Caso filho fora da regra do caso principal**: um caso filho é faturado pelas regras do caso principal, mas um tipo de lançamento dele não pôde ser movido para a regra do caso principal na verificação noturna (por exemplo, porque o mês já está numa pré-fatura). Troque a regra no cartão Faturamento: a pendência se resolve na verificação seguinte.
 - **Regra criada automaticamente**: um caso ficou sem nenhuma regra (por exemplo, por uma falha ao criá-lo) e o LegalDesk criou a regra própria dele. Abra a regra, confira pagadores e condições e salve: a pendência se resolve.
 
 A geração de pré-faturas também registra aqui o que impede a pré-fatura de uma regra. Nesse caso a **regra inteira fica sem pré-fatura**, e as demais do lote seguem normalmente. Ela junta todas as causas que encontra de uma vez, para você corrigir tudo numa passada:
@@ -24,6 +25,7 @@ Corrigida a causa, a próxima geração de pré-faturas dessa regra a gera e a p
 Cada pendência diz **onde corrigir**. Use **Ações › Corrigir** para ir direto à tela:
 
 - Lançamentos sem regra: o caso, no quadro **Faturamento**, com **Trocar regra…**. Assim que uma regra cobrir o mês, a pendência se resolve sozinha. Ela também se resolve quando os lançamentos saem desse mês ou são faturados.
+- Caso filho fora da regra do caso principal: o cartão Faturamento do caso.
 - Regra criada automaticamente: a própria regra de faturamento.
 
 O caso também avisa no quadro **Faturamento** quais meses estão sem regra, com um link para as pendências dele.

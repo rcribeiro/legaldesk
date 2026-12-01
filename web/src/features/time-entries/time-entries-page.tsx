@@ -18,6 +18,7 @@ import type { Condition, FilterField } from "@/components/list/list-query";
 import { ExportButton } from "@/components/list/sort-filter";
 import { useListUrl } from "@/components/list/use-list-url";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Icon } from "@/components/ui/icon";
 import { Banner } from "@/components/ui/banner";
 import { listMessages } from "@/components/list/messages";
@@ -52,11 +53,15 @@ import {
 import { addDays, weekStart } from "./duration";
 import { useMatterFilter } from "./matter-filter";
 import { approvalMessages } from "./approval-messages";
+import { CopyEntryDialog, CopyResults, type CopyBatch } from "./copy-dialog";
+import { copyMessages } from "./copy-messages";
 import { timeEntryMessages } from "./messages";
 import { TimeEntriesTable } from "./time-entries-table";
 import { TimeEntryForm } from "./time-entry-form";
 import { ProfessionalPicker } from "./professional-picker";
 import { WeekNavigator } from "./week-navigator";
+import { WeekGrid } from "./week-grid";
+import { weekGridMessages } from "./week-grid-messages";
 
 const DEFAULT_SETTINGS: TimeEntrySettings = { incrementMinutes: 10, display: "HM", maxMinutesPerDay: 1440 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -144,6 +149,13 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const [addOpen, setAddOpen] = useState(quickAdd);
   const [refresh, setRefresh] = useState(0);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  // Copying (docs/specs/timesheet-productivity.md §3.2): the entry being copied, and the last copy's answer with its retry list.
+  const [copying, setCopying] = useState<TimeEntry | null>(null);
+  const [copyBatch, setCopyBatch] = useState<CopyBatch | null>(null);
+  // A new answer remounts the result box, so its retry state never carries over from the last one.
+  const [copyRun, setCopyRun] = useState(0);
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const { m: cm, format: cformat } = useI18n(copyMessages);
   const [filterMatter, setFilterMatter] = useState<PickedMatter | null>(null);
   const [filterProfessional, setFilterProfessional] = useState<ProfessionalOption | null>(null);
 
@@ -186,6 +198,15 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       (entry.professional.id === me?.id ||
         (editsTeam && rightOn(teamMember(entry.professional.id), right, entry.workedOn))));
   const mayChange = (entry: TimeEntry) => may(entry, "Change");
+  // "Copiar semana anterior": one Professional's week at a time, the User's own or the one filtered (when they may record it).
+  const copyWeekFor =
+    !teamView &&
+    !ranged &&
+    !allDates &&
+    professionalId &&
+    (professionalId === me?.id ? can("time-entries.record") : recordsForSomeone)
+      ? professionalId
+      : null;
   const ready = me !== undefined && (seesAll || !!me);
 
   const go = (changes: Record<string, string>, next?: Condition[]) => {
@@ -209,6 +230,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       options: (activityTypes.status === "ok" ? activityTypes.data : []).map((t) => ({ value: t.id, label: t.name })),
     },
     { key: "billable", label: m.billable, type: "boolean" },
+    { key: "copied", label: cm.copied, type: "boolean" },
     ...(viewsBilling
       ? [
           {
@@ -260,7 +282,20 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       }).filter(([, v]) => v),
     ).toString() + listParams;
   const range = allDates ? { from: "", to: "" } : day ? { from: day, to: day } : { from, to };
-  const list = useApi<TimeEntryPage>(ready ? `/api/time-entries?${query(range, pageSize, page)}` : null);
+  const gridRequested = params.get("view") === "week-grid" && !teamView && !ranged && !allDates && !!professionalId;
+  // The list isn't read while the Week Grid shows (it reads its own week).
+  const list = useApi<TimeEntryPage>(
+    ready && !gridRequested ? `/api/time-entries?${query(range, pageSize, page)}` : null,
+  );
+  // The Week Grid (docs/specs/timesheet-productivity.md §3.6): one Professional's week at a time, at most 200 entries.
+  const { m: gm } = useI18n(weekGridMessages);
+  const gridProfessional = !teamView && !ranged && !allDates && professionalId ? professionalId : "";
+  const gridView = params.get("view") === "week-grid" && !!gridProfessional;
+  const grid = useApi<TimeEntryPage>(
+    gridView && ready
+      ? `/api/time-entries?professionalId=${gridProfessional}&from=${from}&to=${addDays(from, 6)}&pageSize=200&r=${refresh}`
+      : null,
+  );
   // What the User may do with the team's rows on screen (Work Groups, ADR-0043); the server checks each entry's day again.
   const shownOthers =
     hasTeam && !recordsForOthers && list.status === "ok"
@@ -317,6 +352,29 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     setRefresh((x) => x + 1);
   }
 
+  async function copyLastWeek(professional: string) {
+    setBanner(null);
+    const ok = await confirm({
+      title: cformat(cm.confirmCopyWeek, {
+        from: dateOf(addDays(from, -7)),
+        to: dateOf(addDays(from, -1)),
+        target: dateOf(from),
+      }),
+      description: cm.copyLastWeekHelp,
+      confirmLabel: cm.copy,
+    });
+    if (!ok) return;
+    const r = await api.post<CopyBatch>("/api/time-entries/copy-week", {
+      professionalId: professional,
+      fromWeek: addDays(from, -7),
+      toWeek: from,
+    });
+    if (!r.ok) return setBanner({ kind: "error", text: problemText(r) });
+    setCopyBatch(r.data);
+    setCopyRun((n) => n + 1);
+    setRefresh((x) => x + 1);
+  }
+
   async function remove(entry: TimeEntry) {
     setBanner(null);
     const r = await api.del(`/api/time-entries/${entry.id}?version=${entry.version}`);
@@ -365,6 +423,16 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       <h1 id="time-entries-heading" className="mr-auto text-xl font-semibold">
         {m.timesheet}
       </h1>
+      {copyWeekFor && (
+        <Button
+          variant="outline"
+          data-tour="copy-last-week"
+          title={cm.copyLastWeekHelp}
+          onClick={() => void copyLastWeek(copyWeekFor)}
+        >
+          <Icon name="event_repeat" /> {cm.copyLastWeek}
+        </Button>
+      )}
       {ready && (
         <ExportButton
           list="time-entries"
@@ -521,6 +589,32 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         </div>
       )}
 
+      {gridProfessional && (
+        <div
+          className="flex gap-1 self-start rounded-md border p-0.5"
+          role="group"
+          aria-label={gm.title}
+          data-tour="view-switch"
+        >
+          <Button
+            size="sm"
+            variant={gridView ? "ghost" : "secondary"}
+            aria-pressed={!gridView}
+            onClick={() => go({ view: "" })}
+          >
+            <Icon name="list" size="sm" /> {gm.list}
+          </Button>
+          <Button
+            size="sm"
+            variant={gridView ? "secondary" : "ghost"}
+            aria-pressed={gridView}
+            onClick={() => go({ view: "week-grid", day: "" })}
+          >
+            <Icon name="grid_on" size="sm" /> {gm.grid}
+          </Button>
+        </div>
+      )}
+
       <FilterBar
         filters={filters}
         values={{ professionalId: teamView ? "team" : professionalId, withIssues, matterId }}
@@ -530,54 +624,99 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
 
       {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
 
-      {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
-      <ResultCount count={list.status === "ok" ? list.data.total : null} />
-      {list.status === "ok" && list.data.items.length === 0 && conditions.length > 0 ? (
-        <EmptyState icon="search_off" title={lm.noResults} />
-      ) : list.status === "ok" && list.data.items.length === 0 ? (
-        <EmptyState
-          icon="schedule"
-          title={day ? m.emptyDay : m.emptyWeek}
-          body={m.emptyBody}
-          action={
-            !addOpen && (
-              <Button onClick={() => setAddOpen(true)}>
-                <Icon name="more_time" /> {m.recordTime}
-              </Button>
-            )
-          }
+      {copyBatch && (
+        <CopyResults
+          key={copyRun}
+          batch={copyBatch}
+          onChanged={() => setRefresh((x) => x + 1)}
+          onClose={() => setCopyBatch(null)}
         />
-      ) : (
+      )}
+      {copying && (
+        <CopyEntryDialog
+          entry={copying}
+          today={today}
+          onClose={() => setCopying(null)}
+          onDone={(batch) => {
+            setCopying(null);
+            setCopyBatch(batch);
+            setCopyRun((n) => n + 1);
+            setRefresh((x) => x + 1);
+          }}
+        />
+      )}
+      {confirmDialog}
+
+      {gridView && gridProfessional && (
+        <WeekGrid
+          professionalId={gridProfessional}
+          from={from}
+          today={today}
+          entries={grid.status === "ok" ? grid.data.items : []}
+          status={grid.status}
+          truncated={grid.status === "ok" && grid.data.total > grid.data.items.length}
+          onOpenDay={(d, matter) => go({ view: "", day: d, matterId: matter, page: "1" })}
+          incrementMinutes={settings.incrementMinutes}
+          isClosed={(d) => isClosed(gridProfessional, d)}
+          onChanged={() => setRefresh((x) => x + 1)}
+        />
+      )}
+      {!gridView && (
         <>
-          <TimeEntriesTable
-            entries={list.status === "ok" ? list.data.items : null}
-            showProfessional={(seesAll && !professionalId) || teamView}
-            showBillableTime={showBillable}
-            sortsByBilling={viewsBilling}
-            isClosed={(x) => isClosed(x.professional.id, x.workedOn)}
-            reclassification={!!cutoff?.reclassification}
-            sort={sort}
-            onSort={setSort}
-            isDefaultSort={isDefaultSort}
-            onEdit={(entry) => {
-              setBanner(null);
-              // One form at a time, at once: the search-params update renders in a transition, so without this the quick
-              // add (with its own "Tempo") stayed on screen for a moment and typing could land in it instead.
-              setAddOpen(false);
-              go({ entry: entry.id });
-              // The page scrolls inside the shell's <main>, not the window.
-              document.getElementById("main")?.scrollTo({ top: 0 });
-            }}
-            onDuplicate={(entry) => void duplicate(entry)}
-            onDelete={(entry) => void remove(entry)}
-            mayChange={mayChange}
-            mayDelete={(entry) => may(entry, "Delete")}
-            mayRecord={(entry) => may(entry, "Record")}
-            // Billed-as and billable change on Revisão por caso now (ADR-0053 §7), never from the Timesheet.
-            mayChangeBilledAs={() => false}
-          />
-          {list.status === "ok" && (list.data.total > pageSize || page > 1) && (
-            <Pagination page={page} pageSize={pageSize} total={list.data.total} onChange={go} />
+          {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
+          <ResultCount count={list.status === "ok" ? list.data.total : null} />
+          {list.status === "ok" && list.data.items.length === 0 && conditions.length > 0 ? (
+            <EmptyState icon="search_off" title={lm.noResults} />
+          ) : list.status === "ok" && list.data.items.length === 0 ? (
+            <EmptyState
+              icon="schedule"
+              title={day ? m.emptyDay : m.emptyWeek}
+              body={m.emptyBody}
+              action={
+                !addOpen && (
+                  <Button onClick={() => setAddOpen(true)}>
+                    <Icon name="more_time" /> {m.recordTime}
+                  </Button>
+                )
+              }
+            />
+          ) : (
+            <>
+              <TimeEntriesTable
+                entries={list.status === "ok" ? list.data.items : null}
+                showProfessional={(seesAll && !professionalId) || teamView}
+                showBillableTime={showBillable}
+                sortsByBilling={viewsBilling}
+                isClosed={(x) => isClosed(x.professional.id, x.workedOn)}
+                reclassification={!!cutoff?.reclassification}
+                sort={sort}
+                onSort={setSort}
+                isDefaultSort={isDefaultSort}
+                onEdit={(entry) => {
+                  setBanner(null);
+                  // One form at a time, at once: the search-params update renders in a transition, so without this the quick
+                  // add (with its own "Tempo") stayed on screen for a moment and typing could land in it instead.
+                  setAddOpen(false);
+                  go({ entry: entry.id });
+                  // The page scrolls inside the shell's <main>, not the window.
+                  document.getElementById("main")?.scrollTo({ top: 0 });
+                }}
+                onDuplicate={(entry) => void duplicate(entry)}
+                onCopy={(entry) => {
+                  setBanner(null);
+                  setCopying(entry);
+                }}
+                onDelete={(entry) => void remove(entry)}
+                mayChange={mayChange}
+                mayDelete={(entry) => may(entry, "Delete")}
+                mayRecord={(entry) => may(entry, "Record")}
+                // Billed-as and billable change on Revisão por caso now (ADR-0053 §7), never from the Timesheet.
+                mayChangeBilledAs={() => false}
+              />
+              {list.status === "ok" && (list.data.total > pageSize || page > 1) && (
+                <Pagination page={page} pageSize={pageSize} total={list.data.total} onChange={go} />
+              )}
+            </>
           )}
         </>
       )}

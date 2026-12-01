@@ -7,7 +7,7 @@ namespace LegalDesk.Modules.Billing.Application;
 /// <summary>The Data Issues Billing's Pre-load raises on its own records (ADR-0028; docs/specs/prebill-emission.md §6.1).</summary>
 public static class BillingDataIssues
 {
-    /// <summary>A Fixed-fee Instalment migrated from LegalDesk 12 (<c>CAD_REGRA_FATURAMENTO_PARCELA</c>).</summary>
+    /// <summary>A Fixed-fee Instalment migrated from LegalDesk 12 (<c>CAD_REGRA_FATURAMENTO_PARCELA</c>) or SISJURI (<c>SSJR.FAT_CONDVENCIMENTOS</c>).</summary>
     public const string Instalment = "fixed-fee-instalment";
 
     /// <summary>Its legacy pre-bill is still open: not migrated, so the instalment is pending and the first batch bills it again.</summary>
@@ -31,8 +31,30 @@ public static class BillingDataIssues
     /// <summary>A pending migrated instalment whose legacy row no longer exists (a re-run or the delta): kept, for the firm to decide.</summary>
     public const string InstalmentRemovedInLegacy = "instalment-removed-in-legacy";
 
+    /// <summary>SISJURI: pending, with a Draft Invoice still open in SISJURI (<c>CONDVENCIMENTOS_MINUTA</c>); the value names it (office/number).</summary>
+    public const string InstalmentOnOpenLegacyDraft = "instalment-on-open-legacy-draft";
+
+    /// <summary>SISJURI: billed (F) with no valid invoice linked: billed all the same, never billed twice.</summary>
+    public const string InstalmentBilledWithoutInvoice = "instalment-billed-without-invoice";
+
+    /// <summary>SISJURI: a situation other than N, F or W: billed, never billed twice; the value is the situation.</summary>
+    public const string InstalmentSituationUnknown = "instalment-situation-unknown";
+
+    /// <summary>SISJURI: the Caso's fixed-fee currency differs from the arrangement's; the value is kept as it was.</summary>
+    public const string InstalmentCurrencyDiffers = "instalment-currency-differs";
+
+    /// <summary>SISJURI: no arrangement billed the Matter's fees in the instalment's reference month; it went to the nearest one in time.</summary>
+    public const string InstalmentOutsideCoverage = "instalment-outside-coverage";
+
+    /// <summary>
+    /// SISJURI: pending, but its Caso is one SISJURI never offers for billing (not fixed, fees closed, registration not final or held in
+    /// review, OBJ:457-462); the value names the flags. Kept pending: the firm decides.
+    /// </summary>
+    public const string InstalmentNotOfferedInLegacy = "instalment-not-offered-in-legacy";
+
     public static IReadOnlyList<string> InstalmentCodes { get; } =
     [
+        InstalmentNotOfferedInLegacy, InstalmentOnOpenLegacyDraft, InstalmentBilledWithoutInvoice, InstalmentSituationUnknown, InstalmentCurrencyDiffers, InstalmentOutsideCoverage,
         InstalmentOnOpenLegacyPrebill, InstalmentOnClosedLegacyPrebill, InstalmentValueRounded, InstalmentValueNotPositive, InstalmentCorrectedNotPositive, InstalmentDueDateRepaired,
         InstalmentRemovedInLegacy,
     ];

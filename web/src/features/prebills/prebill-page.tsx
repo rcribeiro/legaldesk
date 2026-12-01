@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { useApiClient } from "@/api/http";
 import { useAccess } from "@/auth/access";
 import { EmptyState, SkeletonRows } from "@/components/list/list-controls";
+import { ExportButton } from "@/components/list/sort-filter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -20,7 +21,6 @@ import {
   instalmentOf,
   monthText,
   payorAmountsOf,
-  professionalIds,
   reviewStates,
   type CursorStack,
   type Prebill,
@@ -36,8 +36,6 @@ import { GenerateDialog } from "./generate-dialog";
 import { prebillMessages, type PrebillMessages } from "./messages";
 
 const LINES_PAGE = 50;
-
-type Names = Map<string, string>;
 
 /**
  * A Pre-bill (docs/specs/prebill-emission.md §3.13): header and totals, the "values changed" banner with *Cancelar e gerar de
@@ -65,8 +63,6 @@ export function PrebillPage() {
   // One key per page visit: retrying "Cancelar e gerar de novo" never starts two batches.
   const [regenerateKey] = useState(() => crypto.randomUUID());
   const [retry, setRetry] = useState<string | null>(null);
-  // Names of the Professionals on the pages seen so far (a handful per page), kept for the visit.
-  const [professionals] = useState<Names>(() => new Map());
 
   if (!can("prebills.view")) return <EmptyState icon="lock" title={m.noAccess} />;
   if (result.status === "error") return <EmptyState icon="search_off" title={m.notFound} />;
@@ -338,9 +334,19 @@ export function PrebillPage() {
       )}
 
       <section aria-labelledby="prebill-sections" className="flex flex-col gap-3" data-tour="prebill-sections">
-        <h2 id="prebill-sections" className="text-base font-semibold">
-          {m.sectionsTitle}
-        </h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 id="prebill-sections" className="mr-auto text-base font-semibold">
+            {m.sectionsTitle}
+          </h2>
+          <span data-tour="prebill-export">
+            <ExportButton
+              list="prebill-lines"
+              query={`prebillId=${prebill.id}`}
+              count={prebill.lines}
+              label={m.exportLines}
+            />
+          </span>
+        </div>
         {prebill.sectionsTruncated && <p className="text-sm text-muted-foreground">{m.sectionsTruncated}</p>}
         {prebill.sections.map((section) => (
           <SectionCard
@@ -352,7 +358,6 @@ export function PrebillPage() {
             payorLabel={payorLabel}
             amount={amount}
             hours={(minutes) => formatDecimalHours(minutes, locale)}
-            professionals={professionals}
           />
         ))}
       </section>
@@ -473,7 +478,6 @@ function SectionCard({
   payorLabel,
   amount,
   hours,
-  professionals,
 }: {
   prebill: Prebill;
   section: PrebillSection;
@@ -482,7 +486,6 @@ function SectionCard({
   payorLabel: (payorId: string, position?: number) => string;
   amount: (value: number | null, currency?: string) => string;
   hours: (minutes: number) => string;
-  professionals: Names;
 }) {
   const { m, format, number } = useI18n(prebillMessages);
   const amounts = prebill.totals !== null;
@@ -587,7 +590,7 @@ function SectionCard({
 
       {open && (
         <div id={panel} className="border-t p-3">
-          <SectionLines prebill={prebill} matterId={section.matterId} professionals={professionals} hours={hours} />
+          <SectionLines prebill={prebill} matterId={section.matterId} hours={hours} />
         </div>
       )}
     </div>
@@ -607,47 +610,23 @@ function originOf(m: PrebillMessages, source: string): string {
   }
 }
 
-/** One section's lines, one keyset page of 50 at a time (spec §4, Browser), with the page's Professionals named in one call. */
+/** One section's lines, one keyset page of 50 at a time (spec §4, Browser), with the names and texts the API sends with them. */
 function SectionLines({
   prebill,
   matterId,
-  professionals,
   hours,
 }: {
   prebill: Prebill;
   matterId: string;
-  professionals: Names;
   hours: (minutes: number) => string;
 }) {
-  const api = useApiClient();
   const { m, format, date, money } = useI18n(prebillMessages);
   const [cursors, setCursors] = useState<CursorStack>([]);
   const after = cursorStack.current(cursors);
   const page = useApi<PrebillLinePage>(
     `/api/prebills/${prebill.id}/lines?matterId=${matterId}&pageSize=${LINES_PAGE}${after ? `&after=${encodeURIComponent(after)}` : ""}`,
   );
-  const [, setNamed] = useState(0);
   const lines = page.status === "ok" ? page.data.items : null;
-
-  useEffect(() => {
-    if (!lines) return;
-    const missing = professionalIds(lines).filter((id) => !professionals.has(id));
-    if (missing.length === 0) return;
-    let current = true;
-    void api
-      .get<{ items: { id: string; initials: string; name: string }[] }>(
-        `/api/professionals?pageSize=100&${missing.map((id) => `ids=${encodeURIComponent(id)}`).join("&")}`,
-      )
-      .then((r) => {
-        if (r.ok) for (const p of r.data.items) professionals.set(p.id, `${p.initials} · ${p.name}`);
-        // Not found, not visible or the lookup failed: show "—" instead of waiting forever.
-        for (const id of missing) if (!professionals.has(id)) professionals.set(id, "");
-        if (current) setNamed((n) => n + 1);
-      });
-    return () => {
-      current = false;
-    };
-  }, [api, lines, professionals]);
 
   const amounts = prebill.totals !== null;
   const kindLabel = (line: PrebillLine) => {
@@ -686,8 +665,16 @@ function SectionLines({
             return (
               <tr key={line.id} data-testid="prebill-line">
                 <Td className="tabular-nums">{date(line.day)}</Td>
-                <Td>{kindLabel(line)}</Td>
-                <Td>{line.billedAsId ? (professionals.get(line.billedAsId) ?? "…") || "—" : "—"}</Td>
+                <Td>
+                  {kindLabel(line)}
+                  {line.activityType && (
+                    <span className="block text-xs text-muted-foreground">{line.activityType}</span>
+                  )}
+                  {line.narrative && (
+                    <span className="block max-w-md text-xs whitespace-pre-line">{line.narrative}</span>
+                  )}
+                </Td>
+                <Td>{line.billedAs ?? "—"}</Td>
                 <Td className="text-right tabular-nums">{line.minutes === null ? "—" : hours(line.minutes)}</Td>
                 {amounts && (
                   <Td className="text-right tabular-nums">{line.rate === null ? "—" : money(line.rate, currency)}</Td>

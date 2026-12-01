@@ -84,6 +84,9 @@ export const billingMessages = defineMessages({
       "Quem recebe a fatura deste pagador. O principal é o destinatário (A/C); os demais recebem cópia. A fatura e a NFS-e vão para o endereço de cobrança do pagador, a menos que você escolha outro endereço de entrega.",
     addContact: "Adicionar contato (nome ou CNPJ/CPF)",
     payorWithoutTaxId: "{name} não tem CPF/CNPJ: complete o cadastro antes de faturar.",
+    payorWithoutAddress:
+      "{name} não tem endereço de cobrança: cadastre um endereço na pessoa e escolha-o no pagador antes de emitir a fatura. As pré-faturas por hora continuam sendo geradas.",
+    attentionTitle: "Atenção antes de faturar:",
     sameNameExists: "Já existe uma pessoa sem CPF/CNPJ com este nome: confira se não é a mesma.",
     newContact: "Novo contato",
     newContactName: "Nome",
@@ -251,6 +254,9 @@ export const billingMessages = defineMessages({
     moveHelp:
       "A regra atual deixa de faturar este tipo de lançamento no mês anterior. Lançamentos de meses anteriores ficam com ela.",
     moved: "Regra trocada.",
+    childOfParent: "Faturado pela regra de faturamento do caso principal {parent}.",
+    childOfParentHelp:
+      "Um caso filho é sempre faturado pelas regras do caso principal; para mudar, troque a regra do caso principal.",
     viewArrangement: "Ver regra",
     // Client tab
     clientArrangements: "Regras de faturamento",
@@ -288,6 +294,16 @@ export const billingMessages = defineMessages({
     "method.FixedInstalments": "Fixo – parcelado",
     "method.Mixed": "Fixo e hora – misto",
     "method.MinimumValue": "Valor mínimo",
+    // A Client's own installment lead days (Client page)
+    clientLeadDays: "Antecedência das parcelas do fixo",
+    clientLeadDaysHelp:
+      "Quantos dias antes do vencimento as parcelas de honorário fixo deste cliente entram na pré-fatura. Em branco vale a antecedência do escritório (Configurações › Honorário fixo).",
+    leadDaysNational: "Em reais (dias)",
+    leadDaysForeign: "Em moeda estrangeira (dias)",
+    leadDaysFirm: "Do escritório: {days} dias",
+    leadDaysInvalid: "Informe um número inteiro de 0 a 365 dias, ou deixe em branco.",
+    leadDaysSaved: "Antecedência do cliente salva.",
+    leadDaysMigrated: "Trazida do SISJURI.",
     "method.NoCharge": "Não cobrar",
   },
   en: {
@@ -367,6 +383,9 @@ export const billingMessages = defineMessages({
       "Who receives this payor's invoice. The primary contact is the addressee (Attn); the others get a copy. The invoice and the NFS-e go to the payor's billing address unless you choose another mailing address.",
     addContact: "Add contact (name or CNPJ/CPF)",
     payorWithoutTaxId: "{name} has no CPF/CNPJ: complete the record before invoicing.",
+    payorWithoutAddress:
+      "{name} has no billing address: add one to the person and choose it on the payor before the invoice is issued. Hourly prebills are still generated.",
+    attentionTitle: "Check before invoicing:",
     sameNameExists: "A person with this name and no CPF/CNPJ already exists: check it isn't the same one.",
     newContact: "New contact",
     newContactName: "Name",
@@ -536,6 +555,9 @@ export const billingMessages = defineMessages({
     moveHelp:
       "The current arrangement stops billing this kind of item the month before. Items of earlier months stay with it.",
     moved: "Arrangement changed.",
+    childOfParent: "Billed by the parent matter's billing arrangement ({parent}).",
+    childOfParentHelp:
+      "A child matter is always billed by its parent matter's arrangements; to change it, change the parent matter's arrangement.",
     viewArrangement: "View arrangement",
     // Client tab
     clientArrangements: "Billing arrangements",
@@ -573,6 +595,16 @@ export const billingMessages = defineMessages({
     "method.FixedInstalments": "Flat fee in installments",
     "method.Mixed": "Flat fee plus hourly (mixed)",
     "method.MinimumValue": "Minimum fee",
+    // A Client's own installment lead days (Client page)
+    clientLeadDays: "Flat fee installment lead time",
+    clientLeadDaysHelp:
+      "How many days before the due date this client's flat fee installments go on a prebill. Leave blank to use the firm's lead time (Settings › Flat fee).",
+    leadDaysNational: "In reais (days)",
+    leadDaysForeign: "In a foreign currency (days)",
+    leadDaysFirm: "Firm: {days} days",
+    leadDaysInvalid: "Enter a whole number from 0 to 365 days, or leave it blank.",
+    leadDaysSaved: "Client lead time saved.",
+    leadDaysMigrated: "Brought over from SISJURI.",
     "method.NoCharge": "No charge",
   },
   es: {
@@ -654,6 +686,9 @@ export const billingMessages = defineMessages({
       "Quién recibe la factura de este pagador. El principal es el destinatario (Atención); los demás reciben copia. La factura y la NFS-e van a la dirección de facturación del pagador, salvo que elijas otra dirección de envío.",
     addContact: "Agregar contacto (nombre o CNPJ/CPF)",
     payorWithoutTaxId: "{name} no tiene CPF/CNPJ: completa el registro antes de facturar.",
+    payorWithoutAddress:
+      "{name} no tiene dirección de facturación: agrega una a la persona y elígela en el pagador antes de emitir la factura. Las prefacturas por hora se siguen generando.",
+    attentionTitle: "Revisa antes de facturar:",
     sameNameExists: "Ya existe una persona sin CPF/CNPJ con este nombre: verifica que no sea la misma.",
     newContact: "Nuevo contacto",
     newContactName: "Nombre",
@@ -821,6 +856,9 @@ export const billingMessages = defineMessages({
     moveHelp:
       "El acuerdo actual deja de facturar este tipo de registro el mes anterior. Los registros de meses anteriores se quedan con él.",
     moved: "Acuerdo cambiado.",
+    childOfParent: "Facturado por el acuerdo de facturación del asunto principal ({parent}).",
+    childOfParentHelp:
+      "Un asunto hijo siempre se factura con los acuerdos del asunto principal; para cambiarlo, cambia el acuerdo del asunto principal.",
     viewArrangement: "Ver acuerdo",
     // Client tab
     clientArrangements: "Acuerdos de facturación",
@@ -858,6 +896,16 @@ export const billingMessages = defineMessages({
     "method.FixedInstalments": "Honorario fijo en cuotas",
     "method.Mixed": "Fijo más horas (mixto)",
     "method.MinimumValue": "Valor mínimo",
+    // A Client's own installment lead days (Client page)
+    clientLeadDays: "Anticipación de las cuotas del fijo",
+    clientLeadDaysHelp:
+      "Cuántos días antes del vencimiento las cuotas de honorario fijo de este cliente entran en la prefactura. En blanco rige la anticipación del estudio (Configuración › Honorario fijo).",
+    leadDaysNational: "En reales (días)",
+    leadDaysForeign: "En moneda extranjera (días)",
+    leadDaysFirm: "Del estudio: {days} días",
+    leadDaysInvalid: "Ingresa un número entero de 0 a 365 días, o déjalo en blanco.",
+    leadDaysSaved: "Anticipación del cliente guardada.",
+    leadDaysMigrated: "Traída de SISJURI.",
     "method.NoCharge": "Sin cargo",
   },
 });

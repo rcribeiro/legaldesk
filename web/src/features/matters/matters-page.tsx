@@ -31,6 +31,7 @@ import type { ItemKind } from "@/features/billing-arrangements/api";
 import { billingMessages } from "@/features/billing-arrangements/messages";
 import { useArrangementFilter } from "@/features/billing-arrangements/use-arrangement-filter";
 import { useProfessionalFilter, type ProfessionalRef } from "@/features/professionals/professional-ref";
+import { useMatterFilter } from "@/features/time-entries/matter-filter";
 import { entryName } from "@/features/reference-lists/reference-lists";
 import type { EntryRef } from "@/features/reference-lists/entry-ref";
 import { useEntryFilter } from "@/features/reference-lists/use-entry-filter";
@@ -59,6 +60,8 @@ type MatterPage = {
     office: EntryRef | null;
     practiceArea: EntryRef | null;
     practiceSubarea: EntryRef | null;
+    /** The Parent Matter ("Caso principal"): a child is billed by its parent's arrangements. */
+    parentMatter: { id: string; code: string; title: string } | null;
     /** Only with billing-arrangements.view: the arrangements that bill the Matter this month, with the kinds each bills. */
     billingArrangements?: { id: string; code: string; name: string; active: boolean; kinds: ItemKind[] }[] | null;
   }[];
@@ -98,6 +101,7 @@ export function MattersPage() {
     practiceAreaId: useEntryFilter("practice-areas", "practiceAreaId", m.practiceArea, conditions),
     practiceSubareaId: useEntryFilter("practice-subareas", "practiceSubareaId", m.practiceSubarea, conditions),
   };
+  const parentFilter = { ...useMatterFilter("parentMatterId", m.parentMatter, conditions), nullable: true };
   const arrangementFilter = useArrangementFilter("billingArrangementId", m.billingArrangements, conditions);
   const page = Number(params.get("page") ?? "1");
   const pageSize = Number(params.get("pageSize") ?? "25");
@@ -124,6 +128,7 @@ export function MattersPage() {
     { key: "confidential", label: m.confidential, type: "boolean" },
     { key: "openIssues", label: dm.issuesFilter, type: "number" },
     ...Object.values(referenceFilters),
+    parentFilter,
     ...(arrangements ? [arrangementFilter] : []),
   ];
   const th = (field: string, label: string) => (
@@ -217,6 +222,7 @@ export function MattersPage() {
                 {th("clientName", m.client)}
                 {th("code", m.code)}
                 {th("title", m.title)}
+                {th("parentMatterId", m.parentMatter)}
                 <Th>{m.responsiblePartner}</Th>
                 {th("officeId", m.office)}
                 {th("practiceAreaId", m.practiceArea)}
@@ -230,7 +236,7 @@ export function MattersPage() {
             </thead>
             <tbody>
               {result.status !== "ok" ? (
-                <SkeletonRows columns={arrangements ? 10 : 9} />
+                <SkeletonRows columns={arrangements ? 11 : 10} />
               ) : (
                 result.data.items.map((x) => (
                   <tr key={x.id} className={x.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
@@ -246,6 +252,13 @@ export function MattersPage() {
                         {x.title}
                       </Link>
                       <IssuesBadge count={x.openIssues} />
+                    </Td>
+                    <Td className="tabular-nums" title={x.parentMatter?.title}>
+                      {x.parentMatter && (
+                        <Link to={`/matters/${x.parentMatter.id}`} className="hover:underline">
+                          {x.parentMatter.code}
+                        </Link>
+                      )}
                     </Td>
                     <Td title={x.responsiblePartner?.name}>{x.responsiblePartner?.initials}</Td>
                     <Td>{name(x.office)}</Td>

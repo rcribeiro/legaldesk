@@ -30,6 +30,10 @@ When the batch ends, **Re-run failed** creates a new batch for the same period w
 
 If a client in the batch has time no arrangement covers, the batch says how many such issues there are: that time isn't on any pre-bill until an arrangement covers it.
 
+## Pre-bill batches
+
+**Billing › [Pre-bill batches](/prebill-batches)** lists the batches you started, newest first, on the **Running**, **Done**, **Canceled** and **All** tabs. Running batches show their progress; finished ones, how many arrangements were generated, ended with billing issues or failed. Whoever can view everyone's batches checks **Show everyone's batches**.
+
 ## Why an entry isn't on the pre-bill
 
 A time entry is on the pre-bill when it's billable, not yet billed, on a matter and month the arrangement covers, and inside the period. It's left out when:
@@ -57,7 +61,11 @@ When the arrangement has more than one **payor**, each matter shows each payor's
 
 ## View the entries
 
-Click **Show entries** on a matter to see its time and installments, 50 at a time, with **Previous** and **Next**. Opening another matter closes the one before, so the page stays fast even on a pre-bill with thousands of entries. Each entry shows the date, the timekeeper, the billable hours, the rate, the amount and its approval and matter review status when the pre-bill was generated.
+Click **Show entries** on a matter to see its time and installments, 50 at a time, with **Previous** and **Next**. Opening another matter closes the one before, so the page stays fast even on a pre-bill with thousands of entries. Each entry shows the date, the activity type and narrative, the timekeeper, the billable hours, the rate, the amount and its approval and matter review status when the pre-bill was generated.
+
+## Export
+
+**Export** on the list creates a spreadsheet of the pre-bills on the current filter and tab; **Export entries** on a pre-bill, a spreadsheet of all its entries, with matter, timekeeper, activity type, narrative and hours. Large exports are prepared in the background and wait in **My exports**. Without the permission to view amounts, the amount columns are blank.
 
 ## Values changed since generated
 

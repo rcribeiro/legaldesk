@@ -140,6 +140,16 @@ Home follows the same rule: your time indicators count the time the Timesheet sh
 
 The Timesheet shows one week at a time, Monday to Sunday. Use **Previous week**, **This week** and **Next week**. Each day shows the time recorded (today is highlighted); click a day to see only its entries, and click it again to go back to the whole week. The **week total**, also in decimal hours (for example, 1:30 = 1.50 hrs, always two decimals, rounded from the total in minutes), and, for users who may see it, the **billable** total appear above the list.
 
+## The week grid
+
+**Grid** (beside **List**, when you see one timekeeper's week) shows the week as a table: a row per matter (your **favorite matters** first, with a star, then the matters with time this week, then those you add with **Add matter**) and a column per day, with the day's total at the top. Each cell is the time recorded on that matter and day.
+
+- Type a time in an empty cell (1:30, 1,5, 90m) and press **Enter**: below the grid, choose the **activity type** and write the **narrative**, then save. The time is rounded up to the firm's billing increment, as for any entry.
+- In a cell with one entry, typing a new time changes that entry's time. On a cell with several entries, **Enter** lists them, with a link to edit them in the list.
+- When the matter is e-billed, the new entry also asks for its **e-billing codes**. The activity type starts as the last one you used.
+- **Arrows** move between cells, **Ctrl+D** copies a cell's entries to the next day, **Esc** undoes what you typed.
+- A cell can't be typed into when its day is in the future or closed, the matter has time entries blocked, the entry is locked, or the day has several entries on that matter (edit those in the list); the reason shows under the grid when the cell has the focus. While the week loads, or when it has more entries than the grid can show, nothing can be typed.
+
 ## Worked time and billable time
 
 Every entry has two times:
@@ -159,7 +169,12 @@ In each entry's **Actions** menu:
 
 - **Edit** opens the entry in the form.
 - **Duplicate to today** creates a copy dated today, handy for recurring work. The copy is a new entry, so its time is rounded up to the firm's current billing increment. Editing an entry without retyping its time never changes the saved time.
+- **Copy to other days…** copies the entry to **one date** or **repeats** it on several days: choose the first and last day (up to 62 days at a time) and, if you like, only some weekdays (every Monday, for example). Only **business days** of your office's calendar get a copy: weekends and the firm's holidays are skipped (half days count), unless you check **Include weekends and holidays**, for weekend duty for example. The day of the original isn't copied again.
 - **Delete** asks you to confirm on the row itself.
+
+**Copy last week** (above the list, in the week view) copies every entry of the previous week to the same weekday of the week you're viewing, for you or for the timekeeper you're viewing if you may record their time.
+
+Every copy is a new entry and follows every rule of a new one (future days, cut-off, closed or blocked matters, 24 hours and the daily limit). Each day is saved on its own: the ones that pass are created, and the result box lists the ones that weren't, with the reason, so you can pick another date and **Try again**. For example, a weekday that is a holiday in the week you copy to comes back with "not a business day". Copies show a **Copied** badge and can be found with the **Copied** filter; the export has a _copied_ column.
 
 Entries that are **billed**, **written off**, **reviewed** or **on a pre-bill** show a **Locked** badge and can't be edited or deleted (the menu says why). This also applies to entries brought over from the previous system in those states. Migrated entries without a narrative need one before they can be saved again.
 

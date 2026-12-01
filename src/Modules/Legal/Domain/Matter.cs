@@ -54,6 +54,9 @@ public sealed class Matter : IVersioned
 
     public string? Description { get; private set; }
     public Guid? ParentMatterId { get; private set; }
+
+    /// <summary>The Parent Matter, for the list's column and sort (read only; set through <see cref="ParentMatterId"/>).</summary>
+    public Matter? ParentMatter { get; private set; }
     public OpenStatus Status { get; private set; }
     public DateOnly OpenedOn { get; private set; }
     public DateOnly? ClosedOn { get; private set; }

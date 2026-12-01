@@ -140,6 +140,16 @@ El Inicio sigue la misma regla: tus indicadores de horas cuentan las horas que l
 
 La Hoja de tiempo muestra una semana por vez, de lunes a domingo. Usa **Semana anterior**, **Esta semana** y **Semana siguiente**. Cada día muestra el total registrado (hoy aparece destacado); haz clic en un día para ver solo sus registros, y otra vez para volver a la semana. Sobre la lista aparecen el **total de la semana**, también en horas decimales (por ejemplo, 1:30 = 1,50 h, siempre con dos decimales, redondeadas a partir del total en minutos), y, para quien puede verlo, el total **facturable**.
 
+## Cuadrícula semanal
+
+**Cuadrícula** (junto a **Lista**, cuando ves la semana de un profesional) muestra la semana como una tabla: una fila por asunto (tus **asuntos favoritos** primero, con estrella, luego los asuntos con horas en la semana, luego los que agregues con **Agregar asunto**) y una columna por día, con el total del día arriba. Cada celda es el tiempo registrado en ese asunto y día.
+
+- Escribe un tiempo en una celda vacía (1:30, 1,5, 90m) y pulsa **Enter**: debajo de la cuadrícula, elige el **tipo de actividad** y escribe la **descripción**, y guarda. El tiempo se redondea hacia arriba a la unidad de tiempo del estudio, como en cualquier registro.
+- En una celda con un registro, escribir otro tiempo cambia el tiempo de ese registro. En una celda con varios registros, **Enter** los lista, con un enlace para editarlos en la lista.
+- Cuando el asunto tiene e-billing, el registro nuevo pide también los **códigos de e-billing**. El tipo de actividad empieza con el último que usaste.
+- Las **flechas** mueven entre celdas, **Ctrl+D** copia los registros de la celda al día siguiente, **Esc** deshace lo escrito.
+- No se puede escribir en una celda de un día futuro o cerrado, de un asunto con registros bloqueados, de un registro bloqueado, o de un día con varios registros en el asunto (edítalos en la lista); el motivo aparece debajo de la cuadrícula cuando la celda está seleccionada. Mientras la semana carga, o cuando tiene más registros de los que muestra la cuadrícula, no se puede escribir.
+
 ## Tiempo trabajado y tiempo facturable
 
 Cada registro tiene dos tiempos:
@@ -159,7 +169,12 @@ En el menú **Acciones** de cada registro:
 
 - **Editar** abre el registro en el formulario.
 - **Duplicar para hoy** crea una copia con la fecha de hoy, útil para trabajos que se repiten. La copia es un registro nuevo: su tiempo se redondea en la unidad de tiempo actual del estudio. Editar un registro sin volver a escribir el tiempo nunca cambia el tiempo guardado.
+- **Copiar a otros días…** copia el registro a **una fecha** o lo **repite** en varios días: elige el primer y el último día (hasta 62 días a la vez) y, si quieres, solo algunos días de la semana (todos los lunes, por ejemplo). Solo los **días hábiles** del calendario de tu oficina reciben copia: los fines de semana y los feriados del estudio quedan fuera (los medios días cuentan), salvo que marques **Incluir fines de semana y feriados**, para una guardia por ejemplo. El día del registro original no se copia de nuevo.
 - **Eliminar** pide confirmación en la misma fila.
+
+**Copiar semana anterior** (arriba de la lista, en la vista de la semana) copia cada registro de la semana anterior al mismo día de la semana que estás viendo, para ti o para el profesional que estás viendo, si puedes registrar sus horas.
+
+Cada copia es un registro nuevo y sigue todas las reglas de un registro nuevo (días futuros, cierre de horas, asuntos cerrados o bloqueados, 24 horas y el límite diario). Cada día se guarda por separado: los que pasan se crean, y el cuadro de resultado lista los que no, con el motivo, para que elijas otra fecha e **Intentes de nuevo**. Por ejemplo, un día que es feriado en la semana de destino vuelve con "no es día hábil". Las copias muestran la etiqueta **Copiado** y se encuentran con el filtro **Copiado**; la exportación tiene la columna _copied_.
 
 Los registros **facturados**, **castigados**, **revisados** o **en una prefactura** muestran la etiqueta **Bloqueado** y no se pueden editar ni eliminar (el menú indica el motivo). Esto vale también para los registros traídos del sistema anterior en esas situaciones. Los registros migrados sin descripción necesitan una antes de volver a guardarse.
 

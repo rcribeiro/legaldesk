@@ -54,7 +54,7 @@ public sealed partial class IntentionalDivergenceCatalogueTests(DatabaseFixture 
     {
         var messages = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), WebMessages), TestContext.Current.CancellationToken);
         foreach (var code in LegalDesk.Modules.TimeExpense.Preload.TimeExpenseSettingsPreload.ProblemCodes
-            .Concat(LegalDesk.Modules.Legal.Preload.NumberingSettingsPreload.ProblemCodes).Distinct(StringComparer.Ordinal))
+            .Concat(LegalDesk.Modules.Legal.Preload.NumberingSettingsPreload.ProblemCodes).Concat(LegalDesk.Modules.Billing.Preload.FixedFeeSettingsPreload.ProblemCodes).Distinct(StringComparer.Ordinal))
         {
             var translations = Regex.Matches(messages, $"\"problem:{Regex.Escape(code)}\":\\s*\"(?<text>[^\"]*)\"");
             Assert.True(translations.Count == 3, $"problem:{code}: expected pt-BR, en and es in {WebMessages}, found {translations.Count}");

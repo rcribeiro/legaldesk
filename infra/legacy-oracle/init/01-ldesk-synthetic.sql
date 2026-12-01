@@ -437,6 +437,22 @@ CREATE TABLE ldesk.fat_caso_favorito (
   data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50));
 INSERT INTO ldesk.fat_caso_favorito (id_caso_favorito, id_caso, id_profissional, data_inclusao) VALUES ('fav-1', 'm-1', 'prof-1', TIMESTAMP '2025-02-03 09:00:00 -03:00');
 INSERT INTO ldesk.fat_caso_favorito (id_caso_favorito, id_caso, id_profissional) VALUES ('fav-2', 'm-8', 'prof-2');
+-- Timers (LDESK.SIS_CRONOMETRO, "Instalação LegalDesk 01 - Estrutura Dados.sql":10920-10959, without tablespaces): Ana's paused
+-- timer with a draft on m-1 and act-1 (25 minutes), her running one with a draft on an unknown Matter.
+CREATE TABLE ldesk.sis_cronometro (
+  id_cronometro VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_profissional VARCHAR2(50) NOT NULL,
+  titulo VARCHAR2(100), tempo_inicial TIMESTAMP WITH TIME ZONE NOT NULL, tempo_transcorrido INTEGER DEFAULT 0 NOT NULL,
+  ativo VARCHAR2(2) DEFAULT 'N' NOT NULL, campos CLOB NOT NULL, data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50),
+  data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50));
+INSERT INTO ldesk.sis_cronometro (id_cronometro, id_profissional, titulo, tempo_inicial, tempo_transcorrido, ativo, campos, data_inclusao)
+  VALUES ('tm-1', 'prof-1', 'Ligação fictícia', TIMESTAMP '2025-02-03 09:00:00 -03:00', 1500000, 'N',
+  '{"entity":{"CasoId":"m-1","TipoAtividadeId":"act-1","Data":"2025-02-03T00:00:00","Descricao":"Reunião fictícia","Observacao":null},"origin":"timer"}',
+  TIMESTAMP '2025-02-03 09:00:00 -03:00');
+INSERT INTO ldesk.sis_cronometro (id_cronometro, id_profissional, titulo, tempo_inicial, tempo_transcorrido, ativo, campos)
+  VALUES ('tm-2', 'prof-1', NULL, TIMESTAMP '2025-02-04 10:00:00 -03:00', 60000, 'S', '{"entity":{"CasoId":"m-unknown","Data":"2025-02-04T00:00:00"}}');
+-- An early-morning timer without a day in its draft: its day is the creation day in the firm's time zone (5 February).
+INSERT INTO ldesk.sis_cronometro (id_cronometro, id_profissional, titulo, tempo_inicial, tempo_transcorrido, ativo, campos, data_inclusao)
+  VALUES ('tm-4', 'prof-1', 'Madrugada', TIMESTAMP '2025-02-05 01:30:00 -03:00', 120000, 'N', '{}', TIMESTAMP '2025-02-05 01:30:00 -03:00');
 -- Preferences (LDESK.SIS_PREFERENCIA, "Instalação LegalDesk 01 - Estrutura Dados.sql":366-390, without tablespaces), only those
 -- the Pre-load maps to Tenant Settings (ADR-0044): a 6-minute Billing Increment, the Complementary Time Client and its Vacation
 -- Matter (ids of CAD_CLIENTE and CAD_CASO, as LegalDesk 12 stores them).

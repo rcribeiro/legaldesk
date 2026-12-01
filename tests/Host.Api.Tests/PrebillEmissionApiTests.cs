@@ -60,6 +60,19 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         var lines = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/lines", ct))!["items"]!.AsArray();
         Assert.All(lines, l => Assert.Equal(("Time", 400m, 400.00m, 60), ((string)l!["kind"]!, (decimal)l["rate"]!, (decimal)l["value"]!, (int)l["minutes"]!)));
         Assert.Equal(entries.Order(), lines.Select(l => (string)l!["sourceId"]!).Order());
+        // Read from the entry and the Professional for the page (ADR-0055 §2), never copied onto the line.
+        Assert.All(lines, l => Assert.Equal(("Pesquisa fictícia", "Pesquisa"), ((string)l!["narrative"]!, (string)l["activityType"]!)));
+        Assert.All(lines, l => Assert.EndsWith("Fictício", (string)l!["billedAs"]!, StringComparison.Ordinal));
+
+        // Exports (ADR-0048): the Pre-bill as the list shows it, and its lines in the page's order with their texts.
+        var listCsv = (await s.Api.ExportStringAsync("prebills", $"arrangementId={arrangement["id"]}", ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.StartsWith("number;state;client_code;client_name;arrangement_code", listCsv[0], StringComparison.Ordinal);
+        Assert.Equal(2, listCsv.Length);
+        var linesCsv = (await s.Api.ExportStringAsync("prebill-lines", $"prebillId={row["id"]}", ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.StartsWith("prebill_number;matter_code;matter_title;day;kind;billed_as;activity_type;narrative", linesCsv[0], StringComparison.Ordinal);
+        Assert.Equal(lines.Count + 1, linesCsv.Length);
+        Assert.All(linesCsv.Skip(1), l => Assert.Contains("\"Pesquisa fictícia\"", l, StringComparison.Ordinal));
+        Assert.Equal(HttpStatusCode.BadRequest, (await s.Api.PostAsJsonAsync("/api/exports", new { list = "prebill-lines", query = "" }, ct)).StatusCode);
         Assert.Equal(10m, (decimal)page["snapshot"]!["discounts"]![0]!["percent"]!);
 
         // Example 12: the arrangement's discount becomes 15%; the Pre-bill keeps the terms it was generated with.
@@ -332,6 +345,12 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         Assert.Equal(["Instalment:5000", "TimeInFixedFee:0", "TimeInFixedFee:0"],
             lines.Select(l => $"{(string)l!["kind"]!}:{(decimal)l["value"]!:0}").Order(StringComparer.Ordinal));
         Assert.Equal(september.Order(), lines.Where(l => (string)l!["kind"]! == "TimeInFixedFee").Select(l => (string)l!["sourceId"]!).Order());
+        // Snapshot and instalment line keys are camelCase throughout.
+        var instalment = JsonNode.Parse((string)lines.Single(l => (string)l!["kind"]! == "Instalment")!["instalment"]!)!.AsObject();
+        Assert.Equal(["baseValue", "correctedValue", "description", "number", "reference"], instalment.Select(p => p.Key).Order(StringComparer.Ordinal));
+        var snapshot = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}", ct))!["snapshot"]!;
+        Assert.Equal(["baseValue", "currency", "firstDueDate", "instalmentsNeedApproval", "periodicityMonths"],
+            snapshot["fixedFee"]!.AsObject().Select(p => p.Key).Order(StringComparer.Ordinal));
         Assert.True((bool)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{september[0]}", ct))!["locked"]!);
         Assert.False((bool)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{october}", ct))!["locked"]!);
         await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);

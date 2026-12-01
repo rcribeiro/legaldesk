@@ -38,11 +38,17 @@ public sealed class FixedFeeApiTests(DatabaseFixture database)
         Assert.Equal((new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), new DateOnly(2026, 12, 5)), (schedule[2].ReferenceStart, schedule[2].ReferenceEnd, schedule[2].DueDate));
         Assert.All(schedule, i => Assert.Equal((5000m, matter, "Honorários mensais"), (i.BaseValue, i.MatterId, i.Description)));
 
-        // Quarterly: periods of three months after the first; a due date on the 31st keeps the month's last day.
+        // Quarterly: the first period is the month before the first due date whatever the periodicity and the reference start (SISJURI
+        // CasoCondicoesTipoFatFA.pas:204, owner decision 2026-12-02); later ones three months; a due date on the 31st keeps the month's last day.
         var quarterly = FixedFeeSchedule.Generate(terms with { PeriodicityMonths = 3, FirstDueDate = new DateOnly(2026, 10, 31), ReferenceStart = new DateOnly(2026, 7, 1) }, matter);
         Assert.Equal([new DateOnly(2026, 10, 31), new DateOnly(2027, 1, 31), new DateOnly(2027, 4, 30), new DateOnly(2027, 7, 31)], quarterly.Select(i => i.DueDate).ToArray());
-        Assert.Equal((new DateOnly(2026, 7, 1), new DateOnly(2026, 9, 30)), (quarterly[0].ReferenceStart, quarterly[0].ReferenceEnd));
+        Assert.Equal((new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 30)), (quarterly[0].ReferenceStart, quarterly[0].ReferenceEnd));
         Assert.Equal((new DateOnly(2026, 10, 1), new DateOnly(2026, 12, 31)), (quarterly[1].ReferenceStart, quarterly[1].ReferenceEnd));
+
+        // The reference end filters due dates, as SISJURI's loop (:202): reference Dec–Feb with due dates from 10 January gives two
+        // instalments (January's for December, February's for January), not a third due in March.
+        var winter = FixedFeeSchedule.Generate(terms with { ReferenceStart = new DateOnly(2026, 12, 1), ReferenceEnd = new DateOnly(2027, 2, 28), FirstDueDate = new DateOnly(2027, 1, 10) }, matter);
+        Assert.Equal([(new DateOnly(2026, 12, 1), new DateOnly(2027, 1, 10)), (new DateOnly(2027, 1, 1), new DateOnly(2027, 2, 10))], winter.Select(i => (i.ReferenceStart, i.DueDate)).ToArray());
 
         Assert.Empty(FixedFeeSchedule.Generate(terms with { BaseValue = null }, matter));
         Assert.Equal(FixedFeeSchedule.MaxInstalments, FixedFeeSchedule.Generate(terms with { ReferenceEnd = new DateOnly(2200, 1, 1) }, matter).Count);
@@ -78,6 +84,11 @@ public sealed class FixedFeeApiTests(DatabaseFixture database)
             correction = "None",
             description = "Parcela mensal",
         };
+        // The first due date must fall in a month after the reference period's first (code the web translates).
+        var sameMonth = await PutAsync(api, arrangement, fixo, terms with { firstDueDate = "2026-09-20" }, true, ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, sameMonth.StatusCode);
+        Assert.Contains("due-before-reference", await sameMonth.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
         arrangement = await PutAsync(api, arrangement, fixo, terms, true, ct).OkAsync(ct);
         Assert.Equal(("Ready", "BRL", true), ((string)arrangement["status"]!, (string)arrangement["fixedFee"]!["currency"]!, (bool)arrangement["instalmentsNeedApproval"]!));
 

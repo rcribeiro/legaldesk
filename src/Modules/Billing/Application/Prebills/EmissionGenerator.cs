@@ -115,7 +115,10 @@ internal sealed class EmissionGenerator(
             }
 
             var foreign = !string.Equals(arrangement.Currency, BillingArrangement.DefaultCurrency, StringComparison.Ordinal);
-            var lead = (int)values.Integer(foreign ? FixedFeeSettings.InstalmentLeadDaysForeign : FixedFeeSettings.InstalmentLeadDays);
+            // The Client's own lead days when it has them (SISJURI's per-Client SUGVENC*), else the Tenant's: one read by key.
+            var clientDays = await db.ClientLeadDays.AsNoTracking().FirstOrDefaultAsync(d => d.ClientId == arrangement.ClientId, ct);
+            var lead = ClientInstalmentLeadDays.Resolve(clientDays, foreign,
+                (int)values.Integer(foreign ? FixedFeeSettings.InstalmentLeadDaysForeign : FixedFeeSettings.InstalmentLeadDays));
             var dueBy = batch.FeesTo.AddDays(lead);
             instalments = await db.Instalments.AsNoTracking()
                 .Where(i => i.ArrangementId == arrangement.Id && i.Status == InstalmentStatus.Pending && i.DueDate <= dueBy)
@@ -288,7 +291,7 @@ internal sealed class EmissionGenerator(
         var position = ordered.Select((m, n) => (m, n + 1)).ToDictionary(x => x.m, x => x.Item2);
         var sections = result.Matters.Select(m => new PrebillDraftSection(m.MatterId, position[m.MatterId], m.Gross, m.Discounts)).ToList();
         draftLines.AddRange(instalments.Select(i => new PrebillDraftLine(PrebillLineKind.Instalment, i.Id, i.MatterId, i.DueDate, Amount(i),
-            Instalment: Json(new { number = i.Number, reference = $"{i.ReferenceStart:yyyy-MM-dd}/{i.ReferenceEnd:yyyy-MM-dd}", baseValue = i.BaseValue, i.CorrectedValue, i.Description }))));
+            Instalment: Json(new { number = i.Number, reference = $"{i.ReferenceStart:yyyy-MM-dd}/{i.ReferenceEnd:yyyy-MM-dd}", baseValue = i.BaseValue, correctedValue = i.CorrectedValue, description = i.Description }))));
         var labels = discounts.ToDictionary(d => d.Id.ToString(), d => Label(d, arrangement.InvoiceLanguage));
         var draftDiscounts = result.Discounts.Select(d => new PrebillDraftDiscount(
             d.MatterId, d.PayorId, d.Source.ToString().ToLowerInvariant(), d.DiscountId is { } id && Guid.TryParse(id, out var g) ? g : null,

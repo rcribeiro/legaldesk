@@ -19,8 +19,17 @@ import { firmMonth } from "./firm-month";
 /**
  * A Matter's Billing card (spec §7): for each kind of item, the Billing Arrangement that bills it this month, or "not covered",
  * and "Change arrangement…", which moves the kind to another arrangement of the same Client from a month (spec §2 rule 6).
+ * A child Matter (with a Parent Matter) is billed by its parent's arrangements (spec §2 rule 16): the card is read-only.
  */
-export function MatterBillingCard({ matterId, clientId }: { matterId: string; clientId: string }) {
+export function MatterBillingCard({
+  matterId,
+  clientId,
+  parent,
+}: {
+  matterId: string;
+  clientId: string;
+  parent?: { id: string; label: string } | null;
+}) {
   const api = useApiClient();
   const { can } = useAccess();
   const { m: am } = useI18n(accessMessages);
@@ -38,7 +47,7 @@ export function MatterBillingCard({ matterId, clientId }: { matterId: string; cl
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const canEdit = can("billing-arrangements.edit");
+  const canEdit = can("billing-arrangements.edit") && !parent;
   const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
 
   async function move() {
@@ -71,6 +80,14 @@ export function MatterBillingCard({ matterId, clientId }: { matterId: string; cl
         {m.billingCard}
       </h2>
       <p className="text-xs text-muted-foreground">{m.billingCardHelp}</p>
+      {parent && (
+        <p className="text-sm" data-testid="child-of-parent">
+          <Link to={`/matters/${parent.id}`} className="hover:underline">
+            {format(m.childOfParent, { parent: parent.label })}
+          </Link>
+          <span className="block text-xs text-muted-foreground">{m.childOfParentHelp}</span>
+        </p>
+      )}
       {banner && (
         <p
           role={banner.kind === "error" ? "alert" : "status"}
@@ -99,7 +116,7 @@ export function MatterBillingCard({ matterId, clientId }: { matterId: string; cl
                     variant="ghost"
                     size="sm"
                     disabled={!canEdit}
-                    title={canEdit ? undefined : am.notPermitted}
+                    title={parent ? m.childOfParentHelp : canEdit ? undefined : am.notPermitted}
                     aria-label={`${m.changeArrangement} ${m[`kind.${kind}`]}`}
                     onClick={() => setMoving(kind)}
                   >
@@ -137,7 +154,7 @@ export function MatterBillingCard({ matterId, clientId }: { matterId: string; cl
           )}
         </div>
       )}
-      {!canEdit && <p className="text-xs text-muted-foreground">{am.notPermittedLong}</p>}
+      {!canEdit && !parent && <p className="text-xs text-muted-foreground">{am.notPermittedLong}</p>}
       {moving && (
         <form
           className="flex flex-wrap items-end gap-2 rounded-lg border p-3"

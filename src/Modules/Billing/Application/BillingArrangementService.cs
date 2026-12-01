@@ -17,7 +17,7 @@ namespace LegalDesk.Modules.Billing.Application;
 /// </summary>
 internal sealed partial class BillingArrangementService(
     BillingDbContext db, BillingClock clock, IPersonDirectory persons, IClientDirectory clients, IMatterDirectory matters, IDataIssues dataIssues,
-    IUnbilledWork work, CoverageCheck coverageCheck, Microsoft.Extensions.Logging.ILogger<BillingArrangementService> logger)
+    IUnbilledWork work, CoverageCheck coverageCheck, ChildCoverage children, Microsoft.Extensions.Logging.ILogger<BillingArrangementService> logger)
 {
     /// <summary>The fields the list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
     public static readonly ListFields<BillingArrangement> Fields = new ListFields<BillingArrangement>()
@@ -377,8 +377,18 @@ internal sealed partial class BillingArrangementService(
             return Outcome<ArrangementView>.Invalid(problems);
         }
 
+        // A child's rows go where its parent's same kind is billed (rule 16), checked before overlaps so the reason is the rule.
+        if (await ChildRowsProblemsAsync(arrangement, rows, found, ct) is { Count: > 0 } childProblems)
+        {
+            return Outcome<ArrangementView>.Invalid(childProblems);
+        }
+
+        // Children follow their parent's rows (rule 16): the tree is read once, and every descendant is locked with the others.
+        var tree = await children.TreeAsync(rows.Select(r => r.MatterId).Distinct().ToList(), ct);
+        var followers = tree.Values.SelectMany(c => c).Distinct().ToList();
+
         // Lock each Matter's coverage (in a fixed order, so two saves never wait on each other), then check the other arrangements.
-        foreach (var matterId in matterIds.Order())
+        foreach (var matterId in matterIds.Union(followers).Order())
         {
             await db.NextAsync(LockKey(matterId), ct);
         }
@@ -414,6 +424,7 @@ internal sealed partial class BillingArrangementService(
         }
 
         var before = CoverageText(arrangement.Coverage, found);
+        var beforeRows = arrangement.Coverage.Select(c => (c.MatterId, c.ItemKind, c.FromMonth, c.ToMonth)).ToHashSet();
         var now = clock.Now;
         var kept = new HashSet<BillingCoverage>();
         foreach (var row in rows)
@@ -440,6 +451,19 @@ internal sealed partial class BillingArrangementService(
         {
             arrangement.RemoveCoverage(gone);
             db.Coverage.Remove(gone);
+        }
+
+        // Rule 16: each new or changed row of a Matter with children takes them along, from the current month on (unless this save set
+        // their rows itself).
+        if (followers.Count > 0)
+        {
+            var sent = rows.Select(r => (r.MatterId, r.ItemKind)).ToHashSet();
+            foreach (var row in rows.Where(r => tree.ContainsKey(r.MatterId)
+                && !beforeRows.Contains((r.MatterId, r.ItemKind, Months.Start(r.FromMonth), r.ToMonth is { } t ? Months.Start(t) : (DateOnly?)null))))
+            {
+                var below = ChildCoverage.Below(tree, row.MatterId).Where(c => !sent.Contains((c, row.ItemKind))).ToList();
+                await children.FollowAsync(below, row.ItemKind, row.FromMonth, row.ToMonth, arrangement.Id, reason ?? ChildCoverage.FollowReason, actor.Login, now, ct);
+            }
         }
 
         var after = CoverageText(arrangement.Coverage, found);
@@ -504,7 +528,22 @@ internal sealed partial class BillingArrangementService(
             return Outcome<MatterCoverageView>.Invalid("arrangementId", "arrangement-inactive", "The Billing Arrangement is inactive.");
         }
 
-        await db.NextAsync(LockKey(matterId), ct);
+        if (matter.ParentMatterId is { } parentId
+            && (await ChildCoverage.ParentArrangementsAsync(db, parentId, move.FromMonth, ct)).TryGetValue(move.ItemKind, out var parentArrangement)
+            && parentArrangement.Id != target.Id)
+        {
+            var parent = (await matters.GetAsync([parentId], ct)).GetValueOrDefault(parentId);
+            return Outcome<MatterCoverageView>.Invalid("arrangementId", ChildCoverage.Code,
+                ChildCoverage.Message(parent?.Code ?? "", parentArrangement.Code, parentArrangement.Name));
+        }
+
+        var tree = await children.TreeAsync([matterId], ct);
+        var followers = ChildCoverage.Below(tree, matterId);
+        foreach (var id in followers.Append(matterId).Order())
+        {
+            await db.NextAsync(LockKey(id), ct);
+        }
+
         var from = Months.Start(move.FromMonth);
         var now = clock.Now;
         var rows = await db.Coverage.Where(c => c.MatterId == matterId && c.ItemKind == move.ItemKind).ToListAsync(ct);
@@ -540,6 +579,11 @@ internal sealed partial class BillingArrangementService(
             {
                 source.Touch(actor.Login, now);
             }
+        }
+
+        if (followers.Count > 0)
+        {
+            await children.FollowAsync(followers, move.ItemKind, from, null, target.Id, move.Reason!, actor.Login, now, ct); // rule 16: its children move with it
         }
 
         var inLines = touched.GetValueOrDefault(target.Id) ?? [];
@@ -757,6 +801,54 @@ internal sealed partial class BillingArrangementService(
 
     internal static string LockKey(Guid matterId) => $"coverage:{matterId}";
 
+    /// <summary>
+    /// Rule 16: a child Matter's new or changed row must be on the arrangement that covers its parent's same kind in the row's first
+    /// month (this save's rows first, then the parent's saved coverage). Rows the save leaves as they were are never refused, so an
+    /// arrangement a migration left a child on can still be edited. One query per distinct parent and month.
+    /// </summary>
+    private async Task<List<FieldProblem>> ChildRowsProblemsAsync(
+        BillingArrangement arrangement, IReadOnlyList<CoverageInput> rows, IReadOnlyDictionary<Guid, MatterSummary> found, CancellationToken ct)
+    {
+        var problems = new List<FieldProblem>();
+        var byMatterKind = rows.ToLookup(r => (r.MatterId, r.ItemKind));
+        var parents = new Dictionary<(Guid, DateOnly), Dictionary<ItemKind, (Guid Id, string Code, string Name)>>();
+        IReadOnlyDictionary<Guid, MatterSummary>? parentSummaries = null;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (!found.TryGetValue(row.MatterId, out var matter) || matter.ParentMatterId is not { } parentId)
+            {
+                continue;
+            }
+
+            var from = Months.Start(row.FromMonth);
+            var to = row.ToMonth is { } t ? Months.Start(t) : (DateOnly?)null;
+            if (arrangement.Coverage.Any(c => c.MatterId == row.MatterId && c.ItemKind == row.ItemKind && c.FromMonth == from && c.ToMonth == to))
+            {
+                continue; // unchanged
+            }
+
+            if (byMatterKind[(parentId, row.ItemKind)].Any(r => Months.Overlap(r.FromMonth, r.ToMonth, from, from)))
+            {
+                continue; // the parent's same kind is billed here that month
+            }
+
+            if (!parents.TryGetValue((parentId, from), out var billing))
+            {
+                parents[(parentId, from)] = billing = await ChildCoverage.ParentArrangementsAsync(db, parentId, from, ct);
+            }
+
+            if (billing.TryGetValue(row.ItemKind, out var parentArrangement) && parentArrangement.Id != arrangement.Id)
+            {
+                parentSummaries ??= await matters.GetAsync(found.Values.Select(m => m.ParentMatterId).OfType<Guid>().Distinct().ToList(), ct);
+                problems.Add(new($"coverage[{i}].matterId", ChildCoverage.Code,
+                    ChildCoverage.Message(parentSummaries.GetValueOrDefault(parentId)?.Code ?? "", parentArrangement.Code, parentArrangement.Name)));
+            }
+        }
+
+        return problems;
+    }
+
     private async Task<List<(BillingArrangement Arrangement, BillingCoverage Row)>> OtherCoverageAsync(IReadOnlyList<Guid> matterIds, Guid exceptArrangementId, CancellationToken ct)
     {
         var rows = new List<BillingCoverage>();
@@ -891,7 +983,7 @@ internal sealed partial class BillingArrangementService(
 
         if (t.ReferenceStart is { } s2 && t.FirstDueDate is { } due && Months.Start(due) <= Months.Start(s2))
         {
-            yield return new("fixedFee.firstDueDate", "due-before-reference", "The first due date falls after the month its reference period starts in.");
+            yield return new("fixedFee.firstDueDate", "due-before-reference", "The first due date must be in a month after the one the reference period starts in.");
         }
 
         if (t.Description is { } d && d.Trim().Length > FixedFeeTerms.DescriptionMaxLength)
@@ -1190,6 +1282,21 @@ internal sealed partial class BillingArrangementService(
     }
 
     /// <summary>
+    /// A readiness warning, on every read, for each Payor whose Person has no address at all, so there is no billing address to
+    /// send the invoice to. A Payor without a chosen address whose Person has one is fine: the main address applies (the
+    /// SISJURI Pre-load and new Matters leave it blank by design). The arrangement still bills by the hour and its Pre-bills are
+    /// generated; the invoice will need the address (spec §1.2). Indexed as the view lists the Payors.
+    /// </summary>
+    private static IEnumerable<FieldProblem> PayorsWithoutAddress(IReadOnlyList<ArrangementPayor> ordered, IReadOnlyDictionary<Guid, PersonSummary> people,
+        IReadOnlyDictionary<Guid, IReadOnlyList<PersonAddressSummary>> addresses) =>
+        ordered.Select((p, i) => (p, i)).Where(x => (addresses.GetValueOrDefault(x.p.PersonId) ?? []).Count == 0)
+            .Select(x => new FieldProblem($"payors[{x.i}].addressId", PayorWithoutAddress,
+                $"{people.GetValueOrDefault(x.p.PersonId)?.Name} has no address: add one to the Person before this Payor is invoiced."));
+
+    /// <summary>The readiness warning of a Payor whose Person has no address (<see cref="PayorsWithoutAddress"/>).</summary>
+    public const string PayorWithoutAddress = "payor-without-address";
+
+    /// <summary>
     /// A Payor is the taker of its Invoice's NFS-e, which needs its CPF/CNPJ: a Payor whose Person has none (a Person created
     /// as an Invoice Contact, or migrated without one) is saved, with a warning naming it, so the firm completes it before
     /// invoicing (ADR-0035 §7; never blocked, as the migration keeps such Persons, ADR-0028).
@@ -1306,11 +1413,12 @@ internal sealed partial class BillingArrangementService(
         var points = await persons.ContactPointsAsync(contactIds.Distinct().ToList(), ct);
         var found = await matters.GetAsync(a.Coverage.Select(c => c.MatterId).Distinct().ToList(), ct);
         var missing = Missing(a, feeType, clock.Today);
+        var ordered = a.PayorsInOrder();
         return new ArrangementView(
             a.Id, a.Version, a.Code, a.Name, new ClientRef(a.ClientId, client?.Code ?? "", client?.Name ?? ""), client?.PersonId,
             feeType is null ? null : FeeTypeRef.From(feeType), a.Currency, a.InvoiceLanguage, a.CoverLetterLanguage, a.Narrative, a.Notes,
             a.Active, a.InactiveReason, StatusOf(a, missing), missing,
-            a.PayorsInOrder().Select(p => new PayorView(
+            ordered.Select(p => new PayorView(
                 p.Id, p.PersonId, people.GetValueOrDefault(p.PersonId)?.Name, p.AddressId,
                 (addresses.GetValueOrDefault(p.PersonId) ?? []).FirstOrDefault(x => x.Id == p.AddressId)?.Label, p.Share, p.PoNumber,
                 addresses.GetValueOrDefault(p.PersonId) ?? [],
@@ -1319,7 +1427,7 @@ internal sealed partial class BillingArrangementService(
             a.Coverage.OrderBy(c => found.GetValueOrDefault(c.MatterId)?.Number.PadLeft(10, '0')).ThenBy(c => c.ItemKind).ThenBy(c => c.FromMonth)
                 .Select(c => new CoverageView(c.Id, c.MatterId, found.GetValueOrDefault(c.MatterId)?.Number, found.GetValueOrDefault(c.MatterId)?.Title,
                     c.ItemKind, c.FromMonth, c.ToMonth, c.Covers(clock.Today), c.MatterDiscountPercent)).ToList(),
-            a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt, warnings ?? [], a.FixedFee, a.InstalmentsNeedApproval,
+            a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt, [.. warnings ?? [], .. PayorsWithoutAddress(ordered, people, addresses)], a.FixedFee, a.InstalmentsNeedApproval,
             a.Discounts.OrderBy(d => d.SortOrder).ThenBy(d => d.Id).Select(d => DiscountView.From(d, d == a.StandardDiscountIn(clock.Today))).ToList(),
             new PresentationData(a.Presentation, a.PresentedAsMatterId, a.PresentedAsTitle, a.ShowLineMatter));
     }

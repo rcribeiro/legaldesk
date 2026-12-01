@@ -12,7 +12,8 @@ namespace LegalDesk.Modules.Billing.Application;
 /// month, named after it, with the Client's Person paying 100% at its main address; and, for the Pre-load, each migrated
 /// Matter's own arrangement with its legacy Payor (§10).
 /// </summary>
-internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock, IMatterDirectory matters, IClientDirectory clients, IPersonDirectory persons, MatterRateTermsService rateTerms)
+internal sealed class MatterBillingSetup(
+    BillingDbContext db, BillingClock clock, IMatterDirectory matters, IClientDirectory clients, IPersonDirectory persons, MatterRateTermsService rateTerms, ChildCoverage children)
     : IMatterBillingSetup
 {
     private const string MigrationActor = "migration";
@@ -21,9 +22,108 @@ internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.NextAsync(BillingArrangementService.LockKey(matter.MatterId), ct);
-        await CreateOwnAsync(matter, user, ct);
+        if (matter.ParentMatterId is not { } parentId || !await JoinParentAsync(matter, parentId, user, ct))
+        {
+            await CreateOwnAsync(matter, user, ct);
+        }
+
         await rateTerms.AddDefaultTermsAsync(matter.MatterId, matter.ClientId, matter.OpenedOn, user, ct); // the Client's default Rate Table (ADR-0039)
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>
+    /// A new child Matter rides its parent (billing-arrangements §2 rule 16): the parent's coverage from the child's opening month on is
+    /// copied segment by segment (each row clipped to start no earlier than the opening month, same arrangement and end), so a
+    /// backdated child follows every move the parent made since. A kind the parent has no coverage for stays uncovered (the Coverage
+    /// Check raises <c>not-covered</c> if work arrives). False when the parent has no coverage from that month at all (the child then
+    /// gets its own arrangement, as any Matter, so it is never left with nothing).
+    /// </summary>
+    private async Task<bool> JoinParentAsync(NewMatter matter, Guid parentId, string user, CancellationToken ct)
+    {
+        if (await db.Coverage.AnyAsync(c => c.MatterId == matter.MatterId, ct))
+        {
+            return true; // already done
+        }
+
+        var opening = Months.Start(matter.OpenedOn);
+        var rows = await db.Coverage.AsNoTracking().Where(c => c.MatterId == parentId && (c.ToMonth == null || c.ToMonth >= opening))
+            .OrderBy(c => c.ItemKind).ThenBy(c => c.FromMonth).ToListAsync(ct);
+        if (rows.Count == 0)
+        {
+            return false;
+        }
+
+        var now = clock.Now;
+        foreach (var group in rows.GroupBy(r => r.ArrangementId))
+        {
+            var lines = new List<string>();
+            foreach (var r in group)
+            {
+                var from = r.FromMonth < opening ? opening : r.FromMonth;
+                db.Coverage.Add(BillingCoverage.Create(r.ArrangementId, matter.MatterId, r.ItemKind, from, r.ToMonth, user, now));
+                lines.Add($"{r.ItemKind} {matter.Number}: → {Months.Text(from)}..{(r.ToMonth is { } to ? Months.Text(to) : "")}");
+            }
+
+            db.ArrangementChanges.Add(ArrangementChange.Record(group.Key, ArrangementChangeKind.CoverageMovedIn, ChildCoverage.FollowReason, string.Join('\n', lines), user, now));
+            if (await db.Arrangements.FindAsync([group.Key], ct) is { } arrangement)
+            {
+                arrangement.Touch(user, now); // only the rows are added: a parent's arrangement can bill thousands of Matters
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    /// <summary>
+    /// Rule 16 before a Matter becomes a child: its coverage from the current month on (every future-dated row) must match the parent's,
+    /// kind by kind and month by month. Null when it does; else a sentence per kind that differs.
+    /// </summary>
+    public async Task<string?> ChildCoverageProblemAsync(Guid matterId, Guid parentMatterId, CancellationToken ct)
+    {
+        var current = Months.Start(clock.Today);
+        var rows = await db.Coverage.AsNoTracking().Where(c => (c.MatterId == matterId || c.MatterId == parentMatterId) && (c.ToMonth == null || c.ToMonth >= current))
+            .Select(c => new ChildCoverage.Row(c.MatterId, c.ItemKind, c.FromMonth, c.ToMonth, c.ArrangementId)).ToListAsync(ct);
+        var wrong = ChildCoverage.Differences([.. rows.Where(r => r.MatterId == matterId)], [.. rows.Where(r => r.MatterId == parentMatterId)], current);
+        if (wrong.Count == 0)
+        {
+            return null;
+        }
+
+        var parentCode = (await matters.GetAsync([parentMatterId], ct)).GetValueOrDefault(parentMatterId)?.Code ?? "";
+        var billing = await ChildCoverage.ParentArrangementsAsync(db, parentMatterId, current, ct);
+        return string.Join(" ", wrong.Select(k => billing.TryGetValue(k, out var a)
+            ? $"{k}: {ChildCoverage.Message(parentCode, a.Code, a.Name)}"
+            : $"{k}: This Matter is a child of {parentCode}: it is billed by its parent's arrangements."));
+    }
+
+    /// <summary>
+    /// After Legal saved a Matter as a child (rule 16): under the locks of the Matter and its own sub-Matters, each kind of the parent from
+    /// the current month on is followed by all of them, so a race between the check and the save (or a parent that moved meanwhile) never
+    /// leaves them elsewhere. Should it fail after Legal's commit, the nightly Coverage Check repairs it (CoverageCheck.RepairChildrenAsync).
+    /// </summary>
+    public async Task OnParentSetAsync(Guid matterId, Guid parentMatterId, string user, CancellationToken ct)
+    {
+        // The Matter's own sub-Matters ride it, so they follow too (every level), all under their locks in a fixed order.
+        var tree = await children.TreeAsync([matterId], ct);
+        var followers = ChildCoverage.Below(tree, matterId).Prepend(matterId).ToList();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        foreach (var id in followers.Order())
+        {
+            await db.NextAsync(BillingArrangementService.LockKey(id), ct);
+        }
+
+        var current = Months.Start(clock.Today);
+        var rows = await db.Coverage.AsNoTracking().Where(c => c.MatterId == parentMatterId && (c.ToMonth == null || c.ToMonth >= current))
+            .OrderBy(c => c.ItemKind).ThenBy(c => c.FromMonth).ToListAsync(ct);
+        var now = clock.Now;
+        foreach (var r in rows)
+        {
+            await children.FollowAsync(followers, r.ItemKind, r.FromMonth, r.ToMonth, r.ArrangementId, ChildCoverage.FollowReason, user, now, ct);
+            await db.SaveChangesAsync(ct);
+        }
+
         await transaction.CommitAsync(ct);
     }
 
@@ -147,7 +247,8 @@ internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock
                 }
 
                 // Re-run: the legacy Payor again, unless a User changed the Payors in the platform since (ADR-0017).
-                if (!arrangement.PayorsChangedByUser)
+                // Payors a User changed, or that Billing's Pre-load set from the legacy billing data, are not Legal's to restore.
+                if (!arrangement.PayorsChangedByUser && !arrangement.PayorsSetByBillingPreload)
                 {
                     var current = arrangement.Payors.Select(p => (p.PersonId, p.AddressId, p.Share)).ToList();
                     if (current.Count != 1 || current[0] != (payor.PersonId, payor.AddressId, 100m))

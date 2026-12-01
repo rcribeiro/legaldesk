@@ -36,6 +36,17 @@ O quadro **Faturamento**, na tela do caso (só para quem tem **Ver regras de fat
 
 Na lista de casos, a coluna **Regra de faturamento** mostra que regra fatura cada caso neste mês, com um link para ela. Quando os tipos de lançamento são faturados por regras diferentes (por exemplo, as despesas por uma regra que junta vários casos), aparecem todas, cada uma com os tipos que fatura. **Sem regra de faturamento** quer dizer que nada do caso está coberto neste mês. No **Filtro avançado**, o campo **Regra de faturamento** procura uma regra pelo nome ou código e mostra os casos que ela fatura neste mês; a exportação traz as mesmas regras. A coluna, o filtro e as colunas da exportação só aparecem para quem tem a permissão **Ver regras de faturamento** (nos perfis padrão: Administrador, Sócio revisor, Faturista, Administrador de faturamento e Administrador financeiro).
 
+## Casos filhos
+
+Um caso com **caso principal** é um caso filho, e é sempre faturado pelas **regras de faturamento do caso principal**: nunca tem uma regra própria.
+
+- Ao abrir um caso filho, cada tipo de lançamento entra nas regras que faturam o mesmo tipo no caso principal desde o mês de abertura (com a data de abertura no passado, ele segue cada troca de regra que o caso principal teve desde então). Se o caso principal não tiver nenhuma regra a partir desse mês, o caso filho recebe uma regra própria, como qualquer caso.
+- Quando a regra de um tipo de lançamento do caso principal muda, os casos filhos (e os filhos deles) mudam junto, a partir do mês atual; meses que já estão numa pré-fatura continuam onde estavam.
+- No quadro **Faturamento** de um caso filho aparece "Faturado pela regra de faturamento do caso principal", e **Trocar regra…** fica desabilitado: para mudar, troque a regra do caso principal.
+- Ao indicar um caso principal num caso que já existe, se os lançamentos dele estiverem em outra regra, o LegalDesk pergunta se quer **mover a cobertura para a regra do caso principal**. Confirmando, cada tipo de lançamento passa para a regra do caso principal a partir deste mês e o caso é salvo. Os lançamentos de meses anteriores continuam com a regra em que estavam.
+
+Na lista de casos, a coluna **Caso principal** mostra o código do caso principal, com um link para ele. No **Filtro avançado**, o campo **Caso principal** mostra os filhos de um caso, ou, com _está vazio_, os casos que não são filhos de nenhum. A exportação traz o código e o título do caso principal.
+
 ## Encerrar, bloquear e inativar
 
 - **Encerrar/Reabrir** exige motivo e fica no histórico.

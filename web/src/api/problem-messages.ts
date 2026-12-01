@@ -6,6 +6,13 @@ import { defineMessages } from "@/i18n/locale";
  */
 export const problemMessages = defineMessages({
   "pt-BR": {
+    "too-many": "Mais de {max} itens: faça em partes.",
+    "not-business-day": "Este dia não é dia útil no calendário do profissional.",
+    "invalid-range": "A data final é anterior à inicial.",
+    "no-days": "Nenhum dia do período atende à escolha: mude os dias ou inclua os não úteis.",
+    "not-a-monday": "A semana começa na segunda-feira.",
+    "same-week": "Escolha outra semana para copiar.",
+    "nothing-to-copy": "Essa semana não tem lançamentos que você possa copiar.",
     "address-in-use":
       "Este endereço é o endereço de cobrança de um pagador de uma regra de faturamento. Troque o endereço desse pagador na regra antes.",
     required: "Preenchimento obrigatório.",
@@ -25,6 +32,9 @@ export const problemMessages = defineMessages({
     "invalid-weekday": "Escolha um dia da semana.",
     "invalid-until": "O prazo deve ser no futuro (um desbloqueio, no máximo em 30 dias).",
     "before-from": "A data final não pode ser anterior à inicial.",
+    "due-before-reference":
+      "O primeiro vencimento deve cair num mês posterior ao mês em que começa o período de referência.",
+    "before-reference-start": "O fim do período de referência não pode ser anterior ao início.",
     "already-ended": "Esta exceção já foi encerrada. Recarregue a página.",
     "matter-not-of-client": "O caso deve ser um dos casos do cliente.",
     "unlock-own-days": "Você não pode desbloquear os seus próprios dias. Peça a um revisor.",
@@ -175,9 +185,17 @@ export const problemMessages = defineMessages({
       "Esta alteração deixaria lançamentos ainda não faturados sem regra de faturamento. Passe-os antes para outra regra com Trocar regra… no caso.",
     "last-coverage": "Um caso precisa manter ao menos uma linha de abrangência: encerre-a em vez de apagá-la.",
     conflict: "Este registro foi alterado por outra pessoa. Recarregue a página e tente de novo.",
+    "child-matter-rides-parent": "Caso filho: é faturado pelas regras de faturamento do caso principal.",
     attention: "Alguns campos precisam de atenção.",
   },
   en: {
+    "too-many": "More than {max} items: do it in parts.",
+    "not-business-day": "This day isn't a business day on the timekeeper's calendar.",
+    "invalid-range": "The end date is before the start date.",
+    "no-days": "No day in this range matches: change the days or include non-business days.",
+    "not-a-monday": "A week starts on Monday.",
+    "same-week": "Choose another week to copy to.",
+    "nothing-to-copy": "That week has no entries you can copy.",
     "address-in-use":
       "This address is a payor's billing address on a billing arrangement. Change that payor's address on the arrangement first.",
     required: "This field is required.",
@@ -197,6 +215,8 @@ export const problemMessages = defineMessages({
     "invalid-weekday": "Choose a day of the week.",
     "invalid-until": "The deadline must be in the future (for an unlock, at most 30 days ahead).",
     "before-from": "The end date can't be before the start date.",
+    "due-before-reference": "The first due date must fall in a month after the one the reference period starts in.",
+    "before-reference-start": "The reference period can't end before it starts.",
     "already-ended": "This exception has already ended. Reload the page.",
     "matter-not-of-client": "The matter must be one of the client's.",
     "unlock-own-days": "You can't unlock your own days. Ask a reviewer.",
@@ -348,9 +368,17 @@ export const problemMessages = defineMessages({
       "This change would leave unbilled items without a billing arrangement. First move them to another arrangement with Change arrangement… on the matter.",
     "last-coverage": "A matter must keep at least one coverage row: end it instead of deleting it.",
     conflict: "Someone else changed this record. Reload the page and try again.",
+    "child-matter-rides-parent": "Child matter: it is billed by its parent matter's billing arrangements.",
     attention: "Some fields need your attention.",
   },
   es: {
+    "too-many": "Más de {max} elementos: hazlo por partes.",
+    "not-business-day": "Este día no es hábil en el calendario del profesional.",
+    "invalid-range": "La fecha final es anterior a la inicial.",
+    "no-days": "Ningún día del período coincide: cambia los días o incluye los no hábiles.",
+    "not-a-monday": "La semana empieza el lunes.",
+    "same-week": "Elige otra semana para copiar.",
+    "nothing-to-copy": "Esa semana no tiene registros que puedas copiar.",
     "address-in-use":
       "Esta dirección es la dirección de facturación de un pagador de un acuerdo de facturación. Cambia antes la dirección de ese pagador en el acuerdo.",
     required: "Este campo es obligatorio.",
@@ -371,6 +399,9 @@ export const problemMessages = defineMessages({
     "invalid-weekday": "Elige un día de la semana.",
     "invalid-until": "El plazo debe ser futuro (para un desbloqueo, como máximo en 30 días).",
     "before-from": "La fecha final no puede ser anterior a la inicial.",
+    "due-before-reference":
+      "El primer vencimiento debe caer en un mes posterior a aquel en que empieza el período de referencia.",
+    "before-reference-start": "El período de referencia no puede terminar antes de empezar.",
     "already-ended": "Esta excepción ya terminó. Recarga la página.",
     "matter-not-of-client": "El asunto debe ser uno de los del cliente.",
     "unlock-own-days": "No puedes desbloquear tus propios días. Pídeselo a un revisor.",
@@ -524,6 +555,7 @@ export const problemMessages = defineMessages({
       "Este cambio dejaría registros aún no facturados sin acuerdo de facturación. Primero pásalos a otro acuerdo con Cambiar acuerdo… en el asunto.",
     "last-coverage": "Un asunto debe mantener al menos una fila de cobertura: termínala en lugar de borrarla.",
     conflict: "Otra persona modificó este registro. Recarga la página e intenta de nuevo.",
+    "child-matter-rides-parent": "Asunto hijo: se factura con los acuerdos de facturación del asunto principal.",
     attention: "Algunos campos requieren tu atención.",
   },
 });

@@ -177,7 +177,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
     private static void AssertReport(PreloadReport report, bool created)
     {
         Assert.False(report.Ready); // the temporary codes block the Cutover
-        foreach (var (entity, rows) in new[] { ("person", 13L), ("client", 7L), ("matter", 14L) }) // Persons of Clients, Payors and Professionals
+        foreach (var (entity, rows) in new[] { ("person", 13L), ("client", 7L), ("matter", 15L) }) // Persons of Clients, Payors and Professionals
         {
             var r = report.For(entity);
             Assert.Equal(created ? (rows, 0L) : (0L, rows), (r.Created, r.Updated));
@@ -229,8 +229,8 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.Subset(reconciliation.Keys.ToHashSet(), new HashSet<string> { "client", "matter", "person" });
         // Periods, the Professional references (fields of migrated rows, step 205), the Matters' other reviewers and review routes, the
         // rates rebuilt from SISJURI's monthly rows, the valuation and Pre-bill Parity Runs (comparisons, no records) and SISJURI's groups of
-        // Casos are not one record per legacy row.
-        string[] rebuilt = ["professional-period", "client-professionals", "matter-professionals", "matter-reviewers", "matter-review-route", "rate-table-version", "matter-rate-terms", "rate-rule", "valuation-parity", "prebill-parity", "billing-group"];
+        // Casos are not one record per legacy row, nor are the fixed-fee preferences (a few settings).
+        string[] rebuilt = ["professional-period", "client-professionals", "matter-professionals", "matter-reviewers", "matter-review-route", "rate-table-version", "matter-rate-terms", "rate-rule", "valuation-parity", "prebill-parity", "billing-group", "fixed-fee-setting"];
         Assert.All(reconciliation.Values.Where(r => !rebuilt.Contains(r.Entity)), r => Assert.True(r.Balanced, r.Entity));
         Assert.All(rebuilt.Where(reconciliation.ContainsKey), e => Assert.Null(reconciliation[e].Balanced));
         if (reconciliation.TryGetValue("professional-period", out var periods))
@@ -238,13 +238,13 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
             Assert.Null(periods.Balanced); // rebuilt from the monthly history, not one per legacy row
         }
         Assert.Equal((8L, 0L, 7L, 1L), (reconciliation["client"].Read, reconciliation["client"].Created, reconciliation["client"].Updated, reconciliation["client"].NotMigrated));
-        Assert.Equal((15L, 14L, 1L), (reconciliation["matter"].Read, reconciliation["matter"].Updated, reconciliation["matter"].NotMigrated));
+        Assert.Equal((16L, 15L, 1L), (reconciliation["matter"].Read, reconciliation["matter"].Updated, reconciliation["matter"].NotMigrated));
         Assert.Equal(5, reconciliation["client"].Totals["status:Open"]);
 
         // Per legacy table, every row read is in the archive.
         var tables = latest.LegacyTables.ToDictionary(t => t.Table);
         Assert.All(tables.Values, t => Assert.True(t.Balanced, t.Table));
-        Assert.Equal((15L, 15L), (tables["LDESK.CAD_CASO"].Rows, tables["LDESK.CAD_CASO"].Unchanged));
+        Assert.Equal((16L, 16L), (tables["LDESK.CAD_CASO"].Rows, tables["LDESK.CAD_CASO"].Unchanged));
         Assert.Contains("CODIGO", tables["LDESK.CAD_CLIENTE"].MappedColumns);
         Assert.Contains("ID_PROFISSIONAL_RESP", tables["LDESK.CAD_CLIENTE"].MappedColumns); // step 205
         Assert.Contains("ID_MOEDA", tables["LDESK.CAD_CLIENTE"].ArchivedOnlyColumns);

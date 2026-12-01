@@ -36,6 +36,17 @@ El recuadro **Facturación**, en la pantalla del asunto (solo para quien tiene *
 
 En la lista de asuntos, la columna **Acuerdo de facturación** muestra qué acuerdo factura cada asunto este mes, con un enlace a él. Cuando los tipos de registro los facturan acuerdos distintos (por ejemplo, los gastos un acuerdo que reúne varios asuntos), aparecen todos, cada uno con los tipos que factura. **Sin acuerdo de facturación** significa que nada del asunto está cubierto este mes. En el **Filtro avanzado**, el campo **Acuerdo de facturación** busca un acuerdo por nombre o código y muestra los asuntos que factura este mes; la exportación trae los mismos acuerdos. La columna, el filtro y las columnas de la exportación solo aparecen para quien tiene el permiso **Ver acuerdos de facturación** (en los perfiles estándar: Administrador, Sócio revisor, Faturista, Administrador de faturamento y Administrador financeiro).
 
+## Asuntos hijos
+
+Un asunto con **asunto principal** es un asunto hijo, y siempre se factura con los **acuerdos de facturación del asunto principal**: nunca tiene un acuerdo propio.
+
+- Al abrir un asunto hijo, cada tipo de registro entra en los acuerdos que facturan el mismo tipo en el asunto principal desde el mes de apertura (con una fecha de apertura pasada, sigue cada cambio de acuerdo que tuvo el principal desde entonces). Si el asunto principal no tiene acuerdo desde ese mes, el hijo recibe uno propio, como cualquier asunto.
+- Cuando cambia el acuerdo de un tipo de registro del asunto principal, sus asuntos hijos (y los hijos de ellos) cambian con él, desde el mes actual; los meses que ya están en una prefactura se quedan donde están.
+- La tarjeta **Facturación** de un asunto hijo dice "Facturado por el acuerdo de facturación del asunto principal", y **Cambiar acuerdo…** queda deshabilitado: para cambiarlo, cambia el acuerdo del asunto principal.
+- Al indicar un asunto principal en un asunto que ya existe, si sus registros se facturan con otro acuerdo, LegalDesk pregunta si quieres **mover la cobertura al acuerdo del asunto principal**. Si confirmas, cada tipo de registro pasa al acuerdo del asunto principal desde este mes y se guarda el asunto. Los registros de meses anteriores siguen con el acuerdo que los facturaba.
+
+En la lista de asuntos, la columna **Asunto principal** muestra el código del asunto principal, con un enlace a él. En el **Filtro avanzado**, el campo **Asunto principal** muestra los hijos de un asunto o, con _está vacío_, los asuntos que no son hijos de ninguno. La exportación incluye el código y el título del asunto principal.
+
 ## Cerrar, bloquear y desactivar
 
 - **Cerrar/Reabrir** requiere un motivo, que queda en el historial.
