@@ -7,6 +7,7 @@
     "GET /api/prebill-batches": 4,
     "POST /api/time-entries/transfer (500 entries)": 21,
     "POST /api/time-entries/{id}/repeat (62 days)": 330,
+    "POST /api/time-entries/{id}/copy-to-matters (10 matters)": 120,
     "Pre-bill emission, per 2,000 lines": 20
   },
   "queriesOracle": {

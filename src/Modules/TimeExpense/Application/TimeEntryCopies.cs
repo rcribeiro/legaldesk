@@ -22,7 +22,8 @@ public static class TimeEntryBatches
 /// <c>ReplicarTsData</c> also saves each day in its own transaction and goes on, TimesheetViewsController.cs:794-839).
 /// Business days are those of the Office calendar of each day's Professional Period (ADR-0054 §5); a partial holiday counts.
 /// </summary>
-internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbContext db, IBusinessDays businessDays, LegalDesk.Modules.Legal.Contracts.IMatterDirectory matters)
+internal sealed class TimeEntryCopies(
+    TimeEntryService entries, TimeExpenseDbContext db, IBusinessDays businessDays, LegalDesk.Modules.Legal.Contracts.IMatterDirectory matters, TimeExpenseClock clock)
 {
     private static readonly IReadOnlyDictionary<string, string> DaysParams =
         new Dictionary<string, string> { ["days"] = TimeEntryBatches.MaxItems.ToString(System.Globalization.CultureInfo.InvariantCulture) };
@@ -30,8 +31,13 @@ internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbCon
     private static readonly IReadOnlyDictionary<string, string> MaxParams =
         new Dictionary<string, string> { ["max"] = TimeEntryBatches.MaxItems.ToString(System.Globalization.CultureInfo.InvariantCulture) };
 
-    public async Task<Outcome<CopyBatch>> RepeatAsync(Guid id, RepeatInput input, Actor actor, CancellationToken ct)
+    public async Task<Outcome<CopyBatch>> RepeatAsync(Guid id, RepeatInput input, Actor actor, CancellationToken ct, string? idempotencyKey = null)
     {
+        if (TooLong(idempotencyKey) is { } tooLong)
+        {
+            return tooLong;
+        }
+
         if (input.From is not { } from || input.To is not { } to)
         {
             return Outcome<CopyBatch>.Invalid(input.From is null ? "from" : "to", "required", "Choose the first and last day.");
@@ -73,12 +79,16 @@ internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbCon
             return Outcome<CopyBatch>.Invalid("from", "no-days", "No day in this range matches: choose other days or include non-business days.");
         }
 
+        var keys = new CopyKeys(actor.Login, idempotencyKey);
+        var done = await DoneAsync(keys, days.Select(d => Part(d)), ct);
         var items = new List<CopyItem>(days.Count);
         using (entries.Batch())
         {
             foreach (var day in days)
             {
-                items.Add(await CopyOneAsync(source, day, actor, ct));
+                items.Add(done.TryGetValue(keys.Of(Part(day)) ?? "", out var saved)
+                    ? new CopyItem(source.Id, day, true, saved, [])
+                    : await CopyOneAsync(source, day, actor, ct, copyKey: keys.Of(Part(day))));
             }
         }
 
@@ -89,8 +99,13 @@ internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbCon
     /// Copies each entry of a Professional's week (Monday to Sunday) to the same weekday of another week. A day that is not a
     /// business day in the target week is refused (<c>not-business-day</c>) and offered again with the others.
     /// </summary>
-    public async Task<Outcome<CopyBatch>> CopyWeekAsync(CopyWeekInput input, Actor actor, CancellationToken ct)
+    public async Task<Outcome<CopyBatch>> CopyWeekAsync(CopyWeekInput input, Actor actor, CancellationToken ct, string? idempotencyKey = null)
     {
+        if (TooLong(idempotencyKey) is { } tooLong)
+        {
+            return tooLong;
+        }
+
         if (input.ProfessionalId is not { } professionalId)
         {
             return Outcome<CopyBatch>.Invalid("professionalId", "required", "Choose the timekeeper.");
@@ -124,14 +139,17 @@ internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbCon
 
         var workingDay = await WorkingDaysAsync(professionalId, ct);
         var shift = toWeek.DayNumber - fromWeek.DayNumber;
+        var keys = new CopyKeys(actor.Login, idempotencyKey);
+        var done = await DoneAsync(keys, sources.Select(e => Part(e.Id, e.WorkedOn.AddDays(shift))), ct);
         var items = new List<CopyItem>(sources.Count);
         using (entries.Batch())
         {
             foreach (var source in sources)
             {
                 var day = source.WorkedOn.AddDays(shift);
-                items.Add(workingDay(day)
-                    ? await CopyOneAsync(source, day, actor, ct)
+                var key = keys.Of(Part(source.Id, day));
+                items.Add(done.TryGetValue(key ?? "", out var saved) ? new CopyItem(source.Id, day, true, saved, [])
+                    : workingDay(day) ? await CopyOneAsync(source, day, actor, ct, copyKey: key)
                     : new CopyItem(source.Id, day, false, null, [new("workedOn", "not-business-day", "This day is not a business day.")]));
             }
         }
@@ -146,8 +164,13 @@ internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbCon
     /// kept them, replicar-ts.js:233-256; otherwise none, which a Matter that requires codes refuses). Each copy is saved on its own;
     /// the answer lists each row by its Matter.
     /// </summary>
-    public async Task<Outcome<CopyBatch>> CopyToMattersAsync(Guid id, CopyToMattersInput input, Actor actor, CancellationToken ct)
+    public async Task<Outcome<CopyBatch>> CopyToMattersAsync(Guid id, CopyToMattersInput input, Actor actor, CancellationToken ct, string? idempotencyKey = null)
     {
+        if (TooLong(idempotencyKey) is { } tooLong)
+        {
+            return tooLong;
+        }
+
         var rows = input.Items ?? [];
         if (rows.Count == 0)
         {
@@ -191,15 +214,26 @@ internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbCon
         // Which Client each Matter belongs to, in one read: the source's codes follow only within the same Client.
         var clients = await matters.GetAsync([source.MatterId, .. seen], ct);
         var sourceClient = clients.GetValueOrDefault(source.MatterId)?.ClientId;
+        var keys = new CopyKeys(actor.Login, idempotencyKey);
+        var done = await DoneAsync(keys, seen.Select(m => Part(m)), ct);
         var items = new List<CopyItem>(rows.Count);
         using (entries.Batch())
         {
+            // Each copy validates its own Matter: the memo answers from this read instead of one query per row.
+            entries.PrimeMatters(clients);
             foreach (var row in rows)
             {
                 var matterId = row.MatterId!.Value;
+                var key = keys.Of(Part(matterId));
+                if (done.TryGetValue(key ?? "", out var saved))
+                {
+                    items.Add(new CopyItem(source.Id, source.WorkedOn, true, saved, []) { MatterId = matterId });
+                    continue;
+                }
+
                 var sameClient = sourceClient is not null && clients.GetValueOrDefault(matterId)?.ClientId == sourceClient;
                 var codes = row.Ebilling ?? (sameClient ? EbillingInput.Of(source.Ebilling) : null);
-                items.Add(await CopyOneAsync(source, source.WorkedOn, actor, ct, matterId, row.Minutes, row.Narrative, codes));
+                items.Add(await CopyOneAsync(source, source.WorkedOn, actor, ct, matterId, row.Minutes, row.Narrative, codes, key));
             }
         }
 
@@ -224,13 +258,13 @@ internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbCon
     /// </summary>
     private async Task<CopyItem> CopyOneAsync(
         TimeEntry source, DateOnly day, Actor actor, CancellationToken ct, Guid? matterId = null, int? minutes = null, string? narrative = null,
-        EbillingInput? ebilling = null)
+        EbillingInput? ebilling = null, string? copyKey = null)
     {
         try
         {
             var outcome = matterId is { } m
-                ? await entries.CopyToMatterAsync(source, m, minutes, narrative, ebilling, actor, ct)
-                : await entries.CopyAsync(source, day, actor, ct, quiet: true);
+                ? await entries.CopyToMatterAsync(source, m, minutes, narrative, ebilling, actor, ct, copyKey)
+                : await entries.CopyAsync(source, day, actor, ct, quiet: true, copyKey: copyKey);
             return Item(source.Id, day, outcome) with { MatterId = matterId };
         }
         catch (Exception e) when (e is DbUpdateException or System.Data.Common.DbException)
@@ -239,6 +273,42 @@ internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbCon
             db.ChangeTracker.Clear();
             return new CopyItem(source.Id, day, false, null, [new("workedOn", "conflict", "This copy couldn't be saved now; try again.")]);
         }
+    }
+
+    private static Outcome<CopyBatch>? TooLong(string? idempotencyKey) =>
+        idempotencyKey is { Length: > CopyRequestKey.MaxClientKeyLength }
+            ? Outcome<CopyBatch>.Invalid("Idempotency-Key", "too-long", $"At most {CopyRequestKey.MaxClientKeyLength} characters.")
+            : null;
+
+    private static string Part(DateOnly day) => day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string Part(Guid matterId) => matterId.ToString("N");
+
+    private static string Part(Guid sourceId, DateOnly day) => $"{sourceId:N}:{Part(day)}";
+
+    /// <summary>
+    /// The copies of this request already saved (a retry of the same Idempotency-Key): key → entry. Two commands, only when the
+    /// client sent a key: the purge of keys past their lifetime (indexed by age) and one lookup of at most 62 keys.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, Guid>> DoneAsync(CopyKeys keys, IEnumerable<string> parts, CancellationToken ct)
+    {
+        if (!keys.Present)
+        {
+            return new Dictionary<string, Guid>();
+        }
+
+        var expired = clock.Now - CopyRequestKey.Lifetime;
+        await db.CopyRequestKeys.Where(k => k.CreatedAt < expired).ExecuteDeleteAsync(ct);
+        var wanted = parts.Select(p => keys.Of(p)!).ToList();
+        return await db.CopyRequestKeys.AsNoTracking().Where(k => wanted.Contains(k.Key)).ToDictionaryAsync(k => k.Key, k => k.EntryId, ct);
+    }
+
+    /// <summary>The User and the client's Idempotency-Key (none: no key, nothing stored).</summary>
+    private readonly record struct CopyKeys(string User, string? ClientKey)
+    {
+        public bool Present => !string.IsNullOrEmpty(ClientKey);
+
+        public string? Of(string part) => Present ? CopyRequestKey.Of(User, ClientKey!, part) : null;
     }
 
     private static int IsoWeekday(DateOnly day) => day.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)day.DayOfWeek;

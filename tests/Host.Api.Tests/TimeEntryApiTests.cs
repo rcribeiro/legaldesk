@@ -827,6 +827,77 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
     }
 
     [Fact]
+    public async Task A_retried_copy_with_the_same_idempotency_key_answers_the_saved_copies_and_copies_only_the_rest()
+    {
+        // docs/specs/timesheet-productivity.md §3.2, §3.4: a network retry doesn't duplicate; a refused row is tried again.
+        var s = await StartAsync("te_copy_idempotent");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        var second = (string)(await JsonAsync(await s.Admin.PostAsJsonAsync("/api/matters", new { clientId = s.ClientId, title = "Consultivo Fictício", openedOn = "2024-01-02" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        var blocked = (string)(await JsonAsync(await s.Admin.PostAsJsonAsync("/api/matters", new { clientId = s.ClientId, title = "Bloqueado Fictício", openedOn = "2024-01-02" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        await JsonAsync(await s.Admin.PostAsJsonAsync($"/api/matters/{blocked}/block-time-entries", new { reason = "Suspenso" }, ct), ct);
+        var source = (string)(await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today.AddDays(-1), 60, "Parecer fictício"), ct), ct, HttpStatusCode.Created))["id"]!;
+        var key = Guid.NewGuid().ToString();
+        async Task<JsonNode> CopyAsync()
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, $"/api/time-entries/{source}/copy-to-matters")
+            {
+                Content = JsonContent.Create(new { items = new object[] { new { matterId = second }, new { matterId = blocked } } }),
+            };
+            request.Headers.Add("Idempotency-Key", key);
+            return await JsonAsync(await s.Lawyer.SendAsync(request, ct), ct);
+        }
+
+        var first = await CopyAsync();
+        var copied = (string)first["items"]!.AsArray().Single(i => (bool)i!["ok"]!)!["entryId"]!;
+        await JsonAsync(await s.Admin.PostAsJsonAsync($"/api/matters/{blocked}/unblock-time-entries", new { }, ct), ct);
+
+        // The retry answers the same copy for the second Matter and now saves the one that was refused.
+        var retry = await CopyAsync();
+        Assert.Equal(2, (int)retry["created"]!);
+        Assert.Equal(copied, (string)retry["items"]!.AsArray().Single(i => (string)i!["matterId"]! == second)!["entryId"]!);
+        var day = Today.AddDays(-1).ToString("yyyy-MM-dd");
+        var list = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries?from={day}&to={day}&matterId={second}", ct), ct);
+        Assert.Single(list["items"]!.AsArray());
+
+        // Repeat with a key: a retry answers the same days.
+        var repeat = new { from = Today.AddDays(-4), to = Today.AddDays(-2), includeNonBusinessDays = true };
+        async Task<JsonNode> RepeatAsync()
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, $"/api/time-entries/{source}/repeat") { Content = JsonContent.Create(repeat) };
+            request.Headers.Add("Idempotency-Key", key);
+            return await JsonAsync(await s.Lawyer.SendAsync(request, ct), ct);
+        }
+
+        var ids = (await RepeatAsync())["items"]!.AsArray().Select(i => (string)i!["entryId"]!).ToList();
+        Assert.Equal(ids, (await RepeatAsync())["items"]!.AsArray().Select(i => (string)i!["entryId"]!).ToList());
+    }
+
+    [Fact]
+    [QueryBudget("POST /api/time-entries/{id}/copy-to-matters (10 matters)")]
+    public async Task Copying_to_10_matters_reads_them_once()
+    {
+        // docs/specs/timesheet-productivity.md §4: the Matters are read once for the batch; each copy then saves.
+        var s = await StartAsync("te_copy_matters_budget");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        var matters = new List<string>();
+        for (var i = 0; i < 10; i++)
+        {
+            matters.Add((string)(await JsonAsync(await s.Admin.PostAsJsonAsync("/api/matters", new { clientId = s.ClientId, title = $"Caso fictício {i}", openedOn = "2024-01-02" }, ct), ct, HttpStatusCode.Created))["id"]!);
+        }
+
+        var source = (string)(await JsonAsync(await s.Admin.PostAsJsonAsync("/api/time-entries", Entry(s, Today.AddDays(-1), 60, "Rotina fictícia"), ct), ct, HttpStatusCode.Created))["id"]!;
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/time-entries/{source}/copy-to-matters")
+        {
+            Content = JsonContent.Create(new { items = matters.Select(m => new { matterId = m }).ToArray() }),
+        };
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var batch = await JsonAsync(await s.Admin.MeasuredAsync("POST /api/time-entries/{id}/copy-to-matters (10 matters)", request, ct), ct);
+        Assert.Equal(10, (int)batch["created"]!);
+    }
+
+    [Fact]
     public async Task A_week_is_copied_to_the_same_weekdays_of_another_and_a_holiday_comes_back_to_retry()
     {
         // docs/specs/timesheet-productivity.md §3.2 and Acceptance Example 5.

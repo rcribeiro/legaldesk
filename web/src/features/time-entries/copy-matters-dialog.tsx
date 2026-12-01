@@ -55,8 +55,14 @@ export function CopyMattersDialog({
   const [split, setSplit] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Split evenly: the entry's time over the rows, each rounded up to the Billing Increment (so the total may grow a little).
-  const share = rows.length ? roundUp(Math.ceil(entry.minutes / rows.length), incrementMinutes) : 0;
+  // Matters this dialog already copied to: a retry of the refused rows keeps each row's share of the original split.
+  const [copied, setCopied] = useState(0);
+  // One key per dialog: a retried or repeated request answers the copies already saved instead of copying again.
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  // Split evenly: the entry's time over the Matters to copy to (chosen rows plus those already copied), each rounded up to the
+  // Billing Increment (so the total may grow a little). Empty rows don't count.
+  const parts = copied + Math.max(1, rows.filter((r) => r.matter).length);
+  const share = roundUp(Math.ceil(entry.minutes / parts), incrementMinutes);
   const change = (key: number, patch: Partial<Row>) =>
     setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch, error: undefined } : r)));
 
@@ -65,14 +71,18 @@ export function CopyMattersDialog({
     const chosen = rows.filter((r) => r.matter);
     if (chosen.length === 0) return setError(m.mattersRequired);
     setBusy(true);
-    const r = await api.post<CopyBatch>(`/api/time-entries/${entry.id}/copy-to-matters`, {
-      items: chosen.map((row) => ({
-        matterId: row.matter!.id,
-        minutes: split ? share : (parseDuration(row.time) ?? undefined),
-        narrative: row.narrative.trim() || undefined,
-        ebilling: row.codes.phase || row.codes.task || row.codes.activity ? row.codes : undefined,
-      })),
-    });
+    const r = await api.post<CopyBatch>(
+      `/api/time-entries/${entry.id}/copy-to-matters`,
+      {
+        items: chosen.map((row) => ({
+          matterId: row.matter!.id,
+          minutes: split ? share : (parseDuration(row.time) ?? undefined),
+          narrative: row.narrative.trim() || undefined,
+          ebilling: row.codes.phase || row.codes.task || row.codes.activity ? row.codes : undefined,
+        })),
+      },
+      { "Idempotency-Key": idempotencyKey },
+    );
     setBusy(false);
     if (!r.ok)
       return setError(
@@ -88,6 +98,7 @@ export function CopyMattersDialog({
           .join(" "),
       }));
     onCopied(r.data);
+    setCopied((n) => n + chosen.length - left.length);
     if (left.length === 0) return onClose();
     setRows(left);
     setError(m.mattersStay);
@@ -123,7 +134,8 @@ export function CopyMattersDialog({
       </label>
       {split && (
         <p className="text-xs text-muted-foreground">
-          {format(m.splitHint, { time: formatDuration(share), total: formatDuration(share * rows.length) })}
+          {format(m.splitHint, { time: formatDuration(share), total: formatDuration(share * parts) })}
+          {copied > 0 && <> {format(m.splitCopiedHint, { count: String(copied) })}</>}
         </p>
       )}
       <ol className="flex flex-col gap-3">

@@ -26,6 +26,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<WorkGroupChange> WorkGroupChanges => Set<WorkGroupChange>();
     public DbSet<FavoriteMatter> FavoriteMatters => Set<FavoriteMatter>();
     public DbSet<Domain.Timer> Timers => Set<Domain.Timer>();
+    public DbSet<CopyRequestKey> CopyRequestKeys => Set<CopyRequestKey>();
     public DbSet<MatterReviewRoute> MatterReviewRoutes => Set<MatterReviewRoute>();
     public DbSet<RejectionReason> RejectionReasons => Set<RejectionReason>();
     public DbSet<TimeEntryRejectionReason> TimeEntryRejectionReasons => Set<TimeEntryRejectionReason>();
@@ -282,6 +283,13 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         timer.HasIndex(t => new { t.LegacySource, t.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         timer.Property(t => t.Version).IsConcurrencyToken();
         timer.Ignore(t => t.Running);
+
+        // A batch copy's Idempotency-Key per saved copy (docs/specs/timesheet-productivity.md §3.2): looked up by key, purged by age.
+        var copyKey = modelBuilder.Entity<CopyRequestKey>();
+        copyKey.ToTable(this.PortableTable("copy_request_key"));
+        copyKey.HasKey(k => k.Key);
+        copyKey.Property(k => k.Key).HasMaxLength(64);
+        copyKey.HasIndex(k => k.CreatedAt);
 
         // Ways through a closed period (ADR-0042 §4).
         var unlock = modelBuilder.Entity<CutoffUnlock>();

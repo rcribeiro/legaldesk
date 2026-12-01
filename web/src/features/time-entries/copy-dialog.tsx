@@ -59,6 +59,8 @@ export function CopyEntryDialog({
   const [nonBusiness, setNonBusiness] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // One key per dialog: a retried or repeated request answers the days already copied instead of copying them again.
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
   const names = m.weekdayNames.split(",");
 
   const failure = (r: Extract<ApiResult<unknown>, { ok: false }>) =>
@@ -76,12 +78,11 @@ export function CopyEntryDialog({
         created: 1,
       });
     }
-    const r = await api.post<CopyBatch>(`/api/time-entries/${entry.id}/repeat`, {
-      from,
-      to,
-      weekdays,
-      includeNonBusinessDays: nonBusiness,
-    });
+    const r = await api.post<CopyBatch>(
+      `/api/time-entries/${entry.id}/repeat`,
+      { from, to, weekdays, includeNonBusinessDays: nonBusiness },
+      { "Idempotency-Key": idempotencyKey },
+    );
     setBusy(false);
     if (!r.ok) return setError(failure(r));
     onDone(r.data);
