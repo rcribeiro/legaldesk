@@ -290,7 +290,8 @@ test("a secretary picks a matter for the partner she records for", async ({ page
   const secretary = await context.newPage();
   await signIn(secretary, "iris.secretary");
   await secretary.goto("/time-entries/new");
-  await secretary.getByRole("combobox", { name: "Profissional" }).fill("CAR");
+  // The form's field, not the Timesheet's "Filtrar por profissional" (shown when the secretary sees a team).
+  await secretary.getByRole("combobox", { name: "Profissional", exact: true }).fill("CAR");
   await secretary.getByRole("option", { name: /CAR/ }).first().click();
   await secretary.getByRole("combobox", { name: "Caso" }).fill(`secretaria ${stamp}`);
   await expect(secretary.getByRole("option", { name: new RegExp(title) })).toBeVisible();

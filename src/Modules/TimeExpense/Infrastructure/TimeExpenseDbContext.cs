@@ -24,6 +24,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<WorkGroup> WorkGroups => Set<WorkGroup>();
     public DbSet<WorkGroupChange> WorkGroupChanges => Set<WorkGroupChange>();
     public DbSet<FavoriteMatter> FavoriteMatters => Set<FavoriteMatter>();
+    public DbSet<MatterReviewRoute> MatterReviewRoutes => Set<MatterReviewRoute>();
     public DbSet<RejectionReason> RejectionReasons => Set<RejectionReason>();
     public DbSet<TimeEntryRejectionReason> TimeEntryRejectionReasons => Set<TimeEntryRejectionReason>();
     public DbSet<TimeEntryApprovalChange> TimeEntryApprovalChanges => Set<TimeEntryApprovalChange>();
@@ -187,6 +188,17 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         approvalChange.Property(c => c.ChangedBy).HasMaxLength(200);
 
         // The Matter picker's Favoritos (docs/specs/matter-search.md); matter_id references Legal's matter (SQL in the migration).
+        // The Matter review route (ADR-0053 §3): matter_id's foreign key to Legal's matter is SQL in the migration (ADR-0031);
+        // client_id is a copy of the Matter's Client for the list's filter, without a foreign key (the read model is rebuilt from Legal).
+        var route = modelBuilder.Entity<MatterReviewRoute>();
+        route.ToTable(this.PortableTable("matter_review_route"), t => t.HasAllowedValues<LegalDesk.Modules.Legal.Contracts.MatterReviewRole>(this, "role"));
+        route.HasKey(r => new { r.ProfessionalId, r.MatterId, r.Role });
+        route.HasOne<Professional>().WithMany().HasForeignKey(r => r.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
+        route.Property(r => r.Role).HasConversion<string>().HasMaxLength(20);
+        route.Property(r => r.MatterCode).HasMaxLength(120); // Legal's MatterCodeFormat.MaxCodeLength
+        route.HasIndex(r => new { r.ProfessionalId, r.MatterCode, r.MatterId }); // level 1 of Revisão por caso, keyset by code (Spec §4)
+        route.HasIndex(r => r.MatterId); // a Matter's rewrite and the entries' join
+
         var favorite = modelBuilder.Entity<FavoriteMatter>();
         favorite.ToTable(this.PortableTable("favorite_matter"));
         favorite.HasKey(f => new { f.ProfessionalId, f.MatterId });
