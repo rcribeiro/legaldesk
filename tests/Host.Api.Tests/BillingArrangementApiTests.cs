@@ -537,7 +537,7 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         {
             itemKind = "Expenses",
             arrangementId = (string)shared["id"]!,
-            fromMonth = ThisMonth,
+            fromMonth = TenantMonth(),
             reason = "Despesas faturadas juntas",
         }, ct).OkAsync(ct);
 
@@ -584,6 +584,10 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         Assert.Contains("field-not-permitted", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
         Assert.DoesNotContain("billing_arrangements", await CsvAsync(), StringComparison.Ordinal);
     }
+
+    /// <summary>This month in the Tenant's time zone, as the server's clock reads "this month" (not UTC: they differ for 3 hours a month).</summary>
+    private static string TenantMonth() =>
+        TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, LegalDesk.Platform.Calendar.Contracts.BusinessCalendar.DefaultTimeZone).ToString("yyyy-MM-01", System.Globalization.CultureInfo.InvariantCulture);
 
     private static async Task<string> ProfileIdAsync(HttpClient api, string builtInKey, CancellationToken ct) =>
         (string)(await api.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!.Single(p => (string?)p!["builtInKey"] == builtInKey)!["id"]!;
