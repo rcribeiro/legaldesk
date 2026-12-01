@@ -26,7 +26,7 @@ public sealed class RecordForOthersScopeTests(DatabaseFixture database)
         var person = (string)(await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Sara Fictícia", taxId = "86288366757" }, ct), ct, HttpStatusCode.Created))["id"]!;
         var category = (string)(await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/professional-categories", new { code = "SEC", name = "Secretaria" }, ct), ct, HttpStatusCode.Created))["id"]!;
         var sara = (string)(await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
-            new { personId = person, initials = "SF", startedOn = "2024-01-02", login = "sara.secretaria", period = new { categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
+            new { personId = person, initials = "SF", startedOn = "2024-01-02", login = "sara.secretaria", period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
         // "Secretaria do Dr. Davi": Sara leads Davi with record and change.
         await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/work-groups", new
         {
