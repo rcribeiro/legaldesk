@@ -82,10 +82,18 @@ internal sealed partial class BillingArrangementsPreload
             report.Totals["sisjuriSuccessFeeRows"] = Convert.ToInt64(values["N"], CultureInfo.InvariantCulture);
         }
 
-        // The Caso's columns read with its rows, where the copy has them: its fixed-fee currency and the flags without which SISJURI
-        // never offers a pending instalment for billing (OBJ:457-462).
-        var pastaColumns = await SisjuriColumnsAsync(context, "RCR", "PASTA", ct);
-        var run = new SisjuriRun(present, CasoColumns.Where(pastaColumns.Contains).ToList());
+        // How SISJURI sees each Caso for billing: its view RCR.VW_PASTAS_PREFAT_FAT (ATU:4156), which takes a contract child's fixed-fee
+        // terms from its contract Caso (ATU:4215) and sets CONFERENCIA per branch; a copy without the view falls back to the Caso's own
+        // columns (no CONFERENCIA: the Caso's column means something else).
+        var view = false;
+        await foreach (var _ in context.Source.QueryAsync("SELECT view_name FROM all_views WHERE owner = 'RCR' AND view_name = 'VW_PASTAS_PREFAT_FAT'", ct))
+        {
+            view = true;
+        }
+
+        HashSet<string> pastaColumns = view ? [] : await SisjuriColumnsAsync(context, "RCR", "PASTA", ct);
+        var run = new SisjuriRun(present, view ? [.. ViewColumns] : CasoColumns.Where(pastaColumns.Contains).ToList(), view);
+        report.Totals["sisjuriCasoTermsFrom:" + (view ? "VW_PASTAS_PREFAT_FAT" : "PASTA")] = 1;
         if (!context.DryRun)
         {
             run.AnyMigrated = await db.Instalments.AnyAsync(i => i.LegacySource == SisjuriInstalmentSource, ct);
@@ -120,12 +128,23 @@ internal sealed partial class BillingArrangementsPreload
     }
 
     /// <summary>What one run carries across pages: the tables present, and the next number per arrangement touched.</summary>
-    private static readonly string[] CasoColumns = ["MOEDACOND", "TPCOBFIXO", "ENC_HONOR", "PASCSITUACAOCADASTRO", "CONFERENCIA"];
+    private static readonly string[] CasoColumns = ["MOEDACOND", "TPCOBFIXO", "ENC_HONOR", "PASCSITUACAOCADASTRO"];
 
-    private sealed class SisjuriRun(HashSet<string> present, List<string> casoColumns)
+    private static readonly string[] ViewColumns = ["MOEDACOND", "TPCOBFIXO", "ENC_HONOR", "PASCSITUACAOCADASTRO", "CONFERENCIA", "AGRUPADESP", "AGRUPATAB"];
+
+    /// <summary>The columns and the values with which SISJURI offers a pending instalment for billing (OBJ:457-462).</summary>
+    private static readonly (string Column, string[] Offered)[] OfferedWhen =
+    [
+        ("TPCOBFIXO", ["S"]), ("ENC_HONOR", ["N"]), ("PASCSITUACAOCADASTRO", ["D"]), ("CONFERENCIA", ["N", "A"]), ("AGRUPADESP", ["N"]), ("AGRUPATAB", ["N"]),
+    ];
+
+    private sealed class SisjuriRun(HashSet<string> present, List<string> casoColumns, bool view)
     {
         public HashSet<string> Present { get; } = present;
         public List<string> CasoColumns { get; } = casoColumns;
+
+        /// <summary>Whether the Caso's terms come from SISJURI's billing view rather than RCR.PASTA.</summary>
+        public bool View { get; } = view;
         public bool AnyMigrated { get; set; }
         public Dictionary<Guid, int> NextNumber { get; } = [];
     }
@@ -197,35 +216,39 @@ internal sealed partial class BillingArrangementsPreload
         var notOffered = new Dictionary<string, string>(StringComparer.Ordinal); // Caso key → the flags that keep SISJURI from offering it
         if (run.CasoColumns.Count > 0)
         {
+            // Every row SISJURI has for the Caso (the view has one per branch it falls in): it offers the instalment when any row passes
+            // every check, and bills it in that row's MOEDACOND. None passing: the flags of the row closest to passing.
+            var byCaso = new Dictionary<string, List<(List<string> Flags, string? Currency)>>(StringComparer.Ordinal);
             var pairs = string.Join(", ", page.Select(r => (r.ClientText, r.PastaText)).Distinct().Select(p => $"('{Esc(p.ClientText)}', '{Esc(p.PastaText)}')"));
+            var from = run.View ? "rcr.vw_pastas_prefat_fat" : "rcr.pasta";
             await foreach (var values in context.Source.QueryAsync(
-                $"SELECT p.cod_cliente, p.pasta, {string.Join(", ", run.CasoColumns.Select(c => "p." + c.ToLowerInvariant()))} FROM rcr.pasta p WHERE (p.cod_cliente, p.pasta) IN ({pairs})", ct))
+                $"SELECT p.cod_cliente, p.pasta, {string.Join(", ", run.CasoColumns.Select(c => "p." + c.ToLowerInvariant()))} FROM {from} p WHERE (p.cod_cliente, p.pasta) IN ({pairs})", ct))
             {
+                var flags = OfferedWhen.Where(o => run.CasoColumns.Contains(o.Column))
+                    .Select(o => (o.Column, Value: Text(values, o.Column)?.Trim() ?? ""))
+                    .Where(o => !OfferedWhen.First(w => w.Column == o.Column).Offered.Contains(o.Value))
+                    .Select(o => $"{o.Column}={o.Value}").ToList();
                 var key = CasoKey(Text(values, "COD_CLIENTE")!, Text(values, "PASTA")!);
-                if (run.CasoColumns.Contains("MOEDACOND") && Text(values, "MOEDACOND") is { } currency)
+                (byCaso.TryGetValue(key, out var list) ? list : byCaso[key] = []).Add((flags, run.CasoColumns.Contains("MOEDACOND") ? Text(values, "MOEDACOND")?.Trim() : null));
+            }
+
+            foreach (var (key, viewRows) in byCaso)
+            {
+                var best = viewRows.OrderBy(r => r.Flags.Count).First();
+                if (best.Currency is { Length: > 0 } currency)
                 {
-                    currencies[key] = currency.Trim();
+                    currencies[key] = currency;
                 }
 
-                // SISJURI offers a pending instalment only for a fixed Caso (TPCOBFIXO = S) whose fees are open (ENC_HONOR = N), whose
-                // registration is final (PASCSITUACAOCADASTRO = D) and that isn't held in review (CONFERENCIA N or A), OBJ:457-462.
-                var flags = new List<string>();
-                void Check(string column, params string[] offered)
+                if (best.Flags.Count > 0)
                 {
-                    if (run.CasoColumns.Contains(column) && Text(values, column)?.Trim() is var v && !offered.Contains(v ?? ""))
-                    {
-                        flags.Add($"{column}={v ?? ""}");
-                    }
+                    notOffered[key] = string.Join("; ", best.Flags);
                 }
+            }
 
-                Check("TPCOBFIXO", "S");
-                Check("ENC_HONOR", "N");
-                Check("PASCSITUACAOCADASTRO", "D");
-                Check("CONFERENCIA", "N", "A");
-                if (flags.Count > 0)
-                {
-                    notOffered[key] = string.Join("; ", flags);
-                }
+            foreach (var caso in page.Select(r => r.CasoKey).Distinct(StringComparer.Ordinal).Where(k => run.View && !byCaso.ContainsKey(k)))
+            {
+                notOffered[caso] = "VW_PASTAS_PREFAT_FAT="; // SISJURI's billing view has no row for the Caso (e.g. no rate table): never offered
             }
         }
 

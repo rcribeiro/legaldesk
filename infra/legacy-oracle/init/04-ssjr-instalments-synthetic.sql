@@ -13,6 +13,28 @@ UPDATE rcr.pasta SET moedacond = 'BRL' WHERE cod_cliente = 102 AND pasta = 1;
 ALTER TABLE rcr.pasta ADD (enc_honor VARCHAR2(1) DEFAULT 'N', pascsituacaocadastro VARCHAR2(1) DEFAULT 'D', conferencia VARCHAR2(1) DEFAULT 'N');
 UPDATE rcr.pasta SET enc_honor = 'S' WHERE cod_cliente = 102 AND pasta = 1;
 
+-- Client 100's Caso 4 (m-4, hourly itself) becomes a child of contract Caso 1 (fixed, in dollars): SISJURI bills its instalments with
+-- the contract's terms (ATU:4215), so they are offered, in dollars (instalment-currency-differs against m-4's BRL arrangement).
+UPDATE rcr.pasta SET contrato = 1 WHERE cod_cliente = 100 AND pasta = 4;
+UPDATE rcr.pasta SET tpcobfixo = 'S', moedacond = 'USD' WHERE cod_cliente = 100 AND pasta = 1;
+
+-- SISJURI's billing view of each Caso (RCR.VW_PASTAS_PREFAT_FAT, ATU:4156-4430), reduced to the branches the synthetic Casos fall in
+-- and the columns the Pre-load reads: a Caso alone, a contract child (the contract's fixed-fee terms, ATU:4215), a mother of a
+-- mother/child group, and its children (CONFERENCIA 'S': SISJURI never offers their fixed instalments). The real view also joins
+-- RCR.TABHONOR and has the grouping branches.
+CREATE VIEW rcr.vw_pastas_prefat_fat AS
+  SELECT a.cod_cliente, a.pasta, a.enc_honor, a.pascsituacaocadastro, 'N' agrupadesp, 'N' agrupatab, 'A' conferencia, a.tpcobfixo, a.moedacond
+    FROM rcr.pasta a WHERE a.pastamaefilho = -1 AND a.contrato = -1
+  UNION ALL
+  SELECT a.cod_cliente, a.pasta, a.enc_honor, a.pascsituacaocadastro, 'N', 'N', 'A', c.tpcobfixo, c.moedacond
+    FROM rcr.pasta a, rcr.pasta c WHERE a.cod_cliente = c.cod_cliente AND a.contrato = c.pasta AND a.pastamaefilho = -1
+  UNION ALL
+  SELECT a.cod_cliente, a.pasta, a.enc_honor, a.pascsituacaocadastro, 'N', 'N', 'A', a.tpcobfixo, a.moedacond
+    FROM rcr.pasta a WHERE a.pasta = a.pastamaefilho
+  UNION ALL
+  SELECT a.cod_cliente, a.pasta, a.enc_honor, a.pascsituacaocadastro, 'N', 'N', 'S', c.tpcobfixo, a.moedacond
+    FROM rcr.pasta a, rcr.pasta c WHERE a.cod_cliente = c.cod_cliente AND a.pastamaefilho = c.pasta AND a.pastamaefilho <> a.pasta;
+
 -- SISJURI's fixed-fee preferences are in 01-ldesk-synthetic.sql (SUGVENCNAC 10 with Client exceptions, SUGVENCINTER 30,
 -- VINCTSFATFIXO N). One more exception, for client 999, which exists only in SISJURI (client-lead-days-not-migrated).
 INSERT INTO ssjr.cad_prefexcecao VALUES (2, '999', NULL, '2');
@@ -65,6 +87,14 @@ INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, 
 INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, valoratualizado, datavencimento, datainicial, datafinal, situacao)
   VALUES (102, 1, 2, 800, 0, DATE '2017-02-10', DATE '2017-01-01', DATE '2017-01-31', 'N');
 
+-- A pending row of Caso 2, a child of 103's mother/child group: SISJURI's view marks it CONFERENCIA 'S' (instalment-not-offered-in-legacy).
+INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, datavencimento, datainicial, datafinal, situacao)
+  VALUES (103, 2, 2, 2000, DATE '2027-03-10', DATE '2027-02-01', DATE '2027-02-28', 'N');
+
+-- Client 100, Caso 4 (m-4), a contract child: pending, offered with the contract's terms.
+INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, datavencimento, datainicial, datafinal, situacao)
+  VALUES (100, 4, 1, 900, DATE '2026-12-15', DATE '2026-11-01', DATE '2026-11-30', 'N');
+
 -- Client 100, Caso 99: no LegalDesk 12 Matter (a Problem: the row stays in the Legacy Archive).
 INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, datavencimento, situacao) VALUES (100, 99, 1, 700, DATE '2026-12-05', 'N');
 
@@ -74,4 +104,5 @@ GRANT UPDATE ON ssjr.fat_condvencimentos TO ldesk;
 GRANT SELECT ON ssjr.condvencimentos_fatura TO ldesk;
 GRANT SELECT ON ssjr.condvencimentos_minuta TO ldesk;
 GRANT SELECT ON rcr.faturaminuta TO ldesk;
+GRANT SELECT ON rcr.vw_pastas_prefat_fat TO ldesk;
 COMMIT;
