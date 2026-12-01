@@ -99,7 +99,6 @@ public static class ValuationEngine
         }
 
         var currency = table.Currency;
-        seen.Add($"table:{table.Id:N}:{table.Version}");
         if (input.CategoryId is not { } category)
         {
             return Fail("no-category", currency);
@@ -107,6 +106,9 @@ public static class ValuationEngine
 
         // 1. Base: the Category's rate in the table's version for the month, and the table's personal rate for the Professional.
         var categoryRate = version.RateFor(category);
+
+        // The values used, not the table's version: renaming the table or changing another Category's rate changes nothing here.
+        seen.Add($"table:{table.Id:N}:{currency}:{Months.Text(version.EffectiveFrom)}:{categoryRate}");
         trace.Add(new("base", table.Id, table.Version, null, categoryRate ?? 0m, $"{table.Code} {Months.Text(version.EffectiveFrom)}"));
         var problem = categoryRate is null ? "no-rate-for-category" : null;
         var tableRate = categoryRate ?? 0m;
@@ -121,6 +123,12 @@ public static class ValuationEngine
             var after = Apply(rule, personal, personal);
             trace.Add(new("table-personal-rate", rule.Id, rule.Version, personal, after));
             personal = after;
+
+            // A personal rate on a table without the Category's rate is a rate, as SISJURI's row is (no missing rate then).
+            if (categoryRate is null && rule.Adjustment == RateAdjustment.Fixed)
+            {
+                problem = null;
+            }
         }
 
         // The tariff: the Matter's, or its parent's when it has none (SISJURI, CasoExcessaoProfFA.pas:186-216).
@@ -132,6 +140,7 @@ public static class ValuationEngine
         }
 
         // Scopes from the farthest: Client, the ancestors from the top while each inherits, the Matter.
+        seen.Add($"matter:{matter.Id:N}:{matter.ClientId:N}:{matter.ParentMatterId:N}");
         var scopes = new List<(RateScope Kind, Guid Id)> { (RateScope.Client, matter.ClientId) };
         var chain = new List<Guid>();
         var current = matter;
@@ -139,6 +148,7 @@ public static class ValuationEngine
                && (context.TermsFor(current.Id, month)?.InheritParentRules ?? false) && context.Matters.TryGetValue(p, out var parent))
         {
             chain.Add(p);
+            seen.Add($"inherits:{current.Id:N}:{p:N}:{parent.ClientId:N}:{parent.ParentMatterId:N}");
             current = parent;
         }
 
@@ -186,24 +196,21 @@ public static class ValuationEngine
         {
             foreach (var rule in InForce(context.RulesOf(kind, id), RateTarget.Professional, input.BilledAsProfessionalId, month, seen))
             {
-                if (rule.InvoiceCategoryId is { } ic)
-                {
-                    invoiceCategory = ic;
-                }
-
                 if (rule.Adjustment == RateAdjustment.UseCategoryRate)
                 {
                     var after = Steps2And3(tableRate, null);
                     trace.Add(new("use-category-rate", rule.Id, rule.Version, v4, after, $"{kind}"));
                     v4 = after;
+                    invoiceCategory = rule.InvoiceCategoryId ?? invoiceCategory;
                     continue;
                 }
 
                 if (Skipped(rule, currency, trace))
                 {
-                    continue;
+                    continue; // a rule that doesn't apply names no Category to print either
                 }
 
+                invoiceCategory = rule.InvoiceCategoryId ?? invoiceCategory;
                 var applied = Apply(rule, v4, v2);
                 trace.Add(new("professional-rule", rule.Id, rule.Version, v4, applied, $"{kind}"));
                 v4 = applied;

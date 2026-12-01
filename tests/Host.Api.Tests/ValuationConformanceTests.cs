@@ -143,6 +143,14 @@ public sealed class ValuationConformanceTests
         Assert.Equal(400m, thirteen.Rate);
         Assert.Contains(thirteen.Trace, s => s.Step == "skipped-currency" && s.SourceId == usd.Id);
 
+        // A Professional rule in another currency doesn't apply, so it prints no Category either.
+        w.Rule(RateScope.Matter, w.M2, RateTarget.Professional, w.Bf, RateAdjustment.Fixed, amount: 90m, invoiceCategory: w.Est, currency: "USD");
+        Assert.Null(w.Value(w.Bf, w.Adv, w.M2).InvoiceCategoryId);
+
+        // A personal rate on a table without the Category's rate is a rate: no problem named.
+        var personalOnly = w.Value(w.Cf, Guid.CreateVersion7(), w.M1);
+        Assert.Equal((650m, (string?)null), (personalOnly.Rate, personalOnly.Problem));
+
         // No rate for the Category: value 0, with the problem named.
         var none = w.Value(w.Bf, Guid.CreateVersion7(), w.M1);
         Assert.Equal((0m, 0m, "no-rate-for-category"), (none.Rate, none.Value, none.Problem));
