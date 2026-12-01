@@ -582,4 +582,19 @@ test("an entry is copied to another matter from its Actions menu", async ({ page
   await dialog.getByRole("button", { name: "Copiar" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("1 lançamento(s) criado(s).")).toBeVisible();
+
+// docs/specs/timesheet-productivity.md §3.9: the vacations page opens the scheduling form (the shared demo Tenant's settings are
+// left as they are; the API tests cover the entries).
+test("the vacations page opens the form to schedule a vacation", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  await ensureOwnProfessional(page, stamp, randomCpf());
+  await page.goto("/time-entries/vacations");
+  await expect(page.getByRole("heading", { level: 1, name: "Férias" })).toBeVisible();
+  await page.locator("[data-tour='schedule-vacation']").click();
+  const form = page.locator("[data-tour='vacation-form']");
+  await expect(form.getByLabel("De")).toBeVisible();
+  await expect(form.getByRole("textbox", { name: "Descrição" })).toHaveValue("Férias");
+  await form.getByRole("button", { name: "Cancelar" }).click();
+  await expect(form).toHaveCount(0);
 });

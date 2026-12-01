@@ -19,6 +19,7 @@ export const PAGES = {
   "/time-entries/matter-review": "features/time-entries/matter-review-page",
   "/time-entries/matter-review/:matterId": "features/time-entries/matter-review-page",
   "/time-entries/rejection-reasons": "features/time-entries/rejection-reasons-page",
+  "/time-entries/vacations": "features/time-entries/vacations-page",
   "/professionals": "features/professionals/professionals-page",
   "/professionals/new": "features/professionals/professional-editor",
   "/professionals/categories": "features/professionals/categories-page",

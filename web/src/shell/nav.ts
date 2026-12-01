@@ -34,6 +34,13 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/time-entries", label: "timesheet", icon: "more_time", tour: "nav-time-entries" },
       {
+        to: "/time-entries/vacations",
+        label: "vacations",
+        icon: "beach_access",
+        tour: "nav-vacations",
+        permission: ["time-entries.record", "time-entries.record-for-others"],
+      },
+      {
         to: "/time-entries/review",
         label: "timeReview",
         icon: "fact_check",

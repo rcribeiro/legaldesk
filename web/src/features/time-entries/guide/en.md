@@ -200,6 +200,12 @@ When the matter belongs to a client that **uses e-billing**, **Record time** sho
 
 In [Administration › Activity types](/time-entries/activity-types), add the types that classify each entry (for example, Advice, Hearing, Meeting). Edit a name right in the list. An **inactive** type can no longer be chosen, but entries that already use it keep it. Nothing is deleted. With no active type, nobody can record time.
 
+## Vacations
+
+In [Time › Vacations](/time-entries/vacations), schedule a vacation once, from its first to its last day (up to 62 days). Each **business day** of your office's calendar in it becomes a time entry on the firm's **vacation matter**, with the hours a day of your record (a half-day holiday gives only the hours left), or the time per day you enter. Weekends and holidays get nothing; a day that already has time on the firm's internal client is left as it is. The entries are like any other: they count toward your target hours (so no missing-time reminder for those days), go through approval, and may be in the future.
+
+**Change dates** removes the entries of the days that leave the vacation and creates those of the days that join; **Cancel vacation** removes them all. An entry that can no longer change (approved, in a closed period, billed) stays, and the page lists it. The administrator sets the vacation matter and its activity type in Settings.
+
 ## Rejection reasons (administrators)
 
 In [Administration › Rejection reasons](/time-entries/rejection-reasons), users who may change the firm's settings add the reasons reviewers choose when rejecting time (for example, _Narrative not detailed enough_ or _Wrong matter_). Edit the name in the list itself. An **inactive** reason no longer shows to reviewers, but stays on past rejections. There is no delete. Without any active reason, time can't be rejected.

@@ -8,7 +8,8 @@
     "/time-entries/review",
     "/time-entries/matter-review",
     "/time-entries/matter-review/:matterId",
-    "/time-entries/rejection-reasons"
+    "/time-entries/rejection-reasons",
+    "/time-entries/vacations"
   ],
   "tours": [
     {
@@ -522,6 +523,52 @@
             "en": "Click the billable time to cut or raise it; the timekeeper's worked time doesn't change.",
             "es": "Haz clic en el tiempo facturable para recortarlo o aumentarlo; el tiempo trabajado del profesional no cambia."
           }
+        }
+      ]
+    },
+    {
+      "id": "vacations",
+      "routes": ["/time-entries/vacations"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-vacations']",
+          "title": {
+            "pt-BR": "Férias",
+            "en": "Vacations",
+            "es": "Vacaciones"
+          },
+          "body": {
+            "pt-BR": "Agende suas férias: os dias úteis viram lançamentos no caso de férias.",
+            "en": "Schedule your vacation: its business days become time entries on the vacation matter.",
+            "es": "Programa tus vacaciones: sus días hábiles se convierten en registros en el asunto de vacaciones."
+          }
+        },
+        {
+          "target": "[data-tour='schedule-vacation']",
+          "title": {
+            "pt-BR": "Agendar férias",
+            "en": "Schedule vacation",
+            "es": "Programar vacaciones"
+          },
+          "body": {
+            "pt-BR": "Escolha o primeiro e o último dia; mudar ou cancelar depois ajusta os lançamentos.",
+            "en": "Choose the first and last day; changing or canceling later adjusts the entries.",
+            "es": "Elige el primer y el último día; cambiarlas o cancelarlas después ajusta los registros."
+          }
+        },
+        {
+          "target": "[data-tour='vacation-form']",
+          "title": {
+            "pt-BR": "Dados das férias",
+            "en": "Vacation details",
+            "es": "Datos de las vacaciones"
+          },
+          "body": {
+            "pt-BR": "Salve para criar os lançamentos.",
+            "en": "Save to create the entries.",
+            "es": "Guarda para crear los registros."
+          },
+          "optional": true
         }
       ]
     }

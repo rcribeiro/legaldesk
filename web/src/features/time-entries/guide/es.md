@@ -200,6 +200,12 @@ Cuando el asunto es de un cliente que **usa facturación electrónica LEDES**, *
 
 En [Administración › Tipos de actividad](/time-entries/activity-types), agrega los tipos que clasifican cada registro (por ejemplo, Consultoría, Audiencia, Reunión). Edita el nombre en la misma lista. Un tipo **inactivo** ya no puede elegirse, pero los registros que ya lo usan lo conservan. No se eliminan. Sin ningún tipo activo, nadie puede registrar horas.
 
+## Vacaciones
+
+En [Tiempo › Vacaciones](/time-entries/vacations), programa las vacaciones una vez, del primer al último día (hasta 62 días). Cada **día hábil** del calendario de tu oficina en el período se convierte en un registro en el **asunto de vacaciones** del estudio, con las horas por día de tu ficha (un feriado de medio día da solo las horas restantes), o con el tiempo por día que indiques. Los fines de semana y feriados no reciben nada; un día que ya tiene horas en el cliente interno del estudio queda como está. Los registros son como cualquier otro: cuentan para tu meta de horas (así que no hay recordatorio de horas faltantes esos días), pasan por la aprobación y pueden ser futuros.
+
+**Cambiar fechas** elimina los registros de los días que salen de las vacaciones y crea los de los días que entran; **Cancelar vacaciones** los elimina todos. Un registro que ya no puede cambiar (aprobado, en período cerrado, facturado) queda, y la página lo muestra. El administrador define el asunto de vacaciones y su tipo de actividad en Configuración.
+
 ## Motivos de rechazo (administradores)
 
 En [Administración › Motivos de rechazo](/time-entries/rejection-reasons), quienes pueden cambiar la configuración del estudio registran los motivos que los revisores eligen al rechazar horas (por ejemplo, _Descripción insuficiente_ o _Asunto equivocado_). Edita el nombre en la propia lista. Un motivo **inactivo** ya no aparece para los revisores, pero queda en los rechazos anteriores. No hay eliminación. Sin ningún motivo activo, no se pueden rechazar horas.
