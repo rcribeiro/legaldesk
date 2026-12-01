@@ -92,6 +92,8 @@ export function MattersPage() {
       conditions,
     ),
     reviewerProfessionalId: useProfessionalFilter("reviewerProfessionalId", m.reviewerProfessional, conditions),
+    // Responsible Partner, Matter Reviewer or Other Reviewer (time-review-by-matter.md §3.1).
+    reviewerAny: { ...useProfessionalFilter("reviewerAny", m.reviewerAny, conditions), nullable: false },
     officeId: useEntryFilter("offices", "officeId", m.office, conditions),
     practiceAreaId: useEntryFilter("practice-areas", "practiceAreaId", m.practiceArea, conditions),
     practiceSubareaId: useEntryFilter("practice-subareas", "practiceSubareaId", m.practiceSubarea, conditions),

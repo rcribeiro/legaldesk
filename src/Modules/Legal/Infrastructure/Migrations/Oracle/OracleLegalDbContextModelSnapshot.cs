@@ -555,6 +555,46 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterReviewer", b =>
+                {
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PROFESSIONAL_ID")
+                        .HasAnnotation("LegalDesk:References", "professional");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("ADDED_AT");
+
+                    b.Property<string>("AddedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("ADDED_BY");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_ID");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("LEGACY_SOURCE");
+
+                    b.HasKey("MatterId", "ProfessionalId")
+                        .HasName("PK_MATTER_REVIEWER");
+
+                    b.HasIndex("ProfessionalId")
+                        .HasDatabaseName("IX_MATTER_REVIEWER_PROFESSIONAL_ID1");
+
+                    b.ToTable("MATTER_REVIEWER", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterSearchTerm", b =>
                 {
                     b.Property<Guid>("MatterId")
@@ -1355,6 +1395,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                     b.Navigation("PracticeSubarea");
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterReviewer", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Matter", null)
+                        .WithMany("OtherReviewers")
+                        .HasForeignKey("MatterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_MATTER_REVIEWER_MATTER_MATTER_ID");
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterSearchTerm", b =>
                 {
                     b.HasOne("LegalDesk.Modules.Legal.Domain.Client", null)
@@ -1703,6 +1753,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_PRACTICE_SUBAREA_PRACTICE_AREA_PRACTICE_AREA_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Matter", b =>
+                {
+                    b.Navigation("OtherReviewers");
                 });
 #pragma warning restore 612, 618
         }

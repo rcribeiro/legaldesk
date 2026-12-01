@@ -1498,6 +1498,21 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                                 .HasColumnType("RAW(16)")
                                 .HasColumnName("ARRANGEMENT_ID");
 
+                            b1.Property<string>("CoverLetterLanguageOverride")
+                                .HasMaxLength(5)
+                                .HasColumnType("NVARCHAR2(5)")
+                                .HasColumnName("COVER_LETTER_LANGUAGE_OVERRIDE");
+
+                            b1.Property<string>("CurrencyOverride")
+                                .HasMaxLength(3)
+                                .HasColumnType("NVARCHAR2(3)")
+                                .HasColumnName("CURRENCY_OVERRIDE");
+
+                            b1.Property<string>("InvoiceLanguageOverride")
+                                .HasMaxLength(5)
+                                .HasColumnType("NVARCHAR2(5)")
+                                .HasColumnName("INVOICE_LANGUAGE_OVERRIDE");
+
                             b1.Property<Guid>("PersonId")
                                 .HasColumnType("RAW(16)")
                                 .HasColumnName("PERSON_ID");
@@ -1532,6 +1547,67 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                             b1.WithOwner()
                                 .HasForeignKey("ArrangementId")
                                 .HasConstraintName("FK_BILLING_ARRANGEMENT_PAYOR_BILLING_ARRANGEMENT_ARRANGEMENT_ID");
+
+                            b1.OwnsMany("LegalDesk.Modules.Billing.Domain.InvoiceContact", "Contacts", b2 =>
+                                {
+                                    b2.Property<Guid>("Id")
+                                        .HasColumnType("RAW(16)")
+                                        .HasColumnName("ID");
+
+                                    b2.Property<Guid?>("AddressId")
+                                        .HasColumnType("RAW(16)")
+                                        .HasColumnName("ADDRESS_ID");
+
+                                    b2.Property<Guid?>("EmailId")
+                                        .HasColumnType("RAW(16)")
+                                        .HasColumnName("EMAIL_ID");
+
+                                    b2.Property<bool>("IsPrimary")
+                                        .HasColumnType("NUMBER(1)")
+                                        .HasColumnName("IS_PRIMARY");
+
+                                    b2.Property<Guid>("PayorId")
+                                        .HasColumnType("RAW(16)")
+                                        .HasColumnName("PAYOR_ID");
+
+                                    b2.Property<Guid>("PersonId")
+                                        .HasColumnType("RAW(16)")
+                                        .HasColumnName("PERSON_ID");
+
+                                    b2.Property<Guid?>("PhoneId")
+                                        .HasColumnType("RAW(16)")
+                                        .HasColumnName("PHONE_ID");
+
+                                    b2.Property<int>("SortOrder")
+                                        .HasColumnType("NUMBER(10)")
+                                        .HasColumnName("SORT_ORDER");
+
+                                    b2.HasKey("Id")
+                                        .HasName("PK_BILLING_ARRANGEMENT_PAYOR_CONTACT");
+
+                                    b2.HasIndex("AddressId")
+                                        .HasDatabaseName("IX_BILLING_ARRANGEMENT_PAYOR_CONTACT_ADDRESS_ID");
+
+                                    b2.HasIndex("EmailId")
+                                        .HasDatabaseName("IX_BILLING_ARRANGEMENT_PAYOR_CONTACT_EMAIL_ID");
+
+                                    b2.HasIndex("PersonId")
+                                        .HasDatabaseName("IX_BILLING_ARRANGEMENT_PAYOR_CONTACT_PERSON_ID");
+
+                                    b2.HasIndex("PhoneId")
+                                        .HasDatabaseName("IX_BILLING_ARRANGEMENT_PAYOR_CONTACT_PHONE_ID");
+
+                                    b2.HasIndex("PayorId", "SortOrder")
+                                        .HasDatabaseName("IX_BILLING_ARRANGEMENT_PAYOR_CONTACT_PAYOR_ID_SORT_ORDER");
+
+                                    b2.ToTable("BILLING_ARRANGEMENT_PAYOR_CONTACT", (string)null);
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("PayorId")
+                                        .HasConstraintName("FK_BILLING_ARRANGEMENT_PAYOR_CONTACT_PAYOR");
+                                });
+
+                            b1.Navigation("Contacts");
                         });
 
                     b.Navigation("Payors");

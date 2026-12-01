@@ -119,7 +119,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
                 && i.Entity != "rate-table" && i.Entity != "rate-rule" && i.Entity != "matter-rate-terms" && i.Entity != "time-entry-valuation").ToListAsync(ct); // other steps' own tests check theirs
         Assert.Equal(
             ["client:client-group-not-found", "client:close-date-inferred", "client:responsible-partner-not-found", "matter:close-date-inferred",
-             "matter:duplicate-title", "matter:office-not-found", "matter:reviewer-not-found", "office:office-municipality-not-found", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
+             "matter:duplicate-title", "matter:office-not-found", "matter:reviewer-not-found", "matter:reviewer-not-migrated", "office:office-municipality-not-found", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
              "person:possible-duplicate", "person:unknown-country", "person:unknown-municipality", "person:unknown-municipality"],
             issues.Select(i => $"{i.Entity}:{i.Code}").Order(StringComparer.Ordinal));
         Assert.All(issues, i => Assert.Equal(DataIssueStatus.Open, i.Status));
@@ -211,9 +211,9 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         // Rows read = migrated + not migrated, per entity.
         var reconciliation = latest.Reconciliation.ToDictionary(r => r.Entity);
         Assert.Subset(reconciliation.Keys.ToHashSet(), new HashSet<string> { "client", "matter", "person" });
-        // Periods, the Professional references (fields of migrated rows, step 205), the rates rebuilt from SISJURI's monthly rows and
-        // the valuation Parity Run (a comparison, no records) are not one record per legacy row.
-        string[] rebuilt = ["professional-period", "client-professionals", "matter-professionals", "rate-table-version", "matter-rate-terms", "rate-rule", "valuation-parity"];
+        // Periods, the Professional references (fields of migrated rows, step 205), the Matters' other reviewers, the rates rebuilt from
+        // SISJURI's monthly rows and the valuation Parity Run (a comparison, no records) are not one record per legacy row.
+        string[] rebuilt = ["professional-period", "client-professionals", "matter-professionals", "matter-reviewers", "rate-table-version", "matter-rate-terms", "rate-rule", "valuation-parity"];
         Assert.All(reconciliation.Values.Where(r => !rebuilt.Contains(r.Entity)), r => Assert.True(r.Balanced, r.Entity));
         Assert.All(rebuilt.Where(reconciliation.ContainsKey), e => Assert.Null(reconciliation[e].Balanced));
         if (reconciliation.TryGetValue("professional-period", out var periods))

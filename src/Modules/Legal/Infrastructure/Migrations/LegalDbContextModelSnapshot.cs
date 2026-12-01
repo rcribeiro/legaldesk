@@ -549,6 +549,46 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterReviewer", b =>
+                {
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matter_id");
+
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_id")
+                        .HasAnnotation("LegalDesk:References", "professional");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("added_at");
+
+                    b.Property<string>("AddedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("added_by");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.HasKey("MatterId", "ProfessionalId")
+                        .HasName("pk_matter_reviewer");
+
+                    b.HasIndex("ProfessionalId")
+                        .HasDatabaseName("ix_matter_reviewer_professional_id1");
+
+                    b.ToTable("matter_reviewer", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterSearchTerm", b =>
                 {
                     b.Property<Guid>("MatterId")
@@ -1343,6 +1383,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.Navigation("PracticeSubarea");
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterReviewer", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Matter", null)
+                        .WithMany("OtherReviewers")
+                        .HasForeignKey("MatterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_matter_reviewer_matter_matter_id");
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterSearchTerm", b =>
                 {
                     b.HasOne("LegalDesk.Modules.Legal.Domain.Client", null)
@@ -1691,6 +1741,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_practice_subarea_practice_area_practice_area_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Matter", b =>
+                {
+                    b.Navigation("OtherReviewers");
                 });
 #pragma warning restore 612, 618
         }

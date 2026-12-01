@@ -50,6 +50,7 @@ export function TimeEntriesTable({
   entries,
   showProfessional,
   showBillableTime = false,
+  sortsByBilling = false,
   onEdit,
   onDuplicate,
   onDelete,
@@ -70,6 +71,8 @@ export function TimeEntriesTable({
   showProfessional: boolean;
   /** Show each entry's Billable Time, read-only (ADR-0053 §1). */
   showBillableTime?: boolean;
+  /** Sorting by billing details (Billable Time, billing status) needs `time-entries.view-billing`; otherwise plain headers. */
+  sortsByBilling?: boolean;
   /** The Active Profile records this entry's Professional's time (ADR-0036). */
   mayChange: (entry: TimeEntry) => boolean;
   /** Whether the User may delete or duplicate the entry; `mayChange` when not given (Work Group rights differ, ADR-0043). */
@@ -113,16 +116,19 @@ export function TimeEntriesTable({
               isDefault={isDefaultSort}
               align="right"
             />
-            {showBillableTime && (
-              <SortableTh
-                field="billableMinutes"
-                label={m.billableTime}
-                sort={sort}
-                onSort={onSort}
-                isDefault={isDefaultSort}
-                align="right"
-              />
-            )}
+            {showBillableTime &&
+              (sortsByBilling ? (
+                <SortableTh
+                  field="billableMinutes"
+                  label={m.billableTime}
+                  sort={sort}
+                  onSort={onSort}
+                  isDefault={isDefaultSort}
+                  align="right"
+                />
+              ) : (
+                <Th className="text-right">{m.billableTime}</Th>
+              ))}
             <Th>{m.narrative}</Th>
             <SortableTh field="billable" label={m.billable} sort={sort} onSort={onSort} isDefault={isDefaultSort} />
             <SortableTh
@@ -132,7 +138,17 @@ export function TimeEntriesTable({
               onSort={onSort}
               isDefault={isDefaultSort}
             />
-            <SortableTh field="billingStatus" label={m.status} sort={sort} onSort={onSort} isDefault={isDefaultSort} />
+            {sortsByBilling ? (
+              <SortableTh
+                field="billingStatus"
+                label={m.status}
+                sort={sort}
+                onSort={onSort}
+                isDefault={isDefaultSort}
+              />
+            ) : (
+              <Th>{m.status}</Th>
+            )}
             <Th>
               <span className="sr-only">{lm.actions}</span>
             </Th>

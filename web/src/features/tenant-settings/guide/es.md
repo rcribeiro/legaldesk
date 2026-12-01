@@ -4,12 +4,11 @@ En **Administración › Configuración**, los **administradores del estudio** d
 
 ## Registro de horas
 
-| Campo                                                 | Qué hace                                                                                                                                                                                                                             |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Unidad de tiempo (minutos)**                        | El tiempo registrado se redondea hacia arriba en múltiplos de este valor: 10 (predeterminado), 6, 5, 1 u otro de 1 a 60. Con 6, `0:07` pasa a `0:12`. Vale para registros nuevos y tiempos modificados; los ya guardados no cambian. |
-| **Cliente de tiempo complementario**                  | El cliente interno del estudio. Solo sus asuntos aceptan registros en **fechas futuras**, por ejemplo vacaciones programadas. Vacío, ningún asunto acepta fechas futuras.                                                            |
-| **Asunto de vacaciones**                              | El asunto del cliente de tiempo complementario donde se registran las vacaciones. Elige antes el cliente.                                                                                                                            |
-| **Mostrar el tiempo facturable en la hoja de tiempo** | Activado, cada profesional ve, solo para consulta, el tiempo facturable (lo que se cobrará) de sus registros y el total facturable de la semana. Desactivado (predeterminado), solo quienes ven las horas de todos ven esos valores. |
+| Campo                                | Qué hace                                                                                                                                                                                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Unidad de tiempo (minutos)**       | El tiempo registrado se redondea hacia arriba en múltiplos de este valor: 10 (predeterminado), 6, 5, 1 u otro de 1 a 60. Con 6, `0:07` pasa a `0:12`. Vale para registros nuevos y tiempos modificados; los ya guardados no cambian. |
+| **Cliente de tiempo complementario** | El cliente interno del estudio. Solo sus asuntos aceptan registros en **fechas futuras**, por ejemplo vacaciones programadas. Vacío, ningún asunto acepta fechas futuras.                                                            |
+| **Asunto de vacaciones**             | El asunto del cliente de tiempo complementario donde se registran las vacaciones. Elige antes el cliente.                                                                                                                            |
 
 Para buscar el cliente, escribe parte del nombre, del código o del CNPJ/CPF y elígelo en la lista; **Quitar** deja el campo vacío. Haz clic en **Guardar**: la pantalla confirma con el número de la nueva versión.
 

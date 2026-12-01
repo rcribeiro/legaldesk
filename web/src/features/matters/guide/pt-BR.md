@@ -19,13 +19,14 @@ Em **Responsáveis e classificação**:
 - **Sócio responsável:** um sócio ativo, ou um profissional ativo marcado como **revisor**. Um caso novo começa com o sócio responsável do cliente; você pode trocá-lo.
 - **Solicitante** (quem pediu a abertura do caso) e **originador** (quem trouxe o trabalho): qualquer profissional ativo.
 - **Revisor do caso:** revisa os lançamentos do caso antes do faturamento; um sócio, ou um profissional marcado como revisor.
+- **Outros revisores:** outros profissionais que também revisam as horas do caso, além do sócio responsável e do revisor do caso (por exemplo, um advogado sênior que acompanha o cliente). Qualquer profissional ativo, até 20 por caso; escolha um de cada vez e use o × para tirá-lo. O sócio responsável e o revisor do caso não entram aqui: eles já revisam o caso.
 - **Unidade do escritório**, **área jurídica** e **subárea:** vêm de **Administração › Tabelas de apoio**. Escolha antes a área: a subárea pertence a ela.
 
 O caso mantém esses valores quando um profissional depois sai ou deixa de ser sócio, ou quando um item é desativado; para escolhê-los de novo, eles precisam estar ativos. Todos os campos são opcionais; o escritório pode torná-los obrigatórios no layout da tela.
 
-Na lista, o **Filtro avançado** oferece cada um deles; a lista ordena pelos nomes da unidade, da área e da subárea, mas não pelo nome de um profissional. A exportação traz todos, com siglas e nomes.
+Na lista, o **Filtro avançado** oferece cada um deles; a lista ordena pelos nomes da unidade, da área e da subárea, mas não pelo nome de um profissional. A exportação traz todos, com siglas e nomes. O campo **Revisor (qualquer papel)** mostra os casos em que um profissional é sócio responsável, revisor do caso ou um dos outros revisores; a exportação traz a coluna **other_reviewers**, com os nomes separados por ponto e vírgula.
 
-Na migração do LegalDesk 12, esses campos vêm da unidade, da área e da subárea jurídica do caso e dos profissionais responsável, solicitante, originador e revisor. Um valor que a migração não encontra deixa o campo vazio e aparece como **pendência de cadastro** com o valor anterior: escolha o certo e salve.
+Na migração do LegalDesk 12, esses campos vêm da unidade, da área e da subárea jurídica do caso e dos profissionais responsável, solicitante, originador e revisor. Um valor que a migração não encontra deixa o campo vazio e aparece como **pendência de cadastro** com o valor anterior: escolha o certo e salve. Os **outros revisores** vêm dos revisores do caso do LegalDesk 12; um profissional que não foi migrado fica de fora e aparece como pendência, e um caso com mais de 20 recebe os 20 primeiros, também com uma pendência.
 
 ## Faturamento e pagadores
 

@@ -112,6 +112,25 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
             payor.HasIndex("ArrangementId", nameof(ArrangementPayor.PersonId));
             payor.HasIndex(p => p.PersonId);
             payor.HasIndex(p => p.AddressId);
+            payor.Property(p => p.CurrencyOverride).HasMaxLength(3);
+            payor.Property(p => p.InvoiceLanguageOverride).HasMaxLength(5);
+            payor.Property(p => p.CoverLetterLanguageOverride).HasMaxLength(5);
+
+            // Invoice Contacts (ADR-0035 §7, spec §1.2). person_id references Legal's person, and email_id, address_id and
+            // phone_id its contact points (never deleted, ADR-0035 §3): cross-module foreign keys written as SQL in the migration.
+            payor.OwnsMany(p => p.Contacts, contact =>
+            {
+                contact.ToTable(this.PortableTable("billing_arrangement_payor_contact"));
+                contact.WithOwner().HasForeignKey("PayorId").HasConstraintName(this.IsOracle() ? "FK_BILLING_ARRANGEMENT_PAYOR_CONTACT_PAYOR" : "fk_billing_arrangement_payor_contact_payor"); // within PostgreSQL's 63 characters
+                contact.HasKey(c => c.Id);
+                contact.Property(c => c.Id).ValueGeneratedNever();
+                contact.HasIndex("PayorId", nameof(InvoiceContact.SortOrder));
+                contact.HasIndex(c => c.PersonId); // merges and "used as Invoice Contact" look Persons up
+                contact.HasIndex(c => c.EmailId);
+                contact.HasIndex(c => c.AddressId);
+                contact.HasIndex(c => c.PhoneId);
+            });
+            payor.Navigation(p => p.Contacts).HasField("_contacts");
         });
         arrangement.Navigation(a => a.Payors).HasField("_payors");
         arrangement.HasMany(a => a.Coverage).WithOne().HasForeignKey(c => c.ArrangementId).OnDelete(DeleteBehavior.Cascade);

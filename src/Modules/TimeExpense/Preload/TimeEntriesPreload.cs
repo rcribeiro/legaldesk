@@ -38,7 +38,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         .. Columns("FAT_TIMESHEET", "ID_TIMESHEET", "ID_CASO", "DATA", "ID_PROFISSIONAL_TRAB", "ID_PROFISSIONAL_REV", "ID_TIPOATIVIDADE",
             "HORA_TRABALHADA", "HORA_REVISADA", "DESCRICAO", "OBSERVACAO", "COBRAVEL", "SITUACAO", "REVISAO_FATURAMENTO", "ID_PREFATURA", "ID_REVISAO_FIXO",
             "FLUXO_APROVACAO", "MOTIVO_REPROVACAO", "ID_PROFISSIONAL_REPROVACAO", "DATA_REPROVACAO", "DATA_REENVIO_REVISAO", "JUSTIFICATIVA_PROFISSIONAL",
-            "SITUACAO_JUSTIFICATIVA", "DATA_ALTERACAO"),
+            "SITUACAO_JUSTIFICATIVA", "DATA_ALTERACAO", "USUARIO_INCLUSAO"),
         .. Columns("CAD_MOTIVO_REPROVACAO", "ID_MOTIVO_REPROVACAO", "DESCRICAO", "ATIVO"),
         .. Columns("FAT_TIMESHEET_FLUXO_APROV", "ID_TIMESHEET", "ID_MOTIVO_REPROVACAO"),
     ];
@@ -102,7 +102,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
                    t.id_prefatura, t.id_revisao_fixo, t.fluxo_aprovacao, t.motivo_reprovacao, t.id_profissional_reprovacao,
                    TO_CHAR(t.data_reprovacao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS reprovado_em,
                    TO_CHAR(t.data_reenvio_revisao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS reenviado_em, t.justificativa_profissional,
-                   t.situacao_justificativa, TO_CHAR(t.data_alteracao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS alterado_em,
+                   t.situacao_justificativa, TO_CHAR(t.data_alteracao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS alterado_em, t.usuario_inclusao,
                    c.id_caso AS caso_legado, pt.id_profissional AS trab_legado, pr.id_profissional AS rev_legado
             FROM {s}.fat_timesheet t
             LEFT JOIN {s}.cad_caso c ON c.id_caso = t.id_caso
@@ -374,11 +374,13 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
                     entry.ApplyLegacyApproval(approval.Status, approval.RejectedBy, approval.RejectedAt, approval.Note, approval.ResubmittedAt, approval.Response);
                 }
 
+                entry.SetLegacyRecorder(row.Text("USUARIO_INCLUSAO"));
                 report.CountUpdated();
             }
             else
             {
                 entry = TimeEntry.FromLegacy(TimeEntrySource, legacyId, clock.Now);
+                entry.SetLegacyRecorder(row.Text("USUARIO_INCLUSAO"));
                 entry.ApplyLegacy(data, billedAs, status, reviewed, onPreBill, clock.Now, billableMinutes);
                 entry.ApplyLegacyApproval(approval.Status, approval.RejectedBy, approval.RejectedAt, approval.Note, approval.ResubmittedAt, approval.Response);
                 db.TimeEntries.Add(entry);

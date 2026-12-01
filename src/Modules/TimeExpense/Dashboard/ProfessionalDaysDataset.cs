@@ -64,7 +64,9 @@ internal sealed class ProfessionalDaysDataset(TimeExpenseDbContext db, IWorkingD
             var teamDay = period.To < clock.Today ? period.To : clock.Today;
             var team = own is null ? [] : (await workGroups.ManagedAsync(access.Login, WorkGroupPurpose.TimeEntries, teamDay, ct)).Keys.Append(own.Value).ToList();
             professionals = professionals.WhereIn(p => p.Id, team);
-            entries = await TimeEntryScope.VisibleAsync(db, directory, access.Login, ct) is { } visible ? entries.Where(visible) : entries.Where(_ => false);
+            entries = await TimeEntryScope.VisibleAsync(db, directory, access.Login, ct, recorded: TimeEntryScope.SeesRecorded(access.Permissions)) is { } visible
+                ? entries.Where(visible)
+                : entries.Where(_ => false);
         }
 
         foreach (var filter in query.AllFilters)
