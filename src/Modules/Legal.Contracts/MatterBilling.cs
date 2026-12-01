@@ -65,7 +65,7 @@ public static class MatterPayorIssues
     /// </summary>
     public static IReadOnlyList<string> Codes { get; } =
         [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate, CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated,
-         MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid];
+            PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied, MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid];
 
     /// <summary>
     /// The Matter was in two LegalDesk 12 billing rules: it went to the most recently created one (raised by Billing's Pre-load,
@@ -81,6 +81,21 @@ public static class MatterPayorIssues
 
     /// <summary>A Payor of the Matter's billing rule wasn't migrated and was left out (raised by Billing's Pre-load). The value is its legacy id.</summary>
     public const string PayorNotMigrated = "payor-not-migrated";
+
+    /// <summary>
+    /// A Payor of the Matter's billing rule had a suggested discount (LegalDesk 12 <c>CAD_REGRA_FATURAMENTO_PAGADOR.DESCONTO_PADRAO</c>,
+    /// not zero) that no LegalDesk 12 computation ever applied to an invoice, so it is not migrated as the Payor's discount (raised by
+    /// Billing's Pre-load; docs/specs/billing-arrangements.md §8). Informational: the firm sets it on the arrangement to apply it.
+    /// The value names the Payor and the percentage.
+    /// </summary>
+    public const string PayorSuggestedDiscountNotApplied = "payor-suggested-discount-not-applied";
+
+    /// <summary>
+    /// Like <see cref="PayorSuggestedDiscountNotApplied"/> for the Payor's currency and invoice and cover-letter languages
+    /// (<c>ID_MOEDA</c>, <c>ID_IDIOMARELATORIO</c>, <c>ID_IDIOMACARTA</c>) when they differ from the arrangement's: never applied by
+    /// LegalDesk 12, so not migrated. The value names the Payor and the legacy codes.
+    /// </summary>
+    public const string PayorSuggestedTermsNotApplied = "payor-suggested-terms-not-applied";
 
     /// <summary>
     /// A Caso of a SISJURI group whose currency, languages or Payors differ from the mother Caso's, whose settings the group's arrangement
@@ -102,5 +117,6 @@ public static class MatterPayorIssues
 
     /// <summary>The Matter issues Billing's Pre-load step raises and owns: Legal's step never resolves them.</summary>
     public static IReadOnlyList<string> RaisedByBillingPreload { get; } =
-        [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated, MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid];
+        [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated, PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied,
+         MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid];
 }

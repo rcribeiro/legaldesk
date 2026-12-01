@@ -15,12 +15,21 @@ export type ContactRow = {
 };
 
 /** A Payor's own values as typed ("" = the arrangement's). */
-export type OverrideRow = { currency: string; invoiceLanguage: string; coverLetterLanguage: string };
+export type OverrideRow = { currency: string; invoiceLanguage: string; coverLetterLanguage: string; discount: string };
 
 /** The arrangement's values the overrides fall back to. */
-export type ArrangementTerms = { currency: string; invoiceLanguage: string; coverLetterLanguage: string };
+export type ArrangementTerms = {
+  currency: string;
+  invoiceLanguage: string;
+  coverLetterLanguage: string;
+  /** The standard discount (%) in force this month, as the form has it; null when there is none. */
+  standardDiscount: number | null;
+  /** Whether other percentage discounts (a Matter subset, a Matter discount) also apply on fees this month. */
+  otherPercentageDiscounts: boolean;
+};
 
-export const hasOverrides = (o: OverrideRow) => !!(o.currency.trim() || o.invoiceLanguage || o.coverLetterLanguage);
+export const hasOverrides = (o: OverrideRow) =>
+  !!(o.currency.trim() || o.invoiceLanguage || o.coverLetterLanguage || o.discount.trim());
 
 export function contactFrom(person: PayorCandidate, primary: boolean): ContactRow {
   return {

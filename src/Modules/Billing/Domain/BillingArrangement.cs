@@ -324,7 +324,8 @@ public sealed class BillingArrangement : IVersioned
     /// Merged Persons' shares move to the kept Person (ADR-0028 §5, spec rule 13). If both paid, they become one Payor with the
     /// shares added, at the kept Person's own row's address, so each Person still appears once and the shares still add up.
     /// </summary>
-    internal bool MovePayors(IReadOnlySet<Guid> merged, Guid kept)
+    /// <param name="notes">Receives what the merge discarded (a merged Payor's own discount), for the history.</param>
+    internal bool MovePayors(IReadOnlySet<Guid> merged, Guid kept, List<string>? notes = null)
     {
         // Invoice Contacts are a role of their Person too (ADR-0035 §6): they move to the kept Person with their contact points,
         // whose ids the merge keeps.
@@ -352,7 +353,11 @@ public sealed class BillingArrangement : IVersioned
             var first = ordered[0];
             foreach (var other in ordered.Skip(1))
             {
-                first.Absorb(other);
+                if (first.Absorb(other) is { } note)
+                {
+                    notes?.Add(note);
+                }
+
                 _payors.Remove(other);
             }
         }
@@ -393,13 +398,21 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
     public string? CoverLetterLanguageOverride { get; private set; }
 
     /// <summary>
+    /// The Payor's own discount (%), replacing the arrangement's percentage discounts on this Payor's share (spec §1.2, §3
+    /// step 5; LegalDesk 12 <c>CAD_REGRA_FATURAMENTO_PAGADOR.DESCONTO_PADRAO</c>); null means the arrangement's discounts.
+    /// −99.99 to 100.00, two decimals (negative is a surcharge).
+    /// </summary>
+    public decimal? DiscountOverride { get; private set; }
+
+    /// <summary>
     /// Who receives this Payor's Invoice (glossary: Invoice Contact; ADR-0035 §7): exactly one primary (the addressee, "A/C"),
     /// the others copied, in <see cref="InvoiceContact.SortOrder"/>.
     /// </summary>
     public IReadOnlyList<InvoiceContact> Contacts => _contacts;
 
     /// <summary>Whether any override is set: the arrangement warns "N pagadores têm valores próprios".</summary>
-    public bool HasOverrides => CurrencyOverride is not null || InvoiceLanguageOverride is not null || CoverLetterLanguageOverride is not null;
+    public bool HasOverrides =>
+        CurrencyOverride is not null || InvoiceLanguageOverride is not null || CoverLetterLanguageOverride is not null || DiscountOverride is not null;
 
     internal void Set(PayorData data, DateTimeOffset now)
     {
@@ -409,6 +422,7 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
         if (data.Overrides is { } o)
         {
             CurrencyOverride = o.Currency;
+            DiscountOverride = o.Discount;
             InvoiceLanguageOverride = o.InvoiceLanguage;
             CoverLetterLanguageOverride = o.CoverLetterLanguage;
         }
@@ -465,7 +479,11 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
         return true;
     }
 
-    internal void Absorb(ArrangementPayor other)
+    /// <summary>
+    /// Takes in a merged Payor's share and contacts. Its own discount is never carried over: applied to the whole merged share,
+    /// it would change what the surviving Payor is billed; a discarded one is returned for the history.
+    /// </summary>
+    internal string? Absorb(ArrangementPayor other)
     {
         Share += other.Share;
         AddressId ??= other.AddressId;
@@ -473,6 +491,9 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
         CurrencyOverride ??= other.CurrencyOverride;
         InvoiceLanguageOverride ??= other.InvoiceLanguageOverride;
         CoverLetterLanguageOverride ??= other.CoverLetterLanguageOverride;
+        var discarded = other.DiscountOverride is { } d && d != DiscountOverride
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"discount {d:0.00}% of the merged Payor discarded; kept {(DiscountOverride is { } k ? $"{k:0.00}%" : "the arrangement's")}")
+            : null;
         var next = _contacts.Count == 0 ? 0 : _contacts.Max(c => c.SortOrder) + 1;
         foreach (var c in other._contacts.Where(c => _contacts.All(mine => mine.PersonId != c.PersonId)).OrderBy(c => c.SortOrder))
         {
@@ -484,6 +505,8 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
         {
             _contacts.OrderBy(c => c.SortOrder).First().Promote();
         }
+
+        return discarded;
     }
 }
 
@@ -528,10 +551,14 @@ public sealed class InvoiceContact(Guid id, Guid personId, Guid? emailId, Guid? 
 /// </summary>
 public static class PayorTerms
 {
-    public static EffectivePayorTerms Resolve(BillingArrangement arrangement, ArrangementPayor payor) => new(
+    /// <param name="month">The month whose standard discount the arrangement's value is (the screen: this month; a Pre-bill: its period).</param>
+    public static EffectivePayorTerms Resolve(BillingArrangement arrangement, ArrangementPayor payor, DateOnly month) => new(
         Pick(payor.CurrencyOverride, arrangement.Currency),
         Pick(payor.InvoiceLanguageOverride, arrangement.InvoiceLanguage),
-        Pick(payor.CoverLetterLanguageOverride, arrangement.CoverLetterLanguage));
+        Pick(payor.CoverLetterLanguageOverride, arrangement.CoverLetterLanguage),
+        payor.DiscountOverride is { } own
+            ? new EffectiveDiscount(own, EffectiveOrigin.Payor)
+            : new EffectiveDiscount(arrangement.StandardDiscountIn(month)?.Value, EffectiveOrigin.Arrangement));
 
     private static Effective<T> Pick<T>(T? own, T? arrangement) =>
         own is not null ? new(own, EffectiveOrigin.Payor) : new(arrangement, EffectiveOrigin.Arrangement);
@@ -550,7 +577,11 @@ public enum EffectiveOrigin
 
 public sealed record Effective<T>(T? Value, EffectiveOrigin Origin);
 
-public sealed record EffectivePayorTerms(Effective<string> Currency, Effective<string> InvoiceLanguage, Effective<string> CoverLetterLanguage);
+public sealed record EffectivePayorTerms(
+    Effective<string> Currency, Effective<string> InvoiceLanguage, Effective<string> CoverLetterLanguage, EffectiveDiscount Discount);
+
+/// <summary>A Payor's effective discount (%): its own, or the arrangement's standard discount in force (null when none).</summary>
+public sealed record EffectiveDiscount(decimal? Percent, EffectiveOrigin Origin);
 
 /// <summary>
 /// One row of an arrangement's Billing Coverage (glossary: Billing Coverage): it bills one kind of item of one Matter from
@@ -643,7 +674,7 @@ public sealed record PayorData(
     Guid PersonId, Guid? AddressId, decimal Share, string? PoNumber = null, PayorOverrides? Overrides = null, IReadOnlyList<InvoiceContactData>? Contacts = null);
 
 /// <summary>A Payor's own values (spec §1.2): null means the arrangement's.</summary>
-public sealed record PayorOverrides(string? Currency = null, string? InvoiceLanguage = null, string? CoverLetterLanguage = null);
+public sealed record PayorOverrides(string? Currency = null, string? InvoiceLanguage = null, string? CoverLetterLanguage = null, decimal? Discount = null);
 
 /// <summary>An Invoice Contact as sent: blank e-mail or phone means the Person's main one; blank address, the Payor's billing address.</summary>
 public sealed record InvoiceContactData(Guid PersonId, Guid? EmailId = null, Guid? AddressId = null, Guid? PhoneId = null, bool Primary = false);

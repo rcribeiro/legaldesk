@@ -251,6 +251,12 @@ export const dataIssueMessages = defineMessages({
     "payor-not-migrated": "Pagador da regra não foi trazido",
     "payor-not-migrated.help":
       "Um pagador da regra de faturamento do sistema anterior (código ao lado) não foi trazido e ficou de fora. Confira os pagadores da regra e salve.",
+    "payor-suggested-discount-not-applied": "Desconto sugerido do pagador não aplicado",
+    "payor-suggested-discount-not-applied.help":
+      "O LegalDesk 12 tinha um desconto sugerido para este pagador (ao lado) que nunca foi aplicado às faturas, por isso ele não foi trazido. Se quiser aplicá-lo, informe-o no desconto do pagador na regra e salve; se não, apenas salve a regra.",
+    "payor-suggested-terms-not-applied": "Moeda ou idioma sugerido do pagador não aplicado",
+    "payor-suggested-terms-not-applied.help":
+      "O LegalDesk 12 tinha uma moeda ou idioma sugerido para este pagador (ao lado) que nunca foi aplicado às faturas, por isso não foi trazido. Se quiser aplicá-lo, informe-o nos valores do pagador na regra e salve; se não, apenas salve a regra.",
     "arrangement-member-differs": "Caso agrupado com dados diferentes do caso mãe",
     "arrangement-member-differs.help":
       "No SISJURI, o caso estava agrupado sob um caso mãe e a regra de faturamento do grupo ficou com os dados do caso mãe. A moeda, os idiomas ou os pagadores deste caso eram diferentes (ao lado). Confira a regra e salve.",
@@ -546,6 +552,12 @@ export const dataIssueMessages = defineMessages({
     "payor-not-migrated": "A payor of the rule wasn't brought over",
     "payor-not-migrated.help":
       "A payor of the previous system's billing rule (code shown) wasn't brought over and was left out. Check the arrangement's payors and save it.",
+    "payor-suggested-discount-not-applied": "Payor's suggested discount not applied",
+    "payor-suggested-discount-not-applied.help":
+      "LegalDesk 12 had a suggested discount for this payor (shown alongside) that was never applied to invoices, so it wasn't brought over. To apply it, set it as the payor's discount on the arrangement and save; otherwise just save the arrangement.",
+    "payor-suggested-terms-not-applied": "Payor's suggested currency or language not applied",
+    "payor-suggested-terms-not-applied.help":
+      "LegalDesk 12 had a suggested currency or language for this payor (shown alongside) that was never applied to invoices, so it wasn't brought over. To apply it, set it in the payor's own values on the arrangement and save; otherwise just save the arrangement.",
     "arrangement-member-differs": "Grouped matter with details different from the lead matter",
     "arrangement-member-differs.help":
       "In SISJURI the matter was grouped under a lead matter, and the group's billing arrangement took the lead matter's details. This matter's currency, languages or payors were different (shown). Check the arrangement and save it.",
@@ -844,6 +856,12 @@ export const dataIssueMessages = defineMessages({
     "payor-not-migrated": "Un pagador de la regla no se trajo",
     "payor-not-migrated.help":
       "Un pagador de la regla de facturación del sistema anterior (código al lado) no se trajo y quedó fuera. Revisa los pagadores del acuerdo y guárdalo.",
+    "payor-suggested-discount-not-applied": "Descuento sugerido del pagador no aplicado",
+    "payor-suggested-discount-not-applied.help":
+      "LegalDesk 12 tenía un descuento sugerido para este pagador (al lado) que nunca se aplicó a las facturas, por eso no se trajo. Para aplicarlo, ingrésalo como descuento del pagador en el acuerdo y guárdalo; si no, solo guarda el acuerdo.",
+    "payor-suggested-terms-not-applied": "Moneda o idioma sugerido del pagador no aplicado",
+    "payor-suggested-terms-not-applied.help":
+      "LegalDesk 12 tenía una moneda o idioma sugerido para este pagador (al lado) que nunca se aplicó a las facturas, por eso no se trajo. Para aplicarlo, ingrésalo en los valores propios del pagador en el acuerdo y guárdalo; si no, solo guarda el acuerdo.",
     "arrangement-member-differs": "Asunto agrupado con datos distintos del asunto principal",
     "arrangement-member-differs.help":
       "En SISJURI el asunto estaba agrupado bajo un asunto principal, y el acuerdo de facturación del grupo tomó los datos del principal. La moneda, los idiomas o los pagadores de este asunto eran distintos (al lado). Revisa el acuerdo y guárdalo.",

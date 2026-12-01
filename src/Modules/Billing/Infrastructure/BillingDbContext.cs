@@ -116,7 +116,11 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         arrangement.Property(a => a.Version).IsConcurrencyToken();
         arrangement.OwnsMany(a => a.Payors, payor =>
         {
-            payor.ToTable(this.PortableTable("billing_arrangement_payor"), t => t.HasRange(this, "share_percent", 0.01m, 100m));
+            payor.ToTable(this.PortableTable("billing_arrangement_payor"), t =>
+            {
+                t.HasRange(this, "share_percent", 0.01m, 100m);
+                t.HasRange(this, "discount_override_percent", -99.99m, 100m);
+            });
             payor.WithOwner().HasForeignKey("ArrangementId");
             payor.HasKey(p => p.Id);
             payor.Property(p => p.Id).ValueGeneratedNever();
@@ -130,6 +134,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
             payor.Property(p => p.CurrencyOverride).HasMaxLength(3);
             payor.Property(p => p.InvoiceLanguageOverride).HasMaxLength(5);
             payor.Property(p => p.CoverLetterLanguageOverride).HasMaxLength(5);
+            payor.Property(p => p.DiscountOverride).HasPrecision(5, 2).HasPortableName(this, "discount_override_percent");
 
             // Invoice Contacts (ADR-0035 §7, spec §1.2). person_id references Legal's person, and email_id, address_id and
             // phone_id its contact points (never deleted, ADR-0035 §3): cross-module foreign keys written as SQL in the migration.

@@ -5,6 +5,7 @@ import { Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 
+import { parseDecimalInput } from "./decimal-input.ts";
 import { billingMessages } from "./messages";
 import type { ArrangementTerms, ContactRow, OverrideRow } from "./payor-rows";
 
@@ -33,7 +34,7 @@ export function PayorDetails({
   onOverrides: (row: OverrideRow) => void;
   picker: ReactNode;
 }) {
-  const { m, format } = useI18n(billingMessages);
+  const { m, format, number, locale } = useI18n(billingMessages);
   const set = (j: number, patch: Partial<ContactRow>) =>
     onContacts(contacts.map((c, k) => (k === j ? { ...c, ...patch } : c)));
   const language = (code: string) => (code ? (m[`language.${code}` as "language.pt-BR"] ?? code) : m.sameAsInvoice);
@@ -41,6 +42,16 @@ export function PayorDetails({
     own
       ? format(m.effectiveFromPayor, { value: show(own) })
       : format(m.effectiveFromArrangement, { value: show(inherited) });
+  const discountEffective = () => {
+    const own = parseDecimalInput(overrides.discount, locale);
+    if (own !== null && Number.isNaN(own)) return m.invalidNumber;
+    if (own !== null) return `${format(m.effectiveFromPayor, { value: `${number(own)}%` })} ${m.payorDiscountReplaces}`;
+    const standard = terms.standardDiscount;
+    if (standard !== null && terms.otherPercentageDiscounts)
+      return format(m.effectiveStandardAndOthers, { value: `${number(standard)}%` });
+    if (standard !== null) return format(m.effectiveStandardOnly, { value: `${number(standard)}%` });
+    return terms.otherPercentageDiscounts ? m.effectiveOthersOnly : m.noStandardDiscount;
+  };
   const contactError = (j: number) =>
     ["personId", "emailId", "addressId", "phoneId"]
       .map((f) => errors[`payors[${index}].contacts[${j}].${f}`])
@@ -137,7 +148,7 @@ export function PayorDetails({
       <section className="flex flex-col gap-2" aria-label={`${m.payorOverrides}: ${payorName}`}>
         <h4 className="text-sm font-semibold">{m.payorOverrides}</h4>
         <p className="text-xs text-muted-foreground">{m.payorOverridesHelp}</p>
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-4">
           <label className="flex flex-col gap-1 text-xs">
             {m.currency}
             <Input
@@ -185,12 +196,26 @@ export function PayorDetails({
               {effective(overrides.coverLetterLanguage, terms.coverLetterLanguage, language)}
             </span>
           </label>
+          <label className="flex flex-col gap-1 text-xs" data-tour={index === 0 ? "payor-discount" : undefined}>
+            {m.payorDiscount}
+            <Input
+              inputMode="decimal"
+              value={overrides.discount}
+              aria-invalid={!!errors[`payors[${index}].overrides.discount`]}
+              onChange={(e) => onOverrides({ ...overrides, discount: e.target.value })}
+            />
+            <span className="text-muted-foreground" data-testid={`effective-discount-${index}`}>
+              {discountEffective()}
+            </span>
+          </label>
         </div>
-        {errors[`payors[${index}].overrides.currency`] && (
-          <p role="alert" className="text-xs text-destructive">
-            {errors[`payors[${index}].overrides.currency`]}
-          </p>
-        )}
+        {[errors[`payors[${index}].overrides.currency`], errors[`payors[${index}].overrides.discount`]]
+          .filter(Boolean)
+          .map((error) => (
+            <p key={error} role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          ))}
       </section>
     </div>
   );
