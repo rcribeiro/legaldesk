@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Security.Claims;
 using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Identity.Domain;
@@ -5,6 +6,7 @@ using LegalDesk.Platform.Identity.Infrastructure;
 using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Caching;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Platform.Identity.Application;
 
@@ -21,7 +23,7 @@ namespace LegalDesk.Platform.Identity.Application;
 /// one row (a primary-key lookup) instead of resolving again (2-3 queries), and the first request after a change, on any API
 /// instance, misses the cache and resolves afresh: a revoked Permission is refused at once.
 /// </summary>
-internal sealed class AccessResolver(IdentityDbContext db, ITenantContext tenant, BoundedCache<AccessCache> cache) : IAccess
+internal sealed class AccessResolver(IdentityDbContext db, ITenantContext tenant, BoundedCache<AccessCache> cache, ITenantScopeFactory scopes) : IAccess
 {
     private readonly Dictionary<string, AccessSnapshot> resolved = new(StringComparer.Ordinal);
 
@@ -39,11 +41,17 @@ internal sealed class AccessResolver(IdentityDbContext db, ITenantContext tenant
         }
 
         var tenantAdmin = user.IsInRole(LegalDeskRoles.TenantAdmin);
+        if (db.Database.CurrentTransaction is not null)
+        {
+            // Inside an Identity transaction the data may be uncommitted: resolve here, and cache nothing.
+            return resolved[login] = await ResolveAsync(db, login, tenantAdmin, cancellationToken);
+        }
+
         // The stamp first, then the data: a change committed in between leaves fresher data under the older stamp, never the reverse.
         var generation = await db.Generation.AsNoTracking().Where(g => g.Id == AccessGeneration.RowId).Select(g => g.Value).FirstOrDefaultAsync(cancellationToken);
         var snapshot = await cache.Cache.GetOrLoadAsync(
             new AccessCache.Key(tenant.SchemaName, login, tenantAdmin, generation),
-            () => ResolveAsync(login, tenantAdmin, CancellationToken.None),
+            () => LoadAsync(tenant.Slug!, login, tenantAdmin),
             AccessCache.Expiry,
             AccessCache.SizeOf,
             cancellationToken);
@@ -61,14 +69,24 @@ internal sealed class AccessResolver(IdentityDbContext db, ITenantContext tenant
             return null;
         }
 
-        var snapshot = await ResolveAsync(normalized!, user.SignInAdministrator, cancellationToken, profileId);
+        var snapshot = await ResolveAsync(db, normalized!, user.SignInAdministrator, cancellationToken, profileId);
         return snapshot.ActiveProfile?.Id == profileId ? snapshot : null;
     }
 
     /// <summary>Forgets what was resolved in this request (after the User switched Profile).</summary>
     public void Forget(string login) => resolved.Remove(login);
 
-    private async Task<AccessSnapshot> ResolveAsync(string login, bool tenantAdmin, CancellationToken ct, Guid? asProfile = null)
+    /// <summary>
+    /// The shared load of a missing cache entry, in its own Tenant scope: concurrent requests wait for it, so it never uses the
+    /// first caller's DbContext, which that request may dispose (aborted) while the others still wait.
+    /// </summary>
+    private async Task<AccessSnapshot> LoadAsync(string slug, string login, bool tenantAdmin)
+    {
+        await using var scope = scopes.CreateTenantScope(slug);
+        return await ResolveAsync(scope.ServiceProvider.GetRequiredService<IdentityDbContext>(), login, tenantAdmin, CancellationToken.None);
+    }
+
+    private static async Task<AccessSnapshot> ResolveAsync(IdentityDbContext db, string login, bool tenantAdmin, CancellationToken ct, Guid? asProfile = null)
     {
         var stored = await db.Users.AsNoTracking().Where(u => u.Login == login)
             .Select(u => new { u.ActiveProfileId, Ids = u.Profiles.Select(p => p.ProfileId).ToList() })
@@ -94,7 +112,7 @@ internal sealed class AccessResolver(IdentityDbContext db, ITenantContext tenant
         var active = profiles.FirstOrDefault(p => p.Id == (asProfile ?? stored?.ActiveProfileId))
             ?? profiles.FirstOrDefault(p => p.AllPermissions)
             ?? profiles[0];
-        return new AccessSnapshot(login, Ref(active), profiles.Select(Ref).ToList(), active.Granted(), defaultOnly, active.AllPermissions);
+        return new AccessSnapshot(login, Ref(active), profiles.Select(Ref).ToList(), active.Granted().ToFrozenSet(StringComparer.Ordinal), defaultOnly, active.AllPermissions);
     }
 
     private static ProfileRef Ref(Profile p) => new(p.Id, p.Name, p.BuiltInKey);

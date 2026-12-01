@@ -1,10 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Text.Json.Nodes;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Identity.Infrastructure;
+using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.Platform.Tenancy.Contracts.Caching;
 using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -81,6 +85,59 @@ public sealed class AccessCacheTests(DatabaseFixture database)
         {
             Assert.Equal(HttpStatusCode.OK, (await admin.MeasuredGetAsync("GET /api/me/access", "/api/me/access", ct)).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await admin.MeasuredGetAsync("GET /api/access/profiles", "/api/access/profiles", ct)).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task A_request_that_leaves_while_access_loads_never_fails_the_others_waiting_for_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string tenant = "acc_cache_abort";
+        await using var api = await ProvisionedAsync(tenant);
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(LegalDeskClaims.UserName, "ana.admin"), new Claim(LegalDeskClaims.Roles, LegalDeskRoles.TenantAdmin)],
+            "test", LegalDeskClaims.UserName, LegalDeskClaims.Roles));
+
+        for (var round = 0; round < 10; round++)
+        {
+            // A new generation each round: every round's callers miss the cache and share one load.
+            await using (var scope = api.Services.CreateTenantScope(tenant))
+            {
+                await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().Database
+                    .ExecuteSqlRawAsync("UPDATE access_generation SET generation = generation + 1", ct);
+            }
+
+            var callers = Enumerable.Range(0, 8).Select(i => CallAsync(abort: i % 2 == 0)).ToList();
+            var results = await Task.WhenAll(callers);
+            Assert.All(results.Where(r => r is not null), r => Assert.Equal(BuiltInProfiles.Administrator, r!.ActiveProfile?.BuiltInKey));
+            Assert.Equal(4, results.Count(r => r is not null));
+        }
+
+        // An aborted caller cancels its own wait and disposes its scope at once; the others must still get the access.
+        async Task<AccessSnapshot?> CallAsync(bool abort)
+        {
+            var scope = api.Services.CreateTenantScope(tenant);
+            using var leave = new CancellationTokenSource();
+            var call = scope.ServiceProvider.GetRequiredService<IAccess>().OfAsync(principal, abort ? leave.Token : ct);
+            if (!abort)
+            {
+                var snapshot = await call;
+                await scope.DisposeAsync();
+                return snapshot;
+            }
+
+            await leave.CancelAsync();
+            await scope.DisposeAsync();
+            try
+            {
+                await call;
+            }
+            catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException or InvalidOperationException)
+            {
+                // the aborted request's own failure is expected
+            }
+
+            return null;
         }
     }
 
