@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 {
     [DbContext(typeof(BillingDbContext))]
-    [Migration("20261201025650_RatePrecision")]
-    partial class RatePrecision
+    [Migration("20261201071548_RatesPreload")]
+    partial class RatesPreload
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1242,6 +1242,21 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                                 .HasColumnType("uuid")
                                 .HasColumnName("arrangement_id");
 
+                            b1.Property<string>("CoverLetterLanguageOverride")
+                                .HasMaxLength(5)
+                                .HasColumnType("character varying(5)")
+                                .HasColumnName("cover_letter_language_override");
+
+                            b1.Property<string>("CurrencyOverride")
+                                .HasMaxLength(3)
+                                .HasColumnType("character varying(3)")
+                                .HasColumnName("currency_override");
+
+                            b1.Property<string>("InvoiceLanguageOverride")
+                                .HasMaxLength(5)
+                                .HasColumnType("character varying(5)")
+                                .HasColumnName("invoice_language_override");
+
                             b1.Property<Guid>("PersonId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("person_id");
@@ -1276,6 +1291,67 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                             b1.WithOwner()
                                 .HasForeignKey("ArrangementId")
                                 .HasConstraintName("fk_billing_arrangement_payor_billing_arrangement_arrangement_id");
+
+                            b1.OwnsMany("LegalDesk.Modules.Billing.Domain.InvoiceContact", "Contacts", b2 =>
+                                {
+                                    b2.Property<Guid>("Id")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("id");
+
+                                    b2.Property<Guid?>("AddressId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("address_id");
+
+                                    b2.Property<Guid?>("EmailId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("email_id");
+
+                                    b2.Property<bool>("IsPrimary")
+                                        .HasColumnType("boolean")
+                                        .HasColumnName("is_primary");
+
+                                    b2.Property<Guid>("PayorId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("payor_id");
+
+                                    b2.Property<Guid>("PersonId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("person_id");
+
+                                    b2.Property<Guid?>("PhoneId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("phone_id");
+
+                                    b2.Property<int>("SortOrder")
+                                        .HasColumnType("integer")
+                                        .HasColumnName("sort_order");
+
+                                    b2.HasKey("Id")
+                                        .HasName("pk_billing_arrangement_payor_contact");
+
+                                    b2.HasIndex("AddressId")
+                                        .HasDatabaseName("ix_billing_arrangement_payor_contact_address_id");
+
+                                    b2.HasIndex("EmailId")
+                                        .HasDatabaseName("ix_billing_arrangement_payor_contact_email_id");
+
+                                    b2.HasIndex("PersonId")
+                                        .HasDatabaseName("ix_billing_arrangement_payor_contact_person_id");
+
+                                    b2.HasIndex("PhoneId")
+                                        .HasDatabaseName("ix_billing_arrangement_payor_contact_phone_id");
+
+                                    b2.HasIndex("PayorId", "SortOrder")
+                                        .HasDatabaseName("ix_billing_arrangement_payor_contact_payor_id_sort_order");
+
+                                    b2.ToTable("billing_arrangement_payor_contact", (string)null);
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("PayorId")
+                                        .HasConstraintName("fk_billing_arrangement_payor_contact_payor");
+                                });
+
+                            b1.Navigation("Contacts");
                         });
 
                     b.Navigation("Payors");
