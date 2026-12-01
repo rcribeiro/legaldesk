@@ -366,8 +366,9 @@ internal sealed class MatterDirectory(LegalDbContext db) : IMatterDirectory
 
     public async Task<IReadOnlyList<Guid>> DescendantsAsync(IReadOnlyCollection<Guid> parentIds, CancellationToken ct)
     {
+        // A root that is itself a descendant of another root is returned too (a save can touch a parent and its child at once).
         var all = new List<Guid>();
-        var seen = parentIds.ToHashSet();
+        var seen = new HashSet<Guid>();
         var level = parentIds.Distinct().ToList();
         while (level.Count > 0)
         {

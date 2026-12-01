@@ -377,6 +377,12 @@ internal sealed partial class BillingArrangementService(
             return Outcome<ArrangementView>.Invalid(problems);
         }
 
+        // A child's rows go where its parent's same kind is billed (rule 16), checked before overlaps so the reason is the rule.
+        if (await ChildRowsProblemsAsync(arrangement, rows, found, ct) is { Count: > 0 } childProblems)
+        {
+            return Outcome<ArrangementView>.Invalid(childProblems);
+        }
+
         // Children follow their parent's rows (rule 16): the tree is read once, and every descendant is locked with the others.
         var tree = await children.TreeAsync(rows.Select(r => r.MatterId).Distinct().ToList(), ct);
         var followers = tree.Values.SelectMany(c => c).Distinct().ToList();
@@ -400,11 +406,6 @@ internal sealed partial class BillingArrangementService(
         if (problems.Count > 0)
         {
             return Outcome<ArrangementView>.Invalid(problems);
-        }
-
-        if (await ChildRowsProblemsAsync(arrangement, rows, found, ct) is { Count: > 0 } childProblems)
-        {
-            return Outcome<ArrangementView>.Invalid(childProblems);
         }
 
         // Never leave unbilled work without an arrangement (owner decision 2026-11-30): what this arrangement stops covering
