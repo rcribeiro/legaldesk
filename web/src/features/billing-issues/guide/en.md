@@ -7,7 +7,17 @@ A **billing issue** is something that keeps the firm from billing work correctly
 - **Entries with no billing arrangement**: a matter has unbilled entries of one kind (fees, flat-fee services, expenses or success fees) in a month that no [billing arrangement](/billing-arrangements) covers. They won't go on any pre-bill until an arrangement covers them. The issue is raised as soon as the entry is saved, and also by the nightly check.
 - **Arrangement created automatically**: a matter was left with no arrangement at all (for example, because creating it failed part-way) and LegalDesk created its own one. Open the arrangement, check its payors and terms and save it: the issue resolves.
 
-Once pre-bills are generated, generation also records here whatever stops an arrangement's pre-bill (for example, a category with no rate in the rate table, or discounts larger than the amount). That arrangement gets no pre-bill at all, and the others carry on as usual.
+Prebill generation also records here whatever stops an arrangement's prebill. That **arrangement gets no prebill at all**, and the others in the batch carry on as usual. It gathers every cause it finds at once, so you fix them in one pass:
+
+- **No rate on the table**, **no timekeeper period** or **matter with no rate table**: some entry has no hourly rate. The issue says how many entries and timekeepers.
+- **Different currencies** or **no exchange rate**: a matter's time is on rate tables in different currencies, or in a currency other than the arrangement's. For now a prebill is issued only in the arrangement's currency.
+- **Discounts above the amount**: the arrangement's discounts would exceed the fees.
+- **Arrangement not ready**, **flat fee incomplete** or **installment not approved**: something is missing on the arrangement, or it requires installments to be approved and one due in the period isn't yet.
+- **Time waiting for matter review**: the firm turned on **Hold prebills until matter review** (in Settings) and some entry of the period isn't reviewed yet.
+- **Time entry values still updating**: a rate change was still being applied; generate again in a few minutes.
+- **Billing method not available yet**: this version generates hourly prebills and flat fees in installments without adjustment; the other methods come in the next version.
+
+Once the cause is fixed, the next prebill generation for that arrangement generates it and the issue resolves by itself.
 
 ## Where to fix
 

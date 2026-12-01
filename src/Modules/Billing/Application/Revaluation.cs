@@ -14,7 +14,8 @@ namespace LegalDesk.Modules.Billing.Application;
 /// valuation is written only when the inputs' fingerprint changed (the old one goes to history with the cause); Billed and
 /// Written-off entries are frozen, never revalued.
 /// </summary>
-internal sealed class ValuationWriter(BillingDbContext db, BillingClock clock, RateContextLoader loader, IProfessionalPeriods periods, ITenantSettings settings)
+internal sealed class ValuationWriter(
+    BillingDbContext db, BillingClock clock, RateContextLoader loader, IProfessionalPeriods periods, ITenantSettings settings, Prebills.PrebillValuesChanged prebills)
 {
     /// <summary>Tests only: runs just before the batch is saved (to write a conflicting valuation from "another worker").</summary>
     internal Func<Task>? BeforeSaveForTests { get; set; }
@@ -54,6 +55,7 @@ internal sealed class ValuationWriter(BillingDbContext db, BillingClock clock, R
         var stored = await db.Valuations.Where(v => ids.Contains(v.TimeEntryId)).ToDictionaryAsync(v => v.TimeEntryId, ct);
         var now = clock.Now;
         var written = 0;
+        var changed = new List<Guid>();
         foreach (var e in entries)
         {
             stored.TryGetValue(e.Id, out var current);
@@ -76,6 +78,7 @@ internal sealed class ValuationWriter(BillingDbContext db, BillingClock clock, R
             {
                 db.ValuationChanges.Add(TimeEntryValuationChange.Of(current, cause, now));
                 current.Apply(result, state, cause, now);
+                changed.Add(e.Id);
                 written++;
             }
             else if (current.State != state)
@@ -92,6 +95,12 @@ internal sealed class ValuationWriter(BillingDbContext db, BillingClock clock, R
 
         await db.SaveChangesAsync(ct);
         db.ChangeTracker.Clear();
+        if (changed.Count > 0)
+        {
+            await prebills.FlagAsync(changed, cause, ct); // entries on a Pre-bill in review: "Valores mudaram desde a geração"
+            db.ChangeTracker.Clear();
+        }
+
         return written;
     }
 }

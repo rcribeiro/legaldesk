@@ -21,6 +21,9 @@ export const BILLING_ISSUE_CODES = [
   "missing-correction-index",
   "valuation-pending",
   "prebill-not-reconciled",
+  "time-not-reviewed",
+  "instalment-not-approved",
+  "billing-method-not-available",
 ] as const;
 
 export type BillingIssueCode = (typeof BILLING_ISSUE_CODES)[number];
@@ -72,7 +75,10 @@ export function fixLink(issue: Pick<BillingIssue, "code" | "matter" | "arrangeme
     case "discounts-exceed-amount":
     case "arrangement-not-ready":
     case "fixed-fee-incomplete":
+    case "instalment-not-approved":
       return issue.arrangement ? `/billing-arrangements/${issue.arrangement.id}` : null;
+    case "time-not-reviewed":
+      return issue.matter ? `/time-entries/matter-review/${issue.matter.id}` : null;
     default:
       return null;
   }
@@ -190,6 +196,17 @@ export const billingIssueMessages = defineMessages({
     "help.valuation-pending":
       "Uma alteração de valor-hora ainda estava sendo aplicada aos lançamentos deste caso quando a pré-fatura foi gerada; ela não foi gerada com valores antigos.",
     "fix.valuation-pending": "Gerar a pré-fatura de novo em alguns minutos",
+    "code.time-not-reviewed": "Horas aguardando revisão por caso",
+    "help.time-not-reviewed":
+      "O escritório pediu para segurar a pré-fatura até as horas serem revisadas por caso, e este caso ainda tem lançamentos pendentes de revisão.",
+    "fix.time-not-reviewed": "Revisão por caso, filtrada pelo caso",
+    "code.instalment-not-approved": "Parcela sem aprovação",
+    "help.instalment-not-approved": "A regra exige aprovar as parcelas antes de faturar, e uma parcela que vence no período ainda não foi aprovada.",
+    "fix.instalment-not-approved": "Regra de faturamento, aba Honorário fixo",
+    "code.billing-method-not-available": "Forma de cobrança ainda não disponível",
+    "help.billing-method-not-available":
+      "Esta versão gera pré-faturas por hora e de honorário fixo parcelado sem correção. Misto, valor mínimo, limites e correção por índice chegam na próxima versão.",
+    "fix.billing-method-not-available": "Nada a corrigir por enquanto; descarte se quiser",
     "code.prebill-not-reconciled": "Pré-fatura não conferiu",
     "help.prebill-not-reconciled":
       "Antes de gravar a pré-fatura, a conferência dos totais (lançamentos, casos, descontos e pagadores) não fechou, e nada foi gravado.",
@@ -307,6 +324,17 @@ export const billingIssueMessages = defineMessages({
     "help.valuation-pending":
       "A rate change was still being applied to this matter's time entries when the pre-bill was generated, so it wasn't generated with outdated values.",
     "fix.valuation-pending": "Generate the pre-bill again in a few minutes",
+    "code.time-not-reviewed": "Time waiting for matter review",
+    "help.time-not-reviewed":
+      "The firm holds prebills until time is reviewed by matter, and this matter still has entries waiting for review.",
+    "fix.time-not-reviewed": "Matter review, filtered by the matter",
+    "code.instalment-not-approved": "Installment not approved",
+    "help.instalment-not-approved": "The arrangement requires installments to be approved before billing, and one due in the period isn't approved yet.",
+    "fix.instalment-not-approved": "Billing arrangement, Flat fee tab",
+    "code.billing-method-not-available": "Billing method not available yet",
+    "help.billing-method-not-available":
+      "This version generates hourly prebills and flat fees in installments without adjustment. Mixed, minimum fee, caps and index adjustment come in the next version.",
+    "fix.billing-method-not-available": "Nothing to fix yet; dismiss it if you like",
     "code.prebill-not-reconciled": "Prebill didn't reconcile",
     "help.prebill-not-reconciled":
       "Before saving the prebill, the check of its totals (entries, matters, discounts and payors) didn't add up, so nothing was saved.",
@@ -424,6 +452,17 @@ export const billingIssueMessages = defineMessages({
     "help.valuation-pending":
       "Un cambio de tarifa horaria todavía se estaba aplicando a los registros de este asunto cuando se generó la prefactura; no se generó con valores desactualizados.",
     "fix.valuation-pending": "Generar la prefactura de nuevo en unos minutos",
+    "code.time-not-reviewed": "Horas esperando revisión por asunto",
+    "help.time-not-reviewed":
+      "El despacho retiene las prefacturas hasta que las horas se revisen por asunto, y este asunto aún tiene registros pendientes de revisión.",
+    "fix.time-not-reviewed": "Revisión por asunto, filtrada por el asunto",
+    "code.instalment-not-approved": "Cuota sin aprobar",
+    "help.instalment-not-approved": "El acuerdo exige aprobar las cuotas antes de facturar, y una cuota que vence en el período aún no se aprobó.",
+    "fix.instalment-not-approved": "Acuerdo de facturación, pestaña Honorario fijo",
+    "code.billing-method-not-available": "Forma de cobro aún no disponible",
+    "help.billing-method-not-available":
+      "Esta versión genera prefacturas por hora y de honorario fijo en cuotas sin ajuste. Mixto, valor mínimo, topes y ajuste por índice llegan en la próxima versión.",
+    "fix.billing-method-not-available": "Nada que corregir por ahora; descártala si quieres",
     "code.prebill-not-reconciled": "La prefactura no cuadró",
     "help.prebill-not-reconciled":
       "Antes de guardar la prefactura, la revisión de sus totales (registros, asuntos, descuentos y pagadores) no cuadró, y no se guardó nada.",

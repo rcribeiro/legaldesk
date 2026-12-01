@@ -7,7 +7,17 @@ Uma **pendência de faturamento** é algo que impede o escritório de faturar co
 - **Lançamentos sem regra de faturamento**: um caso tem lançamentos ainda não faturados de um tipo (honorários, tabelado, despesas ou êxito) num mês que nenhuma [regra de faturamento](/billing-arrangements) cobre. Eles não vão para nenhuma pré-fatura até que uma regra os cubra. A pendência é aberta assim que o lançamento é salvo e também na conferência de toda noite.
 - **Regra criada automaticamente**: um caso ficou sem nenhuma regra (por exemplo, por uma falha ao criá-lo) e o LegalDesk criou a regra própria dele. Abra a regra, confira pagadores e condições e salve: a pendência se resolve.
 
-Quando a emissão de pré-faturas chegar, ela também registra aqui o que impedir a pré-fatura de uma regra (por exemplo, uma categoria sem valor na tabela de honorários ou descontos maiores que o valor). Nesse caso a regra inteira fica sem pré-fatura, e as demais seguem normalmente.
+A geração de pré-faturas também registra aqui o que impede a pré-fatura de uma regra. Nesse caso a **regra inteira fica sem pré-fatura**, e as demais do lote seguem normalmente. Ela junta todas as causas que encontra de uma vez, para você corrigir tudo numa passada:
+
+- **Sem valor na tabela**, **sem período do profissional** ou **caso sem tabela de honorários**: algum lançamento não tem valor-hora. A pendência diz quantos lançamentos e profissionais.
+- **Moedas diferentes** ou **sem câmbio**: as horas de um caso estão em tabelas de moedas diferentes, ou numa moeda diferente da regra. Por enquanto a pré-fatura sai só na moeda da regra.
+- **Descontos maiores que o valor**: os descontos da regra passariam do valor dos honorários.
+- **Regra incompleta**, **honorário fixo incompleto** ou **parcela sem aprovação**: falta algo na regra, ou a regra exige aprovar as parcelas e uma que vence no período ainda não foi aprovada.
+- **Horas aguardando revisão por caso**: o escritório ligou **Segurar pré-faturas até a revisão por caso** (em Configurações) e algum lançamento do período ainda não foi revisado.
+- **Valores dos lançamentos em atualização**: uma mudança de valor-hora ainda estava sendo aplicada; gere de novo em alguns minutos.
+- **Forma de cobrança ainda não disponível**: esta versão gera pré-faturas por hora e de honorário fixo parcelado sem correção; as demais formas chegam na próxima versão.
+
+Corrigida a causa, a próxima geração de pré-faturas dessa regra a gera e a pendência se resolve sozinha.
 
 ## Onde corrigir
 

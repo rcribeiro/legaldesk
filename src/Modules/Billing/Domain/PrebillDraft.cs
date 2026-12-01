@@ -14,6 +14,12 @@ public sealed record PrebillGenerated(PrebillDraft Draft) : PrebillUnitResult;
 /// <summary>Causes that keep the arrangement's Pre-bill from being correct: one Billing Issue each (billing-arrangements §13).</summary>
 public sealed record PrebillIssuesFound(IReadOnlyList<EmissionIssue> Issues) : PrebillUnitResult;
 
+/// <summary>
+/// Billing Issues another service already raised and keeps (the valuation drain's <c>valuation-pending</c>): the unit ends with them,
+/// raising nothing itself.
+/// </summary>
+public sealed record PrebillIssuesRaisedElsewhere(string Code, int Count) : PrebillUnitResult;
+
 /// <summary>No line results; <paramref name="Note"/> says which open Pre-bills hold the rest (spec §3.4 step 8).</summary>
 public sealed record PrebillNothingToBill(string? Note = null) : PrebillUnitResult;
 

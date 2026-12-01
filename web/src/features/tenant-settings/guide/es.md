@@ -69,3 +69,5 @@ Donde LegalDesk muestra horas decimales (por ejemplo, en el total de la semana d
 ## Valor de las horas
 
 El valor de un registro es la **tarifa horaria por el tiempo facturable**. En **Redondeo del valor de cada registro**, elige redondear **al centavo en cada registro** (lo predeterminado; por ejemplo, 70 minutos a R$ 415,00 valen R$ 484,17) o **no redondear** y dejar el redondeo para el total de la prefactura (los mismos 70 minutos valen R$ 484,1666…). Los estudios que vienen de SISJURI empiezan sin redondear, como él guardaba el valor. El redondeo es siempre comercial: medio centavo redondea hacia arriba.
+
+**Retener prefacturas hasta la revisión por asunto** (desactivado por defecto): activado, un acuerdo de facturación solo genera prefactura cuando todos los registros facturables del período estén revisados por asunto. Hasta entonces tiene la pendiente de facturación **Horas esperando revisión por asunto**, que dice cuántos registros de cada asunto faltan. Desactivado, la prefactura sale en el acto, y cada línea muestra si el registro ya fue revisado.
