@@ -627,7 +627,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         await GiveAsync(Permissions.TimeEntriesViewOwnBillableTime);
         mine = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/{(string)entry["id"]!}", ct), ct);
         Assert.Equal((90, true, null), ((int)mine["billableMinutes"]!, (bool)mine["billableMinutesSet"]!, (string?)mine["billingStatus"]));
-        Assert.Equal(HttpStatusCode.BadRequest, (await s.Lawyer.GetAsync($"/api/time-entries?{day}&sort=-billableMinutes", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await s.Lawyer.GetAsync($"/api/time-entries?{day}&sort=-billableMinutes", ct)).StatusCode);
         Assert.Null((await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries?{day}", ct), ct))["totals"]!["billableMinutes"]);
         await Assert.ThrowsAsync<DatasetQueryException>(() => MeasureAsync(Permissions.TimeEntriesViewOwnBillableTime));
 
