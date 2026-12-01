@@ -577,7 +577,7 @@ internal sealed partial class BillingArrangementService(
 
         if (followers.Count > 0)
         {
-            await FollowParentAsync(matterId, move.ItemKind, from, null, target, [], actor.Login, now, ct); // rule 16: its children move with it
+            await FollowParentAsync(matterId, move.ItemKind, from, null, target, new HashSet<(Guid, ItemKind)>(), actor.Login, now, ct); // rule 16: its children move with it
         }
 
         var inLines = touched.GetValueOrDefault(target.Id) ?? [];
@@ -826,14 +826,14 @@ internal sealed partial class BillingArrangementService(
                     if (rFrom < start)
                     {
                         r.EndAt(Months.Previous(start));
-                        if (end is { } e && (rTo is null || rTo > e))
+                        if (end is { } after && (rTo is null || rTo > after))
                         {
-                            db.Coverage.Add(BillingCoverage.Create(r.ArrangementId, child, kind, e.AddMonths(1), rTo, user, now)); // what was after the range
+                            db.Coverage.Add(BillingCoverage.Create(r.ArrangementId, child, kind, after.AddMonths(1), rTo, user, now)); // what was after the range
                         }
                     }
-                    else if (end is { } e && (rTo is null || rTo > e))
+                    else if (end is { } last && (rTo is null || rTo > last))
                     {
-                        r.Set(e.AddMonths(1), rTo);
+                        r.Set(last.AddMonths(1), rTo);
                     }
                     else
                     {

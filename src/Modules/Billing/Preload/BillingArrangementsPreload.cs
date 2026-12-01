@@ -941,7 +941,7 @@ internal sealed partial class BillingArrangementsPreload(
 
                 if (!own.TryGetValue(legacy, out var arrangement))
                 {
-                    kept[legacy] = kept.TryGetValue(legacy, out var rules) && !rules.Split("; ").Contains(h.Rule) ? $"{rules}; {h.Rule}" : h.Rule;
+                    kept[legacy] = !kept.TryGetValue(legacy, out var named) ? h.Rule : named.Split("; ").Contains(h.Rule) ? named : $"{named}; {h.Rule}";
                     continue; // no own arrangement to go back to: the row stays where it is
                 }
 
