@@ -11,7 +11,7 @@ export const fixedFeeSettingsMessages = defineMessages({
     consumesTime: "Lançamentos do período da parcela vão com ela",
     consumesTimeHelp:
       'Numa regra de honorário fixo, os lançamentos faturáveis do período de referência de uma parcela faturada aparecem com ela, a 0,00 ("Incluído no honorário fixo"), e ficam faturados. Desmarcado, ficam pendentes de faturamento.',
-    save: "Salvar",
+    save: "Salvar honorário fixo",
     saved: "Configurações salvas.",
     invalidDays: "Digite um número inteiro de dias, de 0 a 365.",
   },
@@ -24,7 +24,7 @@ export const fixedFeeSettingsMessages = defineMessages({
     consumesTime: "Time entries of the installment's period are billed with it",
     consumesTimeHelp:
       'On a flat-fee arrangement, the billable time entries dated in a billed installment\'s reference period are listed with it at 0.00 ("Included in the flat fee") and become billed. Unticked, they stay unbilled.',
-    save: "Save",
+    save: "Save flat fee settings",
     saved: "Settings saved.",
     invalidDays: "Type a whole number of days, from 0 to 365.",
   },
@@ -37,7 +37,7 @@ export const fixedFeeSettingsMessages = defineMessages({
     consumesTime: "Los registros del período de la cuota van con ella",
     consumesTimeHelp:
       'En un acuerdo de honorario fijo, los registros facturables del período de referencia de una cuota facturada aparecen con ella a 0,00 ("Incluido en el honorario fijo") y quedan facturados. Desmarcado, quedan pendientes de facturación.',
-    save: "Guardar",
+    save: "Guardar honorario fijo",
     saved: "Configuración guardada.",
     invalidDays: "Escribe un número entero de días, de 0 a 365.",
   },
