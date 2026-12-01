@@ -203,6 +203,32 @@ export type PrebillBatch = {
   notCoveredIssues: number;
 };
 
+export type PrebillBatchRow = Pick<
+  PrebillBatch,
+  | "id"
+  | "number"
+  | "state"
+  | "criterion"
+  | "feesFrom"
+  | "feesTo"
+  | "parentId"
+  | "requestedBy"
+  | "requestedAt"
+  | "finishedAt"
+  | "outcomes"
+  | "units"
+  | "weight"
+  | "weightDone"
+>;
+
+export type PrebillBatchPage = {
+  items: PrebillBatchRow[];
+  next: string | null;
+  pageSize: number;
+  /** With the first page only. */
+  counts: { running: number; finished: number; canceled: number; all: number } | null;
+};
+
 export type PrebillUnit = {
   id: string;
   arrangement: ArrangementRef | null;

@@ -310,6 +310,20 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
         var all = (await s.Fabio.GetFromJsonAsync<JsonObject>("/api/prebills", ct))!;
         Assert.Equal(3, (int)all["counts"]!["all"]!);
         Assert.Equal(3, all["items"]!.AsArray().Sum(p => (int)p!["lines"]!));
+
+        // The batch list (ADR-0047 §14): one's own by default, everyone's with view-all; counts per tab with the first page;
+        // each row's outcome counts and weights from its units; a lawyer has no batches to list.
+        var own = (await s.Fabio.GetFromJsonAsync<JsonObject>("/api/prebill-batches", ct))!;
+        Assert.Equal([(string)a["id"]!], own["items"]!.AsArray().Select(r => (string)r!["id"]!));
+        Assert.Equal(1, (int)own["counts"]!["finished"]!);
+        var row = own["items"]![0]!;
+        Assert.Equal(3, (int)row["units"]!);
+        Assert.Equal((int)row["weight"]!, (int)row["weightDone"]!);
+        var everyone = (await s.Fabio.GetFromJsonAsync<JsonObject>("/api/prebill-batches?everyone=true&tab=finished", ct))!;
+        Assert.Equal([(long)b["number"]!, (long)a["number"]!], everyone["items"]!.AsArray().Select(r => (long)r!["number"]!));
+        Assert.Equal(0, (int)everyone["counts"]!["running"]!);
+        Assert.Empty((await s.Fabio.GetFromJsonAsync<JsonObject>("/api/prebill-batches?tab=canceled", ct))!["items"]!.AsArray());
+        Assert.Equal(HttpStatusCode.Forbidden, (await s.Lawyer.GetAsync("/api/prebill-batches", ct)).StatusCode);
     }
 
     [Fact]

@@ -68,6 +68,11 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
   await page.getByRole("link", { name: "Ver pré-faturas do lote" }).click();
   await expect(page.getByTestId("prebill-row")).toHaveCount(1);
   await expect(page.getByTestId("prebill-row")).toContainText("Cancelada");
+
+  // The batch is in Faturamento › Lotes de pré-faturas, under Concluídos.
+  await page.getByRole("link", { name: "Lotes de pré-faturas" }).click();
+  await page.getByRole("tab", { name: /Concluídos/ }).click();
+  await expect(page.getByTestId("batch-row").first()).toContainText("Gerada 1");
 });
 
 test("a lawyer has no pre-bills; a reviewing partner sees one but can't cancel it, and is told why", async ({
