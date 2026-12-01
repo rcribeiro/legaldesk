@@ -167,7 +167,7 @@ public sealed class MatterNumberingApiTests(DatabaseFixture database)
             // each, so both codes have the key AB/1. The unique index is dropped to load them, as the migration finds them.
             await db.Database.ExecuteSqlRawAsync(oracle ? "DROP INDEX IX_MATTER_CODE_KEY" : "DROP INDEX ix_matter_code_key", ct);
             var now = DateTimeOffset.UtcNow;
-            var today = DateOnly.FromDateTime(now.UtcDateTime);
+            var today = FirmClock.Today(now);
             Matter NewMatter(string code)
             {
                 var person = Person.Create(new PersonData(PersonKind.Company, $"Empresa {code}"), "test", now);

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signIn } from "./sign-in";
+import { randomCnpj, signIn } from "./sign-in";
 
 /**
  * Rate Tables (docs/specs/rates-and-valuation.md) through the screens: a Tenant Admin creates a table, enters a Category's
@@ -57,4 +57,60 @@ test("a Tenant Admin creates a rate table and its rates by month; a lawyer doesn
   await signIn(lawyer, "bruno.lawyer");
   await expect(lawyer.getByRole("link", { name: "Tabelas de honorários", exact: true })).toHaveCount(0);
   await context.close();
+});
+
+/**
+ * A Client-wide rate exception (docs/specs/rates-and-valuation.md, Acceptance Example 2) through the screens: −10% for a
+ * Category on every Matter of a Client, from a month, then ended. Synthetic data only.
+ */
+test("a Tenant Admin sets a client-wide rate exception and ends it", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const run = String(Date.now() % 10_000_000);
+  const category = `X${run}`.slice(0, 10);
+  const clientName = `Cliente Exceção ${run}`;
+  const status = await page.evaluate(
+    async ({ category, clientName, cnpj }) => {
+      const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+      const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+      const post = (path: string, body: unknown) =>
+        fetch(path, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }).then((r) => r.status);
+      const c = await post("/api/professional-categories", { code: category, name: `Categoria ${category}` });
+      const client = await post("/api/clients", {
+        person: {
+          kind: "Company",
+          name: clientName,
+          taxId: cnpj,
+          addresses: [{ street: "Rua Exemplo", municipalityCode: "3550308", main: true }],
+        },
+      });
+      return `${c}/${client}`;
+    },
+    { category, clientName, cnpj: randomCnpj() },
+  );
+  expect(status).toBe("201/201");
+
+  await page.getByRole("link", { name: "Exceções de honorários", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Exceções de honorários" })).toBeVisible();
+  await page.getByRole("button", { name: "Nova exceção" }).first().click();
+  await page.locator("#rule-scope-kind").selectOption("Client");
+  await page.getByRole("combobox", { name: "Cliente" }).fill(clientName);
+  await page.getByRole("option", { name: new RegExp(clientName) }).click();
+  await page.locator("#rule-target").selectOption({ label: `${category} – Categoria ${category}` });
+  await page.locator("#rule-value").fill("-10");
+  await page.locator("#rule-start").fill("2026-11");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Exceção salva.")).toBeVisible();
+
+  const row = page.getByRole("row", { name: new RegExp(clientName) });
+  await expect(row).toContainText("−10%");
+  await row.getByRole("button", { name: "Ações" }).click();
+  await page.getByRole("menuitem", { name: "Encerrar" }).click();
+  await page.getByRole("alertdialog").getByLabel("Último mês").fill("2026-12");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Encerrar" }).click();
+  await expect(page.getByText("Exceção encerrada.")).toBeVisible();
+  await expect(row).toContainText("12/2026");
 });
