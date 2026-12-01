@@ -5,6 +5,7 @@ Un **pendiente de facturación** es algo que impide al estudio facturar correcta
 ## Qué aparece hoy
 
 - **Registros sin acuerdo de facturación**: un asunto tiene registros sin facturar de un tipo (honorarios, servicios tarifados, gastos u honorarios de éxito) en un mes que ningún [acuerdo de facturación](/billing-arrangements) cubre. No van a ninguna prefactura hasta que un acuerdo los cubra. El pendiente se abre apenas se guarda el registro, y también en la revisión de cada noche.
+- **Asunto hijo fuera del acuerdo del principal**: un asunto hijo se factura con los acuerdos del asunto principal, pero uno de sus tipos de registro no se pudo mover al acuerdo del principal en la verificación nocturna (por ejemplo, porque el mes ya está en una prefactura). Cambia el acuerdo en la tarjeta Facturación: el pendiente se resuelve en la verificación siguiente.
 - **Acuerdo creado automáticamente**: un asunto quedó sin ningún acuerdo (por ejemplo, por una falla al crearlo) y LegalDesk creó su acuerdo propio. Abre el acuerdo, revisa pagadores y condiciones y guárdalo: el pendiente se resuelve.
 
 La generación de prefacturas también registra aquí lo que impide la prefactura de un acuerdo. Ese **acuerdo queda sin prefactura**, y los demás del lote siguen normalmente. Reúne todas las causas que encuentra de una vez, para que las corrijas en una sola pasada:
@@ -24,6 +25,7 @@ Corregida la causa, la próxima generación de prefacturas de ese acuerdo la gen
 Cada pendiente indica **dónde corregir**. Usa **Acciones › Corregir** para ir directo a la pantalla:
 
 - Registros sin acuerdo: el asunto, en el recuadro **Facturación**, con **Cambiar acuerdo…**. Apenas un acuerdo cubre el mes, el pendiente se resuelve solo. También se resuelve cuando los registros salen de ese mes o se facturan.
+- Asunto hijo fuera del acuerdo del principal: la tarjeta Facturación del asunto.
 - Acuerdo creado automáticamente: el propio acuerdo de facturación.
 
 El recuadro **Facturación** del asunto también lista los meses sin acuerdo, con un enlace a sus pendientes.

@@ -707,6 +707,60 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         }
     }
 
+    [Fact]
+    public async Task Rule_16_re_parenting_takes_sub_Matters_along_compares_month_by_month_and_the_nightly_check_repairs_a_child()
+    {
+        var (factory, api, ct) = await ApiAsync("ba_child_repair");
+        await using var _ = factory;
+        var client = await ClientAsync(api, "11.222.333/0001-81", ct);
+        var month = FirmClock.ThisMonth().ToString("yyyy-MM-01");
+        var top = await MatterAsync(api, client, "Principal fictício", ct, openedOn: "2026-11-02");
+        var topOwn = await api.OwnArrangementAsync((string)top["id"]!, ct);
+
+        // A Matter with its own child: moving both kinds onto the top arrangement, then making it a child of the top Matter.
+        var middle = await MatterAsync(api, client, "Intermediário fictício", ct, openedOn: "2026-11-03");
+        var middleId = (string)middle["id"]!;
+        var below = (string)(await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Neto fictício", openedOn = "2026-11-04", parentMatterId = middleId }, ct)
+            .OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        foreach (var kind in new[] { "Fees", "Services", "Expenses", "SuccessFees" })
+        {
+            // Two moves on the same arrangement leave two rows; month by month they still equal the top's one row.
+            await api.PostAsJsonAsync($"/api/matters/{middleId}/billing-coverage/move", new { itemKind = kind, arrangementId = (string)topOwn["id"]!, fromMonth = month, reason = "Junto" }, ct).OkAsync(ct);
+        }
+
+        middle = (await api.GetFromJsonAsync<JsonObject>($"/api/matters/{middleId}", ct))!;
+        await api.PutAsJsonAsync($"/api/matters/{middleId}", new { version = (int)middle["version"]!, title = (string)middle["title"]!, openedOn = (string)middle["openedOn"]!, confidential = false, parentMatterId = (string)top["id"]! }, ct)
+            .OkAsync(ct);
+        async Task<string> FeesOf(string matter) =>
+            (string)(await api.GetFromJsonAsync<JsonObject>($"/api/matters/{matter}/billing-coverage", ct))!["kinds"]!.AsArray()
+                .Single(k => (string)k!["itemKind"]! == "Fees")!["arrangement"]!["id"]!;
+        Assert.Equal((string)topOwn["id"]!, await FeesOf(below)); // the sub-Matter followed
+
+        // A child left elsewhere (a follow that failed after Legal's save): the nightly check moves it back and resolves its issue.
+        var stray = await api.PostAsJsonAsync("/api/billing-arrangements", new { clientId = (string)client["id"]!, name = "Avulsa", feeTypeId = await FeeTypeAsync(api, "HORA", ct) }, ct)
+            .OkAsync(ct, HttpStatusCode.Created);
+        await using (var scope = factory.Services.CreateTenantScope("ba_child_repair"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var belowId = Guid.Parse(below);
+            var strayId = Guid.Parse((string)stray["id"]!);
+            await db.Coverage.Where(c => c.MatterId == belowId && c.ItemKind == ItemKind.Fees).ExecuteUpdateAsync(u => u.SetProperty(c => c.ArrangementId, strayId), ct);
+            db.Issues.Add(LegalDesk.Modules.Billing.Domain.BillingIssue.Open("child-not-on-parent", belowId, Guid.Parse((string)client["id"]!), ItemKind.Expenses,
+                FirmClock.ThisMonth(), "test", DateTimeOffset.UtcNow, FirmClock.ThisMonth()));
+            await db.SaveChangesAsync(ct);
+        }
+
+        Assert.Equal((string)stray["id"]!, await FeesOf(below));
+        await using (var scope = factory.Services.CreateTenantScope("ba_child_repair"))
+        {
+            await LegalDesk.Modules.Billing.BillingModule.RunCoverageCheckAsync(scope.ServiceProvider, ct);
+        }
+
+        Assert.Equal((string)topOwn["id"]!, await FeesOf(below));
+        var issues = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?matterId={below}&code=child-not-on-parent", ct))!["items"]!.AsArray();
+        Assert.Equal("Resolved", (string)Assert.Single(issues)!["state"]!);
+    }
+
     private static string TenantMonth() =>
         TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, LegalDesk.Platform.Calendar.Contracts.BusinessCalendar.DefaultTimeZone).ToString("yyyy-MM-01", System.Globalization.CultureInfo.InvariantCulture);
 

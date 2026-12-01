@@ -38,6 +38,12 @@ public interface IMatterDirectory
     /// </summary>
     Task<IReadOnlyList<Guid>> DescendantsAsync(IReadOnlyCollection<Guid> parentIds, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The Matters that have a Parent Matter, with it, after <paramref name="after"/> in id order, at most <paramref name="limit"/> (keyset;
+    /// Billing's nightly check pages every child with it, rule 16).
+    /// </summary>
+    Task<IReadOnlyList<(Guid MatterId, Guid ParentMatterId)>> ParentLinksAfterAsync(Guid? after, int limit, CancellationToken cancellationToken);
+
     /// <summary>Pre-load: the Matters migrated from these legacy rows (source <c>ldesk.cad_caso</c>), by legacy ID.</summary>
     Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken cancellationToken);
 }
