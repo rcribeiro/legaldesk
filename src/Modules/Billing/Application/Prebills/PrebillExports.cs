@@ -47,12 +47,36 @@ internal sealed class PrebillExports(
     internal static IQueryable<Prebill> Filtered(BillingDbContext context, PrebillQuery q)
     {
         var query = context.Prebills.AsNoTracking();
-        if (q.State is { } state) query = query.Where(p => p.State == state);
-        if (q.ClientId is { } clientId) query = query.Where(p => p.ClientId == clientId);
-        if (q.ArrangementId is { } arrangementId) query = query.Where(p => p.ArrangementId == arrangementId);
-        if (q.BatchId is { } batchId) query = query.Where(p => p.BatchId == batchId);
-        if (q.BillingAttorneyId is { } attorneyId) query = query.Where(p => p.BillingAttorneyId == attorneyId);
-        if (q.FeesTo is { } feesTo) query = query.Where(p => p.FeesTo == feesTo);
+        if (q.State is { } state)
+        {
+            query = query.Where(p => p.State == state);
+        }
+
+        if (q.ClientId is { } clientId)
+        {
+            query = query.Where(p => p.ClientId == clientId);
+        }
+
+        if (q.ArrangementId is { } arrangementId)
+        {
+            query = query.Where(p => p.ArrangementId == arrangementId);
+        }
+
+        if (q.BatchId is { } batchId)
+        {
+            query = query.Where(p => p.BatchId == batchId);
+        }
+
+        if (q.BillingAttorneyId is { } attorneyId)
+        {
+            query = query.Where(p => p.BillingAttorneyId == attorneyId);
+        }
+
+        if (q.FeesTo is { } feesTo)
+        {
+            query = query.Where(p => p.FeesTo == feesTo);
+        }
+
         return query;
     }
 
