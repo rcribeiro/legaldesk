@@ -121,7 +121,7 @@ Cada usuário lança horas para o **seu próprio profissional** e vê os seus la
 
 O que mais você pode fazer depende do seu **perfil ativo** (no canto superior direito; veja o guia de Perfis):
 
-- **Lançar e corrigir horas de outros profissionais** (Secretariado, Faturista, Administrador): você busca o profissional por nome ou sigla no formulário e filtra o Timesheet por profissional (por padrão, o próprio).
+- **Lançar e corrigir horas de outros profissionais** (Secretariado, Faturista, Administrador): você busca o profissional por nome ou sigla no formulário e filtra o Timesheet por profissional (por padrão, o próprio). Além das suas horas e das da sua equipe, você vê **as horas que você mesmo lançou** para outros; as demais horas de um sócio, por exemplo, só aparecem para quem tem **Ver as horas de todos os profissionais** ou é responsável por ele num grupo de trabalho. Nas horas trazidas do LegalDesk 12, conta quem as incluiu lá, pelo nome de usuário.
 - **Ver as horas de todos os profissionais** (Sócio revisor, Faturista, Administrador): você filtra o Timesheet por profissional.
 - **Alterar o profissional revisado** (Sócio revisor, Faturista, Administrador): o formulário mostra **Profissional revisado**, em nome de quem as horas serão cobradas. Deixe vazio para cobrar em nome de quem trabalhou. Ninguém altera o das próprias horas: o campo não aparece nos seus lançamentos. Quem não pode lançar horas daquele profissional (como o sócio revisor) abre o lançamento com os demais campos bloqueados e altera só este. As ações sem permissão aparecem desabilitadas com o motivo.
 

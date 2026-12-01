@@ -121,7 +121,7 @@ Cada usuario registra horas para **su propio profesional** y ve sus registros (y
 
 Lo demás que puedes hacer depende de tu **perfil activo** (arriba a la derecha; mira la guía de Perfiles):
 
-- **Registrar y corregir horas de otros profesionales** (Secretariado, Faturista, Administrador): buscas el profesional por nombre o sigla en el formulario y filtras la Hoja de tiempo por profesional (por defecto, el tuyo).
+- **Registrar y corregir horas de otros profesionales** (Secretariado, Faturista, Administrador): buscas el profesional por nombre o sigla en el formulario y filtras la Hoja de tiempo por profesional (por defecto, el tuyo). Además de tus horas y las de tu equipo, ves **las horas que tú registraste** para otros; el resto de las horas de un socio, por ejemplo, solo aparece para quien tiene **Ver las horas de todos los profesionales** o lo lidera en un grupo de trabajo. En las horas traídas de LegalDesk 12, cuenta quién las ingresó allí, por nombre de usuario.
 - **Ver las horas de todos los profesionales** (Sócio revisor, Faturista, Administrador): filtras la Hoja de tiempo por profesional.
 - **Cambiar el profesional facturado** (Sócio revisor, Faturista, Administrador): el formulario muestra **Facturado como**, el profesional a cuyo nombre se facturan las horas. Déjalo vacío para facturar a nombre de quien trabajó. Nadie lo cambia en sus propias horas: el campo no aparece en tus registros. Si no puedes registrar horas de ese profesional (como un socio revisor), el registro se abre con los demás campos bloqueados y cambias solo este. Las acciones que tu perfil no permite aparecen deshabilitadas, con el motivo.
 

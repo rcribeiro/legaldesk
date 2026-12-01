@@ -146,8 +146,12 @@ public sealed class TimeApprovalApiTests(DatabaseFixture database)
         await WorkGroupTeam.AssertProblemAsync(bruno.PutAsJsonAsync($"/api/time-entries/{(string)second["id"]!}", Entry(team.Bruno, "2026-11-11", 60, (int)second1["version"]!), ct), "period-closed", ct);
         // Nor out of the closed period: to an open day, or to another Professional (by a secretary who records for others).
         await WorkGroupTeam.AssertProblemAsync(bruno.PutAsJsonAsync($"/api/time-entries/{(string)second["id"]!}", Entry(team.Bruno, "2026-12-07", 60, (int)second1["version"]!), ct), "period-closed", ct);
-        var profiles0 = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
-        var secretary = (string)profiles0.Single(p => (string?)p!["builtInKey"] == "secretary")!["id"]!;
+        // A secretary who records for others and sees everyone's time (record-for-others alone shows only what she recorded, ADR-0036 §11).
+        var secretary = (string)(await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/access/profiles", new
+        {
+            name = "Secretaria geral",
+            permissions = new[] { "time-entries.record", "time-entries.record-for-others", "time-entries.view-all" },
+        }, ct), ct, HttpStatusCode.Created))["id"]!;
         await WorkGroupTeam.JsonAsync(await admin.PutAsJsonAsync("/api/access/users/sara.secretaria/profiles", new { profileIds = new[] { secretary } }, ct), ct);
         var sara = factory.CreateClient().As("sara.secretaria", tenant, "user");
         await WorkGroupTeam.AssertProblemAsync(sara.PutAsJsonAsync($"/api/time-entries/{(string)second["id"]!}", Entry(team.Carla, "2026-11-10", 60, (int)second1["version"]!), ct), "period-closed", ct);

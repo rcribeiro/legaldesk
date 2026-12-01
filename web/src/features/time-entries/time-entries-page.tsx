@@ -73,8 +73,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const navigate = useNavigate();
   const { today } = useCurrentUser();
   const { can } = useAccess();
-  // Everyone's time: view-all or record-for-others (ADR-0036); recording for someone else: record-for-others.
-  const seesAll = can("time-entries.view-all") || can("time-entries.record-for-others");
+  // Lists beyond the User's own and team: everyone's with view-all or approve-any; with record-for-others, the entries they
+  // recorded for others (the server narrows it, ADR-0036 §11). Recording for someone else: record-for-others.
+  const seesAll =
+    can("time-entries.view-all") || can("time-entries.approve-any") || can("time-entries.record-for-others");
   const recordsForOthers = can("time-entries.record-for-others");
   // The User's team through Work Groups with the time-entries purpose, with what they may do for each (ADR-0043).
   // Counts only (the User's own Professional included in each total); the rights come for the rows shown, below.
