@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Jobs.Application;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
@@ -148,6 +150,62 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         Assert.False((bool)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{october}", ct))!["locked"]!);
         await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
         Assert.Equal(InstalmentStatus.OnPrebill, (await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Instalments.AsNoTracking().SingleAsync(i => i.Id == Guid.Parse((string)first["id"]!), ct)).Status);
+    }
+
+    [Fact]
+    public async Task Emission_of_fifty_thousand_valued_lines_stays_within_the_memory_cap()
+    {
+        var s = await SetupAsync("pe_volume");
+        await using var _ = s;
+        var ct = s.Ct;
+
+        // 50,000 billable October entries of CF on M1, written directly (the API would take an hour), valued before measuring.
+        const int Lines = 50_000;
+        var now = DateTimeOffset.UtcNow;
+        for (var start = 0; start < Lines; start += 5000)
+        {
+            await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+            var te = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
+            for (var i = start; i < start + 5000; i++)
+            {
+                te.TimeEntries.Add(LegalDesk.Modules.TimeExpense.Domain.TimeEntry.Create(new LegalDesk.Modules.TimeExpense.Domain.TimeEntryData(
+                    Guid.Parse(s.Cf), Guid.Parse(s.M1), Guid.Parse(s.Activity), new DateOnly(2026, 10, 1 + (i % 30)), 6 + (i % 7), "Lançamento sintético", null, true), "test", now));
+            }
+
+            await te.SaveChangesAsync(ct);
+        }
+
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var ready = await scope.ServiceProvider.GetRequiredService<IValuationReadiness>().EnsureCurrentAsync([Guid.Parse(s.M1)], TimeSpan.FromMinutes(5), "test", ct);
+            Assert.True(ready.Ready);
+        }
+
+        // The batch alone (this collection runs on its own): the live managed heap after a full collection, every 100 ms; its peak above
+        // the baseline is the run's working set, at most 64 MB (spec §4).
+        var arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
+        GC.Collect();
+        var baseline = GC.GetTotalMemory(forceFullCollection: true);
+        var peak = baseline;
+        using var sampling = new CancellationTokenSource();
+        var sampler = Task.Run(async () =>
+        {
+            while (!sampling.IsCancellationRequested)
+            {
+                peak = Math.Max(peak, GC.GetTotalMemory(forceFullCollection: true));
+                await Task.Delay(100, CancellationToken.None);
+            }
+        }, CancellationToken.None);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var batch = await s.BatchAsync(new { arrangementIds = new[] { (string)arrangement["id"]! }, feesTo = "2026-10-31" });
+        clock.Stop();
+        await sampling.CancelAsync();
+        await sampler;
+        var megabytes = (peak - baseline) / 1024.0 / 1024.0;
+        TestContext.Current.TestOutputHelper?.WriteLine($"{Lines:N0}-line emission: {clock.ElapsedMilliseconds} ms, peak live heap +{megabytes:F1} MB");
+        Assert.True(megabytes < 64, $"peak live heap +{megabytes:F1} MB");
+        var prebill = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?batchId={batch}", ct))!["items"]![0]!;
+        Assert.Equal(Lines, (int)prebill["lines"]!);
     }
 
     private static Task<HttpResponseMessage> PutAsync(HttpClient api, JsonObject arrangement, object[] discounts, object[] payors, CancellationToken ct) =>
