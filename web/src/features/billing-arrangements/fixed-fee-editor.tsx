@@ -8,26 +8,10 @@ import { Checkbox, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 
-import type { Arrangement, FixedFeeTerms, Instalment, InstalmentPage } from "./api";
+import type { Arrangement, Instalment, InstalmentPage } from "./api";
 import { formatDecimalInput, parseDecimalInput } from "./decimal-input";
+import type { FixedFeeRow } from "./fixed-fee-rows";
 import { billingMessages } from "./messages";
-
-/** The terms as the form edits them: text for every field ("" = not set). */
-export type FixedFeeRow = {
-  currency: string;
-  baseValue: string;
-  baseDate: string;
-  periodicityMonths: string;
-  referenceStart: string;
-  referenceEnd: string;
-  firstDueDate: string;
-  correction: FixedFeeTerms["correction"];
-  correctionIndex: string;
-  correctionPeriodicityMonths: string;
-  openEnded: boolean;
-  billAtMatterEnd: boolean;
-  description: string;
-};
 
 /**
  * The fixed-fee terms of an arrangement (spec §4.1), saved with the arrangement. The instalments are generated from them

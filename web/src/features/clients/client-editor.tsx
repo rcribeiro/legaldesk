@@ -639,7 +639,11 @@ export function ClientEditor() {
           <ClientArrangements clientId={loaded.id} />
         </div>
       )}
-      {!isNew && loaded && <ClientEbillingCard clientId={loaded.id} />}
+      {!isNew &&
+        loaded &&
+        (can("billing-arrangements.view") || can("billing-arrangements.edit") || can("ebilling.manage")) && (
+          <ClientEbillingCard clientId={loaded.id} />
+        )}
       {!isNew && loaded && <ClientRatesCard clientId={loaded.id} code={loaded.code} name={loaded.person.name} />}
     </section>
   );

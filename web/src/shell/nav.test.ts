@@ -31,15 +31,14 @@ test("normalize drops accents, case and extra spaces", () => {
 });
 
 test("an empty search shows every item the User may see", () => {
-  assert.equal(names(filterNav(NAV_GROUPS, "", labelOf, admin)).length, 23);
+  assert.equal(names(filterNav(NAV_GROUPS, "", labelOf, admin)).length, 24); // + Revisão por caso
   assert.deepEqual(names(filterNav(NAV_GROUPS, "perfis", labelOf, (p) => p === "profiles.manage")), ["profiles"]);
   assert.deepEqual(names(filterNav(NAV_GROUPS, "", labelOf, lawyer)), [
     "clients",
     "matters",
     "timesheet",
     "professionals",
-    "arrangements",
-  ]);
+  ]); // no "arrangements": billing data needs billing-arrangements.view (docs/specs/access-by-permission.md §3.3)
 });
 
 test("the search matches translated labels without accents, and group names", () => {

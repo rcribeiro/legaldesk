@@ -96,11 +96,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
           ? m.needSee
           : p.code === "inactive-member"
             ? m.inactiveMember
-            : p.code in dateProblems
-              ? dateProblems[p.code]
-              : p.code in pm
-                ? pm[p.code as keyof typeof pm]
-                : p.message;
+            : (dateProblems[p.code] ?? (p.code in pm ? pm[p.code as keyof typeof pm] : p.message));
   const dateProblems: Record<string, string> = {
     "joined-in-future": m.joinedInFuture,
     "left-in-future": m.leftInFuture,

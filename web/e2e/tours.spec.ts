@@ -41,6 +41,11 @@ async function recordFor(page: Page, route: string): Promise<string> {
   switch (route) {
     case "/clients/:id":
       return route.replace(":id", await client());
+    case "/time-entries/matter-review/:matterId":
+      return route.replace(
+        ":matterId",
+        await post("/api/matters", { clientId: await client(), title: `Caso Revisão Tour ${run}` }),
+      );
     case "/matters/:id":
       return route.replace(":id", await post("/api/matters", { clientId: await client(), title: `Caso Tour ${run}` }));
     case "/billing-arrangements/:id": {

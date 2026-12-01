@@ -186,3 +186,23 @@ In [Administration › Rejection reasons](/time-entries/rejection-reasons), user
 For example, the week's billable entries longer than two hours: _Billable equals Yes_ and _Worked time (minutes) is greater than 120_. The week's totals follow the filters. The activity types list sorts and filters the same way.
 
 In the **Matter** filter, type the matter number, the client's CNPJ or words of the title or client, as in the form's Matter field, and tick the matters you want to see.
+
+## Matter review
+
+In **Time › Matter review**, a matter's responsible attorney, matter reviewer and additional reviewers decide **what is billed** for the time recorded on it. The page lists the matters where you hold one of those roles and that have entries in the period, with their worked time, billable time and how many entries are left to review.
+
+**Two times.** Every entry has its **worked time**, which only the timekeeper (or whoever records for them) changes, and its **billable time**, what the client is billed. Billable time follows worked time until a reviewer changes it: they can cut it or raise it (for example, to bill a minimum), rounded up to the firm's billing increment. **Follow the worked time again** undoes the adjustment. Worked time never changes because of the review.
+
+**Two reviews.** **Approval** (Time approval) says whether the entry is right: matter, activity, date, time and narrative. **Matter review** says what to bill: billable time, whether it is billable and the narrative the client reads. Neither waits for the other: an approved entry can still have its billable time adjusted and be marked reviewed, and a matter reviewer can also approve or reject.
+
+**What locks what.** A **reviewed** entry has its billable time, billable flag and narrative locked; use **Undo review** to change them. If the timekeeper changes the entry (anything but the internal note), it goes back to **To review**, because the reviewer saw other facts. Billed, written-off or pre-billed entries don't change. Matter review doesn't depend on the timesheet cut-off: it doesn't change what the timekeeper recorded.
+
+**Your own time.** You review your own time only on the matters you review (as responsible attorney, matter reviewer or additional reviewer), even if you are not a partner. Nobody changes who their own time is billed as.
+
+**Mark all as reviewed** reviews at once, after you confirm the count, every entry of the matter left to review in the period (up to 2,000; choose a shorter period if there are more). If your firm requires it, cutting billable time below the worked time asks for a **reason**, kept in the entry's history.
+
+On the matters list, choose the period (the page opens on the last month) and, if you want, a **client**. When you review many matters and the period is longer than 31 days, the page asks for a client or a shorter period before listing.
+
+On a matter's entries you also **approve**, **reject** (with reasons) and **undo the approval**, as in Time approval, and, under **Actions**, **change the billed-as timekeeper** (who the time is billed as), if your role allows it. Nobody approves their own time without the permission to approve everyone's time.
+
+The actions depend on your role's permissions (**Review time by matter**, **Edit billable time**, **Edit narratives in review**, **Mark time as billable or non-billable**); the ones it doesn't allow show disabled, with the reason.
