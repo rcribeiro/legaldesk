@@ -96,7 +96,7 @@ test("a Tenant Admin sets a client-wide rate exception and ends it", async ({ pa
   await page.getByRole("link", { name: "Exceções de honorários", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Exceções de honorários" })).toBeVisible();
   await page.getByRole("button", { name: "Nova exceção" }).first().click();
-  await page.getByLabel("Aplica-se a").selectOption("Client");
+  await page.locator("#rule-scope-kind").selectOption("Client");
   await page.getByRole("combobox", { name: "Cliente" }).fill(clientName);
   await page.getByRole("option", { name: new RegExp(clientName) }).click();
   await page.locator("#rule-target").selectOption({ label: `${category} – Categoria ${category}` });
@@ -109,8 +109,8 @@ test("a Tenant Admin sets a client-wide rate exception and ends it", async ({ pa
   await expect(row).toContainText("−10%");
   await row.getByRole("button", { name: "Ações" }).click();
   await page.getByRole("menuitem", { name: "Encerrar" }).click();
-  await page.getByRole("dialog").getByLabel("Último mês").fill("2026-12");
-  await page.getByRole("dialog").getByRole("button", { name: "Encerrar" }).click();
+  await page.getByRole("alertdialog").getByLabel("Último mês").fill("2026-12");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Encerrar" }).click();
   await expect(page.getByText("Exceção encerrada.")).toBeVisible();
   await expect(row).toContainText("12/2026");
 });
