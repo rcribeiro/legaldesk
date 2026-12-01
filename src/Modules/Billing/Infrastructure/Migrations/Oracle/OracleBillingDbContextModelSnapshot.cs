@@ -1575,6 +1575,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("MATTER_ID");
 
+                    b.Property<string>("Month")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("DISCOUNT_MONTH");
+
                     b.Property<Guid?>("PayorId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("PAYOR_ID");

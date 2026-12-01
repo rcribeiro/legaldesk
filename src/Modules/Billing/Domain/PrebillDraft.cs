@@ -61,7 +61,8 @@ public sealed record PrebillDraftLine(
     string? Instalment = null);
 
 public sealed record PrebillDraftDiscount(
-    Guid MatterId, Guid? PayorId, string Source, Guid? SourceId, string Label, decimal? Percent, decimal Base, decimal Amount, bool Itemised, int Position);
+    Guid MatterId, Guid? PayorId, string Source, Guid? SourceId, string Label, decimal? Percent, decimal Base, decimal Amount, bool Itemised, int Position,
+    DateOnly? Month = null);
 
 public sealed record PrebillDraftPayorAmount(Guid PayorId, int PayorPosition, Guid MatterId, string ItemKind, decimal Gross, decimal Discounts);
 

@@ -37,7 +37,6 @@ internal sealed class EmissionGenerator(
     public const string MissingExchangeRate = "missing-exchange-rate";
     public const string RateTableCurrency = "rate-table-currency";
     public const string ValuationPending = "valuation-pending";
-    public const string DiscountsDifferByMonth = "discounts-differ-by-month";
 
     public async Task<PrebillUnitResult?> PrepareAsync(PrebillBatch batch, BillingArrangement arrangement, IReadOnlyList<MatterDays> feesRanges, CancellationToken ct)
     {
@@ -209,7 +208,7 @@ internal sealed class EmissionGenerator(
                     mathLines[item.MatterId] = list = [];
                 }
 
-                list.Add(valued.ToMathLine(item.BilledAsProfessionalId, arrangement.Currency));
+                list.Add(valued.ToMathLine(item.BilledAsProfessionalId, arrangement.Currency, Months.Start(item.WorkedOn)));
                 versions.Add(new PrebillItemVersion(item.Id, item.Version));
             }
 
@@ -259,8 +258,8 @@ internal sealed class EmissionGenerator(
         // 6. The money function (spec §3.6), Matters in Matter code order.
         var lineMatters = mathLines.Keys.Concat(draftLines.Where(l => l.Kind == PrebillLineKind.TimeInFixedFee).Select(l => l.MatterId)).Concat(instalments.Select(i => i.MatterId)).Distinct().ToList();
         var matterCodes = (await matters.GetAsync(lineMatters, ct)).ToDictionary(x => x.Key, x => x.Value.Code);
-        // Discounts in force in every month billed (the time's months, an instalment's reference month); when they differ between
-        // those months the Pre-bill is not built (Billing Issue), rather than apply one month's discounts to another month's work.
+        // The discounts in force in each month billed (the time's months, an instalment's reference month): when they differ
+        // between those months, each month's fees take that month's discounts (owner decision 7C, spec §3.6 step 3).
         foreach (var instalment in instalments)
         {
             BilledIn(monthsByMatter, instalment.MatterId, instalment.ReferenceStart);
@@ -272,17 +271,10 @@ internal sealed class EmissionGenerator(
             timeMonths.Add(month);
         }
 
-        // A Matter's own discount (its fees coverage row) follows the same rule, per Matter over its months.
-        var matterDiscounts = PrebillInputBuilder.MatterDiscounts(arrangement, monthsByMatter);
-        if (PrebillInputBuilder.Discounts(arrangement, timeMonths) is not { } inForce || matterDiscounts is null)
-        {
-            return new PrebillIssuesFound([new EmissionIssue(DiscountsDifferByMonth, firstMatter, month, 0,
-                Json(new { months = timeMonths.Order().Select(m => m.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture)) }))]);
-        }
-
+        var inForce = PrebillInputBuilder.Discounts(arrangement, timeMonths);
         var discounts = inForce.Terms;
-        var mathInput = PrebillInputBuilder.Build(arrangement, inForce, matterDiscounts, matterCodes, mathLines,
-            instalments.Select(i => new InstalmentAmount(i.MatterId, Amount(i))).ToList(), lineMatters);
+        var mathInput = PrebillInputBuilder.Build(arrangement, inForce, PrebillInputBuilder.MatterDiscounts(arrangement, monthsByMatter), matterCodes, mathLines,
+            instalments.Select(i => new InstalmentAmount(i.MatterId, Amount(i), Months.Start(i.ReferenceStart))).ToList(), lineMatters);
         var ordered = mathInput.Matters.Select(m => m.MatterId).ToList();
         var payors = arrangement.PayorsInOrder();
         var result = PrebillMath.Compute(mathInput);
@@ -301,7 +293,7 @@ internal sealed class EmissionGenerator(
         var draftDiscounts = result.Discounts.Select(d => new PrebillDraftDiscount(
             d.MatterId, d.PayorId, d.Source.ToString().ToLowerInvariant(), d.DiscountId is { } id && Guid.TryParse(id, out var g) ? g : null,
             d.DiscountId is { } key && labels.TryGetValue(key, out var label) ? label : d.Source.ToString(), d.Percent, d.Base, d.Amount,
-            d.DiscountId is { } k2 && discounts.FirstOrDefault(x => x.Id.ToString() == k2) is { } source ? source.Itemise : true, d.Order)).ToList();
+            d.DiscountId is { } k2 && discounts.FirstOrDefault(x => x.Id.ToString() == k2) is { } source ? source.Itemise : true, d.Order, d.Month)).ToList();
         var payorPosition = payors.Select((p, n) => (p.Id, n + 1)).ToDictionary(x => x.Id, x => x.Item2);
         var payorAmounts = result.Payors.Select(p => new PrebillDraftPayorAmount(p.PayorId, payorPosition[p.PayorId], p.MatterId, nameof(ItemKind.Fees), p.Gross, p.Discounts)).ToList();
         return new PrebillGenerated(new PrebillDraft(

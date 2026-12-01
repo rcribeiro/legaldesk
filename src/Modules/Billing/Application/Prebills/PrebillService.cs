@@ -127,6 +127,7 @@ internal sealed class PrebillService(BillingDbContext db, IClientDirectory clien
         var discounts = (await db.PrebillDiscounts.AsNoTracking().Where(d => d.PrebillId == id && shown.Contains(d.MatterId)).ToListAsync(ct))
             .ToLookup(d => d.MatterId);
         var payors = await db.PrebillPayorAmounts.AsNoTracking().Where(p => p.PrebillId == id && shown.Contains(p.MatterId)).OrderBy(p => p.PayorPosition).ToListAsync(ct);
+        var payorPositions = payors.GroupBy(p => p.PayorId).ToDictionary(g => g.Key, g => g.First().PayorPosition);
         var info = await matters.GetAsync(sections.Select(s => s.MatterId).ToList(), ct);
         var clientNames = await clients.GetAsync([prebill.ClientId], ct);
         var arrangement = await db.Arrangements.AsNoTracking().Where(a => a.Id == prebill.ArrangementId)
@@ -146,8 +147,8 @@ internal sealed class PrebillService(BillingDbContext db, IClientDirectory clien
                 return new PrebillSectionView(
                     s.MatterId, m?.Code ?? "", m?.Title ?? "", s.Position, s.Lines, s.Minutes,
                     amounts ? s.FeesGross : null, amounts ? s.Discounts : null, amounts ? s.FeesNet : null,
-                    discounts[s.MatterId].OrderBy(d => d.Position).Select(d => new PrebillDiscountView(
-                        d.PayorId, d.Source, d.Label, d.Percent, amounts ? d.Base : null, amounts ? d.Amount : null, d.Itemised, d.Position)).ToList());
+                    discounts[s.MatterId].OrderBy(d => d.Position).ThenBy(d => d.Month).ThenBy(d => d.PayorId is { } p ? payorPositions.GetValueOrDefault(p) : 0).Select(d => new PrebillDiscountView(
+                        d.PayorId, d.Source, d.Label, d.Percent, amounts ? d.Base : null, amounts ? d.Amount : null, d.Itemised, d.Position, d.Month)).ToList());
             }).ToList(),
             truncated,
             payors.Select(p => new PrebillPayorAmountView(p.PayorId, p.PayorPosition, p.MatterId, p.ItemKind, amounts ? p.Gross : null, amounts ? p.Discounts : null, amounts ? p.Net : null)).ToList(),
@@ -390,7 +391,8 @@ public sealed record PrebillPage(IReadOnlyList<PrebillRow> Items, string? Next, 
 
 public sealed record PrebillTotals(decimal FeesGross, decimal Discounts, decimal FeesNet, decimal Expenses, decimal Total);
 
-public sealed record PrebillDiscountView(Guid? PayorId, string Source, string Label, decimal? Percent, decimal? Base, decimal? Amount, bool Itemised, int Position);
+/// <param name="Month">The month whose fees the line discounts (first day), when the Pre-bill is split by month; null otherwise.</param>
+public sealed record PrebillDiscountView(Guid? PayorId, string Source, string Label, decimal? Percent, decimal? Base, decimal? Amount, bool Itemised, int Position, DateOnly? Month);
 
 public sealed record PrebillSectionView(
     Guid MatterId, string MatterCode, string MatterTitle, int Position, int Lines, int Minutes, decimal? FeesGross, decimal? Discounts, decimal? FeesNet,

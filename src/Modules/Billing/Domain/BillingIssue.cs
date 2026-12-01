@@ -30,7 +30,7 @@ public sealed class BillingIssue
         NotCovered, ArrangementRepaired, "missing-rate", "missing-professional-period", "missing-rate-table", "rate-table-currency",
         "missing-exchange-rate", "discounts-exceed-amount", "arrangement-not-ready", "fixed-fee-incomplete", "missing-correction-index",
         "valuation-pending",
-        NotReconciled, "time-not-reviewed", "instalment-not-approved", "billing-method-not-available", "discounts-differ-by-month",
+        NotReconciled, "time-not-reviewed", "instalment-not-approved", "billing-method-not-available",
     ];
 
     /// <summary>

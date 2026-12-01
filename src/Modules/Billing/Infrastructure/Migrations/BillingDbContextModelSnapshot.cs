@@ -1553,6 +1553,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("matter_id");
 
+                    b.Property<DateOnly?>("Month")
+                        .HasColumnType("date")
+                        .HasColumnName("discount_month");
+
                     b.Property<Guid?>("PayorId")
                         .HasColumnType("uuid")
                         .HasColumnName("payor_id");

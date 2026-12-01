@@ -81,6 +81,7 @@ internal static class PrebillModel
         discount.Property(d => d.Percent).HasPrecision(9, 4).HasPortableName(context, "discount_percent");
         Money(discount.Property(d => d.Base)).HasPortableName(context, "discount_base");
         Money(discount.Property(d => d.Amount));
+        discount.Property(d => d.Month).HasPortableName(context, "discount_month");
 
         var payor = modelBuilder.Entity<PrebillPayorAmount>();
         payor.ToTable(context.PortableTable("prebill_payor_amount"));
