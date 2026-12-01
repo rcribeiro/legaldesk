@@ -60,6 +60,32 @@
           }
         },
         {
+          "target": "[data-tour='firm-holiday-office']",
+          "title": {
+            "pt-BR": "Calendário da unidade",
+            "en": "Office calendar",
+            "es": "Calendario de la oficina"
+          },
+          "body": {
+            "pt-BR": "Escolha uma unidade para ver todos os feriados que valem para ela: os de todo o escritório, os nacionais, os do estado e do município dela e os seus.",
+            "en": "Pick an office to see every holiday that applies to it: whole-firm, national, those of its state and municipality, and its own.",
+            "es": "Elige una oficina para ver todos los feriados que valen para ella: los de todo el estudio, los nacionales, los de su estado y municipio y los suyos."
+          }
+        },
+        {
+          "target": "[data-tour='firm-holiday-scopes']",
+          "title": {
+            "pt-BR": "Por abrangência",
+            "en": "By scope",
+            "es": "Por alcance"
+          },
+          "body": {
+            "pt-BR": "Filtre os feriados de todo o escritório, nacionais, estaduais, municipais ou de uma unidade.",
+            "en": "Filter whole-firm, national, state, municipal or one-office holidays.",
+            "es": "Filtra los feriados de todo el estudio, nacionales, estatales, municipales o de una oficina."
+          }
+        },
+        {
           "target": "[data-tour='firm-holidays-list']",
           "title": {
             "pt-BR": "Os feriados do ano",
@@ -67,9 +93,9 @@
             "es": "Los feriados del año"
           },
           "body": {
-            "pt-BR": "Em Ações, edite ou exclua um feriado. Excluir pede confirmação na própria linha.",
-            "en": "Under Actions, edit or delete a holiday. Deleting asks you to confirm on the row itself.",
-            "es": "En Acciones, edita o elimina un feriado. Eliminar pide confirmación en la misma fila."
+            "pt-BR": "Em Ações, edite ou exclua um feriado. Excluir pede confirmação.",
+            "en": "Under Actions, edit or delete a holiday. Deleting asks you to confirm.",
+            "es": "En Acciones, edita o elimina un feriado. Eliminar pide confirmación."
           },
           "optional": true
         }

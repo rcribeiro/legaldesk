@@ -11,11 +11,27 @@ Alterar os feriados muda os dias úteis daqui para a frente: um período do cort
 3. Marque **Repete todo ano** para um feriado de data fixa, como 25/12 ou 1º/05: ele vale em todos os anos, no mesmo dia e mês. Deixe desmarcado para um feriado de uma data só, como Carnaval, Corpus Christi ou uma ponte decidida pelo escritório.
 4. Clique em **Salvar**: a tela confirma e mostra o feriado no ano dele.
 
-Um feriado anual em 29/02 só conta nos anos bissextos. Não é possível cadastrar dois feriados no mesmo dia.
+Um feriado anual em 29/02 só conta nos anos bissextos. Não é possível cadastrar dois feriados no mesmo dia com a mesma abrangência.
+
+## Onde o feriado vale
+
+Cada feriado tem uma **abrangência**:
+
+- **Todo o escritório:** vale para todas as unidades (por exemplo, um recesso decidido pelo escritório).
+- **Nacional:** vale para todas as unidades no Brasil. Os feriados nacionais são os da lei: 1º/01, 21/04, 01/05, 07/09, 12/10, 02/11, 15/11, 20/11 e 25/12 (Lei 662/1949 com a redação da Lei 10.607/2002; Lei 6.802/1980; Lei 14.759/2023, a partir de 2024).
+- **Estadual:** vale para as unidades num estado, como o 9 de julho em São Paulo (Lei estadual 9.497/1997).
+- **Municipal:** vale para as unidades num município. Pela Lei 9.093/1995, os municípios declaram até quatro feriados religiosos, a Sexta-feira da Paixão incluída.
+- **Da unidade:** vale só para uma unidade.
+
+Carnaval, Quarta-feira de Cinzas e Corpus Christi não são feriados por lei federal: cadastre-os como feriados de todo o escritório, estaduais ou municipais conforme o escritório folga nesses dias.
+
+Cada unidade tem o seu calendário: os feriados de todo o escritório, os nacionais, os do estado e do município da unidade (a **localização** dela em Tabelas de apoio) e os dela. Em **Calendário da unidade**, escolha uma unidade para ver todos os feriados que valem para ela; as abas filtram por abrangência, com a quantidade de cada uma. Dois feriados de abrangências diferentes podem cair no mesmo dia (por exemplo, o Natal nacional e uma cópia antiga da unidade); o dia conta uma vez só.
+
+Um feriado pode ser de **meio período**: informe as **horas sem expediente** (por exemplo, 4). O dia continua fechado para o corte de timesheet, mas a meta de horas do dia é a jornada menos essas horas. **Conta para prazos** registra que, mesmo sem expediente, o dia conta para prazos processuais. O **código** é opcional, para integração com outros sistemas.
 
 ## Consultar, alterar e excluir
 
-A lista mostra um ano por vez, com o dia da semana de cada feriado; use as setas para mudar de ano. Os feriados que se repetem aparecem em todos os anos. No menu de **Ações** de cada linha, **Editar** abre o feriado no formulário e **Excluir** pede confirmação na própria linha. Ao excluir um feriado, o dia volta a ser útil se cair de segunda a sexta.
+A lista mostra um ano por vez, com o dia da semana de cada feriado; use as setas para mudar de ano. Os feriados que se repetem aparecem em todos os anos. No menu de **Ações** de cada linha, **Editar** abre o feriado no formulário e **Excluir** pede confirmação. Ao excluir um feriado, o dia volta a ser útil se cair de segunda a sexta.
 
 ## Quem pode
 
