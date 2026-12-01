@@ -65,7 +65,7 @@ public static class MatterPayorIssues
     /// </summary>
     public static IReadOnlyList<string> Codes { get; } =
         [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate, CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated,
-            PayorOverrideInvalid];
+            PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied];
 
     /// <summary>
     /// The Matter was in two LegalDesk 12 billing rules: it went to the most recently created one (raised by Billing's Pre-load,
@@ -82,13 +82,22 @@ public static class MatterPayorIssues
     /// <summary>A Payor of the Matter's billing rule wasn't migrated and was left out (raised by Billing's Pre-load). The value is its legacy id.</summary>
     public const string PayorNotMigrated = "payor-not-migrated";
 
-    /// <summary>The Matter issues Billing's Pre-load step raises and owns: Legal's step never resolves them.</summary>
     /// <summary>
-    /// A Payor's own value in the billing rule (discount, currency or language) the platform can't keep: a discount of 0 or
-    /// outside −99.99..100, or a currency or language it doesn't know (raised by Billing's Pre-load). The value names the Payor
-    /// and the legacy value; the rest of the Payor migrates.
+    /// A Payor of the Matter's billing rule had a suggested discount (LegalDesk 12 <c>CAD_REGRA_FATURAMENTO_PAGADOR.DESCONTO_PADRAO</c>,
+    /// not zero) that no LegalDesk 12 computation ever applied to an invoice, so it is not migrated as the Payor's discount (raised by
+    /// Billing's Pre-load; docs/specs/billing-arrangements.md §8). Informational: the firm sets it on the arrangement to apply it.
+    /// The value names the Payor and the percentage.
     /// </summary>
-    public const string PayorOverrideInvalid = "payor-override-invalid";
+    public const string PayorSuggestedDiscountNotApplied = "payor-suggested-discount-not-applied";
 
-    public static IReadOnlyList<string> RaisedByBillingPreload { get; } = [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated, PayorOverrideInvalid];
+    /// <summary>
+    /// Like <see cref="PayorSuggestedDiscountNotApplied"/> for the Payor's currency and invoice and cover-letter languages
+    /// (<c>ID_MOEDA</c>, <c>ID_IDIOMARELATORIO</c>, <c>ID_IDIOMACARTA</c>) when they differ from the arrangement's: never applied by
+    /// LegalDesk 12, so not migrated. The value names the Payor and the legacy codes.
+    /// </summary>
+    public const string PayorSuggestedTermsNotApplied = "payor-suggested-terms-not-applied";
+
+    /// <summary>The Matter issues Billing's Pre-load step raises and owns: Legal's step never resolves them.</summary>
+    public static IReadOnlyList<string> RaisedByBillingPreload { get; } =
+        [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated, PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied];
 }

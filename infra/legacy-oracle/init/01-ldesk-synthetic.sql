@@ -749,9 +749,9 @@ INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_reg
 INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_regra_faturamento, id_cliente, id_caso) VALUES ('rc-3', 'r-recente', 'c-acme-01', 'm-4');
 INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_regra_faturamento, id_cliente, id_caso) VALUES ('rc-4', 'r-maria', 'c-maria', 'm-6');
 INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_regra_faturamento, id_cliente, id_caso) VALUES ('rc-5', 'r-maria', 'c-maria', 'm-9');
--- Payors' own values (billing-arrangements §8): the holding pays in dollars with its own 20% discount and English invoices;
--- Maria's discount of 0 and Exemplo's German cover letter can't be kept (payor-override-invalid); BRL and Portuguese equal the
--- rule's, so nothing is stored for them.
+-- Payors' suggested values (billing-arrangements §8), never applied by LegalDesk 12 and so not migrated: the holding's 20%
+-- (payor-suggested-discount-not-applied), its dollars and English invoice and Exemplo's German cover letter
+-- (payor-suggested-terms-not-applied); Maria's 0 and BRL, and Portuguese, say nothing.
 INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao, desconto_padrao, id_moeda)
   VALUES ('rp-1', 'r-maria', 'c-maria', 33.3333333, 0, 'mo-brl');
 INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao, desconto_padrao, id_moeda, id_idiomarelatorio, id_idiomacarta)

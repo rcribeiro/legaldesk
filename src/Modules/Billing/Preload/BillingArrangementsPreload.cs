@@ -63,8 +63,7 @@ internal sealed class BillingArrangementsPreload(
         .. Columns("CAD_REGRA_FATURAMENTO", "ID_REGRA_FATURAMENTO", "NOME", "ID_CLIENTE", "ID_MOEDA", "ID_TIPOHONORARIO", "COBRAR_DESPESA", "COBRAR_TABELADO",
             "ATIVO", "DESCRITIVO", "OBSERVACAO", "DATA_CRIACAO"),
         .. Columns("CAD_REGRA_FATURAMENTO_CASO", "ID_REGRA_FATURAMENTO", "ID_CASO"),
-        .. Columns("CAD_REGRA_FATURAMENTO_PAGADOR", "ID_REGRA_FATURAMENTO", "ID_PAGADOR", "PERC_DIVISAO", "DESCONTO_PADRAO", "ID_MOEDA", "ID_IDIOMARELATORIO",
-            "ID_IDIOMACARTA"),
+        .. Columns("CAD_REGRA_FATURAMENTO_PAGADOR", "ID_REGRA_FATURAMENTO", "ID_PAGADOR", "PERC_DIVISAO"),
         .. Columns("CAD_TIPOHONORARIOS", "ID_TIPOHONORARIO", "CODIGO"),
         .. Columns("CAD_REGRA_FATURAMENTO_PARCELA", "ID_REGRA_FATURAMENTO_PARC", "ID_REGRA_FATURAMENTO", "ID_PREFATURA", "NUMERO_PARCELA", "DATA_VENCIMENTO",
             "DATA_REF_INICIAL", "DATA_REF_FINAL", "VALOR_BASE", "VALOR_ATUALIZADO", "DESCRICAO", "INSTRUCAO_REVISAO", "SITUACAO", "REVISADO"),
@@ -123,9 +122,9 @@ internal sealed class BillingArrangementsPreload(
             members.Add((Text(values, "ID_REGRA_FATURAMENTO")!, Text(values, "ID_CASO")!));
         }
 
-        // The per-Payor overrides (billing-arrangements §8: DESCONTO_PADRAO, ID_MOEDA, ID_IDIOMARELATORIO, ID_IDIOMACARTA) exist only
-        // where the BackOffice update added them (BackOffice LegalDesk 01 - Estrutura Dados.sql:5586-5871); currencies and languages
-        // are ids of CAD_MOEDA / CAD_IDIOMA, read by their ISO code.
+        // The Payor's suggested values (billing-arrangements §8: DESCONTO_PADRAO, ID_MOEDA, ID_IDIOMARELATORIO, ID_IDIOMACARTA), read
+        // only to name them in informational Data Issues (see Suggested); they exist only where the BackOffice update added them
+        // (BackOffice LegalDesk 01 - Estrutura Dados.sql:5586-5871). Currencies and languages are ids of CAD_MOEDA / CAD_IDIOMA, named by their ISO code.
         var payorColumns = await ColumnsAsync(context, s, "CAD_REGRA_FATURAMENTO_PAGADOR", ct);
         string Optional(string column, string expression) => payorColumns.Contains(column) ? expression : $"NULL AS {column.ToLowerInvariant()}";
         var currencyIso = tables.Contains("CAD_MOEDA") && payorColumns.Contains("ID_MOEDA")
@@ -246,7 +245,7 @@ internal sealed class BillingArrangementsPreload(
             .Concat(payorFindings.SelectMany(f => membersByRule[f.Key].Distinct(StringComparer.Ordinal).Where(matterIds.ContainsKey)
                 .SelectMany(m => f.Value.Select(x => new DataIssueInput(MatterEntity, matterIds[m], x.Code, m, x.Value)))))
             .GroupBy(i => (i.RecordId, i.Code))
-            .Select(g => g.Key.Code == MatterPayorIssues.PayorOverrideInvalid
+            .Select(g => g.Key.Code is MatterPayorIssues.PayorSuggestedDiscountNotApplied or MatterPayorIssues.PayorSuggestedTermsNotApplied
                 ? g.First() with { LegacyValue = string.Join("; ", g.Select(i => i.LegacyValue).Distinct(StringComparer.Ordinal)) }
                 : g.First())
             .ToList();
@@ -790,12 +789,13 @@ internal sealed class BillingArrangementsPreload(
         ClientSummary client, Dictionary<string, List<(string Code, string Value)>> findings, string currency)
     {
         void Find(string code, string value) => (findings.TryGetValue(rule.Id, out var list) ? list : findings[rule.Id] = []).Add((code, value));
-        var known = new List<(Guid Person, decimal Share, PayorOverrides? Overrides)>();
+        var known = new List<(Guid Person, decimal Share)>();
         foreach (var payor in legacy)
         {
             if (clientIds.TryGetValue(payor.Client, out var id) && persons.TryGetValue(id, out var summary))
             {
-                known.Add((summary.PersonId, payor.Share, Overrides(payor, currency, value => Find(MatterPayorIssues.PayorOverrideInvalid, $"{payor.Client}: {value}"))));
+                known.Add((summary.PersonId, payor.Share));
+                Suggested(payor, currency, Find);
             }
             else
             {
@@ -820,82 +820,48 @@ internal sealed class BillingArrangementsPreload(
             Find(MatterPayorIssues.PayorSharesNot100, total.ToString("0.#######", CultureInfo.InvariantCulture));
         }
 
-        return known.Select((k, i) => new PayorData(k.Person, null, rounded[i], Overrides: k.Overrides)).ToList();
+        return known.Select((k, i) => new PayorData(k.Person, null, rounded[i])).ToList();
     }
 
     /// <summary>
-    /// A Payor's own values (spec §8): kept only when set and different from what the Payor would get anyway; a value the
-    /// platform can't keep (a discount outside −99.99..100, an unknown currency or language) is reported, and the rest migrates.
-    /// A discount of 0 is "not set": LegalDesk 12 only suggests it from the Client (<c>INHERIT DescontoPadrao</c>,
-    /// <c>DefaultBackOfficeRegraFaturamentoPagadorView.cs:49-50</c>; column comment "sugerido do cliente", BO:5595) and no
-    /// computation reads it (the BackOffice engine has no discount policy, <c>.ia/BackOffice/07-o-que-nao-esta-pronto.md:29</c>).
-    /// The cover-letter language is kept unless it equals the Payor's effective invoice language (the arrangement's cover letter
-    /// is "same as the invoice").
+    /// A rule Payor's own discount, currency and languages are suggestions LegalDesk 12 never applied (billing-arrangements §8): the
+    /// screen fills them from the Client (<c>InheritConfig</c>, <c>ViewModel/Cadastro/BackOffice/Basico/DefaultBackOfficeRegraFaturamentoPagadorView.cs:49-55</c>;
+    /// column comment "sugerido do cliente", BO:5595) and no LegalDesk 12 computation or issuing code reads them (the rule Payor is
+    /// read only by the rules that validate its registration, <c>Rule/Faturamento/PercentualSomaPagador.cs</c> and
+    /// <c>Rule/BackOffice/ValidaCadastroDefinitivoRegraFaturamento.cs</c>; the BackOffice engine has no discount policy,
+    /// <c>.ia/BackOffice/07-o-que-nao-esta-pronto.md:29</c>). Migrating them as active overrides would change what the Payor is
+    /// billed, so they stay in the Legacy Archive and each one that would have mattered is named by an informational Data Issue
+    /// for the firm to opt in: a discount other than 0, and a currency or language other than the arrangement's.
     /// </summary>
-    private static PayorOverrides? Overrides(LegacyPayor payor, string currency, Action<string> invalid)
+    private static void Suggested(LegacyPayor payor, string currency, Action<string, string> find)
     {
-        decimal? discount = null;
-        if (payor.Discount is { } d)
+        if (payor.Discount is { } d && d != 0m)
         {
-            if (d == 0m)
-            {
-                // Not set (see above): nothing to keep, nothing to report.
-            }
-            else if (d < -99.99m || d > 100m || decimal.Round(d, 2) != d)
-            {
-                invalid(string.Create(CultureInfo.InvariantCulture, $"discount {d:0.00}"));
-            }
-            else
-            {
-                discount = d;
-            }
+            find(MatterPayorIssues.PayorSuggestedDiscountNotApplied, string.Create(CultureInfo.InvariantCulture, $"{payor.Client}: {d:0.##}%"));
         }
 
-        string? ownCurrency = null;
-        if (payor.Currency is { } c)
+        var terms = new List<string>();
+        if (payor.Currency?.Trim().ToUpperInvariant() is { Length: > 0 } c && c != currency)
         {
-            var iso = c.Trim().ToUpperInvariant();
-            if (iso.Length != 3 || !iso.All(char.IsAsciiLetterUpper))
-            {
-                invalid($"currency {c}");
-            }
-            else if (iso != currency)
-            {
-                ownCurrency = iso;
-            }
+            terms.Add($"currency {c}");
         }
 
-        string? Language(string? legacy, string what)
+        // The arrangement migrates in Portuguese with the cover letter "same as the invoice" (pt-BR for both).
+        static bool Portuguese(string language) => language.Trim().StartsWith("pt", StringComparison.OrdinalIgnoreCase);
+        if (payor.InvoiceLanguage is { } invoice && !Portuguese(invoice))
         {
-            if (legacy is null)
-            {
-                return null;
-            }
-
-            var language = legacy.Trim().ToLowerInvariant() switch
-            {
-                var l when l.StartsWith("pt", StringComparison.Ordinal) => "pt-BR",
-                var l when l.StartsWith("en", StringComparison.Ordinal) => "en",
-                var l when l.StartsWith("es", StringComparison.Ordinal) => "es",
-                _ => null,
-            };
-            if (language is null)
-            {
-                invalid($"{what} {legacy}");
-            }
-
-            return language;
+            terms.Add($"invoiceLanguage {invoice}");
         }
 
-        var invoiceLanguage = Language(payor.InvoiceLanguage, "invoiceLanguage");
-        var effectiveInvoiceLanguage = invoiceLanguage ?? BillingArrangement.DefaultLanguage;
-        var coverLetterLanguage = Language(payor.CoverLetterLanguage, "coverLetterLanguage");
-        var overrides = new PayorOverrides(
-            ownCurrency,
-            invoiceLanguage == BillingArrangement.DefaultLanguage ? null : invoiceLanguage,
-            coverLetterLanguage == effectiveInvoiceLanguage ? null : coverLetterLanguage,
-            discount);
-        return overrides == new PayorOverrides() ? null : overrides;
+        if (payor.CoverLetterLanguage is { } letter && !Portuguese(letter))
+        {
+            terms.Add($"coverLetterLanguage {letter}");
+        }
+
+        if (terms.Count > 0)
+        {
+            find(MatterPayorIssues.PayorSuggestedTermsNotApplied, $"{payor.Client}: {string.Join(", ", terms)}");
+        }
     }
 
     private static string ArrangementName(Rule rule)
