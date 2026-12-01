@@ -42,6 +42,7 @@ internal sealed class ValuationParityPreload(
     {
         var report = context.Report.For("valuation-parity");
         report.RowForRow = false;
+        db.SuppressOutbox = true;
         var s = context.Source.Schema;
         var sisjuri = await ReadableAsync(context, "SELECT numero FROM rcr.time_sheet WHERE 1 = 0", ct);
         var currencies = await CurrencyCodesAsync(context, s, ct);
@@ -74,6 +75,7 @@ internal sealed class ValuationParityPreload(
             var rate = await loader.LoadAsync([.. page.Select(e => e.MatterId).Distinct()], ct);
             var history = await periods.CategoriesAsync([.. page.Select(e => e.BilledAsProfessionalId).Distinct()], ct);
             var rows = new List<ValuationParityRow>();
+            var valuations = new List<TimeEntryValuation>();
             foreach (var e in page)
             {
                 report.CountRead();
@@ -117,6 +119,10 @@ internal sealed class ValuationParityPreload(
                         break;
                 }
 
+                // The entry's valuation (spec, Pre-load): billed ones frozen at the legacy value, the rest as the engine values them.
+                valuations.Add(e.BillingStatus != "Unbilled" && old is { Rate: { } legacyRate, Value: { } legacyValue }
+                    ? TimeEntryValuation.Legacy(e.Id, legacyRate, legacyValue, old.Currency, e.BillableMinutes, runAt)
+                    : TimeEntryValuation.From(e.Id, ours, e.BillingStatus == "Unbilled" ? ValuationState.Current : ValuationState.Frozen, "pre-load", runAt));
                 rows.Add(new ValuationParityRow
                 {
                     Id = Guid.CreateVersion7(runAt),
@@ -142,10 +148,18 @@ internal sealed class ValuationParityPreload(
 
             if (!context.DryRun)
             {
+                // Replace the page's rows and valuations in one transaction: a failure part-way leaves the page as it was.
                 var pageIds = page.Select(x => x.Id).ToList();
-                await db.ValuationParity.Where(p => p.RunId == runId && pageIds.Contains(p.TimeEntryId)).ExecuteDeleteAsync(ct);
-                db.ValuationParity.AddRange(rows);
-                await db.SaveChangesAsync(ct);
+                await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+                {
+                    await db.ValuationParity.Where(p => p.RunId == runId && pageIds.Contains(p.TimeEntryId)).ExecuteDeleteAsync(ct);
+                    db.ValuationParity.AddRange(rows);
+                    await db.Valuations.Where(v => pageIds.Contains(v.TimeEntryId)).ExecuteDeleteAsync(ct);
+                    db.Valuations.AddRange(valuations);
+                    await db.SaveChangesAsync(ct);
+                    await transaction.CommitAsync(ct);
+                }
+
                 db.ChangeTracker.Clear();
             }
         }

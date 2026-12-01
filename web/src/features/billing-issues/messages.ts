@@ -19,6 +19,7 @@ export const BILLING_ISSUE_CODES = [
   "arrangement-not-ready",
   "fixed-fee-incomplete",
   "missing-correction-index",
+  "valuation-pending",
 ] as const;
 
 export type BillingIssueCode = (typeof BILLING_ISSUE_CODES)[number];
@@ -184,6 +185,10 @@ export const billingIssueMessages = defineMessages({
     "code.missing-correction-index": "Índice de correção sem valor",
     "help.missing-correction-index": "O índice de correção não tem valor para um mês necessário.",
     "fix.missing-correction-index": "Os valores do índice",
+    "code.valuation-pending": "Valores dos lançamentos em atualização",
+    "help.valuation-pending":
+      "Uma alteração de valor-hora ainda estava sendo aplicada aos lançamentos deste caso quando a pré-fatura foi gerada; ela não foi gerada com valores antigos.",
+    "fix.valuation-pending": "Gerar a pré-fatura de novo em alguns minutos",
   },
   en: {
     title: "Billing issues",
@@ -293,6 +298,10 @@ export const billingIssueMessages = defineMessages({
     "code.missing-correction-index": "Index with no value",
     "help.missing-correction-index": "The adjustment index has no value for a month it needs.",
     "fix.missing-correction-index": "The index's values",
+    "code.valuation-pending": "Time entry values still updating",
+    "help.valuation-pending":
+      "A rate change was still being applied to this matter's time entries when the pre-bill was generated, so it wasn't generated with outdated values.",
+    "fix.valuation-pending": "Generate the pre-bill again in a few minutes",
   },
   es: {
     title: "Pendientes de facturación",
@@ -402,6 +411,10 @@ export const billingIssueMessages = defineMessages({
     "code.missing-correction-index": "Índice de ajuste sin valor",
     "help.missing-correction-index": "El índice de ajuste no tiene valor para un mes que se necesita.",
     "fix.missing-correction-index": "Los valores del índice",
+    "code.valuation-pending": "Valores de los registros en actualización",
+    "help.valuation-pending":
+      "Un cambio de tarifa horaria todavía se estaba aplicando a los registros de este asunto cuando se generó la prefactura; no se generó con valores desactualizados.",
+    "fix.valuation-pending": "Generar la prefactura de nuevo en unos minutos",
   },
 });
 

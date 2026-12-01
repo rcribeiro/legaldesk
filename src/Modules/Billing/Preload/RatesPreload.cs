@@ -74,6 +74,7 @@ internal sealed class RatesPreload(
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
         var report = context.Report.For("rate-table");
+        db.SuppressOutbox = true; // the Parity Run values every migrated entry right after this step
         if (!await SisjuriReadableAsync(context, ct))
         {
             // A LegalDesk 12 Tenant without SISJURI: its synced copies (CAD_TABHONOR*) carry no exceptions; mapping them is a later step.
