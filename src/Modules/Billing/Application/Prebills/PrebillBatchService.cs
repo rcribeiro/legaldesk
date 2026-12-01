@@ -137,6 +137,62 @@ internal sealed class PrebillBatchService(BillingDbContext db, IJobQueue queue, 
             batch.RequestedBy, batch.RequestedAt, batch.FinishedAt, batch.CanceledBy, counts, outcomes.Sum(o => o.Count), totalWeight, doneWeight, notCovered);
     }
 
+    /// <summary>
+    /// Batches newest first by keyset on the batch number (unique, rising), 25–100 a page: the User's own, or everyone's with
+    /// <c>prebill-batches.view-all</c> when <paramref name="everyone"/>. Counts per tab come with the first page only; outcome
+    /// counts for the page's batches come from one grouped query over their units (IN list ≤ 100).
+    /// </summary>
+    public async Task<PrebillBatchPage> ListAsync(string? tab, bool everyone, string? after, int pageSize, Actor actor, CancellationToken ct)
+    {
+        pageSize = Math.Clamp(pageSize, 25, 100);
+        var all = everyone && actor.Can(Permissions.PrebillBatchesViewAll);
+        var mine = db.PrebillBatches.AsNoTracking();
+        if (!all)
+        {
+            mine = mine.Where(b => b.RequestedBy == actor.Login);
+        }
+
+        PrebillBatchCounts? counts = null;
+        if (after is null)
+        {
+            var byState = await mine.GroupBy(b => b.State).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+            int Of(params PrebillBatchState[] states) => byState.Where(s => states.Contains(s.Key)).Sum(s => s.Count);
+            counts = new PrebillBatchCounts(Of(PrebillBatchState.Expanding, PrebillBatchState.Running), Of(PrebillBatchState.Finished), Of(PrebillBatchState.Canceled), byState.Sum(s => s.Count));
+        }
+
+        var query = tab switch
+        {
+            "running" => mine.Where(b => b.State == PrebillBatchState.Expanding || b.State == PrebillBatchState.Running),
+            "finished" => mine.Where(b => b.State == PrebillBatchState.Finished),
+            "canceled" => mine.Where(b => b.State == PrebillBatchState.Canceled),
+            _ => mine,
+        };
+        if (long.TryParse(after, NumberStyles.None, CultureInfo.InvariantCulture, out var before))
+        {
+            query = query.Where(b => b.Number < before);
+        }
+
+        var rows = await query.OrderByDescending(b => b.Number).Take(pageSize + 1)
+            .Select(b => new { b.Id, b.Number, b.State, b.Criterion, b.FeesFrom, b.FeesTo, b.ParentId, b.RequestedBy, b.RequestedAt, b.FinishedAt })
+            .ToListAsync(ct);
+        var page = rows.Take(pageSize).ToList();
+        var ids = page.Select(b => b.Id).ToList();
+        var outcomes = (await db.PrebillBatchUnits.AsNoTracking().Where(u => ids.Contains(u.BatchId))
+            .GroupBy(u => new { u.BatchId, u.Outcome })
+            .Select(g => new { g.Key.BatchId, g.Key.Outcome, Count = g.Count(), Weight = g.Sum(u => u.Weight) }).ToListAsync(ct))
+            .ToLookup(o => o.BatchId);
+        var items = page.Select(b =>
+        {
+            var of = outcomes[b.Id].ToList();
+            return new PrebillBatchRow(
+                b.Id, b.Number, b.State, b.Criterion, b.FeesFrom, b.FeesTo, b.ParentId, b.RequestedBy, b.RequestedAt, b.FinishedAt,
+                of.ToDictionary(o => o.Outcome, o => o.Count), of.Sum(o => o.Count), of.Sum(o => o.Weight),
+                of.Where(o => o.Outcome is not (PrebillUnitOutcome.Queued or PrebillUnitOutcome.Running)).Sum(o => o.Weight));
+        }).ToList();
+        var next = rows.Count > pageSize ? page[^1].Number.ToString(CultureInfo.InvariantCulture) : null;
+        return new PrebillBatchPage(items, next, pageSize, counts);
+    }
+
     public async Task<PrebillUnitPage?> UnitsAsync(Guid id, PrebillUnitOutcome? outcome, string? after, int pageSize, Actor actor, CancellationToken ct)
     {
         var batch = await db.PrebillBatches.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id, ct);
@@ -252,5 +308,14 @@ public sealed record PrebillBatchView(
 public sealed record PrebillUnitView(
     Guid Id, ArrangementRef? Arrangement, Guid ClientId, PrebillUnitOutcome Outcome, int Weight, int Attempts, Guid? PrebillId, long? PrebillNumber,
     Guid? OtherBatchId, string? ErrorCode, string? Note, int Issues, DateTimeOffset? FinishedAt);
+
+public sealed record PrebillBatchCounts(int Running, int Finished, int Canceled, int All);
+
+public sealed record PrebillBatchRow(
+    Guid Id, long Number, PrebillBatchState State, PrebillBatchCriterion Criterion, DateOnly? FeesFrom, DateOnly FeesTo, Guid? ParentId,
+    string RequestedBy, DateTimeOffset RequestedAt, DateTimeOffset? FinishedAt, IReadOnlyDictionary<PrebillUnitOutcome, int> Outcomes, int Units,
+    int Weight, int WeightDone);
+
+public sealed record PrebillBatchPage(IReadOnlyList<PrebillBatchRow> Items, string? Next, int PageSize, PrebillBatchCounts? Counts);
 
 public sealed record PrebillUnitPage(IReadOnlyList<PrebillUnitView> Items, string? Next, int PageSize);

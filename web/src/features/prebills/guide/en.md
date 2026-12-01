@@ -30,6 +30,10 @@ When the batch ends, **Re-run failed** creates a new batch for the same period w
 
 If a client in the batch has time no arrangement covers, the batch says how many such issues there are: that time isn't on any pre-bill until an arrangement covers it.
 
+## Pre-bill batches
+
+**Billing › [Pre-bill batches](/prebill-batches)** lists the batches you started, newest first, on the **Running**, **Done**, **Canceled** and **All** tabs. Running batches show their progress; finished ones, how many arrangements were generated, ended with billing issues or failed. Whoever can view everyone's batches checks **Show everyone's batches**.
+
 ## Why an entry isn't on the pre-bill
 
 A time entry is on the pre-bill when it's billable, not yet billed, on a matter and month the arrangement covers, and inside the period. It's left out when:

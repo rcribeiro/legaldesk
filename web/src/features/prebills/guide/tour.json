@@ -1,6 +1,6 @@
 {
   "feature": "prebills",
-  "pages": ["/prebills", "/prebills/:id", "/prebill-batches/:id"],
+  "pages": ["/prebills", "/prebills/:id", "/prebill-batches", "/prebill-batches/:id"],
   "tours": [
     {
       "id": "list",
@@ -8,7 +8,11 @@
       "steps": [
         {
           "target": "[data-tour='nav-prebills']",
-          "title": { "pt-BR": "Pré-faturas", "en": "Pre-bills", "es": "Prefacturas" },
+          "title": {
+            "pt-BR": "Pré-faturas",
+            "en": "Pre-bills",
+            "es": "Prefacturas"
+          },
           "body": {
             "pt-BR": "O que cada regra de faturamento tem a faturar num período, com as condições da regra quando foi gerada.",
             "en": "What each billing arrangement has to bill for a period, with the arrangement's terms as they were when it was generated.",
@@ -17,7 +21,11 @@
         },
         {
           "target": "[data-tour='prebills-generate']",
-          "title": { "pt-BR": "Gerar pré-faturas", "en": "Generate pre-bills", "es": "Generar prefacturas" },
+          "title": {
+            "pt-BR": "Gerar pré-faturas",
+            "en": "Generate pre-bills",
+            "es": "Generar prefacturas"
+          },
           "body": {
             "pt-BR": "Escolha as regras ou os clientes, ou todas as regras, e o período. Um lote gera uma pré-fatura por regra.",
             "en": "Choose arrangements or clients, or all arrangements, and the period. A batch generates one pre-bill per arrangement.",
@@ -26,7 +34,11 @@
         },
         {
           "target": "[data-tour='prebills-filters']",
-          "title": { "pt-BR": "Filtrar", "en": "Filter", "es": "Filtrar" },
+          "title": {
+            "pt-BR": "Filtrar",
+            "en": "Filter",
+            "es": "Filtrar"
+          },
           "body": {
             "pt-BR": "Filtre por cliente, regra e fim do período. Os filtros ficam no endereço da página.",
             "en": "Filter by client, arrangement and period end. Filters stay in the page's address.",
@@ -48,7 +60,11 @@
         },
         {
           "target": "[data-tour='prebills-list']",
-          "title": { "pt-BR": "Ações", "en": "Actions", "es": "Acciones" },
+          "title": {
+            "pt-BR": "Ações",
+            "en": "Actions",
+            "es": "Acciones"
+          },
           "body": {
             "pt-BR": "Em Ações: abrir a pré-fatura, cancelá-la com um motivo ou ver o lote que a gerou.",
             "en": "Under Actions: open the pre-bill, cancel it with a reason, or view the batch that generated it.",
@@ -64,7 +80,11 @@
       "steps": [
         {
           "target": "[data-tour='prebill-header']",
-          "title": { "pt-BR": "A pré-fatura", "en": "The pre-bill", "es": "La prefactura" },
+          "title": {
+            "pt-BR": "A pré-fatura",
+            "en": "The pre-bill",
+            "es": "La prefactura"
+          },
           "body": {
             "pt-BR": "Cliente, regra de faturamento, período de honorários e moeda desta pré-fatura.",
             "en": "This pre-bill's client, billing arrangement, fees period and currency.",
@@ -73,7 +93,11 @@
         },
         {
           "target": "[data-tour='prebill-totals']",
-          "title": { "pt-BR": "Totais", "en": "Totals", "es": "Totales" },
+          "title": {
+            "pt-BR": "Totais",
+            "en": "Totals",
+            "es": "Totales"
+          },
           "body": {
             "pt-BR": "Honorários brutos, descontos, honorários líquidos e total, somados a partir dos casos.",
             "en": "Gross fees, discounts, net fees and total, added up from the matters.",
@@ -83,7 +107,11 @@
         },
         {
           "target": "[data-tour='prebill-payors']",
-          "title": { "pt-BR": "Pagadores", "en": "Payors", "es": "Pagadores" },
+          "title": {
+            "pt-BR": "Pagadores",
+            "en": "Payors",
+            "es": "Pagadores"
+          },
           "body": {
             "pt-BR": "A participação de cada pagador e os valores dele, indicando se vêm da regra ou do próprio pagador.",
             "en": "Each payor's share and terms, marked as from the arrangement or the payor's own.",
@@ -93,7 +121,11 @@
         },
         {
           "target": "[data-tour='prebill-sections']",
-          "title": { "pt-BR": "Casos e lançamentos", "en": "Matters and entries", "es": "Asuntos y registros" },
+          "title": {
+            "pt-BR": "Casos e lançamentos",
+            "en": "Matters and entries",
+            "es": "Asuntos y registros"
+          },
           "body": {
             "pt-BR": "Cada caso com seus descontos e a parte de cada pagador. Em Ver lançamentos, as horas e parcelas, 50 por vez.",
             "en": "Each matter with its discounts and each payor's part. Show entries lists its time and installments, 50 at a time.",
@@ -102,7 +134,11 @@
         },
         {
           "target": "[data-tour='prebill-cancel']",
-          "title": { "pt-BR": "Cancelar", "en": "Cancel", "es": "Cancelar" },
+          "title": {
+            "pt-BR": "Cancelar",
+            "en": "Cancel",
+            "es": "Cancelar"
+          },
           "body": {
             "pt-BR": "Cancela com um motivo: os lançamentos voltam a ficar disponíveis para a próxima geração.",
             "en": "Cancels with a reason: the time entries become available for the next generation.",
@@ -112,12 +148,76 @@
       ]
     },
     {
+      "id": "batches",
+      "routes": ["/prebill-batches"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-prebill-batches']",
+          "title": {
+            "pt-BR": "Lotes de pré-faturas",
+            "en": "Pre-bill batches",
+            "es": "Lotes de prefacturas"
+          },
+          "body": {
+            "pt-BR": "Os lotes que você iniciou, do mais recente ao mais antigo.",
+            "en": "The batches you started, newest first.",
+            "es": "Los lotes que iniciaste, del más reciente al más antiguo."
+          }
+        },
+        {
+          "target": "[data-tour='status-tabs']",
+          "title": {
+            "pt-BR": "Em andamento e concluídos",
+            "en": "Running and done",
+            "es": "En curso y terminados"
+          },
+          "body": {
+            "pt-BR": "Os lotes em andamento mostram o progresso; os concluídos, quantas regras tiveram cada resultado.",
+            "en": "Running batches show their progress; finished ones, how many arrangements had each outcome.",
+            "es": "Los lotes en curso muestran su avance; los terminados, cuántos acuerdos tuvieron cada resultado."
+          }
+        },
+        {
+          "target": "[data-tour='batches-everyone']",
+          "title": {
+            "pt-BR": "Lotes de todos",
+            "en": "Everyone's batches",
+            "es": "Lotes de todos"
+          },
+          "body": {
+            "pt-BR": "Com a permissão de ver os lotes de todos, mostre também os lotes de outras pessoas.",
+            "en": "With the permission to view everyone's batches, also show other people's batches.",
+            "es": "Con el permiso para ver los lotes de todos, muestra también los lotes de otras personas."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='batches-list']",
+          "title": {
+            "pt-BR": "Ações",
+            "en": "Actions",
+            "es": "Acciones"
+          },
+          "body": {
+            "pt-BR": "Em Ações: acompanhar o lote, ver as pré-faturas que ele gerou ou as pendências que encontrou.",
+            "en": "Under Actions: follow the batch, view the pre-bills it generated or the billing issues it found.",
+            "es": "En Acciones: seguir el lote, ver las prefacturas que generó o los pendientes que encontró."
+          },
+          "optional": true
+        }
+      ]
+    },
+    {
       "id": "batch",
       "routes": ["/prebill-batches/:id"],
       "steps": [
         {
           "target": "[data-tour='batch-progress']",
-          "title": { "pt-BR": "Andamento", "en": "Progress", "es": "Avance" },
+          "title": {
+            "pt-BR": "Andamento",
+            "en": "Progress",
+            "es": "Avance"
+          },
           "body": {
             "pt-BR": "A tela se atualiza sozinha enquanto o lote está em andamento.",
             "en": "The page refreshes itself while the batch is running.",
@@ -126,7 +226,11 @@
         },
         {
           "target": "[data-tour='batch-outcomes']",
-          "title": { "pt-BR": "Resultados", "en": "Outcomes", "es": "Resultados" },
+          "title": {
+            "pt-BR": "Resultados",
+            "en": "Outcomes",
+            "es": "Resultados"
+          },
           "body": {
             "pt-BR": "Quantas regras geraram pré-fatura, não tinham nada a faturar, ficaram com pendências ou falharam. Clique para filtrar.",
             "en": "How many arrangements got a pre-bill, had nothing to bill, ended with billing issues or failed. Click to filter.",
@@ -135,7 +239,11 @@
         },
         {
           "target": "[data-tour='batch-units']",
-          "title": { "pt-BR": "Regras do lote", "en": "Arrangements in the batch", "es": "Acuerdos del lote" },
+          "title": {
+            "pt-BR": "Regras do lote",
+            "en": "Arrangements in the batch",
+            "es": "Acuerdos del lote"
+          },
           "body": {
             "pt-BR": "Cada regra com o link para a pré-fatura ou para as pendências que a impediram.",
             "en": "Each arrangement with a link to its pre-bill or to the billing issues that blocked it.",
@@ -145,7 +253,11 @@
         },
         {
           "target": "[data-tour='batch-actions']",
-          "title": { "pt-BR": "Reprocessar e cancelar", "en": "Re-run and cancel", "es": "Reprocesar y cancelar" },
+          "title": {
+            "pt-BR": "Reprocessar e cancelar",
+            "en": "Re-run and cancel",
+            "es": "Reprocesar y cancelar"
+          },
           "body": {
             "pt-BR": "Reprocessar falhas gera de novo as regras que falharam ou ficaram com pendências. Cancelar lote para as que estão na fila.",
             "en": "Re-run failed generates again the arrangements that failed or ended with billing issues. Cancel batch stops those still queued.",

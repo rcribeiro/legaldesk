@@ -30,6 +30,10 @@ Quando o lote termina, **Reprocessar falhas** cria um novo lote, com o mesmo per
 
 Se algum cliente do lote tem lançamentos que nenhuma regra cobre, o lote avisa quantas pendências desse tipo há: esses lançamentos não entram em pré-fatura nenhuma até uma regra cobri-los.
 
+## Lotes de pré-faturas
+
+Em **Faturamento › [Lotes de pré-faturas](/prebill-batches)** ficam os lotes que você iniciou, do mais recente ao mais antigo, nas abas **Em andamento**, **Concluídos**, **Cancelados** e **Todos**. Os lotes em andamento mostram o progresso; os concluídos, quantas regras foram geradas, ficaram com pendências ou falharam. Quem pode ver os lotes de todos marca **Mostrar os lotes de todos**.
+
 ## Por que um lançamento não está na pré-fatura
 
 Um lançamento de horas entra na pré-fatura quando é faturável, ainda não foi faturado, é de um caso e de um mês que a regra cobre e está dentro do período. Ele fica de fora quando:
