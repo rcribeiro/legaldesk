@@ -44,6 +44,7 @@ function oneMonthBefore(today: string): string {
   const d = new Date(`${today}T00:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() - 1);
   d.setUTCDate(d.getUTCDate() + 1);
+  // eslint-disable-next-line no-restricted-syntax -- arithmetic on a date-only value (the firm's today, from useCurrentUser), not today
   return d.toISOString().slice(0, 10);
 }
 
