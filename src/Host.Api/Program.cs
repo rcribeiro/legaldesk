@@ -58,6 +58,7 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().MigrateAllAsync(CancellationToken.None);
 }
 
+app.UseClientAbortHandling();
 app.UseAuthentication();
 app.UseTenantResolution();
 app.UseAuthorization();
