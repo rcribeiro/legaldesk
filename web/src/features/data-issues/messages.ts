@@ -111,6 +111,12 @@ export const dataIssueMessages = defineMessages({
     "reviewer-not-found": "Revisor do caso não encontrado",
     "reviewer-not-found.help":
       "O profissional do sistema anterior não foi migrado; o campo ficou vazio. Escolha o revisor e salve.",
+    "reviewer-not-migrated": "Outro revisor não encontrado",
+    "reviewer-not-migrated.help":
+      "Um dos outros revisores do caso no sistema anterior não foi migrado e ficou de fora. Se ele ainda revisa o caso, inclua-o em Outros revisores e salve.",
+    "too-many-reviewers": "Mais de 20 outros revisores",
+    "too-many-reviewers.help":
+      "O caso tinha mais outros revisores do que o limite de 20; vieram os 20 primeiros. Confira a lista em Outros revisores e salve.",
     "open-date-inferred": "Data de abertura estimada",
     "open-date-inferred.help":
       "O sistema anterior não tinha a data de abertura; ela foi estimada. Informe a data certa e salve.",
@@ -305,6 +311,12 @@ export const dataIssueMessages = defineMessages({
     "reviewer-not-found": "Matter reviewer not found",
     "reviewer-not-found.help":
       "The legacy professional wasn't migrated; the field was left empty. Choose the reviewer and save.",
+    "reviewer-not-migrated": "Additional reviewer not found",
+    "reviewer-not-migrated.help":
+      "One of the matter's additional reviewers in the legacy system wasn't migrated and was left out. If they still review the matter, add them under Additional reviewers and save.",
+    "too-many-reviewers": "More than 20 additional reviewers",
+    "too-many-reviewers.help":
+      "The matter had more additional reviewers than the limit of 20; the first 20 were brought over. Check the list under Additional reviewers and save.",
     "open-date-inferred": "Estimated open date",
     "open-date-inferred.help":
       "The legacy system had no open date, so it was estimated. Enter the right date and save.",
@@ -499,6 +511,12 @@ export const dataIssueMessages = defineMessages({
     "reviewer-not-found": "Revisor del asunto no encontrado",
     "reviewer-not-found.help":
       "El profesional del sistema anterior no se migró; el campo quedó vacío. Elige el revisor y guarda.",
+    "reviewer-not-migrated": "Otro revisor no encontrado",
+    "reviewer-not-migrated.help":
+      "Uno de los otros revisores del asunto en el sistema anterior no se migró y quedó fuera. Si todavía revisa el asunto, agrégalo en Otros revisores y guarda.",
+    "too-many-reviewers": "Más de 20 otros revisores",
+    "too-many-reviewers.help":
+      "El asunto tenía más otros revisores que el límite de 20; se trajeron los 20 primeros. Revisa la lista en Otros revisores y guarda.",
     "open-date-inferred": "Fecha de apertura estimada",
     "open-date-inferred.help":
       "El sistema anterior no tenía fecha de apertura; se estimó. Ingresa la fecha correcta y guarda.",

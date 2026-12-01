@@ -29,6 +29,7 @@ import { ReferencePicker } from "@/features/reference-lists/reference-picker";
 
 import { defaultMatterLayout, MATTER_REFERENCES, matterFields, type MatterReference } from "./fields";
 import { matterMessages, type MatterMessages } from "./messages";
+import { OtherReviewersField } from "./other-reviewers-field";
 
 type MatterResponse = {
   id: string;
@@ -54,6 +55,8 @@ type MatterResponse = {
   office: EntryRef | null;
   practiceArea: EntryRef | null;
   practiceSubarea: EntryRef | null;
+  /** Other Reviewers (ADR-0053 §3), sorted by initials. */
+  otherReviewers: ProfessionalRef[];
 };
 
 type ClientSummary = {
@@ -150,6 +153,7 @@ export function MatterEditor() {
   const [loaded, setLoaded] = useState<MatterResponse | null>(null);
   const [client, setClient] = useState<ClientSummary | null>(null);
   const [values, setValues] = useState<Values>({ openedOn: today, confidential: false, status: "Open", custom: {} });
+  const [otherReviewers, setOtherReviewers] = useState<ProfessionalRef[]>([]);
   const [parentId, setParentId] = useState<string>("");
   const [siblings, setSiblings] = useState<{ id: string; number: string; title: string }[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -182,6 +186,7 @@ export function MatterEditor() {
       setLoaded(r.data);
       setValues(toValues(r.data));
       setPicked(pickedOf(r.data, locale));
+      setOtherReviewers(r.data.otherReviewers ?? []);
       setParentId(r.data.parentMatterId ?? "");
       loadClient(r.data.client.id);
     });
@@ -243,6 +248,7 @@ export function MatterEditor() {
       openedOn: values.openedOn,
       confidential: values.confidential,
       ...Object.fromEntries(MATTER_REFERENCES.map((f) => [f, (values[f] as string | null) || null])),
+      otherReviewerIds: otherReviewers.map((r) => r.id),
       custom: values.custom,
     };
     const result = await (
@@ -258,6 +264,7 @@ export function MatterEditor() {
         setLoaded(result.data);
         setValues(toValues(result.data));
         setPicked(pickedOf(result.data, locale));
+        setOtherReviewers(result.data.otherReviewers ?? []);
       }
       return;
     }
@@ -431,6 +438,14 @@ export function MatterEditor() {
                 }
               : undefined
           }
+        />
+
+        <OtherReviewersField
+          value={otherReviewers}
+          onChange={setOtherReviewers}
+          exclude={[values.responsiblePartnerId as string | null, values.reviewerProfessionalId as string | null]}
+          readOnly={!can("matters.edit")}
+          error={errors.otherReviewerIds}
         />
 
         {isNew && numbering.status === "ok" && numbering.data.manualNumbers && (

@@ -241,6 +241,23 @@ internal sealed class MatterDirectory(LegalDbContext db) : IMatterDirectory
         return result;
     }
 
+    public async Task<IReadOnlyDictionary<Guid, MatterReviewers>> ReviewersAsync(IReadOnlyCollection<Guid> matterIds, CancellationToken ct)
+    {
+        var result = new Dictionary<Guid, MatterReviewers>();
+        foreach (var chunk in matterIds.Distinct().Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+        {
+            var others = (await db.MatterReviewers.AsNoTracking().Where(r => chunk.Contains(r.MatterId))
+                .Select(r => new { r.MatterId, r.ProfessionalId }).ToListAsync(ct)).ToLookup(r => r.MatterId, r => r.ProfessionalId);
+            foreach (var m in await db.Matters.AsNoTracking().Where(m => chunk.Contains(m.Id))
+                .Select(m => new { m.Id, m.Code, m.ClientId, m.ResponsiblePartnerId, m.ReviewerProfessionalId }).ToListAsync(ct))
+            {
+                result[m.Id] = new MatterReviewers(m.Id, m.Code, m.ClientId, m.ResponsiblePartnerId, m.ReviewerProfessionalId, others[m.Id].ToList());
+            }
+        }
+
+        return result;
+    }
+
     public async Task<IReadOnlyList<Guid>> IdsOfClientAsync(Guid clientId, CancellationToken ct) =>
         await db.Matters.AsNoTracking().Where(m => m.ClientId == clientId).Select(m => m.Id).ToListAsync(ct);
 
