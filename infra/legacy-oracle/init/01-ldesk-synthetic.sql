@@ -584,6 +584,6 @@ CREATE TABLE ldesk.cad_caso_revisores (
 INSERT INTO ldesk.cad_caso_revisores (id_caso_revisor, id_caso, id_profissional, ordem_revisao) VALUES ('rev-1', 'm-1', 'prof-2', '2');
 INSERT INTO ldesk.cad_caso_revisores (id_caso_revisor, id_licenca, id_caso, id_profissional, ordem_revisao) VALUES ('rev-2', 2, 'm-1', 'prof-2', '3');
 INSERT INTO ldesk.cad_caso_revisores (id_caso_revisor, id_caso, id_profissional, ordem_revisao) VALUES ('rev-3', 'm-1', 'prof-1', '1');
-INSERT INTO ldesk.cad_caso_revisores (id_caso_revisor, id_caso, id_profissional, ordem_revisao) VALUES ('rev-4', 'm-1', 'prof-inexistente', '10');
+INSERT INTO ldesk.cad_caso_revisores (id_caso_revisor, id_caso, id_profissional, ordem_revisao) VALUES ('rev-4', 'm-1', 'prof-sumido', '10');
 INSERT INTO ldesk.cad_caso_revisores (id_caso_revisor, id_caso, id_profissional) VALUES ('rev-5', 'm-2', 'prof-6');
 COMMIT;
