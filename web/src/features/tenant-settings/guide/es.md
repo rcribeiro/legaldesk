@@ -67,6 +67,10 @@ Donde LegalDesk muestra horas decimales (por ejemplo, en el total de la semana d
 
 **Días que los archivos exportados quedan disponibles** (de 1 a 30; predeterminado 7): cuánto tiempo después de estar listo se puede descargar el archivo de una exportación en [Mis exportaciones](/exports). Después el archivo se elimina y la exportación queda como Vencida; el registro de quién exportó qué se mantiene 5 años. Un plazo menor reduce el tiempo en que se guardan copias de datos personales.
 
+## Tipos de cambio
+
+**Cuando un día tiene dos tipos de cambio** (por defecto: vale el ingresado por el estudio): si un día tiene la PTAX y un tipo de cambio ingresado por el estudio para el mismo par de monedas, vale el elegido aquí. **Días hábiles hacia atrás sin tipo de cambio** (0 a 10; por defecto 5): si el día anterior a la fecha de una conversión no tiene tipo de cambio (fin de semana o feriado), vale el más reciente de estos días hábiles anteriores; con 0, solo vale el día exacto, como en SISJURI. **Importar la PTAX del Banco Central** (activado por defecto): desactivado, el estudio ingresa todos los tipos de cambio en [Tipos de cambio e índices](/indicators).
+
 ## Feriados
 
 **Agregar solos los feriados nacionales del próximo año** (apagado por defecto): cada año, desde el 1 de noviembre, si los feriados nacionales del año siguiente todavía no están registrados, LegalDesk los agrega según la ley (Ley 662/1949, Ley 6.802/1980 y Ley 14.759/2023) y avisa a los administradores. Apagado, solo avisa, con el enlace para importarlos en Feriados del estudio. Carnaval, Miércoles de Ceniza, Viernes Santo y Corpus Christi nunca se agregan solos, porque dependen de ley estatal o municipal.

@@ -16,6 +16,7 @@ import { ExportSettings } from "./export-settings";
 import { CapSettings } from "./cap-settings";
 import { FixedFeeSettings } from "./fixed-fee-settings";
 import { HolidaySettings } from "./holiday-settings";
+import { IndicatorSettings } from "./indicator-settings";
 import { ReminderSettings } from "./reminder-settings";
 import { CutoffSettings, type SettingsResponse } from "./cutoff-settings";
 import { tenantSettingsMessages } from "./messages";
@@ -259,6 +260,7 @@ export function SettingsPage() {
       <ReminderSettings settings={loaded} onSaved={apply} />
       <ExportSettings settings={loaded} onSaved={apply} />
       <HolidaySettings settings={loaded} onSaved={apply} />
+      <IndicatorSettings settings={loaded} onSaved={apply} />
       <FixedFeeSettings settings={loaded} onSaved={apply} />
       <CapSettings settings={loaded} onSaved={apply} />
       <NumberingSettings settings={loaded} onSaved={apply} />

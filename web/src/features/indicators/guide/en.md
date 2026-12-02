@@ -10,13 +10,13 @@ LegalDesk imports the **closing PTAX** rate (the sell rate) from the Central Ban
 
 To enter a rate, click **Enter rate**, choose the currencies, the date and the rate (up to 10 decimal places). A rate the firm already entered for the same pair and day is replaced. Only rates the firm entered can be deleted; imported rates and those brought from the previous system stay as a record.
 
-**Which rate applies to a date.** The rule is the previous systems' one: the rate of the **day before** the date applies. If that day has no rate (a weekend or holiday), the latest rate of the **5 business days** before it applies. The direct pair (USD → BRL) applies when there is one; with only the reverse (BRL → USD), LegalDesk uses 1 divided by it, without rounding. When the same day has both PTAX and a rate the firm entered, the firm's applies. With no rate in those days, LegalDesk doesn't make one up: what needed it isn't computed and an issue shows.
+**Which rate applies to a date.** The rule is the previous systems' one: the rate of the **day before** the date applies. If that day has no rate (a weekend or holiday), the latest rate of the **5 business days** before it applies. The direct pair (USD → BRL) applies when there is one; with only the reverse (BRL → USD), LegalDesk uses 1 divided by it, without rounding. When the same day has both PTAX and a rate the firm entered, the firm's applies. With no rate in those days, LegalDesk doesn't make one up: what needed it isn't computed and an issue shows. SISJURI required the rate of that exact day (billing on a Monday meant keying in Sunday's rate); LegalDesk looks back over business days because PTAX isn't published on weekends and holidays. The 5 business days and the preference for the firm's rate are defaults: a tenant administrator can change them under [Settings](/settings), in the Exchange rates section (with 0 days, only the exact day counts, as in SISJURI).
 
 ## Adjustment indexes
 
 Choose the index and the year to see each month's value. IPCA, INPC (IBGE), IGP-M and IGP-DI (FGV) are imported from the Central Bank (SGS) for the last 24 months; when the Central Bank revises a month already imported, the value is updated and the change is kept in the history. A value the firm entered is never overwritten by the import.
 
-To enter or correct a month's value, type it on the month's row and click **Save**. To create one of the firm's own indexes (for example, a court's adjustment table), click **New index** and choose its **type**:
+To enter or correct a month's value, type it on the month's row and click **Save**. Only values the firm entered can be deleted; imported values and those from the previous system stay as a record. To create one of the firm's own indexes (for example, a court's adjustment table), click **New index** and choose its **type**:
 
 - **Monthly change (%)**: the value is the month's change, like IPCA.
 - **Decreasing cumulative (Selic)**: a cumulative figure that decreases month by month, like the Federal Revenue's Selic table; the month's change is the previous month's figure minus the month's.

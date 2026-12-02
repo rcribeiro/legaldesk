@@ -18,8 +18,11 @@ import { useApi } from "@/useApi";
 
 import { firmToday } from "@/features/billing-arrangements/firm-month";
 import {
+  editableDecimal,
+  importSources,
   INDEX_KINDS,
   parseDecimal,
+  ratesQuery,
   type CorrectionIndex,
   type Currency,
   type ExchangeRate,
@@ -65,11 +68,15 @@ export function IndicatorsPage() {
       values: String(r.data.valuesAdded),
       changed: String(r.data.valuesChanged),
     });
-    setBanner(
-      r.data.failed.length
-        ? { kind: "error", text: `${text} ${format(m.importFailed, { sources: r.data.failed.join(", ") })}` }
-        : { kind: "ok", text },
+    const lines = importSources(r.data.failed).map((s) =>
+      format(
+        s.skipped ? (s.kind === "ptax" ? m.skippedPtax : m.skippedSgs) : s.kind === "ptax" ? m.failedPtax : m.failedSgs,
+        {
+          code: s.code,
+        },
+      ),
     );
+    setBanner({ kind: lines.length ? "error" : "ok", text: [text, ...lines].join(" ") });
     setRefresh((x) => x + 1);
   }
 
@@ -159,9 +166,11 @@ function RatesTab({
   const { confirm, dialog } = useConfirm();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [until, setUntil] = useState("");
   const [after, setAfter] = useState<string[]>([]);
   const [own, setOwn] = useState(0);
-  const query = `from=${from}&to=${to}&r=${refresh}-${own}`;
+  // Only the filters set: "Para" only with "De" (the API filters a pair, or one currency on either side).
+  const query = ratesQuery({ from, to, until, version: `${refresh}-${own}` });
   const first = useApi<{ items: ExchangeRate[]; next: string | null }>(`/api/exchange-rates?${query}`);
   const [more, setMore] = useState<{ key: string; items: ExchangeRate[]; next: string | null }>({
     key: "",
@@ -247,6 +256,7 @@ function RatesTab({
             value={from}
             onChange={(e) => {
               setFrom(e.target.value);
+              if (!e.target.value) setTo("");
               setAfter([]);
             }}
           >
@@ -254,9 +264,10 @@ function RatesTab({
             {options}
           </Select>
         </Field>
-        <Field id="rates-to" label={m.to} className="w-40">
+        <Field id="rates-to" label={m.to} help={from ? undefined : m.toNeedsFrom} className="w-40">
           <Select
-            value={to}
+            value={from ? to : ""}
+            disabled={!from}
             onChange={(e) => {
               setTo(e.target.value);
               setAfter([]);
@@ -265,6 +276,16 @@ function RatesTab({
             <option value="">{m.anyCurrency}</option>
             {options}
           </Select>
+        </Field>
+        <Field id="rates-until" label={m.until} help={m.untilHelp} className="w-44">
+          <Input
+            type="date"
+            value={until}
+            onChange={(e) => {
+              setUntil(e.target.value);
+              setAfter([]);
+            }}
+          />
         </Field>
         <Button
           className="ml-auto"
@@ -330,8 +351,9 @@ function RatesTab({
           </div>
         </form>
       )}
-      {first.status === "error" && <ListError message={first.message} onClear={() => setOwn((x) => x + 1)} />}
-      {first.status === "ok" && rows.length === 0 ? (
+      {first.status === "error" ? (
+        <ListError message={first.message} onClear={() => setOwn((x) => x + 1)} />
+      ) : first.status === "ok" && rows.length === 0 ? (
         <EmptyState icon="currency_exchange" title={m.emptyRates} body={m.emptyRatesBody} />
       ) : (
         <Table data-tour="exchange-rates-list">
@@ -428,9 +450,20 @@ function IndexesTab({
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}-01`);
   const byMonth = Object.fromEntries((values.status === "ok" ? values.data : []).map((v) => [v.month, v]));
   const valueText = (v: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 10 }).format(v);
+  const { confirm, dialog } = useConfirm();
 
   async function saveValue(month: string, remove = false) {
     if (!current) return;
+    if (
+      remove &&
+      !(await confirm({
+        title: format(m.confirmDeleteValue, { month: monthYear(month), index: current.code }),
+        description: m.confirmDeleteValueBody,
+        confirmLabel: m.delete,
+        destructive: true,
+      }))
+    )
+      return;
     const typedText = typed[month] ?? "";
     const parsed = parseDecimal(typedText);
     if (!remove) {
@@ -550,93 +583,113 @@ function IndexesTab({
         </form>
       )}
       {indexes.status === "error" && <ListError message={indexes.message} onClear={() => setOwn((x) => x + 1)} />}
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="sm" aria-label={m.previousYear} onClick={() => setYear((y) => y - 1)}>
-          <Icon name="chevron_left" />
-        </Button>
-        <h2 className="text-base font-semibold tabular-nums" aria-live="polite">
-          {format(m.values, { year })}
-        </h2>
-        <Button variant="ghost" size="sm" aria-label={m.nextYear} onClick={() => setYear((y) => y + 1)}>
-          <Icon name="chevron_right" />
-        </Button>
-      </div>
-      <Table data-tour="index-values">
-        <thead>
-          <tr>
-            <Th>{m.month}</Th>
-            <Th className="text-right">{m.value}</Th>
-            <Th>{m.origin}</Th>
-            {canEdit && (
-              <Th>
-                <span className="sr-only">{m.save}</span>
-              </Th>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {values.status !== "ok" ? (
-            <SkeletonRows columns={canEdit ? 4 : 3} />
-          ) : (
-            months.map((month) => {
-              const v = byMonth[month];
-              return (
-                <tr key={month} className="hover:bg-muted">
-                  <Td className="capitalize">{monthYear(month)}</Td>
-                  <Td className="text-right tabular-nums">
-                    {canEdit ? (
-                      <Field
-                        id={`index-value-${month}`}
-                        label={monthYear(month)}
-                        error={errors[month]}
-                        className="ml-auto w-40 [&>label]:sr-only"
-                      >
-                        <Input
-                          inputMode="decimal"
-                          className="text-right"
-                          value={typed[month] ?? (v ? valueText(v.value) : "")}
-                          placeholder={m.missing}
-                          onChange={(e) => setTyped({ ...typed, [month]: e.target.value })}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") void saveValue(month);
-                          }}
-                        />
-                      </Field>
-                    ) : v ? (
-                      valueText(v.value)
-                    ) : (
-                      <span className="text-muted-foreground">{m.missing}</span>
-                    )}
-                  </Td>
-                  <Td>{v && <Badge tone={v.origin === "tenant" ? "success" : "neutral"}>{origin[v.origin]}</Badge>}</Td>
-                  {canEdit && (
-                    <Td className="text-right whitespace-nowrap">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={typed[month] === undefined}
-                        onClick={() => void saveValue(month)}
-                      >
-                        {m.save}
-                      </Button>
-                      {v && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`${m.clearValue} ${monthYear(month)}`}
-                          onClick={() => void saveValue(month, true)}
-                        >
-                          <Icon name="delete" size="sm" />
-                        </Button>
-                      )}
-                    </Td>
-                  )}
+      {indexes.status === "ok" && list.length === 0 && (
+        <EmptyState icon="trending_up" title={m.emptyIndexes} body={m.emptyIndexesBody} />
+      )}
+      {current && (
+        <>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" aria-label={m.previousYear} onClick={() => setYear((y) => y - 1)}>
+              <Icon name="chevron_left" />
+            </Button>
+            <h2 className="text-base font-semibold tabular-nums" aria-live="polite">
+              {format(m.values, { year })}
+            </h2>
+            <Button variant="ghost" size="sm" aria-label={m.nextYear} onClick={() => setYear((y) => y + 1)}>
+              <Icon name="chevron_right" />
+            </Button>
+          </div>
+          <Table data-tour="index-values">
+            <thead>
+              <tr>
+                <Th>{m.month}</Th>
+                <Th className="text-right">{m.value}</Th>
+                <Th>{m.origin}</Th>
+                {canEdit && (
+                  <Th>
+                    <span className="sr-only">{m.save}</span>
+                  </Th>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {values.status === "error" ? (
+                <tr>
+                  <td colSpan={canEdit ? 4 : 3}>
+                    <ListError message={values.message} onClear={() => setOwn((x) => x + 1)} />
+                  </td>
                 </tr>
-              );
-            })
-          )}
-        </tbody>
-      </Table>
+              ) : values.status !== "ok" ? (
+                <SkeletonRows columns={canEdit ? 4 : 3} />
+              ) : (
+                months.map((month) => {
+                  const v = byMonth[month];
+                  return (
+                    <tr key={month} className="hover:bg-muted">
+                      <Td className="capitalize">{monthYear(month)}</Td>
+                      <Td className="text-right tabular-nums">
+                        {canEdit ? (
+                          <Field
+                            id={`index-value-${month}`}
+                            label={monthYear(month)}
+                            error={errors[month]}
+                            className="ml-auto w-40 [&>label]:sr-only"
+                          >
+                            <Input
+                              inputMode="decimal"
+                              className="text-right"
+                              value={typed[month] ?? (v ? editableDecimal(v.value, locale) : "")}
+                              placeholder={m.missing}
+                              onChange={(e) => setTyped({ ...typed, [month]: e.target.value })}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") void saveValue(month);
+                              }}
+                            />
+                          </Field>
+                        ) : v ? (
+                          valueText(v.value)
+                        ) : (
+                          <span className="text-muted-foreground">{m.missing}</span>
+                        )}
+                      </Td>
+                      <Td>
+                        {v && <Badge tone={v.origin === "tenant" ? "success" : "neutral"}>{origin[v.origin]}</Badge>}
+                      </Td>
+                      {canEdit && (
+                        <Td className="text-right whitespace-nowrap">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={typed[month] === undefined}
+                            title={typed[month] === undefined ? m.saveNeedsValue : undefined}
+                            onClick={() => void saveValue(month)}
+                          >
+                            {m.save}
+                          </Button>
+                          {v && (
+                            // Only a value the firm typed is deleted; imported and migrated ones are the record of what was used.
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`${m.clearValue} ${monthYear(month)}`}
+                              disabled={v.origin !== "tenant"}
+                              title={v.origin !== "tenant" ? m.deleteValueOnlyTenant : undefined}
+                              onClick={() => void saveValue(month, true)}
+                            >
+                              <Icon name="delete" size="sm" />
+                            </Button>
+                          )}
+                        </Td>
+                      )}
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </Table>
+        </>
+      )}
+      {dialog}
     </div>
   );
 }
@@ -759,37 +812,42 @@ function CurrenciesTab({
           </div>
         </form>
       )}
-      {currencies.status === "error" && <ListError message={currencies.message} onClear={onChanged} />}
-      <Table data-tour="currencies-list">
-        <thead>
-          <tr>
-            <Th>{m.code}</Th>
-            <Th>{m.isoCode}</Th>
-            <Th>{m.name}</Th>
-            <Th>{m.symbol}</Th>
-            <Th>{m.decimals}</Th>
-            <Th>{m.active}</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {currencies.status !== "ok" ? (
-            <SkeletonRows columns={6} />
-          ) : (
-            currencies.data.map((c) => (
-              <tr key={c.code} className="hover:bg-muted">
-                <Td className="font-semibold">{c.code}</Td>
-                <Td>{c.isoCode}</Td>
-                <Td>{c.name}</Td>
-                <Td>{c.symbol}</Td>
-                <Td className="tabular-nums">{c.decimals}</Td>
-                <Td>
-                  <Badge tone={c.active ? "success" : "neutral"}>{c.active ? m.active : m.inactive}</Badge>
-                </Td>
-              </tr>
-            ))
-          )}
-        </tbody>
-      </Table>
+      {currencies.status === "error" ? (
+        <ListError message={currencies.message} onClear={onChanged} />
+      ) : currencies.status === "ok" && currencies.data.length === 0 ? (
+        <EmptyState icon="payments" title={m.emptyCurrencies} body={m.emptyCurrenciesBody} />
+      ) : (
+        <Table data-tour="currencies-list">
+          <thead>
+            <tr>
+              <Th>{m.code}</Th>
+              <Th>{m.isoCode}</Th>
+              <Th>{m.name}</Th>
+              <Th>{m.symbol}</Th>
+              <Th>{m.decimals}</Th>
+              <Th>{m.active}</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {currencies.status !== "ok" ? (
+              <SkeletonRows columns={6} />
+            ) : (
+              currencies.data.map((c) => (
+                <tr key={c.code} className="hover:bg-muted">
+                  <Td className="font-semibold">{c.code}</Td>
+                  <Td>{c.isoCode}</Td>
+                  <Td>{c.name}</Td>
+                  <Td>{c.symbol}</Td>
+                  <Td className="tabular-nums">{c.decimals}</Td>
+                  <Td>
+                    <Badge tone={c.active ? "success" : "neutral"}>{c.active ? m.active : m.inactive}</Badge>
+                  </Td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </Table>
+      )}
     </div>
   );
 }

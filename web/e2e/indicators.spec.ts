@@ -43,16 +43,21 @@ test("a billing administrator enters an exchange rate and an index value; a lawy
   await expect(page.getByRole("status")).toContainText("Valor salvo.");
   await expect(page.getByRole("row", { name: new RegExp(`janeiro de ${year}`) })).toContainText("Informado");
   await page.getByRole("button", { name: `Excluir valor janeiro de ${year}` }).click();
+  await page.getByTestId("confirm-dialog").getByRole("button", { name: "Excluir" }).click();
   await expect(page.getByRole("status")).toContainText("Valor excluído.");
 });
 
-test("a lawyer sees no Cotações e índices in the menu and can't change them", async ({ page }) => {
+test("a lawyer reads Cotações e índices from the menu and can't change them", async ({ page }) => {
   await signIn(page, "bruno.lawyer");
-  await expect(page.getByRole("link", { name: "Cotações e índices", exact: true })).toHaveCount(0);
-  await page.goto("/indicators");
+  await page.getByRole("link", { name: "Cotações e índices", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Cotações e índices" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Informar cotação" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Importar agora" })).toBeDisabled();
   await expect(
     page.getByText("Somente consulta: seu perfil não permite alterar cotações, índices ou moedas."),
   ).toBeVisible();
+  // "Para" waits for "De": the list filters a pair, or one currency on either side.
+  await expect(page.locator("#rates-to")).toBeDisabled();
+  await page.locator("#rates-from").selectOption("USD");
+  await expect(page.locator("#rates-to")).toBeEnabled();
 });

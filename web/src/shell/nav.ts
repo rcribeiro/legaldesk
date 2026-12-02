@@ -158,8 +158,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "indicators",
         icon: "currency_exchange",
         tour: "nav-indicators",
-        // Anyone may read them (the API asks only a signed-in User); the menu shows them to who keeps or bills with them.
-        permission: ["indicators.manage", "billing-arrangements.view", "prebills.view"],
+        // Every signed-in User reads them (billing-methods-m3b.md §3.5); changing them needs indicators.manage, on the page.
       },
       {
         to: "/administration/exports",
