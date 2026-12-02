@@ -28,13 +28,13 @@ public sealed class FirmHolidaysPreloadTests(DatabaseFixture database, LegacyOra
 
         var first = await PreloadRunner.RunAsync(services, "hol_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         var second = await PreloadRunner.RunAsync(services, "hol_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
-        foreach (var (report, created, updated) in new[] { (first, 8L, 0L), (second, 0L, 8L) })
+        foreach (var (report, created, updated) in new[] { (first, 9L, 0L), (second, 0L, 9L) })
         {
             var holidays = report.For("firm-holiday");
-            Assert.Equal((9L, created, updated, 1L), (holidays.Read, holidays.Created, holidays.Updated, holidays.Merged)); // reconciles row for row
+            Assert.Equal((10L, created, updated, 1L), (holidays.Read, holidays.Created, holidays.Updated, holidays.Merged)); // reconciles row for row
             Assert.Empty(holidays.Problems);
             Assert.Equal(
-                ["holiday-code-repeated:fer-7", "holiday-same-day:fer-6", "holiday-type-mismatch:fer-8"],
+                ["holiday-code-repeated:fer-7", "holiday-dated-on-yearly-day:fer-10", "holiday-same-day:fer-6", "holiday-type-mismatch:fer-8"],
                 holidays.Warnings.Select(w => $"{w.Code}:{w.LegacyId}").Order(StringComparer.Ordinal));
         }
 
@@ -45,7 +45,7 @@ public sealed class FirmHolidaysPreloadTests(DatabaseFixture database, LegacyOra
             .ToDictionaryAsync(o => o.Id, o => o.LegacyId!, ct);
         Assert.Equal(
             [
-                ("fer-1", "2000-01-01", true, "firm", (string?)"CONF"), ("fer-2", "2000-12-25", true, "firm", null), ("fer-3", "2027-02-08", false, "firm", null),
+                ("fer-1", "2000-01-01", true, "firm", (string?)"CONF"), ("fer-10", "2024-12-25", false, "firm", null), ("fer-2", "2000-12-25", true, "firm", null), ("fer-3", "2027-02-08", false, "firm", null),
                 ("fer-4", "2000-12-25", true, "esc-2", null), ("fer-5", "2000-01-25", true, "esc-2", null), ("fer-7", "2027-12-24", false, "esc-sp", null),
                 ("fer-8", "2028-11-15", false, "firm", null), ("fer-9", "2028-12-31", false, "firm", "REV-FIC"),
             ],

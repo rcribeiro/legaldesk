@@ -78,7 +78,7 @@ public sealed partial class RateRuleApiTests(DatabaseFixture database)
         var list = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rate-rules?scopeKind=Matter&scopeId={s.M1}", ct))!;
         Assert.Equal(3, (int)list["counts"]!["all"]!);
         var csv = await s.Api.ExportStringAsync("rate-rules", "sort=startMonth", ct);
-        Assert.Contains("UseCategoryRate", csv, StringComparison.Ordinal);
+        Assert.Contains(ExportClient.V(LegalDesk.Modules.Billing.Domain.RateAdjustment.UseCategoryRate), csv, StringComparison.Ordinal);
         Assert.Equal(6, csv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length - 1);
 
         // A rule that already applied can't be deleted, only ended; one that hasn't started can.

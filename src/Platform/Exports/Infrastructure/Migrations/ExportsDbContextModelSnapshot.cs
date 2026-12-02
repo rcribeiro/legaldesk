@@ -97,6 +97,11 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("job_id");
 
+                    b.Property<string>("Language")
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)")
+                        .HasColumnName("language");
+
                     b.Property<string>("ListKey")
                         .IsRequired()
                         .HasMaxLength(60)

@@ -16,6 +16,9 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
     /// <summary>Matter ids read per word before the picker says "type another word" (spec: 2,000).</summary>
     internal const int CandidateCap = 2_000;
 
+    /// <summary>Words of a search used at most (the picker's rule; docs/specs/matter-search.md).</summary>
+    private const int MaxWords = 5;
+
     /// <summary>Clients read per word (spec: 200); their Matters count towards <see cref="CandidateCap"/>.</summary>
     internal const int ClientCap = 200;
 
@@ -71,6 +74,139 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
 
         var words = SearchTerms.OfQuery(text);
         return words.Count == 0 ? MatterSearchResult.Empty : await ByWordsAsync(words, search.ClientId, Math.Min(limit, WordResultCap), boosts, ct);
+    }
+
+    /// <summary>
+    /// The Matters list's search box (walkthrough I-06, docs/specs/matter-search.md "The Matters list's search box"): the picker's
+    /// matching as a filter, so the list keeps its sort, status counts and paging. In order: a whole Matter Code (the unique
+    /// <c>code_key</c> index); a client code and separator, with or without the Matter number; a CNPJ, or a CPF when
+    /// <paramref name="fullTaxIds"/> (persons.view-tax-ids, as the picker), punctuated or not; else up to five words of two
+    /// characters or more, each starting a word of the Matter or of its Client. Each word is measured with capped probes. A narrow
+    /// word filters by the UNION of the Matters its terms find and the Matters of the Clients its terms find. When every word is
+    /// broad (a common surname), the list is bounded by a seed set of the least common word's first matches and says so
+    /// (<see cref="MatterListFilter.Partial"/>); with <paramref name="exact"/> (the export, written in the worker) every match is
+    /// kept. The work per request never grows with the Tenant; the list is never refused for a common word.
+    /// </summary>
+    internal static async Task<MatterListFilter> WhereMatchesAsync(LegalDbContext db, IQueryable<Matter> query, string search, bool fullTaxIds, bool exact, CancellationToken ct)
+    {
+        var text = search.Trim();
+        if (text.Length == 0)
+        {
+            return new(query, false, false);
+        }
+
+        if (MatterCodeFormat.Key(text) is { Length: > 0 } key && key.Any(char.IsAsciiDigit) && !EndsWithSeparator(text)
+            && await db.Matters.AsNoTracking().AnyAsync(m => m.CodeKey == key, ct))
+        {
+            return new(query.Where(m => m.CodeKey == key), false, false);
+        }
+
+        if (CodePattern().Match(text) is { Success: true } code)
+        {
+            var clientCode = code.Groups["client"].Value;
+            var upperCode = clientCode.ToUpperInvariant();
+            var clientId = await db.Clients.AsNoTracking().Where(c => c.Code == clientCode || c.Code == upperCode).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
+            if (clientId is { } client)
+            {
+                var number = code.Groups["number"].Value;
+                if (number.Length == 0)
+                {
+                    return new(query.Where(m => m.ClientId == client), false, false);
+                }
+
+                var candidates = new[] { number, number.ToUpperInvariant(), number.TrimStart('0') }.Where(n => n.Length > 0).Distinct().ToList();
+                if (await db.Matters.AsNoTracking().AnyAsync(m => m.ClientId == client && candidates.Contains(m.Number), ct))
+                {
+                    return new(query.Where(m => m.ClientId == client && candidates.Contains(m.Number)), false, false);
+                }
+            }
+        }
+
+        if (TaxIdPrefix(text) is { } taxId)
+        {
+            var upper = SearchTerms.UpperBound(taxId);
+            var persons = await db.Persons.AsNoTracking()
+                .Where(p => string.Compare(p.TaxId, taxId) >= 0 && string.Compare(p.TaxId, upper) < 0 && p.TaxId!.StartsWith(taxId) && p.MergedIntoId == null
+                    && (fullTaxIds || p.Kind != PersonKind.Individual)) // no CPF match without persons.view-tax-ids (LGPD)
+                .Select(p => p.Id).Take(TaxIdPersonCap).ToListAsync(ct);
+            var clients = persons.Count == 0 ? [] : await db.Clients.AsNoTracking().Where(c => persons.Contains(c.PersonId)).Select(c => c.Id).Take(ClientCap).ToListAsync(ct);
+            if (clients.Count > 0)
+            {
+                return new(query.Where(m => clients.Contains(m.ClientId)), false, false);
+            }
+        }
+
+        var words = SearchTerms.OfQuery(text).Where(w => w.Length >= 2).Take(MaxWords).ToList();
+        if (words.Count == 0)
+        {
+            return new(query, false, false); // single letters only: no filter (a word needs two characters)
+        }
+
+        // Each word measured first, every probe capped: at most RawTermCap + 1 Matter terms, ClientCap + 1 Clients and
+        // CandidateCap + 1 Matters of those Clients read per word, however large the Tenant.
+        var measured = new List<(string Word, string Upper, int Terms, bool Narrow)>();
+        foreach (var word in words)
+        {
+            var upper = SearchTerms.UpperBound(word);
+            var terms = await db.MatterSearchTerms.AsNoTracking().Where(t => string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0)
+                .Select(t => t.MatterId).Take(RawTermCap + 1).CountAsync(ct);
+            var narrow = terms <= RawTermCap;
+            if (narrow)
+            {
+                var clientIds = db.ClientSearchTerms.Where(t => string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0).Select(t => t.ClientId);
+                var clients = await clientIds.Distinct().Take(ClientCap + 1).CountAsync(ct);
+                narrow = clients <= ClientCap
+                    && (clients == 0 || await db.Matters.AsNoTracking().Where(m => clientIds.Contains(m.ClientId)).Select(m => m.Id).Take(CandidateCap + 1).CountAsync(ct) <= CandidateCap);
+            }
+
+            measured.Add((word, upper, terms, narrow));
+        }
+
+        // A narrow word: the Matters its terms find and the Matters of the Clients its terms find, both already counted within the
+        // caps (a UNION of index ranges). With one narrow word the whole filter is bounded by it, so any broad word is an EXISTS
+        // probe over at most RawTermCap + CandidateCap Matters.
+        foreach (var (word, upper, _, _) in measured.Where(w => w.Narrow))
+        {
+            var ofMatters = db.MatterSearchTerms.Where(t => string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0).Select(t => t.MatterId);
+            var clientIds = db.ClientSearchTerms.Where(t => string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0).Select(t => t.ClientId);
+            var ofClients = db.Matters.Where(x => clientIds.Contains(x.ClientId)).Select(x => x.Id);
+            var ids = ofMatters.Union(ofClients);
+            query = query.Where(m => ids.Contains(m.Id));
+        }
+
+        var broad = measured.Where(w => !w.Narrow).ToList();
+        if (broad.Count == 0)
+        {
+            return new(query, false, false);
+        }
+
+        // Every word broad (a common surname alone, "silva santos"): unless the caller needs every match (the export, written in
+        // the worker), the least common word seeds a bounded set (its first RawTermCap Matter terms and the first CandidateCap
+        // Matters of its first ClientCap Clients, in index order) and the list says it shows part of the matches.
+        var partial = false;
+        if (!exact && measured.All(w => !w.Narrow))
+        {
+            var (word, upper, _, _) = broad.OrderBy(w => w.Terms).First();
+            var ofMatters = db.MatterSearchTerms.Where(t => string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0)
+                .OrderBy(t => t.Term).ThenBy(t => t.MatterId).Select(t => t.MatterId).Take(RawTermCap);
+            // Its first ClientCap Clients, read first (≤ 200 ids), then their first CandidateCap Matters in (client_id, id) order: one
+            // bounded range scan of ix_matter_client_id_id, deterministic, never a numbering or sort of every Matter of those Clients.
+            var clientIds = await db.ClientSearchTerms.AsNoTracking().Where(t => string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0)
+                .OrderBy(t => t.Term).ThenBy(t => t.ClientId).Select(t => t.ClientId).Take(ClientCap).ToListAsync(ct);
+            var ofClients = db.Matters.Where(x => clientIds.Contains(x.ClientId)).OrderBy(x => x.ClientId).ThenBy(x => x.Id).Select(x => x.Id).Take(CandidateCap);
+            var seed = ofMatters.Union(ofClients);
+            query = query.Where(m => seed.Contains(m.Id));
+            partial = true;
+        }
+
+        foreach (var (word, upper, _, _) in broad)
+        {
+            // Probed per Matter of the bounded set on the primary key (matter_id, term) and on the Client's terms.
+            query = query.Where(m => db.MatterSearchTerms.Any(t => t.MatterId == m.Id && string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0)
+                || db.ClientSearchTerms.Any(t => t.ClientId == m.ClientId && string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0));
+        }
+
+        return new(query, partial, true);
     }
 
     private static bool EndsWithSeparator(string text) => text[^1] is '/' or '-' or '.' or '_';
@@ -428,3 +564,10 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
         new MatterSummary(m.Id, m.Number, m.Title, m.ClientId, m.Client.Code, m.Client.Person.Name, m.Status == OpenStatus.Closed, m.ClosedOn, m.TimeEntriesBlocked, m.Active, m.OpenedOn, m.Code),
         false, m.OpenedOn));
 }
+
+/// <summary>
+/// The Matters list filtered by its search box. <paramref name="Partial"/>: every word was too common to read whole (a surname),
+/// so the list holds the matches among a bounded set of Matters, not all of them. <paramref name="Broad"/>: some word was that
+/// common (an export then counts and writes in the worker).
+/// </summary>
+internal sealed record MatterListFilter(IQueryable<Matter> Query, bool Partial, bool Broad);

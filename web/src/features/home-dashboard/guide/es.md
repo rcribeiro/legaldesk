@@ -36,7 +36,7 @@ Cada widget carga por su cuenta: uno lento o con problemas no retrasa a los dem�
 
 Muestra las horas que registraste esta semana (de lunes a domingo) o este mes frente a tu **meta de horas**.
 
-- La meta de cada día hábil son las **horas por día** de tu registro de profesional en ese mes. Si tus horas por día cambiaron de un mes a otro, cada mes usa las suyas.
+- La meta de cada día hábil son las **horas por día** de tu registro de profesional en ese mes. Si tus horas por día cambiaron de un mes a otro, cada mes usa las suyas. No se espera nada antes del día en que empezaste en el estudio (la **Fecha de ingreso** de tu registro) ni después del día de salida.
 - Los días hábiles son los de la oficina del profesional ese mes: de lunes a viernes, sin los **feriados del estudio** que valen para ella (Administración › Feriados del estudio): los de todo el estudio, los nacionales, los del estado y del municipio de la oficina y los de la propia oficina. Sin oficina ese mes, valen los de todo el estudio y los nacionales. En un feriado de medio día, la meta del día es la jornada menos las horas sin actividad (por ejemplo, 8 h − 4 h = 4 h).
 - Cuentan todas las horas registradas, facturables o no, incluso en fines de semana.
 - La marca en la barra es la **meta a la fecha**: los días hábiles hasta hoy, inclusive. Estás **En la meta** cuando lo registrado la alcanza; si no, aparece **Por debajo de lo esperado** y cuánto falta.

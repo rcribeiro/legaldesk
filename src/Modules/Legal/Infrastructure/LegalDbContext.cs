@@ -315,6 +315,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         clientTerm.HasIndex(t => new { t.Term, t.ClientId });
         matter.Property(m => m.NumberSort).HasMaxLength(50);
         matter.HasIndex(m => new { m.ClientId, m.NumberSort }); // a Client's Matters, highest number first (the picker's Client chip)
+        matter.HasIndex(m => new { m.ClientId, m.Id }); // a Client's first Matters by id: the Matters list's seed for a broad search
         if (!this.IsOracle())
         {
             matterTerm.Property(t => t.Term).UseCollation("C");
