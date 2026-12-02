@@ -165,15 +165,15 @@ El **método de cobro** no cambia después de guardado, porque los acuerdos con 
 
 La plataforma define los métodos; el estudio no crea métodos nuevos, solo les da nombre.
 
-| Método                        | Cómo cobra                                                                                                                  |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Por hora                      | Las horas registradas, según el tarifario del asunto.                                                                       |
-| Por hora con tope general | Las horas, hasta un tope total para el acuerdo. Lo que pase del tope aparece en la prefactura como "Excedente del tope del contrato". |
+| Método                        | Cómo cobra                                                                                                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Por hora                      | Las horas registradas, según el tarifario del asunto.                                                                                                         |
+| Por hora con tope general     | Las horas, hasta un tope total para el acuerdo. Lo que pase del tope aparece en la prefactura como "Excedente del tope del contrato".                         |
 | Por hora con tope por factura | Las horas, hasta un tope en cada prefactura. Lo que pase queda como saldo a facturar y se cobra en las prefacturas siguientes que queden por debajo del tope. |
-| Honorario fijo en cuotas      | Un valor fijo, en cuotas, sin depender de las horas.                                                                        |
-| Fijo más horas (mixto)        | Un valor fijo cada período y, con la frecuencia propia del excedente, las horas que pasen del valor incluido en el período. |
-| Valor mínimo                  | En cada período, el mayor entre el valor de las horas y un valor mínimo.                                                    |
-| Sin cargo                     | No se cobra nada.                                                                                                           |
+| Honorario fijo en cuotas      | Un valor fijo, en cuotas, sin depender de las horas.                                                                                                          |
+| Fijo más horas (mixto)        | Un valor fijo cada período y, con la frecuencia propia del excedente, las horas que pasen del valor incluido en el período.                                   |
+| Valor mínimo                  | En cada período, el mayor entre el valor de las horas y un valor mínimo.                                                                                      |
+| Sin cargo                     | No se cobra nada.                                                                                                                                             |
 
 Por ejemplo, con un **valor mínimo** de R$ 10.000,00 por mes: si las horas de enero valen R$ 8.000,00, la factura es de R$ 10.000,00 (las horas más un complemento al valor mínimo de R$ 2.000,00); si las de febrero valen R$ 13.500,00, la factura es de R$ 13.500,00.
 

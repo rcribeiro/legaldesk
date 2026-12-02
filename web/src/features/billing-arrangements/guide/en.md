@@ -165,15 +165,15 @@ The **billing method** can't change once saved, because the arrangements with th
 
 The platform defines the billing methods; your firm doesn't add methods, it only names them.
 
-| Method                        | How it bills                                                                                                        |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Hourly                        | The time recorded, at the matter's rate table.                                                                      |
-| Hourly with an overall cap | The time, up to a total cap for the arrangement. Anything above it shows on the pre-bill as "Amount over the overall cap". |
+| Method                        | How it bills                                                                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Hourly                        | The time recorded, at the matter's rate table.                                                                                   |
+| Hourly with an overall cap    | The time, up to a total cap for the arrangement. Anything above it shows on the pre-bill as "Amount over the overall cap".       |
 | Hourly with a per-invoice cap | The time, up to a cap on each pre-bill. Anything above it is carried over and billed on later pre-bills that fall under the cap. |
-| Flat fee in installments      | A fixed amount, in installments, whatever the time.                                                                 |
-| Flat fee plus hourly (mixed)  | A fixed amount every period and, at the excess's own frequency, the time above the amount included for that period. |
-| Minimum fee                   | In each period, the greater of the time's value and a minimum amount.                                               |
-| No charge                     | Nothing is billed.                                                                                                  |
+| Flat fee in installments      | A fixed amount, in installments, whatever the time.                                                                              |
+| Flat fee plus hourly (mixed)  | A fixed amount every period and, at the excess's own frequency, the time above the amount included for that period.              |
+| Minimum fee                   | In each period, the greater of the time's value and a minimum amount.                                                            |
+| No charge                     | Nothing is billed.                                                                                                               |
 
 For example, with a **minimum fee** of R$ 10,000.00 a month: if January's time is worth R$ 8,000.00, the invoice is R$ 10,000.00 (the time plus a minimum fee adjustment of R$ 2,000.00); if February's is worth R$ 13,500.00, the invoice is R$ 13,500.00.
 
