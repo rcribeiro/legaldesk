@@ -341,7 +341,8 @@ internal sealed partial class TimeEntryService(
     public async Task<Outcome<TimeEntryView>> CreateAsync(TimeEntryInput input, Actor actor, CancellationToken ct) =>
         await CreateAsync(input, actor, billableCopied: false, ct);
 
-    /// <param name="billableCopied">The billable flag is copied from an existing entry (Duplicate), not chosen by the User.</param>
+    /// <param name="billableCopied">The billable flag comes from <paramref name="input"/>, set by the platform, not chosen by the User: a
+    /// Duplicate copies its source's, a Scheduled Vacation's day is not billable.</param>
     /// <param name="copiedFrom">The source of a copy (docs/specs/timesheet-productivity.md §3.2), marked on the new entry.</param>
     /// <param name="quiet">A batch copy: only the new entry's id is answered, so no view is built (Billing still hears of the work).</param>
     /// <param name="copyKey">A batch copy's <see cref="CopyRequestKey"/>, saved with the entry so a retry finds it.</param>
@@ -1007,9 +1008,10 @@ internal sealed partial class TimeEntryService(
     /// A Leader of a Work Group with the vacation purpose and <c>time-entries.edit-team</c> may record it (only this path: the
     /// vacation purpose gives no right over other time). Under the Professional's lock, a day that already has time on
     /// <paramref name="internalClientId"/> (the Complementary Time Client) is refused <c>already-recorded</c>, as LegalDesk 12 skipped it.
+    /// The billable flag is <paramref name="input"/>'s, as the vacation sets it (not billable, "Effect").
     /// </summary>
     internal Task<Outcome<TimeEntryView>> CreateForVacationAsync(TimeEntryInput input, Guid vacationId, Guid? internalClientId, Actor actor, CancellationToken ct) =>
-        CreateAsync(input, actor, billableCopied: false, ct, quiet: true, vacationId: vacationId, vacationClientId: internalClientId);
+        CreateAsync(input, actor, billableCopied: true, ct, quiet: true, vacationId: vacationId, vacationClientId: internalClientId);
 
     /// <summary>
     /// Deletes an entry of the vacation <paramref name="vacationId"/> (its dates changed or it was canceled): the rules of

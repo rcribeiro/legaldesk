@@ -7,6 +7,7 @@ import { useCurrentUser } from "@/auth/current-user";
 import { EmptyState, ListError, RowActionsTrigger, SkeletonRows, StatusTabs } from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
 import { useListUrl } from "@/components/list/use-list-url";
+import { DateInput } from "@/components/ui/date-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -146,16 +147,14 @@ export function MatterReviewPage() {
       )}
       <div className="flex flex-wrap items-end gap-3" data-tour="matter-review-filters">
         <Field id="matter-review-from" label={m.from}>
-          <Input
-            type="date"
+          <DateInput
             value={from}
             max={to}
             onChange={(e) => ISO_DATE.test(e.target.value) && change({ from: e.target.value })}
           />
         </Field>
         <Field id="matter-review-to" label={m.to}>
-          <Input
-            type="date"
+          <DateInput
             value={to}
             min={from}
             onChange={(e) => ISO_DATE.test(e.target.value) && change({ to: e.target.value })}
@@ -522,16 +521,14 @@ export function MatterReviewEntriesPage() {
       )}
       <div className="flex flex-wrap items-end gap-3">
         <Field id="matter-entries-from" label={m.from}>
-          <Input
-            type="date"
+          <DateInput
             value={from}
             max={to}
             onChange={(e) => ISO_DATE.test(e.target.value) && change({ from: e.target.value })}
           />
         </Field>
         <Field id="matter-entries-to" label={m.to}>
-          <Input
-            type="date"
+          <DateInput
             value={to}
             min={from}
             onChange={(e) => ISO_DATE.test(e.target.value) && change({ to: e.target.value })}
@@ -1030,7 +1027,7 @@ export function MatterReviewEntriesPage() {
       >
         {newDay && (
           <Field id="matter-review-day" label={m.date}>
-            <Input type="date" value={newDay.day} onChange={(e) => setNewDay({ ...newDay, day: e.target.value })} />
+            <DateInput value={newDay.day} onChange={(e) => setNewDay({ ...newDay, day: e.target.value })} />
           </Field>
         )}
       </Dialog>
@@ -1079,11 +1076,7 @@ export function MatterReviewEntriesPage() {
               </Select>
             </Field>
             <Field id="matter-review-record-day" label={m.date}>
-              <Input
-                type="date"
-                value={recording.day}
-                onChange={(e) => setRecording({ ...recording, day: e.target.value })}
-              />
+              <DateInput value={recording.day} onChange={(e) => setRecording({ ...recording, day: e.target.value })} />
             </Field>
             <Field id="matter-review-record-time" label={m.worked}>
               <Input

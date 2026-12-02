@@ -5,6 +5,7 @@ import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess } from "@/auth/access";
 import { useCurrentUser } from "@/auth/current-user";
+import { DateInput } from "@/components/ui/date-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -592,9 +593,8 @@ function DateCell({
 }) {
   return (
     <div className="flex flex-col gap-1">
-      <Input
+      <DateInput
         id={id}
-        type="date"
         aria-label={label}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}

@@ -7,6 +7,7 @@ import { useAccess } from "@/auth/access";
 import { MunicipalityCombobox } from "@/components/address/municipality-combobox";
 import { EmptyState, ListError, RowActionsTrigger, SkeletonRows, StatusTabs } from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
+import { DateInput } from "@/components/ui/date-input";
 import { Badge } from "@/components/ui/badge";
 import { RecordPicker, type PickerOption } from "@/components/record-picker";
 import { Button } from "@/components/ui/button";
@@ -264,7 +265,7 @@ export function FirmHolidaysPage() {
       }}
     >
       <Field id="holiday-date" label={m.date} required error={errors.date} className="w-44">
-        <Input type="date" value={editing.date} onChange={(e) => setEditing({ ...editing, date: e.target.value })} />
+        <DateInput value={editing.date} onChange={(e) => setEditing({ ...editing, date: e.target.value })} />
       </Field>
       <Field
         id="holiday-name"

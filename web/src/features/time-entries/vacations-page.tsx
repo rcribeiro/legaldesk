@@ -6,6 +6,7 @@ import { problemMessages } from "@/api/problem-messages";
 import { problemText } from "@/api/problem-text";
 import { EmptyState, ListError, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
+import { DateInput } from "@/components/ui/date-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -156,11 +157,10 @@ export function VacationsPage() {
       }}
     >
       <Field id="vacation-from" label={m.from} required>
-        <Input type="date" value={editing.from} onChange={(e) => setEditing({ ...editing, from: e.target.value })} />
+        <DateInput value={editing.from} onChange={(e) => setEditing({ ...editing, from: e.target.value })} />
       </Field>
       <Field id="vacation-to" label={m.to} required>
-        <Input
-          type="date"
+        <DateInput
           value={editing.to}
           min={editing.from}
           onChange={(e) => setEditing({ ...editing, to: e.target.value })}
