@@ -201,7 +201,7 @@ internal sealed partial class BillingArrangementsPreload
             decimal? rate = string.Equals(x.Currency, cap, StringComparison.Ordinal) ? 1m
                 : own.TryGetValue((x.Org, x.Invoice, cap, x.Currency), out var direct) ? direct
                 : own.TryGetValue((x.Org, x.Invoice, x.Currency, cap), out var inverse) ? 1m / inverse
-                : general.GetValueOrDefault((cap, x.Currency, x.Issued?.Date));
+                : general.TryGetValue((cap, x.Currency, x.Issued?.Date), out var table) ? table : null;
             if (rate is not { } r)
             {
                 if (x.Amount != 0m)
@@ -220,7 +220,7 @@ internal sealed partial class BillingArrangementsPreload
             .Concat(usedRows.Where(x => byKey[x.Caso].InvoiceCap).Select(x => (x.Caso, x.Currency, x.At, x.Amount, -1))))
         {
             var cap = byKey[caso].CapCurrencyOrOwn(currency);
-            decimal? rate = string.Equals(currency, cap, StringComparison.Ordinal) ? 1m : indices.GetValueOrDefault((cap, currency, at?.Date));
+            decimal? rate = string.Equals(currency, cap, StringComparison.Ordinal) ? 1m : indices.TryGetValue((cap, currency, at?.Date), out var index) ? index : null;
             if (rate is not { } r)
             {
                 report.Warning("cap-consumed-rate-missing", caso);
