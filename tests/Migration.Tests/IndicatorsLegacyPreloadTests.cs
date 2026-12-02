@@ -60,6 +60,8 @@ public sealed class IndicatorsLegacyPreloadTests(DatabaseFixture database, Legac
             Assert.Equal(["exchange-rate-conflict"], (await issues.ForRecordAsync("exchange-rate", stored[0].Id, ct)).Select(i => i.Code));
             var fic = await db.CorrectionIndexes.AsNoTracking().SingleAsync(i => i.Code == "IPC-FIC", ct);
             Assert.Equal(["correction-index-conflict", "index-value-rounded"], (await issues.ForRecordAsync("correction-index", fic.Id, ct)).Select(i => i.Code).Order(StringComparer.Ordinal));
+            // 0,5 % and 0,6 % on two days of January are both applied, as SISJURI's RCR.FN_IGPM does: (1.005 × 1.006 − 1) × 100.
+            Assert.Equal(1.103m, (await db.CorrectionIndexValues.AsNoTracking().SingleAsync(v => v.IndexId == fic.Id && v.Month == new DateOnly(2025, 1, 1), ct)).Value);
             var tj = await db.CorrectionIndexes.AsNoTracking().SingleAsync(i => i.Code == "TJ", ct);
             Assert.Equal(CorrectionIndexKind.AccumulatedIncreasing, tj.Kind);
         }

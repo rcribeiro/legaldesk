@@ -398,7 +398,7 @@ Every source table joins the archived list of step `billing.arrangements` (ADR-0
   - the same rate for a pair and day in a second table: warning `exchange-rate-duplicate`;
   - a different rate for a pair and day: `exchange-rate-conflict` on the kept rate;
   - a blank month: `index-value-missing` on the index;
-  - a second day of one month: the first day's value is kept, with warning `index-value-same-month` when the values are equal, or Data Issue `correction-index-conflict` on the index with both values and keys when they differ (§7 question 14);
+  - a second day of one month (§7 question 14, answered): for a monthly-% index, SISJURI applies every row of the month (`RCR.FN_IGPM`). The month therefore stores their compounded equivalent, ((1 + a/100)(1 + b/100) − 1) × 100, in decimal rounded to 10 places, with the informational Data Issue `correction-index-conflict` listing the rows and the result. For an accumulated or factor index (a level), the first day's value is kept, with warning `index-value-same-month` when equal or Data Issue `correction-index-kept-first` when different;
   - a rate or value beyond `numeric(28,10)`: `exchange-rate-out-of-range` on the pair's currency, or `index-value-out-of-range` on the index, with the raw value. The row stays in the Legacy Archive.
 - **Data Issues** live on three record kinds: `currency` (keyed by a UUID derived from the code), `exchange-rate` and `correction-index`. Index values over 10 decimals raise `index-value-rounded`. Saving a currency with an ISO code resolves `currency-iso-unknown`.
 - **Matching.** Rates match on their natural key (pair, day, source *Legacy*), and index values on (index, month). A value the Tenant typed (`tenant`) is kept. An SGS value that differs is replaced by the legacy one, with `index-value-differs`. `TABIND_M` codes missing from `TABIND` still get their index.
@@ -525,10 +525,14 @@ The Readiness Scan counts:
     - *Options:* (a) migrate them as instalments with Data Issue `instalment-flagged-success`; (b) turn them into Success Fees.
     - *Recommendation:* (a), for parity.
 
-14. **Two values of one index in one month** (*Domain Expert*).
-    - *Checked:* `RCR.TABIND_M`'s key is (`MESANO`, `CODIGO`), so a month can hold two days (research §b "DDL from the print", STR:913-933). `SSJR.FAT_CORRECAOINDICE` compares months as `yyyy-mm` (research §b item 2). The research doesn't record how its value query behaves with two rows in one month: it may fail (`SELECT … INTO`), take one, or multiply both. `BCSCadastro/DMs/LancIndiceDM.pas` only edits the table. The function body (STR:2-158) is in the coordinator's print, not in the repository.
-    - *Options:* (a) keep the first day's value, as the Pre-load does, with Data Issue `correction-index-conflict` when the values differ; (b) compound both into the month, if SISJURI multiplies both rows.
-    - *Recommendation:* (a) until the print of STR:2-158 shows what SISJURI does. The Parity Run of corrected instalments would show the difference.
+14. **Two values of one index in one month** (*answered from SISJURI's code*).
+    - *Checked:* `RCR.TABIND_M`'s key is (`MESANO`, `CODIGO`), so a month can hold two days (research §b, STR:913-933). The coordinator read `RCR.FN_IGPM` in the reference environment's structure print (STRX, 2026-12-02). Its cursor selects every `TABIND_M` row with `codigo = 'IGPM'` whose `yyyy-mm` is at or after the base month and before the due month. It multiplies `vTaxa *= (1 + valor/100)` over all of them.
+    - *Answer:* two rows in one month are both applied. The Pre-load stores the month as their compounded equivalent, so the correction gives SISJURI's result. The rows stay in the Legacy Archive, and the informational Data Issue `correction-index-conflict` shows them.
+    - *Also from `RCR.FN_IGPM`, for step 5 (Correction in emission):* (i) the code is hard-wired to `'IGPM'`; the platform reads the arrangement's index. (ii) With `pJuros = 'S'` it adds simple interest of 1 % a month over `months_between(sysdate, pData_Base)`, i.e. counted to the day the function runs, not to the due date. That is question 15.
+15. **Interest in SISJURI's IGP-M correction** (*Domain Expert*).
+    - *Checked:* `RCR.FN_IGPM` in STRX (above). With `pJuros = 'S'` it adds 1 % a month of simple interest from the base date to `sysdate`. Which callers pass `'S'`, and whether the pilot's arrangements use it, is not in the print excerpt. Late-payment interest of receivables is milestone 7 (CC art. 389, art. 406 as of Law 14.905/2024).
+    - *Options:* (a) match SISJURI and count to the run day; (b) count to the due date.
+    - *Recommendation:* (a), for parity during the migration. Note on the trace that the amount depends on the day the Pre-bill runs, and revisit with (b) once the Parity Run has shown which arrangements use it.
 
 ## 8. Delivery plan (PR-sized)
 

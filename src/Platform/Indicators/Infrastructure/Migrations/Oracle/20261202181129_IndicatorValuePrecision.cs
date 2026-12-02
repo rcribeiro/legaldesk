@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
@@ -10,57 +10,17 @@ namespace LegalDesk.Platform.Indicators.Infrastructure.Migrations.Oracle
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AlterColumn<decimal>(
-                name: "RATE",
-                table: "EXCHANGE_RATE",
-                type: "DECIMAL(28,10)",
-                precision: 28,
-                scale: 10,
-                nullable: false,
-                oldClrType: typeof(decimal),
-                oldType: "DECIMAL(18,10)",
-                oldPrecision: 18,
-                oldScale: 10);
-
-            migrationBuilder.AlterColumn<decimal>(
-                name: "INDEX_VALUE",
-                table: "CORRECTION_INDEX_VALUE",
-                type: "DECIMAL(28,10)",
-                precision: 28,
-                scale: 10,
-                nullable: false,
-                oldClrType: typeof(decimal),
-                oldType: "DECIMAL(18,10)",
-                oldPrecision: 18,
-                oldScale: 10);
+            // Plain DDL: the provider's AlterColumn looks the column up in USER_TAB_COLUMNS, which misses a Tenant schema reached
+            // through CURRENT_SCHEMA (ORA-01403). No NOT NULL in the MODIFY: the columns already are (ORA-01442).
+            migrationBuilder.Sql("ALTER TABLE EXCHANGE_RATE MODIFY (RATE NUMBER(28,10))");
+            migrationBuilder.Sql("ALTER TABLE CORRECTION_INDEX_VALUE MODIFY (INDEX_VALUE NUMBER(28,10))");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AlterColumn<decimal>(
-                name: "RATE",
-                table: "EXCHANGE_RATE",
-                type: "DECIMAL(18,10)",
-                precision: 18,
-                scale: 10,
-                nullable: false,
-                oldClrType: typeof(decimal),
-                oldType: "DECIMAL(28,10)",
-                oldPrecision: 28,
-                oldScale: 10);
-
-            migrationBuilder.AlterColumn<decimal>(
-                name: "INDEX_VALUE",
-                table: "CORRECTION_INDEX_VALUE",
-                type: "DECIMAL(18,10)",
-                precision: 18,
-                scale: 10,
-                nullable: false,
-                oldClrType: typeof(decimal),
-                oldType: "DECIMAL(28,10)",
-                oldPrecision: 28,
-                oldScale: 10);
+            migrationBuilder.Sql("ALTER TABLE EXCHANGE_RATE MODIFY (RATE NUMBER(18,10))");
+            migrationBuilder.Sql("ALTER TABLE CORRECTION_INDEX_VALUE MODIFY (INDEX_VALUE NUMBER(18,10))");
         }
     }
 }

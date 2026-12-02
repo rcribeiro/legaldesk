@@ -36,8 +36,8 @@ INSERT INTO rcr.tabval_d (cod_conv, data, valor) VALUES (6, DATE '2025-04-09', 1
 INSERT INTO rcr.tabval_d (cod_conv, data, valor) VALUES (7, DATE '2025-04-01', 5);
 
 -- Indices: IGP-M is the seeded IGPM; SELIC and TJ keep SISJURI's kinds; IPC-FIC is the firm's own. TABIND_M: a blank month
--- (index-value-missing), two days of one month with the same value (TJ, index-value-same-month) and with different ones (IPC-FIC,
--- correction-index-conflict), more than 10 decimals (index-value-rounded) and values of a
+-- (index-value-missing), two days of one month of a level index (TJ, the same value: index-value-same-month) and of a monthly % (IPC-FIC:
+-- both applied, compounded, as RCR.FN_IGPM; correction-index-conflict), more than 10 decimals (index-value-rounded) and values of a
 -- code TABIND doesn't list (ORFAO: the index is created anyway).
 CREATE TABLE rcr.tabind (codigo VARCHAR2(10) NOT NULL PRIMARY KEY, tipo VARCHAR2(1), mesames VARCHAR2(1));
 INSERT INTO rcr.tabind VALUES ('IGP-M', 'M', 'N');

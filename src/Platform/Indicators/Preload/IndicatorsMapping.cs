@@ -116,6 +116,22 @@ internal static class IndicatorsMapping
         return text.Length == 0 ? null : text.Length > max ? text[..max] : text;
     }
 
+    /// <summary>
+    /// Monthly percentages applied one after another, as SISJURI's <c>RCR.FN_IGPM</c> does with every row of a month
+    /// (<c>vTaxa *= 1 + valor / 100</c>): ((1 + a/100)(1 + b/100)… − 1) × 100, in decimal, rounded half away from zero to the 10
+    /// places a value keeps.
+    /// </summary>
+    public static decimal Compound(IReadOnlyList<decimal> percents)
+    {
+        var factor = 1m;
+        foreach (var p in percents)
+        {
+            factor *= 1m + (p / 100m);
+        }
+
+        return Math.Round((factor - 1m) * 100m, 10, MidpointRounding.AwayFromZero);
+    }
+
     /// <summary>A value as plain text without trailing zeros (a database may return <c>0.3000000000</c> for 0.3).</summary>
     public static string Plain(decimal value) => (value / 1.0000000000000000000000000000m).ToString(CultureInfo.InvariantCulture);
 
