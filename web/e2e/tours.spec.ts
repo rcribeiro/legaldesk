@@ -123,6 +123,16 @@ async function recordFor(page: Page, route: string): Promise<string> {
       const { arrangementId } = await fixedFeeArrangement(page);
       return route.replace(":id", await generatedPrebill(page, arrangementId));
     }
+    case "/prebills/:id/matters/:matterId": {
+      test.setTimeout(150_000); // the worker generates it
+      const { arrangementId } = await fixedFeeArrangement(page);
+      const prebillId = await generatedPrebill(page, arrangementId);
+      const headers = { Authorization: `Bearer ${await accessToken(page)}` };
+      const sections = (await (await page.request.get(`/api/prebills/${prebillId}/matters`, { headers })).json()) as {
+        items: { matterId: string }[];
+      };
+      return route.replace(":id", prebillId).replace(":matterId", sections.items[0]!.matterId);
+    }
     default:
       throw new Error(`No synthetic record for ${route}: add one here.`);
   }
