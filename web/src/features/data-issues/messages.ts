@@ -178,7 +178,7 @@ export const dataIssueMessages = defineMessages({
     "payor-fallback-to-client": "Pagador substituído pelo cliente",
     "currency-not-iso": "Moeda antiga sem código ISO",
     "currency-not-iso.help":
-      "A moeda do sistema anterior (ao lado) não tem código ISO 4217 em Cotações e índices, então não foi trocada por outra: a regra ou a tabela ficou com a moeda que já tinha. A virada espera: informe o código ISO dessa moeda em Cotações e índices › Moedas e rode a carga de novo, ou escolha a moeda na regra e salve.",
+      "A moeda do sistema anterior (ao lado) não tem código ISO 4217 em Cotações e índices, então não foi trocada por outra: a carga guardou a moeda padrão do escritório só para não perder a regra ou a tabela, que não é faturada até alguém confirmar. Escolha a moeda (ou marque Confirmar moeda) na regra e salve, use Confirmar moeda na tabela, ou informe o código ISO dessa moeda em Cotações e índices › Moedas e rode a carga de novo.",
     "rate-table-gap": "Mês sem valores na tabela",
     "rate-table-gap.help":
       "O sistema anterior não tinha valores desta tabela neste mês; aqui vale a vigência anterior. Confira e, se preciso, crie a vigência do mês.",
@@ -585,7 +585,7 @@ export const dataIssueMessages = defineMessages({
     "payor-fallback-to-client": "Payor replaced by the client",
     "currency-not-iso": "Old currency with no ISO code",
     "currency-not-iso.help":
-      "The previous system's currency (shown alongside) has no ISO 4217 code in Exchange rates and indexes, so it wasn't swapped for another: the arrangement or table kept the currency it had. Go-live waits: set that currency's ISO code in Exchange rates and indexes › Currencies and run the pre-load again, or choose the currency on the arrangement and save.",
+      "The previous system's currency (shown alongside) has no ISO 4217 code in Exchange rates and indexes, so it wasn't swapped for another: the pre-load kept the firm's default currency only so the arrangement or table wasn't lost, and it isn't billed until someone confirms it. Choose the currency (or check Confirm currency) on the arrangement and save, use Confirm currency on the table, or set that currency's ISO code in Exchange rates and indexes › Currencies and run the pre-load again.",
     "rate-table-gap": "Month without rates on the table",
     "rate-table-gap.help":
       "The previous system had no rates on this table this month; the previous rates apply here. Check and, if needed, add rates for the month.",
@@ -992,7 +992,7 @@ export const dataIssueMessages = defineMessages({
     "payor-fallback-to-client": "Pagador reemplazado por el cliente",
     "currency-not-iso": "Moneda antigua sin código ISO",
     "currency-not-iso.help":
-      "La moneda del sistema anterior (al lado) no tiene código ISO 4217 en Tipos de cambio e índices, así que no se cambió por otra: el acuerdo o el tarifario quedó con la moneda que ya tenía. La puesta en marcha espera: informa el código ISO de esa moneda en Tipos de cambio e índices › Monedas y vuelve a ejecutar la carga, o elige la moneda en el acuerdo y guarda.",
+      "La moneda del sistema anterior (al lado) no tiene código ISO 4217 en Tipos de cambio e índices, así que no se cambió por otra: la carga guardó la moneda predeterminada del estudio solo para no perder el acuerdo o el tarifario, que no se factura hasta que alguien la confirme. Elige la moneda (o marca Confirmar moneda) en el acuerdo y guarda, usa Confirmar moneda en el tarifario, o informa el código ISO de esa moneda en Tipos de cambio e índices › Monedas y vuelve a ejecutar la carga.",
     "rate-table-gap": "Mes sin tarifas en el tarifario",
     "rate-table-gap.help":
       "El sistema anterior no tenía tarifas de este tarifario en este mes; aquí vale la vigencia anterior. Revisa y, si hace falta, crea la vigencia del mes.",

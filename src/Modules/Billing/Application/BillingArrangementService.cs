@@ -256,7 +256,9 @@ internal sealed partial class BillingArrangementService(
     }
 
     /// <param name="amounts">Whether the editor sees amounts (<c>billing.view-amounts</c>): without it, the amounts sent are ignored and kept.</param>
-    public async Task<Outcome<ArrangementView>> UpdateAsync(Guid id, int version, ArrangementData data, IReadOnlyList<PayorData> payors, Actor actor, CancellationToken ct, bool amounts = true)
+    /// <param name="confirmCurrency">The User explicitly confirms a currency the Pre-load could only keep as a placeholder (<see cref="CurrencyCheck"/>).</param>
+    public async Task<Outcome<ArrangementView>> UpdateAsync(
+        Guid id, int version, ArrangementData data, IReadOnlyList<PayorData> payors, Actor actor, CancellationToken ct, bool amounts = true, bool confirmCurrency = false)
     {
         var arrangement = await db.Arrangements.Include(a => a.Coverage).FirstOrDefaultAsync(a => a.Id == id, ct);
         if (arrangement is null)
@@ -305,7 +307,19 @@ internal sealed partial class BillingArrangementService(
 
         var payorsBefore = PayorsKey(arrangement.Payors);
         var before = await DescribeAsync(arrangement, ct);
+        var currenciesBefore = (arrangement.Currency, arrangement.CapCurrency);
         arrangement.Update(data, payors, actor.Login, clock.Now);
+        // A placeholder currency from the Pre-load is settled only by the User's explicit choice: picking another currency (or caps
+        // currency) or confirming the one shown. An unrelated save keeps it flagged, so emission keeps refusing it.
+        var currencyConfirmed = arrangement.CurrencyCheck == CurrencyCheck.Unconfirmed
+            && (confirmCurrency || currenciesBefore != (arrangement.Currency, arrangement.CapCurrency));
+        if (currencyConfirmed)
+        {
+            arrangement.ConfirmCurrency();
+            db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.Updated, null,
+                HistoryDetail.Serialize([HistoryDetail.Field("currencyConfirmed", "", arrangement.Currency)], BillingArrangement.TextMaxLength), actor.Login, clock.Now));
+        }
+
         if (PayorsKey(arrangement.Payors) != payorsBefore)
         {
             arrangement.MarkPayorsChangedByUser(); // the Pre-load no longer replaces them (ADR-0017)
@@ -332,6 +346,11 @@ internal sealed partial class BillingArrangementService(
         foreach (var matterId in arrangement.Coverage.Where(c => c.ItemKind == ItemKind.Fees).Select(c => c.MatterId).Distinct())
         {
             await dataIssues.ResolveAsync(MatterPayorIssues.Entity, matterId, MatterPayorIssues.Codes, actor.Login, ct);
+        }
+
+        if (currencyConfirmed)
+        {
+            await dataIssues.ResolveAsync(BillingDataIssues.Arrangement, arrangement.Id, [BillingDataIssues.CurrencyNotIso], actor.Login, ct);
         }
 
         await ResolveRepairedAsync(arrangement.Id, actor.Login, ct);
@@ -1609,6 +1628,7 @@ internal sealed partial class BillingArrangementService(
             a.Excess, a.Minimum, a.Caps, CapStateView.Of(a.CapOverallAmount, a.CapOpeningConsumed, a.CapLegacyConsumed, a.CapsFromPreload, a.CapReserved, a.CarriedBalance),
             a.Stopped, a.StoppedFromPreload)
         {
+            CurrencyCheck = a.CurrencyCheck,
             MinimumPending = await MinimumPendingAsync(a, feeType, ct),
         };
     }
@@ -1777,6 +1797,9 @@ public sealed record ArrangementView(
     public bool AmountsHidden { get; init; }
 
     /// <summary>A minimum-value arrangement's ended periods not billed yet; null for another method.</summary>
+    /// <summary>Unconfirmed: the Pre-load kept a placeholder currency; emission refuses the arrangement until a User confirms it.</summary>
+    public CurrencyCheck CurrencyCheck { get; init; }
+
     public MinimumPendingView? MinimumPending { get; init; }
 }
 

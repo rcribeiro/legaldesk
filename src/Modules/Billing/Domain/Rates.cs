@@ -33,6 +33,29 @@ public sealed class RateTable : IVersioned
     /// <summary>Billing Currency, ISO 4217; fixed once the table exists (its rates and every rule on it are in this currency).</summary>
     public string Currency { get; private set; }
 
+    /// <summary>The Pre-load kept a placeholder for a legacy currency with no ISO code (<see cref="Domain.CurrencyCheck"/>).</summary>
+    public CurrencyCheck CurrencyCheck { get; private set; }
+
+    /// <summary>The Pre-load found a legacy currency with no ISO code; a table a User confirmed stays confirmed.</summary>
+    internal void MarkCurrencyUnconfirmed()
+    {
+        if (CurrencyCheck == CurrencyCheck.None)
+        {
+            CurrencyCheck = CurrencyCheck.Unconfirmed;
+        }
+    }
+
+    /// <summary>
+    /// A User confirms the currency of a table the Pre-load flagged, keeping it or choosing another (validated by the caller): the only
+    /// time a table's currency changes, since its rates were typed in the legacy currency all along.
+    /// </summary>
+    internal void ConfirmCurrency(string isoCode, string user, DateTimeOffset now)
+    {
+        Currency = isoCode;
+        CurrencyCheck = CurrencyCheck.Confirmed;
+        Touch(user, now);
+    }
+
     /// <summary>An inactive table can't be chosen for new Matter Rate Terms or as a Client's default; Matters using it keep it.</summary>
     public bool Active { get; private set; }
 
@@ -69,7 +92,14 @@ public sealed class RateTable : IVersioned
     /// The Pre-load's ISO code for a table it migrated (legacy <c>R</c> → BRL): the currency is fixed for Users, but a re-run maps a
     /// legacy code an earlier run kept. Rules and terms on the table are rebuilt by the same run in this currency.
     /// </summary>
-    public void CurrencyFromPreload(string isoCode) => Currency = isoCode;
+    public void CurrencyFromPreload(string isoCode)
+    {
+        Currency = isoCode;
+        if (CurrencyCheck == CurrencyCheck.Unconfirmed)
+        {
+            CurrencyCheck = CurrencyCheck.None;
+        }
+    }
 
     /// <summary>Applies already-validated header data (see RateTableService).</summary>
     public void Update(RateTableData data, string user, DateTimeOffset now)

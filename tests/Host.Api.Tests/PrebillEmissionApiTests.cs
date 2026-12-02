@@ -298,6 +298,65 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     }
 
     [Fact(Timeout = 180_000)]
+    public async Task A_placeholder_currency_from_the_Preload_is_never_billed_until_a_User_confirms_it()
+    {
+        var s = await SetupAsync("pe_currency");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 60);
+        var arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
+        var id = Guid.Parse((string)arrangement["id"]!);
+
+        // The Pre-load kept the firm's default for a legacy currency with no ISO code (billing-methods-m3b.md §6.1): flagged.
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            Assert.True((await db.Arrangements.SingleAsync(a => a.Id == id, ct)).MarkCurrencyUnconfirmed());
+            await db.SaveChangesAsync(ct);
+        }
+
+        // An unrelated save keeps the flag (BRL is "kept", so the save is valid, but it confirms nothing).
+        arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
+        arrangement = await s.Api.PutPayorsAsync(arrangement, [.. arrangement["payors"]!.AsArray().Select(p => (object)new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! })], ct).OkAsync(ct);
+        Assert.Equal("Unconfirmed", (string)arrangement["currencyCheck"]!);
+
+        // Emission refuses it: Billing Issue currency-not-iso, no Pre-bill.
+        var batch = await s.BatchAsync(new { arrangementIds = new[] { id.ToString() }, feesTo = "2026-10-31" });
+        var issues = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?batchId={batch}", ct))!["items"]!.AsArray();
+        Assert.Contains(issues, i => (string)i!["code"]! == "currency-not-iso" && (string)i["arrangement"]!["id"]! == id.ToString());
+        Assert.Equal(0, (int?)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}", ct))!["outcomes"]!["Generated"] ?? 0);
+
+        // "Confirmar moeda" clears it; then the Rate Table its Matter uses is the one flagged, which blocks it in turn until confirmed.
+        var confirmed = await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{id}", new
+        {
+            version = (int)arrangement["version"]!,
+            name = (string)arrangement["name"]!,
+            feeTypeId = (string?)arrangement["feeType"]?["id"],
+            currency = (string)arrangement["currency"]!,
+            invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
+            payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+            confirmCurrency = true,
+        }, ct).OkAsync(ct);
+        Assert.Equal("Confirmed", (string)confirmed["currencyCheck"]!);
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            (await db.RateTables.SingleAsync(t => t.Id == Guid.Parse(s.Table), ct)).MarkCurrencyUnconfirmed();
+            await db.SaveChangesAsync(ct);
+        }
+
+        batch = await s.BatchAsync(new { arrangementIds = new[] { id.ToString() }, feesTo = "2026-10-31" });
+        issues = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?batchId={batch}", ct))!["items"]!.AsArray();
+        Assert.Contains(issues, i => (string)i!["code"]! == "currency-not-iso");
+        var table = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rate-tables/{s.Table}", ct))!;
+        Assert.Equal("Unconfirmed", (string)table["currencyCheck"]!);
+        await s.Api.PostAsJsonAsync($"/api/rate-tables/{s.Table}/confirm-currency", new { version = (int)table["version"]!, currency = "BRL" }, ct).OkAsync(ct);
+
+        batch = await s.BatchAsync(new { arrangementIds = new[] { id.ToString() }, feesTo = "2026-10-31" });
+        Assert.Equal(1, (int)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}", ct))!["outcomes"]!["Generated"]!);
+    }
+
+    [Fact(Timeout = 180_000)]
     public async Task Billing_Issues_are_collected_per_arrangement_and_never_stop_the_others()
     {
         var s = await SetupAsync("pe_issues");

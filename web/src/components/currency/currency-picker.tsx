@@ -22,14 +22,14 @@ const messages = defineMessages({
   "pt-BR": {
     noResults: "Nenhuma moeda ativa com esse código ou nome.",
     failed: "Não foi possível carregar as moedas. Tente de novo.",
-    unavailable: "(não disponível)",
+    unavailable: "(indisponível)",
     clear: "Limpar moeda",
     activateMore: "Ativar outras moedas em Cotações e índices",
   },
   en: {
     noResults: "No active currency has that code or name.",
     failed: "The currencies could not be loaded. Try again.",
-    unavailable: "(not available)",
+    unavailable: "(unavailable)",
     clear: "Clear currency",
     activateMore: "Activate more currencies in Exchange rates and indexes",
   },
@@ -127,6 +127,9 @@ export function CurrencyPicker({
   const box = useRef<HTMLDivElement>(null);
 
   const shown = open ? filterCurrencies(options, typed ?? "") : [];
+  // The record's own currency, no longer offered, shows at the end of the full list, marked and not choosable.
+  const heldUnavailable = open && typed === null && selected?.unavailable ? selected : null;
+  const listed = shown.length > 0 || heldUnavailable !== null;
   const canActivate = can("indicators.manage");
 
   const close = () => {
@@ -160,8 +163,8 @@ export function CurrencyPicker({
         <Input
           id={id}
           role="combobox"
-          aria-expanded={open && shown.length > 0}
-          aria-controls={listId}
+          aria-expanded={open && listed}
+          aria-controls={open && listed ? listId : undefined}
           aria-autocomplete="list"
           aria-activedescendant={active >= 0 && shown[active] ? `${listId}-${active}` : undefined}
           aria-invalid={invalid}
@@ -221,7 +224,7 @@ export function CurrencyPicker({
       </div>
       {open && (
         <div className="absolute top-full z-20 mt-1 w-full min-w-64 rounded-sm border bg-card text-sm shadow-md">
-          {shown.length > 0 && (
+          {listed && (
             <ul id={listId} role="listbox" aria-label={ariaLabel ?? placeholder} className="max-h-60 overflow-y-auto">
               {shown.map((o, i) => (
                 <li
@@ -244,6 +247,17 @@ export function CurrencyPicker({
                   {o.label}
                 </li>
               ))}
+              {heldUnavailable && (
+                <li
+                  id={`${listId}-unavailable`}
+                  role="option"
+                  aria-selected
+                  aria-disabled
+                  className="px-3 py-1.5 font-semibold text-muted-foreground"
+                >
+                  {heldUnavailable.label} {m.unavailable}
+                </li>
+              )}
             </ul>
           )}
           <p

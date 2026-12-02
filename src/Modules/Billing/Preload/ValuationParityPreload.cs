@@ -49,7 +49,7 @@ internal sealed class ValuationParityPreload(
         var sisjuri = await ReadableAsync(context, "SELECT numero FROM rcr.time_sheet WHERE 1 = 0", ct);
         var currencies = await CurrencyCodesAsync(context, s, ct);
         // Legacy currency codes compared as ISO codes, as the rates step stored them (SISJURI's R is BRL).
-        var legacyCurrencies = await LegacyCurrencies.LoadAsync(tenantCurrencies, sisjuri ? CurrencyLegacySources.Sisjuri : CurrencyLegacySources.LegalDesk12, context.DryRun, ct);
+        var legacyCurrencies = await LegacyCurrencies.LoadAsync(tenantCurrencies, sisjuri ? CurrencyLegacySources.Sisjuri : CurrencyLegacySources.LegalDesk12, context, ct);
 
         // A Readiness Scan values as the Pre-load will: SISJURI Tenants start with raw values (the rates step sets it).
         var rounding = sisjuri && context.DryRun ? ValuationRounding.Raw : BillingSettings.Of(await settings.GetAsync(ct));

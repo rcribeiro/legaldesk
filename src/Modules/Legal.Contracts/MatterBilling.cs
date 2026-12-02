@@ -80,7 +80,7 @@ public static class MatterPayorIssues
     public static IReadOnlyList<string> Codes { get; } =
         [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate, CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated,
             PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied, MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid,
-            GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule, MethodTermsInvalid, CurrencyNotIso];
+            GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule, MethodTermsInvalid];
 
     /// <summary>
     /// The Matter was in two LegalDesk 12 billing rules: it went to the most recently created one (raised by Billing's Pre-load,
@@ -164,16 +164,8 @@ public static class MatterPayorIssues
     /// </summary>
     public const string CoverageLeftOnRule = "coverage-left-on-rule";
 
-    /// <summary>
-    /// The legacy currency of the Matter's billing rule or SISJURI Caso (its own or its caps') has no ISO 4217 code in the Tenant's
-    /// currencies (Indicators' <c>currency-iso-unknown</c>): the arrangement kept the currency it had, never a guess (raised by
-    /// Billing's Pre-load, which also reports a Problem: the Cutover waits until the currency has an ISO code). The value is the
-    /// legacy column and code.
-    /// </summary>
-    public const string CurrencyNotIso = "currency-not-iso";
-
     /// <summary>The Matter issues Billing's Pre-load step raises and owns: Legal's step never resolves them.</summary>
     public static IReadOnlyList<string> RaisedByBillingPreload { get; } =
         [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated, PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied,
-         MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid, GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule, MethodTermsInvalid, CurrencyNotIso];
+         MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid, GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule, MethodTermsInvalid];
 }

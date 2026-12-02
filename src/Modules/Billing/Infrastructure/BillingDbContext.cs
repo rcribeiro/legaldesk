@@ -92,6 +92,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         arrangement.ToTable(this.PortableTable("billing_arrangement"), t =>
         {
             t.HasAllowedValues<ArrangementStatus>(this, "status");
+            t.HasAllowedValues<CurrencyCheck>(this, "currency_check");
             t.HasAllowedValues<FixedFeeCorrection>(this, "fixed_correction");
             t.HasAllowedValues<InvoicePresentation>(this, "presentation");
             t.HasAllowedValues<AllowanceKind>(this, "excess_allowance_kind");
@@ -108,6 +109,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         arrangement.HasIndex(a => a.NameSearch);
         arrangement.HasOne<FeeType>().WithMany().HasForeignKey(a => a.FeeTypeId).OnDelete(DeleteBehavior.Restrict);
         arrangement.Property(a => a.Currency).HasMaxLength(3);
+        arrangement.Property(a => a.CurrencyCheck).HasConversion<string>().HasMaxLength(20).HasDefaultValue(CurrencyCheck.None).HasSentinel(CurrencyCheck.None);
         arrangement.Property(a => a.InvoiceLanguage).HasMaxLength(5);
         arrangement.Property(a => a.CoverLetterLanguage).HasMaxLength(5);
         arrangement.Property(a => a.Narrative).HasMaxLength(BillingArrangement.TextMaxLength);
@@ -363,7 +365,8 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         // category_id references Time & Expense's category, the terms' matter_id Legal's matter and the default's client_id Legal's
         // client: cross-module foreign keys written as SQL in the migration (ADR-0031).
         var rateTable = modelBuilder.Entity<RateTable>();
-        rateTable.ToTable(this.PortableTable("rate_table"));
+        rateTable.ToTable(this.PortableTable("rate_table"), t => t.HasAllowedValues<CurrencyCheck>(this, "currency_check"));
+        rateTable.Property(t => t.CurrencyCheck).HasConversion<string>().HasMaxLength(20).HasDefaultValue(CurrencyCheck.None).HasSentinel(CurrencyCheck.None);
         rateTable.Property(t => t.Id).ValueGeneratedNever();
         rateTable.Property(t => t.Code).HasMaxLength(RateTable.CodeMaxLength);
         rateTable.HasIndex(t => t.Code).IsUnique();

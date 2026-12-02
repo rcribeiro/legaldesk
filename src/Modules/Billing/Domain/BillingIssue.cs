@@ -37,7 +37,7 @@ public sealed class BillingIssue
         "missing-exchange-rate", "discounts-exceed-amount", "arrangement-not-ready", "fixed-fee-incomplete", "missing-correction-index",
         "valuation-pending",
         NotReconciled, "time-not-reviewed", "instalment-not-approved", "billing-method-not-available", "minimum-many-periods",
-        PrebillMath.CapExhausted, "cap-consumption-unknown", "cap-ledger-mismatch",
+        PrebillMath.CapExhausted, "cap-consumption-unknown", "cap-ledger-mismatch", "currency-not-iso",
     ];
 
     /// <summary>

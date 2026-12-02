@@ -245,6 +245,8 @@ export type Arrangement = {
   clientPersonId: string | null;
   feeType: FeeTypeRef | null;
   currency: string;
+  /** Unconfirmed: the pre-load kept a placeholder currency; not billed until a User picks or confirms it. */
+  currencyCheck?: "None" | "Unconfirmed" | "Confirmed";
   invoiceLanguage: string;
   coverLetterLanguage: string | null;
   narrative: string | null;

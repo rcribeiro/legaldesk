@@ -1,6 +1,6 @@
 using LegalDesk.Host.Migration;
+using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
-using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.DataIssues.Infrastructure;
 using LegalDesk.Platform.Tenancy;
@@ -40,9 +40,10 @@ public sealed class BillingCurrenciesPreloadTests(DatabaseFixture database, Lega
         await LegacyAsync("UPDATE rcr.tabhonor SET moeda = 'US' WHERE tabela = 'USD1'", ct);
         try
         {
-            // A first Readiness Scan has no migrated currency to map with: nothing is reported for currencies.
+            // A first Readiness Scan saves no currency, but predicts Indicators' mapping from RCR.MOEDA: PAD's PX is a Problem already.
             var scan = await PreloadRunner.RunAsync(services, "cur_dry", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);
-            Assert.DoesNotContain(scan.For("rate-table").Problems, p => p.Code == "currency-not-iso");
+            Assert.Equal(["currency-not-iso:PAD"], scan.For("rate-table").Problems.Where(p => p.Code == "currency-not-iso").Select(p => $"{p.Code}:{p.LegacyId}"));
+            Assert.DoesNotContain(scan.For("billing-group").Problems, p => p.Code == "currency-not-iso");
 
             var first = await PreloadRunner.RunAsync(services, tenant, "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
             Assert.Equal(["currency-not-iso:PAD"], first.For("rate-table").Problems.Where(p => p.Code == "currency-not-iso").Select(p => $"{p.Code}:{p.LegacyId}"));
@@ -60,13 +61,13 @@ public sealed class BillingCurrenciesPreloadTests(DatabaseFixture database, Lega
                 Assert.Equal("USD", tables["USD1"].Currency);
 
                 // PX has no ISO code: the table is kept (the firm's default as a placeholder), flagged with the legacy code.
-                Assert.Equal("BRL", tables["PAD"].Currency);
+                Assert.Equal(("BRL", CurrencyCheck.Unconfirmed), (tables["PAD"].Currency, tables["PAD"].CurrencyCheck)); // emission refuses it
                 var issue = await scope.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
                     .SingleAsync(i => i.RecordId == tables["PAD"].Id && i.Code == "currency-not-iso", ct);
                 Assert.Equal(("PAD", "MOEDA=PX", DataIssueStatus.Open), (issue.LegacyId, issue.LegacyValue, issue.Status));
             }
 
-            // The group's mother moves to PX: the arrangement keeps BRL, its Matters get the Data Issue and the run a Problem.
+            // The group's mother moves to PX: the arrangement keeps BRL, flagged, with the Data Issue and the run a Problem.
             await LegacyAsync("UPDATE rcr.pasta SET moeda = 'PX' WHERE cod_cliente = 103 AND pasta = 1", ct);
             var second = await PreloadRunner.RunAsync(services, tenant, "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
             Assert.Contains(second.For("billing-group").Problems, p => p.Code == "currency-not-iso" && p.LegacyId == "103/1");
@@ -74,11 +75,10 @@ public sealed class BillingCurrenciesPreloadTests(DatabaseFixture database, Lega
             {
                 var group = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking()
                     .SingleAsync(a => a.LegacySource == "ssjr.pasta" && a.LegacyId == "103/1", ct);
-                Assert.Equal("BRL", group.Currency);
-                var m12 = await scope.ServiceProvider.GetRequiredService<LegalDbContext>().Matters.AsNoTracking().Where(m => m.LegacyId == "m-12").Select(m => m.Id).SingleAsync(ct);
+                Assert.Equal(("BRL", CurrencyCheck.Unconfirmed), (group.Currency, group.CurrencyCheck));
                 var issue = await scope.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
-                    .SingleAsync(i => i.RecordId == m12 && i.Code == "currency-not-iso", ct);
-                Assert.Equal(("MOEDA=PX", DataIssueStatus.Open), (issue.LegacyValue, issue.Status));
+                    .SingleAsync(i => i.Entity == "billing-arrangement" && i.RecordId == group.Id && i.Code == "currency-not-iso", ct);
+                Assert.Equal(("103/1", "MOEDA=PX", DataIssueStatus.Open), (issue.LegacyId, issue.LegacyValue, issue.Status));
             }
         }
         finally
@@ -90,13 +90,34 @@ public sealed class BillingCurrenciesPreloadTests(DatabaseFixture database, Lega
             await LegacyAsync("UPDATE ldesk.sis_preferencia SET valor = 'L' WHERE nome = 'LD_BACKOFFICE'", ct);
         }
 
-        // The legacy fixed (ISO codes again): a re-run settles both issues and reports no Problem.
+        // The legacy fixed (ISO codes again), LegalDesk 12 the back-office: a re-run settles both and reports no Problem.
         var fixedRun = await PreloadRunner.RunAsync(services, tenant, "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         Assert.DoesNotContain(fixedRun.Entities.Values.SelectMany(e => e.Problems), p => p.Code == "currency-not-iso");
         await using (var scope = services.CreateTenantScope(tenant))
         {
             Assert.False(await scope.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
                 .AnyAsync(i => i.Code == "currency-not-iso" && i.Status == DataIssueStatus.Open, ct));
+            Assert.False(await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AnyAsync(a => a.CurrencyCheck == CurrencyCheck.Unconfirmed, ct));
+        }
+
+        // LegalDesk 12's rules: ID_MOEDA through CAD_MOEDA (06: moeda-pts, PTS, no ISO code). r-consult is flagged, with its Data Issue.
+        await LegacyAsync("UPDATE ldesk.cad_regra_faturamento SET id_moeda = 'moeda-pts' WHERE id_regra_faturamento = 'r-consult'", ct);
+        try
+        {
+            var ld12Scan = await PreloadRunner.RunAsync(services, "cur_dry12", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);
+            Assert.Contains(ld12Scan.For("billing-arrangement").Problems, p => p.Code == "currency-not-iso" && p.LegacyId == "r-consult");
+            var ld12 = await PreloadRunner.RunAsync(services, tenant, "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+            Assert.Contains(ld12.For("billing-arrangement").Problems, p => p.Code == "currency-not-iso" && p.LegacyId == "r-consult");
+            await using var scope = services.CreateTenantScope(tenant);
+            var consult = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking().SingleAsync(a => a.LegacyId == "r-consult", ct);
+            Assert.Equal(CurrencyCheck.Unconfirmed, consult.CurrencyCheck);
+            var issue = await scope.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
+                .SingleAsync(i => i.RecordId == consult.Id && i.Code == "currency-not-iso", ct);
+            Assert.Equal("ID_MOEDA=moeda-pts", issue.LegacyValue);
+        }
+        finally
+        {
+            await LegacyAsync("UPDATE ldesk.cad_regra_faturamento SET id_moeda = 'BRL' WHERE id_regra_faturamento = 'r-consult'", ct);
         }
     }
 

@@ -84,6 +84,36 @@ public sealed class BillingArrangement : IVersioned
     /// </summary>
     public bool PayorsSetByBillingPreload { get; private set; }
 
+    /// <summary>
+    /// Its currency (or its caps' currency) came from a legacy currency with no ISO code (<see cref="CurrencyCheck"/>): the Pre-load sets
+    /// it, emission refuses the arrangement while it is <see cref="CurrencyCheck.Unconfirmed"/>, a User's explicit choice confirms it.
+    /// </summary>
+    public CurrencyCheck CurrencyCheck { get; private set; }
+
+    /// <summary>The Pre-load found a legacy currency with no ISO code; one a User already confirmed stays confirmed.</summary>
+    internal bool MarkCurrencyUnconfirmed()
+    {
+        if (CurrencyCheck != CurrencyCheck.None)
+        {
+            return false;
+        }
+
+        CurrencyCheck = CurrencyCheck.Unconfirmed;
+        return true;
+    }
+
+    /// <summary>A Pre-load re-run found the ISO code: nothing left to confirm.</summary>
+    internal void CurrencyMapped()
+    {
+        if (CurrencyCheck == CurrencyCheck.Unconfirmed)
+        {
+            CurrencyCheck = CurrencyCheck.None;
+        }
+    }
+
+    /// <summary>A User picked or confirmed the currency in the editor.</summary>
+    internal void ConfirmCurrency() => CurrencyCheck = CurrencyCheck == CurrencyCheck.Unconfirmed ? CurrencyCheck.Confirmed : CurrencyCheck;
+
     /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.cad_caso</c> for a migrated Matter's own arrangement.</summary>
     public string? LegacySource { get; private set; }
 

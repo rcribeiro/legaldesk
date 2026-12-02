@@ -228,7 +228,7 @@ internal sealed class RatesPreload(
                 .AsSplitQuery().ToDictionaryAsync(t => t.LegacyId!, StringComparer.Ordinal, ct);
         var result = new Dictionary<string, RateTable>(StringComparer.Ordinal);
         _firstRun = existing.Count == 0;
-        var legacyCurrencies = await LegacyCurrencies.LoadAsync(tenantCurrencies, CurrencyLegacySources.Sisjuri, context.DryRun, ct);
+        var legacyCurrencies = await LegacyCurrencies.LoadAsync(tenantCurrencies, CurrencyLegacySources.Sisjuri, context, ct);
         await foreach (var r in context.Source.QueryAsync("SELECT tabela, moeda, observacao, status FROM rcr.tabhonor ORDER BY tabela", ct))
         {
             report.CountRead();
@@ -240,7 +240,7 @@ internal sealed class RatesPreload(
             // one the firm's default, as a placeholder until the re-run), never a guess.
             var legacyCurrency = Text(r, "MOEDA");
             var iso = legacyCurrencies.IsoFor(legacyCurrency);
-            if (legacyCurrencies.Unmapped(legacyCurrency))
+            if (legacyCurrencies.Unmapped(legacyCurrency) && !(existing.TryGetValue(code, out var confirmed) && confirmed.CurrencyCheck == CurrencyCheck.Confirmed))
             {
                 report.Problem(LegacyCurrencies.NotIso, code);
             }
@@ -248,7 +248,7 @@ internal sealed class RatesPreload(
             if (existing.TryGetValue(code, out var table))
             {
                 table.Update(data, Actor, clock.Now);
-                if (iso is not null)
+                if (iso is not null && table.CurrencyCheck != CurrencyCheck.Confirmed)
                 {
                     table.CurrencyFromPreload(iso); // a table an earlier run created with the legacy code gets its ISO code
                 }
@@ -268,8 +268,9 @@ internal sealed class RatesPreload(
             }
 
             result[code] = table;
-            if (iso is null && legacyCurrencies.Unmapped(legacyCurrency))
+            if (legacyCurrencies.Unmapped(legacyCurrency) && table.CurrencyCheck != CurrencyCheck.Confirmed)
             {
+                table.MarkCurrencyUnconfirmed(); // emission refuses the arrangements valued with it until a User confirms the currency
                 _issues.Add(new(TableEntity, table.Id, LegacyCurrencies.NotIso, code, $"MOEDA={legacyCurrency}"));
             }
         }

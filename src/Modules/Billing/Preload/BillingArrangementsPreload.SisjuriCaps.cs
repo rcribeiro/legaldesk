@@ -369,6 +369,12 @@ internal sealed partial class BillingArrangementsPreload
 
                 foreach (var (key, amount, currency) in balanceBy.GetValueOrDefault(id) ?? [])
                 {
+                    if (arrangement.CapCurrency is null)
+                    {
+                        // A balance in a legacy currency with no ISO code is never taken as the arrangement's: the arrangement is flagged.
+                        CheckCurrencies(report, arrangement, key, _sisjuriCurrencies, settle: false, ("MOEDALIMITEHORA", currency));
+                    }
+
                     if (arrangement.CapInvoiceAmount is null)
                     {
                         report.Warning("invoice-cap-balance-orphaned", key);

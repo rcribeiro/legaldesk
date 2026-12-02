@@ -27,6 +27,10 @@ export const ratesMessages = defineMessages({
     edit: "Alterar",
     save: "Salvar",
     cancel: "Cancelar",
+    currencyUnconfirmed:
+      "A moeda desta tabela veio do sistema anterior sem código ISO; a carga guardou {currency} só para não perder o registro. Os casos que usam a tabela não são faturados até você confirmar a moeda (esta ou outra).",
+    confirmCurrency: "Confirmar moeda",
+    currencyConfirmedBanner: "Moeda da tabela confirmada.",
     rateTableSaved: "Tabela salva.",
     rateTableCreated: "Tabela criada. Informe agora os valores por categoria.",
     rateTableActivated: "Tabela ativada.",
@@ -120,6 +124,10 @@ export const ratesMessages = defineMessages({
     edit: "Edit",
     save: "Save",
     cancel: "Cancel",
+    currencyUnconfirmed:
+      "This table's currency came from the previous system with no ISO code; the pre-load kept {currency} only so the record wasn't lost. Matters that use the table aren't billed until you confirm the currency (this one or another).",
+    confirmCurrency: "Confirm currency",
+    currencyConfirmedBanner: "Table currency confirmed.",
     rateTableSaved: "Rate table saved.",
     rateTableCreated: "Rate table created. Now enter the rate for each classification.",
     rateTableActivated: "Rate table activated.",
@@ -211,6 +219,10 @@ export const ratesMessages = defineMessages({
     edit: "Editar",
     save: "Guardar",
     cancel: "Cancelar",
+    currencyUnconfirmed:
+      "La moneda de este tarifario vino del sistema anterior sin código ISO; la carga guardó {currency} solo para no perder el registro. Los asuntos que usan el tarifario no se facturan hasta que confirmes la moneda (esta u otra).",
+    confirmCurrency: "Confirmar moneda",
+    currencyConfirmedBanner: "Moneda del tarifario confirmada.",
     rateTableSaved: "Tarifario guardado.",
     rateTableCreated: "Tarifario creado. Ahora ingresa la tarifa de cada categoría.",
     rateTableActivated: "Tarifario activado.",

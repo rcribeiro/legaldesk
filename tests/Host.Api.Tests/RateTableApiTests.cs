@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -40,6 +42,21 @@ public sealed class RateTableApiTests(DatabaseFixture database)
             .OkAsync(ct, HttpStatusCode.Created))["currency"]!);
         Assert.Equal("currency:currency-unknown", await ProblemAsync(admin.PostAsJsonAsync("/api/rate-tables", new { code = "X", name = "X", currency = "PX", effectiveFrom = "2026-01-01" }, ct), ct));
 
+        // "Confirmar moeda" is for a table the Pre-load flagged only: refused otherwise, then an active ISO currency, once.
+        Assert.Equal("currency:currency-already-confirmed", await ProblemAsync(admin.PostAsJsonAsync($"/api/rate-tables/{id}/confirm-currency", new { version = (int)table["version"]!, currency = "BRL" }, ct), ct));
+        await using (var scope = factory.Services.CreateTenantScope("rate_tables"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.Billing.Infrastructure.BillingDbContext>();
+            (await db.RateTables.SingleAsync(t => t.Id == Guid.Parse(id), ct)).MarkCurrencyUnconfirmed();
+            await db.SaveChangesAsync(ct);
+        }
+
+        table = (await admin.GetFromJsonAsync<JsonObject>($"/api/rate-tables/{id}", ct))!;
+        Assert.Equal("Unconfirmed", (string)table["currencyCheck"]!);
+        Assert.Equal("currency:currency-unknown", await ProblemAsync(admin.PostAsJsonAsync($"/api/rate-tables/{id}/confirm-currency", new { version = (int)table["version"]!, currency = "XYZ" }, ct), ct));
+        table = await admin.PostAsJsonAsync($"/api/rate-tables/{id}/confirm-currency", new { version = (int)table["version"]!, currency = "brl" }, ct).OkAsync(ct);
+        Assert.Equal(("BRL", "Confirmed"), ((string)table["currency"]!, (string)table["currencyCheck"]!));
+
         // The first version's rates, then a second version from 2027-01.
         table = await admin.PutAsJsonAsync($"/api/rate-tables/{id}/versions/2026-01", new { version = (int)table["version"]!, rates = new[] { new { categoryId = adv, rate = 400m }, new { categoryId = sr, rate = 600m } } }, ct).OkAsync(ct);
         table = await admin.PutAsJsonAsync($"/api/rate-tables/{id}/versions/2027-01", new { version = (int)table["version"]!, rates = new[] { new { categoryId = adv, rate = 450.5m } } }, ct).OkAsync(ct);
@@ -59,7 +76,8 @@ public sealed class RateTableApiTests(DatabaseFixture database)
         Assert.Equal("effectiveFrom:last-version", await ProblemAsync(admin.DeleteAsync($"/api/rate-tables/{id}/versions/2026-01?version={(int)table["version"]!}", ct), ct));
 
         var history = (await admin.GetFromJsonAsync<JsonArray>($"/api/rate-tables/{id}/history", ct))!;
-        Assert.Equal(["VersionRemoved", "VersionSaved", "VersionSaved", "Created"], history.Select(h => (string)h!["kind"]!).ToArray());
+        Assert.Equal(["VersionRemoved", "VersionSaved", "VersionSaved", "Updated", "Created"], history.Select(h => (string)h!["kind"]!).ToArray());
+        Assert.Contains("currency: BRL → BRL (confirmed)", (string)history[3]!["detail"]!, StringComparison.Ordinal);
         Assert.Contains("rate.ADV:  → 400", (string)history[2]!["detail"]!, StringComparison.Ordinal);
 
         // The list filters by currency and exports one column per Category.

@@ -243,6 +243,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("character varying(3)")
                         .HasColumnName("currency");
 
+                    b.Property<string>("CurrencyCheck")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("None")
+                        .HasColumnName("currency_check");
+
                     b.Property<decimal?>("ExcessAllowanceHours")
                         .HasPrecision(9, 2)
                         .HasColumnType("numeric(9,2)")
@@ -507,6 +515,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.ToTable("billing_arrangement", null, t =>
                         {
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_CURRENCY_CHECK", "currency_check IN ('None', 'Unconfirmed', 'Confirmed')");
+
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_EXCESS_ALLOWANCE_KIND", "excess_allowance_kind IN ('Value', 'Hours')");
 
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_FIXED_CORRECTION", "fixed_correction IN ('None', 'Index', 'ConversionTable')");
@@ -2407,6 +2417,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("character varying(3)")
                         .HasColumnName("currency");
 
+                    b.Property<string>("CurrencyCheck")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("None")
+                        .HasColumnName("currency_check");
+
                     b.Property<DateOnly>("LatestVersionFrom")
                         .HasColumnType("date")
                         .HasColumnName("latest_version_from");
@@ -2461,7 +2479,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_rate_table_legacy_source_legacy_id");
 
-                    b.ToTable("rate_table", (string)null);
+                    b.ToTable("rate_table", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RATE_TABLE_CURRENCY_CHECK", "currency_check IN ('None', 'Unconfirmed', 'Confirmed')");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateTableVersion", b =>

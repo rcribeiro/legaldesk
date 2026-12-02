@@ -10,6 +10,8 @@ export type RateTableSummary = {
   /** First day of the latest version's month (yyyy-MM-dd). */
   latestVersion: string;
   legacyId: string | null;
+  /** Unconfirmed: the pre-load kept a placeholder currency; Matters valued with it aren't billed until confirmed. */
+  currencyCheck?: "None" | "Unconfirmed" | "Confirmed";
 };
 
 export type CategoryRate = { categoryId: string; rate: number };

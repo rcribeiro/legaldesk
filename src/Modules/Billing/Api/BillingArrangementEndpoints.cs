@@ -63,7 +63,7 @@ internal static class BillingArrangementEndpoints
 
         edit.MapPut("/{id:guid}", async (Guid id, UpdateArrangementRequest request, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
             await ToHttpAsync(http, await service.UpdateAsync(id, request.Version ?? 0, request.ToData(), (request.Payors ?? []).Select(p => p.ToData()).ToList(), FeeTypeEndpoints.ActorOf(http), ct,
-                await http.HasPermissionAsync(Permissions.BillingViewAmounts))));
+                await http.HasPermissionAsync(Permissions.BillingViewAmounts), request.ConfirmCurrency == true)));
 
         edit.MapPut("/{id:guid}/coverage", async (Guid id, CoverageRequest request, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
             await ToHttpAsync(http, await service.SetCoverageAsync(id, request.Version ?? 0, request.Coverage ?? [], request.Reason, FeeTypeEndpoints.ActorOf(http), ct)));
@@ -199,7 +199,11 @@ internal sealed record CreateArrangementRequest(
 internal sealed record UpdateArrangementRequest(
     int? Version, string? Name, Guid? FeeTypeId, string? Currency, string? InvoiceLanguage, string? CoverLetterLanguage, string? Narrative, string? Notes,
     IReadOnlyList<PayorRequest>? Payors)
-    : ArrangementRequest(Name, FeeTypeId, Currency, InvoiceLanguage, CoverLetterLanguage, Narrative, Notes);
+    : ArrangementRequest(Name, FeeTypeId, Currency, InvoiceLanguage, CoverLetterLanguage, Narrative, Notes)
+{
+    /// <summary>"Confirmar moeda": the User keeps the currency the Pre-load could only keep as a placeholder.</summary>
+    public bool? ConfirmCurrency { get; init; }
+}
 
 /// <summary>
 /// A Payor as sent: no address means the Person's main address. <see cref="Overrides"/> or <see cref="Contacts"/> left out keep

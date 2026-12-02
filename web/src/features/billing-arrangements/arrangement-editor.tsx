@@ -9,7 +9,7 @@ import { accessMessages } from "@/auth/access-messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import { Field, InlineForm, InlineFormActions, Input, Select, Textarea } from "@/components/ui/form";
+import { Checkbox, Field, InlineForm, InlineFormActions, Input, Select, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Banner } from "@/components/ui/banner";
 import { MonthInput } from "@/components/ui/month-input";
@@ -162,6 +162,8 @@ export function ArrangementEditor() {
   const [payors, setPayors] = useState<PayorRow[]>([]);
   const [fixedFee, setFixedFee] = useState<FixedFeeRow>(() => fixedFeeOf(null, "pt-BR"));
   const [needApproval, setNeedApproval] = useState(false);
+  // "Confirmar moeda": keeps a currency the pre-load could only keep as a placeholder (sent once, with the next save).
+  const [confirmCurrency, setConfirmCurrency] = useState(false);
   const [methodTerms, setMethodTerms] = useState<MethodTermsRow>(() => methodTermsOf(null, null, null, "pt-BR"));
   const [discounts, setDiscounts] = useState<DiscountRow[]>([]);
   const [stops, setStops] = useState<StopRows>(emptyStops);
@@ -187,6 +189,7 @@ export function ArrangementEditor() {
       name: m.name,
       feeType: m.feeType,
       currency: m.currency,
+      currencyConfirmed: m.currencyConfirmed,
       invoiceLanguage: m.invoiceLanguage,
       coverLetterLanguage: m.coverLetterLanguage,
       narrative: m.narrative,
@@ -221,6 +224,7 @@ export function ArrangementEditor() {
 
   const show = (a: Arrangement) => {
     setLoaded(a);
+    setConfirmCurrency(false);
     setSettings(settingsOf(a));
     setPayors(payorsOf(a, locale));
     setFixedFee(fixedFeeOf(a.fixedFee, locale));
@@ -303,6 +307,7 @@ export function ArrangementEditor() {
       name: settings.name.trim(),
       feeTypeId: settings.feeTypeId || null,
       currency: settings.currency.trim(),
+      ...(loaded?.currencyCheck === "Unconfirmed" && confirmCurrency ? { confirmCurrency: true } : {}),
       invoiceLanguage: settings.invoiceLanguage,
       coverLetterLanguage: settings.coverLetterLanguage || null,
       narrative: settings.narrative || null,
@@ -560,6 +565,18 @@ export function ArrangementEditor() {
           <Field id="arrangement-currency" label={m.currency} required error={errors.currency} help={m.currencyHelp}>
             <CurrencyPicker value={settings.currency} onChange={(currency) => setSettings({ ...settings, currency })} />
           </Field>
+          {loaded?.currencyCheck === "Unconfirmed" && (
+            <div
+              className="flex flex-col gap-1 rounded-sm border border-destructive p-2 text-xs"
+              data-testid="currency-unconfirmed"
+            >
+              <p>{format(m.currencyUnconfirmed, { currency: loaded.currency })}</p>
+              <label className="flex items-center gap-2 font-semibold">
+                <Checkbox checked={confirmCurrency} onChange={(e) => setConfirmCurrency(e.target.checked)} />
+                {m.confirmCurrency}
+              </label>
+            </div>
+          )}
           <Field id="arrangement-invoice-language" label={m.invoiceLanguage} required error={errors.invoiceLanguage}>
             <Select
               value={settings.invoiceLanguage}

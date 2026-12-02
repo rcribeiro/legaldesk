@@ -11,6 +11,7 @@ import { Checkbox, Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { Banner } from "@/components/ui/banner";
+import { CurrencyPicker } from "@/components/currency/currency-picker";
 import { MonthInput } from "@/components/ui/month-input";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
@@ -76,6 +77,30 @@ export function RateTablePage() {
           : p.code in pm
             ? pm[p.code as keyof typeof pm]
             : p.message;
+
+  // "Confirmar moeda" on a table the pre-load flagged: the currency shown or another active one, once.
+  const [confirming, setConfirming] = useState<string | null>(null);
+  async function confirmTableCurrency(currency: string) {
+    if (!loaded) return;
+    setBusy(true);
+    const result = await api.post<RateTable>(`/api/rate-tables/${loaded.id}/confirm-currency`, {
+      version: loaded.version,
+      currency,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setErrors(Object.fromEntries(result.problems.map((p) => [p.path, message(p)])));
+      setBanner({
+        kind: "error",
+        text: result.status === 409 ? pm.conflict : result.problems.length ? pm.attention : result.message,
+      });
+      return;
+    }
+    setConfirming(null);
+    setErrors({});
+    setBanner({ kind: "ok", text: m.currencyConfirmedBanner });
+    setRefresh((r) => r + 1);
+  }
 
   async function saveHeader() {
     if (!loaded || !header) return;
@@ -203,6 +228,25 @@ export function RateTablePage() {
       {!canEdit && <p className="text-xs text-muted-foreground">{m.readOnly}</p>}
 
       {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
+
+      {loaded.currencyCheck === "Unconfirmed" && (
+        <div
+          className="flex flex-col gap-2 rounded-lg border border-destructive p-4 text-sm"
+          data-testid="rate-table-currency-unconfirmed"
+        >
+          <p>{format(m.currencyUnconfirmed, { currency: loaded.currency })}</p>
+          {canEdit && (
+            <div className="flex flex-wrap items-end gap-2">
+              <Field id="rate-table-confirm-currency" label={m.currency} error={errors.currency} className="w-72">
+                <CurrencyPicker value={confirming ?? loaded.currency} onChange={(c) => setConfirming(c)} />
+              </Field>
+              <Button disabled={busy} onClick={() => void confirmTableCurrency(confirming ?? loaded.currency)}>
+                <Icon name="check" /> {m.confirmCurrency}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
 
       {header && (
         <form
