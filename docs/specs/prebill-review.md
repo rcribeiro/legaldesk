@@ -341,15 +341,21 @@ Improvements that apply to **every** row, so they are not repeated in the table:
 
 **Beyond LegalDesk 12** (kept because the owner asked on 2026-12-02):
 
-- **Reviewer discount lines (§3.5).** LegalDesk 12 shows discounts read-only in review (`rightbar.revisao.js:101-128`). Whether a Tenant defaults to them is §7 D1.
+- **Reviewer discount lines (§3.5).** LegalDesk 12 shows discounts read-only in review (`rightbar.revisao.js:101-128`). Edit Total, not the discount, is the Tenant default (§3.5, decided 2026-12-02).
 - **Exchange-rate update at issue (§3.10).**
 - **Generic undo of any act (§3.8.7).**
 
 ### 3.5 Edit Total and reviewer discount lines
 
-Both ship. **Which one the Tenant gets by default is a Domain Expert question** (§7 D1). The Tenant Setting `billing.reviewTotalAdjustment` takes `time` (Edit Total spreads over time), `discount` (a reviewer discount line) or `both` (the reviewer chooses). Until the answer, the setting defaults to `both`.
+Both ship. **Decided 2026-12-02 (product owner, for the Domain Expert): Edit Total is the Tenant default.** It redistributes Billable Time in proportion to value, rounded to the time unit, with protected Activity Types left alone. Reviewer discount lines are also available. The Tenant Setting `billing.reviewTotalAdjustment` takes three values:
 
-The evidence, for the Domain Expert:
+- `time`: the default; the screen offers Edit Total first, and the discount line in its menu;
+- `discount`: the discount line is offered first;
+- `both`: the reviewer chooses each time.
+
+**Hour auditing.** Edit Total changes the hours the Client sees. The entry's history keeps the original and the revised time of every line (§3.1 originals, §3.16), so a later e-billing export (LEDES, ADR-0038) can show both when a Client audits hours.
+
+The evidence behind the decision:
 
 - **Both LegalDesk 12 versions redistribute time:**
   - classic: `CALC:3587-3654` for a Matter, `CALC:1201-1290` for a Professional;
@@ -551,10 +557,10 @@ A bulk action carries either `lineIds` (≤ 500, synchronous) or a **filter** wi
 - The arrangement setting "Data do câmbio" gives the default.
 - The issuer chooses, per issue, whether to update or keep the rate. The default is on from a Pre-bill and off from an approved Draft Invoice, and the issuer can always change it.
 
-The Domain Expert confirms the due-date option and the warning age (§7 D3). Everything else below is decided.
+**Decided 2026-12-02 (product owner, for the Domain Expert):** "Data do câmbio" offers only the Pre-bill date and the issue date. There is no due-date option. Any adjustment for the rate on the day the Client pays belongs to Receivables (M7), not to billing. Only the warning age is still open (§7 D3).
 
 1. **The rate on a Pre-bill is provisional.** The Pre-bill freezes the rates it used (`prebill_exchange_rate`, `M3B` §3.4), dated the day before its unit ran. Review edits use them.
-2. **Arrangement setting "Data do câmbio"** (`exchangeRateDate`: `prebill-date` / `issue-date` / `due-date`; default `issue-date`). It sets the reference date proposed at issue. The rate date stays "the day before the reference date, with the 5-business-day look-back" (`M3B` §3.4). It is a new arrangement field, so the Billing Arrangements list gets it as a filter, sort and export column.
+2. **Arrangement setting "Data do câmbio"** (`exchangeRateDate`: `prebill-date` / `issue-date`; default `issue-date`). It sets the reference date proposed at issue. The rate date stays "the day before the reference date, with the 5-business-day look-back" (`M3B` §3.4). It is a new arrangement field, so the Billing Arrangements list gets it as a filter, sort and export column.
 3. **At issue** (Draft Invoice from a Pre-bill, or Invoice from a Pre-bill or from an approved Draft Invoice), the issue dialog shows *Atualizar câmbio*:
    - **on** by default when issuing from a Pre-bill;
    - **off** by default when issuing from an approved Draft Invoice, because the Client approved those amounts;
@@ -965,7 +971,7 @@ There are no review records to migrate: open legacy pre-bills are not migrated (
   | `PREFAT_REQUERER_OBSERVACAO_AO_MARCAR_INDEVIDO` | dropped: no *indevido* state (BackOffice dropped it too, `BKO/12-decisoes.md:9`) |
 
 - **Profiles:** the Readiness Scan lists, per LegalDesk 12 Profile, its `PreFaturaView` actions (`EditarTotalCaso`, `MarcarTimesheetWO`, `DelegarRevisao`, …) next to the platform Permissions that match, for the Tenant Admin (ADR-0036).
-- **Exchange rate setting:** "Data do câmbio" for migrated arrangements is `issue-date` (SISJURI's issue-date rule, `M3B` §3.4), unless §7 D3 decides otherwise.
+- **Exchange rate setting:** "Data do câmbio" for migrated arrangements is `issue-date` (SISJURI's issue-date rule, `M3B` §3.4).
 
 ## 7. Open questions
 
@@ -983,7 +989,7 @@ Product owner (each a default above; former O3 and O6 were settled by the owner'
 
 Domain Expert (researched; why the code does not settle it):
 
-- **D1.** Should the Tenant default be **Edit Total** (redistribute Billable Time) or a **reviewer discount line**?
+- ~~**D1.**~~ **Decided 2026-12-02:** Edit Total is the default, and reviewer discount lines are also available (§3.5). The original question follows, for history: should the Tenant default be **Edit Total** (redistribute Billable Time) or a **reviewer discount line**?
   - Evidence: §3.5. Both LegalDesk 12 versions redistribute time (`CALC:3587-3654`, `BKO/11-calculos.md:192-271`) and show discounts read-only in review (`rightbar.revisao.js:101-128`). SISJURI offers both (`OPF:1508-1517`, `REVR:706-735`).
   - Why the code doesn't settle it: the choice changes what the Client's invoice shows (fewer hours versus a discount line), and firms' practice is a business rule.
 - **D2.** Two questions on Edit Total:
@@ -992,9 +998,7 @@ Domain Expert (researched; why the code does not settle it):
   
   Classic LegalDesk 12 rounds to `UT_QUANT_MINUTOS` (`PreFaturaTimesheetHoraProdutiva.cs:281-322`), and the SISJURI procedure is not in the repository (`FAT_PD_ALTERAVALOR`).
   - **D2b.** Should the residue be left (default), or closed on the largest line, as BackOffice does in fractional mode (`BKO/11-calculos.md` §5)?
-- **D3.** The Exchange Rate at issue (§3.10, owner decision) needs two confirmations:
-  - **The due-date option** of "Data do câmbio": is the rate of the day before the due date acceptable on a Brazilian invoice in foreign currency? SISJURI converts at the office's issue date (`SSJR.FAT_FN_INDICE_FATURAMENTO`, `M3B` §3.4) and freezes the invoice's rate on the print queue (`FAT_CAMBIOFATURA`, `OBJ:11507`). No legacy system offers the due date, so the code cannot answer it.
-  - ***N*** for the old-rate warning.
+- **D3.** The due-date option is **decided** (no; Pre-bill date or issue date only; a later adjustment belongs to Receivables, M7). Still open: ***N*** for the old-rate warning. Default 7 days; no legacy system warns about an old rate, so the code cannot answer it.
 - **D4.** Should a reviewer discount above a threshold need a justification, as LegalDesk 12 `PREFAT_POLITICA_DESCONTO` (`REVJS:2275-2283`)? If so, the threshold is a percentage of what?
 - **D5.** Productive Time ≤ Worked Time (BackOffice), and does it follow Worked Time until set? LegalDesk 12 edits it freely on the pre-bill (`_Timesheets.cshtml:266-292`), and SISJURI shows it nowhere (`ATU:12524` log only).
 
@@ -1053,7 +1057,7 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
    - `last-billable-line`.
    
    Examples 4, 5, 6.
-9. **Edit Total and reviewer discount lines** *(feature, after D1/D2)*:
+9. **Edit Total and reviewer discount lines** *(feature; D1 decided, after D2)*:
    - `lower-total` and `raise-total`;
    - the Activity Type flag `protectedFromTotalEdit` (list fields) and its Pre-load;
    - setting `billing.reviewTotalAdjustment`.
@@ -1067,4 +1071,4 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
     Both use synthetic Professionals, Activity Types and Narratives. Generation goes through the real emission unit, so the layers and the Item Stage are exercised. Target: ≤ 3 min on a laptop, idempotent (it skips when the Pre-bills exist; `make seed-volume RESET=1` rebuilds them). `docs/ONBOARDING.md` gets a line on it.
 12. **Instructions and invoice texts; cancel and regenerate carries review work** *(feature)*. Example 11 (rest).
 13. **Forward, request adjustment, recall, Atualizar / Manter valores** *(feature)*: `prebills.forward`, the guards, valuation freeze and thaw. Example 10.
-14. **Exchange rate at issue** *(feature, milestone 5, with the Draft Invoice / Invoice slices, after D3)*: arrangement "Data do câmbio" (list fields), `billing.exchangeRateAgeWarningDays`, the issue dialog, the recompute with caps re-reserved. Example 7.
+14. **Exchange rate at issue** *(feature, milestone 5, with the Draft Invoice / Invoice slices)*: arrangement "Data do câmbio" (list fields), `billing.exchangeRateAgeWarningDays`, the issue dialog, the recompute with caps re-reserved. Example 7.
