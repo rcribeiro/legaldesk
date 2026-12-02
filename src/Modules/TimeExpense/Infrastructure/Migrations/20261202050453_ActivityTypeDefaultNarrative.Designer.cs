@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 {
     [DbContext(typeof(TimeExpenseDbContext))]
-    [Migration("20261202022354_ActivityTypeDefaultNarrative")]
+    [Migration("20261202050453_ActivityTypeDefaultNarrative")]
     partial class ActivityTypeDefaultNarrative
     {
         /// <inheritdoc />
@@ -758,6 +758,121 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                     b.ToTable("rejection_reason", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.ScheduledVacation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActivityTypeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("activity_type_id");
+
+                    b.Property<bool>("Canceled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("canceled");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<int?>("DailyMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("daily_minutes");
+
+                    b.Property<DateOnly>("From")
+                        .HasColumnType("date")
+                        .HasColumnName("from_day");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matter_id");
+
+                    b.Property<string>("Narrative")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("narrative");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_id");
+
+                    b.Property<DateOnly>("To")
+                        .HasColumnType("date")
+                        .HasColumnName("to_day");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_scheduled_vacation");
+
+                    b.HasIndex("ActivityTypeId")
+                        .HasDatabaseName("ix_scheduled_vacation_activity_type_id");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_scheduled_vacation_legacy_source_legacy_id");
+
+                    b.HasIndex("ProfessionalId", "From")
+                        .HasDatabaseName("ix_scheduled_vacation_professional_id_from_day");
+
+                    b.ToTable("scheduled_vacation", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SCHEDULED_VACATION_DAILY_MINUTES", "daily_minutes BETWEEN 1 AND 1440");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.ScheduledVacationDay", b =>
+                {
+                    b.Property<Guid>("VacationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vacation_id");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("made_on");
+
+                    b.HasKey("VacationId", "Day")
+                        .HasName("pk_scheduled_vacation_day");
+
+                    b.ToTable("scheduled_vacation_day", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.StatusChange", b =>
                 {
                     b.Property<Guid>("Id")
@@ -968,6 +1083,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("resubmitted_at");
 
+                    b.Property<Guid?>("ScheduledVacationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scheduled_vacation_id");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -996,6 +1115,9 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 
                     b.HasIndex("ActivityTypeId")
                         .HasDatabaseName("ix_time_entry_activity_type_id");
+
+                    b.HasIndex("ScheduledVacationId")
+                        .HasDatabaseName("ix_time_entry_scheduled_vacation_id");
 
                     b.HasIndex("BilledAsProfessionalId", "WorkedOn")
                         .HasDatabaseName("ix_time_entry_billed_as_professional_id_worked_on");
@@ -1653,6 +1775,33 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         });
 
                     b.Navigation("UserLogins");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.ScheduledVacation", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.ActivityType", null)
+                        .WithMany()
+                        .HasForeignKey("ActivityTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_scheduled_vacation_activity_type_activity_type_id");
+
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_scheduled_vacation_professional_professional_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.ScheduledVacationDay", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.ScheduledVacation", null)
+                        .WithMany()
+                        .HasForeignKey("VacationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_scheduled_vacation_day_scheduled_vacation_vacation_id");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.StatusChange", b =>
