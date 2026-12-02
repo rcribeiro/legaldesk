@@ -56,7 +56,11 @@ internal static class HistoryDetail
         }
     }
 
-    /// <summary>The detail column's text: the items that fit in <paramref name="maxLength"/> (whole, never cut mid-JSON), and how many more there were.</summary>
+    /// <summary>
+    /// The detail column's text: the items that fit in <paramref name="maxLength"/> (whole, never cut mid-JSON), and how many more
+    /// there were. Each item is serialized once and the longest prefix that fits is kept: linear in the items (a rule-16 move can
+    /// note thousands of child Matters).
+    /// </summary>
     public static string? Serialize(IReadOnlyList<JsonObject> items, int maxLength)
     {
         if (items.Count == 0)
@@ -64,26 +68,41 @@ internal static class HistoryDetail
             return null;
         }
 
-        for (var keep = items.Count; keep >= 0; keep--)
+        var head = $"{{\"v\":{Version},\"items\":[";
+        var texts = new List<string>(); // serialized only until the column is full
+        static int Tail(int more) => more == 0 ? 2 : 10 + more.ToString(CultureInfo.InvariantCulture).Length; // ]} or ],"more":n}
+
+        // The longest prefix whose items fit with the marker of what is left out.
+        var length = head.Length;
+        var best = length + Tail(items.Count) <= maxLength ? 0 : -1;
+        for (var keep = 1; keep <= items.Count; keep++)
         {
-            var root = new JsonObject
+            texts.Add(items[keep - 1].ToJsonString(Options));
+            length += (keep > 1 ? 1 : 0) + texts[keep - 1].Length;
+            if (length > maxLength)
             {
-                ["v"] = Version,
-                ["items"] = new JsonArray([.. items.Take(keep).Select(i => i.DeepClone())]),
-            };
-            if (keep < items.Count)
-            {
-                root["more"] = items.Count - keep;
+                break;
             }
 
-            var text = root.ToJsonString(Options);
-            if (text.Length <= maxLength)
+            if (length + Tail(items.Count - keep) <= maxLength)
             {
-                return text;
+                best = keep;
             }
         }
 
-        return null;
+        if (best < 0)
+        {
+            return null;
+        }
+
+        var builder = new System.Text.StringBuilder(maxLength);
+        builder.Append(head).AppendJoin(',', texts.Take(best)).Append(']');
+        if (best < items.Count)
+        {
+            builder.Append(",\"more\":").Append((items.Count - best).ToString(CultureInfo.InvariantCulture));
+        }
+
+        return builder.Append('}').ToString();
     }
 
     /// <summary>A value cut to <see cref="ValueMaxLength"/>, never between the two halves of a surrogate pair (an emoji).</summary>

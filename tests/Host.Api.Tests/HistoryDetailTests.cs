@@ -33,6 +33,22 @@ public sealed class HistoryDetailTests
     }
 
     [Fact]
+    public void Five_thousand_coverage_lines_fit_the_column_whole_in_linear_time()
+    {
+        var items = Enumerable.Range(0, 5_000)
+            .Select(i => HistoryDetail.Coverage($"{1000 + i}/1", ItemKind.Fees, null, new CoverageSpan(new DateOnly(2026, 12, 1), null))).ToList();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var text = HistoryDetail.Serialize(items, 4000)!;
+        watch.Stop();
+        Assert.True(text.Length <= 4000, $"{text.Length} characters");
+        var root = JsonNode.Parse(text)!;
+        Assert.Equal(5_000, root["items"]!.AsArray().Count + (int)root["more"]!);
+        Assert.True(watch.ElapsedMilliseconds < 1_000, $"{watch.ElapsedMilliseconds} ms");
+        Assert.Equal("{\"v\":1,\"items\":[{\"field\":\"name\",\"before\":\"a\",\"after\":\"b\"}]}",
+            HistoryDetail.Serialize([HistoryDetail.Field("name", "a", "b")], 4000)); // the same JSON as before
+    }
+
+    [Fact]
     public void A_Work_Group_change_with_hundreds_of_members_fits_its_column_as_valid_JSON()
     {
         var today = new DateOnly(2026, 12, 1);
