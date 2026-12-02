@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 
 import { useApiClient, type ApiResult } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
@@ -30,6 +30,7 @@ import { ebillingMessages } from "@/features/ebilling/messages";
 
 import {
   loadMatter,
+  matterCode,
   matterLabel,
   professionalLabel,
   TEAM_COUNT_PATH,
@@ -50,7 +51,7 @@ import {
   type TimeEntryPage,
   type TimeEntrySettings,
 } from "./api";
-import { addDays, weekStart } from "./duration";
+import { addDays, formatDuration, weekStart } from "./duration";
 import { useMatterFilter } from "./matter-filter";
 import { approvalMessages } from "./approval-messages";
 import { CopyEntryDialog, CopyResults, type CopyBatch } from "./copy-dialog";
@@ -105,7 +106,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const leadsMembers = unlockCount.status === "ok" && unlockCount.data.total > 0;
   const recordsForSomeone = recordsForOthers || recordsForTeam;
   const seesOthers = seesAll || hasTeam;
-  const { m, date: dateOf } = useI18n(timeEntryMessages);
+  const { m, format: fmt, date: dateOf } = useI18n(timeEntryMessages);
   const { m: em } = useI18n(ebillingMessages);
   const { m: pm } = useI18n(problemMessages);
   const { m: dm } = useI18n(dataIssueMessages);
@@ -154,7 +155,17 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const activityTypes = useApi<{ id: string; name: string }[]>("/api/activity-types");
   const [addOpen, setAddOpen] = useState(quickAdd);
   const [refresh, setRefresh] = useState(0);
-  const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  // A message handed over by the page that came before (saving a Timer ends on the Timesheet, a page of its own).
+  const location = useLocation();
+  const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(() => {
+    const handed = (location.state as { banner?: string } | null)?.banner;
+    return handed ? { kind: "ok", text: handed } : null;
+  });
+  // Shown once: the handed message leaves the history entry, so F5 or Back don't show it again.
+  useEffect(() => {
+    if ((location.state as { banner?: string } | null)?.banner)
+      navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+  }, [location.state, location.pathname, location.search, navigate]);
   // Copying (docs/specs/timesheet-productivity.md §3.2): the entry being copied, and the last copy's answer with its retry list.
   const [copying, setCopying] = useState<TimeEntry | null>(null);
   const copyWeekKey = useRef<{ target: string; key: string } | null>(null);
@@ -569,13 +580,24 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             isClosed={isClosed}
             minDay={minDay}
             autoFocus
-            onSaved={() => {
+            onSaved={(saved) => {
               setRefresh((x) => x + 1);
-              // The Timer became this entry and is gone: the header reads the list again, and back to the Timesheet, so it can't be
-              // saved twice.
+              // The Timer became this entry and is gone: the header reads the list again, and back to the Timesheet without
+              // ?timer= (so it isn't looked for again), saying what was saved.
               if (timer) {
                 void timerStore.reload();
-                closeQuickAdd();
+                setAddOpen(false);
+                const next = new URLSearchParams(params);
+                next.delete("timer");
+                const text = fmt(m.entrySaved, {
+                  time: formatDuration(saved.minutes),
+                  matter: matterCode(saved.matter),
+                  activity: saved.activityType.name,
+                });
+                navigate(
+                  { pathname: "/time-entries", search: next.toString() },
+                  { replace: true, state: { banner: text } },
+                );
               }
             }}
             onCancel={closeQuickAdd}

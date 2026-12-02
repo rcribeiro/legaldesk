@@ -65,6 +65,11 @@ export function useI18n<T extends Record<string, string>>(messages: Record<Local
         new Intl.DateTimeFormat(intl, { dateStyle: "short", timeStyle: "short" }).format(new Date(iso)),
       /** An ISO timestamp as a short time of day in the User's time zone, e.g. 14:05 or 2:05 PM. */
       time: (iso: string) => new Intl.DateTimeFormat(intl, { timeStyle: "short" }).format(new Date(iso)),
+      /** A month (an ISO date of any of its days) with its year, as the language writes it, e.g. dezembro de 2026, December 2026. */
+      monthYear: (iso: string) =>
+        new Intl.DateTimeFormat(intl, { month: "long", year: "numeric", timeZone: "UTC" }).format(
+          new Date(`${iso.slice(0, 10)}T00:00:00Z`),
+        ),
       /** A whole number with the language's grouping, e.g. 1.234 or 1,234. */
       count: (value: number) => new Intl.NumberFormat(intl, { maximumFractionDigits: 0 }).format(value),
       number: (value: number, digits = 2) =>

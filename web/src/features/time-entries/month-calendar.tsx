@@ -41,7 +41,7 @@ export function MonthCalendar({
   onMonth: (first: string) => void;
   onDay: (day: string) => void;
 }) {
-  const { m, format, date, locale } = useI18n(monthMessages);
+  const { m, format, date, locale, monthYear } = useI18n(monthMessages);
   const data = useApi<{ days: MonthDay[] }>(
     `/api/time-entries/month?professionalId=${professionalId}&month=${month.slice(0, 7)}`,
   );
@@ -53,7 +53,7 @@ export function MonthCalendar({
     // eslint-disable-next-line no-restricted-syntax -- arithmetic on a date-only value, not today
     onMonth(d.toISOString().slice(0, 10));
   };
-  const title = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(first);
+  const title = monthYear(month);
   const weekdays = Array.from({ length: 7 }, (_, i) =>
     new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(
       new Date(`${addDays("2024-01-01", i)}T00:00:00Z`),
@@ -67,7 +67,7 @@ export function MonthCalendar({
         <Button variant="ghost" size="icon" aria-label={m.previous} title={m.previous} onClick={() => shift(-1)}>
           <Icon name="chevron_left" />
         </Button>
-        <h2 id="month-title" className="text-base font-semibold capitalize">
+        <h2 id="month-title" className="text-base font-semibold">
           {title}
         </h2>
         <Button variant="ghost" size="icon" aria-label={m.next} title={m.next} onClick={() => shift(1)}>
