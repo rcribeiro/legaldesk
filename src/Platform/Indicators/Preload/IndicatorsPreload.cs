@@ -72,7 +72,8 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
         new("exchange-rate-unit-not-currency", "spec:billing-methods-m3b"), // rates of a unit that is no currency (an index), kept by its code
         new("exchange-rate-lookback", "spec:billing-methods-m3b"), // behaviour: a day without a rate looks back over Business Days (§3.4)
         new("index-value-same-month", "spec:billing-methods-m3b"), // two equal legacy values of one index in one month: kept once
-        new("correction-index-conflict", "spec:billing-methods-m3b"), // two different values in one month: the first kept, a Data Issue (§7 question 14)
+        new("correction-index-conflict", "spec:billing-methods-m3b"), // two rows of a monthly % in one month: compounded, as SISJURI (§7 question 14)
+        new("correction-index-kept-first", "spec:billing-methods-m3b"), // two different levels of an accumulated or factor index in a month: the first
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -247,49 +248,81 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
         void Issue(CorrectionIndex index, string code, string item) =>
             (issues.TryGetValue((index.Id, code), out var list) ? list : issues[(index.Id, code)] = []).Add(item);
 
-        // The first legacy row of each index and month (SISJURI's key is the day, so a month can have two): its raw value and key.
-        var firstOfMonth = new Dictionary<(string Code, DateOnly Month), (string? Raw, string Key)>();
+        // ≤ 15,000 rows (spec §4): read at once, then one month of one index at a time (SISJURI's key is the day, so a month can have two).
+        var rows = new List<(string Code, DateOnly Day, string Key, string? Raw, string? Source, string? Note)>();
         await foreach (var r in context.Source.QueryAsync(
             $"SELECT TO_CHAR(m.mesano, 'YYYY-MM-DD') AS mes, m.codigo, {Num("m.valor", "valor")}, m.fonte, m.obs FROM rcr.tabind_m m ORDER BY m.codigo, m.mesano", ct))
         {
             values.CountRead();
             var code = Text(r, "CODIGO") ?? "";
             var day = DateOnly.ParseExact(Text(r, "MES")!, "yyyy-MM-dd", CultureInfo.InvariantCulture);
-            var key = $"{code}/{day:yyyy-MM-dd}";
+            rows.Add((code, day, $"{code}/{day:yyyy-MM-dd}", Text(r, "VALOR"), Text(r, "FONTE"), Text(r, "OBS")));
+        }
+
+        foreach (var group in rows.GroupBy(r => (r.Code, Month: IndexSeries.Month(r.Day))))
+        {
+            var (code, month) = group.Key;
+            var monthRows = group.ToList();
+            var head = monthRows[0];
             var index = result.TryGetValue(code, out var known) ? known : Resolve(code, false);
             if (index is null)
             {
-                values.Problem("index-code-taken", key);
+                foreach (var row in monthRows)
+                {
+                    values.Problem("index-code-taken", row.Key);
+                }
+
                 continue;
             }
 
             result[code] = index;
-            var month = IndexSeries.Month(day);
             var monthText = month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
-            var (value, outcome) = IndicatorsMapping.Number(r.GetValueOrDefault("VALOR"));
-            if (firstOfMonth.TryGetValue((code, month), out var first))
+            var parsed = monthRows.Select(row => (Row: row, Number: IndicatorsMapping.Number(row.Raw))).ToList();
+            for (var k = 1; k < monthRows.Count; k++)
             {
-                // A second day of a month: the first is kept (spec §6.1). The same value is a warning; another one a Data Issue with both.
-                values.CountMerged();
-                var (firstValue, _) = IndicatorsMapping.Number(first.Raw);
-                if (firstValue == value) // both blank counts as the same
-                {
-                    values.Warning("index-value-same-month", key);
-                }
-                else
-                {
-                    Issue(index, IndicatorsDataIssues.ValueConflict, $"{monthText}: {first.Raw ?? "null"} [{first.Key}] / {Text(r, "VALOR") ?? "null"} [{key}]");
-                }
-
-                continue;
+                values.CountMerged(); // one value per month here; every legacy row stays in the Legacy Archive
             }
 
-            firstOfMonth[(code, month)] = (Text(r, "VALOR"), key);
+            decimal? value;
+            var outcome = parsed[0].Number.Outcome;
+            if (monthRows.Count > 1 && index.Kind == CorrectionIndexKind.MonthlyPercent)
+            {
+                // SISJURI applies every row of a month (RCR.FN_IGPM multiplies (1 + valor/100) over all of them, spec §7 question 14): the
+                // month keeps the compounded equivalent, with an informational Data Issue listing the rows.
+                var rates = parsed.Where(x => x.Number.Value is not null).Select(x => x.Number.Value!.Value).ToList();
+                var tooLarge = parsed.Any(x => x.Number.Outcome == NumberOutcome.OutOfRange);
+                value = tooLarge || rates.Count == 0 ? null : IndicatorsMapping.Compound(rates);
+                outcome = tooLarge ? NumberOutcome.OutOfRange : value is null ? NumberOutcome.Missing : NumberOutcome.Exact;
+                if (value is { } v && Math.Abs(v) > IndicatorsMapping.MaxValue)
+                {
+                    (value, outcome) = (null, NumberOutcome.OutOfRange);
+                }
+
+                Issue(index, IndicatorsDataIssues.ValueConflict, $"{monthText}: " + string.Join(" × ", monthRows.Select(row => $"{row.Raw ?? "null"} [{row.Key}]"))
+                    + (value is { } c ? $" = {IndicatorsMapping.Plain(c)}" : ""));
+            }
+            else
+            {
+                value = parsed[0].Number.Value;
+                if (monthRows.Count > 1)
+                {
+                    // Accumulated and factor kinds hold a level, not a rate: the first day's is kept (spec §6.1).
+                    if (parsed.Skip(1).All(x => x.Number.Value == value))
+                    {
+                        values.Warning("index-value-same-month", monthRows[1].Key);
+                    }
+                    else
+                    {
+                        Issue(index, IndicatorsDataIssues.ValueKeptFirst, $"{monthText}: " + string.Join(" / ", monthRows.Select(row => $"{row.Raw ?? "null"} [{row.Key}]")));
+                    }
+                }
+            }
+
             switch (outcome)
             {
                 case NumberOutcome.OutOfRange:
                     // Beyond numeric(28,10): not stored (the row stays in the Legacy Archive), with its raw value.
-                    Issue(index, IndicatorsDataIssues.ValueOutOfRange, $"{monthText}: {Text(r, "VALOR")} [{key}]");
+                    Issue(index, IndicatorsDataIssues.ValueOutOfRange, $"{monthText}: {string.Join(" × ", monthRows.Select(row => row.Raw))} [{head.Key}]");
                     values.CountMerged();
                     continue;
                 case NumberOutcome.Missing:
@@ -298,11 +331,11 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
                     values.CountMerged();
                     continue;
                 case NumberOutcome.Rounded:
-                    Issue(index, IndicatorsDataIssues.ValueRounded, $"{monthText}: {Text(r, "VALOR")}");
+                    Issue(index, IndicatorsDataIssues.ValueRounded, $"{monthText}: {head.Raw}");
                     break;
             }
 
-            var note = IndicatorsMapping.Note(CorrectionIndexValue.NoteMaxLength, Text(r, "FONTE"), Text(r, "OBS"));
+            var note = IndicatorsMapping.Note(CorrectionIndexValue.NoteMaxLength, head.Source, head.Note);
             if (existing.TryGetValue((index.Id, month), out var current))
             {
                 if (current.Origin == "tenant")

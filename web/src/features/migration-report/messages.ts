@@ -350,15 +350,12 @@ export const migrationReportMessages = defineMessages({
     "divergence:index-value-same-month.help":
       "O índice tinha valores em dois dias do mesmo mês. Vale o do primeiro dia; o outro fica no arquivo do sistema anterior.",
     "decision:spec:billing-methods-m3b": "especificação de êxito, correção monetária e conversão de moeda",
-    "divergence:correction-index-conflict": "Dois valores do índice no mesmo mês",
+    "divergence:correction-index-conflict": "Valores do índice no mesmo mês combinados",
     "divergence:correction-index-conflict.help":
-      "O índice tinha valores diferentes em dois dias do mesmo mês. Vale o do primeiro dia, com uma pendência que mostra os dois.",
-    "divergence:correction-index-conflict": "Two different index values in one month",
-    "divergence:correction-index-conflict.help":
-      "The index had different values on two days of the same month. The first day's applies, with a data issue showing both.",
-    "divergence:correction-index-conflict": "Dos valores distintos del índice en el mismo mes",
-    "divergence:correction-index-conflict.help":
-      "El índice tenía valores distintos en dos días del mismo mes. Vale el del primer día, con un pendiente que muestra ambos.",
+      "O índice mensal tinha valores em mais de um dia do mesmo mês. O sistema anterior aplicava todos, um sobre o outro; o mês ficou com o valor equivalente, com uma pendência informativa que mostra os originais.",
+    "divergence:correction-index-kept-first": "Dois níveis do índice no mesmo mês",
+    "divergence:correction-index-kept-first.help":
+      "O índice acumulado tinha valores diferentes em dois dias do mesmo mês. Vale o do primeiro dia, com uma pendência que mostra os dois.",
     "problem:currency-code-taken": "Duas moedas com o mesmo código",
     "problem:exchange-rate-same-currency": "Tabela de conversão de uma moeda para ela mesma",
     "problem:index-code-taken": "Dois índices com o mesmo código",
@@ -821,6 +818,12 @@ export const migrationReportMessages = defineMessages({
     "divergence:index-value-same-month.help":
       "The index had values on two days of the same month. The first day's applies; the other stays in the legacy archive.",
     "decision:spec:billing-methods-m3b": "success fees, inflation adjustment and currency conversion spec",
+    "divergence:correction-index-conflict": "Index values in one month combined",
+    "divergence:correction-index-conflict.help":
+      "The monthly index had values on more than one day of the same month. The legacy system applied all of them, one on top of the other; the month holds the equivalent value, with an informational data issue showing the originals.",
+    "divergence:correction-index-kept-first": "Two index levels in one month",
+    "divergence:correction-index-kept-first.help":
+      "The accumulated index had different values on two days of the same month. The first day's applies, with a data issue showing both.",
     "problem:currency-code-taken": "Two currencies with the same code",
     "problem:exchange-rate-same-currency": "Conversion table from a currency to itself",
     "problem:index-code-taken": "Two indexes with the same code",
@@ -1287,6 +1290,12 @@ export const migrationReportMessages = defineMessages({
       "El índice tenía valores en dos días del mismo mes. Vale el del primer día; el otro queda en el archivo del sistema anterior.",
     "decision:spec:billing-methods-m3b":
       "especificación de honorarios de éxito, reajuste por inflación y conversión de moneda",
+    "divergence:correction-index-conflict": "Valores del índice en el mismo mes combinados",
+    "divergence:correction-index-conflict.help":
+      "El índice mensual tenía valores en más de un día del mismo mes. El sistema anterior los aplicaba todos, uno sobre otro; el mes quedó con el valor equivalente, con un pendiente informativo que muestra los originales.",
+    "divergence:correction-index-kept-first": "Dos niveles del índice en el mismo mes",
+    "divergence:correction-index-kept-first.help":
+      "El índice acumulado tenía valores distintos en dos días del mismo mes. Vale el del primer día, con un pendiente que muestra ambos.",
     "problem:currency-code-taken": "Dos monedas con el mismo código",
     "problem:exchange-rate-same-currency": "Tabla de conversión de una moneda a sí misma",
     "problem:index-code-taken": "Dos índices con el mismo código",

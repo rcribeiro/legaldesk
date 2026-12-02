@@ -53,6 +53,9 @@ public sealed class IndicatorsPreloadTests(DatabaseFixture database)
         Assert.Equal(((decimal?)null, NumberOutcome.OutOfRange), IndicatorsMapping.Number("1E+40"));
         Assert.Equal(((decimal?)null, NumberOutcome.Missing), IndicatorsMapping.Number(null));
         Assert.Equal(((decimal?)-1m, NumberOutcome.Exact), IndicatorsMapping.Number(-1m));
+        Assert.Equal(2.131236m, IndicatorsMapping.Compound([1.06m, 1.06m])); // RCR.FN_IGPM applies both rows of a month
+        Assert.Equal(-0.5m, IndicatorsMapping.Compound([-0.5m]));
+        Assert.Equal(0.0000000001m, IndicatorsMapping.Compound([0.00000000005m, 0.00000000005m])); // 10 places, half away from zero
         Assert.Equal("a; b", IndicatorsMapping.List(["a", "b"]));
         Assert.EndsWith("; … (+5)", IndicatorsMapping.List(Enumerable.Range(1, 25).Select(i => i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList()), StringComparison.Ordinal);
         Assert.Equal(IndicatorsDataIssues.CurrencyRecordId("BRL"), IndicatorsDataIssues.CurrencyRecordId("BRL"));
@@ -89,8 +92,8 @@ public sealed class IndicatorsPreloadTests(DatabaseFixture database)
         var indexes = first.For("correction-index");
         Assert.Equal((3L, 2L, 1L), (indexes.Read, indexes.Created, indexes.Updated)); // IGP-M is the seeded IGPM
         var values = first.For("correction-index-value");
-        Assert.Equal((9L, 5L, 4L), (values.Read, values.Created, values.Merged)); // a blank month and three second days of a month
-        Assert.Equal(["index-value-same-month:IGP-M/2025-02-15", "index-value-same-month:ORFAO/2025-01-31"], values.Warnings.Select(w => $"{w.Code}:{w.LegacyId}").Order(StringComparer.Ordinal));
+        Assert.Equal((11L, 6L, 5L), (values.Read, values.Created, values.Merged)); // a blank month and four second days of a month
+        Assert.Equal(["index-value-same-month:TJ/2025-01-15"], values.Warnings.Select(w => $"{w.Code}:{w.LegacyId}")); // a level kept once; a monthly % compounds
         Assert.All(new[] { currencies, rates, indexes, values }, e => Assert.Empty(e.Problems));
 
         await using (var scope = factory.Services.CreateTenantScope(tenant))
@@ -125,12 +128,15 @@ public sealed class IndicatorsPreloadTests(DatabaseFixture database)
 
             var igpm = await db.CorrectionIndexes.AsNoTracking().SingleAsync(i => i.Code == "IGPM", ct);
             Assert.Equal(("rcr.tabind", "IGP-M"), (igpm.LegacySource, igpm.LegacyId));
-            Assert.Equal([("index-value-missing", "2025-03")], (await issues.ForRecordAsync("correction-index", igpm.Id, ct)).Select(i => (i.Code, i.LegacyValue)));
+            Assert.Equal(["correction-index-conflict:2025-02: 1.06 [IGP-M/2025-02-01] × 1.060 [IGP-M/2025-02-15] = 2.131236", "index-value-missing:2025-03"],
+                (await issues.ForRecordAsync("correction-index", igpm.Id, ct)).Select(i => $"{i.Code}:{i.LegacyValue}").Order(StringComparer.Ordinal));
+            // SISJURI applies both February rows (RCR.FN_IGPM): the month holds their compounded equivalent, (1.0106 × 1.0106 − 1) × 100.
+            Assert.Equal(2.131236m, (await db.CorrectionIndexValues.AsNoTracking().SingleAsync(v => v.IndexId == igpm.Id && v.Month == new DateOnly(2025, 2, 1), ct)).Value);
             var selic = await db.CorrectionIndexes.AsNoTracking().SingleAsync(i => i.Code == "SELIC", ct);
             Assert.Equal((CorrectionIndexKind.AccumulatedDecreasing, Platform.Indicators.Domain.IndexSource.Tenant), (selic.Kind, selic.Source));
             var series = await scope.ServiceProvider.GetRequiredService<ICorrectionIndexes>().SeriesAsync("SELIC", new DateOnly(2025, 2, 1), new DateOnly(2025, 2, 1), ct);
             Assert.Equal(1.1m, series!.MonthlyRate(new DateOnly(2025, 2, 1))); // 30.5 − 29.4: the first day of February kept, the 20th merged
-            Assert.Equal([("correction-index-conflict", "2025-02: 29.4 [SELIC/2025-02-01] / 28 [SELIC/2025-02-20]")],
+            Assert.Equal([("correction-index-kept-first", "2025-02: 29.4 [SELIC/2025-02-01] / 28 [SELIC/2025-02-20]")],
                 (await issues.ForRecordAsync("correction-index", selic.Id, ct)).Select(i => (i.Code, i.LegacyValue)));
             Assert.NotNull(await db.CorrectionIndexes.AsNoTracking().SingleOrDefaultAsync(i => i.Code == "ORFAO", ct)); // values without a TABIND row
 
@@ -143,7 +149,7 @@ public sealed class IndicatorsPreloadTests(DatabaseFixture database)
         var second = await RunAsync(factory, tenant, source, ct);
         Assert.Equal((0L, 4L), (second.For("currency").Created, second.For("currency").Updated));
         Assert.Equal((0L, 5L, 4L), (second.For("exchange-rate").Created, second.For("exchange-rate").Updated, second.For("exchange-rate").Merged));
-        Assert.Equal((0L, 5L), (second.For("correction-index-value").Created, second.For("correction-index-value").Updated));
+        Assert.Equal((0L, 6L), (second.For("correction-index-value").Created, second.For("correction-index-value").Updated));
         await using (var scope = factory.Services.CreateTenantScope(tenant))
         {
             var db = scope.ServiceProvider.GetRequiredService<IndicatorsDbContext>();
@@ -152,7 +158,7 @@ public sealed class IndicatorsPreloadTests(DatabaseFixture database)
             var january = await db.CorrectionIndexValues.AsNoTracking().SingleAsync(v => v.IndexId == igpm.Id && v.Month == new DateOnly(2025, 1, 1), ct);
             Assert.Equal((0.27m, "legacy"), (january.Value, january.Origin));
             var issues = await scope.ServiceProvider.GetRequiredService<IDataIssues>().ForRecordAsync("correction-index", igpm.Id, ct);
-            Assert.Equal(["index-value-differs:2025-01: 0.27 (SGS 0.3)", "index-value-missing:2025-03"],
+            Assert.Equal(["correction-index-conflict:2025-02: 1.06 [IGP-M/2025-02-01] × 1.060 [IGP-M/2025-02-15] = 2.131236", "index-value-differs:2025-01: 0.27 (SGS 0.3)", "index-value-missing:2025-03"],
                 issues.Select(i => $"{i.Code}:{i.LegacyValue}").Order(StringComparer.Ordinal));
         }
 
@@ -229,6 +235,7 @@ public sealed class IndicatorsPreloadTests(DatabaseFixture database)
                 [
                     Value("2025-01-01", "IGP-M", "0.27"), Value("2025-02-01", "IGP-M", "1.06"), Value("2025-02-15", "IGP-M", "1.060"),
                     Value("2025-03-01", "IGP-M", null), Value("2025-01-01", "ORFAO", "1"), Value("2025-01-31", "ORFAO", "1"), Value("2025-01-01", "SELIC", "30.5"), Value("2025-02-01", "SELIC", "29.4"), Value("2025-02-20", "SELIC", "28"),
+                    Value("2025-01-01", "TJ", "100.1"), Value("2025-01-15", "TJ", "100.1"),
                 ];
             }
             else if (sql.Contains("rcr.tabind", StringComparison.Ordinal))
