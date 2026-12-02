@@ -561,11 +561,11 @@ For a **Billing Arrangement** with a per-invoice cap, the value cut from earlier
 _Avoid_: Banco de horas (also used for time allowances), credit
 
 **Success Fee** (pt-BR: Honorário de êxito; es: Honorario de éxito):
-An amount a **Client** owes when a **Matter** succeeds, with its due date and currency, billed once on a **Pre-bill** of the **Billing Arrangement** that covers the Matter's success fees; several per Matter (SISJURI `RCR.CONDICAOEXITO`; `docs/specs/billing-methods-m3b.md`, proposed).
+An amount a **Client** owes when a **Matter** succeeds, with its due date and currency, billed once on a **Pre-bill** of the **Billing Arrangement** that covers the Matter's success fees; several per Matter (SISJURI `RCR.CONDICAOEXITO`). *Deferred (owner, 2026-12-02):* success fees will come from the Lawsuit/Counselling module (Assuntos Jurídicos) later; draft design in `docs/specs/billing-methods-m3b.md` §9.
 _Avoid_: Êxito (unqualified), condição de êxito (the terms), honorários de sucumbência (fee-shifting awards paid by the losing party, never billed to the Client), contingency fee (US practice, not the same terms)
 
 **Success-fee Condition** (pt-BR: Condição de êxito; es: Condición de éxito; English UI: Success-fee terms):
-What the contract says a **Success Fee** will be, recorded on the **Matter**: a percentage, a percentage by value or year bands, a percentage with a limit, or a closed value with its correction. It never bills anything by itself (`docs/specs/billing-methods-m3b.md`, proposed).
+What the contract says a **Success Fee** will be, recorded on the **Matter**: a percentage, a percentage by value or year bands, a percentage with a limit, or a closed value with its correction. It never bills anything by itself. *Deferred (owner, 2026-12-02):* with **Success Fee** (`docs/specs/billing-methods-m3b.md` §9).
 _Avoid_: DETALHECONDEXITO, quota litis (one kind of it)
 
 **Rate Table** (pt-BR: Tabela de honorários; es: Tarifario):

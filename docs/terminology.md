@@ -210,7 +210,7 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | Billing reviewer | Revisor do Caso | Revisor | en: "Billing attorney" / "pre-bill reviewer". |
 | Discount % | Percentual Desconto | Porcentaje de descuento | |
 | Entry language | Idioma do Lançamento | Idioma de los registros | |
-| Contingency / success fee | Êxito; condição de êxito | Honorarios de éxito / pacto de cuota litis | en: *contingency fee* (percentage of recovery). Brazilian *êxito* can be a fixed bonus; say "success fee" when it is not a percentage. |
+| Contingency / success fee | Êxito; condição de êxito | Honorarios de éxito / pacto de cuota litis | en: *contingency fee* (percentage of recovery). Brazilian *êxito* can be a fixed bonus; say "success fee" when it is not a percentage. Billing of success fees is deferred to the Assuntos Jurídicos module (owner, 2026-12-02; `docs/specs/billing-methods-m3b.md` §9). |
 | Block time / expense / flat-fee entries | Bloqueia Timesheet / Despesa / Tabelado | Bloquear horas / gastos / servicios | |
 | Matter status | Situação do Caso (Andamento / Encerrado) | Estado (en curso / cerrado) | en: Open / Closed (Clio adds Pending). |
 | Reopen date | Data de Reabertura | Fecha de reapertura | |
