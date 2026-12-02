@@ -33,8 +33,8 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
     /// <summary>Rows per batch of rates: at most 1,000, as Oracle's IN lists allow (a test lowers it to cross batches).</summary>
     internal static int BatchSize { get; set; } = 1000;
 
-    public const string SisjuriCurrencySource = "rcr.moeda";
-    public const string Ld12CurrencySource = "ldesk.cad_moeda";
+    public const string SisjuriCurrencySource = CurrencyLegacySources.Sisjuri;
+    public const string Ld12CurrencySource = CurrencyLegacySources.LegalDesk12;
     public const string SisjuriRateSource = "rcr.tabval_d";
     public const string Ld12RateSource = "ldesk.cad_valorcotacao";
     public const string IndexLegacySource = "rcr.tabind";
