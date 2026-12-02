@@ -72,7 +72,7 @@ public sealed class DemoSeedTests(DatabaseFixture database)
             .Select(e => new { e.WorkedOn, e.WorkedMinutes }).ToListAsync(ct);
         Assert.Equal(840, lastMonth.Sum(e => e.WorkedMinutes));
         Assert.Single(lastMonth.Select(e => (e.WorkedOn.Year, e.WorkedOn.Month)).Distinct());
-        Assert.True(840 / 60m * 180m > DemoTenant.OverallCap); // whatever the Category, even the lowest rate passes the cap
+        Assert.True(840 / 60m * 600m > DemoTenant.OverallCap); // Bruno is an Advogado: R$ 8.400,00 of time against a R$ 5.000,00 cap
 
         // An Activity Type with a Default Narrative.
         Assert.Equal("Reunião com o cliente para tratar de",
