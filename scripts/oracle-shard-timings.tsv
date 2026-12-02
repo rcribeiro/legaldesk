@@ -51,6 +51,7 @@ MatterReviewQueriesTests	64
 MatterReviewRouteTests	53
 MatterSearchApiTests	223
 MigrationReportApiTests	263
+MinimumFeeTests	2
 MissingTimeReminderTests	90
 ModuleOrderTests	0
 NotificationApiTests	189

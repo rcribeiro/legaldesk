@@ -21,7 +21,7 @@ export const UNIT_OUTCOMES = [
 
 export type PrebillUnitOutcome = (typeof UNIT_OUTCOMES)[number];
 
-export type PrebillLineKind = "Time" | "Instalment" | "TimeInFixedFee";
+export type PrebillLineKind = "Time" | "Instalment" | "TimeInFixedFee" | "MinimumAdjustment";
 
 export type Ref = { id: string; code: string; name: string };
 
@@ -313,6 +313,20 @@ export function reviewStates(value: string | null): { approval: string | null; b
   if (!value) return { approval: null, billingReview: null };
   const [approval = "", billingReview = ""] = value.split("/");
   return { approval: approval || null, billingReview: billingReview || null };
+}
+
+/** A minimum-fee adjustment line's period (yyyy-MM-dd/yyyy-MM-dd) and calculation from its JSON, or null when unreadable. */
+export function minimumOf(value: string | null): { period: string | null; variant: string | null } | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value) as { period?: unknown; variant?: unknown };
+    return {
+      period: typeof parsed.period === "string" ? parsed.period : null,
+      variant: typeof parsed.variant === "string" ? parsed.variant : null,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /** An instalment line's description from its JSON, or null when absent or unreadable. */

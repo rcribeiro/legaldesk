@@ -37,7 +37,14 @@ public sealed record PrebillDraft(
     IReadOnlyList<PrebillItemVersion> TimeEntries,
     Guid? BillingAttorneyId = null,
     Guid? BillingOfficeId = null,
-    IReadOnlyList<PrebillItemVersion>? Instalments = null);
+    IReadOnlyList<PrebillItemVersion>? Instalments = null,
+    IReadOnlyList<PrebillDraftPeriod>? Periods = null);
+
+/// <summary>
+/// A Minimum Period the Pre-bill bills (billing-methods-m3.md §3.6): <paramref name="Exists"/> when its row is there (open: a cancelled
+/// Pre-bill reopened it); <paramref name="Billed"/> is what the period bills.
+/// </summary>
+public sealed record PrebillDraftPeriod(Guid Id, bool Exists, BillingPeriodKind Kind, DateOnly From, DateOnly To, decimal Billed);
 
 /// <summary>A Matter section in Matter code order (<paramref name="Position"/> from 1).</summary>
 public sealed record PrebillDraftSection(Guid MatterId, int Position, decimal FeesGross, decimal Discounts, decimal Expenses = 0m);

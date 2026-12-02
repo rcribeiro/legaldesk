@@ -1,5 +1,5 @@
 {
-  "about": "Conformance vectors of PrebillMath (ADR-0055 §4; docs/specs/prebill-emission.md §3.6 and §5; docs/specs/billing-arrangements.md §3 and §9). Amounts are strings (exact decimals). Ids are names; the runner turns them into fixed ids. Matters and Payors are listed in Matter code order and the arrangement's Payor order. Dated discounts (owner decision 7C, spec §3.6 step 3): a time line may carry \"month\" (yyyy-MM), a Matter \"instalmentMonths\" and \"matterDiscountByMonth\", and the input \"discountsByMonth\" (the ids of \"discounts\" in force in each month); a discount line split by month ends with its month.",
+  "about": "Conformance vectors of PrebillMath (ADR-0055 §4; docs/specs/prebill-emission.md §3.6 and §5; docs/specs/billing-arrangements.md §3 and §9). Amounts are strings (exact decimals). Ids are names; the runner turns them into fixed ids. Matters and Payors are listed in Matter code order and the arrangement's Payor order. Dated discounts (owner decision 7C, spec §3.6 step 3): a time line may carry \"month\" (yyyy-MM), a Matter \"instalmentMonths\" and \"matterDiscountByMonth\", and the input \"discountsByMonth\" (the ids of \"discounts\" in force in each month); a discount line split by month ends with its month. A Matter may carry \"adjustments\" (signed amounts in cents) and \"adjustmentMonths\": a Minimum Period's adjustment (billing-methods-m3.md §3.3), part of the fees the discounts apply to.",
   "cases": [
     {
       "name": "Example 1: hourly, rounding groups per Professional and the standard discount",
@@ -1307,6 +1307,69 @@
           "EF M1 10000.00 1250.00 8750.00"
         ],
         "totals": "10000.00 1250.00 8750.00",
+        "issues": []
+      }
+    },
+    {
+      "name": "Valor mínimo (billing-methods-m3.md example 4): a complement is a fee the standard discount applies to",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "CF",
+                "rate": "400.00",
+                "value": "400.00"
+              }
+            ],
+            "adjustments": [
+              "600.00"
+            ]
+          },
+          {
+            "id": "M2",
+            "time": [],
+            "adjustments": [
+              "-150.00"
+            ],
+            "instalments": [
+              "500.00"
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          }
+        ],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ]
+      },
+      "expected": {
+        "groups": [
+          "M1/CF 400.00"
+        ],
+        "matters": [
+          "M1 1000.00 100.00 900.00",
+          "M2 350.00 35.00 315.00"
+        ],
+        "discounts": [
+          "M1 - Arrangement standard 100.00",
+          "M2 - Arrangement standard 35.00"
+        ],
+        "payors": [
+          "EF M1 1000.00 100.00 900.00",
+          "EF M2 350.00 35.00 315.00"
+        ],
+        "totals": "1350.00 135.00 1215.00",
         "issues": []
       }
     }

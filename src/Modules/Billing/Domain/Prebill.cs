@@ -197,6 +197,12 @@ public enum PrebillLineKind
 
     /// <summary>A Time Entry consumed by a fixed-fee instalment, at 0 (<i>Incluído no honorário fixo</i>).</summary>
     TimeInFixedFee,
+
+    /// <summary>
+    /// What takes a Minimum Period's hours to what it bills (billing-methods-m3.md §3.3): positive, the complement to the minimum;
+    /// negative, the discount on the minimum or the hours its allowance covers. Its source is the <see cref="BillingPeriod"/>.
+    /// </summary>
+    MinimumAdjustment,
 }
 
 /// <summary>

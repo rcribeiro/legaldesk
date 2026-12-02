@@ -351,6 +351,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(60)")
                         .HasColumnName("LEGACY_SOURCE");
 
+                    b.Property<bool>("MethodTermsFromPreload")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("METHOD_TERMS_FROM_PRELOAD");
+
                     b.Property<decimal?>("MinimumAllowanceHours")
                         .HasPrecision(9, 2)
                         .HasColumnType("DECIMAL(9,2)")
@@ -2096,7 +2100,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.ToTable("PREBILL_LINE", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PREBILL_LINE_KIND", "KIND IN ('Time', 'Instalment', 'TimeInFixedFee')");
+                            t.HasCheckConstraint("CK_PREBILL_LINE_KIND", "KIND IN ('Time', 'Instalment', 'TimeInFixedFee', 'MinimumAdjustment')");
                         });
                 });
 

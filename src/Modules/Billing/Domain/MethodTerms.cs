@@ -154,9 +154,9 @@ public sealed class BillingPeriod
     public string? LegacyId { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
-    public static BillingPeriod Create(Guid arrangementId, BillingPeriodKind kind, DateOnly fromMonth, DateOnly toMonth, DateTimeOffset now) => new()
+    public static BillingPeriod Create(Guid arrangementId, BillingPeriodKind kind, DateOnly fromMonth, DateOnly toMonth, DateTimeOffset now, Guid? id = null) => new()
     {
-        Id = Guid.CreateVersion7(now),
+        Id = id ?? Guid.CreateVersion7(now),
         ArrangementId = arrangementId,
         Kind = kind,
         FromMonth = Months.Start(fromMonth),

@@ -19,6 +19,7 @@ import { useGet } from "./use-get";
 import {
   cursorStack,
   instalmentOf,
+  minimumOf,
   monthText,
   payorAmountsOf,
   reviewStates,
@@ -631,6 +632,21 @@ function SectionLines({
   const amounts = prebill.totals !== null;
   const kindLabel = (line: PrebillLine) => {
     if (line.kind === "TimeInFixedFee") return m.includedInFixedFee;
+    if (line.kind === "MinimumAdjustment") {
+      const a = minimumOf(line.instalment);
+      const [from, to] = (a?.period ?? "").split("/");
+      const period = from && to ? `${date(from)} – ${date(to)}` : "";
+      // Without amounts the sign isn't known: a plain minimum only ever tops up; the other calculations say "adjustment".
+      const label =
+        line.value !== null && line.value < 0
+          ? a?.variant === "MinimumDiscount"
+            ? m.kindMinimumDiscount
+            : m.kindMinimumAdjustment
+          : line.value !== null || a?.variant === "Plain"
+            ? m.kindMinimumComplement
+            : m.kindMinimumAdjustment;
+      return format(label, { period });
+    }
     if (line.kind === "Instalment") {
       const i = instalmentOf(line.instalment);
       const head = i?.number ? format(m.kindInstalment, { number: String(i.number) }) : m.kindInstalmentNoNumber;

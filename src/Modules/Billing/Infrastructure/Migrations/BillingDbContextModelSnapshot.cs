@@ -349,6 +349,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("character varying(60)")
                         .HasColumnName("legacy_source");
 
+                    b.Property<bool>("MethodTermsFromPreload")
+                        .HasColumnType("boolean")
+                        .HasColumnName("method_terms_from_preload");
+
                     b.Property<decimal?>("MinimumAllowanceHours")
                         .HasPrecision(9, 2)
                         .HasColumnType("numeric(9,2)")
@@ -2069,7 +2073,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.ToTable("prebill_line", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PREBILL_LINE_KIND", "kind IN ('Time', 'Instalment', 'TimeInFixedFee')");
+                            t.HasCheckConstraint("CK_PREBILL_LINE_KIND", "kind IN ('Time', 'Instalment', 'TimeInFixedFee', 'MinimumAdjustment')");
                         });
                 });
 

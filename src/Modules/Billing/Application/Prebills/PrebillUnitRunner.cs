@@ -207,6 +207,29 @@ internal sealed class PrebillUnitRunner(
         db.PrebillMatters.AddRange(sections);
         db.PrebillDiscounts.AddRange(draft.Discounts.Select(d => PrebillDiscount.Create(prebill.Id, d, now)));
         db.PrebillPayorAmounts.AddRange(draft.PayorAmounts.Select(p => PrebillPayorAmount.Create(prebill.Id, p, now)));
+
+        // Its Minimum Periods (billing-methods-m3.md §3.6) go on the Pre-bill: a reopened one must still be open, a new one is unique
+        // per arrangement, kind and first month (another unit writing it first fails this one, which retries).
+        var periods = draft.Periods ?? [];
+        var reopened = periods.Where(p => p.Exists).Select(p => p.Id).ToList();
+        var periodRows = reopened.Count == 0 ? new List<BillingPeriod>() : await db.BillingPeriods.Where(p => reopened.Contains(p.Id)).ToListAsync(ct);
+        if (periodRows.Count != reopened.Count || periodRows.Any(r => r.State != BillingPeriodState.Open))
+        {
+            throw new PrebillItemsChangedException(reopened.Count, periodRows.Count(r => r.State == BillingPeriodState.Open));
+        }
+
+        foreach (var period in periods)
+        {
+            var periodRow = periodRows.FirstOrDefault(r => r.Id == period.Id);
+            if (periodRow is null)
+            {
+                periodRow = BillingPeriod.Create(arrangement.Id, period.Kind, period.From, period.To, now, period.Id);
+                db.BillingPeriods.Add(periodRow);
+            }
+
+            periodRow.PutOnPrebill(prebill.Id, period.Billed, now);
+        }
+
         await db.SaveChangesAsync(ct);
 
         // Lines 500 at a time, each batch detached once written: the change tracker never holds more than 500 lines (spec §4: a unit
