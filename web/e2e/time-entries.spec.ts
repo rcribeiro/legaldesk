@@ -630,6 +630,20 @@ test("copying last week leaves out this week's future days and says so", async (
   const weekday = ((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7) + 1; // 1 Monday … 7 Sunday
   test.skip(weekday >= 5, "from Friday on, no business day of this week is still to come");
   await signIn(page, "ana.admin");
+  // Tomorrow must be a business day of the Professional's Office (the demo Tenant's SP-DEMO): a holiday (Christmas week)
+  // comes back as "not a business day" instead of a future day.
+  const tomorrow = isoDay(1);
+  const tomorrowWorks = await page.evaluate(async (tomorrow) => {
+    const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+    const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+    const get = async (path: string) =>
+      (await (await fetch(path, { headers: { Authorization: `Bearer ${token}` } })).json()) as Record<string, unknown>;
+    const office = ((await get("/api/reference-lists/offices?search=SP-DEMO")).items as { id: string }[])[0].id;
+    const days = (await get(`/api/business-days?from=${tomorrow}&to=${tomorrow}&officeId=${office}`))
+      .businessDays as string[];
+    return days.includes(tomorrow);
+  }, tomorrow);
+  test.skip(!tomorrowWorks, "tomorrow is not a business day for the demo Office");
   const stamp = Date.now() % 100_000_000;
   await createClientWithMatter(page, `Cliente semana ${stamp}`, `Caso semana ${stamp}`);
   const matterId = new URL(page.url()).pathname.split("/").pop()!;

@@ -161,6 +161,11 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     const handed = (location.state as { banner?: string } | null)?.banner;
     return handed ? { kind: "ok", text: handed } : null;
   });
+  // Shown once: the handed message leaves the history entry, so F5 or Back don't show it again.
+  useEffect(() => {
+    if ((location.state as { banner?: string } | null)?.banner)
+      navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+  }, [location.state, location.pathname, location.search, navigate]);
   // Copying (docs/specs/timesheet-productivity.md §3.2): the entry being copied, and the last copy's answer with its retry list.
   const [copying, setCopying] = useState<TimeEntry | null>(null);
   const copyWeekKey = useRef<{ target: string; key: string } | null>(null);
