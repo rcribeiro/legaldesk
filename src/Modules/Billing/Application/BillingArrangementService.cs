@@ -759,6 +759,40 @@ internal sealed partial class BillingArrangementService(
         return Outcome<ArrangementView>.Ok(await ViewAsync(arrangement, ct));
     }
 
+    /// <summary>
+    /// "Cobrar todos os períodos" (billing-methods-m3.md §3.3): the ended Minimum Periods through <paramref name="through"/> bill in one
+    /// batch, however many. Only a minimum-value arrangement; the month must be one of its periods' first.
+    /// </summary>
+    public async Task<Outcome<ArrangementView>> ConfirmMinimumPeriodsAsync(Guid id, int version, DateOnly? through, Actor actor, CancellationToken ct)
+    {
+        var arrangement = await db.Arrangements.Include(a => a.Coverage).FirstOrDefaultAsync(a => a.Id == id, ct);
+        if (arrangement is null)
+        {
+            return Outcome<ArrangementView>.Missing();
+        }
+
+        if (arrangement.Version != version)
+        {
+            return Outcome<ArrangementView>.Conflict();
+        }
+
+        var method = arrangement.FeeTypeId is { } f ? await db.FeeTypes.AsNoTracking().Where(t => t.Id == f).Select(t => (BillingMethod?)t.Method).FirstOrDefaultAsync(ct) : null;
+        if (method != BillingMethod.MinimumValue || arrangement.FixedReferenceStart is not { } start || arrangement.FixedPeriodicityMonths is not { } every)
+        {
+            return Outcome<ArrangementView>.Invalid("feeTypeId", "not-minimum-value", "Only a minimum-value arrangement with its periods set has periods to confirm.");
+        }
+
+        if (through is not { } month || !MinimumFee.EndedPeriods(start, every, arrangement.FixedReferenceEnd, DateOnly.MaxValue.AddMonths(-every - 1)).Any(p => p.From == Months.Start(month)))
+        {
+            return Outcome<ArrangementView>.Invalid("through", "not-a-period", "Give the first month of one of the arrangement's periods.");
+        }
+
+        arrangement.ConfirmMinimumPeriods(month, actor.Login, clock.Now);
+        db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.MinimumPeriodsConfirmed, null, Months.Text(month), actor.Login, clock.Now));
+        await db.SaveChangesAsync(ct);
+        return Outcome<ArrangementView>.Ok(await ViewAsync(arrangement, ct));
+    }
+
     public async Task<IReadOnlyList<ArrangementChange>> HistoryAsync(Guid id, CancellationToken ct) =>
         await db.ArrangementChanges.AsNoTracking().Where(c => c.ArrangementId == id).OrderByDescending(c => c.ChangedAt).ThenByDescending(c => c.Id).ToListAsync(ct);
 
@@ -1545,7 +1579,24 @@ internal sealed partial class BillingArrangementService(
             a.Discounts.OrderBy(d => d.SortOrder).ThenBy(d => d.Id).Select(d => DiscountView.From(d, d == a.StandardDiscountIn(clock.Today))).ToList(),
             new PresentationData(a.Presentation, a.PresentedAsMatterId, a.PresentedAsTitle, a.ShowLineMatter),
             a.Excess, a.Minimum, a.Caps, CapStateView.Of(a.CapOverallAmount, a.CapOpeningConsumed, a.CapLegacyConsumed, a.CapsFromPreload, a.CapReserved, a.CarriedBalance),
-            a.Stopped, a.StoppedFromPreload);
+            a.Stopped, a.StoppedFromPreload)
+        {
+            MinimumPending = await MinimumPendingAsync(a, feeType, ct),
+        };
+    }
+
+    /// <summary>The ended Minimum Periods not billed yet (as of today), and the month confirmed; null for another method.</summary>
+    private async Task<MinimumPendingView?> MinimumPendingAsync(BillingArrangement a, FeeType? feeType, CancellationToken ct)
+    {
+        if (feeType?.Method != BillingMethod.MinimumValue || a.FixedReferenceStart is not { } start || a.FixedPeriodicityMonths is not { } every)
+        {
+            return null;
+        }
+
+        var taken = (await db.BillingPeriods.AsNoTracking()
+            .Where(p => p.ArrangementId == a.Id && p.Kind == BillingPeriodKind.Minimum && p.State != BillingPeriodState.Open).Select(p => p.FromMonth).ToListAsync(ct)).ToHashSet();
+        var pending = MinimumFee.EndedPeriods(start, every, a.FixedReferenceEnd, clock.Today).Where(p => !taken.Contains(p.From)).ToList();
+        return new MinimumPendingView(pending.Count, pending.FirstOrDefault()?.From, pending.LastOrDefault()?.From, pending.LastOrDefault()?.To, a.MinimumConfirmedThrough);
     }
 
     /// <summary>
@@ -1702,7 +1753,16 @@ public sealed record ArrangementView(
 
     /// <summary>True when the amounts were left out for the reader.</summary>
     public bool AmountsHidden { get; init; }
+
+    /// <summary>A minimum-value arrangement's ended periods not billed yet; null for another method.</summary>
+    public MinimumPendingView? MinimumPending { get; init; }
 }
+
+/// <summary>
+/// A minimum-value arrangement's ended periods not billed yet (billing-methods-m3.md §3.3): more than three bill only once a User confirms
+/// through <paramref name="LastFrom"/>.
+/// </summary>
+public sealed record MinimumPendingView(int Count, DateOnly? FirstFrom, DateOnly? LastFrom, DateOnly? LastTo, DateOnly? ConfirmedThrough);
 
 /// <summary>
 /// The running cap amounts (billing-methods-m3.md §3.4-3.5): read-only, written by emission. <see cref="RemainingUnknown"/>: a migrated

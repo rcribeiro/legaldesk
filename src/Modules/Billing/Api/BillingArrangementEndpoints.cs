@@ -55,6 +55,9 @@ internal static class BillingArrangementEndpoints
         read.MapGet("/{id:guid}/history", async (Guid id, BillingArrangementService service, CancellationToken ct) =>
             Results.Ok(await service.HistoryAsync(id, ct)));
 
+        edit.MapPost("/{id:guid}/minimum-periods/confirm", async (Guid id, ConfirmMinimumRequest request, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
+            await ToHttpAsync(http, await service.ConfirmMinimumPeriodsAsync(id, request.Version ?? 0, request.Through, FeeTypeEndpoints.ActorOf(http), ct)));
+
         edit.MapPost("/", async (CreateArrangementRequest request, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
             await ToHttpAsync(http, await service.CreateAsync(request.ClientId ?? Guid.Empty, request.ToData(), request.Payors?.Select(p => p.ToData()).ToList(), FeeTypeEndpoints.ActorOf(http), ct), created: true));
 
@@ -212,5 +215,8 @@ internal sealed record CoverageRequest(int? Version, IReadOnlyList<CoverageInput
 internal sealed record DeactivateRequest(DateOnly? LastMonth, string? Reason);
 
 internal sealed record ReasonRequest(string? Reason);
+
+/// <summary>Bill the ended Minimum Periods through <see cref="Through"/> (a period's first month) in one batch.</summary>
+internal sealed record ConfirmMinimumRequest(int? Version, DateOnly? Through);
 
 internal sealed record RecheckRequest(IReadOnlyList<Guid>? Ids);
