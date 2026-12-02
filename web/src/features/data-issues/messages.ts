@@ -119,6 +119,15 @@ export const dataIssueMessages = defineMessages({
     "index-value-differs.help":
       "Nestes meses o valor do sistema anterior é diferente do publicado pelo Banco Central. Ficou o valor anterior, para que os valores já faturados continuem explicáveis. Confira e aceite a pendência, ou corrija o valor do mês.",
     "index-value-rounded": "Valor do índice arredondado",
+    "correction-index-conflict": "Dois valores do índice no mesmo mês",
+    "correction-index-conflict.help":
+      "O sistema anterior tinha dois valores diferentes deste índice em dias do mesmo mês (os dois estão no valor anterior). Ficou o do primeiro dia. Confira qual vale e corrija o valor do mês, ou aceite a pendência.",
+    "index-value-out-of-range": "Valor do índice grande demais",
+    "index-value-out-of-range.help":
+      "O valor do sistema anterior tem mais de 18 dígitos antes da vírgula e não foi trazido; ele continua no arquivo do sistema anterior. Informe o valor certo do mês e aceite a pendência.",
+    "exchange-rate-out-of-range": "Cotação grande demais",
+    "exchange-rate-out-of-range.help":
+      "A cotação do sistema anterior tem mais de 18 dígitos antes da vírgula e não foi trazida; ela continua no arquivo do sistema anterior. Cadastre a cotação certa, se precisar, e aceite a pendência.",
     "index-value-rounded.help":
       "Estes valores tinham mais de 10 casas decimais e foram arredondados; os originais estão no valor anterior. Aceite a pendência se o arredondamento estiver certo.",
     "office-not-found": "Unidade não encontrada",
@@ -512,6 +521,15 @@ export const dataIssueMessages = defineMessages({
     "index-value-differs.help":
       "In these months the legacy value differs from the one the Banco Central publishes. The legacy value was kept, so amounts already billed stay explainable. Check and accept the issue, or correct the month's value.",
     "index-value-rounded": "Rounded index value",
+    "correction-index-conflict": "Two index values in one month",
+    "correction-index-conflict.help":
+      "The legacy system had two different values of this index on days of the same month (both are in the legacy value). The first day's was kept. Check which one is right and correct the month's value, or accept the issue.",
+    "index-value-out-of-range": "Index value too large",
+    "index-value-out-of-range.help":
+      "The legacy value has more than 18 digits before the decimal point and wasn't brought over; it stays in the legacy archive. Enter the month's right value and accept the issue.",
+    "exchange-rate-out-of-range": "Exchange rate too large",
+    "exchange-rate-out-of-range.help":
+      "The legacy rate has more than 18 digits before the decimal point and wasn't brought over; it stays in the legacy archive. Enter the right rate if you need it, and accept the issue.",
     "index-value-rounded.help":
       "These values had more than 10 decimal places and were rounded; the originals are in the legacy value. Accept the issue if the rounding is right.",
     "office-not-found": "Office not found",
@@ -903,6 +921,15 @@ export const dataIssueMessages = defineMessages({
     "index-value-differs.help":
       "En estos meses el valor del sistema anterior es distinto del que publica el Banco Central de Brasil. Quedó el valor anterior, para que los montos ya facturados sigan siendo explicables. Revisa y acepta el pendiente, o corrige el valor del mes.",
     "index-value-rounded": "Valor del índice redondeado",
+    "correction-index-conflict": "Dos valores del índice en el mismo mes",
+    "correction-index-conflict.help":
+      "El sistema anterior tenía dos valores distintos de este índice en días del mismo mes (ambos están en el valor anterior). Quedó el del primer día. Revisa cuál es el correcto y corrige el valor del mes, o acepta el pendiente.",
+    "index-value-out-of-range": "Valor del índice demasiado grande",
+    "index-value-out-of-range.help":
+      "El valor del sistema anterior tiene más de 18 dígitos antes de la coma y no se trajo; sigue en el archivo del sistema anterior. Ingresa el valor correcto del mes y acepta el pendiente.",
+    "exchange-rate-out-of-range": "Tipo de cambio demasiado grande",
+    "exchange-rate-out-of-range.help":
+      "El tipo de cambio del sistema anterior tiene más de 18 dígitos antes de la coma y no se trajo; sigue en el archivo del sistema anterior. Ingresa el tipo de cambio correcto si lo necesitas y acepta el pendiente.",
     "index-value-rounded.help":
       "Estos valores tenían más de 10 decimales y se redondearon; los originales están en el valor anterior. Acepta el pendiente si el redondeo es correcto.",
     "office-not-found": "Oficina no encontrada",

@@ -6,15 +6,24 @@ namespace LegalDesk.Platform.Indicators.Domain;
 /// <summary>
 /// One recorded Exchange Rate (glossary): "1 <see cref="FromCurrency"/> = <see cref="Rate"/> <see cref="ToCurrency"/>" on
 /// <see cref="RateDate"/>, from one source. Unique per pair, day and source; never on the value (decision 37). Stored as
-/// <c>numeric(18,10)</c>.
+/// <c>numeric(28,10)</c>.
 /// </summary>
 public sealed class ExchangeRate : IVersioned
 {
     public const int NoteMaxLength = 200;
     public const int BulletinMaxLength = 40;
 
-    /// <summary>The most decimals a rate keeps (<c>numeric(18,10)</c>, decision 37).</summary>
+    /// <summary>The most decimals a rate keeps (decision 37).</summary>
     public const int RateScale = 10;
+
+    /// <summary>
+    /// Digits a rate or an index value keeps: <c>numeric(28,10)</c>, 18 before the point. Widened from decision 37's 18 because SISJURI's
+    /// <c>TABIND_M.VALOR</c> and <c>TABVAL_D.VALOR</c> are unconstrained NUMBERs (index-number series, high-nominal currencies; spec §6.1).
+    /// </summary>
+    public const int RatePrecision = 28;
+
+    /// <summary>The largest rate or index value <see cref="RatePrecision"/> and <see cref="RateScale"/> hold.</summary>
+    public const decimal MaxValue = 999_999_999_999_999_999.9999999999m;
 
     private ExchangeRate()
     {

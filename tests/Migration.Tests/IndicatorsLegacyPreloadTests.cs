@@ -44,8 +44,8 @@ public sealed class IndicatorsLegacyPreloadTests(DatabaseFixture database, Legac
         var indexes = ld12.For("correction-index");
         Assert.Equal((4L, 3L, 1L), (indexes.Read, indexes.Created, indexes.Updated)); // IGP-M is the seeded IGPM
         var values = ld12.For("correction-index-value");
-        Assert.Equal((10L, 8L, 2L), (values.Read, values.Created, values.Merged));
-        Assert.Equal(["index-value-same-month:IPC-FIC/2025-01-20"], values.Warnings.Select(w => $"{w.Code}:{w.LegacyId}"));
+        Assert.Equal((11L, 8L, 3L), (values.Read, values.Created, values.Merged));
+        Assert.Equal(["index-value-same-month:TJ/2025-01-15"], values.Warnings.Select(w => $"{w.Code}:{w.LegacyId}"));
         Assert.All(new[] { currencies, rates, indexes, values }, e => Assert.Empty(e.Problems));
         await using (var tenant = services.CreateTenantScope("ind_ld12"))
         {
@@ -59,7 +59,7 @@ public sealed class IndicatorsLegacyPreloadTests(DatabaseFixture database, Legac
             Assert.Equal([("USD", "BRL", 5.2m, "vc-1"), ("USD", "BRL", 5.3m, "vc-4")], stored.Select(r => (r.FromCurrency, r.ToCurrency, r.Rate, r.LegacyId!)));
             Assert.Equal(["exchange-rate-conflict"], (await issues.ForRecordAsync("exchange-rate", stored[0].Id, ct)).Select(i => i.Code));
             var fic = await db.CorrectionIndexes.AsNoTracking().SingleAsync(i => i.Code == "IPC-FIC", ct);
-            Assert.Equal(["index-value-rounded"], (await issues.ForRecordAsync("correction-index", fic.Id, ct)).Select(i => i.Code));
+            Assert.Equal(["correction-index-conflict", "index-value-rounded"], (await issues.ForRecordAsync("correction-index", fic.Id, ct)).Select(i => i.Code).Order(StringComparer.Ordinal));
             var tj = await db.CorrectionIndexes.AsNoTracking().SingleAsync(i => i.Code == "TJ", ct);
             Assert.Equal(CorrectionIndexKind.AccumulatedIncreasing, tj.Kind);
         }

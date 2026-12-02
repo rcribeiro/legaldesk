@@ -201,9 +201,9 @@ A new platform module **`src/Platform/Indicators`** ("Indicadores econômicos"; 
 | Table (both migrations) | Columns (main) | Notes |
 |---|---|---|
 | `currency` | code (the Tenant's, `varchar(10)`: SISJURI keeps codes such as `R$`/`US`, LegalDesk 12 ISO), ISO 4217 code (nullable; PTAX needs it), name, symbol, decimals (2), active, legacy key | Seeded with BRL, USD, EUR, GBP, JPY, CHF, CAD, ARS, CLP, MXN; Pre-load maps the legacy codes onto them (§6.2). Every currency column of Billing keeps the Tenant code |
-| `exchange_rate` | from currency, to currency, rate date, rate `numeric(18,10)` > 0, source (*Ptax / Tenant / Legacy*), bulletin (PTAX "Fechamento"), note, by/at, legacy key, `IVersioned` | Unique (from, to, rate date, source). Meaning "1 from = rate to". Precedence when two sources have the same day: *Tenant* over *Ptax* over *Legacy* (Tenant Setting `indicators.exchangeRateSource`: `tenantFirst` default, or `ptaxOnly`; §7 question 12) |
+| `exchange_rate` | from currency, to currency, rate date, rate `numeric(28,10)` > 0 (widened from decision 37's `numeric(18,10)` in step 3, §6.1), source (*Ptax / Tenant / Legacy*), bulletin (PTAX "Fechamento"), note, by/at, legacy key, `IVersioned` | Unique (from, to, rate date, source). Meaning "1 from = rate to". Precedence when two sources have the same day: *Tenant* over *Ptax* over *Legacy* (Tenant Setting `indicators.exchangeRateSource`: `tenantFirst` default, or `ptaxOnly`; §7 question 12) |
 | `correction_index` | code (`IPCA`, `IGPM`, …, the Tenant's), name, kind (§ below), source (*BcbSgs* with series code / *Tenant*), active, legacy key | Seeded: IPCA (SGS 433), INPC (188), IGP-M (189), IGP-DI (190), all *MonthlyPercent* (series codes confirmed against the SGS metadata in step 2) |
-| `correction_index_value` | index, month (first day), value `numeric(18,10)`, source, by/at, legacy key | Unique (index, month) |
+| `correction_index_value` | index, month (first day), value `numeric(28,10)`, source, by/at, legacy key | Unique (index, month) |
 
 **Index kinds** (replacing SISJURI's codes `SELIC` and `TJ`, STR:64-132): *MonthlyPercent* (the month's % change; IPCA, IGP-M); *AccumulatedDecreasing* (SISJURI `SELIC`: month rate = A(m−2) − A(m−1)); *AccumulatedIncreasing* (SISJURI `TJ`: A(m−1) − A(m−2)); *Factor* (a level such as a court's "Tabela Prática": month rate = F(m)/F(m−1) − 1). The Pre-load sets `SELIC` and `TJ` to SISJURI's kinds so the arithmetic matches; the Parity Run (§6.3) shows whether a Tenant's `TJ` series is really simple-accumulated.
 
@@ -398,9 +398,12 @@ Every source table joins the archived list of step `billing.arrangements` (ADR-0
   - the same rate for a pair and day in a second table: warning `exchange-rate-duplicate`;
   - a different rate for a pair and day: `exchange-rate-conflict` on the kept rate;
   - a blank month: `index-value-missing` on the index;
-  - a second day of one month: warning `index-value-same-month`.
+  - a second day of one month: the first day's value is kept, with warning `index-value-same-month` when the values are equal, or Data Issue `correction-index-conflict` on the index with both values and keys when they differ (§7 question 14);
+  - a rate or value beyond `numeric(28,10)`: `exchange-rate-out-of-range` on the pair's currency, or `index-value-out-of-range` on the index, with the raw value. The row stays in the Legacy Archive.
 - **Data Issues** live on three record kinds: `currency` (keyed by a UUID derived from the code), `exchange-rate` and `correction-index`. Index values over 10 decimals raise `index-value-rounded`. Saving a currency with an ISO code resolves `currency-iso-unknown`.
 - **Matching.** Rates match on their natural key (pair, day, source *Legacy*), and index values on (index, month). A value the Tenant typed (`tenant`) is kept. An SGS value that differs is replaced by the legacy one, with `index-value-differs`. `TABIND_M` codes missing from `TABIND` still get their index.
+- **Precision.** Rates and index values are stored as `numeric(28,10)`, which allows 18 integer digits. They were `numeric(18,10)`, owner decision 37, which allows 8. The legacy columns are unconstrained `NUMBER`s (`TABIND_M.VALOR`, `VALOR_MES_ANTERIOR`, `TABVAL_D.VALOR`, LegalDesk 12 `CAD_VALORCOTACAO.VALOR`), and index-number series and high-nominal currencies exceed 8 digits. The scale stays 10. Migration `IndicatorValuePrecision` widens both providers. The typed-rate and typed-value limits follow.
+- **Readiness Scan.** The scan checks rate units against the Tenant's currencies plus those created by this run, so its warnings match the Pre-load's.
 - **Writes.** The Pre-load writes no `indicator_change` rows (they record Users' changes). It bumps the Indicators stamp once per run.
 - **Streaming.** The rate stream is ordered by the Tenant's pair (the legacy-code → code map is applied in the `ORDER BY`), then day and table. It is saved in batches of at most 1,000 rows of one pair, one lookup query each.
 
@@ -521,6 +524,11 @@ The Readiness Scan counts:
     - *Checked:* SISJURI bills them as ordinary instalments (OBJ:383).
     - *Options:* (a) migrate them as instalments with Data Issue `instalment-flagged-success`; (b) turn them into Success Fees.
     - *Recommendation:* (a), for parity.
+
+14. **Two values of one index in one month** (*Domain Expert*).
+    - *Checked:* `RCR.TABIND_M`'s key is (`MESANO`, `CODIGO`), so a month can hold two days (research §b "DDL from the print", STR:913-933). `SSJR.FAT_CORRECAOINDICE` compares months as `yyyy-mm` (research §b item 2). The research doesn't record how its value query behaves with two rows in one month: it may fail (`SELECT … INTO`), take one, or multiply both. `BCSCadastro/DMs/LancIndiceDM.pas` only edits the table. The function body (STR:2-158) is in the coordinator's print, not in the repository.
+    - *Options:* (a) keep the first day's value, as the Pre-load does, with Data Issue `correction-index-conflict` when the values differ; (b) compound both into the month, if SISJURI multiplies both rows.
+    - *Recommendation:* (a) until the print of STR:2-158 shows what SISJURI does. The Parity Run of corrected instalments would show the difference.
 
 ## 8. Delivery plan (PR-sized)
 
