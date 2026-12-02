@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
+import { problemText } from "@/api/problem-text";
 import { useAccess } from "@/auth/access";
 import { accessMessages } from "@/auth/access-messages";
 import { Button } from "@/components/ui/button";
@@ -33,7 +34,7 @@ export function MatterBillingCard({
   const api = useApiClient();
   const { can } = useAccess();
   const { m: am } = useI18n(accessMessages);
-  const { m, format } = useI18n(billingMessages);
+  const { m, format, date } = useI18n(billingMessages);
   const { m: pm } = useI18n(problemMessages);
   const [refresh, setRefresh] = useState(0);
   const coverage = useApi<MatterCoverage>(`/api/matters/${matterId}/billing-coverage?r=${refresh}`);
@@ -48,7 +49,7 @@ export function MatterBillingCard({
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const canEdit = can("billing-arrangements.edit") && !parent;
-  const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
+  const message = (p: ApiProblem) => problemText(p, pm, date);
 
   async function move() {
     if (!moving) return;

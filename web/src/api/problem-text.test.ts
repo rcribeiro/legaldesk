@@ -27,3 +27,10 @@ test("a problem's message fills its placeholders from its params, formatting dat
     "Em 30/11/2026, fim do dia.",
   );
 });
+
+test("an ISO month is written month/year", () => {
+  assert.equal(
+    problemText({ code: "m", message: "en", params: { from: "2026-07" } }, { m: "Desde {from}." }, date),
+    "Desde 07/2026.",
+  );
+});

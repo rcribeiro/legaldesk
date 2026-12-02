@@ -33,6 +33,7 @@ export const PERMISSIONS = [
   "prebills.cancel",
   "prebill-batches.run",
   "prebill-batches.view-all",
+  "indicators.manage",
   "time-entries.record",
   "time-entries.view-all",
   "time-entries.record-for-others",

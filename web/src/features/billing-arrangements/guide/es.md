@@ -137,7 +137,7 @@ Usa **Desactivar**, indica el **último mes** que factura el acuerdo y el motivo
 
 ## Historial
 
-Todo cambio queda registrado en el acuerdo, con quién, cuándo, el motivo (cuando se pide) y los valores antes y después: datos del acuerdo, pagadores y cobertura.
+Todo cambio queda registrado en el acuerdo, con quién, cuándo, el motivo (cuando se pide) y los valores antes y después, un cambio por línea y en el idioma de la pantalla: datos del acuerdo ("Nombre: … → …"), pagadores con sus porcentajes y cobertura por código del asunto, con el descuento del asunto cuando lo hay ("Honorarios del asunto 63/2: sin cobertura → desde 11/2026"). Los cambios registrados antes de este formato se muestran como se grabaron.
 
 ## Quién modifica los acuerdos
 

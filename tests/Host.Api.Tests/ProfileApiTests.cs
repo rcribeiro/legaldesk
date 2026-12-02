@@ -34,13 +34,14 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         Assert.Equal("lawyer", (string)profiles.Single(p => (bool)p!["isDefault"]!)!["builtInKey"]!);
         var billing = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.BillingClerk)!;
         Assert.Contains(Permissions.TimeEntriesClosedMatter, billing["permissions"]!.AsArray().Select(p => (string)p!));
+        Assert.Contains(Permissions.IndicatorsManage, billing["permissions"]!.AsArray().Select(p => (string)p!)); // currencies, rates and indices (billing-methods-m3b.md §3.5)
 
         // The billing registries' Profile keeps Clients, Matters and Fee Types and sees everyone's time (time-review-by-matter.md §3.10)
         // but never records or reviews it; the finance one waits for Finance (ADR-0036 §10).
         var billingAdmin = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.BillingAdmin)!;
         Assert.Equal("Administrador de faturamento", (string)billingAdmin["name"]!);
         Assert.Equal(
-            [Permissions.ActivityTypesManage, Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsFeeTypes, Permissions.BillingArrangementsView, Permissions.BillingIssuesView, Permissions.BillingViewAmounts, Permissions.ClientsEdit, Permissions.ClientsExportContacts, Permissions.ClientsExportTaxIds, Permissions.EbillingManage, Permissions.MattersEdit, Permissions.PersonsMerge, Permissions.PersonsViewTaxIds, Permissions.PrebillBatchesRun, Permissions.PrebillsCancel, Permissions.PrebillsView, Permissions.RatesEdit, Permissions.RatesView, Permissions.TimeEntriesSetBillable, Permissions.TimeEntriesViewAll, Permissions.TimeEntriesViewBilling],
+            [Permissions.ActivityTypesManage, Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsFeeTypes, Permissions.BillingArrangementsView, Permissions.BillingIssuesView, Permissions.BillingViewAmounts, Permissions.ClientsEdit, Permissions.ClientsExportContacts, Permissions.ClientsExportTaxIds, Permissions.EbillingManage, Permissions.IndicatorsManage, Permissions.MattersEdit, Permissions.PersonsMerge, Permissions.PersonsViewTaxIds, Permissions.PrebillBatchesRun, Permissions.PrebillsCancel, Permissions.PrebillsView, Permissions.RatesEdit, Permissions.RatesView, Permissions.TimeEntriesSetBillable, Permissions.TimeEntriesViewAll, Permissions.TimeEntriesViewBilling],
             billingAdmin["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal));
         // billing-arrangements.view (access-by-permission.md §3.2): the billing and finance Profiles and the reviewing partner only.
         string[] PermissionsOf(string key) => profiles.Single(p => (string)p!["builtInKey"]! == key)!["permissions"]!.AsArray().Select(p => (string)p!).ToArray();
@@ -50,7 +51,7 @@ public sealed class ProfileApiTests(DatabaseFixture database)
             key => Assert.DoesNotContain(Permissions.BillingArrangementsView, PermissionsOf(key)));
         var financeAdmin = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.FinanceAdmin)!;
         Assert.Equal("Administrador financeiro", (string)financeAdmin["name"]!);
-        Assert.Equal([Permissions.BillingArrangementsView, Permissions.BillingViewAmounts, Permissions.ClientsExportTaxIds, Permissions.PersonsViewTaxIds, Permissions.PrebillsView], financeAdmin["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal)); // amounts, no rates (rates spec §3)
+        Assert.Equal([Permissions.BillingArrangementsView, Permissions.BillingViewAmounts, Permissions.ClientsExportTaxIds, Permissions.IndicatorsManage, Permissions.PersonsViewTaxIds, Permissions.PrebillsView], financeAdmin["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal)); // amounts, no rates (rates spec §3)
 
         // The Keycloak tenant-admin realm role always holds the Administrator Profile (the bootstrap), active by default.
         var mine = (await admin.GetFromJsonAsync<JsonObject>("/api/me/access", ct))!;

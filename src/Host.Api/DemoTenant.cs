@@ -53,10 +53,14 @@ internal static class DemoTenant
 
     private static readonly DateOnly RatesFrom = new(2026, 1, 1);
 
+    /// <summary>The capped Matter's overall cap: below a month of its seeded time, so the cap line shows on that month's Pre-bill.</summary>
+    public const decimal OverallCap = 5000m;
+
     /// <summary>The first month of the demo minimum (Valor mínimo).</summary>
     private static readonly DateOnly MinimumFrom = new(2026, 11, 1);
 
-    private static readonly IReadOnlyDictionary<string, decimal> Rates = new Dictionary<string, decimal>
+    /// <summary>The demo hourly rate per Category code (BRL).</summary>
+    public static readonly IReadOnlyDictionary<string, decimal> Rates = new Dictionary<string, decimal>
     {
         [Category.Partner] = 950m,
         [Category.Lawyer] = 600m,
@@ -88,10 +92,11 @@ internal static class DemoTenant
         // National holidays by law, as Feriados do escritório › Importar feriados would add them.
         await sp.GetRequiredService<CalendarDemoData>().EnsureNationalHolidaysAsync(HolidayYears, ct);
 
-        await SeedRecordsAsync(sp.GetRequiredService<LegalDemoData>(), sp.GetRequiredService<TimeExpenseDemoData>(), sp.GetRequiredService<BillingDemoData>(), ct);
+        await SeedRecordsAsync(sp.GetRequiredService<LegalDemoData>(), sp.GetRequiredService<TimeExpenseDemoData>(), sp.GetRequiredService<BillingDemoData>(),
+            sp.GetService<ILoggerFactory>()?.CreateLogger(typeof(DemoTenant).FullName!), ct);
     }
 
-    private static async Task SeedRecordsAsync(LegalDemoData legal, TimeExpenseDemoData time, BillingDemoData billing, CancellationToken ct)
+    private static async Task SeedRecordsAsync(LegalDemoData legal, TimeExpenseDemoData time, BillingDemoData billing, ILogger? log, CancellationToken ct)
     {
         var office = await legal.EnsureOfficeAsync("SP-DEMO", "São Paulo (demonstração)", ct);
         var group = await legal.EnsurePracticeGroupAsync("CONT", "Contencioso (demonstração)", ct);
@@ -128,10 +133,10 @@ internal static class DemoTenant
         var advisory = await legal.EnsureMatterAsync(aurora, "Consultoria trabalhista contínua", OpenedOn, carla, office, ct);
         var claim = await legal.EnsureMatterAsync(aurora, "Reclamação trabalhista – filial Campinas", OpenedOn, null, office, ct);
 
-        // A Rate Table in BRL from 01/2026 with a rate per Category: the Clients' default and every hourly Matter's terms, so hourly
+        // A Rate Table in BRL from 01/2026 with a rate for every Category of the Tenant (the Advogado's for one the seed doesn't know): the Clients' default and every hourly Matter's terms, so hourly
         // pre-bills value their time (ADR-0039).
         var rateTable = await billing.EnsureRateTableAsync(RateTableCode, "Tabela padrão (demonstração)", "BRL", RatesFrom,
-            [.. Category.All.Select(c => (categories[c.Code], Rates[c.Code]))], ct);
+            Rates, Rates[Category.Lawyer], ct);
         await billing.EnsureClientRateDefaultAsync(horizonte, rateTable, ct);
         await billing.EnsureClientRateDefaultAsync(aurora, rateTable, ct);
 
@@ -141,7 +146,8 @@ internal static class DemoTenant
         await billing.EnsureMethodAsync(minimumMatter, BillingMethod.MinimumValue,
             new FixedFeeTerms { Currency = "BRL", BaseValue = 3000m, PeriodicityMonths = 1, ReferenceStart = MinimumFrom, Correction = FixedFeeCorrection.None },
             new MinimumTerms { Variant = MinimumVariant.Plain }, null, ct);
-        await billing.EnsureMethodAsync(cappedMatter, BillingMethod.HourlyOverallCap, null, null, new CapTerms { Currency = "BRL", OverallAmount = 40000m }, ct);
+        await billing.EnsureMethodAsync(cappedMatter, BillingMethod.HourlyOverallCap, null, null, new CapTerms { Currency = "BRL", OverallAmount = OverallCap }, ct);
+        await billing.EnsureOverallCapAsync(cappedMatter, 40000m, OverallCap, ct); // an earlier seed's cap, too high to reach in one month
         foreach (var matter in new[] { contract, collection, advisory, claim, minimumMatter, cappedMatter })
         {
             await billing.EnsureMatterRateTermsAsync(matter, rateTable, RatesFrom, ct);
@@ -162,7 +168,7 @@ internal static class DemoTenant
             [professionals["gabi.paralegal"], professionals["heitor.trainee"]], ProfessionalsStart, ct);
 
         // Time Entries on the last business days; Íris (Secretariado) records Carla's on the contract review.
-        var meeting = await time.EnsureActivityTypeAsync("Reunião", ct);
+        var meeting = await time.EnsureActivityTypeAsync("Reunião", ct, "Reunião com o cliente para tratar de");
         var research = await time.EnsureActivityTypeAsync("Pesquisa jurídica", ct);
         var drafting = await time.EnsureActivityTypeAsync("Elaboração de peça", ct);
         var review = await time.EnsureActivityTypeAsync("Revisão de documentos", ct);
@@ -185,9 +191,19 @@ internal static class DemoTenant
         await time.EnsureTimeEntriesAsync(carla, cappedMatter, "carla.partner",
             [new(review, days[1], 120, "Revisão dos contratos de trabalho da auditoria")], ct);
 
+        // Last month's audit work on the capped Matter, worth more than the cap: a batch for that month shows the cap line. Made once
+        // (when Bruno has no time on the Matter), so later runs, in later months, add nothing.
+        var lastMonth = PreviousMonthWeekdays(2);
+        await time.EnsureTimeEntriesAsync(professionals["bruno.lawyer"], cappedMatter, "bruno.lawyer",
+            [new(review, lastMonth[0], 480, "Levantamento dos contratos de trabalho para a auditoria"), new(drafting, lastMonth[1], 360, "Relatório preliminar da auditoria")], ct);
+
         // Gabriela's document work billed as Bruno (ADR-0053 §7), so the billed-as marker shows on the review screens; Carla reviews.
-        await time.EnsureBilledAsAsync(professionals["gabi.paralegal"], collection, "Organização dos documentos de cobrança", professionals["bruno.lawyer"],
-            "carla.partner", ct);
+        // An open entry (not on a Pre-bill) is chosen, recorded if Gabriela has none open there, so the marker always shows.
+        if (!await time.EnsureBilledAsAsync(professionals["gabi.paralegal"], collection, "Organização dos documentos de cobrança", professionals["bruno.lawyer"],
+            "carla.partner", new(review, days[0], 30, "Conferência de documentos da cobrança"), ct))
+        {
+            log?.LogWarning("Demo seed: no open entry of Gabriela on the collection Matter could be billed as Bruno; the billed-as marker won't show.");
+        }
 
         // Vacations (docs/specs/timesheet-productivity.md §3.9): a Complementary Time Client with a Vacation Matter and an Activity Type,
         // set only where the Tenant has none yet.
@@ -204,6 +220,25 @@ internal static class DemoTenant
         }
 
         await time.EnsureVacationSettingsAsync(complementary, vacationMatter, vacationActivity ?? await time.EnsureActivityTypeAsync("Férias", ct), ct);
+    }
+
+    /// <summary>The first <paramref name="count"/> weekdays from the 10th of last month (Brasília), in order.</summary>
+    private static DateOnly[] PreviousMonthWeekdays(int count)
+    {
+        var today = LastBusinessDays(1)[0];
+        var day = new DateOnly(today.Year, today.Month, 10).AddMonths(-1);
+        var days = new List<DateOnly>();
+        while (days.Count < count)
+        {
+            if (day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+            {
+                days.Add(day);
+            }
+
+            day = day.AddDays(1);
+        }
+
+        return [.. days];
     }
 
     /// <summary>The last <paramref name="count"/> weekdays up to today in Brasília, most recent first.</summary>
