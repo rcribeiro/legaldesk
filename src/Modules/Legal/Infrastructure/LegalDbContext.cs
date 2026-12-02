@@ -273,7 +273,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
             {
                 h.HasKey(nameof(StatusChange.Id));
                 h.Property<StatusChangeKind>(nameof(StatusChange.Kind)).HasConversion<string>().HasMaxLength(40);
-                h.Property<string>(nameof(StatusChange.Reason)).HasMaxLength(2000);
+                h.Property<string?>(nameof(StatusChange.Reason)).HasMaxLength(2000).IsRequired(false); // optional when unblocking or reactivating
                 h.Property<string>(nameof(StatusChange.ChangedBy)).HasMaxLength(200);
             });
         }
