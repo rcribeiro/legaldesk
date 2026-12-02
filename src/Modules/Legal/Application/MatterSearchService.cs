@@ -191,7 +191,11 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
                 .OrderBy(t => t.Term).ThenBy(t => t.MatterId).Select(t => t.MatterId).Take(RawTermCap);
             var clientIds = db.ClientSearchTerms.Where(t => string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0)
                 .OrderBy(t => t.Term).ThenBy(t => t.ClientId).Select(t => t.ClientId).Take(ClientCap);
-            var ofClients = db.Matters.Where(x => clientIds.Contains(x.ClientId)).OrderBy(x => x.Id).Select(x => x.Id).Take(CandidateCap);
+            // Each Client gives its first Matters by id (a LATERAL / CROSS APPLY over matter(client_id, id)), CandidateCap shared out
+            // among them and at least 10 each: never all the Matters of a Client with thousands, always the same ones.
+            var seedClients = await clientIds.CountAsync(ct);
+            var perClient = Math.Max(10, CandidateCap / Math.Max(1, seedClients));
+            var ofClients = clientIds.SelectMany(c => db.Matters.Where(x => x.ClientId == c).OrderBy(x => x.Id).Select(x => x.Id).Take(perClient));
             var seed = ofMatters.Union(ofClients);
             query = query.Where(m => seed.Contains(m.Id));
             partial = true;
