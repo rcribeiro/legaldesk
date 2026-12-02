@@ -41,6 +41,7 @@ HealthTests	2
 HistoryDetailTests	1
 HolidayImportApiTests	285
 IndicatorsApiTests	90
+IndicatorsPreloadTests	45
 IntegrityApiTests	142
 IntentionalDivergenceCatalogueTests	131
 InvoiceContactPersonApiTests	439

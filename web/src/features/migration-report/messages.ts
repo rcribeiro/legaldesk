@@ -334,6 +334,34 @@ export const migrationReportMessages = defineMessages({
       "O sistema anterior tinha um feriado de data única no mesmo dia e mês de um feriado que se repete todo ano. Os dois foram mantidos como estavam; o de data única não muda nada e pode ser excluído em Feriados do escritório, se o dia não estiver num período fechado.",
     "decision:adr-0042": "decisão de arquitetura ADR-0042 (corte de timesheet e dias úteis)",
     "decision:adr-0054": "decisão de arquitetura ADR-0054 (feriados por abrangência e calendário de cada unidade)",
+    "divergence:currency-is-index": "Índice cadastrado como moeda",
+    "divergence:currency-is-index.help":
+      "No sistema anterior este cadastro de moeda era um índice (tipo I) e nenhum índice de correção tem o mesmo código. Ele não vira moeda; as cotações que o usam ficam com o código dele.",
+    "divergence:currency-iso-shared": "Moeda com código ISO repetido",
+    "divergence:currency-iso-shared.help":
+      "Outra moeda do sistema anterior já ficou com este código ISO. Esta foi criada com o código antigo e o mesmo ISO; desative a que não usar.",
+    "divergence:exchange-rate-duplicate": "Cotação repetida em outra tabela",
+    "divergence:exchange-rate-duplicate.help":
+      "Duas tabelas de conversão do mesmo par tinham a mesma cotação no dia. Ela foi trazida uma vez.",
+    "divergence:exchange-rate-unit-not-currency": "Cotação de unidade que não é moeda",
+    "divergence:exchange-rate-unit-not-currency.help":
+      "Uma tabela de conversão usa um código que não é moeda (por exemplo, um índice). As cotações foram trazidas com esse código, para a correção por tabela de conversão.",
+    "divergence:exchange-rate-lookback": "Câmbio do dia útil anterior",
+    "divergence:exchange-rate-lookback.help":
+      "Sem cotação no dia anterior à data de referência (fim de semana, feriado), vale a mais recente dos dias úteis anteriores, até o limite da configuração. O sistema anterior exigia a cotação exata do dia anterior.",
+    "divergence:index-value-same-month": "Dois valores do índice no mesmo mês",
+    "divergence:index-value-same-month.help":
+      "O índice tinha valores em dois dias do mesmo mês. Vale o do primeiro dia; o outro fica no arquivo do sistema anterior.",
+    "decision:spec:billing-methods-m3b": "especificação de êxito, correção monetária e conversão de moeda",
+    "divergence:correction-index-conflict": "Valores do índice no mesmo mês combinados",
+    "divergence:correction-index-conflict.help":
+      "O índice mensal tinha valores em mais de um dia do mesmo mês. O sistema anterior aplicava todos, um sobre o outro; o mês ficou com o valor equivalente, com uma pendência informativa que mostra os originais.",
+    "divergence:correction-index-kept-first": "Dois níveis do índice no mesmo mês",
+    "divergence:correction-index-kept-first.help":
+      "O índice acumulado tinha valores diferentes em dois dias do mesmo mês. Vale o do primeiro dia, com uma pendência que mostra os dois.",
+    "problem:currency-code-taken": "Duas moedas com o mesmo código",
+    "problem:exchange-rate-same-currency": "Tabela de conversão de uma moeda para ela mesma",
+    "problem:index-code-taken": "Dois índices com o mesmo código",
     "decision:adr-0036": "decisão de arquitetura ADR-0036 (perfis e permissões)",
     "decision:adr-0043": "decisão de arquitetura ADR-0043 (grupos de trabalho)",
     "decision:adr-0053": "decisão de arquitetura ADR-0053 (tempo trabalhado e tempo revisado)",
@@ -777,6 +805,34 @@ export const migrationReportMessages = defineMessages({
       "The previous system had a one-time holiday on the same day and month as a holiday that repeats every year. Both were kept as they were; the one-time holiday changes nothing and can be deleted in Firm holidays, unless its day is in a closed period.",
     "decision:adr-0042": "architecture decision ADR-0042 (timesheet cut-off and business days)",
     "decision:adr-0054": "architecture decision ADR-0054 (holidays by scope and each office's calendar)",
+    "divergence:currency-is-index": "Index set up as a currency",
+    "divergence:currency-is-index.help":
+      "In the legacy system this currency record was an index (type I), and no adjustment index has its code. It doesn't become a currency; rates that use it keep its code.",
+    "divergence:currency-iso-shared": "Currency with a repeated ISO code",
+    "divergence:currency-iso-shared.help":
+      "Another legacy currency already took this ISO code. This one was created with its old code and the same ISO code; deactivate the one you don't use.",
+    "divergence:exchange-rate-duplicate": "Rate repeated in another table",
+    "divergence:exchange-rate-duplicate.help":
+      "Two conversion tables of the same pair had the same rate that day. It was brought over once.",
+    "divergence:exchange-rate-unit-not-currency": "Rate of a unit that isn't a currency",
+    "divergence:exchange-rate-unit-not-currency.help":
+      "A conversion table uses a code that isn't a currency (an index, for example). Its rates were brought over under that code, for adjustments by conversion table.",
+    "divergence:exchange-rate-lookback": "Rate from an earlier business day",
+    "divergence:exchange-rate-lookback.help":
+      "When the day before the reference date has no rate (a weekend or holiday), the latest rate of the business days before it applies, up to the setting's limit. The legacy system required the exact previous day's rate.",
+    "divergence:index-value-same-month": "Two index values in one month",
+    "divergence:index-value-same-month.help":
+      "The index had values on two days of the same month. The first day's applies; the other stays in the legacy archive.",
+    "decision:spec:billing-methods-m3b": "success fees, inflation adjustment and currency conversion spec",
+    "divergence:correction-index-conflict": "Index values in one month combined",
+    "divergence:correction-index-conflict.help":
+      "The monthly index had values on more than one day of the same month. The legacy system applied all of them, one on top of the other; the month holds the equivalent value, with an informational data issue showing the originals.",
+    "divergence:correction-index-kept-first": "Two index levels in one month",
+    "divergence:correction-index-kept-first.help":
+      "The accumulated index had different values on two days of the same month. The first day's applies, with a data issue showing both.",
+    "problem:currency-code-taken": "Two currencies with the same code",
+    "problem:exchange-rate-same-currency": "Conversion table from a currency to itself",
+    "problem:index-code-taken": "Two indexes with the same code",
     "decision:adr-0036": "architecture decision ADR-0036 (roles and permissions)",
     "decision:adr-0043": "architecture decision ADR-0043 (work groups)",
     "decision:adr-0053": "architecture decision ADR-0053 (worked time and billable time)",
@@ -1223,6 +1279,35 @@ export const migrationReportMessages = defineMessages({
       "El sistema anterior tenía un feriado de una sola fecha en el mismo día y mes que un feriado que se repite cada año. Se mantuvieron ambos como estaban; el de una sola fecha no cambia nada y puede eliminarse en Feriados del estudio, si el día no está en un período cerrado.",
     "decision:adr-0042": "decisión de arquitectura ADR-0042 (cierre de horas y días hábiles)",
     "decision:adr-0054": "decisión de arquitectura ADR-0054 (feriados por alcance y calendario de cada oficina)",
+    "divergence:currency-is-index": "Índice registrado como moneda",
+    "divergence:currency-is-index.help":
+      "En el sistema anterior este registro de moneda era un índice (tipo I) y ningún índice de reajuste tiene su código. No se convierte en moneda; los tipos de cambio que lo usan conservan su código.",
+    "divergence:currency-iso-shared": "Moneda con código ISO repetido",
+    "divergence:currency-iso-shared.help":
+      "Otra moneda del sistema anterior ya quedó con este código ISO. Esta se creó con su código anterior y el mismo ISO; desactiva la que no uses.",
+    "divergence:exchange-rate-duplicate": "Tipo de cambio repetido en otra tabla",
+    "divergence:exchange-rate-duplicate.help":
+      "Dos tablas de conversión del mismo par tenían el mismo tipo de cambio ese día. Se trajo una vez.",
+    "divergence:exchange-rate-unit-not-currency": "Tipo de cambio de una unidad que no es moneda",
+    "divergence:exchange-rate-unit-not-currency.help":
+      "Una tabla de conversión usa un código que no es moneda (por ejemplo, un índice). Sus tipos de cambio se trajeron con ese código, para el reajuste por tabla de conversión.",
+    "divergence:exchange-rate-lookback": "Tipo de cambio del día hábil anterior",
+    "divergence:exchange-rate-lookback.help":
+      "Si el día anterior a la fecha de referencia no tiene tipo de cambio (fin de semana, feriado), vale el más reciente de los días hábiles anteriores, hasta el límite de la configuración. El sistema anterior exigía el del día anterior exacto.",
+    "divergence:index-value-same-month": "Dos valores del índice en el mismo mes",
+    "divergence:index-value-same-month.help":
+      "El índice tenía valores en dos días del mismo mes. Vale el del primer día; el otro queda en el archivo del sistema anterior.",
+    "decision:spec:billing-methods-m3b":
+      "especificación de honorarios de éxito, reajuste por inflación y conversión de moneda",
+    "divergence:correction-index-conflict": "Valores del índice en el mismo mes combinados",
+    "divergence:correction-index-conflict.help":
+      "El índice mensual tenía valores en más de un día del mismo mes. El sistema anterior los aplicaba todos, uno sobre otro; el mes quedó con el valor equivalente, con un pendiente informativo que muestra los originales.",
+    "divergence:correction-index-kept-first": "Dos niveles del índice en el mismo mes",
+    "divergence:correction-index-kept-first.help":
+      "El índice acumulado tenía valores distintos en dos días del mismo mes. Vale el del primer día, con un pendiente que muestra ambos.",
+    "problem:currency-code-taken": "Dos monedas con el mismo código",
+    "problem:exchange-rate-same-currency": "Tabla de conversión de una moneda a sí misma",
+    "problem:index-code-taken": "Dos índices con el mismo código",
     "decision:adr-0036": "decisión de arquitectura ADR-0036 (perfiles y permisos)",
     "decision:adr-0043": "decisión de arquitectura ADR-0043 (grupos de trabajo)",
     "decision:adr-0053": "decisión de arquitectura ADR-0053 (tiempo trabajado y tiempo facturable)",

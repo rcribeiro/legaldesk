@@ -823,10 +823,13 @@ CREATE TABLE ldesk.cad_regra_faturamento_pagador (
   id_pagador VARCHAR2(50) NOT NULL, perc_divisao NUMBER(17,7) NOT NULL, envia_fatura_email VARCHAR2(1) DEFAULT 'N', codigo VARCHAR2(50),
   desconto_padrao NUMBER(5,2), id_moeda VARCHAR2(50), id_idiomarelatorio VARCHAR2(50), id_idiomacarta VARCHAR2(50));
 -- Currencies and languages as BackOffice keeps them (ids, with their ISO code: "BackOffice LegalDesk 04 - Dados Oficiais.sql").
-CREATE TABLE ldesk.cad_moeda (id_moeda VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, sigla VARCHAR2(10) NOT NULL, iso VARCHAR2(3));
+-- CAD_MOEDA has LegalDesk 12's shape ("Instalação LegalDesk 01 - Estrutura Dados.sql"), read by the Indicators Pre-load; 06 adds its rows.
+CREATE TABLE ldesk.cad_moeda (id_moeda VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, sigla VARCHAR2(10) NOT NULL,
+  descricao VARCHAR2(100) NOT NULL, tipo VARCHAR2(1) NOT NULL, periodicidade VARCHAR2(1) NOT NULL, ativo VARCHAR2(1) DEFAULT 'S' NOT NULL,
+  codigo VARCHAR2(50), iso VARCHAR2(3));
 CREATE TABLE ldesk.cad_idioma (id_idioma VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, sigla VARCHAR2(10) NOT NULL, iso VARCHAR2(5));
-INSERT INTO ldesk.cad_moeda (id_moeda, sigla, iso) VALUES ('mo-brl', 'R$', 'BRL');
-INSERT INTO ldesk.cad_moeda (id_moeda, sigla, iso) VALUES ('mo-usd', 'US$', 'USD');
+INSERT INTO ldesk.cad_moeda (id_moeda, sigla, descricao, tipo, periodicidade, codigo, iso) VALUES ('BRL', 'R$', 'Real', 'M', 'D', 'BRL', 'BRL');
+INSERT INTO ldesk.cad_moeda (id_moeda, sigla, descricao, tipo, periodicidade, codigo, iso) VALUES ('USD', 'US$', 'Dólar americano', 'M', 'D', 'USD', 'USD');
 INSERT INTO ldesk.cad_idioma (id_idioma, sigla, iso) VALUES ('id-pt', 'P', 'pt-BR');
 INSERT INTO ldesk.cad_idioma (id_idioma, sigla, iso) VALUES ('id-en', 'I', 'en-US');
 INSERT INTO ldesk.cad_idioma (id_idioma, sigla, iso) VALUES ('id-de', 'A', 'de-DE');
@@ -856,9 +859,9 @@ INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_reg
 -- (payor-suggested-discount-not-applied), its dollars and English invoice and Exemplo's German cover letter
 -- (payor-suggested-terms-not-applied); Maria's 0 and BRL, and Portuguese, say nothing.
 INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao, desconto_padrao, id_moeda)
-  VALUES ('rp-1', 'r-maria', 'c-maria', 33.3333333, 0, 'mo-brl');
+  VALUES ('rp-1', 'r-maria', 'c-maria', 33.3333333, 0, 'BRL');
 INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao, desconto_padrao, id_moeda, id_idiomarelatorio, id_idiomacarta)
-  VALUES ('rp-2', 'r-maria', 'c-holding', 33.3333333, 20, 'mo-usd', 'id-en', 'id-pt');
+  VALUES ('rp-2', 'r-maria', 'c-holding', 33.3333333, 20, 'USD', 'id-en', 'id-pt');
 INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao, id_idiomacarta)
   VALUES ('rp-3', 'r-maria', 'c-acme-01', 33.3333334, 'id-de');
 -- r-consult's only Payor is a Client that can't be migrated (still on a temporary code): left out, the Client pays 100%

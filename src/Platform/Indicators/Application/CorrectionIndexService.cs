@@ -129,9 +129,9 @@ internal sealed class CorrectionIndexService(IndicatorsDbContext db, TimeProvide
         {
             problems.Add(new("value", "required", "The value is required."));
         }
-        else if (value is { } v && (decimal.Round(v, 10) != v || Math.Abs(v) >= 100_000_000m))
+        else if (value is { } v && (decimal.Round(v, ExchangeRate.RateScale) != v || Math.Abs(v) > ExchangeRate.MaxValue))
         {
-            problems.Add(new("value", "too-precise", "A value keeps at most 8 digits before and 10 after the decimal point."));
+            problems.Add(new("value", "too-precise", "A value keeps at most 18 digits before and 10 after the decimal point."));
         }
 
         if (note is { Length: > CorrectionIndexValue.NoteMaxLength })
