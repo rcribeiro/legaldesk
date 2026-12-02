@@ -10,7 +10,7 @@ CREATE TABLE rcr.pasta (
   contrato NUMBER(9) DEFAULT -1, pastamaefilho NUMBER(9) DEFAULT -1, pastabelado NUMBER(9) DEFAULT -1, pastadespesa NUMBER(9) DEFAULT -1,
   cobrartabelado NUMBER(1) DEFAULT 1, despesas NUMBER(1) DEFAULT 1, descpadrao NUMBER(7,2) DEFAULT 0,
   tpcobhora VARCHAR2(1) DEFAULT 'S', tpcobfixo VARCHAR2(1) DEFAULT 'N', tpcobncobrar VARCHAR2(1) DEFAULT 'N', tipocobexce VARCHAR2(1),
-  excedentefixo VARCHAR2(1) DEFAULT 'N', valorlimitehora NUMBER(17,2), percobexcedente NUMBER(3), limhoradesc NUMBER(9,2), valorbase NUMBER(17,2),
+  excedentefixo VARCHAR2(1) DEFAULT 'N', valorlimitehora NUMBER(17,2), enc_desp VARCHAR2(1) DEFAULT 'N', percobexcedente NUMBER(3), limhoradesc NUMBER(9,2), valorbase NUMBER(17,2),
   valoratualizado NUMBER(17,2), moedalimitehora VARCHAR2(3), saldoinicialhora NUMBER(17,2), valorlimitefat NUMBER(17,2),
   CONSTRAINT pasta_pk PRIMARY KEY (cod_cliente, pasta));
 CREATE TABLE ssjr.cad_multipayer_pasta (
@@ -51,6 +51,8 @@ INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percent
 INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (103, 2, 2, 40);
 INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (103, 3, 2, 33.333);
 INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (103, 3, 7, 66.667);
+-- The group stopped billing expenses (ENC_DESP, all three Casos alike): its arrangement stops expenses and flat-fee services (BA §4.4).
+UPDATE rcr.pasta SET enc_desp = 'S' WHERE cod_cliente = 103;
 INSERT INTO rcr.copiafatura VALUES (103, 1, 1, 'Cópia para a holding fictícia');
 INSERT INTO rcr.copiafatura VALUES (103, 1, 9, 'Cópia para endereço não trazido');
 

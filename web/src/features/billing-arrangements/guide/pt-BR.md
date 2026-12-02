@@ -71,6 +71,10 @@ Nos tipos **com limite**, preencha o **limite geral** (para a regra toda), o **l
 
 Quem não tem a permissão **Ver valores de faturamento** vê as condições sem os valores (base do fixo, franquia em valor, limites e saldos), não filtra nem ordena a lista por eles e exporta a lista sem essas colunas; ao salvar, os valores da regra ficam como estavam.
 
+## Encerrar cobrança
+
+Em **Encerrar cobrança**, marque o tipo de lançamento cuja cobrança está encerrada (honorários, tabelado, despesas ou êxito) e diga o motivo. Um tipo encerrado não é faturado: os lançamentos ficam pendentes de faturamento até você desmarcar, e com os honorários encerrados a regra não gera pré-fatura (nem horas, nem parcelas, nem valor mínimo ou excedente). O cabeçalho da regra mostra o que está encerrado e por quê, e a lista de regras filtra por **Encerrar cobrança**. Num escritório que usava o SISJURI, o encerramento de honorários e de despesas do caso foi trazido para a regra (o de despesas também encerra o tabelado, como o SISJURI fazia). Um caso filho que tinha a cobrança encerrada sozinho no SISJURI é faturado com o seu grupo, pela regra do grupo, e fica com uma pendência de cadastro para você conferir.
+
 ## Descontos
 
 Cada regra tem a sua lista de **descontos**, na ordem em que você os quer. Para cada um:

@@ -411,6 +411,9 @@ function UnitRow({
           <span className="block text-xs text-muted-foreground">{format(m.unitError, { code: unit.errorCode })}</span>
         )}
         {unit.note === "no-charge" && <span className="block text-xs text-muted-foreground">{m.unitNoCharge}</span>}
+        {unit.note === "billing-stopped" && (
+          <span className="block text-xs text-muted-foreground">{m.unitBillingStopped}</span>
+        )}
       </Td>
       <Td className="text-sm tabular-nums">{unit.finishedAt ? dateTime(unit.finishedAt) : "—"}</Td>
     </tr>

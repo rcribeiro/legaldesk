@@ -797,7 +797,9 @@ CREATE TABLE ldesk.cad_regra_faturamento (
   id_cliente VARCHAR2(50) NOT NULL, id_profissional_resp VARCHAR2(50), id_escritorio VARCHAR2(50), id_moeda VARCHAR2(50),
   id_tipohonorario VARCHAR2(50) NOT NULL, data_criacao TIMESTAMP WITH TIME ZONE, cobrar_despesa VARCHAR2(1) DEFAULT 'N' NOT NULL,
   cobrar_tabelado VARCHAR2(1) DEFAULT 'N' NOT NULL, ativo VARCHAR2(1) DEFAULT 'S' NOT NULL, descritivo VARCHAR2(2000), observacao VARCHAR2(4000),
-  perc_desc_padrao NUMBER(17,7) DEFAULT 0, requer_aprovacao_parcelas VARCHAR2(1), minuta_obrigatoria VARCHAR2(1), codigo VARCHAR2(50));
+  perc_desc_padrao NUMBER(17,7) DEFAULT 0, requer_aprovacao_parcelas VARCHAR2(1), minuta_obrigatoria VARCHAR2(1), codigo VARCHAR2(50),
+  encerramento_cobranca_hon VARCHAR2(1) DEFAULT 'N' NOT NULL, encerramento_cobranca_desp VARCHAR2(1) DEFAULT 'N' NOT NULL,
+  encerramento_cobranca_tab VARCHAR2(1) DEFAULT 'N' NOT NULL);
 CREATE TABLE ldesk.cad_regra_faturamento_caso (
   id_regra_faturamento_casos VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_regra_faturamento VARCHAR2(50) NOT NULL,
   id_cliente VARCHAR2(50) NOT NULL, id_caso VARCHAR2(50) NOT NULL, perc_desc_padrao NUMBER(17,7) DEFAULT 0, codigo VARCHAR2(50));
@@ -828,6 +830,8 @@ INSERT INTO ldesk.cad_regra_faturamento (id_regra_faturamento, nome, id_cliente,
   VALUES ('r-recente', 'Trabalhista Exemplo', 'c-acme-01', 'BRL', 'th-fixo', TIMESTAMP '2025-06-01 09:00:00 -03:00');
 INSERT INTO ldesk.cad_regra_faturamento (id_regra_faturamento, nome, id_cliente, id_moeda, id_tipohonorario, data_criacao, cobrar_despesa)
   VALUES ('r-maria', 'Família Fictícia', 'c-maria', 'BRL', 'th-hora', TIMESTAMP '2021-04-02 09:00:00 -03:00', 'S');
+-- r-consult's fee billing was stopped in the BackOffice (BA §4.4).
+UPDATE ldesk.cad_regra_faturamento SET encerramento_cobranca_hon = 'S' WHERE id_regra_faturamento = 'r-consult';
 INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_regra_faturamento, id_cliente, id_caso) VALUES ('rc-1', 'r-consult', 'c-acme-01', 'm-1');
 INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_regra_faturamento, id_cliente, id_caso) VALUES ('rc-2', 'r-consult', 'c-acme-01', 'm-4');
 INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_regra_faturamento, id_cliente, id_caso) VALUES ('rc-3', 'r-recente', 'c-acme-01', 'm-4');

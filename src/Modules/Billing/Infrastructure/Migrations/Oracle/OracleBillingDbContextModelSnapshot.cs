@@ -431,6 +431,34 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(10)")
                         .HasColumnName("STATUS_MONTH");
 
+                    b.Property<bool>("StoppedByUser")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("STOPPED_BY_USER");
+
+                    b.Property<string>("StoppedExpensesReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("STOPPED_EXPENSES_REASON");
+
+                    b.Property<string>("StoppedFeesReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("STOPPED_FEES_REASON");
+
+                    b.Property<bool>("StoppedFromPreload")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("STOPPED_FROM_PRELOAD");
+
+                    b.Property<string>("StoppedServicesReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("STOPPED_SERVICES_REASON");
+
+                    b.Property<string>("StoppedSuccessFeesReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("STOPPED_SUCCESS_FEES_REASON");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("UPDATED_AT");

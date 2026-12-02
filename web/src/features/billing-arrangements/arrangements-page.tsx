@@ -69,6 +69,7 @@ export function ArrangementsPage() {
     { key: "currency", label: m.currency, type: "code" },
     { key: "active", label: m.active, type: "boolean" },
     { key: "instalmentsNeedApproval", label: m.instalmentsNeedApproval, type: "boolean" },
+    { key: "billingStopped", label: m.billingStopped, type: "boolean" },
     { key: "fixedCurrency", label: m.fixedCurrencyLabel, type: "code", nullable: true },
     { key: "fixedFirstDueDate", label: m.fixedFirstDueDate, type: "date", nullable: true },
     { key: "fixedReferenceEnd", label: m.fixedReferenceEnd, type: "date", nullable: true },

@@ -231,6 +231,55 @@ public sealed class BillingArrangement : IVersioned
     /// <summary>The Pre-load: its caps, and whether SISJURI's consumption is still to come.</summary>
     internal void MarkCapsFromPreload(bool fromPreload) => CapsFromPreload = fromPreload;
 
+    /// <summary>
+    /// Billing Stopped per Item Kind (glossary; spec billing-arrangements.md §4.4), columns prefixed stopped_: a kind with a reason is
+    /// not billed and its items stay Unbilled.
+    /// </summary>
+    public BillingStop Stopped
+    {
+        get => new(StoppedFeesReason, StoppedServicesReason, StoppedExpensesReason, StoppedSuccessFeesReason);
+        private set
+        {
+            StoppedFeesReason = BillingStop.Clean(value.Fees);
+            StoppedServicesReason = BillingStop.Clean(value.Services);
+            StoppedExpensesReason = BillingStop.Clean(value.Expenses);
+            StoppedSuccessFeesReason = BillingStop.Clean(value.SuccessFees);
+        }
+    }
+
+    public string? StoppedFeesReason { get; private set; }
+    public string? StoppedServicesReason { get; private set; }
+    public string? StoppedExpensesReason { get; private set; }
+    public string? StoppedSuccessFeesReason { get; private set; }
+
+    private static BillingStop Normalized(BillingStop s) =>
+        new(BillingStop.Clean(s.Fees), BillingStop.Clean(s.Services), BillingStop.Clean(s.Expenses), BillingStop.Clean(s.SuccessFees));
+
+    /// <summary>Whether any kind is stopped (the list field <c>billingStopped</c>).</summary>
+    public bool AnyStopped => Stopped.Any;
+
+    /// <summary>The stops are the legacy's, set by the Pre-load (<c>billing_stopped_from_preload</c>; cleared when a User changes them).</summary>
+    public bool StoppedFromPreload { get; private set; }
+
+    /// <summary>A User changed the stops: the Pre-load never touches them again.</summary>
+    public bool StoppedByUser { get; private set; }
+
+    /// <summary>
+    /// The Pre-load's stops (SISJURI <c>ENC_HONOR</c>/<c>ENC_DESP</c>, LegalDesk 12 <c>ENCERRAMENTO_COBRANCA_*</c>): applied while no User
+    /// changed them, so the legacy decides until the Cutover (ADR-0017); true when something changed.
+    /// </summary>
+    internal bool StopFromPreload(BillingStop stop)
+    {
+        if (StoppedByUser || (stop == Stopped && (StoppedFromPreload || !stop.Any)))
+        {
+            return false;
+        }
+
+        Stopped = stop;
+        StoppedFromPreload = stop.Any;
+        return true;
+    }
+
     /// <summary>The discounts in print order (spec §3); the first, a percentage on fees for all Matters, is the standard discount.</summary>
     public IReadOnlyList<ArrangementDiscount> Discounts => _discounts;
 
@@ -321,6 +370,13 @@ public sealed class BillingArrangement : IVersioned
         if (data.Caps is { } caps)
         {
             Caps = caps with { Currency = string.IsNullOrWhiteSpace(caps.Currency) ? null : caps.Currency.Trim().ToUpperInvariant() };
+        }
+
+        if (data.Stopped is { } stopped && Normalized(stopped) != Stopped)
+        {
+            Stopped = stopped;
+            StoppedFromPreload = false; // a User's choice from now on
+            StoppedByUser = true;
         }
 
         if (data.InstalmentsNeedApproval is { } approval)
@@ -809,7 +865,28 @@ public static class Months
 public sealed record ArrangementData(
     string Name, Guid? FeeTypeId, string Currency, string InvoiceLanguage, string? CoverLetterLanguage, string? Narrative, string? Notes,
     FixedFeeTerms? FixedFee = null, bool? InstalmentsNeedApproval = null, IReadOnlyList<DiscountData>? Discounts = null,
-    PresentationData? Presentation = null, ExcessTerms? Excess = null, MinimumTerms? Minimum = null, CapTerms? Caps = null);
+    PresentationData? Presentation = null, ExcessTerms? Excess = null, MinimumTerms? Minimum = null, CapTerms? Caps = null, BillingStop? Stopped = null);
+
+/// <summary>
+/// Billing Stopped per Item Kind (glossary; spec billing-arrangements.md §4.4): each kind's reason, null when it is billed. Reasons are
+/// trimmed and at most <see cref="ReasonMaxLength"/> characters.
+/// </summary>
+public sealed record BillingStop(string? Fees = null, string? Services = null, string? Expenses = null, string? SuccessFees = null)
+{
+    public const int ReasonMaxLength = 200;
+
+    public bool Any => Fees is not null || Services is not null || Expenses is not null || SuccessFees is not null;
+
+    public string? For(ItemKind kind) => kind switch
+    {
+        ItemKind.Fees => Fees,
+        ItemKind.Services => Services,
+        ItemKind.Expenses => Expenses,
+        _ => SuccessFees,
+    };
+
+    internal static string? Clean(string? reason) => string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+}
 
 /// <summary>
 /// A Payor as sent: <see cref="AddressId"/> null means the Person's main address. <see cref="Overrides"/> and

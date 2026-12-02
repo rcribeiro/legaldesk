@@ -127,6 +127,10 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
         Assert.Equal((false, 0), (own["m-20"].Active, own["m-20"].Coverage.Count));
         Assert.Equal((false, 0), (own["m-21"].Active, own["m-21"].Coverage.Count));
 
+        // Billing Stopped from the mother (BA §4.4): ENC_DESP stops expenses and flat-fee services, fees still billed.
+        Assert.Equal((null, "Cobrança encerrada no sistema anterior", "Cobrança encerrada no sistema anterior", true),
+            (group.StoppedFeesReason, group.StoppedServicesReason, group.StoppedExpensesReason, group.StoppedFromPreload));
+
         // A Caso alone keeps its own arrangement, which takes its settings: m-7 hourly with a cap, in dollars.
         Assert.Equal(("HORA-LG", "USD"), (feeTypes[own["m-7"].FeeTypeId!.Value], own["m-7"].Currency));
         Assert.Equal(new CapTerms { Currency = "USD", OverallAmount = 50000m, OpeningConsumed = 45000m, InvoiceAmount = 10000m }, own["m-7"].Caps);

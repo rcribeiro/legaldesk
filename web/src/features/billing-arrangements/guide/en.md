@@ -71,6 +71,10 @@ For **capped** fee types, fill in the **overall cap** (for the whole arrangement
 
 Without the **View billing amounts** permission, you see the terms without their amounts (flat fee base amount, allowance amount, caps and balances), can't filter or sort the list by them, and export the list without those columns; saving keeps the arrangement's amounts as they were.
 
+## Stop billing
+
+Under **Stop billing**, tick the kind of item whose billing is stopped (fees, flat-fee services, expenses or success fees) and say why. A stopped kind isn't billed: its entries stay unbilled until you untick it, and with fees stopped the arrangement gets no prebill (no hours, installments, minimum or excess). The arrangement's header shows what is stopped and why, and the arrangements list filters by **Stop billing**. In a firm that used SISJURI, a matter's stopped fees and expenses were brought over to its arrangement (stopped expenses also stop flat-fee services, as SISJURI did). A child matter whose billing was stopped on its own in SISJURI is billed with its group, under the group's arrangement, and gets a data issue for you to check.
+
 ## Discounts
 
 Each arrangement has its own list of **discounts**, in the order you want them. For each one:
