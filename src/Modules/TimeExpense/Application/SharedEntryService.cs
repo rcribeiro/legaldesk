@@ -176,9 +176,26 @@ internal sealed class SharedEntryService(
     /// </summary>
     public async Task<Outcome<SharedEntryView>> AcceptAsync(Guid id, int version, AcceptInput? edits, Actor actor, CancellationToken ct)
     {
+        var accepted = await AcceptOneAsync(id, version, edits, actor, quiet: false, ct);
+        if (accepted.Value is not { } offer)
+        {
+            return new(default, accepted.Problems, accepted.NotFound, accepted.Stale, accepted.Forbidden);
+        }
+
+        await NoticeGoneAsync(notifications, db, [offer], ct);
+        return Outcome<SharedEntryView>.Ok((await ViewsAsync([offer], actor, ct))[0]);
+    }
+
+    /// <summary>
+    /// The colleague's entry and the answer, in one transaction. <paramref name="quiet"/> (bulk accept): the entry is created
+    /// without building its view, and the batch's reference data is read once (<see cref="TimeEntryService.Batch"/>).
+    /// </summary>
+    private async Task<Outcome<SharedEntry>> AcceptOneAsync(Guid id, int version, AcceptInput? edits, Actor actor, bool quiet, CancellationToken ct)
+    {
         if (await AnswerableAsync(id, version, actor, ct) is not { } found)
         {
-            return await RefusalAsync(id, version, actor, ct);
+            var refused = await RefusalAsync(id, version, actor, ct);
+            return new(default, refused.Problems, refused.NotFound, refused.Stale, refused.Forbidden);
         }
 
         var (offer, source) = found;
@@ -189,7 +206,7 @@ internal sealed class SharedEntryService(
         // offer fails on its version and rolls the new entry back, so an offer never yields two entries.
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
-            var created = await entries.CreateAsync(input, actor, ct);
+            var created = quiet ? await entries.CreateQuietAsync(input, actor, ct) : await entries.CreateAsync(input, actor, ct);
             if (created.Value is not { } entry)
             {
                 return new(default, created.Problems, Forbidden: created.Forbidden);
@@ -204,13 +221,16 @@ internal sealed class SharedEntryService(
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return Outcome<SharedEntryView>.Conflict();
+                return Outcome<SharedEntry>.Conflict();
             }
         }
 
-        await dataIssues.ResolveAsync(TimeExpenseDataIssues.SharedEntry, offer.Id, null, actor.Login, ct); // answered: a migrated status is settled
-        await NoticeGoneAsync(notifications, db, [offer], ct);
-        return Outcome<SharedEntryView>.Ok((await ViewsAsync([offer], actor, ct))[0]);
+        if (offer.LegacyId is not null)
+        {
+            await dataIssues.ResolveAsync(TimeExpenseDataIssues.SharedEntry, offer.Id, null, actor.Login, ct); // answered: a migrated status is settled
+        }
+
+        return Outcome<SharedEntry>.Ok(offer);
     }
 
     public async Task<Outcome<SharedEntryView>> RejectAsync(Guid id, int version, string? note, Actor actor, CancellationToken ct)
@@ -235,7 +255,10 @@ internal sealed class SharedEntryService(
             return Outcome<SharedEntryView>.Conflict(); // answered at the same moment by someone else
         }
 
-        await dataIssues.ResolveAsync(TimeExpenseDataIssues.SharedEntry, found.Offer.Id, null, actor.Login, ct);
+        if (found.Offer.LegacyId is not null)
+        {
+            await dataIssues.ResolveAsync(TimeExpenseDataIssues.SharedEntry, found.Offer.Id, null, actor.Login, ct);
+        }
         await NoticeGoneAsync(notifications, db, [found.Offer], ct);
         return Outcome<SharedEntryView>.Ok((await ViewsAsync([found.Offer], actor, ct))[0]);
     }
@@ -250,11 +273,18 @@ internal sealed class SharedEntryService(
         }
 
         var answers = new List<BulkAnswer>();
+        var accepted = new List<SharedEntry>();
+        using var batch = entries.Batch(); // the Professional, Matters, Activity Types and Cut-off read once for all
         foreach (var item in items)
         {
             try
             {
-                var outcome = await AcceptAsync(item.Id, item.Version, null, actor, ct);
+                var outcome = await AcceptOneAsync(item.Id, item.Version, null, actor, quiet: true, ct);
+                if (outcome.Value is { } offer)
+                {
+                    accepted.Add(offer);
+                }
+
                 answers.Add(new BulkAnswer(item.Id, outcome.Value is not null, outcome.Stale ? "conflict" : outcome.NotFound ? "not-found" : outcome.Problems.FirstOrDefault()?.Code));
             }
             catch (Exception e) when (e is DbUpdateException or System.Data.Common.DbException)
@@ -265,6 +295,7 @@ internal sealed class SharedEntryService(
             }
         }
 
+        await NoticeGoneAsync(notifications, db, accepted, ct); // the answered offers' notices, at once
         return Outcome<IReadOnlyList<BulkAnswer>>.Ok(answers);
     }
 

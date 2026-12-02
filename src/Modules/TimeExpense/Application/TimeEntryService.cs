@@ -667,6 +667,10 @@ internal sealed partial class TimeEntryService(
     public Task<Outcome<TimeEntryView>> UpdateAsync(Guid id, int version, TimeEntryInput input, Actor actor, CancellationToken ct) =>
         UpdateAsync(id, version, input, actor, ct, offer: null);
 
+    /// <summary>A Shared Entry's colleague entry in a bulk accept (docs/specs/timesheet-productivity.md §3.10): every rule of a new entry; ids only.</summary>
+    internal Task<Outcome<TimeEntryView>> CreateQuietAsync(TimeEntryInput input, Actor actor, CancellationToken ct) =>
+        CreateAsync(input, actor, billableCopied: false, ct, quiet: true);
+
     /// <summary>
     /// A Shared Entry's sync (docs/specs/timesheet-productivity.md §3.10): the source's new time and narrative written into the
     /// colleague's entry that the accepted offer <paramref name="offerId"/> created. The accepted offer is the authority, not a User's Permissions: only
