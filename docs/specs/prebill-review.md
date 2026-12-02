@@ -180,7 +180,7 @@ They serve "Voltar ao original" and the "valor original" hint (LegalDesk 12 keep
 | `prebill_matter` | Adds:<br>- `reviewer_professional_id`;<br>- `state`;<br>- `concluded_by/at`, `restriction`;<br>- `minutes`, `lines`, `attention` (lines whose valuation changed since generation, lines above worked, open instructions);<br>- `recalculating`;<br>- `content_version` and `amounts_version` (§3.8.2);<br>- `spread_pending` (§3.8.4) |
 | `prebill_totals` (new) | One row per Pre-bill: gross, discounts, net, expenses, total, `respread_generation`, `clean_generation`. It is separate from the `prebill` header, so amounts and state never share a row lock (§3.8.8). The header's existing total columns move here (migration copies them) |
 | `prebill_payor_total` (new) | One row per Payor of the Pre-bill. Columns: gross, discounts, net, `net_payor_currency` (`M3B` §3.4). Each is the sum of that Payor's split of every section, computed in memory (§3.8.9) |
-| `prebill_payor_amount` | **No longer written for Pre-bills under review** (§3.8.9). Payor × Matter amounts are a pure function of the stored section data and the snapshot, computed on read. The Invoice and Draft Invoice slices (M5) materialise them once, at issue, in their own rows. Migration: the rows of existing Pre-bills are used once to backfill `prebill_payor_total`, then deleted; the table stays for M5's materialisation, or is renamed then. Payor-specific discount lines (`prebill_discount` with a Payor) are dropped the same way and computed on read |
+| `prebill_payor_amount` | **No longer written for Pre-bills under review** (§3.8.9). Payor × Matter amounts are a pure function of the stored section data and the snapshot, computed on read. The Invoice and Draft Invoice slices (M5) materialise them once, at issue, in their own rows. Migration: the rows of open Pre-bills backfill `prebill_payor_total` and are deleted only after the migration asserts that `SplitSection` reproduces them exactly, failing otherwise. Canceled and issued Pre-bills keep their rows; the table stays for M5's materialisation, or is renamed then. Payor-specific discount lines (`prebill_discount` with a Payor) are dropped the same way and computed on read |
 | `prebill_discount` | Source `reviewer` (new): a reviewer discount line (§3.5) |
 | `prebill_instruction` (new) | §3.7 |
 | `prebill_review_request` (new) | `Idempotency-Key` → outcome (§3.8.3). Kept 7 days |
@@ -618,13 +618,14 @@ The header (level 2) holds state, version and people. Its amounts live in the se
 
 | Path | Levels, in order |
 |---|---|
-| Single edit | 3 (its own sections only), 4, 5, 6 (only without arrangement-level steps), 8 |
-| Bulk batch (§3.9) | 3 (the batch's sections), 4, 5, 6 (as above), 8; one transaction per batch |
+| Single edit | 3 (its own sections only), then **re-reads the header state without locking it** and refuses with `prebill-not-in-review` if it changed; 4, 5, 6 (only without arrangement-level steps), 8 |
+| Bulk batch (§3.9) | 3 (the batch's sections), then the same header re-read (`prebill-not-in-review` ends the job; batches already committed stay), 4, 5, 6 (as above), 8; one transaction per batch |
 | Background re-spread, per batch (§3.8.4) | 3 (≤ 50 sections), 5, 6, 8 |
 | Background re-spread, final transaction | 1 (only with a cap), 7, 8 |
 | Conclude, reopen, return a section; delegate | 2, 3 (that section). The roll-up, when it is the last section, is refused with `recalculating` while the generation is dirty |
-| Forward, recall, *Solicitar ajuste*, *Retornar à revisão* | 2, then 3 for the sections whose state changes, in position order. Forward refuses with `recalculating` while dirty |
-| Issue with exchange-rate update (§3.10) | 1, 2 (refuses with `recalculating` while dirty), 3 (all, position order), 5, 6, 7, 8 |
+| Forward, recall, *Solicitar ajuste* (state changes that end or pause editing) | 2, then 3 for **all** sections in position order (≤ 500 rows, `FOR UPDATE`). Forward refuses with `recalculating` while dirty |
+| *Retornar à revisão* (opens editing) | 2, then 3 for the sections whose state changes, in position order |
+| Issue, with or without an exchange-rate update (§3.10) | 1, 2 (refuses with `recalculating` while dirty), 3 (all, position order), 5, 6, 7, 8 |
 | Cancel | 1, 2, 3 (all, position order), 4 (release, per 500 ids), 7, 8 |
 | Emission unit (new Pre-bill) | 1, then its own new rows; it touches no existing Pre-bill's rows |
 
@@ -634,6 +635,18 @@ The two cases the review found are now impossible:
 
 - **Re-spread against edit.** The re-spread job never takes level 2, and an edit never takes levels 1 or 2. Both reach level 8 last.
 - **Edit against forward or conclude.** Forward and conclude take level 2 before level 3, and an edit takes level 3 then level 8. They meet at the sections, which both lock in position order.
+
+**No edit commits on a Pre-bill that has left review.** Edits never lock the header, so the state check works as follows:
+
+- every state change that ends or pauses editing locks the header and then **all** sections, in position order, before it writes the new state. This covers forward, recall, *Solicitar ajuste*, cancel and issue. It uses plain `FOR UPDATE` on ≤ 500 rows, which is portable; Oracle has no `FOR SHARE`;
+- every edit path, once it holds its own section locks, **re-reads the header's state** under READ COMMITTED and refuses with `prebill-not-in-review` unless it allows editing.
+
+There are two orders the two transactions can run in:
+
+- **The edit takes its section lock first.** The state change waits on that section until the edit commits, so the edit lands while the Pre-bill is still in review, and the state change then sees it.
+- **The state change takes the section first.** It holds that lock until it commits the new state, so the edit's lock is granted only after that commit. The edit's re-read then sees the committed state and refuses.
+
+Either way, no edit commits after the state changed. Conclude of the last section, which rolls the Pre-bill up to *Revisada*, doesn't end editing, so it needs no more than its own section.
 
 Edits don't serialize on a Pre-bill-wide row either. They share only level 8, which is held for one `UPDATE` and the commit (a few ms).
 
@@ -1129,7 +1142,7 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
 2. **Productive Time and `deferred_until` on the Time Entry** *(feature, Time & Expense)*. Per `TE` amendment: columns, list fields, Pre-load of `HORA_PRODUTIVA`, setting `timeExpense.showProductiveTime`, the *Revisão por caso* edit with `time-entries.edit-productive-time`. Example: §3.11.
 3. **Pre-bill read side at scale, server** *(feature)*:
    - summary header without Payor × Matter;
-   - `prebill_payor_total` (backfilled by the migration from `prebill_payor_amount`, whose rows for open Pre-bills are then deleted; emission stops writing them);
+   - `prebill_payor_total`, backfilled by the migration from `prebill_payor_amount`. The migration first recomputes every **open** Pre-bill's Payor × Matter split with `SplitSection` and asserts that it equals the stored rows exactly, to the cent; any difference fails the migration and names the Pre-bill. Only then does it delete those rows, and only for open Pre-bills. Canceled and issued Pre-bills keep theirs. Emission stops writing them;
    - **Payor × Matter computed on read** (§3.8.9) with `PrebillMath`'s split function: the section's Payors endpoint and a Payor's Matters endpoint, page by page; the property test on-read = full run;
    - sections, Payors and professionals endpoints;
    - lines filtered by `matter_position`, plus the new indexes;

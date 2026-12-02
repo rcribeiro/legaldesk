@@ -94,7 +94,7 @@ The product owner also set a volume target: one Pre-bill with **1,000,000 lines,
   - new tables `prebill_group`, `prebill_payor_total`, `prebill_instruction`, `prebill_review_request` and `write_off`;
   - new columns on `prebill_matter` (reviewer, state, version) and on `prebill_line` (originals, Activity Type, state);
   - the `override_*` columns are dropped;
-  - `prebill_payor_amount` is no longer written for Pre-bills under review (its rows backfill `prebill_payor_total`, then are deleted); M5 materialises Payor × Matter at issue;
+  - `prebill_payor_amount` is no longer written for Pre-bills under review (for open Pre-bills its rows backfill `prebill_payor_total` and are deleted after the migration asserts `SplitSection` reproduces them exactly; canceled and issued Pre-bills keep theirs); M5 materialises Payor × Matter at issue;
   - the line reads by section use `matter_position`.
 - **Platform:** the Item Stage.
 - **Permissions:**
