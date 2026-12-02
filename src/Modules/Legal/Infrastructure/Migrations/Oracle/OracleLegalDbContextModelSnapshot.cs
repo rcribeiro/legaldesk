@@ -297,7 +297,6 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnName("KIND");
 
                     b.Property<string>("Reason")
-                        .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("NVARCHAR2(2000)")
                         .HasColumnName("REASON");
@@ -659,7 +658,6 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnName("KIND");
 
                     b.Property<string>("Reason")
-                        .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("NVARCHAR2(2000)")
                         .HasColumnName("REASON");

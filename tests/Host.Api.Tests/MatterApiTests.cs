@@ -67,6 +67,13 @@ public sealed class MatterApiTests(DatabaseFixture database)
         Assert.True((bool)blocked!["timeEntriesBlocked"]!);
         Assert.Equal("Open", (string)blocked["status"]!);
 
+        // Unblocking needs no reason (clients-and-matters.md: a reason only when a block is turned on); an empty one is stored as none,
+        // the same on PostgreSQL and on Oracle (where '' is NULL).
+        var unblocked = await (await api.PostAsJsonAsync($"/api/matters/{id}/unblock-time-entries", new { reason = "" }, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonObject>(ct);
+        Assert.False((bool)unblocked!["timeEntriesBlocked"]!);
+        var unblockedHistory = (await api.GetFromJsonAsync<JsonArray>($"/api/matters/{id}/history", ct))!;
+        Assert.Null(unblockedHistory.Single(h => (string)h!["kind"]! == "TimeEntriesUnblocked")!["reason"]);
+
         // The Client cannot be closed while it has an open Matter.
         Assert.Equal("status:open-matters", await ProblemAsync(await api.PostAsJsonAsync($"/api/clients/{client["id"]}/close", new { reason = "Fim" }, ct), ct));
 
@@ -77,7 +84,7 @@ public sealed class MatterApiTests(DatabaseFixture database)
         Assert.Null(reopened!["closedOn"]);
 
         var history = (await api.GetFromJsonAsync<JsonArray>($"/api/matters/{id}/history", ct))!;
-        Assert.Equal(["Reopened", "Closed", "TimeEntriesBlocked"], history.Select(h => (string)h!["kind"]!));
+        Assert.Equal(["Reopened", "Closed", "TimeEntriesUnblocked", "TimeEntriesBlocked"], history.Select(h => (string)h!["kind"]!));
         Assert.Equal(HttpStatusCode.NotFound, (await api.PostAsJsonAsync($"/api/matters/{id}/delete-everything", new { }, ct)).StatusCode);
     }
 

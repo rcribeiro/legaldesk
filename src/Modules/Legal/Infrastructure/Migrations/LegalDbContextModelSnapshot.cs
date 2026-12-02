@@ -293,7 +293,6 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnName("kind");
 
                     b.Property<string>("Reason")
-                        .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("reason");
@@ -654,7 +653,6 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnName("kind");
 
                     b.Property<string>("Reason")
-                        .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("reason");

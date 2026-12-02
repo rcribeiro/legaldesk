@@ -28,7 +28,8 @@ public abstract class StatusChange
     public Guid EntityId { get; private set; }
 
     public StatusChangeKind Kind { get; private set; }
-    public string Reason { get; private set; } = "";
+    /// <summary>Why; null when none was needed or given (unblocking, reactivating). Never "": Oracle stores '' as NULL (ADR-0026).</summary>
+    public string? Reason { get; private set; }
     public string ChangedBy { get; private set; } = "";
     public DateTimeOffset ChangedAt { get; private set; }
 
@@ -48,7 +49,7 @@ public abstract class StatusChange
         change.Id = Guid.CreateVersion7(now);
         change.EntityId = entityId;
         change.Kind = kind;
-        change.Reason = reason?.Trim() ?? "";
+        change.Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         change.ChangedBy = user;
         change.ChangedAt = now;
         return change;
