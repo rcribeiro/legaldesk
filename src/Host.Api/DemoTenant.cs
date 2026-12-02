@@ -1,7 +1,7 @@
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Demo;
-using LegalDesk.Modules.Legal.Demo;
 using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Modules.Legal.Demo;
 using LegalDesk.Modules.TimeExpense.Demo;
 using LegalDesk.Platform.Calendar.Demo;
 using LegalDesk.Platform.Identity.Contracts;
@@ -58,7 +58,10 @@ internal static class DemoTenant
 
     private static readonly IReadOnlyDictionary<string, decimal> Rates = new Dictionary<string, decimal>
     {
-        [Category.Partner] = 950m, [Category.Lawyer] = 600m, [Category.Paralegal] = 300m, [Category.Trainee] = 180m,
+        [Category.Partner] = 950m,
+        [Category.Lawyer] = 600m,
+        [Category.Paralegal] = 300m,
+        [Category.Trainee] = 180m,
     };
 
     /// <summary>The years whose national holidays the seed imports.</summary>
