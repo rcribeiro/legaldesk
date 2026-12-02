@@ -128,6 +128,23 @@ public sealed class PrebillParityTests
     }
 
     [Fact]
+    public void A_cap_explanation_holds_only_when_it_accounts_for_the_whole_difference()
+    {
+        // The multi-payer skip with an overall cap too: 600,00 under a 1.000,00 cap, 300,00 carried, 100,00 left of the overall cap. SISJURI
+        // drew nothing and cut 500,00; the platform, drawing nothing as well, cuts 500,00 too: the skip is the whole difference.
+        Assert.Equal("invoice-cap-multipayer-draw",
+            CapCheck([("103/1", 600m, 0m, 0m, 500m)], overall: 1000m, consumed: 900m, invoice: 1000m, carried: 300m, multipayerGroup: true));
+
+        // The same with SISJURI's overall cut a cent off (within what the rebuild tolerates): the skip doesn't explain that cent.
+        Assert.Equal("differs",
+            CapCheck([("103/1", 600m, 0m, 0m, 500.01m)], overall: 1000m, consumed: 900m, invoice: 1000m, carried: 300m, multipayerGroup: true));
+
+        // Two Casos with SISJURI's cut a cent off: the per-Caso cap alone gives 400,00, not 400,01.
+        Assert.Equal("differs",
+            CapCheck([("103/1", 1400m, 400.01m, 0m, 0m), ("103/2", 600m, 0m, 0m, 0m)], invoice: 1000m, second: ("103/2", null, 1000m)));
+    }
+
+    [Fact]
     public void The_cap_check_flags_what_neither_rule_explains_and_says_when_it_cannot_rebuild_the_state()
     {
         // SISJURI's own rule on the rebuilt state gives its amounts (cut 400,00), yet the platform's differs on one Caso: impossible with one

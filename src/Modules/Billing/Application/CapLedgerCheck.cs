@@ -24,10 +24,10 @@ internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock)
     {
         var now = clock.Now;
         var today = clock.Today;
-        // The open mismatches (a handful at most): resolved when their arrangement adds up again.
-        var open = await db.Issues.Where(i => i.Code == Mismatch && i.State == BillingIssueState.Open).ToListAsync(ct);
-        var openBy = open.Where(i => i.ArrangementId is not null).GroupBy(i => i.ArrangementId!.Value).ToDictionary(g => g.Key, g => g.First());
         var (checkedCount, mismatches) = (0, 0);
+
+        // Pass 1: the arrangements that differ from their ledger, each with the Matter its issue is shown on (mismatches are rare: kept).
+        var found = new List<(Guid Arrangement, Guid Client, Guid Matter, object Detail)>();
         Guid? after = null;
         while (true)
         {
@@ -51,46 +51,14 @@ internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock)
             }).ToListAsync(ct);
             checkedCount += page.Count;
             var differ = page.Where(a => a.CapReserved != a.Reserved || a.CarriedBalance != a.Carried).ToList();
-            foreach (var a in page.Where(a => !differ.Contains(a)))
-            {
-                if (openBy.Remove(a.Id, out var issue))
-                {
-                    issue.Resolve(SystemUser, now);
-                    db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Resolved, SystemUser, now, reason: "cap ledger adds up"));
-                }
-            }
-
+            mismatches += differ.Count;
             if (differ.Count > 0)
             {
-                var ids = differ.Select(a => a.Id).ToList();
-                var matters = await MattersForAsync(ids, ct);
-                // This month's closed mismatches on those Matters (one issue per code, Matter, Item Kind and month): met again, not duplicated.
-                var month = Months.Start(today);
-                var shownOn = matters.Values.Distinct().ToList();
-                var closed = (await db.Issues.Where(i => i.Code == Mismatch && i.Month == month && i.State != BillingIssueState.Open && shownOn.Contains(i.MatterId))
-                    .ToListAsync(ct)).GroupBy(i => i.MatterId).ToDictionary(g => g.Key, g => g.First());
-                foreach (var a in differ)
+                var matters = await MattersForAsync([.. differ.Select(a => a.Id)], ct);
+                foreach (var a in differ.Where(a => matters.ContainsKey(a.Id)))
                 {
-                    mismatches++;
-                    var detail = JsonSerializer.Serialize(new { storedReserved = a.CapReserved, ledgerReserved = a.Reserved, storedCarried = a.CarriedBalance, ledgerCarried = a.Carried });
-                    if (openBy.Remove(a.Id, out var issue)) // still differs: kept open (the rest of openBy is resolved at the end)
-                    {
-                        issue.Rechecked(detail, now);
-                    }
-                    else if (matters.TryGetValue(a.Id, out var matter) && closed.TryGetValue(matter, out var earlier))
-                    {
-                        // Resolved earlier this month: reopened. Dismissed by a User: kept dismissed, its detail as found now.
-                        if (earlier.ReopenedByCheck(a.Id, detail, now))
-                        {
-                            db.IssueEvents.Add(BillingIssueEvent.Record(earlier.Id, BillingIssueEventKind.Recurred, SystemUser, now));
-                        }
-                    }
-                    else if (matters.TryGetValue(a.Id, out matter))
-                    {
-                        issue = BillingIssue.RaiseForArrangement(Mismatch, a.Id, a.ClientId, matter, today, detail, SystemUser, now, today);
-                        db.Issues.Add(issue);
-                        db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Raised, SystemUser, now));
-                    }
+                    found.Add((a.Id, a.ClientId, matters[a.Id],
+                        new { arrangementId = a.Id, storedReserved = a.CapReserved, ledgerReserved = a.Reserved, storedCarried = a.CarriedBalance, ledgerCarried = a.Carried }));
                 }
             }
 
@@ -102,8 +70,48 @@ internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock)
             after = page[^1].Id;
         }
 
-        // An open mismatch whose arrangement no longer has a ledger or amounts adds up (to zero).
-        foreach (var issue in openBy.Values)
+        // Pass 2: one issue per Matter (the index is one per code, Matter, Item Kind and month), listing every arrangement shown on it, its
+        // own id the lowest of them. An open one, of any month, is kept; else this month's (resolved: reopened; dismissed by a User: kept
+        // dismissed); else a new one. Every open mismatch whose Matter has none any more is resolved. Deterministic, and never two rows for a key.
+        var month = Months.Start(today);
+        var open = await db.Issues.Where(i => i.Code == Mismatch && i.State == BillingIssueState.Open).ToListAsync(ct); // a handful at most
+        var byMatter = found.GroupBy(f => f.Matter).ToDictionary(g => g.Key, g => g.OrderBy(f => f.Arrangement).ToList());
+        var shownOn = byMatter.Keys.ToList();
+        var thisMonth = new Dictionary<Guid, BillingIssue>();
+        foreach (var chunk in shownOn.Chunk(500))
+        {
+            var ids = chunk.ToList();
+            foreach (var issue in await db.Issues.Where(i => i.Code == Mismatch && i.Month == month && i.ItemKind == ItemKind.Fees && i.State != BillingIssueState.Open
+                && ids.Contains(i.MatterId)).ToListAsync(ct))
+            {
+                thisMonth[issue.MatterId] = issue;
+            }
+        }
+
+        foreach (var (matter, arrangements) in byMatter)
+        {
+            var lead = arrangements[0];
+            var detail = JsonSerializer.Serialize(new { arrangements = arrangements.Select(a => a.Detail) });
+            if (open.Where(i => i.MatterId == matter).OrderBy(i => i.Month).FirstOrDefault() is { } current)
+            {
+                current.ReopenedByCheck(lead.Arrangement, detail, now); // open: stays open, its detail as found now
+            }
+            else if (thisMonth.TryGetValue(matter, out var earlier))
+            {
+                if (earlier.ReopenedByCheck(lead.Arrangement, detail, now))
+                {
+                    db.IssueEvents.Add(BillingIssueEvent.Record(earlier.Id, BillingIssueEventKind.Recurred, SystemUser, now));
+                }
+            }
+            else
+            {
+                var issue = BillingIssue.RaiseForArrangement(Mismatch, lead.Arrangement, lead.Client, matter, today, detail, SystemUser, now, today);
+                db.Issues.Add(issue);
+                db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Raised, SystemUser, now));
+            }
+        }
+
+        foreach (var issue in open.Where(i => !byMatter.ContainsKey(i.MatterId)))
         {
             issue.Resolve(SystemUser, now);
             db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Resolved, SystemUser, now, reason: "cap ledger adds up"));

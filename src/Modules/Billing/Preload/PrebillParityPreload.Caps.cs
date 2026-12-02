@@ -141,13 +141,15 @@ internal sealed partial class PrebillParityPreload
         // SISJURI's rule, per Caso, on the rebuilt state.
         var rebuilt = true;
         var (skipped, carriedTotal, consumedTotal) = (false, 0m, 0m);
+        var perCaso = new List<(decimal Fees, decimal? Invoice, decimal Carried, decimal? Remaining)>();
         foreach (var p in cappedCasos)
         {
             var t = terms[p.Caso];
-            var (cut, draw) = (0m, 0m);
+            var (cut, draw, carried) = (0m, 0m, 0m);
+            decimal? left = null;
             if (t.Invoice is { } cap)
             {
-                var carried = Money.Round(balanceBefore(p.Caso, at));
+                carried = Money.Round(balanceBefore(p.Caso, at));
                 carriedTotal += carried;
                 if (p.Time >= cap)
                 {
@@ -169,8 +171,11 @@ internal sealed partial class PrebillParityPreload
                 var consumed = Money.Round(consumedBefore(p.Caso, at)) + t.Opening;
                 consumedTotal += consumed;
                 var remaining = Math.Max(overall - consumed, 0m); // RCR.LIMITE
+                left = remaining;
                 excess = Money.Round(Math.Max(p.Time - cut + draw - remaining, 0m)); // RCR.FNLIMITE('i')
             }
+
+            perCaso.Add((p.Time, t.Invoice, carried, left));
 
             rebuilt &= Math.Abs(cut - p.InvoiceCut) <= 0.01m && Math.Abs(draw - p.Draw) <= 0.01m && Math.Abs(excess - p.Excess) <= 0.01m;
         }
@@ -178,12 +183,9 @@ internal sealed partial class PrebillParityPreload
         // The platform's rule on the arrangement's Pre-bill: the first capped Caso's terms (the group's mother) over the unit's fees.
         var first = terms[cappedCasos[0].Caso];
         var fees = pastas.Sum(p => p.Time);
-        var mathCap = new MathCap(first.Invoice, carriedTotal, first.Overall is { } o ? o - consumedTotal : null, billWhenExhausted);
-        var ours = PrebillMath.Compute(new PrebillMathInput(
-            [new MathMatter(Guid.Empty, "", [new MathTimeLine(Guid.Empty, 0m, null, currency, 1m, fees)], [])], [], [], Cap: mathCap)).Cap!;
-        var ourExcess = ours.Fees - ours.Carry + ours.Draw - ours.Billed;
-        var (legacyCut, legacyDraw, legacyExcess) = (pastas.Sum(p => p.InvoiceCut), pastas.Sum(p => p.Draw), pastas.Sum(p => p.Excess));
-        if (ours.Carry == legacyCut && ours.Draw == legacyDraw && ourExcess == legacyExcess)
+        var legacy = (Cut: pastas.Sum(p => p.InvoiceCut), Draw: pastas.Sum(p => p.Draw), Excess: pastas.Sum(p => p.Excess));
+        var overallLeft = first.Overall is { } o ? o - consumedTotal : (decimal?)null;
+        if (Ours(fees, first.Invoice, carriedTotal, overallLeft, billWhenExhausted, currency) == legacy)
         {
             return "same";
         }
@@ -193,17 +195,39 @@ internal sealed partial class PrebillParityPreload
             return "history-unknown";
         }
 
-        if (skipped && ours.Draw > legacyDraw)
+        // An explanation holds only when the platform's side, with that one behaviour of SISJURI's put in, gives SISJURI's amounts exactly.
+        // The multi-payer skip (OBJ:12888): the arrangement's Pre-bill drawing nothing.
+        if (skipped && Ours(fees, first.Invoice, 0m, overallLeft, billWhenExhausted, currency) == legacy)
         {
             return "invoice-cap-multipayer-draw";
         }
 
+        // SISJURI's cap per Caso (OBJ:12882-12907): the platform's rule on each capped Caso's own fees and terms (with the skip, if any).
         if (cappedCasos.Count > 1)
         {
-            return cappedCasos.Any(p => terms[p.Caso].Invoice is not null) ? "invoice-cap-per-caso" : "cap-shared-by-group";
+            var sum = (Cut: 0m, Draw: 0m, Excess: 0m);
+            foreach (var c in perCaso)
+            {
+                var one = Ours(c.Fees, c.Invoice, skipped ? 0m : c.Carried, c.Remaining, billWhenExhausted, currency);
+                sum = (sum.Cut + one.Cut, sum.Draw + one.Draw, sum.Excess + one.Excess);
+            }
+
+            if (sum == legacy)
+            {
+                return cappedCasos.Any(p => terms[p.Caso].Invoice is not null) ? "invoice-cap-per-caso" : "cap-shared-by-group";
+            }
         }
 
         return "differs";
+    }
+
+    /// <summary>What the platform's rule (the one money function) cuts and draws on these fees with these caps: (per-invoice cut, draw, overall cut).</summary>
+    private static (decimal Cut, decimal Draw, decimal Excess) Ours(decimal fees, decimal? invoiceCap, decimal carried, decimal? remaining, bool billWhenExhausted, string currency)
+    {
+        var cap = PrebillMath.Compute(new PrebillMathInput(
+            [new MathMatter(Guid.Empty, "", [new MathTimeLine(Guid.Empty, 0m, null, currency, 1m, fees)], [])], [], [],
+            Cap: new MathCap(invoiceCap, carried, remaining, billWhenExhausted))).Cap!;
+        return (cap.Carry, cap.Draw, cap.Fees - cap.Carry + cap.Draw - cap.Billed);
     }
 
     private static string CapCheck(Header header, List<Pasta> pastas, CapTermsSet caps, SisjuriCapHistory history) => CapCheck(
