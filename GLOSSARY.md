@@ -520,6 +520,10 @@ _Avoid_: Contract, contrato (a contract is also a **Dossier Type**), billing rul
 Which **Billing Arrangement** bills which kind of item (fees, flat-fee services, expenses, success fees) of a **Matter**, from which month and until when. For one Matter, kind and month, at most one arrangement covers it; an item with no coverage is not billed (ADR-0045).
 _Avoid_: Membership (a Matter is covered per kind, not as a whole), vínculo, routing (the effect, not the setting)
 
+**Billing Stopped** (pt-BR: Cobrança encerrada; es: Facturación suspendida):
+On a **Billing Arrangement**, an Item Kind (fees, flat-fee services, expenses, success fees) whose billing is stopped, with a reason: its items stay Unbilled and no **Pre-bill** bills them until the kind is restarted (ADR-0045; SISJURI `ENC_HONOR`, `ENC_DESP`).
+_Avoid_: closed (a **Matter** is closed, not its billing), blocked (time entries are blocked on the Matter, a different rule)
+
 **Fee Type** (pt-BR: Tipo de honorário; es: Tipo de honorario):
 A **Tenant**'s named kind of fee, such as hourly, hourly with a cap, fixed by instalments or mixed, each tied to one billing method the platform defines and computes. A **Billing Arrangement** has one (ADR-0045).
 _Avoid_: Tipo de cobrança, billing method (the platform's computation behind a Fee Type), fee arrangement, TIPOHONORARIO
