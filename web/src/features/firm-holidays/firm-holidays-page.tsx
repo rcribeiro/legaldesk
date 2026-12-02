@@ -12,7 +12,7 @@ import { RecordPicker, type PickerOption } from "@/components/record-picker";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Checkbox, Field, Input, Select } from "@/components/ui/form";
+import { Checkbox, Field, InlineForm, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
@@ -254,8 +254,8 @@ export function FirmHolidaysPage() {
   };
 
   const form = editing && (
-    <form
-      className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4"
+    <InlineForm
+      className="gap-3 rounded-lg border bg-card p-4"
       noValidate
       data-tour="firm-holiday-form"
       onSubmit={(e) => {
@@ -388,7 +388,7 @@ export function FirmHolidaysPage() {
           {m.cancel}
         </Button>
       </div>
-    </form>
+    </InlineForm>
   );
 
   const tabs = (

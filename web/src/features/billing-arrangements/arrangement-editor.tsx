@@ -7,7 +7,7 @@ import { useAccess } from "@/auth/access";
 import { accessMessages } from "@/auth/access-messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, Input, Select, Textarea } from "@/components/ui/form";
+import { Field, InlineForm, InlineFormActions, Input, Select, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Banner } from "@/components/ui/banner";
 import { MonthInput } from "@/components/ui/month-input";
@@ -445,8 +445,8 @@ export function ArrangementEditor() {
       {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
 
       {deactivating && (
-        <form
-          className="flex flex-wrap items-end gap-2 rounded-lg border p-4"
+        <InlineForm
+          className="rounded-lg border p-4"
           onSubmit={(e) => {
             e.preventDefault();
             void setActive(false);
@@ -458,13 +458,15 @@ export function ArrangementEditor() {
           <Field id="arrangement-reason" label={m.reason} required error={errors.reason} className="min-w-64 flex-1">
             <Input value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
           </Field>
-          <Button type="submit" disabled={busy}>
-            {m.confirm}
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => setDeactivating(false)}>
-            {m.cancel}
-          </Button>
-        </form>
+          <InlineFormActions>
+            <Button type="submit" disabled={busy}>
+              {m.confirm}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setDeactivating(false)}>
+              {m.cancel}
+            </Button>
+          </InlineFormActions>
+        </InlineForm>
       )}
 
       <form

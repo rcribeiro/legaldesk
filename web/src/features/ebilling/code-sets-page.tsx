@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Field, Input, Select } from "@/components/ui/form";
+import { Field, InlineForm, InlineFormActions, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { Banner } from "@/components/ui/banner";
@@ -392,8 +392,7 @@ function CodeSetPanel({
         </p>
       )}
       {canManage && (
-        <form
-          className="flex flex-wrap items-end gap-2"
+        <InlineForm
           noValidate
           aria-label={m.addCode}
           onSubmit={(e) => {
@@ -441,10 +440,12 @@ function CodeSetPanel({
               </Select>
             </Field>
           )}
-          <Button type="submit" disabled={busy}>
-            <Icon name="add" /> {m.addCode}
-          </Button>
-        </form>
+          <InlineFormActions>
+            <Button type="submit" disabled={busy}>
+              <Icon name="add" /> {m.addCode}
+            </Button>
+          </InlineFormActions>
+        </InlineForm>
       )}
       <Table>
         <thead>
