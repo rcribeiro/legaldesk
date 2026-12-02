@@ -33,6 +33,8 @@ public sealed class FirmHolidayApiTests(DatabaseFixture database)
         // One holiday per day: a yearly one on the same day and month, or a dated one on the same date, is a duplicate.
         await AssertProblemAsync(admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2030-01-01", everyYear = true, name = "De novo" }, ct), "duplicate-holiday", ct);
         await AssertProblemAsync(admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2026-12-24", name = "De novo" }, ct), "duplicate-holiday", ct);
+        // A dated holiday on a yearly holiday's day and month, or a yearly one on a dated holiday's, is the same day too.
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-01-01", name = "Duplicado" }, ct), "duplicate-yearly-holiday", ct);
         await AssertProblemAsync(admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2026-12-25", name = " " }, ct), "required", ct);
         await AssertProblemAsync(admin.PostAsJsonAsync("/api/firm-holidays", new { name = "Sem data" }, ct), "required", ct);
 
@@ -142,6 +144,28 @@ public sealed class FirmHolidayApiTests(DatabaseFixture database)
         // Moving a later holiday into the closed days, or deleting one there, is refused too; later days change freely.
         var december = await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2026-12-24", name = "Véspera de Natal" }, ct), ct, HttpStatusCode.Created);
         await AssertProblemAsync(admin.PutAsJsonAsync($"/api/firm-holidays/{(string)december["id"]!}", new { version = (int)december["version"]!, date = "2026-11-24", name = "X" }, ct), "holiday-in-closed-period", ct);
+
+        // A yearly holiday on a dated holiday's day and month is refused while that date is this year or later (2099)…
+        await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2099-06-10", name = "Ponte futura" }, ct), ct, HttpStatusCode.Created);
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2031-06-10", everyYear = true, name = "Duplicado" }, ct), "duplicate-dated-holiday", ct);
+
+        // …but a past dated holiday is history: with a closed 25/12/2025 that can't be deleted (a migrated row), a yearly Natal
+        // is accepted, and renaming the old row (same day, same kind) is neither re-checked nor refused by the Cut-off.
+        string pastId;
+        await using (var tenantScope = factory.Services.CreateTenantScope("cal_guard"))
+        {
+            var db = tenantScope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Calendar.Infrastructure.CalendarDbContext>();
+            var past = LegalDesk.Platform.Calendar.Domain.FirmHoliday.Create(new(new DateOnly(2025, 12, 25), false, "Natal 2025"), "migration", DateTimeOffset.UtcNow);
+            db.FirmHolidays.Add(past);
+            await db.SaveChangesAsync(ct);
+            pastId = past.Id.ToString();
+        }
+
+        var natal = await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2026-12-25", everyYear = true, name = "Natal" }, ct), ct, HttpStatusCode.Created);
+        var past2025 = await JsonAsync(await admin.GetAsync($"/api/firm-holidays/{pastId}", ct), ct);
+        await JsonAsync(await admin.PutAsJsonAsync($"/api/firm-holidays/{pastId}", new { version = (int)past2025["version"]!, date = "2025-12-25", name = "Natal (2025)" }, ct), ct);
+        await JsonAsync(await admin.PutAsJsonAsync($"/api/firm-holidays/{(string)natal["id"]!}", new { version = (int)natal["version"]!, date = "2026-12-25", everyYear = true, name = "Natal de Jesus" }, ct), ct);
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-12-25", name = "Outro" }, ct), "duplicate-yearly-holiday", ct);
 
         // A yearly holiday keeps only its day and month (stored in 2000, a leap year, so 29 February fits).
         var leap = await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2028-02-29", everyYear = true, name = "Dia bissexto fictício" }, ct), ct, HttpStatusCode.Created);
