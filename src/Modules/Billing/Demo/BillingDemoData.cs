@@ -2,6 +2,7 @@ using LegalDesk.Modules.Billing.Application;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -76,22 +77,37 @@ public sealed class BillingDemoData(IServiceProvider services)
     }
 
     /// <summary>
-    /// The Rate Table with code <paramref name="code"/> (made if missing, in <paramref name="currency"/>, with these hourly rates per
-    /// Category from <paramref name="fromMonth"/>). A table that already exists is kept as it is, its rates included.
+    /// The Rate Table with code <paramref name="code"/>, made if missing (in <paramref name="currency"/>, from
+    /// <paramref name="fromMonth"/>), with a rate for every Category of the Tenant: <paramref name="rates"/> by Category code, and
+    /// <paramref name="otherRate"/> for a Category it doesn't name (one a Tenant Admin added). On a table that already exists only
+    /// the Categories missing from the seed's own version (<paramref name="fromMonth"/>) get a rate there; rates already set, and
+    /// other versions (where leaving a Category out is a choice), stay as they are.
     /// </summary>
     public async Task<Guid> EnsureRateTableAsync(
-        string code, string name, string currency, DateOnly fromMonth, IReadOnlyList<(Guid CategoryId, decimal Rate)> rates, CancellationToken ct)
+        string code, string name, string currency, DateOnly fromMonth, IReadOnlyDictionary<string, decimal> rates, decimal otherRate, CancellationToken ct)
     {
-        if (await Db.RateTables.AsNoTracking().Where(t => t.Code == code).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct) is { } id)
+        var tables = services.GetRequiredService<RateTableService>();
+        var categories = await tables.CategoriesAsync(ct);
+        decimal RateOf(CategorySummary c) => rates.TryGetValue(c.Code, out var rate) ? rate : otherRate;
+        var id = await Db.RateTables.AsNoTracking().Where(t => t.Code == code).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct);
+        if (id is null)
         {
-            return id;
+            var created = Check(await tables.CreateAsync(new RateTableData(code, name, Active: true), currency, fromMonth, Seed, ct), $"rate table {code}");
+            Check(await tables.SetVersionAsync(created.Id, created.Version, fromMonth, categories.Select(c => new CategoryRateInput(c.Id, RateOf(c))).ToList(), Seed, ct),
+                $"rates of {code}");
+            return created.Id;
         }
 
-        var tables = services.GetRequiredService<RateTableService>();
-        var table = Check(await tables.CreateAsync(new RateTableData(code, name, Active: true), currency, fromMonth, Seed, ct), $"rate table {code}");
-        Check(await tables.SetVersionAsync(table.Id, table.Version, fromMonth, rates.Select(r => new CategoryRateInput(r.CategoryId, r.Rate)).ToList(), Seed, ct),
-            $"rates of {code}");
-        return table.Id;
+        var table = (await tables.GetAsync(id.Value, ct))!;
+        var own = table.Versions.FirstOrDefault(v => v.EffectiveFrom == Months.Start(fromMonth));
+        var missing = own is null ? new List<CategorySummary>() : categories.Where(c => own.RateFor(c.Id) is null).ToList();
+        if (own is not null && missing.Count > 0)
+        {
+            var wanted = own.Rates.Select(r => new CategoryRateInput(r.CategoryId, r.Rate)).Concat(missing.Select(c => new CategoryRateInput(c.Id, RateOf(c)))).ToList();
+            Check(await tables.SetVersionAsync(id.Value, table.Version, own.EffectiveFrom, wanted, Seed, ct), $"missing rates of {code}");
+        }
+
+        return id.Value;
     }
 
     /// <summary>The Client's default Rate Table, set only when the Client has none (so new Matters start with it).</summary>
@@ -141,6 +157,28 @@ public sealed class BillingDemoData(IServiceProvider services)
             arrangement.Narrative, arrangement.Notes, FixedFee: fixedFee, Minimum: minimum, Caps: caps);
         var payors = arrangement.Payors.Select(p => new PayorData(p.PersonId, p.AddressId, p.Share, p.PoNumber)).ToList();
         Check(await Arrangements.UpdateAsync(id, arrangement.Version, data, payors, Seed, ct), $"method of {arrangement.Name}");
+    }
+
+    /// <summary>
+    /// Lowers the overall cap of the arrangement that bills the Matter's fees from <paramref name="seeded"/> (what an earlier seed
+    /// set) to <paramref name="amount"/>. A cap anyone changed, or one a Pre-bill already used (reserved or in the Cap Ledger), is
+    /// left alone: lowering it then would leave less than nothing remaining.
+    /// </summary>
+    public async Task EnsureOverallCapAsync(Guid matterId, decimal seeded, decimal amount, CancellationToken ct)
+    {
+        var id = await Db.Coverage.AsNoTracking().Where(c => c.MatterId == matterId && c.ItemKind == ItemKind.Fees && c.ToMonth == null)
+            .Select(c => (Guid?)c.ArrangementId).FirstOrDefaultAsync(ct);
+        var arrangement = id is null ? null : await Db.Arrangements.AsNoTracking().FirstAsync(a => a.Id == id, ct);
+        if (arrangement is null || arrangement.Caps.OverallAmount != seeded || arrangement.Caps.OpeningConsumed is not null || arrangement.Discounts.Count > 0
+            || arrangement.CapReserved != 0 || await Db.CapLedger.AsNoTracking().AnyAsync(e => e.ArrangementId == arrangement.Id, ct))
+        {
+            return;
+        }
+
+        var data = new ArrangementData(arrangement.Name, arrangement.FeeTypeId, arrangement.Currency, arrangement.InvoiceLanguage, arrangement.CoverLetterLanguage,
+            arrangement.Narrative, arrangement.Notes, Caps: arrangement.Caps with { OverallAmount = amount });
+        var payors = arrangement.Payors.Select(p => new PayorData(p.PersonId, p.AddressId, p.Share, p.PoNumber)).ToList();
+        Check(await Arrangements.UpdateAsync(id!.Value, arrangement.Version, data, payors, Seed, ct), $"overall cap of {arrangement.Name}");
     }
 
     private async Task<Guid> HourlyAsync(CancellationToken ct) =>
