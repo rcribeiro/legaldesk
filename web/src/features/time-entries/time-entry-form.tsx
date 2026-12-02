@@ -6,6 +6,7 @@ import { problemMessages } from "@/api/problem-messages";
 import { problemText as describe } from "@/api/problem-text";
 import { useAccess } from "@/auth/access";
 import { EmptyState } from "@/components/list/list-controls";
+import { DateInput } from "@/components/ui/date-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
@@ -543,8 +544,7 @@ export function TimeEntryForm({
           error={errors.workedOn}
           className="lg:col-span-2"
         >
-          <Input
-            type="date"
+          <DateInput
             max={dateMax}
             min={minDay(professionalId)}
             value={workedOn}

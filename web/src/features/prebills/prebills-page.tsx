@@ -5,10 +5,11 @@ import { useAccess } from "@/auth/access";
 import { EmptyState, ListError, RowActionsTrigger, SkeletonRows, StatusTabs } from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
 import { ExportButton } from "@/components/list/sort-filter";
+import { DateInput } from "@/components/ui/date-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Field, Input } from "@/components/ui/form";
+import { Field } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { formatDecimalHours } from "@/features/time-entries/duration";
@@ -220,7 +221,7 @@ export function PrebillsPage() {
           </div>
         )}
         <Field id="prebills-fees-to-filter" label={m.feesToFilter} className="w-44">
-          <Input type="date" value={values.feesTo} onChange={(e) => go({ feesTo: e.target.value })} />
+          <DateInput value={values.feesTo} onChange={(e) => go({ feesTo: e.target.value })} />
         </Field>
       </div>
       {filtered && (

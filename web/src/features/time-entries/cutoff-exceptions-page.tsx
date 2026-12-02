@@ -6,6 +6,7 @@ import { problemMessages } from "@/api/problem-messages";
 import { problemText as describe, wallClock } from "@/api/problem-text";
 import { useAccess } from "@/auth/access";
 import { EmptyState, SkeletonRows, StatusTabs } from "@/components/list/list-controls";
+import { DateInput } from "@/components/ui/date-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/form";
@@ -286,10 +287,10 @@ function UnlocksSection({ teamOnly }: { teamOnly: boolean }) {
             />
           </Field>
           <Field id="unlock-from" label={m.from} required error={errors.from}>
-            <Input type="date" value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} />
+            <DateInput value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} />
           </Field>
           <Field id="unlock-to" label={m.to} required error={errors.to}>
-            <Input type="date" value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} />
+            <DateInput value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} />
           </Field>
           <Field id="unlock-reason" label={m.reason} required error={errors.reason} className="md:col-span-2">
             <Textarea
@@ -455,10 +456,10 @@ function WindowsSection() {
           }}
         >
           <Field id="window-from" label={m.entriesFrom} required error={errors.from}>
-            <Input type="date" value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} />
+            <DateInput value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} />
           </Field>
           <Field id="window-to" label={m.entriesTo} required error={errors.to}>
-            <Input type="date" value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} />
+            <DateInput value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} />
           </Field>
           <Field id="window-client" label={m.client} help={m.clientHelp} error={errors.clientId}>
             {form.client ? (

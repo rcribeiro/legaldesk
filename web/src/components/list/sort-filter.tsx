@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 
 import { useApiClient } from "@/api/http";
 import { RecordPicker } from "@/components/record-picker";
+import { DateInput } from "@/components/ui/date-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
@@ -140,18 +141,27 @@ export function AdvancedFilterPanel({
         const rowId = `${baseId}-${i}`;
         const values = c.value.split(",");
         const label = (part: string) => `${format(m.condition, { n: i + 1 })}: ${part}`;
-        const input = (value: string, onChange: (v: string) => void, part: string) => (
-          <Input
-            aria-label={label(part)}
-            className="w-44"
-            type={field.type === "date" ? "date" : field.type === "number" ? "number" : "text"}
-            step={field.type === "number" ? "any" : undefined}
-            maxLength={field.type === "text" || field.type === "longText" || field.type === "code" ? 200 : undefined}
-            value={value}
-            aria-invalid={error && !value.trim()}
-            onChange={(e) => onChange(e.target.value)}
-          />
-        );
+        const input = (value: string, onChange: (v: string) => void, part: string) =>
+          field.type === "date" ? (
+            <DateInput
+              aria-label={label(part)}
+              className="w-44"
+              value={value}
+              aria-invalid={error && !value.trim()}
+              onChange={(e) => onChange(e.target.value)}
+            />
+          ) : (
+            <Input
+              aria-label={label(part)}
+              className="w-44"
+              type={field.type === "number" ? "number" : "text"}
+              step={field.type === "number" ? "any" : undefined}
+              maxLength={field.type === "text" || field.type === "longText" || field.type === "code" ? 200 : undefined}
+              value={value}
+              aria-invalid={error && !value.trim()}
+              onChange={(e) => onChange(e.target.value)}
+            />
+          );
         return (
           <fieldset key={i} className="flex flex-wrap items-center gap-2" data-condition={i}>
             <legend className="sr-only">{format(m.condition, { n: i + 1 })}</legend>

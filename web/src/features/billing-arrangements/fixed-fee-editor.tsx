@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
+import { DateInput } from "@/components/ui/date-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -81,7 +82,7 @@ export function FixedFeeTermsEditor({
         {field(
           "baseDate",
           m.fixedBaseDate,
-          <Input type="date" value={value.baseDate} onChange={(e) => set({ baseDate: e.target.value })} />,
+          <DateInput value={value.baseDate} onChange={(e) => set({ baseDate: e.target.value })} />,
         )}
         {field(
           "periodicityMonths",
@@ -97,17 +98,17 @@ export function FixedFeeTermsEditor({
         {field(
           "referenceStart",
           m.fixedReferenceStart,
-          <Input type="date" value={value.referenceStart} onChange={(e) => set({ referenceStart: e.target.value })} />,
+          <DateInput value={value.referenceStart} onChange={(e) => set({ referenceStart: e.target.value })} />,
         )}
         {field(
           "referenceEnd",
           m.fixedReferenceEnd,
-          <Input type="date" value={value.referenceEnd} onChange={(e) => set({ referenceEnd: e.target.value })} />,
+          <DateInput value={value.referenceEnd} onChange={(e) => set({ referenceEnd: e.target.value })} />,
         )}
         {field(
           "firstDueDate",
           m.fixedFirstDueDate,
-          <Input type="date" value={value.firstDueDate} onChange={(e) => set({ firstDueDate: e.target.value })} />,
+          <DateInput value={value.firstDueDate} onChange={(e) => set({ firstDueDate: e.target.value })} />,
         )}
         {field(
           "correction",
@@ -364,8 +365,7 @@ export function InstalmentsPanel({
                     </td>
                     <td className="px-3 py-2 tabular-nums">
                       {isEditing ? (
-                        <Input
-                          type="date"
+                        <DateInput
                           aria-label={`${m.instalmentDue} ${i.number}`}
                           value={editing.dueDate}
                           onChange={(e) => setEditing({ ...editing, dueDate: e.target.value })}

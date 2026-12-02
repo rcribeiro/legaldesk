@@ -3,9 +3,10 @@ import { useState } from "react";
 import { useApiClient, type ApiResult } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { problemText } from "@/api/problem-text";
+import { DateInput } from "@/components/ui/date-input";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { Checkbox, Field, Input } from "@/components/ui/form";
+import { Checkbox, Field } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 
@@ -124,8 +125,7 @@ export function CopyEntryDialog({
       </fieldset>
       {mode === "one" ? (
         <Field id="copy-day" label={m.day}>
-          <Input
-            type="date"
+          <DateInput
             value={day}
             max={today}
             onChange={(e) => ISO_DATE.test(e.target.value) && setDay(e.target.value)}
@@ -135,16 +135,14 @@ export function CopyEntryDialog({
         <>
           <div className="flex flex-wrap gap-3">
             <Field id="copy-from" label={m.from}>
-              <Input
-                type="date"
+              <DateInput
                 value={from}
                 max={to}
                 onChange={(e) => ISO_DATE.test(e.target.value) && setFrom(e.target.value)}
               />
             </Field>
             <Field id="copy-to" label={m.to}>
-              <Input
-                type="date"
+              <DateInput
                 value={to}
                 min={from}
                 max={today}
@@ -265,8 +263,7 @@ export function CopyResults({
                 ) : (
                   <>
                     <Field id={`retry-${i}`} label={format(m.retryDay, { date: date(item.workedOn) })}>
-                      <Input
-                        type="date"
+                      <DateInput
                         value={days[i] ?? item.workedOn}
                         onChange={(e) =>
                           ISO_DATE.test(e.target.value) && setDays((all) => ({ ...all, [i]: e.target.value }))

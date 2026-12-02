@@ -663,8 +663,26 @@ test("the vacations page opens the form to schedule a vacation", async ({ page }
   await expect(page.getByRole("heading", { level: 1, name: "Férias" })).toBeVisible();
   await page.locator("[data-tour='schedule-vacation']").click();
   const form = page.locator("[data-tour='vacation-form']");
-  await expect(form.getByRole("textbox", { name: "De", exact: true })).toBeVisible();
+  const from = form.getByRole("textbox", { name: "De", exact: true });
+  await expect(from).toBeVisible();
   await expect(form.getByRole("textbox", { name: "Descrição" })).toHaveValue("Férias");
+
+  // Dates are typed in the app's language (dd/mm/aaaa in Portuguese), whatever the browser's: 05/01 is 5 January.
+  await from.fill("05/01/2027");
+  await from.blur();
+  await expect(from).toHaveValue("05/01/2027");
+  await form.getByRole("button", { name: "Escolher no calendário" }).first().click();
+  const calendar = page.getByRole("group", { name: "Calendário" });
+  await expect(calendar).toContainText("janeiro de 2027");
+  await expect(calendar.getByRole("button", { name: /, 5 de janeiro de 2027$/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await calendar.getByRole("button", { name: /, 12 de janeiro de 2027$/ }).click();
+  await expect(from).toHaveValue("12/01/2027");
+  await from.fill("31/02/2027");
+  await from.blur();
+  await expect(form.getByRole("alert")).toHaveText("Data inválida: digite no formato dd/mm/aaaa.");
   await form.getByRole("button", { name: "Cancelar" }).click();
   await expect(form).toHaveCount(0);
 });

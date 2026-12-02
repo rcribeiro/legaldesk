@@ -5,6 +5,7 @@ import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess } from "@/auth/access";
 import { useCurrentUser } from "@/auth/current-user";
+import { DateInput } from "@/components/ui/date-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
@@ -365,7 +366,7 @@ export function ProfessionalEditor() {
           </Field>
           {statusAction === "deactivate" && (
             <Field id="professional-status-end" label={m.endDate} required>
-              <Input type="date" value={endDate} max={today} onChange={(e) => setEndDate(e.target.value)} />
+              <DateInput value={endDate} max={today} onChange={(e) => setEndDate(e.target.value)} />
             </Field>
           )}
           <Button type="submit" disabled={busy}>

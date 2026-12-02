@@ -202,8 +202,9 @@ internal sealed class ScheduledVacationService(
                     continue; // a weekend, a holiday, or before the Professional started: no entry
                 }
 
+                // Not billable (docs/specs/timesheet-productivity.md §3.9, "Effect"): time off is never billed to a Client.
                 var input = new TimeEntryInput(vacation.ProfessionalId, vacation.MatterId, vacation.ActivityTypeId, day,
-                    Math.Min(vacation.DailyMinutes ?? minutes, TimeEntryRules.MinutesPerDay), vacation.Narrative, vacation.Note, null);
+                    Math.Min(vacation.DailyMinutes ?? minutes, TimeEntryRules.MinutesPerDay), vacation.Narrative, vacation.Note, Billable: false);
                 try
                 {
                     var outcome = await entries.CreateForVacationAsync(input, vacation.Id, clientId, actor, ct);

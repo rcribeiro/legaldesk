@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 
+import { DateInput } from "@/components/ui/date-input";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { useI18n } from "@/i18n/i18n";
 import { defineMessages } from "@/i18n/locale";
@@ -249,12 +250,7 @@ function control(
       );
     case "date":
       return (
-        <Input
-          type="date"
-          value={(value as string) ?? ""}
-          readOnly={readOnly}
-          onChange={(e) => set(e.target.value || null)}
-        />
+        <DateInput value={(value as string) ?? ""} readOnly={readOnly} onChange={(e) => set(e.target.value || null)} />
       );
     case "boolean":
       return (

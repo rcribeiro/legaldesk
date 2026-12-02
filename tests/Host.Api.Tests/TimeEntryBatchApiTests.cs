@@ -308,6 +308,8 @@ public sealed class TimeEntryBatchApiTests(DatabaseFixture database) : TimeEntry
         var range = $"from={monday:yyyy-MM-dd}&to={monday.AddDays(13):yyyy-MM-dd}";
         var list = await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?{range}", ct);
         Assert.Equal((9, 9 * 480L), ((int)list!["total"]!, (long)list["totals"]!["minutes"]!));
+        // Not billable ("Effect"): time off is never billed.
+        Assert.All(list["items"]!.AsArray(), e => Assert.False((bool)e!["billable"]!));
         var vacation = created["vacation"]!;
 
         // Shortened to the first week: the second week's entries go.
@@ -316,9 +318,17 @@ public sealed class TimeEntryBatchApiTests(DatabaseFixture database) : TimeEntry
         Assert.Empty(shorter["days"]!.AsArray()); // nothing refused
         Assert.Equal(4, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?{range}", ct))!["total"]!);
 
+        // Lengthened again: the days that join are not billable either, and those kept stay so.
+        var longer = await JsonAsync(await s.Lawyer.PutAsJsonAsync($"/api/scheduled-vacations/{(string)vacation["id"]!}",
+            new { version = (int)shorter["vacation"]!["version"]!, from = monday, to = monday.AddDays(8) }, ct), ct);
+        Assert.DoesNotContain(longer["days"]!.AsArray(), d => !(bool)d!["ok"]!);
+        var lengthened = await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?{range}", ct);
+        Assert.Equal(6, (int)lengthened!["total"]!); // the first week less the holiday, and the next Monday and Tuesday
+        Assert.All(lengthened["items"]!.AsArray(), e => Assert.False((bool)e!["billable"]!));
+
         // Canceled: every entry goes.
         await JsonAsync(await s.Lawyer.PostAsJsonAsync($"/api/scheduled-vacations/{(string)vacation["id"]!}/cancel",
-            new { version = (int)shorter["vacation"]!["version"]! }, ct), ct);
+            new { version = (int)longer["vacation"]!["version"]! }, ct), ct);
         Assert.Equal(0, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?{range}", ct))!["total"]!);
 
         // Carla's vacations are not Bruno's to schedule.

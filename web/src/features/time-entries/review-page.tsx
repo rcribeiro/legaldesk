@@ -14,11 +14,12 @@ import {
 } from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
 import { useListUrl } from "@/components/list/use-list-url";
+import { DateInput } from "@/components/ui/date-input";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Dialog } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Checkbox, Field, Input, Textarea } from "@/components/ui/form";
+import { Checkbox, Field, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
@@ -213,16 +214,14 @@ export function ReviewPage() {
 
       <div className="flex flex-wrap items-end gap-3" data-tour="review-filters">
         <Field id="review-from" label={m.from}>
-          <Input
-            type="date"
+          <DateInput
             value={from}
             max={to}
             onChange={(e) => ISO_DATE.test(e.target.value) && change({ from: e.target.value })}
           />
         </Field>
         <Field id="review-to" label={m.to}>
-          <Input
-            type="date"
+          <DateInput
             value={to}
             min={from}
             onChange={(e) => ISO_DATE.test(e.target.value) && change({ to: e.target.value })}

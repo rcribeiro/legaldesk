@@ -3,9 +3,10 @@ import { useNavigate } from "react-router";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { useAccess } from "@/auth/access";
+import { DateInput } from "@/components/ui/date-input";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, Input } from "@/components/ui/form";
+import { Field } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 
@@ -234,10 +235,10 @@ export function GenerateDialog({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Field id="prebills-fees-from" label={m.feesFrom} help={m.feesFromHelp} error={errors.feesFrom}>
-            <Input type="date" value={from} readOnly={!!fixedPeriod} onChange={(e) => setFrom(e.target.value)} />
+            <DateInput value={from} readOnly={!!fixedPeriod} onChange={(e) => setFrom(e.target.value)} />
           </Field>
           <Field id="prebills-fees-to" label={m.feesTo} required error={errors.feesTo}>
-            <Input type="date" value={to} readOnly={!!fixedPeriod} onChange={(e) => setTo(e.target.value)} />
+            <DateInput value={to} readOnly={!!fixedPeriod} onChange={(e) => setTo(e.target.value)} />
           </Field>
         </div>
         <div className="flex flex-col gap-1">
