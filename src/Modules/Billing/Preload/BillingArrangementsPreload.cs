@@ -91,7 +91,7 @@ internal sealed partial class BillingArrangementsPreload(
     /// <summary>
     /// Billing's legacy tables, archived with every column (ADR-0029/0030; docs/specs/prebill-emission.md §6.3): the rules and their
     /// children, LegalDesk 12's pre-bills and BackOffice revisions, and SISJURI's pre-bills, invoices and their items (read again from
-    /// the archive by the Pre-bill Parity Run).
+    /// the archive by the Pre-bill Parity Run), and milestone 3's success fees, currencies, indices and alvarás.
     /// </summary>
     public IReadOnlyCollection<string> ArchivedTables { get; } =
     [
@@ -103,6 +103,13 @@ internal sealed partial class BillingArrangementsPreload(
         "RCR.FATURA", "RCR.FATPASTA", "RCR.TOTADV", "SSJR.TIME_SHEET_FATURA", "SSJR.CONDVENCIMENTOS_FATURA", "SSJR.FAT_CONDVENCIMENTOS",
         "SSJR.CAD_MULTIPAYER_PASTA", "RCR.COPIAFATURA", "SSJR.CONDVENCIMENTOS_MINUTA", "RCR.CONDICOESCASOSFATURA",
         "SSJR.FAT_SALDOLIMITE", "SSJR.FAT_LIMITE_MULTIPAYER", "SSJR.FAT_PERCENTUAL_RATEIO_FATURA", "SSJR.FAT_CAMBIOFATURA", "RCR.TABCONV", "RCR.TABVAL_D",
+
+        // Milestone 3, second part (billing-methods-m3b.md §6.1): success fees, currencies and indices are archived now, before their
+        // mapping steps exist, and the court-release-order module (alvarás), out of scope (§7 question 11), is archived so no row is
+        // lost (owner, 2026-12-02).
+        "RCR.CONDICAOEXITO", "RCR.DETALHECONDEXITO", "SSJR.CONDICAOEXITO_FATURA", "SSJR.CONDICAOEXITO_MINUTA", "SSJR.CONDICOESCASOSMINUTA",
+        "SSJR.FAT_CAMBIOMINUTA", "RCR.MOEDA", "RCR.TABIND", "RCR.TABIND_M",
+        "SSJR.FAT_ALVARA", "SSJR.FAT_ALVARA_ENVOLVIDOS", "SSJR.FAT_ALVARA_RESUMO", "SSJR.FAT_ALVARA_FATURA_DESPESA",
     ];
 
     private static IEnumerable<string> Columns(string table, params string[] columns) => columns.Select(c => $"{table}.{c}");
