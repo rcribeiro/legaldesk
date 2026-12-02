@@ -351,8 +351,9 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         notice.Property(n => n.Login).HasMaxLength(200);
         notice.Property(n => n.Kind).HasMaxLength(20);
 
-        // Narrative Shortcuts (docs/specs/timesheet-productivity.md §3.8): unique among active ones is checked by the application
-        // (LegalDesk 12 keeps one active and one inactive row per term, and a partial index isn't portable).
+        // Narrative Shortcuts (docs/specs/timesheet-productivity.md §3.8): one active shortcut per abbreviation, held by the unique
+        // index on active_key (the folded abbreviation while active, NULL while inactive: a partial index isn't portable). Inactive
+        // ones may repeat an abbreviation, as LegalDesk 12 keeps one active and one inactive row per term.
         var shortcut = modelBuilder.Entity<NarrativeShortcut>();
         shortcut.ToTable(this.PortableTable("narrative_shortcut"));
         shortcut.Property(x => x.Id).ValueGeneratedNever();
