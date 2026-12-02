@@ -700,7 +700,8 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
             await LegalDesk.Modules.Billing.BillingModule.RunCapLedgerCheckAsync(scope.ServiceProvider, ct);
         }
 
-        await CheckAsync();
+        // Two Workers checking the Tenant at once: the second waits for the first's run lock and finds its issue, so there is one.
+        await Task.WhenAll(CheckAsync(), CheckAsync());
         var first = (await s.Api.GetFromJsonAsync<JsonObject>("/api/billing-issues?code=cap-ledger-mismatch&state=Open", ct))!["items"]!.AsArray().Single()!;
         Assert.Equal(s.M1, (string)first["matter"]!["id"]!);
 
