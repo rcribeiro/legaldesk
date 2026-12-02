@@ -304,6 +304,7 @@ internal sealed partial class BillingArrangementService(
         var payorsBefore = PayorsKey(arrangement.Payors);
         var before = await DescribeAsync(arrangement, ct);
         arrangement.Update(data, payors, actor.Login, clock.Now);
+        arrangement.ClearMethodTermsFromPreload(); // saved by a User: emission bills its terms (billing-methods-m3.md §3.3)
         if (PayorsKey(arrangement.Payors) != payorsBefore)
         {
             arrangement.MarkPayorsChangedByUser(); // the Pre-load no longer replaces them (ADR-0017)

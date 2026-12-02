@@ -431,6 +431,7 @@ internal sealed partial class BillingArrangementsPreload
                             Presentation: presentation, Excess: terms.Excess, Minimum: terms.Minimum, Caps: terms.Caps), initial, Actor, now);
                     arrangement.SetLegacyKey(GroupSource, group.LegacyKey);
                     arrangement.MarkCapsFromPreload(terms.CapsFromPreload);
+                    arrangement.MarkMethodTermsFromPreload();
                     if (shares is not null)
                     {
                         arrangement.MarkPayorsSetByBillingPreload(); // the Payors came from the legacy billing data: Billing's from now on
@@ -575,8 +576,14 @@ internal sealed partial class BillingArrangementsPreload
             return owned || released;
         }
 
+        var termsChanged = terms.Excess != arrangement.Excess || terms.Minimum != arrangement.Minimum || terms.Caps != arrangement.Caps || data.FeeTypeId != arrangement.FeeTypeId;
         arrangement.Update(data, samePayors ? null : payors, Actor, now);
         arrangement.MarkCapsFromPreload(terms.CapsFromPreload);
+        if (termsChanged)
+        {
+            arrangement.MarkMethodTermsFromPreload(); // SISJURI's terms again: not billed as a minimum until a User saves them
+        }
+
         return true;
     }
 

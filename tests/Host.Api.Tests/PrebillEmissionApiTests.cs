@@ -427,8 +427,35 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         }, ct).OkAsync(ct);
         Assert.Equal(("Ready", "Plain"), ((string)arrangement["status"]!, (string)arrangement["minimum"]!["variant"]!));
         var id = (string)arrangement["id"]!;
-        var september = await s.EntryAsync(s.M1, s.Cf, "2026-09-10", 60);
+        var resave = new
+        {
+            version = 0,
+            name = (string)arrangement["name"]!,
+            feeTypeId = minimo,
+            currency = "BRL",
+            invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
+            payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+        };
+
+        // Terms the Pre-load set and no User has saved since (SISJURI's "billing stopped" not brought over yet): no minimum is billed.
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.Where(a => a.Id == Guid.Parse(id))
+                .ExecuteUpdateAsync(u => u.SetProperty(a => a.MethodTermsFromPreload, true), ct);
+        }
+
+        await s.EntryAsync(s.M1, s.Cf, "2026-09-02", 30);
+        var held = await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-10-31" });
+        Assert.Equal("minimum-awaiting-legacy-terms",
+            (string)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?batchId={held}", ct))!["items"]!.AsArray().Single()!["code"]!);
+        Assert.Empty((await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]!.AsArray());
+
+        // A User checks and saves the arrangement: its terms bill from now on.
+        var current = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{id}", ct))!;
+        await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{id}", resave with { version = (int)current["version"]! }, ct).OkAsync(ct);
+        var september = await s.EntryAsync(s.M1, s.Cf, "2026-09-10", 30); // with 02/09's 30 min: 400,00 in September
         var october = new[] { await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 120), await s.EntryAsync(s.M1, s.Cf, "2026-10-06", 120) };
+        Assert.Equal(2, october.Distinct().Count());
         var november = await s.EntryAsync(s.M1, s.Cf, "2026-11-03", 60); // its period hasn't ended by 31/10: stays Unbilled
 
         // September: 400,00 of hours topped up to 1.000,00; October: 1.600,00, above the minimum. Fees 2.600,00, less 10%.
@@ -436,7 +463,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         var row = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]![0]!;
         Assert.Equal(2340.00m, (decimal)row["total"]!);
         var lines = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/lines", ct))!["items"]!.AsArray();
-        Assert.Equal(["MinimumAdjustment:600.00", "Time:400.00", "Time:800.00", "Time:800.00"],
+        Assert.Equal(["MinimumAdjustment:600.00", "Time:200.00", "Time:200.00", "Time:800.00", "Time:800.00"],
             lines.Select(l => $"{(string)l!["kind"]!}:{(decimal)l["value"]!:0.00}").Order(StringComparer.Ordinal));
         var adjustment = JsonNode.Parse((string)lines.Single(l => (string)l!["kind"]! == "MinimumAdjustment")!["instalment"]!)!;
         Assert.Equal(("2026-09-01/2026-09-30", "Plain"), ((string)adjustment["period"]!, (string)adjustment["variant"]!));
@@ -462,7 +489,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-10-31" });
         var again = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]!.AsArray().Single(p => (string)p!["state"]! == "InReview")!;
         Assert.Equal(2340.00m, (decimal)again["total"]!);
-        Assert.Equal(october.Length + 2, (int)again["lines"]!);
+        Assert.Equal(5, (int)again["lines"]!);
     }
 
     [Fact(Timeout = 180_000)]

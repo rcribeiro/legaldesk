@@ -25,6 +25,7 @@ export const BILLING_ISSUE_CODES = [
   "time-not-reviewed",
   "instalment-not-approved",
   "billing-method-not-available",
+  "minimum-awaiting-legacy-terms",
 ] as const;
 
 export type BillingIssueCode = (typeof BILLING_ISSUE_CODES)[number];
@@ -214,6 +215,10 @@ export const billingIssueMessages = defineMessages({
     "help.billing-method-not-available":
       "A geração de pré-faturas atende cobrança por hora, honorário fixo parcelado e valor mínimo, sem correção; esta regra usa outra forma.",
     "fix.billing-method-not-available": "Gere a pré-fatura desta regra fora do lote ou descarte a pendência",
+    "code.minimum-awaiting-legacy-terms": "Valor mínimo trazido do sistema anterior a conferir",
+    "help.minimum-awaiting-legacy-terms":
+      "As condições do valor mínimo desta regra vieram do sistema anterior e ainda não foram conferidas: pode ser um caso cuja cobrança foi encerrada lá. Confira a regra e salve; a próxima geração cobra o valor mínimo.",
+    "fix.minimum-awaiting-legacy-terms": "Regra de faturamento: confira e salve",
     "code.prebill-not-reconciled": "Pré-fatura não conferiu",
     "help.prebill-not-reconciled":
       "Antes de gravar a pré-fatura, a conferência dos totais (lançamentos, casos, descontos e pagadores) não fechou, e nada foi gravado.",
@@ -347,6 +352,10 @@ export const billingIssueMessages = defineMessages({
     "help.billing-method-not-available":
       "Prebill generation handles hourly billing, flat fees in installments and minimum fees, without adjustment; this arrangement uses another method.",
     "fix.billing-method-not-available": "Bill this arrangement outside the batch, or dismiss the issue",
+    "code.minimum-awaiting-legacy-terms": "Minimum fee from the previous system to check",
+    "help.minimum-awaiting-legacy-terms":
+      "This arrangement's minimum fee terms came from the previous system and haven't been checked: the matter may be one whose billing was stopped there. Check the arrangement and save it; the next generation bills the minimum.",
+    "fix.minimum-awaiting-legacy-terms": "Billing arrangement: check and save",
     "code.prebill-not-reconciled": "Prebill didn't reconcile",
     "help.prebill-not-reconciled":
       "Before saving the prebill, the check of its totals (entries, matters, discounts and payors) didn't add up, so nothing was saved.",
@@ -480,6 +489,10 @@ export const billingIssueMessages = defineMessages({
     "help.billing-method-not-available":
       "La generación de prefacturas atiende el cobro por hora, el honorario fijo en cuotas y el valor mínimo, sin ajuste; este acuerdo usa otra forma.",
     "fix.billing-method-not-available": "Factura este acuerdo fuera del lote o descarta la pendiente",
+    "code.minimum-awaiting-legacy-terms": "Valor mínimo traído del sistema anterior por revisar",
+    "help.minimum-awaiting-legacy-terms":
+      "Las condiciones del valor mínimo de este acuerdo vinieron del sistema anterior y todavía no se revisaron: puede ser un asunto cuyo cobro se cerró allí. Revisa el acuerdo y guárdalo; la próxima generación cobra el valor mínimo.",
+    "fix.minimum-awaiting-legacy-terms": "Acuerdo de facturación: revisar y guardar",
     "code.prebill-not-reconciled": "La prefactura no cuadró",
     "help.prebill-not-reconciled":
       "Antes de guardar la prefactura, la revisión de sus totales (registros, asuntos, descuentos y pagadores) no cuadró, y no se guardó nada.",

@@ -16,7 +16,8 @@ Prebill generation also records here whatever stops an arrangement's prebill. Th
 - **Arrangement not ready**, **flat fee incomplete** or **installment not approved**: something is missing on the arrangement, or it requires installments to be approved and one due in the period isn't yet.
 - **Time waiting for matter review**: the firm turned on **Hold prebills until matter review** (in Settings) and some entry of the period isn't reviewed yet.
 - **Time entry values still updating**: a rate change was still being applied; generate again in a few minutes.
-- **Billing method not available yet**: prebill generation handles hourly billing and flat fees in installments without adjustment; arrangements with another method get this issue.
+- **Billing method not available yet**: prebill generation handles hourly billing, flat fees in installments and minimum fees, without adjustment; arrangements with another method get this issue.
+- **Minimum fee from the previous system to check**: the minimum fee terms came from the previous system and nobody has saved the arrangement since; the matter may be one whose billing was stopped there. Check the arrangement and save it: the next generation bills the minimum.
 
 Once the cause is fixed, the next prebill generation for that arrangement generates it and the issue resolves by itself.
 

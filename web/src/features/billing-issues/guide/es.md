@@ -16,7 +16,8 @@ La generación de prefacturas también registra aquí lo que impide la prefactur
 - **Acuerdo incompleto**, **honorario fijo incompleto** o **cuota sin aprobar**: falta algo en el acuerdo, o exige aprobar las cuotas y una que vence en el período aún no se aprobó.
 - **Horas esperando revisión por asunto**: el despacho activó **Retener prefacturas hasta la revisión por asunto** (en Configuración) y algún registro del período aún no se revisó.
 - **Valores de los registros en actualización**: un cambio de tarifa horaria todavía se estaba aplicando; genera de nuevo en unos minutos.
-- **Forma de cobro aún no disponible**: la generación de prefacturas atiende el cobro por hora y el honorario fijo en cuotas sin ajuste; los acuerdos con otra forma tienen esta pendiente.
+- **Forma de cobro aún no disponible**: la generación de prefacturas atiende el cobro por hora, el honorario fijo en cuotas y el valor mínimo, sin ajuste; los acuerdos con otra forma tienen esta pendiente.
+- **Valor mínimo traído del sistema anterior por revisar**: las condiciones del valor mínimo vinieron del sistema anterior y nadie guardó el acuerdo desde entonces; puede ser un asunto cuyo cobro se cerró allí. Revisa el acuerdo y guárdalo: la próxima generación cobra el valor mínimo.
 
 Corregida la causa, la próxima generación de prefacturas de ese acuerdo la genera y la pendiente se resuelve sola.
 
