@@ -548,6 +548,14 @@ _Avoid_: Bank of hours (the carried-over amount it records), saldo limite
 For a **Billing Arrangement** with a per-invoice cap, the value cut from earlier **Pre-bills** that later ones bill when they fall under the cap (SISJURI's "banco de horas" of `VALORLIMITEFAT`; `docs/specs/billing-methods-m3.md`, proposed).
 _Avoid_: Banco de horas (also used for time allowances), credit
 
+**Success Fee** (pt-BR: Honorário de êxito; es: Honorario de éxito):
+An amount a **Client** owes when a **Matter** succeeds, with its due date and currency, billed once on a **Pre-bill** of the **Billing Arrangement** that covers the Matter's success fees; several per Matter (SISJURI `RCR.CONDICAOEXITO`; `docs/specs/billing-methods-m3b.md`, proposed).
+_Avoid_: Êxito (unqualified), condição de êxito (the terms), honorários de sucumbência (fee-shifting awards paid by the losing party, never billed to the Client), contingency fee (US practice, not the same terms)
+
+**Success-fee Condition** (pt-BR: Condição de êxito; es: Condición de éxito; English UI: Success-fee terms):
+What the contract says a **Success Fee** will be, recorded on the **Matter**: a percentage, a percentage by value or year bands, a percentage with a limit, or a closed value with its correction. It never bills anything by itself (`docs/specs/billing-methods-m3b.md`, proposed).
+_Avoid_: DETALHECONDEXITO, quota litis (one kind of it)
+
 **Rate Table** (pt-BR: Tabela de honorários; es: Tarifario):
 A **Tenant**'s list of hourly rates per **Category**, in one **Billing Currency**, by month. A **Client** has a default one; each **Matter** uses one through its **Matter Rate Terms**.
 _Avoid_: Price list (a list of flat fees is a service table), fee schedule, TABHONOR
@@ -651,5 +659,13 @@ The currency in which a **Client** is charged on fee tables, rates, expenses and
 _Avoid_: Foreign currency, moeda do cliente
 
 **Exchange Rate**:
-The recorded rate, PTAX from the Central Bank of Brazil by default or one set by the **Tenant**, used to convert between a **Billing Currency** and the **Functional Currency** on a given date.
-_Avoid_: Índice (in SISJURI v11 an índice also covers monetary-correction indexes), quotation
+The recorded rate, PTAX from the Central Bank of Brazil by default or one set by the **Tenant**, used to convert between two currencies (a **Billing Currency** and the **Functional Currency**, or two Billing Currencies) on a given date; a **Pre-bill** keeps the rates it used.
+_Avoid_: Índice (in SISJURI v11 an índice also covers monetary-correction indexes), quotation, cotação (outside UI text)
+
+**Correction Index** (pt-BR: Índice de correção; es: Índice de reajuste; English UI: Adjustment index):
+A published series (IPCA, IGP-M…) or one a **Tenant** keeps, with a value per month, by which fixed amounts are corrected (`docs/specs/billing-methods-m3b.md`, proposed).
+_Avoid_: Índice (unqualified), Exchange Rate, TABIND, taxa
+
+**Monetary Correction** (pt-BR: Correção monetária; es: Reajuste por inflación; English UI: Inflation adjustment):
+Updating a fixed amount from its base date by a **Correction Index**, or by an **Exchange Rate** pair, at its correction periodicity; computed by the platform when the amount is billed, never typed (ADR-0047 §13c; `docs/specs/billing-methods-m3b.md`, proposed).
+_Avoid_: Atualização (unqualified), reajuste in pt-BR UI (Users say correção), VALORATUALIZADO
