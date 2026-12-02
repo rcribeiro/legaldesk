@@ -125,9 +125,9 @@ internal sealed class ExchangeRateService(IndicatorsDbContext db, IBusinessDays 
         {
             problems.Add(new("rate", rate is null ? "required" : "not-positive", "The rate must be above zero."));
         }
-        else if (decimal.Round(r, ExchangeRate.RateScale) != r || r >= 100_000_000m)
+        else if (decimal.Round(r, ExchangeRate.RateScale) != r || r > ExchangeRate.MaxValue)
         {
-            problems.Add(new("rate", "too-precise", "A rate keeps at most 8 digits before and 10 after the decimal point."));
+            problems.Add(new("rate", "too-precise", "A rate keeps at most 18 digits before and 10 after the decimal point."));
         }
 
         if (note is { Length: > ExchangeRate.NoteMaxLength })

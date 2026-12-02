@@ -38,11 +38,20 @@ internal static class IndicatorsDataIssues
     /// <summary>Legacy values with more than 10 decimal places, rounded half away from zero.</summary>
     public const string ValueRounded = "index-value-rounded";
 
-    public static readonly IReadOnlySet<string> CurrencyCodes = new HashSet<string>(StringComparer.Ordinal) { IsoUnknown, RateNotPositive };
+    /// <summary>Two legacy values of one index in one month that differ: the first day's is kept, both are the legacy value.</summary>
+    public const string ValueConflict = "correction-index-conflict";
+
+    /// <summary>A legacy index value beyond <c>numeric(28,10)</c>: not stored, kept in the Legacy Archive.</summary>
+    public const string ValueOutOfRange = "index-value-out-of-range";
+
+    /// <summary>Legacy rates beyond <c>numeric(28,10)</c> (on the pair's currency): not stored, kept in the Legacy Archive.</summary>
+    public const string RateOutOfRange = "exchange-rate-out-of-range";
+
+    public static readonly IReadOnlySet<string> CurrencyCodes = new HashSet<string>(StringComparer.Ordinal) { IsoUnknown, RateNotPositive, RateOutOfRange };
 
     public static readonly IReadOnlySet<string> RateCodes = new HashSet<string>(StringComparer.Ordinal) { RateConflict, RateRounded };
 
-    public static readonly IReadOnlySet<string> IndexCodes = new HashSet<string>(StringComparer.Ordinal) { ValueMissing, ValueDiffers, ValueRounded };
+    public static readonly IReadOnlySet<string> IndexCodes = new HashSet<string>(StringComparer.Ordinal) { ValueMissing, ValueDiffers, ValueRounded, ValueConflict, ValueOutOfRange };
 
     /// <summary>
     /// The record id of a currency in Data Issues: a currency's key is its code, so the id is derived from it (SHA-256 of the code,

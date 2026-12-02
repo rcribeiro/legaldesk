@@ -137,8 +137,8 @@ namespace LegalDesk.Platform.Indicators.Infrastructure.Migrations.Oracle
                         .HasColumnName("UPDATED_BY");
 
                     b.Property<decimal>("Value")
-                        .HasPrecision(18, 10)
-                        .HasColumnType("DECIMAL(18,10)")
+                        .HasPrecision(28, 10)
+                        .HasColumnType("DECIMAL(28,10)")
                         .HasColumnName("INDEX_VALUE");
 
                     b.HasKey("IndexId", "Month")
@@ -253,8 +253,8 @@ namespace LegalDesk.Platform.Indicators.Infrastructure.Migrations.Oracle
                         .HasColumnName("NOTE");
 
                     b.Property<decimal>("Rate")
-                        .HasPrecision(18, 10)
-                        .HasColumnType("DECIMAL(18,10)")
+                        .HasPrecision(28, 10)
+                        .HasColumnType("DECIMAL(28,10)")
                         .HasColumnName("RATE");
 
                     b.Property<string>("RateDate")

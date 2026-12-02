@@ -36,7 +36,8 @@ INSERT INTO rcr.tabval_d (cod_conv, data, valor) VALUES (6, DATE '2025-04-09', 1
 INSERT INTO rcr.tabval_d (cod_conv, data, valor) VALUES (7, DATE '2025-04-01', 5);
 
 -- Indices: IGP-M is the seeded IGPM; SELIC and TJ keep SISJURI's kinds; IPC-FIC is the firm's own. TABIND_M: a blank month
--- (index-value-missing), two days of one month (index-value-same-month), more than 10 decimals (index-value-rounded) and values of a
+-- (index-value-missing), two days of one month with the same value (TJ, index-value-same-month) and with different ones (IPC-FIC,
+-- correction-index-conflict), more than 10 decimals (index-value-rounded) and values of a
 -- code TABIND doesn't list (ORFAO: the index is created anyway).
 CREATE TABLE rcr.tabind (codigo VARCHAR2(10) NOT NULL PRIMARY KEY, tipo VARCHAR2(1), mesames VARCHAR2(1));
 INSERT INTO rcr.tabind VALUES ('IGP-M', 'M', 'N');
@@ -51,6 +52,7 @@ INSERT INTO rcr.tabind_m (mesano, codigo, valor) VALUES (DATE '2025-03-01', 'IGP
 INSERT INTO rcr.tabind_m (mesano, codigo, valor) VALUES (DATE '2025-01-01', 'SELIC', 30.5);
 INSERT INTO rcr.tabind_m (mesano, codigo, valor) VALUES (DATE '2025-02-01', 'SELIC', 29.4);
 INSERT INTO rcr.tabind_m (mesano, codigo, valor) VALUES (DATE '2025-01-01', 'TJ', 100.1);
+INSERT INTO rcr.tabind_m (mesano, codigo, valor) VALUES (DATE '2025-01-15', 'TJ', 100.1);
 INSERT INTO rcr.tabind_m (mesano, codigo, valor) VALUES (DATE '2025-01-01', 'IPC-FIC', 0.5);
 INSERT INTO rcr.tabind_m (mesano, codigo, valor) VALUES (DATE '2025-01-20', 'IPC-FIC', 0.6);
 INSERT INTO rcr.tabind_m (mesano, codigo, valor) VALUES (DATE '2025-02-01', 'IPC-FIC', 0.123456789012);

@@ -71,7 +71,8 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
         new("exchange-rate-duplicate", "spec:billing-methods-m3b"), // the same rate for a pair and day in a second table: kept once
         new("exchange-rate-unit-not-currency", "spec:billing-methods-m3b"), // rates of a unit that is no currency (an index), kept by its code
         new("exchange-rate-lookback", "spec:billing-methods-m3b"), // behaviour: a day without a rate looks back over Business Days (§3.4)
-        new("index-value-same-month", "spec:billing-methods-m3b"), // two legacy values of one index in one month: the first is kept
+        new("index-value-same-month", "spec:billing-methods-m3b"), // two equal legacy values of one index in one month: kept once
+        new("correction-index-conflict", "spec:billing-methods-m3b"), // two different values in one month: the first kept, a Data Issue (§7 question 14)
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -112,7 +113,8 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
 
         currencies ??= [];
         wrote |= currencies.Count > 0;
-        var known = (await db.Currencies.AsNoTracking().Select(c => c.Code).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+        // The Tenant's currencies, with those this run created (in a Readiness Scan they aren't saved), so the scan matches the Pre-load.
+        var known = (await db.Currencies.AsNoTracking().Select(c => c.Code).ToListAsync(ct)).Concat(currencies.Values).ToHashSet(StringComparer.Ordinal);
         if (ld12 && present.Contains($"{s}.CAD_TABELACONVERSAO") && present.Contains($"{s}.CAD_VALORCOTACAO"))
         {
             wrote |= await RatesAsync(context, Ld12RateSource, currencies, known, m => $"""
@@ -245,7 +247,8 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
         void Issue(CorrectionIndex index, string code, string item) =>
             (issues.TryGetValue((index.Id, code), out var list) ? list : issues[(index.Id, code)] = []).Add(item);
 
-        var seen = new HashSet<(string Code, DateOnly Month)>();
+        // The first legacy row of each index and month (SISJURI's key is the day, so a month can have two): its raw value and key.
+        var firstOfMonth = new Dictionary<(string Code, DateOnly Month), (string? Raw, string Key)>();
         await foreach (var r in context.Source.QueryAsync(
             $"SELECT TO_CHAR(m.mesano, 'YYYY-MM-DD') AS mes, m.codigo, {Num("m.valor", "valor")}, m.fonte, m.obs FROM rcr.tabind_m m ORDER BY m.codigo, m.mesano", ct))
         {
@@ -262,19 +265,32 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
 
             result[code] = index;
             var month = IndexSeries.Month(day);
-            if (!seen.Add((code, month)))
+            var monthText = month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+            var (value, outcome) = IndicatorsMapping.Number(r.GetValueOrDefault("VALOR"));
+            if (firstOfMonth.TryGetValue((code, month), out var first))
             {
-                values.Warning("index-value-same-month", key); // SISJURI's key is the day: a second day of a month; the first is kept
+                // A second day of a month: the first is kept (spec §6.1). The same value is a warning; another one a Data Issue with both.
                 values.CountMerged();
+                var (firstValue, _) = IndicatorsMapping.Number(first.Raw);
+                if (firstValue == value) // both blank counts as the same
+                {
+                    values.Warning("index-value-same-month", key);
+                }
+                else
+                {
+                    Issue(index, IndicatorsDataIssues.ValueConflict, $"{monthText}: {first.Raw ?? "null"} [{first.Key}] / {Text(r, "VALOR") ?? "null"} [{key}]");
+                }
+
                 continue;
             }
 
-            var (value, outcome) = IndicatorsMapping.Number(r.GetValueOrDefault("VALOR"));
-            var monthText = month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+            firstOfMonth[(code, month)] = (Text(r, "VALOR"), key);
             switch (outcome)
             {
                 case NumberOutcome.OutOfRange:
-                    values.Problem("index-value-out-of-range", key); // beyond 8 integer digits: no index has such a monthly value
+                    // Beyond numeric(28,10): not stored (the row stays in the Legacy Archive), with its raw value.
+                    Issue(index, IndicatorsDataIssues.ValueOutOfRange, $"{monthText}: {Text(r, "VALOR")} [{key}]");
+                    values.CountMerged();
                     continue;
                 case NumberOutcome.Missing:
                     // SISJURI read a blank month as 0 % (NVL(valor, 0)); here it is missing, so emission says so (missing-correction-index).
@@ -500,7 +516,9 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
             var (value, outcome) = IndicatorsMapping.Number(r.GetValueOrDefault("VALOR"));
             if (outcome == NumberOutcome.OutOfRange)
             {
-                report.Problem("exchange-rate-out-of-range", key);
+                // Beyond numeric(28,10): not stored (the row stays in the Legacy Archive), a Data Issue on the pair's currency with the raw value.
+                CurrencyIssue(known.Contains(from) ? from : to, IndicatorsDataIssues.RateOutOfRange, $"{from}→{to} {day:yyyy-MM-dd}: {raw} [{key}]");
+                report.CountMerged();
                 continue;
             }
 

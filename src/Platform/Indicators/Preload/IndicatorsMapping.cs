@@ -10,8 +10,8 @@ namespace LegalDesk.Platform.Indicators.Preload;
 /// </summary>
 internal static class IndicatorsMapping
 {
-    /// <summary>The most a <c>numeric(18,10)</c> column holds: 8 digits before the point.</summary>
-    public const decimal MaxValue = 99_999_999.9999999999m;
+    /// <summary>The most a rate or index value column holds (<c>numeric(28,10)</c>).</summary>
+    public const decimal MaxValue = Domain.ExchangeRate.MaxValue;
 
     /// <summary>Symbols SISJURI keeps in <c>RCR.MOEDA.SIGLA</c> for currencies with an ISO code (normalised: upper case, no spaces).</summary>
     private static readonly Dictionary<string, string> Symbols = new(StringComparer.Ordinal)
@@ -72,7 +72,7 @@ internal static class IndicatorsMapping
     };
 
     /// <summary>
-    /// A legacy number (read as exact text) as a <c>numeric(18,10)</c> value: <see cref="NumberOutcome.OutOfRange"/> when it doesn't fit,
+    /// A legacy number (read as exact text) as a <c>numeric(28,10)</c> value: <see cref="NumberOutcome.OutOfRange"/> when it doesn't fit,
     /// rounded half away from zero to 10 places with <see cref="NumberOutcome.Rounded"/> when it has more.
     /// </summary>
     public static (decimal? Value, NumberOutcome Outcome) Number(object? raw)

@@ -46,7 +46,7 @@ public class IndicatorsDbContext(DbContextOptions options) : DbContext(options)
         rate.Property(r => r.FromCurrency).HasMaxLength(Currency.CodeMaxLength);
         rate.Property(r => r.ToCurrency).HasMaxLength(Currency.CodeMaxLength);
         rate.Property(r => r.RateDate);
-        rate.Property(r => r.Rate).HasPrecision(18, ExchangeRate.RateScale);
+        rate.Property(r => r.Rate).HasPrecision(ExchangeRate.RatePrecision, ExchangeRate.RateScale);
         rate.Property(r => r.Source).HasConversion<string>().HasMaxLength(10);
         rate.Property(r => r.Bulletin).HasMaxLength(ExchangeRate.BulletinMaxLength);
         rate.Property(r => r.Note).HasMaxLength(ExchangeRate.NoteMaxLength);
@@ -78,7 +78,7 @@ public class IndicatorsDbContext(DbContextOptions options) : DbContext(options)
         value.ToTable(this.PortableTable("correction_index_value"));
         value.HasKey(v => new { v.IndexId, v.Month });
         value.Property(v => v.Month).HasPortableName(this, "value_month");
-        value.Property(v => v.Value).HasPrecision(18, 10).HasPortableName(this, "index_value");
+        value.Property(v => v.Value).HasPrecision(ExchangeRate.RatePrecision, ExchangeRate.RateScale).HasPortableName(this, "index_value");
         value.Property(v => v.Origin).HasMaxLength(10);
         value.Property(v => v.Note).HasMaxLength(CorrectionIndexValue.NoteMaxLength);
         value.Property(v => v.UpdatedBy).HasMaxLength(200);

@@ -350,10 +350,17 @@ export const migrationReportMessages = defineMessages({
     "divergence:index-value-same-month.help":
       "O índice tinha valores em dois dias do mesmo mês. Vale o do primeiro dia; o outro fica no arquivo do sistema anterior.",
     "decision:spec:billing-methods-m3b": "especificação de êxito, correção monetária e conversão de moeda",
+    "divergence:correction-index-conflict": "Dois valores do índice no mesmo mês",
+    "divergence:correction-index-conflict.help":
+      "O índice tinha valores diferentes em dois dias do mesmo mês. Vale o do primeiro dia, com uma pendência que mostra os dois.",
+    "divergence:correction-index-conflict": "Two different index values in one month",
+    "divergence:correction-index-conflict.help":
+      "The index had different values on two days of the same month. The first day's applies, with a data issue showing both.",
+    "divergence:correction-index-conflict": "Dos valores distintos del índice en el mismo mes",
+    "divergence:correction-index-conflict.help":
+      "El índice tenía valores distintos en dos días del mismo mes. Vale el del primer día, con un pendiente que muestra ambos.",
     "problem:currency-code-taken": "Duas moedas com o mesmo código",
-    "problem:exchange-rate-out-of-range": "Cotação grande demais",
     "problem:exchange-rate-same-currency": "Tabela de conversão de uma moeda para ela mesma",
-    "problem:index-value-out-of-range": "Valor do índice grande demais",
     "problem:index-code-taken": "Dois índices com o mesmo código",
     "decision:adr-0036": "decisão de arquitetura ADR-0036 (perfis e permissões)",
     "decision:adr-0043": "decisão de arquitetura ADR-0043 (grupos de trabalho)",
@@ -815,9 +822,7 @@ export const migrationReportMessages = defineMessages({
       "The index had values on two days of the same month. The first day's applies; the other stays in the legacy archive.",
     "decision:spec:billing-methods-m3b": "success fees, inflation adjustment and currency conversion spec",
     "problem:currency-code-taken": "Two currencies with the same code",
-    "problem:exchange-rate-out-of-range": "Exchange rate too large",
     "problem:exchange-rate-same-currency": "Conversion table from a currency to itself",
-    "problem:index-value-out-of-range": "Index value too large",
     "problem:index-code-taken": "Two indexes with the same code",
     "decision:adr-0036": "architecture decision ADR-0036 (roles and permissions)",
     "decision:adr-0043": "architecture decision ADR-0043 (work groups)",
@@ -1283,9 +1288,7 @@ export const migrationReportMessages = defineMessages({
     "decision:spec:billing-methods-m3b":
       "especificación de honorarios de éxito, reajuste por inflación y conversión de moneda",
     "problem:currency-code-taken": "Dos monedas con el mismo código",
-    "problem:exchange-rate-out-of-range": "Tipo de cambio demasiado grande",
     "problem:exchange-rate-same-currency": "Tabla de conversión de una moneda a sí misma",
-    "problem:index-value-out-of-range": "Valor del índice demasiado grande",
     "problem:index-code-taken": "Dos índices con el mismo código",
     "decision:adr-0036": "decisión de arquitectura ADR-0036 (perfiles y permisos)",
     "decision:adr-0043": "decisión de arquitectura ADR-0043 (grupos de trabajo)",
