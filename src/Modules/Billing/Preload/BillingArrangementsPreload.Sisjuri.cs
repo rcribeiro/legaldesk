@@ -75,6 +75,7 @@ internal sealed partial class BillingArrangementsPreload
 
         var report = context.Report.For(GroupEntity);
         report.RowForRow = false; // arrangements are groups of Casos
+        var codes = new LegacyCodes(context.Source); // one per run: each Client read once
         var feeTypes = context.DryRun ? [] : await db.FeeTypes.AsNoTracking().ToDictionaryAsync(t => t.Code, t => t.Id, StringComparer.OrdinalIgnoreCase, ct);
 
         // Pages of whole Clients of at least CasosPerBatch Casos, each read by its own short query (no cursor held across the run).
@@ -113,7 +114,7 @@ internal sealed partial class BillingArrangementsPreload
                 batch.Add(Caso.Read(values));
             }
 
-            await GroupBatchAsync(context, s, report, batch, present, ruleMatters, feeTypes, handled, ct);
+            await GroupBatchAsync(context, codes, s, report, batch, present, ruleMatters, feeTypes, handled, ct);
         }
 
         return handled;
@@ -135,7 +136,7 @@ internal sealed partial class BillingArrangementsPreload
 
     /// <summary>One page of whole Clients: their groups, arrangements, coverage, discounts and Data Issues.</summary>
     private async Task GroupBatchAsync(
-        PreloadContext context, string s, EntityReport report, List<Caso> batch, HashSet<string> present, IReadOnlySet<string> ruleMatters,
+        PreloadContext context, LegacyCodes codes, string s, EntityReport report, List<Caso> batch, HashSet<string> present, IReadOnlySet<string> ruleMatters,
         Dictionary<string, Guid> feeTypes, HashSet<string> handled, CancellationToken ct)
     {
         if (batch.Count == 0)
@@ -147,7 +148,7 @@ internal sealed partial class BillingArrangementsPreload
 
         // The LegalDesk 12 Matter of each Caso, by (client, code) as its sync filed it; a code twice is ambiguous and left alone.
         // Codes compared normalised on both sides, LegalDesk 12's numeric columns first (LegacyCodes).
-        var legacyMatters = await LegacyCodes.CasosAsync(context.Source, clientTexts, ct);
+        var legacyMatters = await codes.CasosAsync(batch.Select(c => (c.ClientText, c.PastaText)), ct);
 
         var byKey = batch.ToDictionary(c => c.Key, StringComparer.Ordinal);
         var legacyOf = new Dictionary<string, string>(StringComparer.Ordinal); // Caso key → LegalDesk 12 id_caso
