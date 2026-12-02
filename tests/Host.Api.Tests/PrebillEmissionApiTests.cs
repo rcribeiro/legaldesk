@@ -517,6 +517,19 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         var july = await s.EntryAsync(s.M1, s.Cf, "2026-07-10", 60);
         var september = await s.EntryAsync(s.M1, s.Cf, "2026-09-10", 60);
 
+        // With the hold setting on, the period's whole time waits for its Billing Review: July's entry too, though before the batch's "from".
+        async Task HoldAsync(bool on)
+        {
+            var settings = (await s.Api.GetFromJsonAsync<JsonObject>("/api/configuration/settings", ct))!;
+            await s.Api.PutAsJsonAsync("/api/configuration/settings", new { basedOn = (int)settings["version"]!, values = new Dictionary<string, object> { ["billing.holdPrebillsUntilTimeReviewed"] = on } }, ct).OkAsync(ct);
+        }
+
+        await HoldAsync(true);
+        var held = await s.BatchAsync(new { arrangementIds = new[] { id }, feesFrom = "2026-09-01", feesTo = "2026-09-30" });
+        var hold = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?batchId={held}", ct))!["items"]!.AsArray().Single()!;
+        Assert.Equal(("time-not-reviewed", 2), ((string)hold["code"]!, (int)hold["items"]!));
+        await HoldAsync(false);
+
         await s.BatchAsync(new { arrangementIds = new[] { id }, feesFrom = "2026-09-01", feesTo = "2026-09-30" });
         var row = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]![0]!;
         Assert.Equal(1000.00m, (decimal)row["total"]!);

@@ -103,11 +103,53 @@ internal sealed class EmissionGenerator(
         var minimum = method == BillingMethod.MinimumValue && arrangement.FixedCorrection == FixedFeeCorrection.None;
         var blocked = issues.Count > 0; // a gate failed: the causes below are still collected, nothing is built
 
-        // 2. The hold setting (spec §3.4 step 6, ADR-0053 §8): the whole arrangement waits for its time's Billing Review.
+        // 3b. Valor mínimo (billing-methods-m3.md §3.3): the Minimum Periods that ended by the batch date and aren't billed, oldest first.
+        //     The period is the unit: its hours are read from its own first day, whatever the batch's "from" (below). Its entries are
+        //     billed with it; entries of a period not yet ended (or already billed: late, a later slice) stay Unbilled.
+        var minimumPeriods = new List<(MinimumPeriod Period, Guid Id, bool Exists)>();
+        if (minimum && !blocked && arrangement.FixedBaseValue is not null && arrangement.FixedPeriodicityMonths is { } every
+            && arrangement.FixedReferenceStart is { } start && arrangement.Minimum.Complete)
+        {
+            var known = await db.BillingPeriods.AsNoTracking()
+                .Where(p => p.ArrangementId == arrangement.Id && p.Kind == BillingPeriodKind.Minimum).ToDictionaryAsync(p => p.FromMonth, ct);
+            foreach (var period in MinimumFee.EndedPeriods(start, every, arrangement.FixedReferenceEnd, batch.FeesTo))
+            {
+                var row = known.GetValueOrDefault(period.From);
+                if (row is null || row.State == BillingPeriodState.Open)
+                {
+                    minimumPeriods.Add((period, row?.Id ?? Guid.CreateVersion7(), row is not null));
+                }
+            }
+
+            if (arrangement.FixedCurrency is { } fixedCurrency && !string.Equals(fixedCurrency, arrangement.Currency, StringComparison.Ordinal))
+            {
+                issues.Add(new(MissingExchangeRate, firstMatter, month, 0, Json(new { from = fixedCurrency, to = arrangement.Currency })));
+            }
+        }
+
+        // Per Minimum Period: its time per rounding group (as the money function rounds it) and minutes, and the hours per Matter.
+        var periodGroups = new Dictionary<int, Dictionary<(Guid, Guid, decimal, string?, string), decimal>>();
+        var periodMinutes = new Dictionary<int, int>();
+        int PeriodOf(DateOnly day) => minimumPeriods.FindIndex(p => p.Period.Contains(day));
+
+        // The ranges read: for a minimum, each Matter's from the first period's first day, but never before the month this arrangement
+        // started covering the Matter's fees (earlier time is another arrangement's).
+        var readRanges = ranges;
+        if (minimumPeriods.Count > 0)
+        {
+            var earliest = minimumPeriods[0].Period.From;
+            readRanges = [.. ranges.Select(r => r.From is { } from && from > earliest
+                ? r with { From = Max(earliest, arrangement.Coverage.Where(c => c.MatterId == r.MatterId && c.ItemKind == ItemKind.Fees && c.Covers(from))
+                    .Select(c => c.FromMonth).DefaultIfEmpty(from).Max()) }
+                : r)];
+        }
+
+        // 2. The hold setting (spec §3.4 step 6, ADR-0053 §8): the whole arrangement waits for its time's Billing Review. Over the
+        //    ranges read, so a minimum's period is checked from its first day (billing-methods-m3.md §3.3).
         //    Each coverage range on its own: a Matter's time before this arrangement covered it is another arrangement's.
         var waiting = new Dictionary<Guid, int>();
         string? holdCode = null;
-        foreach (var group in ranges.GroupBy(r => (r.From, r.To)))
+        foreach (var group in readRanges.GroupBy(r => (r.From, r.To)))
         {
             if (await hold.CheckAsync([.. group.Select(r => r.MatterId).Distinct()], group.Key.From ?? DateOnly.MinValue, group.Key.To, ct) is { } held)
             {
@@ -149,47 +191,6 @@ internal sealed class EmissionGenerator(
             {
                 issues.Add(new(MissingExchangeRate, firstMatter, month, 0, Json(new { from = instalments.First(i => i.Currency != arrangement.Currency).Currency, to = arrangement.Currency })));
             }
-        }
-
-        // 3b. Valor mínimo (billing-methods-m3.md §3.3): the Minimum Periods that ended by the batch date and aren't billed, oldest first.
-        //     The period is the unit: its hours are read from its own first day, whatever the batch's "from" (below). Its entries are
-        //     billed with it; entries of a period not yet ended (or already billed: late, a later slice) stay Unbilled.
-        var minimumPeriods = new List<(MinimumPeriod Period, Guid Id, bool Exists)>();
-        if (minimum && !blocked && arrangement.FixedBaseValue is not null && arrangement.FixedPeriodicityMonths is { } every
-            && arrangement.FixedReferenceStart is { } start && arrangement.Minimum.Complete)
-        {
-            var known = await db.BillingPeriods.AsNoTracking()
-                .Where(p => p.ArrangementId == arrangement.Id && p.Kind == BillingPeriodKind.Minimum).ToDictionaryAsync(p => p.FromMonth, ct);
-            foreach (var period in MinimumFee.EndedPeriods(start, every, arrangement.FixedReferenceEnd, batch.FeesTo))
-            {
-                var row = known.GetValueOrDefault(period.From);
-                if (row is null || row.State == BillingPeriodState.Open)
-                {
-                    minimumPeriods.Add((period, row?.Id ?? Guid.CreateVersion7(), row is not null));
-                }
-            }
-
-            if (arrangement.FixedCurrency is { } fixedCurrency && !string.Equals(fixedCurrency, arrangement.Currency, StringComparison.Ordinal))
-            {
-                issues.Add(new(MissingExchangeRate, firstMatter, month, 0, Json(new { from = fixedCurrency, to = arrangement.Currency })));
-            }
-        }
-
-        // Per Minimum Period: its time per rounding group (as the money function rounds it) and minutes, and the hours per Matter.
-        var periodGroups = new Dictionary<int, Dictionary<(Guid, Guid, decimal, string?, string), decimal>>();
-        var periodMinutes = new Dictionary<int, int>();
-        int PeriodOf(DateOnly day) => minimumPeriods.FindIndex(p => p.Period.Contains(day));
-
-        // The ranges read: for a minimum, each Matter's from the first period's first day, but never before the month this arrangement
-        // started covering the Matter's fees (earlier time is another arrangement's).
-        var readRanges = ranges;
-        if (minimumPeriods.Count > 0)
-        {
-            var earliest = minimumPeriods[0].Period.From;
-            readRanges = [.. ranges.Select(r => r.From is { } from && from > earliest
-                ? r with { From = Max(earliest, arrangement.Coverage.Where(c => c.MatterId == r.MatterId && c.ItemKind == ItemKind.Fees && c.Covers(from))
-                    .Select(c => c.FromMonth).DefaultIfEmpty(from).Max()) }
-                : r)];
         }
 
         // 4. Time: every selectable entry of the ranges, page by page (keyset), with its stored valuation (read by id, 500 at a time).
