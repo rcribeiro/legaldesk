@@ -10,7 +10,8 @@ CREATE TABLE rcr.pasta (
   contrato NUMBER(9) DEFAULT -1, pastamaefilho NUMBER(9) DEFAULT -1, pastabelado NUMBER(9) DEFAULT -1, pastadespesa NUMBER(9) DEFAULT -1,
   cobrartabelado NUMBER(1) DEFAULT 1, despesas NUMBER(1) DEFAULT 1, descpadrao NUMBER(7,2) DEFAULT 0,
   tpcobhora VARCHAR2(1) DEFAULT 'S', tpcobfixo VARCHAR2(1) DEFAULT 'N', tpcobncobrar VARCHAR2(1) DEFAULT 'N', tipocobexce VARCHAR2(1),
-  excedentefixo VARCHAR2(1) DEFAULT 'N', valorlimitehora NUMBER(17,2),
+  excedentefixo VARCHAR2(1) DEFAULT 'N', valorlimitehora NUMBER(17,2), percobexcedente NUMBER(3), limhoradesc NUMBER(9,2), valorbase NUMBER(17,2),
+  valoratualizado NUMBER(17,2), moedalimitehora VARCHAR2(3), saldoinicialhora NUMBER(17,2), valorlimitefat NUMBER(17,2),
   CONSTRAINT pasta_pk PRIMARY KEY (cod_cliente, pasta));
 CREATE TABLE ssjr.cad_multipayer_pasta (
   cod_cliente NUMBER(10) NOT NULL, pasta NUMBER(9) NOT NULL, cod_endereco NUMBER NOT NULL, percentual NUMBER(17,7), orgncodig NUMBER,
@@ -37,8 +38,9 @@ INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, i
 -- mother's Payors, in another currency (arrangement-member-differs), without expenses. Caso 3 had Payors of its own in SISJURI
 -- (one never brought over): as a child it still rides the mother's arrangement (group-member-own-payors); its flat-fee services
 -- aren't billed, its expenses are grouped under a Caso that doesn't exist (billed with its fees), its 150% discount is refused.
-INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, pastamaefilho, tpcobhora, tpcobfixo, tipocobexce, descpadrao)
-  VALUES (103, 1, 'Reestruturação Societária Fictícia', 2, 'BRL', 'P', 1, 'S', 'S', 'V', 10);
+INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, pastamaefilho, tpcobhora, tpcobfixo, tipocobexce, descpadrao,
+  percobexcedente, limhoradesc, valorbase, valoratualizado)
+  VALUES (103, 1, 'Reestruturação Societária Fictícia', 2, 'BRL', 'P', 1, 'S', 'S', 'V', 10, 3, 1, 30000, 31500.5);
 INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, pastamaefilho, despesas, descpadrao)
   VALUES (103, 2, 'Due Diligence Fictícia', 2, 'USD', 'P', 1, 3, 5);
 INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, pastamaefilho, tpcobhora, tpcobfixo, cobrartabelado, pastadespesa, descpadrao)
@@ -64,14 +66,16 @@ INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_
   VALUES ('pg-globex-acme', 'c-globex', '102/2', 'a-acme', 'p-acme', 'N');
 INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (102, 1, 1, 50);
 INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (102, 1, 2, 50);
-INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, valorlimitehora)
-  VALUES (102, 1, 'Assessoria Fictícia', 1, 'USD', 'I', 50000);
+INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, valorlimitehora, moedalimitehora, saldoinicialhora, valorlimitefat)
+  VALUES (102, 1, 'Assessoria Fictícia', 1, 'USD', 'I', 50000, 'USD', 45000, 10000);
 
 -- LegalDesk 12's back-office preference (LDESK.SIS_PREFERENCIA, read by WebUtil/Context/MenuUtil.cs:911 and 1136): L, LegalDesk 12's
 -- own BackOffice, so its billing rules (01-ldesk-synthetic.sql) bill. SisjuriArrangementsPreloadTests switches it to S, a SISJURI install.
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-backoffice', 'LD_BACKOFFICE', 'Back-office ativo (P/S/L)', 'O', 'L', 'Cadastro');
 
 GRANT SELECT ON rcr.pasta TO ldesk;
+-- SisjuriArrangementsPreloadTests turns a Misto into a Valor mínimo with an out-of-range LIMHORADESC, and back
+GRANT UPDATE ON rcr.pasta TO ldesk;
 GRANT SELECT ON ssjr.cad_multipayer_pasta TO ldesk;
 -- SisjuriArrangementsPreloadTests moves a Caso's Payors to addresses that were never brought over, and back
 GRANT UPDATE ON ssjr.cad_multipayer_pasta TO ldesk;

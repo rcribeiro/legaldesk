@@ -278,6 +278,9 @@ export const dataIssueMessages = defineMessages({
     "group-mother-not-migrated": "Caso mãe do agrupamento não foi trazido",
     "group-mother-not-migrated.help":
       "O caso mãe do agrupamento do SISJURI (ao lado, com o motivo) não foi trazido para cá. Os casos do grupo ficaram juntos numa regra de faturamento com os dados do caso mãe. Confira a regra e salve.",
+    "method-terms-invalid": "Condição do misto ou do valor mínimo inválida",
+    "method-terms-invalid.help":
+      "O valor do SISJURI ao lado (horas ou percentual do excedente) está fora do permitido, então a franquia do misto ou o cálculo do valor mínimo ficou em branco. Preencha na regra de faturamento e salve.",
     "matter-discount-invalid": "Desconto do caso fora do limite",
     "matter-discount-invalid.help":
       "O desconto do caso no SISJURI (ao lado) fica fora de −99,99% a 100%: o caso ficou sem desconto. Informe o desconto certo na regra de faturamento e salve.",
@@ -609,6 +612,9 @@ export const dataIssueMessages = defineMessages({
     "group-mother-not-migrated": "The group's lead matter wasn't brought over",
     "group-mother-not-migrated.help":
       "The lead matter of the SISJURI group (shown, with the reason) wasn't brought over here. The group's matters are together on one billing arrangement with the lead matter's details. Check the arrangement and save it.",
+    "method-terms-invalid": "Invalid mixed or minimum fee term",
+    "method-terms-invalid.help":
+      "The previous system's value shown (hours or excess percentage) is out of range, so the mixed fee allowance or the minimum fee calculation was left blank. Fill it in on the billing arrangement and save.",
     "matter-discount-invalid": "Matter discount out of range",
     "matter-discount-invalid.help":
       "The matter's discount in SISJURI (shown) is outside −99.99% to 100%: the matter came over without a discount. Enter the right discount on the billing arrangement and save it.",
@@ -943,6 +949,9 @@ export const dataIssueMessages = defineMessages({
     "group-mother-not-migrated": "El asunto principal del grupo no se trajo",
     "group-mother-not-migrated.help":
       "El asunto principal del grupo de SISJURI (al lado, con el motivo) no se trajo aquí. Los asuntos del grupo quedaron juntos en un acuerdo de facturación con los datos del principal. Revisa el acuerdo y guárdalo.",
+    "method-terms-invalid": "Condición del mixto o del valor mínimo inválida",
+    "method-terms-invalid.help":
+      "El valor del sistema anterior que se muestra (horas o porcentaje del excedente) está fuera de rango, así que la franquicia del mixto o el cálculo del valor mínimo quedó en blanco. Complétalo en el acuerdo de facturación y guarda.",
     "matter-discount-invalid": "Descuento del asunto fuera de rango",
     "matter-discount-invalid.help":
       "El descuento del asunto en SISJURI (al lado) está fuera de −99,99% a 100%: el asunto llegó sin descuento. Ingresa el descuento correcto en el acuerdo de facturación y guárdalo.",

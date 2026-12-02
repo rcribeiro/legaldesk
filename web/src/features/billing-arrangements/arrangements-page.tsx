@@ -72,6 +72,14 @@ export function ArrangementsPage() {
     { key: "fixedCurrency", label: m.fixedCurrencyLabel, type: "code", nullable: true },
     { key: "fixedFirstDueDate", label: m.fixedFirstDueDate, type: "date", nullable: true },
     { key: "fixedReferenceEnd", label: m.fixedReferenceEnd, type: "date", nullable: true },
+    { key: "capCurrency", label: m.capCurrency, type: "code", nullable: true },
+    // Amounts: filtering by them needs billing.view-amounts (the server refuses otherwise).
+    ...(can("billing.view-amounts")
+      ? ([
+          { key: "capReserved", label: m.capReserved, type: "number" },
+          { key: "carriedBalance", label: m.carriedBalance, type: "number" },
+        ] satisfies FilterField[])
+      : []),
   ];
   const th = (field: string, label: string) => (
     <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />

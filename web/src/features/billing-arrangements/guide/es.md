@@ -61,6 +61,16 @@ En un acuerdo cuyo tipo de honorario es **fijo en cuotas**, completa las **condi
 
 Las cuotas de SISJURI vinieron al acuerdo que facturaba los honorarios del asunto en el mes de referencia de la cuota, con el mismo monto, vencimiento y período. Las **pendientes** siguen pendientes; las **facturadas** vinieron facturadas, con el número de factura de cada pagador; las **dadas de baja** vinieron dadas de baja. Ninguna cuota se cobra dos veces: ante la duda viene como facturada, con una incidencia de registro para revisar. La numeración es del acuerdo (un acuerdo con varios asuntos numera las cuotas de todos por fecha de vencimiento). Las condiciones de éxito no son cuotas y quedan guardadas para el honorario de éxito.
 
+## Mixto, valor mínimo y topes
+
+En el **mixto**, además de las condiciones del fijo, completa el **excedente**: el **período de excedente** (cada cuántos meses se suman las horas, contando desde la referencia inicial del fijo) y la **franquicia**, lo que el fijo ya incluye, en monto o en horas. En cada período, las horas que superen la franquicia son el excedente.
+
+En el **valor mínimo**, el mínimo es el **monto base** del fijo y el período es la **periodicidad** del fijo. En **Cálculo**, un acuerdo nuevo usa _el mayor entre las horas y el mínimo_. Los acuerdos traídos del sistema anterior pueden usar uno de los otros dos cálculos que tenía: _excedente más el mínimo con descuento_ (el descuento se aplica al mínimo aunque las horas lo superen) o _mínimo más las horas que superen las incluidas_. Si el sistema anterior no decía cuál era, el campo queda en blanco y el acuerdo queda incompleto hasta que alguien elija.
+
+En los tipos **con tope**, completa el **tope general** (para todo el acuerdo), el **tope por factura** (para cada prefactura) o ambos, en la **moneda de los topes** (en blanco, la moneda del acuerdo). El **saldo inicial consumido** es lo que ya se había consumido del tope general antes de este sistema. La pantalla muestra el **disponible del tope general**, lo **consumido en prefacturas** y el **saldo a facturar** del tope por factura; esos valores no se escriben. En un acuerdo traído de SISJURI, el disponible aparece como desconocido hasta que se migre lo consumido del tope en SISJURI.
+
+Sin el permiso **Ver importes de facturación**, ves las condiciones sin sus montos (monto base del fijo, franquicia en monto, topes y saldos), no puedes filtrar ni ordenar la lista por ellos y exportas la lista sin esas columnas; al guardar, los montos del acuerdo quedan como estaban.
+
 ## Descuentos
 
 Cada acuerdo tiene su lista de **descuentos**, en el orden que quieras. Para cada uno:
@@ -99,7 +109,7 @@ Un asunto hijo (con **asunto principal**) siempre se factura con los acuerdos de
 
 ## Listo para facturar
 
-Un acuerdo está **listo para facturar** cuando cubre al menos un asunto en el mes actual, los porcentajes de los pagadores suman 100 % y tiene todo lo que exige su tipo de honorario. Un acuerdo **incompleto** se puede guardar; la pantalla muestra qué falta, y no factura mientras esté así. Los tipos de honorario con fijo, tope o mínimo quedan incompletos hasta que las condiciones del fijo y los topes lleguen al sistema.
+Un acuerdo está **listo para facturar** cuando cubre al menos un asunto en el mes actual, los porcentajes de los pagadores suman 100 % y tiene todo lo que exige su tipo de honorario. Un acuerdo **incompleto** se puede guardar; la pantalla muestra qué falta, y no factura mientras esté así. El mixto necesita además el período de excedente y la franquicia; el valor mínimo, cómo se calcula el mínimo; los tipos con tope, el monto del tope.
 
 En la lista, las pestañas **Listo para facturar**, **Incompleto** e **Inactivo** muestran cuántos acuerdos hay en cada situación.
 
