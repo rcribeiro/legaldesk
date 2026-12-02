@@ -1,3 +1,4 @@
+using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Indicators.Contracts;
 using LegalDesk.Platform.Indicators.Domain;
 using LegalDesk.Platform.Indicators.Infrastructure;
@@ -6,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace LegalDesk.Platform.Indicators.Application;
 
 /// <summary>The Tenant's currencies (<see cref="ICurrencies"/>; docs/specs/billing-methods-m3b.md §3.5).</summary>
-internal sealed class CurrencyService(IndicatorsDbContext db, TimeProvider clock) : ICurrencies
+internal sealed class CurrencyService(IndicatorsDbContext db, TimeProvider clock, IDataIssues dataIssues) : ICurrencies
 {
     public async Task<IReadOnlyList<CurrencyInfo>> ListAsync(CancellationToken cancellationToken) =>
         await db.Currencies.AsNoTracking().OrderBy(c => c.Code)
@@ -88,6 +89,12 @@ internal sealed class CurrencyService(IndicatorsDbContext db, TimeProvider clock
         catch (DbUpdateConcurrencyException)
         {
             return Outcome<Currency>.Conflict();
+        }
+
+        if (existing.IsoCode is not null)
+        {
+            // A migrated currency without an ISO code now has one (Data Issue currency-iso-unknown, spec §6.1).
+            await dataIssues.ResolveAsync(IndicatorsDataIssues.Currency, IndicatorsDataIssues.CurrencyRecordId(existing.Code), [IndicatorsDataIssues.IsoUnknown], by, cancellationToken);
         }
 
         return Outcome<Currency>.Ok(existing);

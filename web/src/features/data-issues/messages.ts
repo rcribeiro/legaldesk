@@ -97,6 +97,30 @@ export const dataIssueMessages = defineMessages({
     "holiday-code-too-long": "Código do feriado longo demais",
     "holiday-code-too-long.help":
       "O código de integração do feriado no sistema anterior tinha mais de 50 caracteres e não foi trazido. Em Feriados do escritório, informe um código mais curto, se precisar, e salve.",
+    currency: "Moeda",
+    "exchange-rate": "Cotação",
+    "correction-index": "Índice de correção",
+    "currency-iso-unknown": "Moeda sem código ISO",
+    "currency-iso-unknown.help":
+      "A moeda do sistema anterior não tinha um código ISO reconhecível (como BRL ou USD). Ela foi criada com o código antigo e a cotação PTAX não é importada para ela. Informe o código ISO da moeda e salve; se ela não tiver um, aceite a pendência.",
+    "exchange-rate-not-positive": "Cotação zero ou negativa",
+    "exchange-rate-not-positive.help":
+      "O sistema anterior tinha cotações zero ou negativas desta moeda (listadas no valor anterior). Elas não foram trazidas: nesses dias vale a cotação do dia útil anterior, ou a pré-fatura aponta a falta. Cadastre a cotação certa, se precisar, e aceite a pendência.",
+    "exchange-rate-conflict": "Duas cotações no mesmo dia",
+    "exchange-rate-conflict.help":
+      "Duas tabelas de conversão do mesmo par tinham cotações diferentes neste dia. Ficou a da primeira tabela; a outra está no valor anterior. Se a outra era a certa, cadastre-a como cotação do escritório e aceite a pendência.",
+    "exchange-rate-rounded": "Cotação arredondada",
+    "exchange-rate-rounded.help":
+      "A cotação tinha mais de 10 casas decimais e foi arredondada; a original está no valor anterior. Aceite a pendência se o arredondamento estiver certo.",
+    "index-value-missing": "Mês sem valor do índice",
+    "index-value-missing.help":
+      "Estes meses não tinham valor no sistema anterior, que os lia como 0%. Aqui eles ficam em branco e a correção que precisa deles aponta a falta. Informe os valores dos meses e aceite a pendência.",
+    "index-value-differs": "Valor diferente do Banco Central",
+    "index-value-differs.help":
+      "Nestes meses o valor do sistema anterior é diferente do publicado pelo Banco Central. Ficou o valor anterior, para que os valores já faturados continuem explicáveis. Confira e aceite a pendência, ou corrija o valor do mês.",
+    "index-value-rounded": "Valor do índice arredondado",
+    "index-value-rounded.help":
+      "Estes valores tinham mais de 10 casas decimais e foram arredondados; os originais estão no valor anterior. Aceite a pendência se o arredondamento estiver certo.",
     "office-not-found": "Unidade não encontrada",
     "office-not-found.help":
       "A unidade do sistema anterior não foi migrada; o campo ficou vazio. Escolha a unidade e salve.",
@@ -466,6 +490,30 @@ export const dataIssueMessages = defineMessages({
     "holiday-code-too-long": "Holiday code too long",
     "holiday-code-too-long.help":
       "The holiday's integration code in the legacy system had more than 50 characters and wasn't brought over. In Firm holidays, enter a shorter code if you need one, and save.",
+    currency: "Currency",
+    "exchange-rate": "Exchange rate",
+    "correction-index": "Adjustment index",
+    "currency-iso-unknown": "Currency without an ISO code",
+    "currency-iso-unknown.help":
+      "The legacy currency had no recognizable ISO code (such as BRL or USD). It was created with its old code, and PTAX rates aren't imported for it. Enter the currency's ISO code and save; if it has none, accept the issue.",
+    "exchange-rate-not-positive": "Zero or negative rate",
+    "exchange-rate-not-positive.help":
+      "The legacy system had zero or negative rates for this currency (listed in the legacy value). They weren't brought over: on those days the rate of the business day before applies, or the prebill reports it missing. Enter the right rate if you need it, and accept the issue.",
+    "exchange-rate-conflict": "Two rates on the same day",
+    "exchange-rate-conflict.help":
+      "Two conversion tables of the same pair had different rates that day. The first table's was kept; the other is in the legacy value. If the other one was right, enter it as a firm rate and accept the issue.",
+    "exchange-rate-rounded": "Rounded rate",
+    "exchange-rate-rounded.help":
+      "The rate had more than 10 decimal places and was rounded; the original is in the legacy value. Accept the issue if the rounding is right.",
+    "index-value-missing": "Month without an index value",
+    "index-value-missing.help":
+      "These months had no value in the legacy system, which read them as 0%. Here they stay blank, and an adjustment that needs them reports it. Enter the months' values and accept the issue.",
+    "index-value-differs": "Value differs from the Central Bank's",
+    "index-value-differs.help":
+      "In these months the legacy value differs from the one the Banco Central publishes. The legacy value was kept, so amounts already billed stay explainable. Check and accept the issue, or correct the month's value.",
+    "index-value-rounded": "Rounded index value",
+    "index-value-rounded.help":
+      "These values had more than 10 decimal places and were rounded; the originals are in the legacy value. Accept the issue if the rounding is right.",
     "office-not-found": "Office not found",
     "office-not-found.help": "The legacy office wasn't migrated; the field was left empty. Choose the office and save.",
     "practice-area-not-found": "Practice area not found",
@@ -833,6 +881,30 @@ export const dataIssueMessages = defineMessages({
     "holiday-code-too-long": "Código del feriado demasiado largo",
     "holiday-code-too-long.help":
       "El código de integración del feriado en el sistema anterior tenía más de 50 caracteres y no se trajo. En Feriados del estudio, ingresa un código más corto si lo necesitas, y guarda.",
+    currency: "Moneda",
+    "exchange-rate": "Tipo de cambio",
+    "correction-index": "Índice de reajuste",
+    "currency-iso-unknown": "Moneda sin código ISO",
+    "currency-iso-unknown.help":
+      "La moneda del sistema anterior no tenía un código ISO reconocible (como BRL o USD). Se creó con su código anterior y no se importa la cotización PTAX para ella. Ingresa el código ISO de la moneda y guarda; si no tiene uno, acepta el pendiente.",
+    "exchange-rate-not-positive": "Tipo de cambio cero o negativo",
+    "exchange-rate-not-positive.help":
+      "El sistema anterior tenía tipos de cambio cero o negativos de esta moneda (listados en el valor anterior). No se trajeron: esos días vale el del día hábil anterior, o la prefactura indica que falta. Ingresa el tipo de cambio correcto si lo necesitas y acepta el pendiente.",
+    "exchange-rate-conflict": "Dos tipos de cambio el mismo día",
+    "exchange-rate-conflict.help":
+      "Dos tablas de conversión del mismo par tenían tipos de cambio distintos ese día. Quedó el de la primera tabla; el otro está en el valor anterior. Si el otro era el correcto, ingrésalo como tipo de cambio del estudio y acepta el pendiente.",
+    "exchange-rate-rounded": "Tipo de cambio redondeado",
+    "exchange-rate-rounded.help":
+      "El tipo de cambio tenía más de 10 decimales y se redondeó; el original está en el valor anterior. Acepta el pendiente si el redondeo es correcto.",
+    "index-value-missing": "Mes sin valor del índice",
+    "index-value-missing.help":
+      "Estos meses no tenían valor en el sistema anterior, que los leía como 0%. Aquí quedan en blanco y el reajuste que los necesita indica que faltan. Ingresa los valores de los meses y acepta el pendiente.",
+    "index-value-differs": "Valor distinto del Banco Central",
+    "index-value-differs.help":
+      "En estos meses el valor del sistema anterior es distinto del que publica el Banco Central de Brasil. Quedó el valor anterior, para que los montos ya facturados sigan siendo explicables. Revisa y acepta el pendiente, o corrige el valor del mes.",
+    "index-value-rounded": "Valor del índice redondeado",
+    "index-value-rounded.help":
+      "Estos valores tenían más de 10 decimales y se redondearon; los originales están en el valor anterior. Acepta el pendiente si el redondeo es correcto.",
     "office-not-found": "Oficina no encontrada",
     "office-not-found.help":
       "La oficina del sistema anterior no se migró; el campo quedó vacío. Elige la oficina y guarda.",
