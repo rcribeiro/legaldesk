@@ -343,6 +343,9 @@ export const dataIssueMessages = defineMessages({
     "instalment-due-date-repaired": "Vencimento da parcela preenchido",
     "instalment-due-date-repaired.help":
       "A parcela não tinha data de vencimento; foi usado o fim (ou o início) do período de referência. Confira o vencimento na regra de faturamento.",
+    "instalment-flagged-success": "Parcela marcada como êxito no SISJURI",
+    "instalment-flagged-success.help":
+      "No SISJURI esta parcela tinha a marca de êxito, mas era cobrada como uma parcela comum do honorário fixo. Ela veio como parcela da regra de faturamento. Se for um honorário de êxito, exclua a parcela e cadastre o êxito no caso.",
     "instalment-removed-in-legacy": "Parcela excluída no sistema anterior",
     "instalment-removed-in-legacy.help":
       "A parcela foi trazida antes, mas não existe mais no sistema anterior. Ela continua pendente aqui: exclua-a na regra de faturamento se não deve ser cobrada.",
@@ -700,6 +703,9 @@ export const dataIssueMessages = defineMessages({
     "instalment-due-date-repaired": "Installment due date filled in",
     "instalment-due-date-repaired.help":
       "The installment had no due date; the end (or start) of its reference period was used. Check the due date on the billing arrangement.",
+    "instalment-flagged-success": "Installment flagged as success fee in SISJURI",
+    "instalment-flagged-success.help":
+      "In SISJURI this installment carried the success-fee flag but was billed as an ordinary flat fee installment. It came over as an installment of the billing arrangement. If it is a success fee, delete the installment and record the success fee on the matter.",
     "instalment-removed-in-legacy": "Installment deleted in the previous system",
     "instalment-removed-in-legacy.help":
       "The installment was brought over before but no longer exists in the previous system. It stays pending here: delete it on the billing arrangement if it shouldn't be billed.",
@@ -1060,6 +1066,9 @@ export const dataIssueMessages = defineMessages({
     "instalment-due-date-repaired": "Vencimiento de la cuota completado",
     "instalment-due-date-repaired.help":
       "La cuota no tenía fecha de vencimiento; se usó el fin (o el inicio) de su período de referencia. Revisa el vencimiento en el acuerdo de facturación.",
+    "instalment-flagged-success": "Cuota marcada como éxito en SISJURI",
+    "instalment-flagged-success.help":
+      "En SISJURI esta cuota tenía la marca de éxito, pero se facturaba como una cuota común del honorario fijo. Se trajo como cuota del acuerdo de facturación. Si es un honorario de éxito, elimina la cuota y registra el éxito en el asunto.",
     "instalment-removed-in-legacy": "Cuota eliminada en el sistema anterior",
     "instalment-removed-in-legacy.help":
       "La cuota se trajo antes, pero ya no existe en el sistema anterior. Sigue pendiente aquí: elimínala en el acuerdo de facturación si no debe cobrarse.",

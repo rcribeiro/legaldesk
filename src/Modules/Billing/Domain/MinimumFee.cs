@@ -55,8 +55,11 @@ public static class MinimumFee
     }
 
     /// <summary>
-    /// What a period bills. <paramref name="minimumBase"/> is the fixed base value; <paramref name="index"/> its correction (1 until the
-    /// correction Spec). <paramref name="hours"/> is the period's hours value, <paramref name="minutes"/> their billable minutes.
+    /// What a period bills. <paramref name="minimumBase"/> is the fixed base value, already corrected (SISJURI reads
+    /// <c>nvl(VALORATUALIZADO, VALORBASE)</c>, ATU:4168); <paramref name="index"/> is the exchange rate from the fixed-fee currency to
+    /// the Pre-bill currency, not a correction (SISJURI's <c>indice</c> is <c>fat_fn_indicemult(moeda, moedacond, …)</c>, OBJ:12538-12539;
+    /// billing-methods-m3b.md §3.3-3.4), 1 in one currency. <paramref name="hours"/> is the period's hours value, <paramref name="minutes"/>
+    /// their billable minutes.
     /// </summary>
     public static MinimumResult Compute(MinimumTerms terms, decimal minimumBase, decimal hours, int minutes, decimal index = 1m)
     {

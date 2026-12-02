@@ -31,7 +31,7 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
 
         var report = await PreloadRunner.RunAsync(services, "prebill_parity", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         var parity = report.For("prebill-parity");
-        Assert.Equal(18L, parity.Read); // 11 open (7299 is closed and not invoiced), 4 invoiced (9006 is canceled) and 3 fixed invoice groups
+        Assert.Equal(19L, parity.Read); // 11 open (7299 is closed and not invoiced), 4 invoiced (9006 is canceled) and 4 fixed invoice groups
 
         await using (var scope = services.CreateTenantScope("prebill_parity"))
         {
@@ -59,6 +59,7 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
                     [4001] = PrebillParityOutcome.ItemMissing,
                     [4003] = PrebillParityOutcome.OutOfScope, // its Caso has no Matter
                     [4004] = PrebillParityOutcome.ItemMissing,
+                    [4005] = PrebillParityOutcome.ItemMissing, // the EXITO-flagged instalment's invoice
                     [7305] = PrebillParityOutcome.OutOfScope,
                 },
                 units.ToDictionary(u => u.Key, u => u.Value.Outcome),

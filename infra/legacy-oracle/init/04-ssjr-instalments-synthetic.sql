@@ -74,9 +74,10 @@ INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, 
   VALUES (103, 3, 1, 1500, DATE '2026-09-10', DATE '2026-08-01', DATE '2026-08-31', 'W', 77);
 INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, datavencimento, datainicial, datafinal, situacao)
   VALUES (103, 3, 2, 1500, DATE '2026-08-10', DATE '2026-07-01', DATE '2026-07-31', 'X');
-INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, datavencimento, exito, situacao)
--- a success-fee condition: milestone 3
-  VALUES (103, 1, 4, 30000, DATE '2027-06-30', 'S', 'N');
+-- 103/1/4: flagged EXITO (a hidden checkbox, CasoVencCondCobFA.dfm:281-291), billed by invoice 4005 below like any instalment:
+-- SISJURI's fixed queue sets 0 CONDICAOEXITO whatever the flag (OBJ:383), so it migrates as an instalment (billing-methods-m3b.md §3.1.1).
+INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, datavencimento, datainicial, datafinal, exito, situacao, fatura, orgncodig)
+  VALUES (103, 1, 4, 3000, DATE '2027-06-30', DATE '2027-05-01', DATE '2027-05-31', 'S', 'F', 4005, 1);
 -- 103/1/5: billed at its corrected value (1100 over a base of 1000).
 INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, valoratualizado, datavencimento, datainicial, datafinal, situacao, fatura, orgncodig)
   VALUES (103, 1, 5, 1000, 1100, DATE '2027-04-10', DATE '2027-03-01', DATE '2027-03-31', 'F', 4004, 1);
@@ -125,6 +126,11 @@ INSERT INTO rcr.condicoescasosfatura VALUES (103, 1, 5, 1100, 4004, 1);
 INSERT INTO rcr.fatura VALUES (1, 4004, NULL, 'A', TRUNC(ADD_MONTHS(SYSDATE, -1), 'MM') + 9, '103', 5, 'BRL', 1100, 110, 'N', 1100, 100, 'S', 0, 0);
 INSERT INTO rcr.fatpasta VALUES (1, 4004, '103', '0001', 1100, 0, 0, 0);
 INSERT INTO ssjr.condvencimentos_fatura (cod_cliente, pasta, sequencia, cod_endereco, fatura, orgncodig, situacao, valida, percentual, valor) VALUES (103, 1, 5, 5, 4004, 1, 'F', 'S', 100, 1000);
+-- 4005 bills the EXITO-flagged 103/1/4 as an ordinary fixed invoice (CONDICAOEXITO 0), 10% standard discount: equal once it is migrated.
+INSERT INTO rcr.condicoescasosfatura VALUES (103, 1, 4, 3000, 4005, 1);
+INSERT INTO rcr.fatura VALUES (1, 4005, NULL, 'A', TRUNC(ADD_MONTHS(SYSDATE, -1), 'MM') + 9, '103', 5, 'BRL', 3000, 300, 'N', 3000, 100, 'S', 0, 0);
+INSERT INTO rcr.fatpasta VALUES (1, 4005, '103', '0001', 3000, 0, 0, 0);
+INSERT INTO ssjr.condvencimentos_fatura (cod_cliente, pasta, sequencia, cod_endereco, fatura, orgncodig, situacao, valida, percentual, valor) VALUES (103, 1, 4, 5, 4005, 1, 'F', 'S', 100, 3000);
 INSERT INTO rcr.fatura VALUES (1, 4003, NULL, 'A', TRUNC(ADD_MONTHS(SYSDATE, -1), 'MM') + 9, '100', 1, 'BRL', 700, 0, 'N', 700, 100, 'S', 0, 0);
 INSERT INTO ssjr.condvencimentos_fatura (cod_cliente, pasta, sequencia, cod_endereco, fatura, orgncodig, situacao, valida, percentual, valor) VALUES (100, 99, 1, 1, 4003, 1, 'F', 'S', 100, 700);
 INSERT INTO rcr.pre_fatura VALUES (7304, '102', 5, 'BRL', DATE '2017-03-01', DATE '2017-02-28', 800, 0, 'N', 'S');

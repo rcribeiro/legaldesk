@@ -52,11 +52,17 @@ public static class BillingDataIssues
     /// </summary>
     public const string InstalmentNotOfferedInLegacy = "instalment-not-offered-in-legacy";
 
+    /// <summary>
+    /// SISJURI: the row is flagged <c>EXITO</c> (a hidden checkbox); SISJURI bills it as an ordinary instalment (OBJ:383), so it migrated as
+    /// one. The value is the flag. Success fees themselves are <c>RCR.CONDICAOEXITO</c> (billing-methods-m3b.md §3.1.1).
+    /// </summary>
+    public const string InstalmentFlaggedSuccess = "instalment-flagged-success";
+
     public static IReadOnlyList<string> InstalmentCodes { get; } =
     [
         InstalmentNotOfferedInLegacy, InstalmentOnOpenLegacyDraft, InstalmentBilledWithoutInvoice, InstalmentSituationUnknown, InstalmentCurrencyDiffers, InstalmentOutsideCoverage,
         InstalmentOnOpenLegacyPrebill, InstalmentOnClosedLegacyPrebill, InstalmentValueRounded, InstalmentValueNotPositive, InstalmentCorrectedNotPositive, InstalmentDueDateRepaired,
-        InstalmentRemovedInLegacy,
+        InstalmentRemovedInLegacy, InstalmentFlaggedSuccess,
     ];
 }
 
