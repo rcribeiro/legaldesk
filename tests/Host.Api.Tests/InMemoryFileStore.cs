@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LegalDesk.Platform.Storage.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 
 namespace LegalDesk.Host.Api.Tests;
 
@@ -89,4 +90,17 @@ internal static class ExportClient
 
     public static async Task<string> ExportStringAsync(this HttpClient api, string list, string query, CancellationToken ct) =>
         System.Text.Encoding.UTF8.GetString(await api.ExportBytesAsync(list, query, ct)).TrimStart('﻿');
+
+    /// <summary>The words a file is written in for a User who chose no language (pt-BR; docs/specs/exports.md §4.9).</summary>
+    public static readonly ListCsvLanguage Default = ListCsvLanguage.For(null);
+
+    /// <summary>A column's header cell as such a file writes it (quoted): <c>H("billable_minutes")</c>.</summary>
+    public static string H(string key) => ListCsv.Cell(Default.Header(key));
+
+    /// <summary>Several header cells joined as the file joins them.</summary>
+    public static string Headers(params string[] keys) => string.Join(';', keys.Select(H));
+
+    /// <summary>An enum value's cell as such a file writes it (quoted).</summary>
+    public static string V(Enum value) => ListCsv.Cell(value, Default);
+
 }

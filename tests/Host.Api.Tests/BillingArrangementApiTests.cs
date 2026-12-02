@@ -276,7 +276,7 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database) : Billi
             {
                 var export = (await source.PrepareAsync("", new ExportActor("t", permissions.ToHashSet()), ct)).Export!;
                 using var stream = new MemoryStream();
-                await export.WriteAsync(stream, null, ct);
+                await export.WriteAsync(stream, null, LegalDesk.Platform.Tenancy.Contracts.Lists.ListCsvLanguage.Machine, ct);
                 return System.Text.Encoding.UTF8.GetString(stream.ToArray()).Split('\n')[0];
             }
 

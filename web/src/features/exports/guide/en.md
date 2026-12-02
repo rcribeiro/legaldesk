@@ -12,6 +12,10 @@ The file has the rows as they were when the export started: what someone changes
 
 Each person can have up to 3 exports in progress at a time.
 
+## What language the file is in
+
+The file is in the language you use LegalDesk in: column headings ("Code", "Name", "Status"), yes and no, and statuses ("Open", "Unbilled", "Pending review") come out in Portuguese, English or Spanish, following the language chosen in your account menu. Dates (`2026-11-30`), numbers (with a decimal point) and codes always come out the same way, and the columns are always in the same order, in every language, so a spreadsheet or program that reads the file works for everyone.
+
 ## My exports
 
 **My exports** (in your account menu) holds every list you exported:

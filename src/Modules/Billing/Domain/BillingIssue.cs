@@ -153,6 +153,23 @@ public sealed class BillingIssue
             CheckedAt = now,
         };
 
+    /// <summary>
+    /// A check about a whole arrangement found its cause again after the issue was closed this month: a resolved issue reopens; one a User
+    /// dismissed stays dismissed. Its detail as found now either way. True when reopened.
+    /// </summary>
+    internal bool ReopenedByCheck(Guid arrangementId, string? detail, DateTimeOffset now)
+    {
+        ArrangementId = arrangementId;
+        Rechecked(detail, now);
+        if (State != BillingIssueState.Resolved)
+        {
+            return false;
+        }
+
+        Reopen();
+        return true;
+    }
+
     /// <summary>The same check found the cause again: its detail as found now, one more attempt.</summary>
     internal void Rechecked(string? detail, DateTimeOffset now)
     {

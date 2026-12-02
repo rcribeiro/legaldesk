@@ -5,7 +5,7 @@ namespace LegalDesk.Modules.TimeExpense.Domain;
 /// <summary>
 /// A Professional's Hours Target (glossary: Hours Target; docs/specs/home-dashboard.md §4): each working day is expected to
 /// have the hours per day of the Professional Period in effect that month (ADR-0033: <see cref="Professional.PeriodFor"/>,
-/// never the current values), from the first period's start and not after the day the Professional left. Missing Time is
+/// never the current values), from the day the Professional started and not after the day they left. Missing Time is
 /// what a working day lacks: never negative. All recorded time counts, billable or not (LegalDesk 12 does the same).
 /// <para>
 /// Working days are the Business Days of the calendar of the Office of that month's Professional Period (ADR-0054 §4-§5); a
@@ -20,7 +20,7 @@ public static class HoursTarget
     /// </summary>
     public static IEnumerable<ExpectedDay> ExpectedDays(Professional professional, DateOnly from, DateOnly to, BusinessCalendars calendars)
     {
-        var first = professional.Periods[0].StartsOn;
+        var first = FirstDay(professional);
         var last = professional.LeftOn ?? DateOnly.MaxValue;
         var start = from > first ? from : first;
         var end = to < last ? to : last;
@@ -42,7 +42,7 @@ public static class HoursTarget
     /// <summary>The expected minutes of each working day of <paramref name="professional"/> from <paramref name="from"/> to <paramref name="to"/>.</summary>
     public static IEnumerable<ExpectedDay> ExpectedDays(Professional professional, DateOnly from, DateOnly to, Func<DateOnly, bool> isWorkingDay)
     {
-        var first = professional.Periods[0].StartsOn;
+        var first = FirstDay(professional);
         var last = professional.LeftOn ?? DateOnly.MaxValue;
         var start = from > first ? from : first;
         var end = to < last ? to : last;
@@ -54,6 +54,13 @@ public static class HoursTarget
             }
         }
     }
+
+    /// <summary>
+    /// The first day anything is expected: the day the Professional started, though the first period starts on the 1st of that
+    /// month (walkthrough I-08). Nothing is expected after the day they left either.
+    /// </summary>
+    private static DateOnly FirstDay(Professional professional) =>
+        professional.StartedOn > professional.Periods[0].StartsOn ? professional.StartedOn : professional.Periods[0].StartsOn;
 
     /// <summary>What a day lacks: expected minus recorded, never below zero.</summary>
     public static decimal Missing(decimal expectedMinutes, decimal recordedMinutes) => Math.Max(0m, expectedMinutes - recordedMinutes);

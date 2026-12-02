@@ -12,6 +12,10 @@ El archivo trae las filas como estaban cuando empezó la exportación: lo que al
 
 Cada persona puede tener hasta 3 exportaciones en curso al mismo tiempo.
 
+## En qué idioma viene el archivo
+
+El archivo viene en el idioma en que usas LegalDesk: los títulos de las columnas ("Código", "Nombre", "Estado"), sí y no, y los estados ("En curso", "Pendiente", "Pendiente de revisión") salen en portugués, inglés o español, según el idioma elegido en el menú de tu cuenta. Las fechas (`2026-11-30`), los números (con punto decimal) y los códigos salen siempre igual, y las columnas vienen siempre en el mismo orden, en cualquier idioma: así, una planilla o un programa que lea el archivo funciona para todos.
+
 ## Mis exportaciones
 
 En **Mis exportaciones** (en el menú de tu cuenta) están todas las listas que exportaste:

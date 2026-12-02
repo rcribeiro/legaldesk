@@ -305,7 +305,7 @@ Measured on the **large synthetic Tenant**: 200 Professionals, 3 years of entrie
    - Status: "Abaixo do esperado", 7:30 behind.
    - The summary reads "16 h 30 min de 40 h nesta semana".
 3. **Period change.** For December with the same data, the target is 23 working days × 8 h = 184:00, and the target to date is 7 × 8 = 56:00.
-4. **Target from the Professional Period.** Carla's first period starts in 2026-12 with 6 h/day, so her December target is 23 days × 6 h = 138:00 (asserted on `HoursTarget`; she has no sign-in, so no Home Dashboard shows it). A User without a Professional doesn't find `time.my-hours-target` in the catalogue.
+4. **Target from the Professional Period.** Carla's first period starts in 2026-12 with 6 h/day, so her December target is 23 days × 6 h = 138:00 (asserted on `HoursTarget`; she has no sign-in, so no Home Dashboard shows it). Nothing is expected before the Professional's start day, though the first period starts on the 1st of that month (walkthrough I-08): a Professional who started on 26/11 has a November target from 26/11 only. A User without a Professional doesn't find `time.my-hours-target` in the catalogue.
 5. **Missing time.** Bruno has 7:00 on 2026-12-01, nothing on 2026-12-02, and 8:00 on 2026-12-03 to 2026-12-04. Today is excluded.
    - The list shows 2026-12-08 (1:30 missing), 2026-12-02 (8:00 missing) and 2026-12-01 (1:00 missing).
    - Weekend days never appear.

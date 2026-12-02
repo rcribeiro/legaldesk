@@ -236,6 +236,8 @@ export function StatusTabs({
     value: string;
     label: string;
     count?: number;
+    /** The count was bounded (a broad search counts at most 1,000): shown as "1.000+". */
+    atLeast?: boolean;
     tone?: "success" | "neutral";
     disabled?: boolean;
     title?: string;
@@ -272,6 +274,7 @@ export function StatusTabs({
               )}
             >
               {t.count}
+              {t.atLeast && "+"}
             </span>
           )}
         </button>
@@ -406,11 +409,16 @@ export function ListError({ message, onClear }: { message: string; onClear: () =
 }
 
 /** How many records the list holds with these filters, announced to screen readers when sorting or filtering changes it. */
-export function ResultCount({ count }: { count: number | null }) {
+/** "25 registros"; with `atLeast` (a bounded count) "1.000+ registros". */
+export function ResultCount({ count, atLeast = false }: { count: number | null; atLeast?: boolean }) {
   const { m, format, count: formatCount } = useI18n(listMessages);
   return (
     <p role="status" className="text-xs text-muted-foreground" data-testid="result-count">
-      {count === null ? "" : count === 1 ? m.oneResult : format(m.results, { count: formatCount(count) })}
+      {count === null
+        ? ""
+        : count === 1 && !atLeast
+          ? m.oneResult
+          : format(m.results, { count: formatCount(count) + (atLeast ? "+" : "") })}
     </p>
   );
 }
