@@ -34,6 +34,17 @@ public sealed class RatesPreloadTests(DatabaseFixture database, LegacyOracleFixt
         }.Concat(storage.Settings)).Build();
         await using var services = PreloadRunner.BuildServices(configuration);
 
+        // ts-3's parity rows of every run so far, for a failure message (outcome, problem, our and the legacy value and currency).
+        async Task<string> Ts3Async()
+        {
+            await using var scope = services.CreateTenantScope("rates_preload");
+            var rows = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().ValuationParity.AsNoTracking()
+                .Where(r => r.LegacyId == "ts-3").OrderBy(r => r.RunAt).ToListAsync(ct);
+            return rows.Count == 0
+                ? "no parity row (not read)"
+                : string.Join(" | ", rows.Select(r => $"{r.RunAt:O} {r.Outcome} problem={r.Problem ?? "-"} ours={r.Value} {r.Currency} legacy={r.LegacyValue} {r.LegacyCurrency} status={r.BillingStatus}"));
+        }
+
         var first = await PreloadRunner.RunAsync(services, "rates_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         Dictionary<string, Guid> firstIds;
         await using (var scope = services.CreateTenantScope("rates_preload"))
@@ -47,13 +58,20 @@ public sealed class RatesPreloadTests(DatabaseFixture database, LegacyOracleFixt
             // Every outcome kind, each from one synthetic case (infra/legacy-oracle/init); March's entries are the personal-rate case.
             var parity = report.For("valuation-parity");
             long Outcome(string code) => parity.Totals.GetValueOrDefault($"outcome:{code}");
-            Assert.Equal(1L, Outcome(ParityOutcome.LegacyZero));
-            Assert.Equal(1L, Outcome(ParityOutcome.Differs));
-            Assert.Equal(1L, Outcome(ParityOutcome.BilledKept));
-            Assert.Equal(1L, Outcome(ParityOutcome.Rounding));
-            Assert.Equal(1L, Outcome(ParityOutcome.Currency));
-            Assert.Equal(1L, Outcome(ParityOutcome.NoRate));
-            Assert.Equal(6L, Outcome(ParityOutcome.LegacyMissing)); // LegalDesk 12 entries never synced to SISJURI (no TIME_SHEET row), ts-9 included
+            // LegalDesk 12 entries never synced to SISJURI (no TIME_SHEET row), ts-9 included, are legacy-missing. On a mismatch the failure
+            // shows every outcome's total and ts-3's parity rows (the no-rate case; once seen as 0 on an Oracle shard, then not again).
+            (string Code, long Expected)[] expected =
+            [
+                (ParityOutcome.LegacyZero, 1), (ParityOutcome.Differs, 1), (ParityOutcome.BilledKept, 1), (ParityOutcome.Rounding, 1),
+                (ParityOutcome.Currency, 1), (ParityOutcome.NoRate, 1), (ParityOutcome.LegacyMissing, 6),
+            ];
+            if (expected.Any(e => Outcome(e.Code) != e.Expected))
+            {
+                Assert.Fail($"Parity outcomes differ: expected {string.Join(", ", expected.Select(e => $"{e.Code}={e.Expected}"))}; "
+                    + $"totals {string.Join(", ", parity.Totals.Where(t => t.Key.StartsWith("outcome:", StringComparison.Ordinal)).OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => $"{t.Key}={t.Value}"))}; "
+                    + $"read {parity.Read}; ts-3: {await Ts3Async()}");
+            }
+
             Assert.True(Outcome(ParityOutcome.PersonalRateCategory) > 0);
             Assert.Equal(parity.Read, parity.Totals.Where(t => t.Key.StartsWith("outcome:", StringComparison.Ordinal)).Sum(t => t.Value));
             Assert.Equal(
