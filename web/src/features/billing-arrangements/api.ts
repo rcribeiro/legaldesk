@@ -199,7 +199,8 @@ export type Instalment = {
   referenceStart: string;
   referenceEnd: string;
   dueDate: string;
-  baseValue: number;
+  /** Null without billing.view-amounts. */
+  baseValue: number | null;
   correctedValue: number | null;
   currency: string;
   description: string | null;
@@ -224,7 +225,8 @@ export type InstalmentPreview = {
   matterCode: string | null;
   currency: string;
   referenceEnd: string;
-  items: { number: number; referenceStart: string; referenceEnd: string; dueDate: string; value: number }[];
+  /** Each value is null without billing.view-amounts. */
+  items: { number: number; referenceStart: string; referenceEnd: string; dueDate: string; value: number | null }[];
 };
 
 export type Arrangement = {

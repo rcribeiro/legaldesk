@@ -207,10 +207,14 @@ export function InstalmentsPanel({
   async function generate() {
     // What would be generated, shown before it is (SISJURI's rule: due dates up to the reference end; owner decision 2026-12-02).
     const preview = await api.get<InstalmentPreview>(`${base}/preview`);
-    if (!preview.ok) return fail(preview.problems, preview.message);
+    if (!preview.ok) {
+      const code = preview.problems[0]?.code;
+      if (code === "no-instalments") return setFailure(m.previewNone);
+      if (code === "pending-instalments") return setFailure(m.generateDisabled);
+      return fail(preview.problems, preview.message);
+    }
     const p = preview.data;
     const items = p.items;
-    if (items.length === 0) return setFailure(format(m.previewNone, { end: date(p.referenceEnd) }));
     const ok = await confirm({
       title: m.previewTitle,
       description: (
@@ -242,7 +246,7 @@ export function InstalmentsPanel({
                       {date(i.referenceStart)} – {date(i.referenceEnd)}
                     </td>
                     <td className="px-2 py-1">{date(i.dueDate)}</td>
-                    <td className="px-2 py-1 text-right">{money(i.value, p.currency)}</td>
+                    <td className="px-2 py-1 text-right">{i.value === null ? "—" : money(i.value, p.currency)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -386,6 +390,8 @@ export function InstalmentsPanel({
                             currency={i.currency}
                           />
                         </span>
+                      ) : i.baseValue === null ? (
+                        "—"
                       ) : (
                         money(i.baseValue, i.currency)
                       )}
@@ -434,9 +440,12 @@ export function InstalmentsPanel({
                                 size="sm"
                                 variant="ghost"
                                 aria-label={`${m.editInstalment} ${i.number}`}
-                                disabled={i.locked}
-                                title={i.locked ? lockedWhy : m.editInstalment}
+                                disabled={i.locked || i.baseValue === null}
+                                title={
+                                  i.locked ? lockedWhy : i.baseValue === null ? m.amountsHiddenWhy : m.editInstalment
+                                }
                                 onClick={() =>
+                                  i.baseValue !== null &&
                                   setEditing({
                                     id: i.id,
                                     dueDate: i.dueDate,

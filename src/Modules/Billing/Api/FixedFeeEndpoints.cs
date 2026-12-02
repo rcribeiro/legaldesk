@@ -19,12 +19,17 @@ internal static class FixedFeeEndpoints
         var read = endpoints.MapGroup("/api/billing-arrangements/{id:guid}/instalments").RequirePermission(BillingArrangementEndpoints.ReadPermissions).WithTags("Billing arrangements");
         var edit = endpoints.MapGroup("/api/billing-arrangements/{id:guid}/instalments").RequirePermission(Permissions.BillingArrangementsEdit).WithTags("Billing arrangements");
 
-        read.MapGet("/", async (Guid id, DateOnly? afterDue, int? afterNumber, int? pageSize, FixedFeeService service, CancellationToken ct) =>
-            await service.ListAsync(id, afterDue, afterNumber, pageSize ?? 50, ct) is { } page ? Results.Ok(page) : Results.NotFound());
+        // Instalment values are amounts: blank without billing.view-amounts (prebill-emission.md §3.11), like the Pre-bills'.
+        read.MapGet("/", async (Guid id, DateOnly? afterDue, int? afterNumber, int? pageSize, FixedFeeService service, HttpContext http, CancellationToken ct) =>
+            await service.ListAsync(id, afterDue, afterNumber, pageSize ?? 50, ct) is { } page
+                ? Results.Ok(await http.HasPermissionAsync(Permissions.BillingViewAmounts) ? page : page.WithoutAmounts())
+                : Results.NotFound());
 
         // What generating would create, changing nothing (shown before the User confirms).
-        edit.MapGet("/preview", async (Guid id, Guid? matterId, FixedFeeService service, CancellationToken ct) =>
-            ToHttp(await service.PreviewAsync(id, matterId, ct)));
+        edit.MapGet("/preview", async (Guid id, Guid? matterId, FixedFeeService service, HttpContext http, CancellationToken ct) =>
+            await service.PreviewAsync(id, matterId, ct) is var outcome && outcome.Value is { } preview && !await http.HasPermissionAsync(Permissions.BillingViewAmounts)
+                ? Results.Ok(preview.WithoutAmounts())
+                : ToHttp(outcome));
 
         edit.MapPost("/generate", async (Guid id, GenerateRequest request, FixedFeeService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.GenerateAsync(id, request.Version ?? 0, request.MatterId, FeeTypeEndpoints.ActorOf(http), ct)));
