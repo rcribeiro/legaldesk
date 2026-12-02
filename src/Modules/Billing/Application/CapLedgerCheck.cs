@@ -64,6 +64,11 @@ internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock)
             {
                 var ids = differ.Select(a => a.Id).ToList();
                 var matters = await MattersForAsync(ids, ct);
+                // This month's closed mismatches on those Matters (one issue per code, Matter, Item Kind and month): met again, not duplicated.
+                var month = Months.Start(today);
+                var shownOn = matters.Values.Distinct().ToList();
+                var closed = (await db.Issues.Where(i => i.Code == Mismatch && i.Month == month && i.State != BillingIssueState.Open && shownOn.Contains(i.MatterId))
+                    .ToListAsync(ct)).GroupBy(i => i.MatterId).ToDictionary(g => g.Key, g => g.First());
                 foreach (var a in differ)
                 {
                     mismatches++;
@@ -72,7 +77,15 @@ internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock)
                     {
                         issue.Rechecked(detail, now);
                     }
-                    else if (matters.TryGetValue(a.Id, out var matter))
+                    else if (matters.TryGetValue(a.Id, out var matter) && closed.TryGetValue(matter, out var earlier))
+                    {
+                        // Resolved earlier this month: reopened. Dismissed by a User: kept dismissed, its detail as found now.
+                        if (earlier.ReopenedByCheck(a.Id, detail, now))
+                        {
+                            db.IssueEvents.Add(BillingIssueEvent.Record(earlier.Id, BillingIssueEventKind.Recurred, SystemUser, now));
+                        }
+                    }
+                    else if (matters.TryGetValue(a.Id, out matter))
                     {
                         issue = BillingIssue.RaiseForArrangement(Mismatch, a.Id, a.ClientId, matter, today, detail, SystemUser, now, today);
                         db.Issues.Add(issue);
