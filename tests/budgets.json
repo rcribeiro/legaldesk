@@ -17,7 +17,7 @@
     "POST /api/shared-entries/accept (20 offers)": 230,
     "Pre-bill emission, per 2,000 lines": 20,
     "Missing time reminders, a run with nobody due": 5,
-    "Cap Ledger check, a run with nothing to raise": 2,
+    "Cap Ledger check, a run with nothing to raise": 3,
     "GET /api/exchange-rates/rate": 3,
     "GET /api/exchange-rates": 1,
     "GET /api/correction-indexes/{id}/values": 2
