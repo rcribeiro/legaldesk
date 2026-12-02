@@ -75,6 +75,74 @@ public sealed class BillingDemoData(IServiceProvider services)
         return id.Value;
     }
 
+    /// <summary>
+    /// The Rate Table with code <paramref name="code"/> (made if missing, in <paramref name="currency"/>, with these hourly rates per
+    /// Category from <paramref name="fromMonth"/>). A table that already exists is kept as it is, its rates included.
+    /// </summary>
+    public async Task<Guid> EnsureRateTableAsync(
+        string code, string name, string currency, DateOnly fromMonth, IReadOnlyList<(Guid CategoryId, decimal Rate)> rates, CancellationToken ct)
+    {
+        if (await Db.RateTables.AsNoTracking().Where(t => t.Code == code).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct) is { } id)
+        {
+            return id;
+        }
+
+        var tables = services.GetRequiredService<RateTableService>();
+        var table = Check(await tables.CreateAsync(new RateTableData(code, name, Active: true), currency, fromMonth, Seed, ct), $"rate table {code}");
+        Check(await tables.SetVersionAsync(table.Id, table.Version, fromMonth, rates.Select(r => new CategoryRateInput(r.CategoryId, r.Rate)).ToList(), Seed, ct),
+            $"rates of {code}");
+        return table.Id;
+    }
+
+    /// <summary>The Client's default Rate Table, set only when the Client has none (so new Matters start with it).</summary>
+    public async Task EnsureClientRateDefaultAsync(Guid clientId, Guid rateTableId, CancellationToken ct)
+    {
+        if (await Db.ClientRateDefaults.AsNoTracking().AnyAsync(d => d.ClientId == clientId, ct))
+        {
+            return;
+        }
+
+        Check(await services.GetRequiredService<MatterRateTermsService>().SaveClientDefaultAsync(clientId, 0, rateTableId, Seed, ct), $"default rate table of {clientId}");
+    }
+
+    /// <summary>The Matter's Rate Terms: the table from <paramref name="fromMonth"/>, added only when the Matter has no terms yet.</summary>
+    public async Task EnsureMatterRateTermsAsync(Guid matterId, Guid rateTableId, DateOnly fromMonth, CancellationToken ct)
+    {
+        if (await Db.MatterRateTerms.AsNoTracking().AnyAsync(t => t.MatterId == matterId, ct))
+        {
+            return;
+        }
+
+        Check(await services.GetRequiredService<MatterRateTermsService>().SaveAsync(
+            matterId, [new MatterRateTermsInput(null, 0, fromMonth, rateTableId, HourlyTariff.None, null, null)], [], Seed, ct), $"rate terms of {matterId}");
+    }
+
+    /// <summary>
+    /// Sets the billing method of the arrangement that bills the Matter's fees (its own) to the first active Fee Type of
+    /// <paramref name="method"/>, with these terms. Only an arrangement still as the Matter got it (billed by the hour, no fixed fee,
+    /// no caps) is changed: one a User or an earlier run changed is left alone.
+    /// </summary>
+    public async Task EnsureMethodAsync(
+        Guid matterId, BillingMethod method, FixedFeeTerms? fixedFee, MinimumTerms? minimum, CapTerms? caps, CancellationToken ct)
+    {
+        var id = await Db.Coverage.AsNoTracking().Where(c => c.MatterId == matterId && c.ItemKind == ItemKind.Fees && c.ToMonth == null)
+            .Select(c => (Guid?)c.ArrangementId).FirstOrDefaultAsync(ct)
+            ?? throw new InvalidOperationException($"Demo seed: the Matter {matterId} has no arrangement for its fees.");
+        var arrangement = await Db.Arrangements.AsNoTracking().FirstAsync(a => a.Id == id, ct);
+        var hourly = await HourlyAsync(ct);
+        if ((arrangement.FeeTypeId is { } feeType && feeType != hourly) || arrangement.FixedFee.BaseValue is not null || arrangement.Caps.OverallAmount is not null)
+        {
+            return;
+        }
+
+        var target = await Db.FeeTypes.AsNoTracking().Where(t => t.Method == method && t.Active).OrderBy(t => t.Code).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct)
+            ?? throw new InvalidOperationException($"Demo seed: the Tenant has no active {method} Fee Type.");
+        var data = new ArrangementData(arrangement.Name, target, arrangement.Currency, arrangement.InvoiceLanguage, arrangement.CoverLetterLanguage,
+            arrangement.Narrative, arrangement.Notes, FixedFee: fixedFee, Minimum: minimum, Caps: caps);
+        var payors = arrangement.Payors.Select(p => new PayorData(p.PersonId, p.AddressId, p.Share, p.PoNumber)).ToList();
+        Check(await Arrangements.UpdateAsync(id, arrangement.Version, data, payors, Seed, ct), $"method of {arrangement.Name}");
+    }
+
     private async Task<Guid> HourlyAsync(CancellationToken ct) =>
         await Db.FeeTypes.AsNoTracking().Where(t => t.Method == BillingMethod.Hourly && t.Active).OrderBy(t => t.Code).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct)
         ?? throw new InvalidOperationException("Demo seed: the Tenant has no active hourly Fee Type.");

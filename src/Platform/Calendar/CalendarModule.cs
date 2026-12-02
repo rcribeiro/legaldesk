@@ -35,6 +35,7 @@ public static class CalendarModule
         services.AddScoped<IPreloadStep, FirmHolidaysPreload>();
         services.AddScoped<LegalDesk.Platform.DataIssues.Contracts.IDataIssueRecords, CalendarDataIssueRecords>();
         services.AddScoped<HolidayImportService>();
+        services.AddScoped<Demo.CalendarDemoData>(); // the demo Tenant's seed only (make seed)
         services.AddScoped<ITenantSettingsProvider, CalendarSettings>();
         services.AddPeriodicJob<HolidayReminder>();
         services.AddNotificationKind(HolidayReminder.Definition);

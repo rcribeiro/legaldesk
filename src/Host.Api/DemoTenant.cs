@@ -1,8 +1,11 @@
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Demo;
 using LegalDesk.Modules.Legal.Demo;
+using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.TimeExpense.Demo;
+using LegalDesk.Platform.Calendar.Demo;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Identity.Demo;
 using LegalDesk.Platform.Tenancy;
 
 namespace LegalDesk.Host.Api;
@@ -42,6 +45,25 @@ internal static class DemoTenant
     /// <summary>Clients and Matters open from this day, so coverage and history read the same on every run.</summary>
     private static readonly DateOnly OpenedOn = new(2026, 9, 1);
 
+    /// <summary>The custom Profile with the Faturista's Permissions but no amounts (<c>billing.view-amounts</c>), given to nobody.</summary>
+    public const string BillingClerkWithoutAmounts = "Faturista sem valores";
+
+    /// <summary>The demo Rate Table's code, its first month and its hourly rate per Category, in BRL.</summary>
+    public const string RateTableCode = "DEMO-BRL";
+
+    private static readonly DateOnly RatesFrom = new(2026, 1, 1);
+
+    /// <summary>The first month of the demo minimum (Valor mínimo).</summary>
+    private static readonly DateOnly MinimumFrom = new(2026, 11, 1);
+
+    private static readonly IReadOnlyDictionary<string, decimal> Rates = new Dictionary<string, decimal>
+    {
+        [Category.Partner] = 950m, [Category.Lawyer] = 600m, [Category.Paralegal] = 300m, [Category.Trainee] = 180m,
+    };
+
+    /// <summary>The years whose national holidays the seed imports.</summary>
+    public static readonly int[] HolidayYears = [2026, 2027];
+
     /// <summary>When the demo Professionals started, and so when their Work Group memberships begin.</summary>
     private static readonly DateOnly ProfessionalsStart = new(2024, 2, 1);
 
@@ -55,6 +77,13 @@ internal static class DemoTenant
         {
             await assignments.AssignBuiltInAsync(user.Login, user.Profile, "seed", ct);
         }
+
+        // A Faturista who sees no amounts, to try the hidden-amount screens: Tenant Admins give it to a User when they need it.
+        await sp.GetRequiredService<IdentityDemoData>().EnsureCopyAsync(BillingClerkWithoutAmounts,
+            "Demonstração: as permissões do Faturista, sem ver valores de faturamento.", BuiltInProfiles.BillingClerk, [Permissions.BillingViewAmounts], ct);
+
+        // National holidays by law, as Feriados do escritório › Importar feriados would add them.
+        await sp.GetRequiredService<CalendarDemoData>().EnsureNationalHolidaysAsync(HolidayYears, ct);
 
         await SeedRecordsAsync(sp.GetRequiredService<LegalDemoData>(), sp.GetRequiredService<TimeExpenseDemoData>(), sp.GetRequiredService<BillingDemoData>(), ct);
     }
@@ -96,6 +125,25 @@ internal static class DemoTenant
         var advisory = await legal.EnsureMatterAsync(aurora, "Consultoria trabalhista contínua", OpenedOn, carla, office, ct);
         var claim = await legal.EnsureMatterAsync(aurora, "Reclamação trabalhista – filial Campinas", OpenedOn, null, office, ct);
 
+        // A Rate Table in BRL from 01/2026 with a rate per Category: the Clients' default and every hourly Matter's terms, so hourly
+        // pre-bills value their time (ADR-0039).
+        var rateTable = await billing.EnsureRateTableAsync(RateTableCode, "Tabela padrão (demonstração)", "BRL", RatesFrom,
+            [.. Category.All.Select(c => (categories[c.Code], Rates[c.Code]))], ct);
+        await billing.EnsureClientRateDefaultAsync(horizonte, rateTable, ct);
+        await billing.EnsureClientRateDefaultAsync(aurora, rateTable, ct);
+
+        // One Matter billed with a minimum per month and one with an overall cap, so the method terms show (billing-methods-m3.md §3.3-3.4).
+        var minimumMatter = await legal.EnsureMatterAsync(horizonte, "Consultoria tributária – valor mínimo", OpenedOn, carla, office, ct);
+        var cappedMatter = await legal.EnsureMatterAsync(aurora, "Auditoria trabalhista – limite geral", OpenedOn, carla, office, ct);
+        await billing.EnsureMethodAsync(minimumMatter, BillingMethod.MinimumValue,
+            new FixedFeeTerms { Currency = "BRL", BaseValue = 3000m, PeriodicityMonths = 1, ReferenceStart = MinimumFrom, Correction = FixedFeeCorrection.None },
+            new MinimumTerms { Variant = MinimumVariant.Plain }, null, ct);
+        await billing.EnsureMethodAsync(cappedMatter, BillingMethod.HourlyOverallCap, null, null, new CapTerms { Currency = "BRL", OverallAmount = 40000m }, ct);
+        foreach (var matter in new[] { contract, collection, advisory, claim, minimumMatter, cappedMatter })
+        {
+            await billing.EnsureMatterRateTermsAsync(matter, rateTable, RatesFrom, ct);
+        }
+
         // Billing Arrangements (ADR-0045): two Payors on one Matter's own arrangement; one Matter whose expenses another
         // arrangement bills; two Matters whose fees one arrangement bills.
         await billing.EnsurePayorsAsync(contract, [(await legal.ClientPersonAsync(horizonte, ct), 60m), (insurer, 40m)], ct);
@@ -129,6 +177,30 @@ internal static class DemoTenant
             [new(research, days[1], 90, "Pesquisa sobre banco de horas"), new(research, days[2], 60, "Levantamento de convenções coletivas")], ct);
         await time.EnsureTimeEntriesAsync(professionals["heitor.trainee"], claim, "heitor.trainee",
             [new(drafting, days[3], 120, "Rascunho da contestação")], ct);
+        await time.EnsureTimeEntriesAsync(professionals["bruno.lawyer"], minimumMatter, "bruno.lawyer",
+            [new(research, days[2], 60, "Análise de enquadramento tributário")], ct);
+        await time.EnsureTimeEntriesAsync(carla, cappedMatter, "carla.partner",
+            [new(review, days[1], 120, "Revisão dos contratos de trabalho da auditoria")], ct);
+
+        // Gabriela's document work billed as Bruno (ADR-0053 §7), so the billed-as marker shows on the review screens; Carla reviews.
+        await time.EnsureBilledAsAsync(professionals["gabi.paralegal"], collection, "Organização dos documentos de cobrança", professionals["bruno.lawyer"],
+            "carla.partner", ct);
+
+        // Vacations (docs/specs/timesheet-productivity.md §3.9): a Complementary Time Client with a Vacation Matter and an Activity Type,
+        // set only where the Tenant has none yet.
+        var (complementary, vacationMatter, vacationActivity) = await time.VacationSettingsAsync(ct);
+        if (complementary is null && vacationMatter is null)
+        {
+            complementary = await legal.EnsureClientAsync("Escritório Demonstração – tempo interno Ltda.", "990000090001", null, OpenedOn, ct);
+            vacationMatter = await legal.EnsureMatterAsync(complementary.Value, "Férias", OpenedOn, null, office, ct);
+            await billing.EnsureMethodAsync(vacationMatter.Value, BillingMethod.NoCharge, null, null, null, ct);
+        }
+        else
+        {
+            (complementary, vacationMatter) = (null, null); // one of them is the Tenant's choice: both stay as they are
+        }
+
+        await time.EnsureVacationSettingsAsync(complementary, vacationMatter, vacationActivity ?? await time.EnsureActivityTypeAsync("Férias", ct), ct);
     }
 
     /// <summary>The last <paramref name="count"/> weekdays up to today in Brasília, most recent first.</summary>
