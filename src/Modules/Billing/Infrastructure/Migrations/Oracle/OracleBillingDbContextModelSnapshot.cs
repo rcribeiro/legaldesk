@@ -2100,7 +2100,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.ToTable("PREBILL_LINE", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PREBILL_LINE_KIND", "KIND IN ('Time', 'Instalment', 'TimeInFixedFee', 'MinimumAdjustment')");
+                            t.HasCheckConstraint("CK_PREBILL_LINE_KIND", "KIND IN ('Time', 'Instalment', 'TimeInFixedFee', 'MinimumAdjustment', 'ExcessAllowance')");
                         });
                 });
 
