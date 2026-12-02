@@ -18,7 +18,6 @@ Prebill generation also records here whatever stops an arrangement's prebill. Th
 - **Time entry values still updating**: a rate change was still being applied; generate again in a few minutes.
 - **Billing method not available yet**: prebill generation handles hourly billing, flat fees in installments and minimum fees, without adjustment; arrangements with another method get this issue.
 - **Many minimum fee periods at once**: more than three periods ended without being billed (the flat fee's reference start is in the past). On the arrangement, use **Bill the periods** or change the reference start.
-- **Minimum fee from the previous system to check**: the minimum fee terms came from the previous system and nobody has saved the arrangement since; the matter may be one whose billing was stopped there. Check the arrangement and save it: the next generation bills the minimum.
 
 Once the cause is fixed, the next prebill generation for that arrangement generates it and the issue resolves by itself.
 

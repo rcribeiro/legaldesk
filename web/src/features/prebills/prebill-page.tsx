@@ -636,9 +636,11 @@ function SectionLines({
       const a = minimumOf(line.instalment);
       const [from, to] = (a?.period ?? "").split("/");
       const period = from && to ? `${date(from)} – ${date(to)}` : "";
-      // Without amounts the sign isn't known: a plain minimum only ever tops up; the other calculations say "adjustment".
-      const label =
-        line.value !== null && line.value < 0
+      // Late entries of a billed period: what they add to it. Without amounts the sign isn't known: a plain minimum only ever
+      // tops up; the other calculations say "adjustment".
+      const label = a?.late
+        ? m.kindMinimumLate
+        : line.value !== null && line.value < 0
           ? a?.variant === "MinimumDiscount"
             ? m.kindMinimumDiscount
             : m.kindMinimumAdjustment

@@ -316,13 +316,16 @@ export function reviewStates(value: string | null): { approval: string | null; b
 }
 
 /** A minimum-fee adjustment line's period (yyyy-MM-dd/yyyy-MM-dd) and calculation from its JSON, or null when unreadable. */
-export function minimumOf(value: string | null): { period: string | null; variant: string | null } | null {
+export function minimumOf(
+  value: string | null,
+): { period: string | null; variant: string | null; late: boolean } | null {
   if (!value) return null;
   try {
-    const parsed = JSON.parse(value) as { period?: unknown; variant?: unknown };
+    const parsed = JSON.parse(value) as { period?: unknown; variant?: unknown; late?: unknown };
     return {
       period: typeof parsed.period === "string" ? parsed.period : null,
       variant: typeof parsed.variant === "string" ? parsed.variant : null,
+      late: parsed.late === true,
     };
   } catch {
     return null;

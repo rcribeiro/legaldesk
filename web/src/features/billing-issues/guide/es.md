@@ -18,7 +18,6 @@ La generación de prefacturas también registra aquí lo que impide la prefactur
 - **Valores de los registros en actualización**: un cambio de tarifa horaria todavía se estaba aplicando; genera de nuevo en unos minutos.
 - **Forma de cobro aún no disponible**: la generación de prefacturas atiende el cobro por hora, el honorario fijo en cuotas y el valor mínimo, sin ajuste; los acuerdos con otra forma tienen esta pendiente.
 - **Muchos períodos de valor mínimo a la vez**: más de tres períodos terminaron sin cobrarse (la referencia inicial del fijo está en el pasado). En el acuerdo, usa **Cobrar los períodos** o cambia la referencia inicial.
-- **Valor mínimo traído del sistema anterior por revisar**: las condiciones del valor mínimo vinieron del sistema anterior y nadie guardó el acuerdo desde entonces; puede ser un asunto cuyo cobro se cerró allí. Revisa el acuerdo y guárdalo: la próxima generación cobra el valor mínimo.
 
 Corregida la causa, la próxima generación de prefacturas de ese acuerdo la genera y la pendiente se resuelve sola.
 

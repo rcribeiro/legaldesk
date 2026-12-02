@@ -351,10 +351,6 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(60)")
                         .HasColumnName("LEGACY_SOURCE");
 
-                    b.Property<bool>("MethodTermsFromPreload")
-                        .HasColumnType("NUMBER(1)")
-                        .HasColumnName("METHOD_TERMS_FROM_PRELOAD");
-
                     b.Property<decimal?>("MinimumAllowanceHours")
                         .HasPrecision(9, 2)
                         .HasColumnType("DECIMAL(9,2)")

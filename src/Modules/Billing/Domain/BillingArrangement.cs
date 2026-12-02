@@ -241,15 +241,6 @@ public sealed class BillingArrangement : IVersioned
     }
 
     /// <summary>
-    /// The Pre-load set the method terms (Valor mínimo, Misto, caps) and no User has saved the arrangement since. Until the Pre-load
-    /// brings SISJURI's "billing stopped" (<c>ENC_HONOR</c>, billing-methods-m3.md §3.3, step 6), emission doesn't bill a minimum on such
-    /// terms: a Caso whose fees SISJURI had stopped would get the minimum billed (Billing Issue <c>minimum-awaiting-legacy-terms</c>).
-    /// </summary>
-    public bool MethodTermsFromPreload { get; private set; }
-
-    internal void MarkMethodTermsFromPreload() => MethodTermsFromPreload = true;
-
-    /// <summary>
     /// The last Minimum Period a User confirmed billing at once (its first day): more than <see cref="MinimumFee.PeriodsWithoutConfirmation"/>
     /// ended periods bill in one batch only through it (billing-methods-m3.md §3.3, Billing Issue <c>minimum-many-periods</c>).
     /// </summary>
@@ -260,9 +251,6 @@ public sealed class BillingArrangement : IVersioned
         MinimumConfirmedThrough = Months.Start(through);
         Touch(user, now);
     }
-
-    /// <summary>A User saved the arrangement: its terms are the User's now.</summary>
-    internal void ClearMethodTermsFromPreload() => MethodTermsFromPreload = false;
 
     /// <summary>The Pre-load: its caps, and whether SISJURI's consumption is still to come.</summary>
     internal void MarkCapsFromPreload(bool fromPreload) => CapsFromPreload = fromPreload;

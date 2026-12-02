@@ -31,7 +31,6 @@ internal sealed class EmissionGenerator(
     public static readonly TimeSpan ReadinessTimeout = TimeSpan.FromSeconds(30);
 
     public const string BillingMethodNotAvailable = "billing-method-not-available";
-    public const string MinimumAwaitingLegacyTerms = "minimum-awaiting-legacy-terms";
     public const string MinimumManyPeriods = "minimum-many-periods";
     public const string ArrangementNotReady = "arrangement-not-ready";
     public const string FixedFeeIncomplete = "fixed-fee-incomplete";
@@ -81,13 +80,6 @@ internal sealed class EmissionGenerator(
             issues.Add(new(BillingMethodNotAvailable, firstMatter, month, 0, Json(new { method = method?.ToString() })));
         }
 
-        // A minimum on terms the Pre-load set and no User has saved since: SISJURI's "billing stopped" isn't brought over yet (step 6), so
-        // the Caso may be one whose fees SISJURI no longer billed. Saving the arrangement (after checking it) lets it bill.
-        if (method == BillingMethod.MinimumValue && arrangement.MethodTermsFromPreload)
-        {
-            issues.Add(new(MinimumAwaitingLegacyTerms, firstMatter, month, 0, Json(new { legacyId = arrangement.LegacyId })));
-        }
-
         if (arrangement.Status != ArrangementStatus.Ready)
         {
             issues.Add(new(ArrangementNotReady, firstMatter, month, 0, Json(new { status = arrangement.Status.ToString() })));
@@ -106,8 +98,9 @@ internal sealed class EmissionGenerator(
 
         // 3b. Valor mínimo (billing-methods-m3.md §3.3): the Minimum Periods that ended by the batch date and aren't billed, oldest first.
         //     The period is the unit: its hours are read from its own first day, whatever the batch's "from" (below). Its entries are
-        //     billed with it; entries of a period not yet ended (or already billed: late, a later slice) stay Unbilled.
-        var minimumPeriods = new List<(MinimumPeriod Period, Guid Id, bool Exists)>();
+        //     billed with it; entries of a period not yet ended stay Unbilled. Entries of a period already billed (late ones) bill the
+        //     difference they make (billing-arrangements §4.2, decided 2026-11-29; step 3b, 5c below).
+        var minimumPeriods = new List<(MinimumPeriod Period, Guid Id, bool Exists, bool Late)>();
         if (minimum && !blocked && arrangement.FixedBaseValue is not null && arrangement.FixedPeriodicityMonths is { } every
             && arrangement.FixedReferenceStart is { } start && arrangement.Minimum.Complete)
         {
@@ -116,23 +109,21 @@ internal sealed class EmissionGenerator(
             foreach (var period in MinimumFee.EndedPeriods(start, every, arrangement.FixedReferenceEnd, batch.FeesTo))
             {
                 var row = known.GetValueOrDefault(period.From);
-                if (row is null || row.State == BillingPeriodState.Open)
-                {
-                    minimumPeriods.Add((period, row?.Id ?? Guid.CreateVersion7(), row is not null));
-                }
+                minimumPeriods.Add((period, row?.Id ?? Guid.CreateVersion7(), row is not null, row is not null && row.State != BillingPeriodState.Open));
             }
 
             // Many periods at once (a reference start in the past): billed only once a User confirmed them, through the last one.
-            if (minimumPeriods.Count > MinimumFee.PeriodsWithoutConfirmation
-                && (arrangement.MinimumConfirmedThrough is not { } confirmed || minimumPeriods[^1].Period.From > confirmed))
+            var open = minimumPeriods.Where(p => !p.Late).ToList();
+            if (open.Count > MinimumFee.PeriodsWithoutConfirmation
+                && (arrangement.MinimumConfirmedThrough is not { } confirmed || open[^1].Period.From > confirmed))
             {
-                issues.Add(new(MinimumManyPeriods, firstMatter, month, minimumPeriods.Count, Json(new
+                issues.Add(new(MinimumManyPeriods, firstMatter, month, open.Count, Json(new
                 {
-                    periods = minimumPeriods.Count,
-                    from = minimumPeriods[0].Period.From,
-                    to = minimumPeriods[^1].Period.To,
+                    periods = open.Count,
+                    from = open[0].Period.From,
+                    to = open[^1].Period.To,
                 })));
-                minimumPeriods.Clear();
+                minimumPeriods.RemoveAll(p => !p.Late);
             }
 
             if (arrangement.FixedCurrency is { } fixedCurrency && !string.Equals(fixedCurrency, arrangement.Currency, StringComparison.Ordinal))
@@ -144,7 +135,30 @@ internal sealed class EmissionGenerator(
         // Per Minimum Period: its time per rounding group (as the money function rounds it) and minutes, and the hours per Matter.
         var periodGroups = new Dictionary<int, Dictionary<(Guid, Guid, decimal, string?, string), decimal>>();
         var periodMinutes = new Dictionary<int, int>();
-        int PeriodOf(DateOnly day) => minimumPeriods.FindIndex(p => p.Period.Contains(day));
+        // Periods are in order and never overlap: a binary search per entry (up to 600 periods, 50,000 entries).
+        int PeriodOf(DateOnly day)
+        {
+            var (lo, hi) = (0, minimumPeriods.Count - 1);
+            while (lo <= hi)
+            {
+                var mid = (lo + hi) / 2;
+                var p = minimumPeriods[mid].Period;
+                if (day < p.From)
+                {
+                    hi = mid - 1;
+                }
+                else if (day > p.To)
+                {
+                    lo = mid + 1;
+                }
+                else
+                {
+                    return mid;
+                }
+            }
+
+            return -1;
+        }
 
         // The ranges read: for a minimum, each Matter's from the first period's first day, but never before the month this arrangement
         // started covering the Matter's fees (earlier time is another arrangement's).
@@ -344,7 +358,7 @@ internal sealed class EmissionGenerator(
             return new PrebillIssuesFound(issues);
         }
 
-        if (draftLines.Count == 0 && instalments.Count == 0 && minimumPeriods.Count == 0)
+        if (draftLines.Count == 0 && instalments.Count == 0 && !minimumPeriods.Any(p => !p.Late))
         {
             return new PrebillNothingToBill();
         }
@@ -361,21 +375,41 @@ internal sealed class EmissionGenerator(
         var draftPeriods = new List<PrebillDraftPeriod>();
         for (var k = 0; k < minimumPeriods.Count; k++)
         {
-            var (period, id, exists) = minimumPeriods[k];
+            var (period, id, exists, late) = minimumPeriods[k];
+            if (late && !periodGroups.ContainsKey(k))
+            {
+                continue; // a billed period with no late entry: nothing to bill
+            }
+
             // Per Matter, its hours as rounded groups (in Matter code order: Spread gives ties to the earliest part).
             var byMatter = periodGroups.TryGetValue(k, out var groups)
                 ? groups.GroupBy(g => g.Key.Item1).Select(g => (Matter: g.Key, Hours: g.Sum(x => Money.Round(x.Value))))
                     .OrderBy(x => periodCodes.GetValueOrDefault(x.Matter) ?? "", StringComparer.Ordinal).ThenBy(x => x.Matter).ToList()
                 : [];
             var hours = byMatter.Sum(x => x.Hours);
-            var computed = MinimumFee.Compute(arrangement.Minimum, arrangement.FixedBaseValue!.Value, hours, periodMinutes.GetValueOrDefault(k));
-            draftPeriods.Add(new PrebillDraftPeriod(id, exists, BillingPeriodKind.Minimum, period.From, period.To, computed.Billed));
-            if (computed.Adjustment == 0m)
+            MinimumResult computed;
+            decimal adjustment;
+            if (late)
+            {
+                // 5c. Late entries: the period recomputed with them, against what its earlier Pre-bills (not cancelled) billed for it;
+                //     they bill the difference, never below zero (BA §4.2). The adjustment takes their hours to that difference.
+                var before = await BilledForPeriodAsync(arrangement.Id, period, ct);
+                computed = MinimumFee.Compute(arrangement.Minimum, arrangement.FixedBaseValue!.Value, before.Hours + hours, before.Minutes + periodMinutes.GetValueOrDefault(k));
+                adjustment = Math.Max(computed.Billed - before.Billed, 0m) - hours;
+            }
+            else
+            {
+                computed = MinimumFee.Compute(arrangement.Minimum, arrangement.FixedBaseValue!.Value, hours, periodMinutes.GetValueOrDefault(k));
+                adjustment = computed.Adjustment;
+                draftPeriods.Add(new PrebillDraftPeriod(id, exists, BillingPeriodKind.Minimum, period.From, period.To, computed.Billed));
+            }
+
+            if (adjustment == 0m)
             {
                 continue;
             }
 
-            foreach (var (matterId, part) in MinimumFee.Spread(computed.Adjustment, byMatter, leadMatter))
+            foreach (var (matterId, part) in MinimumFee.Spread(adjustment, byMatter, leadMatter))
             {
                 adjustments.Add(new InstalmentAmount(matterId, part, period.From));
                 BilledIn(monthsByMatter, matterId, period.From);
@@ -385,6 +419,7 @@ internal sealed class EmissionGenerator(
                     {
                         period = $"{period.From:yyyy-MM-dd}/{period.To:yyyy-MM-dd}",
                         periodId = id,
+                        late,
                         variant = arrangement.Minimum.Variant?.ToString(),
                         minimum = computed.Minimum,
                         hours = computed.Hours,
@@ -462,6 +497,27 @@ internal sealed class EmissionGenerator(
     }
 
     private static DateOnly Max(DateOnly a, DateOnly b) => a > b ? a : b;
+
+    /// <summary>
+    /// What the arrangement's Pre-bills that weren't cancelled billed for a Minimum Period: its time lines (dated in the period, summed
+    /// per Pre-bill and rounding group as the money function rounds them), their minutes, and with the period's adjustment lines (dated
+    /// its last day) the total. Read only when late entries exist: a few Pre-bills' lines, by index.
+    /// </summary>
+    private async Task<(decimal Hours, int Minutes, decimal Billed)> BilledForPeriodAsync(Guid arrangementId, MinimumPeriod period, CancellationToken ct)
+    {
+        var lines = await (
+            from l in db.PrebillLines.AsNoTracking()
+            join p in db.Prebills.AsNoTracking() on l.PrebillId equals p.Id
+            where p.ArrangementId == arrangementId && p.State != PrebillState.Canceled
+                && ((l.Kind == PrebillLineKind.Time && l.Day >= period.From && l.Day <= period.To) || (l.Kind == PrebillLineKind.MinimumAdjustment && l.Day == period.To))
+            select new { l.PrebillId, l.Kind, l.MatterId, l.BilledAsId, l.Rate, l.InvoiceCategoryId, l.RateCurrency, l.Factor, l.Value, l.Minutes })
+            .ToListAsync(ct);
+        var time = lines.Where(l => l.Kind == PrebillLineKind.Time).ToList();
+        var hours = time.GroupBy(l => (l.PrebillId, l.MatterId, l.BilledAsId, l.Rate, l.InvoiceCategoryId, l.RateCurrency, l.Factor))
+            .Sum(g => Money.Round(g.Sum(l => l.Value) * g.Key.Factor));
+        var adjusted = lines.Where(l => l.Kind == PrebillLineKind.MinimumAdjustment).Sum(l => l.Value);
+        return (hours, time.Sum(l => l.Minutes ?? 0), hours + adjusted);
+    }
 
     /// <summary>A Minimum Period's adjustment line on one Matter: a stable id from the period and the Matter.</summary>
     internal static Guid LineSource(Guid periodId, Guid matterId)

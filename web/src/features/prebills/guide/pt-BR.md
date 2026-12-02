@@ -43,11 +43,13 @@ Um lançamento de horas entra na pré-fatura quando é faturável, ainda não fo
 - **já está em outra pré-fatura em revisão**: um lançamento nunca está em duas pré-faturas ao mesmo tempo, e um lote novo não substitui uma pré-fatura em revisão;
 - o escritório ligou **Segurar pré-faturas até a revisão por caso** e o lançamento ainda **aguarda a revisão por caso**: nesse caso a regra fica com uma pendência e sem pré-fatura até a revisão;
 - a regra é de **honorário fixo**: as horas dos casos dela entram só quando estão no período de referência de uma parcela faturada, como **Incluído no honorário fixo**, com valor zero (se o escritório usa essa opção em Configurações);
-- a regra é de **valor mínimo** e o lançamento é de um período que ainda não terminou (ele entra quando o período terminar) ou de um período que já foi faturado.
+- a regra é de **valor mínimo** e o lançamento é de um período que ainda não terminou (ele entra quando o período terminar) (um lançamento de um período já faturado entra na próxima pré-fatura, veja abaixo).
 
 ### Valor mínimo
 
 Numa regra de **valor mínimo**, a pré-fatura cobra cada período que terminou até a data final do lote e ainda não foi faturado, do mais antigo ao mais novo, mesmo um período sem horas. As horas do período aparecem pelo valor delas; uma linha a mais em cada caso com horas no período (dividida pelas horas de cada um) leva o total do período ao que ele cobra: **Complemento ao valor mínimo** quando as horas ficam abaixo do mínimo, **Desconto sobre o valor mínimo** quando a regra tem desconto sobre o mínimo, ou **Ajuste ao valor mínimo** quando parte das horas já está incluída no mínimo. Os descontos da regra valem sobre esse total. O período é cobrado inteiro, com todas as horas dele, mesmo quando o lote começa depois do início do período.
+
+Um lançamento registrado depois que o período dele foi faturado entra na próxima pré-fatura: o período é recalculado com ele e a pré-fatura cobra só a diferença em relação ao que já foi cobrado, nunca menos que zero, numa linha **Ajuste do valor mínimo por lançamentos posteriores**. Se as horas continuam abaixo do mínimo já cobrado, a diferença é zero.
 
 Uma parcela de honorário fixo entra quando está pendente, vence até a data final do período (mais os dias de antecedência configurados) e, se a regra exige, foi aprovada.
 
