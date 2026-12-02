@@ -206,10 +206,7 @@ export function MattersPage() {
       />
 
       {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
-      <ResultCount
-        count={result.status === "ok" ? result.data.total : null}
-        atLeast={partial}
-      />
+      <ResultCount count={result.status === "ok" ? result.data.total : null} atLeast={partial} />
       {partial && <p className="text-sm text-muted-foreground">{m.partialSearch}</p>}
       {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
         <EmptyState
