@@ -74,7 +74,7 @@ internal sealed class ExportService(
             return StartOutcome.Problem(422, "export", ListCsv.TooLargeCode, $"At most {options.SafetyLimit} rows; this list has {rows.Rows}.");
         }
 
-        var inline = rows.Rows <= options.InlineRowLimit;
+        var inline = rows.Rows <= options.InlineRowLimit && !rows.Background;
         var export = Export.Request(source.Key, query, Csv, access.Login, access.ActiveProfile.Id, signInAdministrator, plan.FullTaxIds, rows.Rows,
             writer.FileName(source), inline, clock.GetUtcNow(), plan.Contacts);
         db.Exports.Add(export);

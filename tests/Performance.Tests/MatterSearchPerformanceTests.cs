@@ -30,6 +30,9 @@ public sealed class MatterSearchPerformanceTests(DatabaseFixture database)
         ["tax-id"] = (30, 80),
         ["words"] = (150, 400),
         ["client"] = (50, 120),
+        // The Matters list searched by a common surname alone (a broad word: EXISTS probes, counts bounded at 1,000), first
+        // page of 25 in the default order. Provisional targets, set from the first weekly runs (docs/specs/matter-search.md).
+        ["list-broad"] = (1_500, 3_000),
     };
 
     [Fact]
@@ -139,6 +142,27 @@ public sealed class MatterSearchPerformanceTests(DatabaseFixture database)
 
             own.Sort();
             output?.WriteLine($"  request {index} ({kind}): p50={own[own.Count / 2]:N1} ms max={own[^1]:N1} ms");
+        }
+
+        // The Matters list (not the picker) searched by a common surname alone: the broad strategy.
+        {
+            var own = new List<double>();
+            Assert.True(LegalDesk.Modules.Legal.Application.MatterService.Fields.TryParse(null, null, out var criteria, out _));
+            for (var i = 0; i < Warmup + 20; i++)
+            {
+                await using var scope = services.CreateTenantScope(tenant);
+                var service = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.Legal.Application.MatterService>();
+                var watch = Stopwatch.StartNew();
+                var page = await service.ListAsync(new LegalDesk.Modules.Legal.Application.MatterQuery(null, SyntheticVolume.Common[i % 10], null, null, 1, 25), criteria, ct);
+                watch.Stop();
+                Assert.NotEmpty(page.Items);
+                if (i >= Warmup)
+                {
+                    own.Add(watch.Elapsed.TotalMilliseconds);
+                }
+            }
+
+            timings["list-broad"] = own;
         }
 
         var failures = new List<string>();

@@ -45,7 +45,8 @@ internal static class MatterEndpoints
 
             return MatterService.Fields.TryParse(sort, rest, out var criteria, out var problems)
                 ? Results.Ok(await service.ListAsync(
-                    new MatterQuery(clientId, search, status, active, page ?? 1, pageSize ?? 25, blocked, confidential, withIssues, ids, reviewers), criteria, ct, arrangements))
+                    new MatterQuery(clientId, search, status, active, page ?? 1, pageSize ?? 25, blocked, confidential, withIssues, ids, reviewers,
+                        await http.HasPermissionAsync(Permissions.PersonsViewTaxIds)), criteria, ct, arrangements))
                 : ListResults.Problems(problems);
         });
 

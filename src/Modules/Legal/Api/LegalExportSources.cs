@@ -80,7 +80,8 @@ internal sealed class MatterExportSource(MatterService service) : IListExportSou
         }
 
         var matterQuery = new MatterQuery(q.Id("clientId"), q.Text("search"), q.Enum<OpenStatus>("status"), q.Boolean("active"), 1, 1,
-            q.Boolean("blocked"), q.Boolean("confidential"), q.Boolean("withIssues"), ids, reviewers);
+            q.Boolean("blocked"), q.Boolean("confidential"), q.Boolean("withIssues"), ids, reviewers,
+            actor.Can(Platform.Identity.Contracts.Permissions.PersonsViewTaxIds));
         if (!MatterService.Fields.TryParse(q.Text("sort"), rest, out var criteria, out var problems) || q.Problems.Count > 0)
         {
             return ListExportPlan.Invalid([.. problems, .. q.Problems]);

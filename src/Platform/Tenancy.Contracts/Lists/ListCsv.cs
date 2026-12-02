@@ -97,6 +97,9 @@ public static class ListCsv
 /// </summary>
 public sealed record ListExport(int Rows, Func<Stream, Func<long, Task>?, CancellationToken, Task> WriteAsync)
 {
+    /// <summary>Written in the worker whatever <see cref="Rows"/> says: reading the rows is costly (a broad Matters search).</summary>
+    public bool Background { get; init; }
+
     /// <summary>An export of the rows a query will stream.</summary>
     public static ListExport Of<TRow>(int rows, Func<IAsyncEnumerable<TRow>> stream, IReadOnlyList<(string Header, Func<TRow, object?> Value)> columns) =>
         new(rows, (output, progress, ct) => ListCsv.WriteAsync(output, stream(), columns, ct, progress));
