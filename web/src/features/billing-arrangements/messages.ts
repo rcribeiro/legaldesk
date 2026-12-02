@@ -174,6 +174,13 @@ export const billingMessages = defineMessages({
     generateDisabled: "Há parcelas pendentes: exclua-as antes de gerar de novo.",
     noInstalments: "Nenhuma parcela. Preencha as condições do fixo, salve e gere as parcelas.",
     instalmentsGenerated: "{count} parcela(s) gerada(s).",
+    amountsHiddenWhy: "Seu perfil não vê valores: não é possível alterar a parcela.",
+    previewTitle: "Gerar estas parcelas?",
+    previewIntro:
+      "{count} parcela(s) no caso {matter}, de {first} a {last}. Os vencimentos vão do primeiro vencimento, a cada tantos meses, até a referência final ({end}); cada parcela cobre o mês (ou os meses) antes do seu vencimento.",
+    previewNone:
+      "Nenhum vencimento cai até a referência final: nenhuma parcela seria gerada. Ajuste a referência final ou o primeiro vencimento.",
+    confirmGenerate: "Gerar parcelas",
     instalmentApproved: "Parcela aprovada.",
     instalmentUnapproved: "Aprovação removida.",
     instalmentDeleted: "Parcela excluída.",
@@ -505,6 +512,13 @@ export const billingMessages = defineMessages({
     generateDisabled: "There are pending installments: delete them before generating again.",
     noInstalments: "No installments. Fill in the flat fee terms, save and generate the installments.",
     instalmentsGenerated: "{count} installment(s) generated.",
+    amountsHiddenWhy: "Your role doesn't see amounts, so you can't change the installment.",
+    previewTitle: "Generate these installments?",
+    previewIntro:
+      "{count} installment(s) on matter {matter}, from {first} to {last}. Due dates run from the first due date, every so many months, up to the reference end ({end}); each installment covers the month (or months) before its due date.",
+    previewNone:
+      "No due date falls on or before the reference end: no installment would be generated. Change the reference end or the first due date.",
+    confirmGenerate: "Generate installments",
     instalmentApproved: "Installment approved.",
     instalmentUnapproved: "Approval removed.",
     instalmentDeleted: "Installment deleted.",
@@ -837,6 +851,13 @@ export const billingMessages = defineMessages({
     generateDisabled: "Hay cuotas pendientes: elimínalas antes de generar de nuevo.",
     noInstalments: "Ninguna cuota. Completa las condiciones del fijo, guarda y genera las cuotas.",
     instalmentsGenerated: "{count} cuota(s) generada(s).",
+    amountsHiddenWhy: "Tu perfil no ve montos: no puedes cambiar la cuota.",
+    previewTitle: "¿Generar estas cuotas?",
+    previewIntro:
+      "{count} cuota(s) en el asunto {matter}, del {first} al {last}. Los vencimientos van desde el primer vencimiento, cada tantos meses, hasta la referencia final ({end}); cada cuota cubre el mes (o los meses) anterior a su vencimiento.",
+    previewNone:
+      "Ningún vencimiento cae hasta la referencia final: no se generaría ninguna cuota. Ajusta la referencia final o el primer vencimiento.",
+    confirmGenerate: "Generar cuotas",
     instalmentApproved: "Cuota aprobada.",
     instalmentUnapproved: "Aprobación quitada.",
     instalmentDeleted: "Cuota eliminada.",

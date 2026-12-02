@@ -92,6 +92,23 @@ public sealed class FixedFeeApiTests(DatabaseFixture database)
         arrangement = await PutAsync(api, arrangement, fixo, terms, true, ct).OkAsync(ct);
         Assert.Equal(("Ready", "BRL", true), ((string)arrangement["status"]!, (string)arrangement["fixedFee"]!["currency"]!, (bool)arrangement["instalmentsNeedApproval"]!));
 
+        // Without billing.view-amounts (prebill-emission.md §3.11) the preview and the list show no values.
+        var custom = await api.PostAsJsonAsync("/api/access/profiles", new { name = "Parcelas sem valores", permissions = new[] { "billing-arrangements.edit" } }, ct)
+            .OkAsync(ct, HttpStatusCode.Created);
+        await api.PutAsJsonAsync("/api/access/users/carla.parcelas/profiles", new { profileIds = new[] { (string)custom["id"]! } }, ct).OkAsync(ct);
+        var noAmounts = factory.CreateClient().As("carla.parcelas", "ff_flow", "user");
+        var hiddenPreview = (await noAmounts.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}/instalments/preview", ct))!["items"]!.AsArray();
+        Assert.Equal(11, hiddenPreview.Count);
+        Assert.All(hiddenPreview, i => Assert.Null((decimal?)i!["value"]));
+
+        // The preview shows what generating would create and writes nothing.
+        var preview = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}/instalments/preview", ct))!;
+        Assert.Equal((11, 1, "2026-09-01", "2026-10-05"), (preview["items"]!.AsArray().Count, (int)preview["items"]![0]!["number"]!,
+            (string)preview["items"]![0]!["referenceStart"]!, (string)preview["items"]![0]!["dueDate"]!));
+        Assert.Equal((string)matter["id"]!, (string)preview["matterId"]!);
+        Assert.Equal(5000m, (decimal)preview["items"]![0]!["value"]!);
+        Assert.Empty((await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}/instalments", ct))!["items"]!.AsArray());
+
         var page = await api.PostAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}/instalments/generate", new { version = (int)arrangement["version"]! }, ct).OkAsync(ct);
         var items = page["items"]!.AsArray();
         Assert.Equal(11, items.Count);
@@ -99,6 +116,14 @@ public sealed class FixedFeeApiTests(DatabaseFixture database)
         Assert.Equal(11, (int)page["counts"]!["Pending"]!);
         // Each instalment names its Matter by its code, as every screen writes it (ADR-0049).
         Assert.All(items, i => Assert.Equal((string)matter["code"]!, (string)i!["matterCode"]!));
+
+        // The preview answers what generating would: pending instalments refuse it too.
+        Assert.Contains("pending-instalments", await (await api.GetAsync($"/api/billing-arrangements/{arrangement["id"]}/instalments/preview", ct)).Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
+        // Without billing.view-amounts an editor sees the instalments and their dates, never their values (prebill-emission.md §3.11).
+        var hidden = (await noAmounts.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}/instalments", ct))!["items"]!.AsArray();
+        Assert.Equal(11, hidden.Count);
+        Assert.All(hidden, i => Assert.Equal(((decimal?)null, "2026-10-05"), ((decimal?)i!["baseValue"], (string)hidden[0]!["dueDate"]!)));
 
         // The arrangements list filters by the fixed-fee fields.
         var listed = (await api.GetFromJsonAsync<JsonObject>("/api/billing-arrangements?f=instalmentsNeedApproval:eq:true&f=fixedCurrency:eq:BRL", ct))!;

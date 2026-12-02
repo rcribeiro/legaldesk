@@ -47,6 +47,60 @@ internal sealed class FixedFeeService(BillingDbContext db, BillingClock clock, I
     /// "Gerar parcelas": refused while the terms miss what generation needs or pending instalments exist (spec §4.1); the
     /// instalments go on <paramref name="matterId"/> (default: the arrangement's fees-covered Matter with the lowest number).
     /// </summary>
+    /// <summary>
+    /// What "Generate instalments" would create from the saved terms, with no change (owner decision 2026-12-02: SISJURI's rule, shown
+    /// before it applies): the numbers, reference periods, due dates and values, or the same problems generating would answer.
+    /// </summary>
+    public async Task<Outcome<InstalmentPreview>> PreviewAsync(Guid arrangementId, Guid? matterId, CancellationToken ct)
+    {
+        var arrangement = await db.Arrangements.AsNoTracking().Include(a => a.Coverage).FirstOrDefaultAsync(a => a.Id == arrangementId, ct);
+        if (arrangement is null)
+        {
+            return Outcome<InstalmentPreview>.Missing();
+        }
+
+        var (schedule, chosen, problem) = await ScheduleAsync(arrangement, matterId, ct);
+        if (problem is not null)
+        {
+            return Outcome<InstalmentPreview>.Invalid([problem]);
+        }
+
+        var next = await NextNumberAsync(arrangementId, ct);
+        var summary = (await matters.GetAsync([chosen], ct)).GetValueOrDefault(chosen);
+        return Outcome<InstalmentPreview>.Ok(new InstalmentPreview(
+            chosen, string.IsNullOrEmpty(summary?.Code) ? summary?.Number : summary.Code, arrangement.FixedFee.Currency!, arrangement.FixedFee.ReferenceEnd!.Value,
+            [.. schedule.Select((d, i) => new InstalmentPreviewItem(next + i, d.ReferenceStart, d.ReferenceEnd, d.DueDate, d.BaseValue))]));
+    }
+
+    /// <summary>
+    /// The one check generating and its preview share: complete terms, no pending instalment, a covered Matter, and at least one due
+    /// date on or before the reference end; then the schedule.
+    /// </summary>
+    private async Task<(IReadOnlyList<InstalmentData> Schedule, Guid MatterId, FieldProblem? Problem)> ScheduleAsync(BillingArrangement arrangement, Guid? matterId, CancellationToken ct)
+    {
+        var missing = arrangement.FixedFee.MissingForInstalments();
+        if (missing.Count > 0)
+        {
+            return ([], Guid.Empty, new("fixedFee", "fixed-fee-incomplete", "Fill in the fixed fee terms first: " + string.Join(", ", missing) + "."));
+        }
+
+        if (await db.Instalments.AnyAsync(i => i.ArrangementId == arrangement.Id && i.Status == InstalmentStatus.Pending, ct))
+        {
+            return ([], Guid.Empty, new("instalments", "pending-instalments", "This arrangement has pending instalments; delete them before generating again."));
+        }
+
+        var matter = await MatterForAsync(arrangement, matterId, ct);
+        if (matter.Problem is { } problem)
+        {
+            return ([], Guid.Empty, problem);
+        }
+
+        var schedule = FixedFeeSchedule.Generate(arrangement.FixedFee, matter.Id);
+        return schedule.Count == 0
+            ? ([], Guid.Empty, new("fixedFee.referenceEnd", "no-instalments", "No due date falls on or before the reference end."))
+            : (schedule, matter.Id, null);
+    }
+
     public async Task<Outcome<InstalmentPage>> GenerateAsync(Guid arrangementId, int version, Guid? matterId, Actor actor, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -62,27 +116,10 @@ internal sealed class FixedFeeService(BillingDbContext db, BillingClock clock, I
             return Outcome<InstalmentPage>.Conflict();
         }
 
-        var missing = arrangement.FixedFee.MissingForInstalments();
-        if (missing.Count > 0)
-        {
-            return Outcome<InstalmentPage>.Invalid("fixedFee", "fixed-fee-incomplete", "Fill in the fixed fee terms first: " + string.Join(", ", missing) + ".");
-        }
-
-        if (await db.Instalments.AnyAsync(i => i.ArrangementId == arrangementId && i.Status == InstalmentStatus.Pending, ct))
-        {
-            return Outcome<InstalmentPage>.Invalid("instalments", "pending-instalments", "This arrangement has pending instalments; delete them before generating again.");
-        }
-
-        var matter = await MatterForAsync(arrangement, matterId, ct);
-        if (matter.Problem is { } problem)
+        var (schedule, _, problem) = await ScheduleAsync(arrangement, matterId, ct);
+        if (problem is not null)
         {
             return Outcome<InstalmentPage>.Invalid([problem]);
-        }
-
-        var schedule = FixedFeeSchedule.Generate(arrangement.FixedFee, matter.Id);
-        if (schedule.Count == 0)
-        {
-            return Outcome<InstalmentPage>.Invalid("fixedFee.referenceEnd", "no-instalments", "No due date falls on or before the reference end.");
         }
 
         var next = await NextNumberAsync(arrangementId, ct);
@@ -301,9 +338,12 @@ internal sealed class FixedFeeService(BillingDbContext db, BillingClock clock, I
 
 public sealed record InstalmentView(
     Guid Id, int Version, int Number, Guid MatterId, string? MatterNumber, string? MatterTitle, DateOnly ReferenceStart, DateOnly ReferenceEnd, DateOnly DueDate,
-    decimal BaseValue, decimal? CorrectedValue, string Currency, string? Description, string? ReviewNote, InstalmentStatus Status, bool Approved,
+    decimal? BaseValue, decimal? CorrectedValue, string Currency, string? Description, string? ReviewNote, InstalmentStatus Status, bool Approved,
     string? ApprovedBy, DateTimeOffset? ApprovedAt, bool Locked, string? LegacyId, string? MatterCode = null)
 {
+    /// <summary>Without <c>billing.view-amounts</c> the values are blank, as everywhere amounts show (prebill-emission.md §3.11).</summary>
+    public InstalmentView WithoutAmounts() => this with { BaseValue = null, CorrectedValue = null };
+
     public static InstalmentView From(FixedFeeInstalment i, MatterSummary? m) => new(
         i.Id, i.Version, i.Number, i.MatterId, m?.Number, m?.Title, i.ReferenceStart, i.ReferenceEnd, i.DueDate, i.BaseValue, i.CorrectedValue, i.Currency,
         i.Description, i.ReviewNote, i.Status, i.Approved, i.ApprovedBy, i.ApprovedAt, i.Locked, i.LegacyId,
@@ -312,4 +352,16 @@ public sealed record InstalmentView(
 
 public sealed record InstalmentCursor(DateOnly DueDate, int Number);
 
-public sealed record InstalmentPage(IReadOnlyList<InstalmentView> Items, InstalmentCursor? Next, IReadOnlyDictionary<InstalmentStatus, int> Counts);
+/// <summary>The instalments "Generate instalments" would create (none when no due date falls on or before the reference end).</summary>
+public sealed record InstalmentPreview(Guid MatterId, string? MatterCode, string Currency, DateOnly ReferenceEnd, IReadOnlyList<InstalmentPreviewItem> Items)
+{
+    /// <summary>Without <c>billing.view-amounts</c>: the schedule, no values.</summary>
+    public InstalmentPreview WithoutAmounts() => this with { Items = [.. Items.Select(i => i with { Value = null })] };
+}
+
+public sealed record InstalmentPreviewItem(int Number, DateOnly ReferenceStart, DateOnly ReferenceEnd, DateOnly DueDate, decimal? Value);
+
+public sealed record InstalmentPage(IReadOnlyList<InstalmentView> Items, InstalmentCursor? Next, IReadOnlyDictionary<InstalmentStatus, int> Counts)
+{
+    public InstalmentPage WithoutAmounts() => this with { Items = [.. Items.Select(i => i.WithoutAmounts())] };
+}

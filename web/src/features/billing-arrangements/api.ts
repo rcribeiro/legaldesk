@@ -199,7 +199,8 @@ export type Instalment = {
   referenceStart: string;
   referenceEnd: string;
   dueDate: string;
-  baseValue: number;
+  /** Null without billing.view-amounts. */
+  baseValue: number | null;
   correctedValue: number | null;
   currency: string;
   description: string | null;
@@ -216,6 +217,16 @@ export type InstalmentPage = {
   items: Instalment[];
   next: { dueDate: string; number: number } | null;
   counts: Record<InstalmentStatus, number>;
+};
+
+/** What "Generate installments" would create (GET …/instalments/preview), shown before it does. */
+export type InstalmentPreview = {
+  matterId: string;
+  matterCode: string | null;
+  currency: string;
+  referenceEnd: string;
+  /** Each value is null without billing.view-amounts. */
+  items: { number: number; referenceStart: string; referenceEnd: string; dueDate: string; value: number | null }[];
 };
 
 export type Arrangement = {

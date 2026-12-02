@@ -52,7 +52,10 @@ export function ConfirmDialog(props: Props) {
           className="fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-sm border bg-background p-6 text-foreground shadow-[var(--ds-elevation-sm)] outline-none"
         >
           <AlertDialog.Title className="text-base font-semibold">{title}</AlertDialog.Title>
-          <AlertDialog.Description className="text-sm text-muted-foreground">{description}</AlertDialog.Description>
+          {/* A div, not Radix's default <p>: a description may hold a table (the instalments preview). */}
+          <AlertDialog.Description asChild>
+            <div className="text-sm text-muted-foreground">{description}</div>
+          </AlertDialog.Description>
           <div className="flex flex-wrap justify-end gap-2">
             <AlertDialog.Cancel asChild>
               <Button variant="outline">{cancelLabel ?? m.cancel}</Button>
