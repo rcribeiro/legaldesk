@@ -185,12 +185,19 @@ internal sealed class FixedFeeService(BillingDbContext db, BillingClock clock, I
         return Outcome<InstalmentView>.Ok(await ViewAsync(instalment, ct));
     }
 
-    public async Task<Outcome<InstalmentView>> UpdateAsync(Guid arrangementId, Guid id, int version, InstalmentData data, Actor actor, CancellationToken ct)
+    /// <param name="amounts">Whether the User sees amounts (<c>billing.view-amounts</c>): without it the value sent is ignored and the stored
+    /// one kept, since the screen showed none (as <see cref="BillingArrangementService.KeepAmounts"/> for the terms).</param>
+    public async Task<Outcome<InstalmentView>> UpdateAsync(Guid arrangementId, Guid id, int version, InstalmentData data, Actor actor, CancellationToken ct, bool amounts = true)
     {
         var (arrangement, instalment, refused) = await LoadPendingAsync(arrangementId, id, version, ct);
         if (refused is not null)
         {
             return refused;
+        }
+
+        if (!amounts)
+        {
+            data = data with { BaseValue = instalment!.BaseValue };
         }
 
         var problems = Validate(arrangement!, data);

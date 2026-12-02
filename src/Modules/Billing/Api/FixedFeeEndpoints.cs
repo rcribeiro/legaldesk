@@ -34,15 +34,27 @@ internal static class FixedFeeEndpoints
         edit.MapPost("/generate", async (Guid id, GenerateRequest request, FixedFeeService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await GatedAsync(http, await service.GenerateAsync(id, request.Version ?? 0, request.MatterId, FeeTypeEndpoints.ActorOf(http), ct), p => p.WithoutAmounts())));
 
+        // Adding sets a value, which one who can't see amounts can't choose: refused (403 amounts-not-permitted).
         edit.MapPost("/", async (Guid id, InstalmentRequest request, FixedFeeService service, HttpContext http, CancellationToken ct) =>
-            request.ToData() is { } data
-                ? ToHttp(await GatedAsync(http, await service.AddAsync(id, data, FeeTypeEndpoints.ActorOf(http), ct), v => v.WithoutAmounts()), created: true)
-                : Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = request.Missing() }));
+            !await http.HasPermissionAsync(Permissions.BillingViewAmounts)
+                ? Results.Json(new { message = "Adding an instalment sets its value, which needs the permission to see amounts.", code = "amounts-not-permitted" },
+                    statusCode: StatusCodes.Status403Forbidden)
+                : request.ToData() is { } data
+                    ? ToHttp(await service.AddAsync(id, data, FeeTypeEndpoints.ActorOf(http), ct), created: true)
+                    : Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = request.Missing() }));
 
+        // Without billing.view-amounts the value sent is ignored (the stored one is kept) and none comes back.
         edit.MapPut("/{instalmentId:guid}", async (Guid id, Guid instalmentId, InstalmentRequest request, FixedFeeService service, HttpContext http, CancellationToken ct) =>
-            request.ToData() is { } data
-                ? ToHttp(await GatedAsync(http, await service.UpdateAsync(id, instalmentId, request.Version ?? 0, data, FeeTypeEndpoints.ActorOf(http), ct), v => v.WithoutAmounts()))
-                : Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = request.Missing() }));
+        {
+            var amounts = await http.HasPermissionAsync(Permissions.BillingViewAmounts);
+            if ((amounts ? request : request with { BaseValue = request.BaseValue ?? 0m }).ToData() is not { } data)
+            {
+                return Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = request.Missing() });
+            }
+
+            var outcome = await service.UpdateAsync(id, instalmentId, request.Version ?? 0, data, FeeTypeEndpoints.ActorOf(http), ct, amounts);
+            return ToHttp(amounts || outcome.Value is null ? outcome : outcome with { Value = outcome.Value.WithoutAmounts() });
+        });
 
         edit.MapPost("/{instalmentId:guid}/approve", async (Guid id, Guid instalmentId, VersionRequest request, FixedFeeService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await GatedAsync(http, await service.ApproveAsync(id, instalmentId, request.Version ?? 0, true, FeeTypeEndpoints.ActorOf(http), ct), v => v.WithoutAmounts())));
