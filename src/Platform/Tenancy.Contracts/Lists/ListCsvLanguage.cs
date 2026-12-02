@@ -155,6 +155,8 @@ public sealed class ListCsvLanguage
         ["opened_by"] = ["Aberta por", "Opened by", "Abierta por"],
         ["opened_at"] = ["Aberta em", "Opened at", "Abierta el"],
         ["dismiss_reason"] = ["Motivo do descarte", "Dismissal reason", "Motivo del descarte"],
+        ["abbreviation"] = ["Abreviação", "Abbreviation", "Abreviatura"],
+        ["expansion"] = ["Texto completo", "Full text", "Texto completo"],
         ["adjustment"] = ["Ajuste", "Adjustment", "Ajuste"],
         ["amount"] = ["Valor", "Amount", "Monto"],
         ["approval"] = ["Aprovação", "Approval", "Aprobación"],
