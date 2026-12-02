@@ -154,13 +154,17 @@ La Hoja de tiempo muestra una semana por vez, de lunes a domingo. Usa **Semana a
 
 ## Cuadrícula semanal
 
-**Cuadrícula** (junto a **Lista**, cuando ves la semana de un profesional) muestra la semana como una tabla: una fila por asunto (tus **asuntos favoritos** primero, con estrella, luego los asuntos con horas en la semana, luego los que agregues con **Agregar asunto**) y una columna por día, con el total del día arriba. Cada celda es el tiempo registrado en ese asunto y día.
+**Cuadrícula** (junto a **Lista**, cuando ves la semana de un profesional) muestra la semana como una tabla: una fila por asunto (tus **asuntos favoritos** primero, con estrella, luego los asuntos con horas en la semana, luego los que agregues con **Agregar asunto**) y una columna por día, con el total del día y su meta de horas arriba. Cada celda es el tiempo registrado en ese asunto y día.
 
 - Escribe un tiempo en una celda vacía (1:30, 1,5, 90m) y pulsa **Enter**: debajo de la cuadrícula, elige el **tipo de actividad** y escribe la **descripción**, y guarda. El tiempo se redondea hacia arriba a la unidad de tiempo del estudio, como en cualquier registro.
 - En una celda con un registro, escribir otro tiempo cambia el tiempo de ese registro. En una celda con varios registros, **Enter** los lista, con un enlace para editarlos en la lista.
 - Cuando el asunto tiene e-billing, el registro nuevo pide también los **códigos de e-billing**. El tipo de actividad empieza con el último que usaste.
 - Las **flechas** mueven entre celdas, **Ctrl+D** copia los registros de la celda al día siguiente, **Esc** deshace lo escrito.
 - No se puede escribir en una celda de un día futuro o cerrado, de un asunto con registros bloqueados, de un registro bloqueado, o de un día con varios registros en el asunto (edítalos en la lista); el motivo aparece debajo de la cuadrícula cuando la celda está seleccionada. Mientras la semana carga, o cuando tiene más registros de los que muestra la cuadrícula, no se puede escribir.
+
+## Calendario mensual
+
+**Mes** (junto a **Lista** y **Cuadrícula**) muestra el mes de un profesional como un calendario. Cada día muestra el tiempo registrado y una barra con cuánto de la **meta de horas** del día cubre (las horas por día de la ficha del profesional, menos las horas libres de un feriado de medio día): roja bajo 26%, amarilla bajo 76%, verde hasta 100%, azul arriba. Los fines de semana y feriados no tienen meta; un feriado muestra su nombre. Un ícono indica la aprobación del día: aprobado, pendiente o con un registro rechazado. Haz clic en un día para abrir la hoja de tiempo en él; las flechas van al mes anterior o al siguiente.
 
 ## Tiempo trabajado y tiempo facturable
 

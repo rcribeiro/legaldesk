@@ -154,13 +154,17 @@ O Timesheet mostra uma semana por vez, de segunda a domingo. Use **Semana anteri
 
 ## Grade semanal
 
-**Grade** (ao lado de **Lista**, quando você vê a semana de um profissional) mostra a semana como uma tabela: uma linha por caso (seus **casos favoritos** primeiro, com estrela, depois os casos com horas na semana, depois os que você adicionar em **Adicionar caso**) e uma coluna por dia, com o total do dia no topo. Cada célula é o tempo lançado naquele caso e dia.
+**Grade** (ao lado de **Lista**, quando você vê a semana de um profissional) mostra a semana como uma tabela: uma linha por caso (seus **casos favoritos** primeiro, com estrela, depois os casos com horas na semana, depois os que você adicionar em **Adicionar caso**) e uma coluna por dia, com o total do dia e a meta de horas do dia no topo. Cada célula é o tempo lançado naquele caso e dia.
 
 - Digite o tempo numa célula vazia (1:30, 1,5, 90m) e tecle **Enter**: abaixo da grade, escolha o **tipo de atividade** e escreva a **descrição**, e salve. O tempo é arredondado para cima na unidade de tempo do escritório, como em qualquer lançamento.
 - Numa célula com um lançamento, digitar outro tempo altera o tempo desse lançamento. Numa célula com vários lançamentos, **Enter** os lista, com um link para editá-los na lista.
 - Quando o caso tem e-billing, o lançamento novo pede também os **códigos de e-billing**. O tipo de atividade começa com o último que você usou.
 - As **setas** movem entre as células, **Ctrl+D** copia os lançamentos da célula para o dia seguinte, **Esc** desfaz o que foi digitado.
 - Não é possível digitar numa célula de dia futuro ou fechado, de caso com lançamentos bloqueados, de lançamento bloqueado, ou de dia com vários lançamentos no caso (edite-os na lista); o motivo aparece abaixo da grade quando a célula está selecionada. Enquanto a semana carrega, ou quando ela tem mais lançamentos do que a grade mostra, nada pode ser digitado.
+
+## Calendário mensal
+
+**Mês** (ao lado de **Lista** e **Grade**) mostra o mês de um profissional como um calendário. Cada dia mostra o tempo lançado e uma barra com quanto da **meta de horas** do dia ele cobre (as horas por dia do cadastro do profissional, menos as horas de folga de um feriado de meio expediente): vermelha abaixo de 26%, amarela abaixo de 76%, verde até 100%, azul acima. Fins de semana e feriados não têm meta; um feriado mostra o nome. Um ícone indica a revisão do dia: aprovado, pendente ou com lançamento recusado. Clique num dia para abrir o Timesheet nele; as setas vão ao mês anterior ou ao próximo.
 
 ## Tempo trabalhado e tempo revisado
 

@@ -81,6 +81,15 @@ internal static class TimeEntryEndpoints
         favorites.MapDelete("/{matterId:guid}", async (Guid professionalId, Guid matterId, MatterLookupService service, HttpContext http, CancellationToken ct) =>
             FavoriteResult(await service.SetFavoriteAsync(professionalId, matterId, false, await ActorOfAsync(http), ct)));
 
+        // The Month Calendar (docs/specs/timesheet-productivity.md §3.7).
+        entries.MapGet("/month", async (Guid? professionalId, string? month, MonthCalendar calendar, HttpContext http, CancellationToken ct) =>
+            await calendar.GetAsync(professionalId, month, await ActorOfAsync(http), ct) switch
+            {
+                { NotFound: true } => Results.NotFound(),
+                { Value: { } view } => Results.Ok(view),
+                var o => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = o.Problems }),
+            });
+
         entries.MapGet("/{id:guid}", async (Guid id, TimeEntryService service, HttpContext http, CancellationToken ct) =>
             await service.GetAsync(id, await ActorOfAsync(http), ct) is { } entry ? Results.Ok(entry) : Results.NotFound());
 

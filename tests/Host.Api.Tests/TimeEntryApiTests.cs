@@ -924,6 +924,46 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
     }
 
     [Fact]
+    [QueryBudget("GET /api/time-entries/month")]
+    public async Task The_month_calendar_reads_a_month_in_a_fixed_number_of_queries()
+    {
+        // docs/specs/timesheet-productivity.md §4: one grouped query for the month's days, whatever the number of entries.
+        var s = await StartAsync("te_month_budget");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        for (var day = 3; day <= 7; day++)
+        {
+            await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, new DateOnly(2025, 3, day), 60, "Rotina fictícia"), ct), ct, HttpStatusCode.Created);
+        }
+
+        var request = new HttpRequestMessage(HttpMethod.Get, "/api/time-entries/month?month=2025-03");
+        var month = await JsonAsync(await s.Lawyer.MeasuredAsync("GET /api/time-entries/month", request, ct), ct);
+        Assert.NotNull(month["days"]);
+    }
+
+    [Fact]
+    public async Task The_month_calendar_shows_each_days_time_target_approvals_and_holidays()
+    {
+        // docs/specs/timesheet-productivity.md §3.7, Acceptance Example 11 (on March 2025: Bruno's 8 hours a day).
+        var s = await StartAsync("te_month");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/firm-holidays", new { date = new DateOnly(2025, 3, 5), name = "Feriado fictício" }, ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, new DateOnly(2025, 3, 10), 360, "Pesquisa fictícia"), ct), ct, HttpStatusCode.Created);
+
+        var month = await JsonAsync(await s.Lawyer.GetAsync("/api/time-entries/month?month=2025-03", ct), ct);
+        var days = month["days"]!.AsArray().ToDictionary(d => (string)d!["day"]!, d => d!);
+        Assert.Equal(31, days.Count);
+        Assert.Equal((360, 480, 1, 0), ((int)days["2025-03-10"]!["minutes"]!, (int)days["2025-03-10"]!["expectedMinutes"]!, (int)days["2025-03-10"]!["pending"]!, (int)days["2025-03-10"]!["rejected"]!));
+        Assert.Equal(("Feriado fictício", 0), ((string)days["2025-03-05"]!["holiday"]!, (int)days["2025-03-05"]!["expectedMinutes"]!));
+        Assert.Equal(0, (int)days["2025-03-08"]!["expectedMinutes"]!); // Saturday
+
+        // Carla's month is not Bruno's to see; a bad month is refused.
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Lawyer.GetAsync($"/api/time-entries/month?month=2025-03&professionalId={s.Carla}", ct)).StatusCode);
+        await AssertProblemAsync(s.Lawyer.GetAsync("/api/time-entries/month?month=2025-3", ct), "invalid-month", ct);
+    }
+
+    [Fact]
     public async Task A_scheduled_vacation_fills_its_business_days_and_follows_changes_and_cancelation()
     {
         // docs/specs/timesheet-productivity.md §3.9, Acceptance Example 12 (Bruno: 8 hours a day).

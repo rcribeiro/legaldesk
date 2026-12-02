@@ -62,6 +62,8 @@ import { TimeEntryForm } from "./time-entry-form";
 import { ProfessionalPicker } from "./professional-picker";
 import { WeekNavigator } from "./week-navigator";
 import { WeekGrid } from "./week-grid";
+import { MonthCalendar } from "./month-calendar";
+import { monthMessages } from "./month-messages";
 import { weekGridMessages } from "./week-grid-messages";
 import type { TimerList } from "@/features/time-entries/timer-api";
 import { timerStore } from "@/features/time-entries/timer-store";
@@ -293,8 +295,13 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       }).filter(([, v]) => v),
     ).toString() + listParams;
   const range = allDates ? { from: "", to: "" } : day ? { from: day, to: day } : { from, to };
-  const gridRequested = params.get("view") === "week-grid" && !teamView && !ranged && !allDates && !!professionalId;
-  // The list isn't read while the Week Grid shows (it reads its own week).
+  const gridRequested =
+    (params.get("view") === "week-grid" || params.get("view") === "month") &&
+    !teamView &&
+    !ranged &&
+    !allDates &&
+    !!professionalId;
+  // The list isn't read while the Week Grid or the Month Calendar shows (each reads its own data).
   const list = useApi<TimeEntryPage>(
     ready && !gridRequested ? `/api/time-entries?${query(range, pageSize, page)}` : null,
   );
@@ -302,6 +309,20 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const { m: gm } = useI18n(weekGridMessages);
   const gridProfessional = !teamView && !ranged && !allDates && professionalId ? professionalId : "";
   const gridView = params.get("view") === "week-grid" && !!gridProfessional;
+  // The Month Calendar (§3.7): the month of ?month= (yyyy-MM-01); else of the day asked for (?day=, or ?from= before it is
+  // rounded to its week's Monday: a week that starts in the month before must not show that month); else of today when
+  // today is in the week shown, or of that week's Monday.
+  const { m: mm } = useI18n(monthMessages);
+  const monthView = params.get("view") === "month" && !!gridProfessional;
+  const monthParam = params.get("month") ?? "";
+  const askedDay = ISO_DATE.test(dayParam)
+    ? dayParam
+    : ISO_DATE.test(fromParam)
+      ? fromParam
+      : today >= from && today <= addDays(from, 6)
+        ? today
+        : from;
+  const monthShown = /^\d{4}-\d{2}-01$/.test(monthParam) ? monthParam : `${askedDay.slice(0, 7)}-01`;
   const grid = useApi<TimeEntryPage>(
     gridView && ready
       ? `/api/time-entries?professionalId=${gridProfessional}&from=${from}&to=${addDays(from, 6)}&pageSize=200&r=${refresh}`
@@ -627,9 +648,9 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         >
           <Button
             size="sm"
-            variant={gridView ? "ghost" : "secondary"}
-            aria-pressed={!gridView}
-            onClick={() => go({ view: "" })}
+            variant={gridView || monthView ? "ghost" : "secondary"}
+            aria-pressed={!gridView && !monthView}
+            onClick={() => go({ view: "", month: "" })}
           >
             <Icon name="list" size="sm" /> {gm.list}
           </Button>
@@ -637,9 +658,17 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             size="sm"
             variant={gridView ? "secondary" : "ghost"}
             aria-pressed={gridView}
-            onClick={() => go({ view: "week-grid", day: "" })}
+            onClick={() => go({ view: "week-grid", day: "", month: "" })}
           >
             <Icon name="grid_on" size="sm" /> {gm.grid}
+          </Button>
+          <Button
+            size="sm"
+            variant={monthView ? "secondary" : "ghost"}
+            aria-pressed={monthView}
+            onClick={() => go({ view: "month", day: "" })}
+          >
+            <Icon name="calendar_month" size="sm" /> {mm.month}
           </Button>
         </div>
       )}
@@ -702,7 +731,17 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
           onChanged={() => setRefresh((x) => x + 1)}
         />
       )}
-      {!gridView && (
+      {monthView && (
+        <MonthCalendar
+          professionalId={gridProfessional}
+          month={monthShown}
+          onMonth={(first) => go({ month: first })}
+          onDay={(d) =>
+            go({ view: "", month: "", day: d, from: weekStart(d), to: addDays(weekStart(d), 6), page: "1" })
+          }
+        />
+      )}
+      {!gridView && !monthView && (
         <>
           {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
           <ResultCount count={list.status === "ok" ? list.data.total : null} />
