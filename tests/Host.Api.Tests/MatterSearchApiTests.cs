@@ -148,6 +148,18 @@ public sealed class MatterSearchApiTests(DatabaseFixture database)
         Assert.Equal(["2001/1", "2001/2", "2001/3", "2001/4", "2001/5"], await ListAsync("silva 2001")); // a narrow word bounds it: exact
         Assert.False((bool)(await JsonAsync(await s.Admin.GetAsync("/api/matters?search=trab", ct), ct))["partial"]!);
 
+        // The seed is a bounded index range (client_id IN (...) ORDER BY client_id, id, then a row limit), never a numbering of every
+        // Matter (ROW_NUMBER() OVER (PARTITION BY ...)), which EF Core may produce for a per-Client Take.
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+            var filter = await LegalDesk.Modules.Legal.Application.MatterSearchService.WhereMatchesAsync(db, db.Matters.AsNoTracking(), "silva", false, false, ct);
+            Assert.True(filter.Partial);
+            var sql = filter.Query.ToQueryString();
+            Assert.DoesNotContain("ROW_NUMBER", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("PARTITION BY", sql, StringComparison.OrdinalIgnoreCase);
+        }
+
         // The export of a broad search has every match, counted and written in the worker.
         var queued = await JsonAsync(await s.Admin.PostAsJsonAsync("/api/exports", new { list = "matters", query = "search=silva" }, ct), ct, HttpStatusCode.Accepted);
         var runner = s.Factory.Services.GetRequiredService<LegalDesk.Platform.Jobs.Application.JobRunner>();
