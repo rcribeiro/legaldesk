@@ -38,6 +38,10 @@ CREATE VIEW rcr.vw_pastas_prefat_fat AS
 -- SISJURI's fixed-fee preferences are in 01-ldesk-synthetic.sql (SUGVENCNAC 10 with Client exceptions, SUGVENCINTER 30,
 -- VINCTSFATFIXO N). One more exception, for client 999, which exists only in SISJURI (client-lead-days-not-migrated).
 INSERT INTO ssjr.cad_prefexcecao VALUES (2, '999', NULL, '2');
+-- And one for client 106, a code two LegalDesk 12 Clients share through their numeric COD_CLIENTE (c-dormant 104 and c-semdoc 105):
+-- ambiguous, so neither gets it (client-code-ambiguous).
+UPDATE ldesk.cad_cliente SET cod_cliente = 106 WHERE id_cliente IN ('c-dormant', 'c-semdoc');
+INSERT INTO ssjr.cad_prefexcecao VALUES (2, '106', NULL, '7');
 
 CREATE TABLE ssjr.fat_condvencimentos (
   cod_cliente NUMBER(10) NOT NULL, pasta NUMBER(9) NOT NULL, sequencia NUMBER(5) NOT NULL, valorbase NUMBER(17,7), valoratualizado NUMBER(17,7),
