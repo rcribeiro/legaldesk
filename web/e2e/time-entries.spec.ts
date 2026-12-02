@@ -609,15 +609,6 @@ test("the narrative field suggests the user's earlier narrative on the matter an
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
-      const matter = (await (await call("GET", `/api/matters/${matterId}`)).json()) as { client: { id: string } };
-      const other = await call("POST", "/api/matters", {
-        clientId: matter.client.id,
-        title: target,
-        openedOn: "2024-01-02",
-      });
-      const type = await call("POST", "/api/activity-types", { name: `Atividade casos ${stamp}` });
-      const me = await call("GET", "/api/professionals/me");
-      if (!other.ok || !type.ok || !me.ok) return `setup failed: ${other.status} ${type.status} ${me.status}`;
       const type = await call("POST", "/api/activity-types", { name: `Atividade sugestão ${stamp}` });
       const me = await call("GET", "/api/professionals/me");
       if (!type.ok || !me.ok) return `setup failed: ${type.status} ${me.status}`;
@@ -628,28 +619,12 @@ test("the narrative field suggests the user's earlier narrative on the matter an
         professionalId: ((await me.json()) as { id: string }).id,
         matterId,
         activityTypeId: ((await type.json()) as { id: string }).id,
-        workedOn: day,
-        minutes: 60,
         workedOn: yesterday,
         minutes: 30,
         narrative,
       });
       return entry.ok ? "ok" : `entry failed: ${entry.status}`;
     },
-    { stamp, matterId, target, narrative, day: isoDay(-1) },
-  );
-  expect(created).toBe("ok");
-
-  await page.goto(`/time-entries?day=${isoDay(-1)}&from=${isoDay(-1)}`);
-  const row = page.getByRole("row", { name: new RegExp(narrative) });
-  await row.getByRole("button", { name: "Ações" }).click();
-  await page.getByRole("menuitem", { name: "Copiar para outros casos…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Copiar para outros casos" });
-  await dialog.getByRole("combobox", { name: "1. Caso" }).fill(target);
-  await page.getByRole("option", { name: new RegExp(target) }).click();
-  await dialog.getByRole("button", { name: "Copiar" }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByText("1 lançamento(s) criado(s).")).toBeVisible();
     { stamp, matterId, narrative },
   );
   expect(created).toBe("ok");
