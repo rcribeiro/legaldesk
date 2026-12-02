@@ -137,7 +137,7 @@ internal sealed partial class BillingArrangementsPreload(
         await SisjuriInstalmentsAsync(context, s, ct);
 
         // SISJURI's cap consumption and carried balances, on the arrangements whose caps the groups set (billing-methods-m3.md §6).
-        await SisjuriCapsAsync(context, s, ct);
+        await SisjuriCapsAsync(context, ct);
     }
 
     private const string ChildReason = "Caso filho faturado pelas regras do caso principal";

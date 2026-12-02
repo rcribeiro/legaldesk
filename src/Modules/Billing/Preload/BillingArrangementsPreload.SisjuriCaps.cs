@@ -1,4 +1,3 @@
-using System.Globalization;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Legal.Contracts;
@@ -34,7 +33,7 @@ internal sealed partial class BillingArrangementsPreload
     /// <summary>Capped Casos per page (500; a test lowers it).</summary>
     internal static int CappedCasosPerPage { get; set; } = 500;
 
-    private async Task SisjuriCapsAsync(PreloadContext context, string s, CancellationToken ct)
+    private async Task SisjuriCapsAsync(PreloadContext context, CancellationToken ct)
     {
         if (!await CapTablesAsync(context, ct))
         {
