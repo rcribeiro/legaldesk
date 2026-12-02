@@ -165,6 +165,7 @@ This Spec owns two new fields on the Time Entry. The Pre-bill review and *Revis�
 
 - **List fields** (Time entries list): `productiveMinutes` (range filter, sort, export "Tempo produtivo") and `deferredUntil` (filter, sort, export "Acumulado até"). Both are shown only to Users who see Billable Time (`TR` §8 step 1 visibility rule). Sorting everyone's entries by them scans the period, as for `billableMinutes`.
 - **Tenant Setting** `timeExpense.showProductiveTime` (default off; LegalDesk 12 `EXIBIR_TEMPO_PRODUTIVO_PREFAT`): when it is off, Productive Time is not shown on the Timesheet, *Revisão por caso* or the Pre-bill.
+- **Worked Time 0:** an entry created by a Pre-bill Defer split (`prebill-review.md` §3.6, ADR-0057 §4) has Worked Time 0 and only Billable Time. It is the one exception to "More than 0" above. It can't be created or edited to 0 through `POST/PUT /api/time-entries`, and any CHECK on `duration_minutes` allows 0.
 - **Migrations:** both columns in both providers, added nullable with no backfill.
 
 ## Open questions for the Domain Expert

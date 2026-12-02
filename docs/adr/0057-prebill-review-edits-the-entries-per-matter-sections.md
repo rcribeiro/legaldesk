@@ -5,7 +5,15 @@
 - **LegalDesk 12's pré-fatura, classic and BackOffice, is the reference to enhance.** SISJURI is used only for amount computation and migration.
 - Every LegalDesk 12 bulk action is brought over and improved.
 - The rate at issue follows §9.
-- The volume target is confirmed. Supersedes **ADR-0053 §4, last bullet** (an entry on a Pre-bill is frozen for everyone) and **the "target" half of ADR-0053 §7** (billed-as moves to the Pre-bill line). Amends **ADR-0053 §1** (a Defer split divides an entry's times), **ADR-0055 §2** (the reserved line overrides), **ADR-0055 §4** (where the sums are taken) and **ADR-0047 §8** (statements per unit). Corrects ADR-0055's Context and "Considered options" about LegalDesk 12 BackOffice. Keeps ADR-0055 §1 (the snapshot), §3, §4's single money function and rounding rule, and §5 (an event log, never a copy per revision). Behaviour, screens, permissions, volumes, examples and plan: `docs/specs/prebill-review.md` ("Spec").
+- The volume target is confirmed.
+
+**Supersedes:**
+
+- **ADR-0053 §4, last bullet:** an entry on a Pre-bill is frozen for everyone (§1, §2).
+- **ADR-0053 §4, first bullet** (Approved freezes the record: day, Activity Type, Matter) **and ADR-0053 §5** (day changes and transfers are Cut-off checked), **for edits made from the Pre-bill review by its reviewers only** (§2b). *Revisão por caso* keeps ADR-0053 as it is.
+- **The "target" half of ADR-0053 §7:** billed-as moves to the Pre-bill line (§3).
+
+**Also:** amends **ADR-0053 §1** (a Defer split divides an entry's times), **ADR-0055 §2** (the reserved line overrides), **ADR-0055 §4** (where the sums are taken) and **ADR-0047 §8** (statements per unit). Corrects ADR-0055's Context and "Considered options" about LegalDesk 12 BackOffice. Keeps ADR-0055 §1 (the snapshot), §3, §4's single money function and rounding rule, and §5 (an event log, never a copy per revision). Behaviour, screens, permissions, volumes, examples and plan: `docs/specs/prebill-review.md` ("Spec").
 
 ## Context
 
@@ -27,9 +35,23 @@ The product owner also set a volume target: one Pre-bill with **1,000,000 lines,
 
 2. **The entry lock follows the Pre-bill's reviewers** (supersedes ADR-0053 §4, last bullet). An entry on a Pre-bill stays `entry-locked` for its timekeeper and on every other screen. The Pre-bill's reviewers may still edit it through the Pre-bill, which writes to the entry inside Billing's transaction through a Time & Expense contract (`IPrebillItems`). Those reviewers are the section reviewer of its Matter and holders of `prebills.review-edit`. This holds while the Pre-bill is *Em revisão* and the section is not concluded, and while it is *Em ajuste* for `prebills.review-edit` holders (BackOffice `ALTERAR`). An entry marked Reviewed is read-only on the Pre-bill until its review is undone (LegalDesk 12, `revisao.js:1752`). Such an edit may change the day and Activity Type of a quality-Approved entry. The approval stays, and the edit is a history row of kind `prebill`. The reviewers may also **transfer** the entry to another Matter. If that Matter has a section on the same Pre-bill, the line moves there; otherwise the line leaves the Pre-bill and the entry is Unbilled on its new Matter. From *Encaminhada* on, nobody edits the entry until the Pre-bill is recalled to *Em ajuste*. Billed and Written Off entries stay frozen, as today.
 
+   **2b. Approval and the Cut-off don't block a Pre-bill reviewer** (supersedes ADR-0053 §4, first bullet, and §5, for edits made from the Pre-bill review by its reviewers only). On the Pre-bill, a reviewer may change the day and the Activity Type of a quality-Approved entry, and transfer it to another Matter, and none of these is Cut-off checked. The approval stays, and each change is a history row of kind `prebill` with before and after.
+
+   *Why.* By the time a Pre-bill exists, the month is usually closed, and correcting what the Client will be billed is billing work, not a change to the timekeeper's record. Refusing it would bring back the cancel → edit → regenerate loop this ADR removes. This is how LegalDesk 12 behaves:
+   - its cut-off rules are business rules of the entry entity `Timesheet` only (`LD/Rule/Faturamento/TimesheetPeriodoCorteMensal.cs:18`; likewise `TimesheetPeriodoCorteData.cs:19`, `…NDias.cs:22`, `…Semanal.cs:21`);
+   - the pre-bill review edits its own copy, `PreFaturaTimesheet`: the date in place (`LD/Web/Areas/Faturamento/Scripts/RevisaoPreFaturas/revisao.js:4145-4158`), the Activity Type (`LD/WebAPI/Utils/PreFaturaFilaUtil.cs:189-224`) and the Matter (`LD/WebAPI/Controllers/OData/PreFaturaCasoViewsController.cs:818-1000`);
+   - those edits then reach the entry by trigger (`…Sync com Sisjuri.sql:32655-32709`), with no cut-off and no approval check.
+   
+   The guards that remain: the day must stay inside the Pre-bill's fees period, and the Matter's close date applies.
+
 3. **Billed-as stays on the entry** (supersedes the "target" half of ADR-0053 §7). ADR-0053 §7 planned to move billed-as to the Pre-bill line. With write-back, the entry keeps it, and `time-entries.change-billed-as` changes it on both screens. The planned switch-over (`time-review-by-matter.md` plan step 9) is cancelled. The own-time refusal (`billed-as-own-time`) stays.
 
-4. **A Defer split divides an entry** (amends ADR-0053 §1). A reviewer may defer the part of a Matter's work above an amount to a later Pre-bill (LegalDesk 12 "acumular", `LD/Web/Utils/Faturamento/Calculations.cs:3656-3804`; `LD/.ia/BackOffice/11-calculos.md:296-370`). The line at the boundary is then split into two Time Entries on the same day, Professional, Activity Type, Narrative and Matter. Their Worked Times add up to the original, and so do their Billable Times. Both entries record the split in their history. The daily totals and the 24-hour rule are unchanged, because the sum is unchanged. The split is the only review action that changes Worked Time.
+4. **A Defer split divides an entry's Billable Time only** (amends ADR-0053 §1). A reviewer may defer the part of a Matter's work above an amount to a later Pre-bill (LegalDesk 12 "acumular", `LD/Web/Utils/Faturamento/Calculations.cs:3656-3804`; `LD/.ia/BackOffice/11-calculos.md:296-370`).
+
+   - **The original entry** keeps its Worked Time and Productive Time. Its Billable Time becomes the kept part.
+   - **A new entry** carries the deferred part as Billable Time, with **Worked Time 0** and Productive Time 0. It copies the original's day, Professional, Matter, Activity Type, billed-as, Narrative, note, e-billing codes and both review states. It has no legacy key, so a Pre-load re-run never touches it. Each entry's history names the other.
+   - **Totals:** daily totals, Hours Targets and productivity are unchanged. Worked Time still changes only by the worker. ADR-0053 §1 is amended only in that an entry may now have Worked Time 0 when it is the deferred half of a split.
+   - **Cut-off:** not checked (§2b).
 
 5. **Review is per Matter section, with LegalDesk 12's statuses.** Each section has a **Section Reviewer**, the current step of an ordered reviewer flow copied at generation from the Matter's route (LegalDesk 12 `FAT_PREFATURA_REVISORES`). The review can be passed to the next or previous reviewer, delegated or taken over. Each section also has a state: pending, in review, returned, concluded, or concluded with restrictions. The Pre-bill takes BackOffice's states (`BKO/10-estados-e-regras.md:5-18`): in review, reviewed (with or without restrictions), *Em ajuste*, forwarded, and canceled. Deferred and removed lines stay visible on the Pre-bill, out of the totals, until it is forwarded, so they can be brought back, as in both LegalDesk 12 versions. Every act can be undone while the Pre-bill is in review, because the entries' history rows carry each act's values before it. The Pre-bill becomes *Revisada*, or *Revisada com restrições*, only when every section is concluded. A concluded section can be sent back to its reviewer with an instruction. A forwarded Pre-bill can be recalled to review, and recall keeps every line and entry linked. Concluding one section changes only that section. SISJURI's bug, where ticking one Matter marks every Matter (`BCSFaturamento/Forms/OperacaoPreFaturaF.pas:1636-1639`), is not ported.
 
