@@ -66,10 +66,10 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
 
         // Exports (ADR-0048): the Pre-bill as the list shows it, and its lines in the page's order with their texts.
         var listCsv = (await s.Api.ExportStringAsync("prebills", $"arrangementId={arrangement["id"]}", ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.StartsWith("number;state;client_code;client_name;arrangement_code", listCsv[0], StringComparison.Ordinal);
+        Assert.StartsWith(ExportClient.Headers("number", "state", "client_code", "client_name", "arrangement_code"), listCsv[0], StringComparison.Ordinal);
         Assert.Equal(2, listCsv.Length);
         var linesCsv = (await s.Api.ExportStringAsync("prebill-lines", $"prebillId={row["id"]}", ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.StartsWith("prebill_number;matter_code;matter_title;day;kind;billed_as;activity_type;narrative", linesCsv[0], StringComparison.Ordinal);
+        Assert.StartsWith(ExportClient.Headers("prebill_number", "matter_code", "matter_title", "day", "kind", "billed_as", "activity_type", "narrative"), linesCsv[0], StringComparison.Ordinal);
         Assert.Equal(lines.Count + 1, linesCsv.Length);
         Assert.All(linesCsv.Skip(1), l => Assert.Contains("\"Pesquisa fictícia\"", l, StringComparison.Ordinal));
         Assert.Equal(HttpStatusCode.BadRequest, (await s.Api.PostAsJsonAsync("/api/exports", new { list = "prebill-lines", query = "" }, ct)).StatusCode);
@@ -281,7 +281,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         var listed = (await s.Api.GetFromJsonAsync<JsonObject>("/api/billing-arrangements?f=billingStopped:eq:true", ct))!["items"]!.AsArray();
         Assert.Equal((string)arrangement["id"]!, (string)Assert.Single(listed)!["id"]!);
         var csv = (await s.Api.ExportStringAsync("billing-arrangements", "f=billingStopped:eq:true", ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Contains("billing_stopped_fees", csv[0], StringComparison.Ordinal);
+        Assert.Contains(ExportClient.H("billing_stopped_fees"), csv[0], StringComparison.Ordinal);
 
         var batch = await s.BatchAsync(new { arrangementIds = new[] { (string)arrangement["id"]! }, feesTo = "2026-10-31" });
         var unit = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}/units", ct))!["items"]![0]!;
@@ -609,6 +609,74 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         Assert.Equal((1, 0), await CheckAsync());
         Assert.Empty(await IssuesAsync("Open"));
         Assert.Single(await IssuesAsync("Resolved"));
+
+        // An arrangement that no longer covers any Matter still gets its issue, on a Matter of a Pre-bill its ledger came from.
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var billing = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            await billing.Coverage.Where(c => c.ArrangementId == Guid.Parse(id)).ExecuteDeleteAsync(ct);
+            await billing.Arrangements.Where(a => a.Id == Guid.Parse(id)).ExecuteUpdateAsync(u => u.SetProperty(a => a.CarriedBalance, 1m), ct);
+        }
+
+        Assert.Equal((1, 1), await CheckAsync());
+        Assert.Equal(s.M1, (string)Assert.Single(await IssuesAsync("Open"))!["matter"]!["id"]!);
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task Two_arrangements_shown_on_one_Matter_share_one_mismatch_issue_whether_it_is_open_resolved_or_dismissed()
+    {
+        var s = await SetupAsync("pe_cap_shared");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+
+        // A: M1's own arrangement until September; B: a new one billing M1's fees from October. M1 is the lowest Matter of both, so both
+        // arrangements' mismatches are shown on M1 (one issue per code, Matter, Item Kind and month).
+        var a = (string)(await s.Api.OwnArrangementAsync(s.M1, ct))["id"]!;
+        var hourly = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "HORA")!["id"]!;
+        var b = (string)(await s.Api.PostAsJsonAsync("/api/billing-arrangements", new { clientId = s.Client, name = "Mensal", feeTypeId = hourly }, ct)
+            .OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        await s.Api.PostAsJsonAsync($"/api/matters/{s.M1}/billing-coverage/move", new { itemKind = "Fees", arrangementId = b, fromMonth = "2026-10-01", reason = "Novo contrato" }, ct)
+            .OkAsync(ct);
+        async Task DriftAsync(decimal carried)
+        {
+            await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.Where(x => x.Id == Guid.Parse(a) || x.Id == Guid.Parse(b))
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.CarriedBalance, carried), ct);
+        }
+
+        async Task<(int, int)> CheckAsync()
+        {
+            await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+            var result = await LegalDesk.Modules.Billing.BillingModule.RunCapLedgerCheckAsync(scope.ServiceProvider, ct);
+            return (result.Arrangements, result.Mismatches);
+        }
+
+        async Task<string[]> IssuesAsync()
+        {
+            await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+            return [.. (await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Issues.AsNoTracking().Where(i => i.Code == "cap-ledger-mismatch")
+                .ToListAsync(ct)).Select(i => $"{i.State} {(i.MatterId == Guid.Parse(s.M1) ? "M1" : "?")} {(i.ArrangementId == new[] { Guid.Parse(a), Guid.Parse(b) }.Min() ? "lead" : "other")} {JsonNode.Parse(i.Detail!)!["arrangements"]!.AsArray().Count}")];
+        }
+
+        // Both drift: one open issue on M1, led by the lower arrangement id, listing both. Again: still one (no second row for the key).
+        await DriftAsync(7m);
+        Assert.Equal((2, 2), await CheckAsync());
+        Assert.Equal((2, 2), await CheckAsync());
+        Assert.Equal(["Open M1 lead 2"], await IssuesAsync());
+
+        // Both add up: resolved. Both drift again the same month: the resolved issue reopens, still one.
+        await DriftAsync(0m);
+        Assert.Equal((0, 0), await CheckAsync());
+        Assert.Equal(["Resolved M1 lead 2"], await IssuesAsync());
+        await DriftAsync(7m);
+        Assert.Equal((2, 2), await CheckAsync());
+        Assert.Equal(["Open M1 lead 2"], await IssuesAsync());
+
+        // A User dismisses it: the next check keeps it dismissed (its detail as found), never opens a second one.
+        var id = (string)(await s.Api.GetFromJsonAsync<JsonObject>("/api/billing-issues?code=cap-ledger-mismatch&state=Open", ct))!["items"]![0]!["id"]!;
+        await s.Api.PostAsJsonAsync($"/api/billing-issues/{id}/dismiss", new { reason = "Suporte acompanhando" }, ct).OkAsync(ct);
+        Assert.Equal((2, 2), await CheckAsync());
+        Assert.Equal(["Dismissed M1 lead 2"], await IssuesAsync());
     }
 
     [Fact(Timeout = 180_000)]

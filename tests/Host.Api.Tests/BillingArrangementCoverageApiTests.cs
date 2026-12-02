@@ -223,7 +223,7 @@ public sealed class BillingArrangementCoverageApiTests(DatabaseFixture database)
             var source = scope.ServiceProvider.GetServices<IListExportSource>().Single(x => x.Key == "matters");
             var plan = await source.PrepareAsync("sort=title", new ExportActor("ana.admin", permissions.ToHashSet()), ct);
             using var file = new MemoryStream();
-            await plan.Export!.WriteAsync(file, null, ct);
+            await plan.Export!.WriteAsync(file, null, LegalDesk.Platform.Tenancy.Contracts.Lists.ListCsvLanguage.Machine, ct);
             return System.Text.Encoding.UTF8.GetString(file.ToArray());
         }
 

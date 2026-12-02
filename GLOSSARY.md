@@ -238,6 +238,14 @@ _Avoid_: Preferência, parameter, flag (a feature flag is a release tool, not a 
 A list a **Tenant** keeps of the codes and names that records point to: **Offices**, **Practice Areas** and their sub-areas, **Practice Groups** and **Client Groups**. Each entry has an optional code, a name in pt-BR with optional English and Spanish names, and an active flag; an entry is deactivated, never deleted, so records keep it.
 _Avoid_: Cadastro (unqualified), lookup table, domain table, Custom Field choice list (the options of one Custom Field)
 
+**Localized Name** (pt-BR: Nome por idioma; es: Nombre por idioma):
+The name of a record a **Tenant** keeps and **Users** pick or read, such as an **Activity Type**, a **Category** or a **Rejection Reason**: required in the Tenant's **Primary Language**, optional in each other language the platform speaks. A **User** sees it in their language, a **Pre-bill** or Invoice in its invoice language, and either falls back to the Primary Language name when no other is given (ADR-0056).
+_Avoid_: Translation (only the optional names are translations), label (that is UI text), multilingual field, i18n name
+
+**Primary Language** (pt-BR: Idioma principal; es: Idioma principal):
+The language a **Tenant**'s own data is kept in: every **Localized Name** has a name in it, and screens and e-mails fall back to it. pt-BR for every Tenant during the programme (ADR-0008, ADR-0056).
+_Avoid_: Default language (a **User**'s language is their **User Preference**), base language, Tenant locale
+
 **Custom Field**:
 An extra field a **Tenant** adds to a standard entity such as a **Client** or **Matter**.
 _Avoid_: Campo customizado, user field, extension column

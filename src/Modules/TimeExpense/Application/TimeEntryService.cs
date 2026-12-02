@@ -235,7 +235,7 @@ internal sealed partial class TimeEntryService(
         var billableColumn = seesBillable ? new (string, Func<TimeEntryView, object?>)[] { ("billable_minutes", r => r.BillableMinutes) } : [];
         // How time is billed goes in the file only for those who see it (time-entries.view-billing): the file never shows more than the screen.
         var billingColumns = seesBillable
-            ? new (string, Func<TimeEntryView, object?>)[] { ("billing_status", r => r.BillingStatus?.ToString()), ("reviewed", r => r.Reviewed) }
+            ? new (string, Func<TimeEntryView, object?>)[] { ("billing_status", r => r.BillingStatus), ("reviewed", r => r.Reviewed) }
             : [];
         return ListExport.Of(query is null ? 0 : await query.CountAsync(ct), () => query is null ? ListCsv.From<TimeEntryView>([]) : StreamAsync(q, criteria, actor, ct), [
             ("worked_on", r => r.WorkedOn), ("professional", r => r.Professional.Initials), ("professional_name", r => r.Professional.Name),
@@ -244,7 +244,7 @@ internal sealed partial class TimeEntryService(
             .. billableColumn,
             ("narrative", r => r.Narrative), ("billable", r => r.Billable),
             .. billingColumns,
-            ("approval_status", r => r.Approval.Status.ToString()), ("approval_changed_by", r => r.Approval.ApprovedBy ?? r.Approval.RejectedBy),
+            ("approval_status", r => r.Approval.Status), ("approval_changed_by", r => r.Approval.ApprovedBy ?? r.Approval.RejectedBy),
             ("approval_changed_at", r => r.Approval.ApprovedAt ?? r.Approval.RejectedAt),
             ("ebilling_code_set", r => r.Ebilling?.CodeSet), ("ebilling_phase", r => r.Ebilling?.Phase), ("ebilling_task", r => r.Ebilling?.Task),
             ("ebilling_activity", r => r.Ebilling?.Activity), ("copied", r => r.Copied)]);

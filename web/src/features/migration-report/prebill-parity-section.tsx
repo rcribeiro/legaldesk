@@ -62,7 +62,7 @@ const messages = defineMessages({
     intro:
       "Cada pré-fatura do SISJURI aberta hoje, e cada uma faturada nos últimos 12 meses, recalculada aqui com os mesmos lançamentos e termos, e comparada por caso, pagador e total.",
     capsNote:
-      "Pré-faturas com limite: o corte ou o uso do saldo é tomado do próprio SISJURI, e só a conta a partir dele é conferida (divisão entre casos, descontos, pagadores). Esta conferência ainda não mostra se a regra de limite daqui cortaria um valor diferente do SISJURI.",
+      "Pré-faturas com limite: o corte ou o uso do saldo é tomado do próprio SISJURI, e só a conta a partir dele é conferida (divisão entre casos, descontos, pagadores). Uma conferência à parte refaz o limite de cada caso a partir do cadastro e das faturas do SISJURI na data da pré-fatura e compara o corte das duas regras; o resultado aparece nos avisos e pendências da etapa (o limite cortado por caso, o saldo não usado em faturas de vários pagadores).",
     outcome: "Resultado",
     open: "Abertas",
     invoiced: "Faturadas",
@@ -107,7 +107,7 @@ const messages = defineMessages({
     intro:
       "Every SISJURI prebill open today, and every one invoiced in the last 12 months, recomputed here on the same entries and terms, and compared per matter, payor and total.",
     capsNote:
-      "Prebills with a fee cap: the amount cut or drawn from the carried-over amount is taken from SISJURI itself, and only the arithmetic from there is checked (split among matters, discounts, payors). This check doesn't yet show whether the cap rule here would cut a different amount than SISJURI did.",
+      "Prebills with a fee cap: the amount cut or drawn from the carried-over amount is taken from SISJURI itself, and only the arithmetic from there is checked (split among matters, discounts, payors). A separate check rebuilds each matter's cap from SISJURI's setup and invoices as of the prebill's date and compares what the two rules cut; its results show among the step's warnings and issues (a cap applied per matter, a carried-over amount not drawn on multi-payor invoices).",
     outcome: "Outcome",
     open: "Open",
     invoiced: "Invoiced",
@@ -152,7 +152,7 @@ const messages = defineMessages({
     intro:
       "Cada prefactura de SISJURI abierta hoy, y cada una facturada en los últimos 12 meses, recalculada aquí con los mismos registros y términos, y comparada por asunto, pagador y total.",
     capsNote:
-      "Prefacturas con tope: el monto cortado o usado del saldo se toma del propio SISJURI, y solo se controla la cuenta a partir de él (reparto entre asuntos, descuentos, pagadores). Este control todavía no muestra si la regla de tope de aquí cortaría un monto distinto del de SISJURI.",
+      "Prefacturas con tope: el monto cortado o usado del saldo se toma del propio SISJURI, y solo se controla la cuenta a partir de él (reparto entre asuntos, descuentos, pagadores). Un control aparte rehace el tope de cada asunto desde la configuración y las facturas de SISJURI a la fecha de la prefactura y compara lo que cortan las dos reglas; el resultado aparece en los avisos y pendientes de la etapa (el tope aplicado por asunto, el saldo no usado en facturas de varios pagadores).",
     outcome: "Resultado",
     open: "Abiertas",
     invoiced: "Facturadas",

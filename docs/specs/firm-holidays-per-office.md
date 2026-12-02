@@ -52,6 +52,8 @@ A CHECK makes exactly the scope's key column non-null (integrity, ADR-0003). Exi
 
 The rule "one holiday per day" (and today's dated-vs-yearly clash checks) applies **within one scope key**: a dated holiday on a yearly holiday's day and month of the same scope key is refused as today; holidays of different scope keys on the same day are both kept.
 
+Within one scope key, the dated-vs-yearly clash (walkthrough I-01, 2026-12-02): a dated holiday on a yearly holiday's day and month is refused `duplicate-yearly-holiday` (param `name`); a yearly holiday is refused `duplicate-dated-holiday` (params `name`, `date`) only when a dated holiday on its day and month falls in the Tenant's current year or later, since past dated rows are history and the Cut-off may forbid deleting them. An edit that keeps the day, the kind and the scope (a rename) is not checked again and does not ask the Cut-off guards, so a migrated pair stays editable. The Pre-load keeps both rows of such a pair and warns `holiday-dated-on-yearly-day` on the dated one.
+
 ### 3.2 Which calendar
 
 - `IBusinessDays.GetAsync(officeId)` returns the Office's calendar (ADR-0054 §3); an unknown or null Office, the Tenant calendar (whole firm + national `BR`).

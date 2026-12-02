@@ -28,7 +28,11 @@ public sealed class DatabaseFixture : IAsyncLifetime
         {
             // Each test host (ApiFactory) has its own pool (TenantDatabase), tests run in parallel, and Home Dashboard Widgets
             // run in parallel within a request: the default 100 connections are not enough.
-            postgres = new PostgreSqlBuilder("postgres:18.7-bookworm").WithCommand("-c", "max_connections=400").Build();
+            // Shared memory: Docker's default 64 MB /dev/shm runs out when every module's migrations run on a CI runner
+            // ("could not resize shared memory segment ... No space left on device").
+            postgres = new PostgreSqlBuilder("postgres:18.7-bookworm").WithCommand("-c", "max_connections=400")
+                .WithCreateParameterModifier(p => p.HostConfig!.ShmSize = 512L * 1024 * 1024)
+                .Build();
         }
     }
 

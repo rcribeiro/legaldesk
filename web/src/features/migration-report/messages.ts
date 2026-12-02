@@ -329,6 +329,9 @@ export const migrationReportMessages = defineMessages({
       "A quantidade de horas não estava entre 0 e 24. O feriado ficou como dia inteiro.",
     "divergence:holiday-code-repeated": "Código de feriado repetido",
     "divergence:holiday-code-repeated.help": "Outro feriado já tinha este código de integração; este ficou sem código.",
+    "divergence:holiday-dated-on-yearly-day": "Feriado de data única no dia de um feriado anual",
+    "divergence:holiday-dated-on-yearly-day.help":
+      "O sistema anterior tinha um feriado de data única no mesmo dia e mês de um feriado que se repete todo ano. Os dois foram mantidos como estavam; o de data única não muda nada e pode ser excluído em Feriados do escritório, se o dia não estiver num período fechado.",
     "decision:adr-0042": "decisão de arquitetura ADR-0042 (corte de timesheet e dias úteis)",
     "decision:adr-0054": "decisão de arquitetura ADR-0054 (feriados por abrangência e calendário de cada unidade)",
     "decision:adr-0036": "decisão de arquitetura ADR-0036 (perfis e permissões)",
@@ -769,6 +772,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:holiday-code-repeated": "Repeated holiday code",
     "divergence:holiday-code-repeated.help":
       "Another holiday already had this integration code; this one was left without a code.",
+    "divergence:holiday-dated-on-yearly-day": "One-time holiday on a yearly holiday's day",
+    "divergence:holiday-dated-on-yearly-day.help":
+      "The previous system had a one-time holiday on the same day and month as a holiday that repeats every year. Both were kept as they were; the one-time holiday changes nothing and can be deleted in Firm holidays, unless its day is in a closed period.",
     "decision:adr-0042": "architecture decision ADR-0042 (timesheet cut-off and business days)",
     "decision:adr-0054": "architecture decision ADR-0054 (holidays by scope and each office's calendar)",
     "decision:adr-0036": "architecture decision ADR-0036 (roles and permissions)",
@@ -1212,6 +1218,9 @@ export const migrationReportMessages = defineMessages({
       "La cantidad de horas no estaba entre 0 y 24. El feriado quedó como día completo.",
     "divergence:holiday-code-repeated": "Código de feriado repetido",
     "divergence:holiday-code-repeated.help": "Otro feriado ya tenía este código de integración; este quedó sin código.",
+    "divergence:holiday-dated-on-yearly-day": "Feriado de una sola fecha en el día de un feriado anual",
+    "divergence:holiday-dated-on-yearly-day.help":
+      "El sistema anterior tenía un feriado de una sola fecha en el mismo día y mes que un feriado que se repite cada año. Se mantuvieron ambos como estaban; el de una sola fecha no cambia nada y puede eliminarse en Feriados del estudio, si el día no está en un período cerrado.",
     "decision:adr-0042": "decisión de arquitectura ADR-0042 (cierre de horas y días hábiles)",
     "decision:adr-0054": "decisión de arquitectura ADR-0054 (feriados por alcance y calendario de cada oficina)",
     "decision:adr-0036": "decisión de arquitectura ADR-0036 (perfiles y permisos)",
