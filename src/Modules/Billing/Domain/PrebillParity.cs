@@ -65,6 +65,7 @@ public static class PrebillParity
     internal static string Arithmetic(ParityUnit unit, PrebillMathResult replayed)
     {
         var timeDiffers = false;
+        var capsDiffer = false;
         var spreadDiffers = false;
         var spreadWithinCent = true;
         foreach (var legacy in unit.Matters)
@@ -73,6 +74,7 @@ public static class PrebillParity
             var time = mine?.Time ?? 0m;
             var instalments = mine?.Instalments ?? 0m;
             timeDiffers |= time != legacy.Time || instalments != legacy.Instalments;
+            capsDiffer |= (mine?.Caps ?? 0m) != legacy.Caps;
             var spread = replayed.Discounts.Where(d => d.MatterId == legacy.MatterId && d.Source == DiscountSource.Invoice).Sum(d => d.Amount);
             if (spread != legacy.SpreadDiscount)
             {
@@ -87,7 +89,7 @@ public static class PrebillParity
         var payorDiffers = payorDiffs.Count > 0;
 
         // The unit's own total too: an open pre-bill whose VALOR_FAT_H isn't Σ VALOR_H of its Casos is not equal.
-        if (!timeDiffers && !spreadDiffers && !standardDiffers && !payorDiffers && unit.Total == replayed.Totals.Net)
+        if (!timeDiffers && !capsDiffer && !spreadDiffers && !standardDiffers && !payorDiffers && unit.Total == replayed.Totals.Net)
         {
             return PrebillParityOutcome.Equal;
         }
@@ -102,6 +104,17 @@ public static class PrebillParity
         {
             // Same line values and still another time amount: SISJURI grouped or rounded on a key we don't share.
             return unit.Lines.All(l => l.EntryId is not null) ? PrebillParityOutcome.GroupDiffers : PrebillParityOutcome.Differs;
+        }
+
+        // The caps cut or drew the same in total but not per Matter: SISJURI caps each Caso's own fees (OBJ:12882-12907, FNLIMITE per
+        // Caso), the platform the arrangement's Pre-bill and spreads by fees (billing-methods-m3.md §3.4-3.5, §7 question 7).
+        if (capsDiffer)
+        {
+            var legacyCaps = unit.Matters.Sum(m => m.Caps);
+            var ourCaps = replayed.Matters.Sum(m => m.Caps);
+            return legacyCaps == ourCaps && unit.Matters.Count(m => m.Caps != 0m || replayed.Matters.Any(r => r.MatterId == m.MatterId && r.Caps != 0m)) > 1
+                ? PrebillParityOutcome.CapPerCaso
+                : PrebillParityOutcome.Differs;
         }
 
         // Only the Payors differ, each by a cent, and the unit's total is ours: SISJURI rounded each share on its own (§7).
@@ -163,7 +176,7 @@ public static class PrebillParity
             return (gross, payor.Discounts ?? 0m);
         }
 
-        var predictedGross = unit.Matters.Sum(m => Money.Round((m.Time + m.Instalments) * payor.Share / 100m));
+        var predictedGross = unit.Matters.Sum(m => Money.Round((m.Time + m.Instalments + m.Caps) * payor.Share / 100m));
         var predictedDiscounts = Money.Round((unit.StandardDiscount + unit.Matters.Sum(m => m.SpreadDiscount)) * payor.Share / 100m);
         return (predictedGross, predictedDiscounts);
     }
@@ -201,7 +214,7 @@ public static class PrebillParity
         {
             var mine = ours.Matters.FirstOrDefault(m => m.MatterId == legacy.MatterId);
             var discounts = ours.Discounts.Where(d => d.MatterId == legacy.MatterId).Sum(d => d.Amount);
-            rows.Add(new(ParityLevel.Matter, legacy.Code, legacy.MatterId, legacy.Time + legacy.Instalments, mine?.Gross ?? 0m,
+            rows.Add(new(ParityLevel.Matter, legacy.Code, legacy.MatterId, legacy.Time + legacy.Instalments + legacy.Caps, mine?.Gross ?? 0m,
                 legacy.SpreadDiscount, discounts, Predicted: false));
         }
 
@@ -237,7 +250,8 @@ public enum ParityLevel
 public sealed record ParityLine(string LegacyId, Guid? EntryId, Guid MatterId, decimal LegacyValue, decimal? OurValue, string? ValuationOutcome);
 
 /// <summary>A Matter of the legacy unit: its time value, instalments and spread invoice discount (SISJURI's <c>VALOR_H</c>, fixed value, <c>DESCONTO2</c>).</summary>
-public sealed record ParityMatter(Guid MatterId, string Code, decimal Time, decimal Instalments, decimal SpreadDiscount);
+/// <param name="Caps">What the caps did to its fees (signed: <c>VALORUTILFAT − SALDOFATPROXFAT − DESCONTO</c>; billing-methods-m3.md §6).</param>
+public sealed record ParityMatter(Guid MatterId, string Code, decimal Time, decimal Instalments, decimal SpreadDiscount, decimal Caps = 0m);
 
 /// <summary>A legacy Payor: its share and, for an invoiced unit, its invoice's fees and discount (null on an open pre-bill).</summary>
 public sealed record ParityPayor(string LegacyKey, decimal Share, decimal? Gross = null, decimal? Discounts = null);
@@ -279,6 +293,9 @@ public static class PrebillParityOutcome
     public const string ValuationExplained = "prebill-valuation-explained";
     public const string ValuationFlagged = "prebill-valuation-flagged";
     public const string GroupDiffers = "prebill-group-differs";
+
+    /// <summary>A capped unit whose caps cut or drew the same total as SISJURI, split otherwise over its Matters (SISJURI caps each Caso).</summary>
+    public const string CapPerCaso = "prebill-cap-per-caso";
     public const string Differs = "prebill-differs";
 
     /// <summary>Differences nobody explained: listed for the Tenant to review before accepting the Pre-load.</summary>

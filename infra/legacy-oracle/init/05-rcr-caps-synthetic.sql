@@ -60,6 +60,15 @@ INSERT INTO ssjr.fat_limite_multipayer (cod_cliente, pasta, fatura, orgncodig, g
 INSERT INTO rcr.fatura (orgncodig, numero, situacao, data_emi, cod_cliente, moeda, calcularvldisp) VALUES (1, 5010, 'A', DATE '2025-03-10', '103', 'BRL', 'N');
 INSERT INTO rcr.fatpasta (orgncodig, fatura, cod_cliente, cliente, pasta, valorh_faturado, desconto2, saldofatproxfat, fatsaldoant) VALUES (1, 5010, '103', '103', '1', 0, 0, 50, 0);
 
+-- A capped open pre-bill for the Pre-bill Parity Run (billing-methods-m3.md §6): 7211 bills two of Caso 103/0001's July 2024 entries
+-- (225,00 each) and SISJURI's per-invoice cap cut 50,00 off them (PRE_FATPASTA.SALDOFATPROXFAT, OBJ:9409-9416): 400,00 billed, the
+-- Caso's 10% on it. Replayed with the cap its amounts imply, the run finds it equal.
+ALTER TABLE rcr.pre_fatpasta ADD (saldofatproxfat NUMBER(17,2), valorutilfat NUMBER(17,2));
+INSERT INTO rcr.pre_fatura VALUES (7211, '103', 1, 'BRL', DATE '2024-08-01', DATE '2024-07-31', 400, 40, 'S', 'N');
+INSERT INTO rcr.pre_fatpasta (num_pre_fat, cliente, pasta, valor_h, valor_tabelado, desconto, desconto2, valorh_faturado, moeda_tabhonor, saldofatproxfat, valorutilfat)
+  VALUES (7211, '103', '0001', 450, 0, 0, 0, 400, 'BRL', 50, 0);
+UPDATE rcr.time_sheet SET numeroprefat = 7211 WHERE numero IN (100148, 100149);
+
 GRANT SELECT ON rcr.tabconv TO ldesk;
 GRANT SELECT ON ssjr.fat_cambiofatura TO ldesk;
 GRANT SELECT ON ssjr.fat_limite_multipayer TO ldesk;
