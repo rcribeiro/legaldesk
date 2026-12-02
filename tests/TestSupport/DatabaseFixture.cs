@@ -28,7 +28,11 @@ public sealed class DatabaseFixture : IAsyncLifetime
         {
             // Each test host (ApiFactory) has its own pool (TenantDatabase), tests run in parallel, and Home Dashboard Widgets
             // run in parallel within a request: the default 100 connections are not enough.
-            postgres = new PostgreSqlBuilder("postgres:18.7-bookworm").WithCommand("-c", "max_connections=400").Build();
+            // Shared memory: Docker's default 64 MB /dev/shm runs out when every module's migrations run on a CI runner
+            // ("could not resize shared memory segment ... No space left on device").
+            postgres = new PostgreSqlBuilder("postgres:18.7-bookworm").WithCommand("-c", "max_connections=400")
+                .WithCreateParameterModifier(p => p.HostConfig!.ShmSize = 512L * 1024 * 1024)
+                .Build();
         }
     }
 
@@ -40,7 +44,14 @@ public sealed class DatabaseFixture : IAsyncLifetime
     /// </summary>
     public string ConnectionString => Provider == DatabaseProvider.Oracle
         ? $"User Id=SYSTEM;Password={OraclePassword};Data Source={oracle!.Hostname}:{oracle.GetMappedPublicPort(1521)}/FREEPDB1"
-        : postgres!.GetConnectionString();
+        : postgres!.GetConnectionString() + IdlePoolPruning;
+
+    /// <summary>
+    /// Each Tenant schema has its own pool and every test creates a Tenant, so with Npgsql's default (idle connections
+    /// live 300 s) a run kept hundreds of idle backends open and the test PostgreSQL grew past 2 GB. Closing idle
+    /// connections after a few seconds keeps only the busy ones; pooling itself is unchanged.
+    /// </summary>
+    private const string IdlePoolPruning = ";Connection Idle Lifetime=5;Connection Pruning Interval=1";
 
     public async ValueTask InitializeAsync()
     {

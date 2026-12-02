@@ -97,9 +97,30 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database) : Billi
             coverage = rows.Select(r => r.matterId == (string)m1["id"]! ? r with { fromMonth = "2026-12-01" } : r),
         }, ct);
         var problem = await ProblemAsync(overlap, ct);
-        Assert.Equal("coverage-overlap", (string)problem["code"]!);
+        Assert.Equal("coverage-overlap-until", (string)problem["code"]!); // the other row has a last month (I-03)
         Assert.Contains("1 – Consultoria Fictícia", (string)problem["message"]!);
         Assert.Contains("2026-12", (string)problem["message"]!);
+        Assert.Equal(("2026-12", "2026-12"), ((string)problem["params"]!["until"]!, (string)problem["params"]!["first"]!));
+        Assert.EndsWith("1 – Consultoria Fictícia", (string)problem["params"]!["arrangement"]!, StringComparison.Ordinal);
+
+        // Two rows of this arrangement on the same months say which row (I-11).
+        var twin = rows[0];
+        var twins = await api.PutAsJsonAsync($"/api/billing-arrangements/{quarterly["id"]}/coverage", new
+        {
+            version = (int)quarterly["version"]!,
+            coverage = rows.Append(twin),
+        }, ct);
+        var twinProblem = await ProblemAsync(twins, ct);
+        Assert.Equal("coverage-overlap-row", (string)twinProblem["code"]!);
+        Assert.Equal("1", (string)twinProblem["params"]!["row"]!);
+
+        // The history keeps coverage changes as data the screen words in the User's language (I-04).
+        var movedIn = (await api.GetFromJsonAsync<JsonArray>($"/api/billing-arrangements/{quarterly["id"]}/history", ct))!
+            .First(h => (string)h!["kind"]! == "CoverageMovedIn")!;
+        var item = JsonNode.Parse((string)movedIn["detail"]!)!["items"]![0]!;
+        Assert.Equal(("coverage", "Expenses"), ((string)item["field"]!, (string)item["kind"]!));
+        Assert.Null(item["before"]);
+        Assert.Equal("2027-01", (string)item["after"]!["from"]!);
 
         // Example 5: another Client's Matter is refused.
         var mismatch = await api.PutAsJsonAsync($"/api/billing-arrangements/{quarterly["id"]}/coverage", new
@@ -276,7 +297,7 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database) : Billi
             {
                 var export = (await source.PrepareAsync("", new ExportActor("t", permissions.ToHashSet()), ct)).Export!;
                 using var stream = new MemoryStream();
-                await export.WriteAsync(stream, null, ct);
+                await export.WriteAsync(stream, null, LegalDesk.Platform.Tenancy.Contracts.Lists.ListCsvLanguage.Machine, ct);
                 return System.Text.Encoding.UTF8.GetString(stream.ToArray()).Split('\n')[0];
             }
 

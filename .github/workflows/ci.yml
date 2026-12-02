@@ -83,7 +83,9 @@ jobs:
     needs: feature-guides
     if: ${{ !cancelled() && needs.feature-guides.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Lint ~3 min + PostgreSQL tests ~20 min + stack ~2 min + e2e ~5 min reached 30 on 2026-12-02,
+    # cancelling e2e on every PR. Next step when this gets close again: shard the PostgreSQL tests.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

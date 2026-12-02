@@ -11,7 +11,7 @@ Alterar os feriados muda os dias úteis daqui para a frente: um período do cort
 3. Marque **Repete todo ano** para um feriado de data fixa, como 25/12 ou 1º/05: ele vale em todos os anos, no mesmo dia e mês. Deixe desmarcado para um feriado de uma data só, como Carnaval, Corpus Christi ou uma ponte decidida pelo escritório.
 4. Clique em **Salvar**: a tela confirma e mostra o feriado no ano dele.
 
-Um feriado anual em 29/02 só conta nos anos bissextos. Não é possível cadastrar dois feriados no mesmo dia com a mesma abrangência.
+Um feriado anual em 29/02 só conta nos anos bissextos. Não é possível cadastrar dois feriados no mesmo dia com a mesma abrangência: nem duas datas iguais, nem um feriado de data única no dia e mês de um feriado da mesma abrangência que se repete todo ano (por exemplo, outro feriado em 11/08/2026 quando o Dia do Advogado, 11/08, já se repete), nem um feriado que se repete todo ano num dia e mês em que já há, na mesma abrangência, um feriado de data única deste ano ou de anos seguintes (exclua-o antes). Feriados de data única de anos passados não impedem nada: são histórico. A tela diz qual feriado já ocupa o dia. Mudar só o nome de um feriado é sempre possível. Na migração, um feriado de data única no dia de um feriado anual é mantido e aparece no relatório da migração.
 
 ## Onde o feriado vale
 

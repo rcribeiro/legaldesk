@@ -77,9 +77,9 @@ internal sealed class RateRuleService(
         return ListExport.Of(await query.CountAsync(ct), () => ListPages.DescribeAsync<RateRule, RateRuleView>(
             ListSnapshot.ReadAsync(db.Database, ordered.AsAsyncEnumerable, ct),
             async (page, t) => await DescribeAsync(page, t, tables), cancellationToken: ct), [
-            ("scope_kind", r => r.Rule.ScopeKind.ToString()), ("scope", r => r.Scope.Code), ("target_kind", r => r.Rule.TargetKind.ToString()),
-            ("target", r => r.Target.Code), ("adjustment", r => r.Rule.Adjustment.ToString()), ("amount", r => r.Rule.Amount),
-            ("percent", r => r.Rule.Percent), ("currency", r => r.Rule.Currency), ("combine", r => r.Rule.Combine?.ToString()),
+            ("scope_kind", r => r.Rule.ScopeKind), ("scope", r => r.Scope.Code), ("target_kind", r => r.Rule.TargetKind),
+            ("target", r => r.Target.Code), ("adjustment", r => r.Rule.Adjustment), ("amount", r => r.Rule.Amount),
+            ("percent", r => r.Rule.Percent), ("currency", r => r.Rule.Currency), ("combine", r => r.Rule.Combine),
             ("invoice_category", r => r.InvoiceCategory?.Code), ("start", r => Months.Text(r.Rule.StartMonth)),
             ("end", r => r.Rule.EndMonth is { } e ? Months.Text(e) : null), ("note", r => r.Rule.Note)]);
     }

@@ -23,6 +23,9 @@ export const problemMessages = defineMessages({
     "too-long": "Texto longo demais.",
     "future-date": "A data não pode estar no futuro.",
     "duplicate-holiday": "Já existe um feriado neste dia.",
+    "duplicate-yearly-holiday": "Já existe um feriado neste dia: {name}, que se repete todo ano.",
+    "duplicate-dated-holiday":
+      "Já existe um feriado de data única neste dia e mês: {name}, em {date}. Exclua-o antes de repetir este dia todo ano.",
     "holiday-in-closed-period":
       "Este feriado mudaria dias já fechados pelo corte de timesheet (fechados até {date}). Só é possível alterar feriados depois dessa data.",
     "period-closed":
@@ -181,10 +184,14 @@ export const problemMessages = defineMessages({
     "method-locked": "O método de cobrança não muda depois de salvo.",
     "not-found": "Registro não encontrado.",
     "coverage-overlap":
-      "Outra regra já fatura este tipo de lançamento deste caso em algum desses meses. Use Trocar regra… no caso.",
+      "A regra {arrangement} já fatura este tipo de lançamento deste caso a partir de {from}; o primeiro mês em comum é {first}. Use Trocar regra… no caso.",
+    "coverage-overlap-until":
+      "A regra {arrangement} já fatura este tipo de lançamento deste caso de {from} a {until}; o primeiro mês em comum é {first}. Use Trocar regra… no caso.",
+    "coverage-overlap-row": "Esta linha se sobrepõe à linha {row} desta regra.",
     "would-leave-items-uncovered":
-      "Esta alteração deixaria lançamentos ainda não faturados sem regra de faturamento. Passe-os antes para outra regra com Trocar regra… no caso.",
-    "last-coverage": "Um caso precisa manter ao menos uma linha de abrangência: encerre-a em vez de apagá-la.",
+      "Esta alteração deixaria lançamentos ainda não faturados sem regra de faturamento (casos {matters}). Passe-os antes para outra regra com Trocar regra… no caso.",
+    "last-coverage":
+      "Um caso precisa manter ao menos uma linha de abrangência (casos {matters}): encerre-a em vez de apagá-la.",
     conflict: "Este registro foi alterado por outra pessoa. Recarregue a página e tente de novo.",
     "child-matter-rides-parent": "Caso filho: é faturado pelas regras de faturamento do caso principal.",
     attention: "Alguns campos precisam de atenção.",
@@ -207,6 +214,9 @@ export const problemMessages = defineMessages({
     "too-long": "This text is too long.",
     "future-date": "The date can't be in the future.",
     "duplicate-holiday": "There's already a holiday on this day.",
+    "duplicate-yearly-holiday": "There's already a holiday on this day: {name}, every year.",
+    "duplicate-dated-holiday":
+      "There's already a holiday on this day and month: {name}, on {date}. Delete it before repeating this day every year.",
     "holiday-in-closed-period":
       "This holiday would change days the timesheet cut-off has already closed (closed through {date}). Only holidays after that date can change.",
     "period-closed":
@@ -365,10 +375,13 @@ export const problemMessages = defineMessages({
     "method-locked": "The billing method can't change once saved.",
     "not-found": "Record not found.",
     "coverage-overlap":
-      "Another arrangement already bills this kind of item of this matter in one of these months. Use Change arrangement… on the matter.",
+      "The arrangement {arrangement} already bills this kind of item of this matter from {from} on; the first month in both is {first}. Use Change arrangement… on the matter.",
+    "coverage-overlap-until":
+      "The arrangement {arrangement} already bills this kind of item of this matter from {from} to {until}; the first month in both is {first}. Use Change arrangement… on the matter.",
+    "coverage-overlap-row": "This row overlaps row {row} of this arrangement.",
     "would-leave-items-uncovered":
-      "This change would leave unbilled items without a billing arrangement. First move them to another arrangement with Change arrangement… on the matter.",
-    "last-coverage": "A matter must keep at least one coverage row: end it instead of deleting it.",
+      "This change would leave unbilled items without a billing arrangement (matters {matters}). First move them to another arrangement with Change arrangement… on the matter.",
+    "last-coverage": "A matter must keep at least one coverage row (matters {matters}): end it instead of deleting it.",
     conflict: "Someone else changed this record. Reload the page and try again.",
     "child-matter-rides-parent": "Child matter: it is billed by its parent matter's billing arrangements.",
     attention: "Some fields need your attention.",
@@ -392,6 +405,9 @@ export const problemMessages = defineMessages({
     "too-long": "El texto es demasiado largo.",
     "future-date": "La fecha no puede ser futura.",
     "duplicate-holiday": "Ya hay un feriado en este día.",
+    "duplicate-yearly-holiday": "Ya hay un feriado en este día: {name}, que se repite todos los años.",
+    "duplicate-dated-holiday":
+      "Ya hay un feriado en este día y mes: {name}, el {date}. Elimínalo antes de repetir este día todos los años.",
     "holiday-in-closed-period":
       "Este feriado cambiaría días ya cerrados por el cierre de horas (cerrados hasta el {date}). Solo se pueden cambiar feriados posteriores a esa fecha.",
     "period-closed":
@@ -553,10 +569,14 @@ export const problemMessages = defineMessages({
     "method-locked": "El método de cobro no cambia después de guardado.",
     "not-found": "Registro no encontrado.",
     "coverage-overlap":
-      "Otro acuerdo ya factura este tipo de registro de este asunto en alguno de esos meses. Usa Cambiar acuerdo… en el asunto.",
+      "El acuerdo {arrangement} ya factura este tipo de registro de este asunto desde {from}; el primer mes en común es {first}. Usa Cambiar acuerdo… en el asunto.",
+    "coverage-overlap-until":
+      "El acuerdo {arrangement} ya factura este tipo de registro de este asunto de {from} a {until}; el primer mes en común es {first}. Usa Cambiar acuerdo… en el asunto.",
+    "coverage-overlap-row": "Esta fila se superpone con la fila {row} de este acuerdo.",
     "would-leave-items-uncovered":
-      "Este cambio dejaría registros aún no facturados sin acuerdo de facturación. Primero pásalos a otro acuerdo con Cambiar acuerdo… en el asunto.",
-    "last-coverage": "Un asunto debe mantener al menos una fila de cobertura: termínala en lugar de borrarla.",
+      "Este cambio dejaría registros aún no facturados sin acuerdo de facturación (asuntos {matters}). Primero pásalos a otro acuerdo con Cambiar acuerdo… en el asunto.",
+    "last-coverage":
+      "Un asunto debe mantener al menos una fila de cobertura (asuntos {matters}): termínala en lugar de borrarla.",
     conflict: "Otra persona modificó este registro. Recarga la página e intenta de nuevo.",
     "child-matter-rides-parent": "Asunto hijo: se factura con los acuerdos de facturación del asunto principal.",
     attention: "Algunos campos requieren tu atención.",

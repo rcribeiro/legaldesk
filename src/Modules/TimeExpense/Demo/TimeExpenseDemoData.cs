@@ -61,14 +61,26 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
             $"professional {login}").Id;
     }
 
-    public async Task<Guid> EnsureActivityTypeAsync(string name, CancellationToken ct)
+    /// <summary>
+    /// The Activity Type named <paramref name="name"/>, made if missing. With <paramref name="defaultNarrative"/>, one only the seed
+    /// ever saved that has no Default Narrative gets it once; a User's change (a cleared narrative included) stays as it is.
+    /// </summary>
+    public async Task<Guid> EnsureActivityTypeAsync(string name, CancellationToken ct, string? defaultNarrative = null)
     {
-        if (await Db.ActivityTypes.AsNoTracking().Where(a => a.Name == name).Select(a => (Guid?)a.Id).FirstOrDefaultAsync(ct) is { } id)
+        var service = services.GetRequiredService<ActivityTypeService>();
+        if (await Db.ActivityTypes.AsNoTracking().Where(a => a.Name == name).Select(a => new { a.Id, a.Version, a.Active, a.DefaultNarrative, a.UpdatedBy })
+            .FirstOrDefaultAsync(ct) is { } found)
         {
-            return id;
+            if (defaultNarrative is not null && found.DefaultNarrative is null && found.UpdatedBy == "seed")
+            {
+                Check(await service.UpdateAsync(found.Id, found.Version, new ActivityTypeData(name, found.Active, defaultNarrative), As("seed"), ct),
+                    $"default narrative of {name}");
+            }
+
+            return found.Id;
         }
 
-        return Check(await services.GetRequiredService<ActivityTypeService>().CreateAsync(new ActivityTypeData(name, Active: true), As("seed"), ct), $"activity type {name}").Id;
+        return Check(await service.CreateAsync(new ActivityTypeData(name, Active: true, defaultNarrative), As("seed"), ct), $"activity type {name}").Id;
     }
 
     /// <summary>
@@ -125,21 +137,35 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
     }
 
     /// <summary>
-    /// The Professional's entry on the Matter with this Narrative, billed as <paramref name="billedAsId"/> by
-    /// <paramref name="reviewer"/> through the billing review (ADR-0053 §7), so the billed-as marker shows. Nothing when an entry
-    /// of the Professional on the Matter is already billed as someone else, or the entry is gone or reviewed.
+    /// An open entry of the Professional on the Matter (not on a Pre-bill, billed or reviewed) billed as
+    /// <paramref name="billedAsId"/> by <paramref name="reviewer"/> through the billing review (ADR-0053 §7), so the billed-as
+    /// marker shows. Nothing when one already is. Otherwise the open entry with <paramref name="narrative"/> is chosen (any open
+    /// one when it is gone or locked), and when the Professional has none open there, <paramref name="spare"/> is recorded first.
+    /// False when the review refused the change (the caller reports it).
     /// </summary>
-    public async Task EnsureBilledAsAsync(Guid professionalId, Guid matterId, string narrative, Guid billedAsId, string reviewer, CancellationToken ct)
+    public async Task<bool> EnsureBilledAsAsync(
+        Guid professionalId, Guid matterId, string narrative, Guid billedAsId, string reviewer, DemoTimeEntry spare, CancellationToken ct)
     {
-        var entries = await Db.TimeEntries.AsNoTracking().Where(e => e.ProfessionalId == professionalId && e.MatterId == matterId)
+        var open = await Db.TimeEntries.AsNoTracking()
+            .Where(e => e.ProfessionalId == professionalId && e.MatterId == matterId && e.BillingStatus == BillingStatus.Unbilled && !e.FixedFeeReviewed
+                && !e.OnPreBill && e.BillingReviewStatus != BillingReviewStatus.Reviewed)
             .Select(e => new { e.Id, e.Version, e.Narrative, e.BilledAsProfessionalId }).ToListAsync(ct);
-        if (entries.Any(e => e.BilledAsProfessionalId != professionalId) || entries.FirstOrDefault(e => e.Narrative == narrative) is not { } entry)
+        if (open.Any(e => e.BilledAsProfessionalId != professionalId))
         {
-            return;
+            return true;
         }
 
-        var input = new BillingReviewInput(BillingReviewActions.SetBilledAs, [new BillingReviewItem(entry.Id, entry.Version, BilledAsProfessionalId: billedAsId)], null);
-        Check(await services.GetRequiredService<TimeReviewService>().ActAsync(input, As(reviewer), ct), $"billed-as of {narrative}");
+        var entry = open.OrderBy(e => e.Narrative == narrative ? 0 : 1).Select(e => (e.Id, e.Version)).FirstOrDefault();
+        if (entry == default)
+        {
+            var input = new TimeEntryInput(professionalId, matterId, spare.ActivityTypeId, spare.WorkedOn, spare.Minutes, spare.Narrative, null, Billable: true);
+            var created = Check(await services.GetRequiredService<TimeEntryService>().CreateAsync(input, As(reviewer), ct), $"time entry {spare.Narrative}");
+            entry = (created.Id, created.Version);
+        }
+
+        var action = new BillingReviewInput(BillingReviewActions.SetBilledAs, [new BillingReviewItem(entry.Id, entry.Version, BilledAsProfessionalId: billedAsId)], null);
+        var result = Check(await services.GetRequiredService<TimeReviewService>().ActAsync(action, As(reviewer), ct), $"billed-as of {narrative}");
+        return result.Done > 0;
     }
 
     /// <summary>The Tenant's vacation settings as published: the Complementary Time Client, the Vacation Matter and the vacation Activity Type.</summary>

@@ -12,6 +12,10 @@ O arquivo traz as linhas como estavam no momento em que a exportação começou:
 
 Cada pessoa pode ter até 3 exportações em andamento ao mesmo tempo.
 
+## Em que idioma vem o arquivo
+
+O arquivo vem no idioma em que você usa o LegalDesk: os títulos das colunas ("Código", "Nome", "Situação"), sim e não, e as situações ("Em andamento", "Pendente", "Aguardando revisão") saem em português, inglês ou espanhol, conforme o idioma escolhido no menu da sua conta. Já as datas (`2026-11-30`), os números (com ponto decimal) e os códigos saem sempre do mesmo jeito, e as colunas vêm sempre na mesma ordem, em qualquer idioma: assim, uma planilha ou um programa que leia o arquivo funciona para todos.
+
 ## Minhas exportações
 
 Em **Minhas exportações** (no menu da sua conta) ficam todas as listas que você exportou:

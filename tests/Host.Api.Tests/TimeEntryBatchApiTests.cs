@@ -33,7 +33,7 @@ public sealed class TimeEntryBatchApiTests(DatabaseFixture database) : TimeEntry
         var range = $"from={monday:yyyy-MM-dd}&to={monday.AddDays(8):yyyy-MM-dd}";
         Assert.Equal(5, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?{range}&f=copied:eq:true", ct))!["total"]!);
         Assert.Equal(1, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?{range}&f=copied:eq:false", ct))!["total"]!);
-        Assert.Contains("copied", (await s.Lawyer.ExportStringAsync("time-entries", range, ct)).Split("\r\n")[0], StringComparison.Ordinal);
+        Assert.Contains(ExportClient.H("copied"), (await s.Lawyer.ExportStringAsync("time-entries", range, ct)).Split("\r\n")[0], StringComparison.Ordinal);
 
         // Only Tuesdays; weekends on request.
         var tuesdays = await JsonAsync(await s.Lawyer.PostAsJsonAsync($"/api/time-entries/{source}/repeat", new { from = monday, to = monday.AddDays(8), weekdays = new[] { 2 } }, ct), ct);

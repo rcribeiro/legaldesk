@@ -95,16 +95,14 @@ internal sealed partial class BillingArrangementsPreload
         }
     }
 
-    /// <summary>One page of capped Casos: their consumption and balance from the invoices, then the arrangement that bills each one's fees.</summary>
-    private async Task CapPageAsync(
-        PreloadContext context, LegacyCodes codes, EntityReport report, List<CappedCaso> page, Dictionary<Guid, decimal> consumedBy, Dictionary<Guid, int> casosBy,
-        Dictionary<Guid, int> invoiceCasosBy, Dictionary<Guid, List<(string Key, decimal Amount, string Currency)>> balanceBy, CancellationToken ct)
+    /// <summary>
+    /// SISJURI's cap history of a page of capped Casos, each row in the cap currency and dated (billing-methods-m3.md §6.1): the consumption
+    /// rows of <c>RCR.FN_RETORNAVALFATURADO</c> (by issue date) and the carried-balance rows of <c>SSJR.FAT_SALDOBANCOHORAS_MOEDA</c> (by issue
+    /// date, a multi-payer use by its own date). The cap Pre-load sums them all; the Pre-bill Parity Run sums those before a pre-bill
+    /// (<see cref="SisjuriCapHistory"/>). A row with no rate is left out (warned when a report is given).
+    /// </summary>
+    internal static async Task<SisjuriCapHistory> CapHistoryAsync(PreloadContext context, IReadOnlyList<CappedCaso> page, EntityReport? report, CancellationToken ct)
     {
-        if (page.Count == 0)
-        {
-            return;
-        }
-
         var pairs = string.Join(", ", page.Select(c => $"('{Esc(c.ClientText)}', '{Esc(c.PastaText)}')"));
         var byKey = page.ToDictionary(c => c.Key, StringComparer.Ordinal);
 
@@ -202,7 +200,7 @@ internal sealed partial class BillingArrangementsPreload
             balanceRows.Select(x => (byKey[x.Caso].CapCurrencyOrOwn(x.Currency), x.Currency, x.Issued))
                 .Concat(usedRows.Select(x => (byKey[x.Caso].CapCurrencyOrOwn(x.Currency), x.Currency, x.At))), ct);
 
-        var consumed = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        var consumedOut = new List<(string Caso, DateTime? At, decimal Amount)>();
         foreach (var x in consumedRows)
         {
             var cap = byKey[x.Caso].CapCurrencyOrOwn(x.Currency);
@@ -214,16 +212,16 @@ internal sealed partial class BillingArrangementsPreload
             {
                 if (x.Amount != 0m)
                 {
-                    report.Warning("cap-consumed-rate-missing", $"{x.Org}/{x.Invoice}");
+                    report?.Warning("cap-consumed-rate-missing", $"{x.Org}/{x.Invoice}");
                 }
 
                 continue;
             }
 
-            consumed[x.Caso] = consumed.GetValueOrDefault(x.Caso) + x.Amount * r;
+            consumedOut.Add((x.Caso, x.Issued, x.Amount * r));
         }
 
-        var balance = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        var balanceOut = new List<(string Caso, DateTime? At, decimal Amount)>();
         foreach (var (caso, currency, at, amount, sign) in balanceRows.Select(x => (x.Caso, x.Currency, x.Issued, x.Amount, 1))
             .Concat(usedRows.Where(x => byKey[x.Caso].InvoiceCap).Select(x => (x.Caso, x.Currency, x.At, x.Amount, -1))))
         {
@@ -231,12 +229,30 @@ internal sealed partial class BillingArrangementsPreload
             decimal? rate = string.Equals(currency, cap, StringComparison.Ordinal) ? 1m : indices.TryGetValue((cap, currency, at?.Date), out var index) ? index : null;
             if (rate is not { } r)
             {
-                report.Warning("cap-consumed-rate-missing", caso);
+                report?.Warning("cap-consumed-rate-missing", caso);
                 continue;
             }
 
-            balance[caso] = balance.GetValueOrDefault(caso) + sign * amount * r;
+            balanceOut.Add((caso, at, sign * amount * r));
         }
+
+        return new SisjuriCapHistory(consumedOut, balanceOut, multipayer);
+    }
+
+    /// <summary>One page of capped Casos: their consumption and balance from the invoices, then the arrangement that bills each one's fees.</summary>
+    private async Task CapPageAsync(
+        PreloadContext context, LegacyCodes codes, EntityReport report, List<CappedCaso> page, Dictionary<Guid, decimal> consumedBy, Dictionary<Guid, int> casosBy,
+        Dictionary<Guid, int> invoiceCasosBy, Dictionary<Guid, List<(string Key, decimal Amount, string Currency)>> balanceBy, CancellationToken ct)
+    {
+        if (page.Count == 0)
+        {
+            return;
+        }
+
+        var history = await CapHistoryAsync(context, page, report, ct);
+        var consumed = history.Consumed.GroupBy(x => x.Caso, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Sum(x => x.Amount), StringComparer.Ordinal);
+        var balance = history.Balance.GroupBy(x => x.Caso, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Sum(x => x.Amount), StringComparer.Ordinal);
+        var multipayer = history.Multipayer;
 
         // Our side: each Caso's Matter (LegalDesk 12 Casos by SISJURI code) and the arrangement billing its fees now.
         var casos = await codes.CasosAsync(page.Select(c => (c.ClientText, c.PastaText)), ct);
@@ -439,7 +455,7 @@ internal sealed partial class BillingArrangementsPreload
     }
 
     /// <summary>A Caso with an overall or per-invoice cap, or a balance, as <c>RCR.PASTA</c> has it.</summary>
-    private sealed record CappedCaso(string ClientText, string PastaText, string? CapCurrency, string? Currency, bool OverallCap, bool InvoiceCap)
+    internal sealed record CappedCaso(string ClientText, string PastaText, string? CapCurrency, string? Currency, bool OverallCap, bool InvoiceCap)
     {
         public string Key { get; } = CasoKey(ClientText, PastaText);
 
@@ -450,4 +466,18 @@ internal sealed partial class BillingArrangementsPreload
             Text(r, "COD_CLIENTE")!, Text(r, "PASTA")!, Text(r, "MOEDALIMITEHORA")?.Trim().ToUpperInvariant(), Text(r, "MOEDA")?.Trim().ToUpperInvariant(),
             (RatesPreload.Decimal(r, "VALORLIMITEHORA") ?? 0m) > 0m, (RatesPreload.Decimal(r, "VALORLIMITEFAT") ?? 0m) != 0m);
     }
+}
+
+/// <summary>
+/// SISJURI's cap history of some Casos (<see cref="BillingArrangementsPreload.CapHistoryAsync"/>): dated rows in each Caso's cap currency.
+/// </summary>
+internal sealed record SisjuriCapHistory(
+    IReadOnlyList<(string Caso, DateTime? At, decimal Amount)> Consumed, IReadOnlyList<(string Caso, DateTime? At, decimal Amount)> Balance,
+    IReadOnlySet<string> Multipayer)
+{
+    /// <summary>What the Caso had consumed of its overall cap by invoices issued before <paramref name="before"/>.</summary>
+    public decimal ConsumedBefore(string caso, DateTime before) => Consumed.Where(x => x.Caso == caso && x.At < before).Sum(x => x.Amount);
+
+    /// <summary>The Caso's carried balance from invoices issued (and multi-payer uses dated) before <paramref name="before"/>.</summary>
+    public decimal BalanceBefore(string caso, DateTime before) => Balance.Where(x => x.Caso == caso && x.At < before).Sum(x => x.Amount);
 }

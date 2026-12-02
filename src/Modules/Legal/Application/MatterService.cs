@@ -54,7 +54,8 @@ internal sealed partial class MatterService(
     {
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
         var page = Math.Max(q.Page, 1);
-        var query = Filtered(q, criteria);
+        // A search of common words only (a surname) is bounded to a seed set and marked partial (docs/specs/matter-search.md).
+        var (query, partial, _) = await FilteredAsync(q, criteria, exact: false, ct);
 
         // Counts per status for the status tabs, with every other filter applied (docs/ux/reference-patterns.md).
         var counts = await query.GroupBy(m => m.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
@@ -62,7 +63,9 @@ internal sealed partial class MatterService(
         {
             query = query.Where(m => m.Status == status);
         }
+
         var total = await query.CountAsync(ct);
+
         var items = await criteria.Order(query, db.Database)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(ToListItem)
@@ -75,32 +78,38 @@ internal sealed partial class MatterService(
             items = await WithArrangementsAsync(items, ct); // one batch call per page (billing-arrangements.md §7.1)
         }
 
-        return new MatterPage(items, total, page, pageSize, StatusCounts.From(counts));
+        return new MatterPage(items, total, page, pageSize, StatusCounts.From(counts), partial);
     }
 
     /// <summary>Every Matter the list shows with these filters, in its order, as a CSV export.</summary>
     /// <param name="arrangements">With the Billing Arrangements' columns (<c>billing-arrangements.view</c>), read per batch of 500 rows.</param>
     public async Task<ListExport> ExportAsync(MatterQuery q, ListCriteria<Matter> criteria, CancellationToken ct, bool arrangements = false)
     {
-        var query = Filtered(q, criteria);
+        // Every match, never a partial seed: the file is the whole list.
+        var (query, _, broad) = await FilteredAsync(q, criteria, exact: true, ct);
         if (q.Status is { } status)
         {
             query = query.Where(m => m.Status == status);
         }
-        // The Professionals of the whole export in one query (the four columns' union, distinct: at most one row per
-        // Professional), then one directory call (Spec §4).
-        var ids = await query.Select(m => m.ResponsiblePartnerId)
-            .Concat(query.Select(m => m.RequestingProfessionalId))
-            .Concat(query.Select(m => m.OriginatingProfessionalId))
-            .Concat(query.Select(m => m.ReviewerProfessionalId))
-            .Where(id => id != null).Distinct().Select(id => id!.Value).ToListAsync(ct);
 
-        var people = await professionals.GetAsync(ids, clock.Today, ct);
+        // The Professionals of the whole export in one query (the four columns' union, distinct: at most one row per
+        // Professional), then one directory call (Spec §4), read when the file is written (in the worker for a large one).
+        IReadOnlyDictionary<Guid, ProfessionalSummary> people = new Dictionary<Guid, ProfessionalSummary>();
+        async Task LoadPeopleAsync(CancellationToken token)
+        {
+            var ids = await query.Select(m => m.ResponsiblePartnerId)
+                .Concat(query.Select(m => m.RequestingProfessionalId))
+                .Concat(query.Select(m => m.OriginatingProfessionalId))
+                .Concat(query.Select(m => m.ReviewerProfessionalId))
+                .Where(id => id != null).Distinct().Select(id => id!.Value).ToListAsync(token);
+            people = await professionals.GetAsync(ids, clock.Today, token);
+        }
+
         string? Initials(Guid? id) => ProfessionalRef.Of(id, people)?.Initials;
         string? Name(Guid? id) => ProfessionalRef.Of(id, people)?.Name;
         List<(string, Func<MatterListItem, object?>)> columns = [
             ("code", r => r.Code), ("client_code", r => r.ClientCode), ("client_name", r => r.ClientName), ("number", r => r.Number), ("title", r => r.Title),
-            ("status", r => r.Status.ToString()), ("active", r => r.Active), ("time_entries_blocked", r => r.TimeEntriesBlocked),
+            ("status", r => r.Status), ("active", r => r.Active), ("time_entries_blocked", r => r.TimeEntriesBlocked),
             ("expenses_blocked", r => r.ExpensesBlocked), ("opened_on", r => r.OpenedOn), ("open_issues", r => r.OpenIssues),
             ("responsible_partner_initials", r => Initials(r.Ids.Responsible)), ("responsible_partner", r => Name(r.Ids.Responsible)),
             ("requesting_professional_initials", r => Initials(r.Ids.Requesting)), ("requesting_professional", r => Name(r.Ids.Requesting)),
@@ -119,7 +128,20 @@ internal sealed partial class MatterService(
         }
 
         IAsyncEnumerable<MatterListItem> Rows() => ListSnapshot.ReadAsync(db.Database, () => criteria.Order(query, db.Database).Select(ToListItem).AsAsyncEnumerable(), ct);
-        return ListExport.Of(await query.CountAsync(ct), () => InBatchesAsync(Rows(), arrangements, ct), columns);
+        async IAsyncEnumerable<MatterListItem> Written()
+        {
+            await LoadPeopleAsync(ct);
+            await foreach (var row in InBatchesAsync(Rows(), arrangements, ct))
+            {
+                yield return row;
+            }
+        }
+
+        // A search with a common word probes Matters one by one: nothing is counted in the request (only whether one row matches);
+        // the worker counts and writes the file (ADR-0048).
+        return broad
+            ? ListExport.Of(await query.Select(m => m.Id).Take(1).CountAsync(ct), Written, columns) with { Background = true, CountLater = token => query.CountAsync(token) }
+            : ListExport.Of(await query.CountAsync(ct), Written, columns);
     }
 
     /// <summary>
@@ -285,7 +307,8 @@ internal sealed partial class MatterService(
         null, null, m.ParentMatter == null ? null : new ParentMatterRef(m.ParentMatter.Id, m.ParentMatter.Code, m.ParentMatter.Title));
 
     /// <summary>The list's filters, except the status (the status tabs count across it).</summary>
-    private IQueryable<Matter> Filtered(MatterQuery q, ListCriteria<Matter> criteria)
+    /// <param name="exact">Every match (the export) rather than the list's bounded set for a search of common words only.</param>
+    private async Task<(IQueryable<Matter> Query, bool Partial, bool Broad)> FilteredAsync(MatterQuery q, ListCriteria<Matter> criteria, bool exact, CancellationToken ct)
     {
         var query = db.Matters.AsNoTracking().AsQueryable();
         if (q.ClientId is { } clientId)
@@ -325,12 +348,12 @@ internal sealed partial class MatterService(
         }
         if (!string.IsNullOrWhiteSpace(q.Search))
         {
-            var pattern = $"%{q.Search.Trim().ToUpperInvariant()}%"; // upper-case LIKE works on PostgreSQL and Oracle (ADR-0026)
-            query = query.Where(m => EF.Functions.Like(m.Title.ToUpper(), pattern) || EF.Functions.Like(m.Number.ToUpper(), pattern)
-                || EF.Functions.Like(m.Client.Code.ToUpper(), pattern) || EF.Functions.Like(m.Client.Person.Name.ToUpper(), pattern));
+            // The picker's matching (Matter Code, client code, CNPJ/CPF, words), index-backed (docs/specs/matter-search.md).
+            var filter = await MatterSearchService.WhereMatchesAsync(db, query, q.Search, q.FullTaxIds, exact, ct);
+            return (criteria.Filter(filter.Query), filter.Partial, filter.Broad);
         }
 
-        return criteria.Filter(query);
+        return (criteria.Filter(query), false, false);
     }
 
     public async Task<Matter?> GetAsync(Guid id, CancellationToken ct) =>
@@ -740,9 +763,10 @@ internal sealed partial class MatterService(
 }
 
 /// <param name="Reviewers">The <c>reviewerAny</c> conditions: Professional ids (not Matter ids) kept or left out.</param>
+/// <param name="FullTaxIds">The searcher may see CPFs (persons.view-tax-ids): only then does a CPF typed in the search find its Client.</param>
 public sealed record MatterQuery(
     Guid? ClientId, string? Search, OpenStatus? Status, bool? Active, int Page, int PageSize, bool? Blocked = null, bool? Confidential = null, bool? WithIssues = null,
-    IReadOnlyList<MatterIdFilter>? MatterIds = null, IReadOnlyList<MatterIdFilter>? Reviewers = null);
+    IReadOnlyList<MatterIdFilter>? MatterIds = null, IReadOnlyList<MatterIdFilter>? Reviewers = null, bool FullTaxIds = false);
 
 /// <summary>Matters kept (or, with <paramref name="Exclude"/>, left out) by id: what another module's filter resolved to.</summary>
 public sealed record MatterIdFilter(IReadOnlyList<Guid> Ids, bool Exclude);
@@ -777,4 +801,8 @@ public sealed record MatterReferenceViews(
     ProfessionalRef? ResponsiblePartner, ProfessionalRef? RequestingProfessional, ProfessionalRef? OriginatingProfessional, ProfessionalRef? ReviewerProfessional,
     EntryRef? Office, EntryRef? PracticeArea, EntryRef? PracticeSubarea, IReadOnlyList<ProfessionalRef> OtherReviewers);
 
-public sealed record MatterPage(IReadOnlyList<MatterListItem> Items, int Total, int Page, int PageSize, StatusCounts Counts);
+/// <summary>
+/// A page of the Matters list. <paramref name="Partial"/>: a search of common words only, bounded to the matches among the first
+/// Matters its least common word finds; the counts are of those (shown "25+"), and another word or filter finds the rest.
+/// </summary>
+public sealed record MatterPage(IReadOnlyList<MatterListItem> Items, int Total, int Page, int PageSize, StatusCounts Counts, bool Partial = false);

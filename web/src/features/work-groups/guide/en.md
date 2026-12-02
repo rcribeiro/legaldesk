@@ -52,7 +52,7 @@ Past memberships are listed under **Past memberships**, with each one's period, 
 
 ## History
 
-Each group keeps its **History**: who changed it, when and what, for example `members: +BF (Member) -CF` (BF joined as a member, CF left) or `deactivated`. Timekeepers are shown by their initials. The history can't be changed.
+Each group keeps its **History**: who changed it, when and what, one change per line in the language of the screen, for example "Members: +BF (Member), −CF" (BF joined as a member, CF left) or "Group deactivated". Timekeepers are shown by their initials. The history can't be changed; rows written before this format, and the migration's, show as they were recorded.
 
 ## On the timekeeper's page
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
+import { problemText } from "@/api/problem-text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
@@ -44,7 +45,7 @@ export function CoverageEditor({
   onSaved: (a: Arrangement, message: string) => void;
 }) {
   const api = useApiClient();
-  const { m, locale } = useI18n(billingMessages);
+  const { m, locale, date } = useI18n(billingMessages);
   const { m: pm } = useI18n(problemMessages);
   const [rows, setRows] = useState<Row[]>(() => rowsOf(arrangement, locale));
   const [reason, setReason] = useState("");
@@ -54,12 +55,7 @@ export function CoverageEditor({
   const matters = useApi<{ items: { id: string; number: string; title: string }[] }>(
     `/api/matters?clientId=${arrangement.client.id}&pageSize=100&sort=number`,
   );
-  const message = (p: ApiProblem) =>
-    p.code === "coverage-overlap" || p.code === "would-leave-items-uncovered"
-      ? p.message
-      : p.code in pm
-        ? pm[p.code as keyof typeof pm]
-        : p.message;
+  const message = (p: ApiProblem) => problemText(p, pm, date);
   const set = (i: number, patch: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const known = new Map(arrangement.coverage.map((c) => [c.matterId, `${c.matterNumber} · ${c.matterTitle}`]));
   const options = matters.status === "ok" ? matters.data.items.map((x) => [x.id, `${x.number} · ${x.title}`]) : [];

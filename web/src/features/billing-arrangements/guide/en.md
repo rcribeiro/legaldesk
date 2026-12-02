@@ -137,7 +137,7 @@ Use **Deactivate**, enter the **last month** the arrangement bills and the reaso
 
 ## History
 
-Every change is recorded on the arrangement, with who, when, the reason (when asked) and the values before and after: arrangement details, payors and coverage.
+Every change is recorded on the arrangement, with who, when, the reason (when asked) and the values before and after, one change per line in the language of the screen: arrangement details ("Name: … → …"), payors with their percentages, and coverage by matter code, with the matter discount when there is one ("Fees of matter 63/2: not covered → from 11/2026 on"). Changes made before this way of recording show as they were written.
 
 ## Who changes arrangements
 

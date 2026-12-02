@@ -137,7 +137,7 @@ Use **Inativar**, informe o **último mês** que a regra fatura e o motivo. A ab
 
 ## Histórico
 
-Toda alteração fica registrada na regra, com quem, quando, o motivo (quando pedido) e os valores antes e depois: dados da regra, pagadores e abrangência.
+Toda alteração fica registrada na regra, com quem, quando, o motivo (quando pedido) e os valores antes e depois, uma alteração por linha e no idioma da tela: dados da regra ("Nome: … → …"), pagadores com seus percentuais e abrangência pelo código do caso, com o desconto do caso quando houver ("Honorários do caso 63/2: sem cobertura → a partir de 11/2026"). Alterações registradas antes deste formato aparecem como foram gravadas.
 
 ## Quem altera as regras
 
