@@ -196,9 +196,10 @@ jobs:
 
   backend-oracle:
     # Five shards in parallel (scripts/test-oracle-shard.sh; `make test-oracle-shard SHARD=n` runs one locally): the
-    # Host.Api.Tests classes are packed by their measured times (scripts/oracle-shard-timings.tsv; a new class counts as
-    # the median one), and the last shard also runs every other test project plus the Pre-load. Each shard uploads its
-    # xUnit reports (oracle-timings-N) and warns past 25 minutes: refresh the timings file from them.
+    # Host.Api.Tests classes are packed by their measured times (scripts/oracle-shard-timings.tsv; a class with no row fails
+    # the run, so a new class adds an estimate), and the last shard also runs every other test project plus the Pre-load.
+    # Each shard uploads its xUnit reports (oracle-timings-N) and any hang dump (oracle-hang-N), and warns past 25 minutes:
+    # refresh the timings file from them.
     name: Backend tests on Oracle and Pre-load (ADR-0017, ADR-0026) (shard ${{ matrix.shard }})
     needs: feature-guides
     if: ${{ !cancelled() && needs.feature-guides.outputs.backend == 'true' }}
