@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
+import { problemText } from "@/api/problem-text";
 import { useAccess } from "@/auth/access";
 import { accessMessages } from "@/auth/access-messages";
 import { Badge } from "@/components/ui/badge";
@@ -36,6 +37,7 @@ import {
 import { formatDecimalInput, parseDecimalInput } from "./decimal-input.ts";
 import { MethodTermsEditor } from "./method-terms-editor";
 import { methodTermsBody, methodTermsNumberErrors, methodTermsOf, type MethodTermsRow } from "./method-terms-rows";
+import { historyLines, type HistoryWords } from "./history";
 import { billingMessages } from "./messages";
 import {
   discountNumberErrors,
@@ -134,7 +136,7 @@ export function ArrangementEditor() {
   const api = useApiClient();
   const { can } = useAccess();
   const { m: am } = useI18n(accessMessages);
-  const { m, locale, dateTime, format } = useI18n(billingMessages);
+  const { m, locale, date, dateTime, format, number } = useI18n(billingMessages);
   const { m: pm } = useI18n(problemMessages);
   const canEdit = can("billing-arrangements.edit");
   // "Gerar pré-fatura" for this arrangement (docs/specs/prebill-emission.md §3.10).
@@ -175,6 +177,41 @@ export function ArrangementEditor() {
   const [lastMonth, setLastMonth] = useState(firmMonth);
   const [reason, setReason] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const historyWords: HistoryWords = {
+    fields: {
+      name: m.name,
+      feeType: m.feeType,
+      currency: m.currency,
+      invoiceLanguage: m.invoiceLanguage,
+      coverLetterLanguage: m.coverLetterLanguage,
+      narrative: m.narrative,
+      notes: m.notes,
+      fixedFee: m.fixedFee,
+      instalmentsNeedApproval: m.instalmentsNeedApproval,
+      excess: m.excessTerms,
+      minimum: m.minimumTerms,
+      caps: m.caps,
+      discounts: m.discounts,
+      billingStopped: m.billingStopped,
+      presentation: m.presentation,
+      payors: m.payors,
+      invoiceContacts: m.invoiceContacts,
+    },
+    kinds: {
+      Fees: m["kind.Fees"],
+      Services: m["kind.Services"],
+      Expenses: m["kind.Expenses"],
+      SuccessFees: m["kind.SuccessFees"],
+    },
+    languages: { "pt-BR": m["language.pt-BR"], en: m["language.en"], es: m["language.es"] },
+    empty: m.historyEmptyValue,
+    coverage: m.historyCoverage,
+    openFrom: m.historyOpenFrom,
+    range: m.historyRange,
+    withDiscount: m.historyWithDiscount,
+    none: m.historyNoCoverage,
+    more: m.historyMore,
+  };
   const history = useApi<ArrangementChange[]>(isNew ? null : `/api/billing-arrangements/${id}/history?r=${refresh}`);
 
   const show = (a: Arrangement) => {
@@ -204,14 +241,7 @@ export function ArrangementEditor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per arrangement
   }, [api, id, isNew]);
 
-  const message = (p: ApiProblem) =>
-    p.code === "duplicate-name"
-      ? m.duplicateName
-      : p.code === "would-leave-items-uncovered"
-        ? `${pm[p.code]} (${p.message})`
-        : p.code in pm
-          ? pm[p.code as keyof typeof pm]
-          : p.message;
+  const message = (p: ApiProblem) => (p.code === "duplicate-name" ? m.duplicateName : problemText(p, pm, date));
   const fail = (status: number, problems: ApiProblem[], text: string) => {
     setErrors(Object.fromEntries(problems.map((p) => [p.path, message(p)])));
     const leaves = problems.find((p) => p.code === "would-leave-items-uncovered" || p.code === "last-coverage");
@@ -692,7 +722,7 @@ export function ArrangementEditor() {
                       {m.reason}: {h.reason}
                     </p>
                   )}
-                  {h.detail && <pre className="mt-1 text-xs whitespace-pre-wrap text-muted-foreground">{h.detail}</pre>}
+                  {h.detail && <ChangeDetail detail={h.detail} words={historyWords} percent={(v) => `${number(v)}%`} />}
                 </li>
               ))}
             </ol>
@@ -707,5 +737,26 @@ export function ArrangementEditor() {
         />
       )}
     </section>
+  );
+}
+
+/** A history row's changes, one per line; a plain-text row (older ones, the Pre-load's, instalments) as it was written. */
+function ChangeDetail({
+  detail,
+  words,
+  percent,
+}: {
+  detail: string;
+  words: HistoryWords;
+  percent: (value: number) => string;
+}) {
+  const lines = historyLines(detail, words, { percent });
+  if (lines === null) return <pre className="mt-1 text-xs whitespace-pre-wrap text-muted-foreground">{detail}</pre>;
+  return (
+    <ul className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
+      {lines.map((line, i) => (
+        <li key={i}>{line}</li>
+      ))}
+    </ul>
   );
 }

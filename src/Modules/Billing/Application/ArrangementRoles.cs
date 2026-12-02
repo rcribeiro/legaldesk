@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
@@ -57,15 +58,16 @@ internal sealed class MatterBillingSetup(
         var now = clock.Now;
         foreach (var group in rows.GroupBy(r => r.ArrangementId))
         {
-            var lines = new List<string>();
+            var lines = new List<JsonObject>();
             foreach (var r in group)
             {
                 var from = r.FromMonth < opening ? opening : r.FromMonth;
                 db.Coverage.Add(BillingCoverage.Create(r.ArrangementId, matter.MatterId, r.ItemKind, from, r.ToMonth, user, now));
-                lines.Add($"{r.ItemKind} {matter.Number}: → {Months.Text(from)}..{(r.ToMonth is { } to ? Months.Text(to) : "")}");
+                lines.Add(HistoryDetail.Coverage(matter.Number, r.ItemKind, null, new CoverageSpan(from, r.ToMonth)));
             }
 
-            db.ArrangementChanges.Add(ArrangementChange.Record(group.Key, ArrangementChangeKind.CoverageMovedIn, ChildCoverage.FollowReason, string.Join('\n', lines), user, now));
+            db.ArrangementChanges.Add(ArrangementChange.Record(group.Key, ArrangementChangeKind.CoverageMovedIn, ChildCoverage.FollowReason,
+                HistoryDetail.Serialize(lines, BillingArrangement.TextMaxLength), user, now));
             if (await db.Arrangements.FindAsync([group.Key], ct) is { } arrangement)
             {
                 arrangement.Touch(user, now); // only the rows are added: a parent's arrangement can bill thousands of Matters

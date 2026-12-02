@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
@@ -118,7 +119,7 @@ internal sealed class ChildCoverage(BillingDbContext db, BillingClock clock, IMa
             return; // only past months: they keep their arrangement
         }
 
-        var moved = new Dictionary<Guid, List<string>>();
+        var moved = new Dictionary<Guid, List<JsonObject>>();
         foreach (var chunk in children.Chunk(500))
         {
             var ids = chunk.ToList();
@@ -147,7 +148,7 @@ internal sealed class ChildCoverage(BillingDbContext db, BillingClock clock, IMa
                 foreach (var r in mine.Where(r => r.Overlaps(childStart, end)))
                 {
                     var (rFrom, rTo) = (r.FromMonth, r.ToMonth);
-                    var was = $"{Months.Text(rFrom)}..{(rTo is { } rt ? Months.Text(rt) : "")}";
+                    var was = new CoverageSpan(rFrom, rTo, r.MatterDiscountPercent);
                     if (rFrom < childStart)
                     {
                         r.EndAt(Months.Previous(childStart));
@@ -165,18 +166,20 @@ internal sealed class ChildCoverage(BillingDbContext db, BillingClock clock, IMa
                         db.Coverage.Remove(r);
                     }
 
-                    Note(moved, r.ArrangementId, $"{kind} {code}: {was} → {(db.Entry(r).State == EntityState.Deleted ? "(removed)" : $"{Months.Text(r.FromMonth)}..{(r.ToMonth is { } y ? Months.Text(y) : "")}")}");
+                    Note(moved, r.ArrangementId, HistoryDetail.Coverage(code, kind, was,
+                        db.Entry(r).State == EntityState.Deleted ? null : new CoverageSpan(r.FromMonth, r.ToMonth, r.MatterDiscountPercent)));
                 }
 
                 db.Coverage.Add(BillingCoverage.Create(targetId, child, kind, childStart, end, user, now));
-                Note(moved, targetId, $"{kind} {code}: → {Months.Text(childStart)}..{(end is { } z ? Months.Text(z) : "")}");
+                Note(moved, targetId, HistoryDetail.Coverage(code, kind, null, new CoverageSpan(childStart, end)));
             }
         }
 
         foreach (var (arrangementId, lines) in moved)
         {
             db.ArrangementChanges.Add(ArrangementChange.Record(arrangementId,
-                arrangementId == targetId ? ArrangementChangeKind.CoverageMovedIn : ArrangementChangeKind.CoverageMovedOut, reason, string.Join('\n', lines), user, now));
+                arrangementId == targetId ? ArrangementChangeKind.CoverageMovedIn : ArrangementChangeKind.CoverageMovedOut, reason,
+                HistoryDetail.Serialize(lines, BillingArrangement.TextMaxLength), user, now));
             if (await db.Arrangements.FindAsync([arrangementId], ct) is { } arrangement)
             {
                 arrangement.Touch(user, now);
@@ -184,6 +187,6 @@ internal sealed class ChildCoverage(BillingDbContext db, BillingClock clock, IMa
         }
     }
 
-    private static void Note(Dictionary<Guid, List<string>> moved, Guid arrangementId, string line) =>
+    private static void Note(Dictionary<Guid, List<JsonObject>> moved, Guid arrangementId, JsonObject line) =>
         (moved.TryGetValue(arrangementId, out var list) ? list : moved[arrangementId] = []).Add(line);
 }

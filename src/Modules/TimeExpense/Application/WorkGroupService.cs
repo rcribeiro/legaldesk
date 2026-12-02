@@ -236,13 +236,11 @@ internal sealed class WorkGroupService(
         var group = WorkGroup.Create(data!, actor.Login, now);
         var changes = group.ApplyMembers(wanted, clock.Today, actor.Login, now);
         db.WorkGroups.Add(group);
-        var change = "created: " + Describe(group);
-        if (changes.Count > 0)
-        {
-            change += "; " + await DescribeAsync(changes, clock.Today, group.Members.Select(m => m.ProfessionalId).ToHashSet(), ct);
-        }
-
-        db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, change, actor.Login, now));
+        var initials = await InitialsAsync(changes.Select(c => c.ProfessionalId), ct);
+        var stays = group.Members.Select(m => m.ProfessionalId).ToHashSet();
+        db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, WorkGroupHistory.Serialize(listed => changes.Count == 0
+            ? [WorkGroupHistory.Created(group)]
+            : [WorkGroupHistory.Created(group), WorkGroupHistory.Members(changes, initials, clock.Today, stays, listed)])!, actor.Login, now));
         return await SaveAsync(group, ct);
     }
 
@@ -326,8 +324,8 @@ internal sealed class WorkGroupService(
         {
             var before = Snapshot(group);
             group.Update(data, actor.Login, now);
-            var change = Diff(before, Snapshot(group));
-            if (change.Length > 0)
+            var change = WorkGroupHistory.Serialize(Diff(before, Snapshot(group)));
+            if (change is not null)
             {
                 db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, change, actor.Login, now));
             }
@@ -338,7 +336,10 @@ internal sealed class WorkGroupService(
             var changes = group.ApplyMembers(wanted, clock.Today, actor.Login, now);
             if (changes.Count > 0)
             {
-                db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, await DescribeAsync(changes, clock.Today, group.Members.Select(m => m.ProfessionalId).ToHashSet(), ct), actor.Login, now));
+                var initials = await InitialsAsync(changes.Select(c => c.ProfessionalId), ct);
+                var stays = group.Members.Select(m => m.ProfessionalId).ToHashSet();
+                db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id,
+                    WorkGroupHistory.Serialize(listed => [WorkGroupHistory.Members(changes, initials, clock.Today, stays, listed)])!, actor.Login, now));
             }
         }
 
@@ -594,31 +595,6 @@ internal sealed class WorkGroupService(
             cannotApprove);
     }
 
-    /// <summary>
-    /// The history text of membership changes, Professionals by initials: <c>members: +BF (Member) -CF DF Member → Leader</c>,
-    /// with the day when it isn't today (<c>+BF (Leader) from 2026-10-01</c>, <c>-CF on 2026-11-20</c>, <c>DF from 2026-11-02 → 2026-10-01</c>).
-    /// </summary>
-    private async Task<string> DescribeAsync(IReadOnlyList<MembershipChange> changes, DateOnly today, IReadOnlySet<Guid> stays, CancellationToken ct)
-    {
-        var initials = await InitialsAsync(changes.Select(c => c.ProfessionalId), ct);
-        string From(DateOnly day) => day == today ? "" : $" from {day:yyyy-MM-dd}";
-        string Until(DateOnly? day) => day is { } d ? $" until {d:yyyy-MM-dd}" : "";
-        // Removals last, as the history has always written them.
-        var parts = changes.OrderBy(c => c.Kind == MembershipChangeKind.Removed).Select(c =>
-        {
-            var who = initials.GetValueOrDefault(c.ProfessionalId);
-            return c.Kind switch
-            {
-                MembershipChangeKind.Added => $"+{who} ({c.Role}){From(c.Day)}{Until(c.LeftOn)}",
-                MembershipChangeKind.RoleChanged => $"{who} {c.FromRole} → {c.Role}{From(c.Day)}{Until(c.LeftOn)}",
-                MembershipChangeKind.StartMoved => $"{who} ({c.Role}) from {c.Was:yyyy-MM-dd} → {c.Day:yyyy-MM-dd}",
-                MembershipChangeKind.Ended => $"-{who} ({c.Role}) on {c.Day:yyyy-MM-dd}",
-                _ => $"-{who}{(stays.Contains(c.ProfessionalId) ? $" ({c.Role})" : "")}{(c.Day == today ? "" : $" on {c.Day:yyyy-MM-dd}")}",
-            };
-        });
-        return "members: " + string.Join(' ', parts);
-    }
-
     private async Task<Dictionary<Guid, string>> InitialsAsync(IEnumerable<Guid> ids, CancellationToken ct)
     {
         var list = ids.Distinct().ToList();
@@ -629,47 +605,41 @@ internal sealed class WorkGroupService(
 
     private static GroupSnapshot Snapshot(WorkGroup g) => new(g.Name, g.Active, g.Purposes, g.LeadersOverMembers, g.LeadersSeeLeaders, g.LeadersOverLeaders);
 
-    private static string Describe(WorkGroup g) =>
-        $"{g.Name}; purposes: {string.Join(' ', g.Purposes.Order())}; over members: {List(g.LeadersOverMembers)}; leaders see leaders: {(g.LeadersSeeLeaders ? "yes" : "no")}; over leaders: {List(g.LeadersOverLeaders)}{(g.Active ? "" : "; inactive")}";
-
-    private static string Diff(GroupSnapshot a, GroupSnapshot b)
+    private static List<System.Text.Json.Nodes.JsonObject> Diff(GroupSnapshot a, GroupSnapshot b)
     {
-        var parts = new List<string>();
+        var parts = new List<System.Text.Json.Nodes.JsonObject>();
         if (a.Name != b.Name)
         {
-            parts.Add($"name: {a.Name} → {b.Name}");
+            parts.Add(WorkGroupHistory.Name(a.Name, b.Name));
         }
 
         if (a.Active != b.Active)
         {
-            parts.Add(b.Active ? "reactivated" : "deactivated");
+            parts.Add(WorkGroupHistory.Active(b.Active));
         }
 
-        var purposes = b.Purposes.Except(a.Purposes).Order().Select(p => $"+{p}").Concat(a.Purposes.Except(b.Purposes).Order().Select(p => $"-{p}")).ToList();
-        if (purposes.Count > 0)
+        if (!a.Purposes.SetEquals(b.Purposes))
         {
-            parts.Add("purposes: " + string.Join(' ', purposes));
+            parts.Add(WorkGroupHistory.Purposes(b.Purposes.Except(a.Purposes), a.Purposes.Except(b.Purposes)));
         }
 
         if (!a.OverMembers.SetEquals(b.OverMembers))
         {
-            parts.Add($"over members: {List(a.OverMembers)} → {List(b.OverMembers)}");
+            parts.Add(WorkGroupHistory.Rights("overMembers", a.OverMembers, b.OverMembers));
         }
 
         if (a.SeeLeaders != b.SeeLeaders)
         {
-            parts.Add($"leaders see leaders: {(b.SeeLeaders ? "yes" : "no")}");
+            parts.Add(WorkGroupHistory.SeeLeaders(b.SeeLeaders));
         }
 
         if (!a.OverLeaders.SetEquals(b.OverLeaders))
         {
-            parts.Add($"over leaders: {List(a.OverLeaders)} → {List(b.OverLeaders)}");
+            parts.Add(WorkGroupHistory.Rights("overLeaders", a.OverLeaders, b.OverLeaders));
         }
 
-        return string.Join("; ", parts);
+        return parts;
     }
-
-    private static string List(IReadOnlySet<WorkGroupRight> rights) => rights.Count == 0 ? "none" : string.Join(' ', rights.Order());
 
     private static void Add(HashSet<WorkGroupPurpose> set, bool on, WorkGroupPurpose purpose)
     {

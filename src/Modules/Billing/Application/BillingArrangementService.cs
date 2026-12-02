@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
@@ -310,7 +311,7 @@ internal sealed partial class BillingArrangementService(
         }
 
         var after = await DescribeAsync(arrangement, ct);
-        var detail = Diff(before, after);
+        var detail = HistoryDetail.Serialize(Diff(before, after), BillingArrangement.TextMaxLength);
         if (detail is not null)
         {
             db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.Updated, null, detail, actor.Login, clock.Now));
@@ -420,7 +421,8 @@ internal sealed partial class BillingArrangementService(
                 && Months.Overlap(x.r.FromMonth, x.r.ToMonth, row.FromMonth, row.ToMonth));
             if (twin.r is not null)
             {
-                problems.Add(new($"coverage[{i}].fromMonth", "coverage-overlap", $"This row overlaps row {twin.j + 1} of this arrangement."));
+                problems.Add(new($"coverage[{i}].fromMonth", "coverage-overlap-row", $"This row overlaps row {twin.j + 1} of this arrangement.",
+                    new Dictionary<string, string> { ["row"] = (twin.j + 1).ToString(CultureInfo.InvariantCulture) }));
             }
         }
 
@@ -475,7 +477,7 @@ internal sealed partial class BillingArrangementService(
             return Outcome<ArrangementView>.Invalid([uncovered]);
         }
 
-        var before = CoverageText(arrangement.Coverage, found);
+        var before = CoverageLine.Of(arrangement.Coverage, found);
         var beforeRows = arrangement.Coverage.Select(c => (c.MatterId, c.ItemKind, c.FromMonth, c.ToMonth)).ToHashSet();
         var now = clock.Now;
         var kept = new HashSet<BillingCoverage>();
@@ -518,11 +520,12 @@ internal sealed partial class BillingArrangementService(
             }
         }
 
-        var after = CoverageText(arrangement.Coverage, found);
+        var changes = HistoryDetail.CoverageDiff(before, CoverageLine.Of(arrangement.Coverage, found)).ToList();
         arrangement.Touch(actor.Login, now);
-        if (before != after)
+        if (changes.Count > 0)
         {
-            db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.CoverageChanged, reason, $"coverage: {before} → {after}", actor.Login, now));
+            db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.CoverageChanged, reason,
+                HistoryDetail.Serialize(changes, BillingArrangement.TextMaxLength), actor.Login, now));
         }
 
         try
@@ -604,19 +607,20 @@ internal sealed partial class BillingArrangementService(
             return Outcome<MatterCoverageView>.Invalid("arrangementId", "already-covered", "This arrangement already bills it from that month.");
         }
 
-        var touched = new Dictionary<Guid, List<string>>();
+        var touched = new Dictionary<Guid, List<JsonObject>>();
+        var label = CoverageLine.MatterLabel(matter, matterId);
         foreach (var row in rows.Where(r => r.Overlaps(from, null)))
         {
-            var was = $"{Months.Text(row.FromMonth)}..{(row.ToMonth is { } t ? Months.Text(t) : "")}";
+            var was = new CoverageSpan(row.FromMonth, row.ToMonth, row.MatterDiscountPercent);
             if (row.FromMonth >= from)
             {
                 db.Coverage.Remove(row);
-                Note(touched, row.ArrangementId, $"{move.ItemKind} {matter.ClientCode}/{matter.Number}: {was} → (removed)");
+                Note(touched, row.ArrangementId, HistoryDetail.Coverage(label, move.ItemKind, was, null));
             }
             else
             {
                 row.EndAt(Months.Previous(from));
-                Note(touched, row.ArrangementId, $"{move.ItemKind} {matter.ClientCode}/{matter.Number}: {was} → {Months.Text(row.FromMonth)}..{Months.Text(row.ToMonth!.Value)}");
+                Note(touched, row.ArrangementId, HistoryDetail.Coverage(label, move.ItemKind, was, new CoverageSpan(row.FromMonth, row.ToMonth, row.MatterDiscountPercent)));
             }
         }
 
@@ -626,7 +630,8 @@ internal sealed partial class BillingArrangementService(
         target.Touch(actor.Login, now);
         foreach (var (arrangementId, lines) in touched.Where(t => t.Key != target.Id))
         {
-            db.ArrangementChanges.Add(ArrangementChange.Record(arrangementId, ArrangementChangeKind.CoverageMovedOut, move.Reason, string.Join('\n', lines), actor.Login, now));
+            db.ArrangementChanges.Add(ArrangementChange.Record(arrangementId, ArrangementChangeKind.CoverageMovedOut, move.Reason,
+                HistoryDetail.Serialize(lines, BillingArrangement.TextMaxLength), actor.Login, now));
             if (await db.Arrangements.FirstOrDefaultAsync(a => a.Id == arrangementId, ct) is { } source)
             {
                 source.Touch(actor.Login, now);
@@ -639,8 +644,9 @@ internal sealed partial class BillingArrangementService(
         }
 
         var inLines = touched.GetValueOrDefault(target.Id) ?? [];
-        inLines.Add($"{move.ItemKind} {matter.ClientCode}/{matter.Number}: → {Months.Text(from)}..");
-        db.ArrangementChanges.Add(ArrangementChange.Record(target.Id, ArrangementChangeKind.CoverageMovedIn, move.Reason, string.Join('\n', inLines), actor.Login, now));
+        inLines.Add(HistoryDetail.Coverage(label, move.ItemKind, null, new CoverageSpan(from, null)));
+        db.ArrangementChanges.Add(ArrangementChange.Record(target.Id, ArrangementChangeKind.CoverageMovedIn, move.Reason,
+            HistoryDetail.Serialize(inLines, BillingArrangement.TextMaxLength), actor.Login, now));
         try
         {
             await db.SaveChangesAsync(ct);
@@ -710,7 +716,7 @@ internal sealed partial class BillingArrangementService(
             return Outcome<ArrangementView>.Invalid([uncovered with { Path = "lastMonth" }]);
         }
 
-        var before = CoverageText(arrangement.Coverage, found);
+        var before = CoverageLine.Of(arrangement.Coverage, found);
         foreach (var row in arrangement.Coverage.ToList())
         {
             if (row.FromMonth > last)
@@ -725,9 +731,9 @@ internal sealed partial class BillingArrangementService(
         }
 
         arrangement.Deactivate(reason.Trim(), actor.Login, clock.Now);
-        var afterText = CoverageText(arrangement.Coverage, found);
         db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.Deactivated, reason,
-            before == afterText ? null : $"coverage: {before} → {afterText}", actor.Login, clock.Now));
+            HistoryDetail.Serialize([.. HistoryDetail.CoverageDiff(before, CoverageLine.Of(arrangement.Coverage, found))], BillingArrangement.TextMaxLength),
+            actor.Login, clock.Now));
         try
         {
             await db.SaveChangesAsync(ct);
@@ -827,6 +833,7 @@ internal sealed partial class BillingArrangementService(
         IReadOnlyDictionary<Guid, MatterSummary> found, CancellationToken ct)
     {
         var left = new List<string>();
+        var codes = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var u in await work.UnbilledMonthsAsync(matterIds, ct))
         {
             if (!Enum.TryParse<ItemKind>(u.Kind, out var kind))
@@ -839,7 +846,9 @@ internal sealed partial class BillingArrangementService(
             var staysCovered = after.Any(r => r.MatterId == u.MatterId && r.Kind == kind && Months.Overlap(r.From, r.To, month, month));
             if (wasCovered && !staysCovered)
             {
-                left.Add($"{found.GetValueOrDefault(u.MatterId)?.Number ?? u.MatterId.ToString()} {kind} {Months.Text(month)} ({u.Items})");
+                var label = CoverageLine.MatterLabel(found.GetValueOrDefault(u.MatterId), u.MatterId);
+                left.Add($"{label} {kind} {Months.Text(month)} ({u.Items})");
+                codes.Add(label);
             }
         }
 
@@ -847,7 +856,8 @@ internal sealed partial class BillingArrangementService(
             ? null
             : new FieldProblem("coverage", "would-leave-items-uncovered",
                 "This change would leave unbilled items without a Billing Arrangement: " + string.Join("; ", left.Take(20)) + (left.Count > 20 ? "; …" : "")
-                + ". Cover them with another arrangement first (Change arrangement on the Matter), or keep them here.");
+                + ". Cover them with another arrangement first (Change arrangement on the Matter), or keep them here.",
+                new Dictionary<string, string> { ["matters"] = string.Join(", ", codes.Take(20)) + (codes.Count > 20 ? ", …" : "") });
     }
 
     /// <summary>The coverage is saved; its "not covered" issues are settled now if possible, else by the nightly check.</summary>
@@ -874,10 +884,11 @@ internal sealed partial class BillingArrangementService(
         IReadOnlyCollection<Guid> matterIds, IReadOnlyList<(Guid MatterId, ItemKind Kind, DateOnly From, DateOnly? To)> after,
         IReadOnlyDictionary<Guid, MatterSummary> found, string path)
     {
-        var left = matterIds.Where(id => !after.Any(r => r.MatterId == id)).Select(id => found.GetValueOrDefault(id)?.Number ?? id.ToString()).ToList();
+        var left = matterIds.Where(id => !after.Any(r => r.MatterId == id)).Select(id => CoverageLine.MatterLabel(found.GetValueOrDefault(id), id)).ToList();
         return left.Count == 0
             ? null
-            : new FieldProblem(path, "last-coverage", "A Matter must keep at least one coverage row (it can be ended, not removed): " + string.Join(", ", left.Take(20)) + ".");
+            : new FieldProblem(path, "last-coverage", "A Matter must keep at least one coverage row (it can be ended, not removed): " + string.Join(", ", left.Take(20)) + ".",
+                new Dictionary<string, string> { ["matters"] = string.Join(", ", left.Take(20)) + (left.Count > 20 ? ", …" : "") });
     }
 
     internal const string CodeCounter = "arrangement";
@@ -953,12 +964,24 @@ internal sealed partial class BillingArrangementService(
     private static FieldProblem OverlapProblem(string path, BillingArrangement other, BillingCoverage row, DateOnly from)
     {
         var start = Months.Start(from) > row.FromMonth ? Months.Start(from) : row.FromMonth;
-        return new(path, "coverage-overlap",
+        var parameters = new Dictionary<string, string>
+        {
+            ["arrangement"] = $"{other.Code} · {other.Name}",
+            ["from"] = Months.Text(row.FromMonth),
+            ["first"] = Months.Text(start),
+        };
+        if (row.ToMonth is { } to)
+        {
+            parameters["until"] = Months.Text(to);
+        }
+
+        // With a last month the screen says "from … to …" (coverage-overlap-until), without one "from … on" (coverage-overlap).
+        return new(path, row.ToMonth is null ? "coverage-overlap" : "coverage-overlap-until",
             $"\"{other.Code} – {other.Name}\" already bills this kind of item of this Matter from {Months.Text(row.FromMonth)}"
-            + (row.ToMonth is { } t ? $" until {Months.Text(t)}" : "") + $"; the first month in both is {Months.Text(start)}.");
+            + (row.ToMonth is { } t ? $" until {Months.Text(t)}" : "") + $"; the first month in both is {Months.Text(start)}.", parameters);
     }
 
-    private static void Note(Dictionary<Guid, List<string>> notes, Guid arrangementId, string line) =>
+    private static void Note(Dictionary<Guid, List<JsonObject>> notes, Guid arrangementId, JsonObject line) =>
         (notes.TryGetValue(arrangementId, out var list) ? list : notes[arrangementId] = []).Add(line);
 
     private async Task<List<FieldProblem>> ValidateAsync(
@@ -1679,16 +1702,8 @@ internal sealed partial class BillingArrangementService(
         : string.Create(CultureInfo.InvariantCulture,
             $"{t.Currency} {t.BaseValue:0.00} every {t.PeriodicityMonths} months, reference {t.ReferenceStart:yyyy-MM-dd}..{t.ReferenceEnd:yyyy-MM-dd}, first due {t.FirstDueDate:yyyy-MM-dd}{(t.Correction == FixedFeeCorrection.None ? "" : $", correction {t.Correction} {t.CorrectionIndex}")}{(t.OpenEnded ? ", open-ended" : "")}{(t.BillAtMatterEnd ? ", at the end of the Matter" : "")}");
 
-    private static string? Diff(Dictionary<string, string> before, Dictionary<string, string> after)
-    {
-        var lines = before.Where(b => after[b.Key] != b.Value).Select(b => $"{b.Key}: {b.Value} → {after[b.Key]}").ToList();
-        return lines.Count == 0 ? null : string.Join('\n', lines);
-    }
-
-    private static string CoverageText(IEnumerable<BillingCoverage> rows, IReadOnlyDictionary<Guid, MatterSummary> found) =>
-        string.Join("; ", rows.OrderBy(r => found.GetValueOrDefault(r.MatterId)?.Number).ThenBy(r => r.ItemKind).ThenBy(r => r.FromMonth)
-            .Select(r => $"{found.GetValueOrDefault(r.MatterId)?.Number ?? "?"} {r.ItemKind} {Months.Text(r.FromMonth)}..{(r.ToMonth is { } t ? Months.Text(t) : "")}"
-                + (r.MatterDiscountPercent is { } d ? $" {d.ToString("0.00", CultureInfo.InvariantCulture)}%" : "")));
+    private static List<JsonObject> Diff(Dictionary<string, string> before, Dictionary<string, string> after) =>
+        [.. before.Where(b => after[b.Key] != b.Value).Select(b => HistoryDetail.Field(b.Key, b.Value, after[b.Key]))];
 }
 
 /// <param name="Ids">Only these arrangements (a filter's chips, resolved by id; at most 100).</param>

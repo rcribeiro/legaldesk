@@ -28,6 +28,7 @@ import {
   type WorkGroupHistoryPage,
   type WorkGroupProfessional,
 } from "./api";
+import { workGroupHistoryLines, type WorkGroupHistoryWords } from "./history";
 import { workGroupMessages } from "./messages";
 
 type Member = { professional: WorkGroupProfessional; role: Role; joinedOn?: string; leftOn?: string | null };
@@ -658,7 +659,30 @@ function RightsFieldset({
 /** The group's history, newest first, 50 at a time ("Mostrar mais" reads the next page by cursor). */
 function History({ id, version }: { id: string; version: number }) {
   const api = useApiClient();
-  const { m, dateTime } = useI18n(workGroupMessages);
+  const { m, dateTime, date } = useI18n(workGroupMessages);
+  const words: WorkGroupHistoryWords = {
+    created: m.historyCreated,
+    activated: m.historyActivated,
+    deactivated: m.historyDeactivated,
+    name: m.name,
+    purposes: m.purposes,
+    overMembers: m.leadersOverMembers,
+    seeLeaders: m.leadersSeeLeaders,
+    overLeaders: m.leadersOverLeaders,
+    members: m.members,
+    yes: m.yes,
+    no: m.no,
+    none: m.none,
+    more: m.historyMore,
+    from: m.historyFrom,
+    until: m.historyUntil,
+    on: m.historyOn,
+    startMoved: m.historyStartMoved,
+    date,
+    purpose: Object.fromEntries(PURPOSES.map((p) => [p, m[`purpose.${p}`]])),
+    right: { See: m["right.See"], Record: m["right.Record"], Change: m["right.Change"], Delete: m["right.Delete"] },
+    role: { Leader: m["role.Leader"], Member: m["role.Member"] },
+  };
   const first = useApi<WorkGroupHistoryPage>(`/api/work-groups/${id}/history?v=${version}`);
   const [more, setMore] = useState<{ items: WorkGroupChange[]; next: string | null } | null>(null);
   const items = [...(first.status === "ok" ? first.data.items : []), ...(more?.items ?? [])];
@@ -684,7 +708,9 @@ function History({ id, version }: { id: string; version: number }) {
               <tr key={`${h.changedAt}-${i}`}>
                 <Td className="whitespace-nowrap tabular-nums">{dateTime(h.changedAt)}</Td>
                 <Td>{h.changedBy}</Td>
-                <Td className="break-words">{h.change}</Td>
+                <Td className="break-words">
+                  <ChangeLines change={h.change} words={words} />
+                </Td>
               </tr>
             ))}
           </tbody>
@@ -706,5 +732,18 @@ function History({ id, version }: { id: string; version: number }) {
         </Button>
       )}
     </section>
+  );
+}
+
+/** A history row's changes, one per line; a plain-text row (older ones, the Pre-load's) as it was written. */
+function ChangeLines({ change, words }: { change: string; words: WorkGroupHistoryWords }) {
+  const lines = workGroupHistoryLines(change, words);
+  if (lines === null) return <>{change}</>;
+  return (
+    <ul className="flex flex-col gap-0.5">
+      {lines.map((line, i) => (
+        <li key={i}>{line}</li>
+      ))}
+    </ul>
   );
 }
