@@ -160,8 +160,10 @@ INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, i
   VALUES ('m-5', '0001', 'c-acme-02', '100', 'Contratos da Filial', 'pt', 'pg-acme2', 'A', TIMESTAMP '2021-07-01 00:00:00 -03:00');
 INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura, confidencial)
   VALUES ('m-6', '0001', 'c-maria', '101', 'Inventário Fictício', 'pt', 'pg-maria', 'A', TIMESTAMP '2020-02-01 00:00:00 -03:00', 'S');
+-- m-7's SISJURI Client code is padded on the LegalDesk 12 side only ('0102'; SISJURI's RCR.PASTA.COD_CLIENTE is NUMBER(10)): every
+-- Billing step must still match it to Client 102 (LegacyCodes).
 INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura, data_encerramento, motivo_encerramento)
-  VALUES ('m-7', '0001', 'c-globex', '102', 'Cross-border Advisory', 'en', 'pg-globex', 'E', TIMESTAMP '2018-05-10 00:00:00 -03:00', TIMESTAMP '2023-12-20 00:00:00 -03:00', 'Projeto concluído');
+  VALUES ('m-7', '0001', 'c-globex', '0102', 'Cross-border Advisory', 'en', 'pg-globex', 'E', TIMESTAMP '2018-05-10 00:00:00 -03:00', TIMESTAMP '2023-12-20 00:00:00 -03:00', 'Projeto concluído');
 INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, situacao_cadastro, data_abertura)
   VALUES ('m-8', '-9001', 'c-temp', '-48211', 'Caso Provisório', 'pt', 'pg-temp', 'A', 'P', TIMESTAMP '2026-10-02 00:00:00 -03:00');
 -- A Matter billed to the payor whose CNPJ is invalid: it falls back to the Client as Payor, with a warning.

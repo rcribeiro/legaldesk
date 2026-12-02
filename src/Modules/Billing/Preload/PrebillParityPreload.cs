@@ -71,9 +71,10 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             await ReadableAsync(context, "SELECT cod_endereco FROM ssjr.cad_multipayer_pasta WHERE 1 = 0", ct),
             await ReadableAsync(context, "SELECT descpadrao FROM rcr.pasta WHERE 1 = 0", ct),
             await ReadableAsync(context, "SELECT hora_revisada FROM ldesk.fat_prefatura_timesheet WHERE 1 = 0", ct));
+        var codes = new LegacyCodes(context.Source); // one per run: each Client read once
         foreach (var page in units.Chunk(PageSize))
         {
-            var legacy = await LegacyPageAsync(context, page, optional, ct);
+            var legacy = await LegacyPageAsync(context, codes, page, optional, ct);
             var ours = await OurPageAsync(context, legacy, ct);
             var rows = new List<PrebillParityUnitRow>(page.Length);
             var amounts = new List<PrebillParityAmountRow>();
@@ -254,6 +255,9 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         public Dictionary<(long, string), decimal> MirrorMinutes { get; } = [];
 
         public Dictionary<(string Client, string Caso), string> CasoIds { get; } = [];
+
+        /// <summary>SISJURI Casos two LegalDesk 12 Casos share: their units can't be placed.</summary>
+        public HashSet<(string Client, string Caso)> AmbiguousCasos { get; } = [];
     }
 
     private static string List(IEnumerable<long> numbers) => string.Join(", ", numbers.Select(n => n.ToString(CultureInfo.InvariantCulture)));
@@ -267,13 +271,9 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
     /// A legacy code as a key: trimmed, and without leading zeros when numeric, so SISJURI's numeric <c>PASTA</c> (1) matches LegalDesk
     /// 12's padded Caso code ('0001') and text copies of either; the same rule as the arrangements' Pre-load (<c>Code</c>).
     /// </summary>
-    private static string Key(IReadOnlyDictionary<string, object?> r, string column)
-    {
-        var t = Text(r, column)?.Trim() ?? "";
-        return t.Length > 0 && t.All(char.IsAsciiDigit) ? (t.TrimStart('0') is { Length: > 0 } n ? n : "0") : t;
-    }
+    private static string Key(IReadOnlyDictionary<string, object?> r, string column) => LegacyCodes.Code(Text(r, column));
 
-    private static async Task<LegacyPage> LegacyPageAsync(PreloadContext context, (long Number, ParityUnitKind Kind)[] page, Optional optional, CancellationToken ct)
+    private static async Task<LegacyPage> LegacyPageAsync(PreloadContext context, LegacyCodes codes, (long Number, ParityUnitKind Kind)[] page, Optional optional, CancellationToken ct)
     {
         var result = new LegacyPage();
         var numbers = List(page.Select(p => p.Number));
@@ -405,23 +405,22 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             }
 
             // LegalDesk 12's Casos by SISJURI code; a code two LegalDesk 12 Casos share can't be placed (left unmapped).
-            var seen = new Dictionary<(string, string), int>();
-            foreach (var chunk in clients.Chunk(PageSize))
+            // Codes compared normalised on both sides, LegalDesk 12's numeric columns first (LegacyCodes).
+            var wanted = result.Pastas.Values.SelectMany(p => p).Select(p => (p.Client, p.Caso))
+                .Concat(result.Items.Values.SelectMany(i => i).Select(i => (i.Client, i.Caso)));
+            foreach (var (key, ids) in await codes.CasosAsync(wanted, ct))
             {
-                await foreach (var r in context.Source.QueryAsync($"SELECT id_caso, cod_cliente, codigo FROM ldesk.cad_caso WHERE cod_cliente IN ({Quoted(chunk)})", ct))
+                if (key.Split('/', 2) is [var client, var caso])
                 {
-                    var key = (Key(r, "COD_CLIENTE"), Key(r, "CODIGO"));
-                    seen[key] = seen.GetValueOrDefault(key) + 1;
-                    if (Text(r, "ID_CASO") is { } caso)
+                    if (ids.Count == 1)
                     {
-                        result.CasoIds[key] = caso;
+                        result.CasoIds[(client, caso)] = ids[0];
+                    }
+                    else
+                    {
+                        result.AmbiguousCasos.Add((client, caso)); // the unit is counted, not compared (§7.1, out-of-scope "caso-ambiguous")
                     }
                 }
-            }
-
-            foreach (var (key, count) in seen.Where(s => s.Value > 1))
-            {
-                result.CasoIds.Remove(key);
             }
         }
 
@@ -525,6 +524,7 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             : pastas.Any(p => p.CapExcess != 0m) ? "cap"
             : items.Any(i => i.Currency is { } c && c != header.Currency) || invoices.Any(i => i.Currency is { } c && c != header.Currency) ? "conversion"
             : items.Count == 0 ? "no-fees"
+            : pastas.Select(p => (p.Client, p.Caso)).Concat(items.Select(i => (i.Client, i.Caso))).Any(legacy.AmbiguousCasos.Contains) ? "caso-ambiguous"
             : null;
 
         var lines = new List<ParityLine>();

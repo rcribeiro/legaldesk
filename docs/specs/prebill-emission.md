@@ -467,6 +467,7 @@ This refines §7 after reading the legacy computation again; §7 stays the refer
 
 | Outcome | When | Kind |
 |---|---|---|
+| `out-of-scope`, reason `caso-ambiguous` | A Caso of the unit matches two LegalDesk 12 Casos once codes are compared without leading zeros (`migration-clients-matters.md`, "Legacy codes"): it can't be placed | counted |
 | `out-of-scope`, reason `instalments-not-migrated` | The unit bills SISJURI instalments and this Tenant's instalments are not migrated yet (`FAT_CONDVENCIMENTOS`, §6.1, after step 6) | counted |
 | `review-edit-not-synced` | A LegalDesk 12 review edit of an open pre-bill differs from SISJURI's entry: the first platform Pre-bill would lose it | flagged |
 | `valuation-explained` | Every difference is accounted for, to the cent, by lines whose outcomes are explained (Σ line differences, regrouped and rounded as the groups are, equals the Matter differences) | explained: Intentional Divergence `prebill-valuation-explained` |

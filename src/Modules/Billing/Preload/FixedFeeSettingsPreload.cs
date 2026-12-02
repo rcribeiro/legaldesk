@@ -46,7 +46,8 @@ internal sealed class FixedFeeSettingsPreload(BillingDbContext db, BillingClock 
     [
         new("instalment-lead-days-not-mapped", "spec:prebill-emission"), // not a whole number of 0 to 365 days: the default (0) applies
         new("client-lead-days-not-migrated", "spec:prebill-emission"), // the Client's value names no migrated Client, or isn't 0 to 365 days
-        new("client-lead-days-conflict", "spec:prebill-emission"), // one Client under two SISJURI codes with different values: the firm's apply
+        new("client-lead-days-conflict", "spec:prebill-emission"),
+        new("client-code-ambiguous", "spec:clients-matters"), // one SISJURI code, two LegalDesk 12 Clients with different codes: neither // one Client under two SISJURI codes with different values: the firm's apply
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -154,19 +155,14 @@ internal sealed class FixedFeeSettingsPreload(BillingDbContext db, BillingClock 
     /// <summary>The Clients' own lead days: each SISJURI client code onto its LegalDesk 12 Clients, 500 codes at a time.</summary>
     private async Task ClientsAsync(PreloadContext context, EntityReport report, Dictionary<string, (string? National, string? Foreign)> byClient, CancellationToken ct)
     {
-        var s = context.Source.Schema;
         var wanted = new Dictionary<Guid, (int? National, int? Foreign)>();
         var codeOf = new Dictionary<Guid, string>(); // the SISJURI code that set each Client's value
         var conflicted = new HashSet<Guid>();
+        var codes = new LegacyCodes(context.Source);
         foreach (var chunk in byClient.Keys.Chunk(500))
         {
-            var legacyOf = new Dictionary<string, List<string>>(StringComparer.Ordinal); // client code → LegalDesk 12 id_cliente
-            await foreach (var row in context.Source.QueryAsync(
-                $"SELECT DISTINCT c.cod_cliente, c.id_cliente FROM {s}.cad_caso c WHERE c.cod_cliente IN ({string.Join(", ", chunk.Select(c => $"'{c.Replace("'", "''", StringComparison.Ordinal)}'"))})", ct))
-            {
-                var code = ClientCode(Text(row, "COD_CLIENTE")!);
-                (legacyOf.TryGetValue(code, out var list) ? list : legacyOf[code] = []).Add(Text(row, "ID_CLIENTE")!);
-            }
+            // client code → LegalDesk 12 id_cliente, codes compared normalised on both sides (LegacyCodes).
+            var legacyOf = await codes.ClientsAsync(chunk, ct);
 
             var ids = await clients.FindByLegacyIdsAsync(LegalLegacySources.Client, legacyOf.Values.SelectMany(v => v).Distinct(StringComparer.Ordinal).ToList(), ct);
             foreach (var code in chunk)
@@ -174,6 +170,13 @@ internal sealed class FixedFeeSettingsPreload(BillingDbContext db, BillingClock 
                 var (national, foreign) = byClient[code];
                 int? n = national is null ? null : Days(national);
                 int? f = foreign is null ? null : Days(foreign);
+                if (codes.IsAmbiguous(code))
+                {
+                    // Two LegalDesk 12 Clients with different codes ('0102', '102') for one SISJURI code: neither gets the value.
+                    report.Warning("client-code-ambiguous", code);
+                    continue;
+                }
+
                 var targets = (legacyOf.GetValueOrDefault(code) ?? []).Where(ids.ContainsKey).Select(l => ids[l]).ToList();
                 if (targets.Count == 0 || (national is not null && n is null) || (foreign is not null && f is null))
                 {
@@ -243,11 +246,7 @@ internal sealed class FixedFeeSettingsPreload(BillingDbContext db, BillingClock 
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var days) && days is >= 0 and <= ClientInstalmentLeadDays.MaxDays ? days : null;
 
     /// <summary>A SISJURI client code: trimmed, without leading zeros when numeric.</summary>
-    private static string ClientCode(string text)
-    {
-        var t = text.Trim();
-        return t.Length > 0 && t.All(char.IsAsciiDigit) ? (t.TrimStart('0') is { Length: > 0 } n ? n : "0") : t;
-    }
+    private static string ClientCode(string text) => LegacyCodes.Code(text);
 
     private static string? Text(IReadOnlyDictionary<string, object?> values, string column) =>
         values.GetValueOrDefault(column) is { } v and not DBNull ? Convert.ToString(v, CultureInfo.InvariantCulture) : null;

@@ -92,6 +92,7 @@ internal sealed partial class BillingArrangementsPreload
         }
 
         HashSet<string> pastaColumns = view ? [] : await SisjuriColumnsAsync(context, "RCR", "PASTA", ct);
+        var codes = new LegacyCodes(context.Source); // one per run: each Client read once, however many pages it spans
         var run = new SisjuriRun(present, view ? [.. ViewColumns] : CasoColumns.Where(pastaColumns.Contains).ToList(), view);
         report.Totals["sisjuriCasoTermsFrom:" + (view ? "VW_PASTAS_PREFAT_FAT" : "PASTA")] = 1;
         if (!context.DryRun)
@@ -113,12 +114,12 @@ internal sealed partial class BillingArrangementsPreload
             page.Add(SisjuriInstalment.Read(values));
             if (page.Count >= SisjuriInstalmentsPerPage)
             {
-                await SisjuriPageAsync(context, s, report, run, page, ct);
+                await SisjuriPageAsync(context, codes, report, run, page, ct);
                 page.Clear();
             }
         }
 
-        await SisjuriPageAsync(context, s, report, run, page, ct);
+        await SisjuriPageAsync(context, codes, report, run, page, ct);
         if (!context.DryRun && run.AnyMigrated)
         {
             await SisjuriRemovedAsync(context, report, ct);
@@ -161,7 +162,7 @@ internal sealed partial class BillingArrangementsPreload
     }
 
     /// <summary>One page of legacy rows: their Matters, arrangements, links and existing instalments; the changes in one save.</summary>
-    private async Task SisjuriPageAsync(PreloadContext context, string s, EntityReport report, SisjuriRun run, List<SisjuriInstalment> page, CancellationToken ct)
+    private async Task SisjuriPageAsync(PreloadContext context, LegacyCodes codes, EntityReport report, SisjuriRun run, List<SisjuriInstalment> page, CancellationToken ct)
     {
         if (page.Count == 0)
         {
@@ -171,15 +172,8 @@ internal sealed partial class BillingArrangementsPreload
         var triples = string.Join(", ", page.Select(r => $"('{Esc(r.ClientText)}', '{Esc(r.PastaText)}', '{Esc(r.SequenceText)}')"));
 
         // The LegalDesk 12 Matter of each Caso, by (client, code) as the SISJURI sync filed it; a code twice is ambiguous.
-        var clients = page.Select(r => r.ClientText).Distinct(StringComparer.Ordinal).ToList();
-        var pastas = page.Select(r => Code(r.PastaText)).Distinct(StringComparer.Ordinal).ToList();
-        var casos = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        await foreach (var values in context.Source.QueryAsync(
-            $"SELECT c.id_caso, c.cod_cliente, c.codigo FROM {s}.cad_caso c WHERE c.cod_cliente IN ({InList(clients)}) AND NVL(LTRIM(c.codigo, '0'), '0') IN ({InList(pastas)})", ct))
-        {
-            var key = CasoKey(Text(values, "COD_CLIENTE")!, Text(values, "CODIGO")!);
-            (casos.TryGetValue(key, out var list) ? list : casos[key] = []).Add(Text(values, "ID_CASO")!);
-        }
+        // Codes compared normalised on both sides, LegalDesk 12's numeric columns first (LegacyCodes).
+        var casos = await codes.CasosAsync(page.Select(r => (r.ClientText, r.PastaText)), ct);
 
         // Payor invoices of the billed rows, and open Draft Invoices of the pending ones.
         var invoices = new Dictionary<string, List<string>>(StringComparer.Ordinal);
