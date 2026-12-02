@@ -10,7 +10,8 @@
     "/time-entries/matter-review/:matterId",
     "/time-entries/rejection-reasons",
     "/time-entries/vacations",
-    "/time-entries/shared"
+    "/time-entries/shared",
+    "/time-entries/narrative-shortcuts"
   ],
   "tours": [
     {
@@ -617,6 +618,52 @@
             "en": "Accept as is, change the time or narrative before accepting, or reject with a reason.",
             "es": "Acepta tal como está, cambia el tiempo o la descripción antes de aceptar, o rechaza indicando el motivo."
           }
+        }
+      ]
+    },
+    {
+      "id": "narrative-shortcuts",
+      "routes": ["/time-entries/narrative-shortcuts"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-narrative-shortcuts']",
+          "title": {
+            "pt-BR": "Termos de substituição",
+            "en": "Text shortcuts",
+            "es": "Atajos de texto"
+          },
+          "body": {
+            "pt-BR": "Abreviações que a descrição dos lançamentos expande com Tab ou F9.",
+            "en": "Abbreviations the time entry narrative expands with Tab or F9.",
+            "es": "Abreviaturas que la descripción de los registros expande con Tab o F9."
+          }
+        },
+        {
+          "target": "[data-tour='new-narrative-shortcut']",
+          "title": {
+            "pt-BR": "Novo termo",
+            "en": "New shortcut",
+            "es": "Nuevo atajo"
+          },
+          "body": {
+            "pt-BR": "Cadastre a abreviação e o texto completo. Termos inativos não se expandem mais.",
+            "en": "Add the abbreviation and its full text. Inactive shortcuts no longer expand.",
+            "es": "Registra la abreviatura y el texto completo. Los atajos inactivos ya no se expanden."
+          }
+        },
+        {
+          "target": "[data-tour='narrative-shortcut-form']",
+          "title": {
+            "pt-BR": "Dados do termo",
+            "en": "Shortcut details",
+            "es": "Datos del atajo"
+          },
+          "body": {
+            "pt-BR": "Salve para incluir o termo.",
+            "en": "Save to add the shortcut.",
+            "es": "Guarda para agregar el atajo."
+          },
+          "optional": true
         }
       ]
     }

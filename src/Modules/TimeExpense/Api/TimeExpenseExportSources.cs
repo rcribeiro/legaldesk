@@ -91,3 +91,27 @@ internal sealed class WorkGroupExportSource(WorkGroupService service) : IListExp
         return new(await service.ExportAsync(groups, criteria, cancellationToken), []);
     }
 }
+
+/// <summary>Administração › Termos de substituição as a CSV (docs/specs/timesheet-productivity.md §3.8): the admin list's filters and order.</summary>
+internal sealed class NarrativeShortcutExportSource(NarrativeShortcutService service) : IListExportSource
+{
+    public string Key => "narrative-shortcuts";
+
+    public string FileStem => "termos-de-substituicao";
+
+    public IReadOnlyDictionary<string, string> Names { get; } =
+        new Dictionary<string, string> { ["pt-BR"] = "Termos de substituição", ["en"] = "Text shortcuts", ["es"] = "Atajos de texto" };
+
+    public IReadOnlyList<string> Permissions => [LegalDesk.Platform.Identity.Contracts.Permissions.ConfigurationManage];
+
+    public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
+    {
+        var q = new ListQueryString(query);
+        if (!NarrativeShortcutService.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems) || q.Problems.Count > 0)
+        {
+            return ListExportPlan.Invalid([.. problems, .. q.Problems]);
+        }
+
+        return new(await service.ExportAsync(criteria, cancellationToken), []);
+    }
+}

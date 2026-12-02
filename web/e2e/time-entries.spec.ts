@@ -758,3 +758,26 @@ test("copying last week leaves out this week's future days and says so", async (
   await expect(result).toContainText("1 dia(s) no futuro ficaram de fora");
   await expect(result.getByRole("button", { name: "Tentar de novo" })).toHaveCount(0);
 });
+
+// docs/specs/timesheet-productivity.md §3.8, Acceptance Example 9: a firm shortcut kept by an administrator expands with Tab.
+test("an administrator adds a text shortcut and the narrative expands it with Tab", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  await ensureOwnProfessional(page, stamp, randomCpf());
+  const abbreviation = `zq${stamp}`;
+  await page.goto("/time-entries/narrative-shortcuts");
+  await page.locator("[data-tour='new-narrative-shortcut']").click();
+  const form = page.locator("[data-tour='narrative-shortcut-form']");
+  await form.getByRole("textbox", { name: "Abreviação" }).fill(abbreviation);
+  await form.getByRole("textbox", { name: "Texto completo" }).fill(`petição inicial fictícia ${stamp}`);
+  await form.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Termo salvo.")).toBeVisible();
+
+  await page.goto("/time-entries/new");
+  const narrative = page.getByRole("textbox", { name: "Descrição" });
+  await narrative.fill(`Elaboração da ${abbreviation}`);
+  await narrative.press("End");
+  await expect(narrative).toHaveAccessibleDescription(new RegExp(`Tab substitui “${abbreviation}”`));
+  await narrative.press("Tab");
+  await expect(narrative).toHaveValue(`Elaboração da petição inicial fictícia ${stamp}`);
+});

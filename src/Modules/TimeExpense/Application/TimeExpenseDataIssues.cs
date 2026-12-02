@@ -24,6 +24,15 @@ internal static class TimeExpenseDataIssues
     /// <summary>A legacy shared entry offering the same entry to the same colleague again: both migrate; answering one settles it.</summary>
     public const string DuplicateSharedEntry = "duplicate-shared-entry";
 
+    /// <summary>Narrative Shortcuts migrated from LegalDesk 12 (docs/specs/timesheet-productivity.md §6).</summary>
+    public const string NarrativeShortcut = "narrative-shortcut";
+
+    /// <summary>A second active legacy term with the same abbreviation ignoring case and accents: migrated inactive.</summary>
+    public const string ShortcutDuplicateActive = "narrative-shortcut-duplicate-active";
+
+    /// <summary>A legacy term with a space or another character the Narrative field can't expand: migrated as it is.</summary>
+    public const string ShortcutUnexpandable = "narrative-shortcut-unexpandable";
+
     /// <summary>Work Groups migrated with memberships that need a look (docs/specs/work-groups.md, "Pre-load").</summary>
     public const string WorkGroup = "work-group";
 
@@ -201,11 +210,24 @@ internal sealed class TimeExpenseDataIssueRecords(TimeExpenseDbContext db, IPers
 {
     public IReadOnlyCollection<string> Entities { get; } =
         [TimeExpenseDataIssues.Professional, TimeExpenseDataIssues.TimeEntry, TimeExpenseDataIssues.WorkGroup, Preload.ScheduledVacationsPreload.Entity,
-            TimeExpenseDataIssues.SharedEntry];
+            TimeExpenseDataIssues.SharedEntry, TimeExpenseDataIssues.NarrativeShortcut];
 
     public async Task<IReadOnlyDictionary<Guid, DataIssueRecord>> DescribeAsync(string entity, IReadOnlyCollection<Guid> recordIds, CancellationToken ct)
     {
         var result = new Dictionary<Guid, DataIssueRecord>();
+        if (entity == TimeExpenseDataIssues.NarrativeShortcut)
+        {
+            foreach (var chunk in recordIds.Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+            {
+                foreach (var s in await db.NarrativeShortcuts.AsNoTracking().Where(s => chunk.Contains(s.Id)).Select(s => new { s.Id, s.Abbreviation }).ToListAsync(ct))
+                {
+                    result[s.Id] = new(s.Abbreviation, "/time-entries/narrative-shortcuts");
+                }
+            }
+
+            return result;
+        }
+
         if (entity == TimeExpenseDataIssues.SharedEntry)
         {
             foreach (var chunk in recordIds.Chunk(500)) // Oracle allows at most 1,000 values in an IN list

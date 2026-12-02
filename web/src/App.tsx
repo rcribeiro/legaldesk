@@ -106,6 +106,9 @@ const ActivityTypesPage = lazy(() =>
 const VacationsPage = lazy(() =>
   import("@/features/time-entries/vacations-page").then((m) => ({ default: m.VacationsPage })),
 );
+const NarrativeShortcutsPage = lazy(() =>
+  import("@/features/time-entries/narrative-shortcuts-page").then((m) => ({ default: m.NarrativeShortcutsPage })),
+);
 const RejectionReasonsPage = lazy(() =>
   import("@/features/time-entries/rejection-reasons-page").then((m) => ({ default: m.RejectionReasonsPage })),
 );
@@ -148,6 +151,7 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/time-entries/rejection-reasons": <RejectionReasonsPage />,
   "/time-entries/vacations": <VacationsPage />,
   "/time-entries/shared": <SharedEntriesPage />,
+  "/time-entries/narrative-shortcuts": <NarrativeShortcutsPage />,
   "/professionals": <ProfessionalsPage />,
   "/professionals/new": <ProfessionalEditor />,
   "/professionals/categories": <CategoriesPage />,

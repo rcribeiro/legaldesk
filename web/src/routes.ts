@@ -21,6 +21,7 @@ export const PAGES = {
   "/time-entries/rejection-reasons": "features/time-entries/rejection-reasons-page",
   "/time-entries/vacations": "features/time-entries/vacations-page",
   "/time-entries/shared": "features/time-entries/shared-entries-page",
+  "/time-entries/narrative-shortcuts": "features/time-entries/narrative-shortcuts-page",
   "/professionals": "features/professionals/professionals-page",
   "/professionals/new": "features/professionals/professional-editor",
   "/professionals/categories": "features/professionals/categories-page",

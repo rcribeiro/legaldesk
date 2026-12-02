@@ -267,3 +267,11 @@ Cada colega recebe um aviso no sino e responde em [Tempo › Lançamentos vincul
 - **Recusar** guarda a resposta, com um motivo se ele quiser; você vê a situação de cada vínculo no próprio lançamento.
 
 Enquanto o lançamento do colega estiver pendente de revisão e ele não o tiver alterado, mudanças no tempo ou na descrição do seu chegam ao dele (cada uma se você deixou marcada ao vincular). Depois que ele alterar o lançamento, ou que ele for aprovado ou recusado na revisão, cada um segue por si. Excluir o seu lançamento desfaz os vínculos ainda pendentes; os já aceitos ficam. Os lançamentos aceitos são cobráveis, como um lançamento novo.
+
+## Termos de substituição
+
+Na descrição de um lançamento novo, digite uma abreviação do escritório (como "pi") e tecle **Tab** ou **F9**: ela vira o texto completo. Digite a sigla de um profissional e tecle **F8**: ela vira o nome do profissional. Abaixo do campo, o LegalDesk diz o que o Tab vai escrever; maiúsculas e acentos não importam. Uma abreviação sem termo é avisada e nada muda.
+
+## Termos de substituição (administradores)
+
+Em [Administração › Termos de substituição](/time-entries/narrative-shortcuts), cadastre a abreviação (uma palavra) e o texto completo. Só um termo **ativo** pode usar uma abreviação; um termo **inativo** não se expande mais. Nada é excluído.
