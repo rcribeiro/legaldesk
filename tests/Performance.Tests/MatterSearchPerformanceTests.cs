@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using LegalDesk.Host.Migration;
 using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
@@ -29,6 +30,11 @@ public sealed class MatterSearchPerformanceTests(PerformanceDatabase performance
         ["tax-id"] = (30, 80),
         ["words"] = (150, 400),
         ["client"] = (50, 120),
+        // The Matters list searched by common surnames only (broad words: a bounded seed set, flagged partial), first page of 25 in
+        // the default order: one surname, and two on the Closed tab (sparse: few matches, the case that would walk the table
+        // without the seed). Provisional targets, set from the first weekly runs (docs/specs/matter-search.md).
+        ["list-broad"] = (800, 1_500),
+        ["list-broad-sparse"] = (800, 1_500),
     };
 
     [Fact]
@@ -139,6 +145,37 @@ public sealed class MatterSearchPerformanceTests(PerformanceDatabase performance
 
             own.Sort();
             output?.WriteLine($"  request {index} ({kind}): p50={own[own.Count / 2]:N1} ms max={own[^1]:N1} ms");
+        }
+
+        // The Matters list (not the picker) searched by common surnames only: the broad strategy, dense and sparse.
+        Assert.True(LegalDesk.Modules.Legal.Application.MatterService.Fields.TryParse(null, null, out var listCriteria, out _));
+        foreach (var (kind, search, status, found) in new (string, Func<int, string>, OpenStatus?, bool)[]
+        {
+            ("list-broad", i => SyntheticVolume.Common[i % 10], null, true),
+            ("list-broad-sparse", i => $"{SyntheticVolume.Common[i % 10]} {SyntheticVolume.Common[(i + 1) % 10]}", OpenStatus.Closed, false),
+        })
+        {
+            var own = new List<double>();
+            for (var i = 0; i < Warmup + 20; i++)
+            {
+                await using var scope = services.CreateTenantScope(tenant);
+                var service = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.Legal.Application.MatterService>();
+                var watch = Stopwatch.StartNew();
+                var page = await service.ListAsync(new LegalDesk.Modules.Legal.Application.MatterQuery(null, search(i), status, null, 1, 25), listCriteria, ct);
+                watch.Stop();
+                Assert.True(page.Partial);
+                if (found)
+                {
+                    Assert.NotEmpty(page.Items);
+                }
+
+                if (i >= Warmup)
+                {
+                    own.Add(watch.Elapsed.TotalMilliseconds);
+                }
+            }
+
+            timings[kind] = own;
         }
 
         var failures = new List<string>();

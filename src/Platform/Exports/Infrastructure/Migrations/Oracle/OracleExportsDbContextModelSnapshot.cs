@@ -97,6 +97,11 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("JOB_ID");
 
+                    b.Property<string>("Language")
+                        .HasMaxLength(5)
+                        .HasColumnType("NVARCHAR2(5)")
+                        .HasColumnName("LANGUAGE");
+
                     b.Property<string>("ListKey")
                         .IsRequired()
                         .HasMaxLength(60)

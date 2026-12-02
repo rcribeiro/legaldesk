@@ -80,10 +80,10 @@ internal sealed class BillingIssueService(
     {
         var count = await Exported(db, q, criteria).CountAsync(ct);
         return ListExport.Of(count, () => StreamAsync(q, criteria, ct), [
-            ("code", r => r.Code), ("state", r => r.State.ToString()), ("client_code", r => r.Client?.Code), ("client_name", r => r.Client?.Name),
+            ("code", r => r.Code), ("state", r => r.State), ("client_code", r => r.Client?.Code), ("client_name", r => r.Client?.Name),
             ("matter_code", r => r.Matter?.Code), ("matter_title", r => r.Matter?.Title),
             ("arrangement_code", r => r.Arrangement?.Code), ("arrangement_name", r => r.Arrangement?.Name),
-            ("item_kind", r => r.ItemKind.ToString()), ("month", r => r.Month.ToString("yyyy-MM", CultureInfo.InvariantCulture)), ("items", r => r.Items),
+            ("item_kind", r => r.ItemKind), ("month", r => r.Month.ToString("yyyy-MM", CultureInfo.InvariantCulture)), ("items", r => r.Items),
             ("opened_by", r => r.OpenedBy), ("opened_at", r => r.OpenedAt), ("closed_by", r => r.ClosedBy), ("closed_at", r => r.ClosedAt),
             ("dismiss_reason", r => r.DismissReason)]);
     }

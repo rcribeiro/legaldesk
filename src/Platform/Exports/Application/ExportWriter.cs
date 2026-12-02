@@ -14,10 +14,13 @@ namespace LegalDesk.Platform.Exports.Application;
 /// a multipart upload of the file store, the rows written recorded after each page (the progress bar), the upload aborted when the
 /// write fails or is canceled, so no partial file is ever offered. Memory: one page of rows and one 8 MB part.
 /// </summary>
+/// <para>The file is in the language recorded on the Export when it was asked for (the requester's <c>locale</c> preference, pt-BR
+/// when they chose none): headers, yes/no and enum labels; the columns keep their order (docs/specs/exports.md §4.9).</para>
 internal sealed class ExportWriter(ExportsDbContext db, IFileStore files, ITenantSettings settings, TimeProvider clock)
 {
     public async Task WriteAsync(Export export, ListExport rows, CancellationToken ct)
     {
+        var language = ListCsvLanguage.For(export.Language); // recorded when it was asked for; pt-BR for older Exports
         export.Start(rows.Rows, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         await using (var upload = await files.OpenWriteAsync(export.FileKeyFor(), ListCsv.ContentType, ct))
@@ -28,7 +31,7 @@ internal sealed class ExportWriter(ExportsDbContext db, IFileStore files, ITenan
                 written = count;
                 var id = export.Id;
                 await db.Exports.Where(e => e.Id == id).ExecuteUpdateAsync(s => s.SetProperty(e => e.RowsWritten, (int)count), ct);
-            }, ct);
+            }, language, ct);
             await upload.Content.FlushAsync(ct);
             await upload.CompleteAsync(ct);
             await db.Entry(export).ReloadAsync(ct);

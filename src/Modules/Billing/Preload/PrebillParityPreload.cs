@@ -17,7 +17,7 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// Matter, Payor and unit. Lines take their values from this Pre-load's valuation Parity Run (order 410), whose outcome explains
 /// each line that differs. Streams the units 500 at a time; stores codes, legacy keys and amounts only (ADR-0025).
 /// </summary>
-internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clock, IMatterDirectory matters, IValuationReader valuations) : IPreloadStep
+internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingClock clock, IMatterDirectory matters, IValuationReader valuations) : IPreloadStep
 {
     private const int PageSize = 500;
     private const string CasoSource = "ldesk.cad_caso";
@@ -75,12 +75,15 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             await ReadableAsync(context, "SELECT sequencia, valida FROM ssjr.condvencimentos_fatura WHERE 1 = 0", ct)
                 && await ReadableAsync(context, "SELECT fixo FROM rcr.fatura WHERE 1 = 0", ct),
             await ReadableAsync(context, "SELECT parcela, valor_base FROM rcr.condicoescasosfatura WHERE 1 = 0", ct),
-            await ReadableAsync(context, "SELECT saldofatproxfat, valorutilfat FROM rcr.pre_fatpasta WHERE 1 = 0", ct));
+            await ReadableAsync(context, "SELECT saldofatproxfat, valorutilfat FROM rcr.pre_fatpasta WHERE 1 = 0", ct),
+            await ReadableAsync(context, "SELECT multipayer, grupolimite FROM rcr.pre_fatura WHERE 1 = 0", ct));
         var codes = new LegacyCodes(context.Source); // one per run: each Client read once
+        var caps = await CapTermsAsync(context, ct); // the capped Casos' terms, once (a few thousand at most)
         foreach (var page in units.Chunk(PageSize))
         {
             var legacy = await LegacyPageAsync(context, codes, page, optional, ct);
             await CompareAsync(context, report, page, legacy, runId, runAt, ct);
+            await CapRuleAsync(context, report, page, legacy, caps, ct);
         }
 
         // SISJURI's fixed instalments emitted straight from the print queue, with no pre-bill (§7: units keyed by invoice).
@@ -374,11 +377,21 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
     /// are readable: fixed units are compared on their instalments (§7.1).</param>
     /// <param name="Billed">SISJURI's billed value of each instalment per invoice (<c>RCR.CONDICOESCASOSFATURA.VALOR_BASE</c>) is readable.</param>
     /// <param name="InvoiceCap">The pre-bill's Casos carry the per-invoice cap's cut and draw (<c>PRE_FATPASTA.SALDOFATPROXFAT</c>, <c>VALORUTILFAT</c>, OBJ:9409-9416).</param>
-    private sealed record Optional(bool Multipayer, bool Pasta, bool Mirror, bool Instalments, bool Billed, bool InvoiceCap = false);
+    /// <param name="CapGroup">The pre-bill says whether it is multi-payer and its cap group (<c>PRE_FATURA.MULTIPAYER</c>, <c>GRUPOLIMITE</c>, OBJ:9372-9379).</param>
+    private sealed record Optional(bool Multipayer, bool Pasta, bool Mirror, bool Instalments, bool Billed, bool InvoiceCap = false, bool CapGroup = false);
 
     /// <param name="Fixed">The pre-bill bills a fixed fee (<c>TPCOBFIXO = 'S'</c>); with <paramref name="Hourly"/> too it is a Misto or Valor
     /// mínimo, which milestone 3 brings in scope.</param>
-    private sealed record Header(string Client, string Situation, string Currency, DateOnly? Month, decimal FeesBilled, decimal StandardDiscount, bool Fixed, bool Hourly = false);
+    private sealed record Header(string Client, string Situation, string Currency, DateOnly? Month, decimal FeesBilled, decimal StandardDiscount, bool Fixed, bool Hourly = false)
+    {
+        /// <summary>When SISJURI generated the pre-bill (<c>DATA_EMI</c>): the cap state is rebuilt as of then.</summary>
+        public DateTime? Issued { get; init; }
+
+        /// <summary>A multi-payer pre-bill (<c>MULTIPAYER = 'S'</c>) of a cap group (<c>GRUPOLIMITE</c> &lt; 0): SISJURI skips the draw (OBJ:12888).</summary>
+        public bool Multipayer { get; init; }
+
+        public decimal? CapGroup { get; init; }
+    }
 
     /// <summary>
     /// An instalment a legacy unit billed: its key (client/pasta/sequence) and the value SISJURI billed for it, its corrected value when
@@ -449,11 +462,16 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         var result = new LegacyPage();
         var numbers = List(page.Select(p => p.Number));
         await foreach (var r in context.Source.QueryAsync(
-            $"SELECT {Num("numero")}, cod_cliente, {Num("situacao")}, moeda, datafim_h, {Num("valor_fat_h")}, {Num("desconto")}, tpcobfixo, tpcobhora FROM rcr.pre_fatura WHERE numero IN ({numbers})", ct))
+            $"SELECT {Num("numero")}, cod_cliente, {Num("situacao")}, moeda, datafim_h, data_emi, {Num("valor_fat_h")}, {Num("desconto")}, tpcobfixo, tpcobhora{(optional.CapGroup ? $", multipayer, {Num("grupolimite")}" : "")} FROM rcr.pre_fatura WHERE numero IN ({numbers})", ct))
         {
             var end = r.GetValueOrDefault("DATAFIM_H") is DateTime d ? Months.Start(DateOnly.FromDateTime(d)) : (DateOnly?)null;
             result.Headers[Long(r, "NUMERO")] = new(Key(r, "COD_CLIENTE"), Text(r, "SITUACAO") ?? "", Text(r, "MOEDA")?.Trim() ?? "", end,
-                Decimal(r, "VALOR_FAT_H") ?? 0m, Decimal(r, "DESCONTO") ?? 0m, Text(r, "TPCOBFIXO") == "S", Text(r, "TPCOBHORA") == "S");
+                Decimal(r, "VALOR_FAT_H") ?? 0m, Decimal(r, "DESCONTO") ?? 0m, Text(r, "TPCOBFIXO") == "S", Text(r, "TPCOBHORA") == "S")
+            {
+                Issued = r.GetValueOrDefault("DATA_EMI") as DateTime?,
+                Multipayer = Text(r, "MULTIPAYER")?.Trim() == "S",
+                CapGroup = Decimal(r, "GRUPOLIMITE"),
+            };
         }
 
         var capColumns = optional.InvoiceCap ? $", {Num("saldofatproxfat")}, {Num("valorutilfat")}" : "";

@@ -11,7 +11,7 @@ Changing holidays changes business days from then on: a cut-off period that hasn
 3. Check **Repeats every year** for a fixed-date holiday, like 12/25 or 5/1: it applies every year on the same day and month. Leave it cleared for a one-time holiday, like Carnival, Corpus Christi or a bridge day the firm decides.
 4. Click **Save**: the page confirms and shows the holiday in its year.
 
-A yearly holiday on February 29 counts in leap years only. You can't add two holidays on the same day with the same scope.
+A yearly holiday on February 29 counts in leap years only. You can't add two holidays on the same day with the same scope: not two equal dates, not a one-time holiday on the day and month of a holiday of the same scope that repeats every year (say, another holiday on 8/11/2026 when Lawyers' Day, 8/11, already repeats), nor a holiday that repeats every year on a day and month that already has, in the same scope, a one-time holiday this year or later (delete it first). One-time holidays of past years don't stop anything: they are history. The page says which holiday already takes the day. Changing only a holiday's name is always possible. In the migration, a one-time holiday on a yearly holiday's day is kept and shown in the migration report.
 
 ## Where a holiday applies
 

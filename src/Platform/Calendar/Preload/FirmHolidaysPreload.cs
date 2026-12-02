@@ -41,6 +41,7 @@ internal sealed class FirmHolidaysPreload(
     public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } =
     [
         new("holiday-same-day", "adr-0054"), // a second row of one scope on the same day: merged into the first, kept in the archive
+        new("holiday-dated-on-yearly-day", "adr-0042"), // a dated row on a yearly row's day and month, same scope: both kept
         new("holiday-type-mismatch", "adr-0054"), // TIPO says yearly or dated but ANO says otherwise: ANO wins, as LegalDesk 12 reads it
         new("holiday-code-repeated", "adr-0054"), // CODIGO used twice: the second row keeps no code
         // Behaviour, not rows (ADR-0054 §4-§5): a Professional's day is counted on the Office of that month, not the current one;
@@ -91,6 +92,7 @@ internal sealed class FirmHolidaysPreload(
         var codes = existing.Where(h => h.LegacySource != FirmHoliday.LegacyTable && h.Code is not null).Select(h => h.Code!).ToHashSet(StringComparer.Ordinal);
         var now = time.GetUtcNow();
         var issues = new List<(FirmHoliday Holiday, string Code, string LegacyId, string? Value)>();
+        var kept = new List<(string Id, string Scope, DateOnly Date, bool EveryYear)>();
         foreach (var r in rows)
         {
             if (r.Date is not { } d)
@@ -183,6 +185,15 @@ internal sealed class FirmHolidaysPreload(
 
             report.Count(r.EveryYear ? "kind:every-year" : "kind:dated");
             report.Count(office is null ? "scope:firm" : "scope:office");
+            kept.Add((r.Id, key, d, r.EveryYear));
+        }
+
+        // A dated row on a yearly row's day and month in the same scope is kept (the screen refuses such a pair only when one is
+        // new): reported so the firm can delete the redundant dated one.
+        var yearlyDays = kept.Where(k => k.EveryYear).Select(k => (k.Scope, k.Date.Month, k.Date.Day)).ToHashSet();
+        foreach (var dated in kept.Where(k => !k.EveryYear && yearlyDays.Contains((k.Scope, k.Date.Month, k.Date.Day))))
+        {
+            report.Warning("holiday-dated-on-yearly-day", dated.Id);
         }
 
         if (!context.DryRun)

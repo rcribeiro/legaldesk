@@ -23,7 +23,7 @@ internal sealed class PrebillExports(
     {
         var count = await Filtered(db, q).CountAsync(ct);
         return ListExport.Of(count, () => StreamPrebillsAsync(q, ct), [
-            ("number", r => r.Number), ("state", r => r.State.ToString()), ("client_code", r => r.ClientCode), ("client_name", r => r.ClientName),
+            ("number", r => r.Number), ("state", r => r.State), ("client_code", r => r.ClientCode), ("client_name", r => r.ClientName),
             ("arrangement_code", r => r.ArrangementCode), ("arrangement_name", r => r.ArrangementName), ("fees_from", r => r.FeesFrom), ("fees_to", r => r.FeesTo),
             ("currency", r => r.Currency), ("matters", r => r.Matters), ("lines", r => r.Lines), ("hours", r => Durations.ToDecimalHours(r.Minutes)),
             ("fees_gross", r => amounts ? r.FeesGross : null), ("discounts", r => amounts ? r.Discounts : null), ("fees_net", r => amounts ? r.FeesNet : null),
@@ -38,7 +38,7 @@ internal sealed class PrebillExports(
         var count = await Lines(db, prebillId, batchId).CountAsync(ct);
         return ListExport.Of(count, () => StreamLinesAsync(prebillId, batchId, ct), [
             ("prebill_number", r => r.PrebillNumber), ("matter_code", r => r.MatterCode), ("matter_title", r => r.MatterTitle), ("day", r => r.Day),
-            ("kind", r => r.Kind.ToString()), ("billed_as", r => r.BilledAs), ("activity_type", r => r.ActivityType), ("narrative", r => r.Narrative),
+            ("kind", r => r.Kind), ("billed_as", r => r.BilledAs), ("activity_type", r => r.ActivityType), ("narrative", r => r.Narrative),
             ("hours", r => r.Minutes is { } m ? Durations.ToDecimalHours(m) : null), ("rate", r => amounts ? r.Rate : null), ("rate_currency", r => r.RateCurrency),
             ("value", r => amounts ? r.Value : null), ("approval", r => r.Approval), ("billing_review", r => r.BillingReview),
             ("instalment_number", r => r.InstalmentNumber), ("instalment_reference", r => r.InstalmentReference)]);
