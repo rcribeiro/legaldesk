@@ -200,8 +200,8 @@ internal static class TimeExpenseDataIssues
 internal sealed class TimeExpenseDataIssueRecords(TimeExpenseDbContext db, IPersonDirectory persons) : IDataIssueRecords
 {
     public IReadOnlyCollection<string> Entities { get; } =
-        [TimeExpenseDataIssues.Professional, TimeExpenseDataIssues.TimeEntry, TimeExpenseDataIssues.WorkGroup, Preload.ScheduledVacationsPreload.Entity];
-        [TimeExpenseDataIssues.Professional, TimeExpenseDataIssues.TimeEntry, TimeExpenseDataIssues.WorkGroup, TimeExpenseDataIssues.SharedEntry];
+        [TimeExpenseDataIssues.Professional, TimeExpenseDataIssues.TimeEntry, TimeExpenseDataIssues.WorkGroup, Preload.ScheduledVacationsPreload.Entity,
+            TimeExpenseDataIssues.SharedEntry];
 
     public async Task<IReadOnlyDictionary<Guid, DataIssueRecord>> DescribeAsync(string entity, IReadOnlyCollection<Guid> recordIds, CancellationToken ct)
     {

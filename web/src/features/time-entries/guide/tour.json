@@ -9,7 +9,7 @@
     "/time-entries/matter-review",
     "/time-entries/matter-review/:matterId",
     "/time-entries/rejection-reasons",
-    "/time-entries/vacations"
+    "/time-entries/vacations",
     "/time-entries/shared"
   ],
   "tours": [
@@ -570,6 +570,10 @@
             "es": "Guarda para crear los registros."
           },
           "optional": true
+        }
+      ]
+    },
+    {
       "id": "shared-entries",
       "routes": ["/time-entries/shared"],
       "steps": [
