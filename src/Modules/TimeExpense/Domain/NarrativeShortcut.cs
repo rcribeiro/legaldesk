@@ -31,6 +31,12 @@ public sealed class NarrativeShortcut : IVersioned
 
     public bool Active { get; private set; }
 
+    /// <summary>
+    /// The abbreviation's key while active, null while inactive: unique, so two active shortcuts never share an abbreviation (a
+    /// partial index isn't portable; NULLs never collide on PostgreSQL or Oracle). Inactive ones may repeat, as in LegalDesk 12.
+    /// </summary>
+    public string? ActiveKey { get; private set; }
+
     public string? LegacySource { get; private set; }
 
     public string? LegacyId { get; private set; }
@@ -60,11 +66,16 @@ public sealed class NarrativeShortcut : IVersioned
         AbbreviationKey = KeyOf(Abbreviation);
         Expansion = expansion.Trim();
         Active = active;
+        ActiveKey = active ? AbbreviationKey : null;
         UpdatedBy = user;
         UpdatedAt = now;
     }
 
     public static string KeyOf(string abbreviation) => ListText.SearchKey(abbreviation.Trim()) ?? "";
+
+    /// <summary>What the Narrative field can expand: one word of letters, digits, dots, dashes and underscores (narrative-shortcut-text.ts).</summary>
+    public static bool Expandable(string abbreviation) =>
+        abbreviation.Length > 0 && abbreviation.All(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_');
 
     internal void SetLegacyKey(string source, string id)
     {

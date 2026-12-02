@@ -359,7 +359,9 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         shortcut.Property(x => x.Abbreviation).HasMaxLength(NarrativeShortcut.AbbreviationMaxLength);
         shortcut.Property(x => x.AbbreviationKey).HasMaxLength(NarrativeShortcut.AbbreviationMaxLength);
         shortcut.Property(x => x.Expansion).HasMaxLength(NarrativeShortcut.ExpansionMaxLength);
-        shortcut.HasIndex(x => new { x.AbbreviationKey, x.Id });
+        shortcut.HasIndex(x => new { x.AbbreviationKey, x.Id }); // the list's keyset
+        shortcut.Property(x => x.ActiveKey).HasMaxLength(NarrativeShortcut.AbbreviationMaxLength);
+        shortcut.HasIndex(x => x.ActiveKey).IsUnique(); // one active shortcut per abbreviation; inactive ones are null
         shortcut.Property(x => x.CreatedBy).HasMaxLength(200);
         shortcut.Property(x => x.UpdatedBy).HasMaxLength(200);
         shortcut.Property(x => x.LegacySource).HasMaxLength(60);

@@ -14,8 +14,14 @@ internal static class NarrativeShortcutEndpoints
     {
         var shortcuts = endpoints.MapGroup("/api/narrative-shortcuts").RequireAuthorization().WithTags("Time entries");
         var admin = endpoints.MapGroup("/api/narrative-shortcuts").RequirePermission(Permissions.ConfigurationManage).WithTags("Time entries");
-        shortcuts.MapGet("/", async (bool? active, NarrativeShortcutService service, CancellationToken ct) =>
-            Results.Ok((await service.ListAsync(active, ct)).Select(NarrativeShortcutResponse.From)));
+        // Every active shortcut, for the Narrative field.
+        shortcuts.MapGet("/active", async (NarrativeShortcutService service, CancellationToken ct) =>
+            Results.Ok((await service.ActiveAsync(ct)).Select(NarrativeShortcutResponse.From)));
+        // The admin list: filter and sort (sort, f, as in /api/clients), a page of 50 after the cursor.
+        admin.MapGet("/", async (string? sort, string[]? f, string? after, NarrativeShortcutService service, CancellationToken ct) =>
+            NarrativeShortcutService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? Results.Ok(NarrativeShortcutPageResponse.From(await service.ListAsync(criteria, after, ct)))
+                : ListResults.Problems(problems));
         shortcuts.MapGet("/{id:guid}", async (Guid id, NarrativeShortcutService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } s ? Results.Ok(NarrativeShortcutResponse.From(s)) : Results.NotFound());
         admin.MapPost("/", async (NarrativeShortcutRequest request, NarrativeShortcutService service, HttpContext http, CancellationToken ct) =>
@@ -39,6 +45,11 @@ internal static class NarrativeShortcutEndpoints
 internal sealed record NarrativeShortcutRequest(int? Version, string? Abbreviation, string? Expansion, bool? Active)
 {
     public NarrativeShortcutInput ToInput() => new(Abbreviation, Expansion, Active);
+}
+
+internal sealed record NarrativeShortcutPageResponse(IReadOnlyList<NarrativeShortcutResponse> Items, int? Total, string? Next)
+{
+    public static NarrativeShortcutPageResponse From(NarrativeShortcutPage page) => new(page.Items.Select(NarrativeShortcutResponse.From).ToList(), page.Total, page.Next);
 }
 
 internal sealed record NarrativeShortcutResponse(Guid Id, int Version, string Abbreviation, string Expansion, bool Active, string? LegacyId)

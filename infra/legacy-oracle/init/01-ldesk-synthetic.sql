@@ -503,6 +503,10 @@ CREATE TABLE ldesk.cad_termos_substituicao (
   usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50), CONSTRAINT termo_ativo_uk UNIQUE (termo, ativo));
 INSERT INTO ldesk.cad_termos_substituicao (id_termo_substituicao, termo, substituicao, ativo) VALUES ('ts-pi', 'PI', 'petição inicial', 'S');
 INSERT INTO ldesk.cad_termos_substituicao (id_termo_substituicao, termo, substituicao, ativo) VALUES ('ts-pi-old', 'PI', 'peça inicial', 'N');
+-- ts-pí: active too, the same abbreviation ignoring accents (LegalDesk 12's unique key is exact): migrated inactive, with a Data
+-- Issue. ts-p-i: a term with a space the Narrative field can't expand: migrated as it is, with a Data Issue.
+INSERT INTO ldesk.cad_termos_substituicao (id_termo_substituicao, termo, substituicao, ativo) VALUES ('ts-pí', 'PÍ', 'petição inicial acentuada', 'S');
+INSERT INTO ldesk.cad_termos_substituicao (id_termo_substituicao, termo, substituicao, ativo) VALUES ('ts-p-i', 'P I', 'petição com espaço', 'S');
 -- Preferences (LDESK.SIS_PREFERENCIA, "Instalação LegalDesk 01 - Estrutura Dados.sql":366-390, without tablespaces), only those
 -- the Pre-load maps to Tenant Settings (ADR-0044): a 6-minute Billing Increment, the Complementary Time Client and its Vacation
 -- Matter (ids of CAD_CLIENTE and CAD_CASO, as LegalDesk 12 stores them).

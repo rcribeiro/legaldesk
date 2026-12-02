@@ -105,6 +105,7 @@ public static class TimeExpenseModule
         services.AddListExportSource<TimeEntryExportSource>();
         services.AddListExportSource<ProfessionalExportSource>();
         services.AddListExportSource<WorkGroupExportSource>();
+        services.AddListExportSource<NarrativeShortcutExportSource>();
         return services;
     }
 

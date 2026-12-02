@@ -162,20 +162,34 @@ export function TimeEntryForm({
   // Narrative Shortcuts (§3.8): the firm's active terms, read once per form; the word before the caret expands with Tab or F9,
   // a Professional's initials with F8 (looked up when asked).
   const { m: sm, format: sformat } = useI18n(shortcutMessages);
-  const shortcuts = useApi<NarrativeShortcut[]>("/api/narrative-shortcuts?active=true");
+  const shortcuts = useApi<NarrativeShortcut[]>("/api/narrative-shortcuts/active");
   const [caret, setCaret] = useState(0);
   const [shortcutNote, setShortcutNote] = useState<string | null>(null);
   const typedWord = wordBefore(narrative, caret);
   const termFor = (word: string) =>
     shortcuts.status === "ok" ? shortcuts.data.find((t) => foldWord(t.abbreviation) === foldWord(word)) : undefined;
   const term = typedWord ? termFor(typedWord.word) : undefined;
-  const expand = (target: HTMLTextAreaElement, replacement: string) => {
-    const next = replaceWordBefore(narrative, target.selectionStart, replacement);
-    if (!next) return;
-    setNarrative(next.text);
-    setCaret(next.caret);
+  /**
+   * Replaces the word before the caret as typing would (an input event), so Ctrl+Z undoes it; where the browser can't, the value
+   * is set directly. Only when the field still holds <paramref name="expected"/> with the caret at <paramref name="at"/>: an
+   * answer that arrives after the User typed on (F8 looks the initials up) changes nothing.
+   */
+  const expand = (target: HTMLTextAreaElement, replacement: string, expected: string, at: number) => {
+    if (target.value !== expected || target.selectionStart !== at || target.selectionEnd !== at) return;
+    const found = wordBefore(expected, at);
+    if (!found) return;
+    target.focus();
+    target.setSelectionRange(found.start, at);
+    // execCommand is deprecated but is still the only way to edit a textarea that keeps the browser's undo history.
+    const typed = typeof document.execCommand === "function" && document.execCommand("insertText", false, replacement);
+    if (!typed) {
+      const next = replaceWordBefore(expected, at, replacement);
+      if (!next) return;
+      setNarrative(next.text);
+      setCaret(next.caret);
+      requestAnimationFrame(() => target.setSelectionRange(next.caret, next.caret));
+    }
     clear("narrative");
-    requestAnimationFrame(() => target.setSelectionRange(next.caret, next.caret));
   };
   // A Rejected entry: saving it resubmits it, with the worker's optional response (ADR-0042 §5).
   const rejected = entry?.approval?.status === "Rejected";
@@ -589,12 +603,14 @@ export function TimeEntryForm({
             data-tour="narrative"
             onKeyDown={(e) => {
               const target = e.currentTarget;
-              const found = wordBefore(narrative, target.selectionStart);
+              const value = target.value;
+              const at = target.selectionStart;
+              const found = target.selectionEnd === at ? wordBefore(value, at) : null;
               // F9 or Tab: the firm's term before the caret; F8: a Professional's initials (LegalDesk 12's keys).
               if (found && (e.key === "F9" || (e.key === "Tab" && !e.shiftKey && termFor(found.word)))) {
                 const t = termFor(found.word);
                 e.preventDefault();
-                if (t) expand(target, t.expansion);
+                if (t) expand(target, t.expansion, value, at);
                 else setShortcutNote(sformat(sm.notFound, { word: found.word }));
                 return;
               }
@@ -609,7 +625,7 @@ export function TimeEntryForm({
                       ? r.data.items.find((x) => foldWord(x.initials) === foldWord(found.word))
                       : undefined;
                     const name = p?.displayName ?? p?.name;
-                    if (name) expand(target, name);
+                    if (name) expand(target, name, value, at);
                     else setShortcutNote(sformat(sm.notFound, { word: found.word }));
                   });
                 return;

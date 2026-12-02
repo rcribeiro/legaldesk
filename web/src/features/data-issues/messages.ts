@@ -200,6 +200,13 @@ export const dataIssueMessages = defineMessages({
     fixedFeeInstalment: "Parcela de honorário fixo",
     workGroup: "Grupo de trabalho",
     sharedEntry: "Lançamento vinculado",
+    narrativeShortcut: "Termo de substituição",
+    "narrative-shortcut-duplicate-active": "Termo ativo em dobro",
+    "narrative-shortcut-duplicate-active.help":
+      "No sistema anterior havia dois termos ativos com a mesma abreviação, diferentes só em maiúsculas ou acentos. O primeiro continua ativo; este veio inativo. Corrija a abreviação ou deixe-o inativo e salve.",
+    "narrative-shortcut-unexpandable": "Termo que não se expande",
+    "narrative-shortcut-unexpandable.help":
+      "A abreviação tem um espaço ou outro caractere que a descrição não reconhece como palavra, então nunca é substituída. Use letras, números, pontos, hifens ou sublinhados e salve.",
     "unknown-shared-status": "Situação do vínculo desconhecida",
     "unknown-shared-status.help":
       "No sistema anterior este lançamento vinculado tinha uma situação que não é pendente, aceito nem recusado. Ele veio pendente: o profissional aceita ou recusa em Lançamentos vinculados.",
@@ -561,6 +568,13 @@ export const dataIssueMessages = defineMessages({
     fixedFeeInstalment: "Flat fee installment",
     workGroup: "Work group",
     sharedEntry: "Shared entry",
+    narrativeShortcut: "Text shortcut",
+    "narrative-shortcut-duplicate-active": "Active shortcut twice",
+    "narrative-shortcut-duplicate-active.help":
+      "In the previous system two active shortcuts had the same abbreviation, differing only in case or accents. The first stays active; this one came over inactive. Change the abbreviation or leave it inactive, and save.",
+    "narrative-shortcut-unexpandable": "Shortcut that never expands",
+    "narrative-shortcut-unexpandable.help":
+      "The abbreviation has a space or another character the narrative doesn't treat as part of a word, so it's never replaced. Use letters, digits, dots, dashes or underscores, and save.",
     "unknown-shared-status": "Unknown shared entry status",
     "unknown-shared-status.help":
       "In the previous system this shared entry had a status that is neither pending, accepted nor rejected. It came over pending: the timekeeper accepts or rejects it in Shared entries.",
@@ -922,6 +936,13 @@ export const dataIssueMessages = defineMessages({
     fixedFeeInstalment: "Cuota de honorario fijo",
     workGroup: "Grupo de trabajo",
     sharedEntry: "Registro compartido",
+    narrativeShortcut: "Atajo de texto",
+    "narrative-shortcut-duplicate-active": "Atajo activo repetido",
+    "narrative-shortcut-duplicate-active.help":
+      "En el sistema anterior había dos atajos activos con la misma abreviatura, distintos solo en mayúsculas o tildes. El primero sigue activo; este llegó inactivo. Cambia la abreviatura o déjalo inactivo, y guarda.",
+    "narrative-shortcut-unexpandable": "Atajo que no se expande",
+    "narrative-shortcut-unexpandable.help":
+      "La abreviatura tiene un espacio u otro carácter que la descripción no trata como parte de una palabra, así que nunca se reemplaza. Usa letras, números, puntos, guiones o guiones bajos, y guarda.",
     "unknown-shared-status": "Estado del registro compartido desconocido",
     "unknown-shared-status.help":
       "En el sistema anterior este registro compartido tenía un estado que no es pendiente, aceptado ni rechazado. Llegó pendiente: el profesional lo acepta o lo rechaza en Registros compartidos.",
@@ -1116,6 +1137,7 @@ export function entityLabel(m: DataIssueMessages, entity: string): string {
         "time-entry": m.timeEntry,
         "work-group": m.workGroup,
         "shared-entry": m.sharedEntry,
+        "narrative-shortcut": m.narrativeShortcut,
         "fixed-fee-instalment": m.fixedFeeInstalment,
       } as Record<string, string>
     )[entity] ??
