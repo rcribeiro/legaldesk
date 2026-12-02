@@ -16,8 +16,10 @@ Prebill generation also records here whatever stops an arrangement's prebill. Th
 - **Arrangement not ready**, **flat fee incomplete** or **installment not approved**: something is missing on the arrangement, or it requires installments to be approved and one due in the period isn't yet.
 - **Time waiting for matter review**: the firm turned on **Hold prebills until matter review** (in Settings) and some entry of the period isn't reviewed yet.
 - **Time entry values still updating**: a rate change was still being applied; generate again in a few minutes.
-- **Billing method not available yet**: prebill generation handles hourly billing, flat fees in installments, mixed fees and minimum fees, without adjustment; arrangements with another method get this issue.
+- **Billing method not available yet**: prebill generation handles hourly billing (capped or not), flat fees in installments, mixed fees and minimum fees, without adjustment; arrangements with another method get this issue.
 - **Many minimum fee periods at once**: more than three periods ended without being billed (the flat fee's reference start is in the past). On the arrangement, use **Bill the periods** or change the reference start.
+- **Fee cap used up**: the arrangement's whole overall cap has been billed or is held by open prebills, and the firm doesn't generate prebills at a used-up cap (**Settings › Fee caps**). The time stays unbilled. Raise the cap on the arrangement, cancel a prebill that holds part of it (the amount goes back to the cap), or turn on billing at a used-up cap: the prebill comes out at zero and bills the time.
+- **Fee cap usage from the previous system to check**: the overall cap came from the previous system, but how much was already billed there hasn't been brought over; until the next load, the arrangement isn't billed, so it never bills above the cap.
 
 Once the cause is fixed, the next prebill generation for that arrangement generates it and the issue resolves by itself.
 

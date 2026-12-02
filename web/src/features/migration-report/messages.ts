@@ -286,6 +286,15 @@ export const migrationReportMessages = defineMessages({
     "divergence:invoice-cap-balance-orphaned": "Saldo de limite por fatura sem limite",
     "divergence:invoice-cap-balance-orphaned.help":
       "O caso (ao lado) tinha saldo de faturas anteriores no SISJURI, mas não tem mais limite por fatura, então o SISJURI já não o usava. O saldo não foi trazido.",
+    "divergence:cap-threshold": "Limite com menos de 1,00 restante",
+    "divergence:cap-threshold.help":
+      "Restava ao limite geral da regra (ao lado) mais de 0,00 e até 1,00. O SISJURI tratava isso como limite esgotado; aqui a próxima pré-fatura ainda fatura esse resto.",
+    "divergence:invoice-cap-per-caso": "Um limite por fatura para o grupo de casos",
+    "divergence:invoice-cap-per-caso.help":
+      "Mais de um caso da regra (ao lado) tinha limite por fatura no SISJURI, que o aplicava aos honorários de cada caso. Aqui o limite vale para a pré-fatura da regra inteira; confira o valor do limite na regra.",
+    "divergence:invoice-cap-multipayer-draw": "Saldo de limite de grupo com vários pagadores",
+    "divergence:invoice-cap-multipayer-draw.help":
+      "O caso (ao lado) tem limite por fatura e faz parte de um grupo de limite com vários pagadores. O SISJURI só usava o saldo de faturas anteriores em faturas de um pagador; aqui ele é usado em toda pré-fatura e dividido entre os pagadores.",
     "decision:spec:billing-methods-m3": "especificação de misto, valor mínimo e limites",
     "decision:spec:prebill-emission": "especificação de emissão de pré-faturas",
     "divergence:billing-increment-not-mapped": "Unidade de tempo não trazida",
@@ -713,6 +722,15 @@ export const migrationReportMessages = defineMessages({
     "divergence:invoice-cap-balance-orphaned": "Per-invoice cap balance with no cap",
     "divergence:invoice-cap-balance-orphaned.help":
       "The matter (shown) had a balance from earlier invoices in SISJURI but no longer has a per-invoice cap, so SISJURI no longer used it. The balance wasn't brought over.",
+    "divergence:cap-threshold": "Fee cap with under 1.00 left",
+    "divergence:cap-threshold.help":
+      "The arrangement's overall cap (shown) had more than 0.00 and up to 1.00 left. SISJURI treated that as a used-up cap; here the next prebill still bills what is left.",
+    "divergence:invoice-cap-per-caso": "One per-invoice cap for the matter group",
+    "divergence:invoice-cap-per-caso.help":
+      "More than one matter of the arrangement (shown) had a per-invoice cap in SISJURI, which applied it to each matter's fees. Here the cap applies to the whole arrangement's prebill; check the cap on the arrangement.",
+    "divergence:invoice-cap-multipayer-draw": "Cap balance of a multi-payor group",
+    "divergence:invoice-cap-multipayer-draw.help":
+      "The matter (shown) has a per-invoice cap and belongs to a multi-payor cap group. SISJURI used the balance from earlier invoices only on single-payor invoices; here it is used on every prebill and split among the payors.",
     "decision:spec:billing-methods-m3": "mixed, minimum fee and caps spec",
     "decision:spec:prebill-emission": "prebill generation spec",
     "divergence:billing-increment-not-mapped": "Billing increment not brought over",
@@ -1145,6 +1163,15 @@ export const migrationReportMessages = defineMessages({
     "divergence:invoice-cap-balance-orphaned": "Saldo de tope por factura sin tope",
     "divergence:invoice-cap-balance-orphaned.help":
       "El asunto (al lado) tenía saldo de facturas anteriores en SISJURI, pero ya no tiene tope por factura, así que SISJURI ya no lo usaba. El saldo no se trajo.",
+    "divergence:cap-threshold": "Tope con menos de 1,00 restante",
+    "divergence:cap-threshold.help":
+      "Al tope general del acuerdo (al lado) le quedaba más de 0,00 y hasta 1,00. SISJURI lo trataba como tope agotado; aquí la próxima prefactura todavía factura ese resto.",
+    "divergence:invoice-cap-per-caso": "Un tope por factura para el grupo de asuntos",
+    "divergence:invoice-cap-per-caso.help":
+      "Más de un asunto del acuerdo (al lado) tenía tope por factura en SISJURI, que lo aplicaba a los honorarios de cada asunto. Aquí el tope vale para la prefactura del acuerdo entero; revisa el tope en el acuerdo.",
+    "divergence:invoice-cap-multipayer-draw": "Saldo de tope de un grupo con varios pagadores",
+    "divergence:invoice-cap-multipayer-draw.help":
+      "El asunto (al lado) tiene tope por factura y es parte de un grupo de tope con varios pagadores. SISJURI usaba el saldo de facturas anteriores solo en facturas de un pagador; aquí se usa en cada prefactura y se divide entre los pagadores.",
     "decision:spec:billing-methods-m3": "especificación de mixto, valor mínimo y topes",
     "decision:spec:prebill-emission": "especificación de emisión de prefacturas",
     "divergence:billing-increment-not-mapped": "Unidad de tiempo no traída",

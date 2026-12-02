@@ -21,7 +21,15 @@ export const UNIT_OUTCOMES = [
 
 export type PrebillUnitOutcome = (typeof UNIT_OUTCOMES)[number];
 
-export type PrebillLineKind = "Time" | "Instalment" | "TimeInFixedFee" | "MinimumAdjustment" | "ExcessAllowance";
+export type PrebillLineKind =
+  | "Time"
+  | "Instalment"
+  | "TimeInFixedFee"
+  | "MinimumAdjustment"
+  | "ExcessAllowance"
+  | "InvoiceCapExcess"
+  | "CarriedBalanceDraw"
+  | "OverallCapExcess";
 
 export type Ref = { id: string; code: string; name: string };
 

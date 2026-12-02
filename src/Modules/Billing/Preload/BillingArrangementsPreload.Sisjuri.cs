@@ -802,7 +802,8 @@ internal sealed partial class BillingArrangementsPreload
         _ when c.NoCharge => "NCOBRAR",
         (true, true) => c.ExcessType is not null && c.ExcessWithFixed ? "MINIMO" : "MISTO",
         (false, true) => "FIXO",
-        (true, false) => c.HourCap is > 0m ? "HORA-LG" : "HORA", // VALORLIMITEFAT alone stays HORA until the cap slice (MethodTermsFor)
+        // An overall cap: HORA-LG (with or without VALORLIMITEFAT, both caps apply); VALORLIMITEFAT alone: HORA-LF (billing-methods-m3.md §8 step 5).
+        (true, false) => c.HourCap is > 0m ? "HORA-LG" : c.InvoiceCap is > 0m ? "HORA-LF" : "HORA",
         _ => null,
     };
 
@@ -861,9 +862,8 @@ internal sealed partial class BillingArrangementsPreload
                 break;
         }
 
-        // Caps are stored for the hourly methods whatever the Fee Type: a Caso with only VALORLIMITEFAT stays hourly (billed as in
-        // milestone 2) until the cap slice bills caps and moves it to HORA-LF (billing-methods-m3.md §8 step 5).
-        if (feeTypeCode is "HORA" or "HORA-LG" && (c.HourCap is > 0m || c.InvoiceCap is > 0m))
+        // Caps on the capped hourly Fee Types: HORA-LG (overall, and a per-invoice cap too when set) and HORA-LF (per-invoice only).
+        if (feeTypeCode is "HORA-LG" or "HORA-LF" && (c.HourCap is > 0m || c.InvoiceCap is > 0m))
         {
             caps = new CapTerms
             {

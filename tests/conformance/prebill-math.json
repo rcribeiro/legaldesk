@@ -1,5 +1,5 @@
 {
-  "about": "Conformance vectors of PrebillMath (ADR-0055 §4; docs/specs/prebill-emission.md §3.6 and §5; docs/specs/billing-arrangements.md §3 and §9). Amounts are strings (exact decimals). Ids are names; the runner turns them into fixed ids. Matters and Payors are listed in Matter code order and the arrangement's Payor order. Dated discounts (owner decision 7C, spec §3.6 step 3): a time line may carry \"month\" (yyyy-MM), a Matter \"instalmentMonths\" and \"matterDiscountByMonth\", and the input \"discountsByMonth\" (the ids of \"discounts\" in force in each month); a discount line split by month ends with its month. A Matter may carry \"adjustments\" (signed amounts in cents) and \"adjustmentMonths\": a Minimum Period's adjustment (billing-methods-m3.md §3.3), part of the fees the discounts apply to.",
+  "about": "Conformance vectors of PrebillMath (ADR-0055 §4; docs/specs/prebill-emission.md §3.6 and §5; docs/specs/billing-arrangements.md §3 and §9). Amounts are strings (exact decimals). Ids are names; the runner turns them into fixed ids. Matters and Payors are listed in Matter code order and the arrangement's Payor order. Dated discounts (owner decision 7C, spec §3.6 step 3): a time line may carry \"month\" (yyyy-MM), a Matter \"instalmentMonths\" and \"matterDiscountByMonth\", and the input \"discountsByMonth\" (the ids of \"discounts\" in force in each month); a discount line split by month ends with its month. A Matter may carry \"adjustments\" (signed amounts in cents) and \"adjustmentMonths\": a Minimum Period's adjustment (billing-methods-m3.md §3.3), part of the fees the discounts apply to. An input may carry \"cap\" (billing-methods-m3.md §3.4-3.5: \"invoiceCap\", \"carried\", \"remaining\", \"billWhenExhausted\"); its expected \"cap\" has \"outcome\" (fees, billed, reserved, carried, drawn) and the cap \"lines\" per Matter.",
   "cases": [
     {
       "name": "Example 1: hourly, rounding groups per Professional and the standard discount",
@@ -1371,6 +1371,774 @@
         ],
         "totals": "1350.00 135.00 1215.00",
         "issues": []
+      }
+    },
+    {
+      "name": "Caps, Example 7 January: per-invoice cap 10.000,00, fees 14.000,00 → billed 10.000,00, 4.000,00 carried",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "7000.00"
+              },
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "7000.00"
+              }
+            ]
+          }
+        ],
+        "discounts": [],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ],
+        "cap": {
+          "invoiceCap": "10000.00",
+          "carried": "0.00"
+        }
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 14000.00"
+        ],
+        "matters": [
+          "M1 10000.00 0.00 10000.00"
+        ],
+        "discounts": [],
+        "payors": [
+          "EF M1 10000.00 0.00 10000.00"
+        ],
+        "totals": "10000.00 0.00 10000.00",
+        "issues": [],
+        "cap": {
+          "outcome": "14000.00 10000.00 0.00 4000.00 0.00",
+          "lines": [
+            "M1 InvoiceCapExcess -4000.00"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Caps, Example 7 February: fees 7.000,00 under the cap draw 3.000,00 of the 4.000,00 carried",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "7000.00"
+              }
+            ]
+          }
+        ],
+        "discounts": [],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ],
+        "cap": {
+          "invoiceCap": "10000.00",
+          "carried": "4000.00"
+        }
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 7000.00"
+        ],
+        "matters": [
+          "M1 10000.00 0.00 10000.00"
+        ],
+        "discounts": [],
+        "payors": [
+          "EF M1 10000.00 0.00 10000.00"
+        ],
+        "totals": "10000.00 0.00 10000.00",
+        "issues": [],
+        "cap": {
+          "outcome": "7000.00 10000.00 0.00 0.00 3000.00",
+          "lines": [
+            "M1 CarriedBalanceDraw 3000.00"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Caps, Example 7 March: no time, the 1.000,00 still carried is billed on the lead Matter",
+      "input": {
+        "matters": [
+          {
+            "id": "M1"
+          }
+        ],
+        "discounts": [],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ],
+        "cap": {
+          "invoiceCap": "10000.00",
+          "carried": "1000.00"
+        }
+      },
+      "expected": {
+        "groups": [],
+        "matters": [
+          "M1 1000.00 0.00 1000.00"
+        ],
+        "discounts": [],
+        "payors": [
+          "EF M1 1000.00 0.00 1000.00"
+        ],
+        "totals": "1000.00 0.00 1000.00",
+        "issues": [],
+        "cap": {
+          "outcome": "0.00 1000.00 0.00 0.00 1000.00",
+          "lines": [
+            "M1 CarriedBalanceDraw 1000.00"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Caps: fees exactly at the per-invoice cap carry nothing and draw nothing",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "10000.00"
+              }
+            ]
+          }
+        ],
+        "discounts": [],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ],
+        "cap": {
+          "invoiceCap": "10000.00",
+          "carried": "800.00"
+        }
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 10000.00"
+        ],
+        "matters": [
+          "M1 10000.00 0.00 10000.00"
+        ],
+        "discounts": [],
+        "payors": [
+          "EF M1 10000.00 0.00 10000.00"
+        ],
+        "totals": "10000.00 0.00 10000.00",
+        "issues": [],
+        "cap": {
+          "outcome": "10000.00 10000.00 0.00 0.00 0.00",
+          "lines": []
+        }
+      }
+    },
+    {
+      "name": "Caps: a draw spread over three Matters by their fees (leftover cent to the earliest of equal fees) and two Payors",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "1000.00"
+              }
+            ]
+          },
+          {
+            "id": "M2",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "1000.00"
+              }
+            ]
+          },
+          {
+            "id": "M3",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "1000.00"
+              }
+            ]
+          }
+        ],
+        "discounts": [],
+        "payors": [
+          {
+            "id": "P1",
+            "share": "33.33"
+          },
+          {
+            "id": "P2",
+            "share": "66.67"
+          }
+        ],
+        "cap": {
+          "invoiceCap": "3100.00",
+          "carried": "500.00"
+        }
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 1000.00",
+          "M2/BF 1000.00",
+          "M3/BF 1000.00"
+        ],
+        "matters": [
+          "M1 1033.34 0.00 1033.34",
+          "M2 1033.33 0.00 1033.33",
+          "M3 1033.33 0.00 1033.33"
+        ],
+        "discounts": [],
+        "payors": [
+          "P1 M1 344.41 0.00 344.41",
+          "P2 M1 688.93 0.00 688.93",
+          "P1 M2 344.41 0.00 344.41",
+          "P2 M2 688.92 0.00 688.92",
+          "P1 M3 344.41 0.00 344.41",
+          "P2 M3 688.92 0.00 688.92"
+        ],
+        "totals": "3100.00 0.00 3100.00",
+        "issues": [],
+        "cap": {
+          "outcome": "3000.00 3100.00 0.00 0.00 100.00",
+          "lines": [
+            "M1 CarriedBalanceDraw 33.34",
+            "M2 CarriedBalanceDraw 33.33",
+            "M3 CarriedBalanceDraw 33.33"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Caps, overall cap partly used: 10.000,00 of fees over 9.000,00 left, the cut spread over three Matters (leftover cent to the largest), then the standard discount on what is billed",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "3333.33"
+              }
+            ]
+          },
+          {
+            "id": "M2",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "3333.33"
+              }
+            ]
+          },
+          {
+            "id": "M3",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "3333.34"
+              }
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          }
+        ],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ],
+        "cap": {
+          "remaining": "9000.00"
+        }
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 3333.33",
+          "M2/BF 3333.33",
+          "M3/BF 3333.34"
+        ],
+        "matters": [
+          "M1 3000.00 300.00 2700.00",
+          "M2 3000.00 300.00 2700.00",
+          "M3 3000.00 300.00 2700.00"
+        ],
+        "discounts": [
+          "M1 - Arrangement standard 300.00",
+          "M2 - Arrangement standard 300.00",
+          "M3 - Arrangement standard 300.00"
+        ],
+        "payors": [
+          "EF M1 3000.00 300.00 2700.00",
+          "EF M2 3000.00 300.00 2700.00",
+          "EF M3 3000.00 300.00 2700.00"
+        ],
+        "totals": "9000.00 900.00 8100.00",
+        "issues": [],
+        "cap": {
+          "outcome": "10000.00 9000.00 9000.00 0.00 0.00",
+          "lines": [
+            "M1 OverallCapExcess -333.33",
+            "M2 OverallCapExcess -333.33",
+            "M3 OverallCapExcess -333.34"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Caps, Example 6: overall cap 50.000,00 with 45.000,00 consumed, fees 8.000,00 → cut 3.000,00, 5.000,00 billed and reserved",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "8000.00"
+              }
+            ]
+          }
+        ],
+        "discounts": [],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ],
+        "cap": {
+          "remaining": "5000.00"
+        }
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 8000.00"
+        ],
+        "matters": [
+          "M1 5000.00 0.00 5000.00"
+        ],
+        "discounts": [],
+        "payors": [
+          "EF M1 5000.00 0.00 5000.00"
+        ],
+        "totals": "5000.00 0.00 5000.00",
+        "issues": [],
+        "cap": {
+          "outcome": "8000.00 5000.00 5000.00 0.00 0.00",
+          "lines": [
+            "M1 OverallCapExcess -3000.00"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Caps: overall cap exhausted and the Tenant bills it at 0,00 (billing.billWhenCapExhausted)",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "2000.00"
+              }
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          }
+        ],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ],
+        "cap": {
+          "remaining": "0.00",
+          "billWhenExhausted": true
+        }
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 2000.00"
+        ],
+        "matters": [
+          "M1 0.00 0.00 0.00"
+        ],
+        "discounts": [],
+        "payors": [
+          "EF M1 0.00 0.00 0.00"
+        ],
+        "totals": "0.00 0.00 0.00",
+        "issues": [],
+        "cap": {
+          "outcome": "2000.00 0.00 0.00 0.00 0.00",
+          "lines": [
+            "M1 OverallCapExcess -2000.00"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Caps: overall cap exhausted and the Tenant doesn't bill it: Billing Issue cap-exhausted",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "2000.00"
+              }
+            ]
+          }
+        ],
+        "discounts": [],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ],
+        "cap": {
+          "remaining": "0.00",
+          "billWhenExhausted": false
+        }
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 2000.00"
+        ],
+        "matters": [
+          "M1 0.00 0.00 0.00"
+        ],
+        "discounts": [],
+        "payors": [
+          "EF M1 0.00 0.00 0.00"
+        ],
+        "totals": "0.00 0.00 0.00",
+        "issues": [
+          "cap-exhausted"
+        ],
+        "cap": {
+          "outcome": "2000.00 0.00 0.00 0.00 0.00",
+          "lines": [
+            "M1 OverallCapExcess -2000.00"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Caps, both: the per-invoice cap first (2.000,00 carried), then the overall cap on the result (2.000,00 cut)",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "12000.00"
+              }
+            ]
+          }
+        ],
+        "discounts": [],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ],
+        "cap": {
+          "invoiceCap": "10000.00",
+          "carried": "500.00",
+          "remaining": "8000.00"
+        }
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 12000.00"
+        ],
+        "matters": [
+          "M1 8000.00 0.00 8000.00"
+        ],
+        "discounts": [],
+        "payors": [
+          "EF M1 8000.00 0.00 8000.00"
+        ],
+        "totals": "8000.00 0.00 8000.00",
+        "issues": [],
+        "cap": {
+          "outcome": "12000.00 8000.00 8000.00 2000.00 0.00",
+          "lines": [
+            "M1 InvoiceCapExcess -2000.00",
+            "M1 OverallCapExcess -2000.00"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Caps, both: a draw of 3.000,00 brings the fees to 9.000,00, then the overall cap cuts 1.500,00",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "6000.00"
+              }
+            ]
+          }
+        ],
+        "discounts": [],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ],
+        "cap": {
+          "invoiceCap": "10000.00",
+          "carried": "3000.00",
+          "remaining": "7500.00"
+        }
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 6000.00"
+        ],
+        "matters": [
+          "M1 7500.00 0.00 7500.00"
+        ],
+        "discounts": [],
+        "payors": [
+          "EF M1 7500.00 0.00 7500.00"
+        ],
+        "totals": "7500.00 0.00 7500.00",
+        "issues": [],
+        "cap": {
+          "outcome": "6000.00 7500.00 7500.00 0.00 3000.00",
+          "lines": [
+            "M1 CarriedBalanceDraw 3000.00",
+            "M1 OverallCapExcess -1500.00"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Caps split by month: the cut is spread over the Matter's months by their fees, and each month's discounts apply to what it bills",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "1000.00",
+                "month": "2026-09"
+              },
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "3000.00",
+                "month": "2026-10"
+              }
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          }
+        ],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ],
+        "discountsByMonth": {
+          "2026-09": [],
+          "2026-10": [
+            "standard"
+          ]
+        },
+        "cap": {
+          "remaining": "2000.00"
+        }
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 4000.00"
+        ],
+        "matters": [
+          "M1 2000.00 150.00 1850.00"
+        ],
+        "discounts": [
+          "M1 - Arrangement standard 150.00 2026-10"
+        ],
+        "payors": [
+          "EF M1 2000.00 150.00 1850.00"
+        ],
+        "totals": "2000.00 150.00 1850.00",
+        "issues": [],
+        "cap": {
+          "outcome": "4000.00 2000.00 2000.00 0.00 0.00",
+          "lines": [
+            "M1 OverallCapExcess -2000.00"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Caps: fees within what is left of the overall cap are billed whole and reserved, with no line",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "4999.99"
+              }
+            ]
+          }
+        ],
+        "discounts": [],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ],
+        "cap": {
+          "remaining": "5000.00"
+        }
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 4999.99"
+        ],
+        "matters": [
+          "M1 4999.99 0.00 4999.99"
+        ],
+        "discounts": [],
+        "payors": [
+          "EF M1 4999.99 0.00 4999.99"
+        ],
+        "totals": "4999.99 0.00 4999.99",
+        "issues": [],
+        "cap": {
+          "outcome": "4999.99 4999.99 4999.99 0.00 0.00",
+          "lines": []
+        }
+      }
+    },
+    {
+      "name": "Caps, both: under the per-invoice cap with nothing carried draws nothing; the overall cap reserves the fees",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "500.00",
+                "value": "6000.00"
+              }
+            ]
+          }
+        ],
+        "discounts": [],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ],
+        "cap": {
+          "invoiceCap": "10000.00",
+          "carried": "0.00",
+          "remaining": "9000.00"
+        }
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 6000.00"
+        ],
+        "matters": [
+          "M1 6000.00 0.00 6000.00"
+        ],
+        "discounts": [],
+        "payors": [
+          "EF M1 6000.00 0.00 6000.00"
+        ],
+        "totals": "6000.00 0.00 6000.00",
+        "issues": [],
+        "cap": {
+          "outcome": "6000.00 6000.00 6000.00 0.00 0.00",
+          "lines": []
+        }
       }
     }
   ]

@@ -2073,7 +2073,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.ToTable("prebill_line", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PREBILL_LINE_KIND", "kind IN ('Time', 'Instalment', 'TimeInFixedFee', 'MinimumAdjustment', 'ExcessAllowance')");
+                            t.HasCheckConstraint("CK_PREBILL_LINE_KIND", "kind IN ('Time', 'Instalment', 'TimeInFixedFee', 'MinimumAdjustment', 'ExcessAllowance', 'InvoiceCapExcess', 'CarriedBalanceDraw', 'OverallCapExcess')");
                         });
                 });
 

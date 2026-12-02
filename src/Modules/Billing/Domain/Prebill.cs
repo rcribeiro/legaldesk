@@ -209,6 +209,18 @@ public enum PrebillLineKind
     /// ("Franquia do contrato"). Its source is the <see cref="BillingPeriod"/>, as for <see cref="MinimumAdjustment"/>.
     /// </summary>
     ExcessAllowance,
+
+    /// <summary>
+    /// "Excedente do limite por fatura" (billing-methods-m3.md §3.5): the fees above the per-invoice cap, negative, carried to later Pre-bills
+    /// (Cap Ledger <c>Carry</c>). Its source is a per-Pre-bill id, not an item.
+    /// </summary>
+    InvoiceCapExcess,
+
+    /// <summary>"Saldo de faturas anteriores" (§3.5): drawn from the Carried Balance up to the per-invoice cap, positive (Cap Ledger <c>Draw</c>).</summary>
+    CarriedBalanceDraw,
+
+    /// <summary>"Excedente do limite do contrato" (§3.4): the fees above what is left of the overall cap, negative.</summary>
+    OverallCapExcess,
 }
 
 /// <summary>

@@ -183,6 +183,24 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
             await LegacyAsync("UPDATE rcr.pasta SET excedentefixo = 'N', limhoradesc = 1 WHERE cod_cliente = 103 AND pasta = 1", ct);
             await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         }
+
+        // A Caso with only a per-invoice cap (VALORLIMITEFAT, no VALORLIMITEHORA) is "Hora – limite por fatura" (HORA-LF), its balance kept
+        // (billing-methods-m3.md §8 step 5). Restored afterwards.
+        await LegacyAsync("UPDATE rcr.pasta SET valorlimitehora = NULL WHERE cod_cliente = 102 AND pasta = 1", ct);
+        try
+        {
+            await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+            await using var after = services.CreateTenantScope("sg_preload");
+            var m7 = await after.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking()
+                .SingleAsync(a => a.LegacySource == "ldesk.cad_caso" && a.LegacyId == "m-7", ct);
+            Assert.Equal(("HORA-LF", new CapTerms { Currency = "USD", InvoiceAmount = 10000m }, false, 440m),
+                (feeTypes[m7.FeeTypeId!.Value], m7.Caps, m7.CapsFromPreload, m7.CarriedBalance));
+        }
+        finally
+        {
+            await LegacyAsync("UPDATE rcr.pasta SET valorlimitehora = 50000 WHERE cod_cliente = 102 AND pasta = 1", ct);
+            await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        }
     }
 
     [Fact]

@@ -45,3 +45,47 @@ public sealed record CapLedgerView(Guid Id, CapLedgerKind Kind, decimal Amount, 
 public sealed record CapLedgerCursor(DateTimeOffset BeforeAt, Guid BeforeId);
 
 public sealed record CapLedgerPage(string Currency, CapStateView State, IReadOnlyList<CapLedgerView> Items, CapLedgerCursor? Next);
+
+/// <summary>
+/// Emission's and cancellation's writes to the Cap Ledger (billing-methods-m3.md §3.4-3.6): the rows, and the arrangement's running sums
+/// moved by the same amounts in one set-based statement, in the caller's transaction. Relative updates (<c>cap_reserved + x</c>) under the
+/// arrangement's row lock, so a cancellation and a unit never lose each other's change; the arrangement's <c>Version</c> is the Users' and
+/// isn't touched (an edit open on the arrangement form doesn't conflict with a Pre-bill).
+/// </summary>
+internal static class CapLedgerWrites
+{
+    public static async Task ApplyAsync(BillingDbContext db, Guid arrangementId, IReadOnlyList<CapLedgerEntry> entries, CancellationToken ct)
+    {
+        if (entries.Count == 0)
+        {
+            return;
+        }
+
+        db.CapLedger.AddRange(entries);
+        var reserved = entries.Where(e => e.Kind is CapLedgerKind.Reserve or CapLedgerKind.Release).Sum(e => e.Amount);
+        var carried = entries.Where(e => e.Kind is CapLedgerKind.Carry or CapLedgerKind.Draw).Sum(e => e.Amount);
+        await db.Arrangements.Where(a => a.Id == arrangementId).ExecuteUpdateAsync(s => s
+            .SetProperty(a => a.CapReserved, a => a.CapReserved + reserved)
+            .SetProperty(a => a.CarriedBalance, a => a.CarriedBalance + carried), ct);
+    }
+
+    /// <summary>
+    /// The rows that undo what a cancelled Pre-bill moved: its net reservation given back as a Release, its net carry and draw each written
+    /// again with the opposite sign (the ledger is append-only; billing-methods-m3.md §3.5, SISJURI <c>pdatualiza_lanc_fatura</c>, ATU:7663-7708).
+    /// </summary>
+    public static IReadOnlyList<CapLedgerEntry> Reversal(Guid prebillId, IReadOnlyList<CapLedgerEntry> moved, string user, DateTimeOffset now)
+    {
+        var rows = new List<CapLedgerEntry>();
+        foreach (var group in moved.GroupBy(e => (e.ArrangementId, e.Currency, Kind: e.Kind == CapLedgerKind.Release ? CapLedgerKind.Reserve : e.Kind)))
+        {
+            var net = group.Sum(e => e.Amount);
+            if (net != 0m)
+            {
+                var kind = group.Key.Kind == CapLedgerKind.Reserve ? CapLedgerKind.Release : group.Key.Kind;
+                rows.Add(CapLedgerEntry.Create(group.Key.ArrangementId, prebillId, kind, -net, group.Key.Currency, user, now));
+            }
+        }
+
+        return rows;
+    }
+}

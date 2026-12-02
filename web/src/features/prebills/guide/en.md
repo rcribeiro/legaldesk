@@ -51,6 +51,16 @@ For a **minimum fee** arrangement, the pre-bill bills each period that ended by 
 
 An entry recorded after its period was billed goes on the next pre-bill: the period is recomputed with it and the pre-bill bills only the difference from what was already billed, never below zero, on a **Minimum fee adjustment for late entries** line. If the time is still below the minimum already billed, the difference is zero.
 
+### Fee caps
+
+For a **capped hourly** arrangement, the pre-bill applies the caps to the time's fees, before the discounts (the discounts apply to what is billed):
+
+- **Per-invoice cap**: when the fees go over the cap, an **Amount over the per-invoice cap** line takes off the excess, which is kept as the **carried-over amount**. A pre-bill under the cap draws on that amount with an **Amount carried over from earlier invoices** line, up to the cap. A period with no time also gets a pre-bill when there is an amount carried over. Example: cap 10,000.00; January with 14,000.00 bills 10,000.00 and carries 4,000.00; February with 7,000.00 bills 7,000.00 + 3,000.00 carried over; March with no time bills the 1,000.00 left.
+- **Overall cap**: what is left of the cap (the cap less what was used before LegalDesk and what pre-bills reserve) is the most the pre-bill bills. Above it, an **Amount over the overall cap** line takes off the difference. The billed amount is **reserved** from the cap when the pre-bill is generated, so two open pre-bills never bill the same remainder; canceling the pre-bill gives the reservation back.
+- With both caps, the per-invoice cap applies first and the overall cap to the result.
+- **Used-up cap**: with nothing left, the arrangement gets the issue **Fee cap used up** and the time stays unbilled, unless the firm turns on **Generate pre-bills at a used-up cap** in Settings: then the pre-bill comes out at zero (the excess line takes everything) and the time is billed.
+- With several matters, each cap line is split among them by each one's fees; with several payors, by each payor's share.
+
 A fixed-fee installment is included when it's pending, falls due by the period's end date (plus the configured lead days) and, if the arrangement requires it, has been approved.
 
 ### Mixed fee
@@ -84,7 +94,7 @@ If an entry's rate changes after the pre-bill was generated (for example, a corr
 
 ## Cancel a pre-bill
 
-**Cancel pre-bill** asks for a reason (up to 2,000 characters). Its time entries become available for the next generation, its installments go back to pending and its minimum-fee periods are billed again by the next generation. The canceled pre-bill stays under **Canceled**, with its history, and can't be restored: the next generation creates a new one. Billing issues don't change.
+**Cancel pre-bill** asks for a reason (up to 2,000 characters). Its time entries become available for the next generation, its installments go back to pending and its minimum-fee periods are billed again by the next generation. What it reserved of the overall cap goes back to the cap, and what it carried over or drew on the carried-over amount is undone. The canceled pre-bill stays under **Canceled**, with its history, and can't be restored: the next generation creates a new one. Billing issues don't change.
 
 ## Who can
 

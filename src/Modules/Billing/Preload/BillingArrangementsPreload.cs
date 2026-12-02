@@ -68,6 +68,9 @@ internal sealed partial class BillingArrangementsPreload(
         new("cap-consumed-rate-missing", "spec:billing-methods-m3"), // an invoice in another currency with no rate of its own: left out of the consumed amount
         new("cap-shared-by-group", "spec:billing-methods-m3"), // one cap for a group of capped Casos (SISJURI gave each its own)
         new("invoice-cap-balance-orphaned", "spec:billing-methods-m3"), // a balance on a Caso with no per-invoice cap: not brought
+        new("cap-threshold", "spec:billing-methods-m3"), // a remaining over 0,00 and up to 1,00: SISJURI's "exhausted", billed here (§7 question 10)
+        new("invoice-cap-per-caso", "spec:billing-methods-m3"), // several Casos with a per-invoice cap on one arrangement: one cap per Pre-bill (§7 question 7)
+        new("invoice-cap-multipayer-draw", "spec:billing-methods-m3"), // a balance of a multi-payer limit group: drawn on every Pre-bill (§7 question 7)
     ];
 
     public IReadOnlyCollection<string> MappedColumns { get; } =

@@ -165,15 +165,15 @@ O **método de cobrança** não muda depois de salvo, porque as regras com aquel
 
 Os métodos são definidos pela plataforma; o escritório não cria métodos novos, só dá nome a eles.
 
-| Método                   | Como cobra                                                                                                                    |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| Hora                     | As horas lançadas, pelos valores da tabela de honorários do caso.                                                             |
-| Hora – limite geral      | As horas, até um limite total para a regra. O que passar do limite aparece na fatura como "Valor acima do limite contratual". |
-| Hora – limite por fatura | As horas, até um limite em cada fatura.                                                                                       |
-| Fixo – parcelado         | Um valor fixo, em parcelas, sem depender das horas.                                                                           |
-| Fixo e hora – misto      | Um valor fixo a cada período e, na frequência própria do excedente, as horas que passarem do valor incluído no período.       |
-| Valor mínimo             | Em cada período, o maior entre o valor das horas e um valor mínimo.                                                           |
-| Não cobrar               | Nada é cobrado.                                                                                                               |
+| Método                   | Como cobra                                                                                                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Hora                     | As horas lançadas, pelos valores da tabela de honorários do caso.                                                                                      |
+| Hora – limite geral      | As horas, até um limite total para a regra. O que passar do limite aparece na pré-fatura como "Excedente do limite do contrato".                       |
+| Hora – limite por fatura | As horas, até um limite em cada pré-fatura. O que passar fica como saldo a faturar e é cobrado nas pré-faturas seguintes que ficarem abaixo do limite. |
+| Fixo – parcelado         | Um valor fixo, em parcelas, sem depender das horas.                                                                                                    |
+| Fixo e hora – misto      | Um valor fixo a cada período e, na frequência própria do excedente, as horas que passarem do valor incluído no período.                                |
+| Valor mínimo             | Em cada período, o maior entre o valor das horas e um valor mínimo.                                                                                    |
+| Não cobrar               | Nada é cobrado.                                                                                                                                        |
 
 Por exemplo, no **Valor mínimo** de R$ 10.000,00 por mês: se as horas de janeiro valem R$ 8.000,00, a fatura é de R$ 10.000,00 (horas mais um "complemento ao valor mínimo" de R$ 2.000,00); se as de fevereiro valem R$ 13.500,00, a fatura é de R$ 13.500,00.
 

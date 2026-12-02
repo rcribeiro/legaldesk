@@ -13,6 +13,7 @@ import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
 import { ExportSettings } from "./export-settings";
+import { CapSettings } from "./cap-settings";
 import { FixedFeeSettings } from "./fixed-fee-settings";
 import { HolidaySettings } from "./holiday-settings";
 import { ReminderSettings } from "./reminder-settings";
@@ -259,6 +260,7 @@ export function SettingsPage() {
       <ExportSettings settings={loaded} onSaved={apply} />
       <HolidaySettings settings={loaded} onSaved={apply} />
       <FixedFeeSettings settings={loaded} onSaved={apply} />
+      <CapSettings settings={loaded} onSaved={apply} />
       <NumberingSettings settings={loaded} onSaved={apply} />
       <ValuationSettings settings={loaded} onSaved={apply} />
     </section>

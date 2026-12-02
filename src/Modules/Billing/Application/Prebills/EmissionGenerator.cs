@@ -10,7 +10,8 @@ using Microsoft.EntityFrameworkCore;
 namespace LegalDesk.Modules.Billing.Application.Prebills;
 
 /// <summary>
-/// Pre-bill emission for the hourly, fixed-by-instalments, minimum-value and mixed methods (billing-methods-m3.md §3.2-3.3) (docs/specs/prebill-emission.md §3.4, plan step 7; ADR-0055).
+/// Pre-bill emission for the hourly, the capped hourly (billing-methods-m3.md §3.4-3.5), the fixed-by-instalments, the minimum-value and the
+/// mixed methods (billing-methods-m3.md §3.2-3.3) (docs/specs/prebill-emission.md §3.4, plan step 7; ADR-0055).
 /// Before the unit's transaction it drains the valuations of the arrangement's Matters (<see cref="IValuationReadiness"/>, ADR-0041 §6);
 /// inside it, it collects every cause it can see (gates, the hold setting, valuations, instalments, discounts) before deciding, so the
 /// operator fixes them in one pass; then it values the lines with the stored valuations and runs the one money function
@@ -32,6 +33,7 @@ internal sealed class EmissionGenerator(
 
     public const string BillingMethodNotAvailable = "billing-method-not-available";
     public const string MinimumManyPeriods = "minimum-many-periods";
+    public const string CapConsumptionUnknown = "cap-consumption-unknown";
     public const string ArrangementNotReady = "arrangement-not-ready";
     public const string FixedFeeIncomplete = "fixed-fee-incomplete";
     public const string InstalmentNotApproved = "instalment-not-approved";
@@ -74,7 +76,8 @@ internal sealed class EmissionGenerator(
 
         // 1. Gates (spec §3.4 step 1).
         var method = input.FeeType?.Method;
-        if (method is not (BillingMethod.Hourly or BillingMethod.FixedInstalments or BillingMethod.MinimumValue or BillingMethod.Mixed or BillingMethod.NoCharge)
+        if (method is not (BillingMethod.Hourly or BillingMethod.HourlyOverallCap or BillingMethod.HourlyInvoiceCap or BillingMethod.FixedInstalments
+                or BillingMethod.MinimumValue or BillingMethod.Mixed or BillingMethod.NoCharge)
             || (method is BillingMethod.FixedInstalments or BillingMethod.MinimumValue or BillingMethod.Mixed && arrangement.FixedCorrection != FixedFeeCorrection.None)) // correction: its own Spec
         {
             issues.Add(new(BillingMethodNotAvailable, firstMatter, month, 0, Json(new { method = method?.ToString() })));
@@ -107,6 +110,26 @@ internal sealed class EmissionGenerator(
             ? ExcessFee.Compute(arrangement.Excess, hours, minutes)
             : MinimumFee.Compute(arrangement.Minimum, arrangement.FixedBaseValue!.Value, hours, minutes);
         var blocked = issues.Count > 0; // a gate failed: the causes below are still collected, nothing is built
+
+        // 3c. Caps (billing-methods-m3.md §3.4-3.5): the arrangement's running amounts, read under its lock (the unit took the row), so two
+        //     units never consume the same remaining. The money function applies them; the unit writes the Cap Ledger.
+        MathCap? cap = null;
+        if (method is BillingMethod.HourlyOverallCap or BillingMethod.HourlyInvoiceCap)
+        {
+            var capCurrency = arrangement.CapCurrency ?? arrangement.Currency;
+            if (!string.Equals(capCurrency, arrangement.Currency, StringComparison.Ordinal))
+            {
+                issues.Add(new(MissingExchangeRate, firstMatter, month, 0, Json(new { from = capCurrency, to = arrangement.Currency })));
+            }
+
+            // A migrated overall cap whose SISJURI consumption isn't brought over yet: its remaining is unknown, never the whole cap.
+            if (arrangement.CapOverallAmount is not null && arrangement.CapRemaining is null)
+            {
+                issues.Add(new(CapConsumptionUnknown, firstMatter, month, 0, Json(new { legacyId = arrangement.LegacyId })));
+            }
+
+            cap = new MathCap(arrangement.CapInvoiceAmount, Math.Max(arrangement.CarriedBalance, 0m), arrangement.CapRemaining, values.Boolean(CapSettings.BillWhenCapExhausted));
+        }
 
         // 3b. Valor mínimo (billing-methods-m3.md §3.3): the Minimum Periods that ended by the batch date and aren't billed, oldest first.
         //     The period is the unit: its hours are read from its own first day, whatever the batch's "from" (below). Its entries are
@@ -369,7 +392,10 @@ internal sealed class EmissionGenerator(
             return new PrebillIssuesFound(issues);
         }
 
-        if (draftLines.Count == 0 && instalments.Count == 0 && !minimumPeriods.Any(p => !p.Late))
+        // No fees: nothing to bill, unless a per-invoice cap has a Carried Balance to draw (SISJURI offers such Casos without time,
+        // ATU:4797-4854): then the Pre-bill draws it on the lead Matter.
+        var drawOnly = draftLines.Count == 0 && instalments.Count == 0 && !minimumPeriods.Any(p => !p.Late);
+        if (drawOnly && cap is not { InvoiceCap: not null, Carried: > 0m })
         {
             return new PrebillNothingToBill();
         }
@@ -378,7 +404,7 @@ internal sealed class EmissionGenerator(
         //     it bills, spread over the period's Matters by their hours (SISJURI CValorHDRateado, OBJ:12641-12663; Allocation.Spread), so
         //     no Matter goes below zero; on the lead Matter when the period has no hours.
         var rangeMatters = ranges.Select(r => r.MatterId).Distinct().ToList();
-        var periodCodes = minimumPeriods.Count > 0 ? (await matters.GetAsync(rangeMatters, ct)).ToDictionary(x => x.Key, x => x.Value.Code) : new Dictionary<Guid, string>();
+        var periodCodes = minimumPeriods.Count > 0 || drawOnly ? (await matters.GetAsync(rangeMatters, ct)).ToDictionary(x => x.Key, x => x.Value.Code) : new Dictionary<Guid, string>();
         var leadMatter = arrangement.PresentedAsMatterId is { } presented && rangeMatters.Contains(presented)
             ? presented
             : rangeMatters.OrderBy(m => periodCodes.GetValueOrDefault(m) ?? "", StringComparer.Ordinal).ThenBy(m => m).FirstOrDefault(firstMatter);
@@ -454,7 +480,7 @@ internal sealed class EmissionGenerator(
 
         // 6. The money function (spec §3.6), Matters in Matter code order.
         var lineMatters = mathLines.Keys.Concat(draftLines.Where(l => l.Kind is PrebillLineKind.TimeInFixedFee or PrebillLineKind.MinimumAdjustment or PrebillLineKind.ExcessAllowance).Select(l => l.MatterId))
-            .Concat(instalments.Select(i => i.MatterId)).Distinct().ToList();
+            .Concat(instalments.Select(i => i.MatterId)).Concat(drawOnly ? new[] { leadMatter } : Array.Empty<Guid>()).Distinct().ToList();
         var matterCodes = (await matters.GetAsync(lineMatters, ct)).ToDictionary(x => x.Key, x => x.Value.Code);
         // The discounts in force in each month billed (the time's months, an instalment's reference month): when they differ
         // between those months, each month's fees take that month's discounts (owner decision 7C, spec §3.6 step 3).
@@ -472,14 +498,24 @@ internal sealed class EmissionGenerator(
         var inForce = PrebillInputBuilder.Discounts(arrangement, timeMonths);
         var discounts = inForce.Terms;
         var mathInput = PrebillInputBuilder.Build(arrangement, inForce, PrebillInputBuilder.MatterDiscounts(arrangement, monthsByMatter), matterCodes, mathLines,
-            instalments.Select(i => new InstalmentAmount(i.MatterId, Amount(i), Months.Start(i.ReferenceStart))).ToList(), lineMatters, adjustments);
+            instalments.Select(i => new InstalmentAmount(i.MatterId, Amount(i), Months.Start(i.ReferenceStart))).ToList(), lineMatters, adjustments) with
+        { Cap = cap };
         var ordered = mathInput.Matters.Select(m => m.MatterId).ToList();
         var payors = arrangement.PayorsInOrder();
         var result = PrebillMath.Compute(mathInput);
         if (result.Issues.Count > 0)
         {
-            return new PrebillIssuesFound(result.Issues.Select(i => new EmissionIssue(i.Code, i.MatterId ?? firstMatter, month, 0,
-                Json(new { discounts = i.Discounts, amount = i.Amount, excess = i.Discounts - i.Amount, payorId = i.PayorId }))).ToList());
+            var billable = versions.Count;
+            return new PrebillIssuesFound(result.Issues.Select(i => i.Code == PrebillMath.CapExhausted
+                ? new EmissionIssue(i.Code, firstMatter, month, billable, Json(new
+                {
+                    cap = arrangement.CapOverallAmount,
+                    currency = arrangement.CapCurrency ?? arrangement.Currency,
+                    consumed = arrangement.CapOverallAmount - arrangement.CapRemaining,
+                    fees = i.Discounts,
+                }))
+                : new EmissionIssue(i.Code, i.MatterId ?? firstMatter, month, 0,
+                    Json(new { discounts = i.Discounts, amount = i.Amount, excess = i.Discounts - i.Amount, payorId = i.PayorId }))).ToList());
         }
 
         // 7. The draft: sections, lines, discount lines and Payor amounts as computed; the snapshot of the terms used.
@@ -492,11 +528,48 @@ internal sealed class EmissionGenerator(
             d.MatterId, d.PayorId, d.Source.ToString().ToLowerInvariant(), d.DiscountId is { } id && Guid.TryParse(id, out var g) ? g : null,
             d.DiscountId is { } key && labels.TryGetValue(key, out var label) ? label : d.Source.ToString(), d.Percent, d.Base, d.Amount,
             d.DiscountId is { } k2 && discounts.FirstOrDefault(x => x.Id.ToString() == k2) is { } source ? source.Itemise : true, d.Order, d.Month)).ToList();
+        // The caps' lines (billing-methods-m3.md §3.4-3.5): one per kind and Matter, dated the batch's "to", its source derived from a
+        // fresh id per kind and the Matter (a Pre-bill's line sources are unique); what they move goes to the Cap Ledger in the unit.
+        var capMoves = new List<PrebillDraftCapMove>();
+        if (result.Cap is { } capped)
+        {
+            var sources = new Dictionary<CapLineKind, Guid>();
+            foreach (var line in capped.Lines)
+            {
+                var source = sources.TryGetValue(line.Kind, out var s) ? s : sources[line.Kind] = Guid.CreateVersion7();
+                draftLines.Add(new PrebillDraftLine(LineKind(line.Kind), LineSource(source, line.MatterId), line.MatterId, batch.FeesTo, line.Amount,
+                    Instalment: Json(new
+                    {
+                        fees = capped.Fees,
+                        invoiceCap = cap!.InvoiceCap,
+                        carriedBefore = cap.Carried,
+                        overallCap = arrangement.CapOverallAmount,
+                        remainingBefore = cap.Remaining,
+                    })));
+            }
+
+            var capCurrency = arrangement.CapCurrency ?? arrangement.Currency;
+            if (capped.Reserve != 0m)
+            {
+                capMoves.Add(new(CapLedgerKind.Reserve, capped.Reserve, capCurrency));
+            }
+
+            if (capped.Carry != 0m)
+            {
+                capMoves.Add(new(CapLedgerKind.Carry, capped.Carry, capCurrency));
+            }
+
+            if (capped.Draw != 0m)
+            {
+                capMoves.Add(new(CapLedgerKind.Draw, -capped.Draw, capCurrency));
+            }
+        }
+
         var payorPosition = payors.Select((p, n) => (p.Id, n + 1)).ToDictionary(x => x.Id, x => x.Item2);
         var payorAmounts = result.Payors.Select(p => new PrebillDraftPayorAmount(p.PayorId, payorPosition[p.PayorId], p.MatterId, nameof(ItemKind.Fees), p.Gross, p.Discounts)).ToList();
         return new PrebillGenerated(new PrebillDraft(
             arrangement.Currency, PrebillSnapshot.Of(arrangement, input.FeeType, discounts, batch.FeesFrom, batch.FeesTo), PrebillMath.Version, sections, draftLines, draftDiscounts, payorAmounts, versions,
-            Instalments: [.. instalments.Select(i => new PrebillItemVersion(i.Id, i.Version))], Periods: draftPeriods));
+            Instalments: [.. instalments.Select(i => new PrebillItemVersion(i.Id, i.Version))], Periods: draftPeriods, CapMoves: capMoves));
     }
 
     /// <summary>The valuation's problem as a Billing Issue code (billing-arrangements §13); null when it is valued.</summary>
@@ -541,6 +614,13 @@ internal sealed class EmissionGenerator(
         var adjusted = lines.Where(l => l.Kind == adjustmentKind).Sum(l => l.Value);
         return (hours, time.Sum(l => l.Minutes ?? 0), hours + adjusted);
     }
+
+    private static PrebillLineKind LineKind(CapLineKind kind) => kind switch
+    {
+        CapLineKind.InvoiceCapExcess => PrebillLineKind.InvoiceCapExcess,
+        CapLineKind.CarriedBalanceDraw => PrebillLineKind.CarriedBalanceDraw,
+        _ => PrebillLineKind.OverallCapExcess,
+    };
 
     /// <summary>A Minimum Period's adjustment line on one Matter: a stable id from the period and the Matter.</summary>
     internal static Guid LineSource(Guid periodId, Guid matterId)

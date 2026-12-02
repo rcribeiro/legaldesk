@@ -83,3 +83,7 @@ O valor de um lançamento é o **valor-hora vezes o tempo revisado**. Em **Arred
 - **Lançamentos do período da parcela vão com ela**: numa regra de honorário fixo, as horas faturáveis do período de referência de uma parcela faturada aparecem com ela a 0,00 e ficam faturadas; desmarcado, ficam pendentes de faturamento.
 
 Num escritório que usava o SISJURI, os dois vieram das preferências do SISJURI (dias de antecedência do vencimento, nacional e internacional, e vínculo das horas à fatura do fixo).
+
+## Limites
+
+**Emitir pré-fatura com o limite esgotado** (desligado por padrão): numa regra por hora com limite geral que já foi todo faturado (ou está reservado em pré-faturas abertas), ligado, a pré-fatura sai zerada, com a linha **Excedente do limite do contrato** tirando os honorários, e as horas ficam faturadas; desligado, a regra fica com a pendência **Limite do contrato esgotado** e as horas continuam a faturar. Num escritório que usava o SISJURI, vem da preferência de emitir pré-fatura com o limite total excedido.

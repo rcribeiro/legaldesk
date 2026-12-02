@@ -230,6 +230,11 @@ internal sealed class PrebillUnitRunner(
             periodRow.PutOnPrebill(prebill.Id, period.Billed, now);
         }
 
+        // What it moves of the arrangement's caps (billing-methods-m3.md §3.4-3.6): Cap Ledger rows and the running sums, under the
+        // arrangement's row lock this unit holds since it read them, so two units never consume the same remaining.
+        await CapLedgerWrites.ApplyAsync(db, arrangement.Id,
+            [.. (draft.CapMoves ?? []).Select(m => CapLedgerEntry.Create(arrangement.Id, prebill.Id, m.Kind, m.Amount, m.Currency, batch.RequestedBy, now))], ct);
+
         await db.SaveChangesAsync(ct);
 
         // Lines 500 at a time, each batch detached once written: the change tracker never holds more than 500 lines (spec §4: a unit

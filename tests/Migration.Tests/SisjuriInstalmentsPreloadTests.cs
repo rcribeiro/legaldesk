@@ -110,6 +110,7 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
                 var values = await tenant.ServiceProvider.GetRequiredService<ITenantSettings>().GetAsync(ct);
                 Assert.Equal((false, 10L, 30L), (values.Boolean(FixedFeeSettings.FixedFeeConsumesTime), values.Integer(FixedFeeSettings.InstalmentLeadDays),
                     values.Integer(FixedFeeSettings.InstalmentLeadDaysForeign)));
+                Assert.True(values.Boolean(CapSettings.BillWhenCapExhausted)); // EMIPREFATLIMTOTALEXCEDIDO = S
                 var clientIds = await tenant.ServiceProvider.GetRequiredService<LegalDbContext>().Clients.AsNoTracking().Where(c => c.LegacyId != null)
                     .ToDictionaryAsync(c => c.LegacyId!, c => c.Id, ct);
                 // Per Client (CODIGO1), never per Client and Caso (CODIGO2: CAD_FN_PREFERENCIA passes none) nor for VINCTSFATFIXO (general only).

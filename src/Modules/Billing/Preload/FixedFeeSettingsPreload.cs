@@ -17,6 +17,8 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// → Tenant Setting <c>billing.fixedFeeConsumesTime</c>;</item>
 /// <item><c>SUGVENCNAC</c> / <c>SUGVENCINTER</c> (days before its due date an instalment is billed, national and foreign currency, OBJ:463-470)
 /// → <c>billing.instalmentLeadDays</c> / <c>billing.instalmentLeadDaysForeign</c>, the general value (<c>SSJR.CAD_PREFERENCIA.VALOR</c>);</item>
+/// <item><c>EMIPREFATLIMTOTALEXCEDIDO</c> (S: a Caso whose overall cap is used up still gets a pre-bill, its fees cut to the remaining 0,00,
+/// OBJ:6959-6960, 7437; billing-methods-m3.md §3.4, §6) → <c>billing.billWhenCapExhausted</c>;</item>
 /// <item>their per-Client values (<c>SSJR.CAD_PREFEXCECAO</c>, <c>CODIGO1</c> = <c>COD_CLIENTE</c>, as
 /// <c>CAD_FN_PREFERENCIA(nome, COD_CLIENTE, NULL)</c> reads them) → the Client's own lead days, on every LegalDesk 12 Client the
 /// SISJURI sync filed that code under (<c>CAD_CASO.COD_CLIENTE</c>).</item>
@@ -31,6 +33,7 @@ internal sealed class FixedFeeSettingsPreload(BillingDbContext db, BillingClock 
     private const string ConsumesTime = "VINCTSFATFIXO";
     private const string LeadNational = "SUGVENCNAC";
     private const string LeadForeign = "SUGVENCINTER";
+    private const string BillWhenCapExhausted = "EMIPREFATLIMTOTALEXCEDIDO";
 
     internal static readonly IReadOnlyList<string> ProblemCodes = ["settings-changed-during-run", "settings-invalid", "out-of-range", "invalid-setting", "unknown-setting"];
 
@@ -75,7 +78,7 @@ internal sealed class FixedFeeSettingsPreload(BillingDbContext db, BillingClock 
 
         var general = new Dictionary<string, string?>(StringComparer.Ordinal);
         await foreach (var row in context.Source.QueryAsync(
-            $"SELECT p.nome, p.valor FROM ssjr.cad_preferencia p WHERE p.nome IN ('{ConsumesTime}', '{LeadNational}', '{LeadForeign}') ORDER BY p.nome, p.id_preferencia", ct))
+            $"SELECT p.nome, p.valor FROM ssjr.cad_preferencia p WHERE p.nome IN ('{ConsumesTime}', '{LeadNational}', '{LeadForeign}', '{BillWhenCapExhausted}') ORDER BY p.nome, p.id_preferencia", ct))
         {
             var name = Text(row, "NOME")!.Trim();
             if (general.TryAdd(name, Text(row, "VALOR")?.Trim()))
@@ -88,6 +91,11 @@ internal sealed class FixedFeeSettingsPreload(BillingDbContext db, BillingClock 
         if (general.TryGetValue(ConsumesTime, out var consumes))
         {
             values[FixedFeeSettings.FixedFeeConsumesTime] = TenantSettingValues.ToJson(string.Equals(consumes, "S", StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (general.TryGetValue(BillWhenCapExhausted, out var exhausted))
+        {
+            values[CapSettings.BillWhenCapExhausted] = TenantSettingValues.ToJson(string.Equals(exhausted, "S", StringComparison.OrdinalIgnoreCase));
         }
 
         foreach (var (preference, key) in new[] { (LeadNational, FixedFeeSettings.InstalmentLeadDays), (LeadForeign, FixedFeeSettings.InstalmentLeadDaysForeign) })

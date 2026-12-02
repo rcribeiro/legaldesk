@@ -53,7 +53,12 @@ public sealed class PrebillMathTests
         var byMonth = input["discountsByMonth"]?.AsObject().ToDictionary(
             x => Month(JsonValue.Create(x.Key)), x => (IReadOnlyList<MathDiscount>)x.Value!.AsArray().Select(id => discounts.Single(d => d.Id == (string)id!)).ToList());
 
-        var result = PrebillMath.Compute(new PrebillMathInput(matters, discounts, payors, invoice, byMonth));
+        var cap = input["cap"] is { } k
+            ? new MathCap(k["invoiceCap"] is null ? null : D(k["invoiceCap"]), k["carried"] is null ? 0m : D(k["carried"]),
+                k["remaining"] is null ? null : D(k["remaining"]), (bool?)k["billWhenExhausted"] ?? false)
+            : null;
+
+        var result = PrebillMath.Compute(new PrebillMathInput(matters, discounts, payors, invoice, byMonth, cap));
 
         var expected = c["expected"]!;
         Assert.Equal(Strings(expected["groups"]), result.Groups.Select(g => $"{names[g.MatterId]}/{names[g.BilledAs]} {M(g.Amount)}"));
@@ -63,6 +68,16 @@ public sealed class PrebillMathTests
         Assert.Equal(Strings(expected["payors"]), result.Payors.Select(p => $"{names[p.PayorId]} {names[p.MatterId]} {M(p.Gross)} {M(p.Discounts)} {M(p.Net)}"));
         Assert.Equal((string)expected["totals"]!, $"{M(result.Totals.Gross)} {M(result.Totals.Discounts)} {M(result.Totals.Net)}");
         Assert.Equal(Strings(expected["issues"]), result.Issues.Select(x => $"{x.Code}{(x.MatterId is { } m ? " " + names[m] : "")}"));
+        if (expected["cap"] is { } capped)
+        {
+            // fees billed reserve carry draw, then the lines "Matter Kind amount".
+            Assert.Equal((string)capped["outcome"]!, $"{M(result.Cap!.Fees)} {M(result.Cap.Billed)} {M(result.Cap.Reserve)} {M(result.Cap.Carry)} {M(result.Cap.Draw)}");
+            Assert.Equal(Strings(capped["lines"]), result.Cap.Lines.Select(l => $"{names[l.MatterId]} {l.Kind} {M(l.Amount)}"));
+        }
+        else
+        {
+            Assert.Equal(cap is null, result.Cap is null);
+        }
     }
 
     [Fact]
@@ -189,6 +204,96 @@ public sealed class PrebillMathTests
             Assert.Equal(a.Payors, b.Payors);
             Assert.Equal(a.Totals, b.Totals);
             Assert.Equal(a.Discounts, b.Discounts.Select(d => d with { Month = null }));
+        }
+    }
+
+    /// <summary>
+    /// The caps (billing-methods-m3.md §3.4-3.5) over 5,000 seeded random Pre-bills, a third of them split by month: the outcome is the
+    /// scalar rule written out on its own (per-invoice cap first, then the overall cap on the result); the lines add up to the cut, draw
+    /// and overall cut per kind and to each Matter's cap amount; no Matter's fees go below zero; the billed amount never exceeds either
+    /// cap; and every split still reconciles to the cent.
+    /// </summary>
+    [Fact]
+    public void Caps_follow_the_rule_and_reconcile_to_the_cent()
+    {
+        var random = new Random(20261202);
+        var months = new[] { new DateOnly(2026, 9, 1), new DateOnly(2026, 10, 1) };
+        for (var run = 0; run < 5000; run++)
+        {
+            var input = RandomInput(random) with { InvoiceDiscount = null };
+            input = input with { Matters = [.. input.Matters.Select(m => m with { Instalments = [] })] }; // caps are on hourly methods
+            if (random.Next(3) == 0)
+            {
+                input = input with
+                {
+                    Matters = [.. input.Matters.Select(m => m with { Time = [.. m.Time.Select(t => t with { Month = months[random.Next(2)] })] })],
+                    DiscountsByMonth = months.ToDictionary(x => x, x => (IReadOnlyList<MathDiscount>)input.Discounts.Where(_ => random.Next(3) > 0).ToList()),
+                };
+            }
+
+            var fees = PrebillMath.Compute(input).Matters.Sum(m => m.Gross);
+            decimal? Amount(int cents) => random.Next(3) == 0 ? null : random.Next(-1, cents) / 100m;
+            var cap = new MathCap(Amount(2_000_000), random.Next(2) == 0 ? 0m : random.Next(0, 1_000_000) / 100m, Amount(3_000_000), random.Next(2) == 0);
+            var r = PrebillMath.Compute(input with { Cap = cap });
+
+            // The rule, written out.
+            var (carry, draw) = (0m, 0m);
+            if (cap.InvoiceCap is { } invoiceCap)
+            {
+                var limit = Math.Max(invoiceCap, 0m);
+                (carry, draw) = fees >= limit ? (fees - limit, 0m) : (0m, Math.Min(limit - fees, cap.Carried));
+            }
+
+            var billed = fees - carry + draw;
+            var reserve = 0m;
+            var exhausted = false;
+            if (cap.Remaining is { } remaining)
+            {
+                var left = Math.Max(remaining, 0m);
+                exhausted = left == 0m && billed > 0m && !cap.BillWhenExhausted;
+                billed = Math.Min(billed, left);
+                reserve = billed;
+            }
+
+            var outcome = r.Cap!;
+            Assert.Equal((fees, billed, reserve, carry, draw), (outcome.Fees, outcome.Billed, outcome.Reserve, outcome.Carry, outcome.Draw));
+            Assert.Equal(-carry, outcome.Lines.Where(l => l.Kind == CapLineKind.InvoiceCapExcess).Sum(l => l.Amount));
+            Assert.Equal(draw, outcome.Lines.Where(l => l.Kind == CapLineKind.CarriedBalanceDraw).Sum(l => l.Amount));
+            Assert.Equal(billed - (fees - carry + draw), outcome.Lines.Where(l => l.Kind == CapLineKind.OverallCapExcess).Sum(l => l.Amount));
+            Assert.Equal(billed, r.Matters.Sum(m => m.Gross));
+            Assert.Equal(exhausted, r.Issues.Any(i => i.Code == PrebillMath.CapExhausted));
+            Assert.All(outcome.Lines, l => Assert.Equal(l.Amount, Math.Round(l.Amount, 2)));
+            foreach (var m in r.Matters)
+            {
+                Assert.Equal(m.Caps, outcome.Lines.Where(l => l.MatterId == m.MatterId).Sum(l => l.Amount));
+                Assert.Equal(m.Gross, m.Time + m.Instalments + m.Adjustments + m.Caps);
+                Assert.True(m.Gross >= 0m, $"Matter fees {m.Gross} below zero after the caps.");
+                Assert.Equal(m.Gross, r.Payors.Where(p => p.MatterId == m.MatterId).Sum(p => p.Gross));
+                Assert.Equal(m.Discounts, r.Payors.Where(p => p.MatterId == m.MatterId).Sum(p => p.Discounts));
+                Assert.Equal(m.Discounts, r.Discounts.Where(d => d.MatterId == m.MatterId).Sum(d => d.Amount));
+            }
+
+            Assert.Equal(r.Totals.Gross, r.Matters.Sum(m => m.Gross));
+            Assert.Equal(r.Totals.Net, r.Payors.Sum(p => p.Net));
+        }
+    }
+
+    /// <summary>A cut never takes a part past zero, even where the leftover-cent rule alone would (tiny bases, many parts).</summary>
+    [Fact]
+    public void A_cap_cut_never_takes_a_part_below_zero()
+    {
+        var random = new Random(12);
+        for (var run = 0; run < 20_000; run++)
+        {
+            var bases = Enumerable.Range(0, random.Next(1, 9)).Select(_ => random.Next(0, 6) / 100m).ToArray();
+            var total = bases.Sum();
+            var cut = -random.Next(0, (int)(total * 100) + 1) / 100m;
+            var parts = PrebillMath.Bounded(cut, bases);
+            Assert.Equal(cut, parts.Sum());
+            for (var i = 0; i < parts.Length; i++)
+            {
+                Assert.InRange(parts[i], -bases[i], 0m);
+            }
         }
     }
 

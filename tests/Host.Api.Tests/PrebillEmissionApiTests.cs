@@ -304,22 +304,23 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         await using var _ = s;
         var ct = TestContext.Current.CancellationToken;
 
-        // M1: CF's time, generated. M2: ES's time, whose Category has no rate (example 9). M3: hourly with an overall cap, a method
-        // emission doesn't bill yet (example 10; Misto, the example's first method, bills since M3 step 4).
+        // M1: CF's time, generated. M2: ES's time, whose Category has no rate (example 9). M3: a minimum fee corrected by an index, which
+        // emission doesn't bill yet (example 10; Misto, the example's first method, bills since M3 step 4, caps since step 5).
         await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 60);
         await s.EntryAsync(s.M2, s.Es, "2026-10-05", 30);
         await s.EntryAsync(s.M2, s.Es, "2026-10-06", 30);
         await s.EntryAsync(s.M3, s.Cf, "2026-10-05", 60);
         var m3 = await s.Api.OwnArrangementAsync(s.M3, ct);
-        var capped = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "HORA-LG")!["id"]!;
+        var corrected = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "MINIMO")!["id"]!;
         await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{m3["id"]}", new
         {
             version = (int)m3["version"]!,
             name = (string)m3["name"]!,
-            feeTypeId = capped,
+            feeTypeId = corrected,
             currency = "BRL",
             invoiceLanguage = (string)m3["invoiceLanguage"]!,
             payors = m3["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+            fixedFee = new { currency = "BRL", baseValue = 1000m, periodicityMonths = 1, referenceStart = "2026-09-01", correction = "Index", correctionIndex = "IPCA" },
         }, ct).OkAsync(ct);
 
         // Example 11: M3's time valued on a USD table under the BRL arrangement. Every cause is collected: M3 gets both Issues.
@@ -466,6 +467,156 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         var again = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]!.AsArray().Single(p => (string)p!["state"]! == "InReview")!;
         Assert.Equal(2340.00m, (decimal)again["total"]!);
         Assert.Equal(5, (int)again["lines"]!);
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task A_per_invoice_cap_carries_the_excess_draws_it_later_even_without_time_and_a_cancel_gives_it_back()
+    {
+        var s = await SetupAsync("pe_cap_invoice");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+
+        // billing-methods-m3.md §5 example 7 at 400,00/h: M1 on HORA-LF, per-invoice cap 1.000,00. September 3,5 h = 1.400,00 → 1.000,00,
+        // 400,00 carried; October 2 h = 800,00 → 800,00 + 200,00 drawn, 200,00 carried; November no time → 200,00 drawn.
+        var id = await CapArrangementAsync(s, "HORA-LF", new { invoiceAmount = 1000m }, ct);
+        await s.EntryAsync(s.M1, s.Cf, "2026-09-10", 210);
+        await s.BatchAsync(new { arrangementIds = new[] { id }, feesFrom = "2026-09-01", feesTo = "2026-09-30" });
+        var september = await LatestAsync(s, id, ct);
+        Assert.Equal(1000.00m, (decimal)september["total"]!);
+        Assert.Equal(["InvoiceCapExcess:-400.00", "Time:1400.00"], await LineKindsAsync(s, september, ct));
+        Assert.Equal((0m, 400.00m), await CapStateAsync(s, id, ct));
+
+        await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 120);
+        await s.BatchAsync(new { arrangementIds = new[] { id }, feesFrom = "2026-10-01", feesTo = "2026-10-31" });
+        var october = await LatestAsync(s, id, ct);
+        Assert.Equal(1000.00m, (decimal)october["total"]!);
+        Assert.Equal(["CarriedBalanceDraw:200.00", "Time:800.00"], await LineKindsAsync(s, october, ct));
+        Assert.Equal((0m, 200.00m), await CapStateAsync(s, id, ct));
+
+        // No time in November: the arrangement still gets a unit and a Pre-bill drawing what is left, on its lead Matter.
+        await s.BatchAsync(new { all = true, feesFrom = "2026-11-01", feesTo = "2026-11-30" });
+        var november = await LatestAsync(s, id, ct);
+        Assert.Equal(200.00m, (decimal)november["total"]!);
+        Assert.Equal(["CarriedBalanceDraw:200.00"], await LineKindsAsync(s, november, ct));
+        Assert.Equal((0m, 0m), await CapStateAsync(s, id, ct));
+
+        // Cancelling October's Pre-bill gives back its draw (and its entries): 200,00 carried again, written as a reversing ledger row.
+        await s.Api.PostAsJsonAsync($"/api/prebills/{october["id"]}/cancel", new { version = (int)october["version"]!, reason = "Revisar" }, ct).OkAsync(ct);
+        Assert.Equal((0m, 200.00m), await CapStateAsync(s, id, ct));
+        var ledger = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{id}/cap-ledger", ct))!["items"]!.AsArray();
+        Assert.Equal(["Carry:400.00", "Draw:-200.00", "Draw:-200.00", "Draw:200.00"],
+            ledger.Reverse().Select(e => $"{(string)e!["kind"]!}:{(decimal)e["amount"]!:0.00}"));
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task An_overall_cap_cuts_to_what_is_left_reserves_it_and_once_exhausted_raises_an_Issue_or_bills_at_zero()
+    {
+        var s = await SetupAsync("pe_cap_overall");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+
+        // Example 6 at 400,00/h: M1 on HORA-LG, cap 5.000,00 with 4.500,00 consumed before; a standard discount of 10%. September 2 h on M1
+        // and 1 h on M2 (covered by the same arrangement) = 1.200,00 → cut 700,00 spread by fees (466,67 / 233,33), 500,00 billed and
+        // reserved, less 10%.
+        var id = await CapArrangementAsync(s, "HORA-LG", new { overallAmount = 5000m, openingConsumed = 4500m }, ct, discount: 10m, alsoM2: true);
+        await s.EntryAsync(s.M1, s.Cf, "2026-09-10", 120);
+        await s.EntryAsync(s.M2, s.Cf, "2026-09-11", 60);
+        await s.BatchAsync(new { arrangementIds = new[] { id }, feesFrom = "2026-09-01", feesTo = "2026-09-30" });
+        var september = await LatestAsync(s, id, ct);
+        var page = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{september["id"]}", ct))!;
+        Assert.Equal((500.00m, 50.00m, 450.00m), ((decimal)page["totals"]!["feesGross"]!, (decimal)page["totals"]!["discounts"]!, (decimal)page["totals"]!["total"]!));
+        Assert.Equal(["OverallCapExcess:-233.33", "OverallCapExcess:-466.67", "Time:400.00", "Time:800.00"], await LineKindsAsync(s, september, ct));
+        Assert.Equal((500.00m, 0m), await CapStateAsync(s, id, ct));
+
+        // Nothing left: the next batch raises cap-exhausted and leaves October's entry Unbilled.
+        var entry = await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 60);
+        var batch = await s.BatchAsync(new { arrangementIds = new[] { id }, feesFrom = "2026-10-01", feesTo = "2026-10-31" });
+        Assert.Equal(["cap-exhausted"],
+            (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?batchId={batch}", ct))!["items"]!.AsArray().Select(i => (string)i!["code"]!).ToArray());
+        Assert.False((bool)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{entry}", ct))!["locked"]!);
+
+        // The Tenant bills an exhausted cap (SISJURI EMIPREFATLIMTOTALEXCEDIDO = S): a Pre-bill at 0,00 that bills the entry, reserving nothing.
+        var settings = (await s.Api.GetFromJsonAsync<JsonObject>("/api/configuration/settings", ct))!;
+        await s.Api.PutAsJsonAsync("/api/configuration/settings", new { basedOn = (int)settings["version"]!, values = new Dictionary<string, object> { ["billing.billWhenCapExhausted"] = true } }, ct).OkAsync(ct);
+        await s.BatchAsync(new { arrangementIds = new[] { id }, feesFrom = "2026-10-01", feesTo = "2026-10-31" });
+        var october = await LatestAsync(s, id, ct);
+        Assert.Equal(0.00m, (decimal)october["total"]!);
+        Assert.Equal(["OverallCapExcess:-400.00", "Time:400.00"], await LineKindsAsync(s, october, ct));
+        Assert.True((bool)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{entry}", ct))!["locked"]!);
+        Assert.Equal((500.00m, 0m), await CapStateAsync(s, id, ct));
+
+        // Cancelling September's Pre-bill gives its 500,00 back to the cap (a Release row).
+        await s.Api.PostAsJsonAsync($"/api/prebills/{september["id"]}/cancel", new { version = (int)september["version"]!, reason = "Revisar" }, ct).OkAsync(ct);
+        Assert.Equal((0m, 0m), await CapStateAsync(s, id, ct));
+        var ledger = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{id}/cap-ledger", ct))!;
+        Assert.Equal(["Reserve:500.00", "Release:-500.00"], ledger["items"]!.AsArray().Reverse().Select(e => $"{(string)e!["kind"]!}:{(decimal)e["amount"]!:0.00}"));
+        Assert.Equal(500.00m, (decimal)ledger["state"]!["remaining"]!);
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task A_migrated_overall_cap_whose_consumption_is_unknown_is_not_billed()
+    {
+        var s = await SetupAsync("pe_cap_unknown");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var id = await CapArrangementAsync(s, "HORA-LG", new { overallAmount = 5000m }, ct);
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.Where(a => a.Id == Guid.Parse(id))
+                .ExecuteUpdateAsync(u => u.SetProperty(a => a.CapsFromPreload, true), ct);
+        }
+
+        await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 60);
+        var batch = await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-10-31" });
+        Assert.Equal(["cap-consumption-unknown"],
+            (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?batchId={batch}", ct))!["items"]!.AsArray().Select(i => (string)i!["code"]!).ToArray());
+        Assert.Empty((await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]!.AsArray());
+    }
+
+    /// <summary>M1's own arrangement on a capped Fee Type with these caps (and M2's fees from September when asked); its id.</summary>
+    private static async Task<string> CapArrangementAsync(Setup s, string feeType, object caps, CancellationToken ct, decimal? discount = null, bool alsoM2 = false)
+    {
+        var arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
+        var type = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == feeType)!["id"]!;
+        var id = (string)arrangement["id"]!;
+        if (alsoM2)
+        {
+            var other = await s.Api.OwnArrangementAsync(s.M2, ct);
+            await s.Api.PostAsJsonAsync($"/api/matters/{s.M2}/billing-coverage/move", new { itemKind = "Fees", arrangementId = id, fromMonth = "2026-09-01", reason = "Mesmo contrato" }, ct)
+                .OkAsync(ct);
+            Assert.NotEqual(id, (string)other["id"]!);
+            arrangement = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{id}", ct))!;
+        }
+
+        arrangement = await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{id}", new
+        {
+            version = (int)arrangement["version"]!,
+            name = (string)arrangement["name"]!,
+            feeTypeId = type,
+            currency = "BRL",
+            invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
+            payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+            caps,
+            discounts = discount is { } d ? new[] { new { label = "Desconto contratual", kind = "Percentage", value = d } } : [],
+        }, ct).OkAsync(ct);
+        Assert.Equal("Ready", (string)arrangement["status"]!);
+        return id;
+    }
+
+    private static async Task<JsonObject> LatestAsync(Setup s, string arrangementId, CancellationToken ct) =>
+        (JsonObject)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={arrangementId}", ct))!["items"]!.AsArray()
+            .Where(p => (string)p!["state"]! == "InReview").OrderByDescending(p => (long)p!["number"]!).First()!;
+
+    private static async Task<string[]> LineKindsAsync(Setup s, JsonObject prebill, CancellationToken ct) =>
+        [.. (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill["id"]}/lines", ct))!["items"]!.AsArray()
+            .Select(l => $"{(string)l!["kind"]!}:{(decimal)l["value"]!:0.00}").Order(StringComparer.Ordinal)];
+
+    /// <summary>The arrangement's running cap amounts: (reserved, carried).</summary>
+    private static async Task<(decimal, decimal)> CapStateAsync(Setup s, string arrangementId, CancellationToken ct)
+    {
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        var a = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking().SingleAsync(x => x.Id == Guid.Parse(arrangementId), ct);
+        return (a.CapReserved, a.CarriedBalance);
     }
 
     [Fact(Timeout = 180_000)]
