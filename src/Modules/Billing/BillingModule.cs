@@ -46,6 +46,9 @@ public static class BillingModule
         services.AddScoped<LegalDesk.Platform.DataIssues.Contracts.IDataIssueRecords, BillingDataIssueRecords>();
         services.AddScoped<Api.ValuationParityQueries>();
         services.AddListExportSource<Api.ValuationParityExportSource>();
+        services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.PrebillParityPreload>();
+        services.AddScoped<Api.PrebillParityQueries>();
+        services.AddListExportSource<Api.PrebillParityExportSource>();
         services.AddListExportSource<Api.RateRuleExportSource>();
         services.AddListExportSource<Api.RateTableExportSource>();
         // Billing's Tenant Settings (valuation rounding; hold Pre-bills until time is reviewed, ADR-0053 §8) and the hold check.
@@ -107,6 +110,7 @@ public static class BillingModule
         RateEndpoints.Map(endpoints);
         RateRuleEndpoints.Map(endpoints);
         ValuationParityEndpoints.Map(endpoints);
+        PrebillParityEndpoints.Map(endpoints);
         FixedFeeEndpoints.Map(endpoints);
         PrebillEndpoints.Map(endpoints);
         return endpoints;

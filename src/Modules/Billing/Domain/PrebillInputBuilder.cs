@@ -67,9 +67,7 @@ public static class PrebillInputBuilder
         var split = byMonth is { Count: > 1 }
             && (byMonth.Values.Skip(1).Any(l => !l.Select(d => (d.Id, d.Standard)).SequenceEqual(byMonth.Values.First().Select(d => (d.Id, d.Standard))))
                 || matterDiscounts.Values.Any(d => d.Values.Distinct().Count() > 1));
-        var matterIds = time.Keys.Concat(instalments.Select(i => i.MatterId)).Concat(otherMatters ?? []).Distinct()
-            .OrderBy(m => matterCodes.GetValueOrDefault(m) ?? "", StringComparer.Ordinal).ThenBy(m => m).ToList();
-        var matters = matterIds.Select(m =>
+        var matters = MattersInOrder(matterCodes, time, instalments, otherMatters).Select(m =>
         {
             var own = matterDiscounts.GetValueOrDefault(m);
             var mine = instalments.Where(i => i.MatterId == m).ToList();
@@ -85,6 +83,30 @@ public static class PrebillInputBuilder
             matters, discounts.Math, arrangement.PayorsInOrder().Select(p => new MathPayor(p.Id, p.Share, p.DiscountOverride)).ToList(), // a Payor's own discount replaces the arrangement's for its part (§3.6)
             DiscountsByMonth: split ? byMonth : null);
     }
+
+    /// <summary>
+    /// The same input from terms given directly: the Payors in order, the discounts in force and an invoice discount, never split by
+    /// month (the legacy's terms are undated). The Pre-bill Parity Run replays a legacy pre-bill on the legacy's own terms with it
+    /// (spec §7.1); emission goes through the overload above.
+    /// </summary>
+    public static PrebillMathInput Build(
+        IReadOnlyList<MathPayor> payors, IReadOnlyList<MathDiscount> discounts, IReadOnlyDictionary<Guid, decimal?> matterDiscounts,
+        IReadOnlyDictionary<Guid, string> matterCodes, IReadOnlyDictionary<Guid, List<MathTimeLine>> time, IReadOnlyList<InstalmentAmount> instalments,
+        IEnumerable<Guid>? otherMatters = null, MathInvoiceDiscount? invoiceDiscount = null)
+    {
+        var matters = MattersInOrder(matterCodes, time, instalments, otherMatters).Select(m => new MathMatter(
+            m, matterCodes.GetValueOrDefault(m) ?? "",
+            time.TryGetValue(m, out var lines) ? lines : [],
+            instalments.Where(i => i.MatterId == m).Select(i => i.Amount).ToList(),
+            matterDiscounts.GetValueOrDefault(m))).ToList();
+        return new PrebillMathInput(matters, discounts, payors, invoiceDiscount);
+    }
+
+    /// <summary>The Matters in Matter code order, ties by id.</summary>
+    private static List<Guid> MattersInOrder(
+        IReadOnlyDictionary<Guid, string> matterCodes, IReadOnlyDictionary<Guid, List<MathTimeLine>> time, IReadOnlyList<InstalmentAmount> instalments, IEnumerable<Guid>? otherMatters) =>
+        time.Keys.Concat(instalments.Select(i => i.MatterId)).Concat(otherMatters ?? []).Distinct()
+            .OrderBy(m => matterCodes.GetValueOrDefault(m) ?? "", StringComparer.Ordinal).ThenBy(m => m).ToList();
 }
 
 /// <summary>

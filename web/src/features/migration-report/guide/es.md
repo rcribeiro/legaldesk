@@ -21,6 +21,17 @@ En la precarga, LegalDesk calcula el valor de cada registro de horas traído del
 
 Los totales por moneda de los registros aún no facturados muestran cuánto facturaría cada sistema después del cambio, y la lista a revisar se puede exportar. Resuelve los registros a revisar antes de aceptar.
 
+## Control de las prefacturas
+
+En la precarga, LegalDesk también rehace las cuentas de las prefacturas de SISJURI: cada una **abierta** hoy y cada una **facturada en los últimos 12 meses**. Usa los mismos registros y términos de la prefactura (el descuento estándar del asunto, los porcentajes de los pagadores y el descuento distribuido al facturar) y compara por asunto, por pagador y en total. La sección **Prefacturas** muestra (los montos, solo para quien puede ver montos de facturación):
+
+- **mismos montos**: la cuenta coincide al centavo;
+- **explicadas** (avisos): un centavo entre pagadores (SISJURI redondeaba la parte de cada pagador por separado; aquí las partes siempre suman el total y el centavo sobrante va a la parte mayor); un centavo de un descuento distribuido entre asuntos, que SISJURI no devolvía; honorarios digitados al facturar, cuando el monto calculado aquí es el que SISJURI había calculado antes; un descuento estándar que cambió después de la prefactura; y diferencias que vienen solo de registros cuyo valor ya explicó el control del valor de las horas;
+- **a revisar**: un registro de la prefactura que no se trajo, una revisión hecha en LegalDesk 12 que aún no había llegado a SISJURI, un total de asunto distinto de la suma de sus registros, valores de las horas aún a revisar, o cualquier otra diferencia;
+- **fuera del control**: prefacturas con algo que esta versión aún no calcula (honorario fijo de SISJURI, servicios tarifados, tope, conversión de moneda), solo contadas.
+
+En una prefactura abierta, SISJURI aún no había dividido los montos entre los pagadores: la columna del sistema anterior muestra la división según su regla, marcada como **prevista**. En **Configuración migrada**, la sección cuenta las prefacturas cuyo asunto tiene, en el acuerdo de facturación migrado, un descuento distinto del de SISJURI, y las que reunían asuntos que quedaron en acuerdos distintos: revisa esos acuerdos antes de facturar. Cada prefactura a revisar abre sus asuntos, pagadores y registros distintos, y la lista se puede exportar.
+
 ## Reglas, prefacturas y borradores del sistema anterior
 
 - **Reglas de facturación:** cada regla del sistema anterior se convierte en un acuerdo de facturación, con sus pagadores y sus asuntos. Solo las reglas activas reciben asuntos. Un asunto que estaba en dos reglas activas queda, para cada tipo de registro, en la más reciente, con la pendiente **Asunto en dos reglas de facturación**; un asunto sin regla queda con un acuerdo propio, con la pendiente **Asunto sin regla de facturación**. Ninguna bloquea la migración final.

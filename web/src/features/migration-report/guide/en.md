@@ -21,6 +21,17 @@ During the pre-load, LegalDesk computes the value of every time entry brought fr
 
 The totals per currency of entries not yet billed show how much each system would bill after cutover, and the list to check can be exported. Resolve the entries to check before accepting.
 
+## Prebill check
+
+During the pre-load, LegalDesk also redoes the arithmetic of SISJURI's prebills: every one **open** today and every one **invoiced in the last 12 months**. It uses the prebill's own entries and terms (the matter's standard discount, the payors' percentages and any discount spread at billing) and compares per matter, per payor and in total. The **Prebills** section shows (amounts only for those who can see billing amounts):
+
+- **same amounts**: the arithmetic matches to the cent;
+- **explained** (warnings): a cent between payors (SISJURI rounded each payor's share on its own; here the shares always add up to the total and the leftover cent goes to the largest share); a cent of a discount spread over matters, which SISJURI didn't give back; fees typed at billing, when the amount computed here is what SISJURI had computed before it was typed over; a standard discount that changed after the prebill; and differences that come only from entries whose value the time value check already explained;
+- **to check**: an entry on the prebill that wasn't brought over, a LegalDesk 12 review that hadn't reached SISJURI yet, a matter total that differs from the sum of its entries, time values still to check, or any other difference;
+- **not checked**: prebills with something this version doesn't compute yet (SISJURI fixed fees, flat-fee services, caps, currency conversion), counted only.
+
+On an open prebill, SISJURI hadn't split the amounts between payors yet: the previous-system column shows the split by its rule, marked **predicted**. Under **Migrated setup**, the section counts the prebills whose matter has a different discount on the migrated billing arrangement than in SISJURI, and those whose matters ended up on different arrangements: check those arrangements before billing. Each prebill to check opens its matters, payors and differing entries, and the list can be exported.
+
 ## Billing rules, prebills and draft invoices of the previous system
 
 - **Billing rules:** each billing rule of the previous system becomes a billing arrangement, with its payors and matters. Only active rules take matters. A matter that was in two active rules goes, for each kind of item, to the newer one, with the data issue **Matter in two billing rules**; a matter in no rule gets its own arrangement, with the data issue **Matter in no billing rule**. Neither blocks the cutover.
