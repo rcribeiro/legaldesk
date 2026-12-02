@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 {
     [DbContext(typeof(TimeExpenseDbContext))]
-    [Migration("20261202132337_NarrativeShortcuts")]
+    [Migration("20261202143511_NarrativeShortcuts")]
     partial class NarrativeShortcuts
     {
         /// <inheritdoc />
@@ -532,6 +532,11 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("active");
 
+                    b.Property<string>("ActiveKey")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("active_key");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -575,6 +580,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_narrative_shortcut");
+
+                    b.HasIndex("ActiveKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_narrative_shortcut_active_key");
 
                     b.HasIndex("AbbreviationKey", "Id")
                         .HasDatabaseName("ix_narrative_shortcut_abbreviation_key_id");

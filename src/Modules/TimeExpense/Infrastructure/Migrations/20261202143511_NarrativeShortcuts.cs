@@ -20,6 +20,7 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                     abbreviation_key = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false),
                     expansion = table.Column<string>(type: "character varying(4000)", maxLength: 4000, nullable: false),
                     active = table.Column<bool>(type: "boolean", nullable: false),
+                    active_key = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: true),
                     legacy_source = table.Column<string>(type: "character varying(60)", maxLength: 60, nullable: true),
                     legacy_id = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
                     created_by = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -37,6 +38,12 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                 name: "ix_narrative_shortcut_abbreviation_key_id",
                 table: "narrative_shortcut",
                 columns: new[] { "abbreviation_key", "id" });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_narrative_shortcut_active_key",
+                table: "narrative_shortcut",
+                column: "active_key",
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_narrative_shortcut_legacy_source_legacy_id",

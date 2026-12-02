@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleTimeExpenseDbContext))]
-    [Migration("20261202132354_NarrativeShortcuts")]
+    [Migration("20261202143530_NarrativeShortcuts")]
     partial class NarrativeShortcuts
     {
         /// <inheritdoc />
@@ -538,6 +538,11 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(1)")
                         .HasColumnName("ACTIVE");
 
+                    b.Property<string>("ActiveKey")
+                        .HasMaxLength(50)
+                        .HasColumnType("NVARCHAR2(50)")
+                        .HasColumnName("ACTIVE_KEY");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("CREATED_AT");
@@ -581,6 +586,11 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
 
                     b.HasKey("Id")
                         .HasName("PK_NARRATIVE_SHORTCUT");
+
+                    b.HasIndex("ActiveKey")
+                        .IsUnique()
+                        .HasDatabaseName("IX_NARRATIVE_SHORTCUT_ACTIVE_KEY")
+                        .HasFilter("\"ACTIVE_KEY\" IS NOT NULL");
 
                     b.HasIndex("AbbreviationKey", "Id")
                         .HasDatabaseName("IX_NARRATIVE_SHORTCUT_ABBREVIATION_KEY_ID");
