@@ -261,6 +261,7 @@ The Parity Run (glossary) of valuations proves, before Cutover, that the engine 
 | `legacy-zero` | legacy value 0 or null with billable time, ours > 0 | explained (SISJURI values 0 silently on failure and never revalues a null value, research §6.3; ADR-0041 note) |
 | `no-rate` | ours 0 because the Category has no rate that month, legacy > 0 | flagged (fix the table before Cutover; also `no-rate-for-category`) |
 | `personal-rate-category` | the entry's Professional has the `personal-rate-category-differs` Data Issue for that month and table | explained (ADR-0039 §6.1, Spec question 2) |
+| `legacy-code-shared` | the entry's LegalDesk 12 `CODIGO` (unique per licence, `FAT_TIMESHEET_CODIGO_UK`) is another entry's too, so SISJURI's `NUMERO` row could be either's; checked first | explained: never compared, and a billed entry keeps the engine's valuation, not the shared legacy one |
 | `billed-kept` | the entry is Billed or Written off and differs | explained: its frozen valuation is the legacy one; the engine's value is shown for information |
 | `currency` | currencies differ | flagged |
 | `differs` | anything else | flagged (`valuation-differs`) |
