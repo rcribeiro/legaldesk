@@ -189,17 +189,8 @@ internal sealed class RatesPreload(
         var profIds = await professionals.FindByLegacyIdsAsync("ldesk.cad_profissional", profLegacy.Values.ToList(), ct);
         var profs = profLegacy.Where(p => profIds.ContainsKey(p.Value)).ToDictionary(p => p.Key, p => profIds[p.Value], StringComparer.Ordinal);
 
-        var matterLegacy = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        await foreach (var r in context.Source.QueryAsync($"SELECT id_caso, cod_cliente, codigo FROM {s}.cad_caso WHERE cod_cliente IS NOT NULL", ct))
-        {
-            var key = MatterKey(Text(r, "COD_CLIENTE")!, Text(r, "CODIGO")!);
-            if (!matterLegacy.TryGetValue(key, out var list))
-            {
-                matterLegacy[key] = list = [];
-            }
-
-            list.Add(Text(r, "ID_CASO")!);
-        }
+        // Every Caso by its SISJURI key, codes compared normalised (COD_CASO first; the Client's code when the Caso has none).
+        var matterLegacy = await Preload.LegacyCodes.AllCasosAsync(context.Source, ct);
 
         var matterIds = new Dictionary<string, Guid>(StringComparer.Ordinal);
         foreach (var chunk in matterLegacy.Values.Where(l => l.Count == 1).Select(l => l[0]).Chunk(1000))
