@@ -582,6 +582,7 @@ test("an entry is copied to another matter from its Actions menu", async ({ page
   await dialog.getByRole("button", { name: "Copiar" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("1 lançamento(s) criado(s).")).toBeVisible();
+});
 
 // docs/specs/timesheet-productivity.md §3.9: the vacations page opens the scheduling form (the shared demo Tenant's settings are
 // left as they are; the API tests cover the entries).
