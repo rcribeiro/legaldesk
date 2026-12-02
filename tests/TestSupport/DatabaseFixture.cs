@@ -40,7 +40,14 @@ public sealed class DatabaseFixture : IAsyncLifetime
     /// </summary>
     public string ConnectionString => Provider == DatabaseProvider.Oracle
         ? $"User Id=SYSTEM;Password={OraclePassword};Data Source={oracle!.Hostname}:{oracle.GetMappedPublicPort(1521)}/FREEPDB1"
-        : postgres!.GetConnectionString();
+        : postgres!.GetConnectionString() + IdlePoolPruning;
+
+    /// <summary>
+    /// Each Tenant schema has its own pool and every test creates a Tenant, so with Npgsql's default (idle connections
+    /// live 300 s) a run kept hundreds of idle backends open and the test PostgreSQL grew past 2 GB. Closing idle
+    /// connections after a few seconds keeps only the busy ones; pooling itself is unchanged.
+    /// </summary>
+    private const string IdlePoolPruning = ";Connection Idle Lifetime=5;Connection Pruning Interval=1";
 
     public async ValueTask InitializeAsync()
     {
