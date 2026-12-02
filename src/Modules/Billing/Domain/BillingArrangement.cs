@@ -259,6 +259,9 @@ public sealed class BillingArrangement : IVersioned
 
     internal void MarkPayorsSetByBillingPreload() => PayorsSetByBillingPreload = true;
 
+    /// <summary>The legacy billing data no longer gives Payors (none brought over, or a Person twice): Legal's step may restore the Matter's.</summary>
+    internal void ReleasePayorsSetByBillingPreload() => PayorsSetByBillingPreload = false;
+
     /// <summary>A Fee Type whose method uses no fixed fee clears the terms (spec §2 rule 14).</summary>
     internal void ClearFixedFee() => FixedFee = new();
 

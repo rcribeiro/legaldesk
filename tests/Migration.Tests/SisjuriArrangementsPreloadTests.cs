@@ -66,6 +66,25 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
         Assert.Equal(afterFirst, afterSecond);
         await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         Assert.Equal(afterSecond, await VersionsAsync());
+
+        // m-7's SISJURI Payors can no longer be brought over (their addresses gone): the mark is cleared, and from the next run Legal's
+        // step gives its own arrangement the Matter's single legacy Payor again (p-globex at 100%).
+        await LegacyAsync("UPDATE ssjr.cad_multipayer_pasta SET cod_endereco = cod_endereco + 80 WHERE cod_cliente = 102 AND pasta = 1", ct);
+        try
+        {
+            await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+            await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+            await using var scope = services.CreateTenantScope("sg_preload");
+            var m7 = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking()
+                .SingleAsync(a => a.LegacySource == "ldesk.cad_caso" && a.LegacyId == "m-7", ct);
+            var globex = await scope.ServiceProvider.GetRequiredService<LegalDbContext>().Persons.AsNoTracking().Where(p => p.LegacyId == "p-globex").Select(p => p.Id).SingleAsync(ct);
+            Assert.Equal((false, (globex, 100m)), (m7.PayorsSetByBillingPreload, (Assert.Single(m7.Payors).PersonId, m7.Payors[0].Share)));
+        }
+        finally
+        {
+            await LegacyAsync("UPDATE ssjr.cad_multipayer_pasta SET cod_endereco = cod_endereco - 80 WHERE cod_cliente = 102 AND pasta = 1", ct);
+            await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct); // back to the SISJURI Payors
+        }
         var again = second.For("billing-group");
         Assert.Equal((0L, 0L, 0L, 0L), (again.Created, again.Updated, again.Totals.GetValueOrDefault("coverageMoved"), again.Totals.GetValueOrDefault("coverageRemoved")));
 

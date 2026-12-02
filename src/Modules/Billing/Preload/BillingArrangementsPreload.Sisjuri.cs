@@ -516,6 +516,14 @@ internal sealed partial class BillingArrangementsPreload
     /// </summary>
     private static bool Apply(BillingArrangement arrangement, string name, Guid? feeType, string? currency, PresentationData? presentation, List<PayorData>? payors, DateTimeOffset now)
     {
+        // A later run whose legacy Payors give nothing (none brought over, or a Person twice) hands the Payors back to Legal's step,
+        // which restores the Matter's single legacy Payor from the next run; Payors a User changed stay the User's.
+        var released = payors is null && !arrangement.PayorsChangedByUser && arrangement.PayorsSetByBillingPreload;
+        if (released)
+        {
+            arrangement.ReleasePayorsSetByBillingPreload();
+        }
+
         if (arrangement.PayorsChangedByUser)
         {
             payors = null;
@@ -543,7 +551,7 @@ internal sealed partial class BillingArrangementsPreload
 
         if (same && samePayors)
         {
-            return owned;
+            return owned || released;
         }
 
         arrangement.Update(data, samePayors ? null : payors, Actor, now);
