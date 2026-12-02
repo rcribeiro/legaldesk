@@ -28,7 +28,7 @@ import { IssuesBadge } from "@/features/data-issues/issues-badge";
 
 import type { CategoryOption } from "./fields";
 import type { EntryRef } from "@/features/reference-lists/entry-ref";
-import { entryName } from "@/features/reference-lists/reference-lists";
+import { entryLabel, entryName, type ReferenceEntryPage } from "@/features/reference-lists/reference-lists";
 import { useEntryFilter } from "@/features/reference-lists/use-entry-filter";
 
 import { professionalMessages } from "./messages";
@@ -74,6 +74,13 @@ export function ProfessionalsPage() {
   const filters = new URLSearchParams(Object.fromEntries(Object.entries(values).filter(([, v]) => v))).toString();
   const result = useApi<ProfessionalPage>(`/api/professionals?page=${page}&pageSize=${pageSize}&${filters}${api}`);
   const categories = useApi<CategoryOption[]>("/api/professional-categories");
+  // "Mais filtros" offers the Offices and Practice Groups too, as conditions of the advanced filter (walkthrough I-17).
+  const offices = useApi<ReferenceEntryPage>("/api/reference-lists/offices?pageSize=50&sort=name&active=true");
+  const practiceGroups = useApi<ReferenceEntryPage>(
+    "/api/reference-lists/practice-groups?pageSize=50&sort=name&active=true",
+  );
+  const entryOptions = (page: typeof offices) =>
+    (page.status === "ok" ? page.data.items : []).map((e) => ({ value: e.id, label: entryLabel(e, locale) }));
   const categoryOptions = (categories.status === "ok" ? categories.data : []).map((c) => ({
     value: c.id,
     label: `${c.name} (${c.code})`,
@@ -151,6 +158,8 @@ export function ProfessionalsPage() {
               { value: "false", label: m.withoutLogin },
             ],
           },
+          { key: "officeId", label: m.office, options: entryOptions(offices), asCondition: true },
+          { key: "practiceGroupId", label: m.practiceGroup, options: entryOptions(practiceGroups), asCondition: true },
           { key: "withIssues", label: dm.issuesFilter, options: [{ value: "true", label: dm.withIssues }] },
         ]}
       />
@@ -174,7 +183,9 @@ export function ProfessionalsPage() {
         ]}
       />
 
-      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
+      {result.status === "error" && (
+        <ListError message={result.message} problems={result.problems} onClear={clearAll} />
+      )}
       <ResultCount count={result.status === "ok" ? result.data.total : null} />
       {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
         <EmptyState icon="badge" title={m.firstTitle} body={m.firstBody} action={isAdmin ? newButton : undefined} />
@@ -200,7 +211,7 @@ export function ProfessionalsPage() {
               </tr>
             </thead>
             <tbody>
-              {result.status !== "ok" ? (
+              {result.status === "error" ? null : result.status !== "ok" ? (
                 <SkeletonRows columns={10} />
               ) : (
                 result.data.items.map((p) => (

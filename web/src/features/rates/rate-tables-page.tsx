@@ -186,7 +186,7 @@ export function RateTablesPage() {
 
       <FilterBar filters={[]} values={{}} onChange={go} advanced={{ fields: advanced, conditions }} />
 
-      {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
+      {list.status === "error" && <ListError message={list.message} problems={list.problems} onClear={clearAll} />}
       <ResultCount count={list.status === "ok" ? list.data.length : null} />
       {list.status === "ok" && list.data.length === 0 && !creating && conditions.length === 0 ? (
         <EmptyState
@@ -218,7 +218,7 @@ export function RateTablesPage() {
             </tr>
           </thead>
           <tbody>
-            {list.status !== "ok" ? (
+            {list.status === "error" ? null : list.status !== "ok" ? (
               <SkeletonRows columns={6} />
             ) : (
               list.data.map((t) => (

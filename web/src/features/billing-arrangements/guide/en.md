@@ -101,6 +101,10 @@ Each **coverage** row says which kind of item of a matter the arrangement bills,
 - **Only the same client's matters** can be on an arrangement.
 - **Not covered means not billed.** An item whose matter, kind and month no arrangement covers can still be recorded, but never reaches a pre-bill. The matter's Billing card shows "Not covered".
 
+## Two save buttons
+
+**Save arrangement** saves the arrangement details and payors. Coverage is saved separately, with **Save coverage** and the reason for the change, because it changes what each matter bills. While the coverage has unsaved changes, a note under it says so; if you click **Save arrangement** then, LegalDesk asks first, because those changes would be discarded.
+
 ## Change the arrangement for a kind of item
 
 On the matter's page, in the **Billing** card, use **Change arrangement…** on a kind of item, choose the new arrangement (of the same client), the month it bills from and the reason. The current arrangement stops billing that kind the month before; items of earlier months stay with it. Both arrangements record the change in their history.

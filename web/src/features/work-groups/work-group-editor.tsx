@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
+import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess } from "@/auth/access";
@@ -207,7 +208,14 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
           }),
         ),
       );
-      setBanner(result.status === 409 ? pm.conflict : result.problems.length ? pm.attention : result.message);
+      setBanner(
+        failureText(
+          result,
+          problemText,
+          pm,
+          onFields("name", "purposes", "leadersOverMembers", "leadersOverLeaders", "members["),
+        ),
+      );
       return;
     }
     navigate(`/work-groups?saved=${encodeURIComponent(result.data.name)}`);
@@ -311,6 +319,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
             value={draft.leadersOverMembers}
             disabled={readOnly}
             labels={labels}
+            error={errors.leadersOverMembers}
             onChange={(rights) => setDraft({ ...draft, leadersOverMembers: rights })}
           />
           <fieldset className="flex flex-col gap-2 rounded-lg border p-4">
@@ -418,7 +427,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
                     <span title={m.memberEndsHelp}>{m.memberEnds}</span>
                   </Th>
                   <Th>
-                    <span className="sr-only">{m.removeMember}</span>
+                    <span className="sr-only">{m.removeColumn}</span>
                   </Th>
                 </tr>
               </thead>
@@ -621,6 +630,7 @@ function RightsFieldset({
   value,
   disabled,
   labels,
+  error,
   onChange,
 }: {
   legend: string;
@@ -629,6 +639,7 @@ function RightsFieldset({
   value: Right[];
   disabled: boolean;
   labels: Record<string, string>;
+  error?: string;
   onChange: (rights: Right[]) => void;
 }) {
   return (
@@ -637,6 +648,11 @@ function RightsFieldset({
       <p id={`work-group-${name}-help`} className="text-xs text-muted-foreground">
         {help}
       </p>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <div className="flex flex-wrap gap-4">
         {RIGHTS.map((r) => (
           <label key={r} className="flex items-center gap-2 text-sm">

@@ -250,7 +250,9 @@ export function VacationsPage() {
         </section>
       )}
       {form}
-      {list.status === "error" && <ListError message={list.message} onClear={() => setRefresh((x) => x + 1)} />}
+      {list.status === "error" && (
+        <ListError message={list.message} problems={list.problems} onClear={() => setRefresh((x) => x + 1)} />
+      )}
       {list.status === "ok" && list.data.length === 0 && !editing ? (
         <EmptyState icon="beach_access" title={m.empty} body={m.intro} />
       ) : (
@@ -267,7 +269,7 @@ export function VacationsPage() {
               </tr>
             </thead>
             <tbody>
-              {list.status !== "ok" ? (
+              {list.status === "error" ? null : list.status !== "ok" ? (
                 <SkeletonRows columns={4} />
               ) : (
                 list.data.map((v) => (

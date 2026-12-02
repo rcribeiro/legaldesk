@@ -394,17 +394,19 @@ function SearchedValues({
           {text(v)}
         </label>
       ))}
-      <RecordPicker
-        value={null}
-        search={search}
-        placeholder={m.searchToAdd}
-        clearLabel={m.clear}
-        onChange={(o) => {
-          if (!o) return;
-          setFound((f) => ({ ...f, [o.id]: o.label }));
-          onChange([...values, o.id]);
-        }}
-      />
+      <div className="min-w-60">
+        <RecordPicker
+          value={null}
+          search={search}
+          placeholder={m.searchToAdd}
+          clearLabel={m.clear}
+          onChange={(o) => {
+            if (!o) return;
+            setFound((f) => ({ ...f, [o.id]: o.label }));
+            onChange([...values, o.id]);
+          }}
+        />
+      </div>
     </div>
   );
 }

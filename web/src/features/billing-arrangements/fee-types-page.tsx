@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import {
@@ -95,7 +96,7 @@ export function FeeTypesPage() {
       setErrors(Object.fromEntries(result.problems.map((p) => [p.path, message(p)])));
       setBanner({
         kind: "error",
-        text: result.status === 409 ? pm.conflict : result.problems.length ? pm.attention : result.message,
+        text: failureText(result, message, pm, onFields("code", "method", "name", "nameEn", "nameEs")),
       });
       return;
     }
@@ -220,7 +221,7 @@ export function FeeTypesPage() {
 
       <FilterBar filters={[]} values={{}} onChange={go} advanced={{ fields: advanced, conditions }} />
 
-      {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
+      {list.status === "error" && <ListError message={list.message} problems={list.problems} onClear={clearAll} />}
       <ResultCount count={list.status === "ok" ? list.data.length : null} />
       {list.status === "ok" && list.data.length === 0 && !editing && conditions.length === 0 ? (
         <EmptyState
@@ -249,7 +250,7 @@ export function FeeTypesPage() {
             </tr>
           </thead>
           <tbody>
-            {list.status !== "ok" ? (
+            {list.status === "error" ? null : list.status !== "ok" ? (
               <SkeletonRows columns={5} />
             ) : (
               list.data.map((t) => (

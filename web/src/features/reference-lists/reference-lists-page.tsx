@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess } from "@/auth/access";
@@ -189,7 +190,7 @@ export function ReferenceListsPage() {
     setBusy(false);
     if (!result.ok) {
       setErrors(Object.fromEntries(result.problems.map((p) => [p.path, message(p)])));
-      const text = result.status === 409 ? pm.conflict : result.problems.length ? pm.attention : result.message;
+      const text = failureText(result, message, pm, onFields("code", "name", "nameEn", "nameEs", "practiceAreaId"));
       // In the dialog, the fields say what is wrong; a row action (deactivate) reports on the page.
       setBanner({ kind: "error", text });
       return;
@@ -391,7 +392,9 @@ export function ReferenceListsPage() {
         advanced={{ fields: advanced, conditions }}
       />
 
-      {entries.status === "error" && <ListError message={entries.message} onClear={clearAll} />}
+      {entries.status === "error" && (
+        <ListError message={entries.message} problems={entries.problems} onClear={clearAll} />
+      )}
       <ResultCount count={entries.status === "ok" ? entries.data.total : null} />
       {empty && !filtered ? (
         <EmptyState
@@ -424,7 +427,7 @@ export function ReferenceListsPage() {
             </tr>
           </thead>
           <tbody>
-            {entries.status !== "ok" ? (
+            {entries.status === "error" ? null : entries.status !== "ok" ? (
               <SkeletonRows columns={columns} />
             ) : (
               rows.map((e) => (

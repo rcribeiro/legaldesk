@@ -235,7 +235,9 @@ export function DataIssuesPage() {
         </form>
       )}
 
-      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
+      {result.status === "error" && (
+        <ListError message={result.message} problems={result.problems} onClear={clearAll} />
+      )}
       <ResultCount count={result.status === "ok" ? result.data.total : null} />
       {result.status === "ok" && result.data.items.length === 0 && conditions.length > 0 ? (
         <EmptyState icon="search_off" title={lm.noResults} />
@@ -257,7 +259,7 @@ export function DataIssuesPage() {
               </tr>
             </thead>
             <tbody>
-              {result.status !== "ok" ? (
+              {result.status === "error" ? null : result.status !== "ok" ? (
                 <SkeletonRows columns={6} />
               ) : (
                 result.data.items.map(({ issue, record }) => {

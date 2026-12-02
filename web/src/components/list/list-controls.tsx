@@ -1,5 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 
+import { problemMessages } from "@/api/problem-messages";
+import { problemText } from "@/api/problem-text";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -27,6 +29,11 @@ export type FilterDefinition = {
   label: string;
   options: { value: string; label: string }[];
   chipOnly?: boolean;
+  /**
+   * The choice adds an advanced-filter condition (`key` is one of `advanced.fields`, "is one of" the option) instead of a URL
+   * parameter: for fields only the advanced filter knows, such as a Reference List entry (Office, Practice Group).
+   */
+  asCondition?: boolean;
 };
 
 /**
@@ -64,7 +71,7 @@ export function FilterBar({
   const conditionText = useConditionText(advanced?.fields ?? []);
   const panelId = useId();
   const conditions = advanced?.conditions ?? [];
-  const applied = filters.filter((f) => values[f.key]);
+  const applied = filters.filter((f) => !f.asCondition && values[f.key]);
   const menu = filters.filter((f) => !f.chipOnly);
   return (
     <div className="flex flex-col gap-2" data-tour={tour}>
@@ -121,7 +128,14 @@ export function FilterBar({
                 f.options.map((o) => (
                   <DropdownMenuItem
                     key={`${f.key}=${o.value}`}
-                    onSelect={() => onChange({ [f.key]: o.value, page: "1" })}
+                    onSelect={() =>
+                      f.asCondition
+                        ? onChange({ page: "1" }, [
+                            ...conditions.filter((c) => c.field !== f.key),
+                            { field: f.key, op: "in", value: o.value },
+                          ])
+                        : onChange({ [f.key]: o.value, page: "1" })
+                    }
                   >
                     <span className="text-muted-foreground">{f.label}:</span> {o.label}
                   </DropdownMenuItem>
@@ -395,12 +409,23 @@ export function NoAccess() {
  * A list that failed to load. A link with a filter or sort the API refuses (400) says so in words and offers "Limpar filtros",
  * which leaves only the page itself. A list the User may not see (403) shows {@link NoAccess}.
  */
-export function ListError({ message, onClear }: { message: string; onClear: () => void }) {
+export function ListError({
+  message,
+  problems,
+  onClear,
+}: {
+  message: string;
+  /** The API's problems with the request: one it has words for (e.g. a phone filter without digits) is shown instead. */
+  problems?: { code: string; message: string; params?: Record<string, string> | null }[];
+  onClear: () => void;
+}) {
   const { m } = useI18n(listMessages);
+  const { m: pm, date } = useI18n(problemMessages);
   if (message.includes("HTTP 403")) return <NoAccess />;
+  const known = (problems ?? []).filter((p) => p.code in pm).map((p) => problemText(p, pm, date));
   return (
     <div role="alert" className="flex flex-wrap items-center gap-2">
-      <p>{message.includes("HTTP 400") ? m.badList : message}</p>
+      <p>{known.length > 0 ? [...new Set(known)].join(" ") : message.includes("HTTP 400") ? m.badList : message}</p>
       <Button type="button" variant="outline" size="sm" onClick={onClear}>
         <Icon name="delete_sweep" size="sm" /> {m.clearFilters}
       </Button>

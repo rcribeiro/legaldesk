@@ -205,7 +205,9 @@ export function MattersPage() {
         ]}
       />
 
-      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
+      {result.status === "error" && (
+        <ListError message={result.message} problems={result.problems} onClear={clearAll} />
+      )}
       <ResultCount count={result.status === "ok" ? result.data.total : null} atLeast={partial} />
       {partial && <p className="text-sm text-muted-foreground">{m.partialSearch}</p>}
       {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
@@ -246,7 +248,7 @@ export function MattersPage() {
               </tr>
             </thead>
             <tbody>
-              {result.status !== "ok" ? (
+              {result.status === "error" ? null : result.status !== "ok" ? (
                 <SkeletonRows columns={arrangements ? 11 : 10} />
               ) : (
                 result.data.items.map((x) => (

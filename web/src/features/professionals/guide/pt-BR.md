@@ -36,7 +36,7 @@ Abra o profissional e clique em **Inativar**: informe o motivo e a data de saíd
 
 ## Encontrar um profissional
 
-Busque por nome, sigla, OAB, usuário ou CPF. Use as abas **Ativo**, **Inativo** e **Todos**, e **Mais filtros** para categoria, sócio, usuário e pendências de cadastro.
+Busque por nome, sigla, OAB, usuário ou CPF. Use as abas **Ativo**, **Inativo** e **Todos**, e **Mais filtros** para categoria, sócio, usuário, unidade do escritório, grupo jurídico e pendências de cadastro.
 
 ## Campos do escritório
 

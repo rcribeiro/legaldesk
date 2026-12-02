@@ -36,7 +36,7 @@ Open the timekeeper and click **Deactivate**: enter a reason and the end date (t
 
 ## Find a timekeeper
 
-Search by name, initials, bar number, user name or CPF. Use the **Active**, **Inactive** and **All** tabs, and **More filters** for classification, partner, user name and data issues.
+Search by name, initials, bar number, user name or CPF. Use the **Active**, **Inactive** and **All** tabs, and **More filters** for classification, partner, user name, office, practice group and data issues.
 
 ## Your firm's fields
 

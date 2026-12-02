@@ -208,7 +208,7 @@ export function MatterReviewPage() {
           },
         ]}
       />
-      {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
+      {list.status === "error" && <ListError message={list.message} problems={list.problems} onClear={clearAll} />}
       {narrow ? (
         <p role="status" className="rounded-sm border bg-muted p-3 text-sm">
           <Icon name="filter_alt" className="mr-1 align-[-2px]" />
@@ -639,7 +639,7 @@ export function MatterReviewEntriesPage() {
           })}
         </p>
       )}
-      {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
+      {list.status === "error" && <ListError message={list.message} problems={list.problems} onClear={clearAll} />}
       {items && items.length === 0 ? (
         <EmptyState icon="fact_check" title={m.emptyTitle} body={m.emptyBody} />
       ) : (

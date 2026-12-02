@@ -157,7 +157,9 @@ export function ClientsPage() {
         ]}
       />
 
-      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
+      {result.status === "error" && (
+        <ListError message={result.message} problems={result.problems} onClear={clearAll} />
+      )}
       <ResultCount count={result.status === "ok" ? result.data.total : null} />
       {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
         <EmptyState
@@ -195,7 +197,7 @@ export function ClientsPage() {
               </tr>
             </thead>
             <tbody>
-              {result.status !== "ok" ? (
+              {result.status === "error" ? null : result.status !== "ok" ? (
                 <SkeletonRows columns={9} />
               ) : (
                 result.data.items.map((c) => (

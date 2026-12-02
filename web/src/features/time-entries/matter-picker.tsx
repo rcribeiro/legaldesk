@@ -152,7 +152,8 @@ export function MatterPicker({
       list.push({
         kind: "heading",
         key: "h-clients",
-        label: format(m.clientsFound, { count: count(current.clientCount) }),
+        label:
+          current.clientCount === 1 ? m.clientsFoundOne : format(m.clientsFound, { count: count(current.clientCount) }),
       });
       for (const c of current.clients) list.push({ kind: "client", key: `c-${c.id}`, client: c });
     }
@@ -419,7 +420,13 @@ export function MatterPicker({
         </p>
       )}
       <p role="status" className="sr-only">
-        {open && current ? format(m.count, { count: count(matterCount) }) : open && wants ? m.loading : ""}
+        {open && current
+          ? matterCount === 1
+            ? m.countOne
+            : format(m.count, { count: count(matterCount) })
+          : open && wants
+            ? m.loading
+            : ""}
       </p>
     </div>
   );

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { failureText } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { problemText } from "@/api/problem-text";
@@ -158,11 +159,11 @@ export function FirmHolidaysPage() {
 
   function fail(status: number, problems: ApiProblem[], text: string) {
     setErrors(Object.fromEntries(problems.map((p) => [p.path, message(p)])));
-    const shown = problems.find((p) => p.path === "date" && p.code === "holiday-in-closed-period");
-    setBanner({
-      kind: "error",
-      text: status === 409 ? pm.conflict : shown ? message(shown) : problems.length ? pm.attention : text,
-    });
+    // A closed period is said in the banner too: it explains why the date can't be used (the field only marks it).
+    const closed = problems.some((p) => p.code === "holiday-in-closed-period");
+    const fields = ["name", "uf", "municipalityCode", "officeId", "hoursOff", "code", "countryCode"];
+    const shown = (path: string) => fields.includes(path) || (path === "date" && !closed);
+    setBanner({ kind: "error", text: failureText({ status, message: text, problems }, message, pm, shown) });
   }
 
   async function save(h: Editing) {
@@ -492,7 +493,9 @@ export function FirmHolidaysPage() {
       )}
       {tabs}
 
-      {list.status === "error" && <ListError message={list.message} onClear={() => setRefresh((r) => r + 1)} />}
+      {list.status === "error" && (
+        <ListError message={list.message} problems={list.problems} onClear={() => setRefresh((r) => r + 1)} />
+      )}
       {list.status === "ok" && rows.length === 0 ? (
         <EmptyState
           icon="event_busy"
@@ -521,13 +524,13 @@ export function FirmHolidaysPage() {
             </tr>
           </thead>
           <tbody>
-            {list.status !== "ok" ? (
+            {list.status === "error" ? null : list.status !== "ok" ? (
               <SkeletonRows columns={6} />
             ) : (
               rows.map((h) => (
                 <tr key={h.id} className="hover:bg-muted">
                   <Td className="tabular-nums">{date(h.day)}</Td>
-                  <Td className="capitalize">{weekday(h.day)}</Td>
+                  <Td>{weekday(h.day)}</Td>
                   <Td>
                     <span className="font-semibold">{h.name}</span>
                     {h.hoursOff != null && (

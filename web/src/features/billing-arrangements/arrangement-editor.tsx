@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
@@ -8,6 +8,7 @@ import { useAccess } from "@/auth/access";
 import { accessMessages } from "@/auth/access-messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Field, InlineForm, InlineFormActions, Input, Select, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Banner } from "@/components/ui/banner";
@@ -171,6 +172,9 @@ export function ArrangementEditor() {
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const { confirm, dialog } = useConfirm();
+  const [coverageDirty, setCoverageDirty] = useState(false);
+  const onCoverageDirty = useCallback((dirty: boolean) => setCoverageDirty(dirty), []);
   const [busy, setBusy] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [deactivating, setDeactivating] = useState(params.get("deactivate") === "1");
@@ -263,6 +267,16 @@ export function ArrangementEditor() {
 
   async function save() {
     if (!client) return setErrors({ clientId: pm.required });
+    // Coverage is saved on its own (with a reason): saving only the settings would drop its unsaved rows (I-10).
+    if (
+      coverageDirty &&
+      !(await confirm({
+        title: m.unsavedCoverageTitle,
+        description: m.unsavedCoverage,
+        confirmLabel: m.saveArrangementOnly,
+      }))
+    )
+      return;
     const notNumbers = [
       ...payors.flatMap((p, i) =>
         Number.isNaN(parseDecimalInput(p.overrides.discount, locale)) ? [`payors[${i}].overrides.discount`] : [],
@@ -390,6 +404,7 @@ export function ArrangementEditor() {
 
   return (
     <section className="flex flex-col gap-6" aria-labelledby="arrangement-heading">
+      {dialog}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link
@@ -693,6 +708,7 @@ export function ArrangementEditor() {
             key={loaded.version}
             arrangement={loaded}
             canEdit={canEdit && loaded.active}
+            onDirtyChange={onCoverageDirty}
             onSaved={(a, text) => {
               setBanner({ kind: "ok", text });
               show(a);

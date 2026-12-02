@@ -63,7 +63,9 @@ export function SharedEntriesPage() {
           setStatus(v as SharedStatus);
         }}
       />
-      {first.status === "error" && <ListError message={first.message} onClear={() => setRefresh((x) => x + 1)} />}
+      {first.status === "error" && (
+        <ListError message={first.message} problems={first.problems} onClear={() => setRefresh((x) => x + 1)} />
+      )}
       {first.status === "loading" && (
         <Table>
           <tbody>
