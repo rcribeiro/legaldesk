@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
@@ -39,10 +39,13 @@ export function CoverageEditor({
   arrangement,
   canEdit,
   onSaved,
+  onDirtyChange,
 }: {
   arrangement: Arrangement;
   canEdit: boolean;
   onSaved: (a: Arrangement, message: string) => void;
+  /** Rows changed and not saved yet: the arrangement's own Save warns before they are lost (walkthrough I-10). */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const api = useApiClient();
   const { m, locale, date } = useI18n(billingMessages);
@@ -57,6 +60,10 @@ export function CoverageEditor({
   );
   const message = (p: ApiProblem) => problemText(p, pm, date);
   const set = (i: number, patch: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const comparable = (list: Row[]) =>
+    JSON.stringify(list.map((r) => [r.matterId, r.itemKind, r.from, r.to, r.discount]));
+  const dirty = comparable(rows) !== comparable(rowsOf(arrangement, locale));
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
   const known = new Map(arrangement.coverage.map((c) => [c.matterId, `${c.matterNumber} · ${c.matterTitle}`]));
   const options = matters.status === "ok" ? matters.data.items.map((x) => [x.id, `${x.number} · ${x.title}`]) : [];
   const matterOptions = new Map([...known, ...options] as [string, string][]);
@@ -107,7 +114,7 @@ export function CoverageEditor({
         <div className="overflow-x-auto rounded-lg border" role="table" aria-label={m.coverage}>
           <div
             role="row"
-            className="grid min-w-[52rem] grid-cols-[1.6fr_1fr_9rem_9rem_7rem_auto] gap-2 bg-muted px-3 py-2 text-xs font-semibold text-muted-foreground"
+            className="grid min-w-[56rem] grid-cols-[1.6fr_1fr_11rem_11rem_7rem_auto] gap-2 bg-muted px-3 py-2 text-xs font-semibold text-muted-foreground"
           >
             <span role="columnheader">{m.matter}</span>
             <span role="columnheader">{m.itemKind}</span>
@@ -132,7 +139,7 @@ export function CoverageEditor({
               <div
                 key={row.key}
                 role="row"
-                className="grid min-w-[52rem] grid-cols-[1.6fr_1fr_9rem_9rem_7rem_auto] items-center gap-2 border-t px-3 py-2"
+                className="grid min-w-[56rem] grid-cols-[1.6fr_1fr_11rem_11rem_7rem_auto] items-center gap-2 border-t px-3 py-2"
               >
                 <span role="cell" className="flex items-center gap-2">
                   <Select
@@ -217,6 +224,7 @@ export function CoverageEditor({
           })}
         </div>
       )}
+      {dirty && canEdit && <p className="text-sm text-warning">{m.unsavedCoverageHint}</p>}
       {failure && (
         <p role="alert" className="text-sm text-destructive">
           {failure}

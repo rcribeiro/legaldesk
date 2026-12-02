@@ -10,6 +10,7 @@ export const matterPickerMessages = defineMessages({
     emptyHint:
       "Digite o código do caso (1023/7), o código do cliente e uma barra (1023/), o CNPJ ou palavras do título ou do cliente.",
     clientsFound: "Clientes: {count} encontrados",
+    clientsFoundOne: "Clientes: 1 encontrado",
     seeClientMatters: "Ver casos de {client}",
     clientChip: "Cliente: {client}",
     removeClient: "Remover o filtro de cliente",
@@ -19,6 +20,7 @@ export const matterPickerMessages = defineMessages({
     noneForClient: "Nenhum caso deste cliente encontrado.",
     courtNumber: "Busca por número de processo chega com o módulo de Processos.",
     count: "{count} casos",
+    countOne: "1 caso",
     loading: "Buscando casos…",
     favorite: "Marcar {matter} como favorito",
     unfavorite: "Desmarcar {matter} como favorito",
@@ -35,6 +37,7 @@ export const matterPickerMessages = defineMessages({
     emptyHint:
       "Type the matter code (1023/7), a client code and a slash (1023/), a CNPJ, or words of the title or client.",
     clientsFound: "Clients: {count} found",
+    clientsFoundOne: "Clients: 1 found",
     seeClientMatters: "See matters of {client}",
     clientChip: "Client: {client}",
     removeClient: "Remove the client filter",
@@ -44,6 +47,7 @@ export const matterPickerMessages = defineMessages({
     noneForClient: "No matter of this client found.",
     courtNumber: "Searching by case number comes with the Dossiers module.",
     count: "{count} matters",
+    countOne: "1 matter",
     loading: "Searching matters…",
     favorite: "Mark {matter} as a favorite",
     unfavorite: "Remove {matter} from favorites",
@@ -60,6 +64,7 @@ export const matterPickerMessages = defineMessages({
     emptyHint:
       "Escribe el código del asunto (1023/7), el código del cliente y una barra (1023/), el CNPJ o palabras del título o del cliente.",
     clientsFound: "Clientes: {count} encontrados",
+    clientsFoundOne: "Clientes: 1 encontrado",
     seeClientMatters: "Ver asuntos de {client}",
     clientChip: "Cliente: {client}",
     removeClient: "Quitar el filtro de cliente",
@@ -69,6 +74,7 @@ export const matterPickerMessages = defineMessages({
     noneForClient: "No se encontró ningún asunto de este cliente.",
     courtNumber: "La búsqueda por número de expediente llega con el módulo de Expedientes.",
     count: "{count} asuntos",
+    countOne: "1 asunto",
     loading: "Buscando asuntos…",
     favorite: "Marcar {matter} como favorito",
     unfavorite: "Quitar {matter} de favoritos",

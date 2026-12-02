@@ -2,7 +2,22 @@ import { useEffect, useState } from "react";
 
 import { accessToken } from "@/auth/token";
 
-type State<T> = { status: "loading" } | { status: "ok"; data: T } | { status: "error"; message: string };
+/** A refusal's problems (`problems` of a 400/422 body), so a page can say why in the User's language. */
+export type ApiStateProblem = { path: string; code: string; message: string; params?: Record<string, string> | null };
+
+type State<T> =
+  | { status: "loading" }
+  | { status: "ok"; data: T }
+  | { status: "error"; message: string; problems?: ApiStateProblem[] };
+
+class HttpError extends Error {
+  constructor(
+    message: string,
+    readonly problems: ApiStateProblem[],
+  ) {
+    super(message);
+  }
+}
 
 /**
  * GET a JSON endpoint of the LegalDesk API, with the signed-in User's token. `null` skips the call (stays loading). It
@@ -20,11 +35,25 @@ export function useApi<T>(path: string | null): State<T> {
       signal: controller.signal,
     })
       .then(async (response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        if (!response.ok) {
+          let problems: ApiStateProblem[] = [];
+          try {
+            const body = (await response.json()) as { problems?: ApiStateProblem[] };
+            problems = Array.isArray(body.problems) ? body.problems : [];
+          } catch {
+            // not JSON: the status says enough
+          }
+          throw new HttpError(`HTTP ${response.status}`, problems);
+        }
         setState({ status: "ok", data: (await response.json()) as T });
       })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted) setState({ status: "error", message: String(error) });
+        if (!controller.signal.aborted)
+          setState({
+            status: "error",
+            message: error instanceof HttpError ? error.message : String(error),
+            problems: error instanceof HttpError ? error.problems : undefined,
+          });
       });
     return () => controller.abort();
   }, [path]);

@@ -1,6 +1,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
+import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { problemText as describe, wallClock } from "@/api/problem-text";
@@ -233,7 +234,15 @@ function UnlocksSection({ teamOnly }: { teamOnly: boolean }) {
     setBusy(false);
     if (!r.ok) {
       setErrors(Object.fromEntries(r.problems.map((p) => [p.path, text(p)])));
-      return setBanner({ kind: "error", text: r.problems.length ? pm.attention : r.message });
+      return setBanner({
+        kind: "error",
+        text: failureText(
+          r,
+          text,
+          pm,
+          onFields("clientId", "from", "matterId", "professionalId", "reason", "to", "until", "users"),
+        ),
+      });
     }
     setErrors({});
     setForm(null);
@@ -425,7 +434,15 @@ function WindowsSection() {
     setBusy(false);
     if (!r.ok) {
       setErrors(Object.fromEntries(r.problems.map((p) => [p.path, text(p)])));
-      return setBanner({ kind: "error", text: r.problems.length ? pm.attention : r.message });
+      return setBanner({
+        kind: "error",
+        text: failureText(
+          r,
+          text,
+          pm,
+          onFields("clientId", "from", "matterId", "professionalId", "reason", "to", "until", "users"),
+        ),
+      });
     }
     setErrors({});
     setForm(null);

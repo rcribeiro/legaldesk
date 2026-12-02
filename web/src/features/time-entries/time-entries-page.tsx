@@ -614,6 +614,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
           status={
             addOpen && !entryId && recordingFor && recordingFor !== me?.id ? (others[recordingFor] ?? cutoff) : cutoff
           }
+          professionalId={addOpen && !entryId && recordingFor ? recordingFor : (me?.id ?? null)}
         />
       )}
 
@@ -777,7 +778,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       )}
       {!gridView && !monthView && (
         <>
-          {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
+          {list.status === "error" && <ListError message={list.message} problems={list.problems} onClear={clearAll} />}
           <ResultCount count={list.status === "ok" ? list.data.total : null} />
           {list.status === "ok" && list.data.items.length === 0 && conditions.length > 0 ? (
             <EmptyState icon="search_off" title={lm.noResults} />
@@ -866,7 +867,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
  * The Cut-off banner (docs/specs/timesheet-policies.md, "Checks"): what is closed and when the next period closes, e.g.
  * "O período de 16/11 a 30/11 fecha em 02/12 às 12:00". Exempt Profiles are told they may still record in closed periods.
  */
-function CutoffBanner({ status }: { status: CutoffStatus }) {
+function CutoffBanner({ status, professionalId }: { status: CutoffStatus; professionalId: string | null }) {
   const { m, format, date } = useI18n(timeEntryMessages);
   const parts: string[] = [];
   if (status.closedThrough) parts.push(format(m.cutoffClosedThrough, { date: date(status.closedThrough) }));
@@ -882,6 +883,12 @@ function CutoffBanner({ status }: { status: CutoffStatus }) {
     );
   }
   if (status.exempt) parts.push(m.cutoffExempt);
+  // A Cut-off Unlock in force for this Professional: which days it reopens and until when (walkthrough I-18).
+  else
+    for (const u of status.unlocks.filter((u) => u.professionalId === professionalId))
+      parts.push(
+        format(m.cutoffUnlocked, { from: date(u.from), to: date(u.to), until: wallClock(u.until, date, m.endOfDay) }),
+      );
   if (status.closedThrough || status.next)
     parts.push(
       status.officeName ? format(m.cutoffOfficeCalendar, { office: status.officeName }) : m.cutoffFirmCalendar,

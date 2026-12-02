@@ -277,6 +277,11 @@ export const billingMessages = defineMessages({
     deactivated: "Regra inativada.",
     activated: "Regra ativada. A abrangência encerrada continua encerrada.",
     confirm: "Confirmar",
+    unsavedCoverageTitle: "Salvar a regra sem as alterações da abrangência?",
+    unsavedCoverage:
+      "A abrangência tem alterações não salvas: ela é salva à parte, com Salvar abrangência e o motivo. Se salvar só a regra agora, essas alterações serão descartadas.",
+    saveArrangementOnly: "Salvar só a regra",
+    unsavedCoverageHint: "Alterações não salvas: use Salvar abrangência.",
     inactiveBecause: "Inativa: {reason}",
     // History
     historyEmptyValue: "(vazio)",
@@ -635,6 +640,11 @@ export const billingMessages = defineMessages({
     deactivated: "Arrangement deactivated.",
     activated: "Arrangement activated. Coverage that ended stays ended.",
     confirm: "Confirm",
+    unsavedCoverageTitle: "Save the arrangement without the coverage changes?",
+    unsavedCoverage:
+      "The coverage has unsaved changes: it is saved separately, with Save coverage and the reason. If you save only the arrangement now, those changes are discarded.",
+    saveArrangementOnly: "Save the arrangement only",
+    unsavedCoverageHint: "Unsaved changes: use Save coverage.",
     inactiveBecause: "Inactive: {reason}",
     // History
     historyEmptyValue: "(blank)",
@@ -994,6 +1004,11 @@ export const billingMessages = defineMessages({
     deactivated: "Acuerdo desactivado.",
     activated: "Acuerdo activado. La cobertura terminada sigue terminada.",
     confirm: "Confirmar",
+    unsavedCoverageTitle: "¿Guardar el acuerdo sin los cambios de la cobertura?",
+    unsavedCoverage:
+      "La cobertura tiene cambios sin guardar: se guarda aparte, con Guardar cobertura y el motivo. Si guardas solo el acuerdo ahora, esos cambios se descartan.",
+    saveArrangementOnly: "Guardar solo el acuerdo",
+    unsavedCoverageHint: "Cambios sin guardar: usa Guardar cobertura.",
     inactiveBecause: "Inactivo: {reason}",
     // History
     historyEmptyValue: "(vacío)",

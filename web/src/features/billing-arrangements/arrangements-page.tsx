@@ -190,7 +190,9 @@ export function ArrangementsPage() {
         ]}
       />
 
-      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
+      {result.status === "error" && (
+        <ListError message={result.message} problems={result.problems} onClear={clearAll} />
+      )}
       <ResultCount count={result.status === "ok" ? result.data.total : null} />
       {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
         <EmptyState icon="request_quote" title={m.arrangementsEmptyTitle} body={m.arrangementsEmptyBody} />
@@ -214,7 +216,7 @@ export function ArrangementsPage() {
               </tr>
             </thead>
             <tbody>
-              {result.status !== "ok" ? (
+              {result.status === "error" ? null : result.status !== "ok" ? (
                 <SkeletonRows columns={8} />
               ) : (
                 result.data.items.map((x) => (

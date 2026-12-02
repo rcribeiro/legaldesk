@@ -101,6 +101,10 @@ Cada linha da **abrangência** diz que tipo de lançamento de um caso a regra fa
 - **Só casos do mesmo cliente** podem estar numa regra.
 - **Sem regra, não é faturado.** Um lançamento cujo caso, tipo e mês nenhuma regra cobre pode ser lançado normalmente, mas não vai para nenhuma pré-fatura. O quadro Faturamento do caso mostra "Não coberto".
 
+## Dois botões de salvar
+
+**Salvar regra** salva os dados da regra e os pagadores. A abrangência é salva à parte, com **Salvar abrangência** e o motivo da mudança, porque mexe no que cada caso fatura. Enquanto a abrangência tem alterações não salvas, um aviso abaixo dela diz isso; se você clicar em **Salvar regra** nesse momento, o LegalDesk pergunta antes, porque essas alterações seriam descartadas.
+
 ## Trocar a regra de um tipo de lançamento
 
 Na tela do caso, no quadro **Faturamento**, use **Trocar regra…** em um tipo de lançamento, escolha a nova regra (do mesmo cliente), o mês a partir do qual ela fatura e o motivo. A regra atual deixa de faturar esse tipo no mês anterior; os lançamentos de meses anteriores continuam com ela. As duas regras registram a troca no histórico.

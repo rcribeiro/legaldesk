@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
+import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess, type ProfileRef } from "@/auth/access";
@@ -326,7 +327,7 @@ function UsersTab() {
     setBusy(false);
     if (!r.ok) {
       setErrors(Object.fromEntries(r.problems.map((p) => [p.path, problemText(p)])));
-      setBanner({ kind: "error", text: r.status === 409 ? pm.conflict : r.problems.length ? pm.attention : r.message });
+      setBanner({ kind: "error", text: failureText(r, problemText, pm, onFields("login", "profileIds")) });
       return;
     }
     setErrors({});

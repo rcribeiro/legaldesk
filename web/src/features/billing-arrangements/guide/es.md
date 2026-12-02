@@ -101,6 +101,10 @@ Cada fila de la **cobertura** dice qué tipo de registro de un asunto factura el
 - **Solo asuntos del mismo cliente** pueden estar en un acuerdo.
 - **Sin cobertura, no se factura.** Un registro cuyo asunto, tipo y mes ningún acuerdo cubre se puede registrar, pero no llega a ninguna prefactura. El recuadro Facturación del asunto muestra "Sin cobertura".
 
+## Dos botones de guardar
+
+**Guardar acuerdo** guarda los datos del acuerdo y los pagadores. La cobertura se guarda aparte, con **Guardar cobertura** y el motivo del cambio, porque modifica lo que factura cada asunto. Mientras la cobertura tiene cambios sin guardar, un aviso debajo lo indica; si haces clic en **Guardar acuerdo** en ese momento, LegalDesk pregunta antes, porque esos cambios se descartarían.
+
 ## Cambiar el acuerdo de un tipo de registro
 
 En la pantalla del asunto, en el recuadro **Facturación**, usa **Cambiar acuerdo…** en un tipo de registro, elige el nuevo acuerdo (del mismo cliente), el mes desde el que factura y el motivo. El acuerdo actual deja de facturar ese tipo el mes anterior; los registros de meses anteriores se quedan con él. Ambos acuerdos registran el cambio en su historial.

@@ -60,6 +60,7 @@ export const workGroupMessages = defineMessages({
     legalTeamDuplicate:
       "Num grupo de equipe jurídica, cada profissional entra uma vez só e não pode estar em outra equipe jurídica.",
     removeMember: "Remover {name}",
+    removeColumn: "Remover",
     noMembers: "Nenhum profissional no grupo ainda.",
     inactiveProfessional: "Profissional inativo",
     save: "Salvar",
@@ -172,6 +173,7 @@ export const workGroupMessages = defineMessages({
     alreadyMember: "This timekeeper already has this role in the group.",
     legalTeamDuplicate: "In a legal team group, each timekeeper is in it once and in no other legal team.",
     removeMember: "Remove {name}",
+    removeColumn: "Remove",
     noMembers: "No timekeepers in the group yet.",
     inactiveProfessional: "Inactive timekeeper",
     save: "Save",
@@ -287,6 +289,7 @@ export const workGroupMessages = defineMessages({
     legalTeamDuplicate:
       "En un grupo de equipo jurídico, cada profesional entra una sola vez y no puede estar en otro equipo jurídico.",
     removeMember: "Quitar a {name}",
+    removeColumn: "Quitar",
     noMembers: "Todavía no hay profesionales en el grupo.",
     inactiveProfessional: "Profesional inactivo",
     save: "Guardar",

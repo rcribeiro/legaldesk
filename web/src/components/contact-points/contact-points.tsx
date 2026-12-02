@@ -99,7 +99,7 @@ function ContactPointList<T extends Common>({
                 <Input
                   aria-label={`${m.label} ${n}`}
                   placeholder={m.labelPlaceholder}
-                  className="w-40"
+                  className="w-52"
                   maxLength={60}
                   value={item.label ?? ""}
                   readOnly={readOnly || item.archived}

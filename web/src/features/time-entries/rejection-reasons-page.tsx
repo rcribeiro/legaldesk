@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { EmptyState, ListError, ResultCount, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
@@ -48,7 +49,7 @@ export function RejectionReasonsPage() {
     if (!result.ok) {
       const onName = result.problems.find((p) => p.path === "name");
       setError(onName ? message(onName) : null);
-      setBanner({ kind: "error", text: result.status === 409 ? pm.conflict : onName ? pm.attention : result.message });
+      setBanner({ kind: "error", text: failureText(result, message, pm, onFields("name")) });
       return;
     }
     setError(null);
@@ -125,7 +126,9 @@ export function RejectionReasonsPage() {
       )}
       {form}
 
-      {list.status === "error" && <ListError message={list.message} onClear={() => setRefresh((r) => r + 1)} />}
+      {list.status === "error" && (
+        <ListError message={list.message} problems={list.problems} onClear={() => setRefresh((r) => r + 1)} />
+      )}
       <ResultCount count={list.status === "ok" ? list.data.length : null} />
       {list.status === "ok" && list.data.length === 0 && !editing ? (
         <EmptyState
@@ -151,7 +154,7 @@ export function RejectionReasonsPage() {
               </tr>
             </thead>
             <tbody>
-              {list.status !== "ok" ? (
+              {list.status === "error" ? null : list.status !== "ok" ? (
                 <SkeletonRows columns={3} />
               ) : (
                 list.data.map((r) => (
