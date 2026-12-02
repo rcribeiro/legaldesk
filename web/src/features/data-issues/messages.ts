@@ -181,6 +181,22 @@ export const dataIssueMessages = defineMessages({
       "O pagador do sistema anterior não pôde ser trazido; o próprio cliente ficou como pagador. Confira os pagadores na regra de faturamento do caso e salve.",
     professional: "Profissional",
     timeEntry: "Lançamento de horas",
+    "scheduled-vacation": "Férias agendadas",
+    "vacation-day-not-created": "Dia de férias sem lançamento",
+    "vacation-day-not-created.help":
+      "As férias aprovadas no sistema anterior foram agendadas, mas este dia não recebeu lançamento (o valor diz o motivo). Resolva o motivo e salve as férias de novo em Tempo › Férias: salvar cria os dias que faltam.",
+    "vacation-request-overlapped": "Férias sobrepostas a outras",
+    "vacation-request-overlapped.help":
+      "No sistema anterior havia duas solicitações de férias aprovadas com dias em comum. Os dias em comum ficaram numa só; o valor diz o período pedido. Confira as férias do profissional.",
+    "vacation-template-matter-not-internal": "Caso do modelo de férias trocado",
+    "vacation-template-matter-not-internal.help":
+      "O caso do modelo das férias não é do cliente interno do escritório; os lançamentos foram para o caso de férias de Configurações. Confira os lançamentos das férias.",
+    "vacation-was-pending-approval": "Férias que estavam em aprovação",
+    "vacation-was-pending-approval.help":
+      "No sistema anterior estas férias ainda aguardavam aprovação. Elas foram agendadas e os lançamentos estão pendentes: aprovar ou recusar os lançamentos decide as férias.",
+    "vacation-template-unmapped": "Modelo de férias incompleto",
+    "vacation-template-unmapped.help":
+      "O caso ou o tipo de atividade do modelo das férias não foi trazido; valeram os de Configurações. Confira os lançamentos das férias.",
     fixedFeeInstalment: "Parcela de honorário fixo",
     workGroup: "Grupo de trabalho",
     "work-group-unknown-professional": "Integrante não encontrado",
@@ -516,6 +532,22 @@ export const dataIssueMessages = defineMessages({
       "The payor from the legacy system couldn't be brought over, so the client became the payor. Check the payors on the matter's billing arrangement and save.",
     professional: "Timekeeper",
     timeEntry: "Time entry",
+    "scheduled-vacation": "Scheduled vacation",
+    "vacation-day-not-created": "Vacation day without an entry",
+    "vacation-day-not-created.help":
+      "The vacation approved in the previous system was scheduled, but this day got no entry (the value says why). Fix the reason and save the vacation again in Time › Vacations: saving creates the missing days.",
+    "vacation-request-overlapped": "Vacation overlapping another",
+    "vacation-request-overlapped.help":
+      "In the previous system two approved vacation requests shared days. The shared days went to one of them; the value is the period requested. Check the timekeeper's vacations.",
+    "vacation-template-matter-not-internal": "Vacation template matter replaced",
+    "vacation-template-matter-not-internal.help":
+      "The vacation template's matter isn't a matter of the firm's internal client; the entries went to the vacation matter in Settings. Check the vacation's entries.",
+    "vacation-was-pending-approval": "Vacation that was awaiting approval",
+    "vacation-was-pending-approval.help":
+      "In the previous system this vacation was still awaiting approval. It was scheduled and its entries are pending: approving or rejecting the entries decides it.",
+    "vacation-template-unmapped": "Incomplete vacation template",
+    "vacation-template-unmapped.help":
+      "The vacation template's matter or activity type wasn't brought over; the ones in Settings were used. Check the vacation's entries.",
     fixedFeeInstalment: "Flat fee installment",
     workGroup: "Work group",
     "work-group-unknown-professional": "Member not found",
@@ -851,6 +883,22 @@ export const dataIssueMessages = defineMessages({
       "No se pudo traer el pagador del sistema anterior; el propio cliente quedó como pagador. Revisa los pagadores en el acuerdo de facturación del asunto y guarda.",
     professional: "Profesional",
     timeEntry: "Registro de horas",
+    "scheduled-vacation": "Vacaciones programadas",
+    "vacation-day-not-created": "Día de vacaciones sin registro",
+    "vacation-day-not-created.help":
+      "Las vacaciones aprobadas en el sistema anterior se programaron, pero este día no recibió registro (el valor dice el motivo). Resuelve el motivo y guarda las vacaciones de nuevo en Tiempo › Vacaciones: guardar crea los días que faltan.",
+    "vacation-request-overlapped": "Vacaciones superpuestas a otras",
+    "vacation-request-overlapped.help":
+      "En el sistema anterior había dos solicitudes de vacaciones aprobadas con días en común. Los días en común quedaron en una sola; el valor es el período pedido. Revisa las vacaciones del profesional.",
+    "vacation-template-matter-not-internal": "Asunto de la plantilla de vacaciones reemplazado",
+    "vacation-template-matter-not-internal.help":
+      "El asunto de la plantilla de vacaciones no es del cliente interno del estudio; los registros fueron al asunto de vacaciones de Configuración. Revisa los registros de las vacaciones.",
+    "vacation-was-pending-approval": "Vacaciones que estaban en aprobación",
+    "vacation-was-pending-approval.help":
+      "En el sistema anterior estas vacaciones aún esperaban aprobación. Se programaron y sus registros están pendientes: aprobar o rechazar los registros las decide.",
+    "vacation-template-unmapped": "Plantilla de vacaciones incompleta",
+    "vacation-template-unmapped.help":
+      "El asunto o el tipo de actividad de la plantilla de vacaciones no se trajo; se usaron los de Configuración. Revisa los registros de las vacaciones.",
     fixedFeeInstalment: "Cuota de honorario fijo",
     workGroup: "Grupo de trabajo",
     "work-group-unknown-professional": "Integrante no encontrado",

@@ -35,7 +35,11 @@ internal sealed class ScheduledVacationService(
         return Outcome<IReadOnlyList<ScheduledVacationView>>.Ok(list.Select(View).ToList());
     }
 
-    public async Task<Outcome<VacationResult>> CreateAsync(ScheduledVacationInput input, Actor actor, CancellationToken ct)
+    public Task<Outcome<VacationResult>> CreateAsync(ScheduledVacationInput input, Actor actor, CancellationToken ct) =>
+        CreateAsync(input, actor, null, ct);
+
+    /// <param name="legacyKey">A migrated vacation's legacy key (the Pre-load, ADR-0016); null for one scheduled here.</param>
+    internal async Task<Outcome<VacationResult>> CreateAsync(ScheduledVacationInput input, Actor actor, (string Source, string Id)? legacyKey, CancellationToken ct)
     {
         if ((input.ProfessionalId ?? await entries.OwnProfessionalAsync(actor, ct)) is not { } pid)
         {
@@ -54,6 +58,11 @@ internal sealed class ScheduledVacationService(
         }
 
         var vacation = ScheduledVacation.Create(data, actor.Login, clock.Now);
+        if (legacyKey is { } key)
+        {
+            vacation.SetLegacyKey(key.Source, key.Id);
+        }
+
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
             // Under the Professional's lock, so two overlapping vacations can't both pass the check.
@@ -123,9 +132,7 @@ internal sealed class ScheduledVacationService(
 
         var after = Days(vacation.From, vacation.To);
         var removed = await RemoveEntriesAsync(vacation.Id, before.Except(after).ToHashSet(), actor, ct);
-        // Days it made once stay made, even when the User deleted or moved that entry since: only refused or never created ones return.
-        var made = (await db.ScheduledVacationDays.AsNoTracking().Where(d => d.VacationId == vacation.Id).Select(d => d.Day).ToListAsync(ct)).ToHashSet();
-        var created = await CreateEntriesAsync(vacation, after.Where(d => !made.Contains(d)).ToList(), actor, ct);
+        var created = await CreateMissingAsync(vacation, actor, ct);
         return Outcome<VacationResult>.Ok(new VacationResult(View(vacation), [.. removed, .. created]));
     }
 
@@ -150,6 +157,23 @@ internal sealed class ScheduledVacationService(
         await db.SaveChangesAsync(ct);
         var removed = await RemoveEntriesAsync(vacation.Id, null, actor, ct);
         return Outcome<VacationResult>.Ok(new VacationResult(View(vacation), removed));
+    }
+
+    /// <summary>
+    /// Creates the entry of every day of a vacation (not canceled) that has none: the Pre-load's rerun (docs/specs/timesheet-productivity.md
+    /// §6) fills the days refused before. Null when there is no such vacation.
+    /// </summary>
+    internal async Task<IReadOnlyList<CopyItem>?> FillMissingDaysAsync(Guid id, Actor actor, CancellationToken ct) =>
+        await db.ScheduledVacations.AsNoTracking().FirstOrDefaultAsync(v => v.Id == id && !v.Canceled, ct) is { } vacation
+            ? await CreateMissingAsync(vacation, actor, ct)
+            : null;
+
+    /// <summary>The entries of the vacation's days that have none yet (non-working days are skipped by <see cref="CreateEntriesAsync"/>).</summary>
+    private async Task<List<CopyItem>> CreateMissingAsync(ScheduledVacation vacation, Actor actor, CancellationToken ct)
+    {
+        // Days it made once stay made, even when the User deleted or moved that entry since: only refused or never created ones return.
+        var made = (await db.ScheduledVacationDays.AsNoTracking().Where(d => d.VacationId == vacation.Id).Select(d => d.Day).ToListAsync(ct)).ToHashSet();
+        return await CreateEntriesAsync(vacation, Days(vacation.From, vacation.To).Where(d => !made.Contains(d)).ToList(), actor, ct);
     }
 
     /// <summary>Creates the entries of <paramref name="days"/> that are working days, one at a time, each answered.</summary>

@@ -131,7 +131,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         // The Tenant's Data Issues, raised once however often the Pre-load runs, with the legacy value for the Tenant to see.
         // Billing's Pre-load raises its own Matter issues (BillingArrangementsPreloadTests): not this step's.
         var issues = (await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.Entity != "professional" && i.Entity != "time-entry" && i.Entity != "work-group" && i.Entity != "firm-holiday"
-                && i.Entity != "rate-table" && i.Entity != "rate-rule" && i.Entity != "matter-rate-terms" && i.Entity != "time-entry-valuation" && i.Entity != "fixed-fee-instalment").ToListAsync(ct)) // other steps' own tests check theirs
+                && i.Entity != "rate-table" && i.Entity != "rate-rule" && i.Entity != "matter-rate-terms" && i.Entity != "time-entry-valuation" && i.Entity != "fixed-fee-instalment" && i.Entity != "scheduled-vacation").ToListAsync(ct)) // other steps' own tests check theirs
             .Where(i => !LegalDesk.Modules.Legal.Contracts.MatterPayorIssues.RaisedByBillingPreload.Contains(i.Code)).ToList();
         Assert.Equal(
             ["client:client-group-not-found", "client:close-date-inferred", "client:responsible-partner-not-found", "matter:close-date-inferred",

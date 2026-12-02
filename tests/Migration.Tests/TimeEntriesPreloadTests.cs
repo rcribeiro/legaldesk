@@ -44,6 +44,7 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         await using (var scope = services.CreateTenantScope("te_preload"))
         {
             before = await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.AsNoTracking()
+                .Where(e => e.LegacyId != null) // the migrated rows; the vacations' Pre-load creates new entries of its own
                 .ToDictionaryAsync(e => e.LegacyId!, e => (e.Id, e.Version), ct);
         }
 
@@ -52,7 +53,7 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
 
         await using var tenant = services.CreateTenantScope("te_preload");
         var db = tenant.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
-        var entries = await db.TimeEntries.AsNoTracking().ToDictionaryAsync(e => e.LegacyId!, ct);
+        var entries = await db.TimeEntries.AsNoTracking().Where(e => e.LegacyId != null).ToDictionaryAsync(e => e.LegacyId!, ct);
         Assert.Equal(8 + Bulk, entries.Count);
         // A rerun matches by legacy key and leaves unchanged rows untouched (same id, same version).
         Assert.All(entries, e => Assert.Equal(before[e.Key], (e.Value.Id, e.Value.Version)));

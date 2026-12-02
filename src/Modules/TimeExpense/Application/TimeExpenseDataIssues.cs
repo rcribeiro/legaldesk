@@ -190,7 +190,8 @@ internal static class TimeExpenseDataIssues
 /// <summary>Labels and screen links of Professionals in the Data Issues list (glossary: Data Issue).</summary>
 internal sealed class TimeExpenseDataIssueRecords(TimeExpenseDbContext db, IPersonDirectory persons) : IDataIssueRecords
 {
-    public IReadOnlyCollection<string> Entities { get; } = [TimeExpenseDataIssues.Professional, TimeExpenseDataIssues.TimeEntry, TimeExpenseDataIssues.WorkGroup];
+    public IReadOnlyCollection<string> Entities { get; } =
+        [TimeExpenseDataIssues.Professional, TimeExpenseDataIssues.TimeEntry, TimeExpenseDataIssues.WorkGroup, Preload.ScheduledVacationsPreload.Entity];
 
     public async Task<IReadOnlyDictionary<Guid, DataIssueRecord>> DescribeAsync(string entity, IReadOnlyCollection<Guid> recordIds, CancellationToken ct)
     {
@@ -202,6 +203,24 @@ internal sealed class TimeExpenseDataIssueRecords(TimeExpenseDbContext db, IPers
                 foreach (var g in await db.WorkGroups.AsNoTracking().Where(g => chunk.Contains(g.Id)).Select(g => new { g.Id, g.Name }).ToListAsync(ct))
                 {
                     result[g.Id] = new(g.Name, $"/work-groups/{g.Id}");
+                }
+            }
+
+            return result;
+        }
+
+        if (entity == Preload.ScheduledVacationsPreload.Entity)
+        {
+            foreach (var chunk in recordIds.Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+            {
+                var rows = await db.ScheduledVacations.AsNoTracking().Where(v => chunk.Contains(v.Id))
+                    .Select(v => new { v.Id, v.From, v.To, v.ProfessionalId }).ToListAsync(ct);
+                var ids = rows.Select(v => v.ProfessionalId).Distinct().ToList();
+                var initials = await db.Professionals.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Initials, ct);
+                foreach (var v in rows)
+                {
+                    result[v.Id] = new($"{v.From:yyyy-MM-dd} – {v.To:yyyy-MM-dd} · {initials.GetValueOrDefault(v.ProfessionalId)}",
+                        $"/time-entries/vacations?professionalId={v.ProfessionalId}");
                 }
             }
 
