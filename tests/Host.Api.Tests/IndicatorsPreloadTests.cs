@@ -241,13 +241,26 @@ public sealed class IndicatorsPreloadTests(DatabaseFixture database)
 
         private static Dictionary<string, object?> Currency(string code, string symbol, string type, string? end, string? integration) => new()
         {
-            ["CHAVE"] = code, ["CODIGO"] = code, ["SIGLA"] = symbol, ["DESCRICAO"] = symbol, ["TIPO"] = type, ["ATIVO"] = "S", ["FIM"] = end, ["INTEGRACAO"] = integration,
+            ["CHAVE"] = code,
+            ["CODIGO"] = code,
+            ["SIGLA"] = symbol,
+            ["DESCRICAO"] = symbol,
+            ["TIPO"] = type,
+            ["ATIVO"] = "S",
+            ["FIM"] = end,
+            ["INTEGRACAO"] = integration,
         };
 
         private static Dictionary<string, object?> Rate(int table, string from, string to, string day, string value, string? source = null, string? note = null) => new()
         {
-            ["CHAVE"] = $"{table}/{day}", ["TABELA"] = table.ToString(System.Globalization.CultureInfo.InvariantCulture), ["DE"] = from, ["PARA"] = to, ["DIA"] = day,
-            ["VALOR"] = value, ["FONTE"] = source, ["OBS"] = note,
+            ["CHAVE"] = $"{table}/{day}",
+            ["TABELA"] = table.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["DE"] = from,
+            ["PARA"] = to,
+            ["DIA"] = day,
+            ["VALOR"] = value,
+            ["FONTE"] = source,
+            ["OBS"] = note,
         };
 
         public Task<IReadOnlyList<LegacyTable>> ListTablesAsync(IReadOnlyCollection<string> schemas, CancellationToken cancellationToken) => throw new NotSupportedException();
