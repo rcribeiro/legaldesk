@@ -498,7 +498,8 @@ internal sealed class EmissionGenerator(
         var inForce = PrebillInputBuilder.Discounts(arrangement, timeMonths);
         var discounts = inForce.Terms;
         var mathInput = PrebillInputBuilder.Build(arrangement, inForce, PrebillInputBuilder.MatterDiscounts(arrangement, monthsByMatter), matterCodes, mathLines,
-            instalments.Select(i => new InstalmentAmount(i.MatterId, Amount(i), Months.Start(i.ReferenceStart))).ToList(), lineMatters, adjustments) with { Cap = cap };
+            instalments.Select(i => new InstalmentAmount(i.MatterId, Amount(i), Months.Start(i.ReferenceStart))).ToList(), lineMatters, adjustments) with
+        { Cap = cap };
         var ordered = mathInput.Matters.Select(m => m.MatterId).ToList();
         var payors = arrangement.PayorsInOrder();
         var result = PrebillMath.Compute(mathInput);

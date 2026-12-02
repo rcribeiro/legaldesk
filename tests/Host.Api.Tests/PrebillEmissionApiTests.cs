@@ -476,7 +476,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         var ct = TestContext.Current.CancellationToken;
 
         // billing-methods-m3.md §5 example 7 at 400,00/h: M1 on HORA-LF, per-invoice cap 1.000,00. September 3,5 h = 1.400,00 → 1.000,00,
-        // 400,00 carried; October 1,75 h = 700,00 → 700,00 + 300,00 drawn, 100,00 carried; November no time → 100,00 drawn.
+        // 400,00 carried; October 2 h = 800,00 → 800,00 + 200,00 drawn, 200,00 carried; November no time → 200,00 drawn.
         var id = await CapArrangementAsync(s, "HORA-LF", new { invoiceAmount = 1000m }, ct);
         await s.EntryAsync(s.M1, s.Cf, "2026-09-10", 210);
         await s.BatchAsync(new { arrangementIds = new[] { id }, feesFrom = "2026-09-01", feesTo = "2026-09-30" });
@@ -485,25 +485,25 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         Assert.Equal(["InvoiceCapExcess:-400.00", "Time:1400.00"], await LineKindsAsync(s, september, ct));
         Assert.Equal((0m, 400.00m), await CapStateAsync(s, id, ct));
 
-        await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 105);
+        await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 120);
         await s.BatchAsync(new { arrangementIds = new[] { id }, feesFrom = "2026-10-01", feesTo = "2026-10-31" });
         var october = await LatestAsync(s, id, ct);
         Assert.Equal(1000.00m, (decimal)october["total"]!);
-        Assert.Equal(["CarriedBalanceDraw:300.00", "Time:700.00"], await LineKindsAsync(s, october, ct));
-        Assert.Equal((0m, 100.00m), await CapStateAsync(s, id, ct));
+        Assert.Equal(["CarriedBalanceDraw:200.00", "Time:800.00"], await LineKindsAsync(s, october, ct));
+        Assert.Equal((0m, 200.00m), await CapStateAsync(s, id, ct));
 
         // No time in November: the arrangement still gets a unit and a Pre-bill drawing what is left, on its lead Matter.
         await s.BatchAsync(new { all = true, feesFrom = "2026-11-01", feesTo = "2026-11-30" });
         var november = await LatestAsync(s, id, ct);
-        Assert.Equal(100.00m, (decimal)november["total"]!);
-        Assert.Equal(["CarriedBalanceDraw:100.00"], await LineKindsAsync(s, november, ct));
+        Assert.Equal(200.00m, (decimal)november["total"]!);
+        Assert.Equal(["CarriedBalanceDraw:200.00"], await LineKindsAsync(s, november, ct));
         Assert.Equal((0m, 0m), await CapStateAsync(s, id, ct));
 
-        // Cancelling October's Pre-bill gives back its draw (and its entries): 300,00 carried again, written as a reversing ledger row.
+        // Cancelling October's Pre-bill gives back its draw (and its entries): 200,00 carried again, written as a reversing ledger row.
         await s.Api.PostAsJsonAsync($"/api/prebills/{october["id"]}/cancel", new { version = (int)october["version"]!, reason = "Revisar" }, ct).OkAsync(ct);
-        Assert.Equal((0m, 300.00m), await CapStateAsync(s, id, ct));
+        Assert.Equal((0m, 200.00m), await CapStateAsync(s, id, ct));
         var ledger = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{id}/cap-ledger", ct))!["items"]!.AsArray();
-        Assert.Equal(["Carry:400.00", "Draw:-300.00", "Draw:-100.00", "Draw:300.00"],
+        Assert.Equal(["Carry:400.00", "Draw:-200.00", "Draw:-200.00", "Draw:200.00"],
             ledger.Reverse().Select(e => $"{(string)e!["kind"]!}:{(decimal)e["amount"]!:0.00}"));
     }
 
