@@ -17,7 +17,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-SHARDS=5          # keep in sync with the backend-oracle matrix in .github/workflows/ci.yml
+SHARDS=6          # keep in sync with the backend-oracle matrix in .github/workflows/ci.yml
 WARN_MINUTES=25   # a shard's tests past this: refresh the timings file (or add a shard)
 TIMINGS=scripts/oracle-shard-timings.tsv
 NS=LegalDesk.Host.Api.Tests
