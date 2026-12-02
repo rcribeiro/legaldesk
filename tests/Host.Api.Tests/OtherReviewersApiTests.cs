@@ -99,7 +99,7 @@ public sealed class OtherReviewersApiTests(DatabaseFixture database)
 
         // The export names them, separated by "; ".
         var csv = await api.ExportStringAsync("matters", $"f=reviewerAny:in:{carla}&sort=title", ct);
-        Assert.Contains("other_reviewers", csv, StringComparison.Ordinal);
+        Assert.Contains(ExportClient.H("other_reviewers"), csv, StringComparison.Ordinal);
         Assert.Contains("Carla Fictícia", csv, StringComparison.Ordinal);
 
         // Other modules read the route from the Matter itself.

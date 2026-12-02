@@ -66,10 +66,10 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
 
         // Exports (ADR-0048): the Pre-bill as the list shows it, and its lines in the page's order with their texts.
         var listCsv = (await s.Api.ExportStringAsync("prebills", $"arrangementId={arrangement["id"]}", ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.StartsWith("number;state;client_code;client_name;arrangement_code", listCsv[0], StringComparison.Ordinal);
+        Assert.StartsWith(ExportClient.Headers("number", "state", "client_code", "client_name", "arrangement_code"), listCsv[0], StringComparison.Ordinal);
         Assert.Equal(2, listCsv.Length);
         var linesCsv = (await s.Api.ExportStringAsync("prebill-lines", $"prebillId={row["id"]}", ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.StartsWith("prebill_number;matter_code;matter_title;day;kind;billed_as;activity_type;narrative", linesCsv[0], StringComparison.Ordinal);
+        Assert.StartsWith(ExportClient.Headers("prebill_number", "matter_code", "matter_title", "day", "kind", "billed_as", "activity_type", "narrative"), linesCsv[0], StringComparison.Ordinal);
         Assert.Equal(lines.Count + 1, linesCsv.Length);
         Assert.All(linesCsv.Skip(1), l => Assert.Contains("\"Pesquisa fictícia\"", l, StringComparison.Ordinal));
         Assert.Equal(HttpStatusCode.BadRequest, (await s.Api.PostAsJsonAsync("/api/exports", new { list = "prebill-lines", query = "" }, ct)).StatusCode);
@@ -281,7 +281,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         var listed = (await s.Api.GetFromJsonAsync<JsonObject>("/api/billing-arrangements?f=billingStopped:eq:true", ct))!["items"]!.AsArray();
         Assert.Equal((string)arrangement["id"]!, (string)Assert.Single(listed)!["id"]!);
         var csv = (await s.Api.ExportStringAsync("billing-arrangements", "f=billingStopped:eq:true", ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Contains("billing_stopped_fees", csv[0], StringComparison.Ordinal);
+        Assert.Contains(ExportClient.H("billing_stopped_fees"), csv[0], StringComparison.Ordinal);
 
         var batch = await s.BatchAsync(new { arrangementIds = new[] { (string)arrangement["id"]! }, feesTo = "2026-10-31" });
         var unit = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}/units", ct))!["items"]![0]!;

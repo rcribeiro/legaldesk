@@ -129,7 +129,7 @@ internal sealed partial class MatterService(
         string? Name(Guid? id) => ProfessionalRef.Of(id, people)?.Name;
         List<(string, Func<MatterListItem, object?>)> columns = [
             ("code", r => r.Code), ("client_code", r => r.ClientCode), ("client_name", r => r.ClientName), ("number", r => r.Number), ("title", r => r.Title),
-            ("status", r => r.Status.ToString()), ("active", r => r.Active), ("time_entries_blocked", r => r.TimeEntriesBlocked),
+            ("status", r => r.Status), ("active", r => r.Active), ("time_entries_blocked", r => r.TimeEntriesBlocked),
             ("expenses_blocked", r => r.ExpensesBlocked), ("opened_on", r => r.OpenedOn), ("open_issues", r => r.OpenIssues),
             ("responsible_partner_initials", r => Initials(r.Ids.Responsible)), ("responsible_partner", r => Name(r.Ids.Responsible)),
             ("requesting_professional_initials", r => Initials(r.Ids.Requesting)), ("requesting_professional", r => Name(r.Ids.Requesting)),
