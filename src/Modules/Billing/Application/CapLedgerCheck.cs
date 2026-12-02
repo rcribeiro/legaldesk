@@ -19,24 +19,49 @@ internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock, IM
 {
     public const string Mismatch = "cap-ledger-mismatch";
 
-    /// <summary>The key of the counter row whose lock one check of a Tenant holds while it runs (<see cref="BillingDbContext.NextAsync"/>).</summary>
-    public const string RunLockKey = "cap-ledger-check";
-    public const string SystemUser = "system";
-    public const int PageSize = 1000;
+    /// <summary>The Billing counter row that holds the check's lease: its value is when the running check's lease ends (Unix seconds), else in the past.</summary>
+    public const string LeaseKey = "cap-ledger-check-lease";
+
+    /// <summary>How long a check may hold the lease; a Worker that dies mid-check frees the Tenant after it (a check takes seconds).</summary>
+    public static readonly TimeSpan Lease = TimeSpan.FromMinutes(30);
 
     /// <summary>
-    /// One check of the Tenant, in one transaction that first takes the row lock of the counter <see cref="RunLockKey"/>: a second Worker
-    /// checking the same Tenant at the same moment waits for the first to commit, then reads the issues it wrote, so the two never insert
-    /// the same issue twice. The pages are only read (no lock on arrangements or the ledger: Pre-bills keep being written meanwhile).
+    /// One check of the Tenant at a time, by a lease: a single conditional update claims it (the counter row <see cref="LeaseKey"/> from a
+    /// past instant to now + <see cref="Lease"/>, the same statement on PostgreSQL and Oracle); a second Worker that finds it held skips the
+    /// Tenant this night (<see cref="CapLedgerCheckResult.Skipped"/>), so two never raise one issue twice. The check itself runs in short
+    /// statements (one per page, then one save), never in one long transaction; the lease is released at the end, or lapses.
     /// </summary>
     public async Task<CapLedgerCheckResult> CheckAsync(CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await db.NextAsync(RunLockKey, ct);
-        var result = await CheckLockedAsync(ct);
-        await transaction.CommitAsync(ct);
-        return result;
+        var now = clock.Now.ToUnixTimeSeconds();
+        var until = now + (long)Lease.TotalSeconds;
+        if (!await ClaimAsync(now, until, ct))
+        {
+            if (await db.Counters.AnyAsync(c => c.Key == LeaseKey, ct))
+            {
+                return new CapLedgerCheckResult(0, 0, Skipped: true); // another check holds the lease
+            }
+
+            await db.NextAsync(LeaseKey, ct); // the Tenant's first check: the row, at 1 (long past)
+            if (!await ClaimAsync(now, until, ct))
+            {
+                return new CapLedgerCheckResult(0, 0, Skipped: true);
+            }
+        }
+
+        try
+        {
+            return await CheckLockedAsync(ct);
+        }
+        finally
+        {
+            // Released only if still ours (a check that outlived its lease leaves the next one's alone).
+            await db.Counters.Where(c => c.Key == LeaseKey && c.Value == until).ExecuteUpdateAsync(u => u.SetProperty(c => c.Value, 0L), CancellationToken.None);
+        }
     }
+
+    private async Task<bool> ClaimAsync(long now, long until, CancellationToken ct) =>
+        await db.Counters.Where(c => c.Key == LeaseKey && c.Value < now).ExecuteUpdateAsync(u => u.SetProperty(c => c.Value, until), ct) == 1;
 
     private async Task<CapLedgerCheckResult> CheckLockedAsync(CancellationToken ct)
     {
@@ -185,4 +210,5 @@ internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock, IM
 
 /// <param name="Arrangements">How many arrangements with a Cap Ledger or running amounts were checked.</param>
 /// <param name="Mismatches">How many differ from their ledger (each an open Billing Issue).</param>
-public sealed record CapLedgerCheckResult(int Arrangements, int Mismatches);
+/// <param name="Skipped">Another check of the Tenant held the lease: this one did nothing.</param>
+public sealed record CapLedgerCheckResult(int Arrangements, int Mismatches, bool Skipped = false);

@@ -575,7 +575,8 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         async Task<JsonArray> IssuesAsync(string state) =>
             (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?code=cap-ledger-mismatch&state={state}", ct))!["items"]!.AsArray();
 
-        // Everything adds up: nothing raised, three statements (the run lock, one page of arrangements with their ledger sums, the open mismatches).
+        // Everything adds up: nothing raised, four statements (claim the lease, one page of arrangements with their ledger sums, the open mismatches, release).
+        Assert.Equal((1, 0), await CheckAsync()); // the Tenant's first check also creates its lease row
         await QueryBudgets.MeasuredWorkAsync("Cap Ledger check, a run with nothing to raise", async () => Assert.Equal((1, 0), await CheckAsync()));
         Assert.Empty(await IssuesAsync("Open"));
 
@@ -700,7 +701,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
             await LegalDesk.Modules.Billing.BillingModule.RunCapLedgerCheckAsync(scope.ServiceProvider, ct);
         }
 
-        // Two Workers checking the Tenant at once: the second waits for the first's run lock and finds its issue, so there is one.
+        // Two Workers checking the Tenant at once: one holds the lease, the other skips, so there is one issue.
         await Task.WhenAll(CheckAsync(), CheckAsync());
         var first = (await s.Api.GetFromJsonAsync<JsonObject>("/api/billing-issues?code=cap-ledger-mismatch&state=Open", ct))!["items"]!.AsArray().Single()!;
         Assert.Equal(s.M1, (string)first["matter"]!["id"]!);
