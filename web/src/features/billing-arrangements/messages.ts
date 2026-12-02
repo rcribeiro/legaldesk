@@ -209,6 +209,13 @@ export const billingMessages = defineMessages({
     "change.InstalmentApproved": "Parcela aprovada",
     "change.InstalmentUnapproved": "Aprovação de parcela removida",
     "change.InstalmentDeleted": "Parcela excluída",
+    "change.MinimumPeriodsConfirmed": "Cobrança dos períodos do valor mínimo confirmada",
+    minimumPeriodsPending: "{count} períodos encerrados ainda não cobrados ({from} a {to}).",
+    minimumPeriodsNeedConfirm:
+      "Mais de três períodos de uma vez só são cobrados depois de confirmar; ou mude a referência inicial do fixo.",
+    minimumPeriodsConfirmedNote: "A cobrança de todos eles foi confirmada: o próximo lote os cobra.",
+    minimumPeriodsConfirm: "Cobrar os {count} períodos",
+    minimumPeriodsConfirmed: "Cobrança dos períodos confirmada. O próximo lote os cobra.",
     // Discounts and presentation (spec §3, §5)
     discounts: "Descontos",
     discountsHelp:
@@ -553,6 +560,13 @@ export const billingMessages = defineMessages({
     "change.InstalmentApproved": "Installment approved",
     "change.InstalmentUnapproved": "Installment approval removed",
     "change.InstalmentDeleted": "Installment deleted",
+    "change.MinimumPeriodsConfirmed": "Billing of the minimum fee periods confirmed",
+    minimumPeriodsPending: "{count} ended periods not billed yet ({from} to {to}).",
+    minimumPeriodsNeedConfirm:
+      "More than three periods at once are billed only after you confirm; or change the flat fee's reference start.",
+    minimumPeriodsConfirmedNote: "Billing all of them is confirmed: the next batch bills them.",
+    minimumPeriodsConfirm: "Bill the {count} periods",
+    minimumPeriodsConfirmed: "Billing of the periods confirmed. The next batch bills them.",
     // Discounts and presentation (spec §3, §5)
     discounts: "Discounts",
     discountsHelp:
@@ -898,6 +912,13 @@ export const billingMessages = defineMessages({
     "change.InstalmentApproved": "Cuota aprobada",
     "change.InstalmentUnapproved": "Aprobación de cuota quitada",
     "change.InstalmentDeleted": "Cuota eliminada",
+    "change.MinimumPeriodsConfirmed": "Cobro de los períodos del valor mínimo confirmado",
+    minimumPeriodsPending: "{count} períodos terminados todavía sin cobrar ({from} a {to}).",
+    minimumPeriodsNeedConfirm:
+      "Más de tres períodos de una vez solo se cobran después de confirmar; o cambia la referencia inicial del fijo.",
+    minimumPeriodsConfirmedNote: "El cobro de todos ellos está confirmado: el próximo lote los cobra.",
+    minimumPeriodsConfirm: "Cobrar los {count} períodos",
+    minimumPeriodsConfirmed: "Cobro de los períodos confirmado. El próximo lote los cobra.",
     // Discounts and presentation (spec §3, §5)
     discounts: "Descuentos",
     discountsHelp:

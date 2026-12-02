@@ -540,6 +540,47 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     }
 
     [Fact(Timeout = 180_000)]
+    public async Task More_than_three_minimum_periods_at_once_wait_for_a_User_to_confirm_them()
+    {
+        var s = await SetupAsync("pe_min_many");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+
+        // A new arrangement whose minimum (R$ 100,00 a month) starts in 01/2026: a batch up to 31/10 would bill ten periods at once.
+        var arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
+        var minimo = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "MINIMO")!["id"]!;
+        arrangement = await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", new
+        {
+            version = (int)arrangement["version"]!,
+            name = (string)arrangement["name"]!,
+            feeTypeId = minimo,
+            currency = "BRL",
+            invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
+            payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+            fixedFee = new { currency = "BRL", baseValue = 100m, periodicityMonths = 1, referenceStart = "2026-01-01", correction = "None" },
+        }, ct).OkAsync(ct);
+        var id = (string)arrangement["id"]!;
+        Assert.True((int)arrangement["minimumPending"]!["count"]! > 3);
+
+        var held = await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-10-31" });
+        var issue = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?batchId={held}", ct))!["items"]!.AsArray().Single()!;
+        Assert.Equal(("minimum-many-periods", 10), ((string)issue["code"]!, (int)issue["items"]!));
+        Assert.Empty((await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]!.AsArray());
+
+        // Not a period's first month: refused. Confirmed through the last ended period: the next batch bills all ten.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await s.Api.PostAsJsonAsync($"/api/billing-arrangements/{id}/minimum-periods/confirm", new { version = (int)arrangement["version"]!, through = "2026-10-15" }, ct)).StatusCode);
+        var confirmed = await s.Api.PostAsJsonAsync($"/api/billing-arrangements/{id}/minimum-periods/confirm",
+            new { version = (int)arrangement["version"]!, through = (string)arrangement["minimumPending"]!["lastFrom"]! }, ct).OkAsync(ct);
+        Assert.Equal((string)arrangement["minimumPending"]!["lastFrom"]!, (string)confirmed["minimumPending"]!["confirmedThrough"]!);
+        Assert.Contains((await s.Api.GetFromJsonAsync<JsonArray>($"/api/billing-arrangements/{id}/history", ct))!, c => (string)c!["kind"]! == "MinimumPeriodsConfirmed");
+
+        await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-10-31" });
+        var row = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]![0]!;
+        Assert.Equal(1000.00m, (decimal)row["total"]!);
+    }
+
+    [Fact(Timeout = 180_000)]
     public async Task Entries_on_an_open_Pre_bill_stay_there_and_a_canceled_one_releases_its_entries_to_the_next()
     {
         var s = await SetupAsync("pe_open");
