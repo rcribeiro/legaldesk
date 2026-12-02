@@ -609,6 +609,17 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         Assert.Equal((1, 0), await CheckAsync());
         Assert.Empty(await IssuesAsync("Open"));
         Assert.Single(await IssuesAsync("Resolved"));
+
+        // An arrangement that no longer covers any Matter still gets its issue, on a Matter of a Pre-bill its ledger came from.
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var billing = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            await billing.Coverage.Where(c => c.ArrangementId == Guid.Parse(id)).ExecuteDeleteAsync(ct);
+            await billing.Arrangements.Where(a => a.Id == Guid.Parse(id)).ExecuteUpdateAsync(u => u.SetProperty(a => a.CarriedBalance, 1m), ct);
+        }
+
+        Assert.Equal((1, 1), await CheckAsync());
+        Assert.Equal(s.M1, (string)Assert.Single(await IssuesAsync("Open"))!["matter"]!["id"]!);
     }
 
     [Fact(Timeout = 180_000)]

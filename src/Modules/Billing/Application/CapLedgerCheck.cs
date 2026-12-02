@@ -62,11 +62,8 @@ internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock)
 
             if (differ.Count > 0)
             {
-                // The Matter the issue is shown on: the arrangement's fees Matter of lowest id (an arrangement with a ledger bills fees).
                 var ids = differ.Select(a => a.Id).ToList();
-                var matters = (await db.Coverage.AsNoTracking().Where(c => ids.Contains(c.ArrangementId) && c.ItemKind == ItemKind.Fees)
-                        .Select(c => new { c.ArrangementId, c.MatterId }).ToListAsync(ct))
-                    .GroupBy(c => c.ArrangementId).ToDictionary(g => g.Key, g => g.Min(c => c.MatterId));
+                var matters = await MattersForAsync(ids, ct);
                 foreach (var a in differ)
                 {
                     mismatches++;
@@ -105,6 +102,35 @@ internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock)
         }
 
         return new CapLedgerCheckResult(checkedCount, mismatches);
+    }
+
+    /// <summary>
+    /// The Matter each mismatched arrangement's issue is shown on (a few arrangements, read only on a difference): its fees Matter of
+    /// lowest id; else any Matter it covers or covered (an arrangement whose coverage moved away keeps its ledger); else a Matter of a
+    /// Pre-bill its ledger rows came from. Only an arrangement with none of these (a Pre-load balance and no coverage ever) has no Matter
+    /// to show the issue on: the Worker logs it with the count.
+    /// </summary>
+    private async Task<Dictionary<Guid, Guid>> MattersForAsync(List<Guid> ids, CancellationToken ct)
+    {
+        var covered = await db.Coverage.AsNoTracking().Where(c => ids.Contains(c.ArrangementId))
+            .Select(c => new { c.ArrangementId, c.MatterId, Fees = c.ItemKind == ItemKind.Fees }).ToListAsync(ct);
+        var result = covered.GroupBy(c => c.ArrangementId).ToDictionary(g => g.Key,
+            g => g.Any(c => c.Fees) ? g.Where(c => c.Fees).Min(c => c.MatterId) : g.Min(c => c.MatterId));
+        var missing = ids.Where(id => !result.ContainsKey(id)).ToList();
+        if (missing.Count > 0)
+        {
+            var billed = await (
+                from e in db.CapLedger.AsNoTracking()
+                join m in db.PrebillMatters.AsNoTracking() on e.PrebillId equals (Guid?)m.PrebillId
+                where missing.Contains(e.ArrangementId)
+                select new { e.ArrangementId, m.MatterId }).Distinct().ToListAsync(ct);
+            foreach (var group in billed.GroupBy(b => b.ArrangementId))
+            {
+                result[group.Key] = group.Min(b => b.MatterId);
+            }
+        }
+
+        return result;
     }
 }
 
