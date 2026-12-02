@@ -64,6 +64,7 @@ RecordForOthersScopeTests	28
 ReferenceListApiTests	92
 S3FileStoreTests	0
 SharedConnectionPoolTests	4
+SharedEntryApiTests	120
 TeamReviewPermissionsTests	178
 TenantProvisioningTests	225
 TimeApprovalApiTests	66
