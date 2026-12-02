@@ -90,7 +90,7 @@ internal sealed partial class BillingArrangementsPreload(
         "FAT_PREFAT_TS_BKO",
         "RCR.PRE_FATURA", "RCR.PRE_FATPASTA", "RCR.PRE_TOTADV", "RCR.COBRANCAPREFAT", "SSJR.FAT_PREFATURA_PAGADORES", "RCR.FATURAMINUTA",
         "RCR.FATURA", "RCR.FATPASTA", "RCR.TOTADV", "SSJR.TIME_SHEET_FATURA", "SSJR.CONDVENCIMENTOS_FATURA", "SSJR.FAT_CONDVENCIMENTOS",
-        "SSJR.CAD_MULTIPAYER_PASTA", "RCR.COPIAFATURA", "SSJR.CONDVENCIMENTOS_MINUTA",
+        "SSJR.CAD_MULTIPAYER_PASTA", "RCR.COPIAFATURA", "SSJR.CONDVENCIMENTOS_MINUTA", "RCR.CONDICOESCASOSFATURA",
     ];
 
     private static IEnumerable<string> Columns(string table, params string[] columns) => columns.Select(c => $"{table}.{c}");

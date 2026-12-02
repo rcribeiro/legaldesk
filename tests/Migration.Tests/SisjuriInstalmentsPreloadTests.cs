@@ -1,5 +1,6 @@
 using LegalDesk.Host.Migration;
 using LegalDesk.Modules.Billing.Application;
+using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Billing.Preload;
 using LegalDesk.Modules.Legal.Infrastructure;
@@ -36,10 +37,10 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
         await LegacyAsync("UPDATE ldesk.sis_preferencia SET valor = 'S' WHERE nome = 'LD_BACKOFFICE'", ct);
         try
         {
-            // Readiness Scan: the 11 instalment rows read, the success fee counted apart, the Caso without a Matter a Problem.
+            // Readiness Scan: the 12 instalment rows read, the success fee counted apart, the Caso without a Matter a Problem.
             var scan = await PreloadRunner.RunAsync(services, "si_dry", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);
             var scanned = scan.For("fixed-fee-instalment");
-            Assert.Equal((11L, 10L, 1L), (scanned.Read, scanned.Created, scanned.Totals.GetValueOrDefault("sisjuriSuccessFeeRows")));
+            Assert.Equal((12L, 11L, 1L), (scanned.Read, scanned.Created, scanned.Totals.GetValueOrDefault("sisjuriSuccessFeeRows")));
             Assert.Equal(["instalment-without-matter:100/99/1"], scanned.Problems.Select(p => $"{p.Code}:{p.LegacyId}"));
 
             // Two rows per page, so pages and the next-number dictionary are crossed; then a re-run that changes nothing.
@@ -54,7 +55,7 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
             }
 
             var second = await PreloadRunner.RunAsync(services, "si_s", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
-            Assert.Equal((0L, 10L), (second.For("fixed-fee-instalment").Created, second.For("fixed-fee-instalment").Updated));
+            Assert.Equal((0L, 11L), (second.For("fixed-fee-instalment").Created, second.For("fixed-fee-instalment").Updated));
 
             await using (var tenant = services.CreateTenantScope("si_s"))
             {
@@ -63,13 +64,13 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
                     .ToDictionaryAsync(m => m.LegacyId!, m => m.Id, ct);
                 var group = await billing.Arrangements.AsNoTracking().SingleAsync(a => a.LegacySource == "ssjr.pasta" && a.LegacyId == "103/1", ct);
                 var instalments = await billing.Instalments.AsNoTracking().Where(i => i.LegacySource == BillingArrangementsPreload.SisjuriInstalmentSource).ToListAsync(ct);
-                Assert.Equal(10, instalments.Count);
+                Assert.Equal(11, instalments.Count);
 
                 // The group's six rows on its arrangement, numbered by due date across its three Casos; each status as SISJURI has it.
                 Assert.Equal(
                     [
                         "1:103/3/2:Billed:", "2:103/3/1:WrittenOff:won:77", "3:103/2/1:Billed:", "4:103/1/3:Billed:1/4001; 1/4002", "5:103/1/1:Pending:",
-                        "6:103/1/2:Pending:", "7:103/2/2:Pending:",
+                        "6:103/1/2:Pending:", "7:103/2/2:Pending:", "8:103/1/5:Billed:1/4004",
                     ],
                     instalments.Where(i => i.ArrangementId == group.Id).OrderBy(i => i.Number).Select(i => $"{i.Number}:{i.LegacyId}:{i.Status}:{i.LegacyInvoiceKey}"));
                 var first = instalments.Single(i => i.LegacyId == "103/1/1");
@@ -118,6 +119,27 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
                 Assert.Equal(3, leadDays.Count);
             }
 
+            // The Pre-bill Parity Run compares SISJURI's fixed units with the migrated instalments (prebill-emission.md §7.1): the
+            // 60/40 emission of 103/1/3 with no pre-bill, 4004 at a corrected value and fixed pre-bill 7304 equal; 4003's Caso has no
+            // Matter; open 7305 counted only.
+            await using (var tenant = services.CreateTenantScope("si_s"))
+            {
+                var parity = tenant.ServiceProvider.GetRequiredService<BillingDbContext>().PrebillParityUnits.AsNoTracking();
+                var latest = await parity.MaxAsync(u => u.RunAt, ct);
+                var units = await parity
+                    .Where(u => u.RunAt == latest && (u.Number == 4001 || u.Number == 4003 || u.Number == 4004 || u.Number == 7304 || u.Number == 7305))
+                    .OrderBy(u => u.Number).Select(u => new { u.UnitKey, u.Outcome, u.Reason, u.LegacyTotal, u.OurTotal }).ToListAsync(ct);
+                Assert.Equal(
+                    [
+                        $"rcr.fatura:1/4001:{PrebillParityOutcome.Equal}:", $"rcr.fatura:1/4003:{PrebillParityOutcome.OutOfScope}:matter-not-migrated",
+                        $"rcr.fatura:1/4004:{PrebillParityOutcome.Equal}:",
+                        $"rcr.pre_fatura:7304:{PrebillParityOutcome.Equal}:", $"rcr.pre_fatura:7305:{PrebillParityOutcome.OutOfScope}:fixed-open-prebill",
+                    ],
+                    units.Select(u => $"{u.UnitKey}:{u.Outcome}:{u.Reason}"));
+                // 4004 billed 103/1/5 at its corrected 1100 (RCR.CONDICOESCASOSFATURA), which the migrated instalment bills too.
+                Assert.Equal([(4500m, 4500m), (990m, 990m), (800m, 800m)], units.Where(u => u.Outcome == PrebillParityOutcome.Equal).Select(u => (u.LegacyTotal, u.OurTotal)));
+            }
+
             Assert.Contains(second.For("fixed-fee-setting").Warnings, w => w.Code == "client-lead-days-not-migrated" && w.LegacyId == "999");
             // 106 names two LegalDesk 12 Clients (their numeric COD_CLIENTE): neither gets its lead days (leadDays.Count above stays 3).
             Assert.Contains(second.For("fixed-fee-setting").Warnings, w => w.Code == "client-code-ambiguous" && w.LegacyId == "106");
@@ -160,7 +182,7 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
         await using var services = PreloadRunner.BuildServices(configuration);
 
         var report = await PreloadRunner.RunAsync(services, "si_l", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
-        Assert.Equal(12L, report.For("fixed-fee-instalment").Totals["sisjuriInstalmentsNotApplied"]);
+        Assert.Equal(13L, report.For("fixed-fee-instalment").Totals["sisjuriInstalmentsNotApplied"]);
         await using var tenant = services.CreateTenantScope("si_l");
         var billing = tenant.ServiceProvider.GetRequiredService<BillingDbContext>();
         Assert.False(await billing.Instalments.AnyAsync(i => i.LegacySource == BillingArrangementsPreload.SisjuriInstalmentSource, ct));

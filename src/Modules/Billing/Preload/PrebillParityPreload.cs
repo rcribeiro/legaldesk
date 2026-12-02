@@ -70,139 +70,275 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         var optional = new Optional(
             await ReadableAsync(context, "SELECT cod_endereco FROM ssjr.cad_multipayer_pasta WHERE 1 = 0", ct),
             await ReadableAsync(context, "SELECT descpadrao FROM rcr.pasta WHERE 1 = 0", ct),
-            await ReadableAsync(context, "SELECT hora_revisada FROM ldesk.fat_prefatura_timesheet WHERE 1 = 0", ct));
+            await ReadableAsync(context, "SELECT hora_revisada FROM ldesk.fat_prefatura_timesheet WHERE 1 = 0", ct),
+            await ReadableAsync(context, "SELECT sequencia, valida FROM ssjr.condvencimentos_fatura WHERE 1 = 0", ct)
+                && await ReadableAsync(context, "SELECT fixo FROM rcr.fatura WHERE 1 = 0", ct),
+            await ReadableAsync(context, "SELECT parcela, valor_base FROM rcr.condicoescasosfatura WHERE 1 = 0", ct));
         var codes = new LegacyCodes(context.Source); // one per run: each Client read once
         foreach (var page in units.Chunk(PageSize))
         {
             var legacy = await LegacyPageAsync(context, codes, page, optional, ct);
-            var ours = await OurPageAsync(context, legacy, ct);
-            var rows = new List<PrebillParityUnitRow>(page.Length);
-            var amounts = new List<PrebillParityAmountRow>();
-            var lines = new List<PrebillParityLineRow>();
-            foreach (var (number, kind) in page)
-            {
-                if (!legacy.Headers.TryGetValue(number, out var header))
-                {
-                    // Invoiced under a pre-bill number SISJURI no longer has: counted and named, never silently skipped.
-                    report.Count("missing-header");
-                    report.Issue("prebill-missing-header", $"rcr.pre_fatura:{number.ToString(CultureInfo.InvariantCulture)}");
-                    continue;
-                }
+            await CompareAsync(context, report, page, legacy, runId, runAt, ct);
+        }
 
-                report.CountRead();
-                var unit = Unit(number, kind, header, legacy, ours);
-                var (replayed, mine) = (PrebillMath.Compute(Input(unit, legacy, ours, header, useLegacyValues: true)),
-                    PrebillMath.Compute(Input(unit, legacy, ours, header, useLegacyValues: false)));
-                var result = PrebillParity.Classify(unit.Unit, replayed, mine);
-                var key = unit.Unit.Key;
-
-                // Literal codes for the catalogue test (IntentionalDivergenceCatalogueTests).
-                switch (result.Outcome)
-                {
-                    case PrebillParityOutcome.Equal:
-                        report.Count("outcome:equal");
-                        break;
-                    case PrebillParityOutcome.OutOfScope:
-                        report.Count($"out-of-scope:{result.Reason}");
-                        break;
-                    case PrebillParityOutcome.PayorCent:
-                        report.Count("outcome:prebill-payor-cent");
-                        report.Warning("prebill-payor-cent", key);
-                        break;
-                    case PrebillParityOutcome.LegacyValueTyped:
-                        report.Count("outcome:prebill-legacy-value-typed");
-                        report.Warning("prebill-legacy-value-typed", key);
-                        break;
-                    case PrebillParityOutcome.TermsChanged:
-                        report.Count("outcome:prebill-terms-changed");
-                        report.Warning("prebill-terms-changed", key);
-                        break;
-                    case PrebillParityOutcome.ValuationExplained:
-                        report.Count("outcome:prebill-valuation-explained");
-                        report.Warning("prebill-valuation-explained", key);
-                        break;
-                    default:
-                        report.Count($"outcome:{result.Outcome}");
-                        report.Issue(result.Outcome, key);
-                        break;
-                }
-
-                if (unit.TermsDiffer == true)
-                {
-                    report.Count("check:terms-differ");
-                }
-
-                if (unit.GroupingDiffers == true)
-                {
-                    report.Count("check:grouping-differs");
-                }
-
-                var row = new PrebillParityUnitRow
-                {
-                    Id = Guid.CreateVersion7(runAt),
-                    RunId = runId,
-                    RunAt = runAt,
-                    UnitKey = key,
-                    Number = number,
-                    Kind = kind,
-                    Situation = header.Situation,
-                    Month = header.Month,
-                    ClientCode = header.Client,
-                    Currency = header.Currency,
-                    Outcome = result.Outcome,
-                    Reason = result.Reason,
-                    LegacyTotal = result.LegacyTotal,
-                    OurTotal = result.OurTotal,
-                    Lines = unit.Unit.Lines.Count,
-                    DifferingLines = result.DifferingLines,
-                    TermsDiffer = unit.TermsDiffer,
-                    GroupingDiffers = unit.GroupingDiffers,
-                };
-                rows.Add(row);
-                amounts.AddRange(result.Amounts.Select(a => new PrebillParityAmountRow
-                {
-                    Id = Guid.CreateVersion7(runAt),
-                    RunId = runId,
-                    UnitId = row.Id,
-                    Level = a.Level,
-                    LegacyKey = a.LegacyKey,
-                    MatterId = a.MatterId,
-                    LegacyGross = a.LegacyGross,
-                    OurGross = a.OurGross,
-                    LegacyDiscounts = a.LegacyDiscounts,
-                    OurDiscounts = a.OurDiscounts,
-                    Predicted = a.Predicted,
-                }));
-                lines.AddRange(result.Lines.Select(l => new PrebillParityLineRow
-                {
-                    Id = Guid.CreateVersion7(runAt),
-                    RunId = runId,
-                    UnitId = row.Id,
-                    LegacyId = l.LegacyId,
-                    TimeEntryId = l.EntryId,
-                    MatterId = l.MatterId,
-                    LegacyValue = l.LegacyValue,
-                    OurValue = l.OurValue,
-                    Outcome = l.Outcome,
-                }));
-            }
-
-            await using (var transaction = await db.Database.BeginTransactionAsync(ct))
-            {
-                db.PrebillParityUnits.AddRange(rows);
-                db.PrebillParityAmounts.AddRange(amounts);
-                db.PrebillParityLines.AddRange(lines);
-                await db.SaveChangesAsync(ct);
-                await transaction.CommitAsync(ct);
-            }
-
-            db.ChangeTracker.Clear();
+        // SISJURI's fixed instalments emitted straight from the print queue, with no pre-bill (§7: units keyed by invoice).
+        if (optional.Instalments)
+        {
+            await FixedGroupsAsync(context, codes, report, optional, runId, runAt, ct);
         }
 
         // Keep this run and the one before (spec: the last two runs), deleting older ones only now that this run is complete.
         await db.PrebillParityLines.Where(l => l.RunId != previous && l.RunId != runId).ExecuteDeleteAsync(ct);
         await db.PrebillParityAmounts.Where(a => a.RunId != previous && a.RunId != runId).ExecuteDeleteAsync(ct);
         await db.PrebillParityUnits.Where(u => u.RunId != previous && u.RunId != runId).ExecuteDeleteAsync(ct);
+    }
+
+    /// <summary>One page of units: our side read once, each unit recomputed, classified and stored in one transaction.</summary>
+    private async Task CompareAsync(
+        PreloadContext context, EntityReport report, IReadOnlyList<(long Number, ParityUnitKind Kind)> page, LegacyPage legacy, Guid runId, DateTimeOffset runAt,
+        CancellationToken ct)
+    {
+        var ours = await OurPageAsync(context, legacy, ct);
+        var rows = new List<PrebillParityUnitRow>(page.Count);
+        var amounts = new List<PrebillParityAmountRow>();
+        var lines = new List<PrebillParityLineRow>();
+        foreach (var (number, kind) in page)
+        {
+            if (!legacy.Headers.TryGetValue(number, out var header))
+            {
+                // Invoiced under a pre-bill number SISJURI no longer has: counted and named, never silently skipped.
+                report.Count("missing-header");
+                report.Issue("prebill-missing-header", $"rcr.pre_fatura:{number.ToString(CultureInfo.InvariantCulture)}");
+                continue;
+            }
+
+            report.CountRead();
+            var unit = Unit(number, kind, header, legacy, ours);
+            var (replayed, mine) = (PrebillMath.Compute(Input(unit, legacy, ours, header, useLegacyValues: true)),
+                PrebillMath.Compute(Input(unit, legacy, ours, header, useLegacyValues: false)));
+            var result = PrebillParity.Classify(unit.Unit, replayed, mine);
+            var key = unit.Unit.Key;
+
+            // Literal codes for the catalogue test (IntentionalDivergenceCatalogueTests).
+            switch (result.Outcome)
+            {
+                case PrebillParityOutcome.Equal:
+                    report.Count("outcome:equal");
+                    break;
+                case PrebillParityOutcome.OutOfScope:
+                    report.Count($"out-of-scope:{result.Reason}");
+                    break;
+                case PrebillParityOutcome.PayorCent:
+                    report.Count("outcome:prebill-payor-cent");
+                    report.Warning("prebill-payor-cent", key);
+                    break;
+                case PrebillParityOutcome.LegacyValueTyped:
+                    report.Count("outcome:prebill-legacy-value-typed");
+                    report.Warning("prebill-legacy-value-typed", key);
+                    break;
+                case PrebillParityOutcome.TermsChanged:
+                    report.Count("outcome:prebill-terms-changed");
+                    report.Warning("prebill-terms-changed", key);
+                    break;
+                case PrebillParityOutcome.ValuationExplained:
+                    report.Count("outcome:prebill-valuation-explained");
+                    report.Warning("prebill-valuation-explained", key);
+                    break;
+                default:
+                    report.Count($"outcome:{result.Outcome}");
+                    report.Issue(result.Outcome, key);
+                    break;
+            }
+
+            if (unit.TermsDiffer == true)
+            {
+                report.Count("check:terms-differ");
+            }
+
+            if (unit.GroupingDiffers == true)
+            {
+                report.Count("check:grouping-differs");
+            }
+
+            var row = new PrebillParityUnitRow
+            {
+                Id = Guid.CreateVersion7(runAt),
+                RunId = runId,
+                RunAt = runAt,
+                UnitKey = key,
+                Number = number,
+                Kind = kind,
+                Situation = header.Situation,
+                Month = header.Month,
+                ClientCode = header.Client,
+                Currency = header.Currency,
+                Outcome = result.Outcome,
+                Reason = result.Reason,
+                LegacyTotal = result.LegacyTotal,
+                OurTotal = result.OurTotal,
+                Lines = unit.Unit.Lines.Count,
+                DifferingLines = result.DifferingLines,
+                TermsDiffer = unit.TermsDiffer,
+                GroupingDiffers = unit.GroupingDiffers,
+            };
+            rows.Add(row);
+            amounts.AddRange(result.Amounts.Select(a => new PrebillParityAmountRow
+            {
+                Id = Guid.CreateVersion7(runAt),
+                RunId = runId,
+                UnitId = row.Id,
+                Level = a.Level,
+                LegacyKey = a.LegacyKey,
+                MatterId = a.MatterId,
+                LegacyGross = a.LegacyGross,
+                OurGross = a.OurGross,
+                LegacyDiscounts = a.LegacyDiscounts,
+                OurDiscounts = a.OurDiscounts,
+                Predicted = a.Predicted,
+            }));
+            lines.AddRange(result.Lines.Select(l => new PrebillParityLineRow
+            {
+                Id = Guid.CreateVersion7(runAt),
+                RunId = runId,
+                UnitId = row.Id,
+                LegacyId = l.LegacyId,
+                TimeEntryId = l.EntryId,
+                MatterId = l.MatterId,
+                LegacyValue = l.LegacyValue,
+                OurValue = l.OurValue,
+                Outcome = l.Outcome,
+            }));
+        }
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            db.PrebillParityUnits.AddRange(rows);
+            db.PrebillParityAmounts.AddRange(amounts);
+            db.PrebillParityLines.AddRange(lines);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+
+        db.ChangeTracker.Clear();
+    }
+
+    /// <summary>
+    /// SISJURI's fixed invoices with no pre-bill (<c>FIXO = 'S'</c>, emitted from the print queue, OBJ:340-470), invoiced in the run's months:
+    /// one unit per emission, the Payor invoices that link the same first instalment (<c>CONDVENCIMENTOS_FATURA</c>), keyed
+    /// <c>rcr.fatura:&lt;orgncodig&gt;/&lt;numero&gt;</c> of its first invoice. One stream ordered by that instalment, cut into pages of 500
+    /// units (nothing kept across pages); each page read and compared like the pre-bills.
+    /// </summary>
+    private async Task FixedGroupsAsync(PreloadContext context, LegacyCodes codes, EntityReport report, Optional optional, Guid runId, DateTimeOffset runAt, CancellationToken ct)
+    {
+        var since = Months.Start(DateOnly.FromDateTime(clock.Now.UtcDateTime)).AddMonths(-12).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var page = new LegacyPage();
+        var units = new List<(long Number, ParityUnitKind Kind)>();
+        string? group = null;
+        long unit = 0;
+        var invoices = new List<(long Org, long Number, long Unit)>();
+        async Task FlushAsync()
+        {
+            if (units.Count == 0)
+            {
+                return;
+            }
+
+            await LinksAsync(context, invoices, page, optional, ct);
+            await PastasAsync(context, invoices, page, ct);
+            await CasosAsync(context, codes, page, optional, ct);
+            await CompareAsync(context, report, units, page, runId, runAt, ct);
+            page = new LegacyPage();
+            units = [];
+            invoices = [];
+        }
+
+        await foreach (var r in context.Source.QueryAsync(
+            $"""
+            SELECT {Num("f.orgncodig", "orgncodig")}, {Num("f.numero", "numero")}, f.cod_cliente, {Num("f.valor_fat_h", "valor_fat_h")}, {Num("f.desconto", "desconto")},
+                   f.vlfixoh, {Num("f.valor_fat_h_orig", "valor_fat_h_orig")}, {Num("f.multiplospagadoresperc", "multiplospagadoresperc")}, f.moeda, f.situacao, f.data_emi,
+                   (SELECT MIN(TO_CHAR(c.cod_cliente) || '/' || TO_CHAR(c.pasta) || '/' || LPAD(TO_CHAR(c.sequencia), 9, '0'))
+                      FROM ssjr.condvencimentos_fatura c WHERE c.fatura = f.numero AND c.orgncodig = f.orgncodig AND NVL(c.valida, 'S') = 'S') AS grupo
+            FROM rcr.fatura f
+            WHERE f.fixo = 'S' AND f.numprefat IS NULL AND f.situacao IN ('A', 'P', 'V') AND f.data_emi >= DATE '{since}'
+              AND NVL(f.condicaoexito, 0) = 0 AND NVL(f.faturaadicional, 0) = 0
+            ORDER BY grupo, f.orgncodig, f.numero
+            """, ct))
+        {
+            var org = Long(r, "ORGNCODIG");
+            var number = Long(r, "NUMERO");
+            var key = Text(r, "GRUPO");
+
+            // A new emission: the first instalment changes, or the invoice links none (each such invoice is its own unit).
+            if (key is null || key != group || units.Count == 0)
+            {
+                if (units.Count >= PageSize)
+                {
+                    await FlushAsync();
+                }
+
+                group = key;
+                unit = number;
+                while (page.Headers.ContainsKey(unit))
+                {
+                    unit = -unit - 1; // two emissions under one invoice number in different offices: still one unit each
+                }
+
+                units.Add((unit, ParityUnitKind.Invoiced));
+                page.Keys[unit] = $"rcr.fatura:{org.ToString(CultureInfo.InvariantCulture)}/{number.ToString(CultureInfo.InvariantCulture)}";
+                var month = r.GetValueOrDefault("DATA_EMI") is DateTime d ? Months.Start(DateOnly.FromDateTime(d)) : (DateOnly?)null;
+                page.Headers[unit] = new(Key(r, "COD_CLIENTE"), Text(r, "SITUACAO") ?? "", Text(r, "MOEDA")?.Trim() ?? "", month, 0m, 0m, Fixed: true);
+            }
+
+            var invoice = new Invoice(org, number, unit, $"{org.ToString(CultureInfo.InvariantCulture)}/{number.ToString(CultureInfo.InvariantCulture)}",
+                Decimal(r, "MULTIPLOSPAGADORESPERC") ?? 100m, Decimal(r, "VALOR_FAT_H") ?? 0m, Decimal(r, "DESCONTO") ?? 0m, Text(r, "VLFIXOH") == "S",
+                Decimal(r, "VALOR_FAT_H_ORIG"), Text(r, "MOEDA")?.Trim());
+            Add(page.Invoices, unit, invoice);
+            invoices.Add((org, number, unit));
+            var header = page.Headers[unit];
+            page.Headers[unit] = header with { FeesBilled = header.FeesBilled + invoice.Fees, StandardDiscount = header.StandardDiscount + invoice.Discount };
+        }
+
+        await FlushAsync();
+    }
+
+    /// <summary>A fixed group's Casos as its invoices hold them (<c>FATPASTA</c>, summed over the Payor invoices): spread discount and flat-fee services.</summary>
+    private static async Task PastasAsync(PreloadContext context, List<(long Org, long Number, long Unit)> invoices, LegacyPage page, CancellationToken ct)
+    {
+        var unitOf = invoices.ToDictionary(i => (i.Org, i.Number), i => i.Unit);
+        var sums = new Dictionary<(long Unit, string Client, string Caso), Pasta>();
+        foreach (var chunk in invoices.Select(i => i.Number).Distinct().Chunk(PageSize))
+        {
+            await foreach (var r in context.Source.QueryAsync(
+                $"SELECT {Num("orgncodig")}, {Num("fatura")}, cod_cliente, pasta, {Num("valor_h")}, {Num("desconto")}, {Num("desconto2")}, {Num("valorhtabelado")} FROM rcr.fatpasta WHERE fatura IN ({List(chunk)})", ct))
+            {
+                if (!unitOf.TryGetValue((Long(r, "ORGNCODIG"), Long(r, "FATURA")), out var unit))
+                {
+                    continue;
+                }
+
+                var key = (unit, Key(r, "COD_CLIENTE"), Key(r, "PASTA"));
+                var now = sums.GetValueOrDefault(key) ?? new Pasta(key.Item2, key.Item3, 0m, 0m, 0m, 0m);
+                sums[key] = now with
+                {
+                    Time = now.Time + (Decimal(r, "VALOR_H") ?? 0m),
+                    FlatFee = now.FlatFee + (Decimal(r, "VALORHTABELADO") ?? 0m),
+                    CapExcess = now.CapExcess + (Decimal(r, "DESCONTO") ?? 0m),
+                    Spread = now.Spread + (Decimal(r, "DESCONTO2") ?? 0m),
+                };
+            }
+        }
+
+        foreach (var ((unit, _, _), pasta) in sums)
+        {
+            Add(page.Pastas, unit, pasta);
+        }
+
+        // The standard discount is what the invoices discounted beyond the spread part (as for an invoiced pre-bill).
+        foreach (var unit in page.Headers.Keys.ToList())
+        {
+            var spread = page.Pastas.GetValueOrDefault(unit)?.Sum(p => p.Spread) ?? 0m;
+            page.Headers[unit] = page.Headers[unit] with { StandardDiscount = page.Headers[unit].StandardDiscount - spread };
+        }
     }
 
     /// <summary>The units in scope, by pre-bill number: every open one, and those invoiced (not canceled) in the last 12 closed months.</summary>
@@ -228,9 +364,24 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         return [.. units.OrderBy(u => u.Key).Select(u => (u.Key, u.Value))];
     }
 
-    private sealed record Optional(bool Multipayer, bool Pasta, bool Mirror);
+    /// <param name="Instalments">SISJURI's instalment links to invoices (<c>SSJR.CONDVENCIMENTOS_FATURA</c>) and the invoices' <c>FIXO</c>
+    /// are readable: fixed units are compared on their instalments (§7.1).</param>
+    /// <param name="Billed">SISJURI's billed value of each instalment per invoice (<c>RCR.CONDICOESCASOSFATURA.VALOR_BASE</c>) is readable.</param>
+    private sealed record Optional(bool Multipayer, bool Pasta, bool Mirror, bool Instalments, bool Billed);
 
-    private sealed record Header(string Client, string Situation, string Currency, DateOnly? Month, decimal FeesBilled, decimal StandardDiscount, bool Fixed);
+    /// <param name="Fixed">The pre-bill bills a fixed fee (<c>TPCOBFIXO = 'S'</c>); with <paramref name="Hourly"/> too it is a Misto or Valor
+    /// mínimo, which milestone 3 brings in scope.</param>
+    private sealed record Header(string Client, string Situation, string Currency, DateOnly? Month, decimal FeesBilled, decimal StandardDiscount, bool Fixed, bool Hourly = false);
+
+    /// <summary>
+    /// An instalment a legacy unit billed: its key (client/pasta/sequence) and the value SISJURI billed for it, its corrected value when
+    /// it had one (<c>RCR.CONDICOESCASOSFATURA.VALOR_BASE</c> = <c>decode(vl_atualizado, 0, base, nvl(vl_atualizado, base))</c>, OBJ:11370-11382;
+    /// <c>NVL(VALORATUALIZADO, VALORBASE)</c>, OBJ:345). Null when that table is missing: the link's own value is only the base (OBJ:11165-11167).
+    /// </summary>
+    private sealed record Link(string Client, string Caso, string Sequence, decimal Value)
+    {
+        public string Key => $"{Client}/{Caso}/{Sequence}";
+    }
 
     private sealed record Pasta(string Client, string Caso, decimal Time, decimal FlatFee, decimal CapExcess, decimal Spread);
 
@@ -258,6 +409,12 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
 
         /// <summary>SISJURI Casos two LegalDesk 12 Casos share: their units can't be placed.</summary>
         public HashSet<(string Client, string Caso)> AmbiguousCasos { get; } = [];
+
+        /// <summary>The instalments each fixed unit billed, one per instalment (its Payor invoices each link it).</summary>
+        public Dictionary<long, List<Link>> Links { get; } = [];
+
+        /// <summary>The unit keys that aren't a pre-bill's (fixed invoice groups, <c>rcr.fatura:&lt;orgncodig&gt;/&lt;numero&gt;</c>).</summary>
+        public Dictionary<long, string> Keys { get; } = [];
     }
 
     private static string List(IEnumerable<long> numbers) => string.Join(", ", numbers.Select(n => n.ToString(CultureInfo.InvariantCulture)));
@@ -278,11 +435,11 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         var result = new LegacyPage();
         var numbers = List(page.Select(p => p.Number));
         await foreach (var r in context.Source.QueryAsync(
-            $"SELECT {Num("numero")}, cod_cliente, {Num("situacao")}, moeda, datafim_h, {Num("valor_fat_h")}, {Num("desconto")}, tpcobfixo FROM rcr.pre_fatura WHERE numero IN ({numbers})", ct))
+            $"SELECT {Num("numero")}, cod_cliente, {Num("situacao")}, moeda, datafim_h, {Num("valor_fat_h")}, {Num("desconto")}, tpcobfixo, tpcobhora FROM rcr.pre_fatura WHERE numero IN ({numbers})", ct))
         {
             var end = r.GetValueOrDefault("DATAFIM_H") is DateTime d ? Months.Start(DateOnly.FromDateTime(d)) : (DateOnly?)null;
             result.Headers[Long(r, "NUMERO")] = new(Key(r, "COD_CLIENTE"), Text(r, "SITUACAO") ?? "", Text(r, "MOEDA")?.Trim() ?? "", end,
-                Decimal(r, "VALOR_FAT_H") ?? 0m, Decimal(r, "DESCONTO") ?? 0m, Text(r, "TPCOBFIXO") == "S");
+                Decimal(r, "VALOR_FAT_H") ?? 0m, Decimal(r, "DESCONTO") ?? 0m, Text(r, "TPCOBFIXO") == "S", Text(r, "TPCOBHORA") == "S");
         }
 
         await foreach (var r in context.Source.QueryAsync(
@@ -360,6 +517,12 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
                     }
                 }
 
+                // The instalments its invoices billed (a fixed pre-bill), each once per unit.
+                if (optional.Instalments)
+                {
+                    await LinksAsync(context, invoices.Values.Select(i => (i.Org, i.Number, Unit: i.Prebill)), result, optional, ct);
+                }
+
                 var owner = billed.SelectMany(b => b.Value.Select(n => (Entry: n, Prebill: b.Key))).ToList();
                 foreach (var chunk in owner.Chunk(PageSize))
                 {
@@ -377,52 +540,7 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             }
         }
 
-        var clients = result.Pastas.Values.SelectMany(p => p).Select(p => p.Client)
-            .Concat(result.Items.Values.SelectMany(i => i).Select(i => i.Client)).Distinct(StringComparer.Ordinal).ToList();
-        if (clients.Count > 0)
-        {
-            if (optional.Pasta)
-            {
-                foreach (var chunk in clients.Chunk(PageSize))
-                {
-                    await foreach (var r in context.Source.QueryAsync($"SELECT cod_cliente, pasta, {Num("descpadrao")} FROM rcr.pasta WHERE cod_cliente IN ({Quoted(chunk)})", ct))
-                    {
-                        result.StandardPercent[(Key(r, "COD_CLIENTE"), Key(r, "PASTA"))] = Decimal(r, "DESCPADRAO") ?? 0m;
-                    }
-                }
-            }
-
-            if (optional.Multipayer)
-            {
-                foreach (var chunk in clients.Chunk(PageSize))
-                {
-                    await foreach (var r in context.Source.QueryAsync(
-                        $"SELECT cod_cliente, pasta, {Num("cod_endereco")}, {Num("percentual")} FROM ssjr.cad_multipayer_pasta WHERE cod_cliente IN ({Quoted(chunk)}) ORDER BY cod_cliente, pasta, cod_endereco", ct))
-                    {
-                        Add(result.CasoPayors, (Key(r, "COD_CLIENTE"), Key(r, "PASTA")), (Key(r, "COD_ENDERECO"), Decimal(r, "PERCENTUAL") ?? 0m));
-                    }
-                }
-            }
-
-            // LegalDesk 12's Casos by SISJURI code; a code two LegalDesk 12 Casos share can't be placed (left unmapped).
-            // Codes compared normalised on both sides, LegalDesk 12's numeric columns first (LegacyCodes).
-            var wanted = result.Pastas.Values.SelectMany(p => p).Select(p => (p.Client, p.Caso))
-                .Concat(result.Items.Values.SelectMany(i => i).Select(i => (i.Client, i.Caso)));
-            foreach (var (key, ids) in await codes.CasosAsync(wanted, ct))
-            {
-                if (key.Split('/', 2) is [var client, var caso])
-                {
-                    if (ids.Count == 1)
-                    {
-                        result.CasoIds[(client, caso)] = ids[0];
-                    }
-                    else
-                    {
-                        result.AmbiguousCasos.Add((client, caso)); // the unit is counted, not compared (§7.1, out-of-scope "caso-ambiguous")
-                    }
-                }
-            }
-        }
+        await CasosAsync(context, codes, result, optional, ct);
 
         var entryNumbers = result.Items.Values.SelectMany(i => i).Select(i => i.Number).Distinct().ToList();
         foreach (var chunk in entryNumbers.Chunk(PageSize))
@@ -459,11 +577,121 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         return result;
     }
 
+    /// <summary>The page's Casos: their standard discounts, Payor rows and LegalDesk 12 Matters (a code two Matters share is left unmapped).</summary>
+    private static async Task CasosAsync(PreloadContext context, LegacyCodes codes, LegacyPage result, Optional optional, CancellationToken ct)
+    {
+        var clients = result.Pastas.Values.SelectMany(p => p).Select(p => p.Client)
+            .Concat(result.Items.Values.SelectMany(i => i).Select(i => i.Client))
+            .Concat(result.Links.Values.SelectMany(l => l).Select(l => l.Client)).Distinct(StringComparer.Ordinal).ToList();
+        if (clients.Count > 0)
+        {
+            if (optional.Pasta)
+            {
+                foreach (var chunk in clients.Chunk(PageSize))
+                {
+                    await foreach (var r in context.Source.QueryAsync($"SELECT cod_cliente, pasta, {Num("descpadrao")} FROM rcr.pasta WHERE cod_cliente IN ({Quoted(chunk)})", ct))
+                    {
+                        result.StandardPercent[(Key(r, "COD_CLIENTE"), Key(r, "PASTA"))] = Decimal(r, "DESCPADRAO") ?? 0m;
+                    }
+                }
+            }
+
+            if (optional.Multipayer)
+            {
+                foreach (var chunk in clients.Chunk(PageSize))
+                {
+                    await foreach (var r in context.Source.QueryAsync(
+                        $"SELECT cod_cliente, pasta, {Num("cod_endereco")}, {Num("percentual")} FROM ssjr.cad_multipayer_pasta WHERE cod_cliente IN ({Quoted(chunk)}) ORDER BY cod_cliente, pasta, cod_endereco", ct))
+                    {
+                        Add(result.CasoPayors, (Key(r, "COD_CLIENTE"), Key(r, "PASTA")), (Key(r, "COD_ENDERECO"), Decimal(r, "PERCENTUAL") ?? 0m));
+                    }
+                }
+            }
+
+            // LegalDesk 12's Casos by SISJURI code; a code two LegalDesk 12 Casos share can't be placed (left unmapped).
+            // Codes compared normalised on both sides, LegalDesk 12's numeric columns first (LegacyCodes).
+            var wanted = result.Pastas.Values.SelectMany(p => p).Select(p => (p.Client, p.Caso))
+                .Concat(result.Items.Values.SelectMany(i => i).Select(i => (i.Client, i.Caso)))
+                .Concat(result.Links.Values.SelectMany(l => l).Select(l => (l.Client, l.Caso)));
+            foreach (var (key, ids) in await codes.CasosAsync(wanted, ct))
+            {
+                if (key.Split('/', 2) is [var client, var caso])
+                {
+                    if (ids.Count == 1)
+                    {
+                        result.CasoIds[(client, caso)] = ids[0];
+                    }
+                    else
+                    {
+                        result.AmbiguousCasos.Add((client, caso)); // the unit is counted, not compared (§7.1, out-of-scope "caso-ambiguous")
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The instalments the given invoices billed (<c>SSJR.CONDVENCIMENTOS_FATURA</c>, valid links), added to each invoice's unit once
+    /// per instalment: every Payor invoice of an emission links it, each with the instalment's value (OBJ:11165-11180).
+    /// </summary>
+    private static async Task LinksAsync(
+        PreloadContext context, IEnumerable<(long Org, long Number, long Unit)> invoices, LegacyPage result, Optional optional, CancellationToken ct)
+    {
+        var unitOf = invoices.ToDictionary(i => (i.Org, i.Number), i => i.Unit);
+
+        // What SISJURI billed for each instalment on each invoice (its corrected value), by (unit, instalment).
+        var billed = new Dictionary<(long Unit, string Key), decimal>();
+        if (optional.Billed)
+        {
+            foreach (var chunk in unitOf.Keys.Select(k => k.Number).Distinct().Chunk(PageSize))
+            {
+                await foreach (var r in context.Source.QueryAsync(
+                    $"SELECT {Num("orgncodig")}, {Num("fatura")}, cod_cliente, pasta, parcela, {Num("valor_base")} FROM rcr.condicoescasosfatura WHERE fatura IN ({List(chunk)})", ct))
+                {
+                    if (unitOf.TryGetValue((Long(r, "ORGNCODIG"), Long(r, "FATURA")), out var unit))
+                    {
+                        var key = (unit, $"{Key(r, "COD_CLIENTE")}/{Key(r, "PASTA")}/{Key(r, "PARCELA")}");
+                        billed[key] = Math.Max(billed.GetValueOrDefault(key), Decimal(r, "VALOR_BASE") ?? 0m);
+                    }
+                }
+            }
+        }
+
+        foreach (var chunk in unitOf.Keys.Select(k => k.Number).Distinct().Chunk(PageSize))
+        {
+            await foreach (var r in context.Source.QueryAsync(
+                $"""
+                SELECT {Num("orgncodig")}, {Num("fatura")}, cod_cliente, pasta, sequencia, {Num("valor")} FROM ssjr.condvencimentos_fatura
+                WHERE fatura IN ({List(chunk)}) AND NVL(valida, 'S') = 'S' ORDER BY cod_cliente, pasta, sequencia
+                """, ct))
+            {
+                if (!unitOf.TryGetValue((Long(r, "ORGNCODIG"), Long(r, "FATURA")), out var unit))
+                {
+                    continue;
+                }
+
+                var link = new Link(Key(r, "COD_CLIENTE"), Key(r, "PASTA"), Key(r, "SEQUENCIA"), 0m);
+                link = link with { Value = billed.TryGetValue((unit, link.Key), out var value) ? value : Decimal(r, "VALOR") ?? 0m };
+                var list = result.Links.TryGetValue(unit, out var l) ? l : result.Links[unit] = [];
+                var at = list.FindIndex(x => x.Key == link.Key);
+                if (at < 0)
+                {
+                    list.Add(link);
+                }
+                else if (link.Value > list[at].Value)
+                {
+                    list[at] = link;
+                }
+            }
+        }
+    }
+
     /// <param name="Entries">This Pre-load's valuation Parity Run rows (billed-as Professional, legacy rate, outcome) by LegalDesk 12 id.</param>
     /// <param name="Valuations">The stored valuations, as emission reads them (<see cref="IValuationReader"/>).</param>
     private sealed record OurPage(
         IReadOnlyDictionary<string, ValuationParityRow> Entries, IReadOnlyDictionary<Guid, ValuedEntry> Valuations, IReadOnlyDictionary<string, Guid> Matters,
-        IReadOnlyList<BillingCoverage> Coverage, IReadOnlyDictionary<Guid, BillingArrangement> Arrangements)
+        IReadOnlyList<BillingCoverage> Coverage, IReadOnlyDictionary<Guid, BillingArrangement> Arrangements,
+        IReadOnlyDictionary<string, (Guid Id, Guid MatterId, decimal Amount)> Instalments)
     {
         /// <summary>The same rows by Time Entry, built once per page (the first row when two legacy ids name one entry).</summary>
         public IReadOnlyDictionary<Guid, ValuationParityRow> ByEntry { get; } =
@@ -502,11 +730,26 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             }
         }
 
+        // The migrated instalments the fixed units billed, by legacy key, with the amount emission bills (corrected above zero, else base).
+        var instalments = new Dictionary<string, (Guid Id, Guid MatterId, decimal Amount)>(StringComparer.Ordinal);
+        foreach (var chunk in legacy.Links.Values.SelectMany(l => l).Select(l => l.Key).Distinct(StringComparer.Ordinal).Chunk(PageSize))
+        {
+            var keys = chunk.ToList();
+            foreach (var i in await db.Instalments.AsNoTracking()
+                .Where(i => i.LegacySource == BillingArrangementsPreload.SisjuriInstalmentSource && keys.Contains(i.LegacyId!))
+                .Select(i => new { i.Id, i.MatterId, i.LegacyId, i.BaseValue, i.CorrectedValue }).ToListAsync(ct))
+            {
+                instalments[i.LegacyId!] = (i.Id, i.MatterId, Money.Round(i.CorrectedValue is > 0m ? i.CorrectedValue.Value : i.BaseValue));
+            }
+        }
+
         var valued = await valuations.ReadAsync([.. entries.Values.Select(e => e.TimeEntryId)], ct);
-        return new(entries, valued, matterIds, coverage, arrangements);
+        return new(entries, valued, matterIds, coverage, arrangements, instalments);
     }
 
-    private sealed record UnitParts(ParityUnit Unit, IReadOnlyList<(Guid MatterId, string Code, string Client, string Caso)> Matters, bool? TermsDiffer, bool? GroupingDiffers);
+    private sealed record UnitParts(
+        ParityUnit Unit, IReadOnlyList<(Guid MatterId, string Code, string Client, string Caso)> Matters, bool? TermsDiffer, bool? GroupingDiffers,
+        IReadOnlyList<(Guid MatterId, decimal Legacy, decimal? Ours)> Instalments);
 
     private Guid? MatterOf(LegacyPage legacy, OurPage ours, string client, string caso) =>
         legacy.CasoIds.TryGetValue((client, caso), out var id) && ours.Matters.TryGetValue(id, out var matter) ? matter : null;
@@ -516,15 +759,28 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         var pastas = legacy.Pastas.GetValueOrDefault(number) ?? [];
         var items = legacy.Items.GetValueOrDefault(number) ?? [];
         var invoices = legacy.Invoices.GetValueOrDefault(number) ?? [];
-        var key = $"rcr.pre_fatura:{number.ToString(CultureInfo.InvariantCulture)}";
+        var key = legacy.Keys.GetValueOrDefault(number) ?? $"rcr.pre_fatura:{number.ToString(CultureInfo.InvariantCulture)}";
+        var links = legacy.Links.GetValueOrDefault(number) ?? [];
+
+        // A fixed unit is compared on the instalments it billed (§7.1), not on its time: time linked to a fixed invoice is billed at
+        // 0,00 with it (VINCTSFATFIXO). An open fixed pre-bill links no instalment yet (SISJURI links them when it emits the invoices,
+        // OBJ:11165), so it is counted only. Misto and Valor mínimo (hourly and fixed) wait for milestone 3.
+        var fixedUnit = header.Fixed && !header.Hourly;
+        if (fixedUnit)
+        {
+            items = [];
+        }
 
         // The methods and parts the run doesn't compute (§7): counted, never compared.
-        string? outOfScope = header.Fixed ? "instalments-not-migrated"
+        string? outOfScope = header.Fixed && header.Hourly ? "mixed"
+            : fixedUnit && kind == ParityUnitKind.Open ? "fixed-open-prebill"
+            : fixedUnit && links.Any(l => !legacy.AmbiguousCasos.Contains((l.Client, l.Caso)) && MatterOf(legacy, ours, l.Client, l.Caso) is null) ? "matter-not-migrated"
             : pastas.Any(p => p.FlatFee != 0m) ? "flat-fee-services"
             : pastas.Any(p => p.CapExcess != 0m) ? "cap"
             : items.Any(i => i.Currency is { } c && c != header.Currency) || invoices.Any(i => i.Currency is { } c && c != header.Currency) ? "conversion"
-            : items.Count == 0 ? "no-fees"
-            : pastas.Select(p => (p.Client, p.Caso)).Concat(items.Select(i => (i.Client, i.Caso))).Any(legacy.AmbiguousCasos.Contains) ? "caso-ambiguous"
+            : items.Count == 0 && links.Count == 0 && !(fixedUnit && invoices.Count > 0) ? "no-fees"
+            : pastas.Select(p => (p.Client, p.Caso)).Concat(items.Select(i => (i.Client, i.Caso))).Concat(links.Select(l => (l.Client, l.Caso)))
+                .Any(legacy.AmbiguousCasos.Contains) ? "caso-ambiguous"
             : null;
 
         var lines = new List<ParityLine>();
@@ -544,7 +800,7 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             return Guid.Empty;
         }
 
-        foreach (var pasta in pastas)
+        foreach (var pasta in fixedUnit ? [] : pastas)
         {
             if (MatterFor(pasta.Client, pasta.Caso) == Guid.Empty)
             {
@@ -569,10 +825,37 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             }
         }
 
+        // The instalments a fixed unit billed: each against the migrated one by legacy key (missing: item-missing). A fixed invoice
+        // linking none is itself a missing item: the run can't tell what it billed.
+        var instalments = new List<(Guid MatterId, decimal Legacy, decimal? Ours)>();
+        if (fixedUnit)
+        {
+            foreach (var link in links)
+            {
+                var legacyId = $"{BillingArrangementsPreload.SisjuriInstalmentSource}:{link.Key}";
+                if (ours.Instalments.TryGetValue(link.Key, out var mine))
+                {
+                    lines.Add(new(legacyId, mine.Id, mine.MatterId, link.Value, mine.Amount, null));
+                    instalments.Add((mine.MatterId, link.Value, mine.Amount));
+                    MatterFor(link.Client, link.Caso);
+                }
+                else
+                {
+                    lines.Add(new(legacyId, null, MatterFor(link.Client, link.Caso), link.Value, null, null));
+                }
+            }
+
+            if (links.Count == 0 && kind == ParityUnitKind.Invoiced)
+            {
+                lines.Add(new(key, null, Guid.Empty, invoices.Sum(i => i.Fees), null, null));
+            }
+        }
+
         var parityMatters = unitMatters.Select(m =>
         {
             var own = pastas.Where(p => p.Client == m.Client && p.Caso == m.Caso).ToList();
-            return new ParityMatter(m.MatterId, m.Code, own.Sum(p => p.Time), 0m, own.Sum(p => p.Spread));
+            var billed = instalments.Where(i => i.MatterId == m.MatterId).Sum(i => i.Legacy);
+            return new ParityMatter(m.MatterId, m.Code, fixedUnit ? 0m : own.Sum(p => p.Time), billed, own.Sum(p => p.Spread));
         }).ToList();
 
         // Payors: the invoices' own (invoiced), else the pre-bill's override, else the mother Caso's multipayer rows, else the Client.
@@ -620,7 +903,7 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
 
         var unit = new ParityUnit(key, kind, parityMatters, lines, payors, standard, header.FeesBilled - header.StandardDiscount - spread, typed,
             ImpliedStandardPercentDiffers: termsChanged, ReviewEditNotSynced: reviewEdit, OutOfScope: outOfScope);
-        return new(unit, unitMatters, termsDiffer, groupingDiffers);
+        return new(unit, unitMatters, termsDiffer, groupingDiffers, instalments);
     }
 
     /// <summary>
@@ -634,7 +917,11 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         var time = new Dictionary<Guid, List<MathTimeLine>>();
         foreach (var line in parts.Unit.Lines.Where(l => l.EntryId is not null))
         {
-            var entry = entries[line.EntryId!.Value];
+            if (!entries.TryGetValue(line.EntryId!.Value, out var entry))
+            {
+                continue; // an instalment line: its amount goes in through parts.Instalments
+            }
+
             var ourLine = ours.Valuations.TryGetValue(entry.TimeEntryId, out var valued)
                 ? valued.ToMathLine(entry.ProfessionalId, header.Currency)
                 : new MathTimeLine(entry.ProfessionalId, entry.Rate, null, header.Currency, 1m, line.OurValue ?? 0m);
@@ -647,7 +934,8 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         var spread = parts.Unit.Matters.Sum(m => m.SpreadDiscount);
         return PrebillInputBuilder.Build(
             [.. parts.Unit.Payors.Select((p, i) => new MathPayor(PrebillParity.PayorId(i), p.Share))], [], matterDiscounts,
-            parts.Matters.ToDictionary(m => m.MatterId, m => m.Code), time, [], parts.Matters.Select(m => m.MatterId),
+            parts.Matters.ToDictionary(m => m.MatterId, m => m.Code), time,
+            [.. parts.Instalments.Select(i => new InstalmentAmount(i.MatterId, useLegacyValues ? i.Legacy : i.Ours ?? i.Legacy))], parts.Matters.Select(m => m.MatterId),
             spread != 0m ? new MathInvoiceDiscount(DiscountKind.FixedAmount, spread) : null);
     }
 
