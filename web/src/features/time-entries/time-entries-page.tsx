@@ -714,6 +714,9 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             if (batch.created > 0)
               setBanner({ kind: "ok", text: cformat(cm.created, { count: String(batch.created) }) });
             setRefresh((x) => x + 1);
+          }}
+        />
+      )}
       {sharing && (
         <ShareDialog
           entry={sharing}
