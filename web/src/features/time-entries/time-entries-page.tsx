@@ -54,6 +54,7 @@ import { addDays, weekStart } from "./duration";
 import { useMatterFilter } from "./matter-filter";
 import { approvalMessages } from "./approval-messages";
 import { CopyEntryDialog, CopyResults, type CopyBatch } from "./copy-dialog";
+import { CopyMattersDialog } from "./copy-matters-dialog";
 import { copyMessages } from "./copy-messages";
 import { timeEntryMessages } from "./messages";
 import { TimeEntriesTable } from "./time-entries-table";
@@ -153,6 +154,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   // Copying (docs/specs/timesheet-productivity.md §3.2): the entry being copied, and the last copy's answer with its retry list.
   const [copying, setCopying] = useState<TimeEntry | null>(null);
+  const copyWeekKey = useRef<{ target: string; key: string } | null>(null);
+  const [copyingToMatters, setCopyingToMatters] = useState<TimeEntry | null>(null);
   const [copyBatch, setCopyBatch] = useState<CopyBatch | null>(null);
   // A new answer remounts the result box, so its retry state never carries over from the last one.
   const [copyRun, setCopyRun] = useState(0);
@@ -372,12 +375,20 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       confirmLabel: cm.copy,
     });
     if (!ok) return;
-    const r = await api.post<CopyBatch>("/api/time-entries/copy-week", {
-      professionalId: professional,
-      fromWeek: addDays(from, -7),
-      toWeek: from,
-    });
-    if (!r.ok) return setBanner({ kind: "error", text: problemText(r) });
+    // The same key until the copy of this week for this Professional is answered: a retry after a timeout answers the copies
+    // already saved instead of copying again (spec §3.2, Idempotency-Key); a new copy after an answer gets a new key.
+    const target = `${professional}:${from}`;
+    if (copyWeekKey.current?.target !== target) copyWeekKey.current = { target, key: crypto.randomUUID() };
+    const r = await api.post<CopyBatch>(
+      "/api/time-entries/copy-week",
+      { professionalId: professional, fromWeek: addDays(from, -7), toWeek: from },
+      { "Idempotency-Key": copyWeekKey.current.key },
+    );
+    if (!r.ok) {
+      if (r.status >= 400 && r.status < 500) copyWeekKey.current = null; // refused before copying: nothing was saved
+      return setBanner({ kind: "error", text: problemText(r) });
+    }
+    copyWeekKey.current = null;
     setCopyBatch(r.data);
     setCopyRun((n) => n + 1);
     setRefresh((x) => x + 1);
@@ -663,6 +674,18 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
           }}
         />
       )}
+      {copyingToMatters && (
+        <CopyMattersDialog
+          entry={copyingToMatters}
+          incrementMinutes={settings.incrementMinutes}
+          onClose={() => setCopyingToMatters(null)}
+          onCopied={(batch) => {
+            if (batch.created > 0)
+              setBanner({ kind: "ok", text: cformat(cm.created, { count: String(batch.created) }) });
+            setRefresh((x) => x + 1);
+          }}
+        />
+      )}
       {confirmDialog}
 
       {gridView && gridProfessional && (
@@ -720,6 +743,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
                   document.getElementById("main")?.scrollTo({ top: 0 });
                 }}
                 onDuplicate={(entry) => void duplicate(entry)}
+                onCopyToMatters={(entry) => {
+                  setBanner(null);
+                  setCopyingToMatters(entry);
+                }}
                 onCopy={(entry) => {
                   setBanner(null);
                   setCopying(entry);

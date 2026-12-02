@@ -44,6 +44,23 @@ internal sealed partial class TimeEntryService(
         return new BatchScope(this);
     }
 
+    /// <summary>
+    /// Keeps Matters a batch already read (copy to Matters reads them all at once), so each copy finds its own Matter in the memo
+    /// instead of reading it again. Only inside a batch.
+    /// </summary>
+    internal void PrimeMatters(IReadOnlyDictionary<Guid, LegalDesk.Modules.Legal.Contracts.MatterSummary> found)
+    {
+        if (_batch is null)
+        {
+            return;
+        }
+
+        foreach (var (id, matter) in found)
+        {
+            _batch[$"matters:{id}"] = (IReadOnlyDictionary<Guid, LegalDesk.Modules.Legal.Contracts.MatterSummary>)new Dictionary<Guid, LegalDesk.Modules.Legal.Contracts.MatterSummary> { [id] = matter };
+        }
+    }
+
     private sealed class BatchScope(TimeEntryService service) : IDisposable
     {
         public void Dispose() => service._batch = null;
@@ -303,7 +320,9 @@ internal sealed partial class TimeEntryService(
     /// <param name="billableCopied">The billable flag is copied from an existing entry (Duplicate), not chosen by the User.</param>
     /// <param name="copiedFrom">The source of a copy (docs/specs/timesheet-productivity.md §3.2), marked on the new entry.</param>
     /// <param name="quiet">A batch copy: only the new entry's id is answered, so no view is built (Billing still hears of the work).</param>
-    private async Task<Outcome<TimeEntryView>> CreateAsync(TimeEntryInput input, Actor actor, bool billableCopied, CancellationToken ct, Guid? copiedFrom = null, bool quiet = false)
+    /// <param name="copyKey">A batch copy's <see cref="CopyRequestKey"/>, saved with the entry so a retry finds it.</param>
+    private async Task<Outcome<TimeEntryView>> CreateAsync(
+        TimeEntryInput input, Actor actor, bool billableCopied, CancellationToken ct, Guid? copiedFrom = null, bool quiet = false, string? copyKey = null)
     {
         // Recording on Revisão por caso (docs/specs/time-review-by-matter.md §3.6): for any active Professional on a Matter of
         // the User's route, with time-entries.record-on-review; the route replaces the right to record for that Professional.
@@ -343,6 +362,11 @@ internal sealed partial class TimeEntryService(
         }
 
         db.TimeEntries.Add(entry);
+        if (copyKey is not null)
+        {
+            db.CopyRequestKeys.Add(new CopyRequestKey(copyKey, entry.Id, clock.Now));
+        }
+
         AuditPasses(entry.Id, "create", actor);
         await db.SaveChangesAsync(ct);
         if (transaction is not null)
@@ -824,15 +848,26 @@ internal sealed partial class TimeEntryService(
     }
 
     /// <summary>
+    /// A copy of <paramref name="source"/> on another Matter (copy to Matters, docs/specs/timesheet-productivity.md §3.4): its day,
+    /// Activity Type, note and billable flag; the time and narrative given or the source's; the e-billing codes given. Quiet (ids only).
+    /// </summary>
+    internal Task<Outcome<TimeEntryView>> CopyToMatterAsync(
+        TimeEntry source, Guid matterId, int? minutes, string? narrative, EbillingInput? ebilling, Actor actor, CancellationToken ct, string? copyKey = null) =>
+        CreateAsync(new TimeEntryInput(source.ProfessionalId, matterId, source.ActivityTypeId, source.WorkedOn,
+            minutes ?? source.WorkedMinutes, string.IsNullOrWhiteSpace(narrative) ? source.Narrative : narrative, source.Note, source.Billable, Ebilling: ebilling),
+            actor, billableCopied: true, ct, copiedFrom: source.Id, quiet: true, copyKey: copyKey);
+
+    /// <summary>
     /// A new entry with <paramref name="source"/>'s Professional, Matter, Activity Type, time, narrative, note, billable flag and
     /// e-billing codes on <paramref name="workedOn"/>, under every rule of a new entry, marked as its copy. Billed-as, Billable
     /// Time and every review start fresh, as LegalDesk 12's copy resets them (TimesheetViewsController.cs:593-603).
     /// </summary>
     /// <param name="quiet">In a batch: answers the new id only (<see cref="IdOnly"/>).</param>
-    internal Task<Outcome<TimeEntryView>> CopyAsync(TimeEntry source, DateOnly workedOn, Actor actor, CancellationToken ct, bool quiet = false) =>
+    /// <param name="copyKey">In a batch sent with an Idempotency-Key: this copy's <see cref="CopyRequestKey"/>.</param>
+    internal Task<Outcome<TimeEntryView>> CopyAsync(TimeEntry source, DateOnly workedOn, Actor actor, CancellationToken ct, bool quiet = false, string? copyKey = null) =>
         CreateAsync(new TimeEntryInput(source.ProfessionalId, source.MatterId, source.ActivityTypeId, workedOn,
             source.WorkedMinutes, source.Narrative, source.Note, source.Billable, Ebilling: EbillingInput.Of(source.Ebilling)), actor, billableCopied: true, ct,
-            copiedFrom: source.Id, quiet: quiet);
+            copiedFrom: source.Id, quiet: quiet, copyKey: copyKey);
 
     private async Task<(TimeEntryData? Data, List<FieldProblem> Problems)> ValidateAsync(
         TimeEntryInput input, TimeEntry? existing, Actor actor, CancellationToken ct, bool billableCopied = false)

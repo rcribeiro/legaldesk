@@ -55,6 +55,7 @@ export function TimeEntriesTable({
   onEdit,
   onDuplicate,
   onCopy,
+  onCopyToMatters,
   onDelete,
   mayChange,
   mayDelete = mayChange,
@@ -90,6 +91,8 @@ export function TimeEntriesTable({
   onDuplicate: (entry: TimeEntry) => void;
   /** Opens "Copiar para outros dias…" (docs/specs/timesheet-productivity.md §3.2). */
   onCopy: (entry: TimeEntry) => void;
+  /** Opens "Copiar para outros casos…" (docs/specs/timesheet-productivity.md §3.4). */
+  onCopyToMatters: (entry: TimeEntry) => void;
   onDelete: (entry: TimeEntry) => void;
 }) {
   const { m, date, format } = useI18n(timeEntryMessages);
@@ -264,6 +267,12 @@ export function TimeEntriesTable({
                             label={cm.copyToDays}
                             reason={mayRecord(x) ? blocked : am.notPermitted}
                             onSelect={() => onCopy(x)}
+                          />
+                          <ActionItem
+                            icon="call_split"
+                            label={cm.copyToMatters}
+                            reason={mayRecord(x) ? null : am.notPermitted}
+                            onSelect={() => onCopyToMatters(x)}
                           />
                           <ActionItem
                             icon="delete"

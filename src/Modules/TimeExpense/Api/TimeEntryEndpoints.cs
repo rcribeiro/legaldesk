@@ -98,10 +98,13 @@ internal static class TimeEntryEndpoints
 
         // Copying (docs/specs/timesheet-productivity.md §3.2): each copy saved or refused on its own, answered per item.
         entries.MapPost("/{id:guid}/repeat", async (Guid id, RepeatInput request, TimeEntryCopies copies, HttpContext http, CancellationToken ct) =>
-            ToHttp(await copies.RepeatAsync(id, request, await ActorOfAsync(http), ct)));
+            ToHttp(await copies.RepeatAsync(id, request, await ActorOfAsync(http), ct, IdempotencyKey(http))));
+
+        entries.MapPost("/{id:guid}/copy-to-matters", async (Guid id, CopyToMattersInput request, TimeEntryCopies copies, HttpContext http, CancellationToken ct) =>
+            ToHttp(await copies.CopyToMattersAsync(id, request, await ActorOfAsync(http), ct, IdempotencyKey(http))));
 
         entries.MapPost("/copy-week", async (CopyWeekInput request, TimeEntryCopies copies, HttpContext http, CancellationToken ct) =>
-            ToHttp(await copies.CopyWeekAsync(request, await ActorOfAsync(http), ct)));
+            ToHttp(await copies.CopyWeekAsync(request, await ActorOfAsync(http), ct, IdempotencyKey(http))));
 
         entries.MapPost("/{id:guid}/duplicate", async (Guid id, DuplicateRequest? request, TimeEntryService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.DuplicateAsync(id, request?.WorkedOn, await ActorOfAsync(http), ct), created: true));
@@ -135,6 +138,10 @@ internal static class TimeEntryEndpoints
         }),
         _ => Results.Json(new { message = "Your profile doesn't let you record time for this Professional." }, statusCode: StatusCodes.Status403Forbidden),
     };
+
+    /// <summary>The client's <c>Idempotency-Key</c> header: a retried batch copy answers the copies already saved.</summary>
+    private static string? IdempotencyKey(HttpContext http) =>
+        http.Request.Headers.TryGetValue("Idempotency-Key", out var key) && !string.IsNullOrWhiteSpace(key.ToString()) ? key.ToString().Trim() : null;
 
     private static async Task<Actor> ActorOfAsync(HttpContext http) =>
         new(http.User.Identity?.Name ?? "unknown", http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value).ToList(), (await http.AccessAsync()).Permissions);

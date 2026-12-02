@@ -168,6 +168,30 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.CopyRequestKey", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)")
+                        .HasColumnName("KEY");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<Guid>("EntryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ENTRY_ID");
+
+                    b.HasKey("Key")
+                        .HasName("PK_COPY_REQUEST_KEY");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("IX_COPY_REQUEST_KEY_CREATED_AT");
+
+                    b.ToTable("COPY_REQUEST_KEY", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.CutoffUnlock", b =>
                 {
                     b.Property<Guid>("Id")
