@@ -154,6 +154,13 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: "configuration.manage",
       },
       {
+        to: "/indicators",
+        label: "indicators",
+        icon: "currency_exchange",
+        tour: "nav-indicators",
+        // Every signed-in User reads them (billing-methods-m3b.md §3.5); changing them needs indicators.manage, on the page.
+      },
+      {
         to: "/administration/exports",
         label: "exports",
         icon: "file_download",

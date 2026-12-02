@@ -31,13 +31,14 @@ test("normalize drops accents, case and extra spaces", () => {
 });
 
 test("an empty search shows every item the User may see", () => {
-  assert.equal(names(filterNav(NAV_GROUPS, "", labelOf, admin)).length, 29); // + Lotes de pré-faturas, Férias, Lançamentos vinculados, Termos de substituição
+  assert.equal(names(filterNav(NAV_GROUPS, "", labelOf, admin)).length, 30); // + Lotes de pré-faturas, Férias, Lançamentos vinculados, Termos de substituição, Cotações e índices
   assert.deepEqual(names(filterNav(NAV_GROUPS, "perfis", labelOf, (p) => p === "profiles.manage")), ["profiles"]);
   assert.deepEqual(names(filterNav(NAV_GROUPS, "", labelOf, lawyer)), [
     "clients",
     "matters",
     "timesheet",
     "professionals",
+    "indicators", // every signed-in User reads exchange rates and indexes (billing-methods-m3b.md §3.5)
   ]); // no "arrangements": billing data needs billing-arrangements.view (docs/specs/access-by-permission.md §3.3)
 });
 
