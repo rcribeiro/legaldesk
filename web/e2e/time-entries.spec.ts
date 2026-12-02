@@ -591,6 +591,52 @@ test("an entry is copied to another matter from its Actions menu", async ({ page
   await expect(page.getByText("1 lançamento(s) criado(s).")).toBeVisible();
 });
 
+// docs/specs/timesheet-productivity.md §3.5, Acceptance Example 8: the narrative the User wrote before on the Matter, Tab to accept.
+test("the narrative field suggests the user's earlier narrative on the matter and Tab accepts it", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  await ensureOwnProfessional(page, stamp, randomCpf());
+  await createClientWithMatter(page, `Cliente sugestão ${stamp}`, `Caso sugestão ${stamp}`);
+  const matterId = new URL(page.url()).pathname.split("/").pop()!;
+  const narrative = `Zeta análise fictícia ${stamp}`;
+  const created = await page.evaluate(
+    async ({ stamp, matterId, narrative }) => {
+      const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+      const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+      const call = (method: string, path: string, body?: unknown) =>
+        fetch(path, {
+          method,
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      const type = await call("POST", "/api/activity-types", { name: `Atividade sugestão ${stamp}` });
+      const me = await call("GET", "/api/professionals/me");
+      if (!type.ok || !me.ok) return `setup failed: ${type.status} ${me.status}`;
+      const yesterday = new Date(Date.now() - 86_400_000).toLocaleDateString("en-CA", {
+        timeZone: "America/Sao_Paulo",
+      });
+      const entry = await call("POST", "/api/time-entries", {
+        professionalId: ((await me.json()) as { id: string }).id,
+        matterId,
+        activityTypeId: ((await type.json()) as { id: string }).id,
+        workedOn: yesterday,
+        minutes: 30,
+        narrative,
+      });
+      return entry.ok ? "ok" : `entry failed: ${entry.status}`;
+    },
+    { stamp, matterId, narrative },
+  );
+  expect(created).toBe("ok");
+
+  await page.goto(`/time-entries/new?matterId=${matterId}`);
+  const field = page.getByRole("textbox", { name: "Descrição" });
+  await field.fill("zeta an");
+  await expect(field).toHaveAccessibleDescription(new RegExp(`Tab aceita a sugestão: “${narrative}”`));
+  await field.press("Tab");
+  await expect(field).toHaveValue(narrative);
+});
+
 // docs/specs/timesheet-productivity.md §3.7, Acceptance Example 11: the month calendar, and a day opens the Timesheet on it.
 test("the month calendar shows a day's time against its target and opens the day", async ({ page }) => {
   await signIn(page, "ana.admin");

@@ -361,4 +361,33 @@ public sealed class TimeEntryApiTests(DatabaseFixture database) : TimeEntryApiTe
         other = await JsonAsync(await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{(string)other["id"]!}", Entry(s, Today, 71, "Retipado") with { version = (int)other["version"]! }, ct), ct);
         Assert.Equal(75, (int)other["minutes"]!);
     }
+
+    [Fact]
+    public async Task Narrative_suggestions_are_the_timekeepers_own_on_the_matter_and_the_activity_types_default()
+    {
+        // docs/specs/timesheet-productivity.md §3.5, Acceptance Example 8.
+        var s = await StartAsync("te_suggest");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        var type = await JsonAsync(await s.Admin.GetAsync($"/api/activity-types/{s.ActivityTypeId}", ct), ct);
+        var updated = await JsonAsync(await s.Admin.PutAsJsonAsync($"/api/activity-types/{s.ActivityTypeId}",
+            new { version = (int)type["version"]!, name = "Pesquisa", active = true, defaultNarrative = "Pesquisa de jurisprudência" }, ct), ct);
+        Assert.Equal("Pesquisa de jurisprudência", (string)updated["defaultNarrative"]!);
+        await AssertProblemAsync(s.Admin.PutAsJsonAsync($"/api/activity-types/{s.ActivityTypeId}",
+            new { version = (int)updated["version"]!, name = "Pesquisa", active = true, defaultNarrative = new string('x', 4001) }, ct), "too-long", ct);
+
+        await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today.AddDays(-3), 30, "Análise do contrato"), ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today.AddDays(-2), 30, "Reunião com o cliente"), ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today.AddDays(-1), 30, "Análise do contrato"), ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/time-entries", Entry(s, Today.AddDays(-1), 30, "Narrativa da Carla") with { professionalId = s.Carla }, ct), ct, HttpStatusCode.Created);
+
+        var mine = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/narrative-suggestions?matterId={s.MatterId}&activityTypeId={s.ActivityTypeId}", ct), ct);
+        Assert.Equal(["Análise do contrato", "Reunião com o cliente"], mine["items"]!.AsArray().Select(i => (string)i!));
+        Assert.Equal("Pesquisa de jurisprudência", (string)mine["defaultNarrative"]!);
+        // Carla's narratives are never Bruno's to see.
+        var hers = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/narrative-suggestions?professionalId={s.Carla}&matterId={s.MatterId}", ct), ct);
+        Assert.Empty(hers["items"]!.AsArray());
+        var asAdmin = await JsonAsync(await s.Admin.GetAsync($"/api/time-entries/narrative-suggestions?professionalId={s.Carla}&matterId={s.MatterId}", ct), ct);
+        Assert.Equal(["Narrativa da Carla"], asAdmin["items"]!.AsArray().Select(i => (string)i!));
+    }
 }

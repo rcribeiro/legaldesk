@@ -66,6 +66,12 @@ Usa las flechas para recorrer la lista, **Enter** para elegir y **Esc** para cer
 
 El tiempo se **redondea hacia arriba** en múltiplos de la **unidad de tiempo** del estudio, **10 minutos** por defecto: `1:01` pasa a `1:10` (con 6 minutos, a `1:06`). El administrador la define en **Administración › Configuración**. El formulario muestra el valor redondeado junto al campo antes de guardar (por ejemplo, "= 1:10").
 
+## Sugerencias de descripción
+
+Mientras escribes la descripción de un registro nuevo, LegalDesk sugiere las descripciones que **tú** escribiste en el mismo asunto en los últimos 180 días y que empiezan con lo que escribiste (sin distinguir mayúsculas ni acentos), de la más reciente a la más antigua; la sugerencia aparece debajo del campo. **Tab** la acepta, **Alt+↓** muestra la siguiente y **Esc** las oculta. Solo se sugieren tus propias descripciones, nunca las de colegas.
+
+Al elegir un **tipo de actividad** con **descripción predeterminada** (definida por los administradores en Tipos de actividad), completa una descripción vacía, o reemplaza la predeterminada del tipo anterior si no la cambiaste.
+
 ## Reglas
 
 - **Sin fechas futuras:** solo se registran horas de hoy o de días anteriores. La excepción son los asuntos del **cliente de tiempo complementario** (el cliente interno del estudio, definido en **Administración › Configuración**), que aceptan fechas futuras, por ejemplo para vacaciones programadas; el formulario avisa cuando el asunto elegido es suyo.
@@ -202,7 +208,7 @@ Cuando el asunto es de un cliente que **usa facturación electrónica LEDES**, *
 
 ## Tipos de actividad (administradores)
 
-En [Administración › Tipos de actividad](/time-entries/activity-types), agrega los tipos que clasifican cada registro (por ejemplo, Consultoría, Audiencia, Reunión). Edita el nombre en la misma lista. Un tipo **inactivo** ya no puede elegirse, pero los registros que ya lo usan lo conservan. No se eliminan. Sin ningún tipo activo, nadie puede registrar horas.
+En [Administración › Tipos de actividad](/time-entries/activity-types), agrega los tipos que clasifican cada registro (por ejemplo, Consultoría, Audiencia, Reunión). Edita el nombre en la misma lista. Un tipo **inactivo** ya no puede elegirse, pero los registros que ya lo usan lo conservan. No se eliminan. Sin ningún tipo activo, nadie puede registrar horas. Un tipo puede tener una **descripción predeterminada**, que completa la descripción vacía de un registro nuevo cuando se elige el tipo.
 
 ## Vacaciones
 

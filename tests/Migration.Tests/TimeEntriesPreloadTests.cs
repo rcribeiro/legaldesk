@@ -59,6 +59,7 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.All(entries, e => Assert.Equal(before[e.Key], (e.Value.Id, e.Value.Version)));
 
         var types = await db.ActivityTypes.AsNoTracking().ToDictionaryAsync(t => t.LegacyId!, ct);
+        Assert.Equal(("Pesquisa de jurisprudência fictícia", null), (types["act-1"].DefaultNarrative, types["act-2"].DefaultNarrative)); // DESCRICAO_PADRAO
         Assert.Equal(("Pesquisa", true), (types["act-1"].Name, types["act-1"].Active));
         Assert.False(types["act-2"].Active);
         var professionals = await db.Professionals.AsNoTracking().ToDictionaryAsync(p => p.LegacyId!, p => p.Id, ct);

@@ -12,6 +12,9 @@ public sealed class ActivityType : IVersioned
 {
     public const int NameMaxLength = 100;
 
+    /// <summary>A Narrative's length (LegalDesk 12 <c>DESCRICAO_PADRAO</c> is VARCHAR2(2000); entries take 4,000).</summary>
+    public const int DefaultNarrativeMaxLength = 4000;
+
     private ActivityType()
     {
         Name = CreatedBy = UpdatedBy = "";
@@ -27,6 +30,12 @@ public sealed class ActivityType : IVersioned
 
     /// <summary>An inactive Activity Type can't be used on a Time Entry, new or edited (LegalDesk 12 RN-191).</summary>
     public bool Active { get; private set; }
+
+    /// <summary>
+    /// The Default Narrative (glossary): the text a new Time Entry's empty Narrative takes when this type is picked
+    /// (LegalDesk 12 <c>CAD_TIPOATIVIDADE.DESCRICAO_PADRAO</c>; docs/specs/timesheet-productivity.md §3.5).
+    /// </summary>
+    public string? DefaultNarrative { get; private set; }
 
     /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.cad_tipoatividade</c>; null for rows created here.</summary>
     public string? LegacySource { get; private set; }
@@ -56,6 +65,7 @@ public sealed class ActivityType : IVersioned
         Name = data.Name.Trim();
         NameSearch = ListText.SearchKey(Name);
         Active = data.Active;
+        DefaultNarrative = string.IsNullOrWhiteSpace(data.DefaultNarrative) ? null : data.DefaultNarrative.Trim();
         UpdatedBy = user;
         UpdatedAt = now;
     }
@@ -67,4 +77,4 @@ public sealed class ActivityType : IVersioned
     }
 }
 
-public sealed record ActivityTypeData(string Name, bool Active);
+public sealed record ActivityTypeData(string Name, bool Active, string? DefaultNarrative = null);

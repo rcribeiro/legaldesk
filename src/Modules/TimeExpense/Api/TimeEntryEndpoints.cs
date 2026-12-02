@@ -90,6 +90,10 @@ internal static class TimeEntryEndpoints
                 var o => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = o.Problems }),
             });
 
+        // Narrative Suggestions (docs/specs/timesheet-productivity.md §3.5).
+        entries.MapGet("/narrative-suggestions", async (Guid? professionalId, Guid? matterId, Guid? activityTypeId, TimeEntryService service, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await service.SuggestionsAsync(professionalId, matterId, activityTypeId, await ActorOfAsync(http), ct)));
+
         entries.MapGet("/{id:guid}", async (Guid id, TimeEntryService service, HttpContext http, CancellationToken ct) =>
             await service.GetAsync(id, await ActorOfAsync(http), ct) is { } entry ? Results.Ok(entry) : Results.NotFound());
 
@@ -212,12 +216,12 @@ internal sealed record EbillingContext(
 internal sealed record TimeEntrySettings(
     int IncrementMinutes, string Display, int MaxMinutesPerDay, Guid? ComplementaryTimeClientId, Guid? VacationMatterId, int RejectedGraceDays);
 
-internal sealed record ActivityTypeRequest(int? Version, string? Name, bool? Active)
+internal sealed record ActivityTypeRequest(int? Version, string? Name, bool? Active, string? DefaultNarrative = null)
 {
-    public ActivityTypeData ToData() => new(Name ?? "", Active ?? true);
+    public ActivityTypeData ToData() => new(Name ?? "", Active ?? true, DefaultNarrative);
 }
 
-internal sealed record ActivityTypeResponse(Guid Id, int Version, string Name, bool Active, string? LegacyId)
+internal sealed record ActivityTypeResponse(Guid Id, int Version, string Name, bool Active, string? LegacyId, string? DefaultNarrative = null)
 {
-    public static ActivityTypeResponse From(ActivityType t) => new(t.Id, t.Version, t.Name, t.Active, t.LegacyId);
+    public static ActivityTypeResponse From(ActivityType t) => new(t.Id, t.Version, t.Name, t.Active, t.LegacyId, t.DefaultNarrative);
 }

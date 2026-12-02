@@ -66,6 +66,12 @@ Use the arrow keys to move through the list, **Enter** to choose and **Esc** to 
 
 Time is **rounded up** to the firm's **billing increment**, **10 minutes** by default: `1:01` becomes `1:10` (with 6 minutes, `1:06`). An administrator sets it in **Administration › Settings**. The form shows the rounded value next to the field before you save (for example, "= 1:10").
 
+## Narrative suggestions
+
+While you type a new entry's narrative, LegalDesk suggests the narratives **you** wrote on the same matter in the last 180 days that start with what you typed (ignoring case and accents), newest first; the suggestion shows under the field. **Tab** accepts it, **Alt+↓** shows the next one and **Esc** hides them. Only your own narratives are suggested, never a colleague's.
+
+When you choose an **activity type** that has a **default narrative** (set by administrators in Activity types), it fills an empty narrative, or replaces the previous type's default if you hadn't changed it.
+
 ## Rules
 
 - **No future dates:** you can record time for today or earlier days only. The exception is the matters of the **complementary time client** (the firm's own internal client, set in **Administration › Settings**), which accept future dates, for example for scheduled vacation; the form tells you when the chosen matter is one of them.
@@ -202,7 +208,7 @@ When the matter belongs to a client that **uses e-billing**, **Record time** sho
 
 ## Activity types (administrators)
 
-In [Administration › Activity types](/time-entries/activity-types), add the types that classify each entry (for example, Advice, Hearing, Meeting). Edit a name right in the list. An **inactive** type can no longer be chosen, but entries that already use it keep it. Nothing is deleted. With no active type, nobody can record time.
+In [Administration › Activity types](/time-entries/activity-types), add the types that classify each entry (for example, Advice, Hearing, Meeting). Edit a name right in the list. An **inactive** type can no longer be chosen, but entries that already use it keep it. Nothing is deleted. With no active type, nobody can record time. A type may have a **default narrative**, which fills a new entry's empty narrative when the type is chosen.
 
 ## Vacations
 

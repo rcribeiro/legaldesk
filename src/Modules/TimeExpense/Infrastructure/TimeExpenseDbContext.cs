@@ -148,6 +148,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         activityType.Property(a => a.Id).ValueGeneratedNever();
         activityType.Property(a => a.NameSearch).HasMaxLength(ActivityType.NameMaxLength); // search key (ListText.SearchKey)
         activityType.Property(a => a.Name).HasMaxLength(ActivityType.NameMaxLength); // unique in the app only: legacy duplicates are kept
+        activityType.Property(a => a.DefaultNarrative).HasMaxLength(ActivityType.DefaultNarrativeMaxLength);
         activityType.Property(a => a.CreatedBy).HasMaxLength(200);
         activityType.Property(a => a.UpdatedBy).HasMaxLength(200);
         activityType.Property(a => a.LegacySource).HasMaxLength(60);

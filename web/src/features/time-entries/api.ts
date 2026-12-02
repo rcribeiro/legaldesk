@@ -221,7 +221,15 @@ export function isDayClosed(
   return !status.unlocks.some((u) => u.professionalId === professionalId && u.from <= day && day <= u.to);
 }
 
-export type ActivityType = { id: string; version: number; name: string; active: boolean; legacyId: string | null };
+export type ActivityType = {
+  id: string;
+  version: number;
+  name: string;
+  active: boolean;
+  legacyId: string | null;
+  /** The Default Narrative (docs/specs/timesheet-productivity.md §3.5). */
+  defaultNarrative?: string | null;
+};
 
 export type MyProfessional = { id: string; initials: string; displayName: string | null; person: { name: string } };
 
