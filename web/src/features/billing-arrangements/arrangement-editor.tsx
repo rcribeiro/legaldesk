@@ -311,6 +311,21 @@ export function ArrangementEditor() {
     show(result.data);
   }
 
+  /** "Cobrar todos os períodos": the ended minimum periods through the last one bill in the next batch. */
+  async function confirmMinimumPeriods(through: string) {
+    if (!loaded) return;
+    setBusy(true);
+    const result = await api
+      .post<Arrangement>(`/api/billing-arrangements/${id}/minimum-periods/confirm`, {
+        version: loaded.version,
+        through,
+      })
+      .finally(() => setBusy(false));
+    if (!result.ok) return fail(result.status, result.problems, result.message);
+    setBanner({ kind: "ok", text: m.minimumPeriodsConfirmed });
+    show(result.data);
+  }
+
   async function setActive(active: boolean) {
     setBusy(true);
     const result = await (
@@ -580,6 +595,8 @@ export function ArrangementEditor() {
           errors={errors}
           disabled={!canEdit}
           amountsHidden={amountsHidden}
+          pending={loaded?.minimumPending ?? null}
+          onConfirmPeriods={canEdit && !isNew ? confirmMinimumPeriods : undefined}
         />
 
         <DiscountsEditor

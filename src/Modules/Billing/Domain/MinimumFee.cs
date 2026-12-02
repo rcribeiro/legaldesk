@@ -24,6 +24,12 @@ public static class MinimumFee
     public const int MaxPeriods = 600;
 
     /// <summary>
+    /// More ended periods than this in one batch (a new arrangement with a reference start in the past) wait for a User to confirm
+    /// billing them all, or to move the reference start (Billing Issue <c>minimum-many-periods</c>).
+    /// </summary>
+    public const int PeriodsWithoutConfirmation = 3;
+
+    /// <summary>
     /// The periods, from the reference start every <paramref name="periodicityMonths"/> months (while they start on or before the
     /// reference end, when there is one), that ended on or before <paramref name="through"/>.
     /// </summary>

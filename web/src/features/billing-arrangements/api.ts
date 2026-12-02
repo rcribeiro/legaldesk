@@ -274,6 +274,17 @@ export type Arrangement = {
   billingStoppedFromPreload: boolean;
   /** True when the amounts were left out (no billing.view-amounts): saving keeps them. */
   amountsHidden?: boolean;
+  /** A minimum-value arrangement's ended periods not billed yet; null for another method. */
+  minimumPending?: MinimumPending | null;
+};
+
+/** More than three ended periods bill in one batch only once confirmed through the last one (billing-methods-m3.md §3.3). */
+export type MinimumPending = {
+  count: number;
+  firstFrom: string | null;
+  lastFrom: string | null;
+  lastTo: string | null;
+  confirmedThrough: string | null;
 };
 
 /** Misto excess terms (billing-methods-m3.md §3.2). */
@@ -323,7 +334,8 @@ export type ArrangementChange = {
     | "InstalmentChanged"
     | "InstalmentApproved"
     | "InstalmentUnapproved"
-    | "InstalmentDeleted";
+    | "InstalmentDeleted"
+    | "MinimumPeriodsConfirmed";
   reason: string | null;
   detail: string | null;
   changedBy: string;

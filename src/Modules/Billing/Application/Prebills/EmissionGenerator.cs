@@ -32,6 +32,7 @@ internal sealed class EmissionGenerator(
 
     public const string BillingMethodNotAvailable = "billing-method-not-available";
     public const string MinimumAwaitingLegacyTerms = "minimum-awaiting-legacy-terms";
+    public const string MinimumManyPeriods = "minimum-many-periods";
     public const string ArrangementNotReady = "arrangement-not-ready";
     public const string FixedFeeIncomplete = "fixed-fee-incomplete";
     public const string InstalmentNotApproved = "instalment-not-approved";
@@ -119,6 +120,19 @@ internal sealed class EmissionGenerator(
                 {
                     minimumPeriods.Add((period, row?.Id ?? Guid.CreateVersion7(), row is not null));
                 }
+            }
+
+            // Many periods at once (a reference start in the past): billed only once a User confirmed them, through the last one.
+            if (minimumPeriods.Count > MinimumFee.PeriodsWithoutConfirmation
+                && (arrangement.MinimumConfirmedThrough is not { } confirmed || minimumPeriods[^1].Period.From > confirmed))
+            {
+                issues.Add(new(MinimumManyPeriods, firstMatter, month, minimumPeriods.Count, Json(new
+                {
+                    periods = minimumPeriods.Count,
+                    from = minimumPeriods[0].Period.From,
+                    to = minimumPeriods[^1].Period.To,
+                })));
+                minimumPeriods.Clear();
             }
 
             if (arrangement.FixedCurrency is { } fixedCurrency && !string.Equals(fixedCurrency, arrangement.Currency, StringComparison.Ordinal))

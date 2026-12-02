@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/form";
 import { useI18n } from "@/i18n/i18n";
 
-import type { BillingMethod, CapState, ExcessTerms, MinimumTerms } from "./api";
+import type { BillingMethod, CapState, ExcessTerms, MinimumPending, MinimumTerms } from "./api";
 import { CAP_METHODS, type MethodTermsRow } from "./method-terms-rows";
 import { billingMessages } from "./messages";
 
@@ -20,6 +21,8 @@ export function MethodTermsEditor({
   errors,
   disabled,
   amountsHidden,
+  pending,
+  onConfirmPeriods,
 }: {
   method: BillingMethod | undefined;
   value: MethodTermsRow;
@@ -30,8 +33,12 @@ export function MethodTermsEditor({
   disabled?: boolean;
   /** Without billing.view-amounts: amounts aren't shown, and saving keeps them. */
   amountsHidden?: boolean;
+  /** The minimum's ended periods not billed yet (saved arrangement only). */
+  pending?: MinimumPending | null;
+  /** Confirms billing them all through the last one; absent without billing-arrangements.edit. */
+  onConfirmPeriods?: (through: string) => void;
 }) {
-  const { m, money } = useI18n(billingMessages);
+  const { m, money, format, date } = useI18n(billingMessages);
   const set = (patch: Partial<MethodTermsRow>) => onChange({ ...value, ...patch });
   const field = (path: string, label: string, input: ReactNode, help?: string) => (
     <label className="flex flex-col gap-1 text-xs">
@@ -106,6 +113,25 @@ export function MethodTermsEditor({
       <fieldset className="flex flex-col gap-3" data-tour="arrangement-method-terms" disabled={disabled}>
         <legend className="mb-1 text-sm font-semibold">{m.minimumTerms}</legend>
         <p className="text-xs text-muted-foreground">{m.minimumTermsHelp}</p>
+        {pending && pending.count > 3 && pending.lastFrom && pending.firstFrom && pending.lastTo && (
+          <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-border p-3 text-xs">
+            <span>
+              {format(m.minimumPeriodsPending, {
+                count: String(pending.count),
+                from: date(pending.firstFrom),
+                to: date(pending.lastTo),
+              })}{" "}
+              {pending.confirmedThrough && pending.confirmedThrough >= pending.lastFrom
+                ? m.minimumPeriodsConfirmedNote
+                : m.minimumPeriodsNeedConfirm}
+            </span>
+            {onConfirmPeriods && !(pending.confirmedThrough && pending.confirmedThrough >= pending.lastFrom) && (
+              <Button type="button" size="sm" variant="outline" onClick={() => onConfirmPeriods(pending.lastFrom!)}>
+                {format(m.minimumPeriodsConfirm, { count: String(pending.count) })}
+              </Button>
+            )}
+          </div>
+        )}
         <div className="grid gap-3 md:grid-cols-3">
           {field(
             "minimum.variant",

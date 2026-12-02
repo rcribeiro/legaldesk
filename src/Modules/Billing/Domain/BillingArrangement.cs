@@ -249,6 +249,18 @@ public sealed class BillingArrangement : IVersioned
 
     internal void MarkMethodTermsFromPreload() => MethodTermsFromPreload = true;
 
+    /// <summary>
+    /// The last Minimum Period a User confirmed billing at once (its first day): more than <see cref="MinimumFee.PeriodsWithoutConfirmation"/>
+    /// ended periods bill in one batch only through it (billing-methods-m3.md §3.3, Billing Issue <c>minimum-many-periods</c>).
+    /// </summary>
+    public DateOnly? MinimumConfirmedThrough { get; private set; }
+
+    internal void ConfirmMinimumPeriods(DateOnly through, string user, DateTimeOffset now)
+    {
+        MinimumConfirmedThrough = Months.Start(through);
+        Touch(user, now);
+    }
+
     /// <summary>A User saved the arrangement: its terms are the User's now.</summary>
     internal void ClearMethodTermsFromPreload() => MethodTermsFromPreload = false;
 
@@ -952,6 +964,7 @@ public enum ArrangementChangeKind
     InstalmentApproved,
     InstalmentUnapproved,
     InstalmentDeleted,
+    MinimumPeriodsConfirmed,
 }
 
 /// <summary>
