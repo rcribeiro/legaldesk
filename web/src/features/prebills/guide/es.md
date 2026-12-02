@@ -47,7 +47,7 @@ Un registro de horas entra en la prefactura cuando es facturable, todavía no se
 
 ### Valor mínimo
 
-En un acuerdo de **valor mínimo**, la prefactura cobra cada período que terminó hasta la fecha final del lote y todavía no se facturó, del más antiguo al más nuevo, incluso un período sin horas. Las horas del período aparecen por su importe; una línea más lleva el total del período a lo que cobra: **Complemento al valor mínimo** cuando las horas quedan por debajo del mínimo, **Descuento sobre el valor mínimo** cuando el acuerdo descuenta el mínimo, o **Ajuste al valor mínimo** cuando parte de las horas ya está incluida en el mínimo. Los descuentos del acuerdo se aplican sobre ese total. Un período entra solo si el lote empieza en su primer día o antes, para que se cuenten todas sus horas.
+En un acuerdo de **valor mínimo**, la prefactura cobra cada período que terminó hasta la fecha final del lote y todavía no se facturó, del más antiguo al más nuevo, incluso un período sin horas. Las horas del período aparecen por su importe; una línea más en cada asunto con horas en el período (dividida por las horas de cada uno) lleva el total del período a lo que cobra: **Complemento al valor mínimo** cuando las horas quedan por debajo del mínimo, **Descuento sobre el valor mínimo** cuando el acuerdo descuenta el mínimo, o **Ajuste al valor mínimo** cuando parte de las horas ya está incluida en el mínimo. Los descuentos del acuerdo se aplican sobre ese total. El período se cobra entero, con todas sus horas, aunque el lote empiece después del primer día del período.
 
 Una cuota de honorario fijo entra cuando está pendiente, vence hasta la fecha final del período (más los días de anticipación configurados) y, si el acuerdo lo exige, está aprobada.
 

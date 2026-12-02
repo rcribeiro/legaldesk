@@ -47,7 +47,7 @@ A time entry is on the pre-bill when it's billable, not yet billed, on a matter 
 
 ### Minimum fee
 
-For a **minimum fee** arrangement, the pre-bill bills each period that ended by the batch's end date and hasn't been billed, oldest first, even a period with no time. The period's time shows at its value; one more line takes the period's total to what it bills: **Minimum fee top-up** when the time falls short of the minimum, **Discount on the minimum fee** when the arrangement discounts the minimum, or **Minimum fee adjustment** when part of the time is included in the minimum. The arrangement's discounts apply to that total. A period is included only when the batch starts at or before its first day, so all of its time is counted.
+For a **minimum fee** arrangement, the pre-bill bills each period that ended by the batch's end date and hasn't been billed, oldest first, even a period with no time. The period's time shows at its value; one more line on each matter with time in the period (split by each one's time) takes the period's total to what it bills: **Minimum fee top-up** when the time falls short of the minimum, **Discount on the minimum fee** when the arrangement discounts the minimum, or **Minimum fee adjustment** when part of the time is included in the minimum. The arrangement's discounts apply to that total. The period is billed whole, with all of its time, even when the batch starts after the period's first day.
 
 A fixed-fee installment is included when it's pending, falls due by the period's end date (plus the configured lead days) and, if the arrangement requires it, has been approved.
 

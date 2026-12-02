@@ -47,7 +47,7 @@ Um lançamento de horas entra na pré-fatura quando é faturável, ainda não fo
 
 ### Valor mínimo
 
-Numa regra de **valor mínimo**, a pré-fatura cobra cada período que terminou até a data final do lote e ainda não foi faturado, do mais antigo ao mais novo, mesmo um período sem horas. As horas do período aparecem pelo valor delas; uma linha a mais leva o total do período ao que ele cobra: **Complemento ao valor mínimo** quando as horas ficam abaixo do mínimo, **Desconto sobre o valor mínimo** quando a regra tem desconto sobre o mínimo, ou **Ajuste ao valor mínimo** quando parte das horas já está incluída no mínimo. Os descontos da regra valem sobre esse total. Um período só entra se o lote começa no início dele ou antes, para que todas as horas dele sejam contadas.
+Numa regra de **valor mínimo**, a pré-fatura cobra cada período que terminou até a data final do lote e ainda não foi faturado, do mais antigo ao mais novo, mesmo um período sem horas. As horas do período aparecem pelo valor delas; uma linha a mais em cada caso com horas no período (dividida pelas horas de cada um) leva o total do período ao que ele cobra: **Complemento ao valor mínimo** quando as horas ficam abaixo do mínimo, **Desconto sobre o valor mínimo** quando a regra tem desconto sobre o mínimo, ou **Ajuste ao valor mínimo** quando parte das horas já está incluída no mínimo. Os descontos da regra valem sobre esse total. O período é cobrado inteiro, com todas as horas dele, mesmo quando o lote começa depois do início do período.
 
 Uma parcela de honorário fixo entra quando está pendente, vence até a data final do período (mais os dias de antecedência configurados) e, se a regra exige, foi aprovada.
 
