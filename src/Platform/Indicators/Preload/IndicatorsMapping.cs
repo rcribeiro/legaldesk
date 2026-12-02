@@ -121,15 +121,36 @@ internal static class IndicatorsMapping
     /// (<c>vTaxa *= 1 + valor / 100</c>): ((1 + a/100)(1 + b/100)… − 1) × 100, in decimal, rounded half away from zero to the 10
     /// places a value keeps.
     /// </summary>
-    public static decimal Compound(IReadOnlyList<decimal> percents)
+    public static decimal Compound(IReadOnlyList<decimal> percents) => CompoundRounded(percents).Value;
+
+    /// <summary>
+    /// <see cref="Compound"/> from the inputs at full precision (never pre-rounded), rounded once at the end; <c>Rounded</c> says
+    /// whether an input or the result had more than 10 places, so the caller raises <c>index-value-rounded</c>.
+    /// </summary>
+    public static (decimal Value, bool Rounded) CompoundRounded(IReadOnlyList<decimal> percents)
     {
         var factor = 1m;
+        var rounded = false;
         foreach (var p in percents)
         {
+            rounded |= Math.Round(p, 10, MidpointRounding.AwayFromZero) != p;
             factor *= 1m + (p / 100m);
         }
 
-        return Math.Round((factor - 1m) * 100m, 10, MidpointRounding.AwayFromZero);
+        var exact = (factor - 1m) * 100m;
+        var value = Math.Round(exact, 10, MidpointRounding.AwayFromZero);
+        return (value, rounded || value != exact);
+    }
+
+    /// <summary>A legacy number (exact text) at full decimal precision, unrounded; <c>OutOfRange</c> when it doesn't parse as a decimal.</summary>
+    public static (decimal? Value, bool OutOfRange) Exact(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return (null, false);
+        }
+
+        return decimal.TryParse(raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? (value, false) : (null, true);
     }
 
     /// <summary>A value as plain text without trailing zeros (a database may return <c>0.3000000000</c> for 0.3).</summary>
