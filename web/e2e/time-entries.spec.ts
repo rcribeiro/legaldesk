@@ -548,6 +548,49 @@ test("an entry is copied to another matter from its Actions menu", async ({ page
   const narrative = `Reunião multi-caso ${stamp}`;
   const created = await page.evaluate(
     async ({ stamp, matterId, target, narrative, day }) => {
+      const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+      const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+      const call = (method: string, path: string, body?: unknown) =>
+        fetch(path, {
+          method,
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      const matter = (await (await call("GET", `/api/matters/${matterId}`)).json()) as { client: { id: string } };
+      const other = await call("POST", "/api/matters", {
+        clientId: matter.client.id,
+        title: target,
+        openedOn: "2024-01-02",
+      });
+      const type = await call("POST", "/api/activity-types", { name: `Atividade casos ${stamp}` });
+      const me = await call("GET", "/api/professionals/me");
+      if (!other.ok || !type.ok || !me.ok) return `setup failed: ${other.status} ${type.status} ${me.status}`;
+      const entry = await call("POST", "/api/time-entries", {
+        professionalId: ((await me.json()) as { id: string }).id,
+        matterId,
+        activityTypeId: ((await type.json()) as { id: string }).id,
+        workedOn: day,
+        minutes: 60,
+        narrative,
+      });
+      return entry.ok ? "ok" : `entry failed: ${entry.status}`;
+    },
+    { stamp, matterId, target, narrative, day: isoDay(-1) },
+  );
+  expect(created).toBe("ok");
+
+  await page.goto(`/time-entries?day=${isoDay(-1)}&from=${isoDay(-1)}`);
+  const row = page.getByRole("row", { name: new RegExp(narrative) });
+  await row.getByRole("button", { name: "Ações" }).click();
+  await page.getByRole("menuitem", { name: "Copiar para outros casos…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Copiar para outros casos" });
+  await dialog.getByRole("combobox", { name: "1. Caso" }).fill(target);
+  await page.getByRole("option", { name: new RegExp(target) }).click();
+  await dialog.getByRole("button", { name: "Copiar" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("1 lançamento(s) criado(s).")).toBeVisible();
+});
+
 // docs/specs/timesheet-productivity.md §3.5, Acceptance Example 8: the narrative the User wrote before on the Matter, Tab to accept.
 test("the narrative field suggests the user's earlier narrative on the matter and Tab accepts it", async ({ page }) => {
   await signIn(page, "ana.admin");
