@@ -90,6 +90,69 @@ public sealed class PrebillParityTests
         Assert.Equal(PrebillParityOutcome.Differs, Classify(unit, cap: new MathCap(1100m, 0m, null, true)).Outcome);
     }
 
+    /// <summary>The independent cap check (billing-methods-m3.md §6): SISJURI's state rebuilt as of the pre-bill, both rules compared.</summary>
+    private static string CapCheck(
+        (string Caso, decimal Time, decimal InvoiceCut, decimal Draw, decimal Excess)[] pastas, decimal? overall = null, decimal opening = 0m,
+        decimal? invoice = null, decimal consumed = 0m, decimal carried = 0m, bool multipayerGroup = false, string? capCurrency = null,
+        (string Caso, decimal? Overall, decimal? Invoice)? second = null) =>
+        LegalDesk.Modules.Billing.Preload.PrebillParityPreload.CapCheck(
+            new DateTime(2025, 9, 1), "BRL", multipayerGroup, pastas,
+            new Dictionary<string, (string?, decimal?, decimal, decimal?)>
+            {
+                ["103/1"] = (capCurrency, overall, opening, invoice),
+                [second?.Caso ?? "-"] = (null, second?.Overall, 0m, second?.Invoice),
+            },
+            billWhenExhausted: true, (_, _) => consumed, (_, _) => carried);
+
+    [Fact]
+    public void The_cap_check_finds_the_same_cut_when_both_rules_agree()
+    {
+        // Invoice cap 1.000,00, overall 5.000,00 with 4.700,00 consumed: 1.400,00 → cut 400,00, then 1.000,00 over 300,00 left → 700,00.
+        Assert.Equal("same", CapCheck([("103/1", 1400m, 400m, 0m, 700m)], overall: 5000m, opening: 4000m, consumed: 700m, invoice: 1000m));
+    }
+
+    [Fact]
+    public void The_cap_check_names_sisjuris_skipped_multipayer_draw()
+    {
+        // 600,00 under a 1.000,00 cap with 300,00 carried: a cap group's multi-payer pre-bill drew nothing in SISJURI (OBJ:12888); ours draws.
+        Assert.Equal("invoice-cap-multipayer-draw", CapCheck([("103/1", 600m, 0m, 0m, 0m)], invoice: 1000m, carried: 300m, multipayerGroup: true));
+        Assert.Equal("same", CapCheck([("103/1", 600m, 0m, 300m, 0m)], invoice: 1000m, carried: 300m));
+    }
+
+    [Fact]
+    public void The_cap_check_names_sisjuris_per_caso_cap()
+    {
+        // Two capped Casos: SISJURI cut 103/1's 1.400,00 to its own 1.000,00 and left 103/2's 600,00 under its cap; the platform caps the
+        // Pre-bill's 2.000,00 at the mother's 1.000,00: another total, explained by SISJURI's per-Caso cap.
+        Assert.Equal("invoice-cap-per-caso", CapCheck([("103/1", 1400m, 400m, 0m, 0m), ("103/2", 600m, 0m, 0m, 0m)], invoice: 1000m, second: ("103/2", null, 1000m)));
+    }
+
+    [Fact]
+    public void A_cap_explanation_holds_only_when_it_accounts_for_the_whole_difference()
+    {
+        // The multi-payer skip with an overall cap too: 600,00 under a 1.000,00 cap, 300,00 carried, 100,00 left of the overall cap. SISJURI
+        // drew nothing and cut 500,00; the platform, drawing nothing as well, cuts 500,00 too: the skip is the whole difference.
+        Assert.Equal("invoice-cap-multipayer-draw",
+            CapCheck([("103/1", 600m, 0m, 0m, 500m)], overall: 1000m, consumed: 900m, invoice: 1000m, carried: 300m, multipayerGroup: true));
+
+        // The same with SISJURI's overall cut a cent off (within what the rebuild tolerates): the skip doesn't explain that cent.
+        Assert.Equal("differs",
+            CapCheck([("103/1", 600m, 0m, 0m, 500.01m)], overall: 1000m, consumed: 900m, invoice: 1000m, carried: 300m, multipayerGroup: true));
+
+        // Two Casos with SISJURI's cut a cent off: the per-Caso cap alone gives 400,00, not 400,01.
+        Assert.Equal("differs",
+            CapCheck([("103/1", 1400m, 400.01m, 0m, 0m), ("103/2", 600m, 0m, 0m, 0m)], invoice: 1000m, second: ("103/2", null, 1000m)));
+    }
+
+    [Fact]
+    public void The_cap_check_flags_what_neither_rule_explains_and_says_when_it_cannot_rebuild_the_state()
+    {
+        // SISJURI's own rule on the rebuilt state gives its amounts (cut 400,00), yet the platform's differs on one Caso: impossible with one
+        // rule, so a recorded cut of 300,00 that SISJURI's rule doesn't give either is history-unknown (terms changed since, say).
+        Assert.Equal("history-unknown", CapCheck([("103/1", 1400m, 300m, 0m, 0m)], invoice: 1000m));
+        Assert.Equal("not-checked:conversion", CapCheck([("103/1", 1400m, 400m, 0m, 0m)], invoice: 1000m, capCurrency: "USD"));
+    }
+
     [Fact]
     public void Payor_cent_on_an_open_prebill_is_predicted_from_sisjuri_formula()
     {

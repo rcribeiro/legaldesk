@@ -31,7 +31,7 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
 
         var report = await PreloadRunner.RunAsync(services, "prebill_parity", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         var parity = report.For("prebill-parity");
-        Assert.Equal(20L, parity.Read); // 12 open (7299 is closed and not invoiced), 4 invoiced (9006 is canceled) and 4 fixed invoice groups
+        Assert.Equal(22L, parity.Read); // 14 open (7299 is closed and not invoiced), 4 invoiced (9006 is canceled) and 4 fixed invoice groups
 
         await using (var scope = services.CreateTenantScope("prebill_parity"))
         {
@@ -51,6 +51,8 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
                     [7209] = PrebillParityOutcome.ValuationFlagged,
                     [7210] = PrebillParityOutcome.Differs,
                     [7211] = PrebillParityOutcome.Equal, // per-invoice cap cut 50,00 (05-rcr-caps-synthetic.sql), replayed with the cap it implies
+                    [7212] = PrebillParityOutcome.OutOfScope, // no entries: only the independent cap check below
+                    [7213] = PrebillParityOutcome.OutOfScope,
                     [7301] = PrebillParityOutcome.Equal,
                     [7302] = PrebillParityOutcome.PayorCent,
                     [7303] = PrebillParityOutcome.LegacyValueTyped,
@@ -94,6 +96,12 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
         // The report: codes and legacy keys only; explained outcomes are warnings, the rest Issues.
         Assert.Contains("prebill-payor-cent:rcr.pre_fatura:7202", parity.Warnings.Select(w => $"{w.Code}:{w.LegacyId}"));
         Assert.Contains("prebill-item-missing:rcr.pre_fatura:7205", parity.Issues.Select(i => $"{i.Code}:{i.LegacyId}"));
+
+        // The independent cap check (billing-methods-m3.md §6): m-7's state rebuilt as of 2025-09-01 from SISJURI's terms and invoices.
+        // 7212 cut as the platform's rule cuts; 7213 is a cap group's multi-payer pre-bill, where SISJURI drew nothing (OBJ:12888).
+        Assert.Equal((1L, 1L), (parity.Totals["cap-check:same"], parity.Totals["cap-check:invoice-cap-multipayer-draw"]));
+        Assert.Contains("invoice-cap-multipayer-draw:rcr.pre_fatura:7213", parity.Warnings.Select(w => $"{w.Code}:{w.LegacyId}"));
+        Assert.DoesNotContain(parity.Issues, i => i.Code == "prebill-cap-rule-differs");
 
         // The last two runs are kept: a second run keeps both, a third deletes the first, once it is complete.
         Guid first;
