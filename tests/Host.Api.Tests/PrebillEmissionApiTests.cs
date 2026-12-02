@@ -304,22 +304,23 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         await using var _ = s;
         var ct = TestContext.Current.CancellationToken;
 
-        // M1: CF's time, generated. M2: ES's time, whose Category has no rate (example 9). M3: hourly with an overall cap, a method
-        // emission doesn't bill yet (example 10; Misto, the example's first method, bills since M3 step 4).
+        // M1: CF's time, generated. M2: ES's time, whose Category has no rate (example 9). M3: a minimum fee corrected by an index, which
+        // emission doesn't bill yet (example 10; Misto, the example's first method, bills since M3 step 4, caps since step 5).
         await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 60);
         await s.EntryAsync(s.M2, s.Es, "2026-10-05", 30);
         await s.EntryAsync(s.M2, s.Es, "2026-10-06", 30);
         await s.EntryAsync(s.M3, s.Cf, "2026-10-05", 60);
         var m3 = await s.Api.OwnArrangementAsync(s.M3, ct);
-        var capped = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "HORA-LG")!["id"]!;
+        var corrected = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "MINIMO")!["id"]!;
         await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{m3["id"]}", new
         {
             version = (int)m3["version"]!,
             name = (string)m3["name"]!,
-            feeTypeId = capped,
+            feeTypeId = corrected,
             currency = "BRL",
             invoiceLanguage = (string)m3["invoiceLanguage"]!,
             payors = m3["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+            fixedFee = new { currency = "BRL", baseValue = 1000m, periodicityMonths = 1, referenceStart = "2026-09-01", correction = "Index", correctionIndex = "IPCA" },
         }, ct).OkAsync(ct);
 
         // Example 11: M3's time valued on a USD table under the BRL arrangement. Every cause is collected: M3 gets both Issues.
