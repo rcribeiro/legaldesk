@@ -146,12 +146,8 @@ internal sealed partial class BillingArrangementsPreload
         var clientTexts = batch.Select(c => c.ClientText).Distinct(StringComparer.Ordinal).ToList();
 
         // The LegalDesk 12 Matter of each Caso, by (client, code) as its sync filed it; a code twice is ambiguous and left alone.
-        var legacyMatters = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        await foreach (var values in context.Source.QueryAsync($"SELECT c.id_caso, c.cod_cliente, c.codigo FROM {s}.cad_caso c WHERE c.cod_cliente IN ({InList(clientTexts)})", ct))
-        {
-            var key = CasoKey(Text(values, "COD_CLIENTE")!, Text(values, "CODIGO")!);
-            (legacyMatters.TryGetValue(key, out var list) ? list : legacyMatters[key] = []).Add(Text(values, "ID_CASO")!);
-        }
+        // Codes compared normalised on both sides, LegalDesk 12's numeric columns first (LegacyCodes).
+        var legacyMatters = await LegacyCodes.CasosAsync(context.Source, clientTexts, ct);
 
         var byKey = batch.ToDictionary(c => c.Key, StringComparer.Ordinal);
         var legacyOf = new Dictionary<string, string>(StringComparer.Ordinal); // Caso key → LegalDesk 12 id_caso
@@ -808,14 +804,10 @@ internal sealed partial class BillingArrangementsPreload
         return name[..Math.Min(name.Length, BillingArrangement.NameMaxLength)];
     }
 
-    /// <summary>A SISJURI code as a key: trimmed, and without leading zeros when numeric (<c>PASTA</c> is a number; LegalDesk 12 pads the code).</summary>
-    private static string Code(string text)
-    {
-        var t = text.Trim();
-        return t.Length > 0 && t.All(char.IsAsciiDigit) ? (t.TrimStart('0') is { Length: > 0 } n ? n : "0") : t;
-    }
+    /// <summary>A SISJURI code as a key (<see cref="LegacyCodes.Code"/>: <c>PASTA</c> is a number; LegalDesk 12 may pad the code).</summary>
+    private static string Code(string text) => LegacyCodes.Code(text);
 
-    private static string CasoKey(string client, string pasta) => $"{Code(client)}/{Code(pasta)}";
+    private static string CasoKey(string client, string pasta) => LegacyCodes.CasoKey(client, pasta);
 
     /// <summary>An address of the Client as the SISJURI sync codes its LegalDesk 12 Payor (<c>CAD_CLIENTEPAGADOR.CODIGO</c>).</summary>
     private static string AddressRef(string client, string address) => $"{client.Trim()}/{address.Trim()}";

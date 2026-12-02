@@ -721,7 +721,8 @@ internal sealed class RatesPreload(
 
     private static DateOnly Max(DateOnly a, DateOnly b) => a > b ? a : b;
 
-    internal static string MatterKey(string client, string pasta) => $"{client.Trim()}/{pasta.Trim()}";
+    /// <summary>A Caso's key, codes compared normalised (<see cref="Preload.LegacyCodes.CasoKey"/>): SISJURI's are numbers, LegalDesk 12's may be padded text.</summary>
+    internal static string MatterKey(string client, string pasta) => Preload.LegacyCodes.CasoKey(client, pasta);
 
     internal static DateOnly? Month(string? text) =>
         text is { Length: >= 7 } && DateOnly.TryParseExact(text[..7] + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;

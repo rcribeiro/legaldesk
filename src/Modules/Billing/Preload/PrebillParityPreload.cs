@@ -267,11 +267,7 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
     /// A legacy code as a key: trimmed, and without leading zeros when numeric, so SISJURI's numeric <c>PASTA</c> (1) matches LegalDesk
     /// 12's padded Caso code ('0001') and text copies of either; the same rule as the arrangements' Pre-load (<c>Code</c>).
     /// </summary>
-    private static string Key(IReadOnlyDictionary<string, object?> r, string column)
-    {
-        var t = Text(r, column)?.Trim() ?? "";
-        return t.Length > 0 && t.All(char.IsAsciiDigit) ? (t.TrimStart('0') is { Length: > 0 } n ? n : "0") : t;
-    }
+    private static string Key(IReadOnlyDictionary<string, object?> r, string column) => LegacyCodes.Code(Text(r, column));
 
     private static async Task<LegacyPage> LegacyPageAsync(PreloadContext context, (long Number, ParityUnitKind Kind)[] page, Optional optional, CancellationToken ct)
     {
@@ -405,23 +401,13 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             }
 
             // LegalDesk 12's Casos by SISJURI code; a code two LegalDesk 12 Casos share can't be placed (left unmapped).
-            var seen = new Dictionary<(string, string), int>();
-            foreach (var chunk in clients.Chunk(PageSize))
+            // Codes compared normalised on both sides, LegalDesk 12's numeric columns first (LegacyCodes).
+            foreach (var (key, ids) in await LegacyCodes.CasosAsync(context.Source, clients, ct))
             {
-                await foreach (var r in context.Source.QueryAsync($"SELECT id_caso, cod_cliente, codigo FROM ldesk.cad_caso WHERE cod_cliente IN ({Quoted(chunk)})", ct))
+                if (ids.Count == 1 && key.Split('/', 2) is [var client, var caso])
                 {
-                    var key = (Key(r, "COD_CLIENTE"), Key(r, "CODIGO"));
-                    seen[key] = seen.GetValueOrDefault(key) + 1;
-                    if (Text(r, "ID_CASO") is { } caso)
-                    {
-                        result.CasoIds[key] = caso;
-                    }
+                    result.CasoIds[(client, caso)] = ids[0];
                 }
-            }
-
-            foreach (var (key, count) in seen.Where(s => s.Value > 1))
-            {
-                result.CasoIds.Remove(key);
             }
         }
 
