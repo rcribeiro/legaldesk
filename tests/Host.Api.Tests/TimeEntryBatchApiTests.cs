@@ -321,7 +321,7 @@ public sealed class TimeEntryBatchApiTests(DatabaseFixture database) : TimeEntry
         // Lengthened again: the days that join are not billable either, and those kept stay so.
         var longer = await JsonAsync(await s.Lawyer.PutAsJsonAsync($"/api/scheduled-vacations/{(string)vacation["id"]!}",
             new { version = (int)shorter["vacation"]!["version"]!, from = monday, to = monday.AddDays(8) }, ct), ct);
-        Assert.Empty(longer["days"]!.AsArray().Where(d => !(bool)d!["ok"]!));
+        Assert.DoesNotContain(longer["days"]!.AsArray(), d => !(bool)d!["ok"]!);
         var lengthened = await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?{range}", ct);
         Assert.Equal(6, (int)lengthened!["total"]!); // the first week less the holiday, and the next Monday and Tuesday
         Assert.All(lengthened["items"]!.AsArray(), e => Assert.False((bool)e!["billable"]!));
