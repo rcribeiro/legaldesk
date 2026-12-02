@@ -71,7 +71,7 @@ internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock)
                 {
                     mismatches++;
                     var detail = JsonSerializer.Serialize(new { storedReserved = a.CapReserved, ledgerReserved = a.Reserved, storedCarried = a.CarriedBalance, ledgerCarried = a.Carried });
-                    if (openBy.TryGetValue(a.Id, out var issue))
+                    if (openBy.Remove(a.Id, out var issue)) // still differs: kept open (the rest of openBy is resolved at the end)
                     {
                         issue.Rechecked(detail, now);
                     }

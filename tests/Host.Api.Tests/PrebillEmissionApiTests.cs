@@ -588,6 +588,13 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
 
         Assert.Equal((1, 1), await CheckAsync());
         Assert.Equal((1, 1), await CheckAsync()); // met again: still one issue
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var stored = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Issues.AsNoTracking().Where(i => i.Code == "cap-ledger-mismatch")
+                .Select(i => new { i.State, i.Attempts, i.ArrangementId }).ToListAsync(ct);
+            Assert.Equal([(BillingIssueState.Open, 2, (Guid?)Guid.Parse(id))], stored.Select(i => (i.State, i.Attempts, i.ArrangementId)));
+        }
+
         var issue = Assert.Single(await IssuesAsync("Open"))!;
         Assert.Equal((id, s.M1), ((string)issue["arrangement"]!["id"]!, (string)issue["matter"]!["id"]!));
         Assert.Equal((0m, 999m), await CapStateAsync(s, id, ct));
