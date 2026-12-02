@@ -121,23 +121,33 @@ internal static class IndicatorsMapping
     /// (<c>vTaxa *= 1 + valor / 100</c>): ((1 + a/100)(1 + b/100)… − 1) × 100, in decimal, rounded half away from zero to the 10
     /// places a value keeps.
     /// </summary>
-    public static decimal Compound(IReadOnlyList<decimal> percents) => CompoundRounded(percents).Value;
+    public static decimal Compound(IReadOnlyList<decimal> percents) => CompoundRounded(percents)?.Value ?? throw new OverflowException("The compounded value is beyond decimal.");
 
     /// <summary>
     /// <see cref="Compound"/> from the inputs at full precision (never pre-rounded), rounded once at the end; <c>Rounded</c> says
-    /// whether an input or the result had more than 10 places, so the caller raises <c>index-value-rounded</c>.
+    /// whether an input or the result had more than 10 places, so the caller raises <c>index-value-rounded</c>. Null when the product
+    /// overflows <c>decimal</c> (garbage rows such as two 1e16 % values): the caller treats the month as out of range, never fails.
     /// </summary>
-    public static (decimal Value, bool Rounded) CompoundRounded(IReadOnlyList<decimal> percents)
+    public static (decimal Value, bool Rounded)? CompoundRounded(IReadOnlyList<decimal> percents)
     {
         var factor = 1m;
         var rounded = false;
-        foreach (var p in percents)
+        decimal exact;
+        try
         {
-            rounded |= Math.Round(p, 10, MidpointRounding.AwayFromZero) != p;
-            factor *= 1m + (p / 100m);
+            foreach (var p in percents)
+            {
+                rounded |= Math.Round(p, 10, MidpointRounding.AwayFromZero) != p;
+                factor *= 1m + (p / 100m);
+            }
+
+            exact = (factor - 1m) * 100m;
+        }
+        catch (OverflowException)
+        {
+            return null;
         }
 
-        var exact = (factor - 1m) * 100m;
         var value = Math.Round(exact, 10, MidpointRounding.AwayFromZero);
         return (value, rounded || value != exact);
     }
