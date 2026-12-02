@@ -13,34 +13,6 @@ export type NotificationItem = {
   link: string;
   createdAt: string;
   readAt: string | null;
-  // Missing Time Reminders (docs/specs/timesheet-productivity.md §3.3): the User's missing days, and a Leader's team digest.
-  "time-entries.missing-time": {
-    label: {
-      "pt-BR": reminderMessages["pt-BR"].reminderKind,
-      en: reminderMessages.en.reminderKind,
-      es: reminderMessages.es.reminderKind,
-    },
-    text: (values, locale, count) =>
-      interpolate(reminderMessages[locale].reminderText, {
-        missing: values.missing ?? "",
-        days: count(Number(values.days ?? 0)),
-        date: /^\d{4}-\d{2}-\d{2}$/.test(values.firstDay ?? "")
-          ? new Intl.DateTimeFormat(locale, { timeZone: "UTC" }).format(new Date(`${values.firstDay}T00:00:00Z`))
-          : "",
-      }),
-  },
-  "time-entries.team-missing-time": {
-    label: {
-      "pt-BR": reminderMessages["pt-BR"].digestKind,
-      en: reminderMessages.en.digestKind,
-      es: reminderMessages.es.digestKind,
-    },
-    text: (values, locale, count) =>
-      interpolate(reminderMessages[locale].digestText, {
-        members: count(Number(values.members ?? 0)),
-        missing: values.missing ?? "",
-      }),
-  },
 };
 
 /** How a notification kind reads in the bell and in Preferências › Notificações, in each language. */
@@ -127,6 +99,34 @@ export const NOTIFICATION_KINDS: Record<string, KindText> = {
       interpolate(sharedNotificationMessages[locale].syncNotify, {
         who: values.colleague ?? "",
         day: isoDay(values.day, locale),
+      }),
+  },
+  // Missing Time Reminders (docs/specs/timesheet-productivity.md §3.3): the User's missing days, and a Leader's team digest.
+  "time-entries.missing-time": {
+    label: {
+      "pt-BR": reminderMessages["pt-BR"].reminderKind,
+      en: reminderMessages.en.reminderKind,
+      es: reminderMessages.es.reminderKind,
+    },
+    text: (values, locale, count) =>
+      interpolate(reminderMessages[locale].reminderText, {
+        missing: values.missing ?? "",
+        days: count(Number(values.days ?? 0)),
+        date: /^\d{4}-\d{2}-\d{2}$/.test(values.firstDay ?? "")
+          ? new Intl.DateTimeFormat(locale, { timeZone: "UTC" }).format(new Date(`${values.firstDay}T00:00:00Z`))
+          : "",
+      }),
+  },
+  "time-entries.team-missing-time": {
+    label: {
+      "pt-BR": reminderMessages["pt-BR"].digestKind,
+      en: reminderMessages.en.digestKind,
+      es: reminderMessages.es.digestKind,
+    },
+    text: (values, locale, count) =>
+      interpolate(reminderMessages[locale].digestText, {
+        members: count(Number(values.members ?? 0)),
+        missing: values.missing ?? "",
       }),
   },
 };
