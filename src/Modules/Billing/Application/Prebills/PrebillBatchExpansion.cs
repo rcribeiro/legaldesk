@@ -59,7 +59,7 @@ internal sealed class PrebillBatchExpansion(
         var done = await db.PrebillBatchUnits.AsNoTracking().Where(u => u.BatchId == batch.Id).Select(u => u.ArrangementId).ToListAsync(ct);
         var known = done.ToHashSet();
         var methods = await db.FeeTypes.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Method, ct);
-        var all = await candidates.OrderBy(a => a.Id).Select(a => new Candidate(a.Id, a.ClientId, a.FeeTypeId)).ToListAsync(ct);
+        var all = await candidates.OrderBy(a => a.Id).Select(a => new Candidate(a.Id, a.ClientId, a.FeeTypeId, a.CarriedBalance)).ToListAsync(ct);
         foreach (var chunk in all.Where(a => !known.Contains(a.Id)).Chunk(Chunk))
         {
             if (await db.PrebillBatches.AnyAsync(b => b.Id == batch.Id && b.State == PrebillBatchState.Canceled, ct))
@@ -102,9 +102,15 @@ internal sealed class PrebillBatchExpansion(
             foreach (var candidate in chunk)
             {
                 var weight = weights.GetValueOrDefault(candidate.Id);
-                var timeless = candidate.FeeTypeId is { } type && methods.TryGetValue(type, out var method) && method is not (BillingMethod.Hourly or BillingMethod.NoCharge);
+                // A capped hourly arrangement bills without time only a Carried Balance (billing-methods-m3.md §3.5).
+                var timeless = candidate.FeeTypeId is { } type && methods.TryGetValue(type, out var method) && method switch
+                {
+                    BillingMethod.Hourly or BillingMethod.NoCharge => false,
+                    BillingMethod.HourlyOverallCap or BillingMethod.HourlyInvoiceCap => candidate.CarriedBalance > 0m,
+                    _ => true,
+                };
                 // Chosen one by one, an arrangement always gets a unit; matched by a Client or "all", only when it may have
-                // something to bill (time in its period, or a method with fixed amounts).
+                // something to bill (time in its period, a method with fixed amounts, or a balance carried by a per-invoice cap).
                 if (batch.Criterion != PrebillBatchCriterion.Arrangements && weight == 0 && !timeless)
                 {
                     continue;
@@ -188,7 +194,7 @@ internal sealed class PrebillBatchExpansion(
         }
     }
 
-    private sealed record Candidate(Guid Id, Guid ClientId, Guid? FeeTypeId);
+    private sealed record Candidate(Guid Id, Guid ClientId, Guid? FeeTypeId, decimal CarriedBalance);
 }
 
 /// <summary>A batch ends when it has no unit left to run (progress is counted from the units, ADR-0047 §9).</summary>

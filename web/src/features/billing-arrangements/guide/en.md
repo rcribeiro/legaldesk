@@ -168,8 +168,8 @@ The platform defines the billing methods; your firm doesn't add methods, it only
 | Method                        | How it bills                                                                                                        |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Hourly                        | The time recorded, at the matter's rate table.                                                                      |
-| Hourly with an overall cap    | The time, up to a total cap for the arrangement. Anything above it shows on the invoice as an amount above the cap. |
-| Hourly with a per-invoice cap | The time, up to a cap on each invoice.                                                                              |
+| Hourly with an overall cap | The time, up to a total cap for the arrangement. Anything above it shows on the pre-bill as "Amount over the overall cap". |
+| Hourly with a per-invoice cap | The time, up to a cap on each pre-bill. Anything above it is carried over and billed on later pre-bills that fall under the cap. |
 | Flat fee in installments      | A fixed amount, in installments, whatever the time.                                                                 |
 | Flat fee plus hourly (mixed)  | A fixed amount every period and, at the excess's own frequency, the time above the amount included for that period. |
 | Minimum fee                   | In each period, the greater of the time's value and a minimum amount.                                               |

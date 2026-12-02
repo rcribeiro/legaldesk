@@ -83,3 +83,7 @@ A time entry's value is the **hourly rate times its billable time**. Under **Rou
 - **Time entries of the installment's period are billed with it**: on a flat fee arrangement, the billable time in a billed installment's reference period is listed with it at 0.00 and becomes billed; unticked, it stays unbilled.
 
 In a firm that used SISJURI, both came from SISJURI's preferences (days ahead of the due date, national and international, and linking time to the flat fee invoice).
+
+## Fee caps
+
+**Generate pre-bills at a used-up cap** (off by default): on a capped hourly arrangement whose overall cap is fully billed (or reserved by open pre-bills), when on, the pre-bill comes out at zero, with an **Amount over the overall cap** line taking off the fees, and the time becomes billed; when off, the arrangement gets the issue **Fee cap used up** and the time stays unbilled. In a firm that used SISJURI, it came from SISJURI's preference to issue pre-bills when the total cap is exceeded.

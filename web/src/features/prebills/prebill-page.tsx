@@ -639,6 +639,9 @@ function SectionLines({
         period: from && to ? `${date(from)} – ${date(to)}` : "",
       });
     }
+    if (line.kind === "InvoiceCapExcess") return m.kindInvoiceCapExcess;
+    if (line.kind === "CarriedBalanceDraw") return m.kindCarriedBalanceDraw;
+    if (line.kind === "OverallCapExcess") return m.kindOverallCapExcess;
     if (line.kind === "MinimumAdjustment") {
       const a = minimumOf(line.instalment);
       const [from, to] = (a?.period ?? "").split("/");

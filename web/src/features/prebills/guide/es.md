@@ -51,6 +51,16 @@ En un acuerdo de **valor mínimo**, la prefactura cobra cada período que termin
 
 Un registro cargado después de que su período se facturó entra en la próxima prefactura: el período se recalcula con él y la prefactura cobra solo la diferencia con lo ya cobrado, nunca menos que cero, en una línea **Ajuste del valor mínimo por registros posteriores**. Si las horas siguen por debajo del mínimo ya cobrado, la diferencia es cero.
 
+### Topes
+
+En un acuerdo **por hora con tope**, la prefactura aplica los topes a los honorarios de las horas, antes de los descuentos (los descuentos se aplican sobre lo que se cobra):
+
+- **Tope por factura**: cuando los honorarios pasan el tope, una línea **Excedente del tope por factura** quita lo que pasó, y ese monto queda como **saldo a facturar**. Una prefactura que queda por debajo del tope cobra de ese saldo con una línea **Saldo de facturas anteriores**, hasta llegar al tope. Un período sin horas también genera prefactura cuando hay saldo. Ejemplo: tope de 10.000,00; enero con 14.000,00 cobra 10.000,00 y guarda 4.000,00; febrero con 7.000,00 cobra 7.000,00 + 3.000,00 del saldo; marzo sin horas cobra el 1.000,00 que quedó.
+- **Tope general del contrato**: lo que queda del tope (el tope menos lo consumido antes de LegalDesk y lo reservado por las prefacturas) es lo máximo que cobra la prefactura. Por encima, una línea **Excedente del tope del contrato** quita la diferencia. El monto cobrado queda **reservado** en el tope desde la generación, para que dos prefacturas abiertas nunca cobren el mismo saldo; anular la prefactura devuelve la reserva.
+- Con los dos topes, se aplica primero el tope por factura y luego el tope general sobre el resultado.
+- **Tope agotado**: sin nada restante, el acuerdo queda con la pendiente **Tope del contrato agotado** y las horas siguen por facturar, salvo que el estudio active **Emitir prefacturas con el tope agotado** en Configuración: entonces la prefactura sale en cero (el excedente quita todo) y las horas se facturan.
+- Con varios asuntos, cada línea de tope se divide entre ellos por los honorarios de cada uno; con varios pagadores, por la parte de cada pagador.
+
 Una cuota de honorario fijo entra cuando está pendiente, vence hasta la fecha final del período (más los días de anticipación configurados) y, si el acuerdo lo exige, está aprobada.
 
 ### Mixto
@@ -84,7 +94,7 @@ Si la tarifa de algún registro cambia después de generar la prefactura (por ej
 
 ## Cancelar una prefactura
 
-**Cancelar prefactura** pide el motivo (hasta 2.000 caracteres). Sus registros quedan disponibles para la próxima generación, sus cuotas vuelven a pendientes y sus períodos de valor mínimo se cobran de nuevo en la próxima generación. La prefactura cancelada queda en **Canceladas**, con su historial, y no vuelve: la próxima generación crea una nueva. Los pendientes de facturación no cambian.
+**Cancelar prefactura** pide el motivo (hasta 2.000 caracteres). Sus registros quedan disponibles para la próxima generación, sus cuotas vuelven a pendientes y sus períodos de valor mínimo se cobran de nuevo en la próxima generación. Lo que reservó del tope general vuelve al tope, y lo que llevó al saldo a facturar o usó de él se deshace. La prefactura cancelada queda en **Canceladas**, con su historial, y no vuelve: la próxima generación crea una nueva. Los pendientes de facturación no cambian.
 
 ## Quién puede
 

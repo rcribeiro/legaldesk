@@ -168,8 +168,8 @@ La plataforma define los métodos; el estudio no crea métodos nuevos, solo les 
 | Método                        | Cómo cobra                                                                                                                  |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Por hora                      | Las horas registradas, según el tarifario del asunto.                                                                       |
-| Por hora con tope general     | Las horas, hasta un tope total para el acuerdo. Lo que pase del tope aparece en la factura como valor por encima del tope.  |
-| Por hora con tope por factura | Las horas, hasta un tope en cada factura.                                                                                   |
+| Por hora con tope general | Las horas, hasta un tope total para el acuerdo. Lo que pase del tope aparece en la prefactura como "Excedente del tope del contrato". |
+| Por hora con tope por factura | Las horas, hasta un tope en cada prefactura. Lo que pase queda como saldo a facturar y se cobra en las prefacturas siguientes que queden por debajo del tope. |
 | Honorario fijo en cuotas      | Un valor fijo, en cuotas, sin depender de las horas.                                                                        |
 | Fijo más horas (mixto)        | Un valor fijo cada período y, con la frecuencia propia del excedente, las horas que pasen del valor incluido en el período. |
 | Valor mínimo                  | En cada período, el mayor entre el valor de las horas y un valor mínimo.                                                    |

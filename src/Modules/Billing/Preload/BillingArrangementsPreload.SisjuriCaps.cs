@@ -50,6 +50,7 @@ internal sealed partial class BillingArrangementsPreload
         var page = new List<CappedCaso>(CappedCasosPerPage);
         var consumedBy = new Dictionary<Guid, decimal>();
         var casosBy = new Dictionary<Guid, int>();
+        var invoiceCasosBy = new Dictionary<Guid, int>();
         var balanceBy = new Dictionary<Guid, List<(string Key, decimal Amount, string Currency)>>();
         await foreach (var r in context.Source.QueryAsync("""
             SELECT p.cod_cliente, p.pasta, p.moedalimitehora, p.moeda, p.valorlimitehora, p.valorlimitefat
@@ -63,18 +64,18 @@ internal sealed partial class BillingArrangementsPreload
             page.Add(CappedCaso.Read(r));
             if (page.Count >= CappedCasosPerPage)
             {
-                await CapPageAsync(context, codes, report, page, consumedBy, casosBy, balanceBy, ct);
+                await CapPageAsync(context, codes, report, page, consumedBy, casosBy, invoiceCasosBy, balanceBy, ct);
                 page.Clear();
             }
         }
 
-        await CapPageAsync(context, codes, report, page, consumedBy, casosBy, balanceBy, ct);
+        await CapPageAsync(context, codes, report, page, consumedBy, casosBy, invoiceCasosBy, balanceBy, ct);
         if (context.DryRun)
         {
             return;
         }
 
-        await WriteCapsAsync(report, consumedBy, casosBy, balanceBy, ct);
+        await WriteCapsAsync(report, consumedBy, casosBy, invoiceCasosBy, balanceBy, ct);
     }
 
     private static async Task<bool> CapTablesAsync(PreloadContext context, CancellationToken ct)
@@ -97,7 +98,7 @@ internal sealed partial class BillingArrangementsPreload
     /// <summary>One page of capped Casos: their consumption and balance from the invoices, then the arrangement that bills each one's fees.</summary>
     private async Task CapPageAsync(
         PreloadContext context, LegacyCodes codes, EntityReport report, List<CappedCaso> page, Dictionary<Guid, decimal> consumedBy, Dictionary<Guid, int> casosBy,
-        Dictionary<Guid, List<(string Key, decimal Amount, string Currency)>> balanceBy, CancellationToken ct)
+        Dictionary<Guid, int> invoiceCasosBy, Dictionary<Guid, List<(string Key, decimal Amount, string Currency)>> balanceBy, CancellationToken ct)
     {
         if (page.Count == 0)
         {
@@ -124,6 +125,7 @@ internal sealed partial class BillingArrangementsPreload
         // Balance (SSJR.FAT_SALDOBANCOHORAS_MOEDA, ATU:9136-9249), rows with one: every invoice outside a multi-payer limit group, less the
         // cancelled ones without a write-off (WO = 0) outside one, less the cancelled ones whose write-off was itself cancelled (RCR.WO).
         var balanceRows = new List<(string Caso, string Currency, DateTime? Issued, decimal Amount)>();
+        var multipayer = new HashSet<string>(StringComparer.Ordinal); // Casos whose balance a multi-payer limit group used or holds
         var hasWo = await TableReadableAsync(context, "SELECT wonfatura FROM rcr.wo WHERE 1 = 0", ct);
         var hasGroups = await TableReadableAsync(context, "SELECT grupolimite FROM ssjr.fat_limite_multipayer WHERE 1 = 0", ct);
         var inGroup = hasGroups
@@ -143,6 +145,11 @@ internal sealed partial class BillingArrangementsPreload
         {
             var amount = RatesPreload.Decimal(r, "SALDO") ?? 0m;
             var grouped = (RatesPreload.Decimal(r, "EM_GRUPO") ?? 0m) == 1m;
+            if (grouped)
+            {
+                multipayer.Add(CasoKey(Text(r, "CLIENTE")!, Text(r, "PASTA")!));
+            }
+
             var cancelled = Text(r, "SITUACAO")?.Trim() == "C";
             var wo = RatesPreload.Decimal(r, "WO") ?? 0m;
             var factor = (grouped ? 0 : 1) - (cancelled && wo == 0m && !grouped ? 1 : 0) - (cancelled && wo != 0m && (RatesPreload.Decimal(r, "WO_CANCELADO") ?? 0m) == 1m ? 1 : 0);
@@ -162,6 +169,7 @@ internal sealed partial class BillingArrangementsPreload
             {
                 usedRows.Add((CasoKey(Text(r, "COD_CLIENTE")!, Text(r, "PASTA")!), Text(r, "MOEDA")?.Trim() ?? "", r.GetValueOrDefault("DATA_ATUAL") as DateTime?,
                     RatesPreload.Decimal(r, "VALOR") ?? 0m));
+                multipayer.Add(usedRows[^1].Caso);
             }
         }
 
@@ -269,6 +277,16 @@ internal sealed partial class BillingArrangementsPreload
                 casosBy[arrangement] = casosBy.GetValueOrDefault(arrangement) + 1;
             }
 
+            if (caso.InvoiceCap)
+            {
+                invoiceCasosBy[arrangement] = invoiceCasosBy.GetValueOrDefault(arrangement) + 1;
+                if (multipayer.Contains(caso.Key))
+                {
+                    // SISJURI draws a cap group's balance only on single-payer invoices (OBJ:12888); the platform draws it on every Pre-bill.
+                    report.Warning("invoice-cap-multipayer-draw", caso.Key);
+                }
+            }
+
             var carried = Money.Round(balance.GetValueOrDefault(caso.Key));
             if (carried == 0m)
             {
@@ -287,8 +305,8 @@ internal sealed partial class BillingArrangementsPreload
 
     /// <summary>The arrangements' SISJURI consumption, and each Caso's carried balance as a Carry row (a difference on a re-run).</summary>
     private async Task WriteCapsAsync(
-        EntityReport report, Dictionary<Guid, decimal> consumedBy, Dictionary<Guid, int> casosBy, Dictionary<Guid, List<(string Key, decimal Amount, string Currency)>> balanceBy,
-        CancellationToken ct)
+        EntityReport report, Dictionary<Guid, decimal> consumedBy, Dictionary<Guid, int> casosBy, Dictionary<Guid, int> invoiceCasosBy,
+        Dictionary<Guid, List<(string Key, decimal Amount, string Currency)>> balanceBy, CancellationToken ct)
     {
         var now = clock.Now;
         foreach (var chunk in consumedBy.Keys.Union(balanceBy.Keys).Chunk(500))
@@ -319,6 +337,18 @@ internal sealed partial class BillingArrangementsPreload
                     {
                         report.Warning("cap-shared-by-group", arrangement.LegacyId ?? arrangement.Code);
                     }
+
+                    // SISJURI treats a remaining of 1 or less as exhausted (valordisponivelhora > 1, OBJ:6959-6960); the platform only 0,00.
+                    if (arrangement.CapRemaining is > 0m and <= 1m)
+                    {
+                        report.Warning("cap-threshold", arrangement.LegacyId ?? arrangement.Code);
+                    }
+                }
+
+                // SISJURI caps each Caso's own fees (OBJ:12882-12907); the platform caps the arrangement's Pre-bill (§7 question 7).
+                if (invoiceCasosBy.GetValueOrDefault(id) > 1 && arrangement.CapInvoiceAmount is not null)
+                {
+                    report.Warning("invoice-cap-per-caso", arrangement.LegacyId ?? arrangement.Code);
                 }
 
                 foreach (var (key, amount, currency) in balanceBy.GetValueOrDefault(id) ?? [])

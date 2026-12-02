@@ -231,6 +231,7 @@ CREATE TABLE ssjr.cad_prefexcecao (id_preferencia NUMBER NOT NULL, codigo1 VARCH
 INSERT INTO ssjr.cad_preferencia VALUES (1, 'SUGVENCNAC', '10', 'S', 'Sugestão de vencimento nacional (dias)');
 INSERT INTO ssjr.cad_preferencia VALUES (2, 'SUGVENCINTER', '30', 'S', 'Sugestão de vencimento internacional (dias)');
 INSERT INTO ssjr.cad_preferencia VALUES (3, 'VINCTSFATFIXO', 'N', 'N', 'Vincula time sheets ao faturamento fixo');
+INSERT INTO ssjr.cad_preferencia VALUES (4, 'EMIPREFATLIMTOTALEXCEDIDO', 'S', 'N', 'Emite pré-fatura com limite total excedido');
 INSERT INTO ssjr.cad_prefexcecao VALUES (1, '101', NULL, '15');
 INSERT INTO ssjr.cad_prefexcecao VALUES (1, '102', NULL, '15');
 INSERT INTO ssjr.cad_prefexcecao VALUES (1, '103', NULL, '5');

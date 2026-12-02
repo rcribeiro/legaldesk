@@ -319,6 +319,11 @@ internal sealed class PrebillService(
 
             var now = clock.Now;
             prebill.Cancel(reason, actor.Login, now);
+
+            // What it moved of its arrangement's caps is given back first (billing-methods-m3.md §3.4-3.5), taking the arrangement's row
+            // before the entries' as a unit does: reversing Cap Ledger rows and the running sums, by the ledger's index on prebill_id.
+            var moved = await db.CapLedger.AsNoTracking().Where(e => e.PrebillId == id).ToListAsync(ct);
+            await CapLedgerWrites.ApplyAsync(db, prebill.ArrangementId, CapLedgerWrites.Reversal(id, moved, actor.Login, now), ct);
             var entries = await db.PrebillLines.AsNoTracking()
                 .Where(l => l.PrebillId == id && (l.Kind == PrebillLineKind.Time || l.Kind == PrebillLineKind.TimeInFixedFee))
                 .Select(l => l.SourceId).ToListAsync(ct);

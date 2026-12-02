@@ -26,6 +26,8 @@ export const BILLING_ISSUE_CODES = [
   "instalment-not-approved",
   "billing-method-not-available",
   "minimum-many-periods",
+  "cap-exhausted",
+  "cap-consumption-unknown",
 ] as const;
 
 export type BillingIssueCode = (typeof BILLING_ISSUE_CODES)[number];
@@ -213,12 +215,20 @@ export const billingIssueMessages = defineMessages({
     "fix.instalment-not-approved": "Regra de faturamento, aba Honorário fixo",
     "code.billing-method-not-available": "Forma de cobrança ainda não disponível",
     "help.billing-method-not-available":
-      "A geração de pré-faturas atende cobrança por hora, honorário fixo parcelado, misto e valor mínimo, sem correção; esta regra usa outra forma.",
+      "A geração de pré-faturas atende cobrança por hora (com ou sem limite), honorário fixo parcelado, misto e valor mínimo, sem correção; esta regra usa outra forma.",
     "fix.billing-method-not-available": "Gere a pré-fatura desta regra fora do lote ou descarte a pendência",
     "code.minimum-many-periods": "Muitos períodos de valor mínimo de uma vez",
     "help.minimum-many-periods":
       "Mais de três períodos de valor mínimo terminaram e não foram cobrados, provavelmente porque a referência inicial do fixo está no passado. Nada é cobrado até você confirmar a cobrança de todos ou mudar a referência inicial.",
     "fix.minimum-many-periods": "Regra de faturamento: Cobrar os períodos, ou mude a referência inicial",
+    "code.cap-exhausted": "Limite do contrato esgotado",
+    "help.cap-exhausted":
+      "Já foi faturado (ou está em pré-faturas abertas) todo o limite geral desta regra, e o escritório não emite pré-fatura com o limite esgotado. As horas continuam a faturar. Aumente o limite na regra, cancele uma pré-fatura que reservou parte dele, ou ligue em Configurações a emissão com limite esgotado (a pré-fatura sai zerada).",
+    "fix.cap-exhausted": "Regra de faturamento, limite geral; ou Configurações › Limites",
+    "code.cap-consumption-unknown": "Consumo do limite trazido do sistema anterior a conferir",
+    "help.cap-consumption-unknown":
+      "O limite geral desta regra veio do sistema anterior, mas o quanto dele já foi faturado lá ainda não foi trazido. Sem isso, a pré-fatura poderia cobrar acima do limite, e a regra não é faturada. A próxima carga do sistema anterior traz esse valor.",
+    "fix.cap-consumption-unknown": "Peça a quem cuida da migração para rodar a carga de novo",
     "code.prebill-not-reconciled": "Pré-fatura não conferiu",
     "help.prebill-not-reconciled":
       "Antes de gravar a pré-fatura, a conferência dos totais (lançamentos, casos, descontos e pagadores) não fechou, e nada foi gravado.",
@@ -350,12 +360,20 @@ export const billingIssueMessages = defineMessages({
     "fix.instalment-not-approved": "Billing arrangement, Flat fee tab",
     "code.billing-method-not-available": "Billing method not available yet",
     "help.billing-method-not-available":
-      "Prebill generation handles hourly billing, flat fees in installments, mixed fees and minimum fees, without adjustment; this arrangement uses another method.",
+      "Prebill generation handles hourly billing (capped or not), flat fees in installments, mixed fees and minimum fees, without adjustment; this arrangement uses another method.",
     "fix.billing-method-not-available": "Bill this arrangement outside the batch, or dismiss the issue",
     "code.minimum-many-periods": "Many minimum fee periods at once",
     "help.minimum-many-periods":
       "More than three minimum fee periods have ended without being billed, probably because the flat fee's reference start is in the past. Nothing is billed until you confirm billing them all or change the reference start.",
     "fix.minimum-many-periods": "Billing arrangement: Bill the periods, or change the reference start",
+    "code.cap-exhausted": "Fee cap used up",
+    "help.cap-exhausted":
+      "This arrangement's overall fee cap has been fully billed (or is held by open prebills), and the firm doesn't generate prebills once a cap is used up. The time stays unbilled. Raise the cap on the arrangement, cancel a prebill that holds part of it, or turn on billing at a used-up cap in Settings (the prebill comes out at zero).",
+    "fix.cap-exhausted": "Billing arrangement, overall cap; or Settings › Fee caps",
+    "code.cap-consumption-unknown": "Fee cap usage from the previous system to check",
+    "help.cap-consumption-unknown":
+      "This arrangement's overall fee cap came from the previous system, but how much of it was already billed there hasn't been brought over yet. Without it, the prebill could bill above the cap, so the arrangement isn't billed. The next load from the previous system brings that amount.",
+    "fix.cap-consumption-unknown": "Ask whoever runs the migration to run the load again",
     "code.prebill-not-reconciled": "Prebill didn't reconcile",
     "help.prebill-not-reconciled":
       "Before saving the prebill, the check of its totals (entries, matters, discounts and payors) didn't add up, so nothing was saved.",
@@ -487,12 +505,20 @@ export const billingIssueMessages = defineMessages({
     "fix.instalment-not-approved": "Acuerdo de facturación, pestaña Honorario fijo",
     "code.billing-method-not-available": "Forma de cobro aún no disponible",
     "help.billing-method-not-available":
-      "La generación de prefacturas atiende el cobro por hora, el honorario fijo en cuotas, el mixto y el valor mínimo, sin ajuste; este acuerdo usa otra forma.",
+      "La generación de prefacturas atiende el cobro por hora (con o sin tope), el honorario fijo en cuotas, el mixto y el valor mínimo, sin ajuste; este acuerdo usa otra forma.",
     "fix.billing-method-not-available": "Factura este acuerdo fuera del lote o descarta la pendiente",
     "code.minimum-many-periods": "Muchos períodos de valor mínimo a la vez",
     "help.minimum-many-periods":
       "Más de tres períodos de valor mínimo terminaron sin cobrarse, probablemente porque la referencia inicial del fijo está en el pasado. No se cobra nada hasta que confirmes el cobro de todos o cambies la referencia inicial.",
     "fix.minimum-many-periods": "Acuerdo de facturación: Cobrar los períodos, o cambia la referencia inicial",
+    "code.cap-exhausted": "Tope del contrato agotado",
+    "help.cap-exhausted":
+      "Ya se facturó (o está en prefacturas abiertas) todo el tope general de este acuerdo, y el estudio no emite prefacturas con el tope agotado. Las horas siguen por facturar. Aumenta el tope en el acuerdo, anula una prefactura que reservó parte de él o activa en Configuración la emisión con tope agotado (la prefactura sale en cero).",
+    "fix.cap-exhausted": "Acuerdo de facturación, tope general; o Configuración › Topes",
+    "code.cap-consumption-unknown": "Consumo del tope traído del sistema anterior por revisar",
+    "help.cap-consumption-unknown":
+      "El tope general de este acuerdo vino del sistema anterior, pero lo que ya se facturó allí todavía no se trajo. Sin eso, la prefactura podría cobrar por encima del tope, y el acuerdo no se factura. La próxima carga del sistema anterior trae ese monto.",
+    "fix.cap-consumption-unknown": "Pide a quien se encarga de la migración que vuelva a ejecutar la carga",
     "code.prebill-not-reconciled": "La prefactura no cuadró",
     "help.prebill-not-reconciled":
       "Antes de guardar la prefactura, la revisión de sus totales (registros, asuntos, descuentos y pagadores) no cuadró, y no se guardó nada.",

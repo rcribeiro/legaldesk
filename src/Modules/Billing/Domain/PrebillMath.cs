@@ -169,14 +169,51 @@ public sealed record MathInvoiceDiscount(DiscountKind Kind, decimal Value, bool 
 /// month, in print order (it numbers the lines); every item then has a month.</param>
 /// <param name="DiscountsByMonth">Null: one set of discounts for the whole Pre-bill. Given: the Pre-bill is split by month (owner decision
 /// 7C): each Matter's fees are split by the month of their items and each month takes the discounts in force in it (spec §3.6 step 3).</param>
+/// <param name="Cap">An hourly arrangement's caps (billing-methods-m3.md §3.4-3.5); null without caps.</param>
 public sealed record PrebillMathInput(
     IReadOnlyList<MathMatter> Matters, IReadOnlyList<MathDiscount> Discounts, IReadOnlyList<MathPayor> Payors, MathInvoiceDiscount? InvoiceDiscount = null,
-    IReadOnlyDictionary<DateOnly, IReadOnlyList<MathDiscount>>? DiscountsByMonth = null);
+    IReadOnlyDictionary<DateOnly, IReadOnlyList<MathDiscount>>? DiscountsByMonth = null, MathCap? Cap = null);
+
+/// <summary>
+/// An hourly arrangement's caps as emission finds them (billing-methods-m3.md §3.4-3.5), in the Pre-bill's currency (a cap in another
+/// currency never reaches the money function: <c>missing-exchange-rate</c>). Amounts in cents.
+/// </summary>
+/// <param name="InvoiceCap">The per-invoice cap (SISJURI <c>VALORLIMITEFAT</c>); null without one.</param>
+/// <param name="Carried">The Carried Balance before this Pre-bill: what earlier Pre-bills cut above the per-invoice cap.</param>
+/// <param name="Remaining">What is left of the overall cap (SISJURI <c>RCR.LIMITE</c>); null without an overall cap; 0,00 or less: exhausted.</param>
+/// <param name="BillWhenExhausted">Tenant Setting <c>billing.billWhenCapExhausted</c> (SISJURI <c>EMIPREFATLIMTOTALEXCEDIDO</c>): an exhausted
+/// overall cap still yields a Pre-bill, its fees cut to 0,00, instead of the Billing Issue <c>cap-exhausted</c>.</param>
+public sealed record MathCap(decimal? InvoiceCap, decimal Carried, decimal? Remaining, bool BillWhenExhausted);
+
+/// <summary>What a cap line does to a Matter's fees (billing-methods-m3.md §3.4-3.5); the Pre-bill line kinds of the same names.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<CapLineKind>))]
+public enum CapLineKind
+{
+    /// <summary>"Excedente do limite por fatura": the fees above the per-invoice cap, carried to later Pre-bills (negative).</summary>
+    InvoiceCapExcess,
+
+    /// <summary>"Saldo de faturas anteriores": drawn from the Carried Balance up to the per-invoice cap (positive).</summary>
+    CarriedBalanceDraw,
+
+    /// <summary>"Excedente do limite do contrato": the fees above what is left of the overall cap (negative).</summary>
+    OverallCapExcess,
+}
+
+/// <summary>One cap amount on one Matter (in cents, signed).</summary>
+public sealed record CapLine(Guid MatterId, CapLineKind Kind, decimal Amount);
+
+/// <summary>
+/// What the caps did (billing-methods-m3.md §3.4-3.5): the fees before them and what the Pre-bill bills after them; what it reserves of
+/// the overall cap, adds to the Carried Balance and draws from it (all ≥ 0; the Cap Ledger writes the draw as a negative row); the lines,
+/// per kind in Matter order.
+/// </summary>
+public sealed record CapOutcome(decimal Fees, decimal Billed, decimal Reserve, decimal Carry, decimal Draw, IReadOnlyList<CapLine> Lines);
 
 /// <summary>Time of one Matter billed as one Professional at one rate, Category, currency and factor: rounded once (SISJURI's rounding group).</summary>
 public sealed record RoundingGroup(Guid MatterId, Guid BilledAs, decimal Rate, string? InvoiceCategory, string RateCurrency, decimal Factor, int Lines, decimal Amount);
 
-public sealed record MatterAmounts(Guid MatterId, decimal Time, decimal Instalments, decimal Gross, decimal Discounts, decimal Net, decimal Adjustments = 0m);
+/// <param name="Caps">What the caps added to (draw) or took from (cuts) the Matter's fees; part of <paramref name="Gross"/>.</param>
+public sealed record MatterAmounts(Guid MatterId, decimal Time, decimal Instalments, decimal Gross, decimal Discounts, decimal Net, decimal Adjustments = 0m, decimal Caps = 0m);
 
 /// <param name="DiscountId">The arrangement discount's id (null for Matter, Payor and invoice discounts).</param>
 /// <param name="PayorId">Null when the line applies to every Payor of the Matter.</param>
@@ -193,9 +230,10 @@ public sealed record PrebillTotals(decimal Gross, decimal Discounts, decimal Net
 /// <param name="Detail">Per Matter or Payor: the discounts, the amount they apply to and the excess.</param>
 public sealed record MathIssue(string Code, Guid? MatterId, Guid? PayorId, decimal Discounts, decimal Amount);
 
+/// <param name="Cap">What the caps did; null when the input had none.</param>
 public sealed record PrebillMathResult(
     IReadOnlyList<RoundingGroup> Groups, IReadOnlyList<MatterAmounts> Matters, IReadOnlyList<DiscountLine> Discounts, IReadOnlyList<PayorAmount> Payors,
-    PrebillTotals Totals, IReadOnlyList<MathIssue> Issues);
+    PrebillTotals Totals, IReadOnlyList<MathIssue> Issues, CapOutcome? Cap = null);
 
 /// <summary>
 /// The one money function of a Pre-bill (ADR-0055 §4; spec prebill-emission.md §3.6): pure, decimal only, no I/O, no clock.
@@ -209,6 +247,9 @@ public static class PrebillMath
     public const string Version = "prebill-math/2";
 
     public const string DiscountsExceedAmount = "discounts-exceed-amount";
+
+    /// <summary>The overall cap is used up and the Tenant doesn't bill an exhausted cap at 0,00 (billing-methods-m3.md §3.4, §3.7).</summary>
+    public const string CapExhausted = "cap-exhausted";
 
     /// <summary>The one "month" of a Pre-bill not split by month (an undated item of a split one is an error); sorts before every month.</summary>
     private static readonly DateOnly Undated = DateOnly.MinValue;
@@ -347,7 +388,11 @@ public static class PrebillMath
 
         DateOnly? MonthOf(DateOnly month) => split && month != Undated ? month : null;
 
-        // 2. Cap excess (milestone 3, the cap slice): nothing yet; the minimum's adjustments are in the gross above.
+        // 2. The caps (billing-methods-m3.md §3.4-3.5), on the rounded fees, before the discounts (so they apply to the billed fees, as
+        //    SISJURI takes descontoexcedido before DESCPADRAO, OBJ:12929-12965); the minimum's adjustments are in the gross above.
+        var capIssues = new List<MathIssue>();
+        var cap = input.Cap is { } capTerms ? Caps(capTerms, matters, gross, monthBase, amounts, capIssues) : null;
+
         var lines = new List<DiscountLine>();
         var taken = new decimal[matters.Count]; // discounts so far per Matter
         var order = 0;
@@ -586,7 +631,7 @@ public static class PrebillMath
         }
 
         // 5. Discounts never exceed the amount they apply to: per Matter, per Payor and in total (billing-arrangements.md §3 step 8).
-        var issues = new List<MathIssue>();
+        var issues = new List<MathIssue>(capIssues);
         foreach (var a in amounts.Where(a => a.Discounts > a.Gross))
         {
             issues.Add(new MathIssue(DiscountsExceedAmount, a.MatterId, null, a.Discounts, a.Gross));
@@ -620,7 +665,143 @@ public static class PrebillMath
         return new PrebillMathResult(groups, amounts,
             finalLines.OrderBy(l => l.Order).ThenBy(l => matterIndex.GetValueOrDefault(l.MatterId, int.MaxValue)).ThenBy(l => l.Month ?? Undated)
                 .ThenBy(l => l.PayorId is { } p ? payorIndex.GetValueOrDefault(p, int.MaxValue) : -1).ToList(),
-            payorRows, new PrebillTotals(totalGrossAll, totalDiscounts, totalGrossAll - totalDiscounts), issues);
+            payorRows, new PrebillTotals(totalGrossAll, totalDiscounts, totalGrossAll - totalDiscounts), issues, cap);
+    }
+
+    /// <summary>
+    /// Step 2's caps, in SISJURI's order (OBJ:12887-12929): the per-invoice cap on the Pre-bill's fees <i>F</i>, then the overall cap on
+    /// the result. Per-invoice: <i>F</i> ≥ cap cuts <i>F</i> − cap and carries it; under the cap, draws min(cap − <i>F</i>, carried). Overall
+    /// (SISJURI <c>RCR.FNLIMITE('i', F, remaining)</c> = max(<i>F</i> − remaining, 0)): above the remaining, cuts the difference and reserves
+    /// the remaining; within it, reserves <i>F</i>; exhausted (remaining ≤ 0,00), cuts everything when the Tenant bills an exhausted cap,
+    /// else raises <see cref="CapExhausted"/>. Every amount is spread over the Matters by their fees, then over each Matter's months,
+    /// with the leftover-cent rule (<see cref="Allocation.Spread"/>) and never past a Matter's (or month's) fees; it changes their gross,
+    /// so the discounts that follow apply to what is billed.
+    /// </summary>
+    private static CapOutcome Caps(MathCap terms, IReadOnlyList<MathMatter> matters, decimal[] gross, decimal[][] monthBase, MatterAmounts[] amounts, List<MathIssue> issues)
+    {
+        var fees = 0m;
+        foreach (var g in gross)
+        {
+            fees += g;
+        }
+
+        var lines = new List<CapLine>();
+        void Apply(decimal amount, CapLineKind kind)
+        {
+            if (amount == 0m)
+            {
+                return;
+            }
+
+            var parts = Bounded(amount, gross);
+            for (var m = 0; m < parts.Length; m++)
+            {
+                if (parts[m] == 0m)
+                {
+                    continue;
+                }
+
+                var monthParts = Bounded(parts[m], monthBase[m]);
+                for (var b = 0; b < monthParts.Length; b++)
+                {
+                    monthBase[m][b] += monthParts[b];
+                }
+
+                gross[m] += parts[m];
+                amounts[m] = amounts[m] with { Gross = gross[m], Caps = amounts[m].Caps + parts[m] };
+                lines.Add(new CapLine(matters[m].MatterId, kind, parts[m]));
+            }
+        }
+
+        // Per-invoice cap with carried balance (§3.5; OBJ:12887-12918).
+        var (carry, draw) = (0m, 0m);
+        if (terms.InvoiceCap is { } invoiceCap)
+        {
+            invoiceCap = Math.Max(Money.Round(invoiceCap), 0m);
+            if (fees >= invoiceCap)
+            {
+                carry = fees - invoiceCap;
+                Apply(-carry, CapLineKind.InvoiceCapExcess);
+            }
+            else if (terms.Carried > 0m)
+            {
+                draw = Math.Min(invoiceCap - fees, Money.Round(terms.Carried));
+                Apply(draw, CapLineKind.CarriedBalanceDraw);
+            }
+        }
+
+        var billed = fees - carry + draw;
+
+        // Overall cap on the result (§3.4; OBJ:12929).
+        var reserve = 0m;
+        if (terms.Remaining is { } left)
+        {
+            var remaining = Math.Max(Money.Round(left), 0m);
+            if (billed > remaining)
+            {
+                if (remaining == 0m && !terms.BillWhenExhausted)
+                {
+                    issues.Add(new MathIssue(CapExhausted, null, null, billed, remaining));
+                }
+
+                Apply(remaining - billed, CapLineKind.OverallCapExcess);
+                billed = remaining;
+            }
+
+            reserve = billed;
+        }
+
+        return new CapOutcome(fees, billed, reserve, carry, draw, lines);
+    }
+
+    /// <summary>
+    /// <see cref="Allocation.Spread"/> of a cap amount over parts by their bases; a negative amount (a cut, never more than the bases' sum)
+    /// never takes a part below zero: a cent the leftover rule pushed past a part's base goes to the next part with room, largest base
+    /// first (ties to the earliest).
+    /// </summary>
+    internal static decimal[] Bounded(decimal amount, IReadOnlyList<decimal> bases)
+    {
+        var parts = Allocation.Spread(amount, bases);
+        if (amount >= 0m)
+        {
+            return parts;
+        }
+
+        var over = 0m; // ≤ 0: what parts took past their base
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var floor = -Math.Max(bases[i], 0m);
+            if (parts[i] < floor)
+            {
+                over += parts[i] - floor;
+                parts[i] = floor;
+            }
+        }
+
+        if (over == 0m)
+        {
+            return parts;
+        }
+
+        var order = Enumerable.Range(0, parts.Length).OrderByDescending(i => bases[i]).ThenBy(i => i);
+        foreach (var i in order)
+        {
+            var room = Math.Max(bases[i], 0m) + parts[i]; // ≥ 0
+            var take = Math.Max(over, -room);
+            parts[i] += take;
+            over -= take;
+            if (over == 0m)
+            {
+                break;
+            }
+        }
+
+        if (over != 0m && parts.Length > 0)
+        {
+            parts[0] += over; // the cut exceeds every base: unreachable (a cut is never more than the fees); keeps the sum exact
+        }
+
+        return parts;
     }
 
     private static DateOnly InstalmentMonth(MathMatter matter, int index) =>

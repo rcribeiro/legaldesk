@@ -38,7 +38,14 @@ public sealed record PrebillDraft(
     Guid? BillingAttorneyId = null,
     Guid? BillingOfficeId = null,
     IReadOnlyList<PrebillItemVersion>? Instalments = null,
-    IReadOnlyList<PrebillDraftPeriod>? Periods = null);
+    IReadOnlyList<PrebillDraftPeriod>? Periods = null,
+    IReadOnlyList<PrebillDraftCapMove>? CapMoves = null);
+
+/// <summary>
+/// What the Pre-bill moves of its arrangement's caps (billing-methods-m3.md §3.4-3.6): the unit writes each as a Cap Ledger row and adds it
+/// to the arrangement's running amounts, in its transaction. Signed as the ledger: Reserve and Carry positive, Draw negative.
+/// </summary>
+public sealed record PrebillDraftCapMove(CapLedgerKind Kind, decimal Amount, string Currency);
 
 /// <summary>
 /// A Minimum Period the Pre-bill bills (billing-methods-m3.md §3.6): <paramref name="Exists"/> when its row is there (open: a cancelled

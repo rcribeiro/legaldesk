@@ -74,6 +74,20 @@
           "optional": true
         },
         {
+          "target": "[data-tour='settings-caps']",
+          "title": {
+            "pt-BR": "Limites",
+            "en": "Fee caps",
+            "es": "Topes"
+          },
+          "body": {
+            "pt-BR": "O que fazer quando o limite geral de uma regra por hora já foi todo faturado.",
+            "en": "What to do when an hourly arrangement's overall cap is fully billed.",
+            "es": "Qué hacer cuando el tope general de un acuerdo por hora ya se facturó por completo."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='settings-numbering']",
           "title": {
             "pt-BR": "Numeração",

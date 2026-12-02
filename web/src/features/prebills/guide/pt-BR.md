@@ -51,6 +51,16 @@ Numa regra de **valor mínimo**, a pré-fatura cobra cada período que terminou 
 
 Um lançamento registrado depois que o período dele foi faturado entra na próxima pré-fatura: o período é recalculado com ele e a pré-fatura cobra só a diferença em relação ao que já foi cobrado, nunca menos que zero, numa linha **Ajuste do valor mínimo por lançamentos posteriores**. Se as horas continuam abaixo do mínimo já cobrado, a diferença é zero.
 
+### Limites
+
+Numa regra **por hora com limite**, a pré-fatura aplica os limites aos honorários das horas, antes dos descontos (os descontos valem sobre o que é cobrado):
+
+- **Limite por fatura**: quando os honorários passam do limite, uma linha **Excedente do limite por fatura** tira o que passou, e esse valor fica como **saldo a faturar**. Numa pré-fatura que fica abaixo do limite, uma linha **Saldo de faturas anteriores** cobra desse saldo até chegar ao limite. Um período sem horas também gera pré-fatura quando há saldo. Exemplo: limite de 10.000,00; janeiro com 14.000,00 cobra 10.000,00 e guarda 4.000,00; fevereiro com 7.000,00 cobra 7.000,00 + 3.000,00 do saldo; março sem horas cobra o 1.000,00 que sobrou.
+- **Limite geral do contrato**: o que restar do limite (o limite menos o já consumido antes do LegalDesk e o reservado pelas pré-faturas) é o máximo que a pré-fatura cobra. Acima disso, uma linha **Excedente do limite do contrato** tira a diferença. O valor cobrado fica **reservado** no limite desde a geração, para duas pré-faturas abertas nunca cobrarem o mesmo saldo; cancelar a pré-fatura devolve a reserva.
+- Com os dois limites, vale primeiro o limite por fatura e depois o limite geral sobre o resultado.
+- **Limite esgotado**: sem nada restante, a regra fica com a pendência **Limite do contrato esgotado** e as horas continuam a faturar, a menos que o escritório ligue **Emitir pré-fatura com o limite esgotado** em Configurações: aí a pré-fatura sai zerada (o excedente tira tudo) e as horas são faturadas.
+- Com vários casos, cada linha de limite é dividida entre eles pelos honorários de cada um; com vários pagadores, pela parte de cada pagador.
+
 Uma parcela de honorário fixo entra quando está pendente, vence até a data final do período (mais os dias de antecedência configurados) e, se a regra exige, foi aprovada.
 
 ### Misto
@@ -84,7 +94,7 @@ Se o valor-hora de algum lançamento muda depois que a pré-fatura foi gerada (p
 
 ## Cancelar uma pré-fatura
 
-**Cancelar pré-fatura** pede o motivo (até 2.000 caracteres). Os lançamentos voltam a ficar disponíveis para a próxima geração, as parcelas voltam a pendentes e os períodos de valor mínimo voltam a ser cobrados na próxima geração. A pré-fatura cancelada fica em **Canceladas**, com o histórico, e não volta: a próxima geração cria uma nova. As pendências de faturamento não mudam.
+**Cancelar pré-fatura** pede o motivo (até 2.000 caracteres). Os lançamentos voltam a ficar disponíveis para a próxima geração, as parcelas voltam a pendentes e os períodos de valor mínimo voltam a ser cobrados na próxima geração. O que ela reservou do limite geral volta para o limite, e o que ela levou ou usou do saldo a faturar volta como era. A pré-fatura cancelada fica em **Canceladas**, com o histórico, e não volta: a próxima geração cria uma nova. As pendências de faturamento não mudam.
 
 ## Quem pode
 

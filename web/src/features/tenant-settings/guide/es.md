@@ -83,3 +83,7 @@ El valor de un registro es la **tarifa horaria por el tiempo facturable**. En **
 - **Los registros del período de la cuota van con ella**: en un acuerdo de honorario fijo, las horas facturables del período de referencia de una cuota facturada aparecen con ella a 0,00 y quedan facturadas; desmarcado, quedan pendientes de facturación.
 
 En un estudio que usaba SISJURI, ambos vinieron de las preferencias de SISJURI (días de anticipación al vencimiento, nacional e internacional, y vínculo de las horas a la factura del fijo).
+
+## Topes
+
+**Emitir prefacturas con el tope agotado** (desactivado por defecto): en un acuerdo por hora con tope general ya facturado por completo (o reservado en prefacturas abiertas), activado, la prefactura sale en cero, con la línea **Excedente del tope del contrato** quitando los honorarios, y las horas quedan facturadas; desactivado, el acuerdo queda con la pendiente **Tope del contrato agotado** y las horas siguen por facturar. En un estudio que usaba SISJURI, viene de la preferencia de emitir prefacturas con el tope total excedido.
