@@ -16,8 +16,21 @@ internal static class IndicatorsMapping
     /// <summary>Symbols SISJURI keeps in <c>RCR.MOEDA.SIGLA</c> for currencies with an ISO code (normalised: upper case, no spaces).</summary>
     private static readonly Dictionary<string, string> Symbols = new(StringComparer.Ordinal)
     {
-        ["R$"] = "BRL", ["US$"] = "USD", ["U$"] = "USD", ["U$S"] = "USD", ["$US"] = "USD", ["€"] = "EUR", ["£"] = "GBP", ["¥"] = "JPY",
-        ["C$"] = "CAD", ["CAD$"] = "CAD", ["AR$"] = "ARS", ["$AR"] = "ARS", ["CLP$"] = "CLP", ["MX$"] = "MXN", ["A$"] = "AUD",
+        ["R$"] = "BRL",
+        ["US$"] = "USD",
+        ["U$"] = "USD",
+        ["U$S"] = "USD",
+        ["$US"] = "USD",
+        ["€"] = "EUR",
+        ["£"] = "GBP",
+        ["¥"] = "JPY",
+        ["C$"] = "CAD",
+        ["CAD$"] = "CAD",
+        ["AR$"] = "ARS",
+        ["$AR"] = "ARS",
+        ["CLP$"] = "CLP",
+        ["MX$"] = "MXN",
+        ["A$"] = "AUD",
     };
 
     /// <summary>ISO 4217 codes a three-letter <c>SIGLA</c> is taken as (a fixed list: an unknown one is a Data Issue, never a guess).</summary>

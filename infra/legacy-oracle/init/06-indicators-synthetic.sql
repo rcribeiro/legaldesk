@@ -65,11 +65,7 @@ GRANT SELECT ON rcr.tabind_m TO ldesk;
 -- LegalDesk 12's own currencies and rates, read where it was the back-office (LD_BACKOFFICE = L, this database's default). BRL and USD
 -- keep their ids as codes, as the other steps read them; PTS has no ISO code; UFIR is an index (TIPO I). Table tc-usd (USD→BRL) has
 -- two rates on 2025-04-09 (the first id kept, exchange-rate-conflict) and a negative one; tc-usd-m is monthly (archived only).
-CREATE TABLE ldesk.cad_moeda (id_moeda VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, sigla VARCHAR2(10) NOT NULL,
-  descricao VARCHAR2(100) NOT NULL, tipo VARCHAR2(1) NOT NULL, periodicidade VARCHAR2(1) NOT NULL, ativo VARCHAR2(1) DEFAULT 'S' NOT NULL,
-  codigo VARCHAR2(50), iso VARCHAR2(3));
-INSERT INTO ldesk.cad_moeda (id_moeda, sigla, descricao, tipo, periodicidade, codigo, iso) VALUES ('BRL', 'R$', 'Real', 'M', 'D', 'BRL', 'BRL');
-INSERT INTO ldesk.cad_moeda (id_moeda, sigla, descricao, tipo, periodicidade, codigo, iso) VALUES ('USD', 'US$', 'Dólar americano', 'M', 'D', 'USD', 'USD');
+-- CAD_MOEDA itself, with BRL and USD, is created by 01 (Billing's payors read it too).
 INSERT INTO ldesk.cad_moeda (id_moeda, sigla, descricao, tipo, periodicidade, ativo, codigo) VALUES ('moeda-pts', 'PTS', 'Peseta fictícia', 'M', 'D', 'N', 'PTS');
 INSERT INTO ldesk.cad_moeda (id_moeda, sigla, descricao, tipo, periodicidade, codigo) VALUES ('ind-ufir', 'UFIR', 'UFIR', 'I', 'M', 'UFIR');
 CREATE TABLE ldesk.cad_tabelaconversao (id_tabelaconversao VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL,
