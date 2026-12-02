@@ -222,7 +222,15 @@ test("a Tenant Admin turns a matter's arrangement into a monthly flat fee and ge
   await page.getByRole("button", { name: "Salvar regra" }).click();
   await expect(page.getByText("Regra de faturamento salva.")).toBeVisible();
 
+  // The preview first (SISJURI's rule: due dates up to the reference end): five, February to June, nothing saved until confirmed.
   await page.getByRole("button", { name: "Gerar parcelas" }).click();
+  const preview = page.getByRole("alertdialog", { name: "Gerar estas parcelas?" });
+  await expect(preview.getByTestId("instalments-preview")).toContainText("5 parcela(s)");
+  await expect(preview.getByRole("row")).toHaveCount(6);
+  await preview.getByRole("button", { name: "Cancelar" }).click();
+  await expect(page.getByText(/^Nenhuma parcela\./)).toBeVisible(); // canceled: nothing generated
+  await page.getByRole("button", { name: "Gerar parcelas" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Gerar parcelas" }).click();
   await expect(page.getByText("5 parcela(s) gerada(s).")).toBeVisible();
   const instalments = page.getByRole("region", { name: "Parcelas" });
   await expect(instalments.getByRole("row")).toHaveCount(6);

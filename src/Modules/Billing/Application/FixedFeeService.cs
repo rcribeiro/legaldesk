@@ -47,6 +47,38 @@ internal sealed class FixedFeeService(BillingDbContext db, BillingClock clock, I
     /// "Gerar parcelas": refused while the terms miss what generation needs or pending instalments exist (spec §4.1); the
     /// instalments go on <paramref name="matterId"/> (default: the arrangement's fees-covered Matter with the lowest number).
     /// </summary>
+    /// <summary>
+    /// What "Generate instalments" would create from the saved terms, with no change (owner decision 2026-12-02: SISJURI's rule, shown
+    /// before it applies): the numbers, reference periods, due dates and values, or the same problems generating would answer.
+    /// </summary>
+    public async Task<Outcome<InstalmentPreview>> PreviewAsync(Guid arrangementId, Guid? matterId, CancellationToken ct)
+    {
+        var arrangement = await db.Arrangements.AsNoTracking().Include(a => a.Coverage).FirstOrDefaultAsync(a => a.Id == arrangementId, ct);
+        if (arrangement is null)
+        {
+            return Outcome<InstalmentPreview>.Missing();
+        }
+
+        var missing = arrangement.FixedFee.MissingForInstalments();
+        if (missing.Count > 0)
+        {
+            return Outcome<InstalmentPreview>.Invalid("fixedFee", "fixed-fee-incomplete", "Fill in the fixed fee terms first: " + string.Join(", ", missing) + ".");
+        }
+
+        var matter = await MatterForAsync(arrangement, matterId, ct);
+        if (matter.Problem is { } problem)
+        {
+            return Outcome<InstalmentPreview>.Invalid([problem]);
+        }
+
+        var schedule = FixedFeeSchedule.Generate(arrangement.FixedFee, matter.Id);
+        var next = await NextNumberAsync(arrangementId, ct);
+        var summary = (await matters.GetAsync([matter.Id], ct)).GetValueOrDefault(matter.Id);
+        return Outcome<InstalmentPreview>.Ok(new InstalmentPreview(
+            matter.Id, summary?.Code, arrangement.FixedFee.Currency!, arrangement.FixedFee.ReferenceEnd!.Value,
+            [.. schedule.Select((d, i) => new InstalmentPreviewItem(next + i, d.ReferenceStart, d.ReferenceEnd, d.DueDate, d.BaseValue))]));
+    }
+
     public async Task<Outcome<InstalmentPage>> GenerateAsync(Guid arrangementId, int version, Guid? matterId, Actor actor, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -311,5 +343,10 @@ public sealed record InstalmentView(
 }
 
 public sealed record InstalmentCursor(DateOnly DueDate, int Number);
+
+/// <summary>The instalments "Generate instalments" would create (none when no due date falls on or before the reference end).</summary>
+public sealed record InstalmentPreview(Guid MatterId, string? MatterCode, string Currency, DateOnly ReferenceEnd, IReadOnlyList<InstalmentPreviewItem> Items);
+
+public sealed record InstalmentPreviewItem(int Number, DateOnly ReferenceStart, DateOnly ReferenceEnd, DateOnly DueDate, decimal Value);
 
 public sealed record InstalmentPage(IReadOnlyList<InstalmentView> Items, InstalmentCursor? Next, IReadOnlyDictionary<InstalmentStatus, int> Counts);

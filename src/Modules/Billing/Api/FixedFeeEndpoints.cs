@@ -22,6 +22,10 @@ internal static class FixedFeeEndpoints
         read.MapGet("/", async (Guid id, DateOnly? afterDue, int? afterNumber, int? pageSize, FixedFeeService service, CancellationToken ct) =>
             await service.ListAsync(id, afterDue, afterNumber, pageSize ?? 50, ct) is { } page ? Results.Ok(page) : Results.NotFound());
 
+        // What generating would create, changing nothing (shown before the User confirms).
+        edit.MapGet("/preview", async (Guid id, Guid? matterId, FixedFeeService service, CancellationToken ct) =>
+            ToHttp(await service.PreviewAsync(id, matterId, ct)));
+
         edit.MapPost("/generate", async (Guid id, GenerateRequest request, FixedFeeService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.GenerateAsync(id, request.Version ?? 0, request.MatterId, FeeTypeEndpoints.ActorOf(http), ct)));
 

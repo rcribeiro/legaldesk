@@ -9,7 +9,7 @@ import { Checkbox, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 
-import type { Arrangement, Instalment, InstalmentPage } from "./api";
+import type { Arrangement, Instalment, InstalmentPage, InstalmentPreview } from "./api";
 import { formatDecimalInput, parseDecimalInput } from "./decimal-input";
 import type { FixedFeeRow } from "./fixed-fee-rows";
 import { billingMessages } from "./messages";
@@ -205,6 +205,54 @@ export function InstalmentsPanel({
   };
 
   async function generate() {
+    // What would be generated, shown before it is (SISJURI's rule: due dates up to the reference end; owner decision 2026-12-02).
+    const preview = await api.get<InstalmentPreview>(`${base}/preview`);
+    if (!preview.ok) return fail(preview.problems, preview.message);
+    const p = preview.data;
+    const items = p.items;
+    if (items.length === 0) return setFailure(format(m.previewNone, { end: date(p.referenceEnd) }));
+    const ok = await confirm({
+      title: m.previewTitle,
+      description: (
+        <span className="flex flex-col gap-2" data-testid="instalments-preview">
+          <span>
+            {format(m.previewIntro, {
+              count: String(items.length),
+              matter: p.matterCode ?? "",
+              first: date(items[0]!.dueDate),
+              last: date(items[items.length - 1]!.dueDate),
+              end: date(p.referenceEnd),
+            })}
+          </span>
+          <span className="block max-h-64 overflow-y-auto rounded border">
+            <table className="w-full text-xs">
+              <thead className="bg-muted text-left text-muted-foreground">
+                <tr>
+                  <th className="px-2 py-1">{m.instalmentNumber}</th>
+                  <th className="px-2 py-1">{m.instalmentReference}</th>
+                  <th className="px-2 py-1">{m.instalmentDue}</th>
+                  <th className="px-2 py-1 text-right">{m.instalmentValue}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((i) => (
+                  <tr key={i.number} className="border-t">
+                    <td className="px-2 py-1">{i.number}</td>
+                    <td className="px-2 py-1">
+                      {date(i.referenceStart)} – {date(i.referenceEnd)}
+                    </td>
+                    <td className="px-2 py-1">{date(i.dueDate)}</td>
+                    <td className="px-2 py-1 text-right">{money(i.value, p.currency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </span>
+        </span>
+      ),
+      confirmLabel: m.confirmGenerate,
+    });
+    if (!ok) return;
     const r = await api.post<InstalmentPage>(`${base}/generate`, { version: arrangement.version });
     if (!r.ok) return fail(r.problems, r.message);
     done(format(m.instalmentsGenerated, { count: String(r.data.items.length) }));

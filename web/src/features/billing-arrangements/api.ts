@@ -218,6 +218,15 @@ export type InstalmentPage = {
   counts: Record<InstalmentStatus, number>;
 };
 
+/** What "Generate installments" would create (GET …/instalments/preview), shown before it does. */
+export type InstalmentPreview = {
+  matterId: string;
+  matterCode: string | null;
+  currency: string;
+  referenceEnd: string;
+  items: { number: number; referenceStart: string; referenceEnd: string; dueDate: string; value: number }[];
+};
+
 export type Arrangement = {
   id: string;
   version: number;

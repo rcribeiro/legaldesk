@@ -92,6 +92,13 @@ public sealed class FixedFeeApiTests(DatabaseFixture database)
         arrangement = await PutAsync(api, arrangement, fixo, terms, true, ct).OkAsync(ct);
         Assert.Equal(("Ready", "BRL", true), ((string)arrangement["status"]!, (string)arrangement["fixedFee"]!["currency"]!, (bool)arrangement["instalmentsNeedApproval"]!));
 
+        // The preview shows what generating would create and writes nothing.
+        var preview = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}/instalments/preview", ct))!;
+        Assert.Equal((11, 1, "2026-09-01", "2026-10-05"), (preview["items"]!.AsArray().Count, (int)preview["items"]![0]!["number"]!,
+            (string)preview["items"]![0]!["referenceStart"]!, (string)preview["items"]![0]!["dueDate"]!));
+        Assert.Equal((string)matter["id"]!, (string)preview["matterId"]!);
+        Assert.Empty((await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}/instalments", ct))!["items"]!.AsArray());
+
         var page = await api.PostAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}/instalments/generate", new { version = (int)arrangement["version"]! }, ct).OkAsync(ct);
         var items = page["items"]!.AsArray();
         Assert.Equal(11, items.Count);
