@@ -273,15 +273,19 @@ internal sealed class ValuationParityPreload(
     /// The legacy rate, value and currency of these entries. With SISJURI: its stored value (TIME_SHEET.VALOR, read by its key NUMERO =
     /// LegalDesk 12's CODIGO); a missing or null one stays missing (flagged). Without SISJURI: LegalDesk 12's rate × revised minutes / 60.
     /// </summary>
+    /// <summary>Entries whose legacy values are read per query (500; a test lowers it to put a shared code's entries in different chunks).</summary>
+    internal static int LegacyChunk { get; set; } = 500;
+
     private static async Task<Dictionary<string, LegacyValuation>> LegacyValuesAsync(
         PreloadContext context, string s, bool sisjuri, Dictionary<string, string> currencies, IReadOnlyList<string> ids, CancellationToken ct)
     {
         var result = new Dictionary<string, LegacyValuation>(StringComparer.Ordinal);
-        foreach (var chunk in ids.Chunk(500))
+        foreach (var chunk in ids.Chunk(LegacyChunk))
         {
             var list = string.Join(", ", chunk.Select(id => $"'{id.Replace("'", "''", StringComparison.Ordinal)}'"));
             // A number can be LegalDesk 12's CODIGO of more than one entry: each of them gets SISJURI's row, whatever the read order.
             var numbers = new Dictionary<long, List<string>>();
+            var codes = new HashSet<string>(StringComparer.Ordinal);
             await foreach (var r in context.Source.QueryAsync(
                 $"SELECT t.id_timesheet, t.codigo, t.id_moedatabh, {RatesPreload.Num("t.valor_hora")}, {RatesPreload.Num("t.hora_revisada")} FROM {s}.fat_timesheet t WHERE t.id_timesheet IN ({list})", ct))
             {
@@ -294,6 +298,23 @@ internal sealed class ValuationParityPreload(
                 if (sisjuri && long.TryParse(RatesPreload.Text(r, "CODIGO"), NumberStyles.None, CultureInfo.InvariantCulture, out var numero))
                 {
                     (numbers.TryGetValue(numero, out var sharing) ? sharing : numbers[numero] = []).Add(id);
+                    codes.Add(RatesPreload.Text(r, "CODIGO")!);
+                }
+            }
+
+            // A CODIGO another entry has too, anywhere in LegalDesk 12 (another licence, or a damaged copy), not only in this chunk:
+            // one grouped query per chunk, so memory stays bounded by the chunk.
+            var shared = new HashSet<long>();
+            if (codes.Count > 0)
+            {
+                var codeList = string.Join(", ", codes.Select(c => $"'{c.Replace("'", "''", StringComparison.Ordinal)}'"));
+                await foreach (var r in context.Source.QueryAsync(
+                    $"SELECT t.codigo FROM {s}.fat_timesheet t WHERE t.codigo IN ({codeList}) GROUP BY t.codigo HAVING COUNT(*) > 1", ct))
+                {
+                    if (long.TryParse(RatesPreload.Text(r, "CODIGO"), NumberStyles.None, CultureInfo.InvariantCulture, out var numero))
+                    {
+                        shared.Add(numero);
+                    }
                 }
             }
 
@@ -310,7 +331,7 @@ internal sealed class ValuationParityPreload(
                             {
                                 Value = RatesPreload.Decimal(r, "VALOR"),
                                 Currency = RatesPreload.Text(r, "MOEDA_TABH") ?? result[id].Currency,
-                                Shared = entryIds.Count > 1,
+                                Shared = entryIds.Count > 1 || shared.Contains(numero),
                             };
                         }
                     }
