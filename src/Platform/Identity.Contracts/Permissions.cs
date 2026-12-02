@@ -75,6 +75,12 @@ public static class Permissions
     /// <summary>Cancel a Pre-bill in review, releasing its items (spec §3.2); apart from review, as LegalDesk 12's CANCELAR grant.</summary>
     public const string PrebillsCancel = "prebills.cancel";
 
+    /// <summary>
+    /// Change the Tenant's currencies, Exchange Rates and Correction Indexes, and import them now (docs/specs/billing-methods-m3b.md §3.5);
+    /// reading them needs no Permission. Faturista, Administrador de faturamento and Administrador financeiro.
+    /// </summary>
+    public const string IndicatorsManage = "indicators.manage";
+
     /// <summary>Start, cancel and re-run own Pre-bill Batches (ADR-0047 §14); re-process Billing Issues.</summary>
     public const string PrebillBatchesRun = "prebill-batches.run";
 
@@ -189,6 +195,7 @@ public static class Permissions
         new(PrebillsCancel, PermissionArea.Billing),
         new(PrebillBatchesRun, PermissionArea.Billing),
         new(PrebillBatchesViewAll, PermissionArea.Billing),
+        new(IndicatorsManage, PermissionArea.Billing),
         new(TimeEntriesRecord, PermissionArea.Time),
         new(TimeEntriesViewAll, PermissionArea.Time),
         new(TimeEntriesRecordForOthers, PermissionArea.Time),

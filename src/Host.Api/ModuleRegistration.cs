@@ -11,6 +11,7 @@ using LegalDesk.Platform.Dashboard;
 using LegalDesk.Platform.DataIssues;
 using LegalDesk.Platform.Exports;
 using LegalDesk.Platform.Identity;
+using LegalDesk.Platform.Indicators;
 using LegalDesk.Platform.Jobs;
 using LegalDesk.Platform.Localities;
 using LegalDesk.Platform.Messaging;
@@ -48,6 +49,7 @@ public static class ModuleRegistration
             .AddLocalitiesModule()
             .AddLegalModule()
             .AddCalendarModule() // after Legal: a one-Office holiday references the office (ADR-0054 §12)
+            .AddIndicatorsModule() // after Calendar (the rate look-back counts Business Days), before Billing (it converts and corrects)
             .AddTimeExpenseModule()
             .AddBillingModule()
             .AddReceivablesPayablesModule()
@@ -67,6 +69,7 @@ public static class ModuleRegistration
             .MapLocalityEndpoints()
             .MapLegalEndpoints()
             .MapCalendarEndpoints()
+            .MapIndicatorsEndpoints()
             .MapTimeExpenseEndpoints()
             .MapBillingEndpoints()
             .MapReceivablesPayablesEndpoints()

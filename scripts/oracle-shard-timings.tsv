@@ -39,6 +39,7 @@ FirmHolidayApiTests	179
 FixedFeeApiTests	237
 HealthTests	2
 HolidayImportApiTests	285
+IndicatorsApiTests	90
 IntegrityApiTests	142
 IntentionalDivergenceCatalogueTests	131
 InvoiceContactPersonApiTests	439

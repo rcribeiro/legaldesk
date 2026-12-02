@@ -19,6 +19,7 @@
     <ProjectReference Include="../Platform/DataIssues/DataIssues.csproj" />
     <ProjectReference Include="../Platform/Localities/Localities.csproj" />
     <ProjectReference Include="../Platform/Calendar/Calendar.csproj" />
+    <ProjectReference Include="../Platform/Indicators/Indicators.csproj" />
     <ProjectReference Include="../Modules/Legal/Legal.csproj" />
     <ProjectReference Include="../Modules/TimeExpense/TimeExpense.csproj" />
     <ProjectReference Include="../Modules/Billing/Billing.csproj" />
