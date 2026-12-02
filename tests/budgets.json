@@ -12,7 +12,6 @@
     "GET /api/time-entries/month": 8,
     "GET /api/shared-entries (20 offers)": 14,
     "POST /api/shared-entries/accept (20 offers)": 230,
-    "Pre-bill emission, per 2,000 lines": 20
     "Pre-bill emission, per 2,000 lines": 20,
     "Missing time reminders, a run with nobody due": 5
   },
