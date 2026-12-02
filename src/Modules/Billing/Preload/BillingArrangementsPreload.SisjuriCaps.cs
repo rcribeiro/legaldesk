@@ -1,3 +1,4 @@
+using System.Globalization;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Legal.Contracts;
@@ -10,18 +11,21 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// The cap Pre-load (docs/specs/billing-methods-m3.md §6, step 6b+c), after the SISJURI groups set each arrangement's caps:
 /// <list type="bullet">
 /// <item><b>Consumed.</b> What SISJURI had invoiced against each capped Caso's overall cap, as its <c>RCR.FN_RETORNAVALFATURADO</c> computes
-/// it (OBJ:2812-3060): Σ over the Caso's <c>RCR.FATPASTA</c> rows of invoices with <c>CALCULARVLDISP = 'S'</c> of
-/// <c>round(VALORH_FATURADO, 2) − round(DESCONTO2, 2)</c>, less the same over cancelled ones, in the cap currency at each invoice's own rate
-/// (<c>SSJR.FAT_FN_INDICE_FATURA_CONV</c>, OBJ:2659: 1 in the same currency, else <c>SSJR.FAT_CAMBIOFATURA</c> direct or inverted). An
-/// invoice with no rate of its own is left out with warning <c>cap-consumed-rate-missing</c> (SISJURI falls back to the day's rate,
-/// <c>RCR.INDICE_CONV2</c>, which the copy may not hold). The arrangement's <see cref="BillingArrangement.CapLegacyConsumed"/> is the sum over
-/// the Casos whose fees it bills (one cap for a group: warning <c>cap-shared-by-group</c> when two or more capped Casos share it, §7 question 7).</item>
-/// <item><b>Carried balance.</b> SISJURI's per-invoice cap balance (<c>SSJR.FAT_SALDOBANCOHORAS_MOEDA</c>, ATU:9136-9249): Σ of
-/// <c>SALDOFATPROXFAT − FATSALDOANT</c> over the Caso's <c>FATPASTA</c> rows with a balance, less cancelled invoices, less what multi-payer
-/// invoices used (<c>SSJR.FAT_LIMITE_MULTIPAYER</c>, situation not N, valid), summed over Payors and offices (Divergence
+/// it for the cap (<c>vpcBruto = 'N'</c>, OBJ:12553, 8652; OBJ:2812-3060): Σ over the Caso's <c>RCR.FATPASTA</c> rows of invoices with
+/// <c>CALCULARVLDISP = 'S'</c>, not cancelled, of <c>round(VALORH_FATURADO, 2) − round(DESCONTO2, 2) − VALOR_GROSSUP_H</c>, in the cap currency at
+/// the invoice's own rate (<c>SSJR.FAT_FN_INDICE_FATURA_CONV</c>, OBJ:2659: <c>SSJR.FAT_CAMBIOFATURA</c> direct or inverted), else the
+/// general table at the issue date (<c>RCR.INDICE_CONV2</c>, OBJ:2850-2852). With neither: left out, warning <c>cap-consumed-rate-missing</c>.
+/// The arrangement's <see cref="BillingArrangement.CapLegacyConsumed"/> is the sum over the Casos whose fees it bills (one cap for a group:
+/// warning <c>cap-shared-by-group</c> when two or more capped Casos share it, §7 question 7).</item>
+/// <item><b>Carried balance.</b> SISJURI's <c>SSJR.FAT_SALDOBANCOHORAS_MOEDA</c> (ATU:9136-9249): Σ <c>SALDOFATPROXFAT − FATSALDOANT</c> over
+/// the Caso's <c>FATPASTA</c> rows with a balance, outside a multi-payer limit group, less the cancelled ones without a write-off outside one,
+/// less the cancelled ones whose write-off was itself cancelled (<c>RCR.WO</c>), each at <c>SSJR.FAT_FN_INDICE(cap, currency, DATA_EMI)</c>; less
+/// what multi-payer invoices used (<c>SSJR.FAT_LIMITE_MULTIPAYER</c>, situation not N, valid) at <c>FAT_FN_INDICE</c> of the row's own
+/// <c>DATA_ATUAL</c> (stored with the row, so a re-run converts the same amount). Summed over Payors and offices (Divergence
 /// <c>invoice-cap-balance-per-payor</c>). Brought as a Carry ledger row per Caso, legacy key <c>ssjr.fat_saldolimite:&lt;client&gt;/&lt;pasta&gt;</c>;
 /// a re-run writes the difference as another Carry row (the ledger is append-only). A balance on a Caso with no per-invoice cap is not
-/// brought (SISJURI ignores it once <c>VALORLIMITEFAT</c> is cleared, ATU:9158-9159): warning <c>invoice-cap-balance-orphaned</c>.</item>
+/// brought (SISJURI stops using it once <c>VALORLIMITEFAT</c> is cleared, ATU:9158-9159): warning <c>invoice-cap-balance-orphaned</c>.
+/// SISJURI's rate functions are called read-only from the login; when they can't be, the rows needing them raise the warning.</item>
 /// </list>
 /// Capped Casos are a few thousand at most: read in pages of 500, their invoice rows in one query per page, rates and multi-payer rows in
 /// one more each; our side by legacy key and coverage, 500 at a time. Reports carry codes and legacy keys only (ADR-0025).
@@ -103,24 +107,69 @@ internal sealed partial class BillingArrangementsPreload
         var pairs = string.Join(", ", page.Select(c => $"('{Esc(c.ClientText)}', '{Esc(c.PastaText)}')"));
         var byKey = page.ToDictionary(c => c.Key, StringComparer.Ordinal);
 
-        // The Casos' invoice rows: consumption (CALCULARVLDISP = 'S') and balance (rows with one), each with its invoice and currency.
-        var rows = new List<(string Caso, long Org, long Invoice, string Currency, string Situation, decimal Consumed, decimal Balance, bool Counts)>();
+        // Consumption (RCR.FN_RETORNAVALFATURADO with vpcBruto = 'N', as the cap calls it, OBJ:12553, 8652): invoices with CALCULARVLDISP = 'S',
+        // not cancelled (emitted less cancelled, OBJ:2904), round(VALORH_FATURADO) − round(DESCONTO2) less the gross-up (VALOR_GROSSUP_H).
+        var consumedRows = new List<(string Caso, long Org, long Invoice, string Currency, DateTime? Issued, decimal Amount)>();
         await foreach (var r in context.Source.QueryAsync($"""
-            SELECT b.cliente, b.pasta, {RatesPreload.Num("f.orgncodig", "orgncodig")}, {RatesPreload.Num("f.numero", "numero")}, f.moeda, f.situacao, f.calcularvldisp,
-                   {RatesPreload.Num("ROUND(NVL(b.valorh_faturado, 0), 2) - ROUND(NVL(b.desconto2, 0), 2)", "consumido")},
-                   {RatesPreload.Num("NVL(b.saldofatproxfat, 0) - NVL(b.fatsaldoant, 0)", "saldo")}
+            SELECT b.cliente, b.pasta, {RatesPreload.Num("f.orgncodig", "orgncodig")}, {RatesPreload.Num("f.numero", "numero")}, f.moeda, f.data_emi,
+                   {RatesPreload.Num("ROUND(NVL(b.valorh_faturado, 0), 2) - ROUND(NVL(b.desconto2, 0), 2) - NVL(b.valor_grossup_h, 0)", "consumido")}
             FROM rcr.fatpasta b JOIN rcr.fatura f ON f.orgncodig = b.orgncodig AND f.numero = b.fatura
-            WHERE (b.cliente, b.pasta) IN ({pairs})
+            WHERE f.calcularvldisp = 'S' AND f.situacao <> 'C' AND (b.cliente, b.pasta) IN ({pairs})
             """, ct))
         {
-            var key = CasoKey(Text(r, "CLIENTE")!, Text(r, "PASTA")!);
-            rows.Add((key, (long)(RatesPreload.Decimal(r, "ORGNCODIG") ?? 0m), (long)(RatesPreload.Decimal(r, "NUMERO") ?? 0m), Text(r, "MOEDA")?.Trim() ?? "",
-                Text(r, "SITUACAO")?.Trim() ?? "", RatesPreload.Decimal(r, "CONSUMIDO") ?? 0m, RatesPreload.Decimal(r, "SALDO") ?? 0m, Text(r, "CALCULARVLDISP") == "S"));
+            consumedRows.Add((CasoKey(Text(r, "CLIENTE")!, Text(r, "PASTA")!), (long)(RatesPreload.Decimal(r, "ORGNCODIG") ?? 0m), (long)(RatesPreload.Decimal(r, "NUMERO") ?? 0m),
+                Text(r, "MOEDA")?.Trim() ?? "", r.GetValueOrDefault("DATA_EMI") as DateTime?, RatesPreload.Decimal(r, "CONSUMIDO") ?? 0m));
         }
 
-        // Each invoice's own rate to the cap currency (SSJR.FAT_CAMBIOFATURA by RCR.TABCONV, direct, else inverted), when it differs.
-        var rates = new Dictionary<(long Org, long Invoice, string From, string To), decimal>();
-        var foreign = rows.Where(x => byKey[x.Caso].CapCurrency is { } cap && !string.Equals(x.Currency, cap, StringComparison.Ordinal)).Select(x => (x.Org, x.Invoice)).Distinct().ToList();
+        // Balance (SSJR.FAT_SALDOBANCOHORAS_MOEDA, ATU:9136-9249), rows with one: every invoice outside a multi-payer limit group, less the
+        // cancelled ones without a write-off (WO = 0) outside one, less the cancelled ones whose write-off was itself cancelled (RCR.WO).
+        var balanceRows = new List<(string Caso, string Currency, DateTime? Issued, decimal Amount)>();
+        var hasWo = await TableReadableAsync(context, "SELECT wonfatura FROM rcr.wo WHERE 1 = 0", ct);
+        var hasGroups = await TableReadableAsync(context, "SELECT grupolimite FROM ssjr.fat_limite_multipayer WHERE 1 = 0", ct);
+        var inGroup = hasGroups
+            ? """
+              EXISTS (SELECT 1 FROM ssjr.fat_limite_multipayer x, ssjr.fat_limite_multipayer y WHERE y.fatura = f.numero AND y.orgncodig = f.orgncodig
+                      AND x.grupolimite = y.grupolimite AND x.situacao <> 'N' AND x.valida = 'S')
+              """
+            : "1 = 0";
+        var woCancelled = hasWo ? "EXISTS (SELECT 1 FROM rcr.wo d WHERE d.wonfatura = f.numero AND d.wonorgncodig = f.orgncodig AND d.wocsituacao = 'C')" : "1 = 0";
+        await foreach (var r in context.Source.QueryAsync($"""
+            SELECT b.cliente, b.pasta, f.moeda, f.data_emi, f.situacao, NVL(f.wo, 0) AS wo,
+                   CASE WHEN {inGroup} THEN 1 ELSE 0 END AS em_grupo, CASE WHEN {woCancelled} THEN 1 ELSE 0 END AS wo_cancelado,
+                   {RatesPreload.Num("NVL(b.saldofatproxfat, 0) - NVL(b.fatsaldoant, 0)", "saldo")}
+            FROM rcr.fatpasta b JOIN rcr.fatura f ON f.orgncodig = b.orgncodig AND f.numero = b.fatura
+            WHERE (b.fatsaldoant > 0 OR b.saldofatproxfat > 0) AND (b.cliente, b.pasta) IN ({pairs})
+            """, ct))
+        {
+            var amount = RatesPreload.Decimal(r, "SALDO") ?? 0m;
+            var grouped = (RatesPreload.Decimal(r, "EM_GRUPO") ?? 0m) == 1m;
+            var cancelled = Text(r, "SITUACAO")?.Trim() == "C";
+            var wo = RatesPreload.Decimal(r, "WO") ?? 0m;
+            var factor = (grouped ? 0 : 1) - (cancelled && wo == 0m && !grouped ? 1 : 0) - (cancelled && wo != 0m && (RatesPreload.Decimal(r, "WO_CANCELADO") ?? 0m) == 1m ? 1 : 0);
+            if (factor != 0)
+            {
+                balanceRows.Add((CasoKey(Text(r, "CLIENTE")!, Text(r, "PASTA")!), Text(r, "MOEDA")?.Trim() ?? "", r.GetValueOrDefault("DATA_EMI") as DateTime?, factor * amount));
+            }
+        }
+
+        // What multi-payer invoices used of each Caso's balance, at each row's own date (DATA_ATUAL, stored with the row: a re-run converts
+        // the same amount), only for a Caso that still has a per-invoice cap (ATU:9213-9224).
+        var usedRows = new List<(string Caso, string Currency, DateTime? At, decimal Amount)>();
+        if (hasGroups)
+        {
+            await foreach (var r in context.Source.QueryAsync(
+                $"SELECT a.cod_cliente, a.pasta, a.moeda, a.data_atual, {RatesPreload.Num("a.valor", "valor")} FROM ssjr.fat_limite_multipayer a WHERE a.situacao <> 'N' AND a.valida = 'S' AND (a.cod_cliente, a.pasta) IN ({pairs})", ct))
+            {
+                usedRows.Add((CasoKey(Text(r, "COD_CLIENTE")!, Text(r, "PASTA")!), Text(r, "MOEDA")?.Trim() ?? "", r.GetValueOrDefault("DATA_ATUAL") as DateTime?,
+                    RatesPreload.Decimal(r, "VALOR") ?? 0m));
+            }
+        }
+
+        // Rates. Consumption: the invoice's own (SSJR.FAT_CAMBIOFATURA by RCR.TABCONV type D, direct, else inverted; OBJ:2659), else the
+        // general table at the issue date (RCR.INDICE_CONV2(cap, currency, trunc(DATA_EMI)), OBJ:2850-2852). Balance and multi-payer use:
+        // SSJR.FAT_FN_INDICE(cap, currency, date) (ATU:9148, 9213). The general functions are SISJURI's own, called read-only.
+        var own = new Dictionary<(long Org, long Invoice, string From, string To), decimal>();
+        var foreign = consumedRows.Where(x => !string.Equals(x.Currency, byKey[x.Caso].CapCurrencyOrOwn(x.Currency), StringComparison.Ordinal)).Select(x => (x.Org, x.Invoice)).Distinct().ToList();
         foreach (var chunk in foreign.Chunk(500))
         {
             var invoices = string.Join(", ", chunk.Select(i => $"({i.Org}, {i.Invoice})"));
@@ -132,39 +181,30 @@ internal sealed partial class BillingArrangementsPreload
             {
                 if (RatesPreload.Decimal(r, "VALOR") is { } v and not 0m)
                 {
-                    rates[((long)(RatesPreload.Decimal(r, "ORGNCODIG") ?? 0m), (long)(RatesPreload.Decimal(r, "FATURA") ?? 0m), Text(r, "CODIGO")!.Trim(), Text(r, "CODIGO2")!.Trim())] = v;
+                    own[((long)(RatesPreload.Decimal(r, "ORGNCODIG") ?? 0m), (long)(RatesPreload.Decimal(r, "FATURA") ?? 0m), Text(r, "CODIGO")!.Trim(), Text(r, "CODIGO2")!.Trim())] = v;
                 }
             }
         }
 
-        decimal? Rate(long org, long invoice, string from, string to) =>
-            string.Equals(from, to, StringComparison.Ordinal) ? 1m
-            : rates.TryGetValue((org, invoice, to, from), out var direct) ? direct // fat_fn_indice_fatura_conv(cap, invoice currency): Codigo = cap currency
-            : rates.TryGetValue((org, invoice, from, to), out var inverse) ? 1m / inverse
-            : null;
-
-        // What multi-payer invoices used of each Caso's balance (SSJR.FAT_LIMITE_MULTIPAYER, situation not N, valid).
-        var usedByMultipayer = new Dictionary<string, decimal>(StringComparer.Ordinal);
-        if (await TableReadableAsync(context, "SELECT valor FROM ssjr.fat_limite_multipayer WHERE 1 = 0", ct))
-        {
-            await foreach (var r in context.Source.QueryAsync(
-                $"SELECT a.cod_cliente, a.pasta, a.moeda, {RatesPreload.Num("SUM(a.valor)", "valor")} FROM ssjr.fat_limite_multipayer a WHERE a.situacao <> 'N' AND a.valida = 'S' AND (a.cod_cliente, a.pasta) IN ({pairs}) GROUP BY a.cod_cliente, a.pasta, a.moeda", ct))
-            {
-                var key = CasoKey(Text(r, "COD_CLIENTE")!, Text(r, "PASTA")!);
-                usedByMultipayer[key] = usedByMultipayer.GetValueOrDefault(key) + (RatesPreload.Decimal(r, "VALOR") ?? 0m);
-            }
-        }
+        var general = await GeneralRatesAsync(context, "rcr.indice_conv2",
+            consumedRows.Where(x => !own.ContainsKey((x.Org, x.Invoice, byKey[x.Caso].CapCurrencyOrOwn(x.Currency), x.Currency))
+                && !own.ContainsKey((x.Org, x.Invoice, x.Currency, byKey[x.Caso].CapCurrencyOrOwn(x.Currency))))
+                .Select(x => (byKey[x.Caso].CapCurrencyOrOwn(x.Currency), x.Currency, x.Issued)), ct);
+        var indices = await GeneralRatesAsync(context, "ssjr.fat_fn_indice",
+            balanceRows.Select(x => (byKey[x.Caso].CapCurrencyOrOwn(x.Currency), x.Currency, x.Issued))
+                .Concat(usedRows.Select(x => (byKey[x.Caso].CapCurrencyOrOwn(x.Currency), x.Currency, x.At))), ct);
 
         var consumed = new Dictionary<string, decimal>(StringComparer.Ordinal);
-        var balance = new Dictionary<string, decimal>(StringComparer.Ordinal);
-        foreach (var x in rows)
+        foreach (var x in consumedRows)
         {
-            var caso = byKey[x.Caso];
-            var cap = caso.CapCurrency ?? caso.Currency ?? x.Currency;
-            var cancelled = x.Situation == "C";
-            if (Rate(x.Org, x.Invoice, x.Currency, cap) is not { } rate)
+            var cap = byKey[x.Caso].CapCurrencyOrOwn(x.Currency);
+            decimal? rate = string.Equals(x.Currency, cap, StringComparison.Ordinal) ? 1m
+                : own.TryGetValue((x.Org, x.Invoice, cap, x.Currency), out var direct) ? direct
+                : own.TryGetValue((x.Org, x.Invoice, x.Currency, cap), out var inverse) ? 1m / inverse
+                : general.GetValueOrDefault((cap, x.Currency, x.Issued?.Date));
+            if (rate is not { } r)
             {
-                if ((x.Counts && x.Consumed != 0m) || x.Balance != 0m)
+                if (x.Amount != 0m)
                 {
                     report.Warning("cap-consumed-rate-missing", $"{x.Org}/{x.Invoice}");
                 }
@@ -172,15 +212,22 @@ internal sealed partial class BillingArrangementsPreload
                 continue;
             }
 
-            if (x.Counts && !cancelled)
+            consumed[x.Caso] = consumed.GetValueOrDefault(x.Caso) + x.Amount * r;
+        }
+
+        var balance = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        foreach (var (caso, currency, at, amount, sign) in balanceRows.Select(x => (x.Caso, x.Currency, x.Issued, x.Amount, 1))
+            .Concat(usedRows.Where(x => byKey[x.Caso].InvoiceCap).Select(x => (x.Caso, x.Currency, x.At, x.Amount, -1))))
+        {
+            var cap = byKey[caso].CapCurrencyOrOwn(currency);
+            decimal? rate = string.Equals(currency, cap, StringComparison.Ordinal) ? 1m : indices.GetValueOrDefault((cap, currency, at?.Date));
+            if (rate is not { } r)
             {
-                consumed[x.Caso] = consumed.GetValueOrDefault(x.Caso) + x.Consumed * rate;
+                report.Warning("cap-consumed-rate-missing", caso);
+                continue;
             }
 
-            if (x.Balance != 0m && !cancelled)
-            {
-                balance[x.Caso] = balance.GetValueOrDefault(x.Caso) + x.Balance * rate;
-            }
+            balance[caso] = balance.GetValueOrDefault(caso) + sign * amount * r;
         }
 
         // Our side: each Caso's Matter (LegalDesk 12 Casos by SISJURI code) and the arrangement billing its fees now.
@@ -222,7 +269,7 @@ internal sealed partial class BillingArrangementsPreload
                 casosBy[arrangement] = casosBy.GetValueOrDefault(arrangement) + 1;
             }
 
-            var carried = Money.Round(balance.GetValueOrDefault(caso.Key) - usedByMultipayer.GetValueOrDefault(caso.Key));
+            var carried = Money.Round(balance.GetValueOrDefault(caso.Key));
             if (carried == 0m)
             {
                 continue;
@@ -301,6 +348,40 @@ internal sealed partial class BillingArrangementsPreload
         }
     }
 
+    /// <summary>
+    /// SISJURI's general rate function (<paramref name="function"/>(cap, currency, date)) for each distinct need, 100 per query; none when the
+    /// function can't be called from this login (the rows then raise <c>cap-consumed-rate-missing</c>).
+    /// </summary>
+    private static async Task<Dictionary<(string Cap, string Currency, DateTime? Day), decimal>> GeneralRatesAsync(
+        PreloadContext context, string function, IEnumerable<(string Cap, string Currency, DateTime? Day)> needs, CancellationToken ct)
+    {
+        var result = new Dictionary<(string, string, DateTime?), decimal>();
+        var wanted = needs.Where(n => !string.Equals(n.Cap, n.Currency, StringComparison.Ordinal) && n.Day is not null)
+            .Select(n => (n.Cap, n.Currency, Day: (DateTime?)n.Day!.Value.Date)).Distinct().ToList();
+        foreach (var chunk in wanted.Chunk(100))
+        {
+            var rows = string.Join(" UNION ALL ", chunk.Select(n =>
+                $"SELECT '{Esc(n.Cap)}' AS de, '{Esc(n.Currency)}' AS para, DATE '{n.Day!.Value:yyyy-MM-dd}' AS dia FROM dual"));
+            try
+            {
+                await foreach (var r in context.Source.QueryAsync(
+                    $"SELECT q.de, q.para, TO_CHAR(q.dia, 'YYYY-MM-DD') AS dia, {RatesPreload.Num($"{function}(q.de, q.para, q.dia)", "valor")} FROM ({rows}) q", ct))
+                {
+                    if (RatesPreload.Decimal(r, "VALOR") is { } v and not 0m)
+                    {
+                        result[(Text(r, "DE")!, Text(r, "PARA")!, DateTime.ParseExact(Text(r, "DIA")!, "yyyy-MM-dd", CultureInfo.InvariantCulture))] = v;
+                    }
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                return result; // not callable here: the rows without another rate are reported
+            }
+        }
+
+        return result;
+    }
+
     private static async Task<bool> TableReadableAsync(PreloadContext context, string sql, CancellationToken ct)
     {
         try
@@ -321,6 +402,9 @@ internal sealed partial class BillingArrangementsPreload
     private sealed record CappedCaso(string ClientText, string PastaText, string? CapCurrency, string? Currency, bool OverallCap, bool InvoiceCap)
     {
         public string Key { get; } = CasoKey(ClientText, PastaText);
+
+        /// <summary>The cap currency (<c>MOEDALIMITEHORA</c>), else the Caso's, else the invoice's own (nothing to convert).</summary>
+        public string CapCurrencyOrOwn(string invoiceCurrency) => CapCurrency ?? Currency ?? invoiceCurrency;
 
         public static CappedCaso Read(IReadOnlyDictionary<string, object?> r) => new(
             Text(r, "COD_CLIENTE")!, Text(r, "PASTA")!, Text(r, "MOEDALIMITEHORA")?.Trim().ToUpperInvariant(), Text(r, "MOEDA")?.Trim().ToUpperInvariant(),
