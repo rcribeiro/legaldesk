@@ -43,11 +43,13 @@ Un registro de horas entra en la prefactura cuando es facturable, todavía no se
 - **ya está en otra prefactura en revisión**: un registro nunca está en dos prefacturas a la vez, y un lote nuevo no reemplaza una prefactura en revisión;
 - la firma activó **Retener prefacturas hasta la revisión por asunto** y el registro todavía **espera la revisión por asunto**: el acuerdo queda con un pendiente y sin prefactura hasta la revisión;
 - el acuerdo es de **honorario fijo**: las horas de sus asuntos entran solo cuando están en el período de referencia de una cuota facturada, como **Incluido en el honorario fijo**, con importe cero (si la firma usa esa opción en Configuración);
-- el acuerdo es de **valor mínimo** y el registro es de un período que todavía no terminó (entra cuando el período termine) o de un período ya facturado.
+- el acuerdo es de **valor mínimo** y el registro es de un período que todavía no terminó (entra cuando el período termine) (un registro de un período ya facturado entra en la próxima prefactura, ver abajo).
 
 ### Valor mínimo
 
 En un acuerdo de **valor mínimo**, la prefactura cobra cada período que terminó hasta la fecha final del lote y todavía no se facturó, del más antiguo al más nuevo, incluso un período sin horas. Las horas del período aparecen por su importe; una línea más en cada asunto con horas en el período (dividida por las horas de cada uno) lleva el total del período a lo que cobra: **Complemento al valor mínimo** cuando las horas quedan por debajo del mínimo, **Descuento sobre el valor mínimo** cuando el acuerdo descuenta el mínimo, o **Ajuste al valor mínimo** cuando parte de las horas ya está incluida en el mínimo. Los descuentos del acuerdo se aplican sobre ese total. El período se cobra entero, con todas sus horas, aunque el lote empiece después del primer día del período.
+
+Un registro cargado después de que su período se facturó entra en la próxima prefactura: el período se recalcula con él y la prefactura cobra solo la diferencia con lo ya cobrado, nunca menos que cero, en una línea **Ajuste del valor mínimo por registros posteriores**. Si las horas siguen por debajo del mínimo ya cobrado, la diferencia es cero.
 
 Una cuota de honorario fijo entra cuando está pendiente, vence hasta la fecha final del período (más los días de anticipación configurados) y, si el acuerdo lo exige, está aprobada.
 

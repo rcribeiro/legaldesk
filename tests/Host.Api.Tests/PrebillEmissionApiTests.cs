@@ -581,6 +581,50 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     }
 
     [Fact(Timeout = 180_000)]
+    public async Task Late_entries_of_a_billed_minimum_period_bill_the_difference_they_make()
+    {
+        var s = await SetupAsync("pe_min_late");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+
+        // billing-arrangements §4.2 (decided 2026-11-29): minimum R$ 1.000,00 a month from 09/2026; September billed with 1 h (400,00)
+        // topped up to 1.000,00.
+        var arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
+        var minimo = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "MINIMO")!["id"]!;
+        arrangement = await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", new
+        {
+            version = (int)arrangement["version"]!,
+            name = (string)arrangement["name"]!,
+            feeTypeId = minimo,
+            currency = "BRL",
+            invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
+            payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+            fixedFee = new { currency = "BRL", baseValue = 1000m, periodicityMonths = 1, referenceStart = "2026-09-01", correction = "None" },
+        }, ct).OkAsync(ct);
+        var id = (string)arrangement["id"]!;
+        await s.EntryAsync(s.M1, s.Cf, "2026-09-10", 60);
+        await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-09-30" });
+        async Task<JsonObject> LatestAsync() => (JsonObject)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]!.AsArray()
+            .OrderByDescending(p => (long)p!["number"]!).First()!;
+        Assert.Equal(1000.00m, (decimal)(await LatestAsync())["total"]!);
+
+        // A late September hour: 800,00 of hours is still below the 1.000,00 already billed, so it adds nothing.
+        var late = await s.EntryAsync(s.M1, s.Cf, "2026-09-20", 60);
+        await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-09-30" });
+        var second = await LatestAsync();
+        Assert.Equal(0.00m, (decimal)second["total"]!);
+        var lines = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{second["id"]}/lines", ct))!["items"]!.AsArray();
+        Assert.Equal(["MinimumAdjustment:-400.00", "Time:400.00"], lines.Select(l => $"{(string)l!["kind"]!}:{(decimal)l["value"]!:0.00}").Order(StringComparer.Ordinal));
+        Assert.True((bool)JsonNode.Parse((string)lines.Single(l => (string)l!["kind"]! == "MinimumAdjustment")!["instalment"]!)!["late"]!);
+        Assert.True((bool)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{late}", ct))!["locked"]!);
+
+        // Another: 1.200,00 of hours now, 200,00 above what was billed (1.000,00 + 0,00).
+        await s.EntryAsync(s.M1, s.Cf, "2026-09-25", 60);
+        await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-09-30" });
+        Assert.Equal(200.00m, (decimal)(await LatestAsync())["total"]!);
+    }
+
+    [Fact(Timeout = 180_000)]
     public async Task Entries_on_an_open_Pre_bill_stay_there_and_a_canceled_one_releases_its_entries_to_the_next()
     {
         var s = await SetupAsync("pe_open");
