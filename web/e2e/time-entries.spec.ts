@@ -594,7 +594,7 @@ test("the vacations page opens the form to schedule a vacation", async ({ page }
   await expect(page.getByRole("heading", { level: 1, name: "Férias" })).toBeVisible();
   await page.locator("[data-tour='schedule-vacation']").click();
   const form = page.locator("[data-tour='vacation-form']");
-  await expect(form.getByLabel("De", { exact: true })).toBeVisible();
+  await expect(form.getByRole("textbox", { name: "De", exact: true })).toBeVisible();
   await expect(form.getByRole("textbox", { name: "Descrição" })).toHaveValue("Férias");
   await form.getByRole("button", { name: "Cancelar" }).click();
   await expect(form).toHaveCount(0);
