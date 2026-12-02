@@ -48,6 +48,14 @@ public sealed class TimeWidgetsApiTests(DatabaseFixture database)
         Assert.Equal([new DateOnly(2026, 11, 26), new DateOnly(2026, 11, 27), new DateOnly(2026, 11, 30)],
             HoursTarget.ExpectedDays(ana, new(2026, 11, 1), new(2026, 11, 30), HoursTarget.MondayToFriday).Select(d => d.Day));
 
+        // The same through the Office calendars every screen and the reminders use, with a real holiday (20/11, dated).
+        var bia = Professional.Create(Guid.NewGuid(), Data(new DateOnly(2026, 11, 12)), new PeriodValues(category, false, 8m), "test", now);
+        var calendars = new LegalDesk.Platform.Calendar.Contracts.BusinessCalendars(
+            new LegalDesk.Platform.Calendar.Contracts.BusinessCalendar([new(new DateOnly(2026, 11, 20), false, "Consciência Negra")]));
+        Assert.Equal(
+            [new DateOnly(2026, 11, 12), new DateOnly(2026, 11, 13), new DateOnly(2026, 11, 16), new DateOnly(2026, 11, 17), new DateOnly(2026, 11, 18), new DateOnly(2026, 11, 19)],
+            HoursTarget.ExpectedDays(bia, new(2026, 11, 1), new(2026, 11, 20), calendars).Select(d => d.Day));
+
         // Nothing expected after the day the Professional left.
         dora.Deactivate(new DateOnly(2026, 12, 2), "Saiu", "test", now);
         Assert.Equal(2, HoursTarget.ExpectedDays(dora, new(2026, 12, 1), new(2026, 12, 31), HoursTarget.MondayToFriday).Count());

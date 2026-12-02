@@ -20,7 +20,7 @@ public static class HoursTarget
     /// </summary>
     public static IEnumerable<ExpectedDay> ExpectedDays(Professional professional, DateOnly from, DateOnly to, BusinessCalendars calendars)
     {
-        var first = professional.Periods[0].StartsOn;
+        var first = FirstDay(professional);
         var last = professional.LeftOn ?? DateOnly.MaxValue;
         var start = from > first ? from : first;
         var end = to < last ? to : last;
@@ -42,9 +42,7 @@ public static class HoursTarget
     /// <summary>The expected minutes of each working day of <paramref name="professional"/> from <paramref name="from"/> to <paramref name="to"/>.</summary>
     public static IEnumerable<ExpectedDay> ExpectedDays(Professional professional, DateOnly from, DateOnly to, Func<DateOnly, bool> isWorkingDay)
     {
-        // Nothing is expected before the day the Professional started (the first period starts on the 1st of that month) or after
-        // the day they left.
-        var first = professional.StartedOn > professional.Periods[0].StartsOn ? professional.StartedOn : professional.Periods[0].StartsOn;
+        var first = FirstDay(professional);
         var last = professional.LeftOn ?? DateOnly.MaxValue;
         var start = from > first ? from : first;
         var end = to < last ? to : last;
@@ -56,6 +54,13 @@ public static class HoursTarget
             }
         }
     }
+
+    /// <summary>
+    /// The first day anything is expected: the day the Professional started, though the first period starts on the 1st of that
+    /// month (walkthrough I-08). Nothing is expected after the day they left either.
+    /// </summary>
+    private static DateOnly FirstDay(Professional professional) =>
+        professional.StartedOn > professional.Periods[0].StartsOn ? professional.StartedOn : professional.Periods[0].StartsOn;
 
     /// <summary>What a day lacks: expected minus recorded, never below zero.</summary>
     public static decimal Missing(decimal expectedMinutes, decimal recordedMinutes) => Math.Max(0m, expectedMinutes - recordedMinutes);

@@ -293,7 +293,9 @@ internal sealed class FirmHolidayService(
         var offices = inputs.Any(i => i.Scope == HolidayScope.Office)
             ? (await officeLocations.ListOfficesAsync(ct)).Select(o => o.Id).ToHashSet()
             : [];
-        var thisYear = TimeZoneInfo.ConvertTime(time.GetUtcNow(), BusinessCalendar.DefaultTimeZone).Year;
+        // The Tenant's year: its calendar's time zone (cached with the holidays), as every other date rule of the Calendar.
+        var zone = (await SnapshotAsync(ct)).Calendars.Tenant.TimeZone;
+        var thisYear = TimeZoneInfo.ConvertTime(time.GetUtcNow(), zone).Year;
         return new Lookups(existing, countries, states, municipalities, offices, thisYear);
     }
 
