@@ -263,6 +263,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:client-lead-days-not-migrated": "Antecedência de um cliente não trazida",
     "divergence:client-lead-days-not-migrated.help":
       "O SISJURI tinha dias de antecedência próprios para um cliente que não foi trazido, ou com um valor fora de 0 a 365. Esse cliente usa a antecedência do escritório até alguém preenchê-la na ficha do cliente.",
+    "divergence:client-code-ambiguous": "Código de cliente ambíguo",
+    "divergence:client-code-ambiguous.help":
+      "Um código de cliente do SISJURI (ao lado) corresponde a dois clientes do LegalDesk 12 com códigos diferentes (por exemplo 0102 e 102). Nenhum dos dois recebeu a antecedência própria: confira qual é o cliente certo e preencha-a na ficha dele.",
     "divergence:client-lead-days-conflict": "Antecedência de cliente em conflito",
     "divergence:client-lead-days-conflict.help":
       "Um cliente do LegalDesk corresponde a dois códigos de cliente do SISJURI (ao lado) com antecedências próprias diferentes. Nenhuma foi escolhida: o cliente usa a antecedência do escritório até alguém preenchê-la na ficha do cliente.",
@@ -669,6 +672,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:client-lead-days-not-migrated": "A client's lead days not brought over",
     "divergence:client-lead-days-not-migrated.help":
       "SISJURI had lead days of its own for a client that wasn't brought over, or with a value outside 0 to 365. That client uses the firm's lead days until someone fills them in on the client's page.",
+    "divergence:client-code-ambiguous": "Ambiguous client code",
+    "divergence:client-code-ambiguous.help":
+      "A SISJURI client code (shown alongside) matches two LegalDesk 12 clients with different codes (for example 0102 and 102). Neither got its own lead time: check which client is the right one and enter it on that client.",
     "divergence:client-lead-days-conflict": "Conflicting client lead time",
     "divergence:client-lead-days-conflict.help":
       "A LegalDesk client matches two SISJURI client codes (shown) with different lead times of their own. Neither was chosen: the client uses the firm's lead time until someone fills it in on the client's page.",
@@ -1080,6 +1086,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:client-lead-days-not-migrated": "Anticipación de un cliente no traída",
     "divergence:client-lead-days-not-migrated.help":
       "SISJURI tenía días de anticipación propios para un cliente que no se trajo, o con un valor fuera de 0 a 365. Ese cliente usa la anticipación del estudio hasta que alguien la complete en la ficha del cliente.",
+    "divergence:client-code-ambiguous": "Código de cliente ambiguo",
+    "divergence:client-code-ambiguous.help":
+      "Un código de cliente de SISJURI (al lado) corresponde a dos clientes de LegalDesk 12 con códigos distintos (por ejemplo 0102 y 102). Ninguno recibió su anticipación propia: revisa cuál es el cliente correcto y complétala en su ficha.",
     "divergence:client-lead-days-conflict": "Anticipación de cliente en conflicto",
     "divergence:client-lead-days-conflict.help":
       "Un cliente de LegalDesk corresponde a dos códigos de cliente de SISJURI (al lado) con anticipaciones propias distintas. No se eligió ninguna: el cliente usa la anticipación del estudio hasta que alguien la complete en la ficha del cliente.",

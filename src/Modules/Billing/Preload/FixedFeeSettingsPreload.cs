@@ -46,7 +46,8 @@ internal sealed class FixedFeeSettingsPreload(BillingDbContext db, BillingClock 
     [
         new("instalment-lead-days-not-mapped", "spec:prebill-emission"), // not a whole number of 0 to 365 days: the default (0) applies
         new("client-lead-days-not-migrated", "spec:prebill-emission"), // the Client's value names no migrated Client, or isn't 0 to 365 days
-        new("client-lead-days-conflict", "spec:prebill-emission"), // one Client under two SISJURI codes with different values: the firm's apply
+        new("client-lead-days-conflict", "spec:prebill-emission"),
+        new("client-code-ambiguous", "spec:clients-matters"), // one SISJURI code, two LegalDesk 12 Clients with different codes: neither // one Client under two SISJURI codes with different values: the firm's apply
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -157,10 +158,11 @@ internal sealed class FixedFeeSettingsPreload(BillingDbContext db, BillingClock 
         var wanted = new Dictionary<Guid, (int? National, int? Foreign)>();
         var codeOf = new Dictionary<Guid, string>(); // the SISJURI code that set each Client's value
         var conflicted = new HashSet<Guid>();
+        var codes = new LegacyCodes(context.Source);
         foreach (var chunk in byClient.Keys.Chunk(500))
         {
             // client code → LegalDesk 12 id_cliente, codes compared normalised on both sides (LegacyCodes).
-            var legacyOf = await LegacyCodes.ClientsAsync(context.Source, chunk, ct);
+            var legacyOf = await codes.ClientsAsync(chunk, ct);
 
             var ids = await clients.FindByLegacyIdsAsync(LegalLegacySources.Client, legacyOf.Values.SelectMany(v => v).Distinct(StringComparer.Ordinal).ToList(), ct);
             foreach (var code in chunk)
@@ -168,6 +170,13 @@ internal sealed class FixedFeeSettingsPreload(BillingDbContext db, BillingClock 
                 var (national, foreign) = byClient[code];
                 int? n = national is null ? null : Days(national);
                 int? f = foreign is null ? null : Days(foreign);
+                if (codes.IsAmbiguous(code))
+                {
+                    // Two LegalDesk 12 Clients with different codes ('0102', '102') for one SISJURI code: neither gets the value.
+                    report.Warning("client-code-ambiguous", code);
+                    continue;
+                }
+
                 var targets = (legacyOf.GetValueOrDefault(code) ?? []).Where(ids.ContainsKey).Select(l => ids[l]).ToList();
                 if (targets.Count == 0 || (national is not null && n is null) || (foreign is not null && f is null))
                 {
