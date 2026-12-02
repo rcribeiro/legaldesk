@@ -67,8 +67,10 @@ export function CopyEntryDialog({
     r.problems.length ? r.problems.map((p) => problemText(p, pm, date, pm.endOfDay)).join(" ") : r.message;
 
   async function submit() {
-    setBusy(true);
     setError(null);
+    // Time is recorded only up to today (the server refuses future days too): said here, before anything is sent.
+    if ((mode === "one" ? day : to) > today) return setError(m.noFuture);
+    setBusy(true);
     if (mode === "one") {
       const r = await api.post<TimeEntry>(`/api/time-entries/${entry.id}/duplicate`, { workedOn: day });
       setBusy(false);
@@ -122,7 +124,12 @@ export function CopyEntryDialog({
       </fieldset>
       {mode === "one" ? (
         <Field id="copy-day" label={m.day}>
-          <Input type="date" value={day} onChange={(e) => ISO_DATE.test(e.target.value) && setDay(e.target.value)} />
+          <Input
+            type="date"
+            value={day}
+            max={today}
+            onChange={(e) => ISO_DATE.test(e.target.value) && setDay(e.target.value)}
+          />
         </Field>
       ) : (
         <>
@@ -140,6 +147,7 @@ export function CopyEntryDialog({
                 type="date"
                 value={to}
                 min={from}
+                max={today}
                 onChange={(e) => ISO_DATE.test(e.target.value) && setTo(e.target.value)}
               />
             </Field>
@@ -193,7 +201,10 @@ export function CopyResults({
   const api = useApiClient();
   const { m, format, date, count } = useI18n(copyMessages);
   const { m: pm } = useI18n(problemMessages);
-  const refused = batch.items.filter((i) => !i.ok);
+  // Future days are refused by the rule, not by a problem the User can fix: counted, not offered for retry.
+  const future = (i: CopyItem) => !i.ok && i.problems.length > 0 && i.problems.every((p) => p.code === "future-date");
+  const refused = batch.items.filter((i) => !i.ok && !future(i));
+  const skipped = batch.items.filter(future).length;
   const [days, setDays] = useState<Record<number, string>>({});
   const [answers, setAnswers] = useState<Record<number, { ok: boolean; text: string }>>({});
   const [busy, setBusy] = useState<Record<number, boolean>>({});
@@ -231,7 +242,12 @@ export function CopyResults({
           <Icon name="close" />
         </Button>
       </div>
-      <p className="text-success">{format(m.created, { count: count(batch.created) })}</p>
+      {batch.created > 0 ? (
+        <p className="text-success">{format(m.created, { count: count(batch.created) })}</p>
+      ) : (
+        <p>{m.noneCreated}</p>
+      )}
+      {skipped > 0 && <p>{format(m.futureSkipped, { count: count(skipped) })}</p>}
       {refused.length > 0 && (
         <>
           <p>{m.refusedIntro}</p>

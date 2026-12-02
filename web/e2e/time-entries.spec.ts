@@ -360,13 +360,16 @@ test("an entry is repeated over several days and a refused day is retried on ano
   await dialog.getByLabel("Incluir fins de semana e feriados").check();
   await dialog.getByRole("button", { name: "Copiar" }).click();
 
-  // Yesterday and today are created; tomorrow is refused (no future days) and offered again.
+  // A future day is said in the dialog, before anything is sent.
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Escolha datas até hoje: horas de dias futuros não podem ser lançadas.",
+  );
+  await dialog.getByLabel("Até", { exact: true }).fill(isoDay(0));
+  await dialog.getByRole("button", { name: "Copiar" }).click();
+
+  // Yesterday and today are created.
   const result = page.locator("[data-tour='copy-results']");
   await expect(result).toContainText("2 lançamento(s) criado(s).");
-  await expect(result).toContainText("A data não pode estar no futuro.");
-  await result.locator("input[type=date]").fill(isoDay(-2));
-  await result.getByRole("button", { name: "Tentar de novo" }).click();
-  await expect(result).toContainText("Criado.");
 });
 
 /** An ISO date in the firm's time zone (the demo Tenant's), `days` from today. */
@@ -525,6 +528,10 @@ test("a timer is started from the header and saved as a time entry", async ({ pa
   await expect(page.getByRole("textbox", { name: "Caso" })).toHaveValue(new RegExp(title));
   await page.getByRole("textbox", { name: "Descrição" }).fill(`Ligação fictícia ${stamp}`);
   await page.getByRole("button", { name: "Salvar lançamento" }).click();
+  // Back on the Timesheet without ?timer=: what was saved is said, never "this timer no longer exists".
+  await expect(page.getByText(/^Lançamento salvo:/)).toBeVisible();
+  await expect(page).not.toHaveURL(/timer=/);
+  await expect(page.getByText("Esse cronômetro não existe mais")).toHaveCount(0);
   await expect(page.getByRole("row", { name: new RegExp(`Ligação fictícia ${stamp}`) })).toBeVisible();
   await button.click();
   await expect(page.locator("[data-tour='timer-panel'] li").filter({ hasText: label })).toHaveCount(0);
@@ -614,4 +621,80 @@ test("the vacations page opens the form to schedule a vacation", async ({ page }
   await expect(form.getByRole("textbox", { name: "Descrição" })).toHaveValue("Férias");
   await form.getByRole("button", { name: "Cancelar" }).click();
   await expect(form).toHaveCount(0);
+});
+
+// docs/specs/timesheet-productivity.md §3.2: copying last week skips this week's future days and says how many, never offering
+// them to retry (time is recorded only up to today). A Professional of its own, so no other spec's week changes.
+test("copying last week leaves out this week's future days and says so", async ({ page }) => {
+  const today = isoDay(0);
+  const weekday = ((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7) + 1; // 1 Monday … 7 Sunday
+  test.skip(weekday >= 5, "from Friday on, no business day of this week is still to come");
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  await createClientWithMatter(page, `Cliente semana ${stamp}`, `Caso semana ${stamp}`);
+  const matterId = new URL(page.url()).pathname.split("/").pop()!;
+  // Last week's day after today's weekday: the same weekday of this week is a business day still to come.
+  const sourceDay = (() => {
+    const d = new Date(`${today}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - 7 + 1);
+    // eslint-disable-next-line no-restricted-syntax -- arithmetic on a date-only value, not today
+    return d.toISOString().slice(0, 10);
+  })();
+  const professionalId = await page.evaluate(
+    async ({ stamp, cpf, matterId, sourceDay }) => {
+      const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+      const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+      const call = async (method: string, path: string, body?: unknown) => {
+        const r = await fetch(path, {
+          method,
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`);
+        return (await r.json()) as Record<string, unknown>;
+      };
+      const category = await call("POST", "/api/professional-categories", {
+        code: `W${stamp}`.slice(0, 10),
+        name: `Categoria W ${stamp}`,
+      });
+      const person = await call("POST", "/api/persons", {
+        kind: "Individual",
+        name: `Profissional semana ${stamp}`,
+        taxId: cpf,
+      });
+      const office = (await call("GET", "/api/reference-lists/offices?search=SP-DEMO")).items as { id: string }[];
+      const group = (await call("GET", "/api/reference-lists/practice-groups?search=CONT")).items as { id: string }[];
+      const professional = await call("POST", "/api/professionals", {
+        personId: person.id,
+        initials: `W${stamp}`.slice(0, 10),
+        startedOn: "2024-01-02",
+        period: {
+          categoryId: category.id,
+          partner: false,
+          dailyHours: 8,
+          officeId: office[0].id,
+          practiceGroupId: group[0].id,
+        },
+      });
+      const type = await call("POST", "/api/activity-types", { name: `Atividade semana ${stamp}` });
+      await call("POST", "/api/time-entries", {
+        professionalId: professional.id,
+        matterId,
+        activityTypeId: type.id,
+        workedOn: sourceDay,
+        minutes: 30,
+        narrative: `Plantão fictício ${stamp}`,
+      });
+      return professional.id as string;
+    },
+    { stamp, cpf: randomCpf(), matterId, sourceDay },
+  );
+
+  await page.goto(`/time-entries?professionalId=${professionalId}`);
+  await page.locator("[data-tour='copy-last-week']").click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Copiar" }).click();
+  const result = page.locator("[data-tour='copy-results']");
+  await expect(result).toContainText("Nenhum lançamento criado.");
+  await expect(result).toContainText("1 dia(s) no futuro ficaram de fora");
+  await expect(result.getByRole("button", { name: "Tentar de novo" })).toHaveCount(0);
 });

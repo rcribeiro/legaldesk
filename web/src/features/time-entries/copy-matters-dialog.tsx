@@ -134,7 +134,11 @@ export function CopyMattersDialog({
       </label>
       {split && (
         <p className="text-xs text-muted-foreground">
-          {format(m.splitHint, { time: formatDuration(share), total: formatDuration(share * parts) })}
+          {format(m.splitHint, {
+            original: formatDuration(entry.minutes),
+            time: formatDuration(share),
+            total: formatDuration(share * parts),
+          })}
           {copied > 0 && <> {format(m.splitCopiedHint, { count: String(copied) })}</>}
         </p>
       )}
