@@ -20,6 +20,9 @@ public sealed class ListCsvLanguage
     /// <summary>The words for <paramref name="locale"/> (<c>pt-BR</c>, <c>en</c>, <c>es</c>); pt-BR for anything else.</summary>
     public static ListCsvLanguage For(string? locale) => new(Math.Max(0, Locales.ToList().IndexOf(locale ?? "pt-BR")));
 
+    /// <summary>The locale these words are in (<c>pt-BR</c>, <c>en</c>, <c>es</c>); null for <see cref="Machine"/>.</summary>
+    public string? Locale => index >= 0 ? Locales[index] : null;
+
     public string Header(string key) => index >= 0 && Headers.TryGetValue(key, out var words) ? words[index] : key;
 
     public string Yes => index switch { 0 => "Sim", 1 => "Yes", 2 => "Sí", _ => "true" };

@@ -104,6 +104,8 @@ public sealed class MatterSearchApiTests(DatabaseFixture database)
 
     [Fact]
     [QueryBudget("GET /api/matters?search= (words)")]
+    [QueryBudget("GET /api/matters?search= (5 words)")]
+    [QueryBudget("GET /api/matters?search= (broad)")]
     public async Task The_Matters_list_search_box_matches_like_the_picker()
     {
         var s = await StartAsync("msearch_list");
@@ -129,13 +131,31 @@ public sealed class MatterSearchApiTests(DatabaseFixture database)
             new HttpRequestMessage(HttpMethod.Get, "/api/matters?pageSize=25&search=trab%20avila"), ct);
         Assert.Single((await JsonAsync(measured, ct))["items"]!.AsArray());
 
-        // A word as common as "silva" (more Clients than the picker reads) still lists: a page, with counts bounded at 1,000.
-        var broad = await JsonAsync(await s.Admin.GetAsync("/api/matters?search=silva&pageSize=25&sort=code", ct), ct);
+        // Five words, all narrow: still a fixed number of commands.
+        var five = await s.Admin.MeasuredAsync("GET /api/matters?search= (5 words)",
+            new HttpRequestMessage(HttpMethod.Get, "/api/matters?pageSize=25&search=reclamacao%20trab%20joao%20souza%20avila"), ct);
+        Assert.Single((await JsonAsync(five, ct))["items"]!.AsArray());
+
+        // A word as common as "silva" (more Clients than the picker reads) still lists, bounded: the matches among the seed set
+        // (the first 200 Silva Clients' Matters, in index order), flagged partial; never all 255, never a walk of the table.
+        var broadResponse = await s.Admin.MeasuredAsync("GET /api/matters?search= (broad)",
+            new HttpRequestMessage(HttpMethod.Get, "/api/matters?search=silva&pageSize=25&sort=code"), ct);
+        var broad = await JsonAsync(broadResponse, ct);
         Assert.Equal(25, broad["items"]!.AsArray().Count);
-        Assert.Equal(255, (int)broad["total"]!); // 2001's five Matters and the 250 Silva Clients' one each
-        Assert.False((bool)broad["countsCapped"]!);
+        Assert.True((bool)broad["partial"]!);
+        Assert.InRange((int)broad["total"]!, 25, 254);
         Assert.All(broad["items"]!.AsArray(), i => Assert.Contains("SILVA", ((string)i!["clientName"]!).ToUpperInvariant(), StringComparison.Ordinal));
-        Assert.Equal(["2001/1", "2001/2", "2001/3", "2001/4", "2001/5"], await ListAsync("silva 2001"));
+        Assert.Equal(["2001/1", "2001/2", "2001/3", "2001/4", "2001/5"], await ListAsync("silva 2001")); // a narrow word bounds it: exact
+        Assert.False((bool)(await JsonAsync(await s.Admin.GetAsync("/api/matters?search=trab", ct), ct))["partial"]!);
+
+        // The export of a broad search has every match, counted and written in the worker.
+        var queued = await JsonAsync(await s.Admin.PostAsJsonAsync("/api/exports", new { list = "matters", query = "search=silva" }, ct), ct, HttpStatusCode.Accepted);
+        var runner = s.Factory.Services.GetRequiredService<LegalDesk.Platform.Jobs.Application.JobRunner>();
+        await runner.StartDueAsync([s.Tenant], ct);
+        await runner.DrainAsync();
+        var link = await JsonAsync(await s.Admin.PostAsync($"/api/exports/{(string)queued["id"]!}/download", null, ct), ct);
+        var csv = System.Text.Encoding.UTF8.GetString(await s.Admin.GetByteArrayAsync((string)link["url"]!, ct)).TrimStart('\uFEFF');
+        Assert.Equal(255, csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length - 1); // 2001's five and the 250 Silva Clients' one each
 
         // The status counts and the total follow the search.
         var page = await JsonAsync(await s.Admin.GetAsync("/api/matters?search=1023%2F&pageSize=1", ct), ct);

@@ -109,6 +109,12 @@ public sealed record ListExport(int Rows, Func<Stream, Func<long, Task>?, ListCs
     /// <summary>Written in the worker whatever <see cref="Rows"/> says: reading the rows is costly (a broad Matters search).</summary>
     public bool Background { get; init; }
 
+    /// <summary>
+    /// When set, <see cref="Rows"/> only says whether any row matches (0 or 1): the real count is too costly for the request and
+    /// is taken here by the worker, before it writes (a <see cref="Background"/> export only).
+    /// </summary>
+    public Func<CancellationToken, Task<int>>? CountLater { get; init; }
+
     /// <summary>An export of the rows a query will stream.</summary>
     public static ListExport Of<TRow>(int rows, Func<IAsyncEnumerable<TRow>> stream, IReadOnlyList<(string Header, Func<TRow, object?> Value)> columns) =>
         new(rows, (output, progress, language, ct) => ListCsv.WriteAsync(output, stream(), columns, ct, progress, language));

@@ -49,6 +49,12 @@ internal sealed class ExportJob(
             throw new JobFailedException("invalid-query");
         }
 
+        // A list too costly to count in the request (a broad Matters search) is counted here, before the file is written.
+        if (rows.CountLater is { } count)
+        {
+            rows = rows with { Rows = await count(cancellationToken) };
+        }
+
         if (rows.Rows > options.SafetyLimit)
         {
             throw new JobFailedException(Tenancy.Contracts.Lists.ListCsv.TooLargeCode);

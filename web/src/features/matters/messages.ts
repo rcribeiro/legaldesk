@@ -8,6 +8,8 @@ export const matterMessages = defineMessages({
     search: "Buscar por código, título, cliente ou CNPJ/CPF",
     all: "Todas as situações",
     empty: "Nenhum caso encontrado.",
+    partialSearch:
+      "Busca muito ampla: a lista mostra os casos encontrados entre os primeiros resultados. Acrescente outra palavra ou um filtro para ver o restante; a exportação traz todos.",
     previous: "Anterior",
     next: "Próxima",
     page: "Página {page} de {pages}",
@@ -106,6 +108,8 @@ export const matterMessages = defineMessages({
     search: "Search by matter code, title, client or CNPJ/CPF",
     all: "All statuses",
     empty: "No matters found.",
+    partialSearch:
+      "Very broad search: the list shows the matters found among the first results. Add another word or a filter to see the rest; the export includes them all.",
     previous: "Previous",
     next: "Next",
     page: "Page {page} of {pages}",
@@ -205,6 +209,8 @@ export const matterMessages = defineMessages({
     search: "Buscar por código, título, cliente o CNPJ/CPF",
     all: "Todos los estados",
     empty: "No se encontraron asuntos.",
+    partialSearch:
+      "Búsqueda muy amplia: la lista muestra los asuntos encontrados entre los primeros resultados. Agrega otra palabra o un filtro para ver el resto; la exportación los incluye todos.",
     previous: "Anterior",
     next: "Siguiente",
     page: "Página {page} de {pages}",

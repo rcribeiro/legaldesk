@@ -11,6 +11,8 @@
     "POST /api/time-entries/{id}/copy-to-matters (10 matters)": 80,
     "GET /api/time-entries/month": 8,
     "GET /api/matters?search= (words)": 20,
+    "GET /api/matters?search= (5 words)": 30,
+    "GET /api/matters?search= (broad)": 20,
     "GET /api/shared-entries (20 offers)": 14,
     "POST /api/shared-entries/accept (20 offers)": 230,
     "Pre-bill emission, per 2,000 lines": 20,

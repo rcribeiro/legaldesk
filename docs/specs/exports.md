@@ -138,7 +138,7 @@ Files: 7 days after Ready (Tenant Setting `exports.fileRetentionDays`, 1 to 30),
 
 ### 4.9 Language of the file
 
-The file speaks the language of the User who asked for it (walkthrough I-20, 2026-12-02): their `locale` preference (`/api/me/preferences/locale`, which the web keeps in step with the language chosen on screen), pt-BR when they chose none. It is resolved when the file is written, inline or in the worker (`ExportWriter`), and applies to:
+The file speaks the language of the User who asked for it (walkthrough I-20, 2026-12-02): their `locale` preference (`/api/me/preferences/locale`, which the web keeps in step with the language chosen on screen), pt-BR when they chose none. It is recorded on the Export when it is asked for (`export.language`, `pt-BR`/`en`/`es`), so a file written later in the worker speaks the language the User had then; Exports from before the column are written in pt-BR. It applies to:
 
 - **Headers:** "Código", "Nome", "Situação de faturamento" (en "Code", "Name", "Billing status"; es "Código", "Nombre", "Estado de facturación").
 - **Yes/no:** "Sim"/"Não", "Yes"/"No", "Sí"/"No".
@@ -146,11 +146,11 @@ The file speaks the language of the User who asked for it (walkthrough I-20, 202
 
 What never changes with the language, so a program can read any file the same way: **the columns and their order** (a list's column order is part of its contract; a new column is added at the end), dates `yyyy-MM-dd`, instants `yyyy-MM-dd HH:mm`, numbers with a dot, codes, IDs and free text as stored. The words live in one table (`ListCsvLanguage`, Tenancy.Contracts); a header or value it lacks is written as its key (`worked_on`, `Active`), which is also what `ListCsvLanguage.Machine` writes for tests and tools. A program that needs keys should read by column position, or use the API.
 
-Cost: one preference read per file (when it starts, inline or in the worker) and a dictionary lookup per header, boolean or enum cell, no query per row; the column keys still decide visibility and masking (an amount column is left out by its key), only the written words change. `ListCsvTests` checks every export column and every exported enum value has its words in the three languages.
+Cost: one preference read per request to export and a dictionary lookup per header, boolean or enum cell, no query per row; the column keys still decide visibility and masking (an amount column is left out by its key), only the written words change. `ListCsvTests` checks every export column and every exported enum value has its words in the three languages.
 
 ## 5. Data
 
-`export` (Platform/Exports, every Tenant schema, both migrations): `id`, `list_key`, `query` (text, the list's query string), `format` (`csv`, `xlsx`), `mode` (`inline`, `background`), `requested_by` (login), `profile_id`, `full_tax_ids` (bool), `state` (CHECK: queued, running, ready, failed, canceled, expired), `rows_expected`, `rows_written`, `bytes`, `file_key`, `file_name`, `error_code`, `requested_at`, `started_at`, `finished_at`, `expires_at`, `canceled_by`, lease columns (ADR-0047 §4), `version` (`IVersioned`). `export_download`: `id`, `export_id`, `downloaded_by`, `downloaded_at`.
+`export` (Platform/Exports, every Tenant schema, both migrations): `id`, `list_key`, `query` (text, the list's query string), `format` (`csv`, `xlsx`), `mode` (`inline`, `background`), `requested_by` (login), `profile_id`, `full_tax_ids` (bool), `language` (varchar(5), null: the file's language, §4.9), `state` (CHECK: queued, running, ready, failed, canceled, expired), `rows_expected`, `rows_written`, `bytes`, `file_key`, `file_name`, `error_code`, `requested_at`, `started_at`, `finished_at`, `expires_at`, `canceled_by`, lease columns (ADR-0047 §4), `version` (`IVersioned`). `export_download`: `id`, `export_id`, `downloaded_by`, `downloaded_at`.
 
 ## 6. Acceptance Examples
 

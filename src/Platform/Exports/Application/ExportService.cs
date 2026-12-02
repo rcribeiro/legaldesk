@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Exports.Contracts;
 using LegalDesk.Platform.Exports.Domain;
 using LegalDesk.Platform.Exports.Infrastructure;
@@ -20,7 +21,7 @@ namespace LegalDesk.Platform.Exports.Application;
 /// </summary>
 internal sealed class ExportService(
     ExportsDbContext db, IEnumerable<IListExportSource> sources, ExportWriter writer, IJobQueue jobs, IFileStore files, INotifications notifications,
-    ExportsOptions options, ITenantContext tenant, TimeProvider clock)
+    ExportsOptions options, ITenantContext tenant, TimeProvider clock, IUserPreferences preferences)
 {
     public const string Csv = "csv";
 
@@ -74,9 +75,10 @@ internal sealed class ExportService(
             return StartOutcome.Problem(422, "export", ListCsv.TooLargeCode, $"At most {options.SafetyLimit} rows; this list has {rows.Rows}.");
         }
 
-        var inline = rows.Rows <= options.InlineRowLimit && !rows.Background;
+        var inline = rows.Rows <= options.InlineRowLimit && !rows.Background && rows.CountLater is null;
         var export = Export.Request(source.Key, query, Csv, access.Login, access.ActiveProfile.Id, signInAdministrator, plan.FullTaxIds, rows.Rows,
-            writer.FileName(source), inline, clock.GetUtcNow(), plan.Contacts);
+            writer.FileName(source), inline, clock.GetUtcNow(), plan.Contacts,
+            ListCsvLanguage.For(await preferences.GetAsync(access.Login, IUserPreferences.Locale, ct)).Locale);
         db.Exports.Add(export);
         await db.SaveChangesAsync(ct);
 
