@@ -289,10 +289,14 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
             {
                 // SISJURI applies every row of a month (RCR.FN_IGPM multiplies (1 + valor/100) over all of them, spec §7 question 14): the
                 // month keeps the compounded equivalent, with an informational Data Issue listing the rows.
-                var rates = parsed.Where(x => x.Number.Value is not null).Select(x => x.Number.Value!.Value).ToList();
-                var tooLarge = parsed.Any(x => x.Number.Outcome == NumberOutcome.OutOfRange);
-                value = tooLarge || rates.Count == 0 ? null : IndicatorsMapping.Compound(rates);
-                outcome = tooLarge ? NumberOutcome.OutOfRange : value is null ? NumberOutcome.Missing : NumberOutcome.Exact;
+                // The rows at full precision (never pre-rounded), rounded once in CompoundRounded.
+                var exact = monthRows.Select(row => IndicatorsMapping.Exact(row.Raw)).ToList();
+                var rates = exact.Where(x => x.Value is not null).Select(x => x.Value!.Value).ToList();
+                var tooLarge = exact.Any(x => x.OutOfRange || (x.Value is { } e && Math.Abs(e) > IndicatorsMapping.MaxValue));
+                var compounded = tooLarge || rates.Count == 0 ? ((decimal Value, bool Rounded)?)null : IndicatorsMapping.CompoundRounded(rates);
+                value = compounded?.Value;
+                outcome = tooLarge ? NumberOutcome.OutOfRange : compounded is null ? NumberOutcome.Missing
+                    : compounded.Value.Rounded ? NumberOutcome.Rounded : NumberOutcome.Exact;
                 if (value is { } v && Math.Abs(v) > IndicatorsMapping.MaxValue)
                 {
                     (value, outcome) = (null, NumberOutcome.OutOfRange);
@@ -331,7 +335,9 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
                     values.CountMerged();
                     continue;
                 case NumberOutcome.Rounded:
-                    Issue(index, IndicatorsDataIssues.ValueRounded, $"{monthText}: {head.Raw}");
+                    Issue(index, IndicatorsDataIssues.ValueRounded, monthRows.Count == 1 || index.Kind != CorrectionIndexKind.MonthlyPercent
+                        ? $"{monthText}: {head.Raw}"
+                        : $"{monthText}: {string.Join(" × ", monthRows.Select(row => row.Raw ?? "null"))} = {IndicatorsMapping.Plain(value!.Value)}");
                     break;
             }
 

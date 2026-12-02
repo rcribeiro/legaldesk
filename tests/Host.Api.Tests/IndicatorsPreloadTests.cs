@@ -55,6 +55,9 @@ public sealed class IndicatorsPreloadTests(DatabaseFixture database)
         Assert.Equal(((decimal?)-1m, NumberOutcome.Exact), IndicatorsMapping.Number(-1m));
         Assert.Equal(2.131236m, IndicatorsMapping.Compound([1.06m, 1.06m])); // RCR.FN_IGPM applies both rows of a month
         Assert.Equal(-0.5m, IndicatorsMapping.Compound([-0.5m]));
+        // Inputs at full precision, rounded once: (1.00123456789012 × 1.005 − 1) × 100 = 0.62407407295706 → 0.6240740730, rounded.
+        Assert.Equal((0.6240740730m, true), IndicatorsMapping.CompoundRounded([0.123456789012m, 0.5m]));
+        Assert.Equal((1.103m, false), IndicatorsMapping.CompoundRounded([0.5m, 0.6m]));
         Assert.Equal(0.0000000001m, IndicatorsMapping.Compound([0.00000000005m, 0.00000000005m])); // 10 places, half away from zero
         Assert.Equal("a; b", IndicatorsMapping.List(["a", "b"]));
         Assert.EndsWith("; … (+5)", IndicatorsMapping.List(Enumerable.Range(1, 25).Select(i => i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList()), StringComparison.Ordinal);
@@ -138,7 +141,11 @@ public sealed class IndicatorsPreloadTests(DatabaseFixture database)
             Assert.Equal(1.1m, series!.MonthlyRate(new DateOnly(2025, 2, 1))); // 30.5 − 29.4: the first day of February kept, the 20th merged
             Assert.Equal([("correction-index-kept-first", "2025-02: 29.4 [SELIC/2025-02-01] / 28 [SELIC/2025-02-20]")],
                 (await issues.ForRecordAsync("correction-index", selic.Id, ct)).Select(i => (i.Code, i.LegacyValue)));
-            Assert.NotNull(await db.CorrectionIndexes.AsNoTracking().SingleOrDefaultAsync(i => i.Code == "ORFAO", ct)); // values without a TABIND row
+            // Values without a TABIND row get their index; two rows of a month compound at full precision, rounded once, and say so.
+            var orfao = await db.CorrectionIndexes.AsNoTracking().SingleAsync(i => i.Code == "ORFAO", ct);
+            Assert.Equal(0.6240740730m, (await db.CorrectionIndexValues.AsNoTracking().SingleAsync(v => v.IndexId == orfao.Id, ct)).Value);
+            Assert.Equal(["correction-index-conflict", "index-value-rounded:2025-01: 0.123456789012 × 0.5 = 0.624074073"],
+                (await issues.ForRecordAsync("correction-index", orfao.Id, ct)).Select(i => i.Code == "index-value-rounded" ? $"{i.Code}:{i.LegacyValue}" : i.Code).Order(StringComparer.Ordinal));
 
             // The Banco Central's value for January differs: the next run keeps the legacy one and says so.
             var january = await db.CorrectionIndexValues.SingleAsync(v => v.IndexId == igpm.Id && v.Month == new DateOnly(2025, 1, 1), ct);
@@ -234,7 +241,7 @@ public sealed class IndicatorsPreloadTests(DatabaseFixture database)
                 rows =
                 [
                     Value("2025-01-01", "IGP-M", "0.27"), Value("2025-02-01", "IGP-M", "1.06"), Value("2025-02-15", "IGP-M", "1.060"),
-                    Value("2025-03-01", "IGP-M", null), Value("2025-01-01", "ORFAO", "1"), Value("2025-01-31", "ORFAO", "1"), Value("2025-01-01", "SELIC", "30.5"), Value("2025-02-01", "SELIC", "29.4"), Value("2025-02-20", "SELIC", "28"),
+                    Value("2025-03-01", "IGP-M", null), Value("2025-01-01", "ORFAO", "0.123456789012"), Value("2025-01-31", "ORFAO", "0.5"), Value("2025-01-01", "SELIC", "30.5"), Value("2025-02-01", "SELIC", "29.4"), Value("2025-02-20", "SELIC", "28"),
                     Value("2025-01-01", "TJ", "100.1"), Value("2025-01-15", "TJ", "100.1"),
                 ];
             }
