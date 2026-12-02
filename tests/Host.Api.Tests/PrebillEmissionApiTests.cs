@@ -554,6 +554,64 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     }
 
     [Fact(Timeout = 180_000)]
+    [QueryBudget("Cap Ledger check, a run with nothing to raise")]
+    public async Task The_nightly_check_raises_a_Billing_Issue_when_the_cap_amounts_differ_from_the_ledger_and_never_fixes_them()
+    {
+        var s = await SetupAsync("pe_cap_check");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+
+        // A per-invoice cap of 1.000,00 and 1.400,00 of time: 400,00 carried, one Carry row (billing-methods-m3.md §4, nightly recompute).
+        var id = await CapArrangementAsync(s, "HORA-LF", new { invoiceAmount = 1000m }, ct);
+        await s.EntryAsync(s.M1, s.Cf, "2026-09-10", 210);
+        await s.BatchAsync(new { arrangementIds = new[] { id }, feesFrom = "2026-09-01", feesTo = "2026-09-30" });
+        async Task<(int Arrangements, int Mismatches)> CheckAsync()
+        {
+            await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+            var result = await LegalDesk.Modules.Billing.BillingModule.RunCapLedgerCheckAsync(scope.ServiceProvider, ct);
+            return (result.Arrangements, result.Mismatches);
+        }
+
+        async Task<JsonArray> IssuesAsync(string state) =>
+            (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?code=cap-ledger-mismatch&state={state}", ct))!["items"]!.AsArray();
+
+        // Everything adds up: nothing raised, two statements (the open mismatches, one page of arrangements with their ledger sums).
+        await QueryBudgets.MeasuredWorkAsync("Cap Ledger check, a run with nothing to raise", async () => Assert.Equal((1, 0), await CheckAsync()));
+        Assert.Empty(await IssuesAsync("Open"));
+
+        // The stored balance drifts from the ledger: a Billing Issue on the arrangement with both values; the amount is left as it is.
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.Where(a => a.Id == Guid.Parse(id))
+                .ExecuteUpdateAsync(u => u.SetProperty(a => a.CarriedBalance, 999m), ct);
+        }
+
+        Assert.Equal((1, 1), await CheckAsync());
+        Assert.Equal((1, 1), await CheckAsync()); // met again: still one issue
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var stored = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Issues.AsNoTracking().Where(i => i.Code == "cap-ledger-mismatch")
+                .Select(i => new { i.State, i.Attempts, i.ArrangementId }).ToListAsync(ct);
+            Assert.Equal([(BillingIssueState.Open, 2, (Guid?)Guid.Parse(id))], stored.Select(i => (i.State, i.Attempts, i.ArrangementId)));
+        }
+
+        var issue = Assert.Single(await IssuesAsync("Open"))!;
+        Assert.Equal((id, s.M1), ((string)issue["arrangement"]!["id"]!, (string)issue["matter"]!["id"]!));
+        Assert.Equal((0m, 999m), await CapStateAsync(s, id, ct));
+
+        // Put right (by support): the next check resolves it.
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.Where(a => a.Id == Guid.Parse(id))
+                .ExecuteUpdateAsync(u => u.SetProperty(a => a.CarriedBalance, 400m), ct);
+        }
+
+        Assert.Equal((1, 0), await CheckAsync());
+        Assert.Empty(await IssuesAsync("Open"));
+        Assert.Single(await IssuesAsync("Resolved"));
+    }
+
+    [Fact(Timeout = 180_000)]
     public async Task A_migrated_overall_cap_whose_consumption_is_unknown_is_not_billed()
     {
         var s = await SetupAsync("pe_cap_unknown");

@@ -28,6 +28,7 @@ export const BILLING_ISSUE_CODES = [
   "minimum-many-periods",
   "cap-exhausted",
   "cap-consumption-unknown",
+  "cap-ledger-mismatch",
 ] as const;
 
 export type BillingIssueCode = (typeof BILLING_ISSUE_CODES)[number];
@@ -230,6 +231,10 @@ export const billingIssueMessages = defineMessages({
     "help.cap-consumption-unknown":
       "O limite geral desta regra veio do sistema anterior, mas o quanto dele já foi faturado lá ainda não foi trazido. Sem isso, a pré-fatura poderia cobrar acima do limite, e a regra não é faturada. A próxima carga do sistema anterior traz esse valor.",
     "fix.cap-consumption-unknown": "Peça a quem cuida da migração para rodar a carga de novo",
+    "code.cap-ledger-mismatch": "Saldos do limite não conferem",
+    "help.cap-ledger-mismatch":
+      "A conferência de toda noite somou os movimentos do limite desta regra e o resultado não bate com o consumido ou com o saldo a faturar que a regra mostra. Nada foi corrigido sozinho, e as pré-faturas seguem usando os valores da regra. Avise o suporte, com o número da regra.",
+    "fix.cap-ledger-mismatch": "Fale com o suporte",
     "code.prebill-not-reconciled": "Pré-fatura não conferiu",
     "help.prebill-not-reconciled":
       "Antes de gravar a pré-fatura, a conferência dos totais (lançamentos, casos, descontos e pagadores) não fechou, e nada foi gravado.",
@@ -376,6 +381,10 @@ export const billingIssueMessages = defineMessages({
     "help.cap-consumption-unknown":
       "This arrangement's overall fee cap came from the previous system, but how much of it was already billed there hasn't been brought over yet. Without it, the prebill could bill above the cap, so the arrangement isn't billed. The next load from the previous system brings that amount.",
     "fix.cap-consumption-unknown": "Ask whoever runs the migration to run the load again",
+    "code.cap-ledger-mismatch": "Fee cap amounts don't add up",
+    "help.cap-ledger-mismatch":
+      "The nightly check added up this arrangement's fee cap movements and the result doesn't match the amount used or the carried-over amount the arrangement shows. Nothing was corrected on its own, and prebills keep using the arrangement's amounts. Tell support, with the arrangement's number.",
+    "fix.cap-ledger-mismatch": "Contact support",
     "code.prebill-not-reconciled": "Prebill didn't reconcile",
     "help.prebill-not-reconciled":
       "Before saving the prebill, the check of its totals (entries, matters, discounts and payors) didn't add up, so nothing was saved.",
@@ -522,6 +531,10 @@ export const billingIssueMessages = defineMessages({
     "help.cap-consumption-unknown":
       "El tope general de este acuerdo vino del sistema anterior, pero lo que ya se facturó allí todavía no se trajo. Sin eso, la prefactura podría cobrar por encima del tope, y el acuerdo no se factura. La próxima carga del sistema anterior trae ese monto.",
     "fix.cap-consumption-unknown": "Pide a quien se encarga de la migración que vuelva a ejecutar la carga",
+    "code.cap-ledger-mismatch": "Los saldos del tope no cuadran",
+    "help.cap-ledger-mismatch":
+      "La revisión de cada noche sumó los movimientos del tope de este acuerdo y el resultado no coincide con lo consumido o con el saldo a facturar que muestra el acuerdo. No se corrigió nada solo, y las prefacturas siguen usando los montos del acuerdo. Avisa a soporte, con el número del acuerdo.",
+    "fix.cap-ledger-mismatch": "Contacta a soporte",
     "code.prebill-not-reconciled": "La prefactura no cuadró",
     "help.prebill-not-reconciled":
       "Antes de guardar la prefactura, la revisión de sus totales (registros, asuntos, descuentos y pagadores) no cuadró, y no se guardó nada.",

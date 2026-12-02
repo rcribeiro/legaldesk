@@ -8,7 +8,8 @@ namespace LegalDesk.Host.Worker;
 /// <summary>
 /// The nightly Coverage Check (ADR-0045 §2, owner decision 2026-11-30): for every Tenant, lists each Matter, kind and month with
 /// unbilled work that no Billing Arrangement covers, as Billing Issues. Runs once soon after start and then every night at
-/// 02:00 (Brasília); one Tenant failing never stops the others. Checks asked for with <c>POST /api/billing-issues/coverage-check</c>
+/// 02:00 (Brasília); one Tenant failing never stops the others. The same nightly pass checks each Tenant's running cap amounts against
+/// its Cap Ledger (billing-methods-m3.md §4). Checks asked for with <c>POST /api/billing-issues/coverage-check</c>
 /// are queued and run here within a minute.
 /// </summary>
 internal sealed partial class CoverageCheckJob(IServiceProvider services, ILogger<CoverageCheckJob> logger, TimeProvider time) : BackgroundService
@@ -85,6 +86,21 @@ internal sealed partial class CoverageCheckJob(IServiceProvider services, ILogge
             {
                 LogFailed(slug, e);
             }
+
+            // The running cap amounts against the Cap Ledger (billing-methods-m3.md §4): a difference becomes a Billing Issue, never a fix.
+            try
+            {
+                await using var scope = services.CreateTenantScope(slug);
+                var caps = await BillingModule.RunCapLedgerCheckAsync(scope.ServiceProvider, ct);
+                if (caps.Mismatches > 0)
+                {
+                    LogCapMismatches(slug, caps.Mismatches, caps.Arrangements);
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                LogCapCheckFailed(slug, e);
+            }
         }
     }
 
@@ -93,4 +109,10 @@ internal sealed partial class CoverageCheckJob(IServiceProvider services, ILogge
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Coverage Check of {Tenant} failed")]
     private partial void LogFailed(string tenant, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Cap Ledger check of {Tenant}: {Mismatches} of {Arrangements} arrangement(s) differ from their ledger")]
+    private partial void LogCapMismatches(string tenant, int mismatches, int arrangements);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Cap Ledger check of {Tenant} failed")]
+    private partial void LogCapCheckFailed(string tenant, Exception exception);
 }

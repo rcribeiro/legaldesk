@@ -37,7 +37,7 @@ public sealed class BillingIssue
         "missing-exchange-rate", "discounts-exceed-amount", "arrangement-not-ready", "fixed-fee-incomplete", "missing-correction-index",
         "valuation-pending",
         NotReconciled, "time-not-reviewed", "instalment-not-approved", "billing-method-not-available", "minimum-many-periods",
-        PrebillMath.CapExhausted, "cap-consumption-unknown",
+        PrebillMath.CapExhausted, "cap-consumption-unknown", "cap-ledger-mismatch",
     ];
 
     /// <summary>
@@ -130,6 +130,36 @@ public sealed class BillingIssue
             OpenedOn = today,
             CheckedAt = now,
         };
+
+    /// <summary>
+    /// A check about a whole arrangement found a cause (the nightly Cap Ledger check, billing-methods-m3.md §4): shown on one of its Matters.
+    /// </summary>
+    public static BillingIssue RaiseForArrangement(
+        string code, Guid arrangementId, Guid clientId, Guid matterId, DateOnly month, string? detail, string user, DateTimeOffset now, DateOnly today) => new()
+        {
+            Id = Guid.CreateVersion7(now),
+            Code = code,
+            MatterId = matterId,
+            ClientId = clientId,
+            ArrangementId = arrangementId,
+            ItemKind = ItemKind.Fees,
+            Month = Months.Start(month),
+            Detail = Clip(detail),
+            Attempts = 1,
+            State = BillingIssueState.Open,
+            OpenedBy = user,
+            OpenedAt = now,
+            OpenedOn = today,
+            CheckedAt = now,
+        };
+
+    /// <summary>The same check found the cause again: its detail as found now, one more attempt.</summary>
+    internal void Rechecked(string? detail, DateTimeOffset now)
+    {
+        Detail = Clip(detail);
+        Attempts++;
+        CheckedAt = now;
+    }
 
     /// <summary>
     /// A later unit met the same cause: one more attempt, the batch and cause as found now. A resolved or dismissed issue reopens

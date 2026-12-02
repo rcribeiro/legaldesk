@@ -20,6 +20,7 @@ A geração de pré-faturas também registra aqui o que impede a pré-fatura de 
 - **Muitos períodos de valor mínimo de uma vez**: mais de três períodos terminaram sem ser cobrados (a referência inicial do fixo está no passado). Na regra, use **Cobrar os períodos** ou mude a referência inicial.
 - **Limite do contrato esgotado**: todo o limite geral da regra já foi faturado ou está em pré-faturas abertas, e o escritório não emite pré-fatura com o limite esgotado (**Configurações › Limites**). As horas continuam a faturar. Aumente o limite na regra, cancele uma pré-fatura que reservou parte dele (o valor volta ao limite) ou ligue a emissão com limite esgotado: a pré-fatura sai zerada e fatura as horas.
 - **Consumo do limite trazido do sistema anterior a conferir**: o limite geral veio do sistema anterior, mas o quanto já foi faturado lá ainda não foi trazido; até a próxima carga, a regra não é faturada, para não cobrar acima do limite.
+- **Saldos do limite não conferem**: a conferência de toda noite soma os movimentos do limite de cada regra; quando o total não bate com o consumido ou com o saldo a faturar que a regra mostra, abre esta pendência. Nada é corrigido sozinho: avise o suporte. Quando os valores voltam a conferir, ela se resolve.
 
 Corrigida a causa, a próxima geração de pré-faturas dessa regra a gera e a pendência se resolve sozinha.
 
