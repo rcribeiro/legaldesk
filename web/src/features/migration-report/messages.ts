@@ -231,6 +231,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:valuation-personal-rate-category": "Valor-hora próprio em outra categoria",
     "divergence:valuation-personal-rate-category.help":
       "A linha do profissional na tabela tinha outra categoria; aqui vale a categoria do período do profissional no mês.",
+    "divergence:valuation-legacy-code-shared": "Código de lançamento repetido no sistema anterior",
+    "divergence:valuation-legacy-code-shared.help":
+      "Dois lançamentos do LegalDesk 12 têm o mesmo código, e o valor do SISJURI pode ser de qualquer um deles: o valor não é comparado nem usado; vale o calculado aqui.",
     "divergence:valuation-billed-kept": "Lançamento faturado mantém o valor",
     "divergence:valuation-billed-kept.help":
       "O lançamento já foi faturado: mantém o valor do sistema anterior; o valor calculado aqui é só informativo.",
@@ -644,6 +647,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:valuation-personal-rate-category": "Own rate under another classification",
     "divergence:valuation-personal-rate-category.help":
       "The timekeeper's row on the table had another classification; here the classification of the timekeeper's period that month applies.",
+    "divergence:valuation-legacy-code-shared": "Time entry code shared in the previous system",
+    "divergence:valuation-legacy-code-shared.help":
+      "Two LegalDesk 12 time entries have the same code, and the SISJURI value could be either one's: it's neither compared nor used; the value computed here applies.",
     "divergence:valuation-billed-kept": "Billed entry keeps its value",
     "divergence:valuation-billed-kept.help":
       "The entry was already billed: it keeps the previous system's value; the value computed here is for information.",
@@ -1062,6 +1068,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:valuation-personal-rate-category": "Tarifa propia en otra categoría",
     "divergence:valuation-personal-rate-category.help":
       "La fila del profesional en el tarifario tenía otra categoría; aquí vale la categoría del período del profesional en el mes.",
+    "divergence:valuation-legacy-code-shared": "Código de registro repetido en el sistema anterior",
+    "divergence:valuation-legacy-code-shared.help":
+      "Dos registros de LegalDesk 12 tienen el mismo código, y el valor de SISJURI puede ser de cualquiera de ellos: no se compara ni se usa; vale el calculado aquí.",
     "divergence:valuation-billed-kept": "Registro facturado mantiene su valor",
     "divergence:valuation-billed-kept.help":
       "El registro ya fue facturado: mantiene el valor del sistema anterior; el valor calculado aquí es informativo.",

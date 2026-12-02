@@ -45,6 +45,7 @@ const OUTCOMES = [
   "valuation-currency",
   "valuation-differs",
   "valuation-legacy-missing",
+  "valuation-legacy-code-shared",
 ] as const;
 
 const messages = defineMessages({
@@ -76,6 +77,7 @@ const messages = defineMessages({
     "outcome.valuation-currency": "Moeda diferente",
     "outcome.valuation-differs": "Valor diferente",
     "outcome.valuation-legacy-missing": "Sem valor no sistema anterior",
+    "outcome.valuation-legacy-code-shared": "Código do sistema anterior repetido",
   },
   en: {
     title: "Time values",
@@ -105,6 +107,7 @@ const messages = defineMessages({
     "outcome.valuation-currency": "Another currency",
     "outcome.valuation-differs": "Different value",
     "outcome.valuation-legacy-missing": "No value in the previous system",
+    "outcome.valuation-legacy-code-shared": "Previous system code shared",
   },
   es: {
     title: "Valorización",
@@ -134,6 +137,7 @@ const messages = defineMessages({
     "outcome.valuation-currency": "Otra moneda",
     "outcome.valuation-differs": "Valor distinto",
     "outcome.valuation-legacy-missing": "Sin valor en el sistema anterior",
+    "outcome.valuation-legacy-code-shared": "Código del sistema anterior repetido",
   },
 });
 
