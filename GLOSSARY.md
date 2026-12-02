@@ -470,6 +470,10 @@ _Avoid_: Time (unqualified, when Billable Time is also meant), real time, TEMPO_
 The minutes of a **Time Entry** that billing values and bills. It equals the **Worked Time** until a reviewer on the **Matter**'s route sets it, lower or higher, rounded up to the **Billing Increment** (LegalDesk 12 `HORA_REVISADA`; SISJURI v11 `TEMPO_FATU`; ADR-0053).
 _Avoid_: Revised time, reviewed time, adjusted time, billed time (that is what an **Invoice** shows), tiempo revisado
 
+**Productive Time** (pt-BR: Tempo produtivo; es: Tiempo productivo):
+The minutes of a **Time Entry** that productivity reports count. It equals the **Worked Time** until a reviewer sets it, never above it, and never changes an amount (LegalDesk 12 `HORA_PRODUTIVA`; `docs/specs/time-entries.md`, amendment 2026-12-02).
+_Avoid_: Billable Time (what is billed), TEMPO_PROD, useful time
+
 **Billing Review** (pt-BR UI: Revisão por caso — Pendente / Revisado; es: Revisión por asunto; English UI: Matter review — Not reviewed / Reviewed):
 The check, by the **Responsible Partner**, the **Matter Reviewer** or the **Other Reviewers** of a **Matter**, of what a **Time Entry** will bill: its **Billable Time** and billable flag. Independent of **Time Approval**; a Reviewed entry's billing fields are frozen until the review is undone, and a change to the entry's record sends it back to Pending (ADR-0053).
 _Avoid_: Review (unqualified), Time Approval (that is the quality review), Pre-bill review (that reviews a **Pre-bill**), REVISAO_FATURAMENTO (LegalDesk 12's fixed-fee review flag)
@@ -603,6 +607,26 @@ _Avoid_: Job, cron, rotina, recurring batch
 **Pre-bill** (pt-BR: Pré-fatura):
 The set of billable time, expenses and fees of the **Matters** of one **Billing Arrangement** gathered for review and approval before an **Invoice** is issued; it also serves as the preview of that **Invoice**.
 _Avoid_: Pre-invoice (a calque of Pré-fatura; North American legal billing says prebill), Minuta, draft invoice, pro-forma
+
+**Section Reviewer** (pt-BR: Revisor do caso na pré-fatura; es: Revisor del asunto en la prefactura; English UI: Matter reviewer):
+The **Professional** reviewing one **Matter**'s section of a **Pre-bill**: the current step of an ordered reviewer flow taken from the Matter's route at generation, which can be passed on, delegated or taken over. Concluding every section makes the Pre-bill *Revisada* (LegalDesk 12 `FAT_PREFATURA_REVISORES`; ADR-0057).
+_Avoid_: Matter Reviewer (the Matter's field, which seeds it), revisor (unqualified), approver
+
+**Edit Total** (pt-BR: Editar total; es: Ajustar total; English UI: Adjust total):
+Typing the amount a **Pre-bill** line, Matter section, Professional's work or the whole Pre-bill should come to; the platform spreads the difference over the lines' **Billable Time** in proportion to their value, rounded to the **Billing Increment**, leaving protected Activity Types alone (LegalDesk 12 "Alterar total do caso"; `docs/specs/prebill-review.md`).
+_Avoid_: Discount (a discount is an itemised line), write-down, rateio, ajuste de valor
+
+**Defer** (pt-BR: Acumular; es: Diferir; English UI: Hold for later):
+Taking work off a **Pre-bill** for a later one, whole entries or everything above an amount (splitting the entry at the boundary); the lines stay visible until the Pre-bill is forwarded, then their entries are Unbilled again (LegalDesk 12 "Acumulado"; ADR-0057).
+_Avoid_: Accumulate (a calque), postpone, write-off (that is never billed)
+
+**Write-off** (pt-BR: Write-off (W.O.); es: Castigo; English UI: Write-down):
+The decision that an unbilled **Time Entry** will never be billed: it becomes Written Off, with a reason and the value it had (LegalDesk 12 `FAT_WO`; `docs/specs/prebill-review.md`).
+_Avoid_: Non-billable (the entry may still be billed later or reported), discount, baixa (unqualified)
+
+**Item Stage** (internal; no UI name):
+A transaction-scoped table of item ids and routing columns through which one module hands a set of its records to another, so that set-based work never reads another module's tables (ADR-0057 §7).
+_Avoid_: Temp table (in docs), staging area, join table
 
 **Fixed-fee Instalment** (pt-BR: Parcela; es: Cuota):
 One amount of a **Billing Arrangement**'s fixed-fee terms, with its reference period, due date and **Matter**, billed once on a **Pre-bill** (SISJURI `SSJR.FAT_CONDVENCIMENTOS`; ADR-0045, ADR-0055). The en screens say "Installment".
