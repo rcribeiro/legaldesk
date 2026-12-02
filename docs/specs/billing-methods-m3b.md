@@ -397,6 +397,7 @@ Values at the first pilot from SET (global only, no Client exceptions for any ke
 | `DATAVENCAGENDA` | ATU:3572 | `S` (the Success Fee's own due date) | The invoice's due date (M5): the Success Fee's own date, or the next business day after the lead days. Mapped then; recorded here |
 | `MOEDAOFICIAL` | ATU:3572 | `R` (the code of the real in `RCR.MOEDA`) | Must be the Functional Currency (BRL). Otherwise Problem `functional-currency-differs` |
 | `APROVACAOMINUTA` | ATU:3657 | `N` | Draft Invoices (M5) |
+| `UTILFECHAMENTOFAT` | `SSJR.FAT_FN_DATAEMICANCFATURA` (STRX) | `N` | The Pre-bill issue date is today, so the rate date is yesterday, as §3.4. `S` → warning `exchange-rate-closing-date` (§7 question 8) |
 | `DTCONVDESP`, `DTCONVTABELADO` | STR:639-715 | `E`, `E` | Expenses and flat-fee services at the issue date, i.e. with the fees: the platform's one rate per Pre-bill (§3.4) needs no exception at the pilot. Their Specs map other values |
 | `COTACAO` (LegalDesk 12, `LD/Banco de dados/Oracle/Instalação LegalDesk 02 - Objetos.sql:6225-6231`) | | `DA` | `DA` (day before) is the platform rule. `DM` (same day) → warning `exchange-rate-same-day` (the platform keeps the day before; §7 question 8) |
 
@@ -438,7 +439,6 @@ In CI the synthetic RCR fixture gains:
 **Read on 2026-12-02** (STRX, SET): the DDL of `RCR.MOEDA`, `RCR.TABIND`, `RCR.TABIND_M`, `RCR.CONDICAOEXITO`, `RCR.DETALHECONDEXITO`, `SSJR.CONDICAOEXITO_FATURA`, `SSJR.CONDICAOEXITO_MINUTA` and `SSJR.CONDICOESCASOSMINUTA`; `RCR.VW_CONDICAOEXITO`; the bodies of `RCR.FN_IGPM`, `RCR.PROXDIAUTIL` (skips Saturdays, Sundays and the office's holidays through `RCR.FN_VERIFICAFERIADO`), `SSJR.FAT_FN_DATAEMICANCFATURA` (§3.4) and `SSJR.FAT_PD_EXECUTAALVARA` (it only calls `SSJR.FAT_PK_ALVARA.GerarFaturasAlvara`, so alvarás bill through their own package, §1 Out); the spec of `SSJR.FAT_PK_ATUALZ_DADOS` with its success-fee parts; the settings of §6.2. `RCR.VW_PASTAS_PREFAT_FAT` was printed earlier (for #200) and ATU:4156 covers it.
 
 **Still to print, when their step starts:**
-- `make legacy-settings UTILFECHAMENTOFAT` (decides the Pre-bill issue date, §3.4) for step 4;
 - the triggers `SSJR.CAD_TBU_APROVA_EXITO`, `SSJR.FAT_TBEIUD_CONDEXITO_MINUTA` and `SSJR.TBUD_CONDICAOEXITO_FATURA` (STRX lists them on `RCR.CONDICAOEXITO` and `SSJR.CONDICAOEXITO_FATURA`) for step 8;
 - `SSJR.FAT_PK_ALVARA`, only if §7 question 11 brings alvarás in.
 
@@ -482,9 +482,9 @@ The Readiness Scan counts:
    - *Options:* (a) look back up to 5 Business Days, with the trace (Intentional Divergence `exchange-rate-lookback`); (b) exact day only, as SISJURI, so a Monday Pre-bill fails without a Sunday rate.
    - *Recommendation:* (a).
 8. **Reference date of the rate** (*owner*).
-   - *Checked:* SISJURI uses the office's issue date on Pre-bills and the print queue's rate on Invoices (research §b, STR:639-715). That issue date is today, or with closing control (`UTILFECHAMENTOFAT`) the last day of the oldest open billing month (`SSJR.FAT_FN_DATAEMICANCFATURA`, STRX). The pilot's value of `UTILFECHAMENTOFAT` is still to be printed (§6.4).
+   - *Checked:* SISJURI uses the office's issue date on Pre-bills and the print queue's rate on Invoices (research §b, STR:639-715). That issue date is today, or with closing control (`UTILFECHAMENTOFAT`) the last day of the oldest open billing month (`SSJR.FAT_FN_DATAEMICANCFATURA`, STRX). At the first pilot `UTILFECHAMENTOFAT = N` globally, with no exceptions (SET, coordinator's print of 2026-12-02), so its Pre-bills were dated today and their rate was the previous day's: option (a) matches it exactly.
    - *Options:* (a) the day the unit runs, minus one; (b) the batch's fees "to" date, minus one; (c) the Invoice date (M5), with the Pre-bill showing an estimate.
-   - *Recommendation:* (a), frozen and copied to the Invoice. Refreshing at Invoice time is the review Spec's action. (b) would bill November work at the 29/11 rate, even when invoiced on 10/12. If the pilot has `UTILFECHAMENTOFAT = 'S'`, add (d): the last day of the batch's open billing month when it is earlier than today, to match SISJURI's rate (Intentional Divergence otherwise).
+   - *Recommendation:* (a), frozen and copied to the Invoice. Refreshing at Invoice time is the review Spec's action. (b) would bill November work at the 29/11 rate, even when invoiced on 10/12. A later Tenant with `UTILFECHAMENTOFAT = 'S'` gets Intentional Divergence `exchange-rate-closing-date`. If a Tenant needs it, add option (d): the last day of the open billing month when that is earlier than today.
 9. **PTAX buy or sell** (*Domain Expert*).
    - *Checked:* SISJURI rates are typed by hand (`TABVAL_D.FONTE` free text).
    - *Options:* (a) "Fechamento PTAX" sell rate; (b) buy rate.
