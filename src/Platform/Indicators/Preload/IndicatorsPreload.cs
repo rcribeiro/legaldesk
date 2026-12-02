@@ -98,18 +98,11 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
         Dictionary<string, string>? currencies = null;
         if (ld12 && present.Contains($"{s}.CAD_MOEDA"))
         {
-            currencies = await CurrenciesAsync(context, Ld12CurrencySource, $"""
-                SELECT m.id_moeda AS chave, NVL(m.codigo, m.sigla) AS codigo, m.sigla, m.descricao, m.tipo, m.ativo, NULL AS fim, m.iso AS integracao
-                FROM {s}.cad_moeda m ORDER BY m.id_moeda
-                """, indexCodes, now, ct);
+            currencies = await CurrenciesAsync(context, Ld12CurrencySource, LegacyCurrencyMatching.Ld12Sql(s), indexCodes, now, ct);
         }
         else if (!ld12 && present.Contains("RCR.MOEDA"))
         {
-            currencies = await CurrenciesAsync(context, SisjuriCurrencySource, """
-                SELECT m.codigo AS chave, m.codigo, m.sigla, m.sigla AS descricao, m.tipo, 'S' AS ativo, TO_CHAR(m.data_fim, 'YYYY-MM-DD') AS fim,
-                       m.moedaintegracao AS integracao
-                FROM rcr.moeda m ORDER BY m.codigo
-                """, indexCodes, now, ct);
+            currencies = await CurrenciesAsync(context, SisjuriCurrencySource, LegacyCurrencyMatching.SisjuriSql, indexCodes, now, ct);
         }
 
         currencies ??= [];
@@ -400,10 +393,25 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
         PreloadContext context, string source, string sql, HashSet<string> indexCodes, DateTimeOffset now, CancellationToken ct)
     {
         var report = context.Report.For("currency");
-        var all = await db.Currencies.ToListAsync(ct);
+        // Matching runs on candidates (LegacyCurrencyMatching, shared with other modules' Readiness Scans); each stands for an entity.
+        var entities = new Dictionary<LegacyCurrencyMatching.Candidate, Currency>();
+        var all = new List<LegacyCurrencyMatching.Candidate>();
+        foreach (var c in await db.Currencies.ToListAsync(ct))
+        {
+            var candidate = new LegacyCurrencyMatching.Candidate
+            {
+                Code = c.Code,
+                IsoCode = c.IsoCode,
+                LegacySource = c.LegacySource,
+                LegacyId = c.LegacyId,
+                ChangedByTenant = c.UpdatedBy is not ("system" or Actor),
+            };
+            all.Add(candidate);
+            entities[candidate] = c;
+        }
+
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         var today = DateOnly.FromDateTime(now.UtcDateTime);
-        bool Claimed(Currency c) => c.LegacyId is not null;
 
         await foreach (var r in context.Source.QueryAsync(sql, ct))
         {
@@ -427,19 +435,13 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
             var ended = Text(r, "FIM") is { } end && DateOnly.ParseExact(end, "yyyy-MM-dd", CultureInfo.InvariantCulture) < today;
             var active = !ended && !string.Equals(Text(r, "ATIVO"), "N", StringComparison.OrdinalIgnoreCase);
 
-            var currency = all.FirstOrDefault(c => c.LegacySource == source && c.LegacyId == key);
-            if (currency is null && iso is not null)
+            var decision = LegacyCurrencyMatching.Decide(source, key, legacyCode, iso, all);
+            Currency currency;
+            LegacyCurrencyMatching.Candidate candidateOf;
+            if (decision.Outcome == LegacyCurrencyMatching.Outcome.Matched)
             {
-                currency = all.FirstOrDefault(c => !Claimed(c) && c.Code == iso) ?? all.FirstOrDefault(c => !Claimed(c) && c.IsoCode == iso);
-            }
-
-            if (currency is null && iso is null)
-            {
-                currency = all.FirstOrDefault(c => !Claimed(c) && c.Code == legacyCode);
-            }
-
-            if (currency is not null)
-            {
+                candidateOf = decision.Match!;
+                currency = entities[candidateOf];
                 if (currency.UpdatedBy is "system" or Actor)
                 {
                     if (currency.Active != active || (currency.IsoCode is null && iso is not null) || currency.UpdatedBy != Actor)
@@ -454,22 +456,16 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
 
                 report.CountUpdated();
             }
+            else if (decision.Outcome == LegacyCurrencyMatching.Outcome.CodeTaken)
+            {
+                report.Problem("currency-code-taken", key); // two legacy currencies end on one code: change one in the source
+                continue;
+            }
             else
             {
                 // ISO known: the ISO code (unless another legacy currency took it); else the legacy code (spec §6.1; owner, 2026-12-02).
-                var code = iso is not null && !all.Any(c => c.Code == iso) ? iso : legacyCode;
-                if (code.Length > Currency.CodeMaxLength)
-                {
-                    code = code[..Currency.CodeMaxLength];
-                }
-
-                if (all.Any(c => c.Code == code))
-                {
-                    report.Problem("currency-code-taken", key); // two legacy currencies end on one code: change one in the source
-                    continue;
-                }
-
-                if (iso is not null && code != iso)
+                var code = decision.NewCode!;
+                if (decision.IsoShared)
                 {
                     report.Warning("currency-iso-shared", key);
                 }
@@ -478,11 +474,14 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
                 currency = Currency.Create(code, iso, name.Length > Currency.NameMaxLength ? name[..Currency.NameMaxLength] : name,
                     symbol is { Length: <= Currency.SymbolMaxLength } ? symbol : null, 2, active, Actor, now);
                 db.Currencies.Add(currency);
-                all.Add(currency);
+                candidateOf = new LegacyCurrencyMatching.Candidate { Code = code };
+                all.Add(candidateOf);
+                entities[candidateOf] = currency;
                 report.CountCreated();
             }
 
             currency.ApplyLegacy(source, key);
+            (candidateOf.IsoCode, candidateOf.LegacySource, candidateOf.LegacyId) = (currency.IsoCode, source, key);
             map[key] = currency.Code;
             report.Count(currency.IsoCode is null ? "iso:unknown" : "iso:" + currency.IsoCode);
             if (currency.IsoCode is null)
@@ -693,7 +692,7 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
     {
         await foreach (var r in context.Source.QueryAsync($"SELECT p.valor FROM {schema}.sis_preferencia p WHERE p.nome = 'LD_BACKOFFICE' ORDER BY p.id_licenca", ct))
         {
-            return (Text(r, "VALOR") ?? "").Trim().ToUpperInvariant();
+            return LegacyCurrencyMatching.BackOffice(Text(r, "VALOR"));
         }
 
         return null;

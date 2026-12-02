@@ -279,6 +279,66 @@ public sealed class FixedFeeApiTests(DatabaseFixture database)
         Assert.Equal("currency:currency-unknown", await ProblemOfAsync(PutAsync(api, arrangement, fixo, new { currency = "EUR" }, null, ct), ct));
     }
 
+    [Fact]
+    public async Task Each_placeholder_currency_is_confirmed_only_by_a_choice_in_its_own_field()
+    {
+        var (factory, api, ct) = await ApiAsync("ff_currency_fields");
+        await using var _ = factory;
+        var client = await api.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var capped = (string)(await api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "HORA-LG")!["id"]!;
+
+        // Two migrated arrangements whose currency and cap currency are both placeholders (the Pre-load's flags).
+        async Task<JsonObject> FlaggedAsync(string title)
+        {
+            var matter = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title, openedOn = "2026-09-01" }, ct).OkAsync(ct, HttpStatusCode.Created);
+            var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
+            arrangement = await SaveAsync(arrangement, "BRL", "USD", null, null).OkAsync(ct);
+            await using (var scope = factory.Services.CreateTenantScope("ff_currency_fields"))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+                var stored = await db.Arrangements.SingleAsync(a => a.Id == Guid.Parse((string)arrangement["id"]!), ct);
+                stored.MarkCurrencyUnconfirmed(ArrangementCurrencyField.Currency);
+                stored.MarkCurrencyUnconfirmed(ArrangementCurrencyField.CapCurrency);
+                await db.SaveChangesAsync(ct);
+            }
+
+            return (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}", ct))!;
+        }
+
+        Task<HttpResponseMessage> SaveAsync(JsonObject a, string currency, string capCurrency, bool? confirm, bool? confirmCap) =>
+            api.PutAsJsonAsync($"/api/billing-arrangements/{a["id"]}", new
+            {
+                version = (int)a["version"]!,
+                name = (string)a["name"]!,
+                feeTypeId = capped,
+                currency,
+                invoiceLanguage = (string)a["invoiceLanguage"]!,
+                payors = a["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+                caps = new { currency = capCurrency, overallAmount = 1000m },
+                confirmCurrency = confirm,
+                confirmCapCurrency = confirmCap,
+            }, ct);
+
+        static (string, string) Checks(JsonObject a) => ((string)a["currencyCheck"]!, (string)a["capCurrencyCheck"]!);
+
+        // Choosing another cap currency confirms the cap currency only: the arrangement's BRL nobody chose stays a placeholder.
+        var first = await FlaggedAsync("Consultoria Fictícia");
+        first = await SaveAsync(first, "BRL", "EUR", null, null).OkAsync(ct);
+        Assert.Equal(("Unconfirmed", "Confirmed"), Checks(first));
+        first = await SaveAsync(first, "BRL", "EUR", true, null).OkAsync(ct); // "Confirmar moeda": now both
+        Assert.Equal(("Confirmed", "Confirmed"), Checks(first));
+
+        // And the other way: another currency confirms the currency only; "Confirmar moeda dos limites" the cap currency.
+        var second = await FlaggedAsync("Parecer Fictício");
+        second = await SaveAsync(second, "EUR", "USD", null, null).OkAsync(ct);
+        Assert.Equal(("Confirmed", "Unconfirmed"), Checks(second));
+        second = await SaveAsync(second, "EUR", "USD", null, true).OkAsync(ct);
+        Assert.Equal(("Confirmed", "Confirmed"), Checks(second));
+    }
+
     private static async Task<string> ProblemOfAsync(Task<HttpResponseMessage> call, CancellationToken ct)
     {
         var response = await call;

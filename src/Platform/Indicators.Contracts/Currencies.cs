@@ -17,6 +17,9 @@ public interface ICurrencies
     /// Indicators Pre-load matched them: for other modules' Pre-loads, which map legacy currency codes to ISO codes through it.
     /// </summary>
     Task<IReadOnlyDictionary<string, CurrencyInfo>> ByLegacyKeyAsync(string legacySource, CancellationToken cancellationToken);
+
+    /// <summary>The Tenant's currencies as <see cref="LegacyCurrencyMatching"/> sees them, for a Readiness Scan's <see cref="LegacyCurrencyMatching.Predict"/>.</summary>
+    Task<List<LegacyCurrencyMatching.Candidate>> MatchingCandidatesAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>

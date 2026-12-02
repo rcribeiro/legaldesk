@@ -247,6 +247,8 @@ export type Arrangement = {
   currency: string;
   /** Unconfirmed: the pre-load kept a placeholder currency; not billed until a User picks or confirms it. */
   currencyCheck?: "None" | "Unconfirmed" | "Confirmed";
+  /** The same for the caps' currency (confirmed on its own). */
+  capCurrencyCheck?: "None" | "Unconfirmed" | "Confirmed";
   invoiceLanguage: string;
   coverLetterLanguage: string | null;
   narrative: string | null;

@@ -100,9 +100,14 @@ internal sealed class EmissionGenerator(
 
         // A migrated currency with no ISO code (billing-methods-m3b.md §6.1) is never billed until a User confirms it: the arrangement's own,
         // or a Rate Table's that its Matters or Client use. One small query (no flagged table: nothing more).
-        if (arrangement.CurrencyCheck == CurrencyCheck.Unconfirmed)
+        if (arrangement.CurrencyUnconfirmed)
         {
-            issues.Add(new(CurrencyNotIso, firstMatter, month, 0, Json(new { arrangement = arrangement.Code, currency = arrangement.Currency })));
+            issues.Add(new(CurrencyNotIso, firstMatter, month, 0, Json(new
+            {
+                arrangement = arrangement.Code,
+                currency = arrangement.CurrencyCheck == CurrencyCheck.Unconfirmed ? arrangement.Currency : null,
+                capCurrency = arrangement.CapCurrencyCheck == CurrencyCheck.Unconfirmed ? arrangement.CapCurrency ?? arrangement.Currency : null,
+            })));
         }
 
         var flagged = await db.RateTables.AsNoTracking().Where(t => t.CurrencyCheck == CurrencyCheck.Unconfirmed).Select(t => new { t.Id, t.Code }).ToListAsync(ct);

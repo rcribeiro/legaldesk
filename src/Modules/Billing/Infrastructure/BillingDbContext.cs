@@ -93,6 +93,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         {
             t.HasAllowedValues<ArrangementStatus>(this, "status");
             t.HasAllowedValues<CurrencyCheck>(this, "currency_check");
+            t.HasAllowedValues<CurrencyCheck>(this, "cap_currency_check");
             t.HasAllowedValues<FixedFeeCorrection>(this, "fixed_correction");
             t.HasAllowedValues<InvoicePresentation>(this, "presentation");
             t.HasAllowedValues<AllowanceKind>(this, "excess_allowance_kind");
@@ -110,6 +111,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         arrangement.HasOne<FeeType>().WithMany().HasForeignKey(a => a.FeeTypeId).OnDelete(DeleteBehavior.Restrict);
         arrangement.Property(a => a.Currency).HasMaxLength(3);
         arrangement.Property(a => a.CurrencyCheck).HasConversion<string>().HasMaxLength(20).HasDefaultValue(CurrencyCheck.None).HasSentinel(CurrencyCheck.None);
+        arrangement.Property(a => a.CapCurrencyCheck).HasConversion<string>().HasMaxLength(20).HasDefaultValue(CurrencyCheck.None).HasSentinel(CurrencyCheck.None);
         arrangement.Property(a => a.InvoiceLanguage).HasMaxLength(5);
         arrangement.Property(a => a.CoverLetterLanguage).HasMaxLength(5);
         arrangement.Property(a => a.Narrative).HasMaxLength(BillingArrangement.TextMaxLength);
@@ -179,6 +181,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         arrangement.Ignore(a => a.Minimum);
         arrangement.Ignore(a => a.Caps);
         arrangement.Ignore(a => a.CapRemaining);
+        arrangement.Ignore(a => a.CurrencyUnconfirmed);
         arrangement.Property(a => a.ExcessAllowanceKind).HasConversion<string>().HasMaxLength(20);
         arrangement.Property(a => a.ExcessAllowanceValue).HasPrecision(18, 2);
         arrangement.Property(a => a.ExcessAllowanceHours).HasPrecision(9, 2);

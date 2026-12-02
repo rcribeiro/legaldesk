@@ -180,6 +180,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(3)")
                         .HasColumnName("CAP_CURRENCY");
 
+                    b.Property<string>("CapCurrencyCheck")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasDefaultValue("None")
+                        .HasColumnName("CAP_CURRENCY_CHECK");
+
                     b.Property<decimal?>("CapInvoiceAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("DECIMAL(18,2)")
@@ -519,6 +527,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.ToTable("BILLING_ARRANGEMENT", null, t =>
                         {
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_CAP_CURRENCY_CHECK", "CAP_CURRENCY_CHECK IN ('None', 'Unconfirmed', 'Confirmed')");
+
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_CURRENCY_CHECK", "CURRENCY_CHECK IN ('None', 'Unconfirmed', 'Confirmed')");
 
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_EXCESS_ALLOWANCE_KIND", "EXCESS_ALLOWANCE_KIND IN ('Value', 'Hours')");

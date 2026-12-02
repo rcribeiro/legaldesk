@@ -22,8 +22,8 @@ internal sealed class LegacyCurrencies
 
     /// <summary>
     /// The map of one legacy source (<see cref="CurrencyLegacySources"/>): legacy key → ISO code, from the currencies Indicators saved (two
-    /// small queries: a Tenant has tens). A Readiness Scan saves nothing, so it also predicts what Indicators' Pre-load would save, with the
-    /// same rule (<see cref="LegacyCurrencyIso"/>) from the same legacy table it reads, so the scan shows the Problems the Pre-load will raise.
+    /// small queries: a Tenant has tens). A Readiness Scan saves nothing, so it predicts what Indicators' Pre-load will save instead, with
+    /// the same code (<see cref="LegacyCurrencyMatching.Predict"/>) over the same legacy table, so the scan shows the Pre-load's Problems.
     /// </summary>
     public static async Task<LegacyCurrencies> LoadAsync(ICurrencies currencies, string legacySource, PreloadContext context, CancellationToken ct)
     {
@@ -31,65 +31,68 @@ internal sealed class LegacyCurrencies
         var iso = (await currencies.ListAsync(ct)).Where(c => c.IsoCode is not null).Select(c => c.IsoCode!).ToHashSet(StringComparer.Ordinal);
         if (context.DryRun)
         {
-            foreach (var (key, predicted) in await PredictAsync(context, legacySource, ct))
+            var candidates = await currencies.MatchingCandidatesAsync(ct);
+            foreach (var (key, predicted) in await PredictAsync(context, legacySource, candidates, ct))
             {
-                if (byKey.TryAdd(key, predicted) && predicted is not null)
-                {
-                    iso.Add(predicted);
-                }
+                byKey[key] = predicted;
             }
+
+            iso.UnionWith(candidates.Where(c => c.IsoCode is not null).Select(c => c.IsoCode!));
         }
 
         return new(byKey, iso);
     }
 
     /// <summary>
-    /// What Indicators' Pre-load would map each legacy currency to: it reads <c>CAD_MOEDA</c> when LegalDesk 12 is the back-office
-    /// (<c>LD_BACKOFFICE = L</c>), else <c>RCR.MOEDA</c>; a source it wouldn't read predicts nothing. Index rows (type I) are no currencies.
+    /// What Indicators' Pre-load will map each legacy currency of this source to: it reads <c>CAD_MOEDA</c> when LegalDesk 12 is the
+    /// back-office, else <c>RCR.MOEDA</c> (<see cref="LegacyCurrencyMatching.SourceFor"/>); a source it won't read predicts nothing.
     /// </summary>
-    private static async Task<List<(string Key, string? Iso)>> PredictAsync(PreloadContext context, string legacySource, CancellationToken ct)
+    private static async Task<Dictionary<string, string?>> PredictAsync(
+        PreloadContext context, string legacySource, List<LegacyCurrencyMatching.Candidate> candidates, CancellationToken ct)
     {
-        var s = context.Source.Schema;
-        var result = new List<(string, string?)>();
+        var s = context.Source.Schema.ToUpperInvariant();
+        string? backOffice = null;
         try
         {
-            string? backOffice = null;
             await foreach (var r in context.Source.QueryAsync($"SELECT p.valor FROM {s}.sis_preferencia p WHERE p.nome = 'LD_BACKOFFICE' ORDER BY p.id_licenca", ct))
             {
-                backOffice = Text(r, "VALOR")?.ToUpperInvariant();
+                backOffice = LegacyCurrencyMatching.BackOffice(Text(r, "VALOR"));
                 break;
-            }
-
-            var ld12 = backOffice == "L";
-            var sql = (legacySource, ld12) switch
-            {
-                (CurrencyLegacySources.LegalDesk12, true) => $"SELECT m.id_moeda AS chave, m.sigla, m.tipo, m.iso AS integracao FROM {s}.cad_moeda m",
-                (CurrencyLegacySources.Sisjuri, false) => "SELECT m.codigo AS chave, m.sigla, m.tipo, m.moedaintegracao AS integracao FROM rcr.moeda m",
-                _ => null,
-            };
-            if (sql is null)
-            {
-                return result;
-            }
-
-            await foreach (var r in context.Source.QueryAsync(sql, ct))
-            {
-                if (!string.Equals(Text(r, "TIPO"), "I", StringComparison.OrdinalIgnoreCase) && Text(r, "CHAVE") is { } key)
-                {
-                    result.Add((key, LegacyCurrencyIso.For(Text(r, "INTEGRACAO"), Text(r, "SIGLA"))));
-                }
             }
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            // No such legacy table: Indicators' Pre-load reads none either.
+            // No SIS_PREFERENCIA: not LegalDesk 12's back-office, as Indicators reads it.
         }
 
-        return result;
+        if (LegacyCurrencyMatching.SourceFor(backOffice) != legacySource)
+        {
+            return [];
+        }
+
+        var rows = new List<(string, string?, string?, string?, string?)>();
+        try
+        {
+            var sql = legacySource == CurrencyLegacySources.LegalDesk12 ? LegacyCurrencyMatching.Ld12Sql(s) : LegacyCurrencyMatching.SisjuriSql;
+            await foreach (var r in context.Source.QueryAsync(sql, ct))
+            {
+                rows.Add((Text(r, "CHAVE")!, Text(r, "CODIGO"), Text(r, "SIGLA"), Text(r, "TIPO"), Text(r, "INTEGRACAO")));
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return []; // no such legacy table: Indicators' Pre-load reads none either
+        }
+
+        return LegacyCurrencyMatching.Predict(legacySource, rows, candidates);
     }
 
-    private static string? Text(IReadOnlyDictionary<string, object?> row, string column) =>
-        row.TryGetValue(column, out var v) && v is not null and not DBNull && Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture)?.Trim() is { Length: > 0 } t ? t : null;
+    private static string? Text(IReadOnlyDictionary<string, object?> row, string column) => row.GetValueOrDefault(column) switch
+    {
+        null or DBNull => null,
+        string text => string.IsNullOrWhiteSpace(text) ? null : text.Trim(),
+        var other => Convert.ToString(other, System.Globalization.CultureInfo.InvariantCulture),
+    };
 
     /// <summary>For tests: a map from legacy keys to ISO codes (null: no ISO code) and the Tenant's ISO codes.</summary>
     internal static LegacyCurrencies Of(IReadOnlyDictionary<string, string?> keys, params string[] isoCodes) =>

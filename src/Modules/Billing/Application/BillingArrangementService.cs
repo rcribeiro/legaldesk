@@ -258,7 +258,8 @@ internal sealed partial class BillingArrangementService(
     /// <param name="amounts">Whether the editor sees amounts (<c>billing.view-amounts</c>): without it, the amounts sent are ignored and kept.</param>
     /// <param name="confirmCurrency">The User explicitly confirms a currency the Pre-load could only keep as a placeholder (<see cref="CurrencyCheck"/>).</param>
     public async Task<Outcome<ArrangementView>> UpdateAsync(
-        Guid id, int version, ArrangementData data, IReadOnlyList<PayorData> payors, Actor actor, CancellationToken ct, bool amounts = true, bool confirmCurrency = false)
+        Guid id, int version, ArrangementData data, IReadOnlyList<PayorData> payors, Actor actor, CancellationToken ct, bool amounts = true, bool confirmCurrency = false,
+        bool confirmCapCurrency = false)
     {
         var arrangement = await db.Arrangements.Include(a => a.Coverage).FirstOrDefaultAsync(a => a.Id == id, ct);
         if (arrangement is null)
@@ -309,15 +310,24 @@ internal sealed partial class BillingArrangementService(
         var before = await DescribeAsync(arrangement, ct);
         var currenciesBefore = (arrangement.Currency, arrangement.CapCurrency);
         arrangement.Update(data, payors, actor.Login, clock.Now);
-        // A placeholder currency from the Pre-load is settled only by the User's explicit choice: picking another currency (or caps
-        // currency) or confirming the one shown. An unrelated save keeps it flagged, so emission keeps refusing it.
-        var currencyConfirmed = arrangement.CurrencyCheck == CurrencyCheck.Unconfirmed
-            && (confirmCurrency || currenciesBefore != (arrangement.Currency, arrangement.CapCurrency));
-        if (currencyConfirmed)
+        // A placeholder currency from the Pre-load is settled only by the User's explicit choice of that field: picking another value
+        // there or confirming the one shown ("Confirmar moeda"). An unrelated save, or a change to the other field, keeps it flagged.
+        var confirmedLines = new List<JsonObject>();
+        if ((confirmCurrency || currenciesBefore.Currency != arrangement.Currency) && arrangement.ConfirmCurrency(ArrangementCurrencyField.Currency))
         {
-            arrangement.ConfirmCurrency();
+            confirmedLines.Add(HistoryDetail.Field("currencyConfirmed", "", arrangement.Currency));
+        }
+
+        if ((confirmCapCurrency || currenciesBefore.CapCurrency != arrangement.CapCurrency) && arrangement.ConfirmCurrency(ArrangementCurrencyField.CapCurrency))
+        {
+            confirmedLines.Add(HistoryDetail.Field("capCurrencyConfirmed", "", arrangement.CapCurrency ?? arrangement.Currency));
+        }
+
+        var currencyConfirmed = confirmedLines.Count > 0 && !arrangement.CurrencyUnconfirmed;
+        if (confirmedLines.Count > 0)
+        {
             db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.Updated, null,
-                HistoryDetail.Serialize([HistoryDetail.Field("currencyConfirmed", "", arrangement.Currency)], BillingArrangement.TextMaxLength), actor.Login, clock.Now));
+                HistoryDetail.Serialize(confirmedLines, BillingArrangement.TextMaxLength), actor.Login, clock.Now));
         }
 
         if (PayorsKey(arrangement.Payors) != payorsBefore)
@@ -1629,6 +1639,7 @@ internal sealed partial class BillingArrangementService(
             a.Stopped, a.StoppedFromPreload)
         {
             CurrencyCheck = a.CurrencyCheck,
+            CapCurrencyCheck = a.CapCurrencyCheck,
             MinimumPending = await MinimumPendingAsync(a, feeType, ct),
         };
     }
@@ -1799,6 +1810,9 @@ public sealed record ArrangementView(
     /// <summary>A minimum-value arrangement's ended periods not billed yet; null for another method.</summary>
     /// <summary>Unconfirmed: the Pre-load kept a placeholder currency; emission refuses the arrangement until a User confirms it.</summary>
     public CurrencyCheck CurrencyCheck { get; init; }
+
+    /// <summary>The same for the caps' currency.</summary>
+    public CurrencyCheck CapCurrencyCheck { get; init; }
 
     public MinimumPendingView? MinimumPending { get; init; }
 }

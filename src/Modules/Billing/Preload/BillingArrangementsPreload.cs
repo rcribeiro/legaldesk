@@ -179,26 +179,32 @@ internal sealed partial class BillingArrangementsPreload(
     /// User already confirmed its currency. <paramref name="settle"/> false only adds findings (the caps' invoice currencies).
     /// </summary>
     private void CheckCurrencies(EntityReport report, BillingArrangement arrangement, string legacyKey, LegacyCurrencies map, bool settle,
-        params (string Column, string? Legacy)[] values)
+        params (string Column, string? Legacy, ArrangementCurrencyField Field)[] values)
     {
         _currencyRecords.Add(arrangement.Id);
-        var unmapped = values.Where(v => map.Unmapped(v.Legacy)).Select(v => $"{v.Column}={v.Legacy}").ToList();
+        var unmapped = new List<string>();
+        foreach (var field in values.Select(v => v.Field).Distinct())
+        {
+            var columns = values.Where(v => v.Field == field && map.Unmapped(v.Legacy)).Select(v => $"{v.Column}={v.Legacy}").ToList();
+            if (columns.Count == 0)
+            {
+                if (settle)
+                {
+                    arrangement.CurrencyMapped(field);
+                }
+            }
+            else if (arrangement.CheckOf(field) != CurrencyCheck.Confirmed) // a User confirmed it: theirs (ADR-0017)
+            {
+                arrangement.MarkCurrencyUnconfirmed(field);
+                unmapped.AddRange(columns);
+            }
+        }
+
         if (unmapped.Count == 0)
         {
-            if (settle)
-            {
-                arrangement.CurrencyMapped();
-            }
-
             return;
         }
 
-        if (arrangement.CurrencyCheck == CurrencyCheck.Confirmed)
-        {
-            return; // a User confirmed the currency: theirs (ADR-0017)
-        }
-
-        arrangement.MarkCurrencyUnconfirmed();
         report.Problem(LegacyCurrencies.NotIso, legacyKey);
         var value = _currencyIssues.TryGetValue(arrangement.Id, out var before) ? $"{before.Value}; {string.Join("; ", unmapped)}" : string.Join("; ", unmapped);
         _currencyIssues[arrangement.Id] = new(legacyKey, value);
@@ -651,7 +657,7 @@ internal sealed partial class BillingArrangementsPreload(
             }
 
             arrangement.StopFromPreload(rule.Stop); // until a User changes it (BA §4.4)
-            CheckCurrencies(report, arrangement, rule.Id, _ld12Currencies, settle: true, ("ID_MOEDA", rule.Currency));
+            CheckCurrencies(report, arrangement, rule.Id, _ld12Currencies, settle: true, ("ID_MOEDA", rule.Currency, ArrangementCurrencyField.Currency));
             if (!rule.Active && arrangement.Active)
             {
                 arrangement.Deactivate(InactiveInLegacy, Actor, now);

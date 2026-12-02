@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 {
     [DbContext(typeof(BillingDbContext))]
-    [Migration("20261202230055_CurrencyCheck")]
+    [Migration("20261202233310_CurrencyCheck")]
     partial class CurrencyCheck
     {
         /// <inheritdoc />
@@ -180,6 +180,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)")
                         .HasColumnName("cap_currency");
+
+                    b.Property<string>("CapCurrencyCheck")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("None")
+                        .HasColumnName("cap_currency_check");
 
                     b.Property<decimal?>("CapInvoiceAmount")
                         .HasPrecision(18, 2)
@@ -518,6 +526,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.ToTable("billing_arrangement", null, t =>
                         {
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_CAP_CURRENCY_CHECK", "cap_currency_check IN ('None', 'Unconfirmed', 'Confirmed')");
+
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_CURRENCY_CHECK", "currency_check IN ('None', 'Unconfirmed', 'Confirmed')");
 
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_EXCESS_ALLOWANCE_KIND", "excess_allowance_kind IN ('Value', 'Hours')");

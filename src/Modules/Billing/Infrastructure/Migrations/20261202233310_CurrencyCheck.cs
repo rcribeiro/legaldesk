@@ -19,6 +19,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 defaultValue: "None");
 
             migrationBuilder.AddColumn<string>(
+                name: "cap_currency_check",
+                table: "billing_arrangement",
+                type: "character varying(20)",
+                maxLength: 20,
+                nullable: false,
+                defaultValue: "None");
+
+            migrationBuilder.AddColumn<string>(
                 name: "currency_check",
                 table: "billing_arrangement",
                 type: "character varying(20)",
@@ -30,6 +38,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 name: "CK_RATE_TABLE_CURRENCY_CHECK",
                 table: "rate_table",
                 sql: "currency_check IN ('None', 'Unconfirmed', 'Confirmed')");
+
+            migrationBuilder.AddCheckConstraint(
+                name: "CK_BILLING_ARRANGEMENT_CAP_CURRENCY_CHECK",
+                table: "billing_arrangement",
+                sql: "cap_currency_check IN ('None', 'Unconfirmed', 'Confirmed')");
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_BILLING_ARRANGEMENT_CURRENCY_CHECK",
@@ -45,12 +58,20 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 table: "rate_table");
 
             migrationBuilder.DropCheckConstraint(
+                name: "CK_BILLING_ARRANGEMENT_CAP_CURRENCY_CHECK",
+                table: "billing_arrangement");
+
+            migrationBuilder.DropCheckConstraint(
                 name: "CK_BILLING_ARRANGEMENT_CURRENCY_CHECK",
                 table: "billing_arrangement");
 
             migrationBuilder.DropColumn(
                 name: "currency_check",
                 table: "rate_table");
+
+            migrationBuilder.DropColumn(
+                name: "cap_currency_check",
+                table: "billing_arrangement");
 
             migrationBuilder.DropColumn(
                 name: "currency_check",

@@ -17,3 +17,10 @@ public enum CurrencyCheck
     /// <summary>A User chose or confirmed the currency: a Pre-load re-run never flags it again (ADR-0017).</summary>
     Confirmed,
 }
+
+/// <summary>The arrangement's currency fields a placeholder can sit in: each is flagged and confirmed on its own.</summary>
+public enum ArrangementCurrencyField
+{
+    Currency,
+    CapCurrency,
+}

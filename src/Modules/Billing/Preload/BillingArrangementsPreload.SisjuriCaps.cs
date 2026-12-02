@@ -372,7 +372,7 @@ internal sealed partial class BillingArrangementsPreload
                     if (arrangement.CapCurrency is null)
                     {
                         // A balance in a legacy currency with no ISO code is never taken as the arrangement's: the arrangement is flagged.
-                        CheckCurrencies(report, arrangement, key, _sisjuriCurrencies, settle: false, ("MOEDALIMITEHORA", currency));
+                        CheckCurrencies(report, arrangement, key, _sisjuriCurrencies, settle: false, ("MOEDALIMITEHORA", currency, ArrangementCurrencyField.CapCurrency));
                     }
 
                     if (arrangement.CapInvoiceAmount is null)

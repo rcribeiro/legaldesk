@@ -22,6 +22,17 @@ internal sealed class CurrencyService(IndicatorsDbContext db, TimeProvider clock
             .Select(c => new { c.LegacyId, Info = new CurrencyInfo(c.Code, c.IsoCode, c.Name, c.Symbol, c.Decimals, c.Active) })
             .ToDictionaryAsync(c => c.LegacyId!, c => c.Info, StringComparer.Ordinal, cancellationToken);
 
+    public async Task<List<LegacyCurrencyMatching.Candidate>> MatchingCandidatesAsync(CancellationToken cancellationToken) =>
+        (await db.Currencies.AsNoTracking().Select(c => new { c.Code, c.IsoCode, c.LegacySource, c.LegacyId, c.UpdatedBy }).ToListAsync(cancellationToken))
+            .Select(c => new LegacyCurrencyMatching.Candidate
+            {
+                Code = c.Code,
+                IsoCode = c.IsoCode,
+                LegacySource = c.LegacySource,
+                LegacyId = c.LegacyId,
+                ChangedByTenant = c.UpdatedBy is not ("system" or LegacyCurrencyMatching.Actor),
+            }).ToList();
+
     public Task<Currency?> GetAsync(string code, CancellationToken cancellationToken) =>
         db.Currencies.AsNoTracking().SingleOrDefaultAsync(c => c.Code == code, cancellationToken);
 

@@ -164,6 +164,7 @@ export function ArrangementEditor() {
   const [needApproval, setNeedApproval] = useState(false);
   // "Confirmar moeda": keeps a currency the pre-load could only keep as a placeholder (sent once, with the next save).
   const [confirmCurrency, setConfirmCurrency] = useState(false);
+  const [confirmCapCurrency, setConfirmCapCurrency] = useState(false);
   const [methodTerms, setMethodTerms] = useState<MethodTermsRow>(() => methodTermsOf(null, null, null, "pt-BR"));
   const [discounts, setDiscounts] = useState<DiscountRow[]>([]);
   const [stops, setStops] = useState<StopRows>(emptyStops);
@@ -190,6 +191,7 @@ export function ArrangementEditor() {
       feeType: m.feeType,
       currency: m.currency,
       currencyConfirmed: m.currencyConfirmed,
+      capCurrencyConfirmed: m.capCurrencyConfirmed,
       invoiceLanguage: m.invoiceLanguage,
       coverLetterLanguage: m.coverLetterLanguage,
       narrative: m.narrative,
@@ -225,6 +227,7 @@ export function ArrangementEditor() {
   const show = (a: Arrangement) => {
     setLoaded(a);
     setConfirmCurrency(false);
+    setConfirmCapCurrency(false);
     setSettings(settingsOf(a));
     setPayors(payorsOf(a, locale));
     setFixedFee(fixedFeeOf(a.fixedFee, locale));
@@ -308,6 +311,7 @@ export function ArrangementEditor() {
       feeTypeId: settings.feeTypeId || null,
       currency: settings.currency.trim(),
       ...(loaded?.currencyCheck === "Unconfirmed" && confirmCurrency ? { confirmCurrency: true } : {}),
+      ...(loaded?.capCurrencyCheck === "Unconfirmed" && confirmCapCurrency ? { confirmCapCurrency: true } : {}),
       invoiceLanguage: settings.invoiceLanguage,
       coverLetterLanguage: settings.coverLetterLanguage || null,
       narrative: settings.narrative || null,
@@ -659,6 +663,18 @@ export function ArrangementEditor() {
           pending={loaded?.minimumPending ?? null}
           onConfirmPeriods={canEdit && !isNew ? confirmMinimumPeriods : undefined}
         />
+        {loaded?.capCurrencyCheck === "Unconfirmed" && (
+          <div
+            className="flex flex-col gap-1 rounded-sm border border-destructive p-2 text-xs"
+            data-testid="cap-currency-unconfirmed"
+          >
+            <p>{format(m.capCurrencyUnconfirmed, { currency: loaded.caps.currency ?? loaded.currency })}</p>
+            <label className="flex items-center gap-2 font-semibold">
+              <Checkbox checked={confirmCapCurrency} onChange={(e) => setConfirmCapCurrency(e.target.checked)} />
+              {m.confirmCapCurrency}
+            </label>
+          </div>
+        )}
 
         <DiscountsEditor
           rows={discounts}

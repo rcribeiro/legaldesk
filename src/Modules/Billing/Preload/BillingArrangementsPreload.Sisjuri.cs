@@ -479,9 +479,10 @@ internal sealed partial class BillingArrangementsPreload
                 continue; // no own arrangement: Legal's step reported the Matter
             }
 
-            var currencyCheck = arrangement.CurrencyCheck;
-            CheckCurrencies(report, arrangement, mother.Key, _sisjuriCurrencies, settle: true, ("MOEDA", mother.Currency), ("MOEDALIMITEHORA", mother.CapCurrency));
-            if (arrangement.CurrencyCheck != currencyCheck)
+            var currencyChecks = (arrangement.CurrencyCheck, arrangement.CapCurrencyCheck);
+            CheckCurrencies(report, arrangement, mother.Key, _sisjuriCurrencies, settle: true,
+                ("MOEDA", mother.Currency, ArrangementCurrencyField.Currency), ("MOEDALIMITEHORA", mother.CapCurrency, ArrangementCurrencyField.CapCurrency));
+            if ((arrangement.CurrencyCheck, arrangement.CapCurrencyCheck) != currencyChecks)
             {
                 touched.Add(arrangement.Id);
             }

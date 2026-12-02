@@ -63,7 +63,7 @@ internal static class BillingArrangementEndpoints
 
         edit.MapPut("/{id:guid}", async (Guid id, UpdateArrangementRequest request, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
             await ToHttpAsync(http, await service.UpdateAsync(id, request.Version ?? 0, request.ToData(), (request.Payors ?? []).Select(p => p.ToData()).ToList(), FeeTypeEndpoints.ActorOf(http), ct,
-                await http.HasPermissionAsync(Permissions.BillingViewAmounts), request.ConfirmCurrency == true)));
+                await http.HasPermissionAsync(Permissions.BillingViewAmounts), request.ConfirmCurrency == true, request.ConfirmCapCurrency == true)));
 
         edit.MapPut("/{id:guid}/coverage", async (Guid id, CoverageRequest request, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
             await ToHttpAsync(http, await service.SetCoverageAsync(id, request.Version ?? 0, request.Coverage ?? [], request.Reason, FeeTypeEndpoints.ActorOf(http), ct)));
@@ -203,6 +203,9 @@ internal sealed record UpdateArrangementRequest(
 {
     /// <summary>"Confirmar moeda": the User keeps the currency the Pre-load could only keep as a placeholder.</summary>
     public bool? ConfirmCurrency { get; init; }
+
+    /// <summary>The same for the caps' currency.</summary>
+    public bool? ConfirmCapCurrency { get; init; }
 }
 
 /// <summary>
