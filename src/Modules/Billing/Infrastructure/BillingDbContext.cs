@@ -622,23 +622,32 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
     public async Task RefreshStatusAsync(IQueryable<BillingArrangement> arrangements, DateOnly month, bool force, CancellationToken cancellationToken)
     {
         var stale = force ? arrangements : arrangements.Where(a => a.StatusMonth != month);
+        // The Tenant's Fee Types by method (a few dozen), read once: the conditions below are then plain IN lists per method, not a
+        // subquery per arrangement with every method's terms in it, which Oracle evaluates poorly over 20,000 arrangements.
+        var methods = await FeeTypes.AsNoTracking().Select(t => new { t.Id, t.Method }).ToListAsync(cancellationToken);
+        List<Guid> Of(params BillingMethod[] wanted) => [.. methods.Where(t => wanted.Contains(t.Method)).Select(t => t.Id)];
+        var noTerms = Of(BillingMethod.Hourly, BillingMethod.NoCharge);
+        var overallCap = Of(BillingMethod.HourlyOverallCap);
+        var invoiceCap = Of(BillingMethod.HourlyInvoiceCap);
+        var instalments = Of(BillingMethod.FixedInstalments);
+        var mixed = Of(BillingMethod.Mixed);
+        var minimum = Of(BillingMethod.MinimumValue);
+        // The same rules as BillingArrangementService.Missing, as SQL (billing-methods-m3.md §3.6 for caps, Misto and Valor mínimo).
         var ready = stale.Where(a => a.Active
             && a.FeeTypeId != null
-            // The same rules as BillingArrangementService.Missing, as SQL (billing-methods-m3.md §3.6 for caps, Misto and Valor mínimo).
-            && FeeTypes.Any(t => t.Id == a.FeeTypeId && (t.Method == BillingMethod.Hourly || t.Method == BillingMethod.NoCharge
-                || (t.Method == BillingMethod.HourlyOverallCap && a.CapOverallAmount != null)
-                || (t.Method == BillingMethod.HourlyInvoiceCap && a.CapInvoiceAmount != null)
-                || ((t.Method == BillingMethod.FixedInstalments || t.Method == BillingMethod.Mixed) && a.FixedCurrency != null && a.FixedBaseValue != null
-                    && a.FixedPeriodicityMonths != null && a.FixedReferenceStart != null && a.FixedReferenceEnd != null
-                    && a.FixedFirstDueDate != null
-                    && (t.Method == BillingMethod.FixedInstalments || (a.ExcessFrequencyMonths != null
+            && (noTerms.Contains(a.FeeTypeId.Value)
+                || (overallCap.Contains(a.FeeTypeId.Value) && a.CapOverallAmount != null)
+                || (invoiceCap.Contains(a.FeeTypeId.Value) && a.CapInvoiceAmount != null)
+                || ((instalments.Contains(a.FeeTypeId.Value) || mixed.Contains(a.FeeTypeId.Value)) && a.FixedCurrency != null && a.FixedBaseValue != null
+                    && a.FixedPeriodicityMonths != null && a.FixedReferenceStart != null && a.FixedReferenceEnd != null && a.FixedFirstDueDate != null
+                    && (instalments.Contains(a.FeeTypeId.Value) || (a.ExcessFrequencyMonths != null
                         && ((a.ExcessAllowanceKind == AllowanceKind.Value && a.ExcessAllowanceValue != null)
                             || (a.ExcessAllowanceKind == AllowanceKind.Hours && a.ExcessAllowanceHours != null)))))
-                || (t.Method == BillingMethod.MinimumValue && a.FixedCurrency != null && a.FixedBaseValue != null && a.FixedPeriodicityMonths != null
+                || (minimum.Contains(a.FeeTypeId.Value) && a.FixedCurrency != null && a.FixedBaseValue != null && a.FixedPeriodicityMonths != null
                     && a.FixedReferenceStart != null
                     && (a.MinimumVariant == MinimumVariant.Plain
                         || (a.MinimumVariant == MinimumVariant.MinimumDiscount && a.MinimumDiscountPercent != null)
-                        || (a.MinimumVariant == MinimumVariant.HourAllowance && a.MinimumAllowanceHours != null)))))
+                        || (a.MinimumVariant == MinimumVariant.HourAllowance && a.MinimumAllowanceHours != null))))
             && a.Payors.Sum(p => p.Share) == 100m
             && Coverage.Any(c => c.ArrangementId == a.Id && c.FromMonth <= month && (c.ToMonth == null || c.ToMonth >= month)));
         if (force)

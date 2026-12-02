@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 {
     [DbContext(typeof(BillingDbContext))]
-    [Migration("20261202032247_MinimumFeeEmission")]
+    [Migration("20261202095712_MinimumFeeEmission")]
     partial class MinimumFeeEmission
     {
         /// <inheritdoc />
@@ -434,6 +434,34 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.Property<DateOnly>("StatusMonth")
                         .HasColumnType("date")
                         .HasColumnName("status_month");
+
+                    b.Property<bool>("StoppedByUser")
+                        .HasColumnType("boolean")
+                        .HasColumnName("stopped_by_user");
+
+                    b.Property<string>("StoppedExpensesReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("stopped_expenses_reason");
+
+                    b.Property<string>("StoppedFeesReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("stopped_fees_reason");
+
+                    b.Property<bool>("StoppedFromPreload")
+                        .HasColumnType("boolean")
+                        .HasColumnName("stopped_from_preload");
+
+                    b.Property<string>("StoppedServicesReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("stopped_services_reason");
+
+                    b.Property<string>("StoppedSuccessFeesReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("stopped_success_fees_reason");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
