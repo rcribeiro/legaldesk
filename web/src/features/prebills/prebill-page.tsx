@@ -632,6 +632,13 @@ function SectionLines({
   const amounts = prebill.totals !== null;
   const kindLabel = (line: PrebillLine) => {
     if (line.kind === "TimeInFixedFee") return m.includedInFixedFee;
+    if (line.kind === "ExcessAllowance") {
+      const a = minimumOf(line.instalment);
+      const [from, to] = (a?.period ?? "").split("/");
+      return format(a?.late ? m.kindExcessLate : m.kindExcessAllowance, {
+        period: from && to ? `${date(from)} – ${date(to)}` : "",
+      });
+    }
     if (line.kind === "MinimumAdjustment") {
       const a = minimumOf(line.instalment);
       const [from, to] = (a?.period ?? "").split("/");

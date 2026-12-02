@@ -54,11 +54,33 @@ export function MethodTermsEditor({
   );
   const capCurrency = /^[A-Z]{3}$/.test(value.capCurrency) ? value.capCurrency : currency;
 
+  // The ended periods not billed yet: more than three bill only once confirmed (billing-methods-m3.md §3.2-3.3).
+  const pendingBlock = pending && pending.count > 3 && pending.lastFrom && pending.firstFrom && pending.lastTo && (
+    <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-border p-3 text-xs">
+      <span>
+        {format(m.minimumPeriodsPending, {
+          count: String(pending.count),
+          from: date(pending.firstFrom),
+          to: date(pending.lastTo),
+        })}{" "}
+        {pending.confirmedThrough && pending.confirmedThrough >= pending.lastFrom
+          ? m.minimumPeriodsConfirmedNote
+          : m.minimumPeriodsNeedConfirm}
+      </span>
+      {onConfirmPeriods && !(pending.confirmedThrough && pending.confirmedThrough >= pending.lastFrom) && (
+        <Button type="button" size="sm" variant="outline" onClick={() => onConfirmPeriods(pending.lastFrom!)}>
+          {format(m.minimumPeriodsConfirm, { count: String(pending.count) })}
+        </Button>
+      )}
+    </div>
+  );
+
   if (method === "Mixed") {
     return (
       <fieldset className="flex flex-col gap-3" data-tour="arrangement-method-terms" disabled={disabled}>
         <legend className="mb-1 text-sm font-semibold">{m.excessTerms}</legend>
         <p className="text-xs text-muted-foreground">{m.excessTermsHelp}</p>
+        {pendingBlock}
         <div className="grid gap-3 md:grid-cols-3">
           {field(
             "excess.frequencyMonths",
@@ -113,25 +135,7 @@ export function MethodTermsEditor({
       <fieldset className="flex flex-col gap-3" data-tour="arrangement-method-terms" disabled={disabled}>
         <legend className="mb-1 text-sm font-semibold">{m.minimumTerms}</legend>
         <p className="text-xs text-muted-foreground">{m.minimumTermsHelp}</p>
-        {pending && pending.count > 3 && pending.lastFrom && pending.firstFrom && pending.lastTo && (
-          <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-border p-3 text-xs">
-            <span>
-              {format(m.minimumPeriodsPending, {
-                count: String(pending.count),
-                from: date(pending.firstFrom),
-                to: date(pending.lastTo),
-              })}{" "}
-              {pending.confirmedThrough && pending.confirmedThrough >= pending.lastFrom
-                ? m.minimumPeriodsConfirmedNote
-                : m.minimumPeriodsNeedConfirm}
-            </span>
-            {onConfirmPeriods && !(pending.confirmedThrough && pending.confirmedThrough >= pending.lastFrom) && (
-              <Button type="button" size="sm" variant="outline" onClick={() => onConfirmPeriods(pending.lastFrom!)}>
-                {format(m.minimumPeriodsConfirm, { count: String(pending.count) })}
-              </Button>
-            )}
-          </div>
-        )}
+        {pendingBlock}
         <div className="grid gap-3 md:grid-cols-3">
           {field(
             "minimum.variant",

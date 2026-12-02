@@ -53,6 +53,10 @@ Um lançamento registrado depois que o período dele foi faturado entra na próx
 
 Uma parcela de honorário fixo entra quando está pendente, vence até a data final do período (mais os dias de antecedência configurados) e, se a regra exige, foi aprovada.
 
+### Misto
+
+Numa regra **mista**, a pré-fatura cobra as parcelas do fixo que vencem no período, como no honorário fixo, e cada período de excedente que terminou até a data final do lote e ainda não foi cobrado. As horas do período aparecem pelo valor delas e uma linha **Franquia do contrato** desconta o que o fixo já inclui (a franquia, em valor ou em horas): o que sobra é o excedente. Se as horas não passam da franquia, o período sai com valor zero e as horas ficam cobradas por ela. Um lançamento registrado depois que o período dele foi cobrado entra na próxima pré-fatura, só pela diferença que faz no excedente.
+
 ## Descontos e pagadores
 
 Cada caso da pré-fatura mostra seus honorários brutos, os **descontos** em linhas separadas, com a origem de cada um (**Da regra**, **Do caso** ou **Do pagador**), e os honorários líquidos.

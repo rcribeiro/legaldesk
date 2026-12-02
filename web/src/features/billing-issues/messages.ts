@@ -213,7 +213,7 @@ export const billingIssueMessages = defineMessages({
     "fix.instalment-not-approved": "Regra de faturamento, aba Honorário fixo",
     "code.billing-method-not-available": "Forma de cobrança ainda não disponível",
     "help.billing-method-not-available":
-      "A geração de pré-faturas atende cobrança por hora, honorário fixo parcelado e valor mínimo, sem correção; esta regra usa outra forma.",
+      "A geração de pré-faturas atende cobrança por hora, honorário fixo parcelado, misto e valor mínimo, sem correção; esta regra usa outra forma.",
     "fix.billing-method-not-available": "Gere a pré-fatura desta regra fora do lote ou descarte a pendência",
     "code.minimum-many-periods": "Muitos períodos de valor mínimo de uma vez",
     "help.minimum-many-periods":
@@ -350,7 +350,7 @@ export const billingIssueMessages = defineMessages({
     "fix.instalment-not-approved": "Billing arrangement, Flat fee tab",
     "code.billing-method-not-available": "Billing method not available yet",
     "help.billing-method-not-available":
-      "Prebill generation handles hourly billing, flat fees in installments and minimum fees, without adjustment; this arrangement uses another method.",
+      "Prebill generation handles hourly billing, flat fees in installments, mixed fees and minimum fees, without adjustment; this arrangement uses another method.",
     "fix.billing-method-not-available": "Bill this arrangement outside the batch, or dismiss the issue",
     "code.minimum-many-periods": "Many minimum fee periods at once",
     "help.minimum-many-periods":
@@ -487,7 +487,7 @@ export const billingIssueMessages = defineMessages({
     "fix.instalment-not-approved": "Acuerdo de facturación, pestaña Honorario fijo",
     "code.billing-method-not-available": "Forma de cobro aún no disponible",
     "help.billing-method-not-available":
-      "La generación de prefacturas atiende el cobro por hora, el honorario fijo en cuotas y el valor mínimo, sin ajuste; este acuerdo usa otra forma.",
+      "La generación de prefacturas atiende el cobro por hora, el honorario fijo en cuotas, el mixto y el valor mínimo, sin ajuste; este acuerdo usa otra forma.",
     "fix.billing-method-not-available": "Factura este acuerdo fuera del lote o descarta la pendiente",
     "code.minimum-many-periods": "Muchos períodos de valor mínimo a la vez",
     "help.minimum-many-periods":

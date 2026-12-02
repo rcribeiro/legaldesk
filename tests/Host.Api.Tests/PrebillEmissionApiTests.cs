@@ -304,18 +304,19 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         await using var _ = s;
         var ct = TestContext.Current.CancellationToken;
 
-        // M1: CF's time, generated. M2: ES's time, whose Category has no rate (example 9). M3: a Misto arrangement (example 10).
+        // M1: CF's time, generated. M2: ES's time, whose Category has no rate (example 9). M3: hourly with an overall cap, a method
+        // emission doesn't bill yet (example 10; Misto, the example's first method, bills since M3 step 4).
         await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 60);
         await s.EntryAsync(s.M2, s.Es, "2026-10-05", 30);
         await s.EntryAsync(s.M2, s.Es, "2026-10-06", 30);
         await s.EntryAsync(s.M3, s.Cf, "2026-10-05", 60);
         var m3 = await s.Api.OwnArrangementAsync(s.M3, ct);
-        var misto = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "MISTO")!["id"]!;
+        var capped = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "HORA-LG")!["id"]!;
         await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{m3["id"]}", new
         {
             version = (int)m3["version"]!,
             name = (string)m3["name"]!,
-            feeTypeId = misto,
+            feeTypeId = capped,
             currency = "BRL",
             invoiceLanguage = (string)m3["invoiceLanguage"]!,
             payors = m3["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
@@ -597,6 +598,51 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         await s.EntryAsync(s.M1, s.Cf, "2026-09-25", 60);
         await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-09-30" });
         Assert.Equal(200.00m, (decimal)(await LatestAsync())["total"]!);
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task A_mixed_fee_bills_its_instalments_and_each_ended_quarters_hours_above_the_allowance()
+    {
+        var s = await SetupAsync("pe_mixed");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+
+        // billing-methods-m3.md §3.2, example 1 at a small scale: M1 on MISTO, R$ 1.000,00 a month (first due 05/08/2026), excess
+        // quarterly from 07/2026 over an allowance of R$ 3.000,00. CF (400,00/h) records 10 h in the quarter: 4.000,00.
+        var arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
+        var misto = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "MISTO")!["id"]!;
+        arrangement = await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", new
+        {
+            version = (int)arrangement["version"]!,
+            name = (string)arrangement["name"]!,
+            feeTypeId = misto,
+            currency = "BRL",
+            invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
+            payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+            fixedFee = new { currency = "BRL", baseValue = 1000m, periodicityMonths = 1, referenceStart = "2026-07-01", referenceEnd = "2027-06-30", firstDueDate = "2026-08-05", correction = "None" },
+            excess = new { frequencyMonths = 3, allowanceKind = "Value", allowanceValue = 3000m },
+        }, ct).OkAsync(ct);
+        Assert.Equal("Ready", (string)arrangement["status"]!);
+        var id = (string)arrangement["id"]!;
+        await s.Api.PostAsJsonAsync($"/api/billing-arrangements/{id}/instalments/generate", new { version = (int)arrangement["version"]! }, ct).OkAsync(ct);
+        foreach (var (day, minutes) in new[] { ("2026-07-10", 240), ("2026-08-10", 180), ("2026-09-10", 180) })
+        {
+            await s.EntryAsync(s.M1, s.Cf, day, minutes);
+        }
+
+        var october = await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 60); // next quarter's: stays Unbilled
+
+        // Up to 30/09: the instalments due 05/08 and 05/09 (2.000,00), the quarter's hours (4.000,00) less the allowance (3.000,00).
+        await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-09-30" });
+        var row = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]![0]!;
+        Assert.Equal(3000.00m, (decimal)row["total"]!);
+        var lines = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/lines", ct))!["items"]!.AsArray();
+        Assert.Equal(["ExcessAllowance:-3000.00", "Instalment:1000.00", "Instalment:1000.00", "Time:1200.00", "Time:1200.00", "Time:1600.00"],
+            lines.Select(l => $"{(string)l!["kind"]!}:{(decimal)l["value"]!:0.00}").Order(StringComparer.Ordinal));
+        Assert.False((bool)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{october}", ct))!["locked"]!);
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        var period = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().BillingPeriods.AsNoTracking().SingleAsync(p => p.ArrangementId == Guid.Parse(id), ct);
+        Assert.Equal((BillingPeriodKind.Excess, new DateOnly(2026, 7, 1), new DateOnly(2026, 9, 1), 1000.00m), (period.Kind, period.FromMonth, period.ToMonth, period.BilledAmount));
     }
 
     [Fact(Timeout = 180_000)]

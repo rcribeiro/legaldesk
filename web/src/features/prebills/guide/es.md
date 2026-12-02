@@ -53,6 +53,10 @@ Un registro cargado después de que su período se facturó entra en la próxima
 
 Una cuota de honorario fijo entra cuando está pendiente, vence hasta la fecha final del período (más los días de anticipación configurados) y, si el acuerdo lo exige, está aprobada.
 
+### Mixto
+
+En un acuerdo **mixto**, la prefactura cobra las cuotas del fijo que vencen en el período, como en el honorario fijo, y cada período de excedente que terminó hasta la fecha final del lote y todavía no se cobró. Las horas del período aparecen por su importe y una línea **Franquicia del contrato** descuenta lo que el fijo ya incluye (la franquicia, en monto o en horas): lo que queda es el excedente. Si las horas no superan la franquicia, el período queda en cero y sus horas quedan cobradas por ella. Un registro cargado después de que su período se cobró entra en la próxima prefactura, solo por la diferencia que hace en el excedente.
+
 ## Descuentos y pagadores
 
 Cada asunto de la prefactura muestra sus honorarios brutos, los **descuentos** en líneas separadas, con el origen de cada uno (**Del acuerdo**, **Del asunto** o **Del pagador**), y los honorarios netos.

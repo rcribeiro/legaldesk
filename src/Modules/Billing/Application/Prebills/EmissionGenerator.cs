@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace LegalDesk.Modules.Billing.Application.Prebills;
 
 /// <summary>
-/// Pre-bill emission for the hourly, the fixed-by-instalments and the minimum-value methods (billing-methods-m3.md §3.3) (docs/specs/prebill-emission.md §3.4, plan step 7; ADR-0055).
+/// Pre-bill emission for the hourly, fixed-by-instalments, minimum-value and mixed methods (billing-methods-m3.md §3.2-3.3) (docs/specs/prebill-emission.md §3.4, plan step 7; ADR-0055).
 /// Before the unit's transaction it drains the valuations of the arrangement's Matters (<see cref="IValuationReadiness"/>, ADR-0041 §6);
 /// inside it, it collects every cause it can see (gates, the hold setting, valuations, instalments, discounts) before deciding, so the
 /// operator fixes them in one pass; then it values the lines with the stored valuations and runs the one money function
@@ -74,8 +74,8 @@ internal sealed class EmissionGenerator(
 
         // 1. Gates (spec §3.4 step 1).
         var method = input.FeeType?.Method;
-        if (method is not (BillingMethod.Hourly or BillingMethod.FixedInstalments or BillingMethod.MinimumValue or BillingMethod.NoCharge)
-            || (method is BillingMethod.FixedInstalments or BillingMethod.MinimumValue && arrangement.FixedCorrection != FixedFeeCorrection.None)) // correction: its own Spec
+        if (method is not (BillingMethod.Hourly or BillingMethod.FixedInstalments or BillingMethod.MinimumValue or BillingMethod.Mixed or BillingMethod.NoCharge)
+            || (method is BillingMethod.FixedInstalments or BillingMethod.MinimumValue or BillingMethod.Mixed && arrangement.FixedCorrection != FixedFeeCorrection.None)) // correction: its own Spec
         {
             issues.Add(new(BillingMethodNotAvailable, firstMatter, month, 0, Json(new { method = method?.ToString() })));
         }
@@ -92,8 +92,20 @@ internal sealed class EmissionGenerator(
 
         var matterIds = ranges.Select(r => r.MatterId).Distinct().ToList();
         var values = await settings.GetAsync(ct);
-        var fixedFee = method == BillingMethod.FixedInstalments && arrangement.FixedCorrection == FixedFeeCorrection.None;
-        var minimum = method == BillingMethod.MinimumValue && arrangement.FixedCorrection == FixedFeeCorrection.None;
+        var noCorrection = arrangement.FixedCorrection == FixedFeeCorrection.None;
+        // Instalments: fixed by instalments and Misto's fixed part. Only the former's instalments take the time of their period.
+        var fixedFee = method == BillingMethod.FixedInstalments && noCorrection;
+        var instalmentsDue = method is BillingMethod.FixedInstalments or BillingMethod.Mixed && noCorrection;
+        // Periods: Valor mínimo's Minimum Periods, Misto's Excess Periods (billing-methods-m3.md §3.2-3.3).
+        var minimum = method is BillingMethod.MinimumValue or BillingMethod.Mixed && noCorrection;
+        var mixed = method == BillingMethod.Mixed;
+        var periodKind = mixed ? BillingPeriodKind.Excess : BillingPeriodKind.Minimum;
+        var adjustmentKind = mixed ? PrebillLineKind.ExcessAllowance : PrebillLineKind.MinimumAdjustment;
+        var periodMonths = mixed ? arrangement.ExcessFrequencyMonths : arrangement.FixedPeriodicityMonths;
+        var termsComplete = mixed ? arrangement.Excess.Complete : arrangement.Minimum.Complete && arrangement.FixedBaseValue is not null;
+        MinimumResult Bill(decimal hours, int minutes) => mixed
+            ? ExcessFee.Compute(arrangement.Excess, hours, minutes)
+            : MinimumFee.Compute(arrangement.Minimum, arrangement.FixedBaseValue!.Value, hours, minutes);
         var blocked = issues.Count > 0; // a gate failed: the causes below are still collected, nothing is built
 
         // 3b. Valor mínimo (billing-methods-m3.md §3.3): the Minimum Periods that ended by the batch date and aren't billed, oldest first.
@@ -101,11 +113,10 @@ internal sealed class EmissionGenerator(
         //     billed with it; entries of a period not yet ended stay Unbilled. Entries of a period already billed (late ones) bill the
         //     difference they make (billing-arrangements §4.2, decided 2026-11-29; step 3b, 5c below).
         var minimumPeriods = new List<(MinimumPeriod Period, Guid Id, bool Exists, bool Late)>();
-        if (minimum && !blocked && arrangement.FixedBaseValue is not null && arrangement.FixedPeriodicityMonths is { } every
-            && arrangement.FixedReferenceStart is { } start && arrangement.Minimum.Complete)
+        if (minimum && !blocked && termsComplete && periodMonths is { } every && arrangement.FixedReferenceStart is { } start)
         {
             var known = await db.BillingPeriods.AsNoTracking()
-                .Where(p => p.ArrangementId == arrangement.Id && p.Kind == BillingPeriodKind.Minimum).ToDictionaryAsync(p => p.FromMonth, ct);
+                .Where(p => p.ArrangementId == arrangement.Id && p.Kind == periodKind).ToDictionaryAsync(p => p.FromMonth, ct);
             foreach (var period in MinimumFee.EndedPeriods(start, every, arrangement.FixedReferenceEnd, batch.FeesTo))
             {
                 var row = known.GetValueOrDefault(period.From);
@@ -193,7 +204,7 @@ internal sealed class EmissionGenerator(
 
         // 3. Fixed-fee instalments due by the batch date plus the lead days (spec §3.4 step 5).
         var instalments = new List<FixedFeeInstalment>();
-        if (fixedFee)
+        if (instalmentsDue)
         {
             if (arrangement.FixedFee.MissingForInstalments() is { Count: > 0 } missing)
             {
@@ -393,15 +404,15 @@ internal sealed class EmissionGenerator(
             {
                 // 5c. Late entries: the period recomputed with them, against what its earlier Pre-bills (not cancelled) billed for it;
                 //     they bill the difference, never below zero (BA §4.2). The adjustment takes their hours to that difference.
-                var before = await BilledForPeriodAsync(arrangement.Id, period, ct);
-                computed = MinimumFee.Compute(arrangement.Minimum, arrangement.FixedBaseValue!.Value, before.Hours + hours, before.Minutes + periodMinutes.GetValueOrDefault(k));
+                var before = await BilledForPeriodAsync(arrangement.Id, period, adjustmentKind, ct);
+                computed = Bill(before.Hours + hours, before.Minutes + periodMinutes.GetValueOrDefault(k));
                 adjustment = Math.Max(computed.Billed - before.Billed, 0m) - hours;
             }
             else
             {
-                computed = MinimumFee.Compute(arrangement.Minimum, arrangement.FixedBaseValue!.Value, hours, periodMinutes.GetValueOrDefault(k));
+                computed = Bill(hours, periodMinutes.GetValueOrDefault(k));
                 adjustment = computed.Adjustment;
-                draftPeriods.Add(new PrebillDraftPeriod(id, exists, BillingPeriodKind.Minimum, period.From, period.To, computed.Billed));
+                draftPeriods.Add(new PrebillDraftPeriod(id, exists, periodKind, period.From, period.To, computed.Billed));
             }
 
             if (adjustment == 0m)
@@ -414,23 +425,35 @@ internal sealed class EmissionGenerator(
                 adjustments.Add(new InstalmentAmount(matterId, part, period.From));
                 BilledIn(monthsByMatter, matterId, period.From);
                 // One line per period and Matter: its source id is derived from both (a Pre-bill's line sources are unique).
-                draftLines.Add(new PrebillDraftLine(PrebillLineKind.MinimumAdjustment, LineSource(id, matterId), matterId, period.To, part,
-                    Instalment: Json(new
-                    {
-                        period = $"{period.From:yyyy-MM-dd}/{period.To:yyyy-MM-dd}",
-                        periodId = id,
-                        late,
-                        variant = arrangement.Minimum.Variant?.ToString(),
-                        minimum = computed.Minimum,
-                        hours = computed.Hours,
-                        discountPercent = arrangement.Minimum.DiscountPercent,
-                        allowanceHours = arrangement.Minimum.AllowanceHours,
-                    })));
+                draftLines.Add(new PrebillDraftLine(adjustmentKind, LineSource(id, matterId), matterId, period.To, part,
+                    Instalment: mixed
+                        ? Json(new
+                        {
+                            period = $"{period.From:yyyy-MM-dd}/{period.To:yyyy-MM-dd}",
+                            periodId = id,
+                            late,
+                            allowanceKind = arrangement.Excess.AllowanceKind?.ToString(),
+                            allowance = computed.Minimum,
+                            hours = computed.Hours,
+                            excess = computed.Billed,
+                            allowanceHours = arrangement.Excess.AllowanceHours,
+                        })
+                        : Json(new
+                        {
+                            period = $"{period.From:yyyy-MM-dd}/{period.To:yyyy-MM-dd}",
+                            periodId = id,
+                            late,
+                            variant = arrangement.Minimum.Variant?.ToString(),
+                            minimum = computed.Minimum,
+                            hours = computed.Hours,
+                            discountPercent = arrangement.Minimum.DiscountPercent,
+                            allowanceHours = arrangement.Minimum.AllowanceHours,
+                        })));
             }
         }
 
         // 6. The money function (spec §3.6), Matters in Matter code order.
-        var lineMatters = mathLines.Keys.Concat(draftLines.Where(l => l.Kind is PrebillLineKind.TimeInFixedFee or PrebillLineKind.MinimumAdjustment).Select(l => l.MatterId))
+        var lineMatters = mathLines.Keys.Concat(draftLines.Where(l => l.Kind is PrebillLineKind.TimeInFixedFee or PrebillLineKind.MinimumAdjustment or PrebillLineKind.ExcessAllowance).Select(l => l.MatterId))
             .Concat(instalments.Select(i => i.MatterId)).Distinct().ToList();
         var matterCodes = (await matters.GetAsync(lineMatters, ct)).ToDictionary(x => x.Key, x => x.Value.Code);
         // The discounts in force in each month billed (the time's months, an instalment's reference month): when they differ
@@ -503,19 +526,19 @@ internal sealed class EmissionGenerator(
     /// per Pre-bill and rounding group as the money function rounds them), their minutes, and with the period's adjustment lines (dated
     /// its last day) the total. Read only when late entries exist: a few Pre-bills' lines, by index.
     /// </summary>
-    private async Task<(decimal Hours, int Minutes, decimal Billed)> BilledForPeriodAsync(Guid arrangementId, MinimumPeriod period, CancellationToken ct)
+    private async Task<(decimal Hours, int Minutes, decimal Billed)> BilledForPeriodAsync(Guid arrangementId, MinimumPeriod period, PrebillLineKind adjustmentKind, CancellationToken ct)
     {
         var lines = await (
             from l in db.PrebillLines.AsNoTracking()
             join p in db.Prebills.AsNoTracking() on l.PrebillId equals p.Id
             where p.ArrangementId == arrangementId && p.State != PrebillState.Canceled
-                && ((l.Kind == PrebillLineKind.Time && l.Day >= period.From && l.Day <= period.To) || (l.Kind == PrebillLineKind.MinimumAdjustment && l.Day == period.To))
+                && ((l.Kind == PrebillLineKind.Time && l.Day >= period.From && l.Day <= period.To) || (l.Kind == adjustmentKind && l.Day == period.To))
             select new { l.PrebillId, l.Kind, l.MatterId, l.BilledAsId, l.Rate, l.InvoiceCategoryId, l.RateCurrency, l.Factor, l.Value, l.Minutes })
             .ToListAsync(ct);
         var time = lines.Where(l => l.Kind == PrebillLineKind.Time).ToList();
         var hours = time.GroupBy(l => (l.PrebillId, l.MatterId, l.BilledAsId, l.Rate, l.InvoiceCategoryId, l.RateCurrency, l.Factor))
             .Sum(g => Money.Round(g.Sum(l => l.Value) * g.Key.Factor));
-        var adjusted = lines.Where(l => l.Kind == PrebillLineKind.MinimumAdjustment).Sum(l => l.Value);
+        var adjusted = lines.Where(l => l.Kind == adjustmentKind).Sum(l => l.Value);
         return (hours, time.Sum(l => l.Minutes ?? 0), hours + adjusted);
     }
 

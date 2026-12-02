@@ -776,9 +776,11 @@ internal sealed partial class BillingArrangementService(
         }
 
         var method = arrangement.FeeTypeId is { } f ? await db.FeeTypes.AsNoTracking().Where(t => t.Id == f).Select(t => (BillingMethod?)t.Method).FirstOrDefaultAsync(ct) : null;
-        if (method != BillingMethod.MinimumValue || arrangement.FixedReferenceStart is not { } start || arrangement.FixedPeriodicityMonths is not { } every)
+        // Valor mínimo's Minimum Periods, or Misto's Excess Periods (billing-methods-m3.md §3.2-3.3).
+        var periodMonths = method == BillingMethod.Mixed ? arrangement.ExcessFrequencyMonths : arrangement.FixedPeriodicityMonths;
+        if (method is not (BillingMethod.MinimumValue or BillingMethod.Mixed) || arrangement.FixedReferenceStart is not { } start || periodMonths is not { } every)
         {
-            return Outcome<ArrangementView>.Invalid("feeTypeId", "not-minimum-value", "Only a minimum-value arrangement with its periods set has periods to confirm.");
+            return Outcome<ArrangementView>.Invalid("feeTypeId", "not-minimum-value", "Only a minimum-value or mixed arrangement with its periods set has periods to confirm.");
         }
 
         if (through is not { } month || !MinimumFee.EndedPeriods(start, every, arrangement.FixedReferenceEnd, DateOnly.MaxValue.AddMonths(-every - 1)).Any(p => p.From == Months.Start(month)))
@@ -1587,13 +1589,15 @@ internal sealed partial class BillingArrangementService(
     /// <summary>The ended Minimum Periods not billed yet (as of today), and the month confirmed; null for another method.</summary>
     private async Task<MinimumPendingView?> MinimumPendingAsync(BillingArrangement a, FeeType? feeType, CancellationToken ct)
     {
-        if (feeType?.Method != BillingMethod.MinimumValue || a.FixedReferenceStart is not { } start || a.FixedPeriodicityMonths is not { } every)
+        var periodMonths = feeType?.Method == BillingMethod.Mixed ? a.ExcessFrequencyMonths : a.FixedPeriodicityMonths;
+        var kind = feeType?.Method == BillingMethod.Mixed ? BillingPeriodKind.Excess : BillingPeriodKind.Minimum;
+        if (feeType?.Method is not (BillingMethod.MinimumValue or BillingMethod.Mixed) || a.FixedReferenceStart is not { } start || periodMonths is not { } every)
         {
             return null;
         }
 
         var taken = (await db.BillingPeriods.AsNoTracking()
-            .Where(p => p.ArrangementId == a.Id && p.Kind == BillingPeriodKind.Minimum && p.State != BillingPeriodState.Open).Select(p => p.FromMonth).ToListAsync(ct)).ToHashSet();
+            .Where(p => p.ArrangementId == a.Id && p.Kind == kind && p.State != BillingPeriodState.Open).Select(p => p.FromMonth).ToListAsync(ct)).ToHashSet();
         var pending = MinimumFee.EndedPeriods(start, every, a.FixedReferenceEnd, clock.Today).Where(p => !taken.Contains(p.From)).ToList();
         return new MinimumPendingView(pending.Count, pending.FirstOrDefault()?.From, pending.LastOrDefault()?.From, pending.LastOrDefault()?.To, a.MinimumConfirmedThrough);
     }
