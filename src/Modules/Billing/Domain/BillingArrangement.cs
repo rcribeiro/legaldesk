@@ -228,6 +228,18 @@ public sealed class BillingArrangement : IVersioned
     /// <summary>The Pre-load set the caps: the remaining is unknown until <see cref="CapLegacyConsumed"/> is migrated.</summary>
     public bool CapsFromPreload { get; private set; }
 
+    /// <summary>The cap Pre-load: what SISJURI had invoiced against the overall cap (billing-methods-m3.md §6); true when it changed.</summary>
+    internal bool SetCapLegacyConsumed(decimal consumed)
+    {
+        if (CapLegacyConsumed == consumed)
+        {
+            return false;
+        }
+
+        CapLegacyConsumed = consumed;
+        return true;
+    }
+
     /// <summary>The Pre-load: its caps, and whether SISJURI's consumption is still to come.</summary>
     internal void MarkCapsFromPreload(bool fromPreload) => CapsFromPreload = fromPreload;
 
