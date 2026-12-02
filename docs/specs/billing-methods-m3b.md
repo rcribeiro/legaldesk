@@ -389,6 +389,21 @@ All values are synthetic; the indices are fictitious.
 
 Every source table joins the archived list of step `billing.arrangements` (ADR-0030). The new steps are `indicators.legacy` (order before Billing) and the success-fee part of `billing.arrangements`. All are re-runnable by legacy key.
 
+**As built (step 3, `indicators.legacy`, order 96, 2026-12-02).** `src/Platform/Indicators/Preload`. Clarified while building it:
+- **Which source.** Currencies and rates come from SISJURI (`RCR.MOEDA`, `RCR.TABCONV`/`RCR.TABVAL_D`) unless `LD_BACKOFFICE = L`. Then they come from LegalDesk 12's `CAD_MOEDA` and `CAD_TABELACONVERSAO`/`CAD_VALORCOTACAO`, and SISJURI's rates are archived only (total `sisjuriRatesNotApplied`). `RCR.TABIND`/`TABIND_M` are read whenever present.
+- **The ISO code wins** (owner, 2026-12-02). A legacy currency whose ISO code is known (`MOEDAINTEGRACAO`, LegalDesk 12 `ISO`, else the symbol map) becomes the Tenant's currency of that code. The pilot's `R` is the seeded BRL. Its legacy code is the legacy key (`rcr.moeda` / `ldesk.cad_moeda`), so a re-run finds it, and every rate typed in the legacy code is stored under the ISO code. An ISO code no Tenant currency has creates that currency with the ISO code. Without an ISO code, the currency is created with its legacy code and raises `currency-iso-unknown`. A second legacy currency of an ISO code already taken keeps its legacy code and the ISO code (warning `currency-iso-shared`). A currency changed by a User since the last run keeps its state.
+- **Rates whose unit is not a currency** (a `TIPO = 'I'` row, or a code with no `MOEDA` row) are kept under the legacy code (warning `exchange-rate-unit-not-currency`), so a correction by conversion table (step 5) can still read them.
+- **Rows not stored.** These are counted as *merged* in the reconciliation; each also has a Data Issue or a warning:
+  - a rate ≤ 0: Data Issue `exchange-rate-not-positive` on the pair's currency, which lists the days;
+  - the same rate for a pair and day in a second table: warning `exchange-rate-duplicate`;
+  - a different rate for a pair and day: `exchange-rate-conflict` on the kept rate;
+  - a blank month: `index-value-missing` on the index;
+  - a second day of one month: warning `index-value-same-month`.
+- **Data Issues** live on three record kinds: `currency` (keyed by a UUID derived from the code), `exchange-rate` and `correction-index`. Index values over 10 decimals raise `index-value-rounded`. Saving a currency with an ISO code resolves `currency-iso-unknown`.
+- **Matching.** Rates match on their natural key (pair, day, source *Legacy*), and index values on (index, month). A value the Tenant typed (`tenant`) is kept. An SGS value that differs is replaced by the legacy one, with `index-value-differs`. `TABIND_M` codes missing from `TABIND` still get their index.
+- **Writes.** The Pre-load writes no `indicator_change` rows (they record Users' changes). It bumps the Indicators stamp once per run.
+- **Streaming.** The rate stream is ordered by the Tenant's pair (the legacy-code → code map is applied in the `ORDER BY`), then day and table. It is saved in batches of at most 1,000 rows of one pair, one lookup query each.
+
 ### 6.2 Preferences and settings
 
 Values at the first pilot from SET (global only, no Client exceptions for any key).

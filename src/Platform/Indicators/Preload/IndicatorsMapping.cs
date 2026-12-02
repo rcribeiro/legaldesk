@@ -1,0 +1,133 @@
+using System.Globalization;
+using System.Text;
+
+namespace LegalDesk.Platform.Indicators.Preload;
+
+/// <summary>
+/// The pure rules of the Indicators Pre-load (docs/specs/billing-methods-m3b.md §6.1): which ISO 4217 code a legacy currency has,
+/// how a legacy index code matches a seeded one, which kind a legacy index has, and how a legacy number becomes a rate or a value.
+/// No I/O, so the unit tests read them directly.
+/// </summary>
+internal static class IndicatorsMapping
+{
+    /// <summary>The most a <c>numeric(18,10)</c> column holds: 8 digits before the point.</summary>
+    public const decimal MaxValue = 99_999_999.9999999999m;
+
+    /// <summary>Symbols SISJURI keeps in <c>RCR.MOEDA.SIGLA</c> for currencies with an ISO code (normalised: upper case, no spaces).</summary>
+    private static readonly Dictionary<string, string> Symbols = new(StringComparer.Ordinal)
+    {
+        ["R$"] = "BRL", ["US$"] = "USD", ["U$"] = "USD", ["U$S"] = "USD", ["$US"] = "USD", ["€"] = "EUR", ["£"] = "GBP", ["¥"] = "JPY",
+        ["C$"] = "CAD", ["CAD$"] = "CAD", ["AR$"] = "ARS", ["$AR"] = "ARS", ["CLP$"] = "CLP", ["MX$"] = "MXN", ["A$"] = "AUD",
+    };
+
+    /// <summary>ISO 4217 codes a three-letter <c>SIGLA</c> is taken as (a fixed list: an unknown one is a Data Issue, never a guess).</summary>
+    private static readonly HashSet<string> IsoCodes = new(StringComparer.Ordinal)
+    {
+        "BRL", "USD", "EUR", "GBP", "JPY", "CHF", "CAD", "ARS", "CLP", "MXN", "AUD", "CNY", "COP", "PEN", "PYG", "UYU", "BOB", "DKK", "NOK", "SEK",
+        "NZD", "ZAR", "HKD", "SGD", "INR", "KRW", "ILS", "TRY", "AED", "SAR", "VES",
+    };
+
+    /// <summary>
+    /// The ISO code of a legacy currency: <c>MOEDAINTEGRACAO</c> (LegalDesk 12: <c>ISO</c>) when it is three letters, else the
+    /// symbol's (<c>R$</c>→BRL, <c>US$</c>→USD, …, or a known three-letter code), else null.
+    /// </summary>
+    public static string? IsoFor(string? integrationCode, string? symbol)
+    {
+        var integration = integrationCode?.Trim().ToUpperInvariant();
+        if (integration is { Length: 3 } && integration.All(char.IsAsciiLetterUpper))
+        {
+            return integration;
+        }
+
+        var s = symbol is null ? "" : string.Concat(symbol.Where(c => !char.IsWhiteSpace(c))).ToUpperInvariant();
+        if (Symbols.TryGetValue(s, out var iso))
+        {
+            return iso;
+        }
+
+        return s.Length == 3 && IsoCodes.Contains(s) ? s : null;
+    }
+
+    /// <summary>An index code compared without case, spaces or punctuation (<c>IGP-M</c> = <c>IGPM</c>).</summary>
+    public static string NormaliseCode(string code)
+    {
+        var builder = new StringBuilder(code.Length);
+        foreach (var c in code)
+        {
+            if (char.IsLetterOrDigit(c))
+            {
+                builder.Append(char.ToUpperInvariant(c));
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>SISJURI's hard-coded series (<c>SSJR.FAT_CORRECAOINDICE</c>): <c>SELIC</c> accumulated decreasing, <c>TJ</c> accumulated increasing.</summary>
+    public static Contracts.CorrectionIndexKind KindFor(string code) => NormaliseCode(code) switch
+    {
+        "SELIC" => Contracts.CorrectionIndexKind.AccumulatedDecreasing,
+        "TJ" => Contracts.CorrectionIndexKind.AccumulatedIncreasing,
+        _ => Contracts.CorrectionIndexKind.MonthlyPercent,
+    };
+
+    /// <summary>
+    /// A legacy number (read as exact text) as a <c>numeric(18,10)</c> value: <see cref="NumberOutcome.OutOfRange"/> when it doesn't fit,
+    /// rounded half away from zero to 10 places with <see cref="NumberOutcome.Rounded"/> when it has more.
+    /// </summary>
+    public static (decimal? Value, NumberOutcome Outcome) Number(object? raw)
+    {
+        decimal value;
+        switch (raw)
+        {
+            case null or DBNull:
+                return (null, NumberOutcome.Missing);
+            case decimal d:
+                value = d;
+                break;
+            default:
+                var text = Convert.ToString(raw, CultureInfo.InvariantCulture)!.Trim();
+                if (text.Length == 0)
+                {
+                    return (null, NumberOutcome.Missing);
+                }
+
+                if (!decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+                {
+                    return (null, NumberOutcome.OutOfRange);
+                }
+
+                break;
+        }
+
+        if (Math.Abs(value) > MaxValue)
+        {
+            return (null, NumberOutcome.OutOfRange);
+        }
+
+        var rounded = Math.Round(value, 10, MidpointRounding.AwayFromZero);
+        return (rounded, rounded == value ? NumberOutcome.Exact : NumberOutcome.Rounded);
+    }
+
+    /// <summary>A legacy source and note joined, cut to <paramref name="max"/> characters (free text of the firm's, never reported).</summary>
+    public static string? Note(int max, params string?[] parts)
+    {
+        var text = string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!.Trim()));
+        return text.Length == 0 ? null : text.Length > max ? text[..max] : text;
+    }
+
+    /// <summary>A value as plain text without trailing zeros (a database may return <c>0.3000000000</c> for 0.3).</summary>
+    public static string Plain(decimal value) => (value / 1.0000000000000000000000000000m).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>A list for a Data Issue's legacy value: the first 20 items, then how many more.</summary>
+    public static string List(IReadOnlyList<string> items) =>
+        items.Count <= 20 ? string.Join("; ", items) : string.Join("; ", items.Take(20)) + string.Create(CultureInfo.InvariantCulture, $"; … (+{items.Count - 20})");
+}
+
+internal enum NumberOutcome
+{
+    Missing,
+    Exact,
+    Rounded,
+    OutOfRange,
+}

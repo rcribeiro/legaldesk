@@ -3,6 +3,8 @@ using LegalDesk.Platform.Indicators.Api;
 using LegalDesk.Platform.Indicators.Application;
 using LegalDesk.Platform.Indicators.Contracts;
 using LegalDesk.Platform.Indicators.Infrastructure;
+using LegalDesk.Platform.Indicators.Preload;
+using LegalDesk.Platform.Migration.Contracts;
 using LegalDesk.Platform.Jobs.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Caching;
@@ -45,6 +47,8 @@ public static class IndicatorsModule
         services.AddScoped<ITenantSettingsProvider, IndicatorsSettings>();
         services.AddScoped<IndicatorsImport>();
         services.AddPeriodicJob<IndicatorsImportJob>();
+        services.AddScoped<IPreloadStep, IndicatorsPreload>();
+        services.AddScoped<LegalDesk.Platform.DataIssues.Contracts.IDataIssueRecords, IndicatorsDataIssueRecords>();
         return services;
     }
 
