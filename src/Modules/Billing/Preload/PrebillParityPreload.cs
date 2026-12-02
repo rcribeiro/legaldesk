@@ -974,7 +974,8 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             [.. parts.Unit.Payors.Select((p, i) => new MathPayor(PrebillParity.PayorId(i), p.Share))], [], matterDiscounts,
             parts.Matters.ToDictionary(m => m.MatterId, m => m.Code), time,
             [.. parts.Instalments.Select(i => new InstalmentAmount(i.MatterId, useLegacyValues ? i.Legacy : i.Ours ?? i.Legacy))], parts.Matters.Select(m => m.MatterId),
-            spread != 0m ? new MathInvoiceDiscount(DiscountKind.FixedAmount, spread) : null) with { Cap = parts.Cap };
+            spread != 0m ? new MathInvoiceDiscount(DiscountKind.FixedAmount, spread) : null) with
+        { Cap = parts.Cap };
     }
 
     private static void Add<TKey, TValue>(Dictionary<TKey, List<TValue>> map, TKey key, TValue value)
