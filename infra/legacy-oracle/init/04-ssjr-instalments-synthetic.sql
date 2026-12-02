@@ -50,7 +50,7 @@ CREATE TABLE ssjr.fat_condvencimentos (
   CONSTRAINT fat_condvencimentos_pk PRIMARY KEY (cod_cliente, pasta, sequencia));
 CREATE TABLE ssjr.condvencimentos_fatura (
   cod_cliente NUMBER(10) NOT NULL, pasta NUMBER(9) NOT NULL, sequencia NUMBER(5) NOT NULL, cod_endereco NUMBER, fatura NUMBER, orgncodig NUMBER,
-  situacao VARCHAR2(1), valida VARCHAR2(1) DEFAULT 'S', percentual NUMBER(9,6));
+  situacao VARCHAR2(1), valida VARCHAR2(1) DEFAULT 'S', percentual NUMBER(9,6), valor NUMBER(17,2));
 CREATE TABLE ssjr.condvencimentos_minuta (
   cod_cliente NUMBER(10) NOT NULL, pasta NUMBER(9) NOT NULL, sequencia NUMBER(5) NOT NULL, cod_endereco NUMBER, minuta NUMBER, orgncodig NUMBER,
   situacao VARCHAR2(1), valida VARCHAR2(1) DEFAULT 'S', conferencia VARCHAR2(1) DEFAULT 'N', percentual NUMBER(9,6));
@@ -77,8 +77,11 @@ INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, 
 INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, datavencimento, exito, situacao)
 -- a success-fee condition: milestone 3
   VALUES (103, 1, 4, 30000, DATE '2027-06-30', 'S', 'N');
-INSERT INTO ssjr.condvencimentos_fatura (cod_cliente, pasta, sequencia, cod_endereco, fatura, orgncodig, situacao, valida, percentual) VALUES (103, 1, 3, 5, 4001, 1, 'F', 'S', 60);
-INSERT INTO ssjr.condvencimentos_fatura (cod_cliente, pasta, sequencia, cod_endereco, fatura, orgncodig, situacao, valida, percentual) VALUES (103, 1, 3, 2, 4002, 1, 'F', 'S', 40);
+-- 103/1/5: billed at its corrected value (1100 over a base of 1000).
+INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, valoratualizado, datavencimento, datainicial, datafinal, situacao, fatura, orgncodig)
+  VALUES (103, 1, 5, 1000, 1100, DATE '2027-04-10', DATE '2027-03-01', DATE '2027-03-31', 'F', 4004, 1);
+INSERT INTO ssjr.condvencimentos_fatura (cod_cliente, pasta, sequencia, cod_endereco, fatura, orgncodig, situacao, valida, percentual, valor) VALUES (103, 1, 3, 5, 4001, 1, 'F', 'S', 60, 5000);
+INSERT INTO ssjr.condvencimentos_fatura (cod_cliente, pasta, sequencia, cod_endereco, fatura, orgncodig, situacao, valida, percentual, valor) VALUES (103, 1, 3, 2, 4002, 1, 'F', 'S', 40, 5000);
 -- superseded
 INSERT INTO ssjr.condvencimentos_fatura (cod_cliente, pasta, sequencia, cod_endereco, fatura, orgncodig, situacao, valida, percentual) VALUES (103, 1, 3, 2, 3999, 1, 'C', 'N', 40);
 INSERT INTO rcr.faturaminuta (orgncodig, numero, situacao, conferencia) VALUES (1, 812, 'A', 'N');
@@ -102,11 +105,41 @@ INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, 
 -- Client 100, Caso 99: no LegalDesk 12 Matter (a Problem: the row stays in the Legacy Archive).
 INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, datavencimento, situacao) VALUES (100, 99, 1, 700, DATE '2026-12-05', 'N');
 
+-- The Pre-bill Parity Run's fixed units (prebill-emission.md §7.1), emitted last month (RCR.FATURA and FATPASTA from 03):
+-- 4001 + 4002, the Payor invoices (60/40) of 103/1/3 with no pre-bill, 10% standard discount: equal where SISJURI's instalments
+-- are migrated; 4003 bills Caso 99 of client 100, which has no Matter (out of scope, matter-not-migrated); pre-bill 7304 is fixed and invoiced (9007,
+-- 102/1/2 for 800); 7305 is a fixed pre-bill still open (out of scope: no instalment linked yet).
+INSERT INTO rcr.fatura VALUES (1, 4001, NULL, 'A', TRUNC(ADD_MONTHS(SYSDATE, -1), 'MM') + 9, '103', 5, 'BRL', 3000, 300, 'N', 3000, 60, 'S', 0, 0);
+INSERT INTO rcr.fatura VALUES (1, 4002, NULL, 'A', TRUNC(ADD_MONTHS(SYSDATE, -1), 'MM') + 9, '103', 2, 'BRL', 2000, 200, 'N', 2000, 40, 'S', 0, 0);
+INSERT INTO rcr.fatpasta VALUES (1, 4001, '103', '0001', 3000, 0, 0, 0);
+INSERT INTO rcr.fatpasta VALUES (1, 4002, '103', '0001', 2000, 0, 0, 0);
+-- 4004 bills 103/1/5, corrected from 1000 to 1100: its link keeps the base (1000, OBJ:11165) and RCR.CONDICOESCASOSFATURA what was
+-- billed (1100, OBJ:11382), which the migrated instalment's corrected value equals.
+CREATE TABLE rcr.condicoescasosfatura (cod_cliente NUMBER(10) NOT NULL, pasta NUMBER(9) NOT NULL, parcela NUMBER(5) NOT NULL, valor_base NUMBER(17,2),
+  fatura NUMBER, orgncodig NUMBER);
+INSERT INTO rcr.condicoescasosfatura VALUES (103, 1, 3, 5000, 4001, 1);
+INSERT INTO rcr.condicoescasosfatura VALUES (103, 1, 3, 5000, 4002, 1);
+INSERT INTO rcr.condicoescasosfatura VALUES (100, 99, 1, 700, 4003, 1);
+INSERT INTO rcr.condicoescasosfatura VALUES (102, 1, 2, 800, 9007, 1);
+INSERT INTO rcr.condicoescasosfatura VALUES (103, 1, 5, 1100, 4004, 1);
+INSERT INTO rcr.fatura VALUES (1, 4004, NULL, 'A', TRUNC(ADD_MONTHS(SYSDATE, -1), 'MM') + 9, '103', 5, 'BRL', 1100, 110, 'N', 1100, 100, 'S', 0, 0);
+INSERT INTO rcr.fatpasta VALUES (1, 4004, '103', '0001', 1100, 0, 0, 0);
+INSERT INTO ssjr.condvencimentos_fatura (cod_cliente, pasta, sequencia, cod_endereco, fatura, orgncodig, situacao, valida, percentual, valor) VALUES (103, 1, 5, 5, 4004, 1, 'F', 'S', 100, 1000);
+INSERT INTO rcr.fatura VALUES (1, 4003, NULL, 'A', TRUNC(ADD_MONTHS(SYSDATE, -1), 'MM') + 9, '100', 1, 'BRL', 700, 0, 'N', 700, 100, 'S', 0, 0);
+INSERT INTO ssjr.condvencimentos_fatura (cod_cliente, pasta, sequencia, cod_endereco, fatura, orgncodig, situacao, valida, percentual, valor) VALUES (100, 99, 1, 1, 4003, 1, 'F', 'S', 100, 700);
+INSERT INTO rcr.pre_fatura VALUES (7304, '102', 5, 'BRL', DATE '2017-03-01', DATE '2017-02-28', 800, 0, 'N', 'S');
+INSERT INTO rcr.pre_fatpasta VALUES (7304, '102', '0001', 800, 0, 0, 0, 800, 'BRL');
+INSERT INTO rcr.fatura VALUES (1, 9007, 7304, 'A', TRUNC(ADD_MONTHS(SYSDATE, -1), 'MM') + 9, '102', 1, 'BRL', 800, 0, 'N', 800, 100, 'S', 0, 0);
+INSERT INTO rcr.fatpasta VALUES (1, 9007, '102', '0001', 800, 0, 0, 0);
+INSERT INTO ssjr.condvencimentos_fatura (cod_cliente, pasta, sequencia, cod_endereco, fatura, orgncodig, situacao, valida, percentual, valor) VALUES (102, 1, 2, 1, 9007, 1, 'F', 'S', 100, 800);
+INSERT INTO rcr.pre_fatura VALUES (7305, '103', 1, 'BRL', DATE '2026-12-01', DATE '2026-11-30', 5000, 0, 'N', 'S');
+
 GRANT SELECT ON ssjr.fat_condvencimentos TO ldesk;
 -- SisjuriInstalmentsPreloadTests turns a row into a success fee (gone as an instalment) and back
 GRANT UPDATE ON ssjr.fat_condvencimentos TO ldesk;
 GRANT SELECT ON ssjr.condvencimentos_fatura TO ldesk;
 GRANT SELECT ON ssjr.condvencimentos_minuta TO ldesk;
 GRANT SELECT ON rcr.faturaminuta TO ldesk;
+GRANT SELECT ON rcr.condicoescasosfatura TO ldesk;
 GRANT SELECT ON rcr.vw_pastas_prefat_fat TO ldesk;
 COMMIT;

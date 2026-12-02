@@ -14,6 +14,7 @@ namespace LegalDesk.Migration.Tests;
 /// docs/specs/prebill-emission.md §7.1): one unit per outcome, Matter and Payor amounts kept, and a re-run that keeps two runs.
 /// Runs when LEGALDESK_TEST_LEGACY=1.
 /// </summary>
+[Collection(nameof(LegacyMutations))] // its fixed units depend on LD_BACKOFFICE, which the SISJURI tests switch: never alongside them
 public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOracleFixture legacy, StorageFixture storage)
 {
     [Fact]
@@ -30,7 +31,7 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
 
         var report = await PreloadRunner.RunAsync(services, "prebill_parity", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         var parity = report.For("prebill-parity");
-        Assert.Equal(13L, parity.Read); // 10 open (7299 is closed and not invoiced) and 3 invoiced (9006 is canceled)
+        Assert.Equal(18L, parity.Read); // 11 open (7299 is closed and not invoiced), 4 invoiced (9006 is canceled) and 3 fixed invoice groups
 
         await using (var scope = services.CreateTenantScope("prebill_parity"))
         {
@@ -52,10 +53,18 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
                     [7301] = PrebillParityOutcome.Equal,
                     [7302] = PrebillParityOutcome.PayorCent,
                     [7303] = PrebillParityOutcome.LegacyValueTyped,
+                    // Fixed units (04-ssjr-instalments-synthetic.sql): LegalDesk 12 is this copy's back-office, so SISJURI's instalments are
+                    // archived only and every fixed unit's instalment is missing; SisjuriInstalmentsPreloadTests compares them migrated.
+                    [7304] = PrebillParityOutcome.ItemMissing,
+                    [4001] = PrebillParityOutcome.ItemMissing,
+                    [4003] = PrebillParityOutcome.OutOfScope, // its Caso has no Matter
+                    [4004] = PrebillParityOutcome.ItemMissing,
+                    [7305] = PrebillParityOutcome.OutOfScope,
                 },
                 units.ToDictionary(u => u.Key, u => u.Value.Outcome),
                 new OutcomesByNumber());
-            Assert.Equal("flat-fee-services", units[7206].Reason);
+            Assert.Equal(("flat-fee-services", "fixed-open-prebill", "matter-not-migrated"), (units[7206].Reason, units[7305].Reason, units[4003].Reason));
+            Assert.Equal("rcr.fatura:1/4001", units[4001].UnitKey); // a fixed emission with no pre-bill: its Payor invoices 4001 and 4002
             Assert.Equal((ParityUnitKind.Invoiced, ParityUnitKind.Open), (units[7301].Kind, units[7201].Kind));
 
             // Matter and Payor amounts side by side; an open pre-bill's Payors are SISJURI's formula, predicted.
