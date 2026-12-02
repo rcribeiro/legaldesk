@@ -212,7 +212,7 @@ export const billingIssueMessages = defineMessages({
     "fix.instalment-not-approved": "Regra de faturamento, aba Honorário fixo",
     "code.billing-method-not-available": "Forma de cobrança ainda não disponível",
     "help.billing-method-not-available":
-      "A geração de pré-faturas atende cobrança por hora e honorário fixo parcelado sem correção; esta regra usa outra forma.",
+      "A geração de pré-faturas atende cobrança por hora, honorário fixo parcelado e valor mínimo, sem correção; esta regra usa outra forma.",
     "fix.billing-method-not-available": "Gere a pré-fatura desta regra fora do lote ou descarte a pendência",
     "code.prebill-not-reconciled": "Pré-fatura não conferiu",
     "help.prebill-not-reconciled":
@@ -345,7 +345,7 @@ export const billingIssueMessages = defineMessages({
     "fix.instalment-not-approved": "Billing arrangement, Flat fee tab",
     "code.billing-method-not-available": "Billing method not available yet",
     "help.billing-method-not-available":
-      "Prebill generation handles hourly billing and flat fees in installments without adjustment; this arrangement uses another method.",
+      "Prebill generation handles hourly billing, flat fees in installments and minimum fees, without adjustment; this arrangement uses another method.",
     "fix.billing-method-not-available": "Bill this arrangement outside the batch, or dismiss the issue",
     "code.prebill-not-reconciled": "Prebill didn't reconcile",
     "help.prebill-not-reconciled":
@@ -478,7 +478,7 @@ export const billingIssueMessages = defineMessages({
     "fix.instalment-not-approved": "Acuerdo de facturación, pestaña Honorario fijo",
     "code.billing-method-not-available": "Forma de cobro aún no disponible",
     "help.billing-method-not-available":
-      "La generación de prefacturas atiende el cobro por hora y el honorario fijo en cuotas sin ajuste; este acuerdo usa otra forma.",
+      "La generación de prefacturas atiende el cobro por hora, el honorario fijo en cuotas y el valor mínimo, sin ajuste; este acuerdo usa otra forma.",
     "fix.billing-method-not-available": "Factura este acuerdo fuera del lote o descarta la pendiente",
     "code.prebill-not-reconciled": "La prefactura no cuadró",
     "help.prebill-not-reconciled":

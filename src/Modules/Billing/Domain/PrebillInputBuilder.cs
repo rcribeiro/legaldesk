@@ -61,23 +61,27 @@ public static class PrebillInputBuilder
     public static PrebillMathInput Build(
         BillingArrangement arrangement, PrebillDiscounts discounts, IReadOnlyDictionary<Guid, IReadOnlyDictionary<DateOnly, decimal?>> matterDiscounts,
         IReadOnlyDictionary<Guid, string> matterCodes, IReadOnlyDictionary<Guid, List<MathTimeLine>> time, IReadOnlyList<InstalmentAmount> instalments,
-        IEnumerable<Guid>? otherMatters = null)
+        IEnumerable<Guid>? otherMatters = null, IReadOnlyList<InstalmentAmount>? adjustments = null)
     {
+        adjustments ??= [];
         var byMonth = discounts.ByMonth;
         var split = byMonth is { Count: > 1 }
             && (byMonth.Values.Skip(1).Any(l => !l.Select(d => (d.Id, d.Standard)).SequenceEqual(byMonth.Values.First().Select(d => (d.Id, d.Standard))))
                 || matterDiscounts.Values.Any(d => d.Values.Distinct().Count() > 1));
-        var matters = MattersInOrder(matterCodes, time, instalments, otherMatters).Select(m =>
+        var matters = MattersInOrder(matterCodes, time, instalments, otherMatters?.Concat(adjustments.Select(a => a.MatterId)) ?? adjustments.Select(a => a.MatterId)).Select(m =>
         {
             var own = matterDiscounts.GetValueOrDefault(m);
             var mine = instalments.Where(i => i.MatterId == m).ToList();
+            var adjusted = adjustments.Where(a => a.MatterId == m).ToList();
             return new MathMatter(
                 m, matterCodes.GetValueOrDefault(m) ?? "",
                 time.TryGetValue(m, out var lines) ? lines : [],
                 [.. mine.Select(i => i.Amount)],
                 own is { Count: > 0 } ? own.Values.First() : null,
                 split ? mine.Select(i => i.Month is { } month ? Months.Start(month) : DateOnly.MinValue).ToList() : null,
-                split ? own : null);
+                split ? own : null,
+                adjusted.Count > 0 ? [.. adjusted.Select(a => a.Amount)] : null,
+                split && adjusted.Count > 0 ? adjusted.Select(a => a.Month is { } month ? Months.Start(month) : DateOnly.MinValue).ToList() : null);
         }).ToList();
         return new PrebillMathInput(
             matters, discounts.Math, arrangement.PayorsInOrder().Select(p => new MathPayor(p.Id, p.Share, p.DiscountOverride)).ToList(), // a Payor's own discount replaces the arrangement's for its part (§3.6)

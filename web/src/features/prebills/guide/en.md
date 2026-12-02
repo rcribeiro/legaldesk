@@ -42,7 +42,12 @@ A time entry is on the pre-bill when it's billable, not yet billed, on a matter 
 - it was marked **non-billable**;
 - **it's already on another pre-bill in review**: an entry is never on two pre-bills at once, and a new batch never replaces a pre-bill in review;
 - the firm turned on **Hold prebills until matter review** and the entry is still **waiting for matter review**: the arrangement then gets a billing issue and no pre-bill until the review;
-- the arrangement is a **fixed fee**: time on its matters is included only when it falls in the reference period of a billed installment, as **Included in the fixed fee**, at zero (if the firm uses that option in Settings).
+- the arrangement is a **fixed fee**: time on its matters is included only when it falls in the reference period of a billed installment, as **Included in the fixed fee**, at zero (if the firm uses that option in Settings);
+- the arrangement is a **minimum fee** and the entry is in a period that hasn't ended yet (it's included once the period ends) or in a period already billed.
+
+### Minimum fee
+
+For a **minimum fee** arrangement, the pre-bill bills each period that ended by the batch's end date and hasn't been billed, oldest first, even a period with no time. The period's time shows at its value; one more line takes the period's total to what it bills: **Minimum fee top-up** when the time falls short of the minimum, **Discount on the minimum fee** when the arrangement discounts the minimum, or **Minimum fee adjustment** when part of the time is included in the minimum. The arrangement's discounts apply to that total. A period is included only when the batch starts at or before its first day, so all of its time is counted.
 
 A fixed-fee installment is included when it's pending, falls due by the period's end date (plus the configured lead days) and, if the arrangement requires it, has been approved.
 
@@ -73,7 +78,7 @@ If an entry's rate changes after the pre-bill was generated (for example, a corr
 
 ## Cancel a pre-bill
 
-**Cancel pre-bill** asks for a reason (up to 2,000 characters). Its time entries become available for the next generation and its installments go back to pending. The canceled pre-bill stays under **Canceled**, with its history, and can't be restored: the next generation creates a new one. Billing issues don't change.
+**Cancel pre-bill** asks for a reason (up to 2,000 characters). Its time entries become available for the next generation, its installments go back to pending and its minimum-fee periods are billed again by the next generation. The canceled pre-bill stays under **Canceled**, with its history, and can't be restored: the next generation creates a new one. Billing issues don't change.
 
 ## Who can
 

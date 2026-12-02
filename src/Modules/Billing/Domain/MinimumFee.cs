@@ -1,0 +1,82 @@
+namespace LegalDesk.Modules.Billing.Domain;
+
+/// <summary>A Minimum Period: its first and last day (glossary; billing-methods-m3.md §3.3).</summary>
+public sealed record MinimumPeriod(DateOnly From, DateOnly To)
+{
+    public bool Contains(DateOnly day) => day >= From && day <= To;
+}
+
+/// <summary>What one Minimum Period bills: the minimum, the hours, the result and the adjustment that takes the hours to it.</summary>
+/// <param name="Hours">The value of the period's hours, in cents.</param>
+/// <param name="Billed">What the period bills (spec §3.3 table), in cents.</param>
+/// <param name="Adjustment"><paramref name="Billed"/> − <paramref name="Hours"/>: positive is the complement to the minimum, negative
+/// the discount on the minimum (or the hours an allowance covers).</param>
+public sealed record MinimumResult(decimal Minimum, decimal Hours, int Minutes, decimal Billed, decimal Adjustment);
+
+/// <summary>
+/// The Valor mínimo arithmetic (billing-methods-m3.md §3.3; billing-arrangements.md §4.2): which periods a Pre-bill bills and what each
+/// bills. Pure, decimal only. SISJURI <c>FAT_FATURAMENTO.pdCalculaValor</c>, OBJ:12716-12785; tested by
+/// <c>tests/conformance/minimum-fee.json</c>.
+/// </summary>
+public static class MinimumFee
+{
+    /// <summary>At most this many periods at once (50 years of months): a reference start far in the past never runs away.</summary>
+    public const int MaxPeriods = 600;
+
+    /// <summary>
+    /// The periods, from the reference start every <paramref name="periodicityMonths"/> months (while they start on or before the
+    /// reference end, when there is one), that ended on or before <paramref name="through"/>.
+    /// </summary>
+    public static IReadOnlyList<MinimumPeriod> EndedPeriods(DateOnly referenceStart, int periodicityMonths, DateOnly? referenceEnd, DateOnly through)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(periodicityMonths, 1);
+        var periods = new List<MinimumPeriod>();
+        var from = Months.Start(referenceStart);
+        while (periods.Count < MaxPeriods && (referenceEnd is not { } end || from <= end))
+        {
+            var next = from.AddMonths(periodicityMonths);
+            var to = next.AddDays(-1);
+            if (to > through)
+            {
+                break;
+            }
+
+            periods.Add(new MinimumPeriod(from, to));
+            from = next;
+        }
+
+        return periods;
+    }
+
+    /// <summary>
+    /// What a period bills. <paramref name="minimumBase"/> is the fixed base value; <paramref name="index"/> its correction (1 until the
+    /// correction Spec). <paramref name="hours"/> is the period's hours value, <paramref name="minutes"/> their billable minutes.
+    /// </summary>
+    public static MinimumResult Compute(MinimumTerms terms, decimal minimumBase, decimal hours, int minutes, decimal index = 1m)
+    {
+        var variant = terms.Variant ?? throw new ArgumentException("The minimum has no calculation.", nameof(terms));
+        var minimum = Money.Round(index * minimumBase); // SISJURI ROUND(indice * valorbase, 2), OBJ:12764, 12778
+        hours = Money.Round(hours);
+        var billed = variant switch
+        {
+            // The greater of the hours and the minimum (decided 2026-11-29).
+            MinimumVariant.Plain => Math.Max(hours, minimum),
+
+            // The excess over the minimum plus the minimum less p%, even when the hours exceed it (OBJ:12764, 12780).
+            MinimumVariant.MinimumDiscount => Math.Max(hours - minimum, 0m)
+                + Money.Round(index * (minimumBase - minimumBase * (terms.DiscountPercent ?? throw new ArgumentException("No discount.", nameof(terms))) / 100m)),
+
+            // The minimum plus the hours above the allowance at the period's average value per hour (OBJ:12743-12756, 12778); one
+            // rounding at the end, where SISJURI rounds the average first (Parity Run: misto-average-rounding).
+            MinimumVariant.HourAllowance => minimum + Excess(hours, minutes, (int)Math.Round((terms.AllowanceHours ?? throw new ArgumentException("No allowance.", nameof(terms))) * 60m)),
+
+            _ => throw new ArgumentOutOfRangeException(nameof(terms), variant, null),
+        };
+
+        return new MinimumResult(minimum, hours, minutes, billed, billed - hours);
+    }
+
+    /// <summary>The value of the minutes above <paramref name="allowance"/>, at the average value per minute; 0 without minutes.</summary>
+    private static decimal Excess(decimal hours, int minutes, int allowance) =>
+        minutes <= 0 || minutes <= allowance ? 0m : Money.Round(hours * (minutes - allowance) / minutes);
+}

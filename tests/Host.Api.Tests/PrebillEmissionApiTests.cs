@@ -404,6 +404,68 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     }
 
     [Fact(Timeout = 180_000)]
+    public async Task A_minimum_fee_bills_each_ended_period_to_its_minimum_and_a_canceled_Pre_bill_reopens_its_periods()
+    {
+        var s = await SetupAsync("pe_minimum");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+
+        // billing-methods-m3.md §3.3, example 4: M1 on MINIMO, minimum R$ 1.000,00 a month from 09/2026 (plain: the greater of the hours
+        // and the minimum), standard discount 10%. CF (400,00/h) records 1 h in September, 4 h in October and 1 h in November.
+        var arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
+        var minimo = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "MINIMO")!["id"]!;
+        arrangement = await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", new
+        {
+            version = (int)arrangement["version"]!,
+            name = (string)arrangement["name"]!,
+            feeTypeId = minimo,
+            currency = "BRL",
+            invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
+            payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+            fixedFee = new { currency = "BRL", baseValue = 1000m, periodicityMonths = 1, referenceStart = "2026-09-01", correction = "None" },
+            discounts = new[] { new { label = "Desconto contratual", kind = "Percentage", value = 10m } },
+        }, ct).OkAsync(ct);
+        Assert.Equal(("Ready", "Plain"), ((string)arrangement["status"]!, (string)arrangement["minimum"]!["variant"]!));
+        var id = (string)arrangement["id"]!;
+        var september = await s.EntryAsync(s.M1, s.Cf, "2026-09-10", 60);
+        var october = new[] { await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 120), await s.EntryAsync(s.M1, s.Cf, "2026-10-06", 120) };
+        var november = await s.EntryAsync(s.M1, s.Cf, "2026-11-03", 60); // its period hasn't ended by 31/10: stays Unbilled
+
+        // September: 400,00 of hours topped up to 1.000,00; October: 1.600,00, above the minimum. Fees 2.600,00, less 10%.
+        await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-10-31" });
+        var row = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]![0]!;
+        Assert.Equal(2340.00m, (decimal)row["total"]!);
+        var lines = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/lines", ct))!["items"]!.AsArray();
+        Assert.Equal(["MinimumAdjustment:600.00", "Time:400.00", "Time:800.00", "Time:800.00"],
+            lines.Select(l => $"{(string)l!["kind"]!}:{(decimal)l["value"]!:0.00}").Order(StringComparer.Ordinal));
+        var adjustment = JsonNode.Parse((string)lines.Single(l => (string)l!["kind"]! == "MinimumAdjustment")!["instalment"]!)!;
+        Assert.Equal(("2026-09-01/2026-09-30", "Plain"), ((string)adjustment["period"]!, (string)adjustment["variant"]!));
+        Assert.True((bool)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{september}", ct))!["locked"]!);
+        Assert.False((bool)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{november}", ct))!["locked"]!);
+        async Task<string[]> PeriodsAsync()
+        {
+            await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+            return [.. (await scope.ServiceProvider.GetRequiredService<BillingDbContext>().BillingPeriods.AsNoTracking()
+                .Where(p => p.ArrangementId == Guid.Parse(id)).OrderBy(p => p.FromMonth).ToListAsync(ct))
+                .Select(p => $"{p.FromMonth:yyyy-MM} {p.State} {p.BilledAmount:0.00}")];
+        }
+
+        Assert.Equal(["2026-09 OnPrebill 1000.00", "2026-10 OnPrebill 1600.00"], await PeriodsAsync());
+
+        // A second batch bills nothing more: both periods are on the Pre-bill, November's hasn't ended.
+        await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-10-31" });
+        Assert.Single((await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]!.AsArray());
+
+        // Canceling the Pre-bill reopens its periods; the next batch bills them again, the same way.
+        await s.Api.PostAsJsonAsync($"/api/prebills/{row["id"]}/cancel", new { version = (int)row["version"]!, reason = "Período errado" }, ct).OkAsync(ct);
+        Assert.Equal(["2026-09 Open ", "2026-10 Open "], await PeriodsAsync());
+        await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-10-31" });
+        var again = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]!.AsArray().Single(p => (string)p!["state"]! == "InReview")!;
+        Assert.Equal(2340.00m, (decimal)again["total"]!);
+        Assert.Equal(october.Length + 2, (int)again["lines"]!);
+    }
+
+    [Fact(Timeout = 180_000)]
     public async Task Entries_on_an_open_Pre_bill_stay_there_and_a_canceled_one_releases_its_entries_to_the_next()
     {
         var s = await SetupAsync("pe_open");

@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace LegalDesk.Modules.Billing.Application.Prebills;
 
 /// <summary>
-/// Pre-bill emission for the hourly and the fixed-by-instalments methods (docs/specs/prebill-emission.md §3.4, plan step 7; ADR-0055).
+/// Pre-bill emission for the hourly, the fixed-by-instalments and the minimum-value methods (billing-methods-m3.md §3.3) (docs/specs/prebill-emission.md §3.4, plan step 7; ADR-0055).
 /// Before the unit's transaction it drains the valuations of the arrangement's Matters (<see cref="IValuationReadiness"/>, ADR-0041 §6);
 /// inside it, it collects every cause it can see (gates, the hold setting, valuations, instalments, discounts) before deciding, so the
 /// operator fixes them in one pass; then it values the lines with the stored valuations and runs the one money function
@@ -73,8 +73,8 @@ internal sealed class EmissionGenerator(
 
         // 1. Gates (spec §3.4 step 1).
         var method = input.FeeType?.Method;
-        if (method is not (BillingMethod.Hourly or BillingMethod.FixedInstalments or BillingMethod.NoCharge)
-            || (method == BillingMethod.FixedInstalments && arrangement.FixedCorrection != FixedFeeCorrection.None))
+        if (method is not (BillingMethod.Hourly or BillingMethod.FixedInstalments or BillingMethod.MinimumValue or BillingMethod.NoCharge)
+            || (method is BillingMethod.FixedInstalments or BillingMethod.MinimumValue && arrangement.FixedCorrection != FixedFeeCorrection.None)) // correction: its own Spec
         {
             issues.Add(new(BillingMethodNotAvailable, firstMatter, month, 0, Json(new { method = method?.ToString() })));
         }
@@ -92,6 +92,7 @@ internal sealed class EmissionGenerator(
         var matterIds = ranges.Select(r => r.MatterId).Distinct().ToList();
         var values = await settings.GetAsync(ct);
         var fixedFee = method == BillingMethod.FixedInstalments && arrangement.FixedCorrection == FixedFeeCorrection.None;
+        var minimum = method == BillingMethod.MinimumValue && arrangement.FixedCorrection == FixedFeeCorrection.None;
         var blocked = issues.Count > 0; // a gate failed: the causes below are still collected, nothing is built
 
         // 2. The hold setting (spec §3.4 step 6, ADR-0053 §8): the whole arrangement waits for its time's Billing Review.
@@ -142,6 +143,36 @@ internal sealed class EmissionGenerator(
             }
         }
 
+        // 3b. Valor mínimo (billing-methods-m3.md §3.3): the Minimum Periods that ended by the batch date and aren't billed, oldest first.
+        //     Only periods the batch reads whole (starting on or after its "from"): a period's hours must all be counted. Its entries
+        //     are billed with it; entries of a period not yet ended (or already billed: late, a later slice) stay Unbilled.
+        var minimumPeriods = new List<(MinimumPeriod Period, Guid Id, bool Exists)>();
+        if (minimum && !blocked && arrangement.FixedBaseValue is not null && arrangement.FixedPeriodicityMonths is { } every
+            && arrangement.FixedReferenceStart is { } start && arrangement.Minimum.Complete)
+        {
+            var known = await db.BillingPeriods.AsNoTracking()
+                .Where(p => p.ArrangementId == arrangement.Id && p.Kind == BillingPeriodKind.Minimum).ToDictionaryAsync(p => p.FromMonth, ct);
+            foreach (var period in MinimumFee.EndedPeriods(start, every, arrangement.FixedReferenceEnd, batch.FeesTo))
+            {
+                var row = known.GetValueOrDefault(period.From);
+                if ((row is null || row.State == BillingPeriodState.Open) && (batch.FeesFrom is not { } fromDay || period.From >= fromDay))
+                {
+                    minimumPeriods.Add((period, row?.Id ?? Guid.CreateVersion7(), row is not null));
+                }
+            }
+
+            if (arrangement.FixedCurrency is { } fixedCurrency && !string.Equals(fixedCurrency, arrangement.Currency, StringComparison.Ordinal))
+            {
+                issues.Add(new(MissingExchangeRate, firstMatter, month, 0, Json(new { from = fixedCurrency, to = arrangement.Currency })));
+            }
+        }
+
+        // Per Minimum Period: its time per rounding group (as the money function rounds it) and minutes, and the hours per Matter.
+        var periodGroups = new Dictionary<int, Dictionary<(Guid, Guid, decimal, string?, string), decimal>>();
+        var periodMinutes = new Dictionary<int, int>();
+        var periodMatters = new Dictionary<int, Dictionary<Guid, decimal>>();
+        int PeriodOf(DateOnly day) => minimumPeriods.FindIndex(p => p.Period.Contains(day));
+
         // 4. Time: every selectable entry of the ranges, page by page (keyset), with its stored valuation (read by id, 500 at a time).
         var consumes = fixedFee && values.Boolean(FixedFeeSettings.FixedFeeConsumesTime);
         var periods = instalments.Select(i => (i.ReferenceStart, i.ReferenceEnd)).Distinct().ToList(); // the fee covers every Matter of the arrangement
@@ -163,7 +194,9 @@ internal sealed class EmissionGenerator(
                 break;
             }
 
-            var consumed = fixedFee ? [.. page.Where(i => consumes && periods.Any(p => i.WorkedOn >= p.ReferenceStart && i.WorkedOn <= p.ReferenceEnd))] : page;
+            var consumed = fixedFee ? [.. page.Where(i => consumes && periods.Any(p => i.WorkedOn >= p.ReferenceStart && i.WorkedOn <= p.ReferenceEnd))]
+                : minimum ? [.. page.Where(i => PeriodOf(i.WorkedOn) >= 0)]
+                : page;
             var valuations = await valuationReader.ReadAsync([.. consumed.Select(i => i.Id)], ct);
             foreach (var item in page)
             {
@@ -181,6 +214,12 @@ internal sealed class EmissionGenerator(
                     BilledIn(monthsByMatter, item.MatterId, item.WorkedOn);
                     versions.Add(new PrebillItemVersion(item.Id, item.Version));
                     continue;
+                }
+
+                var period = minimum ? PeriodOf(item.WorkedOn) : -1;
+                if (minimum && period < 0)
+                {
+                    continue; // not in a period this Pre-bill bills: stays Unbilled
                 }
 
                 var valued = valuations.GetValueOrDefault(item.Id);
@@ -218,8 +257,18 @@ internal sealed class EmissionGenerator(
                     mathLines[item.MatterId] = list = [];
                 }
 
-                list.Add(valued.ToMathLine(item.BilledAsProfessionalId, arrangement.Currency, Months.Start(item.WorkedOn)));
+                var mathLine = valued.ToMathLine(item.BilledAsProfessionalId, arrangement.Currency, Months.Start(item.WorkedOn));
+                list.Add(mathLine);
                 versions.Add(new PrebillItemVersion(item.Id, item.Version));
+                if (period >= 0)
+                {
+                    var groups = periodGroups.TryGetValue(period, out var g) ? g : periodGroups[period] = new();
+                    var key = (item.MatterId, mathLine.BilledAs, mathLine.Rate, mathLine.InvoiceCategory, mathLine.RateCurrency);
+                    groups[key] = groups.GetValueOrDefault(key) + mathLine.Value;
+                    periodMinutes[period] = periodMinutes.GetValueOrDefault(period) + item.BillableMinutes;
+                    var byMatter = periodMatters.TryGetValue(period, out var bm) ? bm : periodMatters[period] = new();
+                    byMatter[item.MatterId] = byMatter.GetValueOrDefault(item.MatterId) + mathLine.Value;
+                }
             }
 
             if (page.Count < PageSize)
@@ -260,13 +309,49 @@ internal sealed class EmissionGenerator(
             return new PrebillIssuesFound(issues);
         }
 
-        if (draftLines.Count == 0 && instalments.Count == 0)
+        if (draftLines.Count == 0 && instalments.Count == 0 && minimumPeriods.Count == 0)
         {
             return new PrebillNothingToBill();
         }
 
+        // 5b. Each Minimum Period's adjustment (spec §3.3): what takes its hours (rounded per group, as the money function does) to what
+        //     it bills, on the Matter with the most hours in the period, or the lead Matter when it has none.
+        var rangeMatters = ranges.Select(r => r.MatterId).Distinct().ToList();
+        var periodCodes = minimumPeriods.Count > 0 ? (await matters.GetAsync(rangeMatters, ct)).ToDictionary(x => x.Key, x => x.Value.Code) : new Dictionary<Guid, string>();
+        var lead = arrangement.PresentedAsMatterId is { } presented && rangeMatters.Contains(presented)
+            ? presented
+            : rangeMatters.OrderBy(m => periodCodes.GetValueOrDefault(m) ?? "", StringComparer.Ordinal).ThenBy(m => m).FirstOrDefault(firstMatter);
+        var adjustments = new List<InstalmentAmount>();
+        var draftPeriods = new List<PrebillDraftPeriod>();
+        for (var k = 0; k < minimumPeriods.Count; k++)
+        {
+            var (period, id, exists) = minimumPeriods[k];
+            var hours = periodGroups.TryGetValue(k, out var groups) ? groups.Values.Sum(v => Money.Round(v)) : 0m;
+            var computed = MinimumFee.Compute(arrangement.Minimum, arrangement.FixedBaseValue!.Value, hours, periodMinutes.GetValueOrDefault(k));
+            var target = periodMatters.TryGetValue(k, out var byMatter) && byMatter.Count > 0
+                ? byMatter.OrderByDescending(x => x.Value).ThenBy(x => periodCodes.GetValueOrDefault(x.Key) ?? "", StringComparer.Ordinal).First().Key
+                : lead;
+            draftPeriods.Add(new PrebillDraftPeriod(id, exists, BillingPeriodKind.Minimum, period.From, period.To, computed.Billed));
+            if (computed.Adjustment != 0m)
+            {
+                adjustments.Add(new InstalmentAmount(target, computed.Adjustment, period.From));
+                BilledIn(monthsByMatter, target, period.From);
+                draftLines.Add(new PrebillDraftLine(PrebillLineKind.MinimumAdjustment, id, target, period.To, computed.Adjustment,
+                    Instalment: Json(new
+                    {
+                        period = $"{period.From:yyyy-MM-dd}/{period.To:yyyy-MM-dd}",
+                        variant = arrangement.Minimum.Variant?.ToString(),
+                        minimum = computed.Minimum,
+                        hours = computed.Hours,
+                        discountPercent = arrangement.Minimum.DiscountPercent,
+                        allowanceHours = arrangement.Minimum.AllowanceHours,
+                    })));
+            }
+        }
+
         // 6. The money function (spec §3.6), Matters in Matter code order.
-        var lineMatters = mathLines.Keys.Concat(draftLines.Where(l => l.Kind == PrebillLineKind.TimeInFixedFee).Select(l => l.MatterId)).Concat(instalments.Select(i => i.MatterId)).Distinct().ToList();
+        var lineMatters = mathLines.Keys.Concat(draftLines.Where(l => l.Kind is PrebillLineKind.TimeInFixedFee or PrebillLineKind.MinimumAdjustment).Select(l => l.MatterId))
+            .Concat(instalments.Select(i => i.MatterId)).Distinct().ToList();
         var matterCodes = (await matters.GetAsync(lineMatters, ct)).ToDictionary(x => x.Key, x => x.Value.Code);
         // The discounts in force in each month billed (the time's months, an instalment's reference month): when they differ
         // between those months, each month's fees take that month's discounts (owner decision 7C, spec §3.6 step 3).
@@ -284,7 +369,7 @@ internal sealed class EmissionGenerator(
         var inForce = PrebillInputBuilder.Discounts(arrangement, timeMonths);
         var discounts = inForce.Terms;
         var mathInput = PrebillInputBuilder.Build(arrangement, inForce, PrebillInputBuilder.MatterDiscounts(arrangement, monthsByMatter), matterCodes, mathLines,
-            instalments.Select(i => new InstalmentAmount(i.MatterId, Amount(i), Months.Start(i.ReferenceStart))).ToList(), lineMatters);
+            instalments.Select(i => new InstalmentAmount(i.MatterId, Amount(i), Months.Start(i.ReferenceStart))).ToList(), lineMatters, adjustments);
         var ordered = mathInput.Matters.Select(m => m.MatterId).ToList();
         var payors = arrangement.PayorsInOrder();
         var result = PrebillMath.Compute(mathInput);
@@ -308,7 +393,7 @@ internal sealed class EmissionGenerator(
         var payorAmounts = result.Payors.Select(p => new PrebillDraftPayorAmount(p.PayorId, payorPosition[p.PayorId], p.MatterId, nameof(ItemKind.Fees), p.Gross, p.Discounts)).ToList();
         return new PrebillGenerated(new PrebillDraft(
             arrangement.Currency, PrebillSnapshot.Of(arrangement, input.FeeType, discounts, batch.FeesFrom, batch.FeesTo), PrebillMath.Version, sections, draftLines, draftDiscounts, payorAmounts, versions,
-            Instalments: [.. instalments.Select(i => new PrebillItemVersion(i.Id, i.Version))]));
+            Instalments: [.. instalments.Select(i => new PrebillItemVersion(i.Id, i.Version))], Periods: draftPeriods));
     }
 
     /// <summary>The valuation's problem as a Billing Issue code (billing-arrangements §13); null when it is valued.</summary>

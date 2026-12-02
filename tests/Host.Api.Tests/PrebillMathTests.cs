@@ -38,7 +38,9 @@ public sealed class PrebillMathTests
             (m["instalments"]?.AsArray() ?? []).Select(D).ToList(),
             m["matterDiscount"] is null ? null : D(m["matterDiscount"]),
             m["instalmentMonths"]?.AsArray().Select(Month).ToList(),
-            m["matterDiscountByMonth"]?.AsObject().ToDictionary(x => Month(JsonValue.Create(x.Key)), x => x.Value is null ? (decimal?)null : D(x.Value)))).ToList();
+            m["matterDiscountByMonth"]?.AsObject().ToDictionary(x => Month(JsonValue.Create(x.Key)), x => x.Value is null ? (decimal?)null : D(x.Value)),
+            m["adjustments"]?.AsArray().Select(D).ToList(),
+            m["adjustmentMonths"]?.AsArray().Select(Month).ToList())).ToList();
         var discounts = input["discounts"]!.AsArray().Select(d => new MathDiscount(
             (string)d!["id"]!, Enum.Parse<DiscountKind>((string)d["kind"]!), D(d["value"]),
             d["base"] is null ? DiscountBase.Gross : Enum.Parse<DiscountBase>((string)d["base"]!),

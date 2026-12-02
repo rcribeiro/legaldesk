@@ -42,7 +42,12 @@ Um lançamento de horas entra na pré-fatura quando é faturável, ainda não fo
 - foi marcado como **não faturável**;
 - **já está em outra pré-fatura em revisão**: um lançamento nunca está em duas pré-faturas ao mesmo tempo, e um lote novo não substitui uma pré-fatura em revisão;
 - o escritório ligou **Segurar pré-faturas até a revisão por caso** e o lançamento ainda **aguarda a revisão por caso**: nesse caso a regra fica com uma pendência e sem pré-fatura até a revisão;
-- a regra é de **honorário fixo**: as horas dos casos dela entram só quando estão no período de referência de uma parcela faturada, como **Incluído no honorário fixo**, com valor zero (se o escritório usa essa opção em Configurações).
+- a regra é de **honorário fixo**: as horas dos casos dela entram só quando estão no período de referência de uma parcela faturada, como **Incluído no honorário fixo**, com valor zero (se o escritório usa essa opção em Configurações);
+- a regra é de **valor mínimo** e o lançamento é de um período que ainda não terminou (ele entra quando o período terminar) ou de um período que já foi faturado.
+
+### Valor mínimo
+
+Numa regra de **valor mínimo**, a pré-fatura cobra cada período que terminou até a data final do lote e ainda não foi faturado, do mais antigo ao mais novo, mesmo um período sem horas. As horas do período aparecem pelo valor delas; uma linha a mais leva o total do período ao que ele cobra: **Complemento ao valor mínimo** quando as horas ficam abaixo do mínimo, **Desconto sobre o valor mínimo** quando a regra tem desconto sobre o mínimo, ou **Ajuste ao valor mínimo** quando parte das horas já está incluída no mínimo. Os descontos da regra valem sobre esse total. Um período só entra se o lote começa no início dele ou antes, para que todas as horas dele sejam contadas.
 
 Uma parcela de honorário fixo entra quando está pendente, vence até a data final do período (mais os dias de antecedência configurados) e, se a regra exige, foi aprovada.
 
@@ -73,7 +78,7 @@ Se o valor-hora de algum lançamento muda depois que a pré-fatura foi gerada (p
 
 ## Cancelar uma pré-fatura
 
-**Cancelar pré-fatura** pede o motivo (até 2.000 caracteres). Os lançamentos voltam a ficar disponíveis para a próxima geração e as parcelas voltam a pendentes. A pré-fatura cancelada fica em **Canceladas**, com o histórico, e não volta: a próxima geração cria uma nova. As pendências de faturamento não mudam.
+**Cancelar pré-fatura** pede o motivo (até 2.000 caracteres). Os lançamentos voltam a ficar disponíveis para a próxima geração, as parcelas voltam a pendentes e os períodos de valor mínimo voltam a ser cobrados na próxima geração. A pré-fatura cancelada fica em **Canceladas**, com o histórico, e não volta: a próxima geração cria uma nova. As pendências de faturamento não mudam.
 
 ## Quem pode
 

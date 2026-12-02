@@ -138,9 +138,13 @@ public sealed record MathTimeLine(Guid BilledAs, decimal Rate, string? InvoiceCa
 /// <param name="MatterDiscountPercent">The coverage row's Matter discount, replacing the standard discount for this Matter (when not split by month).</param>
 /// <param name="InstalmentMonths">Each instalment's reference month, in the order of <paramref name="Instalments"/>; null when undated.</param>
 /// <param name="MatterDiscountByMonth">When split by month: the Matter discount in force in each month (a missing month or null: none).</param>
+/// <param name="Adjustments">Step 2's amounts (billing-methods-m3.md §3.3): what takes a Minimum Period's hours to what it bills, in cents,
+/// signed; fees like the time, so the discounts apply to them.</param>
+/// <param name="AdjustmentMonths">Each adjustment's month (its period's first), in the order of <paramref name="Adjustments"/>, when split.</param>
 public sealed record MathMatter(
     Guid MatterId, string Code, IReadOnlyList<MathTimeLine> Time, IReadOnlyList<decimal> Instalments, decimal? MatterDiscountPercent = null,
-    IReadOnlyList<DateOnly>? InstalmentMonths = null, IReadOnlyDictionary<DateOnly, decimal?>? MatterDiscountByMonth = null);
+    IReadOnlyList<DateOnly>? InstalmentMonths = null, IReadOnlyDictionary<DateOnly, decimal?>? MatterDiscountByMonth = null,
+    IReadOnlyList<decimal>? Adjustments = null, IReadOnlyList<DateOnly>? AdjustmentMonths = null);
 
 /// <summary>A discount in force for the period, in the arrangement's order (spec billing-arrangements.md §3).</summary>
 /// <param name="Value">A percentage (two decimals; negative is a surcharge) or an amount in the Pre-bill currency.</param>
@@ -165,7 +169,7 @@ public sealed record PrebillMathInput(
 /// <summary>Time of one Matter billed as one Professional at one rate, Category, currency and factor: rounded once (SISJURI's rounding group).</summary>
 public sealed record RoundingGroup(Guid MatterId, Guid BilledAs, decimal Rate, string? InvoiceCategory, string RateCurrency, decimal Factor, int Lines, decimal Amount);
 
-public sealed record MatterAmounts(Guid MatterId, decimal Time, decimal Instalments, decimal Gross, decimal Discounts, decimal Net);
+public sealed record MatterAmounts(Guid MatterId, decimal Time, decimal Instalments, decimal Gross, decimal Discounts, decimal Net, decimal Adjustments = 0m);
 
 /// <param name="DiscountId">The arrangement discount's id (null for Matter, Payor and invoice discounts).</param>
 /// <param name="PayorId">Null when the line applies to every Payor of the Matter.</param>
@@ -270,8 +274,20 @@ public static class PrebillMath
                 }
             }
 
-            gross[m] = time + instalments;
-            amounts[m] = new MatterAmounts(matter.MatterId, time, instalments, gross[m], 0m, 0m);
+            // 2. The minimum's adjustments (billing-methods-m3.md §3.3): already in cents, part of the fees the discounts apply to.
+            var adjustments = 0m;
+            var adjustmentList = matter.Adjustments ?? [];
+            for (var i = 0; i < adjustmentList.Count; i++)
+            {
+                adjustments += adjustmentList[i];
+                if (split)
+                {
+                    seen!.Add(AdjustmentMonth(matter, i));
+                }
+            }
+
+            gross[m] = time + instalments + adjustments;
+            amounts[m] = new MatterAmounts(matter.MatterId, time, instalments, gross[m], 0m, 0m, adjustments);
             if (!split)
             {
                 months[m] = [Undated];
@@ -301,6 +317,11 @@ public static class PrebillMath
                     bases[Array.IndexOf(months[m], InstalmentMonth(matter, i))] += matter.Instalments[i];
                 }
 
+                for (var i = 0; i < adjustmentList.Count; i++)
+                {
+                    bases[Array.IndexOf(months[m], AdjustmentMonth(matter, i))] += adjustmentList[i];
+                }
+
                 monthBase[m] = bases;
             }
 
@@ -319,7 +340,7 @@ public static class PrebillMath
 
         DateOnly? MonthOf(DateOnly month) => split && month != Undated ? month : null;
 
-        // 2. Cap excess and the minimum (milestone 3): nothing yet.
+        // 2. Cap excess (milestone 3, the cap slice): nothing yet; the minimum's adjustments are in the gross above.
         var lines = new List<DiscountLine>();
         var taken = new decimal[matters.Count]; // discounts so far per Matter
         var order = 0;
@@ -597,6 +618,9 @@ public static class PrebillMath
 
     private static DateOnly InstalmentMonth(MathMatter matter, int index) =>
         matter.InstalmentMonths is { } months && index < months.Count ? months[index] : Undated;
+
+    private static DateOnly AdjustmentMonth(MathMatter matter, int index) =>
+        matter.AdjustmentMonths is { } months && index < months.Count ? months[index] : Undated;
 
     private static MathDiscount? Find(IReadOnlyList<MathDiscount> discounts, string id)
     {

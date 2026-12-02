@@ -219,7 +219,7 @@ internal sealed class PrebillService(
     /// </summary>
     public static readonly IReadOnlySet<string> InstalmentWithoutAmounts = new HashSet<string>(StringComparer.Ordinal)
     {
-        "number", "reference", "description", "Description",
+        "number", "reference", "description", "Description", "period", "variant", "discountPercent", "allowanceHours",
     };
 
     /// <summary>
@@ -333,6 +333,12 @@ internal sealed class PrebillService(
                 {
                     instalment.Release(actor.Login, now);
                 }
+            }
+
+            // Its Minimum Periods open again (billing-methods-m3.md §3.3): the next Pre-bill bills them (a few per Pre-bill, by index).
+            foreach (var period in await db.BillingPeriods.Where(p => p.PrebillId == id && p.State == BillingPeriodState.OnPrebill).ToListAsync(ct))
+            {
+                period.Reopen(now);
             }
             try
             {
