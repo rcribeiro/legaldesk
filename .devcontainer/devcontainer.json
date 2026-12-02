@@ -17,7 +17,12 @@
     "LEGALDESK_SERVICES_HOST": "host.docker.internal",
     "TESTCONTAINERS_HOST_OVERRIDE": "host.docker.internal",
     // Same NuGet cache path as the api/worker containers in compose.yaml.
-    "NUGET_PACKAGES": "${containerWorkspaceFolder}/.cache/nuget"
+    "NUGET_PACKAGES": "${containerWorkspaceFolder}/.cache/nuget",
+    // Memory on an 11 GB laptop (docs/ONBOARDING.md, "Memory"): workstation GC for MSBuild, the compiler server and
+    // test hosts, and MSBuild nodes that exit after each build. Development only.
+    "DOTNET_gcServer": "0",
+    "DOTNET_GCConserveMemory": "5",
+    "MSBUILDDISABLENODEREUSE": "1"
   },
   "mounts": [
     "source=legaldesk-claude,target=/home/ubuntu/.claude,type=volume"

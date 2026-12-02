@@ -6,7 +6,6 @@ using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
-using LegalDesk.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,7 +18,7 @@ namespace LegalDesk.Performance.Tests;
 /// <c>LEGALDESK_TEST_DATABASE</c>. Server time of the search, warm cache, a new scope (DbContext) per request as in the API.
 /// Runs when LEGALDESK_TEST_PERFORMANCE=1 (the weekly performance workflow), never on every PR.
 /// </summary>
-public sealed class MatterSearchPerformanceTests(DatabaseFixture database)
+public sealed class MatterSearchPerformanceTests(PerformanceDatabase performance)
 {
     private const int Warmup = 5;
     private const int Runs = 100;
@@ -41,8 +40,9 @@ public sealed class MatterSearchPerformanceTests(DatabaseFixture database)
     [Fact]
     public async Task Matter_search_meets_its_targets_at_volume()
     {
-        Assert.SkipUnless(Environment.GetEnvironmentVariable("LEGALDESK_TEST_PERFORMANCE") == "1",
+        Assert.SkipUnless(PerformanceDatabase.Enabled,
             "Set LEGALDESK_TEST_PERFORMANCE=1 (and LEGALDESK_PERF_SIZE=pilot|large|limit) to run the performance suite.");
+        var database = performance.Database;
         var ct = TestContext.Current.CancellationToken;
         var volume = SyntheticVolume.FromEnvironment();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
