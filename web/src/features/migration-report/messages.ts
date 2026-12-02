@@ -276,6 +276,17 @@ export const migrationReportMessages = defineMessages({
     "divergence:client-lead-days-conflict": "Antecedência de cliente em conflito",
     "divergence:client-lead-days-conflict.help":
       "Um cliente do LegalDesk corresponde a dois códigos de cliente do SISJURI (ao lado) com antecedências próprias diferentes. Nenhuma foi escolhida: o cliente usa a antecedência do escritório até alguém preenchê-la na ficha do cliente.",
+    "entity:billing-cap": "Limites do SISJURI (consumido e saldo)",
+    "divergence:cap-consumed-rate-missing": "Fatura sem câmbio próprio fora do consumido",
+    "divergence:cap-consumed-rate-missing.help":
+      "Uma fatura em outra moeda que a do limite não tinha câmbio próprio (fatura e escritório ao lado). Ela ficou fora do valor já consumido do limite; confira o restante do limite na regra de faturamento.",
+    "divergence:cap-shared-by-group": "Um limite para o grupo de casos",
+    "divergence:cap-shared-by-group.help":
+      "Mais de um caso do agrupamento tinha limite no SISJURI, que controlava cada caso à parte. Aqui o grupo tem um limite só, que soma o consumido de todos; confira o valor do limite na regra.",
+    "divergence:invoice-cap-balance-orphaned": "Saldo de limite por fatura sem limite",
+    "divergence:invoice-cap-balance-orphaned.help":
+      "O caso (ao lado) tinha saldo de faturas anteriores no SISJURI, mas não tem mais limite por fatura, então o SISJURI já não o usava. O saldo não foi trazido.",
+    "decision:spec:billing-methods-m3": "especificação de misto, valor mínimo e limites",
     "decision:spec:prebill-emission": "especificação de emissão de pré-faturas",
     "divergence:billing-increment-not-mapped": "Unidade de tempo não trazida",
     "divergence:billing-increment-not-mapped.help":
@@ -692,6 +703,17 @@ export const migrationReportMessages = defineMessages({
     "divergence:client-lead-days-conflict": "Conflicting client lead time",
     "divergence:client-lead-days-conflict.help":
       "A LegalDesk client matches two SISJURI client codes (shown) with different lead times of their own. Neither was chosen: the client uses the firm's lead time until someone fills it in on the client's page.",
+    "entity:billing-cap": "SISJURI caps (consumed and balance)",
+    "divergence:cap-consumed-rate-missing": "Invoice without its own rate left out of the consumed amount",
+    "divergence:cap-consumed-rate-missing.help":
+      "An invoice in a currency other than the cap's had no rate of its own (office and invoice shown). It was left out of the cap's consumed amount; check the remaining cap on the billing arrangement.",
+    "divergence:cap-shared-by-group": "One cap for the matter group",
+    "divergence:cap-shared-by-group.help":
+      "More than one matter of the group had a cap in SISJURI, which tracked each matter on its own. Here the group has one cap, adding up what all of them consumed; check the cap amount on the arrangement.",
+    "divergence:invoice-cap-balance-orphaned": "Per-invoice cap balance with no cap",
+    "divergence:invoice-cap-balance-orphaned.help":
+      "The matter (shown) had a balance from earlier invoices in SISJURI but no longer has a per-invoice cap, so SISJURI no longer used it. The balance wasn't brought over.",
+    "decision:spec:billing-methods-m3": "mixed, minimum fee and caps spec",
     "decision:spec:prebill-emission": "prebill generation spec",
     "divergence:billing-increment-not-mapped": "Billing increment not brought over",
     "divergence:billing-increment-not-mapped.help":
@@ -1113,6 +1135,17 @@ export const migrationReportMessages = defineMessages({
     "divergence:client-lead-days-conflict": "Anticipación de cliente en conflicto",
     "divergence:client-lead-days-conflict.help":
       "Un cliente de LegalDesk corresponde a dos códigos de cliente de SISJURI (al lado) con anticipaciones propias distintas. No se eligió ninguna: el cliente usa la anticipación del estudio hasta que alguien la complete en la ficha del cliente.",
+    "entity:billing-cap": "Topes de SISJURI (consumido y saldo)",
+    "divergence:cap-consumed-rate-missing": "Factura sin tipo de cambio propio fuera del consumido",
+    "divergence:cap-consumed-rate-missing.help":
+      "Una factura en otra moneda que la del tope no tenía tipo de cambio propio (oficina y factura al lado). Quedó fuera del monto consumido del tope; revisa el saldo del tope en el acuerdo de facturación.",
+    "divergence:cap-shared-by-group": "Un tope para el grupo de asuntos",
+    "divergence:cap-shared-by-group.help":
+      "Más de un asunto del grupo tenía tope en SISJURI, que controlaba cada asunto por separado. Aquí el grupo tiene un solo tope, que suma lo consumido por todos; revisa el monto del tope en el acuerdo.",
+    "divergence:invoice-cap-balance-orphaned": "Saldo de tope por factura sin tope",
+    "divergence:invoice-cap-balance-orphaned.help":
+      "El asunto (al lado) tenía saldo de facturas anteriores en SISJURI, pero ya no tiene tope por factura, así que SISJURI ya no lo usaba. El saldo no se trajo.",
+    "decision:spec:billing-methods-m3": "especificación de mixto, valor mínimo y topes",
     "decision:spec:prebill-emission": "especificación de emisión de prefacturas",
     "divergence:billing-increment-not-mapped": "Unidad de tiempo no traída",
     "divergence:billing-increment-not-mapped.help":

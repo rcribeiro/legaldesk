@@ -62,6 +62,14 @@ internal sealed partial class BillingArrangementsPreload(
     /// <summary>After Legal's Clients and Matters (100) and Professional references (205); before Time Entries (300).</summary>
     public int Order => 250;
 
+    /// <summary>The cap Pre-load's warnings (billing-methods-m3.md §6, §7 question 7).</summary>
+    public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } =
+    [
+        new("cap-consumed-rate-missing", "spec:billing-methods-m3"), // an invoice in another currency with no rate of its own: left out of the consumed amount
+        new("cap-shared-by-group", "spec:billing-methods-m3"), // one cap for a group of capped Casos (SISJURI gave each its own)
+        new("invoice-cap-balance-orphaned", "spec:billing-methods-m3"), // a balance on a Caso with no per-invoice cap: not brought
+    ];
+
     public IReadOnlyCollection<string> MappedColumns { get; } =
     [
         .. Columns("CAD_REGRA_FATURAMENTO", "ID_REGRA_FATURAMENTO", "NOME", "ID_CLIENTE", "ID_MOEDA", "ID_TIPOHONORARIO", "COBRAR_DESPESA", "COBRAR_TABELADO",
@@ -126,6 +134,9 @@ internal sealed partial class BillingArrangementsPreload(
 
         // SISJURI's instalments, on the arrangements the groups and children moves just settled (prebill-emission.md §6.1.1).
         await SisjuriInstalmentsAsync(context, s, ct);
+
+        // SISJURI's cap consumption and carried balances, on the arrangements whose caps the groups set (billing-methods-m3.md §6).
+        await SisjuriCapsAsync(context, s, ct);
     }
 
     private const string ChildReason = "Caso filho faturado pelas regras do caso principal";
