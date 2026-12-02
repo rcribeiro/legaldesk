@@ -11,15 +11,16 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// (<c>CAD_CLIENTE.COD_CLIENTE</c>, <c>CAD_CASO.COD_CASO</c>) when the code is numeric. So every key is compared normalised on both
 /// sides, and LegalDesk 12's numeric column is preferred when it is filled.
 /// <para>
-/// One instance per run: the Clients it resolves are kept (code → LegalDesk 12 ids, at most the run's distinct Clients, about
-/// 100 bytes each: 5 MB for 50,000 Clients), so <c>CAD_CLIENTE</c> is read once per Client, not once per page.
+/// One instance per run: <c>CAD_CLIENTE</c> is read once, on first use (code → LegalDesk 12 ids, about 100 bytes a Client: 5 MB for
+/// 50,000 Clients), never once per page.
 /// </para>
 /// </summary>
 internal sealed class LegacyCodes(ILegacySource source)
 {
     public const int PageSize = 500;
 
-    private readonly Dictionary<string, List<string>> clients = new(StringComparer.Ordinal);
+    // Every LegalDesk 12 Client by its normalised SISJURI code, loaded once per run on first use (CAD_CLIENTE is small).
+    private Dictionary<string, List<string>>? clients;
     private readonly HashSet<string> ambiguous = new(StringComparer.Ordinal);
 
     /// <summary>A code as a key: trimmed, and without leading zeros when numeric ('0001' and 1 are the same Caso).</summary>
@@ -32,42 +33,44 @@ internal sealed class LegacyCodes(ILegacySource source)
     public static string CasoKey(string client, string caso) => $"{Code(client)}/{Code(caso)}";
 
     /// <summary>
-    /// Whether a SISJURI Client code names two LegalDesk 12 Clients with different codes ('0102' and '102'): the caller applies nothing to
-    /// either and reports it. Branches of one Client (the same code, another <c>LOJA</c>) are not ambiguous.
+    /// Whether a SISJURI Client code names two LegalDesk 12 Clients with different codes ('0102' and '102', or two codes sharing one
+    /// numeric <c>COD_CLIENTE</c>): the caller applies nothing to either and reports it. Branches of one Client (the same code, another
+    /// <c>LOJA</c>) are not ambiguous. Known once <see cref="ClientsAsync"/> has run.
     /// </summary>
     public bool IsAmbiguous(string code) => ambiguous.Contains(Code(code));
 
     /// <summary>
-    /// The LegalDesk 12 Clients (<c>id_cliente</c>) of SISJURI Client codes, by normalised code. Codes not seen before are read by
-    /// <c>CAD_CLIENTE.COD_CLIENTE</c> (numeric) and by <c>CODIGO</c> without leading zeros, 500 codes per query, once per run.
+    /// The LegalDesk 12 Clients (<c>id_cliente</c>) of SISJURI Client codes, by normalised code. On first use the whole of
+    /// <c>CAD_CLIENTE</c> is read once (id, numeric <c>COD_CLIENTE</c>, <c>CODIGO</c>; about 100 bytes a Client, 5 MB for 50,000), each
+    /// Client filed under its numeric code when filled, else its normalised <c>CODIGO</c>; no query per page after that.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, List<string>>> ClientsAsync(IEnumerable<string> codes, CancellationToken ct)
     {
-        var wanted = codes.Select(Code).Distinct(StringComparer.Ordinal).ToList();
-        var missing = wanted.Where(c => !clients.ContainsKey(c)).ToList();
-        var s = source.Schema;
-        var raw = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        foreach (var chunk in missing.Where(IsNumber).Chunk(PageSize))
-        {
-            await ReadAsync($"SELECT c.id_cliente, c.cod_cliente, c.codigo FROM {s}.cad_cliente c WHERE c.cod_cliente IN ({string.Join(", ", chunk)})", raw, ct);
-        }
+        clients ??= await LoadClientsAsync(ct);
+        return codes.Select(Code).Distinct(StringComparer.Ordinal).ToDictionary(c => c, c => clients.GetValueOrDefault(c) ?? [], StringComparer.Ordinal);
+    }
 
-        // By the text code too, for every new code: a padded twin ('0102' next to '102') shows up as ambiguous. CAD_CLIENTE is small.
-        foreach (var chunk in missing.Chunk(PageSize))
+    private async Task<Dictionary<string, List<string>>> LoadClientsAsync(CancellationToken ct)
+    {
+        var result = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var texts = new Dictionary<string, string>(StringComparer.Ordinal); // code → the first raw CODIGO seen under it
+        await foreach (var r in source.QueryAsync($"SELECT c.id_cliente, c.cod_cliente, c.codigo FROM {source.Schema}.cad_cliente c", ct))
         {
-            await ReadAsync($"SELECT c.id_cliente, c.cod_cliente, c.codigo FROM {s}.cad_cliente c WHERE NVL(LTRIM(c.codigo, '0'), '0') IN ({InList(chunk)})", raw, ct);
-        }
+            if (Text(r, "ID_CLIENTE") is not { } id)
+            {
+                continue;
+            }
 
-        foreach (var code in missing)
-        {
-            clients.TryAdd(code, []); // not found: remembered too
-            if (raw.TryGetValue(code, out var texts) && texts.Count > 1)
+            var code = Code(Text(r, "COD_CLIENTE") ?? Text(r, "CODIGO"));
+            (result.TryGetValue(code, out var list) ? list : result[code] = []).Add(id);
+            var raw = Text(r, "CODIGO") ?? "";
+            if (!texts.TryAdd(code, raw) && !string.Equals(texts[code], raw, StringComparison.Ordinal))
             {
                 ambiguous.Add(code);
             }
         }
 
-        return wanted.ToDictionary(c => c, c => clients[c], StringComparer.Ordinal);
+        return result;
     }
 
     /// <summary>
@@ -148,27 +151,6 @@ internal sealed class LegacyCodes(ILegacySource source)
     }
 
     internal static string InList(IEnumerable<string> values) => string.Join(", ", values.Select(v => $"'{v.Replace("'", "''", StringComparison.Ordinal)}'"));
-
-    private async Task ReadAsync(string sql, Dictionary<string, HashSet<string>> raw, CancellationToken ct)
-    {
-        await foreach (var r in source.QueryAsync(sql, ct))
-        {
-            // The numeric column first; a row found by it keeps its own text code for the ambiguity check.
-            var code = Code(Text(r, "COD_CLIENTE") ?? Text(r, "CODIGO"));
-            if (Text(r, "ID_CLIENTE") is not { } id)
-            {
-                continue;
-            }
-
-            var list = clients.TryGetValue(code, out var l) ? l : clients[code] = [];
-            if (!list.Contains(id, StringComparer.Ordinal))
-            {
-                list.Add(id);
-            }
-
-            (raw.TryGetValue(code, out var texts) ? texts : raw[code] = new(StringComparer.Ordinal)).Add(Text(r, "CODIGO") ?? "");
-        }
-    }
 
     private static bool IsNumber(string code) => code.Length is > 0 and <= 18 && code.All(char.IsAsciiDigit);
 

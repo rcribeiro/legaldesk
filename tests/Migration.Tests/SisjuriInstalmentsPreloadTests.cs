@@ -119,6 +119,8 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
             }
 
             Assert.Contains(second.For("fixed-fee-setting").Warnings, w => w.Code == "client-lead-days-not-migrated" && w.LegacyId == "999");
+            // 106 names two LegalDesk 12 Clients (their numeric COD_CLIENTE): neither gets its lead days (leadDays.Count above stays 3).
+            Assert.Contains(second.For("fixed-fee-setting").Warnings, w => w.Code == "client-code-ambiguous" && w.LegacyId == "106");
 
             // The delta: SISJURI canceled 103/1/3's invoice (back to N, no invoice, OBJ:777-782) and undid 103/3/1's write-off (ATU:7158-7160):
             // neither is on a Pre-bill of ours, so both are pending again. A pending row that is no longer an instalment in SISJURI is kept,
