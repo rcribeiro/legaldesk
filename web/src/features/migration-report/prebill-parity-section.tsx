@@ -61,6 +61,8 @@ const messages = defineMessages({
     title: "Pré-faturas",
     intro:
       "Cada pré-fatura do SISJURI aberta hoje, e cada uma faturada nos últimos 12 meses, recalculada aqui com os mesmos lançamentos e termos, e comparada por caso, pagador e total.",
+    capsNote:
+      "Pré-faturas com limite: o corte ou o uso do saldo é tomado do próprio SISJURI, e só a conta a partir dele é conferida (divisão entre casos, descontos, pagadores). Esta conferência ainda não mostra se a regra de limite daqui cortaria um valor diferente do SISJURI.",
     outcome: "Resultado",
     open: "Abertas",
     invoiced: "Faturadas",
@@ -104,6 +106,8 @@ const messages = defineMessages({
     title: "Prebills",
     intro:
       "Every SISJURI prebill open today, and every one invoiced in the last 12 months, recomputed here on the same entries and terms, and compared per matter, payor and total.",
+    capsNote:
+      "Prebills with a fee cap: the amount cut or drawn from the carried-over amount is taken from SISJURI itself, and only the arithmetic from there is checked (split among matters, discounts, payors). This check doesn't yet show whether the cap rule here would cut a different amount than SISJURI did.",
     outcome: "Outcome",
     open: "Open",
     invoiced: "Invoiced",
@@ -147,6 +151,8 @@ const messages = defineMessages({
     title: "Prefacturas",
     intro:
       "Cada prefactura de SISJURI abierta hoy, y cada una facturada en los últimos 12 meses, recalculada aquí con los mismos registros y términos, y comparada por asunto, pagador y total.",
+    capsNote:
+      "Prefacturas con tope: el monto cortado o usado del saldo se toma del propio SISJURI, y solo se controla la cuenta a partir de él (reparto entre asuntos, descuentos, pagadores). Este control todavía no muestra si la regla de tope de aquí cortaría un monto distinto del de SISJURI.",
     outcome: "Resultado",
     open: "Abiertas",
     invoiced: "Facturadas",
@@ -223,6 +229,7 @@ export function PrebillParitySection({ runId }: { runId: string }) {
         {amounts && <ExportButton list="prebill-parity" query={`runId=${runId}`} count={null} />}
       </div>
       <p className="text-sm text-muted-foreground">{m.intro}</p>
+      <p className="text-sm text-muted-foreground">{m.capsNote}</p>
       <Table>
         <thead>
           <tr>
