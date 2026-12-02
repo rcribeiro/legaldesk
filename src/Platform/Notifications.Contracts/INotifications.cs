@@ -10,6 +10,12 @@ namespace LegalDesk.Platform.Notifications.Contracts;
 public interface INotifications
 {
     Task NotifyAsync(Notice notice, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Takes back the unread notifications of <paramref name="kind"/> for <paramref name="recipient"/> that link to
+    /// <paramref name="link"/>, when what they announced no longer stands (a shared entry withdrawn or already answered). Read ones stay.
+    /// </summary>
+    Task WithdrawAsync(string recipient, string kind, string link, CancellationToken cancellationToken);
 }
 
 /// <summary>

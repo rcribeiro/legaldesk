@@ -36,6 +36,8 @@ public static class TimeExpenseModule
         services.AddScoped<ActivityTypeService>();
         services.AddScoped<TimeEntryService>();
         services.AddScoped<ScheduledVacationService>();
+        services.AddScoped<SharedEntryService>();
+        services.AddScoped<IEntryChangeHandler, SharedEntrySync>();
         services.AddScoped<TimeEntryCopies>();
         services.AddScoped<TimerService>();
         services.AddScoped<MonthCalendar>();
@@ -45,6 +47,8 @@ public static class TimeExpenseModule
         services.AddScoped<MatterReviewQueries>(); // Revisão por caso's two levels
         services.AddScoped<RejectionReasonService>();
         services.AddNotificationKind(TimeApprovalNotifications.Definition);
+        services.AddNotificationKind(SharedEntryNotifications.Definition);
+        services.AddNotificationKind(SharedEntryNotifications.SyncRefused);
         services.AddScoped<WorkGroupService>();
         services.AddScoped<Demo.TimeExpenseDemoData>(); // the demo Tenant's seed only (make seed)
         services.AddScoped<WorkGroupDirectory>();
@@ -77,6 +81,7 @@ public static class TimeExpenseModule
         services.AddScoped<IPreloadStep, FavoriteMattersPreload>();
         services.AddScoped<IPreloadStep, TimersPreload>();
         services.AddScoped<IPreloadStep, ScheduledVacationsPreload>();
+        services.AddScoped<IPreloadStep, SharedEntriesPreload>();
         services.AddScoped<IPreloadStep, TimeExpenseSettingsPreload>();
         services.AddScoped<IPreloadStep, CutoffSettingsPreload>();
         services.AddScoped<IPreloadStep, WorkGroupsPreload>();
@@ -108,6 +113,7 @@ public static class TimeExpenseModule
         EbillingEndpoints.Map(endpoints);
         TimerEndpoints.Map(endpoints);
         ScheduledVacationEndpoints.Map(endpoints);
+        SharedEntryEndpoints.Map(endpoints);
         return endpoints;
     }
 }

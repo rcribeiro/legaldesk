@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 
-import { NOTIFICATION_KINDS, type NotificationItem } from "./kinds";
+import type { KindText, NotificationItem } from "./kinds";
 import { notificationMessages } from "./messages";
 
 /** How often the unread count is read while the page is visible. */
@@ -28,6 +28,8 @@ export function NotificationBell() {
   const [items, setItems] = useState<NotificationItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
+  // Each kind's texts load with the first list, not with the shell (every Feature's bell texts would weigh on the entry bundle).
+  const [kinds, setKinds] = useState<Record<string, KindText> | null>(null);
 
   const readCount = useCallback(async () => {
     const result = await api.get<{ unread: number }>("/api/notifications/unread-count");
@@ -35,7 +37,11 @@ export function NotificationBell() {
   }, [api]);
 
   const readList = useCallback(async () => {
-    const result = await api.get<{ unread: number; items: NotificationItem[] }>("/api/notifications");
+    const [result, texts] = await Promise.all([
+      api.get<{ unread: number; items: NotificationItem[] }>("/api/notifications"),
+      import("./kinds").then((k) => k.NOTIFICATION_KINDS),
+    ]);
+    setKinds(texts);
     setFailed(!result.ok);
     if (result.ok) {
       setItems(result.data.items);
@@ -76,8 +82,7 @@ export function NotificationBell() {
   }
 
   const label = unread > 0 ? format(m.bellUnread, { count: count(unread) }) : m.bell;
-  const textOf = (item: NotificationItem) =>
-    NOTIFICATION_KINDS[item.kind]?.text(item.values, locale, count) ?? m.unknownKind;
+  const textOf = (item: NotificationItem) => kinds?.[item.kind]?.text(item.values, locale, count) ?? m.unknownKind;
 
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>

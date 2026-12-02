@@ -199,6 +199,13 @@ export const dataIssueMessages = defineMessages({
       "O caso ou o tipo de atividade do modelo das férias não foi trazido; valeram os de Configurações. Confira os lançamentos das férias.",
     fixedFeeInstalment: "Parcela de honorário fixo",
     workGroup: "Grupo de trabalho",
+    sharedEntry: "Lançamento vinculado",
+    "unknown-shared-status": "Situação do vínculo desconhecida",
+    "unknown-shared-status.help":
+      "No sistema anterior este lançamento vinculado tinha uma situação que não é pendente, aceito nem recusado. Ele veio pendente: o profissional aceita ou recusa em Lançamentos vinculados.",
+    "duplicate-shared-entry": "Lançamento vinculado em dobro",
+    "duplicate-shared-entry.help":
+      "No sistema anterior o mesmo lançamento foi vinculado duas vezes ao mesmo profissional, e os dois vínculos vieram. Aceite um e recuse o outro em Lançamentos vinculados.",
     "work-group-unknown-professional": "Integrante não encontrado",
     "work-group-unknown-professional.help":
       "No sistema anterior, o grupo tinha um integrante cujo profissional não veio na migração. Ele ficou de fora; se ainda faz parte do grupo, adicione-o e salve.",
@@ -550,6 +557,13 @@ export const dataIssueMessages = defineMessages({
       "The vacation template's matter or activity type wasn't brought over; the ones in Settings were used. Check the vacation's entries.",
     fixedFeeInstalment: "Flat fee installment",
     workGroup: "Work group",
+    sharedEntry: "Shared entry",
+    "unknown-shared-status": "Unknown shared entry status",
+    "unknown-shared-status.help":
+      "In the previous system this shared entry had a status that is neither pending, accepted nor rejected. It came over pending: the timekeeper accepts or rejects it in Shared entries.",
+    "duplicate-shared-entry": "Entry shared twice",
+    "duplicate-shared-entry.help":
+      "In the previous system the same entry was shared twice with the same timekeeper, and both came over. Accept one and reject the other in Shared entries.",
     "work-group-unknown-professional": "Member not found",
     "work-group-unknown-professional.help":
       "In the previous system, the group had a member whose timekeeper didn't come over in the migration. They were left out; if they still belong to the group, add them and save.",
@@ -901,6 +915,13 @@ export const dataIssueMessages = defineMessages({
       "El asunto o el tipo de actividad de la plantilla de vacaciones no se trajo; se usaron los de Configuración. Revisa los registros de las vacaciones.",
     fixedFeeInstalment: "Cuota de honorario fijo",
     workGroup: "Grupo de trabajo",
+    sharedEntry: "Registro compartido",
+    "unknown-shared-status": "Estado del registro compartido desconocido",
+    "unknown-shared-status.help":
+      "En el sistema anterior este registro compartido tenía un estado que no es pendiente, aceptado ni rechazado. Llegó pendiente: el profesional lo acepta o lo rechaza en Registros compartidos.",
+    "duplicate-shared-entry": "Registro compartido dos veces",
+    "duplicate-shared-entry.help":
+      "En el sistema anterior el mismo registro se compartió dos veces con el mismo profesional, y llegaron ambos. Acepta uno y rechaza el otro en Registros compartidos.",
     "work-group-unknown-professional": "Integrante no encontrado",
     "work-group-unknown-professional.help":
       "En el sistema anterior, el grupo tenía un integrante cuyo profesional no vino en la migración. Quedó afuera; si todavía es parte del grupo, agrégalo y guarda.",
@@ -1085,6 +1106,7 @@ export function entityLabel(m: DataIssueMessages, entity: string): string {
         professional: m.professional,
         "time-entry": m.timeEntry,
         "work-group": m.workGroup,
+        "shared-entry": m.sharedEntry,
         "fixed-fee-instalment": m.fixedFeeInstalment,
       } as Record<string, string>
     )[entity] ??

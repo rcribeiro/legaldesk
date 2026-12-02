@@ -21,6 +21,7 @@ import { inGraceWindow, matterCode, type TimeEntry } from "./api";
 import { ApprovalBadge, RejectionDetails } from "./approval-badge";
 import { formatDuration } from "./duration";
 import { copyMessages } from "./copy-messages";
+import { sharedMessages } from "./shared-messages";
 import { timeEntryMessages } from "./messages";
 
 /** A menu item that, when disabled, shows its reason next to the label (docs/ux/reference-patterns.md). */
@@ -56,6 +57,7 @@ export function TimeEntriesTable({
   onDuplicate,
   onCopy,
   onCopyToMatters,
+  onShare,
   onDelete,
   mayChange,
   mayDelete = mayChange,
@@ -93,6 +95,8 @@ export function TimeEntriesTable({
   onCopy: (entry: TimeEntry) => void;
   /** Opens "Copiar para outros casos…" (docs/specs/timesheet-productivity.md §3.4). */
   onCopyToMatters: (entry: TimeEntry) => void;
+  /** Opens "Vincular a colegas…" (docs/specs/timesheet-productivity.md §3.10); absent where sharing isn't offered. */
+  onShare?: (entry: TimeEntry) => void;
   onDelete: (entry: TimeEntry) => void;
 }) {
   const { m, date, format } = useI18n(timeEntryMessages);
@@ -100,6 +104,7 @@ export function TimeEntriesTable({
   const { m: lm } = useI18n(listMessages);
   const { m: am } = useI18n(accessMessages);
   const { m: cm } = useI18n(copyMessages);
+  const { m: sm } = useI18n(sharedMessages);
   const [confirming, setConfirming] = useState<string | null>(null);
   const { m: em } = useI18n(ebillingMessages);
   // The e-billing codes column shows only when some listed entry has codes (ADR-0037), so firms without e-billing never see it.
@@ -268,6 +273,14 @@ export function TimeEntriesTable({
                             reason={mayRecord(x) ? blocked : am.notPermitted}
                             onSelect={() => onCopy(x)}
                           />
+                          {onShare && (
+                            <ActionItem
+                              icon="group_add"
+                              label={sm.share}
+                              reason={mayRecord(x) ? null : am.notPermitted}
+                              onSelect={() => onShare(x)}
+                            />
+                          )}
                           <ActionItem
                             icon="call_split"
                             label={cm.copyToMatters}

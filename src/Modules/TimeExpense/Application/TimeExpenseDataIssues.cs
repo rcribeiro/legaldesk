@@ -15,6 +15,15 @@ internal static class TimeExpenseDataIssues
     /// <summary>Time Entries migrated with imperfect legacy values (docs/specs/time-entries.md, "Pre-load").</summary>
     public const string TimeEntry = "time-entry";
 
+    /// <summary>Shared Entries migrated from LegalDesk 12 (docs/specs/timesheet-productivity.md §6).</summary>
+    public const string SharedEntry = "shared-entry";
+
+    /// <summary>A legacy shared entry whose status is not P, A or R: migrated Pending, for the colleague to answer.</summary>
+    public const string UnknownSharedStatus = "unknown-shared-status";
+
+    /// <summary>A legacy shared entry offering the same entry to the same colleague again: both migrate; answering one settles it.</summary>
+    public const string DuplicateSharedEntry = "duplicate-shared-entry";
+
     /// <summary>Work Groups migrated with memberships that need a look (docs/specs/work-groups.md, "Pre-load").</summary>
     public const string WorkGroup = "work-group";
 
@@ -191,11 +200,30 @@ internal static class TimeExpenseDataIssues
 internal sealed class TimeExpenseDataIssueRecords(TimeExpenseDbContext db, IPersonDirectory persons) : IDataIssueRecords
 {
     public IReadOnlyCollection<string> Entities { get; } =
-        [TimeExpenseDataIssues.Professional, TimeExpenseDataIssues.TimeEntry, TimeExpenseDataIssues.WorkGroup, Preload.ScheduledVacationsPreload.Entity];
+        [TimeExpenseDataIssues.Professional, TimeExpenseDataIssues.TimeEntry, TimeExpenseDataIssues.WorkGroup, Preload.ScheduledVacationsPreload.Entity,
+            TimeExpenseDataIssues.SharedEntry];
 
     public async Task<IReadOnlyDictionary<Guid, DataIssueRecord>> DescribeAsync(string entity, IReadOnlyCollection<Guid> recordIds, CancellationToken ct)
     {
         var result = new Dictionary<Guid, DataIssueRecord>();
+        if (entity == TimeExpenseDataIssues.SharedEntry)
+        {
+            foreach (var chunk in recordIds.Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+            {
+                var offers = await (from o in db.SharedEntries.AsNoTracking()
+                                    join e in db.TimeEntries.AsNoTracking() on o.SourceEntryId equals e.Id
+                                    join p in db.Professionals.AsNoTracking() on o.ColleagueProfessionalId equals p.Id
+                                    where chunk.Contains(o.Id)
+                                    select new { o.Id, e.WorkedOn, p.Initials }).ToListAsync(ct);
+                foreach (var o in offers)
+                {
+                    result[o.Id] = new($"{o.WorkedOn:yyyy-MM-dd} · {o.Initials}", "/time-entries/shared");
+                }
+            }
+
+            return result;
+        }
+
         if (entity == TimeExpenseDataIssues.WorkGroup)
         {
             foreach (var chunk in recordIds.Chunk(500)) // Oracle allows at most 1,000 values in an IN list

@@ -41,6 +41,13 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: ["time-entries.record", "time-entries.record-for-others"],
       },
       {
+        to: "/time-entries/shared",
+        label: "sharedEntries",
+        icon: "link",
+        tour: "nav-shared-entries",
+        permission: ["time-entries.record", "time-entries.record-for-others"],
+      },
+      {
         to: "/time-entries/review",
         label: "timeReview",
         icon: "fact_check",

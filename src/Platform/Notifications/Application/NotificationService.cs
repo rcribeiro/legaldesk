@@ -34,6 +34,11 @@ internal sealed class NotificationService(NotificationsDbContext db, IEnumerable
         }
     }
 
+    /// <summary>One indexed delete (recipient first); an e-mail already sent stays sent, one still queued finds nothing to send.</summary>
+    public async Task WithdrawAsync(string recipient, string kind, string link, CancellationToken cancellationToken) =>
+        await db.Notifications.Where(n => n.Recipient == recipient && n.Kind == kind && n.Link == link && n.ReadAt == null)
+            .ExecuteDeleteAsync(cancellationToken);
+
     /// <summary>
     /// Queues a notification's e-mail, once: it first claims the notification (a conditional update of <c>EmailQueuedAt</c> from
     /// null), so two workers' outboxes can't both queue it; a queue that then fails gives the claim back for the outbox to retry.

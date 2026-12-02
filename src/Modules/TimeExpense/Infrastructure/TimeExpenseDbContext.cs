@@ -29,6 +29,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<CopyRequestKey> CopyRequestKeys => Set<CopyRequestKey>();
     public DbSet<ScheduledVacation> ScheduledVacations => Set<ScheduledVacation>();
     public DbSet<ScheduledVacationDay> ScheduledVacationDays => Set<ScheduledVacationDay>();
+    public DbSet<SharedEntry> SharedEntries => Set<SharedEntry>();
     public DbSet<MatterReviewRoute> MatterReviewRoutes => Set<MatterReviewRoute>();
     public DbSet<RejectionReason> RejectionReasons => Set<RejectionReason>();
     public DbSet<TimeEntryRejectionReason> TimeEntryRejectionReasons => Set<TimeEntryRejectionReason>();
@@ -320,6 +321,25 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         vacationDay.Property(d => d.Day).HasPortableName(this, "made_on");
         vacationDay.HasOne<ScheduledVacation>().WithMany().HasForeignKey(d => d.VacationId).OnDelete(DeleteBehavior.Cascade);
         entry.HasIndex(e => e.ScheduledVacationId); // a vacation's entries (only vacation entries are not null)
+        // Shared Entries (docs/specs/timesheet-productivity.md §3.10). No foreign key to the entries: a deleted source or colleague
+        // entry leaves the offer, withdrawn, as the record of what was offered.
+        var shared = modelBuilder.Entity<SharedEntry>();
+        shared.ToTable(this.PortableTable("shared_entry"), t => t.HasAllowedValues<SharedEntryStatus>(this, "status"));
+        shared.Property(x => x.Id).ValueGeneratedNever();
+        shared.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+        shared.HasOne<Professional>().WithMany().HasForeignKey(x => x.ColleagueProfessionalId).OnDelete(DeleteBehavior.Restrict);
+        shared.HasIndex(x => new { x.ColleagueProfessionalId, x.Status, x.OfferedAt, x.Id }); // the colleague's inbox, keyset
+        // An entry's offers; not unique: a colleague who rejected may be offered again, and LegalDesk 12 had duplicates (migrated as they are).
+        shared.HasIndex(x => new { x.SourceEntryId, x.ColleagueProfessionalId });
+        shared.HasIndex(x => x.ColleagueEntryId);
+        shared.Property(x => x.OfferedBy).HasMaxLength(200);
+        shared.Property(x => x.AnsweredBy).HasMaxLength(200);
+        shared.Property(x => x.RejectionNote).HasMaxLength(SharedEntry.NoteMaxLength);
+        shared.Property(x => x.LegacySource).HasMaxLength(60);
+        shared.Property(x => x.LegacyId).HasMaxLength(100);
+        shared.HasIndex(x => new { x.LegacySource, x.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+        shared.Property(x => x.Version).IsConcurrencyToken();
+        shared.Ignore(x => x.Syncs);
 
         // Ways through a closed period (ADR-0042 §4).
         var unlock = modelBuilder.Entity<CutoffUnlock>();

@@ -109,6 +109,9 @@ const VacationsPage = lazy(() =>
 const RejectionReasonsPage = lazy(() =>
   import("@/features/time-entries/rejection-reasons-page").then((m) => ({ default: m.RejectionReasonsPage })),
 );
+const SharedEntriesPage = lazy(() =>
+  import("@/features/time-entries/shared-entries-page").then((m) => ({ default: m.SharedEntriesPage })),
+);
 const ReviewPage = lazy(() => import("@/features/time-entries/review-page").then((m) => ({ default: m.ReviewPage })));
 const MatterReviewPage = lazy(() =>
   import("@/features/time-entries/matter-review-page").then((m) => ({ default: m.MatterReviewPage })),
@@ -144,6 +147,7 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/time-entries/matter-review/:matterId": <MatterReviewEntriesPage />,
   "/time-entries/rejection-reasons": <RejectionReasonsPage />,
   "/time-entries/vacations": <VacationsPage />,
+  "/time-entries/shared": <SharedEntriesPage />,
   "/professionals": <ProfessionalsPage />,
   "/professionals/new": <ProfessionalEditor />,
   "/professionals/categories": <CategoriesPage />,

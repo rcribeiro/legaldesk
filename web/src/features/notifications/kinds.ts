@@ -1,6 +1,7 @@
 import { exportMessages } from "@/features/exports/messages";
 import { holidayNotificationMessages } from "@/features/firm-holidays/notification-messages";
 import { approvalNotificationMessages } from "@/features/time-entries/approval-notification-messages";
+import { sharedNotificationMessages } from "@/features/time-entries/shared-notification-messages";
 import { interpolate, type Locale } from "@/i18n/locale";
 
 /** A notification as the API returns it. */
@@ -73,4 +74,37 @@ export const NOTIFICATION_KINDS: Record<string, KindText> = {
       return interpolate(n === 1 ? m.notifyOne : m.notifyMany, { count: count(n), date: fixBy });
     },
   },
+  // A colleague shared a time entry with the User (docs/specs/timesheet-productivity.md §3.10): who and the day, nothing else.
+  "time-entries.shared": {
+    label: {
+      "pt-BR": sharedNotificationMessages["pt-BR"].kindLabel,
+      en: sharedNotificationMessages.en.kindLabel,
+      es: sharedNotificationMessages.es.kindLabel,
+    },
+    text: (values, locale) =>
+      interpolate(sharedNotificationMessages[locale].notify, {
+        who: values.offeredBy ?? "",
+        day: isoDay(values.day, locale),
+      }),
+  },
+  // A change of the User's entry couldn't reach a colleague's accepted copy (spec §3.10): which colleague and the day.
+  "time-entries.shared-sync-refused": {
+    label: {
+      "pt-BR": sharedNotificationMessages["pt-BR"].syncLabel,
+      en: sharedNotificationMessages.en.syncLabel,
+      es: sharedNotificationMessages.es.syncLabel,
+    },
+    text: (values, locale) =>
+      interpolate(sharedNotificationMessages[locale].syncNotify, {
+        who: values.colleague ?? "",
+        day: isoDay(values.day, locale),
+      }),
+  },
 };
+
+/** An ISO day from a notification's values, as a date in the User's language; empty when absent. */
+function isoDay(value: string | undefined, locale: Locale): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value ?? "")
+    ? new Intl.DateTimeFormat(locale, { timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`))
+    : "";
+}

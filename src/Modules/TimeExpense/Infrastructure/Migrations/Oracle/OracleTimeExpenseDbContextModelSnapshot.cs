@@ -883,6 +883,104 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.ToTable("SCHEDULED_VACATION_DAY", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.SharedEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<DateTimeOffset?>("AnsweredAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("ANSWERED_AT");
+
+                    b.Property<string>("AnsweredBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("ANSWERED_BY");
+
+                    b.Property<Guid?>("ColleagueEntryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("COLLEAGUE_ENTRY_ID");
+
+                    b.Property<int?>("ColleagueEntryVersion")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("COLLEAGUE_ENTRY_VERSION");
+
+                    b.Property<Guid>("ColleagueProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("COLLEAGUE_PROFESSIONAL_ID");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_ID");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("LEGACY_SOURCE");
+
+                    b.Property<DateTimeOffset>("OfferedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("OFFERED_AT");
+
+                    b.Property<string>("OfferedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("OFFERED_BY");
+
+                    b.Property<string>("RejectionNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("REJECTION_NOTE");
+
+                    b.Property<Guid>("SourceEntryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("SOURCE_ENTRY_ID");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("STATUS");
+
+                    b.Property<bool>("SyncNarrative")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("SYNC_NARRATIVE");
+
+                    b.Property<bool>("SyncTime")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("SYNC_TIME");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION");
+
+                    b.HasKey("Id")
+                        .HasName("PK_SHARED_ENTRY");
+
+                    b.HasIndex("ColleagueEntryId")
+                        .HasDatabaseName("IX_SHARED_ENTRY_COLLEAGUE_ENTRY_ID");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_SHARED_ENTRY_LEGACY_SOURCE_LEGACY_ID")
+                        .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
+
+                    b.HasIndex("SourceEntryId", "ColleagueProfessionalId")
+                        .HasDatabaseName("IX_SHARED_ENTRY_SOURCE_ENTRY_ID_COLLEAGUE_PROFESSIONAL_ID");
+
+                    b.HasIndex("ColleagueProfessionalId", "Status", "OfferedAt", "Id")
+                        .HasDatabaseName("IX_SHARED_ENTRY_COLLEAGUE_PROFESSIONAL_ID_STATUS_OFFERED_AT_ID");
+
+                    b.ToTable("SHARED_ENTRY", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SHARED_ENTRY_STATUS", "STATUS IN ('Pending', 'Accepted', 'Rejected', 'Withdrawn')");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.StatusChange", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1821,6 +1919,16 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("FK_SCHEDULED_VACATION_DAY_SCHEDULED_VACATION_VACATION_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.SharedEntry", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ColleagueProfessionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SHARED_ENTRY_PROFESSIONAL_COLLEAGUE_PROFESSIONAL_ID");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.StatusChange", b =>

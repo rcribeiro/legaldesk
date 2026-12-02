@@ -476,6 +476,24 @@ INSERT INTO ldesk.cad_agendamento_ferias (id_agendamento_ferias, id_profissional
 -- af-5: approved too, overlapping af-1 (LegalDesk 12 allowed it): its days after af-1 are scheduled on their own, with a Data Issue.
 INSERT INTO ldesk.cad_agendamento_ferias (id_agendamento_ferias, id_profissional, situacao, aprovacao_gestor, aprovacao_rh, periodo_inicial, periodo_final, timesheet_model, timesheet_finalizado)
   VALUES ('af-5', 'prof-1', 'F', 'A', 'A', TIMESTAMP '2030-03-07 00:00:00 -03:00', TIMESTAMP '2030-03-12 00:00:00 -03:00', '{"TipoAtividadeId":"act-1"}', 'N');
+-- Shared entries (LDESK.FAT_TIMESHEETVINCULADO, DDL:10715-10762, without tablespaces and the licence key): one accepted with
+-- the colleague's entry (ts-2) and time kept in step, one pending, one rejected, one with an unknown status, and the pending one
+-- offered again to the same colleague (no unique key in LegalDesk 12).
+CREATE TABLE ldesk.fat_timesheetvinculado (
+  id_timesheetvinculado VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_timesheet VARCHAR2(50) NOT NULL,
+  id_profissional VARCHAR2(50) NOT NULL, id_timesheet_novo VARCHAR2(50), sincroniza_tempo VARCHAR2(1) DEFAULT 'S' NOT NULL,
+  sincroniza_descricao VARCHAR2(1) DEFAULT 'S' NOT NULL, situacao VARCHAR2(1) DEFAULT 'P' NOT NULL, data_inclusao TIMESTAMP WITH TIME ZONE,
+  usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50));
+INSERT INTO ldesk.fat_timesheetvinculado (id_timesheetvinculado, id_timesheet, id_profissional, id_timesheet_novo, sincroniza_tempo, sincroniza_descricao, situacao, data_inclusao, usuario_inclusao, data_alteracao, usuario_alteracao)
+  VALUES ('tv-1', 'ts-1', 'prof-2', 'ts-2', 'S', 'N', 'A', TIMESTAMP '2024-03-04 18:00:00 -03:00', 'usuario.ficticio', TIMESTAMP '2024-03-05 09:30:00 -03:00', 'outro.ficticio');
+INSERT INTO ldesk.fat_timesheetvinculado (id_timesheetvinculado, id_timesheet, id_profissional, situacao, data_inclusao, usuario_inclusao)
+  VALUES ('tv-2', 'ts-5', 'prof-1', 'P', TIMESTAMP '2025-01-10 18:00:00 -03:00', 'usuario.ficticio');
+INSERT INTO ldesk.fat_timesheetvinculado (id_timesheetvinculado, id_timesheet, id_profissional, situacao, data_inclusao, usuario_inclusao, data_alteracao, usuario_alteracao)
+  VALUES ('tv-3', 'ts-4', 'prof-1', 'R', TIMESTAMP '2022-05-02 18:00:00 -03:00', 'usuario.ficticio', TIMESTAMP '2022-05-03 10:00:00 -03:00', 'outro.ficticio');
+INSERT INTO ldesk.fat_timesheetvinculado (id_timesheetvinculado, id_timesheet, id_profissional, situacao)
+  VALUES ('tv-4', 'ts-1', 'prof-6', 'X');
+INSERT INTO ldesk.fat_timesheetvinculado (id_timesheetvinculado, id_timesheet, id_profissional, situacao)
+  VALUES ('tv-5', 'ts-5', 'prof-1', 'P');
 -- Preferences (LDESK.SIS_PREFERENCIA, "Instalação LegalDesk 01 - Estrutura Dados.sql":366-390, without tablespaces), only those
 -- the Pre-load maps to Tenant Settings (ADR-0044): a 6-minute Billing Increment, the Complementary Time Client and its Vacation
 -- Matter (ids of CAD_CLIENTE and CAD_CASO, as LegalDesk 12 stores them).
