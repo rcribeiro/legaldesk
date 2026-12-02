@@ -10,32 +10,21 @@ UPDATE rcr.fatpasta SET cliente = cod_cliente;
 CREATE TABLE rcr.tabconv (cod_conv NUMBER NOT NULL PRIMARY KEY, codigo VARCHAR2(3) NOT NULL, codigo2 VARCHAR2(3) NOT NULL, tipo VARCHAR2(1) NOT NULL);
 CREATE TABLE ssjr.fat_cambiofatura (orgncodig NUMBER NOT NULL, fatura NUMBER NOT NULL, cod_conv NUMBER NOT NULL, valor NUMBER(17,7));
 CREATE TABLE rcr.wo (wonfatura NUMBER NOT NULL, wonorgncodig NUMBER NOT NULL, wocsituacao VARCHAR2(1));
--- SISJURI's general rate functions, reduced to a dated table (the real bodies read RCR's conversion tables): the Pre-load calls them read-only.
-CREATE TABLE rcr.conversao_sintetica (moeda1 VARCHAR2(3), moeda2 VARCHAR2(3), dia DATE, valor NUMBER(17,7));
-INSERT INTO rcr.conversao_sintetica VALUES ('USD', 'BRL', DATE '2025-01-01', 0.2);
-INSERT INTO rcr.conversao_sintetica VALUES ('USD', 'EUR', DATE '2025-01-01', 1.1);
-CREATE OR REPLACE FUNCTION rcr.indice_conv2(m1 VARCHAR2, m2 VARCHAR2, d DATE) RETURN NUMBER IS
-  v NUMBER;
-BEGIN
-  IF m1 = m2 THEN RETURN 1; END IF;
-  SELECT MAX(valor) KEEP (DENSE_RANK LAST ORDER BY dia) INTO v FROM rcr.conversao_sintetica WHERE moeda1 = m1 AND moeda2 = m2 AND dia <= d;
-  RETURN v;
-END;
-/
-GRANT EXECUTE ON rcr.indice_conv2 TO ssjr;
-CREATE OR REPLACE FUNCTION ssjr.fat_fn_indice(m1 VARCHAR2, m2 VARCHAR2, d DATE) RETURN NUMBER IS
-BEGIN
-  RETURN rcr.indice_conv2(m1, m2, d);
-END;
-/
+-- SISJURI's daily rates (RCR.TABVAL_D by RCR.TABCONV pair), which RCR.INDICE_CONV2 and SSJR.FAT_FN_INDICE read: the rate dated the day
+-- before (TRUNC(date) − 1), else 1 / the reverse pair's. USD→BRL 0,2 on 2025-04-09 (and a decoy 0,5 on 2025-04-10, the issue day itself);
+-- EUR→USD 0,5 on 2025-06-09 only, so USD→EUR is its inverse, 2.
+CREATE TABLE rcr.tabval_d (cod_conv NUMBER NOT NULL, data DATE NOT NULL, valor NUMBER(17,7), fonte VARCHAR2(50), obs VARCHAR2(200));
+INSERT INTO rcr.tabval_d (cod_conv, data, valor) VALUES (1, DATE '2025-04-09', 0.2);
+INSERT INTO rcr.tabval_d (cod_conv, data, valor) VALUES (1, DATE '2025-04-10', 0.5);
+INSERT INTO rcr.tabval_d (cod_conv, data, valor) VALUES (2, DATE '2025-06-09', 0.5);
 CREATE TABLE ssjr.fat_limite_multipayer (cod_cliente NUMBER(10) NOT NULL, pasta NUMBER(9) NOT NULL, fatura NUMBER, orgncodig NUMBER, grupolimite NUMBER,
   valor NUMBER(17,2), moeda VARCHAR2(3), situacao VARCHAR2(1), valida VARCHAR2(1), data_atual DATE);
 
 -- Caso 1 of client 102 (m-7): overall cap 50.000,00 USD, 45.000,00 consumed before (SALDOINICIALHORA), invoice cap 10.000,00.
 -- Consumed (vpcBruto = 'N'): 5001 (USD) 3.000,00 less 100,00 gross-up; 5002 (BRL, its own rate 0,2) 1.000,00 = 200,00; 5004 (EUR, no rate
--- of its own, the general table's 1,1) 100,00 = 110,00; 5003 cancelled; 5005 not counted (CALCULARVLDISP = 'N'); 5011 (GBP) has no rate
--- anywhere (cap-consumed-rate-missing). SISJURI's consumed: 3.210,00.
--- Balance: 5001 carried 500,00; 5002 50,00 BRL = 10,00; 5003 cancelled without write-off (+70 − 70); 5007 cancelled with a standing
+-- of its own: the general table's reverse pair, 1 / 0,5) 100,00 = 200,00; 5003 cancelled; 5005 not counted (CALCULARVLDISP = 'N'); 5011
+-- (GBP) has no rate anywhere (cap-consumed-rate-missing). SISJURI's consumed: 3.300,00.
+-- Balance: 5001 carried 500,00; 5002 50,00 BRL at the previous day's 0,2 = 10,00; 5003 cancelled without write-off (+70 − 70); 5007 cancelled with a standing
 -- write-off (+30); 5008 cancelled whose write-off was cancelled (+20 − 20); 5009 in a multi-payer limit group (left out); a multi-payer
 -- use of 100,00. SISJURI's balance: 440,00.
 INSERT INTO rcr.fatura (orgncodig, numero, situacao, data_emi, cod_cliente, moeda, calcularvldisp, wo) VALUES (1, 5001, 'A', DATE '2025-03-10', '102', 'USD', 'S', 0);
@@ -59,6 +48,7 @@ INSERT INTO rcr.fatpasta (orgncodig, fatura, cod_cliente, cliente, pasta, valorh
 INSERT INTO rcr.wo VALUES (5007, 1, 'A');
 INSERT INTO rcr.wo VALUES (5008, 1, 'C');
 INSERT INTO rcr.tabconv VALUES (1, 'USD', 'BRL', 'D');
+INSERT INTO rcr.tabconv VALUES (2, 'EUR', 'USD', 'D');
 INSERT INTO ssjr.fat_cambiofatura VALUES (1, 5002, 1, 0.2);
 INSERT INTO ssjr.fat_limite_multipayer (cod_cliente, pasta, fatura, orgncodig, grupolimite, valor, moeda, situacao, valida, data_atual)
   VALUES (102, 1, 5006, 1, 1, 100, 'USD', 'F', 'S', DATE '2025-08-10');
@@ -74,6 +64,5 @@ GRANT SELECT ON rcr.tabconv TO ldesk;
 GRANT SELECT ON ssjr.fat_cambiofatura TO ldesk;
 GRANT SELECT ON ssjr.fat_limite_multipayer TO ldesk;
 GRANT SELECT ON rcr.wo TO ldesk;
-GRANT EXECUTE ON rcr.indice_conv2 TO ldesk;
-GRANT EXECUTE ON ssjr.fat_fn_indice TO ldesk;
+GRANT SELECT ON rcr.tabval_d TO ldesk;
 COMMIT;

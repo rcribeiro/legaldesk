@@ -134,10 +134,10 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
         Assert.Equal(("HORA-LG", "USD"), (feeTypes[own["m-7"].FeeTypeId!.Value], own["m-7"].Currency));
         Assert.Equal(new CapTerms { Currency = "USD", OverallAmount = 50000m, OpeningConsumed = 45000m, InvoiceAmount = 10000m }, own["m-7"].Caps);
         // SISJURI's invoiced consumption (05-rcr-caps-synthetic.sql, billing-methods-m3.md §6.1), net of gross-up: 2.900,00 in dollars,
-        // 1.000,00 BRL at its invoice's own rate 0,2, 100,00 EUR at the general table's 1,1; the cancelled, rate-less and not-counted
-        // invoices left out. Remaining 50.000 − 45.000 − 3.210 = 1.790,00.
-        Assert.Equal((true, (decimal?)3210m, (decimal?)1790m), (own["m-7"].CapsFromPreload, own["m-7"].CapLegacyConsumed, own["m-7"].CapRemaining));
-        // The per-invoice cap balance as SISJURI sums it: 500 + 10 (50 BRL) + 30 (a standing write-off) − 100 used by a multi-payer
+        // 1.000,00 BRL at its invoice's own rate 0,2, 100,00 EUR at the general table's reverse pair (1 / 0,5) the day before; the cancelled,
+        // rate-less and not-counted invoices left out. Remaining 50.000 − 45.000 − 3.300 = 1.700,00.
+        Assert.Equal((true, (decimal?)3300m, (decimal?)1700m), (own["m-7"].CapsFromPreload, own["m-7"].CapLegacyConsumed, own["m-7"].CapRemaining));
+        // The per-invoice cap balance as SISJURI sums it: 500 + 10 (50 BRL at the previous day's 0,2, not the issue day's 0,5) + 30 (a standing write-off) − 100 used by a multi-payer
         // invoice; a cancellation without write-off, one whose write-off was cancelled and an invoice of a limit group add nothing.
         Assert.Equal(440m, own["m-7"].CarriedBalance);
         var carry = await billing.CapLedger.AsNoTracking().Where(e => e.ArrangementId == own["m-7"].Id && e.LegacySource == "ssjr.fat_saldolimite").ToListAsync(ct);

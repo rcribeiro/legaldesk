@@ -25,7 +25,7 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// <c>invoice-cap-balance-per-payor</c>). Brought as a Carry ledger row per Caso, legacy key <c>ssjr.fat_saldolimite:&lt;client&gt;/&lt;pasta&gt;</c>;
 /// a re-run writes the difference as another Carry row (the ledger is append-only). A balance on a Caso with no per-invoice cap is not
 /// brought (SISJURI stops using it once <c>VALORLIMITEFAT</c> is cleared, ATU:9158-9159): warning <c>invoice-cap-balance-orphaned</c>.
-/// SISJURI's rate functions are called read-only from the login; when they can't be, the rows needing them raise the warning.</item>
+/// SISJURI's rate functions are not called: their rule is read from <c>RCR.TABVAL_D</c> (<see cref="GeneralRatesAsync"/>).</item>
 /// </list>
 /// Capped Casos are a few thousand at most: read in pages of 500, their invoice rows in one query per page, rates and multi-payer rows in
 /// one more each; our side by legacy key and coverage, 500 at a time. Reports carry codes and legacy keys only (ADR-0025).
@@ -167,7 +167,7 @@ internal sealed partial class BillingArrangementsPreload
 
         // Rates. Consumption: the invoice's own (SSJR.FAT_CAMBIOFATURA by RCR.TABCONV type D, direct, else inverted; OBJ:2659), else the
         // general table at the issue date (RCR.INDICE_CONV2(cap, currency, trunc(DATA_EMI)), OBJ:2850-2852). Balance and multi-payer use:
-        // SSJR.FAT_FN_INDICE(cap, currency, date) (ATU:9148, 9213). The general functions are SISJURI's own, called read-only.
+        // SSJR.FAT_FN_INDICE(cap, currency, date) (ATU:9148, 9213). Both general functions' rule is read from RCR.TABVAL_D, never called.
         var own = new Dictionary<(long Org, long Invoice, string From, string To), decimal>();
         var foreign = consumedRows.Where(x => !string.Equals(x.Currency, byKey[x.Caso].CapCurrencyOrOwn(x.Currency), StringComparison.Ordinal)).Select(x => (x.Org, x.Invoice)).Distinct().ToList();
         foreach (var chunk in foreign.Chunk(500))
@@ -186,11 +186,11 @@ internal sealed partial class BillingArrangementsPreload
             }
         }
 
-        var general = await GeneralRatesAsync(context, "rcr.indice_conv2",
+        var general = await GeneralRatesAsync(context,
             consumedRows.Where(x => !own.ContainsKey((x.Org, x.Invoice, byKey[x.Caso].CapCurrencyOrOwn(x.Currency), x.Currency))
                 && !own.ContainsKey((x.Org, x.Invoice, x.Currency, byKey[x.Caso].CapCurrencyOrOwn(x.Currency))))
                 .Select(x => (byKey[x.Caso].CapCurrencyOrOwn(x.Currency), x.Currency, x.Issued)), ct);
-        var indices = await GeneralRatesAsync(context, "ssjr.fat_fn_indice",
+        var indices = await GeneralRatesAsync(context,
             balanceRows.Select(x => (byKey[x.Caso].CapCurrencyOrOwn(x.Currency), x.Currency, x.Issued))
                 .Concat(usedRows.Select(x => (byKey[x.Caso].CapCurrencyOrOwn(x.Currency), x.Currency, x.At))), ct);
 
@@ -349,33 +349,43 @@ internal sealed partial class BillingArrangementsPreload
     }
 
     /// <summary>
-    /// SISJURI's general rate function (<paramref name="function"/>(cap, currency, date)) for each distinct need, 100 per query; none when the
-    /// function can't be called from this login (the rows then raise <c>cap-consumed-rate-missing</c>).
+    /// SISJURI's general rate for each distinct need, read directly as <c>RCR.INDICE_CONV2</c> and <c>SSJR.FAT_FN_INDICE</c> compute it (the same
+    /// rule; their bodies read from the reference environment, 2026-12-02): 1 in the same currency; else <c>RCR.TABVAL_D.VALOR</c> of the
+    /// <c>RCR.TABCONV</c> pair (<c>CODIGO</c> = cap, <c>CODIGO2</c> = the other currency, type <c>D</c>) dated the day <b>before</b> the date
+    /// (<c>TRUNC(date) − 1</c>); missing or zero, 1 / the reverse pair's. One query per 100 needs; the customer's functions are not called.
     /// </summary>
     private static async Task<Dictionary<(string Cap, string Currency, DateTime? Day), decimal>> GeneralRatesAsync(
-        PreloadContext context, string function, IEnumerable<(string Cap, string Currency, DateTime? Day)> needs, CancellationToken ct)
+        PreloadContext context, IEnumerable<(string Cap, string Currency, DateTime? Day)> needs, CancellationToken ct)
     {
         var result = new Dictionary<(string, string, DateTime?), decimal>();
         var wanted = needs.Where(n => !string.Equals(n.Cap, n.Currency, StringComparison.Ordinal) && n.Day is not null)
             .Select(n => (n.Cap, n.Currency, Day: (DateTime?)n.Day!.Value.Date)).Distinct().ToList();
+        if (wanted.Count == 0 || !await TableReadableAsync(context, "SELECT cod_conv, data, valor FROM rcr.tabval_d WHERE 1 = 0", ct))
+        {
+            return result;
+        }
+
+        const string Rates = "SELECT tc.codigo, tc.codigo2, tv.data, tv.valor FROM rcr.tabval_d tv JOIN rcr.tabconv tc ON tc.cod_conv = tv.cod_conv WHERE tc.tipo = 'D'";
         foreach (var chunk in wanted.Chunk(100))
         {
             var rows = string.Join(" UNION ALL ", chunk.Select(n =>
                 $"SELECT '{Esc(n.Cap)}' AS de, '{Esc(n.Currency)}' AS para, DATE '{n.Day!.Value:yyyy-MM-dd}' AS dia FROM dual"));
-            try
+            await foreach (var r in context.Source.QueryAsync($"""
+                SELECT q.de, q.para, TO_CHAR(q.dia, 'YYYY-MM-DD') AS dia, {RatesPreload.Num("d.valor", "direto")}, {RatesPreload.Num("i.valor", "inverso")}
+                FROM ({rows}) q
+                LEFT JOIN ({Rates}) d ON d.codigo = q.de AND d.codigo2 = q.para AND d.data = q.dia - 1
+                LEFT JOIN ({Rates}) i ON i.codigo = q.para AND i.codigo2 = q.de AND i.data = q.dia - 1
+                """, ct))
             {
-                await foreach (var r in context.Source.QueryAsync(
-                    $"SELECT q.de, q.para, TO_CHAR(q.dia, 'YYYY-MM-DD') AS dia, {RatesPreload.Num($"{function}(q.de, q.para, q.dia)", "valor")} FROM ({rows}) q", ct))
+                var key = (Text(r, "DE")!, Text(r, "PARA")!, (DateTime?)DateTime.ParseExact(Text(r, "DIA")!, "yyyy-MM-dd", CultureInfo.InvariantCulture));
+                if (RatesPreload.Decimal(r, "DIRETO") is { } direct and not 0m)
                 {
-                    if (RatesPreload.Decimal(r, "VALOR") is { } v and not 0m)
-                    {
-                        result[(Text(r, "DE")!, Text(r, "PARA")!, DateTime.ParseExact(Text(r, "DIA")!, "yyyy-MM-dd", CultureInfo.InvariantCulture))] = v;
-                    }
+                    result[key] = direct;
                 }
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                return result; // not callable here: the rows without another rate are reported
+                else if (RatesPreload.Decimal(r, "INVERSO") is { } inverse and not 0m)
+                {
+                    result[key] = 1m / inverse;
+                }
             }
         }
 
