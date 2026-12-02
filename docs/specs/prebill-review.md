@@ -179,7 +179,8 @@ They serve "Voltar ao original" and the "valor original" hint (LegalDesk 12 keep
 | `prebill_group` (new) | One row per rounding group (PE §3.6 step 1) and month when split by month. Columns: Matter position, billed-as, rate, invoice Category, rate currency, exchange-rate row, month, `lines`, `minutes`, `value_sum` (exact, `numeric(38,10)`), `amount` (`Money.Round(value_sum × factor)`) |
 | `prebill_matter` | Adds:<br>- `reviewer_professional_id`;<br>- `state`;<br>- `concluded_by/at`, `restriction`;<br>- `minutes`, `lines`, `attention` (lines whose valuation changed since generation, lines above worked, open instructions);<br>- `recalculating`;<br>- `content_version` and `amounts_version` (§3.8.2);<br>- `spread_pending` (§3.8.4) |
 | `prebill_totals` (new) | One row per Pre-bill: gross, discounts, net, expenses, total, `respread_generation`, `clean_generation`. It is separate from the `prebill` header, so amounts and state never share a row lock (§3.8.8). The header's existing total columns move here (migration copies them) |
-| `prebill_payor_total` (new) | One row per Payor of the Pre-bill. Columns: gross, discounts, net, `net_payor_currency` (`M3B` §3.4). Each is the sum of that Payor's `prebill_payor_amount` rows |
+| `prebill_payor_total` (new) | One row per Payor of the Pre-bill. Columns: gross, discounts, net, `net_payor_currency` (`M3B` §3.4). Each is the sum of that Payor's split of every section, computed in memory (§3.8.9) |
+| `prebill_payor_amount` | **No longer written for Pre-bills under review** (§3.8.9). Payor × Matter amounts are a pure function of the stored section data and the snapshot, computed on read. The Invoice and Draft Invoice slices (M5) materialise them once, at issue, in their own rows. Migration: the rows of existing Pre-bills are used once to backfill `prebill_payor_total`, then deleted; the table stays for M5's materialisation, or is renamed then. Payor-specific discount lines (`prebill_discount` with a Payor) are dropped the same way and computed on read |
 | `prebill_discount` | Source `reviewer` (new): a reviewer discount line (§3.5) |
 | `prebill_instruction` (new) | §3.7 |
 | `prebill_review_request` (new) | `Idempotency-Key` → outcome (§3.8.3). Kept 7 days |
@@ -488,7 +489,7 @@ Anyone who may edit the section writes at Matter and line level. Pre-bill level 
 | line | 1,000,000 | entry + valuation | value per the Tenant's mode (`RV` step 6) |
 | `prebill_group` | ≈ 25,000 | Σ line values (exact) | `Money.Round(Σ × factor)` once (PE §3.6 step 1) |
 | `prebill_matter` | 500 | `PrebillMath` on the Matter's groups, instalments, discounts in the snapshot, reviewer discounts | as PE §3.6 |
-| `prebill_payor_amount` | 250,000 (500 Payors × 500 Matters, per Item Kind) | `Allocation.Spread` of each Matter amount and discount line by share | each part, leftover cent per Matter (PE §3.6 step 6) |
+| Payor × Matter (not stored, §3.8.9) | computed on read: 250,000 at the target, only the requested page | `Allocation.Spread` of each Matter amount and discount line by share, plus Payor discounts and overrides from the snapshot | each part, leftover cent per Matter (PE §3.6 step 6) |
 | `prebill_payor_total` | 500 | Σ of the Payor's rows | never re-rounded |
 | `prebill` totals | 1 | Σ sections | never re-rounded |
 
@@ -497,7 +498,7 @@ Anyone who may edit the section writes at Matter and line level. Pre-bill level 
 **Two versions per section.**
 
 - `content_version` covers what reviewers edit: the section's lines, its own reviewer discounts, its instructions and its state. Edits check it, and it is bumped only by acts that change those things.
-- `amounts_version` covers the derived amounts: section totals, arrangement-level lines and Payor rows. Every recompute bumps it, and edits never check it.
+- `amounts_version` covers the derived amounts: section totals and arrangement-level lines (Payor amounts follow from them, §3.8.9). Every recompute bumps it, and edits never check it.
 
 So a re-spread over all sections (§3.8.4) never turns another reviewer's edit into `stale`. The answer carries both versions. The screen uses `amounts_version` only to know when to refresh the numbers it shows.
 
@@ -507,9 +508,9 @@ One request, one transaction, statements in this order:
 2. **Locks, in the global order of §3.8.8.** An edit never locks the Pre-bill header and never locks a section it doesn't edit. It locks only its own sections, in position order, and compares each `content_version` with what the client sent. A mismatch answers 409 `stale` with the new version, and nothing is saved.
 3. Write to the entries through `IPrebillItems` (Time & Expense's contract, same connection): the per-entry version check and the history rows. Then revalue them (§3.1).
 4. Update the lines. Adjust each touched group's `value_sum` by the difference of exact values (`new − old`) and re-round its `amount`. This is O(edited lines + groups), never the Matter's lines.
-5. Run `PrebillMath` **for the touched Matters only**. Its input is their groups, instalment lines, snapshot discounts, reviewer discounts and Payors, and for a Pre-bill split by month, the Matter's months. It gives the new section amounts, discount lines and Payor rows (≤ Payors × months × kinds per Matter).
+5. Run `PrebillMath` **for the touched Matters only**. Its input is their groups, instalment lines, snapshot discounts, reviewer discounts and Payors, and for a Pre-bill split by month, the Matter's months. It gives the new section amounts and discount lines; the Payor split follows from them (§3.8.9).
    - **When the arrangement has arrangement-level steps** (§3.8.4), the edit computes only the section's own hours, lines, groups and gross, which are always current. It marks the section's spread amounts *recalculando* (`spread_pending = true`) and **does not re-spread inline**. Step 8 bumps the dirty generation instead.
-6. Write the section, its discount lines (delete and insert), and its Payor rows, except when they wait for the re-spread (one multi-row `UPDATE … FROM (VALUES …)` on PostgreSQL, `MERGE` on Oracle, ≤ 500 per statement).
+6. Write the section and its discount lines (delete and insert). No Payor × Matter rows are stored (§3.8.9). Without arrangement-level steps, the edit splits the section's old and new amounts over the Payors in memory (≤ 500 parts, microseconds) to get each Payor's difference for step 8.
 7. Write the Pre-bill event (act, request key, counts, each touched section's totals before → after) and the request's outcome.
 8. **Last, just before commit:**
    - when there are no arrangement-level steps, add the difference per Payor to `prebill_payor_total` in one statement, which locks its rows in Payor-position order;
@@ -542,7 +543,8 @@ Some steps of `PrebillMath` work on the whole Pre-bill and then spread the resul
 **How.**
 
 - `PrebillMath` runs over the whole Pre-bill in memory, from the stored `prebill_group` sums and instalment lines of every section (≤ 25,000 groups, ≈ 5 MB, ≈ 20 ms). Lines are never read.
-- It compares the result with the stored section amounts, arrangement-level lines and Payor rows, and writes **only the rows that changed**. Sections in position order, then Payor rows, in batches of 1,000.
+- It compares the result with the stored section amounts and arrangement-level lines, and writes **only the rows that changed**, sections in position order.
+- It splits every section over its Payors **in memory** (§3.8.9; 500 × 500 = 250,000 decimal parts, a few ms), sums them per Payor, and writes only the `prebill_payor_total` rows that changed (≤ 500).
 - It re-reserves the cap in its final transaction: this Pre-bill's Cap Ledger reservation row is updated under the arrangement's lock (`M3` §3.6), in the order of §3.8.8.
 - It bumps `amounts_version`, never `content_version`.
 
@@ -550,27 +552,26 @@ Some steps of `PrebillMath` work on the whole Pre-bill and then spread the resul
 
 1. Read `respread_generation` *g*, without locking.
 2. Read every section's groups and instalments (≈ 25,000 group rows) and run `PrebillMath` over the whole Pre-bill in memory.
-3. In transactions of 50 sections, lock those sections in position order and write their changed arrangement-level lines, amounts and Payor rows. Then, last, write the difference to `prebill_payor_total` and to the `prebill_totals` row, and commit.
+3. In **one transaction**, lock the sections whose rows changed, in position order, and write their arrangement-level lines and amounts (≤ 500 section rows and their lines). Then, last, write the changed `prebill_payor_total` rows and the `prebill_totals` row, and commit.
 4. In a final transaction, lock the arrangement row (when it has a cap), then this Pre-bill's Cap Ledger row, then the `prebill_totals` row. Write the reservation and set `clean_generation = g`, and commit.
 5. If `respread_generation` > *g*, go back to step 1. The job never takes the Pre-bill header.
 
 **What the screens show while it is behind.**
 
 - Each section's own hours, lines and gross are always current.
-- The spread amounts, the section and Pre-bill net, and the Payor rows of a section with `spread_pending` show "recalculando". The same goes for everything that depends on them: the Misto allowance, the minimum top-up, caps, fixed discounts, the Pre-bill discount and the Payor totals.
+- The spread amounts, the section and Pre-bill net, and the Payor split of a section with `spread_pending` show "recalculando". The same goes for everything that depends on them: the Misto allowance, the minimum top-up, caps, fixed discounts, the Pre-bill discount and the Payor totals.
 - The screen refreshes when `amounts_version` moves.
 
 **Budget (asserted by the weekly performance suite at 500 sections × 500 Payors):**
 
-- **One pass, < 1 s:** reading the ≈ 25,000 groups, computing, and writing the section rows and arrangement-level lines.
-- **Payor rows, ≤ 5 s more:** a proportional spread changes nearly all 250,000 of them. The Payors tab stays *recalculando* until they are written.
-- **Edit-to-settled latency, < 6 s** at the target, and < 1 s when Matters × Payors ≤ 20,000.
+- **End to end, < 1 s:** reading the ≈ 25,000 groups (≈ 150 ms), computing the whole Pre-bill and the 250,000 Payor parts in memory (≈ 30 ms), and writing ≤ 500 section rows, their arrangement-level lines and ≤ 500 Payor totals (≈ 300 ms).
+- **Edit-to-settled latency, < 1 s** at the target, plus the job's start (≤ 200 ms on the worker queue).
 
 The suite measures each phase separately and fails above budget.
 
 **Refusing while it is behind.** Forward, the conclusion of the last open section, and issue lock the header (§3.8.8) and then answer 409 `recalculating` while `respread_generation` ≠ `clean_generation`. The screen says "Recalculando valores; tentaremos de novo" and retries every 2 s. Edits are never refused for this.
 
-- **No such steps** (a plain hourly arrangement with percentage discounts only): there is no job. The edit writes its section's Payor rows and the totals by difference (§3.8.2), which is the < 100 ms path. With steps, the edit itself is the same < 100 ms path, and the spread follows within the budget above.
+- **No such steps** (a plain hourly arrangement with percentage discounts only): there is no job. The edit writes its section and the Payor and Pre-bill totals by difference (§3.8.2), which is the < 100 ms path. With steps, the edit itself is the same < 100 ms path, and the spread follows within the budget above.
 
 **Correctness rule.** After any sequence of acts, the stored layers equal a full `PrebillMath` run over the stored lines, to the cent. A property test replays random act sequences and compares, Misto, minimum and caps included (§4 "How it is tested"). A nightly check compares the layers of open Pre-bills and repairs drift with an alert. It should never find any.
 
@@ -608,7 +609,7 @@ LegalDesk 12 has only "back to original", which drops every edit rather than one
 2. the Pre-bill header (`prebill`);
 3. sections (`prebill_matter`), in position order;
 4. Time Entries, through `IPrebillItems`, in id order;
-5. rows owned by the locked sections: lines, groups, discount lines, Payor rows;
+5. rows owned by the locked sections: lines, groups, discount lines and arrangement-level lines;
 6. `prebill_payor_total`, in Payor-position order;
 7. the Cap Ledger row of this Pre-bill;
 8. the `prebill_totals` row.
@@ -637,6 +638,20 @@ The two cases the review found are now impossible:
 Edits don't serialize on a Pre-bill-wide row either. They share only level 8, which is held for one `UPDATE` and the commit (a few ms).
 
 **Timeouts.** `lock_timeout` is 5 s on PostgreSQL and `FOR UPDATE WAIT 5` on Oracle, a safety net for long jobs and not part of the design. When one expires, the request answers 409 `busy`, "outro revisor está salvando; tente de novo", and nothing is saved.
+
+#### 3.8.9 Payor × Matter amounts are computed, not stored
+
+The split of a Matter over the Payors is **local to that Matter**. It is computed with `Allocation.Spread` of each of the section's stored amounts and discount lines by the snapshot's shares, with the leftover cent inside the Matter (PE §3.6 step 6), plus the Payor-specific discounts and overrides in the snapshot. So it is a pure function of the section's stored rows and the snapshot. `PrebillMath` exposes it as `SplitSection(section, arrangementLines, snapshot)`, and the emission, the re-spread, the Payor totals and the read endpoints all call it (one money path).
+
+- **Stored:** the sections (with their arrangement-level lines and discount lines), the ≤ 500 `prebill_payor_total` rows, and `prebill_totals`. Nothing per Payor × Matter.
+- **On read:**
+  - a section's Payors view splits that one section (≤ 500 parts);
+  - the Pagadores tab lists the stored Payor totals;
+  - a Payor's Matters page splits the page's 50 sections and keeps that Payor's part.
+  
+  This costs microseconds per section and never reads lines.
+- **At issue** (Draft Invoice, Invoice; M5): the split is materialised once into the issued documents' rows, so an issued amount never depends on a later code change.
+- **Tests:** a property test checks that the on-read split of every section, summed per Payor, equals the stored `prebill_payor_total` and equals a full `PrebillMath` run, to the cent, over the random act sequences of §4.
 
 ### 3.9 Bulk by filter, in the background
 
@@ -697,7 +712,7 @@ A bulk action carries either `lineIds` (≤ 500, synchronous) or a **filter** wi
 Expense lines arrive with the expenses Spec. Nothing here assumes time:
 
 - A line has a `kind`, and every action declares the kinds it accepts.
-- The layers sum per Item Kind (`prebill_payor_amount` already has `item_kind`).
+- The layers sum per Item Kind (sections and Payor totals keep a column per kind, and the on-read split takes the kind).
 - The lines grid has a kind tab (*Horas* / *Despesas*).
 - Bulk filters take the kind.
 - Write-off, remove, defer and non-billable are kind-neutral.
@@ -742,8 +757,8 @@ All under `prebills.view`, or Section Reviewer visibility (§3.2). Amounts need 
 | `GET /api/prebills/{id}` | **Changed:** header, totals, states, section counts per state, top 10 Payors by net, Billing Issues of its unit, `recalculating` / `progress`, `valuesChanged`. **No Payor × Matter rows** (audit §1.5) |
 | `GET /api/prebills/{id}/professionals?after&pageSize` | per billed-as Professional and rate: lines, minutes, value; keyset (name, id), ≤ 100 |
 | `GET /api/prebills/{id}/matters?sort=position\|net\|minutes\|attention&dir&state&reviewer=me\|{id}\|none&q&after&pageSize` | sections: code, title, reviewer, state, lines, minutes, gross, discounts, net, attention, version; keyset on (sort key, position), 25–100; `q` searches code and title in the section index |
-| `GET /api/prebills/{id}/matters/{matterId}` | one section: amounts, discount lines, instructions, state history, version, and its first 50 Payor rows (`payorsNext` cursor) |
-| `GET /api/prebills/{id}/matters/{matterId}/payors?after` | the section's Payor rows, keyset 50 |
+| `GET /api/prebills/{id}/matters/{matterId}` | one section: amounts, discount lines, instructions, state history, versions, and its split over the first 50 Payors (`payorsNext` cursor), **computed on read** (§3.8.9) |
+| `GET /api/prebills/{id}/matters/{matterId}/payors?after` | the section's split over the Payors, computed on read for the whole section (≤ 500 parts, in memory) and returned 50 at a time in Payor order |
 | `GET /api/prebills/{id}/lines?matterId&professionalId&from&to&activityTypeId&state&kind&edited&aboveWorked&hasInstruction&sort=day\|professional\|value&dir&after&pageSize` | ≤ 200 per page (web asks 100); with each entry's Narrative, Activity Type, Worked, Billable and Productive Time, both review states, originals, `edited` |
 | `GET /api/prebills/{id}/lines/count?<same filter>` | the count for "selecionar todos os N" |
 | `GET /api/prebills/{id}/payors?sort=position\|net&after` / `…/payors/{position}/matters?after` | Payor totals, keyset 50; one Payor's Matters, keyset 50 |
@@ -788,7 +803,7 @@ Per `docs/ux/reference-patterns.md`.
 
 **`/prebills/:id/matters/:matterId` (section page, new route):**
 
-- **Section header:** reviewer, state, totals, discount lines, Payor split collapsed (paged when opened), and the actions *Concluir* (and *com restrições*), *Editar total*, *Desconto*, *Acumular acima de*, *Instruções*, *Adicionar lançamentos*.
+- **Section header:** reviewer, state, totals, discount lines, Payor split collapsed (computed on read when opened, paged, §3.8.9), and the actions *Concluir* (and *com restrições*), *Editar total*, *Desconto*, *Acumular acima de*, *Instruções*, *Adicionar lançamentos*.
 - **The lines grid:**
   - virtualized (`@tanstack/react-virtual`, MIT; new dependency, OSI licence), fetching keyset pages of 100 as the user scrolls;
   - at most 5 pages kept; pages furthest from the viewport are dropped and fetched again on return;
@@ -838,7 +853,7 @@ Together these answer "who changed what, from what, on which Pre-bill" without c
 | `prebill_line` | 30 | 1,000,000 | 300,000 a month | 15,000,000 (PE) + a few target Pre-bills |
 | `prebill_group` | 3 | ≈ 25,000 (500 Matters × ≈ 50 Professional-rate groups) | 30,000 a month | 1,500,000 |
 | `prebill_matter` | 1.3 | 500 | 26,000 a month | 1,600,000 |
-| `prebill_payor_amount` | 1–3 | 250,000 per Item Kind | as PE | 4,000,000 + target Pre-bills |
+| `prebill_payor_amount` | not written while in review (§3.8.9); materialised at issue (M5) | — | as PE | as PE, issued Pre-bills only |
 | `prebill_payor_total` | 1–3 | 500 | | 2,000,000 |
 | `prebill_event` | 5–20 | ≈ 50,000 (one per act) | | 30,000,000 |
 | `time_entry_approval_history` (kind `prebill`) | 5 per Pre-bill | up to 1,000,000 per bulk act over all lines | | +20,000,000 |
@@ -858,12 +873,11 @@ Together these answer "who changed what, from what, on which Pre-bill" without c
   The per-Professional card reads `prebill_group (prebill_id, billed_as_id)` *new*: an aggregate over ≤ 25,000 rows, < 30 ms. The `/professionals` tab pages the same aggregate.
 - *Sections page:* a Pre-bill has ≤ 500 sections (the target), so the page reads them all by `(prebill_id, position)` (exists). It filters and sorts them in memory (≤ 500 rows, ≈ 150 KB, < 5 ms), and returns the requested page with a cursor (sort key, position). There are no extra sort indexes. Matter names for the page come through `IMatterDirectory` (one call, ≤ 100 ids). `q` searches the section's copied `matter_code` / title, a *new* column copied at generation, with an index `(prebill_id, matter_code)`.
 - *Lines page:* **filter by `matter_position`** (from the section) instead of `matter_id`, so `prebill_line (prebill_id, matter_position, day, id)` (exists) serves a pure range read. This fixes the audit's §1.2 caveat: each page cost the lines of every section before it. A transfer inside the Pre-bill updates the line's `matter_position`. Sort by Professional uses `(prebill_id, matter_position, billed_as_id, day, id)` *new*. Sort by value sorts the section's range with `LIMIT 101`: the largest section is ≤ 100,000 lines at the target (≈ 80 ms top-N). Filters (Professional, day range, Activity Type, state, edited) are predicates on that range. Entry texts come through `IPrebillItems.TextsAsync` (IN ≤ 200), Professionals through `IProfessionalDirectory` (one call). Total: 4 queries.
-- *Payors tab:* `prebill_payor_total (prebill_id, payor_position)` *new* (unique), and the net index above. A Payor's Matters use `prebill_payor_amount (prebill_id, payor_position, matter_id)` (exists).
+- *Payors tab:* `prebill_payor_total (prebill_id, payor_position)` *new* (unique), and the net index above. A Payor's Matters are computed on read (§3.8.9): one page of 50 sections by `(prebill_id, position)` with their stored amounts and arrangement-level lines, split in memory, taking that Payor's part (≈ 2 queries, < 50 ms).
 - *Local edit:*
   - the lines by `(prebill_id, source_kind, source_id)` (exists, unique);
   - the groups by their key: unique index `(prebill_id, matter_position, group_key_hash, month)` *new*;
   - the section by `(prebill_id, position)`;
-  - the section's Payor rows by `(prebill_id, payor_position, matter_id)`, filtered by `matter_id` with an index `(prebill_id, matter_id, payor_position)` *new*;
   - entries by primary key.
   
   About 12 statements for one line, about 16 for 500 lines.
@@ -873,7 +887,7 @@ Together these answer "who changed what, from what, on which Pre-bill" without c
   2. Billing aggregates the groups: `SELECT matter_id, billed_as, rate, invoice_category, rate_currency, month, COUNT(*), SUM(minutes), SUM(value) FROM item_stage JOIN time_entry_valuation … GROUP BY …` (≈ 25,000 rows).
   3. `PrebillMath` runs on the groups.
   4. Lines go in with `INSERT INTO prebill_line SELECT … FROM item_stage JOIN time_entry_valuation`.
-  5. Groups, sections, discounts and Payor rows go in by multi-row insert (Payor rows 250,000: batches of 1,000).
+  5. Groups, sections, discounts and the ≤ 500 Payor totals go in by multi-row insert. No Payor × Matter rows are written (§3.8.9).
   6. The link is one `UPDATE time_entry SET on_pre_bill = 1, version = version + 1 WHERE id IN (SELECT id FROM item_stage s WHERE s.version = time_entry.version)`; an affected count below the staged count is `concurrent-change` and the unit retries (ADR-0047 §5).
   
   **≈ 30 statements, whatever the size.** On Oracle, `item_stage` is a global temporary table `ON COMMIT DELETE ROWS`. On PostgreSQL it is `CREATE TEMP TABLE … ON COMMIT DROP`, created by the contract at the start of the transaction. Statistics: an `ANALYZE` of the temp table after filling, on PostgreSQL only; Oracle uses dynamic sampling.
@@ -893,9 +907,9 @@ No OFFSET anywhere. Bulk jobs walk the Item Stage snapshot in batches of 2,000.
 - *Server:*
   - summary < 200 KB;
   - a page of ≤ 200 lines < 300 KB;
-  - a local edit holds the touched sections' groups (≤ a few hundred) and Payor rows (≤ 500 × months), < 2 MB;
-  - a cross-Matter re-spread holds every group (25,000 × ≈ 200 B = 5 MB) and builds Payor rows section by section (≤ 500 at a time), < 20 MB;
-  - an emission unit at the target holds the groups (5 MB), the snapshot with 500 Payors and contacts (≈ 1 MB) and Payor rows written in batches of 1,000. **Budget ≤ 100 MB at any size** (lines never enter the worker's memory), against ADR-0047 §8's 64 MB for ≤ 10,000 lines. A unit above 10,000 lines may use up to 100 MB; the per-installation worker cap applies.
+  - a local edit holds the touched sections' groups (≤ a few hundred) and their in-memory Payor split (≤ 500 × months parts), < 2 MB;
+  - a cross-Matter re-spread holds every group (25,000 × ≈ 200 B = 5 MB) and the 250,000 Payor parts, summed per Payor as they are computed (≈ 25 MB at most if held), < 40 MB;
+  - an emission unit at the target holds the groups (5 MB), the snapshot with 500 Payors and contacts (≈ 1 MB) and ≤ 500 Payor totals. **Budget ≤ 100 MB at any size** (lines never enter the worker's memory), against ADR-0047 §8's 64 MB for ≤ 10,000 lines. A unit above 10,000 lines may use up to 100 MB; the per-installation worker cap applies.
 - *Responses (uncompressed; target sizes asserted by tests):* summary ≤ 50 KB; sections page of 50 ≤ 30 KB; lines page of 100 ≤ 80 KB; Payors page of 50 ≤ 15 KB; edit answer ≤ 100 KB with ≤ 500 changed Payor totals.
 - **Response compression:** Host.Api turns on `UseResponseCompression` (Brotli, then gzip) for `application/json` and `application/x-ndjson` above 1 KB. It is never applied to responses that echo user input next to secrets. None of these do: tokens travel in headers.
 - *Browser:* summary + one sections page + ≤ 5 line pages (≤ 500 lines, ≈ 400 KB) + one section's Payor page. About 40 rows in the DOM. The page never holds another section's lines: opening a section drops the previous one's pages.
@@ -910,8 +924,8 @@ No OFFSET anywhere. Bulk jobs walk the Item Stage snapshot in batches of 2,000.
 | Payors page | < 150 ms |
 | local edit + recompute (≤ 500 Payors) | **< 100 ms** |
 | bulk ≤ 500 lines synchronous | < 1 s |
-| background re-spread, one pass (read ≈ 25,000 groups, compute, write section and arrangement-level rows) at 500 × 500 | < 1 s |
-| background re-spread, Payor rows at 500 × 500 | ≤ 5 s more (edit-to-settled < 6 s; < 1 s at ≤ 20,000 Matter × Payor rows) |
+| background re-spread at 500 × 500, end to end (read ≈ 25,000 groups, compute with 250,000 Payor parts, write ≤ 500 sections and ≤ 500 Payor totals) | **< 1 s** |
+| a section's Payor split on read (500 Payors) / a Payor's Matters page (50 sections) | < 50 ms |
 | bulk job | ≥ 1,000 lines per second on both databases (1,000,000 lines ≤ 17 min). The weekly suite measures it, and the target rises only when measured |
 | emission of the target Pre-bill (worker) | ≤ 5 min |
 
@@ -963,7 +977,7 @@ Response size budgets are asserted alongside (the bytes above).
   - emission ≤ 5 min and ≤ 100 MB;
   - the p95 targets above over 200 sampled requests;
   - a bulk write-off of 100,000 lines ≤ 100 s (the ≥ 1,000 lines/s floor);
-  - the background re-spread at 500 × 500, phase by phase (reading ≈ 25,000 groups and computing, one pass < 1 s; Payor rows ≤ 5 s more), and the edit-to-settled latency while 20 simulated reviewers edit;
+  - the background re-spread at 500 × 500, end to end < 1 s and phase by phase (reading ≈ 25,000 groups, computing, writing), and the edit-to-settled latency while 20 simulated reviewers edit;
   - response sizes.
   
   A regression fails the job.
@@ -1115,14 +1129,15 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
 2. **Productive Time and `deferred_until` on the Time Entry** *(feature, Time & Expense)*. Per `TE` amendment: columns, list fields, Pre-load of `HORA_PRODUTIVA`, setting `timeExpense.showProductiveTime`, the *Revisão por caso* edit with `time-entries.edit-productive-time`. Example: §3.11.
 3. **Pre-bill read side at scale, server** *(feature)*:
    - summary header without Payor × Matter;
-   - `prebill_payor_total` (backfilled by the migration from `prebill_payor_amount`);
+   - `prebill_payor_total` (backfilled by the migration from `prebill_payor_amount`, whose rows for open Pre-bills are then deleted; emission stops writing them);
+   - **Payor × Matter computed on read** (§3.8.9) with `PrebillMath`'s split function: the section's Payors endpoint and a Payor's Matters endpoint, page by page; the property test on-read = full run;
    - sections, Payors and professionals endpoints;
    - lines filtered by `matter_position`, plus the new indexes;
    - paged history;
    - response compression;
    - query and size budgets.
    
-   The current page keeps working: the header's Payor × Matter rows stay until step 4 ships, marked deprecated. This fixes audit §5 items 2, 3, 8 and 10.
+   The current page keeps working: the header's Payor × Matter rows stay until step 4 ships, marked deprecated, now computed on read for the sections shown. This fixes audit §5 items 2, 3, 8 and 10.
 4. **Pre-bill read side at scale, web** *(feature)*: the summary-first page, the Casos, Profissionais, Pagadores and Histórico tabs, the section page route with the virtualized grid (`@tanstack/react-virtual`), the Feature Guide and tours, and e2e. It then removes the deprecated header rows.
 5. **Stored groups and incremental recompute** *(internal)*:
    - `prebill_group` (filled at generation, backfilled for open Pre-bills);
