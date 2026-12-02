@@ -3,8 +3,8 @@
 #
 # Every Host.Api.Tests class is packed into SHARDS shards by its measured time (scripts/oracle-shard-timings.tsv,
 # longest first, each into the lightest shard); the last shard also runs every other test project (Pre-load into
-# Oracle included; LEGALDESK_TEST_LEGACY=1), counted as "@other-projects". A class missing from the file (a new one)
-# counts as the median class, so new classes spread over the shards instead of piling up in one. Every shard checks
+# Oracle included; LEGALDESK_TEST_LEGACY=1), counted as "@other-projects". Every class must have its row: a missing one
+# fails every shard (a new class gets an estimate until the next refresh), so the packing can't go stale silently. Every shard checks
 # that the packing assigns each listed class exactly once, and fails otherwise.
 #
 #   1..SHARDS        run that shard; writes xUnit XML reports to TestResults/oracle-shard-N, prints each class's
@@ -34,6 +34,15 @@ plan() {
   local list out
   list=$(classes)
   [[ -n "$list" ]] || { echo "No test classes listed from $DLL" >&2; exit 1; }
+  # Every class needs its row in the timings file: a missing one would be packed as the median and the shards drift until one
+  # passes the job's timeout. A new class gets an estimate here (its tests' seconds on Oracle), replaced by the next refresh.
+  local missing
+  missing=$(comm -23 <(sort -u <<< "$list") <(grep -v '^#' "$TIMINGS" | cut -f1 | sort -u))
+  if [[ -n "$missing" ]]; then
+    echo "::error title=Oracle shard timings::Host.Api.Tests classes missing from $TIMINGS (add each with an estimate in seconds, or refresh it with $0 timings):" >&2
+    sed 's/^/  /' <<< "$missing" >&2
+    exit 1
+  fi
   out=$(awk -F'\t' -v timings="$TIMINGS" '
     BEGIN {
       while ((getline line < timings) > 0) {
@@ -91,11 +100,17 @@ run_shard() {
   packing=$(plan) # outside a process substitution, so a failed listing stops the shard instead of running nothing
   mapfile -t mine < <(awk -F'\t' -v s="$shard" '$1 == s && $2 !~ /^@/ { print $2 }' <<< "$packing")
   echo "Shard $shard of $SHARDS: ${#mine[@]} Host.Api.Tests classes: ${mine[*]}"
+  echo "::group::The packing of every shard (estimated seconds per class)"
+  echo "$packing"
+  echo "::endgroup::"
+  # Each test's result as it finishes (--output Detailed), and a test that hangs for 10 minutes is named, dumped (mini) into the
+  # results directory and failed, instead of the job being cancelled at its timeout with no log.
+  local diagnose=(--output Detailed --hangdump --hangdump-timeout 10m --hangdump-type Mini)
   if ((${#mine[@]})); then
     local f=()
     for c in "${mine[@]}"; do f+=(--filter-class "$NS.$c"); done
     dotnet test --project tests/Host.Api.Tests "${f[@]}" \
-      --results-directory "$results" --report-xunit-xml --report-xunit-xml-filename Host.Api.Tests.xml "$@" || status=1
+      --results-directory "$results" --report-xunit-xml --report-xunit-xml-filename Host.Api.Tests.xml "${diagnose[@]}" "$@" || status=1
   fi
   if ((shard == SHARDS)); then
     echo "Shard $shard also runs every other test project."
@@ -104,8 +119,10 @@ run_shard() {
     for p in tests/*/*.csproj; do
       d=$(dirname "$p")
       [[ "$d" == tests/Host.Api.Tests || "$d" == tests/TestSupport ]] && continue
+      echo "$(date -u +%H:%M:%S) $d starts"
       dotnet test --project "$d" --results-directory "$results" \
-        --report-xunit-xml --report-xunit-xml-filename "$(basename "$d").xml" "$@" || status=1
+        --report-xunit-xml --report-xunit-xml-filename "$(basename "$d").xml" "${diagnose[@]}" "$@" || status=1
+      echo "$(date -u +%H:%M:%S) $d ends"
     done
   fi
 
