@@ -36,7 +36,7 @@ public sealed class BillingIssue
         NotCovered, ArrangementRepaired, ChildNotOnParent, "missing-rate", "missing-professional-period", "missing-rate-table", "rate-table-currency",
         "missing-exchange-rate", "discounts-exceed-amount", "arrangement-not-ready", "fixed-fee-incomplete", "missing-correction-index",
         "valuation-pending",
-        NotReconciled, "time-not-reviewed", "instalment-not-approved", "billing-method-not-available", "minimum-awaiting-legacy-terms", "minimum-many-periods",
+        NotReconciled, "time-not-reviewed", "instalment-not-approved", "billing-method-not-available", "minimum-many-periods",
     ];
 
     /// <summary>

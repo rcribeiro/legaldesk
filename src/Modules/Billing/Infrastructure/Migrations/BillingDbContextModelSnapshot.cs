@@ -349,10 +349,6 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("character varying(60)")
                         .HasColumnName("legacy_source");
 
-                    b.Property<bool>("MethodTermsFromPreload")
-                        .HasColumnType("boolean")
-                        .HasColumnName("method_terms_from_preload");
-
                     b.Property<decimal?>("MinimumAllowanceHours")
                         .HasPrecision(9, 2)
                         .HasColumnType("numeric(9,2)")

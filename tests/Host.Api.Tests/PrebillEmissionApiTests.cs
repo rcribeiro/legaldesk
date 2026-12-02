@@ -427,32 +427,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         }, ct).OkAsync(ct);
         Assert.Equal(("Ready", "Plain"), ((string)arrangement["status"]!, (string)arrangement["minimum"]!["variant"]!));
         var id = (string)arrangement["id"]!;
-        var resave = new
-        {
-            version = 0,
-            name = (string)arrangement["name"]!,
-            feeTypeId = minimo,
-            currency = "BRL",
-            invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
-            payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
-        };
-
-        // Terms the Pre-load set and no User has saved since (SISJURI's "billing stopped" not brought over yet): no minimum is billed.
-        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
-        {
-            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.Where(a => a.Id == Guid.Parse(id))
-                .ExecuteUpdateAsync(u => u.SetProperty(a => a.MethodTermsFromPreload, true), ct);
-        }
-
         await s.EntryAsync(s.M1, s.Cf, "2026-09-02", 30);
-        var held = await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-10-31" });
-        Assert.Equal(["minimum-awaiting-legacy-terms"],
-            (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?batchId={held}", ct))!["items"]!.AsArray().Select(i => $"{i!["code"]}").ToArray());
-        Assert.Empty((await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]!.AsArray());
-
-        // A User checks and saves the arrangement: its terms bill from now on.
-        var current = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{id}", ct))!;
-        await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{id}", resave with { version = (int)current["version"]! }, ct).OkAsync(ct);
         var september = await s.EntryAsync(s.M1, s.Cf, "2026-09-10", 30); // with 02/09's 30 min: 400,00 in September
         var october = new[] { await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 120), await s.EntryAsync(s.M1, s.Cf, "2026-10-06", 120) };
         Assert.Equal(2, october.Distinct().Count());

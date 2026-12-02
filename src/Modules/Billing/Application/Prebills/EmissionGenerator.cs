@@ -31,7 +31,6 @@ internal sealed class EmissionGenerator(
     public static readonly TimeSpan ReadinessTimeout = TimeSpan.FromSeconds(30);
 
     public const string BillingMethodNotAvailable = "billing-method-not-available";
-    public const string MinimumAwaitingLegacyTerms = "minimum-awaiting-legacy-terms";
     public const string MinimumManyPeriods = "minimum-many-periods";
     public const string ArrangementNotReady = "arrangement-not-ready";
     public const string FixedFeeIncomplete = "fixed-fee-incomplete";
@@ -79,13 +78,6 @@ internal sealed class EmissionGenerator(
             || (method is BillingMethod.FixedInstalments or BillingMethod.MinimumValue && arrangement.FixedCorrection != FixedFeeCorrection.None)) // correction: its own Spec
         {
             issues.Add(new(BillingMethodNotAvailable, firstMatter, month, 0, Json(new { method = method?.ToString() })));
-        }
-
-        // A minimum on terms the Pre-load set and no User has saved since: SISJURI's "billing stopped" isn't brought over yet (step 6), so
-        // the Caso may be one whose fees SISJURI no longer billed. Saving the arrangement (after checking it) lets it bill.
-        if (method == BillingMethod.MinimumValue && arrangement.MethodTermsFromPreload)
-        {
-            issues.Add(new(MinimumAwaitingLegacyTerms, firstMatter, month, 0, Json(new { legacyId = arrangement.LegacyId })));
         }
 
         if (arrangement.Status != ArrangementStatus.Ready)
