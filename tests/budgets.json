@@ -14,7 +14,7 @@
     "POST /api/shared-entries/accept (20 offers)": 230,
     "Pre-bill emission, per 2,000 lines": 20,
     "Missing time reminders, a run with nobody due": 5,
-    "Cap Ledger check, a run with nothing to raise": 2
+    "Cap Ledger check, a run with nothing to raise": 3
   },
   "queriesOracle": {
     "POST /api/time-entries/transfer (500 entries)": 23,

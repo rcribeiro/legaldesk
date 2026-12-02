@@ -2,6 +2,7 @@ using System.Text.Json;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Modules.Legal.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Billing.Application;
@@ -14,13 +15,30 @@ namespace LegalDesk.Modules.Billing.Application;
 /// the stored amounts and the ledger sums together (correlated sums by the ledger's index <c>(arrangement_id, at, id)</c>), so a Pre-bill
 /// committing meanwhile is seen whole or not at all; memory one page. Writes only on a difference or a resolution.
 /// </summary>
-internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock)
+internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock, IMatterDirectory matterDirectory)
 {
     public const string Mismatch = "cap-ledger-mismatch";
+
+    /// <summary>The key of the counter row whose lock one check of a Tenant holds while it runs (<see cref="BillingDbContext.NextAsync"/>).</summary>
+    public const string RunLockKey = "cap-ledger-check";
     public const string SystemUser = "system";
     public const int PageSize = 1000;
 
+    /// <summary>
+    /// One check of the Tenant, in one transaction that first takes the row lock of the counter <see cref="RunLockKey"/>: a second Worker
+    /// checking the same Tenant at the same moment waits for the first to commit, then reads the issues it wrote, so the two never insert
+    /// the same issue twice. The pages are only read (no lock on arrangements or the ledger: Pre-bills keep being written meanwhile).
+    /// </summary>
     public async Task<CapLedgerCheckResult> CheckAsync(CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.NextAsync(RunLockKey, ct);
+        var result = await CheckLockedAsync(ct);
+        await transaction.CommitAsync(ct);
+        return result;
+    }
+
+    private async Task<CapLedgerCheckResult> CheckLockedAsync(CancellationToken ct)
     {
         var now = clock.Now;
         var today = clock.Today;
@@ -111,10 +129,20 @@ internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock)
             }
         }
 
-        foreach (var issue in open.Where(i => !byMatter.ContainsKey(i.MatterId)))
+        // An open issue whose Matter has no mismatch any more: its arrangements add up, or (still differing) they are shown on another
+        // Matter now (their coverage moved), which the reason names.
+        var stillDiffering = found.ToDictionary(f => f.Arrangement, f => f.Matter);
+        var closing = open.Where(i => !byMatter.ContainsKey(i.MatterId)).ToList();
+        var movedTo = closing.Select(i => i.ArrangementId is { } id && stillDiffering.TryGetValue(id, out var m) ? m : (Guid?)null).OfType<Guid>().Distinct().ToList();
+        var codes = movedTo.Count == 0 ? new Dictionary<Guid, string>()
+            : (await matterDirectory.GetAsync(movedTo, ct)).ToDictionary(x => x.Key, x => x.Value.Code);
+        foreach (var issue in closing)
         {
+            var reason = issue.ArrangementId is { } id && stillDiffering.TryGetValue(id, out var matter)
+                ? $"moved to Matter {codes.GetValueOrDefault(matter) ?? matter.ToString()}"
+                : "cap ledger adds up";
             issue.Resolve(SystemUser, now);
-            db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Resolved, SystemUser, now, reason: "cap ledger adds up"));
+            db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Resolved, SystemUser, now, reason: reason));
         }
 
         if (db.ChangeTracker.HasChanges())
