@@ -72,6 +72,9 @@ public sealed class BillingArrangementsPreloadTests(DatabaseFixture database, Le
         Assert.Equal(100m, rules["r-maria"].Payors.Sum(p => p.Share));
         Assert.Equal([50m, 40m], rules["r-recente"].Payors.Select(p => p.Share).OrderByDescending(s => s)); // kept: not ready until fixed
         Assert.Equal(100m, Assert.Single(rules["r-consult"].Payors).Share);
+        // r-consult's fee billing was stopped in the BackOffice (ENCERRAMENTO_COBRANCA_HON, BA §4.4); the others bill.
+        Assert.Equal(("Cobrança encerrada no sistema anterior", true), (rules["r-consult"].StoppedFeesReason, rules["r-consult"].StoppedFromPreload));
+        Assert.Null(rules["r-recente"].StoppedFeesReason);
 
         // The Payors' suggested values (DESCONTO_PADRAO, ID_MOEDA, ID_IDIOMA*) were never applied by LegalDesk 12: no Payor migrates
         // with an override (billing stays as it was); the ones that would have mattered are informational Data Issues below.

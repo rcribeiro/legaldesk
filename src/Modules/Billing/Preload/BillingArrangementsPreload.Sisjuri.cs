@@ -34,6 +34,9 @@ namespace LegalDesk.Modules.Billing.Preload;
 internal sealed partial class BillingArrangementsPreload
 {
     public const string GroupSource = "ssjr.pasta";
+
+    /// <summary>The reason a migrated Billing Stopped carries (BA §4.4).</summary>
+    internal const string StoppedReason = "Cobrança encerrada no sistema anterior";
     private const string GroupEntity = "billing-group";
     private const string GroupedReason = "Caso faturado pelo agrupamento do SISJURI";
     private const string UngroupedReason = "Agrupamento desfeito no SISJURI";
@@ -50,7 +53,7 @@ internal sealed partial class BillingArrangementsPreload
     [
         .. Columns("RCR.PASTA", "COD_CLIENTE", "PASTA", "PASTAMAEFILHO", "CONTRATO", "PASTABELADO", "PASTADESPESA", "COBRARTABELADO", "DESPESAS", "DESCPADRAO",
             "COD_ENDERECO", "MOEDA", "TITULO", "TPCOBHORA", "TPCOBFIXO", "TPCOBNCOBRAR", "TIPOCOBEXCE", "EXCEDENTEFIXO", "VALORLIMITEHORA", "PERCOBEXCEDENTE",
-            "LIMHORADESC", "VALORBASE", "VALORATUALIZADO", "MOEDALIMITEHORA", "SALDOINICIALHORA", "VALORLIMITEFAT"),
+            "LIMHORADESC", "VALORBASE", "VALORATUALIZADO", "MOEDALIMITEHORA", "SALDOINICIALHORA", "VALORLIMITEFAT", "ENC_HONOR", "ENC_DESP"),
         .. Columns("SSJR.CAD_MULTIPAYER_PASTA", "COD_CLIENTE", "PASTA", "COD_ENDERECO", "PERCENTUAL"),
         .. Columns("RCR.COPIAFATURA", "CFANCODCLIENTE", "CFANCODPASTA", "CFANCODENDERECO"),
         // SISJURI's instalments (prebill-emission.md §6.1.1); DATAATUALIZACAO, TIPO_FATURA and EXITO's success-fee rows wait for milestone 3.
@@ -106,7 +109,7 @@ internal sealed partial class BillingArrangementsPreload
                 SELECT p.cod_cliente, p.pasta, p.pastamaefilho, p.contrato, p.pastabelado, p.pastadespesa, p.cobrartabelado, p.despesas, p.descpadrao,
                        p.cod_endereco, p.moeda, p.idioma, p.idioma_carta_cob, p.titulo, p.tpcobhora, p.tpcobfixo, p.tpcobncobrar, p.tipocobexce,
                        p.excedentefixo, p.valorlimitehora, p.percobexcedente, p.limhoradesc, p.valorbase, p.valoratualizado, p.moedalimitehora,
-                       p.saldoinicialhora, p.valorlimitefat
+                       p.saldoinicialhora, p.valorlimitefat, p.enc_honor, p.enc_desp
                 FROM rcr.pasta p
                 WHERE p.cod_cliente IN ({InList(clients)})
                 ORDER BY p.cod_cliente, p.pasta
@@ -468,6 +471,16 @@ internal sealed partial class BillingArrangementsPreload
             else
             {
                 continue; // no own arrangement: Legal's step reported the Matter
+            }
+
+            // Billing Stopped from the Caso whose settings the arrangement takes (BA §4.4), until a User changes it.
+            if (arrangement.StopFromPreload(mother.Stop))
+            {
+                touched.Add(arrangement.Id);
+                if (mother.Stop.Any)
+                {
+                    Add(report, "billingStopped", 1);
+                }
             }
 
             foreach (var member in members)
@@ -882,6 +895,8 @@ internal sealed partial class BillingArrangementsPreload
             ["MOEDA"] = c.Currency ?? "",
             ["IDIOMA"] = c.Language ?? "",
             ["IDIOMA_CARTA_COB"] = c.LetterLanguage ?? "",
+            ["ENC_HONOR"] = c.FeesStopped ? "S" : "N",
+            ["ENC_DESP"] = c.ExpensesStopped ? "S" : "N",
         };
         if (payors is not null)
         {
@@ -919,8 +934,15 @@ internal sealed partial class BillingArrangementsPreload
         string ClientText, string PastaText, string? MotherOf, string? ContractOf, string? ServicesCaso, string? ExpensesCaso, bool ServicesNotBilled,
         bool ExpensesNotBilled, decimal? Discount, string? Address, string? Currency, string? Language, string? LetterLanguage, string? Title, bool Hourly,
         bool Fixed, bool NoCharge, string? ExcessType, bool ExcessWithFixed, decimal? HourCap, decimal? ExcessMonths = null, decimal? HourLimit = null,
-        decimal? Base = null, decimal? UpdatedBase = null, string? CapCurrency = null, decimal? CapOpening = null, decimal? InvoiceCap = null)
+        decimal? Base = null, decimal? UpdatedBase = null, string? CapCurrency = null, decimal? CapOpening = null, decimal? InvoiceCap = null,
+        bool FeesStopped = false, bool ExpensesStopped = false)
     {
+        /// <summary>
+        /// Billing Stopped as SISJURI flags it (BA §4.4): <c>ENC_HONOR</c> stops fees; <c>ENC_DESP</c> stops expenses and flat-fee services, as
+        /// SISJURI's own sync maps it to LegalDesk 12 (<c>CContratos_SSJR</c>, S05:35028-35087). Success fees have no flag.
+        /// </summary>
+        public BillingStop Stop => new(FeesStopped ? StoppedReason : null, ExpensesStopped ? StoppedReason : null, ExpensesStopped ? StoppedReason : null);
+
         public string Client { get; } = Code(ClientText);
         public string Key { get; } = CasoKey(ClientText, PastaText);
 
@@ -938,7 +960,7 @@ internal sealed partial class BillingArrangementsPreload
                 Text(values, "IDIOMA"), Text(values, "IDIOMA_CARTA_COB"), Text(values, "TITULO"), Text(values, "TPCOBHORA") == "S", Text(values, "TPCOBFIXO") == "S",
                 Text(values, "TPCOBNCOBRAR") == "S", Text(values, "TIPOCOBEXCE"), Text(values, "EXCEDENTEFIXO") == "S", Number("VALORLIMITEHORA"),
                 Number("PERCOBEXCEDENTE"), Number("LIMHORADESC"), Number("VALORBASE"), Number("VALORATUALIZADO"), Text(values, "MOEDALIMITEHORA")?.Trim().ToUpperInvariant(),
-                Number("SALDOINICIALHORA"), Number("VALORLIMITEFAT"));
+                Number("SALDOINICIALHORA"), Number("VALORLIMITEFAT"), Text(values, "ENC_HONOR")?.Trim() == "S", Text(values, "ENC_DESP")?.Trim() == "S");
         }
     }
 }

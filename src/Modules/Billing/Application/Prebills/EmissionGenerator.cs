@@ -64,6 +64,13 @@ internal sealed class EmissionGenerator(
         var month = Months.Start(batch.FeesTo);
         var firstMatter = ranges.Select(r => r.MatterId).FirstOrDefault(arrangement.Coverage.Select(c => c.MatterId).FirstOrDefault());
 
+        // 0. Billing Stopped for fees (billing-arrangements.md §4.4; SISJURI ENC_HONOR, billing-methods-m3.md §3.2-3.3): nothing is
+        //    billed, not the time, an instalment, a minimum or an excess; the entries stay Unbilled and the arrangement shows why.
+        if (arrangement.StoppedFeesReason is not null)
+        {
+            return new PrebillNothingToBill("billing-stopped");
+        }
+
         // 1. Gates (spec §3.4 step 1).
         var method = input.FeeType?.Method;
         if (method is not (BillingMethod.Hourly or BillingMethod.FixedInstalments or BillingMethod.NoCharge)

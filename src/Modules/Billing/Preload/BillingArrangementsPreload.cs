@@ -65,7 +65,7 @@ internal sealed partial class BillingArrangementsPreload(
     public IReadOnlyCollection<string> MappedColumns { get; } =
     [
         .. Columns("CAD_REGRA_FATURAMENTO", "ID_REGRA_FATURAMENTO", "NOME", "ID_CLIENTE", "ID_MOEDA", "ID_TIPOHONORARIO", "COBRAR_DESPESA", "COBRAR_TABELADO",
-            "ATIVO", "DESCRITIVO", "OBSERVACAO", "DATA_CRIACAO"),
+            "ATIVO", "DESCRITIVO", "OBSERVACAO", "DATA_CRIACAO", "ENCERRAMENTO_COBRANCA_HON", "ENCERRAMENTO_COBRANCA_DESP", "ENCERRAMENTO_COBRANCA_TAB"),
         .. Columns("CAD_REGRA_FATURAMENTO_CASO", "ID_REGRA_FATURAMENTO", "ID_CASO"),
         .. Columns("CAD_REGRA_FATURAMENTO_PAGADOR", "ID_REGRA_FATURAMENTO", "ID_PAGADOR", "PERC_DIVISAO"),
         .. Columns("CAD_TIPOHONORARIOS", "ID_TIPOHONORARIO", "CODIGO"),
@@ -245,8 +245,12 @@ internal sealed partial class BillingArrangementsPreload(
     {
         var report = context.Report.For("billing-arrangement");
         var rules = new List<Rule>();
+        // Billing Stopped per kind (BO:4137-4139; BA §4.4), where this copy's rules have the columns.
+        var ruleColumns = await ColumnsAsync(context, s, "CAD_REGRA_FATURAMENTO", ct);
+        string Stop(string column) => ruleColumns.Contains(column) ? $"r.{column.ToLowerInvariant()}" : $"NULL AS {column.ToLowerInvariant()}";
         await foreach (var values in context.Source.QueryAsync($"""
             SELECT r.id_regra_faturamento, r.nome, r.id_cliente, r.id_moeda, r.cobrar_despesa, r.cobrar_tabelado, r.ativo, r.descritivo, r.observacao,
+                   {Stop("ENCERRAMENTO_COBRANCA_HON")}, {Stop("ENCERRAMENTO_COBRANCA_DESP")}, {Stop("ENCERRAMENTO_COBRANCA_TAB")},
                    TO_CHAR(r.data_criacao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS criada_em, t.codigo AS tipo_codigo
             FROM {s}.cad_regra_faturamento r
             LEFT JOIN {s}.cad_tipohonorarios t ON t.id_tipohonorario = r.id_tipohonorario
@@ -256,7 +260,12 @@ internal sealed partial class BillingArrangementsPreload(
             report.CountRead();
             rules.Add(new Rule(Text(values, "ID_REGRA_FATURAMENTO")!, Text(values, "NOME") ?? "", Text(values, "ID_CLIENTE")!, Text(values, "ID_MOEDA"),
                 Text(values, "COBRAR_DESPESA") == "S", Text(values, "COBRAR_TABELADO") == "S", Text(values, "ATIVO") != "N",
-                Text(values, "DESCRITIVO"), Text(values, "OBSERVACAO"), Text(values, "CRIADA_EM"), Text(values, "TIPO_CODIGO")));
+                Text(values, "DESCRITIVO"), Text(values, "OBSERVACAO"), Text(values, "CRIADA_EM"), Text(values, "TIPO_CODIGO"))
+            {
+                Stop = new BillingStop(
+                    Text(values, "ENCERRAMENTO_COBRANCA_HON") == "S" ? StoppedReason : null, Text(values, "ENCERRAMENTO_COBRANCA_TAB") == "S" ? StoppedReason : null,
+                    Text(values, "ENCERRAMENTO_COBRANCA_DESP") == "S" ? StoppedReason : null),
+            });
         }
 
         var members = new List<(string Rule, string Matter)>();
@@ -558,6 +567,7 @@ internal sealed partial class BillingArrangementsPreload(
                 report.CountCreated();
             }
 
+            arrangement.StopFromPreload(rule.Stop); // until a User changes it (BA §4.4)
             if (!rule.Active && arrangement.Active)
             {
                 arrangement.Deactivate(InactiveInLegacy, Actor, now);
@@ -1169,6 +1179,9 @@ internal sealed partial class BillingArrangementsPreload(
         string Id, string Name, string Client, string? Currency, bool BillsExpenses, bool BillsServices, bool Active, string? Narrative, string? Notes,
         string? CreatedAt, string? FeeTypeCode)
     {
+        /// <summary>Billing Stopped per kind (<c>ENCERRAMENTO_COBRANCA_HON/_TAB/_DESP</c>, BO:4137-4139).</summary>
+        public BillingStop Stop { get; init; } = new();
+
         /// <summary>Fees and success fees always; services with <c>COBRAR_TABELADO</c>; expenses with <c>COBRAR_DESPESA</c>.</summary>
         public IReadOnlyList<ItemKind> Kinds { get; } =
             [ItemKind.Fees, ItemKind.SuccessFees, .. BillsServices ? new[] { ItemKind.Services } : [], .. BillsExpenses ? new[] { ItemKind.Expenses } : []];

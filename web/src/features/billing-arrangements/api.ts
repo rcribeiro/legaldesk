@@ -229,6 +229,13 @@ export type InstalmentPreview = {
   items: { number: number; referenceStart: string; referenceEnd: string; dueDate: string; value: number | null }[];
 };
 
+export type BillingStop = {
+  fees: string | null;
+  services: string | null;
+  expenses: string | null;
+  successFees: string | null;
+};
+
 export type Arrangement = {
   id: string;
   version: number;
@@ -262,6 +269,9 @@ export type Arrangement = {
   caps: CapTerms;
   /** Null without billing.view-amounts. */
   capState: CapState | null;
+  /** Billing Stopped per Item Kind (spec §4.4): each kind's reason, null when it is billed. */
+  billingStopped: BillingStop | null;
+  billingStoppedFromPreload: boolean;
   /** True when the amounts were left out (no billing.view-amounts): saving keeps them. */
   amountsHidden?: boolean;
 };

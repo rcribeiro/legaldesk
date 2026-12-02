@@ -333,6 +333,12 @@ export const billingMessages = defineMessages({
     "method.Mixed": "Fixo e hora – misto",
     "method.MinimumValue": "Valor mínimo",
     // A Client's own installment lead days (Client page)
+    billingStopped: "Encerrar cobrança",
+    billingStoppedHelp:
+      "Um tipo de lançamento com a cobrança encerrada não é faturado: os lançamentos ficam pendentes de faturamento até a cobrança ser retomada. Diga o motivo.",
+    billingStoppedFromPreload: "Trazido do sistema anterior.",
+    stopReason: "Motivo",
+    billingStoppedBadge: "Cobrança encerrada: {kinds}",
     clientLeadDays: "Antecedência das parcelas do fixo",
     clientLeadDaysHelp:
       "Quantos dias antes do vencimento as parcelas de honorário fixo deste cliente entram na pré-fatura. Em branco vale a antecedência do escritório (Configurações › Honorário fixo).",
@@ -671,6 +677,12 @@ export const billingMessages = defineMessages({
     "method.Mixed": "Flat fee plus hourly (mixed)",
     "method.MinimumValue": "Minimum fee",
     // A Client's own installment lead days (Client page)
+    billingStopped: "Stop billing",
+    billingStoppedHelp:
+      "A kind of item whose billing is stopped isn't billed: its entries stay unbilled until billing restarts. Say why.",
+    billingStoppedFromPreload: "Brought over from the previous system.",
+    stopReason: "Reason",
+    billingStoppedBadge: "Billing stopped: {kinds}",
     clientLeadDays: "Flat fee installment lead time",
     clientLeadDaysHelp:
       "How many days before the due date this client's flat fee installments go on a prebill. Leave blank to use the firm's lead time (Settings › Flat fee).",
@@ -1010,6 +1022,12 @@ export const billingMessages = defineMessages({
     "method.Mixed": "Fijo más horas (mixto)",
     "method.MinimumValue": "Valor mínimo",
     // A Client's own installment lead days (Client page)
+    billingStopped: "Suspender facturación",
+    billingStoppedHelp:
+      "Un tipo de registro con la facturación suspendida no se factura: sus registros quedan pendientes de facturación hasta que se reanude. Indica el motivo.",
+    billingStoppedFromPreload: "Traído del sistema anterior.",
+    stopReason: "Motivo",
+    billingStoppedBadge: "Facturación suspendida: {kinds}",
     clientLeadDays: "Anticipación de las cuotas del fijo",
     clientLeadDaysHelp:
       "Cuántos días antes del vencimiento las cuotas de honorario fijo de este cliente entran en la prefactura. En blanco rige la anticipación del estudio (Configuración › Honorario fijo).",

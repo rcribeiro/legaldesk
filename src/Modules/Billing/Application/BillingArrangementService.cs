@@ -58,6 +58,7 @@ internal sealed partial class BillingArrangementService(
         .Code("capCurrency", a => a.CapCurrency)
         .Number("capReserved", a => a.CapReserved)
         .Number("carriedBalance", a => a.CarriedBalance)
+        .Boolean("billingStopped", a => a.StoppedFeesReason != null || a.StoppedServicesReason != null || a.StoppedExpensesReason != null || a.StoppedSuccessFeesReason != null)
         .Instant("updatedAt", a => a.UpdatedAt)
         .ThenBy(a => a.Id)
         .SortByDefault("name,code");
@@ -119,7 +120,10 @@ internal sealed partial class BillingArrangementService(
             ("minimum_allowance_hours", r => r.A.MinimumAllowanceHours), ("cap_currency", r => r.A.CapCurrency),
             ("cap_overall_amount", r => r.A.CapOverallAmount), ("cap_opening_consumed", r => r.A.CapOpeningConsumed),
             ("cap_reserved", r => r.A.CapReserved), ("cap_remaining", r => r.A.CapRemaining), ("cap_invoice_amount", r => r.A.CapInvoiceAmount),
-            ("carried_balance", r => r.A.CarriedBalance)]).Where(c => amounts || !AmountColumns.Contains(c.Header)).ToList());
+            ("carried_balance", r => r.A.CarriedBalance),
+            ("billing_stopped_fees", r => r.A.StoppedFeesReason is not null), ("billing_stopped_services", r => r.A.StoppedServicesReason is not null),
+            ("billing_stopped_expenses", r => r.A.StoppedExpensesReason is not null), ("billing_stopped_success_fees", r => r.A.StoppedSuccessFeesReason is not null),
+            ("billing_stopped_fees_reason", r => r.A.StoppedFeesReason)]).Where(c => amounts || !AmountColumns.Contains(c.Header)).ToList());
     }
 
     /// <summary>The list's filters, except the status (the status tabs count across it).</summary>
@@ -990,6 +994,7 @@ internal sealed partial class BillingArrangementService(
 
         problems.AddRange(ValidateDiscounts(data.Discounts, coveredMatters));
         problems.AddRange(ValidatePresentation(data.Presentation, coveredMatters));
+        problems.AddRange(ValidateStopped(data.Stopped));
         problems.AddRange(await ValidatePayorsAsync(payors, ct));
         return problems;
     }
@@ -1113,6 +1118,27 @@ internal sealed partial class BillingArrangementService(
     }
 
     /// <summary>Spec §5: "as one Matter" names a covered lead Matter or a title.</summary>
+    /// <summary>Billing Stopped (spec §4.4): a stopped kind needs its reason, at most 200 characters (the request sends "" to say "stopped, no reason").</summary>
+    private static IEnumerable<FieldProblem> ValidateStopped(BillingStop? stopped)
+    {
+        if (stopped is null)
+        {
+            yield break;
+        }
+
+        foreach (var (path, reason) in new[] { ("fees", stopped.Fees), ("services", stopped.Services), ("expenses", stopped.Expenses), ("successFees", stopped.SuccessFees) })
+        {
+            if (reason is not null && string.IsNullOrWhiteSpace(reason))
+            {
+                yield return new($"billingStopped.{path}", "reason-required", "Say why billing stops.");
+            }
+            else if (reason is { Length: > BillingStop.ReasonMaxLength })
+            {
+                yield return new($"billingStopped.{path}", "too-long", $"At most {BillingStop.ReasonMaxLength} characters.");
+            }
+        }
+    }
+
     private static IEnumerable<FieldProblem> ValidatePresentation(PresentationData? presentation, IReadOnlySet<Guid> coveredMatters)
     {
         if (presentation is null)
@@ -1517,7 +1543,8 @@ internal sealed partial class BillingArrangementService(
             a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt, [.. warnings ?? [], .. PayorsWithoutAddress(ordered, people, addresses)], a.FixedFee, a.InstalmentsNeedApproval,
             a.Discounts.OrderBy(d => d.SortOrder).ThenBy(d => d.Id).Select(d => DiscountView.From(d, d == a.StandardDiscountIn(clock.Today))).ToList(),
             new PresentationData(a.Presentation, a.PresentedAsMatterId, a.PresentedAsTitle, a.ShowLineMatter),
-            a.Excess, a.Minimum, a.Caps, CapStateView.Of(a.CapOverallAmount, a.CapOpeningConsumed, a.CapLegacyConsumed, a.CapsFromPreload, a.CapReserved, a.CarriedBalance));
+            a.Excess, a.Minimum, a.Caps, CapStateView.Of(a.CapOverallAmount, a.CapOpeningConsumed, a.CapLegacyConsumed, a.CapsFromPreload, a.CapReserved, a.CarriedBalance),
+            a.Stopped, a.StoppedFromPreload);
     }
 
     /// <summary>
@@ -1576,6 +1603,7 @@ internal sealed partial class BillingArrangementService(
             ["caps"] = a.CapOverallAmount is null && a.CapInvoiceAmount is null ? ""
                 : $"{a.CapCurrency} overall {a.CapOverallAmount?.ToString("0.00", CultureInfo.InvariantCulture)} consumed before {a.CapOpeningConsumed?.ToString("0.00", CultureInfo.InvariantCulture)} per invoice {a.CapInvoiceAmount?.ToString("0.00", CultureInfo.InvariantCulture)}",
             ["discounts"] = string.Join("; ", a.Discounts.OrderBy(d => d.SortOrder).Select(d => d.Describe())),
+            ["billingStopped"] = string.Join("; ", Enum.GetValues<ItemKind>().Where(k => a.Stopped.For(k) is not null).Select(k => $"{k}: {a.Stopped.For(k)}")),
             ["presentation"] = a.Presentation == InvoicePresentation.EachMatter ? "EachMatter"
                 : $"AsOneMatter {a.PresentedAsTitle ?? a.PresentedAsMatterId?.ToString()}{(a.ShowLineMatter ? " showLineMatter" : "")}",
             ["payors"] = string.Join("; ", a.PayorsInOrder().Select(p =>
@@ -1655,7 +1683,8 @@ public sealed record ArrangementView(
     string? CoverLetterLanguage, string? Narrative, string? Notes, bool Active, string? InactiveReason, ArrangementStatus Status, IReadOnlyList<string> Missing,
     IReadOnlyList<PayorView> Payors, IReadOnlyList<CoverageView> Coverage, string? LegacyId, string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy,
     DateTimeOffset UpdatedAt, IReadOnlyList<FieldProblem> Warnings, FixedFeeTerms FixedFee, bool InstalmentsNeedApproval,
-    IReadOnlyList<DiscountView> Discounts, PresentationData Presentation, ExcessTerms Excess, MinimumTerms Minimum, CapTerms Caps, CapStateView? CapState)
+    IReadOnlyList<DiscountView> Discounts, PresentationData Presentation, ExcessTerms Excess, MinimumTerms Minimum, CapTerms Caps, CapStateView? CapState,
+    BillingStop? BillingStopped = null, bool BillingStoppedFromPreload = false)
 {
     /// <summary>
     /// The arrangement for one without <c>billing.view-amounts</c> (billing-methods-m3.md §3.8): every amount left out, the terms' other

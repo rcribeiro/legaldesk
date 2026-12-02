@@ -20,6 +20,8 @@ import { GenerateDialog } from "@/features/prebills/generate-dialog";
 import { prebillMessages } from "@/features/prebills/messages";
 
 import { feeTypeName, type Arrangement, type ArrangementChange, type FeeType } from "./api";
+import { BillingStoppedEditor } from "./billing-stopped-editor";
+import { emptyStops, STOP_KINDS, STOP_LABEL, stopsBody, stopsOf, type StopRows } from "./billing-stopped-rows";
 import { feeTypeOptionLabel } from "./fee-type-label";
 import { CoverageEditor } from "./coverage-editor";
 import { FixedFeeTermsEditor, InstalmentsPanel } from "./fixed-fee-editor";
@@ -158,6 +160,7 @@ export function ArrangementEditor() {
   const [needApproval, setNeedApproval] = useState(false);
   const [methodTerms, setMethodTerms] = useState<MethodTermsRow>(() => methodTermsOf(null, null, null, "pt-BR"));
   const [discounts, setDiscounts] = useState<DiscountRow[]>([]);
+  const [stops, setStops] = useState<StopRows>(emptyStops);
   const [presentation, setPresentation] = useState<PresentationRow>({
     mode: "EachMatter",
     matterId: "",
@@ -183,6 +186,7 @@ export function ArrangementEditor() {
     setMethodTerms(methodTermsOf(a.excess, a.minimum, a.caps, locale));
     setDiscounts(discountRowsOf(a, locale));
     setPresentation(presentationOf(a));
+    setStops(stopsOf(a));
     setClient(a.client);
     setRefresh((r) => r + 1);
   };
@@ -282,6 +286,7 @@ export function ArrangementEditor() {
       ...methodTermsBody(methodTerms, chosenMethod, locale),
       discounts: discountsBody(discounts, locale),
       presentation: presentationBody(presentation),
+      billingStopped: stopsBody(stops),
     };
     const result = await (
       isNew
@@ -358,6 +363,15 @@ export function ArrangementEditor() {
                 <span className="text-xs text-muted-foreground">
                   {format(m.inactiveBecause, { reason: loaded.inactiveReason })}
                 </span>
+              )}
+              {loaded.billingStopped && STOP_KINDS.some((k) => loaded.billingStopped?.[k]) && (
+                <Badge tone="warning" data-testid="arrangement-billing-stopped">
+                  {format(m.billingStoppedBadge, {
+                    kinds: STOP_KINDS.filter((k) => loaded.billingStopped?.[k])
+                      .map((k) => `${m[STOP_LABEL[k]]} (${loaded.billingStopped?.[k]})`)
+                      .join("; "),
+                  })}
+                </Badge>
               )}
             </p>
           )}
@@ -583,6 +597,14 @@ export function ArrangementEditor() {
           matters={matterOptionsOf(loaded)}
           errors={errors}
           disabled={!canEdit}
+        />
+
+        <BillingStoppedEditor
+          value={stops}
+          onChange={setStops}
+          errors={errors}
+          disabled={!canEdit}
+          fromPreload={loaded?.billingStoppedFromPreload ?? false}
         />
 
         <div className="flex flex-wrap items-center gap-2">

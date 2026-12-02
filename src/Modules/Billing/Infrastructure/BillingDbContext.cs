@@ -191,6 +191,14 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         arrangement.Property(a => a.CapLegacyConsumed).HasPrecision(18, 2);
         arrangement.Property(a => a.CarriedBalance).HasPrecision(18, 2);
 
+        // Billing Stopped per Item Kind (spec billing-arrangements.md §4.4), columns prefixed stopped_.
+        arrangement.Ignore(a => a.Stopped);
+        arrangement.Ignore(a => a.AnyStopped);
+        arrangement.Property(a => a.StoppedFeesReason).HasMaxLength(BillingStop.ReasonMaxLength);
+        arrangement.Property(a => a.StoppedServicesReason).HasMaxLength(BillingStop.ReasonMaxLength);
+        arrangement.Property(a => a.StoppedExpensesReason).HasMaxLength(BillingStop.ReasonMaxLength);
+        arrangement.Property(a => a.StoppedSuccessFeesReason).HasMaxLength(BillingStop.ReasonMaxLength);
+
         // Excess and Minimum Periods (billing-methods-m3.md §3.6): one per arrangement, kind and first month.
         var period = modelBuilder.Entity<BillingPeriod>();
         period.ToTable(this.PortableTable("billing_period"), t =>

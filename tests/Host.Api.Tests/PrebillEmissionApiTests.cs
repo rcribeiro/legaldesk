@@ -252,6 +252,52 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     }
 
     [Fact(Timeout = 180_000)]
+    public async Task Billing_stopped_for_fees_bills_nothing_and_leaves_the_entries_unbilled()
+    {
+        var s = await SetupAsync("pe_stopped");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+
+        // billing-arrangements.md §4.4: M1's fees are stopped with a reason; its October entry is not billed and stays Unbilled.
+        var entry = await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 60);
+        var arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
+        object Body(object stopped) => new
+        {
+            version = (int)arrangement["version"]!,
+            name = (string)arrangement["name"]!,
+            feeTypeId = (string?)arrangement["feeType"]?["id"],
+            currency = (string)arrangement["currency"]!,
+            invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
+            payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+            billingStopped = stopped,
+        };
+        var refused = await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", Body(new { fees = "" }), ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Contains("reason-required", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        arrangement = await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", Body(new { fees = "Contrato suspenso" }), ct).OkAsync(ct);
+        Assert.Equal(("Contrato suspenso", false), ((string)arrangement["billingStopped"]!["fees"]!, (bool)arrangement["billingStoppedFromPreload"]!));
+
+        // The list filters by it, and the export says which kinds are stopped.
+        var listed = (await s.Api.GetFromJsonAsync<JsonObject>("/api/billing-arrangements?f=billingStopped:eq:true", ct))!["items"]!.AsArray();
+        Assert.Equal((string)arrangement["id"]!, (string)Assert.Single(listed)!["id"]!);
+        var csv = (await s.Api.ExportStringAsync("billing-arrangements", "f=billingStopped:eq:true", ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains("billing_stopped_fees", csv[0], StringComparison.Ordinal);
+
+        var batch = await s.BatchAsync(new { arrangementIds = new[] { (string)arrangement["id"]! }, feesTo = "2026-10-31" });
+        var unit = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}/units", ct))!["items"]![0]!;
+        Assert.Equal("billing-stopped", (string?)unit["note"]);
+        Assert.Empty((await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={arrangement["id"]}", ct))!["items"]!.AsArray());
+        Assert.Equal("Unbilled", (string)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{entry}", ct))!["billingStatus"]!);
+
+        // Restarted: the next batch bills it.
+        arrangement = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}", ct))!;
+        arrangement = await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", Body(new { }), ct).OkAsync(ct);
+        Assert.Null(arrangement["billingStopped"]!["fees"]);
+        await s.BatchAsync(new { arrangementIds = new[] { (string)arrangement["id"]! }, feesTo = "2026-10-31" });
+        Assert.Single((await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={arrangement["id"]}", ct))!["items"]!.AsArray());
+    }
+
+    [Fact(Timeout = 180_000)]
     public async Task Billing_Issues_are_collected_per_arrangement_and_never_stop_the_others()
     {
         var s = await SetupAsync("pe_issues");
