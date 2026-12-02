@@ -2,7 +2,7 @@
 
 ## 1. Status and scope
 
-**Status:** Proposed 2026-12-02, with ADR-0056. Follows ADR-0008, ADR-0026, ADR-0036, ADR-0044, ADR-0045, ADR-0048, ADR-0055.
+**Status:** Proposed 2026-12-02, with ADR-0056. Open questions (§7) decided provisionally as recommended: 1B, 2A, 3B, 4A, 5A, unless the product owner says otherwise. Follows ADR-0008, ADR-0026, ADR-0036, ADR-0044, ADR-0045, ADR-0048, ADR-0055.
 
 **Covers:** every record a Tenant keeps whose name a User reads in a picker, list, report, Pre-bill, Invoice or e-mail (§3.1). For each one: its name columns today, the change, its screens, its API and its migration on PostgreSQL and Oracle. Also the shared type, the request language, list search and sort, CSV, the Pre-load, the coverage test, and the order of delivery.
 
@@ -30,7 +30,7 @@ Screen labels: "Nome (português)" / "Name (Portuguese)" / "Nombre (portugués)"
 | # | Entity (table, module) | Name today | Where Users see it | Legacy translations |
 |---|---|---|---|---|
 | 1 | Activity Type (`activity_type`, TimeExpense) | `name` ≤ 100, `name_search` | Time Entry form picker, timesheet and review lists, time CSV, Pre-bill lines, dashboard widgets | LD12 `CAD_IDIOMA_ATIVIDADE` (DDL:4205) |
-| 2 | Category (`category`, TimeExpense; English UI: Classification) | `name` ≤ 100, no search key | Professional form and list, Rate Table rows, Pre-bill summary by Category | SISJURI `SSJR.CAD_IDIOMA_CATADVG` (printed on pre-bills); LD12 BackOffice `CAD_IDIOMA_CATEGORIA` (read by nothing, `docs/specs/professionals.md:143-144`) |
+| 2 | Category (`category`, TimeExpense; English UI: Classification) | `name` ≤ 100, no search key (the list sorts by `name` in the database, `CategoryService.cs:28`) | Professional form and list, Rate Table rows, Pre-bill summary by Category | SISJURI `SSJR.CAD_IDIOMA_CATADVG` (printed on pre-bills); LD12 BackOffice `CAD_IDIOMA_CATEGORIA` (read by nothing, `docs/specs/professionals.md:143-144`) |
 | 3 | Rejection Reason (`rejection_reason`, TimeExpense) | `name` ≤ 200, `name_search` | Reject dialog picker, the rejected entry shown to its Professional, review lists | none (`CAD_MOTIVO_REPROVACAO.DESCRICAO` only) |
 | 4 | Work Group (`work_group`, TimeExpense) | `name` ≤ 100, `name_search` (partial unique index) | Work Groups list and page, Professional tab, team filters | none (`CAD_GRUPOTS`) |
 | 5 | Firm Holiday (`firm_holiday`, Calendar) | `name` ≤ 200, no search key | Feriados do escritório, timesheet calendar, Missing Time e-mails | none (`CAD_FERIADO`); curated national holidays are platform seeds |
@@ -69,14 +69,14 @@ Rows 11 and 12 are already multilingual in their own shape: row 11 relaxes to "P
 
 ### 3.4 Request language
 
-`web/src/api/http.ts` sends `Accept-Language: <ui locale>` on every call. `RequestLanguage` (scoped service, `Tenancy.Contracts`) returns the first supported language of the header, else the Primary Language (`platform.primaryLanguage`, read through `ITenantSettings`, already cached per Tenant). No database query per request.
+`web/src/api/http.ts` sends `Accept-Language: <ui locale>` on every call. `RequestLanguage` (scoped service, `Tenancy.Contracts`) returns the first supported language of the header, else the Primary Language (`tenancy.primaryLanguage`, read through `ITenantSettings`, already cached per Tenant). No database query per request. `PrimaryLanguageSettings` (the setting's `ITenantSettingsProvider`) refuses any value but `pt-BR` with `primary-language-fixed` (question 1B); later it refuses a change once the Tenant has a Localized Name row.
 
 ### 3.5 Lists, pickers, CSV
 
-- `ListFields.LocalizedText("name", e => e.Names)` sorts by `name_search_<lang>` and filters with `name_search_<lang> LIKE k OR name_search LIKE k` (k = `ListText.Contains(SearchKey(term))`). Each list in §3.1 replaces its `Text("name", ...)` with it. Category and Firm Holiday lists sort in memory today (`CategoryService.cs:28`): they sort by `ListText.Comparer` on `In(lang)`.
+- `ListFields.LocalizedText("name", e => e.Names)` sorts by `name_search_<lang>` and filters with `name_search_<lang> LIKE k OR name_search LIKE k` (k = `ListText.Contains(SearchKey(term))`). Each list in §3.1 replaces its `Text("name", ...)` with it. The Category list sorts by `name` in the database today (`CategoryService.cs:28`) and Firm Holidays by date; both get `name_search*` columns and sort by `name_search_<lang>` like the others.
 - Pickers ask the lookup's endpoint with `?active=true` and get `displayName` in the request's language, in that order.
 - Responses that embed a lookup (`activityType: { id, name }` on a Time Entry, a Professional's Category, a Pre-bill line's Category) resolve `name` in the request's language on the server, from the rows read for the page (one `WhereIn` per lookup per page, as now).
-- CSV: the lookup's own export writes `name`, `name_pt_br`, `name_en`, `name_es` (the Primary Language's column empty); other exports (time entries `activity_type`, professionals `category`, ...) write the name in the Export's language. `Export` gets a `language` column (both migrations), set from `RequestLanguage` when the Export is queued, read by the worker.
+- CSV: the lookup's own export writes `name` (the Primary Language name), `name_en`, `name_es` (Fee Types already do); `name_pt_br` is added only once the Primary Language can differ from pt-BR. Other exports (time entries `activity_type`, professionals `category`, ...) write the name in the Export's language: PR #238 adds the Export's `language` column, set when the Export is queued from the requester's `locale` preference (else the Primary Language), and the worker reads it.
 
 ### 3.6 Documents
 
@@ -94,7 +94,7 @@ Every admin screen of §3.1 shows the `LocalizedNameFields` block in its create 
 For each lookup's own endpoints (`/api/activity-types`, `/api/professional-categories`, `/api/rejection-reasons`, `/api/work-groups`, `/api/firm-holidays`, `/api/rate-tables`, `/api/access/profiles` (and `/api/me` profile refs), `/api/ebilling/code-sets`, the Indicators endpoints, `/api/fee-types`, `/api/reference-lists/{list}`):
 
 - Read: `{ ..., "name": "Reunião", "names": { "en": "Meeting", "es": null }, "displayName": "Meeting" }`. `names` has a key for each supported language other than the Primary Language.
-- Write: `{ "name": "Reunião", "names": { "en": "Meeting" } }`; `PUT` replaces the whole record, so a missing or null key clears that translation, as for every other field. Problems: `name` `required` / `too-long`; `names.en` `too-long`; `names.<lang>` `unsupported-language`; `duplicate-name` on the field whose language collides (ADR-0056 §5).
+- Write: `{ "name": "Reunião", "names": { "en": "Meeting" } }`; `PUT` replaces the whole record, so a missing or null key clears that translation, as for every other field. Problems (User saves only; the Pre-load never refuses, §6): `name` `required` / `too-long`; `names.en` `too-long`; `names.<lang>` `unsupported-language`; `duplicate-name` on the field whose language collides (ADR-0056 §5).
 - Fee Types and Reference Lists change from `nameEn`/`nameEs` to `names` in the same PR as their web screens (internal API only today).
 - Permissions are unchanged: each lookup keeps its own.
 
@@ -123,11 +123,11 @@ Each lookup's existing change log (Work Group history, Profile access changes, `
 Extra storage: 3 nullable names + 3 keys per row, typically ~60 bytes (keys equal to `name_search`, translations null), at most ~1.2 kB per row with three 200-character names. Largest table (Client Groups, 20,000 rows) grows by ≤ 24 MB at worst, ~1.2 MB typically.
 
 **Queries and indexes:**
-- *Lookup lists* (admin screens): one ordered query on `name_search_<lang>`, filter on two search-key columns. The tables in §3.1 are ≤ 6,000 rows, so the sort is in memory in the database and needs no index; only the Reference Lists (up to 20,000) get an index per language: `(name_search_en)`, `(name_search_es)`, `(name_search_pt_br)` beside the existing `(name_search)`, in both migrations. Category and Firm Holidays keep their in-memory sort (≤ 6,000 rows).
+- *Lookup lists* (admin screens): one ordered query on `name_search_<lang>`, filter on two search-key columns. The tables in §3.1 are ≤ 6,000 rows, so the database sorts them without an index; only the Reference Lists (up to 20,000) get an index per language: `(name_search_en)`, `(name_search_es)`, `(name_search_pt_br)` beside the existing `(name_search)`, in both migrations. Category and Firm Holidays sort the same way once they have their `name_search*` columns.
 - *Pickers*: the same query with `active = true`, top 50 matches for typed search (Reference Lists, Rate Tables) or the whole active list for small ones (Activity Types, Categories, Rejection Reasons ≤ 2,000, as today).
 - *Big lists that show a lookup* (time entries, professionals, Pre-bill lines): unchanged query plans. They filter by the lookup's id (`Reference(...)`), never by its name, and resolve names for the page's rows only (one `WhereIn` per lookup per page). No new join on `time_entry`.
 - *Uniqueness check on save*: one query `WHERE id <> @id AND active AND (name_search_pt_br = @k1 OR name_search_en = @k2 OR name_search_es = @k3)` on a table ≤ 20,000 rows; for Reference Lists served by the per-language indexes.
-- *Request language*: no query (header + the cached Tenant Settings).
+- *Request language*: no query (header + the cached Tenant Settings). An Export reads its stored `language`.
 
 **Pagination:** admin lists keep their current paging (keyset by `(sort key, id)` where they page; whole list ≤ 2,000 rows otherwise); pickers top 50 for search. Nothing new walks a large table.
 
@@ -149,11 +149,13 @@ Synthetic data. Primary Language pt-BR.
 4. An English name typed equal to the Portuguese name is stored as no translation (`names.en` null).
 5. A Payor with invoice language en: the Pre-bill lists Category "Sócio" (en "Partner") as "Partner", and Activity Type "Petição" (no English) as "Petição". Diego (UI pt-BR) reviewing it sees "Partner" in the document and Portuguese labels around it.
 6. Renaming "Partner" to "Senior Partner" after the Invoice is issued: the Invoice still shows "Partner".
-7. Diego (UI en) exports time entries: the `activity_type` column says "Meeting". Ana exports Activity Types: columns `name`, `name_pt_br` (empty), `name_en`, `name_es`.
+7. Diego (locale preference en) exports time entries: the `activity_type` column says "Meeting". Ana exports Activity Types: columns `name`, `name_en`, `name_es`.
 8. Pre-load: `CAD_TIPOATIVIDADE` "Reunião" with `CAD_IDIOMA_ATIVIDADE` rows for ISO `en` "Meeting", `es` "Reunión", `fr` "Réunion" → name "Reunião", en "Meeting", es "Reunión"; French stays in the Legacy Archive. Running again changes nothing.
-9. A Tenant Admin who has edited "Meeting" to "Client meeting" after the Pre-load: a new Pre-load run keeps "Client meeting" (a User's change wins, as in every step).
+9. A Tenant Admin who has edited "Meeting" to "Client meeting" after the Pre-load: a new Pre-load run keeps "Client meeting" (the row's `updated_by` is no longer the Pre-load's actor, §6).
 10. Built-in Profile "Advogado" (not renamed) shows "Attorney" in English after the seed; a renamed built-in Profile "Advogados SP" gets no translation.
 11. A new lookup entity added with a plain `Name` and no exemption fails `LocalizedNameCoverageTests`.
+12. Pre-load: two `CAD_TIPOATIVIDADE` rows "Reunião" and "Reunião interna" whose English rows are both "Meeting": both Activity Types are created with their English names, and the second gets `duplicate-localized-name` (en). Saving it from the screen with "Meeting" is refused until one is renamed; renaming resolves the Issue.
+13. A Tenant Admin sets `tenancy.primaryLanguage` to `en` → refused with `primary-language-fixed`.
 
 ## 6. Pre-load
 
@@ -164,11 +166,13 @@ Synthetic data. Primary Language pt-BR.
 | Rejection Reason, Work Group, Firm Holiday, Rate Table, Fee Type, Reference Lists, Currency, Correction Index | their existing steps | legacy name → `name`; translations empty |
 | Profile, curated holidays, official Code Sets, BCB currencies and indexes | platform seeds | all three languages from the seed; a seed migration fills translations only where `name` still equals the seeded pt-BR name |
 
-A re-run writes a translation only when the legacy value changed since the last run and the row's translation still equals what the previous run wrote (the steps' existing "a User's change wins" rule). The SISJURI language code is mapped through the same table the invoice-language mapping uses (question 2); until it exists, `SSJR.CAD_IDIOMA_CATADVG` rows whose language can't be mapped stay archived and are counted in the Migration Report (`category-translations-unmapped`, count only).
+**Never refused, never skipped:** per-language uniqueness is checked only on User saves. Two legacy rows that show the same name in a language are both kept; the second gets the informational Data Issue `duplicate-localized-name` (list, language, the other row's legacy id; no names in the Migration Report, ADR-0025), resolved when a User saves either row with distinct names. The step declares it in `IPreloadStep.Divergences` with its message in `features/migration-report/messages.ts`.
+
+**Re-runs:** a re-run writes `name` and the translations only on rows the Pre-load still owns, i.e. whose `updated_by` is the step's actor (the rule `ReferenceListsPreload.cs:180` and `RatesPreload.cs:115` already use). Once a User has saved the row, the Pre-load leaves its names alone; no snapshot of the previous run is stored. The SISJURI language code is mapped through the same table the invoice-language mapping uses (question 2); until it exists, `SSJR.CAD_IDIOMA_CATADVG` rows whose language can't be mapped stay archived and are counted in the Migration Report (`category-translations-unmapped`, count only).
 
 ## 7. Open questions
 
-Each researched in the repository and legacy sources cited above.
+Each researched in the repository and legacy sources cited above. **Provisional decisions (2026-12-02), pending the product owner:** 1B, 2A, 3B, 4A, 5A (the recommendations). The rest of this Spec is written to them.
 
 1. **Primary Language: selectable now or fixed pt-BR?** ADR-0008 sells only to Brazilian Tenants during the programme. (A) A Tenant Setting selectable at provisioning; (B) the setting exists, fixed to pt-BR until a non-Brazilian Tenant is sold, while the model stays language-neutral. **Recommendation: B**: no screen to build or test now, and no data change later because `name` already means "Primary Language".
 2. **Client's document language, and the legacy one.** ADR-0045 lists invoice and cover-letter language among Client defaults, but no Client field exists and migrated arrangements are all pt-BR (`BillingArrangementsPreload.cs:578`; SISJURI `IDIOMA`, `IDIOMA_CARTA_COB` archived only, `BillingArrangementsPreload.Sisjuri.cs:48-49`; LD12 `CAD_CLIENTE.ID_IDIOMARELATORIO`, `ID_IDIOMACARTA`, `docs/legacy/billing-open-points-research.md:68`). (A) Add both as Billing-owned Client defaults (like `ClientRateDefault`), copied into new arrangements, and map the legacy languages (LD12 by `CAD_IDIOMA.ISO`, SISJURI by its language table) into Client defaults and arrangements, with a Data Issue for codes that map to no supported language; (B) map legacy languages into arrangements only; (C) leave pt-BR and let firms fix it after the Cutover. **Recommendation: A**: otherwise every English-billed Client of a pilot gets Portuguese invoices on day one; it belongs to the billing baseline, before Invoices.
@@ -180,16 +184,16 @@ Each researched in the repository and legacy sources cited above.
 
 Each step is one PR, label `feature` unless noted, with its Feature Guide changes, both migrations and the list's filter, sort and CSV in the same PR.
 
-1. **Shared type** (`internal`): `LocalizedName`, `SupportedLanguages`, `HasLocalizedName`, `RequestLanguage`, `ListFields.LocalizedText`, the conformance file and both test suites, `localized-name.ts` and `LocalizedNameFields`, `Accept-Language` in `http.ts`, the Tenant Setting `platform.primaryLanguage` (fixed pt-BR), the Rule Note, and `LocalizedNameCoverageTests` with every not-yet-migrated lookup listed as "pending" (the list must only shrink).
+1. **Shared type** (`internal`): `LocalizedName`, `SupportedLanguages`, `HasLocalizedName`, `RequestLanguage`, `ListFields.LocalizedText`, the conformance file and both test suites, `localized-name.ts` and `LocalizedNameFields`, `Accept-Language` in `http.ts`, the Tenant Setting `tenancy.primaryLanguage` with `PrimaryLanguageSettings` (fixed pt-BR), the Rule Note, and `LocalizedNameCoverageTests` with every not-yet-migrated lookup listed as "pending" (the list must only shrink).
 2. **Activity Types**: columns, API `names`/`displayName`, screen, time-entry pickers and lists, CSV, Pre-load of `CAD_IDIOMA_ATIVIDADE`.
 3. **Categories**: columns (and the new `name_search`), Professionals screens, Rate Table rows, Pre-bill summary, Pre-load of the Category language tables.
 4. **Rejection Reasons**: columns, reject dialog, review lists.
 5. **Fee Types and Reference Lists onto the shared type** (`internal`): `name_pt_br` and per-language keys added, `names` in the API, `feeTypeName`/`entryName`/`NameIn` removed; Reference Lists get the per-language indexes.
-6. **Pre-bill in the invoice language**: Activity Types, Categories and discount labels (Arrangement Discount onto `LocalizedName`) resolved by the Payor's invoice language; Export `language` column.
+6. **Pre-bill in the invoice language**: Activity Types, Categories and discount labels (Arrangement Discount onto `LocalizedName`) resolved by the Payor's invoice language. (The Export `language` column comes with PR #238.)
 7. **Work Groups and Firm Holidays** (curated holidays seeded in three languages).
-8. **Rate Tables and Profiles** (built-in Profiles seed migration; amends ADR-0036 §5).
+8. **Rate Tables and Profiles** (seed migration `BuiltInProfileNames`, translations of unrenamed built-in Profiles including the Administrator's; ADR-0056 §8 amends ADR-0036 §5).
 9. **Currencies and Correction Indexes** (after PR #228 merges) and **Code Sets**.
 10. **Custom Fields**: `LocalizedText` validator to "Primary Language required", shared fallback in the web.
-11. **Client document language** (if question 2 is A): Billing-owned Client defaults, legacy mapping, Data Issues. Can run in parallel from step 1; it belongs with the billing baseline.
+11. **Client document language** (question 2A): Billing-owned Client defaults, legacy mapping, Data Issues. Can run in parallel from step 1; it belongs with the billing baseline.
 
 After step 10 the coverage test's "pending" list is empty and is removed.
