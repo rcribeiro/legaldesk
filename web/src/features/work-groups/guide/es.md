@@ -52,7 +52,7 @@ Las participaciones terminadas aparecen en **Participaciones terminadas**, con e
 
 ## Historial
 
-Cada grupo guarda su **Historial**: quién lo modificó, cuándo y qué, por ejemplo `members: +BF (Member) -CF` (entró BF como integrante, salió CF) o `deactivated` (inactivado). Los profesionales aparecen por su sigla. El historial no se puede modificar.
+Cada grupo guarda su **Historial**: quién lo modificó, cuándo y qué, un cambio por línea y en el idioma de la pantalla, por ejemplo "Integrantes: +BF (Integrante), −CF" (entró BF como integrante, salió CF) o "Grupo desactivado". Los profesionales aparecen por su sigla. El historial no se puede modificar; las filas grabadas antes de este formato, y las de la migración, aparecen como se registraron.
 
 ## En la página del profesional
 

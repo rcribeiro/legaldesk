@@ -38,6 +38,7 @@ FirmClockTests	0
 FirmHolidayApiTests	179
 FixedFeeApiTests	237
 HealthTests	2
+HistoryDetailTests	1
 HolidayImportApiTests	285
 IntegrityApiTests	142
 IntentionalDivergenceCatalogueTests	131
