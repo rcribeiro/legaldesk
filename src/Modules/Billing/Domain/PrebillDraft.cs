@@ -39,7 +39,9 @@ public sealed record PrebillDraft(
     Guid? BillingOfficeId = null,
     IReadOnlyList<PrebillItemVersion>? Instalments = null,
     IReadOnlyList<PrebillDraftPeriod>? Periods = null,
-    IReadOnlyList<PrebillDraftCapMove>? CapMoves = null);
+    IReadOnlyList<PrebillDraftCapMove>? CapMoves = null,
+    PrebillMathTerms? Terms = null,
+    IReadOnlyList<StoredGroup>? Groups = null);
 
 /// <summary>
 /// What the Pre-bill moves of its arrangement's caps (billing-methods-m3.md §3.4-3.6): the unit writes each as a Cap Ledger row and adds it

@@ -139,6 +139,13 @@ public sealed record MathTimeLine(Guid BilledAs, decimal Rate, string? InvoiceCa
     /// minimum was compared with (billing-methods-m3.md §3.3). Null for every other line (rounding as before).
     /// </summary>
     public DateOnly? RoundingPeriod { get; init; }
+
+    /// <summary>
+    /// How many Time Entries this line stands for: 1 for an entry; a stored rounding group's count when the line is that group's exact
+    /// sum (docs/specs/prebill-review.md §3.8.1). Only <see cref="RoundingGroup.Lines"/> reads it: the amounts are the same, because a
+    /// group is rounded once from the exact sum of its values whichever way the sum was taken.
+    /// </summary>
+    public int Count { get; init; } = 1;
 }
 
 /// <summary>A Matter of the Pre-bill with its fees: valued time and fixed-fee instalments (already in cents).</summary>
@@ -294,7 +301,7 @@ public static class PrebillMath
                     keys.Add(key);
                 }
 
-                sums[key] = (acc.Sum + line.Value, acc.Lines + 1);
+                sums[key] = (acc.Sum + line.Value, acc.Lines + line.Count);
                 if (split)
                 {
                     var month = line.Month ?? Undated;
@@ -507,18 +514,9 @@ public static class PrebillMath
         }
 
         // A Matter discount in a month with no standard discount still applies, as its own line on that month's fees.
-        var withoutStandard = false;
-        for (var m = 0; m < matters.Count && !withoutStandard; m++)
-        {
-            foreach (var month in months[m])
-            {
-                if (!ListFor(month).Any(d => d.Standard))
-                {
-                    withoutStandard = true;
-                    break;
-                }
-            }
-        }
+        // Whether some month has no standard discount, over the Pre-bill's months (not its Matters'), so the lines' print order is the
+        // same when a section is recomputed alone (prebill-review §3.8.2). Every month of a Matter is one of them.
+        var withoutStandard = matters.Count > 0 && (split ? byMonth!.Values.Any(l => !l.Any(d => d.Standard)) : !input.Discounts.Any(d => d.Standard));
 
         if (!replacePercentages && withoutStandard)
         {

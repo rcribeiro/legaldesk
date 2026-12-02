@@ -93,6 +93,12 @@ public static class BillingModule
         services.AddScoped<Application.Prebills.IValuationReader, Application.Prebills.ValuationReader>();
         services.AddJobHandler<Application.Prebills.PrebillBatchExpansion>();
         services.AddJobHandler<Application.Prebills.PrebillUnitRunner>();
+        // The stored layers and their recompute (prebill-review §3.8): local by difference, the re-spread in the background, the nightly check.
+        services.AddScoped<Application.Prebills.PrebillRecompute>();
+        services.AddScoped<Application.Prebills.PrebillLayerWriter>();
+        services.AddScoped<Application.Prebills.PrebillReviewRequests>();
+        services.AddJobHandler<Application.Prebills.PrebillRespread>();
+        services.AddScoped<LegalDesk.Platform.Jobs.Contracts.IPeriodicJob, Application.Prebills.PrebillLayerCheck>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.BillingArrangementsPreload>(); // billing-arrangements §8
         services.AddScoped<LegalDesk.Platform.DataIssues.Contracts.IDataIssueRecords, InstalmentDataIssueRecords>();
         return services;

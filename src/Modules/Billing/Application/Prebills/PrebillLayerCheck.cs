@@ -1,0 +1,167 @@
+using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Platform.Jobs.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace LegalDesk.Modules.Billing.Application.Prebills;
+
+/// <summary>
+/// The nightly layer check (docs/specs/prebill-review.md §3.8.4 "Correctness rule"): once a Tenant day, for every Pre-bill in review it
+/// compares the stored groups with its lines, and the stored sections, discount and arrangement-level lines, Payor totals and totals with
+/// a full run of the money function over the groups. It should never find any drift; when it does, it logs an error (the Operations
+/// alert) and repairs: groups rebuilt from the lines, then the re-spread queued, which rewrites what differs. It also queues the
+/// re-spread of a Pre-bill whose dirty generation has no job (a worker died between the commit and the queue), backfills the groups of
+/// Pre-bills generated before they were kept, and purges the review requests older than 7 days (§3.8.3).
+/// Memory: one Pre-bill at a time; its lines are streamed into their groups (≈ 25,000 at the target), never held.
+/// </summary>
+internal sealed partial class PrebillLayerCheck(
+    BillingDbContext db, PrebillLayerWriter writer, IJobQueue jobs, BillingClock clock, ILogger<PrebillLayerCheck> logger) : IPeriodicJob
+{
+    public const string RequestedBy = "system:prebill-layer-check";
+
+    public string Name => "prebill-layer-check";
+
+    public TimeSpan Interval => TimeSpan.FromMinutes(30);
+
+    public async Task RunAsync(CancellationToken cancellationToken)
+    {
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            if (await db.NextAsync($"prebill-layer-check:{clock.Today:yyyy-MM-dd}", cancellationToken) != 1)
+            {
+                return; // already run today (rolled back on dispose)
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        await RunNowAsync(cancellationToken);
+    }
+
+    /// <summary>The check itself, whatever the day (tests call it). Returns the Pre-bills it found drift on.</summary>
+    public async Task<IReadOnlyList<Guid>> RunNowAsync(CancellationToken ct)
+    {
+        var cutoff = clock.Now - PrebillReviewRequest.Kept;
+        while (await db.PrebillReviewRequests.Where(r => r.CreatedAt < cutoff).OrderBy(r => r.CreatedAt).Take(1000).ExecuteDeleteAsync(ct) > 0)
+        {
+        }
+
+        var drifted = new List<Guid>();
+        Guid? after = null;
+        while (true)
+        {
+            var page = await db.Prebills.AsNoTracking().Where(p => p.State == PrebillState.InReview && (after == null || p.Id.CompareTo(after.Value) > 0))
+                .OrderBy(p => p.Id).Select(p => new { p.Id, p.ArrangementId, p.MathTerms }).Take(100).ToListAsync(ct);
+            if (page.Count == 0)
+            {
+                break;
+            }
+
+            foreach (var prebill in page)
+            {
+                if (await CheckAsync(prebill.Id, prebill.ArrangementId, prebill.MathTerms, ct))
+                {
+                    drifted.Add(prebill.Id);
+                }
+            }
+
+            after = page[^1].Id;
+        }
+
+        return drifted;
+    }
+
+    private async Task<bool> CheckAsync(Guid prebillId, Guid arrangementId, string? mathTerms, CancellationToken ct)
+    {
+        var terms = mathTerms is null ? null : PrebillMathTerms.FromJson(mathTerms);
+        var fromLines = await GroupsFromLinesAsync(prebillId, terms, ct);
+        var stored = await db.PrebillGroups.AsNoTracking().Where(g => g.PrebillId == prebillId)
+            .Select(g => new { g.MatterId, g.BilledAsId, g.Rate, g.InvoiceCategoryId, g.RateCurrency, g.Factor, g.Month, g.RoundingPeriod, g.Lines, g.Minutes, g.ValueSum })
+            .ToListAsync(ct);
+        var storedByKey = stored.ToDictionary(
+            g => new PrebillGroupKey(g.MatterId, g.BilledAsId, g.Rate, g.InvoiceCategoryId, g.RateCurrency, g.Factor, g.Month, g.RoundingPeriod), g => (g.Lines, g.Minutes, g.ValueSum));
+        var groupsDrift = storedByKey.Count != fromLines.Count
+            || fromLines.Any(g => !storedByKey.TryGetValue(g.Key, out var s) || s != (g.Lines, g.Minutes, g.ValueSum));
+        if (groupsDrift)
+        {
+            if (terms is not null || stored.Count > 0)
+            {
+                LogGroupsDrift(prebillId, stored.Count, fromLines.Count);
+            }
+
+            await RebuildGroupsAsync(prebillId, fromLines, ct);
+        }
+
+        if (terms is null)
+        {
+            return groupsDrift && stored.Count > 0; // generated before the terms were kept: groups only (backfill), never recomputed
+        }
+
+        var drift = await writer.WriteAsync(prebillId, arrangementId, terms, write: false, RequestedBy, clock.Now, ct);
+        var totals = await db.PrebillTotals.AsNoTracking().FirstOrDefaultAsync(t => t.PrebillId == prebillId, ct);
+        var behind = totals is not null && totals.RespreadGeneration != totals.CleanGeneration;
+        if (drift.Any && !behind)
+        {
+            LogAmountsDrift(prebillId, drift.Sections.Count, drift.PayorTotals, drift.Totals, drift.CapOrPeriods);
+        }
+
+        if (groupsDrift || (drift.Any && !behind))
+        {
+            // Repair through the re-spread: the dirty generation, then the job (it rewrites only what differs).
+            await db.PrebillTotals.Where(t => t.PrebillId == prebillId).ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadGeneration, t => t.RespreadGeneration + 1), ct);
+            await jobs.EnqueueAsync(PrebillRespread.Kind, prebillId, RequestedBy, ct);
+            return true;
+        }
+
+        if (behind)
+        {
+            await jobs.EnqueueAsync(PrebillRespread.Kind, prebillId, RequestedBy, ct); // a dirty generation left without its job
+        }
+
+        return false;
+    }
+
+    /// <summary>The groups of the Pre-bill's time lines, streamed in section order (the lines are never held).</summary>
+    private async Task<List<StoredGroup>> GroupsFromLinesAsync(Guid prebillId, PrebillMathTerms? terms, CancellationToken ct)
+    {
+        var lines = db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == prebillId && l.Kind == PrebillLineKind.Time)
+            .OrderBy(l => l.MatterPosition).ThenBy(l => l.Day).ThenBy(l => l.Id)
+            .Select(l => new { l.MatterId, l.BilledAsId, l.Rate, l.InvoiceCategoryId, l.RateCurrency, l.Factor, l.Day, l.Minutes, l.Value })
+            .AsAsyncEnumerable();
+        var sums = new Dictionary<PrebillGroupKey, (int Lines, int Minutes, decimal Value)>();
+        var currency = await db.Prebills.AsNoTracking().Where(p => p.Id == prebillId).Select(p => p.Currency).FirstAsync(ct);
+        await foreach (var l in lines.WithCancellation(ct))
+        {
+            var key = new PrebillGroupKey(l.MatterId, l.BilledAsId ?? Guid.Empty, l.Rate ?? 0m, l.InvoiceCategoryId, l.RateCurrency ?? currency, l.Factor, Months.Start(l.Day),
+                terms?.Periods?.RoundingPeriodOf(l.Day));
+            var acc = sums.GetValueOrDefault(key);
+            sums[key] = (acc.Lines + 1, acc.Minutes + (l.Minutes ?? 0), acc.Value + l.Value);
+        }
+
+        return [.. sums.Select(s => new StoredGroup(s.Key, s.Value.Lines, s.Value.Minutes, s.Value.Value))];
+    }
+
+    private async Task RebuildGroupsAsync(Guid prebillId, IReadOnlyList<StoredGroup> groups, CancellationToken ct)
+    {
+        var positions = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId).ToDictionaryAsync(s => s.MatterId, s => s.Position, ct);
+        var amounts = PrebillGroups.Amounts(groups);
+        var now = clock.Now;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.PrebillGroups.Where(g => g.PrebillId == prebillId).ExecuteDeleteAsync(ct);
+        foreach (var chunk in groups.Chunk(1000))
+        {
+            db.PrebillGroups.AddRange(chunk.Select(g => PrebillGroup.Create(prebillId, positions[g.Key.MatterId], g, amounts[g.Key], now)));
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
+        }
+
+        await transaction.CommitAsync(ct);
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Pre-bill {PrebillId}: stored rounding groups differ from its lines ({Stored} stored, {FromLines} from the lines); rebuilt")]
+    private partial void LogGroupsDrift(Guid prebillId, int stored, int fromLines);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Pre-bill {PrebillId}: stored amounts differ from a full recompute ({Sections} sections, {Payors} Payor totals, totals {Totals}, cap or periods {Cap}); re-spread queued")]
+    private partial void LogAmountsDrift(Guid prebillId, int sections, int payors, bool totals, bool cap);
+}

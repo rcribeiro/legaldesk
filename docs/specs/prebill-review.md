@@ -1175,6 +1175,14 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
    - the nightly layer check.
    
    No UI.
+
+   *As built (2026-12-02):*
+   - **The terms are kept.** `prebill.math_terms` (JSON, written once at generation) holds the money function's input but the time: discounts in force per month, Matter discounts, Payors, the cap as the unit found it, instalments, and for Valor mínimo / Misto the periods with their terms and, for a late period, what earlier Pre-bills billed. The recompute never reads the arrangement. Pre-bills generated before it have no terms: their groups are backfilled by the nightly check, and they are never recomputed (`prebill-terms-missing`; cancel and generate again).
+   - **One money path.** Emission itself now runs `PrebillMath` on the groups (`PrebillLayers.Compute`); a property test shows groups compute exactly as lines. The Valor mínimo and Misto adjustments are computed by one function (`PeriodAdjustments`) for emission and recompute, so a change of hours moves the top-up or the allowance as a new emission would.
+   - **Groups are kept per month** even when the Pre-bill isn't split by month (a group is summed over its months before it is rounded); `prebill_group.amount` is the row's part of its group's rounded amount, for display. The group key includes the Minimum Period.
+   - **`prebill_totals` also keeps the live line count and minutes** (the header keeps them as generated: only state changes lock it).
+   - **`prebill_line.line_value` and `rate` are `numeric(24,10)`**, as the valuation keeps them (a raw value has up to 10 decimals), so the lines add up to their groups exactly.
+   - **Cancel follows §3.8.8**: arrangement, header, every section in position order, then entries and Cap Ledger. The re-spread's final transaction re-reads the state under the arrangement's lock and skips a canceled Pre-bill.
 6. **Set-based emission and the 1,000,000-line performance case** *(internal)*. Item Stage (Platform; both providers), `IPrebillItems.StageAsync` / `LinkStagedAsync`, the aggregate and `INSERT … SELECT` path, the set-based = item-by-item property test, the emission budget per unit, and the weekly suite.
 7. **Sections and reviewers** *(feature)*:
    - section reviewer, state and restriction;
