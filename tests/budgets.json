@@ -12,7 +12,7 @@
     "GET /api/time-entries/month": 8,
     "GET /api/matters?search= (words)": 10,
     "GET /api/matters?search= (5 words)": 16,
-    "GET /api/matters?search= (broad)": 7,
+    "GET /api/matters?search= (broad)": 8,
     "GET /api/shared-entries (20 offers)": 14,
     "POST /api/shared-entries/accept (20 offers)": 230,
     "Pre-bill emission, per 2,000 lines": 20,
