@@ -293,7 +293,8 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
                 var exact = monthRows.Select(row => IndicatorsMapping.Exact(row.Raw)).ToList();
                 var rates = exact.Where(x => x.Value is not null).Select(x => x.Value!.Value).ToList();
                 var tooLarge = exact.Any(x => x.OutOfRange || (x.Value is { } e && Math.Abs(e) > IndicatorsMapping.MaxValue));
-                var compounded = tooLarge || rates.Count == 0 ? ((decimal Value, bool Rounded)?)null : IndicatorsMapping.CompoundRounded(rates);
+                var compounded = tooLarge || rates.Count == 0 ? null : IndicatorsMapping.CompoundRounded(rates);
+                tooLarge |= rates.Count > 0 && compounded is null; // the product overflows decimal: out of range, the rows stay archived
                 value = compounded?.Value;
                 outcome = tooLarge ? NumberOutcome.OutOfRange : compounded is null ? NumberOutcome.Missing
                     : compounded.Value.Rounded ? NumberOutcome.Rounded : NumberOutcome.Exact;
