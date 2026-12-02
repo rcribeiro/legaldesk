@@ -66,7 +66,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.ToTable("BILLING_ARRANGEMENT_CHANGE", null, t =>
                         {
-                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_CHANGE_KIND", "KIND IN ('Created', 'Updated', 'CoverageChanged', 'CoverageMovedIn', 'CoverageMovedOut', 'Deactivated', 'Activated', 'PayorsMerged', 'InstalmentsGenerated', 'InstalmentAdded', 'InstalmentChanged', 'InstalmentApproved', 'InstalmentUnapproved', 'InstalmentDeleted')");
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_CHANGE_KIND", "KIND IN ('Created', 'Updated', 'CoverageChanged', 'CoverageMovedIn', 'CoverageMovedOut', 'Deactivated', 'Activated', 'PayorsMerged', 'InstalmentsGenerated', 'InstalmentAdded', 'InstalmentChanged', 'InstalmentApproved', 'InstalmentUnapproved', 'InstalmentDeleted', 'MinimumPeriodsConfirmed')");
                         });
                 });
 
@@ -359,6 +359,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasPrecision(9, 2)
                         .HasColumnType("DECIMAL(9,2)")
                         .HasColumnName("MINIMUM_ALLOWANCE_HOURS");
+
+                    b.Property<string>("MinimumConfirmedThrough")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("MINIMUM_CONFIRMED_THROUGH");
 
                     b.Property<decimal?>("MinimumDiscountPercent")
                         .HasPrecision(5, 2)

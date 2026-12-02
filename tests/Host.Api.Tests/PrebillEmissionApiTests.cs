@@ -567,9 +567,9 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         Assert.Equal(("minimum-many-periods", 10), ((string)issue["code"]!, (int)issue["items"]!));
         Assert.Empty((await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]!.AsArray());
 
-        // Not a period's first month: refused. Confirmed through the last ended period: the next batch bills all ten.
+        // Before the reference start (no period begins there): refused. Confirmed through the last ended period: the next batch bills all ten.
         Assert.Equal(HttpStatusCode.UnprocessableEntity,
-            (await s.Api.PostAsJsonAsync($"/api/billing-arrangements/{id}/minimum-periods/confirm", new { version = (int)arrangement["version"]!, through = "2026-10-15" }, ct)).StatusCode);
+            (await s.Api.PostAsJsonAsync($"/api/billing-arrangements/{id}/minimum-periods/confirm", new { version = (int)arrangement["version"]!, through = "2025-12-01" }, ct)).StatusCode);
         var confirmed = await s.Api.PostAsJsonAsync($"/api/billing-arrangements/{id}/minimum-periods/confirm",
             new { version = (int)arrangement["version"]!, through = (string)arrangement["minimumPending"]!["lastFrom"]! }, ct).OkAsync(ct);
         Assert.Equal((string)arrangement["minimumPending"]!["lastFrom"]!, (string)confirmed["minimumPending"]!["confirmedThrough"]!);
