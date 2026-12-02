@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 {
     [DbContext(typeof(TimeExpenseDbContext))]
-    [Migration("20261201192535_MissingTimeNotices")]
+    [Migration("20261202030457_MissingTimeNotices")]
     partial class MissingTimeNotices
     {
         /// <inheritdoc />
@@ -167,6 +167,30 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_CATEGORY_DAILY_LIMIT_MINUTES", "daily_limit_minutes BETWEEN 1 AND 1440");
                         });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.CopyRequestKey", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("key");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("EntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entry_id");
+
+                    b.HasKey("Key")
+                        .HasName("pk_copy_request_key");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_copy_request_key_created_at");
+
+                    b.ToTable("copy_request_key", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.CutoffUnlock", b =>
@@ -864,6 +888,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("billing_status");
 
+                    b.Property<Guid?>("CopiedFromId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("copied_from_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1178,6 +1206,110 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasDatabaseName("ix_time_entry_rejection_reason_rejection_reason_id");
 
                     b.ToTable("time_entry_rejection_reason", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Timer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ActivityTypeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("activity_type_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("ElapsedSeconds")
+                        .HasColumnType("bigint")
+                        .HasColumnName("elapsed_seconds");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.Property<Guid?>("MatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matter_id");
+
+                    b.Property<string>("Narrative")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("narrative");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Owner")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("owner");
+
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_id");
+
+                    b.Property<string>("RunningOwner")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("running_owner");
+
+                    b.Property<DateTimeOffset?>("RunningSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("running_since");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<DateOnly>("WorkedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("worked_on");
+
+                    b.HasKey("Id")
+                        .HasName("pk_timer");
+
+                    b.HasIndex("ActivityTypeId")
+                        .HasDatabaseName("ix_timer_activity_type_id");
+
+                    b.HasIndex("Owner")
+                        .HasDatabaseName("ix_timer_owner");
+
+                    b.HasIndex("ProfessionalId")
+                        .HasDatabaseName("ix_timer_professional_id");
+
+                    b.HasIndex("RunningOwner")
+                        .IsUnique()
+                        .HasDatabaseName("ix_timer_running_owner");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_timer_legacy_source_legacy_id");
+
+                    b.ToTable("timer", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TIMER_ELAPSED_SECONDS", "elapsed_seconds BETWEEN 0 AND 86400");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.WorkGroup", b =>
@@ -1593,6 +1725,22 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_time_entry_rejection_reason_time_entry_time_entry_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Timer", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.ActivityType", null)
+                        .WithMany()
+                        .HasForeignKey("ActivityTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_timer_activity_type_activity_type_id");
+
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_timer_professional_professional_id");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.WorkGroup", b =>
