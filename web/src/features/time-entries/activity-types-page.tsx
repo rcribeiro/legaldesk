@@ -18,7 +18,7 @@ import { useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Field, Input, Textarea } from "@/components/ui/form";
+import { Field, InlineForm, InlineFormActions, Input, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { Banner } from "@/components/ui/banner";
@@ -91,8 +91,8 @@ export function ActivityTypesPage() {
   }
 
   const form = editing && (
-    <form
-      className="flex flex-wrap items-end gap-2 rounded-lg border p-4"
+    <InlineForm
+      className="rounded-lg border p-4"
       noValidate
       data-tour="activity-type-form"
       onSubmit={(e) => {
@@ -129,20 +129,22 @@ export function ActivityTypesPage() {
           onChange={(e) => setEditing({ ...editing, defaultNarrative: e.target.value })}
         />
       </Field>
-      <Button type="submit" disabled={busy}>
-        <Icon name="save" /> {m.save}
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        onClick={() => {
-          setEditing(null);
-          setErrors({});
-        }}
-      >
-        {m.cancel}
-      </Button>
-    </form>
+      <InlineFormActions>
+        <Button type="submit" disabled={busy}>
+          <Icon name="save" /> {m.save}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            setEditing(null);
+            setErrors({});
+          }}
+        >
+          {m.cancel}
+        </Button>
+      </InlineFormActions>
+    </InlineForm>
   );
 
   return (

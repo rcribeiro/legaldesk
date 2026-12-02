@@ -7,7 +7,7 @@ import { problemText } from "@/api/problem-text";
 import { useAccess } from "@/auth/access";
 import { accessMessages } from "@/auth/access-messages";
 import { Button } from "@/components/ui/button";
-import { Field, Input, Select } from "@/components/ui/form";
+import { Field, InlineForm, InlineFormActions, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { MonthInput } from "@/components/ui/month-input";
 import { useI18n } from "@/i18n/i18n";
@@ -157,8 +157,8 @@ export function MatterBillingCard({
       )}
       {!canEdit && !parent && <p className="text-xs text-muted-foreground">{am.notPermittedLong}</p>}
       {moving && (
-        <form
-          className="flex flex-wrap items-end gap-2 rounded-lg border p-3"
+        <InlineForm
+          className="rounded-lg border p-3"
           aria-label={`${m.changeArrangement} ${m[`kind.${moving}`]}`}
           onSubmit={(e) => {
             e.preventDefault();
@@ -188,13 +188,15 @@ export function MatterBillingCard({
           <Field id="move-reason" label={m.reason} required error={errors.reason} className="min-w-48 flex-1">
             <Input value={reason} onChange={(e) => setReason(e.target.value)} />
           </Field>
-          <Button type="submit" disabled={busy}>
-            {m.confirm}
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => setMoving(null)}>
-            {m.cancel}
-          </Button>
-        </form>
+          <InlineFormActions>
+            <Button type="submit" disabled={busy}>
+              {m.confirm}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setMoving(null)}>
+              {m.cancel}
+            </Button>
+          </InlineFormActions>
+        </InlineForm>
       )}
     </section>
   );
