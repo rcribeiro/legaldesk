@@ -575,7 +575,8 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         async Task<JsonArray> IssuesAsync(string state) =>
             (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?code=cap-ledger-mismatch&state={state}", ct))!["items"]!.AsArray();
 
-        // Everything adds up: nothing raised, two statements (the open mismatches, one page of arrangements with their ledger sums).
+        // Everything adds up: nothing raised, four statements (claim the lease, one page of arrangements with their ledger sums, the open mismatches, release).
+        Assert.Equal((1, 0), await CheckAsync()); // the Tenant's first check also creates its lease row (more statements, once)
         await QueryBudgets.MeasuredWorkAsync("Cap Ledger check, a run with nothing to raise", async () => Assert.Equal((1, 0), await CheckAsync()));
         Assert.Empty(await IssuesAsync("Open"));
 
@@ -677,6 +678,102 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         await s.Api.PostAsJsonAsync($"/api/billing-issues/{id}/dismiss", new { reason = "Suporte acompanhando" }, ct).OkAsync(ct);
         Assert.Equal((2, 2), await CheckAsync());
         Assert.Equal(["Dismissed M1 lead 2"], await IssuesAsync());
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task The_Cap_Ledger_check_runs_only_with_its_lease_and_releases_it()
+    {
+        var s = await SetupAsync("pe_cap_lease");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        const string lease = "cap-ledger-check-lease";
+
+        async Task<LegalDesk.Modules.Billing.Application.CapLedgerCheckResult> CheckAsync()
+        {
+            await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+            return await LegalDesk.Modules.Billing.BillingModule.RunCapLedgerCheckAsync(scope.ServiceProvider, ct);
+        }
+
+        async Task<long?> LeaseAsync()
+        {
+            await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+            return await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Counters.Where(c => c.Key == lease)
+                .Select(c => (long?)c.Value).SingleOrDefaultAsync(ct);
+        }
+
+        async Task SetAsync(Func<BillingDbContext, Task> change)
+        {
+            await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+            await change(scope.ServiceProvider.GetRequiredService<BillingDbContext>());
+        }
+
+        async Task<int> OpenIssuesAsync() =>
+            (await s.Api.GetFromJsonAsync<JsonObject>("/api/billing-issues?code=cap-ledger-mismatch&state=Open", ct))!["items"]!.AsArray().Count;
+
+        // A first run with no lease row creates it, runs, and releases it (0).
+        Assert.Null(await LeaseAsync());
+        Assert.False((await CheckAsync()).Skipped);
+        Assert.Equal(0L, await LeaseAsync());
+
+        // M1's arrangement drifts. Another Worker holds the lease (it ends in the future): this check skips and raises nothing.
+        var a = Guid.Parse((string)(await s.Api.OwnArrangementAsync(s.M1, ct))["id"]!);
+        await SetAsync(db => db.Arrangements.Where(x => x.Id == a).ExecuteUpdateAsync(u => u.SetProperty(x => x.CarriedBalance, 7m), ct));
+        var held = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds();
+        await SetAsync(db => db.Counters.Where(c => c.Key == lease).ExecuteUpdateAsync(u => u.SetProperty(c => c.Value, held), ct));
+        Assert.True((await CheckAsync()).Skipped);
+        Assert.Equal(0, await OpenIssuesAsync());
+        Assert.Equal(held, await LeaseAsync());
+
+        // That Worker died: once its lease has lapsed, the check runs, raises the issue and puts the lease back to 0.
+        var lapsed = DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeSeconds();
+        await SetAsync(db => db.Counters.Where(c => c.Key == lease).ExecuteUpdateAsync(u => u.SetProperty(c => c.Value, lapsed), ct));
+        var run = await CheckAsync();
+        Assert.False(run.Skipped);
+        Assert.Equal(1, run.Mismatches);
+        Assert.Equal(1, await OpenIssuesAsync());
+        Assert.Equal(0L, await LeaseAsync());
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task A_mismatch_whose_arrangement_moved_to_another_Matter_closes_its_old_issue_saying_where_it_went()
+    {
+        var s = await SetupAsync("pe_cap_moved");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+
+        // M1's own arrangement drifts: its issue is on M1.
+        var a = (string)(await s.Api.OwnArrangementAsync(s.M1, ct))["id"]!;
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.Where(x => x.Id == Guid.Parse(a))
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.CarriedBalance, 7m), ct);
+        }
+
+        async Task CheckAsync()
+        {
+            await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+            await LegalDesk.Modules.Billing.BillingModule.RunCapLedgerCheckAsync(scope.ServiceProvider, ct);
+        }
+
+        await CheckAsync();
+        var first = (await s.Api.GetFromJsonAsync<JsonObject>("/api/billing-issues?code=cap-ledger-mismatch&state=Open", ct))!["items"]!.AsArray().Single()!;
+        Assert.Equal(s.M1, (string)first["matter"]!["id"]!);
+
+        // The arrangement now bills M2 and no longer covers M1: still drifting, its issue moves to M2, and M1's says so (not "adds up").
+        await s.Api.PostAsJsonAsync($"/api/matters/{s.M2}/billing-coverage/move", new { itemKind = "Fees", arrangementId = a, fromMonth = "2026-01-01", reason = "Mesmo contrato" }, ct)
+            .OkAsync(ct);
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Coverage.Where(c => c.ArrangementId == Guid.Parse(a) && c.MatterId == Guid.Parse(s.M1))
+                .ExecuteDeleteAsync(ct);
+        }
+
+        await CheckAsync();
+        var now = (await s.Api.GetFromJsonAsync<JsonObject>("/api/billing-issues?code=cap-ledger-mismatch&state=Open", ct))!["items"]!.AsArray().Single()!;
+        Assert.Equal(s.M2, (string)now["matter"]!["id"]!);
+        var history = (await s.Api.GetFromJsonAsync<JsonArray>($"/api/billing-issues/{first["id"]}/history", ct))!;
+        var code = (string)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/matters/{s.M2}", ct))!["code"]!;
+        Assert.Contains(history, e => (string)e!["kind"]! == "Resolved" && (string)e["reason"]! == $"moved to Matter {code}");
     }
 
     [Fact(Timeout = 180_000)]

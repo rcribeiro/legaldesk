@@ -92,7 +92,11 @@ internal sealed partial class CoverageCheckJob(IServiceProvider services, ILogge
             {
                 await using var scope = services.CreateTenantScope(slug);
                 var caps = await BillingModule.RunCapLedgerCheckAsync(scope.ServiceProvider, ct);
-                if (caps.Mismatches > 0)
+                if (caps.Skipped)
+                {
+                    LogCapCheckSkipped(slug);
+                }
+                else if (caps.Mismatches > 0)
                 {
                     LogCapMismatches(slug, caps.Mismatches, caps.Arrangements);
                 }
@@ -112,6 +116,9 @@ internal sealed partial class CoverageCheckJob(IServiceProvider services, ILogge
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Cap Ledger check of {Tenant}: {Mismatches} of {Arrangements} arrangement(s) differ from their ledger")]
     private partial void LogCapMismatches(string tenant, int mismatches, int arrangements);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Cap Ledger check of {Tenant} skipped: another Worker holds its lease")]
+    private partial void LogCapCheckSkipped(string tenant);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Cap Ledger check of {Tenant} failed")]
     private partial void LogCapCheckFailed(string tenant, Exception exception);

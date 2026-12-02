@@ -2,6 +2,7 @@ using System.Text.Json;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Modules.Legal.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Billing.Application;
@@ -14,13 +15,53 @@ namespace LegalDesk.Modules.Billing.Application;
 /// the stored amounts and the ledger sums together (correlated sums by the ledger's index <c>(arrangement_id, at, id)</c>), so a Pre-bill
 /// committing meanwhile is seen whole or not at all; memory one page. Writes only on a difference or a resolution.
 /// </summary>
-internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock)
+internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock, IMatterDirectory matterDirectory)
 {
     public const string Mismatch = "cap-ledger-mismatch";
     public const string SystemUser = "system";
     public const int PageSize = 1000;
 
+    /// <summary>The Billing counter row that holds the check's lease: its value is when the running check's lease ends (Unix seconds), else in the past.</summary>
+    public const string LeaseKey = "cap-ledger-check-lease";
+
+    /// <summary>How long a check may hold the lease; a Worker that dies mid-check frees the Tenant after it (a check takes seconds).</summary>
+    public static readonly TimeSpan Lease = TimeSpan.FromMinutes(30);
+
+    /// <summary>
+    /// One check of the Tenant at a time, by a lease: a single conditional update claims it (the counter row <see cref="LeaseKey"/> from a
+    /// past instant to now + <see cref="Lease"/> by the Worker's clock, the same statement on PostgreSQL and Oracle); a second Worker that finds it held skips the
+    /// Tenant this night (<see cref="CapLedgerCheckResult.Skipped"/>), so two never raise one issue twice. The check itself runs in short
+    /// statements (one per page, then one save), never in one long transaction; the lease is released at the end, or lapses.
+    /// </summary>
     public async Task<CapLedgerCheckResult> CheckAsync(CancellationToken ct)
+    {
+        var now = clock.Now.ToUnixTimeSeconds();
+        var until = now + (long)Lease.TotalSeconds;
+        if (!await ClaimAsync(now, until, ct))
+        {
+            // The row may not exist yet (the Tenant's first check): create it at 0 without touching one that exists, then claim again.
+            await db.EnsureCounterAsync(LeaseKey, ct);
+            if (!await ClaimAsync(now, until, ct))
+            {
+                return new CapLedgerCheckResult(0, 0, Skipped: true); // another check holds the lease
+            }
+        }
+
+        try
+        {
+            return await CheckLockedAsync(ct);
+        }
+        finally
+        {
+            // Released only if still ours (a check that outlived its lease leaves the next one's alone).
+            await db.Counters.Where(c => c.Key == LeaseKey && c.Value == until).ExecuteUpdateAsync(u => u.SetProperty(c => c.Value, 0L), CancellationToken.None);
+        }
+    }
+
+    private async Task<bool> ClaimAsync(long now, long until, CancellationToken ct) =>
+        await db.Counters.Where(c => c.Key == LeaseKey && c.Value < now).ExecuteUpdateAsync(u => u.SetProperty(c => c.Value, until), ct) == 1;
+
+    private async Task<CapLedgerCheckResult> CheckLockedAsync(CancellationToken ct)
     {
         var now = clock.Now;
         var today = clock.Today;
@@ -111,10 +152,20 @@ internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock)
             }
         }
 
-        foreach (var issue in open.Where(i => !byMatter.ContainsKey(i.MatterId)))
+        // An open issue whose Matter has no mismatch any more: its arrangements add up, or (still differing) they are shown on another
+        // Matter now (their coverage moved), which the reason names.
+        var stillDiffering = found.ToDictionary(f => f.Arrangement, f => f.Matter);
+        var closing = open.Where(i => !byMatter.ContainsKey(i.MatterId)).ToList();
+        var movedTo = closing.Select(i => i.ArrangementId is { } id && stillDiffering.TryGetValue(id, out var m) ? m : (Guid?)null).OfType<Guid>().Distinct().ToList();
+        var codes = movedTo.Count == 0 ? new Dictionary<Guid, string>()
+            : (await matterDirectory.GetAsync(movedTo, ct)).ToDictionary(x => x.Key, x => x.Value.Code);
+        foreach (var issue in closing)
         {
+            var reason = issue.ArrangementId is { } id && stillDiffering.TryGetValue(id, out var matter)
+                ? codes.TryGetValue(matter, out var code) ? $"moved to Matter {code}" : "moved to another Matter"
+                : "cap ledger adds up";
             issue.Resolve(SystemUser, now);
-            db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Resolved, SystemUser, now, reason: "cap ledger adds up"));
+            db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Resolved, SystemUser, now, reason: reason));
         }
 
         if (db.ChangeTracker.HasChanges())
@@ -157,4 +208,5 @@ internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock)
 
 /// <param name="Arrangements">How many arrangements with a Cap Ledger or running amounts were checked.</param>
 /// <param name="Mismatches">How many differ from their ledger (each an open Billing Issue).</param>
-public sealed record CapLedgerCheckResult(int Arrangements, int Mismatches);
+/// <param name="Skipped">Another check of the Tenant held the lease: this one did nothing.</param>
+public sealed record CapLedgerCheckResult(int Arrangements, int Mismatches, bool Skipped = false);
