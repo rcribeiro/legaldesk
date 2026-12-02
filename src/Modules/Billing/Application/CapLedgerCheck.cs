@@ -18,6 +18,8 @@ namespace LegalDesk.Modules.Billing.Application;
 internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock, IMatterDirectory matterDirectory)
 {
     public const string Mismatch = "cap-ledger-mismatch";
+    public const string SystemUser = "system";
+    public const int PageSize = 1000;
 
     /// <summary>The Billing counter row that holds the check's lease: its value is when the running check's lease ends (Unix seconds), else in the past.</summary>
     public const string LeaseKey = "cap-ledger-check-lease";
