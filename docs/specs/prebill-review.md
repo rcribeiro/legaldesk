@@ -177,13 +177,14 @@ They serve "Voltar ao original" and the "valor original" hint (LegalDesk 12 keep
 |---|---|
 | `prebill_line` | Adds:<br>- the originals above;<br>- `activity_type_id`;<br>- `state` (`billable` / `non-billable` / `written-off`);<br>- `edited` (any change since joining);<br>- `entry_version` (for the set-based link, §4).<br>Drops `override_minutes`, `override_billable`, `override_billed_as_id`, `override_narrative`: always null, never exposed, audit §2.1 |
 | `prebill_group` (new) | One row per rounding group (PE §3.6 step 1) and month when split by month. Columns: Matter position, billed-as, rate, invoice Category, rate currency, exchange-rate row, month, `lines`, `minutes`, `value_sum` (exact, `numeric(38,10)`), `amount` (`Money.Round(value_sum × factor)`) |
-| `prebill_matter` | Adds:<br>- `reviewer_professional_id`;<br>- `state`;<br>- `concluded_by/at`, `restriction`;<br>- `minutes`, `lines`, `attention` (lines whose valuation changed since generation, lines above worked, open instructions);<br>- `recalculating`;<br>- `content_version` and `amounts_version` (§3.8.2) |
+| `prebill_matter` | Adds:<br>- `reviewer_professional_id`;<br>- `state`;<br>- `concluded_by/at`, `restriction`;<br>- `minutes`, `lines`, `attention` (lines whose valuation changed since generation, lines above worked, open instructions);<br>- `recalculating`;<br>- `content_version` and `amounts_version` (§3.8.2);<br>- `spread_pending` (§3.8.4) |
+| `prebill_totals` (new) | One row per Pre-bill: gross, discounts, net, expenses, total, `respread_generation`, `clean_generation`. It is separate from the `prebill` header, so amounts and state never share a row lock (§3.8.8). The header's existing total columns move here (migration copies them) |
 | `prebill_payor_total` (new) | One row per Payor of the Pre-bill. Columns: gross, discounts, net, `net_payor_currency` (`M3B` §3.4). Each is the sum of that Payor's `prebill_payor_amount` rows |
 | `prebill_discount` | Source `reviewer` (new): a reviewer discount line (§3.5) |
 | `prebill_instruction` (new) | §3.7 |
 | `prebill_review_request` (new) | `Idempotency-Key` → outcome (§3.8.3). Kept 7 days |
 | `write_off` (new) | §3.6 |
-| `prebill` | Adds:<br>- states (§3.3);<br>- `recalculating` with `progress`;<br>- `exchange_rate_updated_at` (§3.10) |
+| `prebill` | Adds:<br>- states (§3.3);<br>- `exchange_rate_updated_at` (§3.10).<br>Its total columns move to `prebill_totals`, as do the bulk job's `recalculating` and `progress`, so no write path but a state change locks the header (§3.8.8) |
 
 ### 3.2 Sections and who reviews them
 
@@ -503,19 +504,18 @@ So a re-spread over all sections (§3.8.4) never turns another reviewer's edit i
 One request, one transaction, statements in this order:
 
 1. Check the request's `Idempotency-Key`: a replay returns the stored outcome (§3.8.3).
-2. **Locks, in the fixed order of §3.8.8.**
-   - When the arrangement has an arrangement-level step (§3.8.4), first lock the Pre-bill header (`SELECT … FOR UPDATE`).
-   - Then lock the touched sections, in position order, and compare each `content_version` with what the client sent. A mismatch answers 409 `stale` with the new version, and nothing is saved.
+2. **Locks, in the global order of §3.8.8.** An edit never locks the Pre-bill header and never locks a section it doesn't edit. It locks only its own sections, in position order, and compares each `content_version` with what the client sent. A mismatch answers 409 `stale` with the new version, and nothing is saved.
 3. Write to the entries through `IPrebillItems` (Time & Expense's contract, same connection): the per-entry version check and the history rows. Then revalue them (§3.1).
 4. Update the lines. Adjust each touched group's `value_sum` by the difference of exact values (`new − old`) and re-round its `amount`. This is O(edited lines + groups), never the Matter's lines.
-5. Run `PrebillMath` **for the touched Matters only**. Its input is their groups, instalment lines, snapshot discounts, reviewer discounts and Payors, and for a Pre-bill split by month, the Matter's months. It gives the new section amounts, discount lines and Payor rows (≤ Payors × months × kinds per Matter). On an arrangement with arrangement-level steps, see §3.8.4 instead.
-6. Write the section, its discount lines (delete and insert) and its Payor rows (one multi-row `UPDATE … FROM (VALUES …)` on PostgreSQL, `MERGE` on Oracle, ≤ 500 per statement).
+5. Run `PrebillMath` **for the touched Matters only**. Its input is their groups, instalment lines, snapshot discounts, reviewer discounts and Payors, and for a Pre-bill split by month, the Matter's months. It gives the new section amounts, discount lines and Payor rows (≤ Payors × months × kinds per Matter).
+   - **When the arrangement has arrangement-level steps** (§3.8.4), the edit computes only the section's own hours, lines, groups and gross, which are always current. It marks the section's spread amounts *recalculando* (`spread_pending = true`) and **does not re-spread inline**. Step 8 bumps the dirty generation instead.
+6. Write the section, its discount lines (delete and insert), and its Payor rows, except when they wait for the re-spread (one multi-row `UPDATE … FROM (VALUES …)` on PostgreSQL, `MERGE` on Oracle, ≤ 500 per statement).
 7. Write the Pre-bill event (act, request key, counts, each touched section's totals before → after) and the request's outcome.
 8. **Last, just before commit:**
-   - add the difference per Payor to `prebill_payor_total` in one statement, which locks its rows in Payor-position order;
-   - add the difference to the header totals (`UPDATE prebill SET fees_gross = fees_gross + :d …`).
+   - when there are no arrangement-level steps, add the difference per Payor to `prebill_payor_total` in one statement, which locks its rows in Payor-position order;
+   - then one `UPDATE` of the Pre-bill's **totals row** (`prebill_totals`, one row per Pre-bill, separate from the `prebill` header): the differences in gross, discounts and net, and `respread_generation = respread_generation + 1` when a re-spread is needed.
    
-   These row locks last until commit, like every row lock. Because they come last, they are held only for the commit itself, a few milliseconds, which is why every write path takes them last.
+   Row locks last until commit. These come last, so they are held only for that final `UPDATE` and the commit.
 9. Commit and answer: per-line outcomes, the touched sections (amounts and both versions, state), the header totals, and the Payor totals that changed (≤ 500).
 
 The answer never carries other sections. Reviewers on different Matters never conflict. When two edits on the same section are in flight, the second gets `stale`; the screen re-reads the section and re-applies only if the user confirms.
@@ -543,20 +543,34 @@ Some steps of `PrebillMath` work on the whole Pre-bill and then spread the resul
 
 - `PrebillMath` runs over the whole Pre-bill in memory, from the stored `prebill_group` sums and instalment lines of every section (≤ 25,000 groups, ≈ 5 MB, ≈ 20 ms). Lines are never read.
 - It compares the result with the stored section amounts, arrangement-level lines and Payor rows, and writes **only the rows that changed**. Sections in position order, then Payor rows, in batches of 1,000.
-- It re-reserves the cap: this Pre-bill's Cap Ledger reservation row is updated under the arrangement's lock (`M3` §3.6), taken after the Pre-bill header (§3.8.8).
+- It re-reserves the cap in its final transaction: this Pre-bill's Cap Ledger reservation row is updated under the arrangement's lock (`M3` §3.6), in the order of §3.8.8.
 - It bumps `amounts_version`, never `content_version`.
 
-**Cost and where it runs.**
+**Where it runs: always in the background, never inline.** An edit only bumps `prebill_totals.respread_generation` (§3.8.2 step 8). A single-flight job, `prebill-respread`, one per Pre-bill, coalescing, works as follows:
 
-- **Compute:** about 20 ms at 500 sections.
-- **Writes:** a proportional spread changes nearly every section's share. That is up to 500 section rows, 500 × (lines per step) arrangement-level lines, and up to 250,000 Payor rows at 500 Payors. The section rows and arrangement-level lines take about 0.3 s; the Payor rows take 3–5 s.
-- **Threshold:** when the changed Payor rows are ≤ 20,000, the whole re-spread runs in the request, in under 1 s. Above that, the request does three things:
-  - writes the edited section exactly, and the section rows and arrangement-level lines of every section, so section and Pre-bill totals are right at once;
-  - leaves the Payor rows and Payor totals to a worker job (`prebill-recompute`);
-  - shows the Payors tab as *provisório* until that job has finished, ≤ 10 s at the target.
-- **Dirty generation:** the Pre-bill keeps a `respread_generation`, which every edit that needs a re-spread increments. The job records the generation it started from. When it ends, it compares with the current value, and if edits arrived meanwhile it runs again. It only clears *Recalculando* when the generation is unchanged. One job per Pre-bill, coalescing.
-- **During the job:** edits are accepted (each writes its section exactly). Forward, conclude of the last section, and issue wait until it ends.
-- **No such steps** (a plain hourly arrangement with percentage discounts only): an edit stays local (§3.8.2), which is the < 100 ms path.
+1. Read `respread_generation` *g*, without locking.
+2. Read every section's groups and instalments (≈ 25,000 group rows) and run `PrebillMath` over the whole Pre-bill in memory.
+3. In transactions of 50 sections, lock those sections in position order and write their changed arrangement-level lines, amounts and Payor rows. Then, last, write the difference to `prebill_payor_total` and to the `prebill_totals` row, and commit.
+4. In a final transaction, lock the arrangement row (when it has a cap), then this Pre-bill's Cap Ledger row, then the `prebill_totals` row. Write the reservation and set `clean_generation = g`, and commit.
+5. If `respread_generation` > *g*, go back to step 1. The job never takes the Pre-bill header.
+
+**What the screens show while it is behind.**
+
+- Each section's own hours, lines and gross are always current.
+- The spread amounts, the section and Pre-bill net, and the Payor rows of a section with `spread_pending` show "recalculando". The same goes for everything that depends on them: the Misto allowance, the minimum top-up, caps, fixed discounts, the Pre-bill discount and the Payor totals.
+- The screen refreshes when `amounts_version` moves.
+
+**Budget (asserted by the weekly performance suite at 500 sections × 500 Payors):**
+
+- **One pass, < 1 s:** reading the ≈ 25,000 groups, computing, and writing the section rows and arrangement-level lines.
+- **Payor rows, ≤ 5 s more:** a proportional spread changes nearly all 250,000 of them. The Payors tab stays *recalculando* until they are written.
+- **Edit-to-settled latency, < 6 s** at the target, and < 1 s when Matters × Payors ≤ 20,000.
+
+The suite measures each phase separately and fails above budget.
+
+**Refusing while it is behind.** Forward, the conclusion of the last open section, and issue lock the header (§3.8.8) and then answer 409 `recalculating` while `respread_generation` ≠ `clean_generation`. The screen says "Recalculando valores; tentaremos de novo" and retries every 2 s. Edits are never refused for this.
+
+- **No such steps** (a plain hourly arrangement with percentage discounts only): there is no job. The edit writes its section's Payor rows and the totals by difference (§3.8.2), which is the < 100 ms path. With steps, the edit itself is the same < 100 ms path, and the spread follows within the budget above.
 
 **Correctness rule.** After any sequence of acts, the stored layers equal a full `PrebillMath` run over the stored lines, to the cent. A property test replays random act sequences and compares, Misto, minimum and caps included (§4 "How it is tested"). A nightly check compares the layers of open Pre-bills and repairs drift with an alert. It should never find any.
 
@@ -588,26 +602,41 @@ LegalDesk 12 has only "back to original", which drops every edit rather than one
 
 #### 3.8.8 Lock order (every write path)
 
-All paths take row locks in one order, so no two of them can deadlock. A path skips the levels it doesn't touch, but never takes them out of order:
+**One global order.** Every row lock a write path takes follows this order:
 
-1. the Billing Arrangement row, for issue and cap reservations only (as emission does, ADR-0047 §3);
+1. the Billing Arrangement row;
 2. the Pre-bill header (`prebill`);
 3. sections (`prebill_matter`), in position order;
 4. Time Entries, through `IPrebillItems`, in id order;
-5. lines, groups, discount lines and Payor rows of the locked sections;
-6. last, before commit: `prebill_payor_total` in Payor-position order, the header totals, and the Cap Ledger row.
+5. rows owned by the locked sections: lines, groups, discount lines, Payor rows;
+6. `prebill_payor_total`, in Payor-position order;
+7. the Cap Ledger row of this Pre-bill;
+8. the `prebill_totals` row.
 
-| Path | Locks taken (by the order above) |
+The header (level 2) holds state, version and people. Its amounts live in the separate `prebill_totals` row (level 8), so no path needs "the header" twice. Each path takes an **increasing sequence** of these levels, skipping the levels it doesn't need. Within a transaction it never goes back to a lower level.
+
+| Path | Levels, in order |
 |---|---|
-| Single edit, no arrangement-level step | 3 (touched sections), 4, 5, 6 (header and Payor totals by difference) |
-| Single edit, with arrangement-level steps | 2, then 3 (touched sections), 4, 5, then 3 again for the other sections in position order (amounts only), 6 |
-| Bulk batch (§3.9) | 2 when arrangement-level steps exist; 3 for the batch's sections; 4, 5, 6. Batches commit one by one |
-| Background re-spread (§3.8.4) | 2 (briefly, to read and record the generation, then released), then per batch of sections: 3 in position order, 5 (Payor rows), 6. It never takes 4 |
-| Forward, recall, conclude, delegate | 2, then 3 (the sections whose state changes) |
-| Issue with exchange-rate update (§3.10) | 1, 2, 3 (all, position order), 5, 6 |
-| Cancel | 2, 3, 4 (release, per 500 ids), 6 |
+| Single edit | 3 (its own sections only), 4, 5, 6 (only without arrangement-level steps), 8 |
+| Bulk batch (§3.9) | 3 (the batch's sections), 4, 5, 6 (as above), 8; one transaction per batch |
+| Background re-spread, per batch (§3.8.4) | 3 (≤ 50 sections), 5, 6, 8 |
+| Background re-spread, final transaction | 1 (only with a cap), 7, 8 |
+| Conclude, reopen, return a section; delegate | 2, 3 (that section). The roll-up, when it is the last section, is refused with `recalculating` while the generation is dirty |
+| Forward, recall, *Solicitar ajuste*, *Retornar à revisão* | 2, then 3 for the sections whose state changes, in position order. Forward refuses with `recalculating` while dirty |
+| Issue with exchange-rate update (§3.10) | 1, 2 (refuses with `recalculating` while dirty), 3 (all, position order), 5, 6, 7, 8 |
+| Cancel | 1, 2, 3 (all, position order), 4 (release, per 500 ids), 7, 8 |
+| Emission unit (new Pre-bill) | 1, then its own new rows; it touches no existing Pre-bill's rows |
 
-A path that needs a lower level after a higher one has been released starts again from the top. The timeouts are a `lock_timeout` of 5 s on PostgreSQL and `FOR UPDATE WAIT 5` on Oracle. When one expires, the request answers 409 `busy`, "outro revisor está salvando; tente de novo", and nothing is saved.
+**Why no cycle exists.** A deadlock needs two transactions, each holding a lock the other is waiting for. Here every transaction acquires locks in strictly increasing level order, and within a level in increasing key order (section position, entry id, Payor position). Take any two transactions: the one holding the higher lock never waits for a lower one. So the wait-for graph has no cycle.
+
+The two cases the review found are now impossible:
+
+- **Re-spread against edit.** The re-spread job never takes level 2, and an edit never takes levels 1 or 2. Both reach level 8 last.
+- **Edit against forward or conclude.** Forward and conclude take level 2 before level 3, and an edit takes level 3 then level 8. They meet at the sections, which both lock in position order.
+
+Edits don't serialize on a Pre-bill-wide row either. They share only level 8, which is held for one `UPDATE` and the commit (a few ms).
+
+**Timeouts.** `lock_timeout` is 5 s on PostgreSQL and `FOR UPDATE WAIT 5` on Oracle, a safety net for long jobs and not part of the design. When one expires, the request answers 409 `busy`, "outro revisor está salvando; tente de novo", and nothing is saved.
 
 ### 3.9 Bulk by filter, in the background
 
@@ -652,7 +681,7 @@ A bulk action carries either `lineIds` (≤ 500, synchronous) or a **filter** wi
    - Payor split with the leftover cent;
    - `net_payor_currency`.
    
-   This is a whole-Pre-bill recompute. It runs in the request up to 20,000 Matters × Payors and in the worker above that, and issue waits for it.
+   This is a whole-Pre-bill recompute. Confirming writes the new rates and line factors and re-rounds the groups, in the order of §3.8.8. It then bumps the dirty generation, and the re-spread job (§3.8.4) recomputes the rest. Issue completes when the generation is clean: < 1 s up to 20,000 Matters × Payors, ≤ 6 s at the target.
 5. **One rate per issue.** All of the Pre-bill's Draft Invoices or Invoices issued together use the same rates. A Pre-bill split into several Payor Invoices never mixes rates.
 6. **Old rate warning.** Keeping a frozen rate older than *N* days shows a warning, "câmbio de 12 dias atrás", and asks for confirmation. *N* is the Tenant Setting `billing.exchangeRateAgeWarningDays` (default 7; 0 = never).
 7. **Audit.** Event `exchange-rate-updated`, with the rates and totals before and after, who and when. The Invoice copies the final rates (`M3B` §3.4).
@@ -839,7 +868,7 @@ Together these answer "who changed what, from what, on which Pre-bill" without c
   
   About 12 statements for one line, about 16 for 500 lines.
 - *Set-based emission* (ADR-0057 §7), per unit:
-  1. Time & Expense fills the Item Stage with the eligible entries, `INSERT INTO item_stage SELECT id, version, matter_id, worked_on, billed_as, billable_minutes, activity_type_id … FROM time_entry WHERE (matter_id, worked_on) in the unit's ranges AND billable AND Unbilled AND NOT on_pre_bill AND NOT locked AND (deferred_until IS NULL OR deferred_until <= :to)`, by the existing `(matter_id, worked_on)` index, ranges OR-ed in chunks of 100 Matters.
+  1. Time & Expense fills the Item Stage with the eligible entries. The stage has a **unique key on `id`**, so an entry matched by both inserts below, or by overlapping ranges, is refused at once rather than billed twice: the second insert adds `AND NOT EXISTS (SELECT 1 FROM item_stage …)`, and a violation is a bug that fails the unit. The first insert is `INSERT INTO item_stage SELECT id, version, matter_id, worked_on, billed_as, billable_minutes, activity_type_id … FROM time_entry WHERE (matter_id, worked_on) in the unit's ranges AND billable AND Unbilled AND NOT on_pre_bill AND NOT locked AND (deferred_until IS NULL OR deferred_until <= :to)`, by the existing `(matter_id, worked_on)` index, ranges OR-ed in chunks of 100 Matters.
      Then a second `INSERT … SELECT` takes the **deferred entries before the period** (§3.6: picked up whatever the batch's `from`): `… WHERE matter_id IN (the unit's Matters) AND deferred_until IS NOT NULL AND deferred_until <= :to AND worked_on < :from AND <the same billable / Unbilled / not on a Pre-bill / not locked predicates>`. Coverage then keeps only the entries whose month this arrangement covers. This uses the *new* index `time_entry (matter_id, deferred_until)`: partial `WHERE deferred_until IS NOT NULL` on PostgreSQL; on Oracle a plain B-tree, which leaves out all-null keys by itself. So it stays as small as the number of deferred entries.
   2. Billing aggregates the groups: `SELECT matter_id, billed_as, rate, invoice_category, rate_currency, month, COUNT(*), SUM(minutes), SUM(value) FROM item_stage JOIN time_entry_valuation … GROUP BY …` (≈ 25,000 rows).
   3. `PrebillMath` runs on the groups.
@@ -881,8 +910,8 @@ No OFFSET anywhere. Bulk jobs walk the Item Stage snapshot in batches of 2,000.
 | Payors page | < 150 ms |
 | local edit + recompute (≤ 500 Payors) | **< 100 ms** |
 | bulk ≤ 500 lines synchronous | < 1 s |
-| cross-Matter re-spread in the request (≤ 20,000 Matter × Payor rows) | < 1 s |
-| background re-spread at the target | < 60 s |
+| background re-spread, one pass (read ≈ 25,000 groups, compute, write section and arrangement-level rows) at 500 × 500 | < 1 s |
+| background re-spread, Payor rows at 500 × 500 | ≤ 5 s more (edit-to-settled < 6 s; < 1 s at ≤ 20,000 Matter × Payor rows) |
 | bulk job | ≥ 1,000 lines per second on both databases (1,000,000 lines ≤ 17 min). The weekly suite measures it, and the target rises only when measured |
 | emission of the target Pre-bill (worker) | ≤ 5 min |
 
@@ -894,8 +923,8 @@ Locks and sizes for the target emission:
 
 **Load on others:**
 
-- **Edits** lock their sections and Payor rows, and then the header and Payor-total rows, in the order of §3.8.8. Row locks last until commit. The header and Payor totals are written as the last statements before commit, so they are held only for the commit itself.
-- **Twenty reviewers** editing different sections at once serialize only on that tail, a few milliseconds each. On an arrangement with arrangement-level steps, they also serialize on the header lock for the whole edit (§3.8.4): that is < 100 ms per edit in the request, and the Payor-row writes go to the background.
+- **Edits** lock only their own sections and the rows those sections own, then the Payor totals (plain arrangements only) and the `prebill_totals` row last, in the order of §3.8.8. They never lock the header.
+- **Twenty reviewers** editing different sections at once serialize only on the `prebill_totals` row (one `UPDATE` and the commit, a few ms each), with or without arrangement-level steps. The re-spread runs in the background (§3.8.4).
 - **Bulk jobs** commit every 2,000 lines. They hold no lock between batches and run ≤ 2 per Tenant.
 - **Emission** holds locks as above. A 1,000,000-line unit counts as weight 1,000,000 in the batch's largest-first order (ADR-0047 §8), so it starts first.
 
@@ -934,7 +963,7 @@ Response size budgets are asserted alongside (the bytes above).
   - emission ≤ 5 min and ≤ 100 MB;
   - the p95 targets above over 200 sampled requests;
   - a bulk write-off of 100,000 lines ≤ 100 s (the ≥ 1,000 lines/s floor);
-  - a background re-spread ≤ 60 s;
+  - the background re-spread at 500 × 500, phase by phase (reading ≈ 25,000 groups and computing, one pass < 1 s; Payor rows ≤ 5 s more), and the edit-to-settled latency while 20 simulated reviewers edit;
   - response sizes.
   
   A regression fails the job.
@@ -1097,7 +1126,7 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
 4. **Pre-bill read side at scale, web** *(feature)*: the summary-first page, the Casos, Profissionais, Pagadores and Histórico tabs, the section page route with the virtualized grid (`@tanstack/react-virtual`), the Feature Guide and tours, and e2e. It then removes the deprecated header rows.
 5. **Stored groups and incremental recompute** *(internal)*:
    - `prebill_group` (filled at generation, backfilled for open Pre-bills);
-   - `prebill_matter.content_version` and `amounts_version`, `prebill.respread_generation`, and the lock order of §3.8.8;
+   - `prebill_matter.content_version`, `amounts_version` and `spread_pending`; `prebill_totals` (totals and generations, split from the header); the `prebill-respread` job; the lock order of §3.8.8, with a concurrency test per pair of paths in its table;
    - `PrebillRecompute` (local and cross-Matter, §3.8);
    - `prebill_review_request`;
    - the property test incremental = full;
