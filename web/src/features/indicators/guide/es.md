@@ -16,7 +16,7 @@ Para ingresar un tipo de cambio, haz clic en **Ingresar tipo de cambio**, elige 
 
 Elige el índice y el año para ver el valor de cada mes. El IPCA, el INPC (IBGE), el IGP-M y el IGP-DI (FGV) se importan del Banco Central (SGS) en los últimos 24 meses; cuando el Banco Central revisa un mes ya importado, el valor se actualiza y el cambio queda en el historial. Un valor ingresado por el estudio nunca se sobrescribe con la importación.
 
-Para ingresar o corregir el valor de un mes, escríbelo en la fila del mes y haz clic en **Guardar**. Solo se pueden eliminar los valores ingresados por el estudio; los importados y los del sistema anterior quedan como registro. Para crear un índice del estudio (por ejemplo, la tabla de un tribunal), haz clic en **Nuevo índice** y elige el **tipo**:
+Para ingresar el valor de un mes que no lo tiene, o corregir uno que ingresó el estudio, escríbelo en la fila del mes y haz clic en **Guardar**. Los valores importados y los del sistema anterior quedan como registro: no se pueden cambiar ni eliminar. Para crear un índice del estudio (por ejemplo, la tabla de un tribunal), haz clic en **Nuevo índice** y elige el **tipo**:
 
 - **Variación mensual (%)**: el valor es la variación del mes, como el IPCA.
 - **Acumulado decreciente (Selic)**: un acumulado que disminuye mes a mes, como la tabla Selic de la Receita Federal; la variación del mes es el valor del mes anterior menos el del mes.

@@ -110,7 +110,16 @@ internal sealed class CorrectionIndexService(IndicatorsDbContext db, TimeProvide
             .OrderBy(v => v.Month).ToListAsync(cancellationToken);
     }
 
-    /// <summary>Types a month's value (a value already there is replaced, with its history row); null <paramref name="value"/> deletes it.</summary>
+    /// <summary>A month's value typed by the firm (<see cref="CorrectionIndexValue.Origin"/>); the only one the API changes or deletes.</summary>
+    public const string TenantOrigin = "tenant";
+
+    /// <summary>Problem code: the month's value was imported or migrated, so the firm can't change or delete it.</summary>
+    public const string NotFirmValue = "not-firm-value";
+
+    /// <summary>
+    /// Types a month's value, or with <paramref name="delete"/> deletes it; a value the firm typed before is replaced (with its history
+    /// row), an imported or migrated one is refused (<see cref="NotFirmValue"/>).
+    /// </summary>
     public async Task<Outcome<CorrectionIndexValue?>> SetValueAsync(Guid id, DateOnly? month, decimal? value, bool delete, string? note, string by, CancellationToken cancellationToken)
     {
         var index = await db.CorrectionIndexes.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, cancellationToken);
@@ -148,6 +157,14 @@ internal sealed class CorrectionIndexService(IndicatorsDbContext db, TimeProvide
         var now = clock.GetUtcNow();
         var row = await db.CorrectionIndexValues.SingleOrDefaultAsync(x => x.IndexId == id && x.Month == key, cancellationToken);
         var subject = $"{index.Code} {key:yyyy-MM}";
+
+        // Imported (SGS) and migrated values are the record of what was published and used: the firm neither deletes nor
+        // overwrites them (spec §3.5; the guide says so). It adds the months that have no value.
+        if (row is not null && row.Origin != TenantOrigin)
+        {
+            return Outcome<CorrectionIndexValue?>.Invalid([new("month", NotFirmValue, "Only values the firm entered can be changed or deleted.")]);
+        }
+
         if (delete)
         {
             if (row is null)
@@ -160,14 +177,14 @@ internal sealed class CorrectionIndexService(IndicatorsDbContext db, TimeProvide
         }
         else if (row is null)
         {
-            row = CorrectionIndexValue.Create(id, key, value!.Value, "tenant", note, by, now);
+            row = CorrectionIndexValue.Create(id, key, value!.Value, TenantOrigin, note, by, now);
             db.CorrectionIndexValues.Add(row);
             db.Changes.Add(IndicatorChange.Of("index-value", subject, null, Text(value.Value), by, now));
         }
         else
         {
             db.Changes.Add(IndicatorChange.Of("index-value", subject, Text(row.Value), Text(value!.Value), by, now));
-            row.Change(value.Value, "tenant", note, by, now);
+            row.Change(value.Value, TenantOrigin, note, by, now);
         }
 
         await IndicatorChanges.SaveAsync(db, cancellationToken);

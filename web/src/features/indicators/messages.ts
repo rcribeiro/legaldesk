@@ -18,6 +18,7 @@ export const indicatorMessages = defineMessages({
     deleteValueOnlyTenant:
       "Só os valores informados pelo escritório podem ser excluídos; os importados e os do sistema anterior ficam como registro.",
     saveNeedsValue: "Digite um valor para salvar.",
+    editValueOnlyTenant: "Valor importado ou do sistema anterior: fica como registro e não pode ser alterado.",
     emptyIndexes: "Nenhum índice",
     emptyIndexesBody: "Crie um índice do escritório ou aguarde a importação do Banco Central.",
     emptyCurrencies: "Nenhuma moeda",
@@ -119,6 +120,7 @@ export const indicatorMessages = defineMessages({
     deleteValueOnlyTenant:
       "Only values the firm entered can be deleted; imported values and those from the previous system stay as a record.",
     saveNeedsValue: "Type a value to save.",
+    editValueOnlyTenant: "Imported value or one from the previous system: it stays as a record and can't be changed.",
     emptyIndexes: "No indexes",
     emptyIndexesBody: "Create one of the firm's indexes, or wait for the Central Bank import.",
     emptyCurrencies: "No currencies",
@@ -220,6 +222,7 @@ export const indicatorMessages = defineMessages({
     deleteValueOnlyTenant:
       "Solo se pueden eliminar los valores ingresados por el estudio; los importados y los del sistema anterior quedan como registro.",
     saveNeedsValue: "Escribe un valor para guardar.",
+    editValueOnlyTenant: "Valor importado o del sistema anterior: queda como registro y no se puede cambiar.",
     emptyIndexes: "No hay índices",
     emptyIndexesBody: "Crea un índice del estudio o espera la importación del Banco Central.",
     emptyCurrencies: "No hay monedas",

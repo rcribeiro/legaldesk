@@ -639,6 +639,9 @@ function IndexesTab({
                               inputMode="decimal"
                               className="text-right"
                               value={typed[month] ?? (v ? editableDecimal(v.value, locale) : "")}
+                              // Imported and migrated months are the record of what was published: only typed ones change.
+                              disabled={!!v && v.origin !== "tenant"}
+                              title={v && v.origin !== "tenant" ? m.editValueOnlyTenant : undefined}
                               placeholder={m.missing}
                               onChange={(e) => setTyped({ ...typed, [month]: e.target.value })}
                               onKeyDown={(e) => {

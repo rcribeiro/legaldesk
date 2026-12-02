@@ -152,10 +152,23 @@ public sealed class IndicatorsApiTests(DatabaseFixture database)
             Assert.Null(await scope.ServiceProvider.GetRequiredService<ICorrectionIndexes>().SeriesAsync("NOPE", new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 1), ct));
         }
 
+        // An imported (or migrated) month is the record of what was published: the firm can't overwrite or delete it.
+        await using (var scope = factory.Services.CreateTenantScope("ind_values"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IndicatorsDbContext>();
+            db.CorrectionIndexValues.Add(CorrectionIndexValue.Create(Guid.Parse(ipca), new DateOnly(2026, 12, 1), 0.52m, "sgs", null, "system", DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync(ct);
+        }
+
+        await ProblemAsync(admin.PutAsJsonAsync($"/api/correction-indexes/{ipca}/values", new { month = "2026-12-01", value = 0.6m }, ct), CorrectionIndexService.NotFirmValue, ct);
+        await ProblemAsync(admin.PutAsJsonAsync($"/api/correction-indexes/{ipca}/values", new { month = "2026-12-01", delete = true }, ct), CorrectionIndexService.NotFirmValue, ct);
+        Assert.Equal((0.52m, "sgs"), (await lawyer.GetFromJsonAsync<JsonArray>($"/api/correction-indexes/{ipca}/values?year=2026", ct))!
+            .Where(v => (string)v!["month"]! == "2026-12-01").Select(v => ((decimal)v!["value"]!, (string)v["origin"]!)).Single());
+
         // A value is replaced and deleted with history; an imported index keeps its kind.
         await JsonAsync(await admin.PutAsJsonAsync($"/api/correction-indexes/{ipca}/values", new { month = "2026-11-01", value = 0.39m, note = "revisado" }, ct), ct);
         Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/correction-indexes/{ipca}/values", new { month = "2026-10-01", delete = true }, ct)).StatusCode);
-        Assert.Equal(10, (await lawyer.GetFromJsonAsync<JsonArray>($"/api/correction-indexes/{ipca}/values?year=2026", ct))!.Count);
+        Assert.Equal(11, (await lawyer.GetFromJsonAsync<JsonArray>($"/api/correction-indexes/{ipca}/values?year=2026", ct))!.Count); // 10 typed + December's imported one
         await ProblemAsync(admin.PutAsJsonAsync($"/api/correction-indexes/{ipca}", new { version = 0, name = "IPCA", kind = "Factor" }, ct), "imported-kind", ct);
 
         // The Tenant's own index (a court table kept as a level), and its code is unique.
@@ -210,14 +223,15 @@ public sealed class IndicatorsApiTests(DatabaseFixture database)
         Assert.All(rates["items"]!.AsArray(), r => Assert.Equal(("Ptax", "Fechamento PTAX"), ((string)r!["source"]!, (string)r["bulletin"]!)));
         Assert.Equal(FakeBcb.Closing, (decimal)rates["items"]![0]!["rate"]!); // the closing bulletin's sell rate, never the opening's
 
-        // The Tenant types a month; SGS revises every month by 0,01: imported months change (with history), the typed one stays.
-        var month = FakeBcb.FirstMonthOf(DateOnly.FromDateTime(DateTime.UtcNow)).AddMonths(-1);
+        // The Tenant types the current month (not published yet; imported months can't be typed over); SGS then revises every
+        // month it published by 0,01: imported months change (with history), the typed one stays.
+        var month = FakeBcb.FirstMonthOf(DateOnly.FromDateTime(DateTime.UtcNow));
         await JsonAsync(await admin.PutAsJsonAsync($"/api/correction-indexes/{ipca}/values", new { month = month.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), value = 9.99m }, ct), ct);
         bcb.Revision = 0.01m;
 
         var second = await JsonAsync(await admin.PostAsync("/api/indicators/import", null, ct), ct);
         Assert.Equal(0, (int)second["ratesAdded"]!); // PTAX published nothing after the days already there
-        Assert.Equal((4 * 24) - 1, (int)second["valuesChanged"]!);
+        Assert.Equal(4 * 24, (int)second["valuesChanged"]!);
         var year = (await admin.GetFromJsonAsync<JsonArray>($"/api/correction-indexes/{ipca}/values?year={month.Year}", ct))!;
         Assert.Equal((9.99m, "tenant"), year.Where(v => (string)v!["month"]! == month.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
             .Select(v => ((decimal)v!["value"]!, (string)v["origin"]!)).Single());

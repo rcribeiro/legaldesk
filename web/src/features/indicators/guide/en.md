@@ -16,7 +16,7 @@ To enter a rate, click **Enter rate**, choose the currencies, the date and the r
 
 Choose the index and the year to see each month's value. IPCA, INPC (IBGE), IGP-M and IGP-DI (FGV) are imported from the Central Bank (SGS) for the last 24 months; when the Central Bank revises a month already imported, the value is updated and the change is kept in the history. A value the firm entered is never overwritten by the import.
 
-To enter or correct a month's value, type it on the month's row and click **Save**. Only values the firm entered can be deleted; imported values and those from the previous system stay as a record. To create one of the firm's own indexes (for example, a court's adjustment table), click **New index** and choose its **type**:
+To enter the value of a month that has none, or correct one the firm entered, type it on the month's row and click **Save**. Imported values and those from the previous system stay as a record: they can't be changed or deleted. To create one of the firm's own indexes (for example, a court's adjustment table), click **New index** and choose its **type**:
 
 - **Monthly change (%)**: the value is the month's change, like IPCA.
 - **Decreasing cumulative (Selic)**: a cumulative figure that decreases month by month, like the Federal Revenue's Selic table; the month's change is the previous month's figure minus the month's.

@@ -16,7 +16,7 @@ Para informar uma cotação, clique em **Informar cotação**, escolha as moedas
 
 Escolha o índice e o ano para ver os valores de cada mês. O IPCA, o INPC (IBGE), o IGP-M e o IGP-DI (FGV) são importados do Banco Central (SGS) nos últimos 24 meses; quando o Banco Central revisa um mês já importado, o valor é atualizado e a mudança fica no histórico. Um valor informado pelo escritório nunca é sobrescrito pela importação.
 
-Para informar ou corrigir o valor de um mês, digite-o na linha do mês e clique em **Salvar**. Só os valores informados pelo escritório podem ser excluídos; os importados e os do sistema anterior ficam como registro. Para criar um índice do escritório (por exemplo, a tabela prática de um tribunal), clique em **Novo índice** e escolha o **tipo**:
+Para informar o valor de um mês que não tem valor, ou corrigir um que o escritório informou, digite-o na linha do mês e clique em **Salvar**. Os valores importados e os do sistema anterior ficam como registro: não podem ser alterados nem excluídos. Para criar um índice do escritório (por exemplo, a tabela prática de um tribunal), clique em **Novo índice** e escolha o **tipo**:
 
 - **Variação mensal (%)**: o valor é a variação do mês, como o IPCA.
 - **Acumulado decrescente (Selic)**: o valor é um acumulado que diminui mês a mês, como a tabela da Selic da Receita Federal; a variação do mês é a diferença entre o mês anterior e o mês.
