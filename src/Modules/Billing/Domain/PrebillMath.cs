@@ -132,7 +132,14 @@ public enum DiscountSource
 /// <param name="Value">The valuation's value in the Rate Table currency (raw or two decimals, per the Tenant's rounding mode).</param>
 /// <param name="Factor">Conversion to the Pre-bill currency; 1 when the currencies are the same.</param>
 /// <param name="Month">The first day of the entry's month: when the Pre-bill is split by month, that month's discounts apply to it (§3.6).</param>
-public sealed record MathTimeLine(Guid BilledAs, decimal Rate, string? InvoiceCategory, string RateCurrency, decimal Factor, decimal Value, DateOnly? Month = null);
+public sealed record MathTimeLine(Guid BilledAs, decimal Rate, string? InvoiceCategory, string RateCurrency, decimal Factor, decimal Value, DateOnly? Month = null)
+{
+    /// <summary>
+    /// A Minimum Period's first day: its time is rounded apart from other periods', so each period's hours are exactly what its
+    /// minimum was compared with (billing-methods-m3.md §3.3). Null for every other line (rounding as before).
+    /// </summary>
+    public DateOnly? RoundingPeriod { get; init; }
+}
 
 /// <summary>A Matter of the Pre-bill with its fees: valued time and fixed-fee instalments (already in cents).</summary>
 /// <param name="MatterDiscountPercent">The coverage row's Matter discount, replacing the standard discount for this Matter (when not split by month).</param>
@@ -206,7 +213,7 @@ public static class PrebillMath
     /// <summary>The one "month" of a Pre-bill not split by month (an undated item of a split one is an error); sorts before every month.</summary>
     private static readonly DateOnly Undated = DateOnly.MinValue;
 
-    private readonly record struct GroupKey(Guid MatterId, Guid BilledAs, decimal Rate, string? InvoiceCategory, string RateCurrency, decimal Factor);
+    private readonly record struct GroupKey(Guid MatterId, Guid BilledAs, decimal Rate, string? InvoiceCategory, string RateCurrency, decimal Factor, DateOnly? Period);
 
     public static PrebillMathResult Compute(PrebillMathInput input)
     {
@@ -237,7 +244,7 @@ public static class PrebillMath
             var seen = split ? new SortedSet<DateOnly>() : null;
             foreach (var line in matter.Time)
             {
-                var key = new GroupKey(matter.MatterId, line.BilledAs, line.Rate, line.InvoiceCategory, line.RateCurrency, line.Factor);
+                var key = new GroupKey(matter.MatterId, line.BilledAs, line.Rate, line.InvoiceCategory, line.RateCurrency, line.Factor, line.RoundingPeriod);
                 if (!sums.TryGetValue(key, out var acc))
                 {
                     keys.Add(key);

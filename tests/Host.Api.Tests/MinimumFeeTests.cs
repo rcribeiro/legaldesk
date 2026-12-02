@@ -42,5 +42,54 @@ public sealed class MinimumFeeTests
         Assert.Equal(MinimumFee.MaxPeriods, MinimumFee.EndedPeriods(new(1900, 1, 1), 1, null, new(2026, 10, 31)).Count);
     }
 
+    [Fact]
+    public void An_adjustment_is_spread_over_the_periods_Matters_by_their_hours_and_no_Matter_goes_below_zero()
+    {
+        // An hour allowance covering all the hours: 30.000,00 of hours over three Matters, minimum 10.000,00 → −20.000,00.
+        var (m1, m2, m3, cf) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var terms = new MinimumTerms { Variant = MinimumVariant.HourAllowance, AllowanceHours = 100m };
+        var result = MinimumFee.Compute(terms, 10000m, 30000m, 75 * 60);
+        Assert.Equal(-20000m, result.Adjustment);
+        var spread = MinimumFee.Spread(result.Adjustment, [(m1, 15000m), (m2, 10000m), (m3, 5000m)], m1);
+        Assert.Equal([(m1, -10000m), (m2, -6666.67m), (m3, -3333.33m)], spread);
+
+        // Through the money function: each Matter at its share of the minimum, never negative, adding up to it exactly.
+        var input = new PrebillMathInput(
+            [
+                new MathMatter(m1, "1", [new MathTimeLine(cf, 400m, null, "BRL", 1m, 15000m)], [], Adjustments: [spread[0].Amount]),
+                new MathMatter(m2, "2", [new MathTimeLine(cf, 400m, null, "BRL", 1m, 10000m)], [], Adjustments: [spread[1].Amount]),
+                new MathMatter(m3, "3", [new MathTimeLine(cf, 400m, null, "BRL", 1m, 5000m)], [], Adjustments: [spread[2].Amount]),
+            ],
+            [], [new MathPayor(Guid.NewGuid(), 100m)]);
+        var math = PrebillMath.Compute(input);
+        Assert.Equal([5000m, 3333.33m, 1666.67m], math.Matters.Select(m => m.Gross));
+        Assert.Equal(10000m, math.Totals.Gross);
+
+        // A period with no hours: the whole adjustment on the lead Matter.
+        Assert.Equal([(m2, 10000m)], MinimumFee.Spread(10000m, [], m2));
+        Assert.Equal([(m2, 10000m)], MinimumFee.Spread(10000m, [(m1, 0m)], m2));
+    }
+
+    [Fact]
+    public void Two_periods_on_one_Pre_bill_each_reach_their_minimum_to_the_cent()
+    {
+        // Raw values (the Tenant rounds at the Pre-bill): 100,005 in each period. Rounded together they'd be 200,01; per period, as
+        // the minimum compares them, 100,01 each. The time is rounded per period, so the fees are exactly the two minimums.
+        var (m1, cf) = (Guid.NewGuid(), Guid.NewGuid());
+        var (january, february) = (new DateOnly(2027, 1, 1), new DateOnly(2027, 2, 1));
+        var terms = new MinimumTerms { Variant = MinimumVariant.Plain };
+        var first = MinimumFee.Compute(terms, 150m, 100.01m, 30);
+        var second = MinimumFee.Compute(terms, 150m, 100.01m, 30);
+        var input = new PrebillMathInput(
+            [new MathMatter(m1, "1",
+                [
+                    new MathTimeLine(cf, 200m, null, "BRL", 1m, 100.005m, january) { RoundingPeriod = january },
+                    new MathTimeLine(cf, 200m, null, "BRL", 1m, 100.005m, february) { RoundingPeriod = february },
+                ],
+                [], Adjustments: [first.Adjustment, second.Adjustment])],
+            [], [new MathPayor(Guid.NewGuid(), 100m)]);
+        Assert.Equal(300.00m, PrebillMath.Compute(input).Totals.Gross);
+    }
+
     private static decimal? D(string? value) => value is null ? null : decimal.Parse(value, CultureInfo.InvariantCulture);
 }

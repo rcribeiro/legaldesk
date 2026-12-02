@@ -493,6 +493,40 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     }
 
     [Fact(Timeout = 180_000)]
+    public async Task A_quarterly_minimum_period_is_read_from_its_own_start_when_the_batch_starts_later()
+    {
+        var s = await SetupAsync("pe_min_quarter");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+
+        // Minimum R$ 1.000,00 a quarter from 07/2026. A monthly batch for September ("mês anterior": from 01/09) still bills July to
+        // September whole: July's and September's hour (400,00 each) topped up by 200,00. The period is the unit (spec §3.3).
+        var arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
+        var minimo = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "MINIMO")!["id"]!;
+        arrangement = await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", new
+        {
+            version = (int)arrangement["version"]!,
+            name = (string)arrangement["name"]!,
+            feeTypeId = minimo,
+            currency = "BRL",
+            invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
+            payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+            fixedFee = new { currency = "BRL", baseValue = 1000m, periodicityMonths = 3, referenceStart = "2026-07-01", correction = "None" },
+        }, ct).OkAsync(ct);
+        var id = (string)arrangement["id"]!;
+        var july = await s.EntryAsync(s.M1, s.Cf, "2026-07-10", 60);
+        var september = await s.EntryAsync(s.M1, s.Cf, "2026-09-10", 60);
+
+        await s.BatchAsync(new { arrangementIds = new[] { id }, feesFrom = "2026-09-01", feesTo = "2026-09-30" });
+        var row = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]![0]!;
+        Assert.Equal(1000.00m, (decimal)row["total"]!);
+        var lines = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/lines", ct))!["items"]!.AsArray();
+        Assert.Equal(["MinimumAdjustment:200.00", "Time:400.00", "Time:400.00"],
+            lines.Select(l => $"{(string)l!["kind"]!}:{(decimal)l["value"]!:0.00}").Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { july, september }.Order(), lines.Where(l => (string)l!["kind"]! == "Time").Select(l => (string)l!["sourceId"]!).Order());
+    }
+
+    [Fact(Timeout = 180_000)]
     public async Task Entries_on_an_open_Pre_bill_stay_there_and_a_canceled_one_releases_its_entries_to_the_next()
     {
         var s = await SetupAsync("pe_open");

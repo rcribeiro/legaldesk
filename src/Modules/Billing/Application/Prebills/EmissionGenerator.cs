@@ -152,8 +152,8 @@ internal sealed class EmissionGenerator(
         }
 
         // 3b. Valor mínimo (billing-methods-m3.md §3.3): the Minimum Periods that ended by the batch date and aren't billed, oldest first.
-        //     Only periods the batch reads whole (starting on or after its "from"): a period's hours must all be counted. Its entries
-        //     are billed with it; entries of a period not yet ended (or already billed: late, a later slice) stay Unbilled.
+        //     The period is the unit: its hours are read from its own first day, whatever the batch's "from" (below). Its entries are
+        //     billed with it; entries of a period not yet ended (or already billed: late, a later slice) stay Unbilled.
         var minimumPeriods = new List<(MinimumPeriod Period, Guid Id, bool Exists)>();
         if (minimum && !blocked && arrangement.FixedBaseValue is not null && arrangement.FixedPeriodicityMonths is { } every
             && arrangement.FixedReferenceStart is { } start && arrangement.Minimum.Complete)
@@ -163,7 +163,7 @@ internal sealed class EmissionGenerator(
             foreach (var period in MinimumFee.EndedPeriods(start, every, arrangement.FixedReferenceEnd, batch.FeesTo))
             {
                 var row = known.GetValueOrDefault(period.From);
-                if ((row is null || row.State == BillingPeriodState.Open) && (batch.FeesFrom is not { } fromDay || period.From >= fromDay))
+                if (row is null || row.State == BillingPeriodState.Open)
                 {
                     minimumPeriods.Add((period, row?.Id ?? Guid.CreateVersion7(), row is not null));
                 }
@@ -178,8 +178,19 @@ internal sealed class EmissionGenerator(
         // Per Minimum Period: its time per rounding group (as the money function rounds it) and minutes, and the hours per Matter.
         var periodGroups = new Dictionary<int, Dictionary<(Guid, Guid, decimal, string?, string), decimal>>();
         var periodMinutes = new Dictionary<int, int>();
-        var periodMatters = new Dictionary<int, Dictionary<Guid, decimal>>();
         int PeriodOf(DateOnly day) => minimumPeriods.FindIndex(p => p.Period.Contains(day));
+
+        // The ranges read: for a minimum, each Matter's from the first period's first day, but never before the month this arrangement
+        // started covering the Matter's fees (earlier time is another arrangement's).
+        var readRanges = ranges;
+        if (minimumPeriods.Count > 0)
+        {
+            var earliest = minimumPeriods[0].Period.From;
+            readRanges = [.. ranges.Select(r => r.From is { } from && from > earliest
+                ? r with { From = Max(earliest, arrangement.Coverage.Where(c => c.MatterId == r.MatterId && c.ItemKind == ItemKind.Fees && c.Covers(from))
+                    .Select(c => c.FromMonth).DefaultIfEmpty(from).Max()) }
+                : r)];
+        }
 
         // 4. Time: every selectable entry of the ranges, page by page (keyset), with its stored valuation (read by id, 500 at a time).
         var consumes = fixedFee && values.Boolean(FixedFeeSettings.FixedFeeConsumesTime);
@@ -196,7 +207,7 @@ internal sealed class EmissionGenerator(
         PrebillTimeCursor? after = null;
         while (true)
         {
-            var page = await items.PageTimeAsync(ranges, after, PageSize, input.Transaction, ct);
+            var page = await items.PageTimeAsync(readRanges, after, PageSize, input.Transaction, ct);
             if (page.Count == 0)
             {
                 break;
@@ -265,7 +276,9 @@ internal sealed class EmissionGenerator(
                     mathLines[item.MatterId] = list = [];
                 }
 
-                var mathLine = valued.ToMathLine(item.BilledAsProfessionalId, arrangement.Currency, Months.Start(item.WorkedOn));
+                // A minimum's time is rounded per period, so each period's hours are what the money function bills for it (spec §3.3).
+                var mathLine = valued.ToMathLine(item.BilledAsProfessionalId, arrangement.Currency, Months.Start(item.WorkedOn))
+                    with { RoundingPeriod = period >= 0 ? minimumPeriods[period].Period.From : null };
                 list.Add(mathLine);
                 versions.Add(new PrebillItemVersion(item.Id, item.Version));
                 if (period >= 0)
@@ -274,8 +287,6 @@ internal sealed class EmissionGenerator(
                     var key = (item.MatterId, mathLine.BilledAs, mathLine.Rate, mathLine.InvoiceCategory, mathLine.RateCurrency);
                     groups[key] = groups.GetValueOrDefault(key) + mathLine.Value;
                     periodMinutes[period] = periodMinutes.GetValueOrDefault(period) + item.BillableMinutes;
-                    var byMatter = periodMatters.TryGetValue(period, out var bm) ? bm : periodMatters[period] = new();
-                    byMatter[item.MatterId] = byMatter.GetValueOrDefault(item.MatterId) + mathLine.Value;
                 }
             }
 
@@ -323,7 +334,8 @@ internal sealed class EmissionGenerator(
         }
 
         // 5b. Each Minimum Period's adjustment (spec §3.3): what takes its hours (rounded per group, as the money function does) to what
-        //     it bills, on the Matter with the most hours in the period, or the lead Matter when it has none.
+        //     it bills, spread over the period's Matters by their hours (SISJURI CValorHDRateado, OBJ:12641-12663; Allocation.Spread), so
+        //     no Matter goes below zero; on the lead Matter when the period has no hours.
         var rangeMatters = ranges.Select(r => r.MatterId).Distinct().ToList();
         var periodCodes = minimumPeriods.Count > 0 ? (await matters.GetAsync(rangeMatters, ct)).ToDictionary(x => x.Key, x => x.Value.Code) : new Dictionary<Guid, string>();
         var leadMatter = arrangement.PresentedAsMatterId is { } presented && rangeMatters.Contains(presented)
@@ -334,20 +346,29 @@ internal sealed class EmissionGenerator(
         for (var k = 0; k < minimumPeriods.Count; k++)
         {
             var (period, id, exists) = minimumPeriods[k];
-            var hours = periodGroups.TryGetValue(k, out var groups) ? groups.Values.Sum(v => Money.Round(v)) : 0m;
+            // Per Matter, its hours as rounded groups (in Matter code order: Spread gives ties to the earliest part).
+            var byMatter = periodGroups.TryGetValue(k, out var groups)
+                ? groups.GroupBy(g => g.Key.Item1).Select(g => (Matter: g.Key, Hours: g.Sum(x => Money.Round(x.Value))))
+                    .OrderBy(x => periodCodes.GetValueOrDefault(x.Matter) ?? "", StringComparer.Ordinal).ThenBy(x => x.Matter).ToList()
+                : [];
+            var hours = byMatter.Sum(x => x.Hours);
             var computed = MinimumFee.Compute(arrangement.Minimum, arrangement.FixedBaseValue!.Value, hours, periodMinutes.GetValueOrDefault(k));
-            var target = periodMatters.TryGetValue(k, out var byMatter) && byMatter.Count > 0
-                ? byMatter.OrderByDescending(x => x.Value).ThenBy(x => periodCodes.GetValueOrDefault(x.Key) ?? "", StringComparer.Ordinal).First().Key
-                : leadMatter;
             draftPeriods.Add(new PrebillDraftPeriod(id, exists, BillingPeriodKind.Minimum, period.From, period.To, computed.Billed));
-            if (computed.Adjustment != 0m)
+            if (computed.Adjustment == 0m)
             {
-                adjustments.Add(new InstalmentAmount(target, computed.Adjustment, period.From));
-                BilledIn(monthsByMatter, target, period.From);
-                draftLines.Add(new PrebillDraftLine(PrebillLineKind.MinimumAdjustment, id, target, period.To, computed.Adjustment,
+                continue;
+            }
+
+            foreach (var (matterId, part) in MinimumFee.Spread(computed.Adjustment, byMatter, leadMatter))
+            {
+                adjustments.Add(new InstalmentAmount(matterId, part, period.From));
+                BilledIn(monthsByMatter, matterId, period.From);
+                // One line per period and Matter: its source id is derived from both (a Pre-bill's line sources are unique).
+                draftLines.Add(new PrebillDraftLine(PrebillLineKind.MinimumAdjustment, LineSource(id, matterId), matterId, period.To, part,
                     Instalment: Json(new
                     {
                         period = $"{period.From:yyyy-MM-dd}/{period.To:yyyy-MM-dd}",
+                        periodId = id,
                         variant = arrangement.Minimum.Variant?.ToString(),
                         minimum = computed.Minimum,
                         hours = computed.Hours,
@@ -422,6 +443,17 @@ internal sealed class EmissionGenerator(
         }
 
         set.Add(Months.Start(day));
+    }
+
+    private static DateOnly Max(DateOnly a, DateOnly b) => a > b ? a : b;
+
+    /// <summary>A Minimum Period's adjustment line on one Matter: a stable id from the period and the Matter.</summary>
+    internal static Guid LineSource(Guid periodId, Guid matterId)
+    {
+        Span<byte> bytes = stackalloc byte[32];
+        periodId.TryWriteBytes(bytes[..16]);
+        matterId.TryWriteBytes(bytes[16..]);
+        return new Guid(System.Security.Cryptography.SHA256.HashData(bytes)[..16]);
     }
 
     private static decimal Amount(FixedFeeInstalment instalment) => Money.Round(instalment.CorrectedValue is > 0m ? instalment.CorrectedValue.Value : instalment.BaseValue);

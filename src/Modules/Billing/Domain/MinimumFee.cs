@@ -76,6 +76,22 @@ public static class MinimumFee
         return new MinimumResult(minimum, hours, minutes, billed, billed - hours);
     }
 
+    /// <summary>
+    /// A period's adjustment over its Matters in proportion to their hours (SISJURI <c>CValorHDRateado</c>, OBJ:12641-12663), to the
+    /// cent (<see cref="Allocation.Spread"/>): no Matter's fees go below zero. <paramref name="matters"/> in Matter code order (ties go to
+    /// the earliest); with no hours, the whole adjustment goes to <paramref name="lead"/>. Parts of zero are left out.
+    /// </summary>
+    public static IReadOnlyList<(Guid Matter, decimal Amount)> Spread(decimal adjustment, IReadOnlyList<(Guid Matter, decimal Hours)> matters, Guid lead)
+    {
+        if (matters.Count == 0 || matters.Sum(m => m.Hours) == 0m)
+        {
+            return adjustment == 0m ? [] : [(lead, adjustment)];
+        }
+
+        var parts = Allocation.Spread(adjustment, [.. matters.Select(m => m.Hours)]);
+        return [.. matters.Select((m, i) => (m.Matter, parts[i])).Where(p => p.Item2 != 0m)];
+    }
+
     /// <summary>The value of the minutes above <paramref name="allowance"/>, at the average value per minute; 0 without minutes.</summary>
     private static decimal Excess(decimal hours, int minutes, int allowance) =>
         minutes <= 0 || minutes <= allowance ? 0m : Money.Round(hours * (minutes - allowance) / minutes);
