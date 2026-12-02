@@ -10,6 +10,8 @@ public partial class PrebillStoredLayers : Migration
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        // The column changes are plain DDL: the provider's AlterColumn looks the column up in USER_TAB_COLUMNS, which misses a Tenant
+        // schema reached through CURRENT_SCHEMA (ORA-01403). No NOT NULL in the MODIFY (ORA-01442).
         migrationBuilder.AddColumn<int>(
             name: "AMOUNTS_VERSION",
             table: "PREBILL_MATTER",
@@ -31,30 +33,9 @@ public partial class PrebillStoredLayers : Migration
             nullable: false,
             defaultValue: false);
 
-        migrationBuilder.AlterColumn<decimal>(
-            name: "LINE_VALUE",
-            table: "PREBILL_LINE",
-            type: "DECIMAL(24,10)",
-            precision: 24,
-            scale: 10,
-            nullable: false,
-            oldClrType: typeof(decimal),
-            oldType: "DECIMAL(18,6)",
-            oldPrecision: 18,
-            oldScale: 6);
+        migrationBuilder.Sql("ALTER TABLE PREBILL_LINE MODIFY (LINE_VALUE NUMBER(24,10))");
 
-        migrationBuilder.AlterColumn<decimal>(
-            name: "RATE",
-            table: "PREBILL_LINE",
-            type: "DECIMAL(24,10)",
-            precision: 24,
-            scale: 10,
-            nullable: true,
-            oldClrType: typeof(decimal),
-            oldType: "DECIMAL(18,6)",
-            oldPrecision: 18,
-            oldScale: 6,
-            oldNullable: true);
+        migrationBuilder.Sql("ALTER TABLE PREBILL_LINE MODIFY (RATE NUMBER(24,10))");
 
         migrationBuilder.AddColumn<string>(
             name: "MATH_TERMS",
@@ -180,18 +161,7 @@ public partial class PrebillStoredLayers : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.AlterColumn<decimal>(
-            name: "RATE",
-            table: "PREBILL_LINE",
-            type: "DECIMAL(18,6)",
-            precision: 18,
-            scale: 6,
-            nullable: true,
-            oldClrType: typeof(decimal),
-            oldType: "DECIMAL(24,10)",
-            oldPrecision: 24,
-            oldScale: 10,
-            oldNullable: true);
+        migrationBuilder.Sql("ALTER TABLE PREBILL_LINE MODIFY (RATE NUMBER(18,6))");
 
         migrationBuilder.DropTable(
             name: "PREBILL_GROUP");
@@ -222,16 +192,6 @@ public partial class PrebillStoredLayers : Migration
             name: "MATH_TERMS",
             table: "PREBILL");
 
-        migrationBuilder.AlterColumn<decimal>(
-            name: "LINE_VALUE",
-            table: "PREBILL_LINE",
-            type: "DECIMAL(18,6)",
-            precision: 18,
-            scale: 6,
-            nullable: false,
-            oldClrType: typeof(decimal),
-            oldType: "DECIMAL(24,10)",
-            oldPrecision: 24,
-            oldScale: 10);
+        migrationBuilder.Sql("ALTER TABLE PREBILL_LINE MODIFY (LINE_VALUE NUMBER(18,6))");
     }
 }
