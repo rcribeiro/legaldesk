@@ -158,7 +158,7 @@ public sealed class EbillingApiTests(DatabaseFixture database)
         Assert.Equal(1, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>("/api/time-entries?f=ebillingTask:eq:T210", ct))!["total"]!);
         Assert.Equal(1, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>("/api/time-entries?f=ebillingCodeSet:empty", ct))!["total"]!);
         var csv = await s.Lawyer.ExportStringAsync("time-entries", "f=ebillingTask:eq:T210", ct);
-        Assert.Contains("ebilling_code_set;ebilling_phase;ebilling_task;ebilling_activity", csv, StringComparison.Ordinal);
+        Assert.Contains(ExportClient.Headers("ebilling_code_set", "ebilling_phase", "ebilling_task", "ebilling_activity"), csv, StringComparison.Ordinal);
         Assert.True(csv.Contains("\"TESTE-LIT\";\"P200\";\"T210\";\"A102\"", StringComparison.Ordinal), csv);
     }
 

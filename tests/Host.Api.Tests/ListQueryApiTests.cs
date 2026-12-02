@@ -59,7 +59,7 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         // The export holds what the list shows, in its order.
         var csv = await api.ExportStringAsync("clients", "sort=-code&f=openedOn:lte:2024-01-02", ct);
         var lines = csv.TrimStart('﻿').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        Assert.StartsWith("code;name;", lines[0], StringComparison.Ordinal);
+        Assert.StartsWith(ExportClient.Headers("code", "name") + ";", lines[0], StringComparison.Ordinal);
         Assert.Equal(["\"2\"", "\"1\""], lines.Skip(1).Select(l => l.Split(';')[0]));
     }
 
@@ -173,7 +173,7 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         Assert.Equal(3, ownRows.Count);
         Assert.All(ownRows, r => Assert.Contains("\"BF\"", r, StringComparison.Ordinal));
         var people = await lawyer.ExportStringAsync("professionals", "sort=initials", ct);
-        Assert.DoesNotContain("tax", people.Split("\r\n")[0], StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(ExportClient.H("tax_id"), people.Split("\r\n")[0], StringComparison.Ordinal);
         Assert.DoesNotContain("39053344705", people, StringComparison.Ordinal);
         Assert.Equal(3, people.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length);
 

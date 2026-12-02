@@ -34,7 +34,7 @@ internal sealed class FeeTypeService(BillingDbContext db, BillingClock clock)
         var rows = await ListAsync(active, criteria, ct);
         return ListExport.Of(rows.Count, () => rows.ToAsyncEnumerable(), [
             ("code", t => t.Code), ("name", t => t.Name), ("name_en", t => t.NameEn), ("name_es", t => t.NameEs),
-            ("method", t => t.Method.ToString()), ("active", t => t.Active)]);
+            ("method", t => t.Method), ("active", t => t.Active)]);
     }
 
     public async Task<FeeType?> GetAsync(Guid id, CancellationToken ct) =>

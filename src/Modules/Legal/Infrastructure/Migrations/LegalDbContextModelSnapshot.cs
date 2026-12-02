@@ -527,6 +527,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.HasIndex("TitleSearch")
                         .HasDatabaseName("ix_matter_title_search");
 
+                    b.HasIndex("ClientId", "Id")
+                        .HasDatabaseName("ix_matter_client_id_id");
+
                     b.HasIndex("ClientId", "NormalizedTitle")
                         .IsUnique()
                         .HasDatabaseName("ix_matter_client_id_normalized_title");

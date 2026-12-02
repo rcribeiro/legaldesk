@@ -39,6 +39,8 @@ import { useEntryFilter } from "@/features/reference-lists/use-entry-filter";
 import { matterMessages } from "./messages";
 
 type MatterPage = {
+  /** A search of common words only (a surname): the matches among the first Matters its words find, not all of them. */
+  partial?: boolean;
   items: {
     id: string;
     code: string;
@@ -108,6 +110,7 @@ export function MattersPage() {
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
   const filters = new URLSearchParams(Object.fromEntries(Object.entries(values).filter(([, v]) => v))).toString();
   const result = useApi<MatterPage>(`/api/matters?page=${page}&pageSize=${pageSize}&${filters}${api}`);
+  const partial = result.status === "ok" && result.data.partial === true;
   const clientId = values.clientId ?? "";
   const filtered = FILTER_KEYS.some((k) => k !== "status" && k !== "clientId" && values[k]) || conditions.length > 0;
   const yesNo = [
@@ -184,19 +187,27 @@ export function MattersPage() {
             value: "Open",
             label: m.statusOpen,
             count: result.status === "ok" ? result.data.counts.open : undefined,
+            atLeast: partial,
             tone: "success",
           },
           {
             value: "Closed",
             label: m.statusClosed,
             count: result.status === "ok" ? result.data.counts.closed : undefined,
+            atLeast: partial,
           },
-          { value: "", label: lm.all, count: result.status === "ok" ? result.data.counts.all : undefined },
+          {
+            value: "",
+            label: lm.all,
+            count: result.status === "ok" ? result.data.counts.all : undefined,
+            atLeast: partial,
+          },
         ]}
       />
 
       {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
-      <ResultCount count={result.status === "ok" ? result.data.total : null} />
+      <ResultCount count={result.status === "ok" ? result.data.total : null} atLeast={partial} />
+      {partial && <p className="text-sm text-muted-foreground">{m.partialSearch}</p>}
       {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
         <EmptyState
           icon="create_new_folder"
