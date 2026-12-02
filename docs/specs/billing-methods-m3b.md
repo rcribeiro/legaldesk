@@ -2,7 +2,7 @@
 
 **Status:** Proposed 2026-12-02 for milestone 3 of the billing baseline ("all known types … success fee, monetary correction, currency conversion + their migration (contracts, instalments, indices, exchange rate history) + parity per type", target 18–20 Dec 2026). Research only: no code until the open questions (§7) marked *owner* are answered. Extends `docs/specs/prebill-emission.md` ("PE") and `docs/specs/billing-methods-m3.md` ("M3"), which leave these three out (PE §1, M3 §1). Decisions already taken: Exchange Rates stored as `numeric(18,10)` and a missing one is a Billing Issue (owner decision 37, 2026-11-30); the leftover cent goes to the largest part after conversion (decision 35); fixed amounts are corrected automatically, with no operator option (ADR-0047 §13c, `docs/specs/prebill-batches.md` ("PB") §3.6, 2026-11-29). Follows ADR-0045 (Billing Arrangements, coverage, Billing Issues), ADR-0047, ADR-0055 (snapshot, one money function), ADR-0026 (portable data), ADR-0028/0029/0030 (Data Issues, Legacy Archive), ADR-0031 (cross-module keys), ADR-0032 (reference data in every Tenant schema), ADR-0046 (guides), ADR-0048. Wording follows `GLOSSARY.md` and `docs/terminology.md`; legacy evidence is cited as `file:line` (ADR-0014).
 
-Abbreviations: `S11` = `/mnt/e/Projetos/sisjuriv11`; `OBJ` = `S11/BCSFaturamento/Scripts/Atualizacao/02 - Objetos BCSFaturamento Versao Atual.sql`; `ATU` = `S11/BCSFaturamento/Scripts/Atualizacao/00 - Atualizacao.sql`; `CAD` = `S11/BCSCadastro`; `FAT` = `S11/BCSFaturamento`; `CADOBJ` = `CAD/Scripts/Atualizacao/02 - Objetos BCSCadastro Versao Atual.sql`; `LD` = `/mnt/e/Projetos/_trunk/LegalDesk`; `BO1` = `LD/Banco de dados/Oracle/BackOffice LegalDesk 01 - Estrutura Dados.sql`; `LD01` = `LD/Banco de dados/Oracle/Instalação LegalDesk 01 - Estrutura Dados.sql`; `SYNC` = `LD/Banco de dados/Oracle/Atualização LegalDesk 05 - Sync com Sisjuri.sql`; `STR` = the legacy structure print of 2026-11-30 (`make legacy-structure`, code and DDL only, not committed; `docs/legacy/billing-open-points-research.md` ("research") §b cites it); "research §b" = that file's section b, whose formulas this Spec adopts.
+Abbreviations: `S11` = `/mnt/e/Projetos/sisjuriv11`; `OBJ` = `S11/BCSFaturamento/Scripts/Atualizacao/02 - Objetos BCSFaturamento Versao Atual.sql`; `ATU` = `S11/BCSFaturamento/Scripts/Atualizacao/00 - Atualizacao.sql`; `CAD` = `S11/BCSCadastro`; `FAT` = `S11/BCSFaturamento`; `CADOBJ` = `CAD/Scripts/Atualizacao/02 - Objetos BCSCadastro Versao Atual.sql`; `LD` = `/mnt/e/Projetos/_trunk/LegalDesk`; `BO1` = `LD/Banco de dados/Oracle/BackOffice LegalDesk 01 - Estrutura Dados.sql`; `LD01` = `LD/Banco de dados/Oracle/Instalação LegalDesk 01 - Estrutura Dados.sql`; `SYNC` = `LD/Banco de dados/Oracle/Atualização LegalDesk 05 - Sync com Sisjuri.sql`; `STRX` = `structure-20261202-103136.txt` and `SET` = `settings-20261202-103211.txt`, the reference environment's prints of 2026-12-02 (DDL, code and aggregate settings only, no rows; read by the coordinator, who passed the excerpts; not committed); `STR` = the legacy structure print of 2026-11-30 (`make legacy-structure`, code and DDL only, not committed; `docs/legacy/billing-open-points-research.md` ("research") §b cites it); "research §b" = that file's section b, whose formulas this Spec adopts.
 
 ## 1. Status and scope
 
@@ -53,7 +53,15 @@ Screen words (not domain terms): "Câmbio da pré-fatura" (the rates frozen on a
   | 5 | Valor Fechado | value, base date, index (:408-482) |
 
   The type is locked after the first row (:176-179, 574-579). Only types 2 and 3 take several rows (:170-174). "Valor Limite", "Valor Fechado" and "Valor Inicial" are all bound to `DTCNVALORINICIAL` (`.dfm`, `dbeValorInicial`/`dbeValorLimite`/`dbeValorFechado`). Bands are checked to be in order (:104-120). The % is checked 0-100 as an integer (:634-641). Type 5 with index `IGPM` stores `ROUND(RCR.FN_IGPM(value, base date, today, 'V', 'N'), 2)` in `DTCNVALORCORRIGIDO` (:122-127, 729-760). No other index is computed (Suspect S3). A condition has no currency and no event date.
-- **The bill,** `RCR.CONDICAOEXITO` ("Fatura" tab; `CasoDM.dfm:2662-2747`). Columns: `CDENCLIENTE`, `CDENPASTA`, `CDEDVENCIMENTO` (due date), `CDENVALOR` (15,2), `CDECMOEDA`, `CDECDESCRICAO` (2000), `SITUACAO` N/F/W (`CasoCondExitoFatFA.dfm:112-129`), `APROVADO` (default 'N', `.pas:98-105`), `INSTRUCOES_REVISOR` (4000), `CDENFATURA`, `CDENORGANIZACAO`, `CDEDDATAFATURA` (never written in the tree, only nulled), `CDENCONDICAO`. Every procedure addresses it by (`cdencliente`, `cdenpasta`) (`CADOBJ:786-792`; OBJ:3905-3910, 11793-11801), so **one Success Fee per Caso**, billable once (Suspect S5). Nothing generates it from the conditions.
+
+  **Confirmed by the DDL** (STRX, `RCR.DETALHECONDEXITO`):
+  - `DTC_NULL_CC` requires the % for types 1-4, both values for type 2, both years for type 3, and `DTCNVALORINICIAL` for types 4 (the limit) and 5 (the closed value). So the limit's column is settled (Suspect S1).
+  - `DTC_100PC_CC` caps the % at 100. `DTC_VFVI_CC` and `DTC_AFAI_CC` keep final ≥ initial.
+  - Column types: values `NUMBER(20,5)`, % `NUMBER(12,5)`, years `VARCHAR2(4)`.
+  - The rows reference the Caso by (client, Caso, type) (`DTC_CLI_PAS_COND_FK` → `RCR.PASTA`, `ON DELETE CASCADE`).
+
+  **`RCR.FN_IGPM`** (STRX) multiplies (1 + `VALOR`/100) over the `IGPM` rows of `RCR.TABIND_M` from the base month up to the month before the target month. The result is base × factor, with no periodicity and no rounding inside. A month with no row is skipped silently, and a null value counts as 0. With `pJuros = 'S'` it adds 1 % simple interest per whole month; the screen passes `'N'`. This is `FAT_CORRECAOINDICE` with a periodicity of one month.
+- **The bill,** `RCR.CONDICAOEXITO` ("Fatura" tab; `CasoDM.dfm:2662-2747`). Columns: `CDENCLIENTE`, `CDENPASTA`, `CDEDVENCIMENTO` (due date), `CDENVALOR` (15,2), `CDECMOEDA`, `CDECDESCRICAO` (2000), `SITUACAO` N/F/W (`CasoCondExitoFatFA.dfm:112-129`), `APROVADO` (default 'N', `.pas:98-105`), `INSTRUCOES_REVISOR` (4000), `CDENFATURA`, `CDENORGANIZACAO`, `CDEDDATAFATURA` (never written in the tree, only nulled), `CDENCONDICAO`. Every procedure addresses it by (`cdencliente`, `cdenpasta`) (`CADOBJ:786-792`; OBJ:3905-3910, 11793-11801), so **one Success Fee per Caso**, billable once (Suspect S5; its primary key, STRX). Nothing generates it from the conditions. `RCR.VW_CONDICAOEXITO` (STRX) shows each Payor's part as `nvl(CONDICAOEXITO_FATURA.VALOR, CDENVALOR) × PERCENTUAL_ORIGINAL / 100`, which is the per-Payor value the Parity Run compares.
 - **Billing** never goes through a Pre-bill (Pre-bill and fixed paths filter `condicaoexito = 0`, e.g. OBJ:9895-9937). The queue is `RCR.VW_FILA_IMPRESSAO_FAT_EXITO` (ATU:3569-3698). Its direct branch:
   - Amount and flags: `VALOR_BASE = VL_ATUALIZADO = CDENVALOR`, currency `CDECMOEDA`, `CONDICAOEXITO = 1`, `FIXO = 'S'`, `DESCONTO = 0` (ATU:3570-3577).
   - Due date: `PROXDIAUTIL(TRUNC(SYSDATE) + SUGVENC…)` when preference `DATAVENCAGENDA = 'N'`, else `CDEDVENCIMENTO` (ATU:3572).
@@ -64,16 +72,16 @@ Screen words (not domain terms): "Câmbio da pré-fatura" (the rates frozen on a
   The operator picks "Condição Êxito" on the invoice screen (`FAT/Frames/EmissaoFaturaSelecaoFA.pas:327-336`).
 - **Amount** is computed as for fixed fees, `vl_atualizado × indicecond`, where `indicecond` is the rate from `CDECMOEDA` to the Caso currency (OBJ:12623-12628, 12810-12815). There is no monetary correction: the correction prompt skips `CONDICAOEXITO <> 0` (`FAT/Units/uFaturamento.pas:578-582`). There is no discount on the direct branch, and no cap: `CALCULARVLDISP = 'N'` (`uFaturamento.pas:440-445`). The invoice line reads "Condicao de Exito" (OBJ:9643).
 - **Billed:** `CONDICAOEXITO.SITUACAO = 'F'` (OBJ:11792-11801), with one `SSJR.CONDICAOEXITO_FATURA` row per Payor invoice (value, currency, percentage; OBJ:11817-11833).
-- **Cancelled invoice:** back to `'N'` (`SSJR.FAT_PK_ATUALZ_DADOS.PD_CANCELAFATURA`, `CADOBJ:785-792`).
+- **Cancelled invoice:** back to `'N'`, with the invoice fields nulled, for the Casos in that invoice's `CONDICAOEXITO_FATURA` (`SSJR.FAT_PK_ATUALZ_DADOS.PD_CANCELAFATURA`, `CADOBJ:785-792`; the installed body agrees, STRX). Deleting the Caso's success-fee data (`PD_ApagaExito`) deletes both tables (STRX).
 - **Written off:** `'W'` once every split invoice is written off (`RCR.WO_INCLUSAO`, OBJ:3891-3910, 4002-4013).
 - **`SSJR.FAT_CONDVENCIMENTOS.EXITO`** is a hidden per-instalment checkbox (`CAD/Frames/CasoVencCondCobFA.dfm:281-291`). "Parcelar" writes 0 (`CasoCondicoesTipoFatFA.pas:209`), and renewal copies it (OBJ:11758-11761). **The fixed queue does not filter on it.** `RCR.VW_FILA_IMPRESSAO_FAT_FIXO` sets `0 CONDICAOEXITO` (OBJ:383), so a flagged instalment is billed as an ordinary fixed-fee instalment. Only the draft branch carries it (`e.exito CONDICAOEXITO`, OBJ:530). PE §6.1 archived these rows as "success-fee conditions"; §6.1 below corrects that.
 
 **Suspects** (for the Parity Run and the Domain Expert; none is copied):
 - **S1.** Type 4's limit is stored in `DTCNVALORINICIAL` by SISJURI but read as `ValorFinal` by LegalDesk 12 (`LD/.ia/rules.md:734-760`).
-- **S2.** The % is checked as an integer, so 100,5 passes.
+- **S2.** The screen checks the % as an integer, but the table's `DTC_100PC_CC` rejects anything above 100 (STRX), so only the screen's message is wrong.
 - **S3.** Correction is computed only for `IGPM`.
 - **S4.** The link insert joins `condicaoexito` to the Payor split on the Client only (OBJ:11824-11826, 12087), which can multiply rows when one invoice has two success-fee Casos.
-- **S5.** One bill per Caso.
+- **S5.** One bill per Caso: the primary key is (`CDENCLIENTE`, `CDENPASTA`) (`CONDEXITO_CLIENTE_PASTA_PK`, STRX).
 - **S6.** The direct queue sets `TEMDESPESAS = 'S'` over 1997..today (ATU:3575-3576). A success-fee invoice may sweep open expenses.
 - **S7.** The typed amount can contradict the conditions silently.
 
@@ -88,7 +96,7 @@ Kept per **Matter** (rates and success-fee terms stay on the Matter in every leg
 | percent | Percentual | Percentage | Porcentaje | `numeric(7,4)`, 0 < % ≤ 100 (SISJURI's integer check is not copied) |
 | limit | Valor limite | Limit | Tope | `percentWithLimit` only |
 | closedValue, currency, baseDate | Valor fechado, moeda, data-base | Fixed amount, currency, base date | Monto fijo, moneda, fecha base | `closedValue` only; currency required (SISJURI has none: migrated as the Matter's arrangement currency, Data Issue `success-condition-currency-assumed`) |
-| correction, index, periodicity | Correção, índice, periodicidade | Adjustment, index, every (months) | Reajuste, índice, cada (meses) | `closedValue` only; §3.3 |
+| correction, index, periodicity | Correção, índice, periodicidade | Adjustment, index, every (months) | Reajuste, índice, cada (meses) | `closedValue` only; §3.3. Migrated ones get periodicity 1 month, which is what `RCR.FN_IGPM` computes (monthly compounding with no anniversaries, STRX) |
 | note | Observação | Note | Observación | ≤ 2,000 |
 
 The Matter's Billing tab shows them with field help. A **"Calcular"** helper turns them into a suggested amount, from a **benefit amount** the User types (*what the Client obtained*; the base is a Domain Expert question, §7 question 1). It covers `percent`, `percentWithLimit` (min(benefit × %, limit)) and `closedValue` (corrected to today by §3.3's function, with its trace). The band kinds are offered only after §7 question 2 is answered: until then they compute nothing and say why. The result pre-fills a new Success Fee; the User confirms it, and the Success Fee stores the benefit amount, the condition used and the trace. Conditions never bill anything by themselves (SISJURI's model; §7 question 1 asks whether to go further).
@@ -175,7 +183,7 @@ Law 10.192/2001 art. 2 (https://www.planalto.gov.br/ccivil_03/leis/leis_2001/l10
 **Platform behaviour** (owner decisions 35 and 37 of 2026-11-30; research §b "Our single Exchange Rate rule"):
 
 - **Exchange Rates** (glossary) live in the new platform module **Indicators** (§3.5), read only through `IExchangeRates.RateFor(from, to, referenceDate)` (`Indicators.Contracts`): returns the rate ("1 *from* = rate *to*", `numeric(18,10)`), its date, source (PTAX, Tenant, Legacy), bulletin and whether a look-back applied, or *missing*. One direction is stored per pair; the inverse is `1 / rate` in decimal at full precision (never stored, so SISJURI's inverse loss cannot happen).
-- **Rate date:** the **day before the reference date**, as both legacy systems; the reference date of a Pre-bill is the date its unit runs (the Tenant's time zone; §7 question 8), for fees, fixed fees, minimums, allowances and caps alike (SISJURI's Pre-bill issue date). Expenses and flat-fee services wait for their records (out of scope).
+- **Rate date:** the **day before the reference date**, as both legacy systems (the pilot's LegalDesk 12 `COTACAO = DA`, SET). SISJURI's Pre-bill issue date is `SSJR.FAT_FN_DATAEMICANCFATURA(office, 'E', 'P')` (STRX). It is today when `UTILFECHAMENTOFAT = 'N'`. Otherwise it is the last day of the oldest open closing month (`SSJR.CAD_FECHAMENTO`, module `FATURAMENTO_EMI`) when that month is earlier than the current one, unless the office already issued a later Pre-bill. So a firm billing November in December got November's last-day rate. This is §7 question 8; the reference date of a Pre-bill is the date its unit runs (the Tenant's time zone; §7 question 8), for fees, fixed fees, minimums, allowances and caps alike (SISJURI's Pre-bill issue date). Expenses and flat-fee services wait for their records (out of scope).
 - **Look-back** (*§7 question 7, owner*): when the day before has no rate (weekend, holiday; PTAX publishes on business days only), the latest rate of the 5 preceding **Business Days** of the Tenant calendar (`IBusinessDays`), with the trace saying so; none → `missing-exchange-rate`. SISJURI needs a row for that exact day: Intentional Divergence `exchange-rate-lookback`.
 - **Frozen on the Pre-bill**: `prebill_exchange_rate` (one row per pair used: from, to, rate, rate date, source, bulletin, look-back); every converted line carries its `factor` (already a PE column) and a reference to that row. The Invoice (M5) copies them (as `FAT_CAMBIOFATURA`). A Pre-bill review "refresh rates" action is the review Spec's.
 - **Where conversion happens** (PrebillMath input, PE §3.6):
@@ -358,12 +366,12 @@ All values are synthetic; the indices are fictitious.
 
 | Source | Becomes | Notes |
 |---|---|---|
-| `RCR.MOEDA` (columns to print, §6.4) | `currency`: the Tenant's code as is, ISO code by a fixed map (`R$`→BRL, `US`/`US$`→USD, `EU`/`€`→EUR, …), else blank | Data Issue `currency-iso-unknown` (PTAX can't import it; Tenant rates still work) |
+| `RCR.MOEDA` (STRX: `CODIGO VARCHAR2(2)` key, `SIGLA VARCHAR2(5)` unique, `TIPO` M currency / I index, `DATA_INICIO`/`DATA_FIM`, `CORRECAO`, `MOEDAINTEGRACAO` (the Protheus code)) | `currency` for `TIPO = 'M'`: code = `CODIGO` as is (the pilot's official currency is `R`, SET), name and symbol from `SIGLA`, active from the dates; ISO from `MOEDAINTEGRACAO` when it is a 3-letter ISO code, else from `SIGLA` by a fixed map (`R$`→BRL, `US$`→USD, `€`→EUR, …), else blank | Blank ISO → Data Issue `currency-iso-unknown` (PTAX can't import that currency; Tenant rates still work). `TIPO = 'I'` (an index kept as a "currency") → not a currency, matched to a Correction Index of the same code when one exists, else archived with warning `currency-is-index` |
 | `RCR.TABCONV` (`TIPO = 'D'`) + `RCR.TABVAL_D` | `exchange_rate` source *Legacy*, from = `CODIGO2`, to = `CODIGO`, rate = `VALOR` ("1 `CODIGO2` = v `CODIGO`", research §b), date = `DATA`; legacy key `rcr.tabval_d:<cod_conv>/<data>` | Both directions are kept as typed (`RateFor` tries the direct pair, then the inverse, as SISJURI, STR:483). `VALOR` ≤ 0 → not stored, Data Issue `exchange-rate-not-positive`. Two tables for one pair with different values on a day: the lowest `COD_CONV`'s is stored, Data Issue `exchange-rate-conflict` (SISJURI's `FAT_FN_TABCONV` fails there, STR:727-731). More than 10 decimals → rounded half away from zero, Data Issue `exchange-rate-rounded` |
 | `RCR.TABCONV` `TIPO = 'M'` | archived only | No converter reads monthly tables (STR:467-802). Counted by the Readiness Scan |
 | LegalDesk 12 `CAD_TABELACONVERSAO` + `CAD_VALORCOTACAO` (only `LD_BACKOFFICE = L`) | `exchange_rate` the same way (`ID_MOEDA2` = from, `ID_MOEDA1` = to, LD01 comments), currencies by `CAD_MOEDA` ISO | Elsewhere they are SISJURI's synced copy: archived |
 | `RCR.TABIND` | `correction_index` (code, name); kind *AccumulatedDecreasing* for `SELIC`, *AccumulatedIncreasing* for `TJ`, else *MonthlyPercent*; matched to the seeded IPCA/INPC/IGP-M/IGP-DI by normalised code (`IGPM` = `IGP-M`) | A matched index keeps the legacy values (source *Legacy*). From the Cutover month the import fills new months. A legacy month that differs from the SGS value → Data Issue `index-value-differs` with both values; the legacy value is kept so billed amounts stay explainable |
-| `RCR.TABIND_M` (`MESANO`, `CODIGO`, value column per §6.4) | `correction_index_value` | |
+| `RCR.TABIND_M` (STRX: key (`MESANO DATE`, `CODIGO`), `VALOR NUMBER`, `FONTE`, `OBS`, `DATA_ATUALIZACAO`, `VALOR_MES_ANTERIOR`) | `correction_index_value`: month = first day of `MESANO`'s month, value = `VALOR`, source note = `FONTE`/`OBS` | Null `VALOR` → not stored (SISJURI reads it as 0 %, `NVL(valor, 0)` in `FN_IGPM`), so emission raises `missing-correction-index` there: Data Issue `index-value-missing`. `VALOR_MES_ANTERIOR` archived (no billing code reads it). `TABIND.TIPO` (the frequency) and `MESAMES` archived (not read by the correction functions, research §b item 9) |
 | LegalDesk 12 `CAD_INDICE`/`CAD_INDICE_VALOR` | not mapped | They serve the legal side (research §b), so they are archived until the Claims Spec |
 | `RCR.PASTA` `TIPOCORRECAO`, `INDICECONV`, `TABELACONV`, `PERCORRECAO`, `DATA_BASE` (the group's mother Caso, as BA §8) | arrangement `fixed_correction` (N→None, I→Index, T→ConversionTable), index by code, rate pair from `TABCONV` (`CODIGO2`→`CODIGO`), periodicity, base date | `I` without an index, `T` without a table, or `PERCORRECAO` null/0 with I/T → *None*, Data Issue `correction-terms-incomplete`. 1–11 months → `correction-periodicity-under-a-year` (§3.3.1). LegalDesk 12 `TIPO_CORRECAO_FX`, `PERIODIC_CORRECAO_FX`, `ID_INDICE_CORR_FX` (BO1:4174-4176) the same where `LD_BACKOFFICE = L` |
 | `RCR.PASTA.VALORATUALIZADO`, `DATAATUALIZACAO` | archived (the platform computes the value) | When it differs from the value the terms give at its `DATAATUALIZACAO`: warning `correction-stale-legacy` with both values (PB §3.6) |
@@ -381,13 +389,16 @@ Every source table joins the archived list of step `billing.arrangements` (ADR-0
 
 ### 6.2 Preferences and settings
 
-| Key (`SSJR.CAD_PREFERENCIA`) | Read at | Effect here |
-|---|---|---|
-| `SUGVENCNAC`, `SUGVENCINTER` | ATU:3606, 3687 | Already mapped to `billing.instalmentLeadDays[Foreign]`; Success Fees use the same |
-| `DATAVENCAGENDA` | ATU:3572 | The invoice's due date (M5): the Success Fee's own date, or the next business day after the lead days. Mapped then; recorded here |
-| `MOEDAOFICIAL` | ATU:3572 | Must be the Functional Currency (BRL). Otherwise Problem `functional-currency-differs` |
-| `APROVACAOMINUTA` | ATU:3657 | Draft Invoices (M5) |
-| `COTACAO` (LegalDesk 12, `LD/Banco de dados/Oracle/Instalação LegalDesk 02 - Objetos.sql:6225-6231`) | | `DA` (day before) is the platform rule. `DM` (same day) → warning `exchange-rate-same-day` (the platform keeps the day before; §7 question 8) |
+Values at the first pilot from SET (global only, no Client exceptions for any key).
+
+| Key (`SSJR.CAD_PREFERENCIA`) | Read at | Pilot | Effect here |
+|---|---|---|---|
+| `SUGVENCNAC`, `SUGVENCINTER` | ATU:3606, 3687 | 11, 11 | Already mapped to `billing.instalmentLeadDays[Foreign]`; Success Fees use the same |
+| `DATAVENCAGENDA` | ATU:3572 | `S` (the Success Fee's own due date) | The invoice's due date (M5): the Success Fee's own date, or the next business day after the lead days. Mapped then; recorded here |
+| `MOEDAOFICIAL` | ATU:3572 | `R` (the code of the real in `RCR.MOEDA`) | Must be the Functional Currency (BRL). Otherwise Problem `functional-currency-differs` |
+| `APROVACAOMINUTA` | ATU:3657 | `N` | Draft Invoices (M5) |
+| `DTCONVDESP`, `DTCONVTABELADO` | STR:639-715 | `E`, `E` | Expenses and flat-fee services at the issue date, i.e. with the fees: the platform's one rate per Pre-bill (§3.4) needs no exception at the pilot. Their Specs map other values |
+| `COTACAO` (LegalDesk 12, `LD/Banco de dados/Oracle/Instalação LegalDesk 02 - Objetos.sql:6225-6231`) | | `DA` | `DA` (day before) is the platform rule. `DM` (same day) → warning `exchange-rate-same-day` (the platform keeps the day before; §7 question 8) |
 
 ### 6.3 Parity Run (PE §7) additions
 
@@ -422,17 +433,14 @@ In CI the synthetic RCR fixture gains:
 - an `EXITO`-flagged instalment;
 - `TABVAL_D` rows with a weekend gap, an inverse-only pair and a conflict.
 
-### 6.4 What the coordinator must print from the reference environment
+### 6.4 Prints from the reference environment
 
-`make legacy-structure` (DDL and code only, no rows):
-- **Tables:** `RCR.MOEDA`, `RCR.TABIND`, `RCR.TABIND_M` (the value column's name and type), `RCR.CONDICAOEXITO`, `RCR.DETALHECONDEXITO`, `SSJR.CONDICAOEXITO_FATURA`, `SSJR.CONDICAOEXITO_MINUTA`, `SSJR.CONDICOESCASOSMINUTA`, `SSJR.FAT_ALVARA`, `SSJR.FAT_ALVARA_ENVOLVIDOS`, `SSJR.FAT_ALVARA_RESUMO`, `SSJR.FAT_ALVARA_FATURA_DESPESA`.
-- **Views:** `RCR.VW_CONDICAOEXITO`, `RCR.VW_PASTAS_PREFAT_FAT` (the current one has `INDICE`, which ATU:4156 lacks).
-- **Functions:** `RCR.FN_IGPM`, `RCR.PROXDIAUTIL`, `SSJR.FAT_FN_DATAEMICANCFATURA`.
-- **Procedure:** `SSJR.FAT_PD_EXECUTAALVARA`.
-- **Package:** the spec of `SSJR.FAT_PK_ATUALZ_DADOS`.
-- **Triggers** on `RCR.FATURA`, `RCR.CONDICAOEXITO` and `RCR.PASTA` that call `PD_CANCELAFATURA`, `PD_INSERE_LISTA_EXITO` or `PD_APAGAEXITO`.
+**Read on 2026-12-02** (STRX, SET): the DDL of `RCR.MOEDA`, `RCR.TABIND`, `RCR.TABIND_M`, `RCR.CONDICAOEXITO`, `RCR.DETALHECONDEXITO`, `SSJR.CONDICAOEXITO_FATURA`, `SSJR.CONDICAOEXITO_MINUTA` and `SSJR.CONDICOESCASOSMINUTA`; `RCR.VW_CONDICAOEXITO`; the bodies of `RCR.FN_IGPM`, `RCR.PROXDIAUTIL` (skips Saturdays, Sundays and the office's holidays through `RCR.FN_VERIFICAFERIADO`), `SSJR.FAT_FN_DATAEMICANCFATURA` (§3.4) and `SSJR.FAT_PD_EXECUTAALVARA` (it only calls `SSJR.FAT_PK_ALVARA.GerarFaturasAlvara`, so alvarás bill through their own package, §1 Out); the spec of `SSJR.FAT_PK_ATUALZ_DADOS` with its success-fee parts; the settings of §6.2. `RCR.VW_PASTAS_PREFAT_FAT` was printed earlier (for #200) and ATU:4156 covers it.
 
-`make legacy-settings`: `SUGVENCNAC`, `SUGVENCINTER`, `DATAVENCAGENDA`, `MOEDAOFICIAL`, `APROVACAOMINUTA`, `DTCONVDESP`, `DTCONVTABELADO`, and LegalDesk 12's `COTACAO`.
+**Still to print, when their step starts:**
+- `make legacy-settings UTILFECHAMENTOFAT` (decides the Pre-bill issue date, §3.4) for step 4;
+- the triggers `SSJR.CAD_TBU_APROVA_EXITO`, `SSJR.FAT_TBEIUD_CONDEXITO_MINUTA` and `SSJR.TBUD_CONDICAOEXITO_FATURA` (STRX lists them on `RCR.CONDICAOEXITO` and `SSJR.CONDICAOEXITO_FATURA`) for step 8;
+- `SSJR.FAT_PK_ALVARA`, only if §7 question 11 brings alvarás in.
 
 The Readiness Scan counts:
 - `TABVAL_D` rows per table and type;
@@ -474,9 +482,9 @@ The Readiness Scan counts:
    - *Options:* (a) look back up to 5 Business Days, with the trace (Intentional Divergence `exchange-rate-lookback`); (b) exact day only, as SISJURI, so a Monday Pre-bill fails without a Sunday rate.
    - *Recommendation:* (a).
 8. **Reference date of the rate** (*owner*).
-   - *Checked:* SISJURI uses the office's issue date on Pre-bills and the print queue's rate on Invoices (research §b, STR:639-715).
+   - *Checked:* SISJURI uses the office's issue date on Pre-bills and the print queue's rate on Invoices (research §b, STR:639-715). That issue date is today, or with closing control (`UTILFECHAMENTOFAT`) the last day of the oldest open billing month (`SSJR.FAT_FN_DATAEMICANCFATURA`, STRX). The pilot's value of `UTILFECHAMENTOFAT` is still to be printed (§6.4).
    - *Options:* (a) the day the unit runs, minus one; (b) the batch's fees "to" date, minus one; (c) the Invoice date (M5), with the Pre-bill showing an estimate.
-   - *Recommendation:* (a), frozen and copied to the Invoice. Refreshing at Invoice time is the review Spec's action. (b) would bill November work at the 29/11 rate, even when invoiced on 10/12.
+   - *Recommendation:* (a), frozen and copied to the Invoice. Refreshing at Invoice time is the review Spec's action. (b) would bill November work at the 29/11 rate, even when invoiced on 10/12. If the pilot has `UTILFECHAMENTOFAT = 'S'`, add (d): the last day of the batch's open billing month when it is earlier than today, to match SISJURI's rate (Intentional Divergence otherwise).
 9. **PTAX buy or sell** (*Domain Expert*).
    - *Checked:* SISJURI rates are typed by hand (`TABVAL_D.FONTE` free text).
    - *Options:* (a) "Fechamento PTAX" sell rate; (b) buy rate.
