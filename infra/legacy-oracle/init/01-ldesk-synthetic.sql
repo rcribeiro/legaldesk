@@ -734,12 +734,13 @@ UPDATE ldesk.fat_timesheet SET valor_hora = 380, situacao = 'F' WHERE id_timeshe
 UPDATE rcr.time_sheet SET valor = 190, situacao = 'F' WHERE numero = 100003;
 -- ts-bulk-0004 stored with less than a cent more, 210.006, a different cent (valuation-rounding), ts-bulk-0005 stored in another
 -- currency (valuation-currency), ts-3 (written off) valued 100 an hour by SISJURI (valuation-no-rate). No comment line here ends
--- with a semicolon: SQL*Plus would take it as the end of a statement.
+-- with a semicolon: SQL*Plus would take it as the end of a statement. ts-3's number is outside the bulk's 100001-101005 (it was
+-- 100900, ts-bulk-0900's too: which entry got SISJURI's value depended on the order the entries were read, a flaky test)
 UPDATE rcr.time_sheet SET valor = valor + 0.006 WHERE numero = 100004;
 UPDATE rcr.time_sheet SET moeda_tabh = 'USD' WHERE numero = 100005;
-UPDATE ldesk.fat_timesheet SET codigo = '100900', valor_hora = 100, id_moedatabh = 'USD' WHERE id_timesheet = 'ts-3';
+UPDATE ldesk.fat_timesheet SET codigo = '200900', valor_hora = 100, id_moedatabh = 'USD' WHERE id_timesheet = 'ts-3';
 INSERT INTO rcr.time_sheet (numero, cod_cliente, pasta, cod_advg, ano_mes, tempo_fatu, valor, moeda_tabh, situacao)
-  VALUES (100900, '102', '0001', 'MFS', '2023-06', 4.55, 75.8333333333, 'USD', 'W');
+  VALUES (200900, '102', '0001', 'MFS', '2023-06', 4.55, 75.8333333333, 'USD', 'W');
 GRANT SELECT ON rcr.tabhonor TO ldesk;
 GRANT SELECT ON rcr.honorario_anomes TO ldesk;
 GRANT SELECT ON rcr.dethonor_anomes TO ldesk;

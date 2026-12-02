@@ -23,6 +23,16 @@ public sealed class RatesPreloadTests(DatabaseFixture database, LegacyOracleFixt
     private const int Bulk = 1005;
 
     [Fact]
+    public void A_legacy_value_two_entries_share_is_explained_never_compared()
+    {
+        // Two LegalDesk 12 entries with one CODIGO (another licence, or a damaged copy): SISJURI's row could be either's.
+        var entry = new LegalDesk.Modules.TimeExpense.Contracts.TimeEntryFact(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), new DateOnly(2024, 3, 1), 60, true, "Billed", "ts-x");
+        var ours = new LegalDesk.Modules.Billing.Domain.ValuationResult(400m, "BRL", 400m, 60, null, null, [], "f", null);
+        Assert.Equal(ParityOutcome.LegacyCodeShared, ValuationParityPreload.Classify(entry, ours, new LegacyValuation(400m, 400m, "BRL", Shared: true), false));
+        Assert.Equal(ParityOutcome.Equal, ValuationParityPreload.Classify(entry, ours, new LegacyValuation(400m, 400m, "BRL"), false));
+    }
+
+    [Fact]
     public async Task Pre_load_migrates_SISJURI_rates_month_by_month_and_the_Parity_Run_explains_every_difference()
     {
         Assert.SkipUnless(LegacyOracleFixture.Enabled, "Set LEGALDESK_TEST_LEGACY=1 to run Pre-load tests (starts the legacy Oracle).");

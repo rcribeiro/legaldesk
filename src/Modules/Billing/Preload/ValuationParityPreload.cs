@@ -36,6 +36,7 @@ internal sealed class ValuationParityPreload(
         new(ParityOutcome.LegacyZero, "adr-0041"),
         new(ParityOutcome.PersonalRateCategory, "adr-0039"),
         new(ParityOutcome.BilledKept, "adr-0041"),
+        new(ParityOutcome.LegacyCodeShared, "adr-0041"),
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -109,6 +110,10 @@ internal sealed class ValuationParityPreload(
                         report.Count("outcome:valuation-billed-kept");
                         report.Warning("valuation-billed-kept", legacyId);
                         break;
+                    case ParityOutcome.LegacyCodeShared:
+                        report.Count("outcome:valuation-legacy-code-shared");
+                        report.Warning("valuation-legacy-code-shared", legacyId);
+                        break;
                     default:
                         // Flagged: a Data Issue on the entry's valuation (its legacy value needs billing.view-amounts to be read).
                         report.Count($"outcome:{outcome}");
@@ -120,7 +125,8 @@ internal sealed class ValuationParityPreload(
                 }
 
                 // The entry's valuation (spec, Pre-load): billed ones frozen at the legacy value, the rest as the engine values them.
-                valuations.Add(e.BillingStatus != "Unbilled" && old is { Rate: { } legacyRate, Value: { } legacyValue }
+                // A SISJURI value another entry shares is never taken as this one's: the engine's stands.
+                valuations.Add(e.BillingStatus != "Unbilled" && old is { Shared: false, Rate: { } legacyRate, Value: { } legacyValue }
                     ? TimeEntryValuation.Legacy(e.Id, legacyRate, legacyValue, old.Currency, e.BillableMinutes, runAt)
                     : TimeEntryValuation.From(e.Id, ours, e.BillingStatus == "Unbilled" ? ValuationState.Current : ValuationState.Frozen, "pre-load", runAt));
                 rows.Add(new ValuationParityRow
@@ -179,6 +185,13 @@ internal sealed class ValuationParityPreload(
     /// </summary>
     internal static string Classify(TimeEntryFact entry, ValuationResult ours, LegacyValuation? old, bool personalRateCategory)
     {
+        // LegalDesk 12's CODIGO is unique per licence (FAT_TIMESHEET_CODIGO_UK on CODIGO, ID_LICENCA), so one SISJURI NUMERO can be
+        // several entries' only across licences or in a damaged copy: never compared as if it were this entry's own value.
+        if (old is { Shared: true })
+        {
+            return ParityOutcome.LegacyCodeShared;
+        }
+
         if (old?.Value is not { } legacyValue)
         {
             return ours.Value == 0m && entry.BillableMinutes == 0 ? ParityOutcome.Equal : ParityOutcome.LegacyMissing;
@@ -267,7 +280,8 @@ internal sealed class ValuationParityPreload(
         foreach (var chunk in ids.Chunk(500))
         {
             var list = string.Join(", ", chunk.Select(id => $"'{id.Replace("'", "''", StringComparison.Ordinal)}'"));
-            var numbers = new Dictionary<long, string>();
+            // A number can be LegalDesk 12's CODIGO of more than one entry: each of them gets SISJURI's row, whatever the read order.
+            var numbers = new Dictionary<long, List<string>>();
             await foreach (var r in context.Source.QueryAsync(
                 $"SELECT t.id_timesheet, t.codigo, t.id_moedatabh, {RatesPreload.Num("t.valor_hora")}, {RatesPreload.Num("t.hora_revisada")} FROM {s}.fat_timesheet t WHERE t.id_timesheet IN ({list})", ct))
             {
@@ -279,7 +293,7 @@ internal sealed class ValuationParityPreload(
                 result[id] = new(rate, value, currency);
                 if (sisjuri && long.TryParse(RatesPreload.Text(r, "CODIGO"), NumberStyles.None, CultureInfo.InvariantCulture, out var numero))
                 {
-                    numbers[numero] = id;
+                    (numbers.TryGetValue(numero, out var sharing) ? sharing : numbers[numero] = []).Add(id);
                 }
             }
 
@@ -288,9 +302,17 @@ internal sealed class ValuationParityPreload(
                 var keys = string.Join(", ", numbers.Keys.Select(n => n.ToString(CultureInfo.InvariantCulture)));
                 await foreach (var r in context.Source.QueryAsync($"SELECT numero, {RatesPreload.Num("valor")}, moeda_tabh FROM rcr.time_sheet WHERE numero IN ({keys})", ct))
                 {
-                    if (long.TryParse(RatesPreload.Text(r, "NUMERO"), NumberStyles.None, CultureInfo.InvariantCulture, out var numero) && numbers.TryGetValue(numero, out var id))
+                    if (long.TryParse(RatesPreload.Text(r, "NUMERO"), NumberStyles.None, CultureInfo.InvariantCulture, out var numero) && numbers.TryGetValue(numero, out var entryIds))
                     {
-                        result[id] = result[id] with { Value = RatesPreload.Decimal(r, "VALOR"), Currency = RatesPreload.Text(r, "MOEDA_TABH") ?? result[id].Currency };
+                        foreach (var id in entryIds)
+                        {
+                            result[id] = result[id] with
+                            {
+                                Value = RatesPreload.Decimal(r, "VALOR"),
+                                Currency = RatesPreload.Text(r, "MOEDA_TABH") ?? result[id].Currency,
+                                Shared = entryIds.Count > 1,
+                            };
+                        }
                     }
                 }
             }
@@ -342,7 +364,8 @@ internal sealed class ValuationParityPreload(
 }
 
 /// <summary>A legacy valuation: the rate (VALOR_HORA), the value (VALOR, or rate × revised time) and the currency.</summary>
-internal sealed record LegacyValuation(decimal? Rate, decimal? Value, string? Currency);
+/// <param name="Shared">SISJURI's row is also another entry's (their LegalDesk 12 CODIGO is the same): an explained outcome, never compared.</param>
+internal sealed record LegacyValuation(decimal? Rate, decimal? Value, string? Currency, bool Shared = false);
 
 /// <summary>The Parity Run's outcomes (spec, Valuation Parity Run), as stored and reported.</summary>
 public static class ParityOutcome
@@ -356,6 +379,7 @@ public static class ParityOutcome
     public const string Currency = "valuation-currency";
     public const string Differs = "valuation-differs";
     public const string LegacyMissing = "valuation-legacy-missing";
+    public const string LegacyCodeShared = "valuation-legacy-code-shared";
 
     /// <summary>Differences nobody explained: Data Issues the Tenant reviews before accepting the Pre-load.</summary>
     public static readonly IReadOnlySet<string> Flagged = new HashSet<string>(StringComparer.Ordinal) { NoRate, Currency, Differs, LegacyMissing };
