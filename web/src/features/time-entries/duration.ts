@@ -72,6 +72,16 @@ export function billableMinutes(minutes: number, increment: number): number | nu
 }
 
 /**
+ * Productive Time (glossary) from the minutes a reviewer typed on an entry of `worked` minutes: rounded up to the Billing
+ * Increment, 0 kept, never above the worked time (capped at it when only the rounding passes it); null when negative or above
+ * it. Mirrors `Durations.ProductiveMinutes`.
+ */
+export function productiveMinutes(minutes: number, increment: number, worked: number): number | null {
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > worked) return null;
+  return Math.min(roundUp(minutes, increment), worked);
+}
+
+/**
  * Decimal Hours (glossary) of a number of minutes, as a canonical string with a point and two decimals: minutes / 60,
  * rounded to hundredths, halves away from zero (10 → "0.17", 90 → "1.50"). Convert a total, never sum converted values.
  */

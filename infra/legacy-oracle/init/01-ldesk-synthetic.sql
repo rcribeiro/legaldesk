@@ -407,6 +407,13 @@ INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_tr
 UPDATE ldesk.fat_timesheet SET hora_revisada = hora_trabalhada WHERE id_timesheet NOT IN ('ts-1', 'ts-2');
 UPDATE ldesk.fat_timesheet SET hora_revisada = 45.5 WHERE id_timesheet = 'ts-3';
 UPDATE ldesk.fat_timesheet SET hora_revisada = 1600 WHERE id_timesheet = 'ts-7';
+-- Productive time (HORA_PRODUTIVA, Productive Time; docs/specs/time-entries.md, amendment 2026-12-02). LegalDesk 12 sets it to the
+-- worked time on every save, so it equals HORA_TRABALHADA unless a reviewer changed it: ts-1 set to 60 (90 worked); ts-2 with a
+-- fraction of a minute (30.5, 37.5 worked); ts-7 above the worked time (150, 120 worked; VALIDA_TEMPO_PRODUTIVO = N); the others equal.
+UPDATE ldesk.fat_timesheet SET hora_produtiva = hora_trabalhada;
+UPDATE ldesk.fat_timesheet SET hora_produtiva = 60 WHERE id_timesheet = 'ts-1';
+UPDATE ldesk.fat_timesheet SET hora_produtiva = 30.5 WHERE id_timesheet = 'ts-2';
+UPDATE ldesk.fat_timesheet SET hora_produtiva = 150 WHERE id_timesheet = 'ts-7';
 -- Their review (FLUXO_APROVACAO P/A/R): ts-1 rejected by Bruno (prof-2) with two reasons and a note, then justified by its worker
 -- and waiting for Bruno's decision on it (SITUACAO_JUSTIFICATIVA P: Pending here, with the response); ts-2 approved; ts-4 rejected
 -- by its own worker (prof-2: a self-approval), its justification refused (R: stays Rejected); ts-7 an unknown value; ts-8 pending
@@ -521,6 +528,7 @@ CREATE TABLE ldesk.sis_preferencia (
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-ut', 'UT_QUANT_MINUTOS', 'Quantidade de minutos de uma UT.', 'N', '6', 'Timesheet');
 -- Revised time shown to every timekeeper: a Permission per Profile here (time-entries.view-own-billable-time), reported as a warning.
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-revisado', 'TIMESHEET_EXIBIR_TEMPO_REVISADO', 'Exibir tempo revisado no timesheet.', 'S', 'S', 'Timesheet');
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-produtivo', 'EXIBIR_TEMPO_PRODUTIVO_PREFAT', 'Exibir o tempo produtivo na revisão de pré-faturas.', 'B', 'S', 'Faturamento');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-tempocomp', 'CLIENTE_TEMPOCOMP', 'Cliente para utilização de tempo complementar', 'L', 'c-acme-01', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-ferias', 'CASO_FERIAS', 'Indique o caso para lançamento de time sheet em férias', 'L', 'm-4', 'Dashboard');
 -- Matter numbering per Client (ADR-0049), as LegalDesk 12 installs it (Dados Oficiais.sql:6269).
@@ -878,8 +886,8 @@ INSERT INTO ldesk.fat_prefatura (id_prefatura, codigo, situacao, id_cliente) VAL
 INSERT INTO ldesk.fat_prefatura (id_prefatura, codigo, situacao, id_cliente) VALUES ('pf-2', 6990, 'FT', 'c-acme-01');
 INSERT INTO ldesk.fat_prefatura (id_prefatura, codigo, situacao, id_cliente) VALUES ('pf-3', 6995, 'C', 'c-maria');
 -- ts-9: Unbilled in LegalDesk 12 but on pre-bill 6990, already invoiced (FT): it stays locked (on-closed-legacy-prebill).
-INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_trab, id_profissional_rev, id_tipoatividade, hora_trabalhada, hora_revisada, descricao, situacao, id_prefatura, id_grupojuridico)
-  VALUES ('ts-9', 'm-1', TIMESTAMP '2026-09-15 12:00:00 -03:00', 'prof-1', 'prof-1', 'act-1', 45, 45, 'Parecer fictício já faturado', 'P', 'pf-2', 'g-1');
+INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_trab, id_profissional_rev, id_tipoatividade, hora_trabalhada, hora_revisada, hora_produtiva, descricao, situacao, id_prefatura, id_grupojuridico)
+  VALUES ('ts-9', 'm-1', TIMESTAMP '2026-09-15 12:00:00 -03:00', 'prof-1', 'prof-1', 'act-1', 45, 45, 45, 'Parecer fictício já faturado', 'P', 'pf-2', 'g-1');
 -- r-recente's fixed fee (prebill-emission §6.1). Billed when it has a pre-bill (LegalDesk 12's rule): 1 on pf-2 invoiced (C, billed);
 -- 2 pending and approved; 3 marked P but on pf-2 invoiced (billed, a Data Issue); 4 marked C but on pf-1 still open (pending, a Data
 -- Issue); 5 with no due date (taken from its reference end) and an amount in tenths of a cent (rounded).

@@ -232,6 +232,8 @@ In [Administration › Rejection reasons](/time-entries/rejection-reasons), user
 
 For example, the week's billable entries longer than two hours: _Billable equals Yes_ and _Worked time (minutes) is greater than 120_. The week's totals follow the filters. The activity types list sorts and filters the same way.
 
+Users who see how time is billed can also filter, sort and export by **productive time** (when the firm shows it) and by **Held until**: the date from which an entry held for a later prebill is billed again.
+
 In the **Matter** filter, type the matter number, the client's CNPJ or words of the title or client, as in the form's Matter field, and tick the matters you want to see.
 
 ## Matter review
@@ -254,7 +256,9 @@ On a matter's entries you also **approve**, **reject** (with reasons) and **undo
 
 Also on a matter's entries, if your role allows it: **Transfer to another matter** moves the selected entries to another matter (one that accepts time; billable time follows the worked time again and reviewed entries go back to review); **Edit the date** changes an entry's day; and **Record time on this matter** records time for any active timekeeper on this matter. Approved entries don't change matter or date (undo the approval first), and both changes follow the timesheet cut-off: in a closed period a transfer goes through with an unlock or a reclassification window covering the entry, and a date change only with an unlock (a window never moves entries between days).
 
-The actions depend on your role's permissions (**Review time by matter**, **Edit billable time**, **Edit narratives in review**, **Mark time as billable or non-billable**); the ones it doesn't allow show disabled, with the reason.
+**Productive time.** If the firm turns on **Show productive time** (Administration › Settings), the list also shows **productive time**, what productivity reports count. It follows the time worked until a reviewer changes it: click it, type the time (rounded up to the firm's billing increment) and save, or use **Follow the worked time again**. It goes from zero up to the time worked, never above, as in LegalDesk 12; and it never changes the amount billed, which comes from billable time. If the timekeeper later lowers the time worked below the productive time set, productive time follows the time worked again. Like billable time, it is locked on a reviewed entry.
+
+The actions depend on your role's permissions (**Review time by matter**, **Edit billable time**, **Edit productive time**, **Edit narratives in review**, **Mark time as billable or non-billable**); the ones it doesn't allow show disabled, with the reason.
 
 ## Shared entries
 

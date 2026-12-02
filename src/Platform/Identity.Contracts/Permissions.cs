@@ -156,6 +156,13 @@ public static class Permissions
     public const string TimeEntriesRecordOnReview = "time-entries.record-on-review";
 
     /// <summary>
+    /// Set an entry's Productive Time in review, on Revisão por caso (Matter route) and, with the Pre-bill review, on the Pre-bill
+    /// (LegalDesk 12 <c>HoraProdutiva</c>; docs/specs/prebill-review.md §3.11, §3.13). Sócio revisor, Faturista,
+    /// Administrador de faturamento.
+    /// </summary>
+    public const string TimeEntriesEditProductiveTime = "time-entries.edit-productive-time";
+
+    /// <summary>
     /// See how time is billed on the entries the User sees: Billable Time, the billed-as Professional, the billing status, on a
     /// Pre-bill, fixed-fee reviewed; filter, sort, export and chart by them (ADR-0036 §11, docs/specs/access-by-permission.md §3.3).
     /// The plain billable flag is shown to everyone who sees the entry.
@@ -218,6 +225,7 @@ public static class Permissions
         new(TimeEntriesTransfer, PermissionArea.Time),
         new(TimeEntriesEditDay, PermissionArea.Time),
         new(TimeEntriesRecordOnReview, PermissionArea.Time),
+        new(TimeEntriesEditProductiveTime, PermissionArea.Time),
         new(TimeEntriesClosedMatter, PermissionArea.TimeExemptions),
         new(TimeEntriesClosedPeriod, PermissionArea.TimeExemptions),
         new(TimeEntriesOverDailyCap, PermissionArea.TimeExemptions),

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signIn } from "./sign-in";
+import { accessToken, signIn } from "./sign-in";
 
 // Each save carries the configuration version it read and a stale one is refused (ADR-0044), so the specs that save
 // Tenant Settings run one after another in this file instead of in parallel workers.
@@ -82,4 +82,81 @@ test("a Tenant Admin sees the matter code format's example and why a format is r
   await expect(
     section.getByText("O formato precisa identificar o cliente quando a numeração é por cliente.").first(),
   ).toBeVisible();
+});
+
+// Productive Time (docs/specs/prebill-review.md §3.11): the Tenant Admin shows it, and a reviewing partner sets it on Revisão por
+// caso for an entry of her own Matter: rounded up, never above the worked time. The setting is turned off again at the end.
+test("a reviewing partner sets an entry's productive time on Revisão por caso", async ({ page, browser }) => {
+  await signIn(page, "ana.admin");
+  await page.getByRole("link", { name: "Configurações", exact: true }).click();
+  const show = page.getByRole("checkbox", { name: "Exibir o tempo produtivo" });
+  await expect(show).not.toBeDisabled();
+  await show.check();
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Configurações salvas");
+
+  const context = await browser.newContext();
+  const carla = await context.newPage();
+  try {
+    await signIn(carla, "carla.partner");
+    const stamp = Date.now() % 100_000_000;
+    const narrative = `Produtivo E2E ${stamp}`;
+    const day = "2026-10-05";
+    const token = await accessToken(carla);
+    const { matterId } = await carla.evaluate(
+      async ({ token, narrative, day }) => {
+        const call = async (method: string, path: string, body?: unknown) => {
+          const r = await fetch(path, {
+            method,
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            body: body === undefined ? undefined : JSON.stringify(body),
+          });
+          if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`);
+          return (await r.json()) as Record<string, unknown>;
+        };
+        // Carla is the Responsible Partner of the demo's advisory Matter (`make seed`): her own time there is hers to review.
+        const me = await call("GET", "/api/professionals/me");
+        const matters = await call(
+          "GET",
+          `/api/matters?search=${encodeURIComponent("Consultoria trabalhista contínua")}`,
+        );
+        const matter = (matters.items as { id: string }[])[0]!;
+        const types = (await call("GET", "/api/activity-types?active=true")) as unknown as { id: string }[];
+        await call("POST", "/api/time-entries", {
+          professionalId: me.id,
+          matterId: matter.id,
+          activityTypeId: types[0]!.id,
+          workedOn: day,
+          minutes: 60,
+          narrative,
+        });
+        return { matterId: matter.id };
+      },
+      { token, narrative, day },
+    );
+
+    await carla.goto(`/time-entries/matter-review/${matterId}?from=${day}&to=${day}&status=all`);
+    const row = carla.getByRole("row").filter({ hasText: narrative });
+    await expect(row).toBeVisible();
+    await row.getByRole("button", { name: /Tempo produtivo de/ }).click();
+    const field = carla.getByRole("textbox", { name: "Tempo produtivo" });
+    // Above the time worked: said at once, and Salvar stays disabled.
+    await field.fill("2:00");
+    await expect(carla.getByText("o tempo produtivo não passa do tempo trabalhado")).toBeVisible();
+    await expect(carla.getByRole("button", { name: "Salvar", exact: true })).toBeDisabled();
+    await field.fill("0:25");
+    await carla.getByRole("button", { name: "Salvar", exact: true }).click();
+    await expect(carla.getByRole("status").filter({ hasText: "atualizados" })).toBeVisible();
+    // Rounded up to the demo's Billing Increment (10 minutes); the worked time stays 1:00.
+    await expect(row.getByRole("button", { name: /Tempo produtivo de/ })).toHaveText("0:30");
+    await expect(row).toContainText("1:00");
+  } finally {
+    await context.close();
+  }
+
+  await page.reload();
+  await expect(show).not.toBeDisabled();
+  await show.uncheck();
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Configurações salvas");
 });

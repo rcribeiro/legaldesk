@@ -12,6 +12,7 @@ import {
   MAX_MINUTES,
   minutesToSave,
   parseDuration,
+  productiveMinutes,
   roundUp,
   toDecimalHours,
   weekStart,
@@ -24,6 +25,7 @@ const conformance = JSON.parse(
   roundUp: { minutes: number; increment: number; expected: number }[];
   invalidIncrements: number[];
   billableMinutes: { minutes: number; increment: number; expected: number | null }[];
+  productiveMinutes: { minutes: number; increment: number; worked: number; expected: number | null }[];
   toDecimalHours: { minutes: number; expected: string }[];
   fromDecimalHours: { hours: string; expected: number }[];
 };
@@ -38,6 +40,10 @@ for (const increment of conformance.invalidIncrements) {
 for (const c of conformance.billableMinutes) {
   test(`conformance: billable time ${c.minutes} with ${c.increment}`, () =>
     assert.equal(billableMinutes(c.minutes, c.increment), c.expected));
+}
+for (const c of conformance.productiveMinutes) {
+  test(`conformance: productive time ${c.minutes} with ${c.increment} of ${c.worked}`, () =>
+    assert.equal(productiveMinutes(c.minutes, c.increment, c.worked), c.expected));
 }
 test("billable time is whole minutes only", () => {
   assert.equal(billableMinutes(1.5, 10), null);

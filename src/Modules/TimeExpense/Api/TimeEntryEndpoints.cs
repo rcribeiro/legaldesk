@@ -40,7 +40,7 @@ internal static class TimeEntryEndpoints
         {
             var policy = await TimeEntryPolicy.ReadAsync(settings, ct);
             return Results.Ok(new TimeEntrySettings(policy.IncrementMinutes, "HM", TimeEntryRules.MinutesPerDay, policy.ComplementaryTimeClientId, policy.VacationMatterId,
-                await GraceWindow.DaysAsync(settings, ct)));
+                await GraceWindow.DaysAsync(settings, ct), (await settings.GetAsync(ct)).Boolean(TimeExpenseSettings.ShowProductiveTime)));
         });
 
         // What the entry form needs for a Matter's e-billing codes (ADR-0037; docs/specs/ebilling.md): any User reads it.
@@ -212,9 +212,11 @@ internal sealed record EbillingContext(
 /// </summary>
 /// <remarks>
 /// <see cref="RejectedGraceDays"/>: the Grace Window of Rejected entries, in business days (ADR-0042 §4).
+/// <see cref="ShowProductiveTime"/>: whether the screens show Productive Time (<c>timeExpense.showProductiveTime</c>).
 /// </remarks>
 internal sealed record TimeEntrySettings(
-    int IncrementMinutes, string Display, int MaxMinutesPerDay, Guid? ComplementaryTimeClientId, Guid? VacationMatterId, int RejectedGraceDays);
+    int IncrementMinutes, string Display, int MaxMinutesPerDay, Guid? ComplementaryTimeClientId, Guid? VacationMatterId, int RejectedGraceDays,
+    bool ShowProductiveTime);
 
 internal sealed record ActivityTypeRequest(int? Version, string? Name, bool? Active, string? DefaultNarrative = null)
 {

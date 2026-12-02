@@ -29,6 +29,7 @@ const CLIENT = "timeExpense.complementaryTimeClientId";
 const MATTER = "timeExpense.vacationMatterId";
 const VACATION_TYPE = "timeExpense.vacationActivityTypeId";
 const JUSTIFY_CUTS = "timeExpense.justifyBillableCuts";
+const SHOW_PRODUCTIVE = "timeExpense.showProductiveTime";
 
 type ClientRef = { id: string; code: string; name: string };
 
@@ -46,6 +47,7 @@ export function SettingsPage() {
   const [client, setClient] = useState<ClientRef | null>(null);
   const [matter, setMatter] = useState<PickedMatter | null>(null);
   const [justifyCuts, setJustifyCuts] = useState(false);
+  const [showProductive, setShowProductive] = useState(false);
   const [vacationType, setVacationType] = useState("");
   const activityTypes = useApi<{ id: string; name: string }[]>("/api/activity-types?active=true");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -56,6 +58,7 @@ export function SettingsPage() {
     setLoaded(settings);
     setIncrement(String(settings.values[INCREMENT] ?? ""));
     setJustifyCuts(settings.values[JUSTIFY_CUTS] === true);
+    setShowProductive(settings.values[SHOW_PRODUCTIVE] === true);
     setVacationType(
       typeof settings.values[VACATION_TYPE] === "string" ? (settings.values[VACATION_TYPE] as string) : "",
     );
@@ -105,6 +108,7 @@ export function SettingsPage() {
         [MATTER]: client && matter ? matter.id : null,
         [VACATION_TYPE]: vacationType || null,
         [JUSTIFY_CUTS]: justifyCuts,
+        [SHOW_PRODUCTIVE]: showProductive,
       },
     });
     setBusy(false);
@@ -252,6 +256,18 @@ export function SettingsPage() {
             {m.justifyCuts}
           </label>
           <p className="pl-6 text-xs text-muted-foreground">{m.justifyCutsHelp}</p>
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <Checkbox
+              id="setting-show-productive"
+              checked={showProductive}
+              disabled={!loaded}
+              onChange={(e) => setShowProductive(e.target.checked)}
+            />
+            {m.showProductive}
+          </label>
+          <p className="pl-6 text-xs text-muted-foreground">{m.showProductiveHelp}</p>
         </div>
         <div>
           <Button type="submit" disabled={busy || !loaded}>

@@ -81,6 +81,12 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
     /// </summary>
     public const string JustifyBillableCuts = "timeExpense.justifyBillableCuts";
 
+    /// <summary>
+    /// Productive Time is shown on the Timesheet, Revisão por caso and the Pre-bill (LegalDesk 12 <c>EXIBIR_TEMPO_PRODUTIVO_PREFAT</c>,
+    /// default N; docs/specs/time-entries.md, amendment 2026-12-02). Off hides it; the value is kept and still counted by reports.
+    /// </summary>
+    public const string ShowProductiveTime = "timeExpense.showProductiveTime";
+
     public const int MaxToleranceDays = 30;
     public const int MaxRollingBusinessDays = 60;
 
@@ -100,6 +106,7 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
         new(MissingTimeToleranceMinutes, TenantSettingType.Integer, 0L, Min: 0, Max: MaxMissingTimeToleranceMinutes),
         new(ShowBillableTimeOnTimesheet, TenantSettingType.Boolean, false),
         new(JustifyBillableCuts, TenantSettingType.Boolean, false),
+        new(ShowProductiveTime, TenantSettingType.Boolean, false),
         .. CutoffKindsWithTolerance.SelectMany(k => new TenantSettingDefinition[]
         {
             new(ToleranceDays(k), TenantSettingType.Integer, 0L, Min: 0, Max: MaxToleranceDays),

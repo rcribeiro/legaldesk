@@ -144,6 +144,8 @@ public sealed class ListCsvLanguage
         ["closed_by"] = ["Encerrada por", "Closed by", "Cerrada por"],
         ["note"] = ["Observação", "Note", "Observación"],
         ["billable_minutes"] = ["Minutos faturáveis", "Billable minutes", "Minutos facturables"],
+        ["productive_minutes"] = ["Tempo produtivo", "Productive time", "Tiempo productivo"],
+        ["deferred_until"] = ["Acumulado até", "Held until", "Diferido hasta"],
         ["country"] = ["País", "Country", "País"],
         ["municipality_code"] = ["Código do município (IBGE)", "Municipality code (IBGE)", "Código del municipio (IBGE)"],
         ["municipality"] = ["Município", "Municipality", "Municipio"],

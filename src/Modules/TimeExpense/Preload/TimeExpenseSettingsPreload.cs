@@ -12,8 +12,9 @@ namespace LegalDesk.Modules.TimeExpense.Preload;
 /// "Tenant Settings"): the Billing Increment (<c>UT_QUANT_MINUTOS</c>), the Complementary Time Client (<c>CLIENTE_TEMPOCOMP</c>,
 /// a <c>CAD_CLIENTE</c> id) and the Vacation Matter (<c>CASO_FERIAS</c>, a <c>CAD_CASO</c> id). None of them has profile or
 /// User exceptions in LegalDesk 12 (<c>EXCECAO_*</c> = 'N', Dados Oficiais.sql:5923, 5977, 6956), so the general value is
-/// the Tenant's. Until the Cutover the legacy system is authoritative (ADR-0017): every run sets the three settings again,
-/// and a run that changes nothing publishes nothing. Reports carry preference names only.
+/// the Tenant's. <c>JUSTIFICA_CORTE_HORAS</c> and <c>EXIBIR_TEMPO_PRODUTIVO_PREFAT</c> (Productive Time shown; its per-User
+/// exceptions are not mapped) take their general value too. Until the Cutover the legacy system is authoritative (ADR-0017): every
+/// run sets these settings again, and a run that changes nothing publishes nothing. Reports carry preference names only.
 /// </summary>
 internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClientDirectory clients, IMatterDirectory matters) : IPreloadStep
 {
@@ -22,6 +23,7 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
     private const string VacationMatter = "CASO_FERIAS";
     private const string JustifyCuts = "JUSTIFICA_CORTE_HORAS"; // O4:6039, default N (docs/specs/time-review-by-matter.md §6)
     private const string ShowRevisedTime = "TIMESHEET_EXIBIR_TEMPO_REVISADO"; // O4:4989, default N
+    private const string ShowProductive = "EXIBIR_TEMPO_PRODUTIVO_PREFAT"; // O4:7065, default N (docs/specs/prebill-review.md §6)
 
     /// <summary>
     /// Every problem code this step reports, each explained on the Migration Report (<c>problem:&lt;code&gt;</c>, checked by
@@ -56,7 +58,7 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
         var preferences = new Dictionary<string, string?>(StringComparer.Ordinal);
         // One licence per installation in practice; the lowest licence wins if a copy has more (as every other step reads all).
         await foreach (var row in context.Source.QueryAsync(
-            $"SELECT p.nome, p.valor FROM {context.Source.Schema}.sis_preferencia p WHERE p.nome IN ('{Increment}', '{ComplementaryClient}', '{VacationMatter}', '{JustifyCuts}', '{ShowRevisedTime}') ORDER BY p.id_licenca, p.nome", ct))
+            $"SELECT p.nome, p.valor FROM {context.Source.Schema}.sis_preferencia p WHERE p.nome IN ('{Increment}', '{ComplementaryClient}', '{VacationMatter}', '{JustifyCuts}', '{ShowRevisedTime}', '{ShowProductive}') ORDER BY p.id_licenca, p.nome", ct))
         {
             var name = Convert.ToString(row["NOME"], CultureInfo.InvariantCulture)!;
             if (!preferences.ContainsKey(name))
@@ -74,6 +76,7 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
             // S is on; N or empty off (general level only; other levels are a Readiness Scan finding, as the Cut-off's). The
             // revised-time preference is reported, not mapped: the view-billing Permissions replace it (ADR-0036).
             [TimeExpenseSettings.JustifyBillableCuts] = TenantSettingValues.ToJson(preferences.GetValueOrDefault(JustifyCuts) == "S"),
+            [TimeExpenseSettings.ShowProductiveTime] = TenantSettingValues.ToJson(preferences.GetValueOrDefault(ShowProductive) == "S"),
         };
 
         var increment = preferences.GetValueOrDefault(Increment);

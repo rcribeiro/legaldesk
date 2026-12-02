@@ -248,6 +248,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     { key: "workedOn", label: m.date, type: "date" },
     { key: "minutes", label: m.minutes, type: "number" },
     ...(showBillable ? [{ key: "billableMinutes", label: m.billableMinutes, type: "number" as const }] : []),
+    // Productive Time (prebill-review.md §3.11): shown when the Tenant Setting is on; filters need time-entries.view-billing.
+    ...(viewsBilling && settings.showProductiveTime
+      ? [{ key: "productiveMinutes", label: m.productiveMinutes, type: "number" as const }]
+      : []),
     { key: "narrative", label: m.narrative, type: "longText" },
     {
       key: "activityTypeId",
@@ -285,6 +289,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       ? [
           { key: "reviewed", label: m.reviewed, type: "boolean" as const },
           { key: "onPreBill", label: m.onPreBill, type: "boolean" as const },
+          { key: "deferredUntil", label: m.deferredUntil, type: "date" as const },
         ]
       : []),
     // E-billing codes copied onto the entry (ADR-0037 §4).
@@ -801,6 +806,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
                 entries={list.status === "ok" ? list.data.items : null}
                 showProfessional={(seesAll && !professionalId) || teamView}
                 showBillableTime={showBillable}
+                showProductiveTime={!!settings.showProductiveTime}
                 sortsByBilling={viewsBilling}
                 isClosed={(x) => isClosed(x.professional.id, x.workedOn)}
                 reclassification={!!cutoff?.reclassification}

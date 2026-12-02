@@ -78,6 +78,25 @@ public sealed class TimeEntry : IVersioned
     public int BillableMinutes => BillableMinutesSet ?? WorkedMinutes;
 
     /// <summary>
+    /// Productive Time as a reviewer set it (column <c>productive_minutes</c>), or null while it follows <see cref="WorkedMinutes"/>
+    /// (glossary: Productive Time; docs/specs/time-entries.md, amendment 2026-12-02). Set only by a review action or the Pre-load;
+    /// never above the Worked Time when set here, and it never changes an amount.
+    /// </summary>
+    public int? ProductiveMinutesSet { get; private set; }
+
+    /// <summary>
+    /// Productive Time (glossary): what productivity reports count. In queries write <c>e.ProductiveMinutesSet ?? e.WorkedMinutes</c>
+    /// (<see cref="TimeEntryRules.EffectiveProductiveMinutes"/>).
+    /// </summary>
+    public int ProductiveMinutes => ProductiveMinutesSet ?? WorkedMinutes;
+
+    /// <summary>
+    /// The first day a Pre-bill batch may take this entry again after a Pre-bill review deferred it (LegalDesk 12 "acumulado";
+    /// docs/specs/prebill-review.md §3.6). Null for an entry that was never deferred. Set and cleared by the Pre-bill review.
+    /// </summary>
+    public DateOnly? DeferredUntil { get; private set; }
+
+    /// <summary>
     /// What was done, as the Client will read it (LegalDesk 12 <c>DESCRICAO</c>). Required here; null only on a migrated entry
     /// that had none, which carries a Data Issue (Oracle stores an empty text as NULL, so empty is never kept).
     /// </summary>
@@ -377,6 +396,31 @@ public sealed class TimeEntry : IVersioned
         UpdatedAt = now;
     }
 
+    /// <summary>
+    /// Sets the Productive Time to a typed time (<see cref="Durations.ProductiveMinutes"/>: rounded up to the Billing Increment,
+    /// never above the Worked Time), or back to following the Worked Time with null (docs/specs/prebill-review.md §3.11). A billing
+    /// action: refused on a locked or Billing-Reviewed entry. It never changes an amount.
+    /// </summary>
+    public void SetProductiveMinutes(int? minutes, int incrementMinutes, string user, DateTimeOffset now)
+    {
+        RequireBillingEditable();
+
+        int? value = null;
+        if (minutes is { } typed)
+        {
+            if (typed is < 0 or > Durations.MinutesPerDay)
+            {
+                throw new DomainException("out-of-range", $"Productive time is from 0 to {Durations.MinutesPerDay} minutes.");
+            }
+
+            value = Durations.ProductiveMinutes(typed, incrementMinutes, WorkedMinutes)
+                ?? throw new DomainException("productive-above-worked", "Productive time can't be more than the time worked.");
+        }
+
+        ProductiveMinutesSet = value;
+        Touch(user, now);
+    }
+
     /// <summary>Approves a Pending entry (ADR-0042 §5); the caller has checked who may and that it isn't locked.</summary>
     public void Approve(string user, DateTimeOffset now)
     {
@@ -473,10 +517,11 @@ public sealed class TimeEntry : IVersioned
     /// <summary>Pre-load only: the legacy values, unvalidated and unrounded (ADR-0017).</summary>
     internal void ApplyLegacy(
         TimeEntryData data, Guid billedAsProfessionalId, BillingStatus status, bool reviewed, bool onPreBill, DateTimeOffset now, int? billableMinutes = null,
-        bool billingReviewed = false)
+        bool billingReviewed = false, int? productiveMinutes = null)
     {
         Apply(data, "migration", now);
         BillableMinutesSet = billableMinutes; // as repaired by the Pre-load, never re-rounded (spec §6)
+        ProductiveMinutesSet = productiveMinutes; // as the legacy has it, made whole (docs/specs/time-entries.md, amendment 2026-12-02)
         BilledAsProfessionalId = billedAsProfessionalId;
         BillingStatus = status;
         FixedFeeReviewed = reviewed;
@@ -498,6 +543,12 @@ public sealed class TimeEntry : IVersioned
         ActivityTypeId = data.ActivityTypeId;
         WorkedOn = data.WorkedOn;
         WorkedMinutes = data.Minutes; // a set Billable Time doesn't move with it (docs/specs/time-review-by-matter.md §3.2 rule 4)
+        if (ProductiveMinutesSet > WorkedMinutes)
+        {
+            // Productive Time is never above the Worked Time (owner, 2026-12-02): cut below it, the set value follows it again.
+            ProductiveMinutesSet = null;
+        }
+
         Narrative = string.IsNullOrWhiteSpace(data.Narrative) ? null : data.Narrative.Trim();
         NarrativeSearch = ListText.SearchKey(Narrative);
         Note = string.IsNullOrWhiteSpace(data.Note) ? null : data.Note.Trim();
@@ -545,4 +596,7 @@ public static class TimeEntryRules
     /// duration_minutes)</c> in SQL, the one rule every list, total, export and Dataset reads.
     /// </summary>
     public static readonly System.Linq.Expressions.Expression<Func<TimeEntry, int>> EffectiveBillableMinutes = e => e.BillableMinutesSet ?? e.WorkedMinutes;
+
+    /// <summary>The effective Productive Time as a query expression: <c>COALESCE(productive_minutes, duration_minutes)</c> in SQL.</summary>
+    public static readonly System.Linq.Expressions.Expression<Func<TimeEntry, int>> EffectiveProductiveMinutes = e => e.ProductiveMinutesSet ?? e.WorkedMinutes;
 }

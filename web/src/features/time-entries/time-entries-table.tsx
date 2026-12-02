@@ -52,6 +52,7 @@ export function TimeEntriesTable({
   entries,
   showProfessional,
   showBillableTime = false,
+  showProductiveTime = false,
   sortsByBilling = false,
   onEdit,
   onDuplicate,
@@ -76,6 +77,8 @@ export function TimeEntriesTable({
   showProfessional: boolean;
   /** Show each entry's Billable Time, read-only (ADR-0053 §1). */
   showBillableTime?: boolean;
+  /** Show each entry's Productive Time, read-only (Tenant Setting `timeExpense.showProductiveTime`, with Billable Time). */
+  showProductiveTime?: boolean;
   /** Sorting by billing details (Billable Time, billing status) needs `time-entries.view-billing`; otherwise plain headers. */
   sortsByBilling?: boolean;
   /** The Active Profile records this entry's Professional's time (ADR-0036). */
@@ -109,7 +112,8 @@ export function TimeEntriesTable({
   const { m: em } = useI18n(ebillingMessages);
   // The e-billing codes column shows only when some listed entry has codes (ADR-0037), so firms without e-billing never see it.
   const showCodes = !!entries?.some((x) => x.ebilling);
-  const columns = (showProfessional ? 10 : 9) + (showCodes ? 1 : 0) + (showBillableTime ? 1 : 0);
+  const productive = showBillableTime && showProductiveTime;
+  const columns = (showProfessional ? 10 : 9) + (showCodes ? 1 : 0) + (showBillableTime ? 1 : 0) + (productive ? 1 : 0);
 
   return (
     <div data-tour="time-entries-list">
@@ -141,6 +145,19 @@ export function TimeEntriesTable({
                 />
               ) : (
                 <Th className="text-right">{m.billableTime}</Th>
+              ))}
+            {productive &&
+              (sortsByBilling ? (
+                <SortableTh
+                  field="productiveMinutes"
+                  label={m.productiveTime}
+                  sort={sort}
+                  onSort={onSort}
+                  isDefault={isDefaultSort}
+                  align="right"
+                />
+              ) : (
+                <Th className="text-right">{m.productiveTime}</Th>
               ))}
             <Th>{m.narrative}</Th>
             <SortableTh field="billable" label={m.billable} sort={sort} onSort={onSort} isDefault={isDefaultSort} />
@@ -233,6 +250,14 @@ export function TimeEntriesTable({
                         {x.billableMinutes !== null && x.billableMinutes > x.minutes && (
                           <span className="block text-xs text-muted-foreground">{m.aboveWorked}</span>
                         )}
+                      </Td>
+                    )}
+                    {productive && (
+                      <Td
+                        className="text-right whitespace-nowrap tabular-nums"
+                        title={x.productiveMinutesSet ? undefined : m.productiveFollows}
+                      >
+                        {x.productiveMinutes != null && formatDuration(x.productiveMinutes)}
                       </Td>
                     )}
                     <Td className="max-w-xs">

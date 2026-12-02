@@ -1222,6 +1222,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(200)")
                         .HasColumnName("CREATED_BY");
 
+                    b.Property<string>("DeferredUntil")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("DEFERRED_UNTIL");
+
                     b.Property<string>("EbillingActivity")
                         .HasMaxLength(10)
                         .HasColumnType("NVARCHAR2(10)")
@@ -1286,6 +1290,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.Property<int>("OpenDataIssues")
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("OPEN_DATA_ISSUES");
+
+                    b.Property<int?>("ProductiveMinutesSet")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("PRODUCTIVE_MINUTES");
 
                     b.Property<Guid>("ProfessionalId")
                         .HasColumnType("RAW(16)")
@@ -1357,6 +1365,9 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasDatabaseName("IX_TIME_ENTRY_LEGACY_SOURCE_LEGACY_ID")
                         .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
 
+                    b.HasIndex("MatterId", "DeferredUntil")
+                        .HasDatabaseName("IX_TIME_ENTRY_MATTER_ID_DEFERRED_UNTIL");
+
                     b.HasIndex("MatterId", "WorkedOn")
                         .HasDatabaseName("IX_TIME_ENTRY_MATTER_ID_WORKED_ON");
 
@@ -1389,6 +1400,8 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                             t.HasCheckConstraint("CK_TIME_ENTRY_BILLING_STATUS", "BILLING_STATUS IN ('Unbilled', 'Billed', 'WrittenOff')");
 
                             t.HasCheckConstraint("CK_TIME_ENTRY_DURATION_MINUTES", "DURATION_MINUTES BETWEEN 0 AND 1440");
+
+                            t.HasCheckConstraint("CK_TIME_ENTRY_PRODUCTIVE_MINUTES", "PRODUCTIVE_MINUTES BETWEEN 0 AND 1440");
                         });
                 });
 

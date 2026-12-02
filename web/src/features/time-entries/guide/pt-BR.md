@@ -232,6 +232,8 @@ Em [Administração › Motivos de recusa](/time-entries/rejection-reasons), que
 
 Por exemplo, os lançamentos cobráveis da semana com mais de duas horas: _Cobrável é igual a Sim_ e _Tempo trabalhado (minutos) é maior que 120_. Os totais da semana acompanham os filtros. A lista de tipos de atividade também ordena e filtra assim.
 
+Quem vê como as horas são faturadas também filtra, ordena e exporta pelo **tempo produtivo** (quando o escritório o exibe) e por **Acumulado até**: a data em que um lançamento deixado para uma pré-fatura seguinte volta a ser faturado.
+
 No filtro **Caso**, digite o código, o CNPJ do cliente ou palavras do título ou do cliente, como no campo Caso do formulário, e marque os casos que quer ver.
 
 ## Revisão por caso
@@ -254,7 +256,9 @@ Nos lançamentos de um caso você também **aprova**, **recusa** (com os motivos
 
 Também nos lançamentos do caso, se o seu perfil permite: **Transferir para outro caso** leva os selecionados para outro caso (que aceite lançamentos; o tempo revisado volta a acompanhar o tempo trabalhado e os revisados voltam para a revisar); **Editar data** muda o dia de um lançamento; e **Lançar horas neste caso** registra horas de qualquer profissional ativo neste caso. Lançamentos aprovados não mudam de caso nem de data (desfaça a aprovação antes), e as duas mudanças seguem o corte de timesheet: num período fechado, a transferência passa com um desbloqueio ou uma janela de reclassificação que cubra o lançamento, e a mudança de data só com um desbloqueio (a janela não move lançamentos de dia).
 
-As ações dependem das permissões do seu perfil (**Revisar horas por caso**, **Editar tempo revisado**, **Editar descrição na revisão**, **Definir se as horas são cobráveis**); as que ele não permite aparecem desabilitadas com o motivo.
+**Tempo produtivo.** Se o escritório liga **Exibir o tempo produtivo** (Administração › Configurações), a lista mostra também o **tempo produtivo**, o que conta nos relatórios de produtividade. Ele acompanha o tempo trabalhado até um revisor mudá-lo: clique nele, digite o tempo (arredondado para cima pela fração de tempo do escritório) e salve, ou use **Voltar a seguir o tempo trabalhado**. Ele vai de zero até o tempo trabalhado, nunca acima, como no LegalDesk 12; e não muda o valor cobrado, que vem do tempo revisado. Se o profissional diminuir depois o tempo trabalhado para menos do que o tempo produtivo definido, o tempo produtivo volta a acompanhar o trabalhado. Como o tempo revisado, ele fica travado num lançamento revisado.
+
+As ações dependem das permissões do seu perfil (**Revisar horas por caso**, **Editar tempo revisado**, **Editar tempo produtivo**, **Editar descrição na revisão**, **Definir se as horas são cobráveis**); as que ele não permite aparecem desabilitadas com o motivo.
 
 ## Lançamentos vinculados
 

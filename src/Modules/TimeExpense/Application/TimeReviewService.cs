@@ -11,14 +11,15 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 
 /// <summary>
 /// Billing Review and the billing actions (ADR-0053 §3-§7; docs/specs/time-review-by-matter.md §3.4): mark reviewed, undo,
-/// Billable Time, billable flag, Narrative and, until the Pre-bill review ships, the billed-as Professional. Who: a User whose
+/// Billable Time, Productive Time, billable flag, Narrative and, until the Pre-bill review ships, the billed-as Professional. Who: a User whose
 /// Professional is on the entry's Matter route (Responsible Partner, Matter Reviewer or Other Reviewer, read from the Matter
 /// now through <see cref="IMatterDirectory.ReviewersAsync"/>), or whose Active Profile holds <c>billing-review-any</c>; each
 /// action needs its own Permission. One's own time: only through the Matter route, and never the billed-as. Never Cut-off
 /// checked. Each entry is answered on its own; the ones that pass are saved in one transaction.
 /// </summary>
 internal sealed class TimeReviewService(
-    TimeExpenseDbContext db, IMatterDirectory matters, WorkGroupDirectory directory, TimeEntryService entries, TimeExpenseClock clock, ITenantSettings settings)
+    TimeExpenseDbContext db, IMatterDirectory matters, WorkGroupDirectory directory, TimeEntryService entries, TimeExpenseClock clock, ITenantSettings settings,
+    LegalDesk.Platform.DataIssues.Contracts.IDataIssues dataIssues)
 {
     /// <summary>At most this many entries per request (a page of the review screen is ≤ 200).</summary>
     public const int MaxBulk = 500;
@@ -42,6 +43,7 @@ internal sealed class TimeReviewService(
         [BillingReviewActions.SetBillable] = Permissions.TimeEntriesSetBillable,
         [BillingReviewActions.EditNarrative] = Permissions.TimeEntriesEditNarrative,
         [BillingReviewActions.SetBilledAs] = Permissions.TimeEntriesChangeBilledAs,
+        [BillingReviewActions.SetProductiveTime] = Permissions.TimeEntriesEditProductiveTime,
     };
 
     public async Task<Outcome<BillingReviewResult>> ActAsync(BillingReviewInput input, Actor actor, CancellationToken ct)
@@ -49,7 +51,7 @@ internal sealed class TimeReviewService(
         if (input.Action is not { } action || !PermissionOf.ContainsKey(action))
         {
             return Outcome<BillingReviewResult>.Invalid("action", "required",
-                "Choose mark-reviewed, undo, set-billable-time, set-billable, edit-narrative or set-billed-as.");
+                "Choose mark-reviewed, undo, set-billable-time, set-productive-time, set-billable, edit-narrative or set-billed-as.");
         }
 
         var items = input.Items ?? [];
@@ -142,6 +144,15 @@ internal sealed class TimeReviewService(
                     .GroupBy(d => (d.Entry.MatterId, d.Entry.WorkedOn, d.WasBillable)).Select(g => g.First()))
                 {
                     await entries.BillableChangedAsync(change.Entry, change.WasBillable, actor.Login, CancellationToken.None);
+                }
+            }
+
+            if (action == BillingReviewActions.SetProductiveTime)
+            {
+                // A migrated Productive Time's Data Issues are settled by setting it (only the few entries that have open issues).
+                foreach (var (entry, _) in done.Where(d => d.Entry.OpenDataIssues > 0))
+                {
+                    await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id, TimeExpenseDataIssues.TimeEntryProductiveCodes, actor.Login, CancellationToken.None);
                 }
             }
 
@@ -403,6 +414,12 @@ internal sealed class TimeReviewService(
 
                     History(entry, "billable-time", [new FieldChange("billableMinutes", beforeSet, entry.BillableMinutesSet)], justification, user, now);
                     break;
+                case BillingReviewActions.SetProductiveTime:
+                    // Productive Time (docs/specs/prebill-review.md §3.11): never above the Worked Time; it never changes an amount.
+                    var productiveBefore = entry.ProductiveMinutesSet;
+                    entry.SetProductiveMinutes(item.ProductiveMinutes, increment, user, now);
+                    History(entry, "productive-time", [new FieldChange("productiveMinutes", productiveBefore, entry.ProductiveMinutesSet)], null, user, now);
+                    break;
                 case BillingReviewActions.SetBillable:
                     if (item.Billable is not { } billable)
                     {
@@ -497,7 +514,7 @@ internal sealed class TimeReviewService(
             if (mine && !onRoute)
             {
                 // One's own time is billing-reviewed only on the Matters one reviews (ADR-0053 §6); billing-review-any doesn't lift it.
-                return action is BillingReviewActions.SetBillableTime or BillingReviewActions.SetBillable
+                return action is BillingReviewActions.SetBillableTime or BillingReviewActions.SetBillable or BillingReviewActions.SetProductiveTime
                     ? Refused(item.Id, "billable-own-time", "You decide how your own time is billed only on the matters you review.", forbidden: true)
                     : Refused(item.Id, "cannot-review-own", "You review your own time only on the matters you review.", forbidden: true);
             }
@@ -526,10 +543,12 @@ public static class BillingReviewActions
     public const string SetBillable = "set-billable";
     public const string EditNarrative = "edit-narrative";
     public const string SetBilledAs = "set-billed-as";
+    public const string SetProductiveTime = "set-productive-time";
 }
 
 /// <summary>One entry of a billing action, with the version read and the action's value.</summary>
-public sealed record BillingReviewItem(Guid Id, int Version, int? BillableMinutes = null, bool? Billable = null, string? Narrative = null, Guid? BilledAsProfessionalId = null);
+public sealed record BillingReviewItem(
+    Guid Id, int Version, int? BillableMinutes = null, bool? Billable = null, string? Narrative = null, Guid? BilledAsProfessionalId = null, int? ProductiveMinutes = null);
 
 /// <summary>A billing action on up to 500 entries; <see cref="Justification"/> explains a cut of Billable Time.</summary>
 public sealed record BillingReviewInput(string? Action, IReadOnlyList<BillingReviewItem>? Items, string? Justification);

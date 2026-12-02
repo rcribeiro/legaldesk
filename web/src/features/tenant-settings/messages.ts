@@ -24,6 +24,9 @@ export const tenantSettingsMessages = defineMessages({
     justifyCuts: "Exigir justificativa para cortar tempo revisado",
     justifyCutsHelp:
       "Ligado, quem revisa as horas por caso precisa explicar por que deixa o tempo revisado abaixo do tempo trabalhado; a justificativa fica no histórico do lançamento.",
+    showProductive: "Exibir o tempo produtivo",
+    showProductiveHelp:
+      "Ligado, o timesheet e a revisão por caso mostram o tempo produtivo, o tempo que conta nos relatórios de produtividade. Desligado, ele não aparece, mas continua guardado.",
     none: "Nenhum",
     save: "Salvar",
     saved: "Configurações salvas (versão {version}).",
@@ -51,6 +54,9 @@ export const tenantSettingsMessages = defineMessages({
     justifyCuts: "Require a reason to cut billable time",
     justifyCutsHelp:
       "On, a matter reviewer must explain why they set billable time below the time worked; the reason stays in the entry's history.",
+    showProductive: "Show productive time",
+    showProductiveHelp:
+      "On, the timesheet and matter review show productive time, the time productivity reports count. Off, it isn't shown but is still kept.",
     none: "None",
     save: "Save",
     saved: "Settings saved (version {version}).",
@@ -78,6 +84,9 @@ export const tenantSettingsMessages = defineMessages({
     justifyCuts: "Exigir una justificación para recortar el tiempo facturable",
     justifyCutsHelp:
       "Activado, quien revisa las horas por asunto debe explicar por qué deja el tiempo facturable por debajo del tiempo trabajado; la justificación queda en el historial del registro.",
+    showProductive: "Mostrar el tiempo productivo",
+    showProductiveHelp:
+      "Activado, el registro de horas y la revisión por asunto muestran el tiempo productivo, el que cuentan los informes de productividad. Desactivado, no aparece, pero se sigue guardando.",
     none: "Ninguno",
     save: "Guardar",
     saved: "Configuración guardada (versión {version}).",

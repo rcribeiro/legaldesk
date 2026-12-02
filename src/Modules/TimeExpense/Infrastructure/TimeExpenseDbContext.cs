@@ -165,6 +165,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
             t.HasAllowedValues<BillingReviewStatus>(this, "billing_review_status");
             t.HasRange(this, "duration_minutes", 0m, TimeEntryRules.MinutesPerDay);
             t.HasRange(this, "billable_minutes", 0m, TimeEntryRules.MinutesPerDay); // null follows the Worked Time (ADR-0053 §1)
+            t.HasRange(this, "productive_minutes", 0m, TimeEntryRules.MinutesPerDay); // null follows the Worked Time (prebill-review.md §3.11)
         });
         entry.Property(e => e.Id).ValueGeneratedNever();
         entry.HasOne<Professional>().WithMany().HasForeignKey(e => e.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
@@ -198,6 +199,16 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         entry.Property(e => e.WorkedMinutes).HasPortableName(this, "duration_minutes"); // released name; Worked Time
         entry.Property(e => e.BillableMinutesSet).HasPortableName(this, "billable_minutes");
         entry.Ignore(e => e.BillableMinutes);
+        entry.Property(e => e.ProductiveMinutesSet).HasPortableName(this, "productive_minutes");
+        entry.Ignore(e => e.ProductiveMinutes);
+        entry.Property(e => e.DeferredUntil).HasPortableName(this, "deferred_until"); // prebill-review.md §3.6; nullable, no backfill
+        // The deferred entries of a unit's Matters before the batch period (prebill-review.md §4, set-based emission): as small as
+        // the deferred entries, partial on PostgreSQL; Oracle's B-tree leaves out the all-null keys by itself.
+        var deferred = entry.HasIndex(e => new { e.MatterId, e.DeferredUntil });
+        if (!this.IsOracle())
+        {
+            deferred.HasFilter("deferred_until IS NOT NULL");
+        }
         entry.Property(e => e.Narrative).HasMaxLength(TimeEntry.NarrativeMaxLength);
         entry.Property(e => e.NarrativeSearch).HasMaxLength(TimeEntry.NarrativeMaxLength); // search key (ListText.SearchKey)
         entry.Property(e => e.Note).HasMaxLength(TimeEntry.NoteMaxLength);

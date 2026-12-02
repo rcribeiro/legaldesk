@@ -74,6 +74,7 @@ PrebillHoldTests	82
 PrebillMathTests	2
 PrebillParityTests	0
 PrebillSnapshotJsonTests	0
+ProductiveTimeApiTests	160
 ProfessionalApiTests	287
 ProfessionalPeriodTests	0
 ProfileApiTests	681

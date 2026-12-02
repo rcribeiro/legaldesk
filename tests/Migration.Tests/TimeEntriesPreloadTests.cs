@@ -102,6 +102,15 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal(1440, ts7.BillableMinutesSet);
         Assert.Equal(Bulk, entries.Values.Count(e => e.LegacyId!.StartsWith("ts-bulk-", StringComparison.Ordinal) && e.BillableMinutesSet is null));
 
+        // Productive Time (docs/specs/time-entries.md, amendment 2026-12-02): the same follow rule as HORA_REVISADA; one above the
+        // worked time is kept as it was, with a Data Issue.
+        Assert.Equal(((int?)60, 60), (ts1.ProductiveMinutesSet, ts1.ProductiveMinutes));
+        Assert.Equal(31, ts2.ProductiveMinutesSet);
+        Assert.Equal(((int?)150, 120), (ts7.ProductiveMinutesSet, ts7.WorkedMinutes));
+        Assert.Equal(((int?)null, 1440), (entries["ts-5"].ProductiveMinutesSet, entries["ts-5"].ProductiveMinutes));
+        Assert.Equal(Bulk, entries.Values.Count(e => e.LegacyId!.StartsWith("ts-bulk-", StringComparison.Ordinal) && e.ProductiveMinutesSet is null));
+        Assert.All(entries.Values, e => Assert.Null(e.DeferredUntil));
+
         // Data Issues for the Tenant, raised once however often the Pre-load runs.
         var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
             .Where(i => i.Entity == "time-entry").ToListAsync(ct);
@@ -139,8 +148,9 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
 
     private static readonly string[] Expected =
     [
-        "billable-minutes-out-of-range:ts-7", "duration-over-24h:ts-5", "fractional-billable-minutes:ts-3", "fractional-minutes:ts-2", "narrative-missing:ts-8",
-        "on-closed-legacy-prebill:ts-9", "on-open-legacy-prebill:ts-5", "unknown-approval-status:ts-7", "unknown-billing-status:ts-7", "zero-duration:ts-4",
+        "billable-minutes-out-of-range:ts-7", "duration-over-24h:ts-5", "fractional-billable-minutes:ts-3", "fractional-minutes:ts-2",
+        "fractional-productive-minutes:ts-2", "narrative-missing:ts-8", "on-closed-legacy-prebill:ts-9", "on-open-legacy-prebill:ts-5",
+        "productive-above-worked:ts-7", "unknown-approval-status:ts-7", "unknown-billing-status:ts-7", "zero-duration:ts-4",
     ];
 
     private static void AssertReport(PreloadReport report, bool created)
@@ -168,5 +178,8 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal(40 + 1440 + 30L, r.Totals["billableMinutes:Billed"]); // ts-2, ts-7 and ts-bulk-0003
         Assert.Equal(90 + 40 + 46 + 0 + 1500 + 30 + 1600 + 50 + 45 + 30L * Bulk, r.Totals["legacyBillableMinutes"]);
         Assert.Equal(0L, r.Totals["billableZeroWithWork"]);
+        // Productive Time read (ts-1 60, ts-2 30.5, ts-7 150; the others follow the worked time; ts-6 included), rounded up once.
+        Assert.Equal(60 + 31 + 60 + 0 + 1500 + 30 + 150 + 50 + 45 + 30L * Bulk, r.Totals["legacyProductiveMinutes"]);
+        Assert.Equal(1L, r.Totals["productiveAboveWorked"]);
     }
 }
