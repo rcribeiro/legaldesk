@@ -196,7 +196,7 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
 
         // Exports keep the gate: every money column empty without billing.view-amounts, filled with it; a batch's lines by batchId.
         static string[] Cells(string csv, int row) => csv.Split('\n', StringSplitOptions.RemoveEmptyEntries)[row].TrimEnd('\r').Split(';');
-        static int Column(string csv, string name) => Array.IndexOf(Cells(csv, 0), name);
+        static int Column(string csv, string name) => Array.IndexOf(Cells(csv, 0), ExportClient.H(name));
         var hidden = await s.Lawyer.ExportStringAsync("prebills", "", ct);
         var shown = await s.Admin.ExportStringAsync("prebills", "", ct);
         foreach (var money in new[] { "fees_gross", "discounts", "fees_net", "total" })

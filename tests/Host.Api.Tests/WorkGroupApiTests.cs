@@ -148,8 +148,8 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
         var filtered = await WorkGroupTeam.JsonAsync(await admin.GetAsync("/api/work-groups?f=expenses:eq:true", ct), ct);
         Assert.Equal(0, (int)filtered["total"]!);
         var csv = await admin.ExportStringAsync("work-groups", "sort=name", ct);
-        Assert.Contains("name;active;purposes", csv.Split('\n')[0], StringComparison.Ordinal);
-        Assert.Contains("\"Contencioso Cível\";\"true\";\"TimeEntries\"", csv, StringComparison.Ordinal);
+        Assert.Contains(ExportClient.Headers("name", "active", "purposes"), csv.Split('\n')[0], StringComparison.Ordinal);
+        Assert.Contains("\"Contencioso Cível\";\"Sim\";\"Timesheet (horas)\"", csv, StringComparison.Ordinal);
     }
 
     [Fact]

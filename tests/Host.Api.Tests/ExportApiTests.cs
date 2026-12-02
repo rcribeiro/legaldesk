@@ -47,7 +47,8 @@ public sealed class ExportApiTests(DatabaseFixture database)
         var file = await anonymous.GetAsync(url, ct);
         Assert.Equal(HttpStatusCode.OK, file.StatusCode);
         Assert.Equal("attachment", file.Content.Headers.ContentDisposition?.DispositionType);
-        Assert.StartsWith("code;name;", System.Text.Encoding.UTF8.GetString(await file.Content.ReadAsByteArrayAsync(ct)).TrimStart('﻿'), StringComparison.Ordinal);
+        // In the requester's language (no preference: pt-BR), the columns in their usual order (I-20).
+        Assert.StartsWith("\"Código\";\"Nome\";", System.Text.Encoding.UTF8.GetString(await file.Content.ReadAsByteArrayAsync(ct)).TrimStart('﻿'), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(url, ct)).StatusCode); // one use
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/api/exports/{id}/file?token=exp_small.wrong", ct)).StatusCode);
 
@@ -371,14 +372,14 @@ public sealed class ExportApiTests(DatabaseFixture database)
 
         // The Administrator has every Permission: the file has the main contacts, and the Export says so.
         var full = await s.Admin.ExportStringAsync("clients", "", ct);
-        Assert.Contains(";email;phone;social_profile", full.Split('\n')[0], StringComparison.Ordinal);
+        Assert.Contains(";" + ExportClient.Headers("email", "phone", "social_profile"), full.Split('\n')[0], StringComparison.Ordinal);
         Assert.Contains("contato@empresa.example", full, StringComparison.Ordinal);
         Assert.Contains("(11) 98765-4321", full, StringComparison.Ordinal);
         Assert.Contains("linkedin.com/company/exemplo", full, StringComparison.Ordinal);
 
         // The default Advogado hasn't it: no contact columns at all.
         var plain = await s.Lawyer.ExportStringAsync("clients", "", ct);
-        Assert.DoesNotContain("email", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain(ExportClient.H("email"), plain, StringComparison.Ordinal);
         Assert.DoesNotContain("contato@empresa.example", plain, StringComparison.Ordinal);
 
         // Granted to the lawyer's Profile: a background Export records it; revoked before the worker starts: permission-lost.

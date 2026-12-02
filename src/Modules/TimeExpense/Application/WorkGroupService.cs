@@ -110,9 +110,9 @@ internal sealed class WorkGroupService(
         var filtered = await FilteredAsync(q, criteria, ct);
         var rows = criteria.Order(q.Active is { } active ? filtered.Where(g => g.Active == active) : filtered, ListText.Comparer).ToList();
         return ListExport.Of(rows.Count, () => ListCsv.From(rows), [
-            ("name", r => r.Name), ("active", r => r.Active), ("purposes", r => string.Join(' ', r.Purposes.Order())),
-            ("leaders_over_members", r => string.Join(' ', r.LeadersOverMembers.Order())), ("leaders_see_leaders", r => r.LeadersSeeLeaders),
-            ("leaders_over_leaders", r => string.Join(' ', r.LeadersOverLeaders.Order())), ("leaders", r => r.Leaders), ("members", r => r.Members),
+            ("name", r => r.Name), ("active", r => r.Active), ("purposes", r => r.Purposes.Order().ToList()),
+            ("leaders_over_members", r => r.LeadersOverMembers.Order().ToList()), ("leaders_see_leaders", r => r.LeadersSeeLeaders),
+            ("leaders_over_leaders", r => r.LeadersOverLeaders.Order().ToList()), ("leaders", r => r.Leaders), ("members", r => r.Members),
             ("updated_at", r => r.UpdatedAt)]);
     }
 

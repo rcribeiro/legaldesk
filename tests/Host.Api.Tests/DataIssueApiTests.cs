@@ -78,8 +78,8 @@ public sealed class DataIssueApiTests(DatabaseFixture database)
         var bytes = await admin.ExportBytesAsync("data-issues", "", ct);
         Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]); // BOM: Excel in pt-BR opens it directly
         var csv = System.Text.Encoding.UTF8.GetString(bytes[3..]);
-        Assert.StartsWith("entity;code;status;record;", csv);
-        Assert.Contains("\"person\";\"invalid-tax-id\";\"Accepted\";", csv);
+        Assert.StartsWith(ExportClient.Headers("entity", "code", "status", "record") + ";", csv);
+        Assert.Contains("\"person\";\"invalid-tax-id\";" + ExportClient.V(LegalDesk.Platform.DataIssues.Contracts.DataIssueStatus.Accepted) + ";", csv);
         Assert.Contains("CNPJ antigo, empresa baixada", csv);
     }
 

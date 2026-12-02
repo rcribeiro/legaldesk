@@ -68,6 +68,20 @@ INSERT INTO rcr.pre_fatura VALUES (7211, '103', 1, 'BRL', DATE '2024-08-01', DAT
 INSERT INTO rcr.pre_fatpasta (num_pre_fat, cliente, pasta, valor_h, valor_tabelado, desconto, desconto2, valorh_faturado, moeda_tabhonor, saldofatproxfat, valorutilfat)
   VALUES (7211, '103', '0001', 450, 0, 0, 0, 400, 'BRL', 50, 0);
 UPDATE rcr.time_sheet SET numeroprefat = 7211 WHERE numero IN (100148, 100149);
+-- The independent cap check (billing-methods-m3.md §6): two open USD pre-bills of Caso 102/1 (m-7: invoice cap 10.000,00, overall
+-- 50.000,00 with 45.000,00 before; as of 2025-09-01 SISJURI's rows above give 3.300,00 consumed, 1.700,00 left, and 440,00 carried).
+-- 7212: 12.000,00 of fees, cut 2.000,00 by the invoice cap and 8.300,00 by the overall cap, as the platform's rule cuts too (same).
+-- 7213: 6.000,00, a multi-payer pre-bill of a cap group (GRUPOLIMITE -1): SISJURI drew nothing (OBJ:12888) and cut 4.300,00; the
+-- platform draws the 440,00 (invoice-cap-multipayer-draw). No entries: the units themselves are out of the comparison (no-fees).
+ALTER TABLE rcr.pre_fatura ADD (multipayer VARCHAR2(1) DEFAULT 'N', grupolimite NUMBER);
+INSERT INTO rcr.pre_fatura (numero, cod_cliente, situacao, moeda, data_emi, datafim_h, valor_fat_h, desconto, tpcobhora, tpcobfixo)
+  VALUES (7212, '102', 1, 'USD', DATE '2025-09-01', DATE '2025-08-31', 1700, 0, 'S', 'N');
+INSERT INTO rcr.pre_fatura (numero, cod_cliente, situacao, moeda, data_emi, datafim_h, valor_fat_h, desconto, tpcobhora, tpcobfixo, multipayer, grupolimite)
+  VALUES (7213, '102', 1, 'USD', DATE '2025-09-01', DATE '2025-08-31', 1700, 0, 'S', 'N', 'S', -1);
+INSERT INTO rcr.pre_fatpasta (num_pre_fat, cliente, pasta, valor_h, valor_tabelado, desconto, desconto2, valorh_faturado, moeda_tabhonor, saldofatproxfat, valorutilfat)
+  VALUES (7212, '102', '0001', 12000, 0, 8300, 0, 1700, 'USD', 2000, 0);
+INSERT INTO rcr.pre_fatpasta (num_pre_fat, cliente, pasta, valor_h, valor_tabelado, desconto, desconto2, valorh_faturado, moeda_tabhonor, saldofatproxfat, valorutilfat)
+  VALUES (7213, '102', '0001', 6000, 0, 4300, 0, 1700, 'USD', 0, 0);
 
 GRANT SELECT ON rcr.tabconv TO ldesk;
 GRANT SELECT ON ssjr.fat_cambiofatura TO ldesk;

@@ -54,6 +54,14 @@ public sealed class Export : IVersioned
     /// <summary>The file has the Clients' main e-mail, phone and Social Profile (<c>clients.export-contacts</c>, ADR-0035).</summary>
     public bool Contacts { get; private set; }
 
+    /// <summary>
+    /// The language the file is written in (<c>pt-BR</c>, <c>en</c>, <c>es</c>): the requester's when the Export was asked for
+    /// (docs/specs/exports.md §4.9), so a file written later in the worker speaks the same. Null on Exports from before it.
+    /// </summary>
+    public string? Language { get; private set; }
+
+    public const int LanguageMaxLength = 5;
+
     public ExportState State { get; private set; }
 
     /// <summary>Rows counted when it was requested, then again when the worker starts.</summary>
@@ -105,7 +113,7 @@ public sealed class Export : IVersioned
 
     public static Export Request(
         string listKey, string query, string format, string requestedBy, Guid profileId, bool signInAdministrator, bool fullTaxIds, int rows,
-        string fileName, bool inline, DateTimeOffset now, bool contacts = false) => new()
+        string fileName, bool inline, DateTimeOffset now, bool contacts = false, string? language = null) => new()
         {
             Id = Guid.CreateVersion7(now),
             ListKey = listKey,
@@ -117,6 +125,7 @@ public sealed class Export : IVersioned
             SignInAdministrator = signInAdministrator,
             FullTaxIds = fullTaxIds,
             Contacts = contacts,
+            Language = language,
             State = ExportState.Queued,
             RowsExpected = rows,
             FileName = fileName,
