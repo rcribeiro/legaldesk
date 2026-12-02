@@ -73,7 +73,7 @@ Without the **View billing amounts** permission, you see the terms without their
 
 ## Stop billing
 
-Under **Stop billing**, tick the kind of item whose billing is stopped (fees, flat-fee services, expenses or success fees) and say why. A stopped kind isn't billed: its entries stay unbilled until you untick it, and with fees stopped the arrangement gets no prebill (no hours, installments, minimum or excess). The arrangement's header shows what is stopped and why, and the arrangements list filters by **Stop billing**. In a firm that used SISJURI, a matter's stopped fees and expenses were brought over to its arrangement (stopped expenses also stop flat-fee services, as SISJURI did).
+Under **Stop billing**, tick the kind of item whose billing is stopped (fees, flat-fee services, expenses or success fees) and say why. A stopped kind isn't billed: its entries stay unbilled until you untick it, and with fees stopped the arrangement gets no prebill (no hours, installments, minimum or excess). The arrangement's header shows what is stopped and why, and the arrangements list filters by **Stop billing**. In a firm that used SISJURI, a matter's stopped fees and expenses were brought over to its arrangement (stopped expenses also stop flat-fee services, as SISJURI did). A child matter whose billing was stopped on its own in SISJURI is billed with its group, under the group's arrangement, and gets a data issue for you to check.
 
 ## Discounts
 

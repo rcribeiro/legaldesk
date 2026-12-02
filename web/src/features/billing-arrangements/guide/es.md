@@ -73,7 +73,7 @@ Sin el permiso **Ver importes de facturación**, ves las condiciones sin sus mon
 
 ## Suspender facturación
 
-En **Suspender facturación**, marca el tipo de registro cuya facturación está suspendida (honorarios, servicios tarifados, gastos o éxito) e indica el motivo. Un tipo suspendido no se factura: sus registros quedan pendientes de facturación hasta que lo desmarques, y con los honorarios suspendidos el acuerdo no genera prefactura (ni horas, ni cuotas, ni valor mínimo o excedente). El encabezado del acuerdo muestra qué está suspendido y por qué, y la lista de acuerdos filtra por **Suspender facturación**. En un estudio que usaba SISJURI, la suspensión de honorarios y de gastos del asunto se trajo al acuerdo (la de gastos también suspende los servicios tarifados, como hacía SISJURI).
+En **Suspender facturación**, marca el tipo de registro cuya facturación está suspendida (honorarios, servicios tarifados, gastos o éxito) e indica el motivo. Un tipo suspendido no se factura: sus registros quedan pendientes de facturación hasta que lo desmarques, y con los honorarios suspendidos el acuerdo no genera prefactura (ni horas, ni cuotas, ni valor mínimo o excedente). El encabezado del acuerdo muestra qué está suspendido y por qué, y la lista de acuerdos filtra por **Suspender facturación**. En un estudio que usaba SISJURI, la suspensión de honorarios y de gastos del asunto se trajo al acuerdo (la de gastos también suspende los servicios tarifados, como hacía SISJURI). Un asunto hijo con la facturación suspendida solo en SISJURI se factura con su grupo, por el acuerdo del grupo, y queda con una incidencia de registro para que la revises.
 
 ## Descuentos
 
