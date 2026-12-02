@@ -15,6 +15,7 @@ public sealed class ApiFactory(DatabaseFixture database) : WebApplicationFactory
         builder.UseSetting("Database:Provider", database.Provider.ToString());
         builder.UseSetting("Identity:Authority", "http://keycloak.invalid/realms/legaldesk");
         builder.UseSetting("Identity:RequireHttpsMetadata", "false");
+        builder.UseSetting("Indicators:Bcb:Enabled", "false"); // tests never call the Banco Central; IndicatorsApiTests turns it on against a fake
         builder.ConfigureTestServices(services =>
         {
             services
