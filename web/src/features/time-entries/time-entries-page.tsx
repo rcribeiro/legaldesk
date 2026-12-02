@@ -309,11 +309,20 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const { m: gm } = useI18n(weekGridMessages);
   const gridProfessional = !teamView && !ranged && !allDates && professionalId ? professionalId : "";
   const gridView = params.get("view") === "week-grid" && !!gridProfessional;
-  // The Month Calendar (§3.7): the month of ?month= (yyyy-MM-01) or of the week shown.
+  // The Month Calendar (§3.7): the month of ?month= (yyyy-MM-01); else of the day asked for (?day=, or ?from= before it is
+  // rounded to its week's Monday: a week that starts in the month before must not show that month); else of today when
+  // today is in the week shown, or of that week's Monday.
   const { m: mm } = useI18n(monthMessages);
   const monthView = params.get("view") === "month" && !!gridProfessional;
   const monthParam = params.get("month") ?? "";
-  const monthShown = /^\d{4}-\d{2}-01$/.test(monthParam) ? monthParam : `${from.slice(0, 7)}-01`;
+  const askedDay = ISO_DATE.test(dayParam)
+    ? dayParam
+    : ISO_DATE.test(fromParam)
+      ? fromParam
+      : today >= from && today <= addDays(from, 6)
+        ? today
+        : from;
+  const monthShown = /^\d{4}-\d{2}-01$/.test(monthParam) ? monthParam : `${askedDay.slice(0, 7)}-01`;
   const grid = useApi<TimeEntryPage>(
     gridView && ready
       ? `/api/time-entries?professionalId=${gridProfessional}&from=${from}&to=${addDays(from, 6)}&pageSize=200&r=${refresh}`
