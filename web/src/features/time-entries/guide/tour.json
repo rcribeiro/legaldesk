@@ -16,10 +16,7 @@
   "tours": [
     {
       "id": "list",
-      "routes": [
-        "/time-entries",
-        "/time-entries/new"
-      ],
+      "routes": ["/time-entries", "/time-entries/new"],
       "steps": [
         {
           "target": "[data-tour='nav-time-entries']",
@@ -230,9 +227,7 @@
     },
     {
       "id": "activity-types",
-      "routes": [
-        "/time-entries/activity-types"
-      ],
+      "routes": ["/time-entries/activity-types"],
       "steps": [
         {
           "target": "[data-tour='nav-activity-types']",
@@ -278,9 +273,7 @@
     },
     {
       "id": "cutoff-exceptions",
-      "routes": [
-        "/time-entries/cutoff-exceptions"
-      ],
+      "routes": ["/time-entries/cutoff-exceptions"],
       "steps": [
         {
           "target": "[data-tour='nav-cutoff-exceptions']",
@@ -327,9 +320,7 @@
     },
     {
       "id": "review",
-      "routes": [
-        "/time-entries/review"
-      ],
+      "routes": ["/time-entries/review"],
       "steps": [
         {
           "target": "[data-tour='nav-time-review']",
@@ -414,9 +405,7 @@
     },
     {
       "id": "rejection-reasons",
-      "routes": [
-        "/time-entries/rejection-reasons"
-      ],
+      "routes": ["/time-entries/rejection-reasons"],
       "steps": [
         {
           "target": "[data-tour='nav-rejection-reasons']",
@@ -462,9 +451,7 @@
     },
     {
       "id": "matter-review",
-      "routes": [
-        "/time-entries/matter-review"
-      ],
+      "routes": ["/time-entries/matter-review"],
       "steps": [
         {
           "target": "[data-tour='nav-matter-review']",
@@ -510,9 +497,7 @@
     },
     {
       "id": "matter-review-entries",
-      "routes": [
-        "/time-entries/matter-review/:matterId"
-      ],
+      "routes": ["/time-entries/matter-review/:matterId"],
       "steps": [
         {
           "target": "[data-tour='matter-review-bulk']",
@@ -545,9 +530,7 @@
     },
     {
       "id": "vacations",
-      "routes": [
-        "/time-entries/vacations"
-      ],
+      "routes": ["/time-entries/vacations"],
       "steps": [
         {
           "target": "[data-tour='nav-vacations']",
@@ -593,9 +576,7 @@
     },
     {
       "id": "shared-entries",
-      "routes": [
-        "/time-entries/shared"
-      ],
+      "routes": ["/time-entries/shared"],
       "steps": [
         {
           "target": "[data-tour='status-tabs']",
@@ -642,9 +623,7 @@
     },
     {
       "id": "narrative-shortcuts",
-      "routes": [
-        "/time-entries/narrative-shortcuts"
-      ],
+      "routes": ["/time-entries/narrative-shortcuts"],
       "steps": [
         {
           "target": "[data-tour='nav-narrative-shortcuts']",
