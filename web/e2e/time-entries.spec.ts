@@ -582,6 +582,7 @@ test("an entry is copied to another matter from its Actions menu", async ({ page
   await dialog.getByRole("button", { name: "Copiar" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("1 lançamento(s) criado(s).")).toBeVisible();
+});
 
 // docs/specs/timesheet-productivity.md §3.7, Acceptance Example 11: the month calendar, and a day opens the Timesheet on it.
 test("the month calendar shows a day's time against its target and opens the day", async ({ page }) => {
