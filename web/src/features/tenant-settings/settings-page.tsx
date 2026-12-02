@@ -4,12 +4,13 @@ import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { problemText as describe } from "@/api/problem-text";
 import { Button } from "@/components/ui/button";
-import { Checkbox, Field, Input } from "@/components/ui/form";
+import { Checkbox, Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { ClientPicker } from "@/features/matters/client-picker";
 import { loadMatter, type PickedMatter } from "@/features/time-entries/api";
 import { MatterPicker } from "@/features/time-entries/matter-picker";
 import { useI18n } from "@/i18n/i18n";
+import { useApi } from "@/useApi";
 
 import { ExportSettings } from "./export-settings";
 import { FixedFeeSettings } from "./fixed-fee-settings";
@@ -22,6 +23,7 @@ import { ValuationSettings } from "./valuation-settings";
 const INCREMENT = "timeExpense.billingIncrementMinutes";
 const CLIENT = "timeExpense.complementaryTimeClientId";
 const MATTER = "timeExpense.vacationMatterId";
+const VACATION_TYPE = "timeExpense.vacationActivityTypeId";
 const JUSTIFY_CUTS = "timeExpense.justifyBillableCuts";
 
 type ClientRef = { id: string; code: string; name: string };
@@ -40,6 +42,8 @@ export function SettingsPage() {
   const [client, setClient] = useState<ClientRef | null>(null);
   const [matter, setMatter] = useState<PickedMatter | null>(null);
   const [justifyCuts, setJustifyCuts] = useState(false);
+  const [vacationType, setVacationType] = useState("");
+  const activityTypes = useApi<{ id: string; name: string }[]>("/api/activity-types?active=true");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,6 +52,9 @@ export function SettingsPage() {
     setLoaded(settings);
     setIncrement(String(settings.values[INCREMENT] ?? ""));
     setJustifyCuts(settings.values[JUSTIFY_CUTS] === true);
+    setVacationType(
+      typeof settings.values[VACATION_TYPE] === "string" ? (settings.values[VACATION_TYPE] as string) : "",
+    );
     const matterId = settings.values[MATTER];
     setMatter(typeof matterId === "string" ? await loadMatter(api, matterId) : null);
     const clientId = settings.values[CLIENT];
@@ -92,6 +99,7 @@ export function SettingsPage() {
         [INCREMENT]: minutes,
         [CLIENT]: client?.id ?? null,
         [MATTER]: client && matter ? matter.id : null,
+        [VACATION_TYPE]: vacationType || null,
         [JUSTIFY_CUTS]: justifyCuts,
       },
     });
@@ -210,6 +218,22 @@ export function SettingsPage() {
           ) : (
             <Input disabled value="" placeholder={m.none} />
           )}
+        </Field>
+        <Field
+          id="setting-vacation-type"
+          label={m.vacationActivityType}
+          help={m.vacationActivityTypeHelp}
+          error={errors[VACATION_TYPE]}
+          className="max-w-md"
+        >
+          <Select value={vacationType} disabled={!loaded} onChange={(e) => setVacationType(e.target.value)}>
+            <option value="">{m.none}</option>
+            {(activityTypes.status === "ok" ? activityTypes.data : []).map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </Select>
         </Field>
         <div className="flex flex-col gap-1">
           <label className="flex items-center gap-2 text-sm font-semibold">

@@ -9,6 +9,7 @@ In **Administration › Settings**, **firm administrators** set options that app
 | **Billing increment (minutes)**           | Time recorded is rounded up to a multiple of this value: 10 (default), 6, 5, 1 or any other from 1 to 60. With 6, `0:07` becomes `0:12`. It applies to new entries and to changed times; saved entries don't change. |
 | **Complementary time client**             | The firm's own internal client. Only its matters accept time entries on **future dates**, for example scheduled vacation. Blank means no matter accepts future dates.                                                |
 | **Vacation matter**                       | The complementary time client's matter where vacation time is recorded. Choose the client first.                                                                                                                     |
+| **Vacation activity type**                | The activity type of the time entries that scheduled vacations create.                                                                                                                                               |
 | **Require a reason to cut billable time** | On, a matter reviewer must explain why they set billable time below the time worked; the reason stays in the entry's history. Off (default), no reason is asked.                                                     |
 
 To find the client, type part of its name, number or CNPJ/CPF and pick it from the list; **Remove** clears the field. Click **Save**: the page confirms with the new version number.

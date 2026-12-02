@@ -103,6 +103,9 @@ const CutoffExceptionsPage = lazy(() =>
 const ActivityTypesPage = lazy(() =>
   import("@/features/time-entries/activity-types-page").then((m) => ({ default: m.ActivityTypesPage })),
 );
+const VacationsPage = lazy(() =>
+  import("@/features/time-entries/vacations-page").then((m) => ({ default: m.VacationsPage })),
+);
 const RejectionReasonsPage = lazy(() =>
   import("@/features/time-entries/rejection-reasons-page").then((m) => ({ default: m.RejectionReasonsPage })),
 );
@@ -140,6 +143,7 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/time-entries/matter-review": <MatterReviewPage />,
   "/time-entries/matter-review/:matterId": <MatterReviewEntriesPage />,
   "/time-entries/rejection-reasons": <RejectionReasonsPage />,
+  "/time-entries/vacations": <VacationsPage />,
   "/professionals": <ProfessionalsPage />,
   "/professionals/new": <ProfessionalEditor />,
   "/professionals/categories": <CategoriesPage />,

@@ -19,6 +19,9 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
     /// <summary>The Vacation Matter, one of the Complementary Time Client's Matters (LegalDesk 12 <c>CASO_FERIAS</c>).</summary>
     public const string VacationMatterId = "timeExpense.vacationMatterId";
 
+    /// <summary>The Activity Type of the entries a Scheduled Vacation creates (docs/specs/timesheet-productivity.md §3.9).</summary>
+    public const string VacationActivityTypeId = "timeExpense.vacationActivityTypeId";
+
     public const int DefaultBillingIncrementMinutes = 10;
 
     /// <summary>The Cut-off (ADR-0042): monthly close on or off (LegalDesk 12 <c>PERIODO_CORTE_MENSAL</c>).</summary>
@@ -78,6 +81,7 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
         new(BillingIncrementMinutes, TenantSettingType.Integer, (long)DefaultBillingIncrementMinutes, Min: 1, Max: 60),
         new(ComplementaryTimeClientId, TenantSettingType.Id),
         new(VacationMatterId, TenantSettingType.Id),
+        new(VacationActivityTypeId, TenantSettingType.Id),
         new(CutoffMonthly, TenantSettingType.Boolean, false),
         new(CutoffSemiMonthly, TenantSettingType.Boolean, false),
         new(CutoffDayOfMonth, TenantSettingType.Integer, Min: 1, Max: 31),

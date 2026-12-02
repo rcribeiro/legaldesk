@@ -200,6 +200,14 @@ Quando o caso é de um cliente que **utiliza e-billing**, o **Lançar horas** mo
 
 Em [Administração › Tipos de atividade](/time-entries/activity-types), cadastre os tipos que classificam cada lançamento (por exemplo, Consultoria, Audiência, Reunião). Edite o nome na própria lista. Um tipo **inativo** não pode mais ser escolhido, mas os lançamentos que já o usam o mantêm. Não há exclusão. Sem nenhum tipo ativo, ninguém consegue lançar horas.
 
+## Férias
+
+Em [Tempo › Férias](/time-entries/vacations), agende as férias uma vez, do primeiro ao último dia (até 62 dias). Cada **dia útil** do calendário do seu escritório no período vira um lançamento no **caso de férias** do escritório, com as horas por dia do seu cadastro (um feriado de meio expediente dá só as horas restantes), ou com o tempo por dia que você informar. Fins de semana e feriados não recebem nada; um dia que já tem horas no cliente interno do escritório fica como está. Os lançamentos são como quaisquer outros: contam para a sua meta de horas (então não há lembrete de horas faltando nesses dias), passam pela revisão e podem ser em datas futuras.
+
+**Alterar datas** exclui os lançamentos dos dias que saem das férias e cria os dos dias que entram; **Cancelar férias** exclui todos. Um lançamento que não pode mais mudar (aprovado, em período fechado, faturado) fica, e a página o lista. O administrador define o caso de férias e o tipo de atividade em Configurações. Salvar de novo cria os dias que ainda não têm lançamento (por exemplo, um dia recusado antes); um dia cujo lançamento você excluiu de propósito não volta. Duas férias do mesmo profissional não podem ter dias em comum.
+
+**Férias de outro profissional:** quem lança horas por outros escolhe qualquer profissional no campo **Profissional**; o líder de um grupo de trabalho com a finalidade férias (ou lançamento de horas) que tenha a permissão de editar as horas da equipe escolhe os membros do grupo. Vazio, a página mostra as suas férias.
+
 ## Motivos de recusa (administradores)
 
 Em [Administração › Motivos de recusa](/time-entries/rejection-reasons), quem pode alterar a configuração do escritório cadastra os motivos que os revisores escolhem ao recusar horas (por exemplo, _Descrição insuficiente_ ou _Caso errado_). Edite o nome na própria lista. Um motivo **inativo** não aparece mais para os revisores, mas continua nas recusas já feitas. Não há exclusão. Sem nenhum motivo ativo, não é possível recusar horas.

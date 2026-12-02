@@ -923,6 +923,59 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries/copy-week", new { professionalId = s.Carla, fromWeek = source, toWeek = target }, ct), "nothing-to-copy", ct);
     }
 
+    [Fact]
+    public async Task A_scheduled_vacation_fills_its_business_days_and_follows_changes_and_cancelation()
+    {
+        // docs/specs/timesheet-productivity.md §3.9, Acceptance Example 12 (Bruno: 8 hours a day).
+        var s = await StartAsync("te_vacation");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        var monday = Today.AddDays(7 - ((int)Today.DayOfWeek + 6) % 7 + 14); // a Monday in three weeks
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/scheduled-vacations", new { from = monday, to = monday.AddDays(4) }, ct), "vacation-matter-not-set", ct);
+
+        var firm = await JsonAsync(await s.Admin.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Escritório Fictício (interno)", taxId = "11444777000161", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct), ct, HttpStatusCode.Created);
+        var vacationMatter = (string)(await JsonAsync(await s.Admin.PostAsJsonAsync("/api/matters", new { clientId = (string)firm["id"]!, title = "Férias", openedOn = "2024-01-02" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        var vacationType = (string)(await JsonAsync(await s.Admin.PostAsJsonAsync("/api/activity-types", new { name = "Férias" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        var settings = await JsonAsync(await s.Admin.GetAsync("/api/configuration/settings", ct), ct);
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/configuration/settings", new
+        {
+            basedOn = (int)settings["version"]!,
+            values = new Dictionary<string, object?>
+            {
+                ["timeExpense.complementaryTimeClientId"] = (string)firm["id"]!,
+                ["timeExpense.vacationMatterId"] = vacationMatter,
+                ["timeExpense.vacationActivityTypeId"] = vacationType,
+            },
+        }, ct), ct);
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/firm-holidays", new { date = monday.AddDays(2), name = "Feriado fictício" }, ct), ct, HttpStatusCode.Created);
+
+        // Two weeks: 10 weekdays less the holiday; 8 hours each.
+        var created = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/scheduled-vacations", new { from = monday, to = monday.AddDays(13) }, ct), ct, HttpStatusCode.Created);
+        var days = created["days"]!.AsArray();
+        Assert.Equal(9, days.Count(d => (bool)d!["ok"]!));
+        var range = $"from={monday:yyyy-MM-dd}&to={monday.AddDays(13):yyyy-MM-dd}";
+        var list = await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?{range}", ct);
+        Assert.Equal((9, 9 * 480L), ((int)list!["total"]!, (long)list["totals"]!["minutes"]!));
+        var vacation = created["vacation"]!;
+
+        // Shortened to the first week: the second week's entries go.
+        var shorter = await JsonAsync(await s.Lawyer.PutAsJsonAsync($"/api/scheduled-vacations/{(string)vacation["id"]!}",
+            new { version = (int)vacation["version"]!, from = monday, to = monday.AddDays(4) }, ct), ct);
+        Assert.Empty(shorter["days"]!.AsArray()); // nothing refused
+        Assert.Equal(4, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?{range}", ct))!["total"]!);
+
+        // Canceled: every entry goes.
+        await JsonAsync(await s.Lawyer.PostAsJsonAsync($"/api/scheduled-vacations/{(string)vacation["id"]!}/cancel",
+            new { version = (int)shorter["vacation"]!["version"]! }, ct), ct);
+        Assert.Equal(0, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?{range}", ct))!["total"]!);
+
+        // Carla's vacations are not Bruno's to schedule.
+        Assert.Equal(HttpStatusCode.Forbidden, (await s.Lawyer.PostAsJsonAsync("/api/scheduled-vacations", new { professionalId = s.Carla, from = monday, to = monday }, ct)).StatusCode);
+    }
+
     private sealed record Setup(
         WebApplicationFactory<Program> Factory, HttpClient Admin, HttpClient Lawyer, string Bruno, string Carla, string ClientId, string MatterId, string ActivityTypeId);
 
