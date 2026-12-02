@@ -32,23 +32,23 @@ internal static class FixedFeeEndpoints
                 : ToHttp(outcome));
 
         edit.MapPost("/generate", async (Guid id, GenerateRequest request, FixedFeeService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.GenerateAsync(id, request.Version ?? 0, request.MatterId, FeeTypeEndpoints.ActorOf(http), ct)));
+            ToHttp(await GatedAsync(http, await service.GenerateAsync(id, request.Version ?? 0, request.MatterId, FeeTypeEndpoints.ActorOf(http), ct), p => p.WithoutAmounts())));
 
         edit.MapPost("/", async (Guid id, InstalmentRequest request, FixedFeeService service, HttpContext http, CancellationToken ct) =>
             request.ToData() is { } data
-                ? ToHttp(await service.AddAsync(id, data, FeeTypeEndpoints.ActorOf(http), ct), created: true)
+                ? ToHttp(await GatedAsync(http, await service.AddAsync(id, data, FeeTypeEndpoints.ActorOf(http), ct), v => v.WithoutAmounts()), created: true)
                 : Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = request.Missing() }));
 
         edit.MapPut("/{instalmentId:guid}", async (Guid id, Guid instalmentId, InstalmentRequest request, FixedFeeService service, HttpContext http, CancellationToken ct) =>
             request.ToData() is { } data
-                ? ToHttp(await service.UpdateAsync(id, instalmentId, request.Version ?? 0, data, FeeTypeEndpoints.ActorOf(http), ct))
+                ? ToHttp(await GatedAsync(http, await service.UpdateAsync(id, instalmentId, request.Version ?? 0, data, FeeTypeEndpoints.ActorOf(http), ct), v => v.WithoutAmounts()))
                 : Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = request.Missing() }));
 
         edit.MapPost("/{instalmentId:guid}/approve", async (Guid id, Guid instalmentId, VersionRequest request, FixedFeeService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.ApproveAsync(id, instalmentId, request.Version ?? 0, true, FeeTypeEndpoints.ActorOf(http), ct)));
+            ToHttp(await GatedAsync(http, await service.ApproveAsync(id, instalmentId, request.Version ?? 0, true, FeeTypeEndpoints.ActorOf(http), ct), v => v.WithoutAmounts())));
 
         edit.MapPost("/{instalmentId:guid}/unapprove", async (Guid id, Guid instalmentId, VersionRequest request, FixedFeeService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.ApproveAsync(id, instalmentId, request.Version ?? 0, false, FeeTypeEndpoints.ActorOf(http), ct)));
+            ToHttp(await GatedAsync(http, await service.ApproveAsync(id, instalmentId, request.Version ?? 0, false, FeeTypeEndpoints.ActorOf(http), ct), v => v.WithoutAmounts())));
 
         edit.MapDelete("/{instalmentId:guid}", async (Guid id, Guid instalmentId, int? version, FixedFeeService service, HttpContext http, CancellationToken ct) =>
         {
@@ -64,6 +64,10 @@ internal static class FixedFeeEndpoints
                 ToHttp(await service.SaveAsync(clientId, request.Version ?? 0, request.LeadDays, request.LeadDaysForeign, FeeTypeEndpoints.ActorOf(http), ct)))
             .RequirePermission(Permissions.BillingArrangementsEdit).WithTags("Billing arrangements");
     }
+
+    /// <summary>Every instalment response blanks its values without <c>billing.view-amounts</c> (prebill-emission.md §3.11), not only the reads.</summary>
+    private static async Task<Outcome<T>> GatedAsync<T>(HttpContext http, Outcome<T> outcome, Func<T, T> withoutAmounts) =>
+        outcome.Value is { } value && !await http.HasPermissionAsync(Permissions.BillingViewAmounts) ? outcome with { Value = withoutAmounts(value) } : outcome;
 
     private static IResult ToHttp<T>(Outcome<T> outcome, bool created = false) => outcome switch
     {
