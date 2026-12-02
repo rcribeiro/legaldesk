@@ -100,7 +100,7 @@ Profiles with `configuration.manage` set them in **Administração › Configura
 
 ## Acceptance Examples
 
-Synthetic Tenant: Professionals BF (Bruno, linked to `bruno.lawyer`) and CF (Carla, no sign-in), Category ADV, Client "Empresa Fictícia Ltda" with the Matter "Consultoria Fictícia", Activity Type "Pesquisa". Each is in `tests/Host.Api.Tests/TimeEntryApiTests.cs`.
+Synthetic Tenant: Professionals BF (Bruno, linked to `bruno.lawyer`) and CF (Carla, no sign-in), Category ADV, Client "Empresa Fictícia Ltda" with the Matter "Consultoria Fictícia", Activity Type "Pesquisa". Each is in `tests/Host.Api.Tests/TimeEntryApiTestBase.cs`.
 
 1. **Quick add with rounding.** Bruno records 65 minutes yesterday: the entry has 70 minutes, is billed as BF and is Unbilled.
 2. **Week totals.** With 70 + 30 (not billable) minutes yesterday and 60 today, the week shows 3 entries, 160 minutes, 130 billable, and days `yesterday: 100`, `today: 60`.

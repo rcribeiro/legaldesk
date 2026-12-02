@@ -86,7 +86,9 @@ TeamReviewPermissionsTests	275
 TenantProvisioningTests	285
 TimeApprovalApiTests	70
 TimeEntriesPreloadRerunTests	66
-TimeEntryApiTests	1143
+TimeEntryApiTests	381
+TimeEntryBatchApiTests	381
+TimeEntrySettingsApiTests	381
 TimeReviewPermissionsTests	69
 TimeWidgetsApiTests	556
 TimerApiTests	290
