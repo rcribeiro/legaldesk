@@ -446,8 +446,8 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
 
         await s.EntryAsync(s.M1, s.Cf, "2026-09-02", 30);
         var held = await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-10-31" });
-        Assert.Equal("minimum-awaiting-legacy-terms",
-            (string)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?batchId={held}", ct))!["items"]!.AsArray().Single()!["code"]!);
+        Assert.Equal(["minimum-awaiting-legacy-terms"],
+            (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?batchId={held}", ct))!["items"]!.AsArray().Select(i => $"{i!["code"]}").ToArray());
         Assert.Empty((await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]!.AsArray());
 
         // A User checks and saves the arrangement: its terms bill from now on.

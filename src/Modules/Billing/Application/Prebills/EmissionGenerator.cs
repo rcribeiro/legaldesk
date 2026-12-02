@@ -326,7 +326,7 @@ internal sealed class EmissionGenerator(
         //     it bills, on the Matter with the most hours in the period, or the lead Matter when it has none.
         var rangeMatters = ranges.Select(r => r.MatterId).Distinct().ToList();
         var periodCodes = minimumPeriods.Count > 0 ? (await matters.GetAsync(rangeMatters, ct)).ToDictionary(x => x.Key, x => x.Value.Code) : new Dictionary<Guid, string>();
-        var lead = arrangement.PresentedAsMatterId is { } presented && rangeMatters.Contains(presented)
+        var leadMatter = arrangement.PresentedAsMatterId is { } presented && rangeMatters.Contains(presented)
             ? presented
             : rangeMatters.OrderBy(m => periodCodes.GetValueOrDefault(m) ?? "", StringComparer.Ordinal).ThenBy(m => m).FirstOrDefault(firstMatter);
         var adjustments = new List<InstalmentAmount>();
@@ -338,7 +338,7 @@ internal sealed class EmissionGenerator(
             var computed = MinimumFee.Compute(arrangement.Minimum, arrangement.FixedBaseValue!.Value, hours, periodMinutes.GetValueOrDefault(k));
             var target = periodMatters.TryGetValue(k, out var byMatter) && byMatter.Count > 0
                 ? byMatter.OrderByDescending(x => x.Value).ThenBy(x => periodCodes.GetValueOrDefault(x.Key) ?? "", StringComparer.Ordinal).First().Key
-                : lead;
+                : leadMatter;
             draftPeriods.Add(new PrebillDraftPeriod(id, exists, BillingPeriodKind.Minimum, period.From, period.To, computed.Billed));
             if (computed.Adjustment != 0m)
             {

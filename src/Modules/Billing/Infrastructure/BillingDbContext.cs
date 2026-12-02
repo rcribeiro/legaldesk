@@ -624,10 +624,21 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         var stale = force ? arrangements : arrangements.Where(a => a.StatusMonth != month);
         var ready = stale.Where(a => a.Active
             && a.FeeTypeId != null
+            // The same rules as BillingArrangementService.Missing, as SQL (billing-methods-m3.md §3.6 for caps, Misto and Valor mínimo).
             && FeeTypes.Any(t => t.Id == a.FeeTypeId && (t.Method == BillingMethod.Hourly || t.Method == BillingMethod.NoCharge
-                || (t.Method == BillingMethod.FixedInstalments && a.FixedCurrency != null && a.FixedBaseValue != null
+                || (t.Method == BillingMethod.HourlyOverallCap && a.CapOverallAmount != null)
+                || (t.Method == BillingMethod.HourlyInvoiceCap && a.CapInvoiceAmount != null)
+                || ((t.Method == BillingMethod.FixedInstalments || t.Method == BillingMethod.Mixed) && a.FixedCurrency != null && a.FixedBaseValue != null
                     && a.FixedPeriodicityMonths != null && a.FixedReferenceStart != null && a.FixedReferenceEnd != null
-                    && a.FixedFirstDueDate != null)))
+                    && a.FixedFirstDueDate != null
+                    && (t.Method == BillingMethod.FixedInstalments || (a.ExcessFrequencyMonths != null
+                        && ((a.ExcessAllowanceKind == AllowanceKind.Value && a.ExcessAllowanceValue != null)
+                            || (a.ExcessAllowanceKind == AllowanceKind.Hours && a.ExcessAllowanceHours != null)))))
+                || (t.Method == BillingMethod.MinimumValue && a.FixedCurrency != null && a.FixedBaseValue != null && a.FixedPeriodicityMonths != null
+                    && a.FixedReferenceStart != null
+                    && (a.MinimumVariant == MinimumVariant.Plain
+                        || (a.MinimumVariant == MinimumVariant.MinimumDiscount && a.MinimumDiscountPercent != null)
+                        || (a.MinimumVariant == MinimumVariant.HourAllowance && a.MinimumAllowanceHours != null)))))
             && a.Payors.Sum(p => p.Share) == 100m
             && Coverage.Any(c => c.ArrangementId == a.Id && c.FromMonth <= month && (c.ToMonth == null || c.ToMonth >= month)));
         if (force)
