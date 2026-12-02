@@ -666,6 +666,32 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
             .SetProperty(a => a.StatusMonth, month), cancellationToken);
     }
 
+    /// <summary>
+    /// Creates a key's row at 0 if it is missing and never changes an existing one (the Cap Ledger check's lease row): PostgreSQL
+    /// <c>ON CONFLICT DO NOTHING</c>, Oracle a <c>MERGE</c> that only inserts (ADR-0026).
+    /// </summary>
+    public async Task EnsureCounterAsync(string key, CancellationToken cancellationToken)
+    {
+        if (!this.IsOracle())
+        {
+            await Database.ExecuteSqlAsync(
+                $"INSERT INTO billing_counter (counter_key, counter_value) VALUES ({key}, 0) ON CONFLICT (counter_key) DO NOTHING", cancellationToken);
+            return;
+        }
+
+        try
+        {
+            await Database.ExecuteSqlAsync($"""
+                MERGE INTO BILLING_COUNTER c USING (SELECT {key} AS K FROM DUAL) s ON (c.COUNTER_KEY = s.K)
+                WHEN NOT MATCHED THEN INSERT (COUNTER_KEY, COUNTER_VALUE) VALUES (s.K, 0)
+                """, cancellationToken);
+        }
+        catch (Oracle.ManagedDataAccess.Client.OracleException e) when (e.Number == 1)
+        {
+            // Two first MERGEs at once both insert; the loser's statement rolls back and the row is there, which is all we need.
+        }
+    }
+
     /// <summary>Reserves <paramref name="count"/> numbers for a key at once and returns the first (the Pre-load's batches).</summary>
     public async Task<long> NextRangeAsync(string key, int count, CancellationToken cancellationToken)
     {

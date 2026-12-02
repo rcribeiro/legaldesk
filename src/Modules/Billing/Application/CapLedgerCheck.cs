@@ -29,7 +29,7 @@ internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock, IM
 
     /// <summary>
     /// One check of the Tenant at a time, by a lease: a single conditional update claims it (the counter row <see cref="LeaseKey"/> from a
-    /// past instant to now + <see cref="Lease"/>, the same statement on PostgreSQL and Oracle); a second Worker that finds it held skips the
+    /// past instant to now + <see cref="Lease"/> by the Worker's clock, the same statement on PostgreSQL and Oracle); a second Worker that finds it held skips the
     /// Tenant this night (<see cref="CapLedgerCheckResult.Skipped"/>), so two never raise one issue twice. The check itself runs in short
     /// statements (one per page, then one save), never in one long transaction; the lease is released at the end, or lapses.
     /// </summary>
@@ -39,15 +39,11 @@ internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock, IM
         var until = now + (long)Lease.TotalSeconds;
         if (!await ClaimAsync(now, until, ct))
         {
-            if (await db.Counters.AnyAsync(c => c.Key == LeaseKey, ct))
-            {
-                return new CapLedgerCheckResult(0, 0, Skipped: true); // another check holds the lease
-            }
-
-            await db.NextAsync(LeaseKey, ct); // the Tenant's first check: the row, at 1 (long past)
+            // The row may not exist yet (the Tenant's first check): create it at 0 without touching one that exists, then claim again.
+            await db.EnsureCounterAsync(LeaseKey, ct);
             if (!await ClaimAsync(now, until, ct))
             {
-                return new CapLedgerCheckResult(0, 0, Skipped: true);
+                return new CapLedgerCheckResult(0, 0, Skipped: true); // another check holds the lease
             }
         }
 
@@ -166,7 +162,7 @@ internal sealed class CapLedgerCheck(BillingDbContext db, BillingClock clock, IM
         foreach (var issue in closing)
         {
             var reason = issue.ArrangementId is { } id && stillDiffering.TryGetValue(id, out var matter)
-                ? $"moved to Matter {codes.GetValueOrDefault(matter) ?? matter.ToString()}"
+                ? codes.TryGetValue(matter, out var code) ? $"moved to Matter {code}" : "moved to another Matter"
                 : "cap ledger adds up";
             issue.Resolve(SystemUser, now);
             db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Resolved, SystemUser, now, reason: reason));
