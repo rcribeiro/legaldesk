@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Identity.Infrastructure;
 using LegalDesk.Platform.Tenancy;
@@ -116,7 +117,68 @@ public sealed class ProductiveTimeApiTests(DatabaseFixture database)
         // Each change is a history row of the billing review.
         await using var scope = factory.Services.CreateTenantScope(tenant);
         var db = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
-        Assert.Equal(3, await db.TimeEntryApprovalChanges.CountAsync(c => c.TimeEntryId == Guid.Parse(id) && c.Action == "productive-time", ct));
+        Assert.Equal(4, await db.TimeEntryApprovalChanges.CountAsync(c => c.TimeEntryId == Guid.Parse(id) && c.Action == "productive-time", ct)); // 50, cleared by the cut, 0, null
+    }
+
+    [Fact]
+    public async Task A_migrated_Productive_Time_above_the_Worked_Time_survives_saves_until_the_Worked_Time_drops_below_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new ApiFactory(database);
+        const string tenant = "productive_time_kept";
+        var team = await WorkGroupTeam.CreateAsync(factory, tenant, ct, coordinators: false);
+        var day = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3).AddDays(-1)).ToString("yyyy-MM-dd");
+        object Body(int version, int minutes, string narrative) => new
+        {
+            version,
+            professionalId = team.Bruno,
+            matterId = team.Matter,
+            activityTypeId = team.ActivityType,
+            workedOn = day,
+            minutes,
+            narrative,
+        };
+        var created = await WorkGroupTeam.JsonAsync(await team.Lawyer.PostAsJsonAsync("/api/time-entries", Body(0, 120, "Audiência fictícia"), ct), ct, HttpStatusCode.Created);
+        var id = Guid.Parse((string)created["id"]!);
+
+        // As the Pre-load leaves it: LegalDesk 12 allowed 150 productive minutes on 120 worked, kept with a Data Issue.
+        await using (var scope = factory.Services.CreateTenantScope(tenant))
+        {
+            await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.Where(e => e.Id == id)
+                .ExecuteUpdateAsync(u => u.SetProperty(e => e.ProductiveMinutesSet, 150), ct);
+            await scope.ServiceProvider.GetRequiredService<IDataIssues>().RaiseMigrationIssueAsync(
+                new DataIssueInput("time-entry", id, "productive-above-worked", "ts-x", "150"), ct);
+        }
+
+        async Task<JsonObject> GetAsync() => await WorkGroupTeam.JsonAsync(await team.Admin.GetAsync($"/api/time-entries/{id}", ct), ct);
+        async Task<DataIssueStatus> IssueAsync()
+        {
+            await using var scope = factory.Services.CreateTenantScope(tenant);
+            return (await scope.ServiceProvider.GetRequiredService<IDataIssues>().ForRecordAsync("time-entry", id, ct)).Single(i => i.Code == "productive-above-worked").Status;
+        }
+
+        async Task SaveAsync(int minutes, string narrative)
+        {
+            var version = (int)(await WorkGroupTeam.JsonAsync(await team.Lawyer.GetAsync($"/api/time-entries/{id}", ct), ct))["version"]!;
+            await WorkGroupTeam.JsonAsync(await team.Lawyer.PutAsJsonAsync($"/api/time-entries/{id}", Body(version, minutes, narrative), ct), ct);
+        }
+
+        // A save that doesn't lower the Worked Time below it keeps it, and the issue stays open.
+        await SaveAsync(120, "Audiência fictícia revista");
+        Assert.Equal((150, true), ((int)(await GetAsync())["productiveMinutes"]!, (bool)(await GetAsync())["productiveMinutesSet"]!));
+        Assert.Equal(DataIssueStatus.Open, await IssueAsync());
+
+        // Lowering the Worked Time below it: Productive Time follows the Worked Time again, with a history row; the issue is settled.
+        await SaveAsync(60, "Audiência fictícia revista");
+        var after = await GetAsync();
+        Assert.Equal((60, false), ((int)after["productiveMinutes"]!, (bool)after["productiveMinutesSet"]!));
+        Assert.Equal(DataIssueStatus.Resolved, await IssueAsync());
+        await using (var scope = factory.Services.CreateTenantScope(tenant))
+        {
+            var change = await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntryApprovalChanges.AsNoTracking()
+                .SingleAsync(c => c.TimeEntryId == id && c.Action == "productive-time", ct);
+            Assert.Equal("bruno.lawyer", change.ChangedBy);
+        }
     }
 
     [Fact]

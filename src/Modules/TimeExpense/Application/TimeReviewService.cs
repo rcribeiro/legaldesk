@@ -149,11 +149,9 @@ internal sealed class TimeReviewService(
 
             if (action == BillingReviewActions.SetProductiveTime)
             {
-                // A migrated Productive Time's Data Issues are settled by setting it (only the few entries that have open issues).
-                foreach (var (entry, _) in done.Where(d => d.Entry.OpenDataIssues > 0))
-                {
-                    await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id, TimeExpenseDataIssues.TimeEntryProductiveCodes, actor.Login, CancellationToken.None);
-                }
+                // A migrated Productive Time's Data Issues are settled by setting it: its codes only, for the batch at once.
+                var flagged = done.Where(d => d.Entry.OpenDataIssues > 0).Select(d => d.Entry.Id).ToList();
+                await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, flagged, TimeExpenseDataIssues.TimeEntryProductiveCodes, actor.Login, CancellationToken.None);
             }
 
             return Outcome<BillingReviewResult>.Ok(new BillingReviewResult(results, done.Count));

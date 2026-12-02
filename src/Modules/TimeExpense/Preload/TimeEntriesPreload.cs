@@ -521,10 +521,11 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         }
 
         productiveMinutes = null;
-        if (row.Decimal("HORA_PRODUTIVA") is { } productive && productive != legacy)
+        // Compared as whole minutes after the same repair as the worked time: 30.5 worked and 31 productive is the same time.
+        if (row.Decimal("HORA_PRODUTIVA") is { } productive && Math.Clamp(Math.Ceiling(productive), 0m, TimeEntryRules.MinutesPerDay) != minutes)
         {
             productiveMinutes = WholeMinutes(productive, found, TimeExpenseDataIssues.FractionalProductiveMinutes, TimeExpenseDataIssues.ProductiveMinutesOutOfRange);
-            if (productive > legacy)
+            if (productiveMinutes > minutes)
             {
                 // LegalDesk 12 with VALIDA_TEMPO_PRODUTIVO = N (its default, Dados Oficiais.sql:7085) accepted it; kept, and flagged.
                 found.Add((TimeExpenseDataIssues.ProductiveAboveWorked, productive.ToString(CultureInfo.InvariantCulture)));

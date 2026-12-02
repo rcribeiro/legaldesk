@@ -240,9 +240,11 @@ public sealed class TimeEntry : IVersioned
     /// <summary>
     /// Applies validated data. A billed-as Professional in the data replaces the current one; otherwise, when the worker
     /// changes, the billed-as Professional follows if it was the worker (the legacy timesheet screen always sets it to the
-    /// worker; only pre-bill review sets another one).
+    /// worker; only pre-bill review sets another one). Returns the Productive Time set before when this save cleared it: a new Worked
+    /// Time below a set Productive Time makes it follow the Worked Time again (owner, 2026-12-02: never above it). Any other save
+    /// keeps it, even a migrated value above the Worked Time (docs/specs/time-entries.md, amendment 2026-12-02).
     /// </summary>
-    public void Update(TimeEntryData data, string user, DateTimeOffset now)
+    public int? Update(TimeEntryData data, string user, DateTimeOffset now)
     {
         if (Locked)
         {
@@ -266,7 +268,15 @@ public sealed class TimeEntry : IVersioned
             BilledAsProfessionalId = data.ProfessionalId; // follows the worker while it was the worker (ADR-0053 §7)
         }
 
+        int? clearedProductive = null;
+        if (data.Minutes != WorkedMinutes && ProductiveMinutesSet is { } productive && productive > data.Minutes)
+        {
+            clearedProductive = productive;
+            ProductiveMinutesSet = null;
+        }
+
         Apply(data, user, now);
+        return clearedProductive;
     }
 
     /// <summary>
@@ -543,11 +553,6 @@ public sealed class TimeEntry : IVersioned
         ActivityTypeId = data.ActivityTypeId;
         WorkedOn = data.WorkedOn;
         WorkedMinutes = data.Minutes; // a set Billable Time doesn't move with it (docs/specs/time-review-by-matter.md §3.2 rule 4)
-        if (ProductiveMinutesSet > WorkedMinutes)
-        {
-            // Productive Time is never above the Worked Time (owner, 2026-12-02): cut below it, the set value follows it again.
-            ProductiveMinutesSet = null;
-        }
 
         Narrative = string.IsNullOrWhiteSpace(data.Narrative) ? null : data.Narrative.Trim();
         NarrativeSearch = ListText.SearchKey(Narrative);

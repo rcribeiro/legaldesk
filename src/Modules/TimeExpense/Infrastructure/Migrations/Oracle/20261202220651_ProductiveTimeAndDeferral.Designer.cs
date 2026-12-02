@@ -1368,9 +1368,6 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasDatabaseName("IX_TIME_ENTRY_LEGACY_SOURCE_LEGACY_ID")
                         .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
 
-                    b.HasIndex("MatterId", "DeferredUntil")
-                        .HasDatabaseName("IX_TIME_ENTRY_MATTER_ID_DEFERRED_UNTIL");
-
                     b.HasIndex("MatterId", "WorkedOn")
                         .HasDatabaseName("IX_TIME_ENTRY_MATTER_ID_WORKED_ON");
 

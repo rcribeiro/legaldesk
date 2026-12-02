@@ -752,7 +752,14 @@ internal sealed partial class TimeEntryService(
 
         var rejected = entry.ApprovalStatus == ApprovalStatus.Rejected;
         var recordBefore = RecordOf(entry);
-        entry.Update(data!, actor.Login, clock.Now);
+        var clearedProductive = entry.Update(data!, actor.Login, clock.Now);
+        if (clearedProductive is not null)
+        {
+            // The Worked Time went below a set Productive Time, which follows it again (prebill-review.md §3.11): a history row.
+            db.TimeEntryApprovalChanges.Add(TimeEntryApprovalChange.OfBilling(entry.Id, "productive-time", entry.ApprovalStatus,
+                [new FieldChange("productiveMinutes", clearedProductive, null)], null, actor.Login, clock.Now));
+        }
+
         if (RecordOf(entry) != recordBefore && entry.ResetBillingReview())
         {
             // The record changed (anything but the internal note): the billing reviewer saw other facts (ADR-0053 §4).
@@ -778,7 +785,9 @@ internal sealed partial class TimeEntryService(
         }
 
         // A valid save settles the migration issues about the entry's own values (the User has seen and confirmed them).
-        await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id, TimeExpenseDataIssues.TimeEntryRecordCodes, actor.Login, ct);
+        await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id,
+            clearedProductive is null ? TimeExpenseDataIssues.TimeEntryRecordCodes : [.. TimeExpenseDataIssues.TimeEntryRecordCodes, .. TimeExpenseDataIssues.TimeEntryProductiveCodes],
+            actor.Login, ct);
         await ChangedAsync(h => h.UpdatedAsync(entry, before.WorkedOn, ct), entry.Id); // Shared Entries follow their source (spec §3.10)
 
         return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct, before), await BillingVisibilityAsync(actor, ct)));
