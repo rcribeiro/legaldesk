@@ -279,7 +279,8 @@ internal sealed class EmissionGenerator(
 
                 // A minimum's time is rounded per period, so each period's hours are what the money function bills for it (spec §3.3).
                 var mathLine = valued.ToMathLine(item.BilledAsProfessionalId, arrangement.Currency, Months.Start(item.WorkedOn))
-                    with { RoundingPeriod = period >= 0 ? minimumPeriods[period].Period.From : null };
+                    with
+                { RoundingPeriod = period >= 0 ? minimumPeriods[period].Period.From : null };
                 list.Add(mathLine);
                 versions.Add(new PrebillItemVersion(item.Id, item.Version));
                 if (period >= 0)
