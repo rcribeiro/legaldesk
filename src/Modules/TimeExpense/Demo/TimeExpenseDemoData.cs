@@ -2,6 +2,7 @@ using LegalDesk.Modules.TimeExpense.Application;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -120,6 +121,62 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
         {
             var input = new TimeEntryInput(professionalId, matterId, e.ActivityTypeId, e.WorkedOn, e.Minutes, e.Narrative, null, Billable: true);
             Check(await service.CreateAsync(input, As(recordedBy), ct), $"time entry of {recordedBy} on {e.WorkedOn}");
+        }
+    }
+
+    /// <summary>
+    /// The Professional's entry on the Matter with this Narrative, billed as <paramref name="billedAsId"/> by
+    /// <paramref name="reviewer"/> through the billing review (ADR-0053 §7), so the billed-as marker shows. Nothing when an entry
+    /// of the Professional on the Matter is already billed as someone else, or the entry is gone or reviewed.
+    /// </summary>
+    public async Task EnsureBilledAsAsync(Guid professionalId, Guid matterId, string narrative, Guid billedAsId, string reviewer, CancellationToken ct)
+    {
+        var entries = await Db.TimeEntries.AsNoTracking().Where(e => e.ProfessionalId == professionalId && e.MatterId == matterId)
+            .Select(e => new { e.Id, e.Version, e.Narrative, e.BilledAsProfessionalId }).ToListAsync(ct);
+        if (entries.Any(e => e.BilledAsProfessionalId != professionalId) || entries.FirstOrDefault(e => e.Narrative == narrative) is not { } entry)
+        {
+            return;
+        }
+
+        var input = new BillingReviewInput(BillingReviewActions.SetBilledAs, [new BillingReviewItem(entry.Id, entry.Version, BilledAsProfessionalId: billedAsId)], null);
+        Check(await services.GetRequiredService<TimeReviewService>().ActAsync(input, As(reviewer), ct), $"billed-as of {narrative}");
+    }
+
+    /// <summary>The Tenant's vacation settings as published: the Complementary Time Client, the Vacation Matter and the vacation Activity Type.</summary>
+    public async Task<(Guid? ClientId, Guid? MatterId, Guid? ActivityTypeId)> VacationSettingsAsync(CancellationToken ct)
+    {
+        var values = await services.GetRequiredService<ITenantSettings>().GetAsync(ct);
+        return (values.Id(TimeExpenseSettings.ComplementaryTimeClientId), values.Id(TimeExpenseSettings.VacationMatterId),
+            values.Id(TimeExpenseSettings.VacationActivityTypeId));
+    }
+
+    /// <summary>Publishes the vacation settings that are not set yet (a null argument leaves that setting as it is).</summary>
+    public async Task EnsureVacationSettingsAsync(Guid? clientId, Guid? matterId, Guid? activityTypeId, CancellationToken ct)
+    {
+        var settings = services.GetRequiredService<ITenantSettings>();
+        var values = await settings.GetAsync(ct);
+        var changes = new Dictionary<string, System.Text.Json.JsonElement>(StringComparer.Ordinal);
+        void Set(string key, Guid? value)
+        {
+            if (value is not null && values.Id(key) is null)
+            {
+                changes[key] = TenantSettingValues.ToJson(value);
+            }
+        }
+
+        Set(TimeExpenseSettings.ComplementaryTimeClientId, clientId);
+        Set(TimeExpenseSettings.VacationMatterId, matterId);
+        Set(TimeExpenseSettings.VacationActivityTypeId, activityTypeId);
+        if (changes.Count == 0)
+        {
+            return;
+        }
+
+        var result = await settings.ChangeAsync(values.Version, changes, "seed", "Demonstração: férias", ct);
+        if (result.Version is null)
+        {
+            throw new InvalidOperationException("Demo seed: could not publish the vacation settings: " + (result.ConflictMessage
+                ?? string.Join("; ", result.Problems.Select(p => $"{p.Path} {p.Code}"))));
         }
     }
 

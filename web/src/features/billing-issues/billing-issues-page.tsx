@@ -94,6 +94,8 @@ export function BillingIssuesPage() {
   const arrangementName = useApi<{ code: string; name: string }>(
     values.arrangementId ? `/api/billing-arrangements/${values.arrangementId}` : null,
   );
+  // The batch filter names the batch by its number, never its id (a batch the User can't open reads "not available").
+  const batch = useApi<{ number: number }>(values.batchId ? `/api/prebill-batches/${values.batchId}` : null);
 
   const canDismiss = can("billing-issues.dismiss");
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -221,11 +223,32 @@ export function BillingIssuesPage() {
             key: "batchId",
             label: m.batch,
             chipOnly: true,
-            options: [{ value: values.batchId, label: values.batchId }],
+            options: [
+              {
+                value: values.batchId,
+                label:
+                  batch.status === "ok"
+                    ? String(batch.data.number)
+                    : batch.status === "error"
+                      ? m.batchUnavailable
+                      : "…",
+              },
+            ],
           },
         ]
       : []),
   ];
+
+  // Without billing-issues.view (a direct link): say so, with nothing to filter, export or switch to (as the arrangements list).
+  if (isForbidden(result))
+    return (
+      <section className="flex flex-col gap-4" aria-labelledby="billing-issues-heading">
+        <h1 id="billing-issues-heading" className="text-xl font-semibold">
+          {m.title}
+        </h1>
+        <NoAccess />
+      </section>
+    );
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="billing-issues-heading">
@@ -306,8 +329,7 @@ export function BillingIssuesPage() {
         ]}
       />
 
-      {result.status === "error" &&
-        (isForbidden(result) ? <NoAccess /> : <ListError message={m.loadError} onClear={clearAll} />)}
+      {result.status === "error" && <ListError message={m.loadError} onClear={clearAll} />}
       <ResultCount count={total} />
       {result.status === "ok" && result.data.items.length === 0 ? (
         conditions.length > 0 || values.clientId || values.code || values.arrangementId || values.batchId ? (

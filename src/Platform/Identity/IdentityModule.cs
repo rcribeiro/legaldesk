@@ -60,6 +60,7 @@ public static class IdentityModule
         services.AddScoped<IProfileAssignments>(sp => sp.GetRequiredService<UserProfileService>());
         services.AddScoped<ISignIns>(sp => sp.GetRequiredService<UserProfileService>());
         services.AddScoped<IUserDirectory, UserDirectory>();
+        services.AddScoped<Demo.IdentityDemoData>(); // the demo Tenant's seed only (make seed)
         return services;
     }
 

@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { randomCnpj, randomCpf, signIn } from "./sign-in";
+import { fixedFeeArrangement } from "./prebill-fixture";
+import { accessToken, randomCnpj, randomCpf, signIn } from "./sign-in";
 
 /**
  * Billing Issues (docs/specs/billing-arrangements.md §13, §13a) through the screens: a Matter whose fees are covered only from
@@ -145,4 +146,34 @@ test("Billing issues is in the Billing menu for the Administrador and not for th
   await expect(lawyer.getByRole("link", { name: "Clientes", exact: true })).toBeVisible();
   await expect(lawyer.getByRole("link", { name: "Regras de faturamento", exact: true })).toHaveCount(0);
   await expect(lawyer.getByRole("link", { name: "Pendências de faturamento", exact: true })).toHaveCount(0);
+});
+
+test("without access the Somente consulta sees only the lock: no export, advanced filter or tabs", async ({ page }) => {
+  await signIn(page, "joao.readonly");
+  await page.goto("/billing-issues");
+  await expect(page.getByRole("heading", { name: "Pendências de faturamento", level: 1 })).toBeVisible();
+  await expect(page.getByTestId("no-access")).toContainText("Você não tem acesso a esta lista");
+  await expect(page.getByRole("button", { name: /Exportar/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Filtro avançado/ })).toHaveCount(0);
+  await expect(page.getByRole("tab")).toHaveCount(0);
+});
+
+test("the batch filter names the batch by its number, not its id", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const setup = await fixedFeeArrangement(page);
+  const headers = { Authorization: `Bearer ${await accessToken(page)}` };
+  const started = await page.request.post("/api/prebill-batches", {
+    headers,
+    data: { arrangementIds: [setup.arrangementId], feesFrom: "2025-01-01", feesTo: "2025-02-28", itemKinds: ["Fees"] },
+  });
+  expect(started.status(), await started.text()).toBe(202);
+  const batch = (await started.json()) as { id: string; number: number };
+  await page.goto(`/billing-issues?batchId=${batch.id}`);
+  await expect(
+    page
+      .locator("span")
+      .filter({ hasText: `Lote: ${batch.number}` })
+      .first(),
+  ).toBeVisible();
+  await expect(page.getByText(batch.id)).toHaveCount(0);
 });
