@@ -65,6 +65,12 @@ public sealed class RateTable : IVersioned
         return table;
     }
 
+    /// <summary>
+    /// The Pre-load's ISO code for a table it migrated (legacy <c>R</c> → BRL): the currency is fixed for Users, but a re-run maps a
+    /// legacy code an earlier run kept. Rules and terms on the table are rebuilt by the same run in this currency.
+    /// </summary>
+    public void CurrencyFromPreload(string isoCode) => Currency = isoCode;
+
     /// <summary>Applies already-validated header data (see RateTableService).</summary>
     public void Update(RateTableData data, string user, DateTimeOffset now)
     {

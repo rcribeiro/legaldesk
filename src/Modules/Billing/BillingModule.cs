@@ -30,6 +30,7 @@ public static class BillingModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<BillingClock>();
         services.AddScoped<FeeTypeService>();
+        services.AddScoped<BillingCurrencies>();
         services.AddScoped<RateTableService>();
         services.AddScoped<MatterRateTermsService>();
         services.AddScoped<RateRuleService>();

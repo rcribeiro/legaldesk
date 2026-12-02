@@ -20,6 +20,7 @@ import { useApi } from "@/useApi";
 import { ClientPicker } from "@/features/matters/client-picker";
 import { GenerateDialog } from "@/features/prebills/generate-dialog";
 import { prebillMessages } from "@/features/prebills/messages";
+import { CurrencyPicker } from "@/components/currency/currency-picker";
 
 import { feeTypeName, type Arrangement, type ArrangementChange, type FeeType } from "./api";
 import { BillingStoppedEditor } from "./billing-stopped-editor";
@@ -556,12 +557,8 @@ export function ArrangementEditor() {
               ))}
             </Select>
           </Field>
-          <Field id="arrangement-currency" label={m.currency} required error={errors.currency}>
-            <Input
-              value={settings.currency}
-              maxLength={3}
-              onChange={(e) => setSettings({ ...settings, currency: e.target.value.toUpperCase() })}
-            />
+          <Field id="arrangement-currency" label={m.currency} required error={errors.currency} help={m.currencyHelp}>
+            <CurrencyPicker value={settings.currency} onChange={(currency) => setSettings({ ...settings, currency })} />
           </Field>
           <Field id="arrangement-invoice-language" label={m.invoiceLanguage} required error={errors.invoiceLanguage}>
             <Select

@@ -176,6 +176,9 @@ export const dataIssueMessages = defineMessages({
     "payor-duplicate.help":
       "O sistema anterior tinha esta pessoa duas vezes como pagadora do caso; as duas linhas foram mantidas na regra de faturamento do caso. Deixe uma só e salve a regra.",
     "payor-fallback-to-client": "Pagador substituído pelo cliente",
+    "currency-not-iso": "Moeda antiga sem código ISO",
+    "currency-not-iso.help":
+      "A moeda do sistema anterior (ao lado) não tem código ISO 4217 em Cotações e índices, então não foi trocada por outra: a regra ou a tabela ficou com a moeda que já tinha. A virada espera: informe o código ISO dessa moeda em Cotações e índices › Moedas e rode a carga de novo, ou escolha a moeda na regra e salve.",
     "rate-table-gap": "Mês sem valores na tabela",
     "rate-table-gap.help":
       "O sistema anterior não tinha valores desta tabela neste mês; aqui vale a vigência anterior. Confira e, se preciso, crie a vigência do mês.",
@@ -580,6 +583,9 @@ export const dataIssueMessages = defineMessages({
     "payor-duplicate.help":
       "The previous system had this person twice as a payor of the matter; both rows were kept on the matter's billing arrangement. Keep only one and save the arrangement.",
     "payor-fallback-to-client": "Payor replaced by the client",
+    "currency-not-iso": "Old currency with no ISO code",
+    "currency-not-iso.help":
+      "The previous system's currency (shown alongside) has no ISO 4217 code in Exchange rates and indexes, so it wasn't swapped for another: the arrangement or table kept the currency it had. Go-live waits: set that currency's ISO code in Exchange rates and indexes › Currencies and run the pre-load again, or choose the currency on the arrangement and save.",
     "rate-table-gap": "Month without rates on the table",
     "rate-table-gap.help":
       "The previous system had no rates on this table this month; the previous rates apply here. Check and, if needed, add rates for the month.",
@@ -984,6 +990,9 @@ export const dataIssueMessages = defineMessages({
     "payor-duplicate.help":
       "El sistema anterior tenía a esta persona dos veces como pagadora del asunto; se mantuvieron ambas filas en el acuerdo de facturación del asunto. Deja solo una y guarda el acuerdo.",
     "payor-fallback-to-client": "Pagador reemplazado por el cliente",
+    "currency-not-iso": "Moneda antigua sin código ISO",
+    "currency-not-iso.help":
+      "La moneda del sistema anterior (al lado) no tiene código ISO 4217 en Tipos de cambio e índices, así que no se cambió por otra: el acuerdo o el tarifario quedó con la moneda que ya tenía. La puesta en marcha espera: informa el código ISO de esa moneda en Tipos de cambio e índices › Monedas y vuelve a ejecutar la carga, o elige la moneda en el acuerdo y guarda.",
     "rate-table-gap": "Mes sin tarifas en el tarifario",
     "rate-table-gap.help":
       "El sistema anterior no tenía tarifas de este tarifario en este mes; aquí vale la vigencia anterior. Revisa y, si hace falta, crea la vigencia del mes.",

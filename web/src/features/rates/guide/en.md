@@ -8,7 +8,7 @@ Hourly rates are the firm's confidential information. Only users with the permis
 
 ## Creating a table
 
-Enter the **code** (up to 10 characters, unique in the firm), the **name**, the **currency** (its three-letter code, such as BRL or USD) and the month the rates start in. **The currency can't change later**: every rate in the table and every exception on it is in that currency. To bill in another currency, create another table.
+Enter the **code** (up to 10 characters, unique in the firm), the **name**, the **currency** (chosen from the firm's active currencies by ISO code or name, such as USD or dollar; whoever manages Exchange rates and indexes activates others) and the month the rates start in. **The currency can't change later**: every rate in the table and every exception on it is in that currency. To bill in another currency, create another table. On a table brought over from SISJURI, the currency comes through the migrated currencies ("R" becomes BRL); an old currency with no ISO code is never swapped for another: the table stays as it was, with a data issue, and go-live waits until that currency has an ISO code in Exchange rates and indexes.
 
 An **inactive** table can't be chosen for new matters or as a client's default; matters that already use it keep it.
 

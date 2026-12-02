@@ -381,7 +381,7 @@ internal sealed partial class BillingArrangementsPreload
                         continue; // nothing changed since the last run
                     }
 
-                    var entry = CapLedgerEntry.Create(id, null, CapLedgerKind.Carry, amount - sum, arrangement.CapCurrency ?? currency, Actor, now,
+                    var entry = CapLedgerEntry.Create(id, null, CapLedgerKind.Carry, amount - sum, arrangement.CapCurrency ?? _sisjuriCurrencies.IsoFor(currency) ?? arrangement.Currency, Actor, now,
                         (CarrySource, count == 0 ? key : $"{key}#{count + 1}"));
                     db.CapLedger.Add(entry);
                     arrangement.Apply(entry);

@@ -55,11 +55,6 @@ internal static class MethodTermsValidation
 
         if (caps is not null)
         {
-            if (caps.Currency is { } c && !string.IsNullOrWhiteSpace(c) && (c.Trim().Length != 3 || !c.Trim().All(char.IsAsciiLetter)))
-            {
-                yield return new("caps.currency", "invalid-currency", "Use the currency's three-letter code, for example BRL or USD.");
-            }
-
             if (caps.OverallAmount is { } o && !Amount(o, allowZero: false))
             {
                 yield return new("caps.overallAmount", "invalid-value", "More than zero, with up to two decimals.");

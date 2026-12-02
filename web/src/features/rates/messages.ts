@@ -14,7 +14,8 @@ export const ratesMessages = defineMessages({
     code: "Sigla",
     name: "Nome",
     currency: "Moeda",
-    currencyHelp: "Código de três letras, por exemplo BRL ou USD. Não muda depois de criada a tabela.",
+    currencyHelp:
+      "Escolha entre as moedas ativas do escritório, pelo código ou pelo nome (BRL, dólar). Não muda depois de criada a tabela.",
     firstMonth: "Valores a partir de",
     latestVersion: "Última vigência",
     status: "Situação",
@@ -106,7 +107,8 @@ export const ratesMessages = defineMessages({
     code: "Code",
     name: "Name",
     currency: "Currency",
-    currencyHelp: "Three-letter code, for example BRL or USD. It can't change once the table exists.",
+    currencyHelp:
+      "Choose one of the firm's active currencies, by code or name (USD, dollar). It can't change once the table exists.",
     firstMonth: "Rates from",
     latestVersion: "Latest effective month",
     status: "Status",
@@ -196,7 +198,8 @@ export const ratesMessages = defineMessages({
     code: "Sigla",
     name: "Nombre",
     currency: "Moneda",
-    currencyHelp: "Código de tres letras, por ejemplo BRL o USD. No cambia después de creado el tarifario.",
+    currencyHelp:
+      "Elige una de las monedas activas del estudio, por código o nombre (USD, dólar). No cambia después de creado el tarifario.",
     firstMonth: "Tarifas desde",
     latestVersion: "Última vigencia",
     status: "Estado",

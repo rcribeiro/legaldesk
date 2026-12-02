@@ -13,6 +13,12 @@ Most matters keep just their own arrangement. Add others when your firm bills di
 
 A new arrangement's values are **copied** from the client when it's created. Changing the client later doesn't change existing arrangements.
 
+## Currency
+
+The arrangement's **currency**, a payor's own currency, the flat fee's and the caps' are chosen from a list: type the code (USD, BRL) or part of the name (dollar) and pick one. The list holds the **firm's active currencies**, by ISO 4217 code, named in the app's language ("USD — US Dollar"). A currency that isn't on the list can't be chosen; whoever manages **Exchange rates and indexes** activates others on its Currencies tab (the link shows at the end of the list for those who can).
+
+An arrangement already in a currency deactivated later still saves with it; it just can't be chosen again. On arrangements brought over from the previous system, the currency comes through the migrated currencies (SISJURI's "R" becomes BRL). An old currency with no ISO code is never swapped for another: the arrangement keeps the currency it had, its matters get a data issue with the old code, and go-live waits until the firm sets that currency's ISO code in Exchange rates and indexes.
+
 ## Payors
 
 **Payors** belong to each arrangement: who pays its invoices and what share. Each payor is a person with a CPF or CNPJ (or foreign), appears once and has a **billing address**, which must be one of its own: **the invoice and the NFS-e go to that address**. With no address chosen, the main address applies.

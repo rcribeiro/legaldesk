@@ -9,6 +9,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Checkbox, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
+import { CurrencyPicker } from "@/components/currency/currency-picker";
 
 import type { Arrangement, Instalment, InstalmentPage, InstalmentPreview } from "./api";
 import { formatDecimalInput, parseDecimalInput } from "./decimal-input";
@@ -58,10 +59,12 @@ export function FixedFeeTermsEditor({
         {field(
           "currency",
           m.currency,
-          <Input
-            maxLength={3}
+          <CurrencyPicker
+            optional
+            aria-label={m.currency}
             value={value.currency}
-            onChange={(e) => set({ currency: e.target.value.toUpperCase() })}
+            onChange={(currency) => set({ currency })}
+            disabled={disabled}
           />,
         )}
         {field(

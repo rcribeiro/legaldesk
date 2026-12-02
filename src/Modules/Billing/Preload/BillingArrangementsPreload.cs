@@ -5,6 +5,7 @@ using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Indicators.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,8 +30,12 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// codes and legacy IDs only (ADR-0025).
 /// </summary>
 internal sealed partial class BillingArrangementsPreload(
-    BillingDbContext db, BillingClock clock, IDataIssues dataIssues, IMatterDirectory matters, IClientDirectory clients, IPersonDirectory persons) : IPreloadStep
+    BillingDbContext db, BillingClock clock, IDataIssues dataIssues, IMatterDirectory matters, IClientDirectory clients, IPersonDirectory persons,
+    ICurrencies tenantCurrencies) : IPreloadStep
 {
+    /// <summary>Legacy currency codes as ISO codes (Indicators' Pre-load ran first): LegalDesk 12's rules and SISJURI's Casos.</summary>
+    private LegacyCurrencies _ld12Currencies = null!, _sisjuriCurrencies = null!;
+
     public const string RuleSource = "ldesk.cad_regra_faturamento";
     public const string CoverageConflict = MatterPayorIssues.CoverageConflict;
     public const string ArrangementCreated = MatterPayorIssues.ArrangementCreated;
@@ -117,6 +122,8 @@ internal sealed partial class BillingArrangementsPreload(
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
         var s = context.Source.Schema;
+        _ld12Currencies = await LegacyCurrencies.LoadAsync(tenantCurrencies, CurrencyLegacySources.LegalDesk12, context.DryRun, ct);
+        _sisjuriCurrencies = await LegacyCurrencies.LoadAsync(tenantCurrencies, CurrencyLegacySources.Sisjuri, context.DryRun, ct);
         var tables = await TablesAsync(context, s, ct);
         await PrebillsAsync(context, s, tables, ct);
         RulesOutcome? rules = null;
@@ -571,7 +578,16 @@ internal sealed partial class BillingArrangementsPreload(
                 continue;
             }
 
-            var currency = rule.Currency is { Length: 3 } iso && iso.All(char.IsAsciiLetterUpper) ? iso : BillingArrangement.DefaultCurrency;
+            // The rule's currency through Indicators' legacy currencies; one with no ISO code is never replaced by a guess: the arrangement
+            // keeps the one it has (a new one the firm's default, as a placeholder), its Matters get a Data Issue and the Cutover waits.
+            var currency = _ld12Currencies.IsoFor(rule.Currency);
+            if (_ld12Currencies.Unmapped(rule.Currency))
+            {
+                report.Problem(LegacyCurrencies.NotIso, rule.Id);
+                (findings.TryGetValue(rule.Id, out var found) ? found : findings[rule.Id] = []).Add((MatterPayorIssues.CurrencyNotIso, $"ID_MOEDA={rule.Currency}"));
+            }
+
+            currency ??= existing.TryGetValue(rule.Id, out var held) ? held.Currency : BillingArrangement.DefaultCurrency;
             var shares = Shares(rule, payors[rule.Id].ToList(), clientIds, clientPersons, client, findings, currency);
             var data = new ArrangementData(
                 ArrangementName(rule), rule.FeeTypeCode is { } code && FeeTypeCodes.TryGetValue(code, out var seeded) && feeTypes.TryGetValue(seeded, out var type) ? type : null,

@@ -136,7 +136,9 @@ test("a Tenant Admin sends a payor's invoice to another person and bills that pa
   await page.getByRole("button", { name: `Contatos e valores próprios: ${holding}` }).click();
   const details = page.getByRole("region", { name: `Valores próprios deste pagador: ${holding}` });
   await expect(details).toContainText("Efetivo: BRL (da regra)");
-  await details.getByRole("textbox", { name: "Moeda" }).fill("USD");
+  // The currency picker: part of the name finds it, the option shows "USD — <name in the app's language>".
+  await details.getByRole("combobox", { name: `Moeda: ${holding}` }).fill("dólar");
+  await page.getByRole("option", { name: /^USD — / }).click();
   await expect(details).toContainText("Efetivo: USD (deste pagador)");
   await expect(details).toContainText("Efetivo: Português (da regra)");
   await details.getByRole("textbox", { name: /^Desconto \(%\)/ }).fill("20");
@@ -210,7 +212,19 @@ test("a Tenant Admin turns a matter's arrangement into a monthly flat fee and ge
   const fixo = page.locator("#arrangement-fee-type option", { hasText: "Fixo – parcelado" }).first();
   await page.getByRole("combobox", { name: "Tipo de honorário" }).selectOption((await fixo.getAttribute("value"))!);
   const terms = page.getByRole("group", { name: "Honorário fixo" });
-  await terms.getByRole("textbox", { name: "Moeda" }).fill("BRL");
+  // The arrangement's currency: only the firm's active ISO currencies; type, pick, and the keyboard alone works too.
+  const currency = page.locator("#arrangement-currency");
+  await expect(currency).toHaveValue(/^BRL — /);
+  await currency.fill("euro");
+  await page.getByRole("option", { name: /^EUR — / }).click();
+  await expect(currency).toHaveValue(/^EUR — /);
+  await currency.fill("xyz");
+  await expect(page.getByText("Nenhuma moeda ativa com esse código ou nome.")).toBeVisible();
+  await currency.fill("brl");
+  await currency.press("Enter");
+  await expect(currency).toHaveValue(/^BRL — /);
+  await terms.getByRole("combobox", { name: "Moeda" }).fill("BRL");
+  await terms.getByRole("combobox", { name: "Moeda" }).press("Enter");
   await terms.getByRole("textbox", { name: /^Valor base \(cada parcela\)/ }).fill("5.000");
   await expect(terms.getByText(/= R\$\s5\.000,00/)).toBeVisible(); // read in pt-BR, shown back
   await terms.getByRole("spinbutton", { name: "Periodicidade (meses)" }).fill("1");

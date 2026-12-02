@@ -409,8 +409,19 @@ internal sealed partial class BillingArrangementsPreload
             }
 
             var feeType = FeeTypeFor(mother) is { } code && feeTypes.TryGetValue(code, out var type) ? type : (Guid?)null;
-            var currency = mother.Currency is { Length: 3 } iso && iso.All(char.IsAsciiLetterUpper) ? iso : null;
-            var terms = MethodTermsFor(mother, FeeTypeFor(mother));
+            // The Caso's currency through Indicators' legacy currencies (R → BRL); none with an ISO code: kept as it is (a new group the
+            // firm's default, as a placeholder), with a Data Issue on its Matters and a Problem, never a guess.
+            var currency = _sisjuriCurrencies.IsoFor(mother.Currency);
+            foreach (var (column, legacyCurrency) in new[] { ("MOEDA", mother.Currency), ("MOEDALIMITEHORA", mother.CapCurrency) })
+            {
+                if (_sisjuriCurrencies.Unmapped(legacyCurrency))
+                {
+                    report.Problem(LegacyCurrencies.NotIso, mother.Key);
+                    Find(mother.Key, MatterPayorIssues.CurrencyNotIso, $"{column}={legacyCurrency}");
+                }
+            }
+
+            var terms = MethodTermsFor(mother with { CapCurrency = _sisjuriCurrencies.IsoFor(mother.CapCurrency) }, FeeTypeFor(mother));
             if (terms.Invalid is { } invalidTerms)
             {
                 Find(mother.Key, MatterPayorIssues.MethodTermsInvalid, invalidTerms);
@@ -867,7 +878,7 @@ internal sealed partial class BillingArrangementsPreload
         {
             caps = new CapTerms
             {
-                Currency = c.CapCurrency is { Length: 3 } iso && iso.All(char.IsAsciiLetterUpper) ? iso : null,
+                Currency = c.CapCurrency, // already an ISO code, or null (the arrangement's)
                 OverallAmount = c.HourCap is > 0m ? Round(c.HourCap) : null,
                 OpeningConsumed = c.HourCap is > 0m ? Math.Max(decimal.Round(c.CapOpening ?? 0m, 2), 0m) : null,
                 InvoiceAmount = c.InvoiceCap is > 0m ? Round(c.InvoiceCap) : null,

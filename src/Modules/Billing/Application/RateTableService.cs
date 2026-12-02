@@ -11,7 +11,7 @@ namespace LegalDesk.Modules.Billing.Application;
 /// Rate Tables and their versions by month (ADR-0039; docs/specs/rates-and-valuation.md, "Rate Table"). Read with <c>rates.view</c>,
 /// changed with <c>rates.edit</c>. Every change is a <see cref="RateChange"/> row.
 /// </summary>
-internal sealed class RateTableService(BillingDbContext db, BillingClock clock, ICategoryDirectory categories)
+internal sealed class RateTableService(BillingDbContext db, BillingClock clock, ICategoryDirectory categories, BillingCurrencies currencies)
 {
     /// <summary>The largest rate a table accepts: numeric(18,4) leaves 14 integer digits.</summary>
     public const decimal MaxRate = 99_999_999_999_999m;
@@ -70,10 +70,14 @@ internal sealed class RateTableService(BillingDbContext db, BillingClock clock, 
     public async Task<Outcome<RateTable>> CreateAsync(RateTableData data, string? currency, DateOnly? firstMonth, Actor actor, CancellationToken ct)
     {
         var problems = await ValidateAsync(data, null, ct);
-        var code = currency?.Trim() ?? "";
-        if (code.Length != 3 || !code.All(char.IsAsciiLetter))
+        var code = currency?.Trim().ToUpperInvariant() ?? "";
+        if (code.Length == 0)
         {
-            problems.Add(new("currency", "invalid-currency", "Use the currency's three-letter code, for example BRL or USD."));
+            problems.Add(new("currency", "required", "Choose the table's currency."));
+        }
+        else if (await currencies.CheckAsync("currency", code, null, ct) is { } unknown)
+        {
+            problems.Add(unknown);
         }
 
         if (firstMonth is null)

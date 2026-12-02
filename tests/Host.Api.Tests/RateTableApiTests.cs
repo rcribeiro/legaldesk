@@ -24,7 +24,21 @@ public sealed class RateTableApiTests(DatabaseFixture database)
         var id = (string)table["id"]!;
 
         Assert.Equal("code:duplicate-code", await ProblemAsync(admin.PostAsJsonAsync("/api/rate-tables", new { code = "pad", name = "Outra", currency = "BRL", effectiveFrom = "2026-01-01" }, ct), ct));
-        Assert.Equal("currency:invalid-currency", await ProblemAsync(admin.PostAsJsonAsync("/api/rate-tables", new { code = "X", name = "X", currency = "R$", effectiveFrom = "2026-01-01" }, ct), ct));
+        // Billing takes ISO 4217 codes only: an active Tenant currency whose code is its ISO code (Indicators › Moedas).
+        foreach (var refused in new[] { "R$", "XYZ", "GBP", "PX" })
+        {
+            Assert.Equal("currency:currency-unknown", await ProblemAsync(admin.PostAsJsonAsync("/api/rate-tables", new { code = "X", name = "X", currency = refused, effectiveFrom = "2026-01-01" }, ct), ct));
+        }
+
+        Assert.Equal("currency:required", await ProblemAsync(admin.PostAsJsonAsync("/api/rate-tables", new { code = "X", name = "X", currency = " ", effectiveFrom = "2026-01-01" }, ct), ct));
+        // A seeded inactive one (GBP) is offered once a Tenant Admin activates it; a Tenant currency without an ISO code never is.
+        var gbp = (await admin.GetFromJsonAsync<JsonArray>("/api/currencies", ct))!.Single(c => (string)c!["code"]! == "GBP")!;
+        Assert.Equal((true, false), ((bool)gbp["isIso"]!, (bool)gbp["active"]!));
+        await admin.PutAsJsonAsync("/api/currencies/GBP", new { version = 0, isoCode = "GBP", name = (string)gbp["name"]!, active = true }, ct).OkAsync(ct);
+        await admin.PostAsJsonAsync("/api/currencies", new { code = "PX", name = "Moeda fictícia", active = true }, ct).OkAsync(ct, HttpStatusCode.Created);
+        Assert.Equal("GBP", (string)(await admin.PostAsJsonAsync("/api/rate-tables", new { code = "LIB", name = "Libras", currency = "gbp", effectiveFrom = "2026-01-01" }, ct)
+            .OkAsync(ct, HttpStatusCode.Created))["currency"]!);
+        Assert.Equal("currency:currency-unknown", await ProblemAsync(admin.PostAsJsonAsync("/api/rate-tables", new { code = "X", name = "X", currency = "PX", effectiveFrom = "2026-01-01" }, ct), ct));
 
         // The first version's rates, then a second version from 2027-01.
         table = await admin.PutAsJsonAsync($"/api/rate-tables/{id}/versions/2026-01", new { version = (int)table["version"]!, rates = new[] { new { categoryId = adv, rate = 400m }, new { categoryId = sr, rate = 600m } } }, ct).OkAsync(ct);

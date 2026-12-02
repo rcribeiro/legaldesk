@@ -18,7 +18,8 @@ namespace LegalDesk.Modules.Billing.Application;
 /// </summary>
 internal sealed partial class BillingArrangementService(
     BillingDbContext db, BillingClock clock, IPersonDirectory persons, IClientDirectory clients, IMatterDirectory matters, IDataIssues dataIssues,
-    IUnbilledWork work, CoverageCheck coverageCheck, ChildCoverage children, Microsoft.Extensions.Logging.ILogger<BillingArrangementService> logger)
+    IUnbilledWork work, CoverageCheck coverageCheck, ChildCoverage children, BillingCurrencies currencies,
+    Microsoft.Extensions.Logging.ILogger<BillingArrangementService> logger)
 {
     /// <summary>The export's amount columns: left out without <c>billing.view-amounts</c> (billing-methods-m3.md §3.8).</summary>
     private static readonly HashSet<string> AmountColumns =
@@ -276,7 +277,7 @@ internal sealed partial class BillingArrangementService(
         payors = await WithMainAddressesAsync(payors, ct);
         (payors, var warnings) = await DropArchivedChoicesAsync(payors, ct);
         warnings.AddRange(await PayorsWithoutTaxIdAsync(payors, ct));
-        var problems = await ValidateAsync(arrangement.ClientId, arrangement.Id, data, payors, ct, arrangement.Coverage.Select(c => c.MatterId).ToHashSet());
+        var problems = await ValidateAsync(arrangement.ClientId, arrangement.Id, data, payors, ct, arrangement.Coverage.Select(c => c.MatterId).ToHashSet(), arrangement);
         if (problems.Count > 0)
         {
             return Outcome<ArrangementView>.Invalid(problems);
@@ -985,7 +986,8 @@ internal sealed partial class BillingArrangementService(
         (notes.TryGetValue(arrangementId, out var list) ? list : notes[arrangementId] = []).Add(line);
 
     private async Task<List<FieldProblem>> ValidateAsync(
-        Guid clientId, Guid? arrangementId, ArrangementData data, IReadOnlyList<PayorData> payors, CancellationToken ct, IReadOnlySet<Guid>? coveredMatters = null)
+        Guid clientId, Guid? arrangementId, ArrangementData data, IReadOnlyList<PayorData> payors, CancellationToken ct, IReadOnlySet<Guid>? coveredMatters = null,
+        BillingArrangement? current = null)
     {
         coveredMatters ??= new HashSet<Guid>();
         var problems = new List<FieldProblem>();
@@ -1020,10 +1022,22 @@ internal sealed partial class BillingArrangementService(
             problems.Add(new("feeTypeId", "fee-type-inactive", "This Fee Type is inactive and can't be chosen."));
         }
 
-        var currency = data.Currency?.Trim() ?? "";
-        if (currency.Length != 3 || !currency.All(char.IsAsciiLetter))
+        if (string.IsNullOrWhiteSpace(data.Currency))
         {
-            problems.Add(new("currency", "invalid-currency", "Use the currency's three-letter code, for example BRL or USD."));
+            problems.Add(new("currency", "required", "Choose the currency."));
+        }
+
+        // Every currency the arrangement names is an active ISO currency of the Tenant, or the one the record already holds.
+        var kept = current?.Payors.GroupBy(p => p.PersonId).ToDictionary(g => g.Key, g => g.Select(p => p.CurrencyOverride).FirstOrDefault(c => c is not null))
+            ?? new Dictionary<Guid, string?>();
+        foreach (var (path, value, before) in new[] { ("currency", data.Currency, current?.Currency), ("fixedFee.currency", data.FixedFee?.Currency, current?.FixedFee.Currency),
+            ("caps.currency", data.Caps?.Currency, current?.CapCurrency) }
+            .Concat(payors.Select((p, i) => ($"payors[{i}].overrides.currency", p.Overrides?.Currency, kept.GetValueOrDefault(p.PersonId)))))
+        {
+            if (await currencies.CheckAsync(path, value, before, ct) is { } problem)
+            {
+                problems.Add(problem);
+            }
         }
 
         if (!BillingArrangement.Languages.Contains(data.InvoiceLanguage))
@@ -1072,11 +1086,6 @@ internal sealed partial class BillingArrangementService(
     /// <summary>Spec §4.1: each value that is there is valid; what is missing only keeps the arrangement incomplete.</summary>
     private static IEnumerable<FieldProblem> ValidateFixedFee(FixedFeeTerms t)
     {
-        if (t.Currency is { } c && !string.IsNullOrWhiteSpace(c) && (c.Trim().Length != 3 || !c.Trim().All(char.IsAsciiLetter)))
-        {
-            yield return new("fixedFee.currency", "invalid-currency", "Use the currency's three-letter code, for example BRL or USD.");
-        }
-
         if (t.BaseValue is { } v && (v <= 0 || decimal.Round(v, 2) != v || v > 999_999_999_999m))
         {
             yield return new("fixedFee.baseValue", "invalid-value", "More than zero, with up to two decimals.");
@@ -1273,11 +1282,6 @@ internal sealed partial class BillingArrangementService(
 
             if (payor.Overrides is { } o)
             {
-                if (o.Currency is { } currency && (currency.Length != 3 || !currency.All(char.IsAsciiLetter)))
-                {
-                    problems.Add(new($"payors[{i}].overrides.currency", "invalid-currency", "Use the currency's three-letter code, for example BRL or USD."));
-                }
-
                 if (o.Discount is { } discount && (discount < -99.99m || discount > 100m || discount == 0m || decimal.Round(discount, 2) != discount))
                 {
                     problems.Add(new($"payors[{i}].overrides.discount", "invalid-value", "A percentage from -99.99 (a surcharge) to 100.00, not zero, with up to two decimals."));

@@ -13,6 +13,12 @@ A maioria dos casos fica só com a sua regra. Crie outras regras quando o escrit
 
 Os valores de uma regra nova são **copiados** do cliente na criação. Mudar o cliente depois não muda as regras que já existem.
 
+## Moeda
+
+A **moeda** da regra, a moeda própria de um pagador, a do honorário fixo e a dos limites são escolhidas numa lista: digite o código (BRL, USD) ou parte do nome (dólar) e escolha. A lista tem as **moedas ativas do escritório**, pelo código ISO 4217, com o nome no idioma do sistema ("BRL — Real brasileiro"). Uma moeda que não está na lista não pode ser escolhida; quem administra **Cotações e índices** ativa outras na aba Moedas (o link aparece no fim da lista para quem tem esse acesso).
+
+Uma regra que já está numa moeda inativada depois continua salvando com ela; só não dá para escolhê-la de novo. Nas regras trazidas do sistema anterior, a moeda vem pelo cadastro de moedas migrado (o "R" do SISJURI vira BRL). Uma moeda antiga sem código ISO não é trocada por outra: a regra fica com a moeda que tinha, os casos dela recebem uma pendência de cadastro com o código antigo, e a virada espera até o escritório informar o código ISO dessa moeda em Cotações e índices.
+
 ## Pagadores
 
 Os **pagadores** são de cada regra: quem paga as faturas dela e em que percentual. Cada pagador é uma pessoa com CPF ou CNPJ (ou estrangeira), aparece uma vez e tem um **endereço de cobrança**, que deve ser um endereço dela: **a fatura e a NFS-e vão para esse endereço**. Sem endereço escolhido, vale o endereço principal.

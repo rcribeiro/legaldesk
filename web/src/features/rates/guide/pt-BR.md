@@ -8,7 +8,7 @@ Valores de hora são informação reservada do escritório. Só vê tabelas, os 
 
 ## Criar uma tabela
 
-Informe a **sigla** (até 10 caracteres, única no escritório), o **nome**, a **moeda** (o código de três letras, como BRL ou USD) e o mês a partir do qual os valores valem. **A moeda não muda depois**: todos os valores da tabela e as exceções sobre ela ficam nessa moeda. Para cobrar em outra moeda, crie outra tabela.
+Informe a **sigla** (até 10 caracteres, única no escritório), o **nome**, a **moeda** (escolhida entre as moedas ativas do escritório pelo código ISO ou pelo nome, como BRL ou dólar; quem administra Cotações e índices ativa outras) e o mês a partir do qual os valores valem. **A moeda não muda depois**: todos os valores da tabela e as exceções sobre ela ficam nessa moeda. Para cobrar em outra moeda, crie outra tabela. Numa tabela trazida do SISJURI, a moeda vem pelas moedas migradas (o "R" vira BRL); uma moeda antiga sem código ISO não é trocada por outra: a tabela fica como estava, com uma pendência de cadastro, e a virada espera até essa moeda ter código ISO em Cotações e índices.
 
 Uma tabela **inativa** não pode ser escolhida para novos casos nem como padrão de um cliente; os casos que já a usam continuam com ela.
 

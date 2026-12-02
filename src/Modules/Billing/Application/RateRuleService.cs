@@ -15,7 +15,7 @@ namespace LegalDesk.Modules.Billing.Application;
 /// </summary>
 internal sealed class RateRuleService(
     BillingDbContext db, BillingClock clock, IClientDirectory clients, IMatterDirectory matters, ICategoryDirectory categories,
-    IProfessionalDirectory professionals)
+    IProfessionalDirectory professionals, BillingCurrencies currencies)
 {
     public const decimal MaxAmount = RateTableService.MaxRate;
 
@@ -387,9 +387,9 @@ internal sealed class RateRuleService(
                 break;
         }
 
-        if (data.Currency is { } currency && (currency.Trim().Length != 3 || !currency.Trim().All(char.IsAsciiLetter)))
+        if (await currencies.CheckAsync("currency", data.Currency, existing?.Currency, ct) is { } unknownCurrency)
         {
-            problems.Add(new("currency", "invalid-currency", "Use the currency's three-letter code, for example BRL or USD."));
+            problems.Add(unknownCurrency);
         }
 
         if (data.Combine is { } combine && !Enum.IsDefined(combine))
