@@ -60,6 +60,7 @@ public static class BillingModule
         services.AddScoped<MatterBillingSetup>();
         services.AddScoped<IMatterBillingSetup>(sp => sp.GetRequiredService<MatterBillingSetup>());
         services.AddScoped<CoverageCheck>();
+        services.AddScoped<CapLedgerCheck>();
         services.AddScoped<BillingIssueService>();
         services.AddDataset<Dashboard.BillingIssuesDataset>();
         services.AddWidget<Dashboard.BillingIssuesWidget>();
@@ -99,6 +100,10 @@ public static class BillingModule
     /// <summary>Runs the Coverage Check for the Tenant of this scope (the Worker's nightly job).</summary>
     public static Task<CoverageCheckResult> RunCoverageCheckAsync(IServiceProvider tenantServices, CancellationToken ct) =>
         tenantServices.GetRequiredService<CoverageCheck>().CheckAsync(null, CoverageCheck.SystemUser, ct);
+
+    /// <summary>Checks the running cap amounts against the Cap Ledger for the Tenant of this scope (the Worker's nightly job).</summary>
+    public static Task<CapLedgerCheckResult> RunCapLedgerCheckAsync(IServiceProvider tenantServices, CancellationToken ct) =>
+        tenantServices.GetRequiredService<CapLedgerCheck>().CheckAsync(ct);
 
     /// <summary>Runs the Coverage Checks Users asked for in the Tenant of this scope; how many requests it ran (the Worker's poll).</summary>
     public static Task<int> RunRequestedCoverageChecksAsync(IServiceProvider tenantServices, CancellationToken ct) =>

@@ -20,6 +20,7 @@ La generación de prefacturas también registra aquí lo que impide la prefactur
 - **Muchos períodos de valor mínimo a la vez**: más de tres períodos terminaron sin cobrarse (la referencia inicial del fijo está en el pasado). En el acuerdo, usa **Cobrar los períodos** o cambia la referencia inicial.
 - **Tope del contrato agotado**: todo el tope general del acuerdo ya se facturó o está en prefacturas abiertas, y el estudio no emite prefacturas con el tope agotado (**Configuración › Topes**). Las horas siguen por facturar. Aumenta el tope en el acuerdo, anula una prefactura que reservó parte de él (el monto vuelve al tope) o activa la emisión con tope agotado: la prefactura sale en cero y factura las horas.
 - **Consumo del tope traído del sistema anterior por revisar**: el tope general vino del sistema anterior, pero lo que ya se facturó allí todavía no se trajo; hasta la próxima carga, el acuerdo no se factura, para no cobrar por encima del tope.
+- **Los saldos del tope no cuadran**: la revisión de cada noche suma los movimientos del tope de cada acuerdo; cuando el total no coincide con lo consumido o con el saldo a facturar que muestra el acuerdo, abre esta pendiente. No se corrige nada solo: avisa a soporte. Cuando los montos vuelven a cuadrar, se resuelve.
 
 Corregida la causa, la próxima generación de prefacturas de ese acuerdo la genera y la pendiente se resuelve sola.
 

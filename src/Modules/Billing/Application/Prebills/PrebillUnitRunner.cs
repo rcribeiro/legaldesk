@@ -302,6 +302,7 @@ internal sealed class PrebillUnitRunner(
         var to = Months.Start(batch.FeesTo);
         var open = await db.Issues
             .Where(i => i.ArrangementId == arrangementId && i.State == BillingIssueState.Open && i.Code != BillingIssue.NotCovered && i.Code != BillingIssue.ArrangementRepaired
+                && i.Code != CapLedgerCheck.Mismatch
                 && i.ItemKind == ItemKind.Fees && i.Month >= from && i.Month <= to) // milestone 2 bills fees only
             .ToListAsync(ct);
         foreach (var issue in open)
