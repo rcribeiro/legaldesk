@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 {
     [DbContext(typeof(TimeExpenseDbContext))]
-    [Migration("20261201223741_ActivityTypeDefaultNarrative")]
+    [Migration("20261202022354_ActivityTypeDefaultNarrative")]
     partial class ActivityTypeDefaultNarrative
     {
         /// <inheritdoc />
@@ -172,6 +172,30 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_CATEGORY_DAILY_LIMIT_MINUTES", "daily_limit_minutes BETWEEN 1 AND 1440");
                         });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.CopyRequestKey", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("key");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("EntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entry_id");
+
+                    b.HasKey("Key")
+                        .HasName("pk_copy_request_key");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_copy_request_key_created_at");
+
+                    b.ToTable("copy_request_key", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.CutoffUnlock", b =>
