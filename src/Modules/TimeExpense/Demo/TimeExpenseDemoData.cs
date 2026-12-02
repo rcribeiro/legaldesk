@@ -62,16 +62,16 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
     }
 
     /// <summary>
-    /// The Activity Type named <paramref name="name"/>, made if missing. With <paramref name="defaultNarrative"/>, one that has no
-    /// Default Narrative gets it; one that has its own keeps it.
+    /// The Activity Type named <paramref name="name"/>, made if missing. With <paramref name="defaultNarrative"/>, one only the seed
+    /// ever saved that has no Default Narrative gets it once; a User's change (a cleared narrative included) stays as it is.
     /// </summary>
     public async Task<Guid> EnsureActivityTypeAsync(string name, CancellationToken ct, string? defaultNarrative = null)
     {
         var service = services.GetRequiredService<ActivityTypeService>();
-        if (await Db.ActivityTypes.AsNoTracking().Where(a => a.Name == name).Select(a => new { a.Id, a.Version, a.Active, a.DefaultNarrative }).FirstOrDefaultAsync(ct)
-            is { } found)
+        if (await Db.ActivityTypes.AsNoTracking().Where(a => a.Name == name).Select(a => new { a.Id, a.Version, a.Active, a.DefaultNarrative, a.UpdatedBy })
+            .FirstOrDefaultAsync(ct) is { } found)
         {
-            if (defaultNarrative is not null && found.DefaultNarrative is null)
+            if (defaultNarrative is not null && found.DefaultNarrative is null && found.UpdatedBy == "seed")
             {
                 Check(await service.UpdateAsync(found.Id, found.Version, new ActivityTypeData(name, found.Active, defaultNarrative), As("seed"), ct),
                     $"default narrative of {name}");
@@ -166,28 +166,6 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
         var action = new BillingReviewInput(BillingReviewActions.SetBilledAs, [new BillingReviewItem(entry.Id, entry.Version, BilledAsProfessionalId: billedAsId)], null);
         var result = Check(await services.GetRequiredService<TimeReviewService>().ActAsync(action, As(reviewer), ct), $"billed-as of {narrative}");
         return result.Done > 0;
-    }
-
-    /// <summary>
-    /// The Professional's Time Entries on the Matter in the month of <paramref name="month"/>, made only when they have none on it in
-    /// that month yet.
-    /// </summary>
-    public async Task EnsureTimeEntriesInMonthAsync(
-        Guid professionalId, Guid matterId, string recordedBy, DateOnly month, IReadOnlyList<DemoTimeEntry> entries, CancellationToken ct)
-    {
-        var from = new DateOnly(month.Year, month.Month, 1);
-        var to = from.AddMonths(1);
-        if (await Db.TimeEntries.AsNoTracking().AnyAsync(e => e.ProfessionalId == professionalId && e.MatterId == matterId && e.WorkedOn >= from && e.WorkedOn < to, ct))
-        {
-            return;
-        }
-
-        var service = services.GetRequiredService<TimeEntryService>();
-        foreach (var e in entries)
-        {
-            var input = new TimeEntryInput(professionalId, matterId, e.ActivityTypeId, e.WorkedOn, e.Minutes, e.Narrative, null, Billable: true);
-            Check(await service.CreateAsync(input, As(recordedBy), ct), $"time entry of {recordedBy} on {e.WorkedOn}");
-        }
     }
 
     /// <summary>The Tenant's vacation settings as published: the Complementary Time Client, the Vacation Matter and the vacation Activity Type.</summary>

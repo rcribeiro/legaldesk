@@ -72,7 +72,7 @@ public sealed class DemoSeedTests(DatabaseFixture database)
             .Select(e => new { e.WorkedOn, e.WorkedMinutes }).ToListAsync(ct);
         Assert.Equal(840, lastMonth.Sum(e => e.WorkedMinutes));
         Assert.Single(lastMonth.Select(e => (e.WorkedOn.Year, e.WorkedOn.Month)).Distinct());
-        Assert.True(840 / 60m * 600m > DemoTenant.OverallCap); // Bruno is an Advogado: R$ 8.400,00 of time against a R$ 5.000,00 cap
+        Assert.True(840 / 60m * DemoTenant.Rates[DemoTenant.Category.Lawyer] > DemoTenant.OverallCap); // Bruno is an Advogado: his month passes the cap
 
         // An Activity Type with a Default Narrative.
         Assert.Equal("Reunião com o cliente para tratar de",
@@ -128,10 +128,56 @@ public sealed class DemoSeedTests(DatabaseFixture database)
         var rates = (await billing.RateTables.AsNoTracking().Include(t => t.Versions).ThenInclude(v => v.Rates).SingleAsync(t => t.Code == DemoTenant.RateTableCode, ct))
             .Versions.Single().Rates;
         Assert.Equal(5, rates.Count);
-        Assert.Equal(600m, rates.Single(r => r.CategoryId == added).Rate); // the Advogado's rate for a Category the seed doesn't know
+        Assert.Equal(DemoTenant.Rates[DemoTenant.Category.Lawyer], rates.Single(r => r.CategoryId == added).Rate); // the Advogado's, for a Category the seed doesn't know
         var time = check.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
         Assert.Equal(1, await time.TimeEntries.AsNoTracking().CountAsync(e => e.BilledAsProfessionalId != e.ProfessionalId && !e.OnPreBill, ct));
         Assert.Equal(2, await time.TimeEntries.AsNoTracking().CountAsync(e => e.BilledAsProfessionalId != e.ProfessionalId, ct));
+    }
+
+    [Fact]
+    public async Task A_rerun_lowers_an_earlier_seeds_cap_only_while_no_Pre_bill_used_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync("demo_seed_cap", "Synthetic Firm demo_seed_cap", ct);
+        }
+
+        await DemoTenant.SeedAsync(factory.Services, ct, "demo_seed_cap");
+
+        // The cap an earlier seed set (R$ 40.000,00), nothing used yet: lowered.
+        async Task<Guid> OldCapAsync(bool used)
+        {
+            await using var scope = factory.Services.CreateTenantScope("demo_seed_cap");
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var id = await db.Arrangements.Where(a => a.CapOverallAmount == DemoTenant.OverallCap || a.CapOverallAmount == 40000m).Select(a => a.Id).SingleAsync(ct);
+            await db.Arrangements.Where(a => a.Id == id).ExecuteUpdateAsync(u => u.SetProperty(a => a.CapOverallAmount, 40000m), ct);
+            if (used)
+            {
+                db.CapLedger.Add(LegalDesk.Modules.Billing.Domain.CapLedgerEntry.Create(id, null, LegalDesk.Modules.Billing.Domain.CapLedgerKind.Reserve, 1000m, "BRL", "t",
+                    DateTimeOffset.UtcNow));
+                await db.SaveChangesAsync(ct);
+            }
+
+            return id;
+        }
+
+        async Task<decimal?> CapAsync(Guid id)
+        {
+            await using var scope = factory.Services.CreateTenantScope("demo_seed_cap");
+            return await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking().Where(a => a.Id == id)
+                .Select(a => a.CapOverallAmount).SingleAsync(ct);
+        }
+
+        var arrangement = await OldCapAsync(used: false);
+        await DemoTenant.SeedAsync(factory.Services, ct, "demo_seed_cap");
+        Assert.Equal(DemoTenant.OverallCap, await CapAsync(arrangement));
+
+        // A Pre-bill already used part of it (a Cap Ledger row): lowering would leave less than nothing, so it stays.
+        await OldCapAsync(used: true);
+        await DemoTenant.SeedAsync(factory.Services, ct, "demo_seed_cap");
+        Assert.Equal(40000m, await CapAsync(arrangement));
     }
 
     [Fact]

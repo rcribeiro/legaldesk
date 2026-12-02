@@ -59,7 +59,8 @@ internal static class DemoTenant
     /// <summary>The first month of the demo minimum (Valor mínimo).</summary>
     private static readonly DateOnly MinimumFrom = new(2026, 11, 1);
 
-    private static readonly IReadOnlyDictionary<string, decimal> Rates = new Dictionary<string, decimal>
+    /// <summary>The demo hourly rate per Category code (BRL).</summary>
+    public static readonly IReadOnlyDictionary<string, decimal> Rates = new Dictionary<string, decimal>
     {
         [Category.Partner] = 950m,
         [Category.Lawyer] = 600m,
@@ -190,9 +191,10 @@ internal static class DemoTenant
         await time.EnsureTimeEntriesAsync(carla, cappedMatter, "carla.partner",
             [new(review, days[1], 120, "Revisão dos contratos de trabalho da auditoria")], ct);
 
-        // Last month's audit work on the capped Matter, worth more than the cap: a batch for that month shows the cap line.
+        // Last month's audit work on the capped Matter, worth more than the cap: a batch for that month shows the cap line. Made once
+        // (when Bruno has no time on the Matter), so later runs, in later months, add nothing.
         var lastMonth = PreviousMonthWeekdays(2);
-        await time.EnsureTimeEntriesInMonthAsync(professionals["bruno.lawyer"], cappedMatter, "bruno.lawyer", lastMonth[0],
+        await time.EnsureTimeEntriesAsync(professionals["bruno.lawyer"], cappedMatter, "bruno.lawyer",
             [new(review, lastMonth[0], 480, "Levantamento dos contratos de trabalho para a auditoria"), new(drafting, lastMonth[1], 360, "Relatório preliminar da auditoria")], ct);
 
         // Gabriela's document work billed as Bruno (ADR-0053 §7), so the billed-as marker shows on the review screens; Carla reviews.

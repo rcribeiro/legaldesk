@@ -80,7 +80,8 @@ public sealed class BillingDemoData(IServiceProvider services)
     /// The Rate Table with code <paramref name="code"/>, made if missing (in <paramref name="currency"/>, from
     /// <paramref name="fromMonth"/>), with a rate for every Category of the Tenant: <paramref name="rates"/> by Category code, and
     /// <paramref name="otherRate"/> for a Category it doesn't name (one a Tenant Admin added). On a table that already exists only
-    /// the Categories missing from a version get a rate there; rates already set stay as they are.
+    /// the Categories missing from the seed's own version (<paramref name="fromMonth"/>) get a rate there; rates already set, and
+    /// other versions (where leaving a Category out is a choice), stay as they are.
     /// </summary>
     public async Task<Guid> EnsureRateTableAsync(
         string code, string name, string currency, DateOnly fromMonth, IReadOnlyDictionary<string, decimal> rates, decimal otherRate, CancellationToken ct)
@@ -98,17 +99,12 @@ public sealed class BillingDemoData(IServiceProvider services)
         }
 
         var table = (await tables.GetAsync(id.Value, ct))!;
-        foreach (var version in table.Versions.OrderBy(v => v.EffectiveFrom))
+        var own = table.Versions.FirstOrDefault(v => v.EffectiveFrom == Months.Start(fromMonth));
+        var missing = own is null ? new List<CategorySummary>() : categories.Where(c => own.RateFor(c.Id) is null).ToList();
+        if (own is not null && missing.Count > 0)
         {
-            var missing = categories.Where(c => version.RateFor(c.Id) is null).ToList();
-            if (missing.Count == 0)
-            {
-                continue;
-            }
-
-            var current = (await tables.GetAsync(id.Value, ct))!;
-            var wanted = version.Rates.Select(r => new CategoryRateInput(r.CategoryId, r.Rate)).Concat(missing.Select(c => new CategoryRateInput(c.Id, RateOf(c)))).ToList();
-            Check(await tables.SetVersionAsync(id.Value, current.Version, version.EffectiveFrom, wanted, Seed, ct), $"missing rates of {code}");
+            var wanted = own.Rates.Select(r => new CategoryRateInput(r.CategoryId, r.Rate)).Concat(missing.Select(c => new CategoryRateInput(c.Id, RateOf(c)))).ToList();
+            Check(await tables.SetVersionAsync(id.Value, table.Version, own.EffectiveFrom, wanted, Seed, ct), $"missing rates of {code}");
         }
 
         return id.Value;
@@ -165,14 +161,16 @@ public sealed class BillingDemoData(IServiceProvider services)
 
     /// <summary>
     /// Lowers the overall cap of the arrangement that bills the Matter's fees from <paramref name="seeded"/> (what an earlier seed
-    /// set) to <paramref name="amount"/>. A cap anyone changed is left alone.
+    /// set) to <paramref name="amount"/>. A cap anyone changed, or one a Pre-bill already used (reserved or in the Cap Ledger), is
+    /// left alone: lowering it then would leave less than nothing remaining.
     /// </summary>
     public async Task EnsureOverallCapAsync(Guid matterId, decimal seeded, decimal amount, CancellationToken ct)
     {
         var id = await Db.Coverage.AsNoTracking().Where(c => c.MatterId == matterId && c.ItemKind == ItemKind.Fees && c.ToMonth == null)
             .Select(c => (Guid?)c.ArrangementId).FirstOrDefaultAsync(ct);
         var arrangement = id is null ? null : await Db.Arrangements.AsNoTracking().FirstAsync(a => a.Id == id, ct);
-        if (arrangement is null || arrangement.Caps.OverallAmount != seeded || arrangement.Caps.OpeningConsumed is not null || arrangement.Discounts.Count > 0)
+        if (arrangement is null || arrangement.Caps.OverallAmount != seeded || arrangement.Caps.OpeningConsumed is not null || arrangement.Discounts.Count > 0
+            || arrangement.CapReserved != 0 || await Db.CapLedger.AsNoTracking().AnyAsync(e => e.ArrangementId == arrangement.Id, ct))
         {
             return;
         }

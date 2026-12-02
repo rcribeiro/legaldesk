@@ -68,7 +68,7 @@ The records: Office "São Paulo (demonstração)"; Clients Construtora Horizonte
 
 One custom Profile, **Faturista sem valores** (the Faturista's Permissions without `billing.view-amounts`), is given to nobody: to see the screens without amounts, sign in as `ana.admin` and give it to a User (Administração › Usuários), e.g. `joao.readonly`.
 
-`make seed` can run again on an existing Tenant: it finds what it made and adds only what is missing; what a User changed (a Rate Table's rates, a Matter's Rate Terms, a vacation setting, a holiday, an arrangement's method) stays as it is.
+`make seed` can run again on an existing Tenant: it finds what it made and adds only what is missing; what a User changed (a Rate Table's rates, a Matter's Rate Terms, a vacation setting, a holiday, an arrangement's method) stays as it is. It finds its Time Entries by Professional and Matter: a seeded entry you delete comes back on the next `make seed` when that Professional has no other time on the Matter. A Default Narrative is added only to an Activity Type no User has saved, so one you clear stays cleared.
 
 On Vite's dev server (`make up`, http://localhost:5173) the page before sign-in lists these Users with what to test with each; a click opens the Keycloak sign-in page with the login filled in, and you type `DEMO_USER_PASSWORD`. The list is local development only: it loads under `import.meta.env.DEV`, and `npm run lint` fails if a production build contains it.
 
