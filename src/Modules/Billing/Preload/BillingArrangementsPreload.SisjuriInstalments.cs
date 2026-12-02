@@ -20,7 +20,9 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// <item><c>SITUACAO</c> N → pending (with a Draft Invoice still open in SISJURI: <c>instalment-on-open-legacy-draft</c>); F → billed,
 /// its Payor invoices (<c>CONDVENCIMENTOS_FATURA</c>, valid ones) kept as invoice keys, none: <c>instalment-billed-without-invoice</c>;
 /// W → written off (<c>WONCODIGO</c> kept); any other → billed with <c>instalment-situation-unknown</c>. Never billed twice.</item>
-/// <item>Success-fee rows (<c>EXITO</c> S or 1) are not instalments: archived and counted for milestone 3.</item>
+/// <item>Rows flagged <c>EXITO</c> (S or 1, a hidden checkbox, <c>CasoVencCondCobFA.dfm:281-291</c>) are ordinary instalments: SISJURI's fixed
+/// queue bills them as such (<c>RCR.VW_FILA_IMPRESSAO_FAT_FIXO</c> sets <c>0 CONDICAOEXITO</c>, OBJ:383; success fees are <c>RCR.CONDICAOEXITO</c>),
+/// so they migrate with Data Issue <c>instalment-flagged-success</c> (billing-methods-m3b.md §3.1.1).</item>
 /// <item>Values and due dates as LegalDesk 12's instalments (<see cref="InstalmentValues"/>); numbers per arrangement, stable on a re-run;
 /// new ones take the arrangement's next numbers in due-date order (the stream is sorted by due date); a pending one whose Caso moved
 /// to another arrangement is re-homed there; a pending migrated one whose row is gone gets <c>instalment-removed-in-legacy</c>.</item>
@@ -76,12 +78,6 @@ internal sealed partial class BillingArrangementsPreload
             return;
         }
 
-        // Success-fee conditions (EXITO S or 1): not instalments; milestone 3 maps them from the Legacy Archive by the same key.
-        await foreach (var values in context.Source.QueryAsync("SELECT COUNT(*) AS n FROM ssjr.fat_condvencimentos v WHERE NVL(TO_CHAR(v.exito), 'N') IN ('S', '1')", ct))
-        {
-            report.Totals["sisjuriSuccessFeeRows"] = Convert.ToInt64(values["N"], CultureInfo.InvariantCulture);
-        }
-
         // How SISJURI sees each Caso for billing: its view RCR.VW_PASTAS_PREFAT_FAT (ATU:4156), which takes a contract child's fixed-fee
         // terms from its contract Caso (ATU:4215) and sets CONFERENCIA per branch; a copy without the view falls back to the Caso's own
         // columns (no CONFERENCIA: the Caso's column means something else).
@@ -104,9 +100,8 @@ internal sealed partial class BillingArrangementsPreload
         await foreach (var values in context.Source.QueryAsync("""
             SELECT v.cod_cliente, v.pasta, v.sequencia, v.valorbase, v.valoratualizado, TO_CHAR(v.datavencimento, 'YYYY-MM-DD') AS vencimento,
                    TO_CHAR(v.datainicial, 'YYYY-MM-DD') AS ref_inicial, TO_CHAR(v.datafinal, 'YYYY-MM-DD') AS ref_final, v.descricao, v.situacao, v.aprovado,
-                   v.instrucoes_revisor, v.fatura, v.orgncodig, v.woncodigo
+                   v.instrucoes_revisor, v.fatura, v.orgncodig, v.woncodigo, TO_CHAR(v.exito) AS exito
             FROM ssjr.fat_condvencimentos v
-            WHERE NVL(TO_CHAR(v.exito), 'N') NOT IN ('S', '1')
             ORDER BY NVL(v.datavencimento, NVL(v.datafinal, v.datainicial)), v.cod_cliente, v.pasta, v.sequencia
             """, ct))
         {
@@ -398,7 +393,7 @@ internal sealed partial class BillingArrangementsPreload
     }
 
     /// <summary>
-    /// Pending migrated SISJURI instalments whose legacy row is gone (or became a success fee): kept, with
+    /// Pending migrated SISJURI instalments whose legacy row is gone: kept, with
     /// <c>instalment-removed-in-legacy</c>, for the firm to decide. Read by id in pages of 500, each checked in one legacy query.
     /// </summary>
     private async Task SisjuriRemovedAsync(PreloadContext context, EntityReport report, CancellationToken ct)
@@ -421,7 +416,7 @@ internal sealed partial class BillingArrangementsPreload
             {
                 await foreach (var values in context.Source.QueryAsync($"""
                     SELECT v.cod_cliente, v.pasta, v.sequencia FROM ssjr.fat_condvencimentos v
-                    WHERE NVL(TO_CHAR(v.exito), 'N') NOT IN ('S', '1') AND (v.cod_cliente, v.pasta, v.sequencia) IN ({string.Join(", ", parts.Select(p => $"('{Esc(p[0])}', '{Esc(p[1])}', '{Esc(p[2])}')"))})
+                    WHERE (v.cod_cliente, v.pasta, v.sequencia) IN ({string.Join(", ", parts.Select(p => $"('{Esc(p[0])}', '{Esc(p[1])}', '{Esc(p[2])}')"))})
                     """, ct))
                 {
                     alive.Add(InstalmentKey(Text(values, "COD_CLIENTE")!, Text(values, "PASTA")!, Text(values, "SEQUENCIA")!));
@@ -450,7 +445,7 @@ internal sealed partial class BillingArrangementsPreload
     /// <summary>One <c>SSJR.FAT_CONDVENCIMENTOS</c> row as read; <see cref="Interpret"/> turns it into a status and its Data Issues.</summary>
     private sealed record SisjuriInstalment(
         string ClientText, string PastaText, string SequenceText, DateOnly? Due, DateOnly? From, DateOnly? To, decimal Base, decimal? Corrected,
-        string? Description, string? Note, string? Situation, bool Approved, string? Invoice, string? Office, string? WriteOff)
+        string? Description, string? Note, string? Situation, bool Approved, string? Invoice, string? Office, string? WriteOff, string? Exito)
     {
         public string Key { get; } = InstalmentKey(ClientText, PastaText, SequenceText);
         public string CasoKey { get; } = BillingArrangementsPreload.CasoKey(ClientText, PastaText);
@@ -464,7 +459,8 @@ internal sealed partial class BillingArrangementsPreload
             decimal? Number(string column) => values.GetValueOrDefault(column) is { } v and not DBNull ? Convert.ToDecimal(v, CultureInfo.InvariantCulture) : null;
             return new(Text(values, "COD_CLIENTE")!, Text(values, "PASTA")!, Text(values, "SEQUENCIA")!, Day(Text(values, "VENCIMENTO")), Day(Text(values, "REF_INICIAL")),
                 Day(Text(values, "REF_FINAL")), Number("VALORBASE") ?? 0m, Number("VALORATUALIZADO"), Text(values, "DESCRICAO"), Text(values, "INSTRUCOES_REVISOR"),
-                Text(values, "SITUACAO")?.Trim().ToUpperInvariant(), Text(values, "APROVADO") == "S", Text(values, "FATURA"), Text(values, "ORGNCODIG"), Text(values, "WONCODIGO"));
+                Text(values, "SITUACAO")?.Trim().ToUpperInvariant(), Text(values, "APROVADO") == "S", Text(values, "FATURA"), Text(values, "ORGNCODIG"), Text(values, "WONCODIGO"),
+                Text(values, "EXITO")?.Trim().ToUpperInvariant());
         }
 
         /// <summary>A repaired due date (null status when it can't be), the status as SISJURI writes it, and the Data Issues.</summary>
@@ -483,6 +479,11 @@ internal sealed partial class BillingArrangementsPreload
             }
 
             Corrected = InstalmentValues(Base, Corrected, found, zeroIsNotCorrected: false);
+            if (Exito is "S" or "1")
+            {
+                found.Add((BillingDataIssues.InstalmentFlaggedSuccess, Exito)); // billed as any instalment by SISJURI (OBJ:383)
+            }
+
             InstalmentStatus status;
             switch (Situation)
             {

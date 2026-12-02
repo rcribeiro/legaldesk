@@ -37,10 +37,10 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
         await LegacyAsync("UPDATE ldesk.sis_preferencia SET valor = 'S' WHERE nome = 'LD_BACKOFFICE'", ct);
         try
         {
-            // Readiness Scan: the 12 instalment rows read, the success fee counted apart, the Caso without a Matter a Problem.
+            // Readiness Scan: the 13 instalment rows read (the EXITO-flagged one is an instalment, OBJ:383), the Caso without a Matter a Problem.
             var scan = await PreloadRunner.RunAsync(services, "si_dry", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);
             var scanned = scan.For("fixed-fee-instalment");
-            Assert.Equal((12L, 11L, 1L), (scanned.Read, scanned.Created, scanned.Totals.GetValueOrDefault("sisjuriSuccessFeeRows")));
+            Assert.Equal((13L, 12L), (scanned.Read, scanned.Created));
             Assert.Equal(["instalment-without-matter:100/99/1"], scanned.Problems.Select(p => $"{p.Code}:{p.LegacyId}"));
 
             // Two rows per page, so pages and the next-number dictionary are crossed; then a re-run that changes nothing.
@@ -55,7 +55,7 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
             }
 
             var second = await PreloadRunner.RunAsync(services, "si_s", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
-            Assert.Equal((0L, 11L), (second.For("fixed-fee-instalment").Created, second.For("fixed-fee-instalment").Updated));
+            Assert.Equal((0L, 12L), (second.For("fixed-fee-instalment").Created, second.For("fixed-fee-instalment").Updated));
 
             await using (var tenant = services.CreateTenantScope("si_s"))
             {
@@ -64,13 +64,13 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
                     .ToDictionaryAsync(m => m.LegacyId!, m => m.Id, ct);
                 var group = await billing.Arrangements.AsNoTracking().SingleAsync(a => a.LegacySource == "ssjr.pasta" && a.LegacyId == "103/1", ct);
                 var instalments = await billing.Instalments.AsNoTracking().Where(i => i.LegacySource == BillingArrangementsPreload.SisjuriInstalmentSource).ToListAsync(ct);
-                Assert.Equal(11, instalments.Count);
+                Assert.Equal(12, instalments.Count);
 
-                // The group's six rows on its arrangement, numbered by due date across its three Casos; each status as SISJURI has it.
+                // The group's nine rows on its arrangement, numbered by due date across its three Casos; each status as SISJURI has it.
                 Assert.Equal(
                     [
                         "1:103/3/2:Billed:", "2:103/3/1:WrittenOff:won:77", "3:103/2/1:Billed:", "4:103/1/3:Billed:1/4001; 1/4002", "5:103/1/1:Pending:",
-                        "6:103/1/2:Pending:", "7:103/2/2:Pending:", "8:103/1/5:Billed:1/4004",
+                        "6:103/1/2:Pending:", "7:103/2/2:Pending:", "8:103/1/5:Billed:1/4004", "9:103/1/4:Billed:1/4005",
                     ],
                     instalments.Where(i => i.ArrangementId == group.Id).OrderBy(i => i.Number).Select(i => $"{i.Number}:{i.LegacyId}:{i.Status}:{i.LegacyInvoiceKey}"));
                 var first = instalments.Single(i => i.LegacyId == "103/1/1");
@@ -88,6 +88,7 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
                     .Where(i => i.Entity == BillingDataIssues.Instalment && i.Status == LegalDesk.Platform.DataIssues.Contracts.DataIssueStatus.Open).ToListAsync(ct))
                     .Select(i => $"{i.Code}:{i.LegacyId}:{i.LegacyValue}").ToList();
                 Assert.Contains("instalment-on-open-legacy-draft:103/1/2:1/812", issues);
+                Assert.Contains("instalment-flagged-success:103/1/4:S", issues); // migrated as an instalment, flagged for the firm
                 Assert.Contains("instalment-billed-without-invoice:103/2/1:", issues);
                 Assert.Contains("instalment-situation-unknown:103/3/2:X", issues);
                 Assert.Contains("instalment-value-rounded:102/1/1:1234.567", issues);
@@ -127,17 +128,18 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
                 var parity = tenant.ServiceProvider.GetRequiredService<BillingDbContext>().PrebillParityUnits.AsNoTracking();
                 var latest = await parity.MaxAsync(u => u.RunAt, ct);
                 var units = await parity
-                    .Where(u => u.RunAt == latest && (u.Number == 4001 || u.Number == 4003 || u.Number == 4004 || u.Number == 7304 || u.Number == 7305))
+                    .Where(u => u.RunAt == latest && (u.Number == 4001 || u.Number == 4003 || u.Number == 4004 || u.Number == 4005 || u.Number == 7304 || u.Number == 7305))
                     .OrderBy(u => u.Number).Select(u => new { u.UnitKey, u.Outcome, u.Reason, u.LegacyTotal, u.OurTotal }).ToListAsync(ct);
                 Assert.Equal(
                     [
                         $"rcr.fatura:1/4001:{PrebillParityOutcome.Equal}:", $"rcr.fatura:1/4003:{PrebillParityOutcome.OutOfScope}:matter-not-migrated",
-                        $"rcr.fatura:1/4004:{PrebillParityOutcome.Equal}:",
+                        $"rcr.fatura:1/4004:{PrebillParityOutcome.Equal}:", $"rcr.fatura:1/4005:{PrebillParityOutcome.Equal}:",
                         $"rcr.pre_fatura:7304:{PrebillParityOutcome.Equal}:", $"rcr.pre_fatura:7305:{PrebillParityOutcome.OutOfScope}:fixed-open-prebill",
                     ],
                     units.Select(u => $"{u.UnitKey}:{u.Outcome}:{u.Reason}"));
-                // 4004 billed 103/1/5 at its corrected 1100 (RCR.CONDICOESCASOSFATURA), which the migrated instalment bills too.
-                Assert.Equal([(4500m, 4500m), (990m, 990m), (800m, 800m)], units.Where(u => u.Outcome == PrebillParityOutcome.Equal).Select(u => (u.LegacyTotal, u.OurTotal)));
+                // 4004 billed 103/1/5 at its corrected 1100 (RCR.CONDICOESCASOSFATURA), which the migrated instalment bills too; 4005 the
+                // EXITO-flagged 103/1/4, an ordinary instalment.
+                Assert.Equal([(4500m, 4500m), (990m, 990m), (2700m, 2700m), (800m, 800m)], units.Where(u => u.Outcome == PrebillParityOutcome.Equal).Select(u => (u.LegacyTotal, u.OurTotal)));
             }
 
             Assert.Contains(second.For("fixed-fee-setting").Warnings, w => w.Code == "client-lead-days-not-migrated" && w.LegacyId == "999");
@@ -145,11 +147,12 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
             Assert.Contains(second.For("fixed-fee-setting").Warnings, w => w.Code == "client-code-ambiguous" && w.LegacyId == "106");
 
             // The delta: SISJURI canceled 103/1/3's invoice (back to N, no invoice, OBJ:777-782) and undid 103/3/1's write-off (ATU:7158-7160):
-            // neither is on a Pre-bill of ours, so both are pending again. A pending row that is no longer an instalment in SISJURI is kept,
-            // with a Data Issue for the firm to decide.
+            // neither is on a Pre-bill of ours, so both are pending again. A pending row gone from SISJURI is kept, with a Data Issue for
+            // the firm to decide.
             await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET situacao = 'N', fatura = NULL, orgncodig = NULL WHERE cod_cliente = 103 AND pasta = 1 AND sequencia = 3", ct);
             await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET situacao = 'N', woncodigo = NULL WHERE cod_cliente = 103 AND pasta = 3 AND sequencia = 1", ct);
-            await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET exito = 'S' WHERE cod_cliente = 103 AND pasta = 1 AND sequencia = 1", ct);
+            // (The test login may only update: the row "goes away" by taking another sequence, restored below.)
+            await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET sequencia = 91 WHERE cod_cliente = 103 AND pasta = 1 AND sequencia = 1", ct);
             var delta = await PreloadRunner.RunAsync(services, "si_s", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
             Assert.Equal(["instalment-removed-in-legacy:103/1/1"],
                 delta.For("fixed-fee-instalment").Issues.Where(i => i.Code == "instalment-removed-in-legacy").Select(i => $"{i.Code}:{i.LegacyId}"));
@@ -163,7 +166,7 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
         finally
         {
             await LegacyAsync("UPDATE ldesk.sis_preferencia SET valor = 'L' WHERE nome = 'LD_BACKOFFICE'", ct);
-            await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET exito = 'N' WHERE cod_cliente = 103 AND pasta = 1 AND sequencia = 1", ct);
+            await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET sequencia = 1 WHERE cod_cliente = 103 AND pasta = 1 AND sequencia = 91", ct);
             await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET situacao = 'F', fatura = 4001, orgncodig = 1 WHERE cod_cliente = 103 AND pasta = 1 AND sequencia = 3", ct);
             await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET situacao = 'W', woncodigo = 77 WHERE cod_cliente = 103 AND pasta = 3 AND sequencia = 1", ct);
         }
