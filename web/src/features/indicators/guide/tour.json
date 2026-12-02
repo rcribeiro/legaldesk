@@ -1,0 +1,66 @@
+{
+  "feature": "indicators",
+  "pages": ["/indicators"],
+  "tours": [
+    {
+      "id": "main",
+      "routes": ["/indicators"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-indicators']",
+          "title": {
+            "pt-BR": "Cotações e índices",
+            "en": "Exchange rates and indexes",
+            "es": "Tipos de cambio e índices"
+          },
+          "body": {
+            "pt-BR": "As cotações convertem valores entre moedas e os índices corrigem honorários fixos.",
+            "en": "Exchange rates convert amounts between currencies, and adjustment indexes update flat fees.",
+            "es": "Los tipos de cambio convierten montos entre monedas y los índices reajustan los honorarios fijos."
+          }
+        },
+        {
+          "target": "[data-tour='indicators-import']",
+          "title": { "pt-BR": "Importar agora", "en": "Import now", "es": "Importar ahora" },
+          "body": {
+            "pt-BR": "O LegalDesk importa a PTAX e os índices do Banco Central sozinho. Este botão busca o que falta na hora.",
+            "en": "LegalDesk imports PTAX rates and indexes from the Central Bank by itself. This button fetches what's missing right away.",
+            "es": "LegalDesk importa la PTAX y los índices del Banco Central por sí solo. Este botón trae lo que falta en el momento."
+          }
+        },
+        {
+          "target": "[data-tour='indicators-tabs']",
+          "title": {
+            "pt-BR": "Cotações, índices e moedas",
+            "en": "Rates, indexes and currencies",
+            "es": "Tipos de cambio, índices y monedas"
+          },
+          "body": {
+            "pt-BR": "Alterne entre as cotações, os índices de correção e as moedas do escritório.",
+            "en": "Switch between exchange rates, adjustment indexes and the firm's currencies.",
+            "es": "Cambia entre los tipos de cambio, los índices de reajuste y las monedas del estudio."
+          }
+        },
+        {
+          "target": "[data-tour='new-exchange-rate']",
+          "title": { "pt-BR": "Informar cotação", "en": "Enter rate", "es": "Ingresar tipo de cambio" },
+          "body": {
+            "pt-BR": "Informe a cotação de um dia quando o escritório usar uma cotação própria. Vale a do dia anterior à data da conversão.",
+            "en": "Enter a day's rate when the firm uses its own. A conversion uses the rate of the day before its date.",
+            "es": "Ingresa el tipo de cambio de un día cuando el estudio use uno propio. Una conversión usa el del día anterior a su fecha."
+          }
+        },
+        {
+          "target": "[data-tour='exchange-rates-list']",
+          "title": { "pt-BR": "Cotações", "en": "Exchange rates", "es": "Tipos de cambio" },
+          "body": {
+            "pt-BR": "As mais recentes primeiro, com a origem de cada uma: PTAX, informada ou do sistema anterior.",
+            "en": "Newest first, each with its source: PTAX, entered, or from the previous system.",
+            "es": "Las más recientes primero, cada una con su origen: PTAX, ingresado o del sistema anterior."
+          },
+          "optional": true
+        }
+      ]
+    }
+  ]
+}

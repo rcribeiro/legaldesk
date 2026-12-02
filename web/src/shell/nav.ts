@@ -154,6 +154,14 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: "configuration.manage",
       },
       {
+        to: "/indicators",
+        label: "indicators",
+        icon: "currency_exchange",
+        tour: "nav-indicators",
+        // Anyone may read them (the API asks only a signed-in User); the menu shows them to who keeps or bills with them.
+        permission: ["indicators.manage", "billing-arrangements.view", "prebills.view"],
+      },
+      {
         to: "/administration/exports",
         label: "exports",
         icon: "file_download",
