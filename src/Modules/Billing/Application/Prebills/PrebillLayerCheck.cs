@@ -43,8 +43,16 @@ internal sealed partial class PrebillLayerCheck(
     public async Task<IReadOnlyList<Guid>> RunNowAsync(CancellationToken ct)
     {
         var cutoff = clock.Now - PrebillReviewRequest.Kept;
-        while (await db.PrebillReviewRequests.Where(r => r.CreatedAt < cutoff).OrderBy(r => r.CreatedAt).Take(1000).ExecuteDeleteAsync(ct) > 0)
+        while (true)
         {
+            // By id, 500 at a time (a DELETE with ORDER BY … FETCH isn't portable to Oracle through EF).
+            var old = await db.PrebillReviewRequests.Where(r => r.CreatedAt < cutoff).OrderBy(r => r.CreatedAt).Select(r => r.Id).Take(500).ToListAsync(ct);
+            if (old.Count == 0)
+            {
+                break;
+            }
+
+            await db.PrebillReviewRequests.Where(r => old.Contains(r.Id)).ExecuteDeleteAsync(ct);
         }
 
         var drifted = new List<Guid>();

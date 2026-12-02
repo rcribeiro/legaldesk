@@ -56,11 +56,12 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
 
         // An edit of M1's first line: 60 → 90 min, 400,00 → 600,00. Only M1's section moves; the totals change by difference.
         var (m1, m2) = await SectionsAsync(s, prebill);
+        var before = await FirstLineValueAsync(s, prebill, m1.MatterId);
         var outcome = Assert.IsType<RecomputeDone>(await EditAsync(s, prebill, m1.MatterId, 90, 600m));
         Assert.False(outcome.RespreadNeeded);
         var edited = Assert.Single(outcome.Sections);
         Assert.Equal((m1.Position, 2, 2, false), (edited.Position, edited.ContentVersion, edited.AmountsVersion, edited.SpreadPending));
-        Assert.Equal(m1.FeesGross + 200m, edited.FeesGross);
+        Assert.Equal(m1.FeesGross + 600m - before, edited.FeesGross);
         Assert.Equal(2, outcome.Payors.Count);
         Assert.False((await DriftAsync(s, prebill)).Any); // equal to a full run of the money function, to the cent
         var (m1After, m2After) = await SectionsAsync(s, prebill);
@@ -142,7 +143,8 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
         {
             var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
             await db.PrebillMatters.Where(x => x.Id == m1.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.FeesNet, 1m), s.Ct);
-            await db.PrebillGroups.Where(g => g.PrebillId == prebill).OrderBy(g => g.Id).Take(1).ExecuteUpdateAsync(u => u.SetProperty(g => g.ValueSum, g => g.ValueSum + 1m), s.Ct);
+            var tampered = await db.PrebillGroups.Where(g => g.PrebillId == prebill).OrderBy(g => g.MatterPosition).Select(g => g.Id).FirstAsync(s.Ct);
+            await db.PrebillGroups.Where(g => g.Id == tampered).ExecuteUpdateAsync(u => u.SetProperty(g => g.ValueSum, g => g.ValueSum + 1m), s.Ct);
         }
 
         Assert.Equal([prebill], await s.CheckAsync());
@@ -209,6 +211,14 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
             await transaction.RollbackAsync(CancellationToken.None);
             throw;
         }
+    }
+
+    /// <summary>The value of the line <see cref="EditAsync"/> edits (the section's first time line by id).</summary>
+    private static async Task<decimal> FirstLineValueAsync(Setup s, Guid prebillId, Guid matterId)
+    {
+        await using var scope = s.Scope();
+        return await scope.ServiceProvider.GetRequiredService<BillingDbContext>().PrebillLines.AsNoTracking()
+            .Where(l => l.PrebillId == prebillId && l.MatterId == matterId && l.Kind == PrebillLineKind.Time).OrderBy(l => l.Id).Select(l => l.Value).FirstAsync(s.Ct);
     }
 
     private static async Task<LayerDrift> DriftAsync(Setup s, Guid prebillId)
