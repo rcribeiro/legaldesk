@@ -37,6 +37,10 @@ Los días hábiles son de lunes a viernes, menos los **feriados del estudio** (A
 
 En la migración desde LegalDesk 12, el cierre viene de las preferencias generales _PERIODO_CORTE_MENSAL_, _PERIODO_CORTE_DATA_, _PERIODO_CORTE_SEMANAL_, _PERIODO_CORTE_N_DIAS_ y de sus tolerancias (_días/hh:mm_). Las tolerancias se traen tal como están. El cierre quincenal es nuevo.
 
+## Recordatorios de horas faltantes
+
+**Enviar recordatorios de horas faltantes y resúmenes a los responsables** (activado por defecto) hace que LegalDesk avise a cada profesional, en días hábiles, cuando faltan horas en los días que aún puede registrar, y avise a los responsables de los grupos de trabajo sobre sus integrantes. **Tolerancia (minutos)**, de 0 a 120, ignora un día al que le falte hasta eso. Cada usuario elige la hora y la frecuencia del resumen en Preferencias › Notificaciones.
+
 ## Numeración
 
 Define cómo los **asuntos** y los **clientes** reciben su código.

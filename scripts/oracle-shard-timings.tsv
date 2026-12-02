@@ -47,6 +47,7 @@ MatterReviewQueriesTests	78
 MatterReviewRouteTests	44
 MatterSearchApiTests	453
 MigrationReportApiTests	168
+MissingTimeReminderTests	90
 ModuleOrderTests	0
 NotificationApiTests	184
 OfficeCalendarApiTests	48

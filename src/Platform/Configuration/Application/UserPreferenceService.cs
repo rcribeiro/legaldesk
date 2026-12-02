@@ -21,6 +21,24 @@ public sealed partial class UserPreferenceService(ConfigurationDbContext db, Tim
     public Task<string?> GetAsync(string login, string name, CancellationToken cancellationToken) =>
         db.UserPreferences.AsNoTracking().Where(p => p.UserName == login && p.Name == name).Select(p => p.Value).FirstOrDefaultAsync(cancellationToken);
 
+    public async Task<IReadOnlyDictionary<(string Login, string Name), string>> GetManyAsync(
+        IReadOnlyCollection<string> logins, IReadOnlyCollection<string> names, CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<(string, string), string>();
+        // IN lists of 500 (Oracle's limit is 1,000), a few names each: one indexed read per chunk.
+        foreach (var chunk in logins.Distinct(StringComparer.Ordinal).Chunk(500))
+        {
+            var rows = await db.UserPreferences.AsNoTracking().Where(p => chunk.Contains(p.UserName) && names.Contains(p.Name))
+                .Select(p => new { p.UserName, p.Name, p.Value }).ToListAsync(cancellationToken);
+            foreach (var row in rows)
+            {
+                result[(row.UserName, row.Name)] = row.Value;
+            }
+        }
+
+        return result;
+    }
+
     public async Task<IReadOnlyDictionary<string, string>> ListAsync(string userName, CancellationToken ct) =>
         await db.UserPreferences.AsNoTracking()
             .Where(p => p.UserName == userName)

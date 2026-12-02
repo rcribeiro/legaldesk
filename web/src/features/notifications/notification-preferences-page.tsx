@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/form";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
+import { ReminderPreferences } from "@/features/time-entries/reminder-preferences";
 
 import { NOTIFICATION_KINDS } from "./kinds";
 import { notificationMessages } from "./messages";
@@ -86,6 +87,7 @@ export function NotificationPreferencesPage() {
           </tbody>
         </Table>
       )}
+      <ReminderPreferences />
     </div>
   );
 }
