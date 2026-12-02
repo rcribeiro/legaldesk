@@ -154,6 +154,19 @@ Reads `SIS_PREFERENCIA` (`NOME`, `VALOR`; the lowest licence) for `UT_QUANT_MINU
 
 **Later work, noted:** the Legacy Archive copies `FAT_TIMESHEET` row by row; at this volume it needs bulk loading and comparing in the database (ADR-0030, consequences). Entries deleted in the legacy system after a Pre-load stay here until the Delta handles deletions (ADR-0017).
 
+## Amendment 2026-12-02: Productive Time and deferral (with `docs/specs/prebill-review.md`)
+
+This Spec owns two new fields on the Time Entry. The Pre-bill review and *Revisão por caso* only edit them.
+
+| Field | Column | pt-BR | en (UI) | es | Rules |
+|---|---|---|---|---|---|
+| productiveMinutes | `productive_minutes` (int, nullable; CHECK 0–1,440) | Tempo produtivo | Productive time | Tiempo productivo | Null follows Worked Time. It is set only by a review action (`time-entries.edit-productive-time`), rounded up to the Billing Increment, and never above Worked Time (`productive-above-worked`; LegalDesk 12 BackOffice `TEMPO_PRODUTIVO_MAIOR_QUE_TRABALHADO`; Domain Expert to confirm, `prebill-review.md` §7 D5). It never changes an amount. Productivity reports read `productive_minutes ?? duration_minutes`. Pre-load: LegalDesk 12 `HORA_PRODUTIVA`, null when equal to `HORA_TRABALHADA` (as `TR` §6 does for Billable Time) |
+| deferredUntil | `deferred_until` (date, nullable) | Acumulado até | Held until | Diferido hasta | Set when a Pre-bill review's deferral is released (`prebill-review.md` §3.6). A batch whose period ends before it skips the entry. Cleared when the entry is put on a Pre-bill |
+
+- **List fields** (Time entries list): `productiveMinutes` (range filter, sort, export "Tempo produtivo") and `deferredUntil` (filter, sort, export "Acumulado até"). Both are shown only to Users who see Billable Time (`TR` §8 step 1 visibility rule). Sorting everyone's entries by them scans the period, as for `billableMinutes`.
+- **Tenant Setting** `timeExpense.showProductiveTime` (default off; LegalDesk 12 `EXIBIR_TEMPO_PRODUTIVO_PREFAT`): when it is off, Productive Time is not shown on the Timesheet, *Revisão por caso* or the Pre-bill.
+- **Migrations:** both columns in both providers, added nullable with no backfill.
+
 ## Open questions for the Domain Expert
 
 Each was researched first; only what the code doesn't answer is asked.

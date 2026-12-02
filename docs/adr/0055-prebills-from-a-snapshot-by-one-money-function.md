@@ -2,6 +2,8 @@
 
 **Status:** Proposed 2026-12-01 for milestone 2 of the billing baseline. Builds on ADR-0045 (Billing Arrangements, discounts, Billing Issues), ADR-0047 (Pre-bill Batches), ADR-0041 as amended by ADR-0053 §8 (valuations from Billable Time) and ADR-0053 (Billing Review, hold setting). Extends ADR-0045 §5's rounding rule (product owner decision 35) to Payor splits. Behaviour, examples, Pre-load, Parity Run and plan: `docs/specs/prebill-emission.md` ("Spec").
 
+> **Amended by ADR-0057 (proposed 2026-12-02):** §2's reserved line overrides are replaced by edits written to the Time Entry; §4's sums per rounding group may be taken by the database in set-based emission, every money rule staying in `PrebillMath`; the Context's description of LegalDesk 12 BackOffice is corrected (one open revision per review cycle, not a copy per change).
+
 ## Context
 
 ADR-0045 decided that Pre-bills are emitted per Billing Arrangement, keep a snapshot of it, and itemise every discount; ADR-0047 decided how a batch runs them. What a Pre-bill **is** (its rows, what it copies, how it changes), **how its amounts are computed** and **what happens to the legacy pre-bills at Cutover** were left to this slice. The legacy systems answer them differently:

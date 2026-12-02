@@ -2,6 +2,8 @@
 
 **Status:** Accepted 2026-12-01 (product owner; §3 grants corrected the same day by ADR-0036 §11), from the owner's decisions of 2026-11-30 and 2026-12-01 and four Domain Expert answers (below). Amends ADR-0034 §1, ADR-0036 §8 (billed-as and billable), ADR-0041 §1 and ADR-0042 §3-§5 where each is named; the rest of those ADRs still applies. Behaviour, screens, permissions, Pre-load, Acceptance Examples and plan: `docs/specs/time-review-by-matter.md`.
 
+> **Partly superseded by ADR-0057 (proposed 2026-12-02):** §4's last bullet (entries on a Pre-bill are edited by the Pre-bill's reviewers, and the edits are written to the entry) and the target half of §7 (billed-as stays on the entry). §1 is amended for the Defer split.
+
 ## Context
 
 LegalDesk 12 reviews time on **two screens with one status**. *Revisão de Timesheet* lists the time of a Leader's Work Group Members; *Revisão de Timesheet por Caso* lists the time on the Matters where the User is the **Responsible Partner**, the **Matter Reviewer** or one of the Matter's other reviewers (`CAD_CASO_REVISORES`), whoever recorded it (`LD/WebAPI/Controllers/OData/RevisaoTimesheetPorCasoViewsController.cs:128-144`). Both write the same `FAT_TIMESHEET.FLUXO_APROVACAO` (Pending / Approved / Rejected), so whoever approves first approves for both, and an approved entry is frozen for everyone, billing fields included (`LD/Rule/Faturamento/LancamentoRevisado.cs:21,57-87`): a partner who wants to bill less of an entry the team Leader already approved must first mark it Pending again.

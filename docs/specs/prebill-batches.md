@@ -109,7 +109,7 @@ A batch **never cancels, replaces or changes** an existing Pre-bill, in any stat
 - Items already on an open Pre-bill are **not selected** (SISJURI's behaviour without the option, EPF:1190-1191, 1248-1249).
 - The arrangement's **other** pending items still get a new Pre-bill. Each Pre-bill keeps its own snapshot (`billing-arrangements.md` §2 rule 10).
 - The unit lists the open Pre-bills it left untouched, with links ("2 lançamentos já estão na pré-fatura 4512, em revisão"); if nothing else is pending, its outcome is *Nada a faturar* with that note.
-- To redo a Pre-bill, the reviewer or operator cancels it (Pre-bill review Spec), which frees its items, and runs the batch again.
+- A Pre-bill is corrected **in place** by its review (`docs/specs/prebill-review.md`): edits, write-off, defer, transfer and add. Cancelling is no longer the only way to redo it. When a fresh Pre-bill is still wanted, *Cancelar e gerar de novo* frees the items and runs a one-arrangement batch, and keeps the review's work: the edits are on the entries, and instructions and reviewer discounts are copied (`prebill-review.md` §3.3).
 
 ### 3.5 What a Draft Invoice ("minuta") is
 

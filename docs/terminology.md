@@ -303,6 +303,15 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | Included in the fixed fee (time line at no charge) | Incluído no honorário fixo | Incluido en el honorario fijo | `docs/specs/prebill-emission.md` §3.4 (SISJURI `VINCTSFATFIXO`). |
 | Cancel pre-bill | Cancelar pré-fatura | Cancelar prefactura | Permission `prebills.cancel` (ADR-0055). |
 | Forward / recall / return to review | Encaminhar / Recolher / Retornar à revisão | Enviar / retirar / devolver a revisión | |
+| Section reviewer (pre-bill) | Revisor do caso na pré-fatura (LD12 "Revisor") | Revisor del asunto en la prefactura | Glossary **Section Reviewer** (ADR-0057). en UI: *Matter reviewer* on the prebill screens. |
+| Section states | Pendente / Em revisão / Devolvida / Concluída / Concluída com restrições | Pendiente / En revisión / Devuelta / Concluida / Concluida con restricciones | en: Not started / In review / Returned / Done / Done with exceptions. |
+| Edit total | Editar total (LD12 "Alterar total do caso / da pré-fatura") | Ajustar total | Glossary **Edit Total**. en: *Adjust total* (proposal; not yet checked against a North American prebill product). |
+| Defer | Acumular (LD12 "Acumular lançamento") | Diferir | Glossary **Defer**. en: *Hold for later* (proposal, unverified); avoid *accumulate*. |
+| Remove from prebill | Retirar da pré-fatura | Quitar de la prefactura | |
+| Restore original | Voltar ao original (LD12 "Voltar valor original") | Volver al original | |
+| Billing instruction / invoice text / service phrase | Instrução ao faturamento / Texto da fatura (LD12 "Redação") / Frase de serviço | Instrucción a facturación / Texto de la factura / Frase de servicio | `docs/specs/prebill-review.md` §3.7. |
+| Productive time | Tempo produtivo (LD12) | Tiempo productivo | Glossary **Productive Time**. |
+| Update exchange rate | Atualizar câmbio | Actualizar tipo de cambio | At Draft Invoice / Invoice issue (`prebill-review.md` §3.10). |
 | Request changes | Solicitar ajuste | Solicitar ajuste | |
 | Mark reviewed / zero out | Marcar revisado / Zerar | Marcar como revisado / poner en cero | en: "Mark as reviewed" / "No charge". |
 | Transfer entry | Transferir | Transferir | en: "Transfer to another matter". |
