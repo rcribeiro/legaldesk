@@ -56,22 +56,24 @@ export function MethodTermsEditor({
 
   // The ended periods not billed yet: more than three bill only once confirmed (billing-methods-m3.md §3.2-3.3).
   const pendingBlock = pending && pending.count > 3 && pending.lastFrom && pending.firstFrom && pending.lastTo && (
-          <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-border p-3 text-xs">
-            <span>
-              {format(m.minimumPeriodsPending, {
-                count: String(pending.count),
-                from: date(pending.firstFrom),
-                to: date(pending.lastTo),
-              })}{" "}
-              {pending.confirmedThrough && pending.confirmedThrough >= pending.lastFrom
-                ? m.minimumPeriodsConfirmedNote
-                : m.minimumPeriodsNeedConfirm}
-            </span>
-            {onConfirmPeriods && !(pending.confirmedThrough && pending.confirmedThrough >= pending.lastFrom) && (
-              <Button type="button" size="sm" variant="outline" onClick={() => onConfirmPeriods(pending.lastFrom!)}>
-                {format(m.minimumPeriodsConfirm, { count: String(pending.count) })}
-              </Button>
-            );
+    <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-border p-3 text-xs">
+      <span>
+        {format(m.minimumPeriodsPending, {
+          count: String(pending.count),
+          from: date(pending.firstFrom),
+          to: date(pending.lastTo),
+        })}{" "}
+        {pending.confirmedThrough && pending.confirmedThrough >= pending.lastFrom
+          ? m.minimumPeriodsConfirmedNote
+          : m.minimumPeriodsNeedConfirm}
+      </span>
+      {onConfirmPeriods && !(pending.confirmedThrough && pending.confirmedThrough >= pending.lastFrom) && (
+        <Button type="button" size="sm" variant="outline" onClick={() => onConfirmPeriods(pending.lastFrom!)}>
+          {format(m.minimumPeriodsConfirm, { count: String(pending.count) })}
+        </Button>
+      )}
+    </div>
+  );
 
   if (method === "Mixed") {
     return (
@@ -134,8 +136,6 @@ export function MethodTermsEditor({
         <legend className="mb-1 text-sm font-semibold">{m.minimumTerms}</legend>
         <p className="text-xs text-muted-foreground">{m.minimumTermsHelp}</p>
         {pendingBlock}
-          </div>
-        )}
         <div className="grid gap-3 md:grid-cols-3">
           {field(
             "minimum.variant",
