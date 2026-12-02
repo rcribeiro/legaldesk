@@ -6,7 +6,7 @@ import { defineMessages, intlLocaleFor } from "@/i18n/locale";
 import { cn } from "@/lib/utils";
 
 import { Button } from "./button";
-import { dateOrder, dateText, daysIn, parseDate, shiftDate } from "./date-text";
+import { calendarMove, clampDate, dateOrder, dateText, daysIn, parseDate, shiftDate, weekStart } from "./date-text";
 import { Input } from "./form";
 import { Icon } from "./icon";
 
@@ -83,6 +83,8 @@ export function DateInput({
   const [touched, setTouched] = useState(false);
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Choosing a day returns the focus to the text field; Escape (or a click outside) to the calendar button.
+  const picked = useRef(false);
   const messageId = useId();
   const parsed = parseDate(text, order);
 
@@ -102,7 +104,8 @@ export function DateInput({
   const invalid = !!text.trim() && !parsed;
   // A date that isn't one is said under the field once the User leaves it; a date out of range is the page's to explain (it
   // knows why), as with the browser's own field: here it only blocks a native form submit and greys out in the calendar.
-  const problem = invalid && touched ? format(m.invalid, { pattern }) : null;
+  // When the wrapping Field already shows an error (it sets aria-invalid), that one message is the only alert.
+  const problem = invalid && touched && !props["aria-invalid"] ? format(m.invalid, { pattern }) : null;
   const validity = invalid
     ? format(m.invalid, { pattern })
     : parsed && min && parsed < min
@@ -150,7 +153,8 @@ export function DateInput({
           }}
         />
         {!disabled && !readOnly && (
-          <Popover.Root open={open} onOpenChange={setOpen}>
+          // The WAI-ARIA date picker dialog: modal, focus trapped inside, Escape closes it.
+          <Popover.Root open={open} onOpenChange={setOpen} modal>
             <Popover.Trigger asChild>
               <Button
                 type="button"
@@ -167,9 +171,12 @@ export function DateInput({
               <Popover.Content
                 align="end"
                 sideOffset={4}
+                aria-label={m.calendar}
                 className="z-50 rounded-md border bg-card p-3 text-sm text-card-foreground shadow-[var(--ds-elevation-sm)]"
-                onOpenAutoFocus={(e) => e.preventDefault()}
+                onOpenAutoFocus={(e) => e.preventDefault()} // the grid focuses its day
                 onCloseAutoFocus={(e) => {
+                  if (!picked.current) return; // back to the calendar button
+                  picked.current = false;
                   e.preventDefault();
                   inputRef.current?.focus();
                 }}
@@ -177,12 +184,12 @@ export function DateInput({
                 {open && (
                   <CalendarGrid
                     intl={intl}
-                    locale={locale}
                     selected={parsed}
                     min={min}
                     max={max}
                     labels={m}
                     onPick={(iso) => {
+                      picked.current = true;
                       setText(dateText(iso, order));
                       setTouched(true);
                       emit(iso);
@@ -209,10 +216,9 @@ function todayIso(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-/** A month of days to pick from (the WAI-ARIA date picker grid: arrows move a day or a week, Page Up/Down a month). */
+/** A month of days to pick from (the WAI-ARIA date picker grid: arrows a day or a week, Page Up/Down a month, Home/End the week). */
 function CalendarGrid({
   intl,
-  locale,
   selected,
   min,
   max,
@@ -220,7 +226,6 @@ function CalendarGrid({
   onPick,
 }: {
   intl: string;
-  locale: string;
   selected: string | null;
   min?: string;
   max?: string;
@@ -228,29 +233,30 @@ function CalendarGrid({
   onPick: (iso: string) => void;
 }) {
   const today = todayIso();
-  const [focus, setFocus] = useState(() => selected ?? (min && today < min ? min : max && today > max ? max : today));
+  // The one tab stop is always a day that can be chosen: a typed day in a closed period opens on the first one allowed.
+  const [focus, setFocus] = useState(() => clampDate(selected ?? today, min, max));
   const gridRef = useRef<HTMLTableElement>(null);
   const moved = useRef(true);
   const [year, month] = focus.split("-").map(Number) as [number, number];
-  // South America starts the week on Monday; Brazil and North America on Sunday.
-  const weekStart = locale === "es" ? 1 : 0;
+  // From the same locale as the typed order: Sunday in en-US and pt-BR, Monday in en-GB and es-AR.
+  const firstDay = weekStart(intl);
 
   const names = useMemo(() => {
     const long = new Intl.DateTimeFormat(intl, { weekday: "long", timeZone: "UTC" });
     const narrow = new Intl.DateTimeFormat(intl, { weekday: "narrow", timeZone: "UTC" });
     // 2026-01-04 is a Sunday.
     return Array.from({ length: 7 }, (_, i) => {
-      const day = new Date(Date.UTC(2026, 0, 4 + ((i + weekStart) % 7)));
+      const day = new Date(Date.UTC(2026, 0, 4 + ((i + firstDay) % 7)));
       return { long: long.format(day), narrow: narrow.format(day) };
     });
-  }, [intl, weekStart]);
+  }, [intl, firstDay]);
   const title = new Intl.DateTimeFormat(intl, { month: "long", year: "numeric", timeZone: "UTC" }).format(
     new Date(Date.UTC(year, month - 1, 1)),
   );
   const dayName = new Intl.DateTimeFormat(intl, { dateStyle: "full", timeZone: "UTC" });
 
   const first = `${year}-${String(month).padStart(2, "0")}-01`;
-  const lead = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() - weekStart + 7) % 7;
+  const lead = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() - firstDay + 7) % 7;
   const cells: (string | null)[] = [
     ...Array<null>(lead).fill(null),
     ...Array.from({ length: daysIn(year, month) }, (_, i) => shiftDate(first, { days: i })),
@@ -266,20 +272,16 @@ function CalendarGrid({
   }, [focus]);
 
   const onKeyDown = (e: KeyboardEvent) => {
-    const step: Record<string, { days?: number; months?: number }> = {
-      ArrowLeft: { days: -1 },
-      ArrowRight: { days: 1 },
-      ArrowUp: { days: -7 },
-      ArrowDown: { days: 7 },
-      PageUp: { months: -1 },
-      PageDown: { months: 1 },
-    };
-    const by = step[e.key];
-    if (!by) return;
+    const next = calendarMove(focus, e.key, firstDay, min, max);
+    if (next === null) return;
     e.preventDefault();
     moved.current = true;
-    setFocus(shiftDate(focus, by));
+    if (next === focus) gridRef.current?.querySelector<HTMLButtonElement>(`[data-day="${focus}"]`)?.focus();
+    else setFocus(next);
   };
+  // The month buttons stop where no day can be chosen.
+  const noEarlier = !!min && first <= min;
+  const noLater = !!max && shiftDate(first, { months: 1 }) > max;
 
   return (
     <div className="flex flex-col gap-2" role="group" aria-label={labels.calendar}>
@@ -289,7 +291,8 @@ function CalendarGrid({
           variant="ghost"
           size="icon"
           aria-label={labels.previousMonth}
-          onClick={() => setFocus(shiftDate(focus, { months: -1 }))}
+          disabled={noEarlier}
+          onClick={() => setFocus(clampDate(shiftDate(focus, { months: -1 }), min, max))}
         >
           <Icon name="chevron_left" />
         </Button>
@@ -301,7 +304,8 @@ function CalendarGrid({
           variant="ghost"
           size="icon"
           aria-label={labels.nextMonth}
-          onClick={() => setFocus(shiftDate(focus, { months: 1 }))}
+          disabled={noLater}
+          onClick={() => setFocus(clampDate(shiftDate(focus, { months: 1 }), min, max))}
         >
           <Icon name="chevron_right" />
         </Button>

@@ -63,3 +63,59 @@ export function shiftDate(iso: string, by: { days?: number; months?: number }): 
 function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
+
+// CLDR's regions whose week starts on Sunday or Saturday (the rest start on Monday), for browsers without Intl week info.
+const SUNDAY_FIRST = new Set(
+  "AG AS BD BR BS BT BW BZ CA CN CO DM DO ET GT GU HK HN ID IL IN JM JP KE KH KR LA MH MM MO MT MX MZ NI NP PA PE PH PK PR PT PY SA SG SV TH TT TW UM US VE VI WS YE ZA ZW".split(
+    " ",
+  ),
+);
+const SATURDAY_FIRST = new Set("AE AF BH DJ DZ EG IQ IR JO KW LY OM QA SD SY".split(" "));
+
+/**
+ * The first day of the week (0 Sunday … 6 Saturday) where an Intl locale is spoken: Sunday in en-US and pt-BR, Monday in en-GB
+ * and es-AR. The same locale as {@link dateOrder}, so a calendar's week and its typed dates always agree.
+ */
+export function weekStart(intlLocale: string): number {
+  try {
+    const locale = new Intl.Locale(intlLocale) as Intl.Locale & {
+      getWeekInfo?: () => { firstDay: number };
+      weekInfo?: { firstDay: number };
+    };
+    const info = locale.getWeekInfo?.() ?? locale.weekInfo;
+    if (info) return info.firstDay % 7;
+    const region = locale.maximize().region ?? "";
+    return SUNDAY_FIRST.has(region) ? 0 : SATURDAY_FIRST.has(region) ? 6 : 1;
+  } catch {
+    return 0;
+  }
+}
+
+/** An ISO date brought inside [min, max] (either may be missing). */
+export function clampDate(iso: string, min?: string, max?: string): string {
+  if (min && iso < min) return min;
+  if (max && iso > max) return max;
+  return iso;
+}
+
+/**
+ * Where a key moves a calendar's focused day (the WAI-ARIA date picker grid): arrows a day or a week, Page Up/Down a month,
+ * Home/End the first and last day of the week. Kept inside [min, max], so the focus never lands on a day that can't be chosen.
+ * Null for any other key.
+ */
+export function calendarMove(focus: string, key: string, firstDay: number, min?: string, max?: string): string | null {
+  const [y, m, d] = focus.split("-").map(Number) as [number, number, number];
+  const weekday = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() - firstDay + 7) % 7;
+  const by: Record<string, { days?: number; months?: number }> = {
+    ArrowLeft: { days: -1 },
+    ArrowRight: { days: 1 },
+    ArrowUp: { days: -7 },
+    ArrowDown: { days: 7 },
+    PageUp: { months: -1 },
+    PageDown: { months: 1 },
+    Home: { days: -weekday },
+    End: { days: 6 - weekday },
+  };
+  const step = by[key];
+  return step ? clampDate(shiftDate(focus, step), min, max) : null;
+}

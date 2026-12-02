@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { INTL_LOCALE } from "../../i18n/locale.ts";
-import { dateOrder, dateText, parseDate, shiftDate } from "./date-text.ts";
+import { calendarMove, clampDate, dateOrder, dateText, parseDate, shiftDate, weekStart } from "./date-text.ts";
 
 test("each language writes dates in its own order", () => {
   assert.equal(dateOrder(INTL_LOCALE["pt-BR"]), "dmy");
@@ -55,4 +55,33 @@ test("the calendar moves by days and months", () => {
   assert.equal(shiftDate("2026-03-01", { days: -1 }), "2026-02-28");
   assert.equal(shiftDate("2026-01-31", { months: 1 }), "2026-02-28");
   assert.equal(shiftDate("2026-01-15", { months: -1 }), "2025-12-15");
+});
+
+test("the week starts where the language's locale says, as the typed order does", () => {
+  assert.equal(weekStart("en-US"), 0);
+  assert.equal(weekStart("pt-BR"), 0);
+  assert.equal(weekStart("en-GB"), 1); // an en app on a British browser: dd/mm and Monday
+  assert.equal(dateOrder("en-GB"), "dmy");
+  assert.equal(weekStart("es-AR"), 1);
+});
+
+test("the calendar's focus starts and stays on a day that can be chosen", () => {
+  // A typed day before min (a closed period) opens on min.
+  assert.equal(clampDate("2026-03-10", "2026-04-01"), "2026-04-01");
+  assert.equal(clampDate("2026-05-10", undefined, "2026-04-30"), "2026-04-30");
+  assert.equal(clampDate("2026-04-10", "2026-04-01", "2026-04-30"), "2026-04-10");
+  // Moves: a day, a week, a month, the week's ends (Sunday-first and Monday-first).
+  assert.equal(calendarMove("2026-04-15", "ArrowRight", 0), "2026-04-16");
+  assert.equal(calendarMove("2026-04-15", "ArrowUp", 0), "2026-04-08");
+  assert.equal(calendarMove("2026-04-15", "PageDown", 0), "2026-05-15");
+  assert.equal(calendarMove("2026-04-15", "Home", 0), "2026-04-12"); // Wednesday → Sunday
+  assert.equal(calendarMove("2026-04-15", "Home", 1), "2026-04-13"); // → Monday
+  assert.equal(calendarMove("2026-04-15", "End", 1), "2026-04-19");
+  // Never past min or max.
+  assert.equal(calendarMove("2026-04-01", "ArrowLeft", 0, "2026-04-01"), "2026-04-01");
+  assert.equal(calendarMove("2026-04-03", "ArrowUp", 0, "2026-04-01"), "2026-04-01");
+  assert.equal(calendarMove("2026-04-03", "PageUp", 0, "2026-04-01"), "2026-04-01");
+  assert.equal(calendarMove("2026-04-29", "PageDown", 0, undefined, "2026-04-30"), "2026-04-30");
+  assert.equal(calendarMove("2026-04-29", "End", 0, undefined, "2026-04-30"), "2026-04-30");
+  assert.equal(calendarMove("2026-04-15", "Enter", 0), null);
 });
