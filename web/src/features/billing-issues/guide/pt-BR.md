@@ -16,7 +16,7 @@ A geração de pré-faturas também registra aqui o que impede a pré-fatura de 
 - **Regra incompleta**, **honorário fixo incompleto** ou **parcela sem aprovação**: falta algo na regra, ou a regra exige aprovar as parcelas e uma que vence no período ainda não foi aprovada.
 - **Horas aguardando revisão por caso**: o escritório ligou **Segurar pré-faturas até a revisão por caso** (em Configurações) e algum lançamento do período ainda não foi revisado.
 - **Valores dos lançamentos em atualização**: uma mudança de valor-hora ainda estava sendo aplicada; gere de novo em alguns minutos.
-- **Forma de cobrança ainda não disponível**: a geração de pré-faturas atende cobrança por hora, honorário fixo parcelado e valor mínimo, sem correção; regras com outra forma ficam com esta pendência.
+- **Forma de cobrança ainda não disponível**: a geração de pré-faturas atende cobrança por hora, honorário fixo parcelado, misto e valor mínimo, sem correção; regras com outra forma ficam com esta pendência.
 - **Muitos períodos de valor mínimo de uma vez**: mais de três períodos terminaram sem ser cobrados (a referência inicial do fixo está no passado). Na regra, use **Cobrar os períodos** ou mude a referência inicial.
 
 Corrigida a causa, a próxima geração de pré-faturas dessa regra a gera e a pendência se resolve sozinha.

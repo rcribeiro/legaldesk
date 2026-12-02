@@ -102,3 +102,32 @@ public static class MinimumFee
     private static decimal Excess(decimal hours, int minutes, int allowance) =>
         minutes <= 0 || minutes <= allowance ? 0m : Money.Round(hours * (minutes - allowance) / minutes);
 }
+
+/// <summary>
+/// The Misto excess (billing-methods-m3.md §3.2; billing-arrangements.md §4.3): what one Excess Period's hours bill above the Allowance.
+/// Pure, decimal only. SISJURI <c>pdCalculaValor</c>, OBJ:12743-12765; tested by <c>ExcessFeeTests</c>.
+/// </summary>
+public static class ExcessFee
+{
+    /// <summary>
+    /// The excess of a period whose hours are worth <paramref name="hours"/> over <paramref name="minutes"/>: as a value, max(H − A, 0); as
+    /// hours, the minutes above the allowance at the period's average value per minute (one rounding at the end, where SISJURI rounds
+    /// the average first: Parity Run <c>misto-average-rounding</c>). <see cref="MinimumResult.Billed"/> is the excess,
+    /// <see cref="MinimumResult.Minimum"/> the allowance in value (0 for an hours allowance).
+    /// </summary>
+    public static MinimumResult Compute(ExcessTerms terms, decimal hours, int minutes)
+    {
+        hours = Money.Round(hours);
+        var (allowance, excess) = terms.AllowanceKind switch
+        {
+            AllowanceKind.Value => (Money.Round(terms.AllowanceValue ?? throw new ArgumentException("No allowance.", nameof(terms))),
+                Math.Max(hours - Money.Round(terms.AllowanceValue.Value), 0m)),
+            AllowanceKind.Hours => (0m, Above(hours, minutes, (int)Math.Round((terms.AllowanceHours ?? throw new ArgumentException("No allowance.", nameof(terms))) * 60m))),
+            _ => throw new ArgumentException("The excess has no allowance.", nameof(terms)),
+        };
+        return new MinimumResult(allowance, hours, minutes, excess, excess - hours);
+    }
+
+    private static decimal Above(decimal hours, int minutes, int allowance) =>
+        minutes <= 0 || minutes <= allowance ? 0m : Money.Round(hours * (minutes - allowance) / minutes);
+}

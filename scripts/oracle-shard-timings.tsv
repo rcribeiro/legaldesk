@@ -30,6 +30,7 @@ DatasetScopeParityCoverageTests	0
 DemoSeedTests	123
 DurationConformanceTests	0
 EbillingApiTests	227
+ExcessFeeTests	1
 ExportApiTests	392
 ExportPerformanceTests	0
 FeeTypeApiTests	316

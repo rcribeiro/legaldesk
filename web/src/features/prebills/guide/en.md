@@ -53,6 +53,10 @@ An entry recorded after its period was billed goes on the next pre-bill: the per
 
 A fixed-fee installment is included when it's pending, falls due by the period's end date (plus the configured lead days) and, if the arrangement requires it, has been approved.
 
+### Mixed fee
+
+For a **mixed** arrangement, the pre-bill bills the flat fee's installments due in the period, as for a flat fee, and each excess period that ended by the batch's end date and hasn't been billed. The period's time shows at its value and an **Included in the flat fee** line takes off what the flat fee already includes (the allowance, as an amount or as hours): what's left is the excess. If the time doesn't go past the allowance, the period comes to zero and its time is billed by it. An entry recorded after its period was billed goes on the next pre-bill, for the difference it makes to the excess only.
+
 ## Discounts and payors
 
 Each matter on the pre-bill shows its gross fees, the **discounts** on separate lines with where each comes from (**Arrangement**, **Matter** or **Payor**), and its net fees.

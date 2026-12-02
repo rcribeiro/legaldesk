@@ -219,7 +219,7 @@ internal sealed class PrebillService(
     /// </summary>
     public static readonly IReadOnlySet<string> InstalmentWithoutAmounts = new HashSet<string>(StringComparer.Ordinal)
     {
-        "number", "reference", "description", "Description", "period", "variant", "discountPercent", "allowanceHours",
+        "number", "reference", "description", "Description", "period", "variant", "discountPercent", "allowanceHours", "allowanceKind", "late",
     };
 
     /// <summary>

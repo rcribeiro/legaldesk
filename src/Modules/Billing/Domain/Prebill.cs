@@ -203,6 +203,12 @@ public enum PrebillLineKind
     /// negative, the discount on the minimum or the hours its allowance covers. Its source is the <see cref="BillingPeriod"/>.
     /// </summary>
     MinimumAdjustment,
+
+    /// <summary>
+    /// What a Misto Excess Period's Allowance covers (billing-methods-m3.md §3.2): negative, so the period's hours bill only their excess
+    /// ("Franquia do contrato"). Its source is the <see cref="BillingPeriod"/>, as for <see cref="MinimumAdjustment"/>.
+    /// </summary>
+    ExcessAllowance,
 }
 
 /// <summary>
