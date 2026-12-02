@@ -39,6 +39,7 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         new(PrebillParityOutcome.LegacyValueTyped, "adr-0055"),
         new(PrebillParityOutcome.TermsChanged, "adr-0055"),
         new(PrebillParityOutcome.ValuationExplained, "adr-0041"),
+        new(PrebillParityOutcome.CapPerCaso, "spec:billing-methods-m3"),
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -73,7 +74,8 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             await ReadableAsync(context, "SELECT hora_revisada FROM ldesk.fat_prefatura_timesheet WHERE 1 = 0", ct),
             await ReadableAsync(context, "SELECT sequencia, valida FROM ssjr.condvencimentos_fatura WHERE 1 = 0", ct)
                 && await ReadableAsync(context, "SELECT fixo FROM rcr.fatura WHERE 1 = 0", ct),
-            await ReadableAsync(context, "SELECT parcela, valor_base FROM rcr.condicoescasosfatura WHERE 1 = 0", ct));
+            await ReadableAsync(context, "SELECT parcela, valor_base FROM rcr.condicoescasosfatura WHERE 1 = 0", ct),
+            await ReadableAsync(context, "SELECT saldofatproxfat, valorutilfat FROM rcr.pre_fatpasta WHERE 1 = 0", ct));
         var codes = new LegacyCodes(context.Source); // one per run: each Client read once
         foreach (var page in units.Chunk(PageSize))
         {
@@ -143,6 +145,10 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
                 case PrebillParityOutcome.ValuationExplained:
                     report.Count("outcome:prebill-valuation-explained");
                     report.Warning("prebill-valuation-explained", key);
+                    break;
+                case PrebillParityOutcome.CapPerCaso:
+                    report.Count("outcome:prebill-cap-per-caso");
+                    report.Warning("prebill-cap-per-caso", key);
                     break;
                 default:
                     report.Count($"outcome:{result.Outcome}");
@@ -367,7 +373,8 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
     /// <param name="Instalments">SISJURI's instalment links to invoices (<c>SSJR.CONDVENCIMENTOS_FATURA</c>) and the invoices' <c>FIXO</c>
     /// are readable: fixed units are compared on their instalments (§7.1).</param>
     /// <param name="Billed">SISJURI's billed value of each instalment per invoice (<c>RCR.CONDICOESCASOSFATURA.VALOR_BASE</c>) is readable.</param>
-    private sealed record Optional(bool Multipayer, bool Pasta, bool Mirror, bool Instalments, bool Billed);
+    /// <param name="InvoiceCap">The pre-bill's Casos carry the per-invoice cap's cut and draw (<c>PRE_FATPASTA.SALDOFATPROXFAT</c>, <c>VALORUTILFAT</c>, OBJ:9409-9416).</param>
+    private sealed record Optional(bool Multipayer, bool Pasta, bool Mirror, bool Instalments, bool Billed, bool InvoiceCap = false);
 
     /// <param name="Fixed">The pre-bill bills a fixed fee (<c>TPCOBFIXO = 'S'</c>); with <paramref name="Hourly"/> too it is a Misto or Valor
     /// mínimo, which milestone 3 brings in scope.</param>
@@ -383,7 +390,14 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         public string Key => $"{Client}/{Caso}/{Sequence}";
     }
 
-    private sealed record Pasta(string Client, string Caso, decimal Time, decimal FlatFee, decimal CapExcess, decimal Spread);
+    /// <param name="CapExcess">The overall cap's cut (<c>DESCONTO</c> = <c>descontoexcedido</c>, OBJ:12929, 9415).</param>
+    /// <param name="InvoiceCut">The per-invoice cap's cut, carried to later invoices (<c>SALDOFATPROXFAT</c> = <c>saldofinalproxfat</c>, OBJ:12899).</param>
+    /// <param name="Draw">What the Caso drew from its carried balance (<c>VALORUTILFAT</c>, OBJ:12903-12906).</param>
+    private sealed record Pasta(string Client, string Caso, decimal Time, decimal FlatFee, decimal CapExcess, decimal Spread, decimal InvoiceCut = 0m, decimal Draw = 0m)
+    {
+        /// <summary>What the caps did to the Caso's fees (billing-methods-m3.md §6: the cut and draw lines of ours).</summary>
+        public decimal Caps => Draw - InvoiceCut - CapExcess;
+    }
 
     private sealed record Invoice(long Org, long Number, long Prebill, string Payor, decimal Share, decimal Fees, decimal Discount, bool Typed, decimal? Original, string? Currency);
 
@@ -442,11 +456,13 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
                 Decimal(r, "VALOR_FAT_H") ?? 0m, Decimal(r, "DESCONTO") ?? 0m, Text(r, "TPCOBFIXO") == "S", Text(r, "TPCOBHORA") == "S");
         }
 
+        var capColumns = optional.InvoiceCap ? $", {Num("saldofatproxfat")}, {Num("valorutilfat")}" : "";
         await foreach (var r in context.Source.QueryAsync(
-            $"SELECT {Num("num_pre_fat")}, cliente, pasta, {Num("valor_h")}, {Num("valor_tabelado")}, {Num("desconto")}, {Num("desconto2")} FROM rcr.pre_fatpasta WHERE num_pre_fat IN ({numbers})", ct))
+            $"SELECT {Num("num_pre_fat")}, cliente, pasta, {Num("valor_h")}, {Num("valor_tabelado")}, {Num("desconto")}, {Num("desconto2")}{capColumns} FROM rcr.pre_fatpasta WHERE num_pre_fat IN ({numbers})", ct))
         {
             Add(result.Pastas, Long(r, "NUM_PRE_FAT"), new Pasta(Key(r, "CLIENTE"), Key(r, "PASTA"), Decimal(r, "VALOR_H") ?? 0m,
-                Decimal(r, "VALOR_TABELADO") ?? 0m, Decimal(r, "DESCONTO") ?? 0m, Decimal(r, "DESCONTO2") ?? 0m));
+                Decimal(r, "VALOR_TABELADO") ?? 0m, Decimal(r, "DESCONTO") ?? 0m, Decimal(r, "DESCONTO2") ?? 0m,
+                Decimal(r, "SALDOFATPROXFAT") ?? 0m, Decimal(r, "VALORUTILFAT") ?? 0m));
         }
 
         var open = page.Where(p => p.Kind == ParityUnitKind.Open).Select(p => p.Number).ToList();
@@ -749,7 +765,29 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
 
     private sealed record UnitParts(
         ParityUnit Unit, IReadOnlyList<(Guid MatterId, string Code, string Client, string Caso)> Matters, bool? TermsDiffer, bool? GroupingDiffers,
-        IReadOnlyList<(Guid MatterId, decimal Legacy, decimal? Ours)> Instalments);
+        IReadOnlyList<(Guid MatterId, decimal Legacy, decimal? Ours)> Instalments, MathCap? Cap = null);
+
+    /// <summary>
+    /// The caps a capped hourly unit is replayed with (billing-methods-m3.md §6, Parity Run): the state SISJURI's amounts imply, since the
+    /// run replays the legacy window and not the balances of the day. Per-invoice: the billed fees after it (<i>B</i> = Σ VALOR_H − Σ cut +
+    /// Σ draw) as the cap, with the net draw as the carried balance, so the function cuts or draws exactly SISJURI's total; overall: what
+    /// is left = <i>B</i> − Σ DESCONTO, billed at 0,00 when it is nothing. The arithmetic (the spread over Matters and months, the discounts
+    /// on the billed fees, the Payor split) is then compared; SISJURI's own cut per Caso shows as <see cref="PrebillParityOutcome.CapPerCaso"/>.
+    /// Null without cap amounts.
+    /// </summary>
+    private static MathCap? CapFor(IReadOnlyList<Pasta> pastas)
+    {
+        var (cut, draw, excess) = (pastas.Sum(p => p.InvoiceCut), pastas.Sum(p => p.Draw), pastas.Sum(p => p.CapExcess));
+        if (cut == 0m && draw == 0m && excess == 0m)
+        {
+            return null;
+        }
+
+        var fees = pastas.Sum(p => p.Time);
+        var afterInvoiceCap = fees - cut + draw;
+        decimal? invoiceCap = cut != 0m || draw != 0m ? afterInvoiceCap : null;
+        return new MathCap(invoiceCap, Math.Max(draw - cut, 0m), excess != 0m ? afterInvoiceCap - excess : null, BillWhenExhausted: true);
+    }
 
     private Guid? MatterOf(LegacyPage legacy, OurPage ours, string client, string caso) =>
         legacy.CasoIds.TryGetValue((client, caso), out var id) && ours.Matters.TryGetValue(id, out var matter) ? matter : null;
@@ -776,7 +814,7 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             : fixedUnit && kind == ParityUnitKind.Open ? "fixed-open-prebill"
             : fixedUnit && links.Any(l => !legacy.AmbiguousCasos.Contains((l.Client, l.Caso)) && MatterOf(legacy, ours, l.Client, l.Caso) is null) ? "matter-not-migrated"
             : pastas.Any(p => p.FlatFee != 0m) ? "flat-fee-services"
-            : pastas.Any(p => p.CapExcess != 0m) ? "cap"
+            : fixedUnit && pastas.Any(p => p.CapExcess != 0m) ? "cap"
             : items.Any(i => i.Currency is { } c && c != header.Currency) || invoices.Any(i => i.Currency is { } c && c != header.Currency) ? "conversion"
             : items.Count == 0 && links.Count == 0 && !(fixedUnit && invoices.Count > 0) ? "no-fees"
             : pastas.Select(p => (p.Client, p.Caso)).Concat(items.Select(i => (i.Client, i.Caso))).Concat(links.Select(l => (l.Client, l.Caso)))
@@ -855,7 +893,7 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         {
             var own = pastas.Where(p => p.Client == m.Client && p.Caso == m.Caso).ToList();
             var billed = instalments.Where(i => i.MatterId == m.MatterId).Sum(i => i.Legacy);
-            return new ParityMatter(m.MatterId, m.Code, fixedUnit ? 0m : own.Sum(p => p.Time), billed, own.Sum(p => p.Spread));
+            return new ParityMatter(m.MatterId, m.Code, fixedUnit ? 0m : own.Sum(p => p.Time), billed, own.Sum(p => p.Spread), fixedUnit ? 0m : own.Sum(p => p.Caps));
         }).ToList();
 
         // Payors: the invoices' own (invoiced), else the pre-bill's override, else the mother Caso's multipayer rows, else the Client.
@@ -903,7 +941,7 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
 
         var unit = new ParityUnit(key, kind, parityMatters, lines, payors, standard, header.FeesBilled - header.StandardDiscount - spread, typed,
             ImpliedStandardPercentDiffers: termsChanged, ReviewEditNotSynced: reviewEdit, OutOfScope: outOfScope);
-        return new(unit, unitMatters, termsDiffer, groupingDiffers, instalments);
+        return new(unit, unitMatters, termsDiffer, groupingDiffers, instalments, fixedUnit ? null : CapFor(pastas));
     }
 
     /// <summary>
@@ -936,7 +974,8 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             [.. parts.Unit.Payors.Select((p, i) => new MathPayor(PrebillParity.PayorId(i), p.Share))], [], matterDiscounts,
             parts.Matters.ToDictionary(m => m.MatterId, m => m.Code), time,
             [.. parts.Instalments.Select(i => new InstalmentAmount(i.MatterId, useLegacyValues ? i.Legacy : i.Ours ?? i.Legacy))], parts.Matters.Select(m => m.MatterId),
-            spread != 0m ? new MathInvoiceDiscount(DiscountKind.FixedAmount, spread) : null);
+            spread != 0m ? new MathInvoiceDiscount(DiscountKind.FixedAmount, spread) : null) with
+        { Cap = parts.Cap };
     }
 
     private static void Add<TKey, TValue>(Dictionary<TKey, List<TValue>> map, TKey key, TValue value)

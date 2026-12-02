@@ -256,6 +256,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:prebill-valuation-explained": "Diferença só nos valores das horas",
     "divergence:prebill-valuation-explained.help":
       "Toda a diferença vem de lançamentos cujo valor já foi explicado na conferência de valores das horas (arredondamento, valor zero no sistema anterior, valor-hora próprio ou lançamento faturado). A conta da pré-fatura é a mesma.",
+    "divergence:prebill-cap-per-caso": "Limite dividido de outro jeito entre os casos",
+    "divergence:prebill-cap-per-caso.help":
+      "A pré-fatura (ao lado) tinha limite em mais de um caso. O SISJURI aplicava o limite aos honorários de cada caso; aqui o mesmo total cortado ou usado do saldo é dividido entre os casos pelos honorários de cada um. O total da pré-fatura é o mesmo.",
     "divergence:initials-taken.help":
       "A sigla do profissional já estava em uso no LegalDesk (por um profissional cadastrado antes da virada, ou por outra sigla que só difere em maiúsculas e minúsculas). Como a sigla é única, recebeu um sufixo, por exemplo ABC~2.",
     "divergence:daily-hour-limit-not-positive": "Limite de horas por dia zerado",
@@ -692,6 +695,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:prebill-valuation-explained": "Differences only in time values",
     "divergence:prebill-valuation-explained.help":
       "The whole difference comes from time entries whose value the time value check already explained (rounding, a zero in the previous system, a personal rate, or a billed entry). The prebill's arithmetic is the same.",
+    "divergence:prebill-cap-per-caso": "Fee cap split differently among the matters",
+    "divergence:prebill-cap-per-caso.help":
+      "The prebill (shown) had a fee cap on more than one matter. SISJURI applied the cap to each matter's own fees; here the same total cut or drawn from the carried-over amount is split among the matters by their fees. The prebill's total is the same.",
     "divergence:initials-taken.help":
       "The timekeeper's initials were already in use in LegalDesk (by a timekeeper added before the cutover, or by other initials differing only in case). Initials are unique, so a suffix was added, for example ABC~2.",
     "divergence:daily-hour-limit-not-positive": "Zero daily hour limit",
@@ -1133,6 +1139,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:prebill-valuation-explained": "Diferencias solo en el valor de las horas",
     "divergence:prebill-valuation-explained.help":
       "Toda la diferencia viene de registros de tiempo cuyo valor ya explicó el control del valor de las horas (redondeo, un cero en el sistema anterior, una tarifa propia o un registro facturado). La cuenta de la prefactura es la misma.",
+    "divergence:prebill-cap-per-caso": "Tope repartido de otra forma entre los asuntos",
+    "divergence:prebill-cap-per-caso.help":
+      "La prefactura (al lado) tenía tope en más de un asunto. SISJURI aplicaba el tope a los honorarios de cada asunto; aquí el mismo total cortado o usado del saldo se reparte entre los asuntos por los honorarios de cada uno. El total de la prefactura es el mismo.",
     "divergence:initials-taken.help":
       "La sigla del profesional ya estaba en uso en LegalDesk (por un profesional registrado antes del paso a producción, o por otra sigla que solo difiere en mayúsculas y minúsculas). Como la sigla es única, recibió un sufijo, por ejemplo ABC~2.",
     "divergence:daily-hour-limit-not-positive": "Límite de horas por día en cero",

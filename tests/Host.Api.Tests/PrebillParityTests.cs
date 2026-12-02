@@ -15,7 +15,7 @@ public sealed class PrebillParityTests
     private static readonly Guid E2 = Guid.Parse("00000000-0000-0000-0000-0000000000c2");
 
     /// <summary>The input the run builds: the lines' values (legacy or ours), each Matter's standard %, the legacy shares, the spread discount.</summary>
-    private static PrebillMathResult Compute(ParityUnit unit, bool legacyValues, decimal standardPercent = 10m) =>
+    private static PrebillMathResult Compute(ParityUnit unit, bool legacyValues, decimal standardPercent = 10m, MathCap? cap = null) =>
         PrebillMath.Compute(new(
             [.. unit.Matters.Select(m => new MathMatter(m.MatterId, m.Code,
                 [.. unit.Lines.Where(l => l.MatterId == m.MatterId && l.EntryId is not null)
@@ -23,10 +23,10 @@ public sealed class PrebillParityTests
                 [], standardPercent == 0m ? null : standardPercent))],
             [],
             [.. unit.Payors.Select((p, i) => new MathPayor(PrebillParity.PayorId(i), p.Share))],
-            unit.Matters.Sum(m => m.SpreadDiscount) is var spread && spread != 0m ? new MathInvoiceDiscount(DiscountKind.FixedAmount, spread) : null));
+            unit.Matters.Sum(m => m.SpreadDiscount) is var spread && spread != 0m ? new MathInvoiceDiscount(DiscountKind.FixedAmount, spread) : null, Cap: cap));
 
-    private static ParityResult Classify(ParityUnit unit, decimal standardPercent = 10m) =>
-        PrebillParity.Classify(unit, Compute(unit, legacyValues: true, standardPercent), Compute(unit, legacyValues: false, standardPercent));
+    private static ParityResult Classify(ParityUnit unit, decimal standardPercent = 10m, MathCap? cap = null) =>
+        PrebillParity.Classify(unit, Compute(unit, legacyValues: true, standardPercent, cap), Compute(unit, legacyValues: false, standardPercent, cap));
 
     private static ParityUnit Open(decimal time, decimal standard, IReadOnlyList<ParityLine> lines, IReadOnlyList<ParityPayor>? payors = null, decimal spread = 0m) =>
         new("rcr.pre_fatura:1", ParityUnitKind.Open, [new ParityMatter(M1, "103/0001", time, 0m, spread)], lines,
@@ -51,6 +51,43 @@ public sealed class PrebillParityTests
         // VALOR_FAT_H 450.01 over Σ VALOR_H 450: every Matter, discount and Payor matches, the unit's total doesn't.
         var unit = Open(450m, 45m, [Line(E1, 225m), Line(E2, 225m)]) with { Total = 405.01m };
         Assert.Equal(PrebillParityOutcome.Differs, Classify(unit).Outcome);
+    }
+
+    [Fact]
+    public void A_capped_unit_replays_the_cap_its_amounts_imply_and_is_equal_on_one_matter()
+    {
+        // billing-methods-m3.md §6: SISJURI's per-invoice cap of 1.000,00 cut 400,00 off 1.400,00 (SALDOFATPROXFAT), then 10% on the
+        // 1.000,00 billed. Replayed with the cap the amounts imply (B = 1.400,00 − 400,00 as the cap, nothing carried): the same.
+        var unit = new ParityUnit("rcr.pre_fatura:2", ParityUnitKind.Open, [new ParityMatter(M1, "103/0001", 1400m, 0m, 0m, Caps: -400m)],
+            [Line(E1, 700m), Line(E2, 700m)], [new ParityPayor("103", 100m)], 100m, 900m);
+        var result = Classify(unit, cap: new MathCap(1000m, 0m, null, true));
+        Assert.Equal(PrebillParityOutcome.Equal, result.Outcome);
+        var matter = Assert.Single(result.Amounts, a => a.Level == ParityLevel.Matter);
+        Assert.Equal((1000m, 1000m), (matter.LegacyGross, matter.OurGross));
+    }
+
+    [Fact]
+    public void A_capped_unit_whose_cut_sisjuri_took_from_one_caso_is_cap_per_caso()
+    {
+        // Two Casos: SISJURI caps 103/1's own 1.400,00 at 1.000,00 (cut 400,00) and leaves 103/2's 600,00; the platform cuts the same
+        // 400,00 from the arrangement's 2.000,00, spread by fees (280,00 / 120,00). Same total, other split: explained, not differs.
+        var lines = new[] { Line(E1, 1400m), new ParityLine(E2.ToString(), E2, M2, 600m, 600m, null) };
+        var unit = new ParityUnit("rcr.pre_fatura:3", ParityUnitKind.Open,
+            [new ParityMatter(M1, "103/0001", 1400m, 0m, 0m, Caps: -400m), new ParityMatter(M2, "103/0002", 600m, 0m, 0m)],
+            lines, [new ParityPayor("103", 100m)], 160m, 1440m);
+        var result = Classify(unit, cap: new MathCap(1600m, 0m, null, true));
+        Assert.Equal(PrebillParityOutcome.CapPerCaso, result.Outcome);
+        Assert.Equal([(1000m, 1120m), (600m, 480m)],
+            result.Amounts.Where(a => a.Level == ParityLevel.Matter).Select(a => (a.LegacyGross, a.OurGross)));
+    }
+
+    [Fact]
+    public void A_capped_unit_whose_cap_total_differs_is_flagged()
+    {
+        // One Matter, SISJURI's cut 400,00 but the replayed cap cuts 300,00: nothing explains it.
+        var unit = new ParityUnit("rcr.pre_fatura:4", ParityUnitKind.Open, [new ParityMatter(M1, "103/0001", 1400m, 0m, 0m, Caps: -400m)],
+            [Line(E1, 1400m)], [new ParityPayor("103", 100m)], 100m, 900m);
+        Assert.Equal(PrebillParityOutcome.Differs, Classify(unit, cap: new MathCap(1100m, 0m, null, true)).Outcome);
     }
 
     [Fact]

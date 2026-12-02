@@ -31,7 +31,7 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
 
         var report = await PreloadRunner.RunAsync(services, "prebill_parity", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         var parity = report.For("prebill-parity");
-        Assert.Equal(19L, parity.Read); // 11 open (7299 is closed and not invoiced), 4 invoiced (9006 is canceled) and 4 fixed invoice groups
+        Assert.Equal(20L, parity.Read); // 12 open (7299 is closed and not invoiced), 4 invoiced (9006 is canceled) and 4 fixed invoice groups
 
         await using (var scope = services.CreateTenantScope("prebill_parity"))
         {
@@ -50,6 +50,7 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
                     [7208] = PrebillParityOutcome.TermsChanged,
                     [7209] = PrebillParityOutcome.ValuationFlagged,
                     [7210] = PrebillParityOutcome.Differs,
+                    [7211] = PrebillParityOutcome.Equal, // per-invoice cap cut 50,00 (05-rcr-caps-synthetic.sql), replayed with the cap it implies
                     [7301] = PrebillParityOutcome.Equal,
                     [7302] = PrebillParityOutcome.PayorCent,
                     [7303] = PrebillParityOutcome.LegacyValueTyped,
@@ -73,6 +74,8 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
             Assert.Equal([118.13m, 118.13m], payors.Select(p => p.LegacyGross));
             Assert.Equal(236.25m, payors.Sum(p => p.OurGross));
             Assert.All(payors, p => Assert.True(p.Predicted));
+            var capped = await db.PrebillParityAmounts.AsNoTracking().SingleAsync(a => a.UnitId == units[7211].Id && a.Level == ParityLevel.Matter, ct);
+            Assert.Equal((400m, 400m), (capped.LegacyGross, capped.OurGross));
             var invoiced = await db.PrebillParityAmounts.AsNoTracking().Where(a => a.UnitId == units[7301].Id).ToListAsync(ct);
             Assert.Equal((450m, 450m), (invoiced.Single(a => a.Level == ParityLevel.Matter).LegacyGross, invoiced.Single(a => a.Level == ParityLevel.Matter).OurGross));
             Assert.All(invoiced.Where(a => a.Level == ParityLevel.Payor), p => Assert.False(p.Predicted));
