@@ -127,7 +127,9 @@ internal sealed class FirmHolidayService(
 
         var before = new Held(holiday.ToDay(), holiday.Place);
         holiday.Update(data, user, time.GetUtcNow());
-        if (await RefusalAsync(before, holiday, ct) is { } refusal)
+        // A rename (same day, kind, hours and place) keeps the business days as they were: the guards (the Cut-off) aren't asked.
+        var sameDays = before.Day with { Name = "" } == holiday.ToDay() with { Name = "" } && before.Place == holiday.Place;
+        if (!sameDays && await RefusalAsync(before, holiday, ct) is { } refusal)
         {
             return Outcome<FirmHoliday>.Invalid([refusal]);
         }
@@ -291,7 +293,8 @@ internal sealed class FirmHolidayService(
         var offices = inputs.Any(i => i.Scope == HolidayScope.Office)
             ? (await officeLocations.ListOfficesAsync(ct)).Select(o => o.Id).ToHashSet()
             : [];
-        return new Lookups(existing, countries, states, municipalities, offices);
+        var thisYear = TimeZoneInfo.ConvertTime(time.GetUtcNow(), BusinessCalendar.DefaultTimeZone).Year;
+        return new Lookups(existing, countries, states, municipalities, offices, thisYear);
     }
 
     private static (FirmHolidayData? Data, List<FieldProblem> Problems) Validate(FirmHolidayInput input, FirmHoliday? saved, Lookups lookups)
@@ -381,11 +384,34 @@ internal sealed class FirmHolidayService(
         }
 
         var data = new FirmHolidayData(date, input.EveryYear ?? false, name, scope, country, uf, municipality, office, input.HoursOff, input.CountsForDeadlines ?? false, code);
+        // An edit that keeps the day, the kind and the place (a rename) is never checked again: a migrated pair stays editable.
+        var scopeKey = HolidayScopes.Key(scope, country, uf, municipality, office);
+        if (saved is not null && saved.EveryYear == data.EveryYear && saved.Date == FirmHoliday.Normalize(data.Date, data.EveryYear) && saved.ScopeKey == scopeKey)
+        {
+            return problems.Count > 0 ? (null, problems) : (data, problems);
+        }
+
         // A second holiday on the same day and scope changes nothing; refused so the list stays readable (checked here, not
-        // only by the index, to say why). Holidays of other scopes on the same day are fine: a calendar is a set of days.
-        if (lookups.Existing.Any(h => h.Id != id && h.SameDayAs(data)))
+        // only by the index, to say why). Holidays of other scopes on the same day are fine: a calendar is a set of days. In one
+        // scope, a yearly holiday and a dated one on its day and month are the same day too:
+        //  - a dated holiday on a yearly holiday's day and month is refused;
+        //  - a yearly holiday is refused only when a dated one on its day and month falls this year or later: past dated rows are
+        //    history (the Cut-off may forbid deleting them), and the yearly holiday changes nothing on those days.
+        var others = lookups.Existing.Where(h => h.Id != id && h.ScopeKey == scopeKey).ToList();
+        bool SameDayAndMonth(FirmHoliday h) => h.Date.Month == data.Date.Month && h.Date.Day == data.Date.Day;
+        if (others.Any(h => h.SameDayAs(data)))
         {
             problems.Add(new("date", "duplicate-holiday", "There is already a holiday on this day."));
+        }
+        else if (!data.EveryYear && others.FirstOrDefault(h => h.EveryYear && SameDayAndMonth(h)) is { } yearly)
+        {
+            problems.Add(new("date", "duplicate-yearly-holiday", $"\"{yearly.Name}\" is already a holiday on this day every year.",
+                new Dictionary<string, string> { ["name"] = yearly.Name }));
+        }
+        else if (data.EveryYear && others.Where(h => !h.EveryYear && SameDayAndMonth(h) && h.Date.Year >= lookups.ThisYear).OrderBy(h => h.Date).FirstOrDefault() is { } dated)
+        {
+            problems.Add(new("date", "duplicate-dated-holiday", $"\"{dated.Name}\" is already a holiday on {dated.Date:yyyy-MM-dd}; delete it before repeating this day every year.",
+                new Dictionary<string, string> { ["name"] = dated.Name, ["date"] = dated.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }));
         }
 
         return problems.Count > 0 ? (null, problems) : (data, problems);
@@ -486,8 +512,9 @@ internal sealed class FirmHolidayService(
     }
 
     /// <summary>What validation reads.</summary>
+    /// <param name="ThisYear">The Tenant's current year: dated holidays before it never block a yearly one.</param>
     private sealed record Lookups(
-        List<FirmHoliday> Existing, HashSet<string> Countries, HashSet<string> States, HashSet<string> Municipalities, HashSet<Guid> Offices);
+        List<FirmHoliday> Existing, HashSet<string> Countries, HashSet<string> States, HashSet<string> Municipalities, HashSet<Guid> Offices, int ThisYear);
 
     /// <summary>A holiday as the calendars hold it: its day and where it applies.</summary>
     internal sealed record Held(FirmHolidayDay Day, HolidayPlace Place);

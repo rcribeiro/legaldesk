@@ -36,7 +36,7 @@ Cada widget carrega por conta própria: uma lenta ou com problema não atrasa as
 
 Mostra as horas que você lançou nesta semana (de segunda a domingo) ou neste mês, contra a sua **meta de horas**.
 
-- A meta de cada dia útil são as **horas por dia** do seu cadastro de profissional naquele mês. Se as horas por dia mudaram de um mês para o outro, cada mês usa as suas.
+- A meta de cada dia útil são as **horas por dia** do seu cadastro de profissional naquele mês. Se as horas por dia mudaram de um mês para o outro, cada mês usa as suas. Nada é esperado antes do dia em que você começou no escritório (a **Data de entrada** do seu cadastro) nem depois do dia da saída.
 - Dia útil é um dia útil da unidade do profissional naquele mês: de segunda a sexta, sem os **feriados do escritório** que valem para ela (Administração › Feriados do escritório): os de todo o escritório, os nacionais, os do estado e do município da unidade e os da própria unidade. Sem unidade no mês, valem os de todo o escritório e os nacionais. Num feriado de meio período, a meta do dia é a jornada menos as horas sem expediente (por exemplo, 8 h − 4 h = 4 h).
 - Contam todas as horas lançadas, faturáveis ou não, inclusive em fins de semana.
 - A marca na barra é a **meta até hoje**: os dias úteis até hoje, inclusive. Você está **Na meta** quando o lançado chega a ela; senão, aparece **Abaixo do esperado** e quanto falta.

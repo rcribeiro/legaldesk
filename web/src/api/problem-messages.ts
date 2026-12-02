@@ -23,6 +23,9 @@ export const problemMessages = defineMessages({
     "too-long": "Texto longo demais.",
     "future-date": "A data não pode estar no futuro.",
     "duplicate-holiday": "Já existe um feriado neste dia.",
+    "duplicate-yearly-holiday": "Já existe um feriado neste dia: {name}, que se repete todo ano.",
+    "duplicate-dated-holiday":
+      "Já existe um feriado de data única neste dia e mês: {name}, em {date}. Exclua-o antes de repetir este dia todo ano.",
     "holiday-in-closed-period":
       "Este feriado mudaria dias já fechados pelo corte de timesheet (fechados até {date}). Só é possível alterar feriados depois dessa data.",
     "period-closed":
@@ -207,6 +210,9 @@ export const problemMessages = defineMessages({
     "too-long": "This text is too long.",
     "future-date": "The date can't be in the future.",
     "duplicate-holiday": "There's already a holiday on this day.",
+    "duplicate-yearly-holiday": "There's already a holiday on this day: {name}, every year.",
+    "duplicate-dated-holiday":
+      "There's already a holiday on this day and month: {name}, on {date}. Delete it before repeating this day every year.",
     "holiday-in-closed-period":
       "This holiday would change days the timesheet cut-off has already closed (closed through {date}). Only holidays after that date can change.",
     "period-closed":
@@ -392,6 +398,9 @@ export const problemMessages = defineMessages({
     "too-long": "El texto es demasiado largo.",
     "future-date": "La fecha no puede ser futura.",
     "duplicate-holiday": "Ya hay un feriado en este día.",
+    "duplicate-yearly-holiday": "Ya hay un feriado en este día: {name}, que se repite todos los años.",
+    "duplicate-dated-holiday":
+      "Ya hay un feriado en este día y mes: {name}, el {date}. Elimínalo antes de repetir este día todos los años.",
     "holiday-in-closed-period":
       "Este feriado cambiaría días ya cerrados por el cierre de horas (cerrados hasta el {date}). Solo se pueden cambiar feriados posteriores a esa fecha.",
     "period-closed":

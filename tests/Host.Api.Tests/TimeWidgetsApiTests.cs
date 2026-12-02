@@ -43,6 +43,11 @@ public sealed class TimeWidgetsApiTests(DatabaseFixture database)
         var week = HoursTarget.ExpectedDays(dora, new(2026, 11, 30), new(2026, 12, 6), HoursTarget.MondayToFriday).ToList();
         Assert.Equal([480m, 450m, 450m, 450m, 450m], week.Select(d => d.ExpectedMinutes));
 
+        // Nothing expected before the day the Professional started, though the first period starts on the 1st (I-08).
+        var ana = Professional.Create(Guid.NewGuid(), Data(new DateOnly(2026, 11, 26)), new PeriodValues(category, false, 8m), "test", now);
+        Assert.Equal([new DateOnly(2026, 11, 26), new DateOnly(2026, 11, 27), new DateOnly(2026, 11, 30)],
+            HoursTarget.ExpectedDays(ana, new(2026, 11, 1), new(2026, 11, 30), HoursTarget.MondayToFriday).Select(d => d.Day));
+
         // Nothing expected after the day the Professional left.
         dora.Deactivate(new DateOnly(2026, 12, 2), "Saiu", "test", now);
         Assert.Equal(2, HoursTarget.ExpectedDays(dora, new(2026, 12, 1), new(2026, 12, 31), HoursTarget.MondayToFriday).Count());
