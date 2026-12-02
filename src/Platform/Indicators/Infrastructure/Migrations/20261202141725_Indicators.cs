@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace LegalDesk.Platform.Indicators.Infrastructure.Migrations
 {
     /// <inheritdoc />
-    public partial class Indicators : Migration
+    public partial class Indicators : Microsoft.EntityFrameworkCore.Migrations.Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
