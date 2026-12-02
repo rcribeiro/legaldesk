@@ -195,7 +195,7 @@ jobs:
           retention-days: 7
 
   backend-oracle:
-    # Five shards in parallel (scripts/test-oracle-shard.sh; `make test-oracle-shard SHARD=n` runs one locally): the
+    # Six shards in parallel (scripts/test-oracle-shard.sh; `make test-oracle-shard SHARD=n` runs one locally): the
     # Host.Api.Tests classes are packed by their measured times (scripts/oracle-shard-timings.tsv; a class with no row fails
     # the run, so a new class adds an estimate), and the last shard also runs every other test project plus the Pre-load.
     # Each shard uploads its xUnit reports (oracle-timings-N) and any hang dump (oracle-hang-N), and warns past 25 minutes:
@@ -208,7 +208,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5] # SHARDS in scripts/test-oracle-shard.sh
+        shard: [1, 2, 3, 4, 5, 6] # SHARDS in scripts/test-oracle-shard.sh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -269,7 +269,7 @@ jobs:
           retention-days: 7
 
       - name: Pre-load from the synthetic legacy Oracle into PostgreSQL
-        if: ${{ matrix.shard == 5 }}
+        if: ${{ matrix.shard == 6 }}
         run: dotnet test --project tests/Migration.Tests
         env:
           LEGALDESK_TEST_LEGACY: "1"
