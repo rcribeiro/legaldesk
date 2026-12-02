@@ -64,7 +64,7 @@ public sealed class NarrativeShortcut : IVersioned
         UpdatedAt = now;
     }
 
-    public static string KeyOf(string abbreviation) => ListText.SearchKey(abbreviation.Trim());
+    public static string KeyOf(string abbreviation) => ListText.SearchKey(abbreviation.Trim()) ?? "";
 
     internal void SetLegacyKey(string source, string id)
     {
