@@ -130,6 +130,8 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
         // A Caso alone keeps its own arrangement, which takes its settings: m-7 hourly with a cap, in dollars.
         Assert.Equal(("HORA-LG", "USD"), (feeTypes[own["m-7"].FeeTypeId!.Value], own["m-7"].Currency));
         Assert.Equal(new CapTerms { Currency = "USD", OverallAmount = 50000m, OpeningConsumed = 45000m, InvoiceAmount = 10000m }, own["m-7"].Caps);
+        // SISJURI's invoiced consumption comes with the cap slice: until then the remaining is unknown, never the full cap.
+        Assert.Equal((true, (decimal?)null), (own["m-7"].CapsFromPreload, own["m-7"].CapRemaining));
         Assert.Equal([(persons["p-acme"], 50m), (persons["p-globex"], 50m)], own["m-7"].Payors.Select(p => (p.PersonId, p.Share)).OrderBy(p => p.PersonId == persons["p-acme"] ? 0 : 1));
         // m-4 is billed by a LegalDesk 12 rule, and Caso 1 of client 100 matches two Matters: SISJURI leaves them as they are.
         Assert.False(await billing.Coverage.AnyAsync(c => (c.MatterId == matters["m-4"] || c.MatterId == matters["m-1"]) && c.ArrangementId == group.Id, ct));
@@ -147,6 +149,26 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
                 "invoice-copy-not-migrated:m-20:103/9", "invoice-copy-not-migrated:m-21:103/9", "matter-discount-invalid:m-21:150",
             ],
             issues.Select(i => $"{i.Code}:{i.LegacyId}:{i.LegacyValue}").Order(StringComparer.Ordinal));
+
+        // A Valor mínimo whose LIMHORADESC is out of range (150%) is never read as a plain minimum: no variant, and a Data Issue on each
+        // member with the legacy value (billing-methods-m3.md §6). Restored afterwards.
+        await LegacyAsync("UPDATE rcr.pasta SET excedentefixo = 'S', limhoradesc = 150 WHERE cod_cliente = 103 AND pasta = 1", ct);
+        try
+        {
+            await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+            await using var after = services.CreateTenantScope("sg_preload");
+            var minimum = await after.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking().SingleAsync(a => a.LegacySource == "ssjr.pasta", ct);
+            Assert.Equal(("MINIMO", (MinimumVariant?)null), (feeTypes[minimum.FeeTypeId!.Value], minimum.MinimumVariant));
+            var invalid = await after.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
+                .Where(i => i.Code == "method-terms-invalid" && i.Status == LegalDesk.Platform.DataIssues.Contracts.DataIssueStatus.Open).ToListAsync(ct);
+            Assert.Equal(["m-12:LIMHORADESC=150", "m-20:LIMHORADESC=150", "m-21:LIMHORADESC=150"],
+                invalid.Select(i => $"{i.LegacyId}:{i.LegacyValue}").Order(StringComparer.Ordinal));
+        }
+        finally
+        {
+            await LegacyAsync("UPDATE rcr.pasta SET excedentefixo = 'N', limhoradesc = 1 WHERE cod_cliente = 103 AND pasta = 1", ct);
+            await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        }
     }
 
     [Fact]

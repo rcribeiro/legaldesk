@@ -1,5 +1,3 @@
-using LegalDesk.Platform.Tenancy.Contracts;
-
 namespace LegalDesk.Modules.Billing.Domain;
 
 /// <summary>What a Misto fixed fee includes before the excess is billed (glossary: Allowance; spec billing-methods-m3.md §3.2).</summary>
@@ -95,6 +93,16 @@ public sealed record CapTerms
 
     /// <summary>The per-invoice cap (<c>VALORLIMITEFAT</c>).</summary>
     public decimal? InvoiceAmount { get; init; }
+}
+
+/// <summary>The overall cap's remaining (billing-methods-m3.md §3.4; SISJURI <c>RCR.LIMITE</c>: never below zero).</summary>
+public static class CapMath
+{
+    /// <summary>Null without an overall cap, or while SISJURI's consumption of a migrated cap is still to come (unknown, not zero).</summary>
+    public static decimal? Remaining(decimal? cap, decimal? opening, decimal? legacyConsumed, bool fromPreload, decimal reserved) =>
+        cap is not { } amount || (fromPreload && legacyConsumed is null)
+            ? null
+            : Math.Max(amount - (opening ?? 0m) - (legacyConsumed ?? 0m) - reserved, 0m);
 }
 
 /// <summary>Which rule a <see cref="BillingPeriod"/> belongs to.</summary>
@@ -229,16 +237,16 @@ public sealed class CapLedgerEntry
 
     public static CapLedgerEntry Create(Guid arrangementId, Guid? prebillId, CapLedgerKind kind, decimal amount, string currency, string user, DateTimeOffset now,
         (string Source, string Id)? legacy = null) => new()
-    {
-        Id = Guid.CreateVersion7(now),
-        ArrangementId = arrangementId,
-        PrebillId = prebillId,
-        Kind = kind,
-        Amount = amount,
-        Currency = currency,
-        At = now,
-        CreatedBy = user,
-        LegacySource = legacy?.Source,
-        LegacyId = legacy?.Id,
-    };
+        {
+            Id = Guid.CreateVersion7(now),
+            ArrangementId = arrangementId,
+            PrebillId = prebillId,
+            Kind = kind,
+            Amount = amount,
+            Currency = currency,
+            At = now,
+            CreatedBy = user,
+            LegacySource = legacy?.Source,
+            LegacyId = legacy?.Id,
+        };
 }

@@ -67,7 +67,9 @@ En el **mixto**, además de las condiciones del fijo, completa el **excedente**:
 
 En el **valor mínimo**, el mínimo es el **monto base** del fijo y el período es la **periodicidad** del fijo. En **Cálculo**, un acuerdo nuevo usa _el mayor entre las horas y el mínimo_. Los acuerdos traídos del sistema anterior pueden usar uno de los otros dos cálculos que tenía: _excedente más el mínimo con descuento_ (el descuento se aplica al mínimo aunque las horas lo superen) o _mínimo más las horas que superen las incluidas_. Si el sistema anterior no decía cuál era, el campo queda en blanco y el acuerdo queda incompleto hasta que alguien elija.
 
-En los tipos **con tope**, completa el **tope general** (para todo el acuerdo), el **tope por factura** (para cada prefactura) o ambos, en la **moneda de los topes** (en blanco, la moneda del acuerdo). El **saldo inicial consumido** es lo que ya se había consumido del tope general antes de este sistema. La pantalla muestra el **disponible del tope general**, lo **consumido en prefacturas** y el **saldo a facturar** del tope por factura; esos valores no se escriben.
+En los tipos **con tope**, completa el **tope general** (para todo el acuerdo), el **tope por factura** (para cada prefactura) o ambos, en la **moneda de los topes** (en blanco, la moneda del acuerdo). El **saldo inicial consumido** es lo que ya se había consumido del tope general antes de este sistema. La pantalla muestra el **disponible del tope general**, lo **consumido en prefacturas** y el **saldo a facturar** del tope por factura; esos valores no se escriben. En un acuerdo traído de SISJURI, el disponible aparece como desconocido hasta que se migre lo consumido del tope en SISJURI.
+
+Sin el permiso **Ver importes de facturación**, ves las condiciones sin sus montos (monto base del fijo, franquicia en monto, topes y saldos), no puedes filtrar ni ordenar la lista por ellos y exportas la lista sin esas columnas; al guardar, los montos del acuerdo quedan como estaban.
 
 ## Descuentos
 

@@ -16,7 +16,7 @@ internal sealed class CapLedgerService(BillingDbContext db)
     public async Task<CapLedgerPage?> ListAsync(Guid arrangementId, DateTimeOffset? beforeAt, Guid? beforeId, int pageSize, CancellationToken ct)
     {
         var state = await db.Arrangements.AsNoTracking().IgnoreAutoIncludes().Where(a => a.Id == arrangementId)
-            .Select(a => new { a.CapCurrency, a.Currency, a.CapOverallAmount, a.CapOpeningConsumed, a.CapReserved, a.CarriedBalance })
+            .Select(a => new { a.CapCurrency, a.Currency, a.CapOverallAmount, a.CapOpeningConsumed, a.CapLegacyConsumed, a.CapsFromPreload, a.CapReserved, a.CarriedBalance })
             .FirstOrDefaultAsync(ct);
         if (state is null)
         {
@@ -32,9 +32,9 @@ internal sealed class CapLedgerService(BillingDbContext db)
 
         var rows = await query.OrderByDescending(e => e.At).ThenByDescending(e => e.Id).Take(size + 1).ToListAsync(ct);
         var page = rows.Take(size).ToList();
-        decimal? remaining = state.CapOverallAmount is { } cap ? Math.Max(cap - (state.CapOpeningConsumed ?? 0m) - state.CapReserved, 0m) : null;
         return new CapLedgerPage(
-            state.CapCurrency ?? state.Currency, new CapStateView(state.CapReserved, remaining, state.CarriedBalance),
+            state.CapCurrency ?? state.Currency,
+            CapStateView.Of(state.CapOverallAmount, state.CapOpeningConsumed, state.CapLegacyConsumed, state.CapsFromPreload, state.CapReserved, state.CarriedBalance),
             page.Select(e => new CapLedgerView(e.Id, e.Kind, e.Amount, e.Currency, e.PrebillId, e.At, e.CreatedBy, e.LegacyId)).ToList(),
             rows.Count > size ? new CapLedgerCursor(page[^1].At, page[^1].Id) : null);
     }

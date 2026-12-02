@@ -25,6 +25,7 @@ export function FixedFeeTermsEditor({
   onNeedApproval,
   errors,
   disabled,
+  amountsHidden,
 }: {
   value: FixedFeeRow;
   onChange: (value: FixedFeeRow) => void;
@@ -32,6 +33,8 @@ export function FixedFeeTermsEditor({
   onNeedApproval: (value: boolean) => void;
   errors: Record<string, string>;
   disabled?: boolean;
+  /** Without billing.view-amounts: the amount isn't shown, and saving keeps it. */
+  amountsHidden?: boolean;
 }) {
   const { m } = useI18n(billingMessages);
   const set = (patch: Partial<FixedFeeRow>) => onChange({ ...value, ...patch });
@@ -66,7 +69,9 @@ export function FixedFeeTermsEditor({
           <>
             <Input
               inputMode="decimal"
-              value={value.baseValue}
+              value={amountsHidden ? "" : value.baseValue}
+              disabled={amountsHidden}
+              placeholder={amountsHidden ? m.amountHidden : undefined}
               aria-describedby="fixed-base-value-read"
               onChange={(e) => set({ baseValue: e.target.value })}
             />

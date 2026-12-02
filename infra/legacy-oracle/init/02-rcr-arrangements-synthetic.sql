@@ -74,6 +74,8 @@ INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, 
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-backoffice', 'LD_BACKOFFICE', 'Back-office ativo (P/S/L)', 'O', 'L', 'Cadastro');
 
 GRANT SELECT ON rcr.pasta TO ldesk;
+-- SisjuriArrangementsPreloadTests turns a Misto into a Valor mínimo with an out-of-range LIMHORADESC, and back
+GRANT UPDATE ON rcr.pasta TO ldesk;
 GRANT SELECT ON ssjr.cad_multipayer_pasta TO ldesk;
 -- SisjuriArrangementsPreloadTests moves a Caso's Payors to addresses that were never brought over, and back
 GRANT UPDATE ON ssjr.cad_multipayer_pasta TO ldesk;

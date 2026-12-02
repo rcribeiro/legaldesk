@@ -27,6 +27,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 nullable: true);
 
             migrationBuilder.AddColumn<decimal>(
+                name: "cap_legacy_consumed",
+                table: "billing_arrangement",
+                type: "numeric(18,2)",
+                precision: 18,
+                scale: 2,
+                nullable: true);
+
+            migrationBuilder.AddColumn<decimal>(
                 name: "cap_opening_consumed",
                 table: "billing_arrangement",
                 type: "numeric(18,2)",
@@ -50,6 +58,13 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 scale: 2,
                 nullable: false,
                 defaultValue: 0m);
+
+            migrationBuilder.AddColumn<bool>(
+                name: "caps_from_preload",
+                table: "billing_arrangement",
+                type: "boolean",
+                nullable: false,
+                defaultValue: false);
 
             migrationBuilder.AddColumn<decimal>(
                 name: "carried_balance",
@@ -247,6 +262,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 table: "billing_arrangement");
 
             migrationBuilder.DropColumn(
+                name: "cap_legacy_consumed",
+                table: "billing_arrangement");
+
+            migrationBuilder.DropColumn(
                 name: "cap_opening_consumed",
                 table: "billing_arrangement");
 
@@ -256,6 +275,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
             migrationBuilder.DropColumn(
                 name: "cap_reserved",
+                table: "billing_arrangement");
+
+            migrationBuilder.DropColumn(
+                name: "caps_from_preload",
                 table: "billing_arrangement");
 
             migrationBuilder.DropColumn(

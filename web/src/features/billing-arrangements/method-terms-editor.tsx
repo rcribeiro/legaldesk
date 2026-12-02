@@ -19,6 +19,7 @@ export function MethodTermsEditor({
   currency,
   errors,
   disabled,
+  amountsHidden,
 }: {
   method: BillingMethod | undefined;
   value: MethodTermsRow;
@@ -27,6 +28,8 @@ export function MethodTermsEditor({
   currency: string;
   errors: Record<string, string>;
   disabled?: boolean;
+  /** Without billing.view-amounts: amounts aren't shown, and saving keeps them. */
+  amountsHidden?: boolean;
 }) {
   const { m, money } = useI18n(billingMessages);
   const set = (patch: Partial<MethodTermsRow>) => onChange({ ...value, ...patch });
@@ -77,7 +80,9 @@ export function MethodTermsEditor({
               m.allowanceValue,
               <Input
                 inputMode="decimal"
-                value={value.allowanceValue}
+                value={amountsHidden ? "" : value.allowanceValue}
+                disabled={amountsHidden}
+                placeholder={amountsHidden ? m.amountHidden : undefined}
                 onChange={(e) => set({ allowanceValue: e.target.value })}
               />,
             )}
@@ -161,7 +166,9 @@ export function MethodTermsEditor({
           m.overallCap,
           <Input
             inputMode="decimal"
-            value={value.overallAmount}
+            value={amountsHidden ? "" : value.overallAmount}
+            disabled={amountsHidden}
+            placeholder={amountsHidden ? m.amountHidden : undefined}
             onChange={(e) => set({ overallAmount: e.target.value })}
           />,
         )}
@@ -170,7 +177,9 @@ export function MethodTermsEditor({
           m.openingConsumed,
           <Input
             inputMode="decimal"
-            value={value.openingConsumed}
+            value={amountsHidden ? "" : value.openingConsumed}
+            disabled={amountsHidden}
+            placeholder={amountsHidden ? m.amountHidden : undefined}
             onChange={(e) => set({ openingConsumed: e.target.value })}
           />,
           m.openingConsumedHelp,
@@ -180,7 +189,9 @@ export function MethodTermsEditor({
           m.invoiceCap,
           <Input
             inputMode="decimal"
-            value={value.invoiceAmount}
+            value={amountsHidden ? "" : value.invoiceAmount}
+            disabled={amountsHidden}
+            placeholder={amountsHidden ? m.amountHidden : undefined}
             onChange={(e) => set({ invoiceAmount: e.target.value })}
           />,
         )}
@@ -189,7 +200,13 @@ export function MethodTermsEditor({
         <dl className="grid gap-2 text-xs md:grid-cols-3">
           <div>
             <dt className="text-muted-foreground">{m.capRemaining}</dt>
-            <dd>{capState.remaining === null ? "—" : money(capState.remaining, capCurrency)}</dd>
+            <dd>
+              {capState.remainingUnknown
+                ? m.capRemainingUnknown
+                : capState.remaining === null
+                  ? "—"
+                  : money(capState.remaining, capCurrency)}
+            </dd>
           </div>
           <div>
             <dt className="text-muted-foreground">{m.capReserved}</dt>

@@ -138,6 +138,7 @@ export function ArrangementEditor() {
   // "Gerar pré-fatura" for this arrangement (docs/specs/prebill-emission.md §3.10).
   const { m: prm } = useI18n(prebillMessages);
   const canGenerate = can("prebill-batches.run");
+  const amountsHidden = !can("billing.view-amounts");
   const [generating, setGenerating] = useState(false);
   const feeTypes = useApi<FeeType[]>("/api/fee-types");
 
@@ -552,6 +553,7 @@ export function ArrangementEditor() {
             onNeedApproval={setNeedApproval}
             errors={errors}
             disabled={!canEdit}
+            amountsHidden={amountsHidden}
           />
         )}
 
@@ -563,6 +565,7 @@ export function ArrangementEditor() {
           currency={settings.currency.trim().toUpperCase() || "BRL"}
           errors={errors}
           disabled={!canEdit}
+          amountsHidden={amountsHidden}
         />
 
         <DiscountsEditor

@@ -37,35 +37,39 @@ internal static class BillingArrangementEndpoints
 
         // sort and f as in /api/clients (docs/ux/list-parity.md).
         read.MapGet("/", async (Guid? clientId, Guid? feeTypeId, Guid? matterId, string? search, ArrangementStatus? status, int? page, int? pageSize,
-            string? sort, string[]? f, Guid[]? ids, BillingArrangementService service, CancellationToken ct) =>
-            BillingArrangementService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? Results.Ok(await service.ListAsync(new ArrangementQuery(clientId, feeTypeId, matterId, search, status, page ?? 1, pageSize ?? 25, ids), criteria, ct))
-                : ListResults.Problems(problems));
+            string? sort, string[]? f, Guid[]? ids, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
+            !BillingArrangementService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? ListResults.Problems(problems)
+                : BillingArrangementService.AmountProblems(criteria, await http.HasPermissionAsync(Permissions.BillingViewAmounts)) is { Count: > 0 } hidden
+                    ? ListResults.Problems(hidden)
+                    : Results.Ok(await service.ListAsync(new ArrangementQuery(clientId, feeTypeId, matterId, search, status, page ?? 1, pageSize ?? 25, ids), criteria, ct)));
 
         // Only for those who choose Payors; CPFs masked without persons.view-tax-ids (ADR-0036 §11).
         edit.MapGet("/payor-candidates", async (string? search, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
             Results.Ok(await service.PayorCandidatesAsync(search ?? "", await ActorAsync(http), ct)));
 
-        read.MapGet("/{id:guid}", async (Guid id, BillingArrangementService service, CancellationToken ct) =>
-            await service.GetAsync(id, ct) is { } arrangement ? Results.Ok(arrangement) : Results.NotFound());
+        // Amounts only with billing.view-amounts (billing-methods-m3.md §3.8).
+        read.MapGet("/{id:guid}", async (Guid id, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
+            await service.GetAsync(id, ct) is { } arrangement ? Results.Ok(await ForReaderAsync(arrangement, http)) : Results.NotFound());
 
         read.MapGet("/{id:guid}/history", async (Guid id, BillingArrangementService service, CancellationToken ct) =>
             Results.Ok(await service.HistoryAsync(id, ct)));
 
         edit.MapPost("/", async (CreateArrangementRequest request, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.CreateAsync(request.ClientId ?? Guid.Empty, request.ToData(), request.Payors?.Select(p => p.ToData()).ToList(), FeeTypeEndpoints.ActorOf(http), ct), created: true));
+            await ToHttpAsync(http, await service.CreateAsync(request.ClientId ?? Guid.Empty, request.ToData(), request.Payors?.Select(p => p.ToData()).ToList(), FeeTypeEndpoints.ActorOf(http), ct), created: true));
 
         edit.MapPut("/{id:guid}", async (Guid id, UpdateArrangementRequest request, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.UpdateAsync(id, request.Version ?? 0, request.ToData(), (request.Payors ?? []).Select(p => p.ToData()).ToList(), FeeTypeEndpoints.ActorOf(http), ct)));
+            await ToHttpAsync(http, await service.UpdateAsync(id, request.Version ?? 0, request.ToData(), (request.Payors ?? []).Select(p => p.ToData()).ToList(), FeeTypeEndpoints.ActorOf(http), ct,
+                await http.HasPermissionAsync(Permissions.BillingViewAmounts))));
 
         edit.MapPut("/{id:guid}/coverage", async (Guid id, CoverageRequest request, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.SetCoverageAsync(id, request.Version ?? 0, request.Coverage ?? [], request.Reason, FeeTypeEndpoints.ActorOf(http), ct)));
+            await ToHttpAsync(http, await service.SetCoverageAsync(id, request.Version ?? 0, request.Coverage ?? [], request.Reason, FeeTypeEndpoints.ActorOf(http), ct)));
 
         edit.MapPost("/{id:guid}/deactivate", async (Guid id, DeactivateRequest request, BillingArrangementService service, BillingClock clock, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.DeactivateAsync(id, request.LastMonth ?? clock.Today, request.Reason, FeeTypeEndpoints.ActorOf(http), ct)));
+            await ToHttpAsync(http, await service.DeactivateAsync(id, request.LastMonth ?? clock.Today, request.Reason, FeeTypeEndpoints.ActorOf(http), ct)));
 
         edit.MapPost("/{id:guid}/activate", async (Guid id, ReasonRequest? request, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.ActivateAsync(id, request?.Reason, FeeTypeEndpoints.ActorOf(http), ct)));
+            await ToHttpAsync(http, await service.ActivateAsync(id, request?.Reason, FeeTypeEndpoints.ActorOf(http), ct)));
 
         // A Matter's Billing card and "Change arrangement…" (spec §7).
         var matters = endpoints.MapGroup("/api/matters/{matterId:guid}/billing-coverage").WithTags("Billing arrangements");
@@ -136,11 +140,16 @@ internal static class BillingArrangementEndpoints
         _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
     };
 
-    private static IResult ToHttp(Outcome<ArrangementView> outcome, bool created = false) => outcome switch
+    private static async Task<ArrangementView> ForReaderAsync(ArrangementView view, HttpContext http) =>
+        await http.HasPermissionAsync(Permissions.BillingViewAmounts) ? view : view.WithoutAmounts();
+
+    private static async Task<IResult> ToHttpAsync(HttpContext http, Outcome<ArrangementView> outcome, bool created = false) => outcome switch
     {
         { NotFound: true } => Results.NotFound(),
         { Stale: true } => Results.Conflict(new { message = "This Billing Arrangement changed since you loaded it. Reload it and try again." }),
-        { Value: { } view } => created ? Results.Created($"/api/billing-arrangements/{view.Id}", view) : Results.Ok(view),
+        { Value: { } view } => created
+            ? Results.Created($"/api/billing-arrangements/{view.Id}", await ForReaderAsync(view, http))
+            : Results.Ok(await ForReaderAsync(view, http)),
         _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
     };
 }

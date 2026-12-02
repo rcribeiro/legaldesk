@@ -249,7 +249,10 @@ export type Arrangement = {
   excess: ExcessTerms;
   minimum: MinimumTerms;
   caps: CapTerms;
-  capState: CapState;
+  /** Null without billing.view-amounts. */
+  capState: CapState | null;
+  /** True when the amounts were left out (no billing.view-amounts): saving keeps them. */
+  amountsHidden?: boolean;
 };
 
 /** Misto excess terms (billing-methods-m3.md §3.2). */
@@ -276,7 +279,12 @@ export type CapTerms = {
 };
 
 /** The running cap amounts, written by pre-bills (read-only). */
-export type CapState = { reserved: number; remaining: number | null; carriedBalance: number };
+export type CapState = {
+  reserved: number;
+  remaining: number | null;
+  remainingUnknown: boolean;
+  carriedBalance: number;
+};
 
 export type ArrangementChange = {
   id: string;

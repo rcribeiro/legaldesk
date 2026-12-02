@@ -217,7 +217,19 @@ public sealed class BillingArrangement : IVersioned
     public decimal CarriedBalance { get; private set; }
 
     /// <summary>What is left of the overall cap; null without one. Never below zero (SISJURI <c>RCR.LIMITE</c>).</summary>
-    public decimal? CapRemaining => CapOverallAmount is { } cap ? Math.Max(cap - (CapOpeningConsumed ?? 0m) - CapReserved, 0m) : null;
+    public decimal? CapRemaining => CapMath.Remaining(CapOverallAmount, CapOpeningConsumed, CapLegacyConsumed, CapsFromPreload, CapReserved);
+
+    /// <summary>
+    /// What SISJURI had invoiced against the overall cap (<c>fn_retornavalfaturado</c>), written only by the cap Pre-load slice
+    /// (billing-methods-m3.md §6) so it never overwrites <see cref="CapOpeningConsumed"/> (<c>SALDOINICIALHORA</c>) or the reverse.
+    /// </summary>
+    public decimal? CapLegacyConsumed { get; private set; }
+
+    /// <summary>The Pre-load set the caps: the remaining is unknown until <see cref="CapLegacyConsumed"/> is migrated.</summary>
+    public bool CapsFromPreload { get; private set; }
+
+    /// <summary>The Pre-load: its caps, and whether SISJURI's consumption is still to come.</summary>
+    internal void MarkCapsFromPreload(bool fromPreload) => CapsFromPreload = fromPreload;
 
     /// <summary>The discounts in print order (spec §3); the first, a percentage on fees for all Matters, is the standard discount.</summary>
     public IReadOnlyList<ArrangementDiscount> Discounts => _discounts;
@@ -363,6 +375,8 @@ public sealed class BillingArrangement : IVersioned
         if (method is not (BillingMethod.HourlyOverallCap or BillingMethod.HourlyInvoiceCap))
         {
             Caps = new();
+            CapsFromPreload = false;
+            CapLegacyConsumed = null;
         }
     }
 

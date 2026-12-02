@@ -411,6 +411,10 @@ internal sealed partial class BillingArrangementsPreload
             var feeType = FeeTypeFor(mother) is { } code && feeTypes.TryGetValue(code, out var type) ? type : (Guid?)null;
             var currency = mother.Currency is { Length: 3 } iso && iso.All(char.IsAsciiLetterUpper) ? iso : null;
             var terms = MethodTermsFor(mother, FeeTypeFor(mother));
+            if (terms.Invalid is { } invalidTerms)
+            {
+                Find(mother.Key, MatterPayorIssues.MethodTermsInvalid, invalidTerms);
+            }
             BillingArrangement arrangement;
             if (members.Count > 1)
             {
@@ -426,6 +430,7 @@ internal sealed partial class BillingArrangementsPreload
                         new ArrangementData(GroupName(mother), feeType, currency ?? BillingArrangement.DefaultCurrency, BillingArrangement.DefaultLanguage, null, null, null,
                             Presentation: presentation, Excess: terms.Excess, Minimum: terms.Minimum, Caps: terms.Caps), initial, Actor, now);
                     arrangement.SetLegacyKey(GroupSource, group.LegacyKey);
+                    arrangement.MarkCapsFromPreload(terms.CapsFromPreload);
                     if (shares is not null)
                     {
                         arrangement.MarkPayorsSetByBillingPreload(); // the Payors came from the legacy billing data: Billing's from now on
@@ -546,7 +551,8 @@ internal sealed partial class BillingArrangementsPreload
             && payors.All(p => p.Contacts is null || arrangement.Payors.First(a => a.PersonId == p.PersonId).Contacts.Select(c => c.PersonId).Order().SequenceEqual(p.Contacts.Select(c => c.PersonId).Order())));
         var same = BillingArrangement.Normalize(name) == arrangement.Name && data.FeeTypeId == arrangement.FeeTypeId && data.Currency == arrangement.Currency
             && (presentation is null || (presentation.Mode == arrangement.Presentation && presentation.PresentedAsMatterId == arrangement.PresentedAsMatterId))
-            && terms.Excess == arrangement.Excess && terms.Minimum == arrangement.Minimum && terms.Caps == arrangement.Caps;
+            && terms.Excess == arrangement.Excess && terms.Minimum == arrangement.Minimum && terms.Caps == arrangement.Caps
+            && terms.CapsFromPreload == arrangement.CapsFromPreload;
         // From now on the Payors are Billing's to keep (Legal's step stops restoring the Matter's legacy Payor): set once, first run only.
         var owned = payors is not null && !arrangement.PayorsSetByBillingPreload;
         if (owned)
@@ -560,6 +566,7 @@ internal sealed partial class BillingArrangementsPreload
         }
 
         arrangement.Update(data, samePayors ? null : payors, Actor, now);
+        arrangement.MarkCapsFromPreload(terms.CapsFromPreload);
         return true;
     }
 
@@ -785,7 +792,7 @@ internal sealed partial class BillingArrangementsPreload
         _ when c.NoCharge => "NCOBRAR",
         (true, true) => c.ExcessType is not null && c.ExcessWithFixed ? "MINIMO" : "MISTO",
         (false, true) => "FIXO",
-        (true, false) => c.HourCap is > 0m ? "HORA-LG" : c.InvoiceCap is > 0m ? "HORA-LF" : "HORA",
+        (true, false) => c.HourCap is > 0m ? "HORA-LG" : "HORA", // VALORLIMITEFAT alone stays HORA until the cap slice (MethodTermsFor)
         _ => null,
     };
 
@@ -807,40 +814,68 @@ internal sealed partial class BillingArrangementsPreload
         var excess = new ExcessTerms();
         var minimum = new MinimumTerms();
         var caps = new CapTerms();
+        string? invalid = null;
         switch (feeTypeCode)
         {
+            // LIMHORADESC out of range (hours below zero, a percentage outside 0-100) is never read as something else: the terms stay
+            // incomplete and the Matter gets the Data Issue method-terms-invalid with the legacy value.
             case "MISTO":
-                excess = c.ExcessType == "H" && c.HourLimit is { } hours
-                    ? new ExcessTerms { FrequencyMonths = Frequency(c.ExcessMonths), AllowanceKind = AllowanceKind.Hours, AllowanceHours = Round(hours) }
-                    : new ExcessTerms { FrequencyMonths = Frequency(c.ExcessMonths), AllowanceKind = AllowanceKind.Value, AllowanceValue = c.HourLimit is null ? 0m : Round(c.UpdatedBase ?? c.Base) };
+                if (c.ExcessType == "H" && c.HourLimit is < 0m)
+                {
+                    invalid = $"LIMHORADESC={c.HourLimit.Value.ToString(CultureInfo.InvariantCulture)}";
+                    excess = new ExcessTerms { FrequencyMonths = Frequency(c.ExcessMonths), AllowanceKind = AllowanceKind.Hours };
+                }
+                else
+                {
+                    excess = c.ExcessType == "H" && c.HourLimit is { } hours
+                        ? new ExcessTerms { FrequencyMonths = Frequency(c.ExcessMonths), AllowanceKind = AllowanceKind.Hours, AllowanceHours = Round(hours) }
+                        : new ExcessTerms { FrequencyMonths = Frequency(c.ExcessMonths), AllowanceKind = AllowanceKind.Value, AllowanceValue = c.HourLimit is null ? 0m : Round(c.UpdatedBase ?? c.Base) };
+                }
+
                 break;
             case "MINIMO":
                 minimum = c.HourLimit switch
                 {
                     null => new MinimumTerms(),
+                    < 0m => new MinimumTerms(),
                     var h when c.ExcessType == "H" => new MinimumTerms { Variant = MinimumVariant.HourAllowance, AllowanceHours = Round(h) },
-                    var p when p is > 0m and <= 100m => new MinimumTerms { Variant = MinimumVariant.MinimumDiscount, DiscountPercent = Round(p) },
-                    _ => new MinimumTerms { Variant = MinimumVariant.Plain },
+                    > 100m => new MinimumTerms(),
+                    var p when p is > 0m => new MinimumTerms { Variant = MinimumVariant.MinimumDiscount, DiscountPercent = Round(p) },
+                    _ => new MinimumTerms { Variant = MinimumVariant.Plain }, // 0%: the greater of hours and minimum
                 };
-                break;
-            case "HORA-LG" or "HORA-LF":
-                caps = new CapTerms
+                if (c.HourLimit is < 0m || (c.ExcessType != "H" && c.HourLimit is > 100m))
                 {
-                    Currency = c.CapCurrency is { Length: 3 } iso && iso.All(char.IsAsciiLetterUpper) ? iso : null,
-                    OverallAmount = c.HourCap is > 0m ? Round(c.HourCap) : null,
-                    OpeningConsumed = c.HourCap is > 0m ? Math.Max(decimal.Round(c.CapOpening ?? 0m, 2), 0m) : null,
-                    InvoiceAmount = c.InvoiceCap is > 0m ? Round(c.InvoiceCap) : null,
-                };
+                    invalid = $"LIMHORADESC={c.HourLimit!.Value.ToString(CultureInfo.InvariantCulture)}";
+                }
+
                 break;
         }
 
-        return new(excess, minimum, caps);
+        // Caps are stored for the hourly methods whatever the Fee Type: a Caso with only VALORLIMITEFAT stays hourly (billed as in
+        // milestone 2) until the cap slice bills caps and moves it to HORA-LF (billing-methods-m3.md §8 step 5).
+        if (feeTypeCode is "HORA" or "HORA-LG" && (c.HourCap is > 0m || c.InvoiceCap is > 0m))
+        {
+            caps = new CapTerms
+            {
+                Currency = c.CapCurrency is { Length: 3 } iso && iso.All(char.IsAsciiLetterUpper) ? iso : null,
+                OverallAmount = c.HourCap is > 0m ? Round(c.HourCap) : null,
+                OpeningConsumed = c.HourCap is > 0m ? Math.Max(decimal.Round(c.CapOpening ?? 0m, 2), 0m) : null,
+                InvoiceAmount = c.InvoiceCap is > 0m ? Round(c.InvoiceCap) : null,
+            };
+        }
+
+        return new(excess, minimum, caps, invalid);
 
         static int? Frequency(decimal? m) => m is >= 1m and <= 120m ? (int)m.Value : null;
         static decimal? Round(decimal? v) => v is { } d ? decimal.Round(d, 2) : null;
     }
 
-    private sealed record MethodTermsSet(ExcessTerms Excess, MinimumTerms Minimum, CapTerms Caps);
+    /// <param name="Invalid">The legacy value of an out-of-range <c>LIMHORADESC</c>, for the Data Issue.</param>
+    private sealed record MethodTermsSet(ExcessTerms Excess, MinimumTerms Minimum, CapTerms Caps, string? Invalid)
+    {
+        /// <summary>The overall cap came from SISJURI: its consumption there is still to be brought over by the cap slice.</summary>
+        public bool CapsFromPreload => Caps.OverallAmount is not null;
+    }
 
     /// <summary>The values a member must share with its mother (spec §8): currency, languages and, in a contract group, Payors.</summary>
     private static Dictionary<string, string> Signature(Caso c, string? payors)

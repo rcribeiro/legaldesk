@@ -28,7 +28,14 @@ internal sealed class BillingArrangementExportSource(BillingArrangementService s
             return ListExportPlan.Invalid([.. problems, .. q.Problems]);
         }
 
-        return new(await service.ExportAsync(arrangements, criteria, cancellationToken), []);
+        // Amounts only with billing.view-amounts (billing-methods-m3.md §3.8): their columns are left out, and sorting or filtering by one is refused.
+        var amounts = actor.Can(LegalDesk.Platform.Identity.Contracts.Permissions.BillingViewAmounts);
+        if (BillingArrangementService.AmountProblems(criteria, amounts) is { Count: > 0 } hidden)
+        {
+            return ListExportPlan.Invalid(hidden);
+        }
+
+        return new(await service.ExportAsync(arrangements, criteria, amounts, cancellationToken), []);
     }
 }
 

@@ -67,7 +67,9 @@ No **misto**, além das condições do fixo, preencha o **excedente**: o **perí
 
 No **valor mínimo**, o mínimo é o **valor base** do fixo e o período é a **periodicidade** do fixo. Em **Cálculo**, uma regra nova usa _o maior entre as horas e o mínimo_. As regras trazidas do sistema anterior podem usar um dos outros dois cálculos que ele tinha: _excedente mais o mínimo com desconto_ (o desconto vale sobre o mínimo, mesmo quando as horas passam dele) ou _mínimo mais as horas além das incluídas_. Se o sistema anterior não dizia qual era, o campo fica em branco e a regra fica incompleta até alguém escolher.
 
-Nos tipos **com limite**, preencha o **limite geral** (para a regra toda), o **limite por fatura** (para cada pré-fatura) ou os dois, na **moeda dos limites** (em branco, a moeda da regra). O **saldo inicial** é o que já tinha sido consumido do limite geral antes deste sistema. A tela mostra o **disponível do limite geral**, o que foi **consumido em pré-faturas** e o **saldo a faturar** do limite por fatura; esses valores não são digitados.
+Nos tipos **com limite**, preencha o **limite geral** (para a regra toda), o **limite por fatura** (para cada pré-fatura) ou os dois, na **moeda dos limites** (em branco, a moeda da regra). O **saldo inicial** é o que já tinha sido consumido do limite geral antes deste sistema. A tela mostra o **disponível do limite geral**, o que foi **consumido em pré-faturas** e o **saldo a faturar** do limite por fatura; esses valores não são digitados. Numa regra trazida do SISJURI, o disponível aparece como desconhecido até o consumo do limite no SISJURI ser migrado.
+
+Quem não tem a permissão **Ver valores de faturamento** vê as condições sem os valores (base do fixo, franquia em valor, limites e saldos), não filtra nem ordena a lista por eles e exporta a lista sem essas colunas; ao salvar, os valores da regra ficam como estavam.
 
 ## Descontos
 

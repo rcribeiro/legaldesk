@@ -188,6 +188,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         arrangement.Property(a => a.CapOpeningConsumed).HasPrecision(18, 2);
         arrangement.Property(a => a.CapInvoiceAmount).HasPrecision(18, 2);
         arrangement.Property(a => a.CapReserved).HasPrecision(18, 2);
+        arrangement.Property(a => a.CapLegacyConsumed).HasPrecision(18, 2);
         arrangement.Property(a => a.CarriedBalance).HasPrecision(18, 2);
 
         // Excess and Minimum Periods (billing-methods-m3.md §3.6): one per arrangement, kind and first month.

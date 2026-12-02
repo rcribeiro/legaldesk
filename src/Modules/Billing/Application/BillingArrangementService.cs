@@ -19,6 +19,30 @@ internal sealed partial class BillingArrangementService(
     BillingDbContext db, BillingClock clock, IPersonDirectory persons, IClientDirectory clients, IMatterDirectory matters, IDataIssues dataIssues,
     IUnbilledWork work, CoverageCheck coverageCheck, ChildCoverage children, Microsoft.Extensions.Logging.ILogger<BillingArrangementService> logger)
 {
+    /// <summary>The export's amount columns: left out without <c>billing.view-amounts</c> (billing-methods-m3.md §3.8).</summary>
+    private static readonly HashSet<string> AmountColumns =
+        ["fixed_base_value", "excess_allowance_value", "cap_overall_amount", "cap_opening_consumed", "cap_reserved", "cap_remaining", "cap_invoice_amount", "carried_balance"];
+
+    /// <summary>The list fields that are amounts: filtering or sorting by them needs <c>billing.view-amounts</c>.</summary>
+    public static readonly IReadOnlySet<string> AmountFields = new HashSet<string>(StringComparer.Ordinal) { "capReserved", "carriedBalance" };
+
+    /// <summary>The problems of a sort or filter on an amount field by one without <c>billing.view-amounts</c> (422, like any bad field).</summary>
+    public static IReadOnlyList<ListProblem> AmountProblems(ListCriteria<BillingArrangement> criteria, bool amounts) => amounts
+        ? []
+        : [.. criteria.Sort.Select(k => k.Field.Name).Concat(criteria.Conditions.Select(c => c.Field.Name)).Where(AmountFields.Contains).Distinct()
+            .Select(name => new ListProblem(name, "field-not-permitted", "Sorting or filtering by an amount needs the permission to see amounts."))];
+
+    /// <summary>
+    /// For one without <c>billing.view-amounts</c>, who never saw them: the amounts sent are the arrangement's own (the screen sends them
+    /// blank), so a save never clears them.
+    /// </summary>
+    internal static ArrangementData KeepAmounts(ArrangementData data, BillingArrangement a) => data with
+    {
+        FixedFee = data.FixedFee is { } f ? f with { BaseValue = a.FixedBaseValue } : null,
+        Excess = data.Excess is { } e ? e with { AllowanceValue = a.ExcessAllowanceValue } : null,
+        Caps = data.Caps is { } c ? c with { OverallAmount = a.CapOverallAmount, OpeningConsumed = a.CapOpeningConsumed, InvoiceAmount = a.CapInvoiceAmount } : null,
+    };
+
     /// <summary>The fields the list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
     public static readonly ListFields<BillingArrangement> Fields = new ListFields<BillingArrangement>()
         .Code("code", a => a.Code)
@@ -64,7 +88,7 @@ internal sealed partial class BillingArrangementService(
     }
 
     /// <summary>Every arrangement the list shows with these filters, in its order, as a CSV export.</summary>
-    public async Task<ListExport> ExportAsync(ArrangementQuery q, ListCriteria<BillingArrangement> criteria, CancellationToken ct)
+    public async Task<ListExport> ExportAsync(ArrangementQuery q, ListCriteria<BillingArrangement> criteria, bool amounts, CancellationToken ct)
     {
         var query = Filtered(q, criteria);
         if (q.Status is { } status)
@@ -81,7 +105,7 @@ internal sealed partial class BillingArrangementService(
             {
                 var info = await clients.GetAsync(page.Select(r => r.ClientId).Distinct().ToList(), t);
                 return page.Select(a => (a, info.GetValueOrDefault(a.ClientId))).ToList();
-            }, cancellationToken: ct), [
+            }, cancellationToken: ct), ((IReadOnlyList<(string Header, Func<(BillingArrangement A, ClientSummary? C), object?> Value)>)[
             ("code", r => r.A.Code), ("name", r => r.A.Name), ("client_code", r => r.C?.Code), ("client_name", r => r.C?.Name),
             ("fee_type", r => r.A.FeeTypeId is { } f ? feeTypes.GetValueOrDefault(f) : null),
             ("currency", r => r.A.Currency), ("status", r => r.A.Status.ToString()), ("active", r => r.A.Active),
@@ -95,7 +119,7 @@ internal sealed partial class BillingArrangementService(
             ("minimum_allowance_hours", r => r.A.MinimumAllowanceHours), ("cap_currency", r => r.A.CapCurrency),
             ("cap_overall_amount", r => r.A.CapOverallAmount), ("cap_opening_consumed", r => r.A.CapOpeningConsumed),
             ("cap_reserved", r => r.A.CapReserved), ("cap_remaining", r => r.A.CapRemaining), ("cap_invoice_amount", r => r.A.CapInvoiceAmount),
-            ("carried_balance", r => r.A.CarriedBalance)]);
+            ("carried_balance", r => r.A.CarriedBalance)]).Where(c => amounts || !AmountColumns.Contains(c.Header)).ToList());
     }
 
     /// <summary>The list's filters, except the status (the status tabs count across it).</summary>
@@ -225,12 +249,18 @@ internal sealed partial class BillingArrangementService(
         return Outcome<ArrangementView>.Ok(await ViewAsync(arrangement, ct, warnings));
     }
 
-    public async Task<Outcome<ArrangementView>> UpdateAsync(Guid id, int version, ArrangementData data, IReadOnlyList<PayorData> payors, Actor actor, CancellationToken ct)
+    /// <param name="amounts">Whether the editor sees amounts (<c>billing.view-amounts</c>): without it, the amounts sent are ignored and kept.</param>
+    public async Task<Outcome<ArrangementView>> UpdateAsync(Guid id, int version, ArrangementData data, IReadOnlyList<PayorData> payors, Actor actor, CancellationToken ct, bool amounts = true)
     {
         var arrangement = await db.Arrangements.Include(a => a.Coverage).FirstOrDefaultAsync(a => a.Id == id, ct);
         if (arrangement is null)
         {
             return Outcome<ArrangementView>.Missing();
+        }
+
+        if (!amounts)
+        {
+            data = KeepAmounts(data, arrangement);
         }
 
         if (arrangement.Version != version)
@@ -1487,7 +1517,7 @@ internal sealed partial class BillingArrangementService(
             a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt, [.. warnings ?? [], .. PayorsWithoutAddress(ordered, people, addresses)], a.FixedFee, a.InstalmentsNeedApproval,
             a.Discounts.OrderBy(d => d.SortOrder).ThenBy(d => d.Id).Select(d => DiscountView.From(d, d == a.StandardDiscountIn(clock.Today))).ToList(),
             new PresentationData(a.Presentation, a.PresentedAsMatterId, a.PresentedAsTitle, a.ShowLineMatter),
-            a.Excess, a.Minimum, a.Caps, new CapStateView(a.CapReserved, a.CapRemaining, a.CarriedBalance));
+            a.Excess, a.Minimum, a.Caps, CapStateView.Of(a.CapOverallAmount, a.CapOpeningConsumed, a.CapLegacyConsumed, a.CapsFromPreload, a.CapReserved, a.CarriedBalance));
     }
 
     /// <summary>
@@ -1625,10 +1655,34 @@ public sealed record ArrangementView(
     string? CoverLetterLanguage, string? Narrative, string? Notes, bool Active, string? InactiveReason, ArrangementStatus Status, IReadOnlyList<string> Missing,
     IReadOnlyList<PayorView> Payors, IReadOnlyList<CoverageView> Coverage, string? LegacyId, string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy,
     DateTimeOffset UpdatedAt, IReadOnlyList<FieldProblem> Warnings, FixedFeeTerms FixedFee, bool InstalmentsNeedApproval,
-    IReadOnlyList<DiscountView> Discounts, PresentationData Presentation, ExcessTerms Excess, MinimumTerms Minimum, CapTerms Caps, CapStateView CapState);
+    IReadOnlyList<DiscountView> Discounts, PresentationData Presentation, ExcessTerms Excess, MinimumTerms Minimum, CapTerms Caps, CapStateView? CapState)
+{
+    /// <summary>
+    /// The arrangement for one without <c>billing.view-amounts</c> (billing-methods-m3.md §3.8): every amount left out, the terms' other
+    /// values kept. Saving it back keeps the amounts (<see cref="BillingArrangementService.KeepAmounts"/>).
+    /// </summary>
+    public ArrangementView WithoutAmounts() => this with
+    {
+        FixedFee = FixedFee with { BaseValue = null },
+        Excess = Excess with { AllowanceValue = null },
+        Caps = Caps with { OverallAmount = null, OpeningConsumed = null, InvoiceAmount = null },
+        CapState = null,
+        AmountsHidden = true,
+    };
 
-/// <summary>The running cap amounts (billing-methods-m3.md §3.4-3.5): read-only, written by emission.</summary>
-public sealed record CapStateView(decimal Reserved, decimal? Remaining, decimal CarriedBalance);
+    /// <summary>True when the amounts were left out for the reader.</summary>
+    public bool AmountsHidden { get; init; }
+}
+
+/// <summary>
+/// The running cap amounts (billing-methods-m3.md §3.4-3.5): read-only, written by emission. <see cref="RemainingUnknown"/>: a migrated
+/// overall cap whose SISJURI consumption hasn't been brought over yet.
+/// </summary>
+public sealed record CapStateView(decimal Reserved, decimal? Remaining, bool RemainingUnknown, decimal CarriedBalance)
+{
+    public static CapStateView Of(decimal? cap, decimal? opening, decimal? legacyConsumed, bool fromPreload, decimal reserved, decimal carried) =>
+        new(reserved, CapMath.Remaining(cap, opening, legacyConsumed, fromPreload, reserved), cap is not null && fromPreload && legacyConsumed is null, carried);
+}
 
 /// <param name="MatterDiscountPercent">Fees rows only: replaces the standard discount for this Matter (spec §1.1, §3).</param>
 public sealed record CoverageInput(Guid MatterId, ItemKind ItemKind, DateOnly FromMonth, DateOnly? ToMonth, decimal? MatterDiscountPercent = null);

@@ -185,6 +185,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("DECIMAL(18,2)")
                         .HasColumnName("CAP_INVOICE_AMOUNT");
 
+                    b.Property<decimal?>("CapLegacyConsumed")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("CAP_LEGACY_CONSUMED");
+
                     b.Property<decimal?>("CapOpeningConsumed")
                         .HasPrecision(18, 2)
                         .HasColumnType("DECIMAL(18,2)")
@@ -199,6 +204,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasPrecision(18, 2)
                         .HasColumnType("DECIMAL(18,2)")
                         .HasColumnName("CAP_RESERVED");
+
+                    b.Property<bool>("CapsFromPreload")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("CAPS_FROM_PRELOAD");
 
                     b.Property<decimal>("CarriedBalance")
                         .HasPrecision(18, 2)

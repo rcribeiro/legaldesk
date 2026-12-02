@@ -246,8 +246,49 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
             $"/api/billing-arrangements/{id}/cap-ledger?pageSize=2&beforeAt={Uri.EscapeDataString((string)next["beforeAt"]!)}&beforeId={next["beforeId"]}", ct);
         Assert.Equal([1000m], rest!["items"]!.AsArray().Select(e => (decimal)e!["amount"]!).ToArray());
         Assert.Null(rest["next"]);
-        var noAmounts = factory.CreateClient().As("bruno.lawyer", "ba_m3", "user");
+        // Without billing.view-amounts (billing-methods-m3.md §3.8): an editor sees the terms without amounts, can't sort or filter by one,
+        // exports without their columns, and a save keeps the amounts it never saw.
+        var custom = await api.PostAsJsonAsync("/api/access/profiles", new { name = "Regras sem valores", permissions = new[] { "billing-arrangements.edit" } }, ct)
+            .OkAsync(ct, HttpStatusCode.Created);
+        await api.PutAsJsonAsync("/api/access/users/carla.regras/profiles", new { profileIds = new[] { (string)custom["id"]! } }, ct).OkAsync(ct);
+        var noAmounts = factory.CreateClient().As("carla.regras", "ba_m3", "user");
         Assert.Equal(HttpStatusCode.Forbidden, (await noAmounts.GetAsync($"/api/billing-arrangements/{id}/cap-ledger", ct)).StatusCode);
+        var hidden = (await noAmounts.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{id}", ct))!;
+        Assert.True((bool)hidden["amountsHidden"]!);
+        Assert.Equal(("USD", null, null), ((string)hidden["caps"]!["currency"]!, (decimal?)hidden["caps"]!["overallAmount"], (decimal?)hidden["capState"]));
+        var saved = await noAmounts.PutAsJsonAsync($"/api/billing-arrangements/{id}", new
+        {
+            version = (int)hidden["version"]!,
+            name = "Renomeada",
+            feeTypeId = (string)hidden["feeType"]!["id"]!,
+            currency = "BRL",
+            invoiceLanguage = "pt-BR",
+            payors,
+            caps = new { currency = "USD", overallAmount = (decimal?)null, openingConsumed = (decimal?)null, invoiceAmount = (decimal?)null },
+        }, ct).OkAsync(ct);
+        Assert.Null(saved["capState"]);
+        var kept = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{id}", ct))!;
+        Assert.Equal(("Renomeada", 50000m, 45000m), ((string)kept["name"]!, (decimal)kept["caps"]!["overallAmount"]!, (decimal)kept["caps"]!["openingConsumed"]!));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await noAmounts.GetAsync("/api/billing-arrangements?sort=-carriedBalance", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await noAmounts.GetAsync("/api/billing-arrangements?f=capReserved:gt:0", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await api.GetAsync("/api/billing-arrangements?sort=-carriedBalance", ct)).StatusCode);
+        await using (var scope = factory.Services.CreateTenantScope("ba_m3"))
+        {
+            var source = scope.ServiceProvider.GetServices<IListExportSource>().Single(x => x.Key == "billing-arrangements");
+            async Task<string> HeaderAsync(params string[] permissions)
+            {
+                var export = (await source.PrepareAsync("", new ExportActor("t", permissions.ToHashSet()), ct)).Export!;
+                using var stream = new MemoryStream();
+                await export.WriteAsync(stream, null, ct);
+                return System.Text.Encoding.UTF8.GetString(stream.ToArray()).Split('\n')[0];
+            }
+
+            var withoutAmounts = await HeaderAsync("billing-arrangements.edit");
+            Assert.DoesNotContain("fixed_base_value", withoutAmounts, StringComparison.Ordinal);
+            Assert.DoesNotContain("cap_overall_amount", withoutAmounts, StringComparison.Ordinal);
+            Assert.Contains("cap_currency", withoutAmounts, StringComparison.Ordinal);
+            Assert.Contains("cap_overall_amount", await HeaderAsync("billing-arrangements.edit", Permissions.BillingViewAmounts), StringComparison.Ordinal);
+        }
     }
 
     [Fact]

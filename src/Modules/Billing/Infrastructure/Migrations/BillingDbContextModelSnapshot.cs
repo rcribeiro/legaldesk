@@ -183,6 +183,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("cap_invoice_amount");
 
+                    b.Property<decimal?>("CapLegacyConsumed")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("cap_legacy_consumed");
+
                     b.Property<decimal?>("CapOpeningConsumed")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -197,6 +202,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("cap_reserved");
+
+                    b.Property<bool>("CapsFromPreload")
+                        .HasColumnType("boolean")
+                        .HasColumnName("caps_from_preload");
 
                     b.Property<decimal>("CarriedBalance")
                         .HasPrecision(18, 2)

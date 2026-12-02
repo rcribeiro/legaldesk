@@ -80,7 +80,7 @@ public static class MatterPayorIssues
     public static IReadOnlyList<string> Codes { get; } =
         [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate, CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated,
             PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied, MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid,
-            GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule];
+            GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule, MethodTermsInvalid];
 
     /// <summary>
     /// The Matter was in two LegalDesk 12 billing rules: it went to the most recently created one (raised by Billing's Pre-load,
@@ -145,6 +145,13 @@ public static class MatterPayorIssues
     public const string GroupMotherNotMigrated = "group-mother-not-migrated";
 
     /// <summary>
+    /// The SISJURI Caso's <c>LIMHORADESC</c> is out of range for its method (hours below zero; a Valor mínimo percentage outside 0-100): the
+    /// arrangement's Misto allowance or Valor mínimo calculation stays blank until someone sets it (raised by Billing's Pre-load,
+    /// billing-methods-m3.md §6). The value is the legacy column and value.
+    /// </summary>
+    public const string MethodTermsInvalid = "method-terms-invalid";
+
+    /// <summary>
     /// The Matter was in an active LegalDesk 12 BackOffice billing rule, but LegalDesk 12 wasn't the back-office (<c>LD_BACKOFFICE</c> not
     /// L), so the rule never billed and wasn't brought over; SISJURI's billing of the Matter was (raised by Billing's Pre-load). The value names the rules.
     /// </summary>
@@ -160,5 +167,5 @@ public static class MatterPayorIssues
     /// <summary>The Matter issues Billing's Pre-load step raises and owns: Legal's step never resolves them.</summary>
     public static IReadOnlyList<string> RaisedByBillingPreload { get; } =
         [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated, PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied,
-         MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid, GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule];
+         MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid, GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule, MethodTermsInvalid];
 }
