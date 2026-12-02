@@ -196,9 +196,10 @@ jobs:
 
   backend-oracle:
     # Five shards in parallel (scripts/test-oracle-shard.sh; `make test-oracle-shard SHARD=n` runs one locally): the
-    # Host.Api.Tests classes are packed by their measured times (scripts/oracle-shard-timings.tsv; a new class counts as
-    # the median one), and the last shard also runs every other test project plus the Pre-load. Each shard uploads its
-    # xUnit reports (oracle-timings-N) and warns past 25 minutes: refresh the timings file from them.
+    # Host.Api.Tests classes are packed by their measured times (scripts/oracle-shard-timings.tsv; a class with no row fails
+    # the run, so a new class adds an estimate), and the last shard also runs every other test project plus the Pre-load.
+    # Each shard uploads its xUnit reports (oracle-timings-N) and any hang dump (oracle-hang-N), and warns past 25 minutes:
+    # refresh the timings file from them.
     name: Backend tests on Oracle and Pre-load (ADR-0017, ADR-0026) (shard ${{ matrix.shard }})
     needs: feature-guides
     if: ${{ !cancelled() && needs.feature-guides.outputs.backend == 'true' }}
@@ -243,6 +244,8 @@ jobs:
           df -h /
 
       - name: Test on Oracle 23ai in 19c compatibility, shard ${{ matrix.shard }} (xUnit + Testcontainers)
+        # Under the job's 40 minutes, so a slow shard still uploads its reports and any hang dump below.
+        timeout-minutes: 34
         run: make test-oracle-shard SHARD=${{ matrix.shard }}
 
       - name: Upload the shard's xUnit reports (per-class times for scripts/oracle-shard-timings.tsv)
@@ -253,6 +256,17 @@ jobs:
           path: TestResults/oracle-shard-${{ matrix.shard }}/*.xml
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Upload hang dumps (a test that ran 10 minutes, named in the log)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oracle-hang-${{ matrix.shard }}
+          path: |
+            TestResults/oracle-shard-${{ matrix.shard }}/**/*.dmp
+            TestResults/oracle-shard-${{ matrix.shard }}/**/*hang*
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Pre-load from the synthetic legacy Oracle into PostgreSQL
         if: ${{ matrix.shard == 5 }}

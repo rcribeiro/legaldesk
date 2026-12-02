@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <!-- Hang dumps: a test that hangs is named and dumped instead of the job being cancelled silently (scripts/test-oracle-shard.sh). -->
+    <PackageReference Include="Microsoft.Testing.Extensions.HangDump" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
