@@ -386,6 +386,7 @@ export type PrebillEvent = {
     | "Generated"
     | "ValuesChanged"
     | "Canceled"
+    | "Instruction"
     | "SectionConcluded"
     | "SectionReopened"
     | "SectionReturned"

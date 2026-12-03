@@ -19,12 +19,14 @@ import { useGet } from "./use-get";
 import { isOpenPrebill, payorLabel, type Prebill, type PrebillBatch } from "./api";
 import { CancelPrebillDialog } from "./cancel-dialog";
 import { GenerateDialog } from "./generate-dialog";
+import { instructionMessages } from "./instruction-messages";
+import { InstructionsPanel } from "./instructions";
 import { prebillMessages } from "./messages";
 import { HistoryTab, PayorsTab, ProfessionalsTab, SectionsTab } from "./prebill-tabs";
 import { reviewMessages } from "./review-messages";
 import { reviewedLabel } from "./review";
 
-const TABS = ["matters", "professionals", "payors", "history"] as const;
+const TABS = ["matters", "professionals", "payors", "instructions", "history"] as const;
 type Tab = (typeof TABS)[number];
 
 /**
@@ -40,6 +42,7 @@ export function PrebillPage() {
   const { can, access } = useAccess();
   const { m, format, date, dateTime, money, locale } = useI18n(prebillMessages);
   const { m: r } = useI18n(reviewMessages);
+  const { m: im } = useI18n(instructionMessages);
   const [reload, setReload] = useState(0);
   // A Section Reviewer without prebills.view sees the Pre-bills they review (prebill-review §3.2): the server answers 403 otherwise.
   // "Meus casos" counts the User's own sections: their Professional, read once, goes with the summary.
@@ -90,6 +93,7 @@ export function PrebillPage() {
     matters: m.tabMatters,
     professionals: m.tabProfessionals,
     payors: m.tabPayors,
+    instructions: im.tab,
     history: m.tabHistory,
   };
   const cancelDisabledReason = !canCancel ? m.noCancelPermission : !inReview ? m.alreadyCanceled : undefined;
@@ -448,6 +452,7 @@ export function PrebillPage() {
           {tab === "matters" && <SectionsTab {...shared} />}
           {tab === "professionals" && <ProfessionalsTab {...shared} />}
           {tab === "payors" && <PayorsTab {...shared} />}
+          {tab === "instructions" && <InstructionsPanel prebillId={prebill.id} inReview={inReview} />}
           {tab === "history" && <HistoryTab prebill={prebill} version={reload} />}
         </div>
       </section>

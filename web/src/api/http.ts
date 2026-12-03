@@ -4,6 +4,10 @@ import { accessToken } from "@/auth/token";
 /** A problem the API reports; `params` carries values (ISO dates and instants) its message names, for codes that need them. */
 export type ApiProblem = { path: string; code: string; message: string; params?: Record<string, string> | null };
 
+/**
+ * A failure carries the API's `message`, its field `problems` (422) and, for a conflict or a refusal (409, 403), the `code` it
+ * answers with (`stale`, `text-exists`, `prebill-not-in-review`), so the screen can say what to do.
+ */
 export type ApiResult<T> =
   { ok: true; data: T } | { ok: false; status: number; message: string; problems: ApiProblem[]; code?: string };
 
@@ -43,8 +47,7 @@ async function send<T>(
     status: response.status,
     message: typeof json.message === "string" ? json.message : `HTTP ${response.status}`,
     problems: Array.isArray(json.problems) ? (json.problems as ApiProblem[]) : [],
-    // A 403 or 409 names what went wrong in `code` (e.g. "stale", "recalculating"), for the screen to explain it.
-    ...(typeof json.code === "string" ? { code: json.code } : {}),
+    code: typeof json.code === "string" ? json.code : undefined,
   };
 }
 

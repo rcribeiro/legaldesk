@@ -1,0 +1,427 @@
+import { useState } from "react";
+
+import { useApiClient } from "@/api/http";
+import { useAccess } from "@/auth/access";
+import { EmptyState, SkeletonRows } from "@/components/list/list-controls";
+import { Badge } from "@/components/ui/badge";
+import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { Checkbox, Field, Select, Textarea } from "@/components/ui/form";
+import { Icon } from "@/components/ui/icon";
+import { Table } from "@/components/ui/table";
+import { useI18n } from "@/i18n/i18n";
+
+import type { Page } from "./api";
+import { instructionMessages, type InstructionMessages } from "./instruction-messages";
+import { instructionFailure } from "./instruction-outcome";
+import { useGet } from "./use-get";
+
+export type InstructionKind = "Instruction" | "InvoiceText" | "ServicePhrase";
+export type InstructionLevel = "Prebill" | "Matter" | "Line" | "Payor" | "Instalment";
+
+/** One instruction or invoice text (docs/specs/prebill-review.md §3.7, `/api/prebills/{id}/instructions`). Never an amount. */
+export type PrebillInstruction = {
+  id: string;
+  level: InstructionLevel;
+  kind: InstructionKind;
+  matterId: string | null;
+  matterCode: string | null;
+  lineId: string | null;
+  sourceId: string | null;
+  payorPosition: number | null;
+  /** An instalment line's number ("3/12"), for instalment-level rows. */
+  instalmentNumber: string | null;
+  text: string;
+  createdBy: string;
+  createdAt: string;
+  editedBy: string | null;
+  editedAt: string | null;
+  version: number;
+};
+
+const KINDS: InstructionKind[] = ["Instruction", "InvoiceText", "ServicePhrase"];
+const MAX = 4000;
+
+/**
+ * Instructions and invoice texts of a Pre-bill (*Instruções* tab) or of one section (`matterId`): the list in creation order, 50 a
+ * page with *Carregar mais*; adding a billing instruction, the invoice text or the service phrase; editing and deleting them. On a
+ * section, the invoice text can be composed from the Narratives or the arrangement's text (previewed in the box, never saved
+ * by itself); on the Pre-bill, its invoice text can be copied to the sections. Writing needs `prebills.review-edit` and a Pre-bill in
+ * review; each button says why when it cannot be used.
+ */
+export function InstructionsPanel({
+  prebillId,
+  inReview,
+  matterId,
+}: {
+  prebillId: string;
+  inReview: boolean;
+  matterId?: string;
+}) {
+  const api = useApiClient();
+  const { can } = useAccess();
+  const { m, format, dateTime } = useI18n(instructionMessages);
+  const { confirm, dialog } = useConfirm();
+  const [version, setVersion] = useState(0);
+  const [banner, setBanner] = useState<{ error: boolean; text: string } | null>(null);
+  const base = `/api/prebills/${prebillId}/instructions`;
+  const path = matterId ? `${base}?matterId=${matterId}` : base;
+  const list = useInstructionPages(path, version);
+  const writable = can("prebills.review-edit") && inReview;
+  const reason = !can("prebills.review-edit") ? m.noPermission : !inReview ? m.closed : undefined;
+  const [kind, setKind] = useState<InstructionKind>("Instruction");
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [overwrite, setOverwrite] = useState(false);
+  const reload = () => setVersion((v) => v + 1);
+  // Whether the Pre-bill has its own invoice text, asked of the server (one row at most), not of the pages loaded so far.
+  const prebillText = useGet<Page<PrebillInstruction>>(
+    matterId ? null : `${base}?level=Prebill&kind=InvoiceText&pageSize=1`,
+    version,
+  );
+  const hasPrebillText = prebillText.status === "ok" && prebillText.data.items.length > 0;
+
+  function fail(r: { status: number; code?: string; problems: { code: string }[] }) {
+    const why = instructionFailure(r.status, r.code, r.problems, matterId !== undefined);
+    setBanner({ error: true, text: m[`failure.${why}`] });
+    reload();
+  }
+
+  async function add() {
+    setBusy(true);
+    const body = matterId ? { level: "Matter", matterId, kind, text } : { level: "Prebill", kind, text };
+    const r = await api.post<PrebillInstruction[]>(base, body, { "Idempotency-Key": crypto.randomUUID() });
+    setBusy(false);
+    if (!r.ok) return fail(r);
+    setText("");
+    setBanner({ error: false, text: m.saved });
+    reload();
+  }
+
+  async function save(item: PrebillInstruction, value: string) {
+    setSaving(true);
+    const r = await api.put<PrebillInstruction>(`${base}/${item.id}`, { version: item.version, text: value });
+    setSaving(false);
+    if (!r.ok) return fail(r);
+    setEditing(null);
+    setBanner({ error: false, text: m.saved });
+    reload();
+  }
+
+  async function remove(item: PrebillInstruction) {
+    if (
+      !(await confirm({ title: m.removeTitle, description: m.removeBody, confirmLabel: m.remove, destructive: true }))
+    )
+      return;
+    const r = await api.del(`${base}/${item.id}?version=${item.version}`);
+    if (!r.ok) return fail(r);
+    setBanner({ error: false, text: m.removed });
+    reload();
+  }
+
+  async function compose(source: "Narratives" | "Arrangement") {
+    const r = await api.post<{ text: string; lines: number; truncated: boolean }>(`${base}/compose`, {
+      matterId,
+      source,
+    });
+    if (!r.ok) return fail(r);
+    setKind("InvoiceText");
+    setText(r.data.text);
+    setBanner({
+      error: false,
+      text:
+        r.data.text === ""
+          ? m.composedEmpty
+          : source === "Arrangement"
+            ? m.composedArrangement
+            : format(r.data.truncated ? m.composedTruncated : m.composed, { n: String(r.data.lines) }),
+    });
+  }
+
+  async function replicate() {
+    const ok = await confirm({
+      title: m.replicateTitle,
+      description: overwrite ? `${m.replicateBody} ${m.replicateOverwrite}.` : m.replicateBody,
+      confirmLabel: m.replicate,
+    });
+    if (!ok) return;
+    const r = await api.post<{ created: number; replaced: number; kept: number }>(`${base}/replicate`, {
+      kind: "InvoiceText",
+      overwrite,
+    });
+    if (!r.ok) return fail(r);
+    setBanner({
+      error: false,
+      text: format(m.replicated, {
+        created: String(r.data.created),
+        replaced: String(r.data.replaced),
+        kept: String(r.data.kept),
+      }),
+    });
+    reload();
+  }
+
+  const trimmed = text.trim();
+  return (
+    <section
+      className="flex flex-col gap-3"
+      aria-labelledby={`instructions-${matterId ?? "prebill"}`}
+      data-tour="instructions"
+    >
+      <h2 id={`instructions-${matterId ?? "prebill"}`} className="text-base font-semibold">
+        {matterId ? m.sectionTitle : m.title}
+      </h2>
+      <p className="text-sm text-muted-foreground">{m.intro}</p>
+      {matterId && <p className="text-sm text-muted-foreground">{m.sectionIntro}</p>}
+      {banner && <Banner error={banner.error}>{banner.text}</Banner>}
+
+      <form
+        className="flex flex-col gap-2 rounded-sm border p-3"
+        data-tour="instructions-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (writable && trimmed.length > 0 && trimmed.length <= MAX && !busy) void add();
+        }}
+      >
+        <div className="flex flex-wrap gap-3">
+          <Field
+            id={`instruction-kind-${matterId ?? "prebill"}`}
+            label={m.kind}
+            className="sm:w-96"
+            help={format(m[`help.${kind}`], { target: matterId ? m["target.matter"] : m["target.prebill"] })}
+          >
+            <Select
+              data-tour="instructions-kind"
+              value={kind}
+              disabled={!writable}
+              onChange={(e) => setKind(e.target.value as InstructionKind)}
+            >
+              {KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {m[`kind.${k}`]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {matterId && (
+            <div className="flex flex-wrap items-start gap-2 sm:mt-5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!writable}
+                title={reason}
+                onClick={() => void compose("Narratives")}
+                data-tour="instructions-compose"
+              >
+                <Icon name="auto_fix_high" size="sm" /> {m.compose}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!writable}
+                title={reason}
+                onClick={() => void compose("Arrangement")}
+              >
+                {m.composeArrangement}
+              </Button>
+            </div>
+          )}
+        </div>
+        <Field
+          id={`instruction-text-${matterId ?? "prebill"}`}
+          label={m.text}
+          help={`${m.textHelp} ${format(m.textCount, { n: String(trimmed.length) })}`}
+        >
+          <Textarea
+            value={text}
+            maxLength={MAX}
+            rows={4}
+            disabled={!writable}
+            onChange={(e) => setText(e.target.value)}
+            data-testid="instruction-text"
+            data-tour="instructions-text"
+          />
+        </Field>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" size="sm" disabled={!writable || busy || trimmed.length === 0} title={reason}>
+            {m.add}
+          </Button>
+          {!writable && reason && <span className="text-xs text-muted-foreground">{reason}</span>}
+        </div>
+      </form>
+
+      {!matterId && (
+        <div className="flex flex-wrap items-center gap-3" data-tour="instructions-replicate">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!writable || !hasPrebillText}
+            title={reason ?? (!hasPrebillText ? m.replicateNeedsText : undefined)}
+            onClick={() => void replicate()}
+          >
+            <Icon name="content_copy" size="sm" /> {m.replicate}
+          </Button>
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={overwrite} disabled={!writable} onChange={(e) => setOverwrite(e.target.checked)} />
+            {m.replicateOverwrite}
+          </label>
+          {writable && !hasPrebillText && <span className="text-xs text-muted-foreground">{m.replicateNeedsText}</span>}
+        </div>
+      )}
+
+      {list.error && <p className="text-sm text-destructive">{m.loadError}</p>}
+      {list.loading && list.items.length === 0 ? (
+        <Table>
+          <tbody>
+            <SkeletonRows columns={2} />
+          </tbody>
+        </Table>
+      ) : list.items.length === 0 && !list.error ? (
+        <EmptyState
+          icon="sticky_note_2"
+          title={m.empty}
+          body={writable ? m.emptyNext : `${reason ?? ""}. ${m.emptyReadOnly}`}
+        />
+      ) : (
+        <ul className="flex flex-col gap-2" data-testid="instructions-list" data-tour="instructions-list">
+          {list.items.map((item) => (
+            <li key={item.id} className="flex flex-col gap-1 rounded-sm border p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={item.kind === "Instruction" ? "neutral" : "success"}>{m[`kind.${item.kind}`]}</Badge>
+                <span className="text-xs text-muted-foreground">{levelText(m, format, item)}</span>
+                <span className="ml-auto flex gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={!writable}
+                    title={reason}
+                    aria-label={`${m.edit}: ${m[`kind.${item.kind}`]}`}
+                    onClick={() => setEditing({ id: item.id, text: item.text })}
+                  >
+                    <Icon name="edit" size="sm" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={!writable}
+                    title={reason}
+                    aria-label={`${m.remove}: ${m[`kind.${item.kind}`]}`}
+                    onClick={() => void remove(item)}
+                  >
+                    <Icon name="delete" size="sm" />
+                  </Button>
+                </span>
+              </div>
+              {editing?.id === item.id ? (
+                <form
+                  className="flex flex-col gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (editing.text.trim().length > 0 && !saving) void save(item, editing.text);
+                  }}
+                >
+                  <Textarea
+                    aria-label={m.text}
+                    value={editing.text}
+                    maxLength={MAX}
+                    rows={4}
+                    aria-describedby={`instruction-edit-count-${item.id}`}
+                    onChange={(e) => setEditing({ id: item.id, text: e.target.value })}
+                  />
+                  <p id={`instruction-edit-count-${item.id}`} className="text-xs text-muted-foreground">
+                    {format(m.textCount, { n: String(editing.text.trim().length) })}
+                  </p>
+                  <div className="flex gap-2">
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={saving || editing.text.trim().length === 0}
+                      aria-busy={saving}
+                    >
+                      {m.save}
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setEditing(null)}>
+                      {m.cancel}
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <p className="text-sm whitespace-pre-wrap">{item.text}</p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                {format(m.by, { who: item.createdBy, when: dateTime(item.createdAt) })}
+                {item.editedBy &&
+                  item.editedAt &&
+                  ` · ${format(m.editedBy, { who: item.editedBy, when: dateTime(item.editedAt) })}`}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {list.hasMore && (
+        <Button variant="outline" size="sm" className="self-start" disabled={list.loading} onClick={list.more}>
+          {m.more}
+        </Button>
+      )}
+      {dialog}
+    </section>
+  );
+}
+
+function levelText(
+  m: InstructionMessages,
+  format: (t: string, v: Record<string, string>) => string,
+  item: PrebillInstruction,
+) {
+  switch (item.level) {
+    case "Matter":
+      return format(m["level.Matter"], { code: item.matterCode ?? "" });
+    case "Payor":
+      return format(m["level.Payor"], { n: String(item.payorPosition ?? "") });
+    case "Line":
+      return item.matterCode
+        ? `${format(m["level.Matter"], { code: item.matterCode })} · ${m["level.Line"]}`
+        : m["level.Line"];
+    case "Instalment": {
+      const instalment = format(m["level.Instalment"], { n: item.instalmentNumber ?? "" }).trim();
+      return item.matterCode ? `${format(m["level.Matter"], { code: item.matterCode })} · ${instalment}` : instalment;
+    }
+    default:
+      return m["level.Prebill"];
+  }
+}
+
+/**
+ * The instructions of `path`, first page again whenever `version` changes (after a save), more pages appended on *Carregar mais*.
+ * Bounded: 50 a page, at most 5,000 per Pre-bill.
+ */
+function useInstructionPages(path: string, version: number) {
+  const api = useApiClient();
+  const first = useGet<Page<PrebillInstruction>>(path, version);
+  const [more, setMore] = useState<{ version: number; pages: Page<PrebillInstruction>[] }>({ version, pages: [] });
+  const [busy, setBusy] = useState(false);
+  const pages = first.status === "ok" ? [first.data, ...(more.version === version ? more.pages : [])] : [];
+  const last = pages.at(-1);
+  return {
+    items: pages.flatMap((p) => p.items),
+    loading: busy || first.status === "loading",
+    error: first.status === "error",
+    hasMore: last?.next != null,
+    more: () => {
+      const after = last?.next;
+      if (!after || busy) return;
+      setBusy(true);
+      void api
+        .get<Page<PrebillInstruction>>(`${path}${path.includes("?") ? "&" : "?"}after=${encodeURIComponent(after)}`)
+        .then((r) => {
+          setBusy(false);
+          if (r.ok) setMore((m) => ({ version, pages: [...(m.version === version ? m.pages : []), r.data] }));
+        });
+    },
+  };
+}

@@ -18,6 +18,7 @@ import {
   type PrebillSectionDetail,
   type PrebillSectionPayor,
 } from "./api";
+import { InstructionsPanel } from "./instructions";
 import { LinesGrid } from "./lines-grid";
 import { prebillMessages, type PrebillMessages } from "./messages";
 import { reviewMessages } from "./review-messages";
@@ -148,6 +149,8 @@ export function PrebillSectionPage() {
           )}
         </section>
       )}
+
+      <InstructionsPanel prebillId={prebill.id} inReview={prebill.state === "InReview"} matterId={section.matterId} />
 
       <section aria-labelledby="section-lines" className="flex flex-col gap-2" data-tour="section-lines">
         <h2 id="section-lines" className="text-base font-semibold">
