@@ -60,7 +60,8 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
 
   // Its Matter opens on its own page: instalment 1 in the virtualized lines grid, and back to the Pre-bill.
   await expect(page.getByTestId("prebill-section")).toHaveCount(1);
-  await page.getByTestId("prebill-section").getByRole("link", { name: "Abrir" }).click();
+  // The Matter's name opens it (also *Ações* › Abrir).
+  await page.getByTestId("prebill-section").getByRole("link").first().click();
   await expect(page).toHaveURL(/\/prebills\/[^/]+\/matters\//);
   await expect(page.getByTestId("prebill-line")).toHaveCount(1);
   await expect(page.getByTestId("prebill-line")).toContainText("Parcela 1");
