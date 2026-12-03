@@ -120,12 +120,19 @@ public sealed class PrebillInstructionsApiTests(DatabaseFixture database)
         var edited = (await s.Fabio.PutAsJsonAsync($"{url}/{general["id"]}", new { version = 1, text = "Faturar em janeiro" }, ct).OkAsync(ct))!;
         Assert.Equal((2, "fabio.billing"), ((int)edited["version"]!, (string)edited["editedBy"]!));
         Assert.Equal(2, (int)(await s.Fabio.PutAsJsonAsync($"{url}/{general["id"]}", new { version = 1, text = "Faturar em janeiro" }, ct).OkAsync(ct))!["version"]!);
+        await Problem(s.Fabio.DeleteAsync($"{url}/{payor["id"]}", ct), "required"); // DELETE carries the version read
         Assert.Equal(HttpStatusCode.NoContent, (await s.Fabio.DeleteAsync($"{url}/{payor["id"]}?version=1", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await s.Fabio.DeleteAsync($"{url}/{payor["id"]}?version=1", ct)).StatusCode);
 
+        // Two people write M2's service phrase at once: under the section's lock one saves it, the other is told it exists.
+        var race = await Task.WhenAll(Enumerable.Range(0, 2).Select(n =>
+            s.Fabio.PostAsJsonAsync(url, new { level = "Matter", kind = "ServicePhrase", matterId = s.M2, text = $"Serviços advocatícios {n}" }, ct)));
+        Assert.Equal([HttpStatusCode.Created, HttpStatusCode.Conflict], race.Select(r => r.StatusCode).Order());
+        Assert.Contains("\"code\":\"text-exists\"", await race.Single(r => r.StatusCode == HttpStatusCode.Conflict).Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
         // Each change is one event, with the level, kind and an excerpt; never the amounts.
         var history = (await s.Fabio.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/history?pageSize=50", ct))!["items"]!.AsArray().Where(e => (string)e!["kind"]! == "Instruction").ToList();
-        Assert.Equal(["added", "added", "added", "added", "added", "deleted", "edited", "replicated", "replicated"],
+        Assert.Equal(["added", "added", "added", "added", "added", "added", "deleted", "edited", "replicated", "replicated"],
             history.Select(e => (string)JsonNode.Parse((string)e!["detail"]!)!["action"]!).Order(StringComparer.Ordinal));
         var bulkEvent = JsonNode.Parse((string)history.First(e => ((string)e!["detail"]!).Contains("\"Line\"", StringComparison.Ordinal))!["detail"]!)!;
         Assert.Equal((2, 1, "Conferir horas"), ((int)bulkEvent["lines"]!, (int)bulkEvent["matters"]!, (string)bulkEvent["after"]!));
@@ -134,7 +141,7 @@ public sealed class PrebillInstructionsApiTests(DatabaseFixture database)
         await s.Fabio.PostAsJsonAsync($"/api/prebills/{id}/cancel", new { version = (int)prebill["version"]!, reason = "Período errado" }, ct).OkAsync(ct);
         var closed = await s.Fabio.PostAsJsonAsync(url, new { level = "Prebill", text = "Tarde demais" }, ct);
         Assert.Equal(HttpStatusCode.Conflict, closed.StatusCode);
-        Assert.Equal("invalid-state", (string)(await closed.Content.ReadFromJsonAsync<JsonObject>(ct))!["code"]!);
+        Assert.Equal("prebill-not-in-review", (string)(await closed.Content.ReadFromJsonAsync<JsonObject>(ct))!["code"]!);
     }
 
     [Fact(Timeout = 120_000)]

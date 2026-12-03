@@ -11,8 +11,9 @@ namespace LegalDesk.Modules.Billing.Api;
 /// <summary>
 /// <c>/api/prebills/{id}/instructions</c> (docs/specs/prebill-review.md §3.7, §3.14): list by keyset (50), add (one, or one per line for
 /// up to 500 lines), edit, delete, compose a text and replicate the Pre-bill's text to sections. Reads need <c>prebills.view</c> (or
-/// <c>prebills.review-edit</c>, which implies it); writes check the level in <see cref="PrebillInstructions"/>. Writes take an
-/// <c>Idempotency-Key</c>. 409 carries <c>stale</c>, <c>invalid-state</c> or <c>text-exists</c> (with the existing text's id).
+/// <c>prebills.review-edit</c>, which implies it); writes check the level in <see cref="PrebillInstructions"/>. POST takes an
+/// <c>Idempotency-Key</c>; PUT and DELETE carry the row's <c>version</c>. 409 carries <c>stale</c>, <c>prebill-not-in-review</c>,
+/// <c>busy</c> or <c>text-exists</c> (with the existing text's <c>id</c>).
 /// </summary>
 internal static class PrebillInstructionEndpoints
 {
@@ -32,7 +33,9 @@ internal static class PrebillInstructionEndpoints
             Http(await service.UpdateAsync(id, instructionId, request, await ActorAsync(http), ct)))
             .RequirePermission(Permissions.PrebillsView, Permissions.PrebillsReviewEdit);
         group.MapDelete("/{instructionId:guid}", async (Guid id, Guid instructionId, int? version, PrebillInstructions service, HttpContext http, CancellationToken ct) =>
-            await service.DeleteAsync(id, instructionId, version, await ActorAsync(http), ct) is var outcome && outcome.Value ? Results.NoContent() : Http(outcome))
+            version is not { } v
+                ? Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = new[] { new FieldProblem("version", "required", "Send the version you read.") } })
+                : await service.DeleteAsync(id, instructionId, v, await ActorAsync(http), ct) is var outcome && outcome.Value ? Results.NoContent() : Http(outcome))
             .RequirePermission(Permissions.PrebillsView, Permissions.PrebillsReviewEdit);
         group.MapPost("/compose", async (Guid id, ComposeText request, PrebillInstructions service, HttpContext http, CancellationToken ct) =>
             Http(await service.ComposeAsync(id, request, await ActorAsync(http), ct)))

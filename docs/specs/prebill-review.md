@@ -485,12 +485,13 @@ Anyone who may edit the section writes at Matter and line level. Pre-bill level 
 - **Where each kind goes.** An `instruction` may sit at any level, any number per target. A text that prints (`invoice-text`, `service-phrase`) sits at Pre-bill or Matter level only, **one per target**: a unique `text_key` (Pre-bill, kind, Matter) enforces it on both databases, and a second one is 409 `text-exists` with the existing id, so the screen edits that one.
 - **Foreign keys.** `prebill_id`, the section (`prebill_matter.id`) and the line (`prebill_line.id`), each `ON DELETE CASCADE`; the line's `source_id` is copied so "Cancelar e gerar de novo" finds the entry again. A Payor is its snapshot position.
 - **Who.** Pre-bill and Payor level need `prebills.review-edit`. Matter, line and instalment level need "may edit the section", which is `prebills.review-edit` until the Section Reviewer arrives (plan step 7) and joins the same check. Reads follow `prebills.view`.
-- **Limits.** Text trimmed, 1–4,000 characters; ≤ 500 lines per request (one row per line, one event); ≤ 5,000 rows per Pre-bill (`too-many-instructions`). Writes only while the Pre-bill is *Em revisão* (409 `invalid-state`).
+- **Limits.** Text trimmed, 1–4,000 characters; ≤ 500 lines per request (one row per line, one event); ≤ 5,000 rows per Pre-bill (`too-many-instructions`). Writes only while the Pre-bill is *Em revisão* (409 `prebill-not-in-review`). The 5,000 cap is a volume guard: re-checked under the locks below, it can be passed only by requests on different sections committing together (each ≤ 500 rows).
 - **Compose** has two sources: the section's Narratives in day order joined by ". " (SISJURI `OperacoesPreFatRedacaoF.pas:85-104`), read 200 lines at a time and stopped at 4,000 characters (`truncated`); or the arrangement's *Redação* (LegalDesk 12 `ComporRedacaoFromCaso`, `PreFaturaCasoViewsController.cs:246-268`; SISJURI "da pasta"). Never saved. "Copiar da última fatura" waits for M5.
-- **Replicate** copies the Pre-bill's text of a kind to the chosen sections (≤ 500) or to all, 500 sections at a time; a section with its own text keeps it unless `overwrite`. "Salvar no caso" waits: the per-Matter *Redação* now lives on the arrangement, and saving it there is an arrangement change (`billing-arrangements.edit`, its own history), not a review act (§7 O10).
+- **Replicate** copies the Pre-bill's text of a kind to the chosen sections or to all, at most 500 per request (counted before anything is read); a section with its own text keeps it unless `overwrite`. "Salvar no caso" waits: the per-Matter *Redação* now lives on the arrangement, and saving it there is an arrangement change (`billing-arrangements.edit`, its own history), not a review act (§7 O10).
 - **Events.** One `Instruction` event per request: action (`added`, `edited`, `deleted`, `replicated`), level, kind, counts and a 300-character excerpt before and after. No amounts.
-- **Idempotency.** A POST's `Idempotency-Key` is stored on the rows it creates (unique); a retry answers them. PUT with the same text answers the row; DELETE of a deleted row is 204.
-- **Not yet:** the `attention` count and the `content_version` bump (with plan step 5's columns), the lines filter `hasInstruction` (with plan step 3's lines endpoint; the `(line_id)` index serves it), and carrying on "Cancelar e gerar de novo" (second half of plan step 13).
+- **Locks** (§3.8.8, row *Instruction*). Each write is one transaction: Matter, line and instalment level lock their own sections (level 3, position order); Pre-bill and Payor level, and *Replicar*, lock every section, as the state changes that end editing do. Then the header's state is re-read without a lock (`prebill-not-in-review`), and the 5,000 count, the one-text-per-target rule and the row's version are re-read before saving. A change at Matter, line or instalment level bumps the section's `content_version` (§3.8.2), so an edit sent against the old content is `stale`.
+- **Idempotency.** A POST's `Idempotency-Key` is stored on the rows it creates (unique `request_key`, the first row with the key and the others numbered); a retry answers them in the order they were created. PUT and DELETE carry the row's `version` (required); PUT with the same text answers the row; DELETE of a deleted row is 204.
+- **Not yet:** the `attention` count (with plan step 7's section list), the lines filter `hasInstruction` (with plan step 3's lines endpoint; the `(line_id)` index serves it), and carrying on "Cancelar e gerar de novo" (second half of plan step 13).
 
 ### 3.8 Recompute: layers, concurrency, idempotency
 
@@ -535,7 +536,7 @@ The answer never carries other sections. Reviewers on different Matters never co
 
 #### 3.8.3 Idempotency
 
-Every write carries `Idempotency-Key` (a UUID per user action, as `PB` §11). `prebill_review_request (prebill_id, key)` is unique and stores the outcome, so a retried request answers the same without acting twice. A key reused with a different body answers 422 `idempotency-key-reused`. Rows older than 7 days are purged by a nightly job.
+Every write carries `Idempotency-Key` (a UUID per user action, as `PB` §11). `prebill_review_request (prebill_id, key)` is unique and stores the outcome, so a retried request answers the same without acting twice. A key reused with a different body answers 422 `idempotency-key-reused`. Rows older than 7 days are purged by a nightly job. Instructions (§3.7) need no `prebill_review_request` row: their POST stores the key on the rows it creates (`request_key`, unique), which is the outcome, and PUT and DELETE are made safe to repeat by the row's `version`.
 
 #### 3.8.4 Amounts that span Matters (arrangement-level steps)
 
@@ -636,6 +637,8 @@ The header (level 2) holds state, version and people. Its amounts live in the se
 | Single edit | 3 (its own sections only), then **re-reads the header state without locking it** and refuses with `prebill-not-in-review` if it changed; 4, 5, 6 (only without arrangement-level steps), 8 |
 | Bulk batch (§3.9) | 3 (the batch's sections), then the same header re-read (`prebill-not-in-review` ends the job; batches already committed stay), 4, 5, 6 (as above), 8; one transaction per batch |
 | Background re-spread (§3.8.4), one transaction | 1 (only with a cap or Minimum/Excess Periods), 3 (every section, position order), 5, 6, 7, 8 (the clean generation in the same transaction) |
+| Instruction (§3.7): Matter, line or instalment level | 3 (its own sections), then the same header re-read (`prebill-not-in-review`); its rows in `prebill_instruction` and the sections' `content_version` |
+| Instruction: Pre-bill or Payor level; *Replicar* | 3 (**all** sections, position order, ≤ 500), then the same header re-read; its rows |
 | Conclude, reopen, return a section; delegate | 2, 3 (that section). The roll-up, when it is the last section, is refused with `recalculating` while the generation is dirty |
 | Forward, recall, *Solicitar ajuste* (state changes that end or pause editing) | 2, then 3 for **all** sections in position order (≤ 500 rows, `FOR UPDATE`). Forward refuses with `recalculating` while dirty |
 | *Retornar à revisão* (opens editing) | 2, then 3 for the sections whose state changes, in position order |
@@ -671,7 +674,7 @@ There are two orders the two transactions can run in:
 - **The edit takes its section lock first.** The state change waits on that section until the edit commits, so the edit lands while the Pre-bill is still in review, and the state change then sees it.
 - **The state change takes the section first.** It holds that lock until it commits the new state, so the edit's lock is granted only after that commit. The edit's re-read then sees the committed state and refuses.
 
-Either way, no edit commits after the state changed. Conclude of the last section, which rolls the Pre-bill up to *Revisada*, doesn't end editing, so it needs no more than its own section.
+Either way, no edit commits after the state changed. *Not yet (2026-12-03):* of these state changes only Cancel exists, and it locks 1, 2 and every section (3) as above; forward, recall and *Solicitar ajuste* arrive with plan step 14 and take 2 then every section; plan step 7 (#259) adds conclude, reopen and return with 2 then their section. Conclude of the last section, which rolls the Pre-bill up to *Revisada*, doesn't end editing, so it needs no more than its own section.
 
 Edits don't serialize on a Pre-bill-wide row either. They share only level 8, which is held for one `UPDATE` and the commit (a few ms).
 
