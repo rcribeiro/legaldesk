@@ -84,11 +84,11 @@ internal sealed partial class PrebillService(
         }
 
         var after = Cursor.Parse(q.After);
-        // "Minhas revisões" (prebill-review §3.2): Pre-bills with a section of mine not concluded, by the (reviewer, state) index.
+        // "Minhas revisões" (prebill-review §3.2): the open Pre-bills where the User reviews, or reviewed, a section (in its flow, its
+        // reviewer, or delegated away), by the (professional_id, prebill_id) index; a section concluded stays there until forwarded.
         var me = await professionals.OfLoginAsync(actor.Login, ct);
         var mine = me is { } m
-            ? filtered.Where(p => db.PrebillMatters.Any(s => s.PrebillId == p.Id && s.ReviewerProfessionalId == m
-                && (s.State == PrebillSectionState.Pending || s.State == PrebillSectionState.InReview || s.State == PrebillSectionState.Returned)))
+            ? filtered.Where(p => PrebillStates.Open.Contains(p.State) && db.PrebillReviewers.Any(r => r.ProfessionalId == m && r.PrebillId == p.Id))
             : filtered.Where(p => false);
         if (!MaySeeAll(actor))
         {
@@ -155,7 +155,8 @@ internal sealed partial class PrebillService(
     /// per-Payor and per-Matter arrays. Never Payors × Matters: sections, Payors and lines have their own paged endpoints, so the
     /// summary's size does not grow with the Pre-bill (§4: ≤ 50 KB).
     /// </summary>
-    public async Task<PrebillView?> GetAsync(Guid id, Actor actor, CancellationToken ct)
+    /// <param name="reviewer">The User's Professional, as their screen knows it: the summary counts that Professional's sections (§3.15 "Meus casos").</param>
+    public async Task<PrebillView?> GetAsync(Guid id, Actor actor, CancellationToken ct, Guid? reviewer = null)
     {
         // The header with its arrangement's name in one query (the arrangement is a required foreign key).
         var read = await (from p in db.Prebills.AsNoTracking()
@@ -188,7 +189,7 @@ internal sealed partial class PrebillService(
         }
 
         // Sections per state, without a reviewer and mine still open (the summary's cards, §3.15): one grouped query on (prebill_id, state).
-        var me = await professionals.OfLoginAsync(actor.Login, ct);
+        var me = reviewer;
         var byState = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id)
             .GroupBy(s => new { s.State, None = s.ReviewerProfessionalId == null, Mine = me != null && s.ReviewerProfessionalId == me })
             .Select(g => new { g.Key.State, g.Key.None, g.Key.Mine, Count = g.Count() }).ToListAsync(ct);

@@ -75,6 +75,8 @@ Users with these permissions aren't bound by the matching rule. Give them to who
 
 **Billing issues.** Seeing the [billing issues](/billing-issues) list belongs to Faturista, Sócio revisor, Administrador de faturamento and Administrador; dismissing and reopening issues, to Faturista and Administrador.
 
+**Review any prebill** comes with Faturista and Administrador de faturamento: its holders write billing instructions and invoice texts for the whole prebill, for a payor and for any matter on the prebill.
+
 **Matter review.** Among the built-in roles, these permissions belong to **Sócio revisor**: **Review time by matter**, **Edit billable time**, **Edit narratives in review**, **Transfer time to another matter**, **Edit the date in review** and **Record time from matter review**. They apply on the matters where the user's timekeeper is the responsible attorney, the matter reviewer or one of the additional reviewers. **Edit productive time** (the time productivity reports count, never more than the time worked) comes with Sócio revisor, Faturista and Administrador de faturamento; on matter review it also applies only on the matters the user's timekeeper reviews. **Review time on every matter** stays with Administrador only; give it to another role only if its users should review billing on any matter. A partner who uses the Advogado role needs Sócio revisor (or these permissions on their role) to review.
 
 **Change the billed-as timekeeper** is a separate permission: it also applies when reviewing time, on the matters the user reviews. Nobody changes who their own time is billed as. Administrador has all of these permissions.

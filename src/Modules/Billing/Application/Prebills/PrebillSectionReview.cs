@@ -61,6 +61,15 @@ internal sealed class PrebillSectionReview(
     BillingDbContext db, IPrebillItems items, IProfessionalDirectory professionals, PrebillService reads, PrebillReviewRequests requests, BillingClock clock)
 {
     public const int MaxBulk = 500;
+
+    /// <summary>
+    /// The most lines one bulk conclusion marks Reviewed in the request (prebill-review §4: about 30,000 lines take a few seconds);
+    /// more waits for the background bulk of plan step 11.
+    /// </summary>
+    public static int MaxBulkConcludeLines { get; internal set; } = 30_000; // tests lower it
+
+    /// <summary>Tests only: runs inside a section act's transaction, after its section's lock and writes, before the totals row (level 8).</summary>
+    internal static Func<Guid, bool, Task>? BeforeTotalsForTests { get; set; }
     public const int ReasonMaxLength = 500;
 
     public const string NotInReview = PrebillRecompute.NotInReview;
@@ -167,8 +176,16 @@ internal sealed class PrebillSectionReview(
         }
 
         // In position order (§3.8.8: a level's rows in key order), one transaction each; the version is never checked in bulk.
-        var positions = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId && ids.Contains(s.MatterId))
-            .Select(s => new { s.MatterId, s.Position }).ToDictionaryAsync(s => s.MatterId, s => s.Position, ct);
+        var chosen = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId && ids.Contains(s.MatterId))
+            .Select(s => new { s.MatterId, s.Position, s.Lines }).ToListAsync(ct);
+        var lines = chosen.Sum(s => (long)s.Lines);
+        if (action == SectionAction.Conclude && lines > MaxBulkConcludeLines)
+        {
+            return Outcome<SectionBulkResult>.Invalid("matterIds", "too-many-lines",
+                $"These sections have {lines} lines; conclude at most {MaxBulkConcludeLines} lines at once: choose fewer sections.");
+        }
+
+        var positions = chosen.ToDictionary(s => s.MatterId, s => s.Position);
         var results = new List<SectionActResult>(ids.Count);
         foreach (var matterId in ids.OrderBy(i => positions.GetValueOrDefault(i, int.MaxValue)))
         {
@@ -306,6 +323,11 @@ internal sealed class PrebillSectionReview(
         // Level 8, last: the open and restricted counters by difference; the roll-up when the last section closed or one reopened.
         var dOpen = (section.IsOpen ? 1 : 0) - (IsOpen(before) ? 1 : 0);
         var dRestricted = (section.State == PrebillSectionState.ConcludedWithRestrictions ? 1 : 0) - (before == PrebillSectionState.ConcludedWithRestrictions ? 1 : 0);
+        if (BeforeTotalsForTests is { } hook)
+        {
+            await hook(matterId, withHeader);
+        }
+
         var state = header.State;
         if (dOpen != 0 || dRestricted != 0)
         {
@@ -314,8 +336,12 @@ internal sealed class PrebillSectionReview(
                 .SetProperty(t => t.RestrictedSections, t => t.RestrictedSections + dRestricted), ct));
             var totals = await db.PrebillTotals.AsNoTracking().Where(t => t.PrebillId == prebillId)
                 .Select(t => new { t.OpenSections, t.RestrictedSections, t.RespreadGeneration, t.CleanGeneration }).FirstAsync(ct);
+            // The header's state again, now that this act holds the totals row: every roll-up writes the header while holding that row,
+            // so what is read here stays true until this act commits. The read before the counters may be older: a last conclusion
+            // that committed in between rolled the header up, and a reopen compared with the old state would leave it Revisada.
+            state = locked?.State ?? await db.Prebills.AsNoTracking().Where(p => p.Id == prebillId).Select(p => p.State).FirstAsync(ct);
             var rolled = PrebillStates.RollUp(totals.OpenSections, totals.RestrictedSections);
-            if (rolled != header.State)
+            if (rolled != state)
             {
                 if (locked is null)
                 {
@@ -327,19 +353,19 @@ internal sealed class PrebillSectionReview(
                 if (rolled != PrebillState.InReview && totals.RespreadGeneration != totals.CleanGeneration)
                 {
                     await transaction.RollbackAsync(ct);
-                    return new SectionActResult(matterId, SectionActStatus.Conflict, Recalculating, "The amounts are being recalculated; try again in a few seconds.", null, header.State);
+                    return new SectionActResult(matterId, SectionActStatus.Conflict, Recalculating, "The amounts are being recalculated; try again in a few seconds.", null, state);
                 }
 
                 locked.RollUp(rolled);
                 await db.SaveChangesAsync(ct);
                 db.PrebillEvents.Add(PrebillEvent.Record(prebillId, PrebillEventKind.RolledUp, actor.Login, now, locked.Version, null,
-                    JsonSerializer.Serialize(new { before = header.State.ToString(), after = rolled.ToString() })));
+                    JsonSerializer.Serialize(new { before = state.ToString(), after = rolled.ToString() })));
                 state = rolled;
             }
         }
 
         var names = section.ReviewerProfessionalId is { } r ? await professionals.GetAsync([r], clock.Today, ct) : new Dictionary<Guid, ProfessionalSummary>();
-        var result = new SectionActResult(matterId, SectionActStatus.Ok, null, null, PrebillService.ReviewView(section.State, section.ReviewerProfessionalId, section.Restriction, section.ReturnInstruction, section.ContentVersion, section.ReviewerStep, section.ReviewerFlow, names, me), state, section.ContentVersion);
+        var result = new SectionActResult(matterId, SectionActStatus.Ok, null, null, PrebillService.ReviewView(section.State, section.ReviewerProfessionalId, section.Restriction, section.ReturnInstruction, section.ContentVersion, section.ReviewerStep, section.ReviewerFlow, names), state, section.ContentVersion);
         if (key is not null && hash is not null)
         {
             requests.Record(prebillId, key, hash, 200, JsonSerializer.Serialize(result, Json));

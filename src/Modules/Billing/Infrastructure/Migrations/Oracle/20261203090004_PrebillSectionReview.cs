@@ -143,7 +143,7 @@ public partial class PrebillSectionReview : Migration
         migrationBuilder.AddCheckConstraint(
             name: "CK_PREBILL_EVENT_KIND",
             table: "PREBILL_EVENT",
-            sql: "KIND IN ('Generated', 'ValuesChanged', 'Canceled', 'SectionConcluded', 'SectionReopened', 'SectionReturned', 'ReviewerChanged', 'RolledUp')");
+            sql: "KIND IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction', 'SectionConcluded', 'SectionReopened', 'SectionReturned', 'ReviewerChanged', 'RolledUp')");
 
         migrationBuilder.AddCheckConstraint(
             name: "CK_PREBILL_STATE",
@@ -238,7 +238,7 @@ public partial class PrebillSectionReview : Migration
         migrationBuilder.AddCheckConstraint(
             name: "CK_PREBILL_EVENT_KIND",
             table: "PREBILL_EVENT",
-            sql: "KIND IN ('Generated', 'ValuesChanged', 'Canceled')");
+            sql: "KIND IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction')");
 
         migrationBuilder.AddCheckConstraint(
             name: "CK_PREBILL_STATE",

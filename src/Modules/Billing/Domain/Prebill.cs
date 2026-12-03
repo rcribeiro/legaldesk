@@ -346,7 +346,7 @@ public sealed class PrebillMatter
     /// <summary>
     /// A new Section Reviewer (<i>Delegar</i>, <i>Assumir</i>; LegalDesk 12 <c>AtualizarFluxoRevisores</c>): when <paramref name="to"/>
     /// is already a step of the flow, the section moves to that step; otherwise <paramref name="to"/> replaces the current step's
-    /// reviewer (or becomes the flow when it was empty). The state stays.
+    /// reviewer (or becomes the flow when it was empty). The state and the content version stay: who reviews is not what is reviewed.
     /// </summary>
     internal void Delegate(Guid to)
     {
@@ -368,7 +368,6 @@ public sealed class PrebillMatter
 
         ReviewerFlow = FlowText(flow);
         ReviewerProfessionalId = to;
-        ContentVersion++;
     }
 
     /// <summary><i>Passar ao próximo revisor</i> (+1) or <i>Devolver ao revisor anterior</i> (−1). False when there is no such step.</summary>
@@ -383,7 +382,6 @@ public sealed class PrebillMatter
 
         ReviewerStep = to;
         ReviewerProfessionalId = flow[to];
-        ContentVersion++;
         return true;
     }
 
@@ -738,6 +736,9 @@ public enum PrebillEventKind
     Generated,
     ValuesChanged,
     Canceled,
+
+    /// <summary>An instruction or invoice text added, edited or deleted (prebill-review.md §3.7); its detail names the level and kind.</summary>
+    Instruction,
 
     /// <summary>A section concluded (with or without restrictions); detail: the Matter, before and after, entries marked Reviewed.</summary>
     SectionConcluded,

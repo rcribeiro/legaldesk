@@ -191,7 +191,7 @@ They serve "Voltar ao original" and the "valor original" hint (LegalDesk 12 keep
 
 **Section Reviewer and the reviewer flow** (LegalDesk 12 `FAT_PREFATURA_REVISORES` with `ORDEM` and `REVISANDO`, `LD/Model/Models/PreFaturaRevisores.cs:16, 64, 97`).
 
-Generation copies an **ordered reviewer flow** for each section: the Matter's **Responsible Partner**, then its **Matter Reviewer**, then its **Other Reviewers** in their stored order, each once (*Owner decision 2026-12-02*, settling §7 O2). Each must be a Professional with a User; the others are left out. The first in the flow is the Section Reviewer. A section with nobody in its flow has no reviewer. Only `prebills.review-edit` holders act on it, and the Pre-bill page shows it in the filter *Sem revisor*. The Other Reviewers of the Matter (`TR` §3.1) see the section under "Meus casos" but edit only if it is delegated to them or they hold `prebills.review-edit`. LegalDesk 12 also lets only the current reviewer edit (`REVJS:1794-1799`), and BackOffice does the same (`BKO/10-estados-e-regras.md:50-64`).
+Generation copies an **ordered reviewer flow** for each section: the Matter's **Responsible Partner**, then its **Matter Reviewer**, then its **Other Reviewers** in their stored order, each once (*Owner decision 2026-12-02*, settling §7 O2). Each must be an active Professional with a User; the others are left out. The first in the flow is the Section Reviewer. A section with nobody in its flow has no reviewer. Only `prebills.review-edit` holders act on it, and the Pre-bill page shows it in the filter *Sem revisor*. The Other Reviewers of the Matter (`TR` §3.1) see the section under "Meus casos" but edit only if it is delegated to them or they hold `prebills.review-edit`. LegalDesk 12 also lets only the current reviewer edit (`REVJS:1794-1799`), and BackOffice does the same (`BKO/10-estados-e-regras.md:50-64`).
 
 **Who may act on a section's lines:**
 
@@ -480,6 +480,19 @@ Two forms:
 
 Anyone who may edit the section writes at Matter and line level. Pre-bill level needs `prebills.review-edit`. Each change is a Pre-bill event. Open instructions count in the section's `attention`. They are carried by "Cancelar e gerar de novo" (§3.3).
 
+**Details (plan step 13, first half, 2026-12-03):**
+
+- **Where each kind goes.** An `instruction` may sit at any level, any number per target. A text that prints (`invoice-text`, `service-phrase`) sits at Pre-bill or Matter level only, **one per target**: a unique `text_key` (Pre-bill, kind, Matter) enforces it on both databases, and a second one is 409 `text-exists` with the existing id, so the screen edits that one.
+- **Foreign keys.** `prebill_id`, the section (`prebill_matter.id`) and the line (`prebill_line.id`), each `ON DELETE CASCADE`; the line's `source_id` is copied so "Cancelar e gerar de novo" finds the entry again. A Payor is its snapshot position.
+- **Who.** Pre-bill and Payor level need `prebills.review-edit`. Matter, line and instalment level need "may edit the section", which is `prebills.review-edit` until the Section Reviewer arrives (plan step 7) and joins the same check. Reads follow `prebills.view`.
+- **Limits.** Text trimmed, 1–4,000 characters; ≤ 500 lines per request (one row per line, one event); ≤ 5,000 rows per Pre-bill (`too-many-instructions`). Writes only while the Pre-bill is *Em revisão* (409 `prebill-not-in-review`). The 5,000 cap is a volume guard: re-checked under the locks below, it can be passed only by requests on different sections committing together (each ≤ 500 rows).
+- **Compose** has two sources: the section's Narratives in day order joined by ". " (SISJURI `OperacoesPreFatRedacaoF.pas:85-104`), read 200 lines at a time and stopped at 4,000 characters (`truncated`); or the arrangement's *Redação* (LegalDesk 12 `ComporRedacaoFromCaso`, `PreFaturaCasoViewsController.cs:246-268`; SISJURI "da pasta"). Never saved. "Copiar da última fatura" waits for M5.
+- **Replicate** copies the Pre-bill's text of a kind to the chosen sections or to all, at most 500 per request (counted before anything is read); a section with its own text keeps it unless `overwrite`. "Salvar no caso" waits: the per-Matter *Redação* now lives on the arrangement, and saving it there is an arrangement change (`billing-arrangements.edit`, its own history), not a review act (§7 O10).
+- **Events.** One `Instruction` event per request: action (`added`, `edited`, `deleted`, `replicated`), level, kind, counts and a 300-character excerpt before and after. No amounts.
+- **Locks** (§3.8.8, row *Instruction*). Each write is one transaction: Matter, line and instalment level lock their own sections (level 3, position order); Pre-bill and Payor level, and *Replicar*, lock every section, as the state changes that end editing do. Then the header's state is re-read without a lock (`prebill-not-in-review`), and the 5,000 count, the one-text-per-target rule and the row's version are re-read before saving. A change at Matter, line or instalment level bumps the section's `content_version` (§3.8.2), so an edit sent against the old content is `stale`.
+- **Idempotency.** A POST's `Idempotency-Key` is stored on the rows it creates (unique `request_key`, the first row with the key and the others numbered); a retry answers them in the order they were created. PUT and DELETE carry the row's `version` (required); PUT with the same text answers the row; DELETE of a deleted row is 204.
+- **Not yet:** the `attention` count (with plan step 7's section list), the lines filter `hasInstruction` (with plan step 3's lines endpoint; the `(line_id)` index serves it), and carrying on "Cancelar e gerar de novo" (second half of plan step 13).
+
 ### 3.8 Recompute: layers, concurrency, idempotency
 
 #### 3.8.1 Layers
@@ -523,7 +536,7 @@ The answer never carries other sections. Reviewers on different Matters never co
 
 #### 3.8.3 Idempotency
 
-Every write carries `Idempotency-Key` (a UUID per user action, as `PB` §11). `prebill_review_request (prebill_id, key)` is unique and stores the outcome, so a retried request answers the same without acting twice. A key reused with a different body answers 422 `idempotency-key-reused`. Rows older than 7 days are purged by a nightly job.
+Every write carries `Idempotency-Key` (a UUID per user action, as `PB` §11). `prebill_review_request (prebill_id, key)` is unique and stores the outcome, so a retried request answers the same without acting twice. A key reused with a different body answers 422 `idempotency-key-reused`. Rows older than 7 days are purged by a nightly job. Instructions (§3.7) need no `prebill_review_request` row: their POST stores the key on the rows it creates (`request_key`, unique), which is the outcome, and PUT and DELETE are made safe to repeat by the row's `version`.
 
 #### 3.8.4 Amounts that span Matters (arrangement-level steps)
 
@@ -624,7 +637,10 @@ The header (level 2) holds state, version and people. Its amounts live in the se
 | Single edit | 3 (its own sections only), then **re-reads the header state without locking it** and refuses with `prebill-not-in-review` if it changed; 4, 5, 6 (only without arrangement-level steps), 8 |
 | Bulk batch (§3.9) | 3 (the batch's sections), then the same header re-read (`prebill-not-in-review` ends the job; batches already committed stay), 4, 5, 6 (as above), 8; one transaction per batch |
 | Background re-spread (§3.8.4), one transaction | 1 (only with a cap or Minimum/Excess Periods), 3 (every section, position order), 5, 6, 7, 8 (the clean generation in the same transaction) |
-| Conclude, reopen, return a section; delegate | 2, 3 (that section). The roll-up, when it is the last section, is refused with `recalculating` while the generation is dirty |
+| Instruction (§3.7): Matter, line or instalment level | 3 (its own sections), then the same header re-read (`prebill-not-in-review`); its rows in `prebill_instruction` and the sections' `content_version` |
+| Instruction: Pre-bill or Payor level; *Replicar* | 3 (**all** sections, position order, ≤ 500), then the same header re-read; its rows |
+| Conclude, reopen, return a section | (2), 3 (that section), 4 (conclude only: its entries marked Reviewed), 8 (the open and restricted section counters). Level 2 only when the act changes the roll-up: an unlocked read predicts it; an act that finds out at level 8, re-reading the header's state there, rolls back and runs again from level 2. A roll-up to *Revisada* is refused with `recalculating` while the generation is dirty |
+| Delegate, *Assumir*, next or previous reviewer | 3 (that section) |
 | Forward, recall, *Solicitar ajuste* (state changes that end or pause editing) | 2, then 3 for **all** sections in position order (≤ 500 rows, `FOR UPDATE`). Forward refuses with `recalculating` while dirty |
 | *Retornar à revisão* (opens editing) | 2, then 3 for the sections whose state changes, in position order |
 | Issue, with or without an exchange-rate update (§3.10) | 1, 2 (refuses with `recalculating` while dirty), 3 (all, position order), 5, 6, 7, 8 (the rate update, `docs/specs/invoices.md` §3.4 step 2) |
@@ -638,7 +654,9 @@ The header (level 2) holds state, version and people. Its amounts live in the se
 | Cancel | 1, 2, 3 (all, position order), 4 (release, per 500 ids), 7, 8 |
 | Emission unit (new Pre-bill) | 1, then its own new rows; it touches no existing Pre-bill's rows |
 
-**Why no cycle exists.** A deadlock needs two transactions, each holding a lock the other is waiting for. Here every transaction acquires locks in strictly increasing level order, and within a level in increasing key order (section position, entry id, Payor position). Take any two transactions: the one holding the higher lock never waits for a lower one. So the wait-for graph has no cycle.
+**Why no cycle exists.** A deadlock needs two transactions, each holding a lock the other is waiting for. Here every transaction acquires locks in strictly increasing level order, and within a level in increasing key order (section position, entry id, Payor position). Take any two transactions: the one holding the higher lock never waits for a lower one. So the wait-for graph has no cycle. A section act that finds at level 8 that it must change the roll-up never reaches back for level 2: it rolls back, releasing everything, and starts again from level 2.
+
+**The roll-up is exact.** Every section act changes the open-section counter on `prebill_totals` under that row's lock, and every roll-up writes the header while it still holds that lock. So exactly one of two concurrent last conclusions sees 0, and an act that re-reads the header's state after its counter update sees every roll-up committed before it; none can commit until it does.
 
 The two cases the review found are now impossible:
 
@@ -659,7 +677,7 @@ There are two orders the two transactions can run in:
 - **The edit takes its section lock first.** The state change waits on that section until the edit commits, so the edit lands while the Pre-bill is still in review, and the state change then sees it.
 - **The state change takes the section first.** It holds that lock until it commits the new state, so the edit's lock is granted only after that commit. The edit's re-read then sees the committed state and refuses.
 
-Either way, no edit commits after the state changed. Conclude of the last section, which rolls the Pre-bill up to *Revisada*, doesn't end editing, so it needs no more than its own section.
+Either way, no edit commits after the state changed. *Not yet (2026-12-03):* of these state changes only Cancel exists, and it locks 1, 2 and every section (3) as above; forward, recall and *Solicitar ajuste* arrive with plan step 14 and take 2 then every section; plan step 7 (#259) adds conclude, reopen and return as in the table. Conclude of the last section, which rolls the Pre-bill up to *Revisada*, doesn't end editing, so it locks the header only to write the roll-up.
 
 Edits don't serialize on a Pre-bill-wide row either. They share only level 8, which is held for one `UPDATE` and the commit (a few ms).
 
@@ -889,7 +907,7 @@ Together these answer "who changed what, from what, on which Pre-bill" without c
 
 **Queries and indexes** (both migrations; new ones marked *new*):
 
-- *Sections and reviewers* (plan step 7): a section act is O(its section's lines) and touches one section; the summary adds the signed-in User's Professional and one grouped count over `prebill_matter (prebill_id, state)` (≤ 500 rows); the sections page adds the User's Professional and the page's reviewers' names (2 queries), so its budget rises from 3 to 6, the section's from 6 to 9 and the summary's from 6 to 8. Each section row carries its review (about 200 bytes), so a page of 100 sections may reach 45 KB uncompressed; the restriction and return instruction come only with the section. Concluding a section of 30,000 lines marks its entries in 60 statements of 500 plus their history rows: a few seconds, synchronous; bulk conclude of a whole 1,000,000-line Pre-bill belongs to the background bulk of step 11.
+- *Sections and reviewers* (plan step 7): a section act is O(its section's lines) and touches one section; the summary adds one grouped count over `prebill_matter (prebill_id, state)` (≤ 500 rows; "Meus casos" counts the Professional the screen passes, which it read once from `GET /api/professionals/me`); the sections page and the section add their reviewers' names (2 queries; the User's Professional only for `reviewer=me`), so the summary's budget rises from 6 to 7, the sections page's from 3 to 5 and the section's from 6 to 8. A conclusion runs 22 commands, a delegation 15. Each section row carries its review (about 200 bytes), so a page of 100 sections may reach 45 KB uncompressed; the restriction and return instruction come only with the section. Concluding a section of 30,000 lines marks its entries in 60 statements of 500 plus their history rows: a few seconds, synchronous; bulk conclude marks at most 30,000 lines in one request (422 `too-many-lines`, "conclude fewer sections"); more belongs to the background bulk of step 11.
 
 - *Summary* (`GET /api/prebills/{id}`, 5 queries):
   - header by key;
@@ -1100,7 +1118,7 @@ Synthetic data. Billing Increment 6 minutes, raw rounding mode, BRL unless said.
 
 ## 6. Pre-load
 
-There are no review records to migrate: open legacy pre-bills are not migrated (ADR-0055 §6), and their entries arrive Unbilled with their revised time (`TR` §6). The Pre-load does the following:
+There are no review records to migrate: open legacy pre-bills are not migrated (ADR-0055 §6), and their entries arrive Unbilled with their revised time (`TR` §6). Instructions and invoice texts (`FAT_PREFATURA_INSTRUCAO`, `PRE_FATPASTA` redação) belong to those pre-bills, so none are migrated; the per-Matter *Redação* (`CAD_CASO.REDACAO`, SISJURI `PASTA.REDACAO`) is already migrated to the arrangement's *Redação* (`billing-arrangements` Pre-load), where *Compor* reads it. The Pre-load does the following:
 
 - **Activity Types:** `protectedFromTotalEdit` from LegalDesk 12's client-participation flag (`ParticipacaoCliente`, read by `CALC:3595`). The Pre-load step locates the column in the legacy Activity Type, `CAD_TIPO_ATIVIDADE` or its LegalDesk 12 copy, through the Readiness Scan's dictionary read. If the column is absent, the flag defaults to off and the step warns `activity-type-protection-unknown`.
 - **Preferences** (Readiness Scan reports, mapped where a setting exists):
@@ -1133,6 +1151,7 @@ Product owner (each a default above; former O3 and O6 were settled by the owner'
 - **O7.** A write-off stands after the Pre-bill is canceled. BackOffice keeps "não cobrável" on cancel (`BKO/10-estados-e-regras.md:77-82`) but has no write-off release yet (`BKO/09-wo.md:9-27`).
 - **O8.** Transfer out of the Pre-bill is allowed by default (LegalDesk 12 makes it a preference, `I04:7282`).
 - **O9.** Recall after a Draft Invoice is issued: SISJURI cancels the open drafts (`OPF:744-773`). Deferred to the Draft Invoice Spec. Taken up in `docs/specs/invoices.md` §3.1 and §7 O2 (default: cancel the Draft Invoices and put the Pre-bill *Em ajuste*).
+- **O10.** "Salvar no caso" (LegalDesk 12 `ReplicarRedacaoCaso`): should a section's invoice text be saved as the arrangement's *Redação* (one per arrangement, shared by its Matters), or does the platform need a per-Matter default text? Default: not offered until decided; *Compor* reads the arrangement's.
 
 Domain Expert (researched; why the code does not settle it):
 
@@ -1201,7 +1220,10 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
    - **Owner decisions 2026-12-02:** the flow order above; concluding marks the section's Pending entries Reviewed (`IPrebillItems.MarkReviewedAsync`, history `mark-reviewed` with source `prebill-conclude:<number>`); the Section Reviewer acts without a `prebills.*` grant. The grants migration (`PrebillSectionReview`, both providers) gives `review-edit`, `delegate` and `recall` to the Faturista and the Administrador de faturamento; the Sócio revisor gets none of them. The time-entry review grants of §3.13 ship with step 8, which needs them.
    - **Storage.** `prebill_matter` gains `state`, `reviewer_professional_id`, `reviewer_flow` (ids, comma-separated, ≤ 40 steps), `reviewer_step`, `concluded_by/at`, `restriction`, `return_instruction`, `returned_by/at`, with indexes `(prebill_id, state)` and `(reviewer_professional_id, state, prebill_id)`. `prebill_reviewer (prebill_id, matter_position, professional_id)` records everyone who was in a flow or reviewed a section, for visibility (index `(professional_id, prebill_id)`); written under the section's lock, so writers never race. `prebill_totals` gains `open_sections` and `restricted_sections`.
    - **Roll-up and locks.** Each act locks its section (level 3) and changes the two counters on `prebill_totals` by difference, last (level 8). The counters are the one row every act meets, so exactly one of two concurrent last conclusions sees 0 open sections. The header (level 2) is locked first only when the act changes the roll-up: an unlocked pre-read predicts it, and an act that finds out at level 8 rolls back and runs again with the header. Pre-bills generated before this step have no flows: their sections show *Sem revisor* until a `prebills.delegate` holder assigns them.
-   - **Delegation** (LegalDesk 12 `AtualizarFluxoRevisores`): to a Professional already in the flow, the section moves to that step; otherwise the new reviewer replaces the current step. The section keeps its state; a concluded section must be reopened first. *Assumir* needs `prebills.delegate` and a Professional with a User. Moving along the flow needs no grant for the current reviewer.
+   - **Reopening doesn't undo Reviewed.** The entries a conclusion marked Reviewed stay Reviewed when the section is reopened or returned; a reviewer undoes the review per entry.
+   - **Minhas revisões** lists the open Pre-bills where the User is, or was, in a section's flow or its reviewer (`prebill_reviewer`), concluded or not, so a reviewer who concluded still finds them until forwarding.
+   - **Bulk conclude** marks at most 30,000 lines per request (`too-many-lines`); the background bulk of step 11 lifts it.
+   - **Delegation** (LegalDesk 12 `AtualizarFluxoRevisores`): to a Professional already in the flow, the section moves to that step; otherwise the new reviewer replaces the current step. The section keeps its state and its content version (who reviews isn't what is reviewed); a concluded section must be reopened first. *Assumir* needs `prebills.delegate` and a Professional with a User. Moving along the flow needs no grant for the current reviewer.
    - **Visibility.** Reads under `/api/prebills/{id}` and section acts need `prebills.view` or a review Permission, or a `prebill_reviewer` row of the User's Professional. The list without those shows only *Minhas revisões*.
    - **API.** `POST /api/prebills/{id}/sections/{matterId}/{conclude|reopen|return|delegate|next-reviewer|previous-reviewer|assume}` (`contentVersion`, `restriction`, `instruction`, `professionalId`, `reason`; `Idempotency-Key`), and bulk `POST /api/prebills/{id}/sections/{conclude|reopen|return|delegate}` with `matterIds` (≤ 500) or `state` / `reviewer` filter and `expectedCount`. `GET …/matters` takes `state` (a state or `open`) and `reviewer` (`me`, `none`, an id) and each row carries `review`; the section adds `flow`; the summary adds `sectionStates`; the list takes `tab=mine-to-review` and counts `reviewed` and `mineToReview`.
    - **Not yet:** the *Pendente → Em revisão* move on the first edit comes with step 8's edits; the `prebill-sections` export, and `q` on the sections list, come with the web page's search.

@@ -148,7 +148,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
             migrationBuilder.AddCheckConstraint(
                 name: "CK_PREBILL_EVENT_KIND",
                 table: "prebill_event",
-                sql: "kind IN ('Generated', 'ValuesChanged', 'Canceled', 'SectionConcluded', 'SectionReopened', 'SectionReturned', 'ReviewerChanged', 'RolledUp')");
+                sql: "kind IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction', 'SectionConcluded', 'SectionReopened', 'SectionReturned', 'ReviewerChanged', 'RolledUp')");
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_PREBILL_STATE",
@@ -243,7 +243,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
             migrationBuilder.AddCheckConstraint(
                 name: "CK_PREBILL_EVENT_KIND",
                 table: "prebill_event",
-                sql: "kind IN ('Generated', 'ValuesChanged', 'Canceled')");
+                sql: "kind IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction')");
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_PREBILL_STATE",
