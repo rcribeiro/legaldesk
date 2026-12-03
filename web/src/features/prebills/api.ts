@@ -102,6 +102,19 @@ export type PrebillPayorAmount = {
   net: number | null;
 };
 
+/** A Payor's totals on the Pre-bill (`prebill_payor_total`): share and own discount are terms; amounts null without the Permission. */
+export type PrebillPayor = {
+  position: number;
+  payorId: string;
+  personId: string | null;
+  name: string | null;
+  share: number | null;
+  ownDiscountPercent: number | null;
+  gross: number | null;
+  discounts: number | null;
+  net: number | null;
+};
+
 export type SnapshotOrigin = { origin: string };
 
 /** One Payor as the snapshot keeps it (spec §3.3): terms resolved to effective values, each with its origin. */
@@ -148,8 +161,14 @@ export type Prebill = {
   valuesChangedBy: number | null;
   snapshot: PrebillSnapshot | null;
   engineVersion: string;
+  /** Payors in the snapshot. */
+  payors: number;
+  /** The first 10 Payors by net (by position without amounts). */
+  topPayors: PrebillPayor[];
+  /** Deprecated: only with `?include=sections`, until the summary-first page (prebill-review §8 step 4). */
   sections: PrebillSection[];
   sectionsTruncated: boolean;
+  /** Deprecated: only with `?include=sections`; computed on read by the server. */
   payorAmounts: PrebillPayorAmount[];
   billingIssueIds: string[];
   batchId: string | null;
@@ -166,6 +185,8 @@ export type PrebillLine = {
   kind: PrebillLineKind;
   sourceId: string;
   matterId: string;
+  /** The section's position: the lines of a section are read by it (prebill-review §4). */
+  matterPosition: number;
   day: string;
   billedAsId: string | null;
   /** The billed-as Professional, "initials · name"; null when unknown. */
@@ -196,6 +217,9 @@ export type PrebillEvent = {
   reason: string | null;
   detail: string | null;
 };
+
+/** The history, newest first, by keyset (prebill-review §3.14). */
+export type PrebillEventPage = { items: PrebillEvent[]; next: string | null; pageSize: number };
 
 export type PrebillBatch = {
   id: string;

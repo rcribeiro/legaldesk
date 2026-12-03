@@ -100,8 +100,70 @@ public static class PrebillSnapshot
         _ => node.DeepClone(),
     };
 
+    /// <summary>
+    /// Each Payor's Person, share and own discount as the snapshot keeps them, by Payor id (copied onto <c>prebill_payor_total</c> at
+    /// generation). Reads only the <c>payors</c> array; an unreadable snapshot gives none.
+    /// </summary>
+    public static IReadOnlyDictionary<Guid, SnapshotPayor> Payors(string snapshot)
+    {
+        var payors = new Dictionary<Guid, SnapshotPayor>();
+        foreach (var payor in PayorElements(snapshot))
+        {
+            if (payor.TryGetProperty("payorId", out var id) && id.TryGetGuid(out var payorId)
+                && payor.TryGetProperty("personId", out var person) && person.TryGetGuid(out var personId)
+                && payor.TryGetProperty("share", out var share) && share.TryGetDecimal(out var percent))
+            {
+                // Its own discount: the effective discount whose origin is the Payor (PayorTerms.Resolve), as emission's MathPayor.
+                decimal? own = payor.TryGetProperty("overrides", out var o) && o.ValueKind == JsonValueKind.Object
+                    && o.TryGetProperty("discount", out var d) && d.ValueKind == JsonValueKind.Object
+                    && d.TryGetProperty("origin", out var origin) && origin.ValueKind == JsonValueKind.String && origin.GetString() == nameof(EffectiveOrigin.Payor)
+                    && d.TryGetProperty("percent", out var p) && p.TryGetDecimal(out var value) ? value : null;
+                payors[payorId] = new SnapshotPayor(personId, percent, own);
+            }
+        }
+
+        return payors;
+    }
+
+    /// <summary>The Payor at <paramref name="position"/> as the snapshot keeps it, in camelCase; null when there is none.</summary>
+    public static JsonNode? PayorAt(string snapshot, int position)
+    {
+        foreach (var payor in PayorElements(snapshot))
+        {
+            if (payor.TryGetProperty("position", out var p) && p.TryGetInt32(out var at) && at == position)
+            {
+                return CamelCase(JsonNode.Parse(payor.GetRawText()));
+            }
+        }
+
+        return null;
+    }
+
+    private static List<JsonElement> PayorElements(string snapshot)
+    {
+        if (string.IsNullOrEmpty(snapshot))
+        {
+            return [];
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(snapshot);
+            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("payors", out var payors) && payors.ValueKind == JsonValueKind.Array
+                ? payors.EnumerateArray().Where(p => p.ValueKind == JsonValueKind.Object).Select(p => p.Clone()).ToList()
+                : [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
     private static string Camel(string key) =>
         Renamed.TryGetValue(key, out var renamed) ? renamed
         : key.Length > 0 && char.IsUpper(key[0]) ? string.Concat(char.ToLowerInvariant(key[0]).ToString(), key.AsSpan(1))
         : key;
 }
+
+/// <summary>A Payor as the snapshot keeps it: its Person, share (%) and own discount (%, null when none).</summary>
+public sealed record SnapshotPayor(Guid PersonId, decimal Share, decimal? OwnDiscountPercent);

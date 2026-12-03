@@ -26,7 +26,7 @@ import {
   type CursorStack,
   type Prebill,
   type PrebillBatch,
-  type PrebillEvent,
+  type PrebillEventPage,
   type PrebillLine,
   type PrebillLinePage,
   type PrebillSection,
@@ -51,8 +51,9 @@ export function PrebillPage() {
   const { can, access } = useAccess();
   const { m, format, date, dateTime, money, number, locale } = useI18n(prebillMessages);
   const [reload, setReload] = useState(0);
-  const result = useGet<Prebill>(can("prebills.view") ? `/api/prebills/${id}` : null, reload, true);
-  const history = useGet<PrebillEvent[]>(can("prebills.view") ? `/api/prebills/${id}/history` : null, reload);
+  // The deprecated sections and Payor amounts until the summary-first page (docs/specs/prebill-review.md §8 step 4).
+  const result = useGet<Prebill>(can("prebills.view") ? `/api/prebills/${id}?include=sections` : null, reload, true);
+  const history = useGet<PrebillEventPage>(can("prebills.view") ? `/api/prebills/${id}/history` : null, reload);
   const prebill = result.status === "ok" ? result.data : null;
   const seesArrangements = can("billing-arrangements.view") || can("billing-arrangements.edit");
   const arrangement = useApi<Arrangement>(
@@ -367,12 +368,12 @@ export function PrebillPage() {
         <h2 id="prebill-history" className="text-base font-semibold">
           {m.history}
         </h2>
-        {history.status === "ok" && history.data.length === 0 && (
+        {history.status === "ok" && history.data.items.length === 0 && (
           <p className="text-sm text-muted-foreground">{m.historyEmpty}</p>
         )}
-        {history.status === "ok" && history.data.length > 0 && (
+        {history.status === "ok" && history.data.items.length > 0 && (
           <ol className="flex flex-col gap-2 text-sm" data-testid="prebill-history">
-            {history.data.map((e, n) => (
+            {history.data.items.map((e, n) => (
               <li key={n} className="border-l-2 pl-3">
                 <span className="font-semibold">{m[`event.${e.kind}`]}</span>{" "}
                 <span className="text-muted-foreground">

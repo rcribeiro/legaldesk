@@ -15,8 +15,9 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// paged by keyset; a Pre-bill is a firm-wide billing record, so <c>prebills.view</c> sees every one (§3.12). Without
 /// <c>billing.view-amounts</c> every money field is null (§3.11).
 /// </summary>
-internal sealed class PrebillService(
-    BillingDbContext db, IClientDirectory clients, IMatterDirectory matters, IPrebillItems items, IProfessionalDirectory professionals, BillingClock clock)
+internal sealed partial class PrebillService(
+    BillingDbContext db, IClientDirectory clients, IMatterDirectory matters, IPersonDirectory persons, IPrebillItems items, IProfessionalDirectory professionals,
+    BillingClock clock)
 {
     /// <summary>The Tenant's Pre-bill numbers (<c>billing_counter</c>).</summary>
     public const string NumberKey = "prebill";
@@ -24,7 +25,8 @@ internal sealed class PrebillService(
     /// <summary>The Permission that shows amounts (rates-and-valuation §3; access-by-permission §3.3).</summary>
     public const string ViewAmounts = LegalDesk.Platform.Identity.Contracts.Permissions.BillingViewAmounts;
 
-    public const int MaxSections = 500;
+    /// <summary>The Payors the summary shows (prebill-review §3.14).</summary>
+    public const int TopPayors = 10;
 
     public async Task<PrebillPage> ListAsync(PrebillQuery q, Actor actor, CancellationToken ct)
     {
@@ -107,68 +109,96 @@ internal sealed class PrebillService(
         return new PrebillPage(list, next, pageSize, counts);
     }
 
-    public async Task<PrebillView?> GetAsync(Guid id, Actor actor, CancellationToken ct)
+    /// <summary>
+    /// The Pre-bill's summary (docs/specs/prebill-review.md §3.14): header, totals, the top Payors by net and the snapshot without its
+    /// per-Payor and per-Matter arrays. Never Payors × Matters: sections, Payors and lines have their own paged endpoints, so the
+    /// summary's size does not grow with the Pre-bill (§4: ≤ 50 KB).
+    /// </summary>
+    /// <param name="sections">
+    /// Deprecated, for the page of milestone 2 until the summary-first page ships (§8 step 4): also the first 500 sections with their
+    /// discount lines and their Payor amounts, computed on read (§3.8.9). Never asked by default.
+    /// </param>
+    public async Task<PrebillView?> GetAsync(Guid id, Actor actor, CancellationToken ct, bool sections = false)
     {
-        var prebill = await db.Prebills.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
-        if (prebill is null)
+        // The header with its arrangement's name in one query (the arrangement is a required foreign key).
+        var read = await (from p in db.Prebills.AsNoTracking()
+                          join a in db.Arrangements.AsNoTracking() on p.ArrangementId equals a.Id
+                          where p.Id == id
+                          select new { Prebill = p, Arrangement = new ArrangementRef(a.Id, a.Code, a.Name, a.Active) }).FirstOrDefaultAsync(ct);
+        if (read is null)
         {
             return null;
         }
 
+        var (prebill, arrangement) = (read.Prebill, read.Arrangement);
         var amounts = actor.Can(ViewAmounts);
-        // At most 500 sections on the page (spec §4); a larger Pre-bill says so and its lines are read by Matter.
-        var sections = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id).OrderBy(s => s.Position).Take(MaxSections + 1).ToListAsync(ct);
-        var truncated = sections.Count > MaxSections;
-        if (truncated)
-        {
-            sections.RemoveAt(MaxSections);
-        }
-
-        var shown = sections.Select(s => s.MatterId).ToList();
-        var discounts = (await db.PrebillDiscounts.AsNoTracking().Where(d => d.PrebillId == id && shown.Contains(d.MatterId)).ToListAsync(ct))
-            .ToLookup(d => d.MatterId);
-        var payors = await db.PrebillPayorAmounts.AsNoTracking().Where(p => p.PrebillId == id && shown.Contains(p.MatterId)).OrderBy(p => p.PayorPosition).ToListAsync(ct);
-        var payorPositions = payors.GroupBy(p => p.PayorId).ToDictionary(g => g.Key, g => g.First().PayorPosition);
-        var info = await matters.GetAsync(sections.Select(s => s.MatterId).ToList(), ct);
+        // By net only for a User who sees amounts: the order alone would tell the others which Payor owes most.
+        var totals = db.PrebillPayorTotals.AsNoTracking().Where(t => t.PrebillId == id);
+        var top = await (amounts ? totals.OrderByDescending(t => t.Net).ThenBy(t => t.PayorPosition) : totals.OrderBy(t => t.PayorPosition))
+            .Take(TopPayors).ToListAsync(ct);
+        var names = await PersonNamesAsync(top.Where(t => t.PersonId is not null).Select(t => t.PersonId!.Value), ct);
         var clientNames = await clients.GetAsync([prebill.ClientId], ct);
-        var arrangement = await db.Arrangements.AsNoTracking().Where(a => a.Id == prebill.ArrangementId)
-            .Select(a => new ArrangementRef(a.Id, a.Code, a.Name, a.Active)).FirstOrDefaultAsync(ct);
         var issues = prebill.BatchId is { } batchId
             ? await db.Issues.AsNoTracking().Where(i => i.BatchId == batchId && i.ArrangementId == prebill.ArrangementId).Select(i => i.Id).ToListAsync(ct)
             : [];
+        var snapshot = SnapshotFor(prebill.Snapshot, amounts);
+        var payorCount = snapshot?["payors"] is JsonArray all ? all.Count : top.Count;
+        if (snapshot is JsonObject o && !sections)
+        {
+            // Hundreds of Payors with their contacts, hundreds of covered Matters: read on the Payors tab, one Payor at a time.
+            o.Remove("payors");
+            o.Remove("coverage");
+        }
+
+        (List<PrebillSectionView> Sections, bool Truncated, List<PrebillPayorAmountView> PayorAmounts)? legacy = sections ? await LegacySectionsAsync(id, amounts, ct) : null;
         return new PrebillView(
             prebill.Id, prebill.Number, prebill.State, Client(prebill.ClientId, clientNames), arrangement, prebill.FeesFrom, prebill.FeesTo, prebill.ItemKinds.Split(','),
             prebill.Currency, prebill.BillingAttorneyId, prebill.BillingOfficeId,
             amounts ? new PrebillTotals(prebill.FeesGross, prebill.Discounts, prebill.FeesNet, prebill.Expenses, prebill.Total) : null,
-            prebill.MatterCount, prebill.LineCount, prebill.Minutes, prebill.ValuesChanged, amounts ? prebill.ValuesChangedBy : null,
-            SnapshotFor(prebill.Snapshot, amounts), prebill.EngineVersion,
-            sections.Select(s =>
-            {
-                var m = info.GetValueOrDefault(s.MatterId);
-                return new PrebillSectionView(
-                    s.MatterId, m?.Code ?? "", m?.Title ?? "", s.Position, s.Lines, s.Minutes,
-                    amounts ? s.FeesGross : null, amounts ? s.Discounts : null, amounts ? s.FeesNet : null,
-                    discounts[s.MatterId].OrderBy(d => d.Position).ThenBy(d => d.Month).ThenBy(d => d.PayorId is { } p ? payorPositions.GetValueOrDefault(p) : 0).Select(d => new PrebillDiscountView(
-                        d.PayorId, d.Source, d.Label, d.Percent, amounts ? d.Base : null, amounts ? d.Amount : null, d.Itemised, d.Position, d.Month)).ToList());
-            }).ToList(),
-            truncated,
-            payors.Select(p => new PrebillPayorAmountView(p.PayorId, p.PayorPosition, p.MatterId, p.ItemKind, amounts ? p.Gross : null, amounts ? p.Discounts : null, amounts ? p.Net : null)).ToList(),
+            prebill.MatterCount, prebill.LineCount, prebill.Minutes, payorCount, prebill.ValuesChanged, amounts ? prebill.ValuesChangedBy : null,
+            snapshot, prebill.EngineVersion, top.Select(t => PayorView(t, names, amounts)).ToList(),
+            legacy?.Sections, legacy?.Truncated ?? false, legacy?.PayorAmounts,
             issues, prebill.BatchId, prebill.GeneratedBy, prebill.GeneratedAt, prebill.CanceledBy, prebill.CanceledAt, prebill.CancelReason, prebill.Version);
     }
 
-    /// <summary>One section's (or every section's) lines in order, by keyset on (section position, day, id), at most 200 a page.</summary>
-    public async Task<PrebillLinePage?> LinesAsync(Guid id, Guid? matterId, PrebillLineKind? kind, string? after, int pageSize, Actor actor, CancellationToken ct)
+    /// <summary>
+    /// One section's (or every section's) lines in their default order, by keyset on (section position, line ordinal), at most 200 a
+    /// page. A section is named by its position (prebill-review §4), so the page is one range of the unique index
+    /// (prebill_id, matter_position, line_ordinal); a Matter id is looked up to its position first. 4 queries at most whatever the
+    /// Pre-bill's size.
+    /// </summary>
+    /// <param name="at">
+    /// A scrollbar jump in the lines grid (§3.15): the page from the first line whose ordinal is above <paramref name="at"/>, one seek
+    /// in the index whatever the section's size (never OFFSET, ADR-0048); approximate where lines were removed, and its <c>next</c>
+    /// continues by keyset. Only with a section and without <paramref name="after"/>.
+    /// </param>
+    public async Task<Outcome<PrebillLinePage>> LinesAsync(Guid id, Guid? matterId, int? matterPosition, PrebillLineKind? kind, string? after, int pageSize, Actor actor, CancellationToken ct, int? at = null)
     {
-        if (!await db.Prebills.AnyAsync(p => p.Id == id, ct))
+        if (at is not null && (at < 0 || !string.IsNullOrEmpty(after) || (matterId is null && matterPosition is null)))
         {
-            return null;
+            return Outcome<PrebillLinePage>.Invalid("at", "invalid-at", "A place in the list needs a section and no page link.");
         }
 
         pageSize = Math.Clamp(pageSize, 1, 200);
-        var query = db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == id);
-        if (matterId is { } matter)
+        var cursor = LineCursor.Parse(after);
+        if (cursor is null && !string.IsNullOrEmpty(after))
         {
-            query = query.Where(l => l.MatterId == matter);
+            return InvalidCursor<PrebillLinePage>();
+        }
+
+        if (matterPosition is null && matterId is { } matter)
+        {
+            matterPosition = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id && s.MatterId == matter).Select(s => (int?)s.Position).FirstOrDefaultAsync(ct);
+            if (matterPosition is null)
+            {
+                return await db.Prebills.AnyAsync(p => p.Id == id, ct) ? Outcome<PrebillLinePage>.Ok(new PrebillLinePage([], null, pageSize)) : Outcome<PrebillLinePage>.Missing();
+            }
+        }
+
+        var query = db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == id);
+        if (matterPosition is { } position)
+        {
+            query = query.Where(l => l.MatterPosition == position);
         }
 
         if (kind is { } k)
@@ -176,41 +206,91 @@ internal sealed class PrebillService(
             query = query.Where(l => l.Kind == k);
         }
 
-        if (LineCursor.Parse(after) is { } c)
+        if (cursor is { } c)
         {
-            query = query.Where(l => l.MatterPosition > c.Position
-                || (l.MatterPosition == c.Position && (l.Day > c.Day || (l.Day == c.Day && l.Id.CompareTo(c.Id) > 0))));
+            query = matterPosition is null
+                ? query.Where(l => l.MatterPosition > c.Position || (l.MatterPosition == c.Position && l.LineOrdinal > c.Ordinal))
+                : query.Where(l => l.LineOrdinal > c.Ordinal);
+        }
+        else if (at is { } from)
+        {
+            query = query.Where(l => l.LineOrdinal > from);
         }
 
-        var rows = await query.OrderBy(l => l.MatterPosition).ThenBy(l => l.Day).ThenBy(l => l.Id).Take(pageSize + 1).ToListAsync(ct);
+        var rows = await query.OrderBy(l => l.MatterPosition).ThenBy(l => l.LineOrdinal).Take(pageSize + 1)
+            .Select(l => new
+            {
+                l.Id,
+                l.Kind,
+                l.SourceId,
+                l.MatterId,
+                l.MatterPosition,
+                l.LineOrdinal,
+                l.Day,
+                l.BilledAsId,
+                l.CategoryId,
+                l.InvoiceCategoryId,
+                l.Minutes,
+                l.Rate,
+                l.RateCurrency,
+                l.Value,
+                l.Factor,
+                l.ReviewState,
+                l.Instalment,
+            })
+            .ToListAsync(ct);
+        if (rows.Count == 0 && matterId is null && !await db.Prebills.AnyAsync(p => p.Id == id, ct))
+        {
+            return Outcome<PrebillLinePage>.Missing();
+        }
+
         var page = rows.Take(pageSize).ToList();
         var amounts = actor.Can(ViewAmounts);
-        var next = rows.Count > pageSize ? new LineCursor(page[^1].MatterPosition, page[^1].Day, page[^1].Id).ToString() : null;
+        var next = rows.Count > pageSize ? new LineCursor(page[^1].MatterPosition, page[^1].LineOrdinal).ToString() : null;
         // The entries' Narrative and Activity Type (read from the entry, locked while on the Pre-bill: ADR-0055 §2) and the billed-as
         // Professionals' names: one query each for the page (≤ 200 lines), never one per line.
-        var texts = await items.TextsAsync(page.Where(l => l.Kind != PrebillLineKind.Instalment).Select(l => l.SourceId).ToList(), ct);
+        var sources = page.Where(l => l.Kind != PrebillLineKind.Instalment).Select(l => l.SourceId).ToList();
+        var texts = sources.Count == 0 ? new Dictionary<Guid, PrebillTimeText>() : await items.TextsAsync(sources, ct);
         var billedAs = page.Where(l => l.BilledAsId is not null).Select(l => l.BilledAsId!.Value).Distinct().ToList();
         var names = billedAs.Count == 0 ? new Dictionary<Guid, ProfessionalSummary>() : await professionals.GetAsync(billedAs, clock.Today, ct);
-        return new PrebillLinePage(page.Select(l => new PrebillLineView(
-            l.Id, l.Kind, l.SourceId, l.MatterId, l.Day, l.BilledAsId,
+        return Outcome<PrebillLinePage>.Ok(new PrebillLinePage(page.Select(l => new PrebillLineView(
+            l.Id, l.Kind, l.SourceId, l.MatterId, l.MatterPosition, l.Day, l.BilledAsId,
             l.BilledAsId is { } who && names.GetValueOrDefault(who) is { } p ? $"{p.Initials} · {p.Name}" : null,
             texts.GetValueOrDefault(l.SourceId)?.Narrative, texts.GetValueOrDefault(l.SourceId)?.ActivityType,
             l.CategoryId, l.InvoiceCategoryId, l.Minutes,
-            amounts ? l.Rate : null, l.RateCurrency, amounts ? l.Value : null, l.Factor, l.ReviewState, InstalmentFor(l.Instalment, amounts))).ToList(), next, pageSize);
+            amounts ? l.Rate : null, l.RateCurrency, amounts ? l.Value : null, l.Factor, l.ReviewState, InstalmentFor(l.Instalment, amounts))).ToList(), next, pageSize));
     }
 
-    /// <summary>The Pre-bill's events; without <c>billing.view-amounts</c> each detail keeps only <see cref="EventDetailWithoutAmounts"/>.</summary>
-    public async Task<IReadOnlyList<PrebillEventView>?> HistoryAsync(Guid id, Actor actor, CancellationToken ct)
+    /// <summary>
+    /// The Pre-bill's events, newest first, by keyset on (at, id), 50 a page (prebill-review §3.14: review adds one per act). Without
+    /// <c>billing.view-amounts</c> each detail keeps only <see cref="EventDetailWithoutAmounts"/>.
+    /// </summary>
+    public async Task<Outcome<PrebillEventPage>> HistoryAsync(Guid id, string? after, int pageSize, Actor actor, CancellationToken ct)
     {
-        if (!await db.Prebills.AnyAsync(p => p.Id == id, ct))
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var cursor = Cursor.Parse(after);
+        if (cursor is null && !string.IsNullOrEmpty(after))
         {
-            return null;
+            return InvalidCursor<PrebillEventPage>();
         }
 
+        var query = db.PrebillEvents.AsNoTracking().Where(e => e.PrebillId == id);
+        if (cursor is { } c)
+        {
+            query = query.Where(e => e.At < c.At || (e.At == c.At && e.Id.CompareTo(c.Id) < 0));
+        }
+
+        var rows = await query.OrderByDescending(e => e.At).ThenByDescending(e => e.Id).Take(pageSize + 1)
+            .Select(e => new { e.Id, View = new PrebillEventView(e.Kind, e.At, e.By, e.Version, e.Reason, e.Detail) }).ToListAsync(ct);
+        if (rows.Count == 0 && !await db.Prebills.AnyAsync(p => p.Id == id, ct))
+        {
+            return Outcome<PrebillEventPage>.Missing();
+        }
+
+        var page = rows.Take(pageSize).ToList();
         var amounts = actor.Can(ViewAmounts);
-        var events = await db.PrebillEvents.AsNoTracking().Where(e => e.PrebillId == id).OrderBy(e => e.At).ThenBy(e => e.Id)
-            .Select(e => new PrebillEventView(e.Kind, e.At, e.By, e.Version, e.Reason, e.Detail)).ToListAsync(ct);
-        return amounts ? events : events.Select(e => e with { Detail = Gate(e.Detail, EventDetailWithoutAmounts) }).ToList();
+        var next = rows.Count > pageSize ? new Cursor(page[^1].View.At, page[^1].Id).ToString() : null;
+        return Outcome<PrebillEventPage>.Ok(new PrebillEventPage(page.Select(e => amounts ? e.View : e.View with { Detail = Gate(e.View.Detail, EventDetailWithoutAmounts) }).ToList(), next, pageSize));
     }
 
     /// <summary>
@@ -410,14 +490,16 @@ internal sealed class PrebillService(
                 : null;
     }
 
-    private readonly record struct LineCursor(int Position, DateOnly Day, Guid Id)
+    /// <summary>The last line of a page: its section's position and its ordinal there.</summary>
+    private readonly record struct LineCursor(int Position, int Ordinal)
     {
-        public override string ToString() => $"{Position.ToString(CultureInfo.InvariantCulture)}_{Day:yyyyMMdd}_{Id:N}";
+        public override string ToString() => OpaqueCursor.Encode($"{Position.ToString(CultureInfo.InvariantCulture)}_{Ordinal.ToString(CultureInfo.InvariantCulture)}");
 
         public static LineCursor? Parse(string? text) =>
-            text?.Split('_') is [var p, var d, var id] && int.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out var position)
-                && DateOnly.TryParseExact(d, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) && Guid.TryParseExact(id, "N", out var g)
-                ? new LineCursor(position, day, g)
+            text is null ? null
+            : OpaqueCursor.Decode(text)?.Split('_') is [var p, var o] && int.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out var position)
+                && int.TryParse(o, NumberStyles.None, CultureInfo.InvariantCulture, out var ordinal)
+                ? new LineCursor(position, ordinal)
                 : null;
     }
 }
@@ -445,19 +527,27 @@ public sealed record PrebillSectionView(
 
 public sealed record PrebillPayorAmountView(Guid PayorId, int PayorPosition, Guid MatterId, string ItemKind, decimal? Gross, decimal? Discounts, decimal? Net);
 
+/// <summary>
+/// The summary (prebill-review §3.14). <paramref name="Payors"/> counts the snapshot's Payors; <paramref name="TopPayors"/> are the
+/// first 10 by net (by position without amounts). The snapshot comes without <c>payors</c> and <c>coverage</c>.
+/// <paramref name="Sections"/>, <paramref name="SectionsTruncated"/> and <paramref name="PayorAmounts"/> are deprecated: null unless
+/// asked with <c>include=sections</c>; the paged section and Payor endpoints replace them, and plan step 4 removes them.
+/// </summary>
 public sealed record PrebillView(
     Guid Id, long Number, PrebillState State, PrebillClient? Client, ArrangementRef? Arrangement, DateOnly? FeesFrom, DateOnly FeesTo, IReadOnlyList<string> ItemKinds,
-    string Currency, Guid? BillingAttorneyId, Guid? BillingOfficeId, PrebillTotals? Totals, int Matters, int Lines, int Minutes, bool ValuesChanged,
-    decimal? ValuesChangedBy, JsonNode? Snapshot, string EngineVersion, IReadOnlyList<PrebillSectionView> Sections, bool SectionsTruncated,
-    IReadOnlyList<PrebillPayorAmountView> PayorAmounts,
+    string Currency, Guid? BillingAttorneyId, Guid? BillingOfficeId, PrebillTotals? Totals, int Matters, int Lines, int Minutes, int Payors, bool ValuesChanged,
+    decimal? ValuesChangedBy, JsonNode? Snapshot, string EngineVersion, IReadOnlyList<PrebillPayorView> TopPayors,
+    IReadOnlyList<PrebillSectionView>? Sections, bool SectionsTruncated, IReadOnlyList<PrebillPayorAmountView>? PayorAmounts,
     IReadOnlyList<Guid> BillingIssueIds, Guid? BatchId, string GeneratedBy, DateTimeOffset GeneratedAt, string? CanceledBy, DateTimeOffset? CanceledAt,
     string? CancelReason, int Version);
 
 public sealed record PrebillLineView(
-    Guid Id, PrebillLineKind Kind, Guid SourceId, Guid MatterId, DateOnly Day, Guid? BilledAsId, string? BilledAs, string? Narrative, string? ActivityType,
+    Guid Id, PrebillLineKind Kind, Guid SourceId, Guid MatterId, int MatterPosition, DateOnly Day, Guid? BilledAsId, string? BilledAs, string? Narrative, string? ActivityType,
     Guid? CategoryId, Guid? InvoiceCategoryId, int? Minutes,
     decimal? Rate, string? RateCurrency, decimal? Value, decimal Factor, string? ReviewState, string? Instalment);
 
 public sealed record PrebillLinePage(IReadOnlyList<PrebillLineView> Items, string? Next, int PageSize);
 
 public sealed record PrebillEventView(PrebillEventKind Kind, DateTimeOffset At, string By, int Version, string? Reason, string? Detail);
+
+public sealed record PrebillEventPage(IReadOnlyList<PrebillEventView> Items, string? Next, int PageSize);

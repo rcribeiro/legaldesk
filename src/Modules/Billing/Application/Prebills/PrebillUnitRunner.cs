@@ -206,7 +206,9 @@ internal sealed class PrebillUnitRunner(
         db.Prebills.Add(prebill);
         db.PrebillMatters.AddRange(sections);
         db.PrebillDiscounts.AddRange(draft.Discounts.Select(d => PrebillDiscount.Create(prebill.Id, d, now)));
-        db.PrebillPayorAmounts.AddRange(draft.PayorAmounts.Select(p => PrebillPayorAmount.Create(prebill.Id, p, now)));
+        // One row per Payor with its sums (prebill-review §3.1). Payor × Matter amounts are not stored while the Pre-bill is in review:
+        // pages compute them on read with the same split (§3.8.9); the Draft Invoice and Invoice materialise them at issue (M5).
+        db.PrebillPayorTotals.AddRange(PrebillPayorTotal.Of(prebill.Id, draft.PayorAmounts, PrebillSnapshot.Payors(draft.Snapshot), now));
 
         // Its Minimum Periods (billing-methods-m3.md §3.6) go on the Pre-bill: a reopened one must still be open, a new one is unique
         // per arrangement, kind and first month (another unit writing it first fails this one, which retries).
@@ -239,9 +241,21 @@ internal sealed class PrebillUnitRunner(
 
         // Lines 500 at a time, each batch detached once written: the change tracker never holds more than 500 lines (spec §4: a unit
         // stays within its memory budget however large the Pre-bill).
+        // Each line's place in its section's default order (day, then item), from 1: computed once, an int per line.
+        var ordinals = new int[draft.Lines.Count];
+        var counters = new Dictionary<int, int>();
+        foreach (var n in Enumerable.Range(0, draft.Lines.Count)
+            .OrderBy(i => positions[draft.Lines[i].MatterId]).ThenBy(i => draft.Lines[i].Day).ThenBy(i => draft.Lines[i].SourceId))
+        {
+            var position = positions[draft.Lines[n].MatterId];
+            ordinals[n] = counters[position] = counters.GetValueOrDefault(position) + 1;
+        }
+
+        var written = 0;
         foreach (var chunk in draft.Lines.Chunk(LineBatch))
         {
-            var rows = chunk.Select(l => PrebillLine.Create(prebill.Id, positions[l.MatterId], l, now)).ToList();
+            var rows = chunk.Select((l, i) => PrebillLine.Create(prebill.Id, positions[l.MatterId], ordinals[written + i], l, now)).ToList();
+            written += chunk.Length;
             db.PrebillLines.AddRange(rows);
             await db.SaveChangesAsync(ct);
             foreach (var row in rows)

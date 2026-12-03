@@ -12,8 +12,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure;
 /// The Billing module's tables inside one Tenant schema (ADR-0002).
 /// Never call HasDefaultSchema here: the Tenant schema comes from the session (search_path / CURRENT_SCHEMA, ADR-0026).
 /// </summary>
-public class BillingDbContext(DbContextOptions options) : DbContext(options)
+public class BillingDbContext(DbContextOptions options) : DbContext(options), LegalDesk.Platform.Tenancy.Contracts.IAfterTenantMigration
 {
+    /// <summary>Retires the stored Payor × Matter rows of open Pre-bills once the split on read reproduces them (prebill-review §3.8.9).</summary>
+    public Task AfterTenantMigrationAsync(CancellationToken cancellationToken) => PrebillPayorAmountRetirement.RunAsync(this, cancellationToken);
+
     public DbSet<FeeType> FeeTypes => Set<FeeType>();
     public DbSet<BillingArrangement> Arrangements => Set<BillingArrangement>();
     public DbSet<BillingCoverage> Coverage => Set<BillingCoverage>();
@@ -49,6 +52,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<PrebillLine> PrebillLines => Set<PrebillLine>();
     public DbSet<PrebillDiscount> PrebillDiscounts => Set<PrebillDiscount>();
     public DbSet<PrebillPayorAmount> PrebillPayorAmounts => Set<PrebillPayorAmount>();
+    public DbSet<PrebillPayorTotal> PrebillPayorTotals => Set<PrebillPayorTotal>();
     public DbSet<PrebillEvent> PrebillEvents => Set<PrebillEvent>();
     public DbSet<PrebillBatch> PrebillBatches => Set<PrebillBatch>();
     public DbSet<PrebillBatchUnit> PrebillBatchUnits => Set<PrebillBatchUnit>();

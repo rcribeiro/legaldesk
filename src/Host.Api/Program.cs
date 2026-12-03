@@ -27,6 +27,18 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0,
         }));
 });
+// Brotli, then gzip, for JSON and NDJSON (docs/specs/prebill-review.md §4 "Response compression"): GUID-heavy pages shrink 3–5×.
+// Safe over HTTPS here: no response echoes user input next to a secret (tokens travel in headers). A streamed NDJSON response stays
+// streamed: each FlushAsync flushes the compressor, so every line still leaves as it is written (DashboardEndpoints).
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProvider>();
+    options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
+    options.MimeTypes = ["application/json", "application/problem+json", "application/x-ndjson"];
+});
+builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
+builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
 builder.Services.AddHealthChecks().AddDbContextCheck<TenancyDbContext>("database");
 
 var app = builder.Build();
@@ -58,6 +70,7 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().MigrateAllAsync(CancellationToken.None);
 }
 
+app.UseResponseCompression();
 app.UseClientAbortHandling();
 app.UseAuthentication();
 app.UseTenantResolution();

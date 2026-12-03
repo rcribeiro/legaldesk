@@ -92,8 +92,9 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
         var p1Id = (string)p1["id"]!;
         var page = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{p1Id}", ct))!;
         Assert.Equal("InReview", (string)page["state"]!);
-        Assert.Equal(300.00m, (decimal)page["sections"]![0]!["feesGross"]!);
-        Assert.Equal(m1.MatterId, (string)page["sections"]![0]!["matterId"]!);
+        var sections = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{p1Id}/matters", ct))!["items"]!.AsArray();
+        Assert.Equal(300.00m, (decimal)sections[0]!["feesGross"]!);
+        Assert.Equal(m1.MatterId, (string)sections[0]!["matterId"]!);
 
         // Lines by keyset, two per page: three lines, then no next page.
         var lines = await s.Fabio.GetFromJsonAsync<JsonObject>($"/api/prebills/{p1Id}/lines?pageSize=2", ct);
@@ -139,9 +140,13 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
             Assert.False((bool)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/time-entries/{id}", ct))!["locked"]!);
         }
 
-        var history = (await s.Fabio.GetFromJsonAsync<JsonArray>($"/api/prebills/{p2Id}/history", ct))!;
-        Assert.Equal(["Generated", "Canceled"], history.Select(e => (string)e!["kind"]!));
-        Assert.Equal("Gerada com período errado", (string)history[1]!["reason"]!);
+        var history = (await s.Fabio.GetFromJsonAsync<JsonObject>($"/api/prebills/{p2Id}/history", ct))!["items"]!.AsArray(); // newest first
+        Assert.Equal(["Canceled", "Generated"], history.Select(e => (string)e!["kind"]!));
+        Assert.Equal("Gerada com período errado", (string)history[0]!["reason"]!);
+        var newest = (await s.Fabio.GetFromJsonAsync<JsonObject>($"/api/prebills/{p2Id}/history?pageSize=1", ct))!;
+        Assert.Equal("Canceled", (string)newest["items"]![0]!["kind"]!);
+        var second = (await s.Fabio.GetFromJsonAsync<JsonObject>($"/api/prebills/{p2Id}/history?pageSize=1&after={newest["next"]}", ct))!;
+        Assert.Equal(("Generated", null), ((string)second["items"]![0]!["kind"]!, (string?)second["next"]));
 
         // The next batch puts the released entries on a new Pre-bill.
         await StartBatchAsync(s.Fabio, new { clientIds = new[] { m1.ClientId }, feesTo = "2026-10-31" }, ct);
@@ -181,18 +186,34 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
         Assert.Null(row["total"]);
         Assert.Equal(100.00m, (decimal)(await s.Admin.GetFromJsonAsync<JsonObject>("/api/prebills", ct))!["items"]![0]!["total"]!);
         var page = (await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}", ct))!;
-        // The snapshot by allow-list: shares are terms, the fixed fee is an amount (not listed, so never shown).
-        Assert.Equal(100, (int)page["snapshot"]!["payors"]![0]!["share"]!);
+        // The snapshot by allow-list: shares are terms, the fixed fee is an amount (not listed, so never shown). The summary leaves
+        // the Payors to their own pages (prebill-review §3.14).
+        Assert.Null(page["snapshot"]!["payors"]);
+        Assert.Equal(1, (int)page["payors"]!);
+        Assert.Equal(100m, (decimal)page["topPayors"]![0]!["share"]!);
+        Assert.Null(page["topPayors"]![0]!["net"]);
+        var payors = (await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/payors", ct))!["items"]!.AsArray();
+        Assert.Equal((100m, (string?)null), ((decimal)payors[0]!["share"]!, (string?)payors[0]!["gross"]));
+        Assert.Equal(100m, (decimal)(await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/payors/1", ct))!["terms"]!["share"]!);
+        // Sorting by amount would tell amounts: refused without them.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await s.Lawyer.GetAsync($"/api/prebills/{row["id"]}/payors?sort=net", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await s.Lawyer.GetAsync($"/api/prebills/{row["id"]}/matters?sort=net", ct)).StatusCode);
         Assert.Null(page["snapshot"]!["fixedFee"]);
         Assert.Equal(5000, (int)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}", ct))!["snapshot"]!["fixedFee"]!["amount"]!);
         Assert.Null(page["totals"]);
-        Assert.Null(page["sections"]![0]!["feesGross"]);
+        var matterId = (string)(await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/matters", ct))!["items"]![0]!["matterId"]!;
+        Assert.Null((await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/matters", ct))!["items"]![0]!["feesGross"]);
+        var section = (await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/matters/{matterId}", ct))!;
+        Assert.Null(section["section"]!["feesNet"]);
+        Assert.Null(section["payors"]!["items"]![0]!["gross"]);
+        var professionalRow = (await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/professionals", ct))!["items"]![0]!;
+        Assert.Equal((60, (string?)null, (string?)null), ((int)professionalRow["minutes"]!, (string?)professionalRow["value"], (string?)professionalRow["rate"]));
         var line = (await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/lines", ct))!["items"]![0]!;
         Assert.Equal(60, (int)line["minutes"]!);
         Assert.Null(line["value"]);
         // The history too goes through the amount gate (counts stay).
-        var history = (await s.Lawyer.GetFromJsonAsync<JsonArray>($"/api/prebills/{row["id"]}/history", ct))!;
-        Assert.Equal(60, (int)JsonNode.Parse((string)history[0]!["detail"]!)!["minutes"]!);
+        var history = (await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/history", ct))!["items"]!.AsArray();
+        Assert.Equal(60, (int)JsonNode.Parse((string)history[^1]!["detail"]!)!["minutes"]!);
 
         // Exports keep the gate: every money column empty without billing.view-amounts, filled with it; a batch's lines by batchId.
         static string[] Cells(string csv, int row) => csv.Split('\n', StringSplitOptions.RemoveEmptyEntries)[row].TrimEnd('\r').Split(';');
@@ -692,7 +713,8 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
                 new PrebillDraftSection(g.Key, n + 1, g.Sum(l => l.Value) + extra, 0m)).ToList();
             var payors = sections.Select(sec => new PrebillDraftPayorAmount(payor.Id, 1, sec.MatterId, "Fees", sec.FeesGross, 0m)).ToList();
             return new PrebillGenerated(new PrebillDraft(
-                input.Arrangement.Currency, """{"payors":[{"personId":"p","share":100}],"discounts":[],"fixedFee":{"amount":5000}}""", "test-1", sections, lines, [], payors,
+                input.Arrangement.Currency, $$$"""{"payors":[{"payorId":"{{{payor.Id}}}","personId":"{{{payor.PersonId}}}","position":1,"share":100}],"discounts":[],"fixedFee":{"amount":5000}}""",
+                "test-1", sections, lines, [], payors,
                 read.Select(i => new PrebillItemVersion(i.Id, i.Version)).ToList()));
         }
 

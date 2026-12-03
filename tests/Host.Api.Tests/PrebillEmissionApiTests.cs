@@ -53,10 +53,12 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         var page = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}", ct))!;
         Assert.Equal((1200.00m, 120.00m, 1080.00m), ((decimal)page["totals"]!["feesGross"]!, (decimal)page["totals"]!["discounts"]!, (decimal)page["totals"]!["total"]!));
         Assert.Equal("prebill-math/2", (string)page["engineVersion"]!);
-        var discount = page["sections"]![0]!["discountLines"]!.AsArray().Single()!;
+        var section = await SectionAsync(s.Api, (string)row["id"]!, ct);
+        var discount = section["discountLines"]!.AsArray().Single()!;
         Assert.Equal(("Desconto contratual", 10m, 120.00m), ((string)discount["label"]!, (decimal)discount["percent"]!, (decimal)discount["amount"]!));
-        var payors = page["payorAmounts"]!.AsArray();
+        var payors = section["payors"]!["items"]!.AsArray();
         Assert.Equal([(600.00m, 60.00m), (600.00m, 60.00m)], payors.Select(p => ((decimal)p!["gross"]!, (decimal)p["discounts"]!)));
+        await AssertSplitOnReadAsync(s, (string)row["id"]!, ct);
         var lines = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/lines", ct))!["items"]!.AsArray();
         Assert.All(lines, l => Assert.Equal(("Time", 400m, 400.00m, 60), ((string)l!["kind"]!, (decimal)l["rate"]!, (decimal)l["value"]!, (int)l["minutes"]!)));
         Assert.Equal(entries.Order(), lines.Select(l => (string)l!["sourceId"]!).Order());
@@ -86,7 +88,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         await s.DrainValuationsAsync();
         page = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}", ct))!;
         Assert.Equal((true, -120.00m, 1080.00m, 10m), ((bool)page["valuesChanged"]!, (decimal)page["valuesChangedBy"]!, (decimal)page["totals"]!["total"]!, (decimal)page["snapshot"]!["discounts"]![0]!["percent"]!));
-        Assert.Contains((await s.Api.GetFromJsonAsync<JsonArray>($"/api/prebills/{row["id"]}/history", ct))!, e => (string)e!["kind"]! == "ValuesChanged");
+        Assert.Contains((await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/history", ct))!["items"]!.AsArray(), e => (string)e!["kind"]! == "ValuesChanged");
     }
 
     [Fact(Timeout = 180_000)]
@@ -107,9 +109,70 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         var row = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={arrangement["id"]}", ct))!["items"]![0]!;
         var page = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}", ct))!;
         Assert.Equal((1000.00m, 140.00m), ((decimal)page["totals"]!["feesGross"]!, (decimal)page["totals"]!["discounts"]!));
+        // Each Matter's split over its Payors is computed on read (prebill-review §3.8.1), the same as emission stored it.
+        var section = await SectionAsync(s.Api, (string)row["id"]!, ct);
         Assert.Equal([(600.00m, 60.00m), (400.00m, 80.00m)],
-            page["payorAmounts"]!.AsArray().OrderBy(p => (int)p!["payorPosition"]!).Select(p => ((decimal)p!["gross"]!, (decimal)p["discounts"]!)));
-        Assert.Equal(20m, (decimal)page["snapshot"]!["payors"]![1]!["overrides"]!["discount"]!["percent"]!);
+            section["payors"]!["items"]!.AsArray().Select(p => ((decimal)p!["gross"]!, (decimal)p["discounts"]!)));
+        Assert.Equal("Payor", (string)section["payors"]!["items"]![1]!["discountLines"]![0]!["source"]!, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(20m, (decimal)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/payors/2", ct))!["terms"]!["overrides"]!["discount"]!["percent"]!);
+        var totals = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/payors?sort=net&dir=desc", ct))!["items"]!.AsArray();
+        Assert.Equal([(1, 540.00m), (2, 320.00m)], totals.Select(t => ((int)t!["position"]!, (decimal)t["net"]!)));
+        var payorMatters = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/payors/2/matters", ct))!["items"]!.AsArray();
+        Assert.Equal((400.00m, 80.00m, 320.00m), ((decimal)payorMatters[0]!["gross"]!, (decimal)payorMatters[0]!["discounts"]!, (decimal)payorMatters[0]!["net"]!));
+        await AssertSplitOnReadAsync(s, (string)row["id"]!, ct);
+
+        // As the migration leaves a Pre-bill generated before it (§8 step 3): its Payor × Matter rows stored, its Payor totals marked
+        // so and without Person, share or own discount. The after-migration step takes those from the snapshot (never the arrangement,
+        // here changed since), then deletes the rows the split on read reproduces; a row it doesn't keeps every row of that Pre-bill,
+        // which its pages go on showing, and raises the Billing Issue payor-split-mismatch, without stopping the other Pre-bills.
+        var prebillId = Guid.Parse((string)row["id"]!);
+        async Task StoreAsync(decimal holdingGross)
+        {
+            await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var matter = await db.PrebillMatters.AsNoTracking().SingleAsync(m => m.PrebillId == prebillId, ct);
+            foreach (var t in await db.PrebillPayorTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).ToListAsync(ct))
+            {
+                db.PrebillPayorAmounts.Add(PrebillPayorAmount.Create(prebillId,
+                    new PrebillDraftPayorAmount(t.PayorId, t.PayorPosition, matter.MatterId, "Fees", t.PayorPosition == 2 ? holdingGross : t.Gross, t.Discounts), DateTimeOffset.UtcNow));
+            }
+
+            await db.SaveChangesAsync(ct);
+            await db.PrebillPayorTotals.Where(t => t.PrebillId == prebillId).ExecuteUpdateAsync(u => u
+                .SetProperty(t => t.SplitStored, true).SetProperty(t => t.Share, (decimal?)null).SetProperty(t => t.OwnDiscountPercent, (decimal?)null)
+                .SetProperty(t => t.PersonId, (Guid?)null), ct);
+        }
+
+        async Task<int> RetireAsync()
+        {
+            await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            await PrebillPayorAmountRetirement.RunAsync(db, ct);
+            return await db.PrebillPayorAmounts.CountAsync(a => a.PrebillId == prebillId, ct);
+        }
+
+        await PutAsync(s.Api, (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}", ct))!, [],
+            [new { personId = owner, share = 50m }, new { personId = holding, share = 50m }], ct).OkAsync(ct); // the arrangement moves on
+        await StoreAsync(400.00m);
+        Assert.Equal(0, await RetireAsync());
+        var restored = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/payors", ct))!["items"]!.AsArray();
+        Assert.Equal([(60m, (decimal?)null, owner), (40m, 20m, holding)],
+            restored.Select(p => ((decimal)p!["share"]!, (decimal?)p["ownDiscountPercent"], (string)p["personId"]!)));
+        Assert.Empty((await s.Api.GetFromJsonAsync<JsonObject>("/api/billing-issues?code=payor-split-mismatch", ct))!["items"]!.AsArray());
+
+        await StoreAsync(400.01m);
+        Assert.Equal(2, await RetireAsync());
+        Assert.Single((await s.Api.GetFromJsonAsync<JsonObject>("/api/billing-issues?code=payor-split-mismatch", ct))!["items"]!.AsArray());
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var stored = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Issues.AsNoTracking().SingleAsync(i => i.Code == "payor-split-mismatch", ct);
+            Assert.Contains($"\"prebill\":{(long)row["number"]!}", stored.Detail, StringComparison.Ordinal);
+        }
+        Assert.Equal(2, await RetireAsync()); // again: the same issue, the rows kept
+        Assert.Single((await s.Api.GetFromJsonAsync<JsonObject>("/api/billing-issues?code=payor-split-mismatch", ct))!["items"]!.AsArray());
+        // While the rows are there, the pages read them: the holding's 400,01 as stored, not the 400,00 the split gives.
+        Assert.Equal(400.01m, (decimal)(await SectionAsync(s.Api, (string)row["id"]!, ct))["payors"]!["items"]![1]!["gross"]!);
+        Assert.Equal(400.01m, (decimal)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/payors/2/matters", ct))!["items"]![0]!["gross"]!);
     }
 
     [Fact(Timeout = 180_000)]
@@ -248,7 +311,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         Assert.Equal((800.00m, 60.00m, 740.00m), ((decimal)page["totals"]!["feesGross"]!, (decimal)page["totals"]!["discounts"]!, (decimal)page["totals"]!["total"]!));
         Assert.Equal(
             [("2026-09-01", 10m, 400.00m, 40.00m), ("2026-10-01", 5m, 400.00m, 20.00m)],
-            page["sections"]![0]!["discountLines"]!.AsArray().Select(d => ((string)d!["month"]!, (decimal)d["percent"]!, (decimal)d["base"]!, (decimal)d["amount"]!)));
+            (await SectionAsync(s.Api, id, ct))["discountLines"]!.AsArray().Select(d => ((string)d!["month"]!, (decimal)d["percent"]!, (decimal)d["base"]!, (decimal)d["amount"]!)));
     }
 
     [Fact(Timeout = 180_000)]
@@ -1191,8 +1254,42 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         Assert.True(megabytes < 64, $"peak live heap +{megabytes:F1} MB");
         var prebill = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?batchId={batch}", ct))!["items"]![0]!;
         Assert.Equal(Lines, (int)prebill["lines"]!);
-        var page = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{(string)prebill["id"]!}", ct))!;
-        Assert.Equal(["2026-09-01", "2026-10-01"], page["sections"]![0]!["discountLines"]!.AsArray().Select(d => (string)d!["month"]!));
+        Assert.Equal(["2026-09-01", "2026-10-01"], (await SectionAsync(s.Api, (string)prebill["id"]!, ct))["discountLines"]!.AsArray().Select(d => (string)d!["month"]!));
+    }
+
+    /// <summary>The Pre-bill's first section as <c>GET /api/prebills/{id}/matters/{matterId}</c> answers it.</summary>
+    private static async Task<JsonObject> SectionAsync(HttpClient api, string prebillId, CancellationToken ct)
+    {
+        var matterId = (string)(await api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebillId}/matters", ct))!["items"]![0]!["matterId"]!;
+        return (await api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebillId}/matters/{matterId}", ct))!;
+    }
+
+    /// <summary>
+    /// Emission stores no Payor × Matter rows (prebill-review §3.8.9); every section's split computed on read, summed per Payor, equals
+    /// the stored Payor totals to the cent (correctness rule), and the deprecated header rows are that same split.
+    /// </summary>
+    private static async Task AssertSplitOnReadAsync(Setup s, string prebillId, CancellationToken ct)
+    {
+        var id = Guid.Parse(prebillId);
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        Assert.False(await db.PrebillPayorAmounts.AnyAsync(a => a.PrebillId == id, ct));
+        var totals = await db.PrebillPayorTotals.AsNoTracking().Where(t => t.PrebillId == id).OrderBy(t => t.PayorPosition).ToListAsync(ct);
+        var sum = new (decimal Gross, decimal Discounts)[totals.Count];
+        foreach (var section in await db.PrebillMatters.AsNoTracking().Where(m => m.PrebillId == id).ToListAsync(ct))
+        {
+            var lines = await db.PrebillDiscounts.AsNoTracking().Where(d => d.PrebillId == id && d.MatterId == section.MatterId).ToListAsync(ct);
+            var split = PrebillPayorSplit.Of(section.FeesGross, lines, totals);
+            for (var p = 0; p < split.Length; p++)
+            {
+                sum[p] = (sum[p].Gross + split[p].Gross, sum[p].Discounts + split[p].Discounts);
+            }
+        }
+
+        Assert.Equal(totals.Select(t => (t.Gross, t.Discounts)), sum);
+        var legacy = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebillId}?include=sections", ct))!;
+        Assert.Equal(totals.Count * legacy["sections"]!.AsArray().Count, legacy["payorAmounts"]!.AsArray().Count);
+        Assert.Null((await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebillId}", ct))!["sections"]);
     }
 
     private static Task<HttpResponseMessage> PutAsync(HttpClient api, JsonObject arrangement, object[] discounts, object[] payors, CancellationToken ct) =>

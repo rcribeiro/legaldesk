@@ -30,6 +30,7 @@ export const BILLING_ISSUE_CODES = [
   "cap-consumption-unknown",
   "cap-ledger-mismatch",
   "currency-not-iso",
+  "payor-split-mismatch",
 ] as const;
 
 export type BillingIssueCode = (typeof BILLING_ISSUE_CODES)[number];
@@ -241,6 +242,10 @@ export const billingIssueMessages = defineMessages({
     "help.currency-not-iso":
       "A moeda desta regra, ou de uma tabela de honorários que os casos dela usam, veio do sistema anterior sem código ISO 4217, e a carga guardou a moeda padrão do escritório só para não perder o registro. Até alguém confirmar a moeda, a regra não é faturada. Na regra, escolha a moeda ou marque Confirmar moeda e salve; na tabela, use Confirmar moeda.",
     "fix.currency-not-iso": "A moeda da regra ou da tabela de honorários",
+    "code.payor-split-mismatch": "Parte de cada pagador não confere",
+    "help.payor-split-mismatch":
+      "Esta pré-fatura foi gerada antes de a parte de cada pagador passar a ser calculada na hora, e o cálculo não deu exatamente os valores gravados na geração. Nada foi mudado: a pré-fatura continua mostrando os valores gravados. Avise o suporte, com o número da pré-fatura.",
+    "fix.payor-split-mismatch": "Fale com o suporte",
     "code.prebill-not-reconciled": "Pré-fatura não conferiu",
     "help.prebill-not-reconciled":
       "Antes de gravar a pré-fatura, a conferência dos totais (lançamentos, casos, descontos e pagadores) não fechou, e nada foi gravado.",
@@ -395,6 +400,10 @@ export const billingIssueMessages = defineMessages({
     "help.currency-not-iso":
       "This arrangement's currency, or that of a rate table its matters use, came from the previous system with no ISO 4217 code, and the pre-load kept the firm's default currency only so the record wasn't lost. Until someone confirms the currency, the arrangement isn't billed. On the arrangement, choose the currency or check Confirm currency and save; on the table, use Confirm currency.",
     "fix.currency-not-iso": "The arrangement's or rate table's currency",
+    "code.payor-split-mismatch": "Payors' parts don't match",
+    "help.payor-split-mismatch":
+      "This pre-bill was generated before each payor's part started being computed when shown, and the computation didn't give exactly the amounts stored at generation. Nothing was changed: the pre-bill keeps showing the stored amounts. Tell support, with the pre-bill's number.",
+    "fix.payor-split-mismatch": "Contact support",
     "code.prebill-not-reconciled": "Prebill didn't reconcile",
     "help.prebill-not-reconciled":
       "Before saving the prebill, the check of its totals (entries, matters, discounts and payors) didn't add up, so nothing was saved.",
@@ -549,6 +558,10 @@ export const billingIssueMessages = defineMessages({
     "help.currency-not-iso":
       "La moneda de este acuerdo, o la de un tarifario que usan sus asuntos, vino del sistema anterior sin código ISO 4217, y la carga guardó la moneda predeterminada del estudio solo para no perder el registro. Hasta que alguien confirme la moneda, el acuerdo no se factura. En el acuerdo, elige la moneda o marca Confirmar moneda y guarda; en el tarifario, usa Confirmar moneda.",
     "fix.currency-not-iso": "La moneda del acuerdo o del tarifario",
+    "code.payor-split-mismatch": "La parte de cada pagador no cuadra",
+    "help.payor-split-mismatch":
+      "Esta prefactura se generó antes de que la parte de cada pagador se calculara al mostrarla, y el cálculo no dio exactamente los importes grabados en la generación. No se cambió nada: la prefactura sigue mostrando los importes grabados. Avisa a soporte, con el número de la prefactura.",
+    "fix.payor-split-mismatch": "Contacta a soporte",
     "code.prebill-not-reconciled": "La prefactura no cuadró",
     "help.prebill-not-reconciled":
       "Antes de guardar la prefactura, la revisión de sus totales (registros, asuntos, descuentos y pagadores) no cuadró, y no se guardó nada.",
