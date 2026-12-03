@@ -128,6 +128,8 @@ export function useKeysetUrl() {
   const state = location.state as { cursors?: unknown } | null;
   const cursors = Array.isArray(state?.cursors) ? state.cursors.filter((c): c is string => typeof c === "string") : [];
   return {
+    /** This page's cursor ("" on the first page). */
+    after,
     /** "&after=…" for the API call, or nothing on the first page. */
     api: after ? `&after=${encodeURIComponent(after)}` : "",
     /** The first row's place (1-based). */
