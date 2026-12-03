@@ -21,7 +21,8 @@ internal static class PrebillLocks
     /// <summary>
     /// Level 3: the sections at <paramref name="positions"/>, in position order, with <c>FOR UPDATE</c>. On PostgreSQL the rows are
     /// locked as they come out of the ORDER BY (the lock step runs above the sort) and the transaction's <c>lock_timeout</c> is 5 s; on
-    /// Oracle each statement waits at most 5 s (<c>WAIT 5</c>). Positions are integers, written into the statement.
+    /// Oracle a statement's rows are locked in no guaranteed order, each statement waits at most 5 s (<c>WAIT 5</c>), and a deadlock
+    /// between two multi-section writes ends as <c>busy</c> like a timeout (§3.8.8). Positions are integers, written into the statement.
     /// </summary>
     public static async Task SectionsAsync(BillingDbContext db, Guid prebillId, IEnumerable<int> positions, CancellationToken ct)
     {
@@ -72,12 +73,15 @@ internal static class PrebillLocks
         }
     }
 
-    /// <summary>PostgreSQL 55P03 <c>lock_not_available</c>; Oracle ORA-30006 (WAIT timed out) or ORA-00054 (NOWAIT).</summary>
+    /// <summary>
+    /// PostgreSQL 55P03 <c>lock_not_available</c>; Oracle ORA-30006 (WAIT timed out), ORA-00054 (NOWAIT) or ORA-00060 (deadlock: Oracle
+    /// locks the rows of one <c>FOR UPDATE</c> in no guaranteed order, so two multi-section writes can meet out of order; §3.8.8).
+    /// </summary>
     public static bool IsLockTimeout(Exception e)
     {
         for (var x = e; x is not null; x = x.InnerException)
         {
-            if (x is DbException db && (db.SqlState == "55P03" || db.Message.Contains("ORA-30006", StringComparison.Ordinal) || db.Message.Contains("ORA-00054", StringComparison.Ordinal)))
+            if (x is DbException db && (db.SqlState == "55P03" || db.Message.Contains("ORA-30006", StringComparison.Ordinal) || db.Message.Contains("ORA-00054", StringComparison.Ordinal) || db.Message.Contains("ORA-00060", StringComparison.Ordinal)))
             {
                 return true;
             }
