@@ -157,20 +157,32 @@ public sealed class DashboardApiTests(DatabaseFixture database)
         Assert.Equal(["test.shared-b", "test.everyone", "test.shared-a"], back["widgets"]!.AsArray().Select(w => (string)w!["key"]!));
     }
 
-    [Fact]
-    public async Task A_slow_Widget_times_out_alone_while_the_others_stream_first()
+    /// <param name="brotli">Asked compressed (prebill-review §4 "Response compression"): each line must still leave as it is written.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_slow_Widget_times_out_alone_while_the_others_stream_first(bool brotli)
     {
-        var (api, _, lawyer) = await StartAsync("dash_slow");
+        var tenant = brotli ? "dash_slow_br" : "dash_slow";
+        var (api, _, lawyer) = await StartAsync(tenant);
         await using var _f = api;
         var ct = TestContext.Current.CancellationToken;
 
         // Example 20.
         var clock = Stopwatch.StartNew();
-        using var response = await lawyer.SendAsync(new HttpRequestMessage(HttpMethod.Post, "/api/dashboard/data")
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/dashboard/data")
         {
             Content = JsonContent.Create(new { widgets = new object[] { new { key = "test.slow" }, new { key = "test.own" }, new { key = "test.shared-a" } } }),
-        }, HttpCompletionOption.ResponseHeadersRead, ct);
-        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct));
+        };
+        if (brotli)
+        {
+            request.Headers.AcceptEncoding.ParseAdd("br");
+        }
+
+        using var response = await lawyer.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        Assert.Equal(brotli ? ["br"] : [], response.Content.Headers.ContentEncoding);
+        var body = await response.Content.ReadAsStreamAsync(ct);
+        using var reader = new StreamReader(brotli ? new System.IO.Compression.BrotliStream(body, System.IO.Compression.CompressionMode.Decompress) : body);
         var order = new List<string>();
         var firstTwoAt = TimeSpan.Zero;
         while (await reader.ReadLineAsync(ct) is { } text)
@@ -193,7 +205,7 @@ public sealed class DashboardApiTests(DatabaseFixture database)
         Assert.True(firstTwoAt < TimeSpan.FromSeconds(2), $"the fast Widgets arrived after {firstTwoAt}");
         Assert.InRange(clock.Elapsed, TimeSpan.FromSeconds(2.9), TimeSpan.FromSeconds(6)); // 3 s, plus a loaded CI runner
         await Task.Delay(200, ct);
-        Assert.Equal(1, DashboardFakes.Cancelled.GetValueOrDefault("dash_slow")); // its query was cancelled, not left running
+        Assert.Equal(1, DashboardFakes.Cancelled.GetValueOrDefault(tenant)); // its query was cancelled, not left running
     }
 
     [Fact]

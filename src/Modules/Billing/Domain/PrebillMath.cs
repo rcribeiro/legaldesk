@@ -224,6 +224,9 @@ public sealed record DiscountLine(Guid MatterId, Guid? PayorId, DiscountSource S
 
 public sealed record PayorAmount(Guid PayorId, Guid MatterId, decimal Gross, decimal Discounts, decimal Net);
 
+/// <summary>One Matter split over the Payors in their order: gross and Matter-wide discount parts, and the lines with what is left of each.</summary>
+public sealed record PayorSplit(decimal[] Gross, decimal[] Discounts, IReadOnlyList<DiscountLine> KeptLines);
+
 public sealed record PrebillTotals(decimal Gross, decimal Discounts, decimal Net);
 
 /// <summary>A problem the function detects; the emission turns it into a Billing Issue (prebill-emission.md §3.9).</summary>
@@ -556,7 +559,6 @@ public static class PrebillMath
         // gets Round(its gross × its %) instead of its part of the percentage lines (ADR-0045 §4, billing-arrangements.md §3 step 5);
         // split by month, its gross is spread over the Matter's months and each month gets its own line.
         var payors = input.Payors;
-        var shares = payors.Select(p => p.Share).ToList();
         var payorRows = new List<PayorAmount>();
         var finalLines = new List<DiscountLine>();
         var ownDiscount = !replacePercentages && payors.Any(p => p.DiscountPercent is not null);
@@ -565,29 +567,10 @@ public static class PrebillMath
         for (var m = 0; m < matters.Count; m++)
         {
             var matterId = matters[m].MatterId;
-            var grossParts = Allocation.Spread(gross[m], shares);
-            var payorDiscounts = new decimal[payors.Count];
-            foreach (var line in linesByMatter[matterId])
-            {
-                var parts = Allocation.Spread(line.Amount, shares);
-                var kept = line.Amount;
-                for (var p = 0; p < payors.Count; p++)
-                {
-                    if (ownDiscount && line.Kind == DiscountKind.Percentage && line.Source != DiscountSource.Invoice && payors[p].DiscountPercent is not null)
-                    {
-                        kept -= parts[p]; // replaced by the Payor's own discount below
-                    }
-                    else
-                    {
-                        payorDiscounts[p] += parts[p];
-                    }
-                }
-
-                if (kept != 0m)
-                {
-                    finalLines.Add(line with { Amount = kept });
-                }
-            }
+            var payorSplit = SplitSection(gross[m], linesByMatter[matterId], payors, ownDiscount);
+            var grossParts = payorSplit.Gross;
+            var payorDiscounts = payorSplit.Discounts;
+            finalLines.AddRange(payorSplit.KeptLines);
 
             if (ownDiscount)
             {
@@ -667,6 +650,54 @@ public static class PrebillMath
                 .ThenBy(l => l.PayorId is { } p ? payorIndex.GetValueOrDefault(p, int.MaxValue) : -1).ToList(),
             payorRows, new PrebillTotals(totalGrossAll, totalDiscounts, totalGrossAll - totalDiscounts), issues, cap);
     }
+
+    /// <summary>
+    /// One Matter's gross and Matter-wide discount lines split over the Payors by share, each with the leftover-cent rule inside the
+    /// Matter (Σ Payors = Matter, to the cent). With <paramref name="ownDiscount"/>, a Payor with its own discount takes no part of the
+    /// percentage lines (but invoice ones): its own discount replaces them, added by the caller. <see cref="PrebillMathResult"/> keeps
+    /// each line with what is left of it (<see cref="PayorSplit.KeptLines"/>). Emission and the Pre-bill page's Payor views run this
+    /// same function (docs/specs/prebill-review.md §3.8.1: Payor × Matter amounts are computed on read for the page asked).
+    /// </summary>
+    public static PayorSplit SplitSection(decimal gross, IEnumerable<DiscountLine> matterLines, IReadOnlyList<MathPayor> payors, bool ownDiscount)
+    {
+        var shares = payors.Select(p => p.Share).ToList();
+        var grossParts = Allocation.Spread(gross, shares);
+        var payorDiscounts = new decimal[payors.Count];
+        var keptLines = new List<DiscountLine>();
+        foreach (var line in matterLines)
+        {
+            var parts = Allocation.Spread(line.Amount, shares);
+            var kept = line.Amount;
+            for (var p = 0; p < payors.Count; p++)
+            {
+                if (ReplacedByOwnDiscount(line, ownDiscount) && payors[p].DiscountPercent is not null)
+                {
+                    kept -= parts[p]; // replaced by the Payor's own discount
+                }
+                else
+                {
+                    payorDiscounts[p] += parts[p];
+                }
+            }
+
+            if (kept != 0m)
+            {
+                keptLines.Add(line with { Amount = kept });
+            }
+        }
+
+        return new PayorSplit(grossParts, payorDiscounts, keptLines);
+    }
+
+    /// <summary>
+    /// A stored Matter-wide line as <see cref="SplitSection"/> took it: a percentage line that the own-discount Payors' parts were
+    /// taken out of is stored with what was left, and its whole amount is Round(base × % / 100), as steps 3 and 4 computed it.
+    /// </summary>
+    public static DiscountLine AsSplit(DiscountLine stored, bool ownDiscount) =>
+        ReplacedByOwnDiscount(stored, ownDiscount) && stored.Percent is { } percent ? stored with { Amount = Money.Round(stored.Base * percent / 100m) } : stored;
+
+    private static bool ReplacedByOwnDiscount(DiscountLine line, bool ownDiscount) =>
+        ownDiscount && line.Kind == DiscountKind.Percentage && line.Source != DiscountSource.Invoice;
 
     /// <summary>
     /// Step 2's caps, in SISJURI's order (OBJ:12887-12929): the per-invoice cap on the Pre-bill's fees <i>F</i>, then the overall cap on

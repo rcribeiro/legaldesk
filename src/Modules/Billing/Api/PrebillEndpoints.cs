@@ -24,14 +24,37 @@ internal static class PrebillEndpoints
             string? after, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
             Results.Ok(await service.ListAsync(new PrebillQuery(state, clientId, arrangementId, batchId, billingAttorneyId, feesTo, after, pageSize ?? 25), await ActorAsync(http), ct)))
             .RequirePermission(Permissions.PrebillsView);
-        prebills.MapGet("/{id:guid}", async (Guid id, PrebillService service, HttpContext http, CancellationToken ct) =>
-            await service.GetAsync(id, await ActorAsync(http), ct) is { } prebill ? Results.Ok(prebill) : Results.NotFound())
+        // The summary (prebill-review §3.14); include=sections adds the deprecated sections and Payor amounts until §8 step 4.
+        prebills.MapGet("/{id:guid}", async (Guid id, string? include, PrebillService service, HttpContext http, CancellationToken ct) =>
+            await service.GetAsync(id, await ActorAsync(http), ct, sections: include == "sections") is { } prebill ? Results.Ok(prebill) : Results.NotFound())
             .RequirePermission(Permissions.PrebillsView);
-        prebills.MapGet("/{id:guid}/lines", async (Guid id, Guid? matterId, PrebillLineKind? kind, string? after, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
-            await service.LinesAsync(id, matterId, kind, after, pageSize ?? 50, await ActorAsync(http), ct) is { } page ? Results.Ok(page) : Results.NotFound())
+        // Lines of one section by its position (or Matter id), keyset ≤ 200 (prebill-review §3.14).
+        prebills.MapGet("/{id:guid}/lines", async (Guid id, Guid? matterId, int? matterPosition, PrebillLineKind? kind, string? after, int? at, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
+            Read(await service.LinesAsync(id, matterId, matterPosition, kind, after, pageSize ?? 50, await ActorAsync(http), ct, at)))
             .RequirePermission(Permissions.PrebillsView);
-        prebills.MapGet("/{id:guid}/history", async (Guid id, PrebillService service, HttpContext http, CancellationToken ct) =>
-            await service.HistoryAsync(id, await ActorAsync(http), ct) is { } history ? Results.Ok(history) : Results.NotFound())
+        prebills.MapGet("/{id:guid}/history", async (Guid id, string? after, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
+            Read(await service.HistoryAsync(id, after, pageSize ?? 50, await ActorAsync(http), ct)))
+            .RequirePermission(Permissions.PrebillsView);
+        prebills.MapGet("/{id:guid}/matters", async (Guid id, string? sort, string? dir, string? after, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
+            Read(await service.SectionsAsync(id, sort, dir, after, pageSize ?? PrebillService.SectionsPage, await ActorAsync(http), ct)))
+            .RequirePermission(Permissions.PrebillsView);
+        prebills.MapGet("/{id:guid}/matters/{matterId:guid}", async (Guid id, Guid matterId, PrebillService service, HttpContext http, CancellationToken ct) =>
+            await service.SectionAsync(id, matterId, await ActorAsync(http), ct) is { } section ? Results.Ok(section) : Results.NotFound())
+            .RequirePermission(Permissions.PrebillsView);
+        prebills.MapGet("/{id:guid}/matters/{matterId:guid}/payors", async (Guid id, Guid matterId, string? after, PrebillService service, HttpContext http, CancellationToken ct) =>
+            Read(await service.SectionPayorsAsync(id, matterId, after, await ActorAsync(http), ct)))
+            .RequirePermission(Permissions.PrebillsView);
+        prebills.MapGet("/{id:guid}/payors", async (Guid id, string? sort, string? dir, string? after, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
+            Read(await service.PayorsAsync(id, sort, dir, after, pageSize ?? PrebillService.PayorsPage, await ActorAsync(http), ct)))
+            .RequirePermission(Permissions.PrebillsView);
+        prebills.MapGet("/{id:guid}/payors/{position:int}", async (Guid id, int position, PrebillService service, HttpContext http, CancellationToken ct) =>
+            await service.PayorAsync(id, position, await ActorAsync(http), ct) is { } payor ? Results.Ok(payor) : Results.NotFound())
+            .RequirePermission(Permissions.PrebillsView);
+        prebills.MapGet("/{id:guid}/payors/{position:int}/matters", async (Guid id, int position, string? after, PrebillService service, HttpContext http, CancellationToken ct) =>
+            Read(await service.PayorMattersAsync(id, position, after, await ActorAsync(http), ct)))
+            .RequirePermission(Permissions.PrebillsView);
+        prebills.MapGet("/{id:guid}/professionals", async (Guid id, string? after, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
+            Read(await service.ProfessionalsAsync(id, after, pageSize ?? 50, await ActorAsync(http), ct)))
             .RequirePermission(Permissions.PrebillsView);
         prebills.MapPost("/{id:guid}/cancel", async (Guid id, CancelPrebillRequest request, PrebillService service, HttpContext http, CancellationToken ct) =>
             await service.CancelAsync(id, request.Version ?? 0, request.Reason, await ActorAsync(http), ct) switch
@@ -96,6 +119,15 @@ internal static class PrebillEndpoints
             return Results.Accepted(null, started);
         }).RequirePermission(Permissions.PrebillBatchesRun).WithTags("Billing issues");
     }
+
+    /// <summary>A read's outcome: a page link the server didn't write (or that names no row any more) is 400 <c>invalid-cursor</c>.</summary>
+    private static IResult Read<T>(Outcome<T> outcome) => outcome switch
+    {
+        { NotFound: true } => Results.NotFound(),
+        { Problems: [{ Code: "invalid-cursor" } p] } => Results.BadRequest(new { message = p.Message, code = p.Code }),
+        { Value: { } value } => Results.Ok(value),
+        _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
+    };
 
     private static async Task<Actor> ActorAsync(HttpContext http) => Actor(http, await http.AccessAsync());
 

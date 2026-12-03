@@ -59,7 +59,9 @@ internal static class PrebillModel
         line.Property(l => l.Id).ValueGeneratedNever();
         line.HasOne<Prebill>().WithMany().HasForeignKey(l => l.PrebillId).OnDelete(DeleteBehavior.Cascade);
         line.Property(l => l.Kind).HasConversion<string>().HasMaxLength(30);
-        line.HasIndex(l => new { l.PrebillId, l.MatterPosition, l.Day, l.Id }); // a section's lines, in order, by keyset
+        line.HasIndex(l => new { l.PrebillId, l.MatterPosition, l.Day, l.Id }); // by day (exports; the review's sorts)
+        // A section's lines in their default order, by keyset, and a scrollbar jump as one seek (prebill-review §3.15, §4).
+        line.HasIndex(l => new { l.PrebillId, l.MatterPosition, l.LineOrdinal }).IsUnique();
         line.HasIndex(l => new { l.PrebillId, l.SourceId }).IsUnique();
         line.HasIndex(l => l.SourceId); // which Pre-bills hold an item (ids are unique across Time Entries and instalments)
         line.Property(l => l.Rate).HasPrecision(18, 6);
@@ -93,11 +95,25 @@ internal static class PrebillModel
         Money(payor.Property(p => p.Discounts));
         Money(payor.Property(p => p.Net));
 
+        // One row per Payor (prebill-review §3.1): the Payors tab by position or by net, and the summary's top Payors.
+        var payorTotal = modelBuilder.Entity<PrebillPayorTotal>();
+        payorTotal.ToTable(context.PortableTable("prebill_payor_total"));
+        payorTotal.Property(p => p.Id).ValueGeneratedNever();
+        payorTotal.HasOne<Prebill>().WithMany().HasForeignKey(p => p.PrebillId).OnDelete(DeleteBehavior.Cascade);
+        payorTotal.HasIndex(p => new { p.PrebillId, p.PayorPosition }).IsUnique();
+        payorTotal.HasIndex(p => new { p.PrebillId, p.Net, p.PayorPosition });
+        payorTotal.Property(p => p.Share).HasPrecision(5, 2).HasPortableName(context, "share_percent"); // SHARE is reserved on Oracle
+        payorTotal.Property(p => p.OwnDiscountPercent).HasPrecision(5, 2);
+        payorTotal.Property(p => p.SplitStored);
+        Money(payorTotal.Property(p => p.Gross));
+        Money(payorTotal.Property(p => p.Discounts));
+        Money(payorTotal.Property(p => p.Net));
+
         var history = modelBuilder.Entity<PrebillEvent>();
         history.ToTable(context.PortableTable("prebill_event"), t => t.HasAllowedValues<PrebillEventKind>(context, "kind"));
         history.Property(e => e.Id).ValueGeneratedNever();
         history.HasOne<Prebill>().WithMany().HasForeignKey(e => e.PrebillId).OnDelete(DeleteBehavior.Cascade);
-        history.HasIndex(e => new { e.PrebillId, e.At });
+        history.HasIndex(e => new { e.PrebillId, e.At, e.Id }); // the history, newest first, by keyset (prebill-review §3.14)
         history.Property(e => e.Kind).HasConversion<string>().HasMaxLength(30);
         history.Property(e => e.At).HasPortableName(context, "occurred_at"); // AT and BY are reserved on Oracle
         history.Property(e => e.By).HasMaxLength(200).HasPortableName(context, "changed_by");

@@ -1,0 +1,344 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Platform.Tenancy;
+using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LegalDesk.Host.Api.Tests;
+
+/// <summary>
+/// The Pre-bill read side at scale (docs/specs/prebill-review.md §3.14, §4; plan step 3): one synthetic Pre-bill of 300 sections,
+/// 300 Payors (each with two Invoice Contacts in the snapshot, every tenth with its own discount), 6,000 lines and 120 events,
+/// written straight to the tables. Every read endpoint runs within its query budget and answers within its size budget
+/// (uncompressed), so their cost is bounded by the page, not by the Pre-bill; asked with <c>Accept-Encoding: br</c> the JSON comes
+/// compressed. Synthetic data only.
+/// </summary>
+public sealed class PrebillReadScaleTests(DatabaseFixture database)
+{
+    private const int Sections = 300;
+    private const int Payors = 300;
+    private const int LinesPerSection = 20;
+    private const int Events = 120;
+
+    /// <summary>Response size budgets in bytes, uncompressed (spec §4 "Responses"; the section and Professionals pages are ours).</summary>
+    private static readonly Dictionary<string, int> Bytes = new(StringComparer.Ordinal)
+    {
+        ["summary"] = 50_000,
+        ["matters"] = 30_000,
+        ["section"] = 30_000,
+        ["section-payors"] = 30_000,
+        ["lines"] = 80_000,
+        ["payors"] = 15_000,
+        ["payor-matters"] = 15_000,
+        ["professionals"] = 15_000,
+        ["history"] = 30_000,
+    };
+
+    [Fact(Timeout = 300_000)]
+    [QueryBudget("GET /api/prebills/{id}")]
+    [QueryBudget("GET /api/prebills/{id}/matters")]
+    [QueryBudget("GET /api/prebills/{id}/matters/{matterId}")]
+    [QueryBudget("GET /api/prebills/{id}/matters/{matterId}/payors")]
+    [QueryBudget("GET /api/prebills/{id}/lines")]
+    [QueryBudget("GET /api/prebills/{id}/payors")]
+    [QueryBudget("GET /api/prebills/{id}/payors/{position}/matters")]
+    [QueryBudget("GET /api/prebills/{id}/professionals")]
+    [QueryBudget("GET /api/prebills/{id}/history")]
+    public async Task Every_read_of_a_large_Pre_bill_is_one_bounded_page()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string tenant = "pb_scale";
+        await using var api = new ApiFactory(database);
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, ct);
+        }
+
+        var admin = api.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        var client = await admin.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Empresa Fictícia em Escala", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await admin.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2026-01-05" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var arrangement = await admin.OwnArrangementAsync((string)matter["id"]!, ct);
+        var id = await SeedAsync(api, tenant, Guid.Parse((string)client["id"]!), Guid.Parse((string)arrangement["id"]!), ct);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/me/access", ct)).StatusCode); // the access snapshot is cached before measuring
+
+        var summary = await MeasureAsync(admin, "GET /api/prebills/{id}", "summary", $"/api/prebills/{id}", ct);
+        Assert.Equal((Sections, Payors, 10), ((int)summary["matters"]!, (int)summary["payors"]!, summary["topPayors"]!.AsArray().Count));
+        Assert.Null(summary["snapshot"]!["coverage"]);
+        Assert.True((decimal)summary["topPayors"]![0]!["net"]! >= (decimal)summary["topPayors"]![9]!["net"]!);
+
+        // Sections: a page of 50 by position, then by net descending through two pages.
+        var sections = await MeasureAsync(admin, "GET /api/prebills/{id}/matters", "matters", $"/api/prebills/{id}/matters", ct);
+        Assert.Equal(50, sections["items"]!.AsArray().Count);
+        var byNet = await MeasureAsync(admin, "GET /api/prebills/{id}/matters", "matters", $"/api/prebills/{id}/matters?sort=net&dir=desc&pageSize=100", ct);
+        var nextByNet = await MeasureAsync(admin, "GET /api/prebills/{id}/matters", "matters", $"/api/prebills/{id}/matters?sort=net&dir=desc&pageSize=100&after={byNet["next"]}", ct);
+        var nets = byNet["items"]!.AsArray().Concat(nextByNet["items"]!.AsArray()).Select(s => (decimal)s!["feesNet"]!).ToList();
+        Assert.Equal(200, nets.Count);
+        Assert.Equal(nets.OrderDescending(), nets);
+        var last = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/matters?dir=desc&pageSize=25", ct))!["items"]![0]!;
+        Assert.Equal(Sections, (int)last["position"]!);
+
+        // The last section, its Payors split on read, page by page.
+        var matterId = (string)last["matterId"]!;
+        var section = await MeasureAsync(admin, "GET /api/prebills/{id}/matters/{matterId}", "section", $"/api/prebills/{id}/matters/{matterId}", ct);
+        Assert.Equal(50, section["payors"]!["items"]!.AsArray().Count);
+        var more = await MeasureAsync(admin, "GET /api/prebills/{id}/matters/{matterId}/payors", "section-payors", $"/api/prebills/{id}/matters/{matterId}/payors?after={section["payors"]!["next"]}", ct);
+        Assert.Equal(51, (int)more["items"]![0]!["position"]!);
+        var own = section["payors"]!["items"]!.AsArray().Single(p => (int)p!["position"]! == 10)!;
+        Assert.Equal(20m, (decimal)own["ownDiscountPercent"]!);
+        Assert.Single(own["discountLines"]!.AsArray());
+
+        // Its lines: one range of the index, 100 a page.
+        var lines = await MeasureAsync(admin, "GET /api/prebills/{id}/lines", "lines", $"/api/prebills/{id}/lines?matterPosition={Sections}&pageSize=100", ct);
+        // A scrollbar jump lands where the keyset walk does.
+        var walked = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines?matterPosition={Sections}&pageSize=5", ct))!;
+        walked = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines?matterPosition={Sections}&pageSize=5&after={walked["next"]}", ct))!;
+        var jumped = await MeasureAsync(admin, "GET /api/prebills/{id}/lines", "lines", $"/api/prebills/{id}/lines?matterPosition={Sections}&pageSize=5&at=5", ct);
+        Assert.Equal(walked["items"]!.AsArray().Select(l => (string)l!["id"]!), jumped["items"]!.AsArray().Select(l => (string)l!["id"]!));
+        Assert.Equal(LinesPerSection, lines["items"]!.AsArray().Count);
+        Assert.All(lines["items"]!.AsArray(), l => Assert.Equal(Sections, (int)l!["matterPosition"]!));
+        // By Matter id (the position looked up first: one query more, outside the budget the page uses).
+        Assert.Equal(LinesPerSection, (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines?matterId={matterId}&pageSize=100", ct))!["items"]!.AsArray().Count);
+        var everything = await MeasureAsync(admin, "GET /api/prebills/{id}/lines", "lines", $"/api/prebills/{id}/lines?pageSize=100", ct);
+        Assert.NotNull(everything["next"]);
+
+        // Payors: totals by net, and one Payor's part of each Matter, computed on read.
+        var payors = await MeasureAsync(admin, "GET /api/prebills/{id}/payors", "payors", $"/api/prebills/{id}/payors?sort=net&dir=desc", ct);
+        Assert.Equal(50, payors["items"]!.AsArray().Count);
+        await MeasureAsync(admin, "GET /api/prebills/{id}/payors", "payors", $"/api/prebills/{id}/payors?sort=net&dir=desc&after={payors["next"]}", ct);
+        var payorMatters = await MeasureAsync(admin, "GET /api/prebills/{id}/payors/{position}/matters", "payor-matters", $"/api/prebills/{id}/payors/10/matters", ct);
+        Assert.Equal(50, payorMatters["items"]!.AsArray().Count);
+        await MeasureAsync(admin, "GET /api/prebills/{id}/payors/{position}/matters", "payor-matters", $"/api/prebills/{id}/payors/10/matters?after={payorMatters["next"]}", ct);
+        var detail = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/payors/10", ct))!;
+        Assert.Equal(2, detail["contacts"]!.AsArray().Count);
+
+        // Professionals: with amounts one row per Professional and rate (80), 50 a page; the cursor is opaque and carries no rate.
+        var professionals = await MeasureAsync(admin, "GET /api/prebills/{id}/professionals", "professionals", $"/api/prebills/{id}/professionals", ct);
+        var rest = await MeasureAsync(admin, "GET /api/prebills/{id}/professionals", "professionals", $"/api/prebills/{id}/professionals?after={professionals["next"]}", ct);
+        Assert.Equal((50, 30), (professionals["items"]!.AsArray().Count, rest["items"]!.AsArray().Count));
+        Assert.Equal(Sections * LinesPerSection, professionals["items"]!.AsArray().Concat(rest["items"]!.AsArray()).Sum(p => (int)p!["lines"]!));
+        AssertNoAmount((string)professionals["next"]!);
+
+        // Without billing.view-amounts: one row per Professional (40), no rate anywhere, the cursor neither.
+        var lawyer = await WithoutAmountsAsync(api, tenant, ct);
+        var hidden = (await lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/professionals?pageSize=25", ct))!;
+        Assert.Equal(25, hidden["items"]!.AsArray().Count);
+        Assert.All(hidden["items"]!.AsArray(), p => Assert.Equal((null, null), ((decimal?)p!["rate"], (decimal?)p["value"])));
+        AssertNoAmount((string)hidden["next"]!);
+        var hiddenRest = (await lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/professionals?pageSize=25&after={hidden["next"]}", ct))!;
+        Assert.Equal((15, (string?)null), (hiddenRest["items"]!.AsArray().Count, (string?)hiddenRest["next"]));
+        Assert.Equal(40, hidden["items"]!.AsArray().Concat(hiddenRest["items"]!.AsArray()).Select(p => (string)p!["professionalId"]!).Distinct().Count());
+
+        // A page link the server didn't write, or that names no row: 400 invalid-cursor, never a silent restart.
+        foreach (var path in new[] { "professionals", "matters", "payors", "history", "lines", "payors/10/matters", $"matters/{matterId}/payors" })
+        {
+            var refused = await admin.GetAsync($"/api/prebills/{id}/{path}?after=not-a-cursor", ct);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Contains("invalid-cursor", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        }
+
+        var unknown = Microsoft.AspNetCore.WebUtilities.Base64UrlTextEncoder.Encode(System.Text.Encoding.UTF8.GetBytes($"{Guid.NewGuid():N}.0"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/professionals?after={unknown}", ct)).StatusCode);
+
+        var history = await MeasureAsync(admin, "GET /api/prebills/{id}/history", "history", $"/api/prebills/{id}/history", ct);
+        Assert.Equal(50, history["items"]!.AsArray().Count);
+        await MeasureAsync(admin, "GET /api/prebills/{id}/history", "history", $"/api/prebills/{id}/history?after={history["next"]}", ct);
+
+        // Response compression: Brotli when asked, several times smaller.
+        using var compressed = new HttpRequestMessage(HttpMethod.Get, $"/api/prebills/{id}/matters?pageSize=100");
+        compressed.Headers.AcceptEncoding.ParseAdd("br");
+        using var response = await admin.SendAsync(compressed, ct);
+        Assert.Equal(["br"], response.Content.Headers.ContentEncoding);
+        var brotli = (await response.Content.ReadAsByteArrayAsync(ct)).Length;
+        var plain = (await admin.GetByteArrayAsync($"/api/prebills/{id}/matters?pageSize=100", ct)).Length;
+        TestContext.Current.TestOutputHelper?.WriteLine($"sections page of 100: {plain:N0} B, {brotli:N0} B with Brotli");
+        Assert.True(brotli * 2 < plain, $"{brotli} B compressed vs {plain} B");
+    }
+
+    /// <summary>
+    /// A scrollbar jump into one section of 100,000 lines (a single-Matter Pre-bill, prebill-review §3.15): one seek on
+    /// (prebill_id, matter_position, line_ordinal), never OFFSET, so the page at line 90,000 costs what the first page costs, and it
+    /// continues by keyset exactly where the walk would.
+    /// </summary>
+    [Fact(Timeout = 600_000)]
+    [QueryBudget("GET /api/prebills/{id}/lines (jump in a 100,000-line section)")]
+    public async Task A_jump_deep_into_a_section_of_100000_lines_is_one_seek()
+    {
+        const int Lines = 100_000;
+        var ct = TestContext.Current.CancellationToken;
+        const string tenant = "pb_scale_jump";
+        await using var api = new ApiFactory(database);
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, ct);
+        }
+
+        var admin = api.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        var client = await admin.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Empresa Fictícia de Um Caso", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await admin.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Contencioso Fictício", openedOn = "2026-01-05" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var arrangement = await admin.OwnArrangementAsync((string)matter["id"]!, ct);
+        var now = DateTimeOffset.UtcNow;
+        var matterId = Guid.Parse((string)matter["id"]!);
+        var professional = Guid.NewGuid();
+        Guid id;
+        await using (var scope = api.Services.CreateTenantScope(tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var prebill = Prebill.Generate(990002, Guid.Parse((string)arrangement["id"]!), Guid.Parse((string)client["id"]!), null, new DateOnly(2026, 10, 31), "Fees", "BRL",
+                null, null, "{}", "prebill-math/2", null, null, "ana.admin", now);
+            var section = PrebillMatter.Create(prebill.Id, matterId, 1, Lines * 400m, 0m, 0m, Lines, Lines * 60, now);
+            prebill.Totals([section], Lines, Lines * 60);
+            db.Prebills.Add(prebill);
+            db.PrebillMatters.Add(section);
+            await db.SaveChangesAsync(ct);
+            id = prebill.Id;
+            for (var start = 0; start < Lines; start += 5000)
+            {
+                db.ChangeTracker.Clear();
+                db.PrebillLines.AddRange(Enumerable.Range(start, 5000).Select(n => PrebillLine.Create(id, 1, n + 1, new PrebillDraftLine(
+                    PrebillLineKind.Time, Guid.NewGuid(), matterId, new DateOnly(2026, 10, 1 + (n * 28 / Lines)), 400m, Minutes: 60, Rate: 400m, RateCurrency: "BRL",
+                    BilledAsId: professional), now)));
+                await db.SaveChangesAsync(ct);
+            }
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/me/access", ct)).StatusCode);
+        var first = await MeasureAsync(admin, "GET /api/prebills/{id}/lines (jump in a 100,000-line section)", "lines", $"/api/prebills/{id}/lines?matterPosition=1&pageSize=100", ct);
+        var deep = await MeasureAsync(admin, "GET /api/prebills/{id}/lines (jump in a 100,000-line section)", "lines", $"/api/prebills/{id}/lines?matterPosition=1&pageSize=100&at=90000", ct);
+        Assert.Equal(100, first["items"]!.AsArray().Count);
+        Assert.Equal(100, deep["items"]!.AsArray().Count);
+        var after = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines?matterPosition=1&pageSize=100&after={deep["next"]}", ct))!;
+        var jumped = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines?matterPosition=1&pageSize=100&at=90100", ct))!;
+        Assert.Equal(after["items"]!.AsArray().Select(l => (string)l!["id"]!), jumped["items"]!.AsArray().Select(l => (string)l!["id"]!));
+        Assert.Empty((await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines?matterPosition=1&at={Lines}", ct))!["items"]!.AsArray());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.GetAsync($"/api/prebills/{id}/lines?at=5", ct)).StatusCode);
+    }
+
+    /// <summary>A cursor decodes to a Professional and an ordinal: neither rate is in it.</summary>
+    private static void AssertNoAmount(string cursor)
+    {
+        var text = System.Text.Encoding.UTF8.GetString(Microsoft.AspNetCore.WebUtilities.Base64UrlTextEncoder.Decode(cursor));
+        Assert.DoesNotContain("400", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("350", text, StringComparison.Ordinal);
+        Assert.Matches("^[0-9a-f]{32}\\.[0-9]+$", text);
+    }
+
+    /// <summary>Bruno (Advogado) given prebills.view and nothing else: no billing.view-amounts (as PrebillCoreApiTests does).</summary>
+    private static async Task<HttpClient> WithoutAmountsAsync(ApiFactory api, string tenant, CancellationToken ct)
+    {
+        var lawyer = api.CreateClient().As("bruno.lawyer", tenant, "user");
+        var profile = Guid.Parse((string)(await lawyer.GetFromJsonAsync<JsonObject>("/api/me/access", ct))!["activeProfile"]!["id"]!);
+        await using var scope = api.Services.CreateTenantScope(tenant);
+        var identity = scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Identity.Infrastructure.IdentityDbContext>();
+        var sql = identity.Database.ProviderName?.Contains("Oracle", StringComparison.Ordinal) == true
+            ? "INSERT INTO PROFILE_PERMISSION (PROFILE_ID, PERMISSION) VALUES ({0}, 'prebills.view')"
+            : "INSERT INTO profile_permission (profile_id, permission) VALUES ({0}, 'prebills.view')";
+        await identity.Database.ExecuteSqlRawAsync(sql, [profile], ct);
+        await identity.Database.ExecuteSqlRawAsync("UPDATE access_generation SET generation = generation + 1", ct);
+        return lawyer;
+    }
+
+    private static async Task<JsonObject> MeasureAsync(HttpClient api, string key, string size, string path, CancellationToken ct)
+    {
+        using var response = await api.MeasuredGetAsync(key, path, ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+        TestContext.Current.TestOutputHelper?.WriteLine($"{path}: {bytes.Length:N0} B (budget {Bytes[size]:N0})");
+        Assert.True(bytes.Length <= Bytes[size], $"{path} answered {bytes.Length:N0} bytes; the budget is {Bytes[size]:N0}.");
+        return JsonNode.Parse(bytes)!.AsObject();
+    }
+
+    /// <summary>
+    /// The synthetic Pre-bill: sections with growing amounts, a 10% arrangement discount line each, Payor totals for 300 Payors with
+    /// equal shares (every tenth with its own 20% and its own discount line on every section), lines over 40 billed-as Professionals at two rates each.
+    /// </summary>
+    private static async Task<Guid> SeedAsync(ApiFactory api, string tenant, Guid clientId, Guid arrangementId, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var payorIds = Enumerable.Range(0, Payors).Select(_ => Guid.NewGuid()).ToList();
+        var shares = Enumerable.Range(0, Payors).Select(p => p == Payors - 1 ? 100m - (0.33m * (Payors - 1)) : 0.33m).ToList();
+        var snapshot = JsonSerializer.Serialize(new
+        {
+            arrangementId,
+            code = "ARR-ESCALA",
+            name = "Contrato fictício em escala",
+            currency = "BRL",
+            payors = payorIds.Select((payorId, p) => new
+            {
+                payorId,
+                personId = Guid.NewGuid(),
+                position = p + 1,
+                share = shares[p],
+                poNumber = $"PO-{p + 1:00000}",
+                overrides = new
+                {
+                    currency = new { origin = "Arrangement", currencyCode = "BRL" },
+                    invoiceLanguage = new { origin = "Arrangement", language = "pt-BR" },
+                    coverLetterLanguage = new { origin = "Arrangement", language = "pt-BR" },
+                    discount = (p + 1) % 10 == 0 ? new { origin = "Payor", percent = (decimal?)20m } : new { origin = "Arrangement", percent = (decimal?)10m },
+                },
+                invoiceContacts = new[] { new { contactId = Guid.NewGuid(), primary = true, personId = Guid.NewGuid() }, new { contactId = Guid.NewGuid(), primary = false, personId = Guid.NewGuid() } },
+            }),
+            discounts = new[] { new { discountId = Guid.NewGuid(), label = "Desconto contratual", kind = "Percentage", percent = 10m, @base = "Gross", order = 1, itemised = false } },
+            coverage = Enumerable.Range(0, Sections).Select(_ => new { matterId = Guid.NewGuid(), itemKind = "Fees", fromMonth = "2026-01-01", toMonth = (string?)null, percent = (decimal?)null }),
+        });
+        var professionals = Enumerable.Range(0, 40).Select(_ => Guid.NewGuid()).ToList();
+
+        await using var scope = api.Services.CreateTenantScope(tenant);
+        var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        var prebill = Prebill.Generate(990001, arrangementId, clientId, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31), "Fees", "BRL", null, null, snapshot,
+            "prebill-math/2", null, null, "ana.admin", now);
+        var sections = new List<PrebillMatter>();
+        var amounts = new List<PrebillDraftPayorAmount>();
+        for (var m = 0; m < Sections; m++)
+        {
+            var matterId = Guid.NewGuid();
+            var gross = 1000m + (m * 7.31m);
+            var discount = Math.Round(gross * 0.1m, 2, MidpointRounding.AwayFromZero);
+            sections.Add(PrebillMatter.Create(prebill.Id, matterId, m + 1, gross, discount, 0m, LinesPerSection, LinesPerSection * 60, now));
+            db.PrebillDiscounts.Add(PrebillDiscount.Create(prebill.Id, new PrebillDraftDiscount(matterId, null, "arrangement", null, "Desconto contratual", 10m, gross, discount, false, 1), now));
+            for (var p = 9; p < Payors; p += 10)
+            {
+                var part = Math.Round(gross * shares[p] / 100m, 2, MidpointRounding.AwayFromZero);
+                db.PrebillDiscounts.Add(PrebillDiscount.Create(prebill.Id,
+                    new PrebillDraftDiscount(matterId, payorIds[p], "payor", null, "Payor", 20m, part, Math.Round(part * 0.2m, 2, MidpointRounding.AwayFromZero), false, 2), now));
+            }
+
+            for (var l = 0; l < LinesPerSection; l++)
+            {
+                db.PrebillLines.Add(PrebillLine.Create(prebill.Id, m + 1, l + 1, new PrebillDraftLine(
+                    PrebillLineKind.Time, Guid.NewGuid(), matterId, new DateOnly(2026, 10, 1 + (l % 28)), l % 2 == 0 ? 400m : 350m, Minutes: 60, Rate: l % 2 == 0 ? 400m : 350m, RateCurrency: "BRL",
+                    BilledAsId: professionals[(m + l) % professionals.Count], ReviewState: "Approved/Pending"), now));
+            }
+        }
+
+        // One amount row per Payor: the totals are what matters here (each Matter's split is computed on read).
+        for (var p = 0; p < Payors; p++)
+        {
+            amounts.Add(new PrebillDraftPayorAmount(payorIds[p], p + 1, sections[0].MatterId, "Fees", 3000m + p, 300m));
+        }
+
+        prebill.Totals(sections, Sections * LinesPerSection, Sections * LinesPerSection * 60);
+        db.Prebills.Add(prebill);
+        db.PrebillMatters.AddRange(sections);
+        db.PrebillPayorTotals.AddRange(PrebillPayorTotal.Of(prebill.Id, amounts, PrebillSnapshot.Payors(snapshot), now));
+        for (var e = 0; e < Events; e++)
+        {
+            db.PrebillEvents.Add(PrebillEvent.Record(prebill.Id, PrebillEventKind.ValuesChanged, "ana.admin", now.AddSeconds(e), 1, null, """{"lines":2,"before":-40.00,"after":-55.10}"""));
+        }
+
+        await db.SaveChangesAsync(ct);
+        return prebill.Id;
+    }
+}

@@ -1991,8 +1991,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.HasKey("Id")
                         .HasName("PK_PREBILL_EVENT");
 
-                    b.HasIndex("PrebillId", "At")
-                        .HasDatabaseName("IX_PREBILL_EVENT_PREBILL_ID_AT");
+                    b.HasIndex("PrebillId", "At", "Id")
+                        .HasDatabaseName("IX_PREBILL_EVENT_PREBILL_ID_AT_ID");
 
                     b.ToTable("PREBILL_EVENT", null, t =>
                         {
@@ -2043,6 +2043,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasMaxLength(30)
                         .HasColumnType("NVARCHAR2(30)")
                         .HasColumnName("KIND");
+
+                    b.Property<int>("LineOrdinal")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("LINE_ORDINAL");
 
                     b.Property<Guid>("MatterId")
                         .HasColumnType("RAW(16)")
@@ -2114,6 +2118,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.HasIndex("PrebillId", "SourceId")
                         .IsUnique()
                         .HasDatabaseName("IX_PREBILL_LINE_PREBILL_ID_SOURCE_ID");
+
+                    b.HasIndex("PrebillId", "MatterPosition", "LineOrdinal")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PREBILL_LINE_PREBILL_ID_MATTER_POSITION_LINE_ORDINAL");
 
                     b.HasIndex("PrebillId", "MatterPosition", "Day", "Id")
                         .HasDatabaseName("IX_PREBILL_LINE_PREBILL_ID_MATTER_POSITION_DAY_ID");
@@ -2233,6 +2241,70 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasDatabaseName("IX_PREBILL_PAYOR_AMOUNT_PREBILL_ID_PAYOR_POSITION_MATTER_ID");
 
                     b.ToTable("PREBILL_PAYOR_AMOUNT", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillPayorTotal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<decimal>("Discounts")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("DISCOUNTS");
+
+                    b.Property<decimal>("Gross")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("GROSS");
+
+                    b.Property<decimal>("Net")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("NET");
+
+                    b.Property<decimal?>("OwnDiscountPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("DECIMAL(5,2)")
+                        .HasColumnName("OWN_DISCOUNT_PERCENT");
+
+                    b.Property<Guid>("PayorId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PAYOR_ID");
+
+                    b.Property<int>("PayorPosition")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("PAYOR_POSITION");
+
+                    b.Property<Guid?>("PersonId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PERSON_ID");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PREBILL_ID");
+
+                    b.Property<decimal?>("Share")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("DECIMAL(5,2)")
+                        .HasColumnName("SHARE_PERCENT");
+
+                    b.Property<bool>("SplitStored")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("SPLIT_STORED");
+
+                    b.HasKey("Id")
+                        .HasName("PK_PREBILL_PAYOR_TOTAL");
+
+                    b.HasIndex("PrebillId", "PayorPosition")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PREBILL_PAYOR_TOTAL_PREBILL_ID_PAYOR_POSITION");
+
+                    b.HasIndex("PrebillId", "Net", "PayorPosition")
+                        .HasDatabaseName("IX_PREBILL_PAYOR_TOTAL_PREBILL_ID_NET_PAYOR_POSITION");
+
+                    b.ToTable("PREBILL_PAYOR_TOTAL", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateChange", b =>
@@ -3482,6 +3554,16 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("FK_PREBILL_PAYOR_AMOUNT_PREBILL_PREBILL_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillPayorTotal", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PREBILL_PAYOR_TOTAL_PREBILL_PREBILL_ID");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateTableVersion", b =>

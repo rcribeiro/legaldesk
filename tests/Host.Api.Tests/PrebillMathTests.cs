@@ -332,6 +332,62 @@ public sealed class PrebillMathTests
         Assert.True(allocated < 4_000_000, $"{allocated:N0} bytes for 10,000 lines split over two months");
     }
 
+    /// <summary>
+    /// The split on read (prebill-review §3.8.9) equals the full run, to the cent, over 5,000 seeded random Pre-bills: 1-6 Matters,
+    /// 1-4 Payors with odd shares and own discounts, percentage (gross and after-above), fixed and Matter discounts, invoice discounts
+    /// that replace the percentages or add to them, caps, and Pre-bills split by month. Each Matter's stored rows (its section's gross,
+    /// its discount lines as emission stores them, the Payor totals) give back the run's Payor rows of that Matter.
+    /// </summary>
+    [Fact]
+    public void The_split_on_read_equals_the_full_run_for_every_Matter()
+    {
+        var random = new Random(20261203);
+        var months = new[] { new DateOnly(2026, 9, 1), new DateOnly(2026, 10, 1) };
+        var now = DateTimeOffset.UnixEpoch;
+        for (var run = 0; run < 5000; run++)
+        {
+            var input = RandomInput(random);
+            if (random.Next(3) == 0)
+            {
+                input = input with
+                {
+                    Matters = [.. input.Matters.Select(m => m with { Time = [.. m.Time.Select(t => t with { Month = months[random.Next(2)] })], Instalments = [] })],
+                    DiscountsByMonth = months.ToDictionary(x => x, x => (IReadOnlyList<MathDiscount>)input.Discounts.Where(_ => random.Next(3) > 0).ToList()),
+                };
+            }
+
+            if (random.Next(3) == 0 && input.InvoiceDiscount is null)
+            {
+                decimal? Amount(int cents) => random.Next(3) == 0 ? null : random.Next(-1, cents) / 100m;
+                input = input with
+                {
+                    Matters = [.. input.Matters.Select(m => m with { Instalments = [] })],
+                    Cap = new MathCap(Amount(2_000_000), random.Next(2) == 0 ? 0m : random.Next(0, 1_000_000) / 100m, Amount(3_000_000), true),
+                };
+            }
+
+            var r = PrebillMath.Compute(input);
+            var prebillId = Guid.NewGuid();
+            var positions = input.Payors.Select((p, i) => (p.PayorId, Position: i + 1)).ToDictionary(x => x.PayorId, x => x.Position);
+            var totals = PrebillPayorTotal.Of(prebillId,
+                r.Payors.Select(p => new PrebillDraftPayorAmount(p.PayorId, positions[p.PayorId], p.MatterId, "Fees", p.Gross, p.Discounts)),
+                input.Payors.ToDictionary(p => p.PayorId, p => new SnapshotPayor(Guid.NewGuid(), p.Share, p.DiscountPercent)), now).ToList();
+            var stored = r.Discounts.Select(d => PrebillDiscount.Create(prebillId, new PrebillDraftDiscount(
+                d.MatterId, d.PayorId, d.Source.ToString().ToLowerInvariant(), null, d.Source.ToString(), d.Percent, d.Base, d.Amount, true, d.Order, d.Month), now)).ToList();
+            foreach (var m in r.Matters)
+            {
+                var split = PrebillPayorSplit.Of(m.Gross, [.. stored.Where(d => d.MatterId == m.MatterId)], totals);
+                Assert.Equal(
+                    r.Payors.Where(p => p.MatterId == m.MatterId).Select(p => (p.Gross, p.Discounts)),
+                    split.Select(x => (x.Gross, x.Discounts)));
+            }
+
+            Assert.Equal(totals.Select(t => (t.Gross, t.Discounts)), totals.Select((t, i) => (
+                r.Matters.Sum(m => PrebillPayorSplit.Of(m.Gross, [.. stored.Where(d => d.MatterId == m.MatterId)], totals)[i].Gross),
+                r.Matters.Sum(m => PrebillPayorSplit.Of(m.Gross, [.. stored.Where(d => d.MatterId == m.MatterId)], totals)[i].Discounts))));
+        }
+    }
+
     private static PrebillMathInput RandomInput(Random random)
     {
         var raw = random.Next(2) == 0;

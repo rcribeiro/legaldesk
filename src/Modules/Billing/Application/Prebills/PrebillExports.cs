@@ -128,7 +128,7 @@ internal sealed class PrebillExports(
         var reader = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
         var ordered = Lines(reader, prebillId, batchId)
             .Join(reader.Prebills, l => l.PrebillId, p => p.Id, (l, p) => new { Line = l, p.Number })
-            .OrderBy(x => x.Number).ThenBy(x => x.Line.MatterPosition).ThenBy(x => x.Line.Day).ThenBy(x => x.Line.Id)
+            .OrderBy(x => x.Number).ThenBy(x => x.Line.MatterPosition).ThenBy(x => x.Line.LineOrdinal)
             .Select(x => new LineAndNumber(x.Line, x.Number));
         var rows = ListSnapshot.ReadAsync(reader.Database, ordered.AsAsyncEnumerable, ct);
         await foreach (var row in ListPages.DescribeAsync<LineAndNumber, PrebillLineExportRow>(rows, DescribeLinesAsync, cancellationToken: ct))

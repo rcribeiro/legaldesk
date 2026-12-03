@@ -248,6 +248,13 @@ public sealed class PrebillLine
     /// <summary>The Time Entry's day, or the instalment's due date.</summary>
     public DateOnly Day { get; private set; }
 
+    /// <summary>
+    /// The line's place in its section's default order (prebill-review §3.15, §4), from 1: dense at generation, by day and then item;
+    /// a line added later takes the next after the section's highest, and a removed one leaves a gap. The lines page reads by keyset on
+    /// it, and a scrollbar jump seeks to it (<c>line_ordinal &gt;= N</c>), one index seek instead of OFFSET.
+    /// </summary>
+    public int LineOrdinal { get; private set; }
+
     public Guid? BilledAsId { get; private set; }
     public Guid? CategoryId { get; private set; }
     public Guid? InvoiceCategoryId { get; private set; }
@@ -280,8 +287,9 @@ public sealed class PrebillLine
     /// <summary>For an instalment: "3/12", its reference period, base value and description (billing-arrangements §4.1).</summary>
     public string? Instalment { get; private set; }
 
-    internal static PrebillLine Create(Guid prebillId, int matterPosition, PrebillDraftLine line, DateTimeOffset now) => new()
+    internal static PrebillLine Create(Guid prebillId, int matterPosition, int lineOrdinal, PrebillDraftLine line, DateTimeOffset now) => new()
     {
+        LineOrdinal = lineOrdinal,
         Id = Guid.CreateVersion7(now),
         PrebillId = prebillId,
         Kind = line.Kind,
@@ -389,6 +397,83 @@ public sealed class PrebillPayorAmount
         Discounts = p.Discounts,
         Net = p.Gross - p.Discounts,
     };
+}
+
+/// <summary>
+/// One Payor's totals on a Pre-bill (docs/specs/prebill-review.md §3.1, §3.8.1): the sums of its <see cref="PrebillPayorAmount"/> rows,
+/// never rounded again, so the Pre-bill page reads one row per Payor instead of Payors × Matters. Written at generation; the review's
+/// recompute adds each difference to it. The Person, share and own discount are copied from the snapshot, so a page names the Payors
+/// and splits a Matter's amounts over them (<see cref="PrebillMath.SplitSection"/>, on read) without reading the snapshot.
+/// </summary>
+public sealed class PrebillPayorTotal
+{
+    private PrebillPayorTotal()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid PrebillId { get; private set; }
+
+    /// <summary>The Payor's id in the snapshot, and its position there (from 1).</summary>
+    public Guid PayorId { get; private set; }
+
+    public int PayorPosition { get; private set; }
+
+    /// <summary>The Payor's Person, from the snapshot; null when unknown (rows backfilled for a Payor no longer on its arrangement).</summary>
+    public Guid? PersonId { get; private set; }
+
+    /// <summary>The Payor's share in percent, from the snapshot.</summary>
+    public decimal? Share { get; private set; }
+
+    /// <summary>The Payor's own discount (%), replacing the arrangement's percentage discounts on its part; null when it has none.</summary>
+    public decimal? OwnDiscountPercent { get; private set; }
+
+    public decimal Gross { get; private set; }
+    public decimal Discounts { get; private set; }
+    public decimal Net { get; private set; }
+
+    /// <summary>
+    /// The Pre-bill's Payor × Matter rows are still stored (<c>prebill_payor_amount</c>, written before 2026-12-02) and pages read them
+    /// instead of splitting on read: until the migration's check retires them, and always for Pre-bills that left review. Never true
+    /// for a Pre-bill generated since (prebill-review §3.8.9).
+    /// </summary>
+    public bool SplitStored { get; private set; }
+
+    /// <summary>The stored Payor × Matter rows were checked against the split on read and deleted.</summary>
+    internal void SplitRetired() => SplitStored = false;
+
+    /// <summary>The Person, share and own discount as the snapshot keeps them (the migration's backfill leaves them empty).</summary>
+    internal void TakeFromSnapshot(SnapshotPayor? payor)
+    {
+        PersonId = payor?.PersonId;
+        Share = payor?.Share;
+        OwnDiscountPercent = payor?.OwnDiscountPercent;
+    }
+
+    /// <summary>The Payor as <see cref="PrebillMath.SplitSection"/> takes it.</summary>
+    public MathPayor AsMathPayor() => new(PayorId, Share ?? 0m, OwnDiscountPercent);
+
+    /// <summary>One row per Payor of <paramref name="amounts"/>, in position order: the sums of its rows (spec §3.8.1).</summary>
+    internal static IEnumerable<PrebillPayorTotal> Of(Guid prebillId, IEnumerable<PrebillDraftPayorAmount> amounts, IReadOnlyDictionary<Guid, SnapshotPayor> payors, DateTimeOffset now) =>
+        amounts.GroupBy(a => (a.PayorId, a.PayorPosition)).OrderBy(g => g.Key.PayorPosition).Select(g =>
+        {
+            var gross = g.Sum(a => a.Gross);
+            var discounts = g.Sum(a => a.Discounts);
+            var payor = payors.GetValueOrDefault(g.Key.PayorId);
+            return new PrebillPayorTotal
+            {
+                Id = Guid.CreateVersion7(now),
+                PrebillId = prebillId,
+                PayorId = g.Key.PayorId,
+                PayorPosition = g.Key.PayorPosition,
+                PersonId = payor?.PersonId,
+                Share = payor?.Share,
+                OwnDiscountPercent = payor?.OwnDiscountPercent,
+                Gross = gross,
+                Discounts = discounts,
+                Net = gross - discounts,
+            };
+        });
 }
 
 /// <summary>What happened to a Pre-bill (spec §3.1 History); review adds its own kinds later.</summary>
