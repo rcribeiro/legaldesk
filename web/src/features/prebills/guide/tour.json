@@ -8,7 +8,11 @@
     "/prebill-batches/:id"
   ],
   "sections": {
-    "/prebills": { "pt-BR": "gerar-pre-faturas", "en": "generate-pre-bills", "es": "generar-prefacturas" },
+    "/prebills": {
+      "pt-BR": "gerar-pre-faturas",
+      "en": "generate-pre-bills",
+      "es": "generar-prefacturas"
+    },
     "/prebills/:id": {
       "pt-BR": "casos-profissionais-e-historico",
       "en": "matters-timekeepers-and-history",
@@ -19,8 +23,16 @@
       "en": "review-the-matters",
       "es": "revisar-los-asuntos"
     },
-    "/prebill-batches": { "pt-BR": "lotes-de-pre-faturas", "en": "pre-bill-batches", "es": "lotes-de-prefacturas" },
-    "/prebill-batches/:id": { "pt-BR": "acompanhar-o-lote", "en": "follow-the-batch", "es": "seguir-el-lote" }
+    "/prebill-batches": {
+      "pt-BR": "lotes-de-pre-faturas",
+      "en": "pre-bill-batches",
+      "es": "lotes-de-prefacturas"
+    },
+    "/prebill-batches/:id": {
+      "pt-BR": "acompanhar-o-lote",
+      "en": "follow-the-batch",
+      "es": "seguir-el-lote"
+    }
   },
   "tours": [
     {
@@ -80,6 +92,20 @@
           }
         },
         {
+          "target": "[data-tour='prebills-review-mine']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Revisar meus casos",
+            "en": "Review my matters",
+            "es": "Revisar mis asuntos"
+          },
+          "body": {
+            "pt-BR": "Em Minhas revisões, abre a pré-fatura direto no primeiro caso seu ainda por revisar.",
+            "en": "Under My reviews, opens the pre-bill straight on the first of your matters still to review.",
+            "es": "En Mis revisiones, abre la prefactura directo en el primero de tus asuntos aún por revisar."
+          }
+        },
+        {
           "target": "[data-tour='prebills-list']",
           "title": {
             "pt-BR": "Ações",
@@ -120,9 +146,9 @@
             "es": "La prefactura"
           },
           "body": {
-            "pt-BR": "Cliente, regra de faturamento, período de honorários e moeda desta pré-fatura.",
-            "en": "This pre-bill's client, billing arrangement, fees period and currency.",
-            "es": "Cliente, acuerdo de facturación, período de honorarios y moneda de esta prefactura."
+            "pt-BR": "O cliente, a regra de faturamento e o período da pré-fatura. Ao lado, os totais e quantos casos já foram concluídos.",
+            "en": "The pre-bill's client, billing arrangement and period. Next to them, its totals and how many matters are done.",
+            "es": "El cliente, el acuerdo de facturación y el período de la prefactura. Al lado, los totales y cuántos asuntos ya se concluyeron."
           }
         },
         {
@@ -138,6 +164,72 @@
             "es": "Honorarios brutos, descuentos, honorarios netos y total, sumados a partir de los asuntos."
           },
           "optional": true
+        },
+        {
+          "target": "[data-tour='workspace-navigator']",
+          "title": {
+            "pt-BR": "Os casos",
+            "en": "The matters",
+            "es": "Los asuntos"
+          },
+          "body": {
+            "pt-BR": "Todos os casos da pré-fatura, de uma vez. Clique num caso para revisá-lo no centro; Alt+↓ e Alt+↑ passam ao próximo e ao anterior. A tecla [ esconde e mostra a lista.",
+            "en": "Every matter on the pre-bill, all at once. Click one to review it in the center; Alt+↓ and Alt+↑ go to the next and previous. The [ key hides and shows the list.",
+            "es": "Todos los asuntos de la prefactura, a la vez. Haz clic en uno para revisarlo en el centro; Alt+↓ y Alt+↑ pasan al siguiente y al anterior. La tecla [ oculta y muestra la lista."
+          }
+        },
+        {
+          "target": "[data-tour='workspace-nav-segments']",
+          "title": {
+            "pt-BR": "Meus, A revisar, Concluídos, Todos",
+            "en": "Mine, To review, Done, All",
+            "es": "Míos, Por revisar, Concluidos, Todos"
+          },
+          "body": {
+            "pt-BR": "Meus: os casos em que você é o revisor agora. A revisar: os ainda não concluídos. Concluídos e Todos. Cada um mostra quantos casos tem.",
+            "en": "Mine: matters where you are the reviewer now. To review: not done yet. Done and All. Each shows how many matters it has.",
+            "es": "Míos: los asuntos en que eres el revisor ahora. Por revisar: los aún no concluidos. Concluidos y Todos. Cada uno muestra cuántos asuntos tiene."
+          }
+        },
+        {
+          "target": "[data-tour='workspace-nav-search']",
+          "title": {
+            "pt-BR": "Buscar e ordenar",
+            "en": "Search and sort",
+            "es": "Buscar y ordenar"
+          },
+          "body": {
+            "pt-BR": "Ache um caso pelo código, pelo título ou pelo cliente. Logo abaixo, ordene por código, valor ou linhas.",
+            "en": "Find a matter by number, title or client. Just below, sort by number, amount or lines.",
+            "es": "Encuentra un asunto por código, título o cliente. Justo abajo, ordena por código, valor o líneas."
+          }
+        },
+        {
+          "target": "[data-tour='workspace-nav-progress']",
+          "title": {
+            "pt-BR": "Suas revisões",
+            "en": "Your reviews",
+            "es": "Tus revisiones"
+          },
+          "body": {
+            "pt-BR": "Quantos dos seus casos nesta pré-fatura você já concluiu ou passou adiante.",
+            "en": "How many of your matters on this pre-bill you've marked done or passed on.",
+            "es": "Cuántos de tus asuntos en esta prefactura ya concluiste o pasaste a otro."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='prebill-tabs']",
+          "title": {
+            "pt-BR": "Casos, profissionais, pagadores, instruções e histórico",
+            "en": "Matters, timekeepers, payors, instructions and history",
+            "es": "Asuntos, profesionales, pagadores, instrucciones e historial"
+          },
+          "body": {
+            "pt-BR": "Revisão (os casos e os lançamentos), Profissionais, Pagadores, Instruções e Histórico. Todas usam o centro da tela; a lista de casos fica à esquerda.",
+            "en": "Review (matters and entries), Timekeepers, Payors, Instructions and History. They all use the center of the page; the matter list stays on the left.",
+            "es": "Revisión (asuntos y registros), Profesionales, Pagadores, Instrucciones e Historial. Todas usan el centro de la pantalla; la lista de asuntos queda a la izquierda."
+          }
         },
         {
           "target": "[data-tour='prebill-top-payors']",
@@ -166,47 +258,6 @@
             "es": "Cuando la prefactura tiene importes en otra moneda, aquí están los tipos usados, con el día y el origen de cada uno. Las líneas convertidas muestran el tipo y el importe en la moneda de la prefactura."
           },
           "optional": true
-        },
-        {
-          "target": "[data-tour='prebill-section-states']",
-          "title": {
-            "pt-BR": "Casos por situação",
-            "en": "Matters by status",
-            "es": "Asuntos por estado"
-          },
-          "body": {
-            "pt-BR": "Quantos casos estão pendentes, em revisão, devolvidos ou concluídos, e quantos são seus. Clique para filtrar os casos.",
-            "en": "How many matters are not started, in review, returned or done, and how many are yours. Click to filter the matters.",
-            "es": "Cuántos asuntos están pendientes, en revisión, devueltos o concluidos, y cuántos son tuyos. Haz clic para filtrar los asuntos."
-          },
-          "optional": true
-        },
-        {
-          "target": "[data-tour='prebill-mine']",
-          "title": {
-            "pt-BR": "Meus casos",
-            "en": "My matters",
-            "es": "Mis asuntos"
-          },
-          "body": {
-            "pt-BR": "Os casos desta pré-fatura que você revisa e ainda não concluiu. Clique para vê-los.",
-            "en": "The matters on this pre-bill you review and haven't marked done. Click to see them.",
-            "es": "Los asuntos de esta prefactura que revisas y aún no concluiste. Haz clic para verlos."
-          },
-          "optional": true
-        },
-        {
-          "target": "[data-tour='prebill-tabs']",
-          "title": {
-            "pt-BR": "Casos, profissionais, pagadores, instruções e histórico",
-            "en": "Matters, timekeepers, payors, instructions and history",
-            "es": "Asuntos, profesionales, pagadores, instrucciones e historial"
-          },
-          "body": {
-            "pt-BR": "Cada aba mostra uma parte da pré-fatura, uma página por vez, mesmo numa pré-fatura com milhares de casos. Em Instruções ficam as instruções ao faturamento e os textos da fatura.",
-            "en": "Each tab shows one part of the pre-bill, a page at a time, even on a pre-bill with thousands of matters. Instructions holds the billing instructions and invoice texts.",
-            "es": "Cada pestaña muestra una parte de la prefactura, una página por vez, aun en una prefactura con miles de asuntos. En Instrucciones están las instrucciones a facturación y los textos de la factura."
-          }
         },
         {
           "target": "[data-tour='prebill-sections-filters']",
@@ -258,80 +309,10 @@
             "es": "Asuntos"
           },
           "body": {
-            "pt-BR": "Ordene por caso, horas ou valor líquido. Abra um caso para ver seus descontos, a parte de cada pagador e os lançamentos.",
-            "en": "Sort by matter, hours or net amount. Open a matter to see its discounts, each payor's part and its entries.",
-            "es": "Ordena por asunto, horas o importe neto. Abre un asunto para ver sus descuentos, la parte de cada pagador y sus registros."
+            "pt-BR": "Todos os casos: a lista com filtros por situação e revisor. Marque vários para concluí-los ou delegá-los de uma vez.",
+            "en": "All matters: the list with filters by status and reviewer. Check several to mark them done or reassign them at once.",
+            "es": "Todos los asuntos: la lista con filtros por estado y revisor. Marca varios para concluirlos o delegarlos de una vez."
           }
-        },
-        {
-          "target": "[data-tour='instructions']",
-          "title": {
-            "pt-BR": "Instruções e textos da fatura",
-            "en": "Instructions and invoice texts",
-            "es": "Instrucciones y textos de la factura"
-          },
-          "body": {
-            "pt-BR": "Aqui ficam todas as instruções e textos da pré-fatura e dos casos. Os da pré-fatura inteira você escreve aqui; os de um caso, na página dele.",
-            "en": "Every instruction and text of the pre-bill and its matters is here. Write those for the whole pre-bill here; those for a matter, on its page.",
-            "es": "Aquí están todas las instrucciones y textos de la prefactura y de sus asuntos. Los de toda la prefactura los escribes aquí; los de un asunto, en su página."
-          },
-          "optional": true
-        },
-        {
-          "target": "[data-tour='instructions-kind']",
-          "title": {
-            "pt-BR": "Tipo de texto",
-            "en": "Kind of text",
-            "es": "Tipo de texto"
-          },
-          "body": {
-            "pt-BR": "Instrução ao faturamento é um recado interno, que não sai na fatura. Texto da fatura e frase de serviço vão impressos na fatura e na nota fiscal de serviço.",
-            "en": "A billing instruction is an internal note that never prints. The invoice text and the service phrase print on the invoice and on the service tax invoice.",
-            "es": "La instrucción a facturación es una nota interna que no se imprime. El texto de la factura y la frase de servicio se imprimen en la factura y en la factura de servicios."
-          },
-          "optional": true
-        },
-        {
-          "target": "[data-tour='instructions-text']",
-          "title": {
-            "pt-BR": "O texto",
-            "en": "The text",
-            "es": "El texto"
-          },
-          "body": {
-            "pt-BR": "Escreva até 4.000 caracteres e clique em Adicionar. Cada texto guarda quem o escreveu e quando.",
-            "en": "Write up to 4,000 characters and click Add. Each text keeps who wrote it and when.",
-            "es": "Escribe hasta 4.000 caracteres y haz clic en Agregar. Cada texto guarda quién lo escribió y cuándo."
-          },
-          "optional": true
-        },
-        {
-          "target": "[data-tour='instructions-replicate']",
-          "title": {
-            "pt-BR": "Replicar para os casos",
-            "en": "Copy to matters",
-            "es": "Replicar a los asuntos"
-          },
-          "body": {
-            "pt-BR": "Copia o texto da fatura da pré-fatura para os casos. Quem já tem texto próprio fica com ele, a menos que você marque a opção de substituir.",
-            "en": "Copies the pre-bill's invoice text to its matters. A matter with its own text keeps it unless you tick the option to replace it.",
-            "es": "Copia el texto de la factura de la prefactura a sus asuntos. El asunto con texto propio lo conserva, salvo que marques la opción de reemplazar."
-          },
-          "optional": true
-        },
-        {
-          "target": "[data-tour='instructions-list']",
-          "title": {
-            "pt-BR": "Instruções escritas",
-            "en": "Written instructions",
-            "es": "Instrucciones escritas"
-          },
-          "body": {
-            "pt-BR": "Cada instrução mostra o tipo, onde vale (a pré-fatura ou um caso), quem a escreveu e quando. Edite ou exclua pelos botões ao lado.",
-            "en": "Each instruction shows its kind, where it applies (the pre-bill or a matter), who wrote it and when. Edit or delete it with the buttons beside it.",
-            "es": "Cada instrucción muestra el tipo, dónde vale (la prefactura o un asunto), quién la escribió y cuándo. Edítala o elimínala con los botones de al lado."
-          },
-          "optional": true
         },
         {
           "target": "[data-tour='prebill-export']",
@@ -349,14 +330,14 @@
         {
           "target": "[data-tour='prebill-cancel']",
           "title": {
-            "pt-BR": "Cancelar",
-            "en": "Cancel",
-            "es": "Cancelar"
+            "pt-BR": "Mais ações",
+            "en": "More actions",
+            "es": "Más acciones"
           },
           "body": {
-            "pt-BR": "Cancela com um motivo: os lançamentos voltam a ficar disponíveis para a próxima geração.",
-            "en": "Cancels with a reason: the time entries become available for the next generation.",
-            "es": "Cancela con un motivo: los registros quedan disponibles para la próxima generación."
+            "pt-BR": "Cancelar a pré-fatura (pede o motivo) e abrir o lote que a gerou. Uma ação que você não pode fazer diz por quê.",
+            "en": "Cancel the pre-bill (asks for a reason) and open the batch that generated it. An action you can't take says why.",
+            "es": "Cancelar la prefactura (pide el motivo) y abrir el lote que la generó. Una acción que no puedes hacer dice por qué."
           }
         }
       ]
@@ -366,181 +347,164 @@
       "routes": ["/prebills/:id/matters/:matterId"],
       "steps": [
         {
-          "target": "[data-tour='section-header']",
+          "target": "[data-tour='prebill-header']",
           "title": {
-            "pt-BR": "O caso na pré-fatura",
-            "en": "The matter on the pre-bill",
-            "es": "El asunto en la prefactura"
+            "pt-BR": "A pré-fatura",
+            "en": "The pre-bill",
+            "es": "La prefactura"
           },
           "body": {
-            "pt-BR": "O caso, a situação da pré-fatura e quantos lançamentos e horas ele tem. O link acima volta para a pré-fatura.",
-            "en": "The matter, the pre-bill's status and how many entries and hours it has. The link above goes back to the pre-bill.",
-            "es": "El asunto, la situación de la prefactura y cuántos registros y horas tiene. El enlace de arriba vuelve a la prefactura."
+            "pt-BR": "O cliente, a regra de faturamento e o período da pré-fatura. Ao lado, os totais e quantos casos já foram concluídos.",
+            "en": "The pre-bill's client, billing arrangement and period. Next to them, its totals and how many matters are done.",
+            "es": "El cliente, el acuerdo de facturación y el período de la prefactura. Al lado, los totales y cuántos asuntos ya se concluyeron."
           }
         },
         {
-          "target": "[data-tour='section-review']",
+          "target": "[data-tour='workspace-navigator']",
           "title": {
-            "pt-BR": "Revisor e situação",
-            "en": "Reviewer and status",
-            "es": "Revisor y estado"
+            "pt-BR": "Os casos",
+            "en": "The matters",
+            "es": "Los asuntos"
           },
           "body": {
-            "pt-BR": "Quem revisa este caso e em que situação ele está. Uma instrução de devolução ou uma restrição aparece aqui.",
-            "en": "Who reviews this matter and its status. A return instruction or an exception shows here.",
-            "es": "Quién revisa este asunto y en qué estado está. Una instrucción de devolución o una restricción aparece aquí."
+            "pt-BR": "Todos os casos da pré-fatura, de uma vez. Clique num caso para revisá-lo no centro; Alt+↓ e Alt+↑ passam ao próximo e ao anterior. A tecla [ esconde e mostra a lista.",
+            "en": "Every matter on the pre-bill, all at once. Click one to review it in the center; Alt+↓ and Alt+↑ go to the next and previous. The [ key hides and shows the list.",
+            "es": "Todos los asuntos de la prefactura, a la vez. Haz clic en uno para revisarlo en el centro; Alt+↓ y Alt+↑ pasan al siguiente y al anterior. La tecla [ oculta y muestra la lista."
+          }
+        },
+        {
+          "target": "[data-tour='workspace-nav-segments']",
+          "title": {
+            "pt-BR": "Meus, A revisar, Concluídos, Todos",
+            "en": "Mine, To review, Done, All",
+            "es": "Míos, Por revisar, Concluidos, Todos"
+          },
+          "body": {
+            "pt-BR": "Meus: os casos em que você é o revisor agora. A revisar: os ainda não concluídos. Concluídos e Todos. Cada um mostra quantos casos tem.",
+            "en": "Mine: matters where you are the reviewer now. To review: not done yet. Done and All. Each shows how many matters it has.",
+            "es": "Míos: los asuntos en que eres el revisor ahora. Por revisar: los aún no concluidos. Concluidos y Todos. Cada uno muestra cuántos asuntos tiene."
+          }
+        },
+        {
+          "target": "[data-tour='workspace-section-bar']",
+          "title": {
+            "pt-BR": "A barra do caso",
+            "en": "The matter bar",
+            "es": "La barra del asunto"
+          },
+          "body": {
+            "pt-BR": "O caso aberto: código, título e situação. A barra fica sempre à vista, acima dos lançamentos. Se você não pode agir, a linha logo abaixo diz por quê.",
+            "en": "The open matter: number, title and status. The bar always stays in view above the entries. If you can't act, the line right under it says why.",
+            "es": "El asunto abierto: código, título y estado. La barra queda siempre a la vista, sobre los registros. Si no puedes actuar, la línea justo debajo dice por qué."
+          }
+        },
+        {
+          "target": "[data-tour='workspace-flow']",
+          "title": {
+            "pt-BR": "Fluxo de revisão",
+            "en": "Review route",
+            "es": "Flujo de revisión"
+          },
+          "body": {
+            "pt-BR": "O fluxo de revisão: quem já revisou aparece riscado, o revisor atual vem marcado com ▶ e depois vêm os próximos.",
+            "en": "The review route: those who already reviewed are struck through, the current reviewer is marked ▶, and the next ones follow.",
+            "es": "El flujo de revisión: quien ya revisó aparece tachado, el revisor actual va marcado con ▶ y luego vienen los siguientes."
+          }
+        },
+        {
+          "target": "[data-tour='workspace-your-turn']",
+          "title": {
+            "pt-BR": "É a sua vez",
+            "en": "Your turn",
+            "es": "Tu turno"
+          },
+          "body": {
+            "pt-BR": "Aparece quando o caso é seu: quantos casos seus faltam e qual vem depois.",
+            "en": "Shows when the matter is yours: how many of your matters are left and which comes next.",
+            "es": "Aparece cuando el asunto es tuyo: cuántos asuntos tuyos faltan y cuál viene después."
           },
           "optional": true
         },
         {
-          "target": "[data-tour='section-review-actions']",
+          "target": "[data-tour='workspace-conclude']",
           "title": {
-            "pt-BR": "Concluir, delegar, devolver",
-            "en": "Mark done, reassign, return",
-            "es": "Concluir, delegar, devolver"
+            "pt-BR": "Concluir",
+            "en": "Mark done",
+            "es": "Concluir"
           },
           "body": {
-            "pt-BR": "Concluir marca os lançamentos pendentes como revisados. Os botões indisponíveis dizem por quê.",
-            "en": "Mark done marks the pending time entries reviewed. Unavailable buttons say why.",
-            "es": "Concluir marca los registros pendientes como revisados. Los botones no disponibles dicen por qué."
+            "pt-BR": "Concluir (Ctrl+Enter) termina a sua revisão do caso e marca como revisados os lançamentos ainda pendentes. Em seguida o seu próximo caso abre sozinho.",
+            "en": "Mark done (Ctrl+Enter) finishes your review of the matter and marks its entries still pending as reviewed. Your next matter then opens by itself.",
+            "es": "Concluir (Ctrl+Enter) termina tu revisión del asunto y marca como revisados los registros aún pendientes. Luego tu siguiente asunto se abre solo."
           },
           "optional": true
         },
         {
-          "target": "[data-tour='section-delegate']",
+          "target": "[data-tour='workspace-pass']",
+          "title": {
+            "pt-BR": "Passar adiante",
+            "en": "Pass on",
+            "es": "Pasar al siguiente"
+          },
+          "body": {
+            "pt-BR": "Passa o caso ao próximo revisor do fluxo (Ctrl+Shift+Enter).",
+            "en": "Passes the matter to the next reviewer on the route (Ctrl+Shift+Enter).",
+            "es": "Pasa el asunto al siguiente revisor del flujo (Ctrl+Shift+Enter)."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='workspace-delegate']",
           "title": {
             "pt-BR": "Delegar",
             "en": "Reassign",
             "es": "Delegar"
           },
           "body": {
-            "pt-BR": "Entregue o caso a outro profissional com usuário. Se ele já está no fluxo, o caso vai para a etapa dele.",
-            "en": "Hand the matter to another timekeeper with a user. If they are already in the flow, the matter moves to their step.",
-            "es": "Entrega el asunto a otro profesional con usuario. Si ya está en el flujo, el asunto pasa a su etapa."
+            "pt-BR": "Entrega o caso a outro profissional com usuário, com um motivo opcional.",
+            "en": "Hands the matter to another timekeeper with a user, with an optional reason.",
+            "es": "Entrega el asunto a otro profesional con usuario, con un motivo opcional."
           },
           "optional": true
         },
         {
-          "target": "[data-tour='section-flow-moves']",
+          "target": "[data-tour='workspace-more']",
           "title": {
-            "pt-BR": "Próximo e anterior revisor",
-            "en": "Next and previous reviewer",
-            "es": "Siguiente y anterior revisor"
+            "pt-BR": "Mais",
+            "en": "More",
+            "es": "Más"
           },
           "body": {
-            "pt-BR": "Passe o caso ao próximo revisor do fluxo quando terminar a sua parte, ou devolva-o ao anterior.",
-            "en": "Pass the matter to the next reviewer in the flow when your part is done, or send it back to the previous one.",
-            "es": "Pasa el asunto al siguiente revisor del flujo cuando termines tu parte, o devuélvelo al anterior."
-          },
-          "optional": true
-        },
-        {
-          "target": "[data-tour='section-flow']",
-          "title": {
-            "pt-BR": "Fluxo de revisão",
-            "en": "Review flow",
-            "es": "Flujo de revisión"
-          },
-          "body": {
-            "pt-BR": "Os revisores do caso, na ordem: sócio responsável, revisor do caso e outros revisores.",
-            "en": "The matter's reviewers, in order: responsible partner, matter reviewer and other reviewers.",
-            "es": "Los revisores del asunto, en orden: socio responsable, revisor del asunto y otros revisores."
-          },
-          "optional": true
-        },
-        {
-          "target": "[data-tour='section-totals']",
-          "title": {
-            "pt-BR": "Totais do caso",
-            "en": "Matter totals",
-            "es": "Totales del asunto"
-          },
-          "body": {
-            "pt-BR": "Honorários brutos, descontos e líquidos deste caso.",
-            "en": "This matter's gross fees, discounts and net fees.",
-            "es": "Honorarios brutos, descuentos y netos de este asunto."
-          },
-          "optional": true
-        },
-        {
-          "target": "[data-tour='section-payors']",
-          "title": {
-            "pt-BR": "A parte de cada pagador",
-            "en": "Each payor's part",
-            "es": "La parte de cada pagador"
-          },
-          "body": {
-            "pt-BR": "Abra para ver quanto cabe a cada pagador neste caso, pela participação de cada um, 50 por vez.",
-            "en": "Open it to see how much falls to each payor on this matter, by each one's share, 50 at a time.",
-            "es": "Ábrelo para ver cuánto corresponde a cada pagador en este asunto, según su participación, 50 por vez."
-          },
-          "optional": true
-        },
-        {
-          "target": "[data-tour='instructions']",
-          "title": {
-            "pt-BR": "Instruções e texto da fatura",
-            "en": "Instructions and invoice text",
-            "es": "Instrucciones y texto de la factura"
-          },
-          "body": {
-            "pt-BR": "Deixe instruções ao faturamento sobre este caso, ou escreva o texto que vai impresso na fatura e a frase de serviço.",
-            "en": "Leave billing instructions about this matter, or write the text that prints on the invoice and the service phrase.",
-            "es": "Deja instrucciones a facturación sobre este asunto, o escribe el texto que se imprime en la factura y la frase de servicio."
+            "pt-BR": "Concluir com restrições, devolver ao revisor anterior, devolver ao revisor, assumir o caso e ligar ou desligar Abrir o próximo caso ao concluir.",
+            "en": "Mark done with exceptions, send back to the previous reviewer, return to reviewer, take over, and turn Open the next matter when I mark one done on or off.",
+            "es": "Concluir con restricciones, devolver al revisor anterior, devolver al revisor, asumir el asunto y activar o desactivar Abrir el siguiente asunto al concluir."
           }
         },
         {
-          "target": "[data-tour='instructions-kind']",
+          "target": "[data-tour='workspace-next']",
           "title": {
-            "pt-BR": "Tipo de texto",
-            "en": "Kind of text",
-            "es": "Tipo de texto"
+            "pt-BR": "Próximo",
+            "en": "Next",
+            "es": "Siguiente"
           },
           "body": {
-            "pt-BR": "Instrução ao faturamento é um recado interno, que não sai na fatura. Texto da fatura e frase de serviço vão impressos na fatura e na nota fiscal de serviço.",
-            "en": "A billing instruction is an internal note that never prints. The invoice text and the service phrase print on the invoice and on the service tax invoice.",
-            "es": "La instrucción a facturación es una nota interna que no se imprime. El texto de la factura y la frase de servicio se imprimen en la factura y en la factura de servicios."
+            "pt-BR": "Abre o próximo caso da lista à esquerda (Alt+↓).",
+            "en": "Opens the next matter in the list on the left (Alt+↓).",
+            "es": "Abre el siguiente asunto de la lista de la izquierda (Alt+↓)."
           }
         },
         {
-          "target": "[data-tour='instructions-text']",
+          "target": "[data-tour='section-details-toggle']",
           "title": {
-            "pt-BR": "O texto",
-            "en": "The text",
-            "es": "El texto"
+            "pt-BR": "Totais, pagadores e instruções",
+            "en": "Totals, payors and instructions",
+            "es": "Totales, pagadores e instrucciones"
           },
           "body": {
-            "pt-BR": "Escreva até 4.000 caracteres e clique em Adicionar. Cada texto guarda quem o escreveu e quando.",
-            "en": "Write up to 4,000 characters and click Add. Each text keeps who wrote it and when.",
-            "es": "Escribe hasta 4.000 caracteres y haz clic en Agregar. Cada texto guarda quién lo escribió y cuándo."
+            "pt-BR": "Os totais, os descontos e a parte de cada pagador neste caso, e as instruções ao faturamento e o texto da fatura do caso.",
+            "en": "The matter's totals, discounts and each payor's part, and its billing instructions and invoice text.",
+            "es": "Los totales, los descuentos y la parte de cada pagador en este asunto, y sus instrucciones a facturación y texto de la factura."
           }
-        },
-        {
-          "target": "[data-tour='instructions-compose']",
-          "title": {
-            "pt-BR": "Compor o texto",
-            "en": "Compose the text",
-            "es": "Componer el texto"
-          },
-          "body": {
-            "pt-BR": "Monte o texto da fatura a partir das descrições dos lançamentos, na ordem das datas, ou da redação da regra. Revise antes de salvar.",
-            "en": "Build the invoice text from the time entries' narratives, in date order, or from the arrangement's invoice narrative. Review it before saving.",
-            "es": "Arma el texto de la factura a partir de las descripciones de los registros, en orden de fecha, o de la redacción del acuerdo. Revísalo antes de guardar."
-          }
-        },
-        {
-          "target": "[data-tour='instructions-list']",
-          "title": {
-            "pt-BR": "Instruções escritas",
-            "en": "Written instructions",
-            "es": "Instrucciones escritas"
-          },
-          "body": {
-            "pt-BR": "Cada instrução mostra o tipo, onde vale (a pré-fatura ou um caso), quem a escreveu e quando. Edite ou exclua pelos botões ao lado.",
-            "en": "Each instruction shows its kind, where it applies (the pre-bill or a matter), who wrote it and when. Edit or delete it with the buttons beside it.",
-            "es": "Cada instrucción muestra el tipo, dónde vale (la prefactura o un asunto), quién la escribió y cuándo. Edítala o elimínala con los botones de al lado."
-          },
-          "optional": true
         },
         {
           "target": "[data-tour='section-lines']",

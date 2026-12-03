@@ -35,6 +35,7 @@ import { pickers } from "./pickers";
 import { reviewMessages } from "./review-messages";
 import { reviewedLabel } from "./review";
 import { SearchPicker } from "./search-picker";
+import { workspaceMessages } from "./workspace-messages";
 
 /** Filters kept in the URL (docs/ux/reference-patterns.md): state tab, Client, arrangement, batch, period end. */
 const FILTER_KEYS = ["state", "clientId", "arrangementId", "batchId", "feesTo"] as const;
@@ -57,6 +58,7 @@ export function PrebillsPage() {
     string
   >;
   const { m: r } = useI18n(reviewMessages);
+  const { m: wm } = useI18n(workspaceMessages);
   // A Section Reviewer without prebills.view (or a review Permission) sees only *Minhas revisões* (prebill-review §3.2).
   const canView =
     can("prebills.view") || can("prebills.review-edit") || can("prebills.delegate") || can("prebills.recall");
@@ -331,6 +333,17 @@ export function PrebillsPage() {
                       >
                         {row.number}
                       </Link>
+                      {tab === "Mine" && isOpenPrebill(row.state) && (
+                        <Link
+                          to={`/prebills/${row.id}`}
+                          title={wm.reviewMineHelp}
+                          className="block text-xs whitespace-nowrap text-[var(--ds-foreground-brand)] hover:underline"
+                          data-testid="prebill-review-mine"
+                          data-tour="prebills-review-mine"
+                        >
+                          {wm.reviewMine} ›
+                        </Link>
+                      )}
                     </Td>
                     <Td>
                       {row.client && (

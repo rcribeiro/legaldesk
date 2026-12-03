@@ -704,3 +704,119 @@ export function monthText(isoMonth: string): string {
   const [year, month] = isoMonth.split("-");
   return `${month}/${year}`;
 }
+
+/** The User's part in a section (docs/specs/prebill-review-ux-v2.md §2.1): theirs now, done by them, theirs later, or none. */
+export type NavPart = "current" | "done" | "later";
+
+/** One section in the review workspace's navigator: every section comes at once (≤ 500), in position order. */
+export type NavRow = {
+  matterId: string;
+  code: string;
+  title: string;
+  clientCode: string;
+  position: number;
+  state: SectionState;
+  reviewerId: string | null;
+  lines: number;
+  minutes: number;
+  /** Null without `billing.view-amounts`. */
+  net: number | null;
+  mine: NavPart | null;
+};
+
+export type SectionNav = {
+  items: NavRow[];
+  reviewers: { id: string; initials: string | null; name: string | null }[];
+  /** The User's Professional (null: none). */
+  me: string | null;
+};
+
+export type NavSegment = "mine" | "open" | "done" | "all";
+export type NavSort = "code" | "net" | "lines";
+
+export const SEGMENTS: readonly NavSegment[] = ["mine", "open", "done", "all"];
+
+/** The navigator's segments (§2.1): mine = theirs now; open = not concluded; done = concluded; all. */
+export function inSegment(row: NavRow, segment: NavSegment): boolean {
+  switch (segment) {
+    case "mine":
+      return row.mine === "current";
+    case "open":
+      return isOpenSection(row.state);
+    case "done":
+      return !isOpenSection(row.state);
+    case "all":
+      return true;
+  }
+}
+
+/** Accent- and case-insensitive text for the navigator's search. */
+export function plain(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+/**
+ * The navigator's list: the segment, then the search (code, title or Client code), then the sort. Code order is the section
+ * order; amount and lines sort the largest first, ties by code order.
+ */
+export function navList(items: readonly NavRow[], segment: NavSegment, search: string, sort: NavSort): NavRow[] {
+  const q = plain(search.trim());
+  const rows = items.filter(
+    (r) => inSegment(r, segment) && (q === "" || plain(`${r.code} ${r.title} ${r.clientCode}`).includes(q)),
+  );
+  if (sort === "net") rows.sort((a, b) => (b.net ?? 0) - (a.net ?? 0) || a.position - b.position);
+  else if (sort === "lines") rows.sort((a, b) => b.lines - a.lines || a.position - b.position);
+  return rows;
+}
+
+/** The User's progress in a Pre-bill (§2.1 "3 de 7 feitas"): sections they concluded or passed on, of every section they have a part in. */
+export function navProgress(items: readonly NavRow[]): { done: number; total: number; open: number } {
+  let done = 0;
+  let total = 0;
+  let open = 0;
+  for (const r of items) {
+    if (r.mine === null) continue;
+    total++;
+    if (r.mine === "done") done++;
+    if (r.mine === "current") open++;
+  }
+  return { done, total, open };
+}
+
+/**
+ * The section the workspace opens next (§5): the first of the User's own open sections after `from` in the navigator's order,
+ * wrapping round; null when none is left (then "você terminou").
+ */
+export function nextOwn(list: readonly NavRow[], all: readonly NavRow[], from: string): NavRow | null {
+  const own = (r: NavRow) => r.mine === "current" && r.matterId !== from;
+  const at = list.findIndex((r) => r.matterId === from);
+  const ordered = at < 0 ? list : [...list.slice(at + 1), ...list.slice(0, at)];
+  return ordered.find(own) ?? all.find(own) ?? null;
+}
+
+/** The section before or after `from` in the navigator's order (Alt+↑ / Alt+↓); null at either end. */
+export function stepInList(list: readonly NavRow[], from: string | null, by: 1 | -1): NavRow | null {
+  if (list.length === 0) return null;
+  const at = from === null ? -1 : list.findIndex((r) => r.matterId === from);
+  if (at < 0) return by === 1 ? list[0]! : list[list.length - 1]!;
+  return list[at + by] ?? null;
+}
+
+/** A section act's answer applied to the navigator's row, so its segment and counts change at once (§11 "patches those rows"). */
+export function patchNav(nav: SectionNav, matterId: string, review: SectionReview, action?: SectionAction): SectionNav {
+  return {
+    ...nav,
+    items: nav.items.map((r) => {
+      if (r.matterId !== matterId) return r;
+      const mine =
+        nav.me !== null && review.reviewerId === nav.me && isOpenSection(review.state)
+          ? "current"
+          : action === "previous-reviewer" && r.mine === "current"
+            ? "later" // sent back to an earlier step: it comes to the User again
+            : r.mine === "current" || r.mine === "done"
+              ? "done"
+              : r.mine;
+      return { ...r, state: review.state, reviewerId: review.reviewerId, mine };
+    }),
+  };
+}

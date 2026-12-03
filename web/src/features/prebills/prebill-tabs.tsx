@@ -43,6 +43,8 @@ type Shared = {
   hours: (minutes: number) => string;
   /** The User's Professional (null: none). */
   me?: string | null;
+  /** After an act changed sections (the workspace's navigator reads them again). */
+  onChanged?: () => void;
 };
 
 /**
@@ -92,7 +94,7 @@ const TAB_PAGE = 50;
  * lines; the row's *Ações* conclude, delegate or return it; checkboxes conclude or delegate many at once, each answered on its own
  * (docs/specs/prebill-review.md §3.2, §3.15).
  */
-export function SectionsTab({ prebill, amount, hours, me = null }: Shared) {
+export function SectionsTab({ prebill, amount, hours, me = null, onChanged }: Shared) {
   const { m, format, count } = useI18n(prebillMessages);
   const { m: r } = useI18n(reviewMessages);
   const api = useApiClient();
@@ -177,6 +179,7 @@ export function SectionsTab({ prebill, amount, hours, me = null }: Shared) {
     }
     setSelected(new Set());
     setVersion((v) => v + 1);
+    onChanged?.();
     return true;
   }
 

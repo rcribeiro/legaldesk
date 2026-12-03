@@ -1,0 +1,215 @@
+import { useState } from "react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { useI18n } from "@/i18n/i18n";
+
+import {
+  monthText,
+  payorLabel,
+  type Prebill,
+  type PrebillDiscount,
+  type PrebillSectionDetail,
+  type PrebillSectionPayor,
+} from "./api";
+import { InstructionsPanel } from "./instructions";
+import { prebillMessages, type PrebillMessages } from "./messages";
+import { useAppendPages } from "./use-keyset";
+
+/**
+ * A section's details above its lines (docs/specs/prebill-review-ux-v2.md §2.4, Caso tab; the side panel of build step 6 takes
+ * them over): its amounts, its Matter-wide discount lines, each Payor's part collapsed until asked (computed by the server, 50 at a
+ * time) and its instructions. Every amount is the server's; amounts only with `billing.view-amounts`.
+ */
+export function SectionDetails({
+  prebill,
+  detail,
+  sectionReviewer,
+}: {
+  prebill: Prebill;
+  detail: PrebillSectionDetail;
+  /** The User is the open section's reviewer: they may write its instructions. */
+  sectionReviewer: boolean;
+}) {
+  const { m, format, money, number, count } = useI18n(prebillMessages);
+  const [payorsOpen, setPayorsOpen] = useState(false);
+  const { section, discountLines, payors } = detail;
+  const amounts = prebill.totals !== null;
+  const amount = (value: number | null) => (value === null ? m.hidden : money(value, prebill.currency));
+  return (
+    <div className="flex flex-col gap-4 border-b pb-4" data-testid="section-details">
+      {!amounts && <p className="text-xs text-muted-foreground">{m.amountsHidden}</p>}
+      {amounts && (
+        <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm" data-tour="section-totals">
+          {(
+            [
+              [m.feesGross, section.feesGross],
+              [m.discounts, section.discounts],
+              [m.feesNet, section.feesNet],
+            ] as const
+          ).map(([label, value]) => (
+            <div key={label} className="flex items-baseline gap-2">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="font-semibold tabular-nums">{amount(value)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {discountLines.length > 0 && (
+        <section aria-labelledby="section-discounts">
+          <h3 id="section-discounts" className="text-xs font-semibold text-muted-foreground uppercase">
+            {m.discountLines}
+          </h3>
+          <DiscountList lines={discountLines} m={m} format={format} number={number} amount={amounts ? amount : null} />
+        </section>
+      )}
+
+      {payors.items.length > 0 && (
+        <section aria-labelledby="section-payors" className="flex flex-col gap-2" data-tour="section-payors">
+          <h3 id="section-payors" className="sr-only">
+            {m.payorAmounts}
+          </h3>
+          <Button
+            variant="outline"
+            size="sm"
+            className="self-start"
+            aria-expanded={payorsOpen}
+            aria-controls="section-payors-panel"
+            onClick={() => setPayorsOpen((o) => !o)}
+          >
+            <Icon name={payorsOpen ? "expand_less" : "expand_more"} size="sm" />{" "}
+            {payorsOpen ? m.hideSectionPayors : format(m.showSectionPayors, { n: count(prebill.payors) })}
+          </Button>
+          {payorsOpen && (
+            <div id="section-payors-panel">
+              <SectionPayors
+                path={`/api/prebills/${prebill.id}/matters/${section.matterId}/payors`}
+                first={payors}
+                amounts={amounts}
+                amount={amount}
+              />
+            </div>
+          )}
+        </section>
+      )}
+
+      <InstructionsPanel
+        prebillId={prebill.id}
+        inReview={prebill.state === "InReview"}
+        matterId={section.matterId}
+        sectionReviewer={sectionReviewer}
+      />
+    </div>
+  );
+}
+
+function DiscountList({
+  lines,
+  m,
+  format,
+  number,
+  amount,
+}: {
+  lines: PrebillDiscount[];
+  m: PrebillMessages;
+  format: (t: string, v: Record<string, string>) => string;
+  number: (value: number, digits?: number) => string;
+  amount: ((value: number | null) => string) | null;
+}) {
+  return (
+    <ul className="flex flex-col gap-1 text-sm" data-testid="prebill-discounts">
+      {lines.map((d) => (
+        <li key={`${d.position}-${d.month ?? ""}-${d.payorId ?? ""}`} className="flex flex-wrap items-baseline gap-2">
+          <span className="mr-auto">
+            {d.label}
+            {d.percent !== null &&
+              ` (${format(m.discountPercent, { percent: number(d.percent, d.percent % 1 === 0 ? 0 : 2) })})`}{" "}
+            <Badge>{originOf(m, d.source)}</Badge>
+            {d.month && (
+              <span className="ml-1 text-xs text-muted-foreground" data-testid="prebill-discount-month">
+                {format(m.discountMonth, { month: monthText(d.month) })}
+              </span>
+            )}
+          </span>
+          {amount && <span className="tabular-nums">−{amount(d.amount)}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Each Payor's part of this Matter: the first 50 came with the section; *Carregar mais* asks the server for the next 50. */
+function SectionPayors({
+  path,
+  first,
+  amounts,
+  amount,
+}: {
+  path: string;
+  first: PrebillSectionDetail["payors"];
+  amounts: boolean;
+  amount: (value: number | null) => string;
+}) {
+  const { m, format, number } = useI18n(prebillMessages);
+  const pages = useAppendPages<PrebillSectionPayor>(path, first);
+  return (
+    <div className="flex flex-col gap-2">
+      <table className="w-full text-sm" data-testid="prebill-payor-amounts">
+        <thead>
+          <tr className="text-xs text-muted-foreground">
+            <th className="text-left font-normal">{m.payorsTitle}</th>
+            <th className="text-right font-normal">{m.share}</th>
+            {amounts && <th className="text-right font-normal">{m.gross}</th>}
+            {amounts && <th className="text-right font-normal">{m.discounts}</th>}
+            {amounts && <th className="text-right font-normal">{m.net}</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {pages.items.map((p) => (
+            <tr key={p.payorId} className="align-top">
+              <td>
+                {payorLabel(p, (n) => format(m.payorN, { n: String(n) }))}
+                {p.discountLines.length > 0 && (
+                  <DiscountList
+                    lines={p.discountLines}
+                    m={m}
+                    format={format}
+                    number={number}
+                    amount={amounts ? amount : null}
+                  />
+                )}
+              </td>
+              <td className="text-right tabular-nums">
+                {p.share === null ? "—" : `${number(p.share, p.share % 1 === 0 ? 0 : 2)}%`}
+              </td>
+              {amounts && <td className="text-right tabular-nums">{amount(p.gross)}</td>}
+              {amounts && <td className="text-right tabular-nums">{amount(p.discounts)}</td>}
+              {amounts && <td className="text-right tabular-nums">{amount(p.net)}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {pages.error && <p className="text-sm text-destructive">{m.partError}</p>}
+      {pages.hasMore && (
+        <Button variant="outline" size="sm" className="self-start" disabled={pages.loading} onClick={pages.more}>
+          {m.loadMore}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function originOf(m: PrebillMessages, source: string): string {
+  switch (source) {
+    case "matter":
+      return m["origin.matter"];
+    case "payor":
+      return m["origin.payor"];
+    case "invoice":
+      return m["origin.invoice"];
+    default:
+      return m["origin.arrangement"];
+  }
+}

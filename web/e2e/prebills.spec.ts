@@ -48,7 +48,7 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
   await expect(page.getByRole("heading", { level: 1, name: /Pré-fatura \d+/ })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 }).getByText("Em revisão")).toBeVisible();
   await expect(page.locator("[data-tour='prebill-totals']")).toContainText("1.000,00");
-  await expect(page.getByTestId("prebill-counts")).toContainText("Casos: 1");
+  await expect(page.getByTestId("prebill-concluded")).toHaveText("0 de 1");
   await expect(page.getByTestId("prebill-top-payors").getByRole("listitem")).toHaveCount(1);
   await page.getByRole("tab", { name: "Histórico" }).click();
   await expect(page.getByTestId("prebill-history")).toContainText("Gerada");
@@ -56,9 +56,9 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
   await expect(page.getByTestId("prebill-payor")).toHaveCount(1);
   await page.getByRole("button", { name: "Ver casos e condições" }).click();
   await expect(page.getByTestId("prebill-payor-matters")).toContainText("1.000,00");
-  await page.getByRole("tab", { name: "Casos" }).click();
+  await page.getByRole("tab", { name: "Revisão" }).click();
 
-  // Its Matter opens on its own page: instalment 1 in the virtualized lines grid, and back to the Pre-bill.
+  // Its Matter opens in the workspace: instalment 1 in the virtualized lines grid, and back to the Pre-bill.
   await expect(page.getByTestId("prebill-section")).toHaveCount(1);
   // The Matter's name opens it (also *Ações* › Abrir).
   await page.getByTestId("prebill-section").getByRole("link").first().click();
@@ -73,17 +73,20 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
   await page.getByRole("table").getByRole("rowgroup").nth(1).focus();
   await page.keyboard.press("?");
   await expect(page.getByTestId("lines-shortcuts")).toContainText("Enter: alterar o tempo revisado");
-  await page.getByRole("link", { name: /Pré-fatura \d+/ }).click();
+  await page.getByTestId("nav-all").click();
 
   // Cancel with a reason (a DS dialog, never the browser's prompt): confirmed by a banner and the new state.
-  await page.getByRole("button", { name: "Cancelar pré-fatura" }).click();
+  await page.getByTestId("prebill-more").click();
+  await page.getByRole("menuitem", { name: "Cancelar pré-fatura" }).click();
   const cancel = page.getByRole("dialog", { name: /Cancelar a pré-fatura \d+\?/ });
   await expect(cancel.getByRole("button", { name: "Cancelar pré-fatura" })).toBeDisabled();
   await cancel.getByLabel("Motivo").fill("Gerada para teste de tela");
   await cancel.getByRole("button", { name: "Cancelar pré-fatura" }).click();
   await expect(page.getByRole("status").filter({ hasText: /Pré-fatura \d+ cancelada\./ })).toBeVisible();
   await expect(page.getByText(/Cancelada em .*: Gerada para teste de tela/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Cancelar pré-fatura" })).toBeDisabled();
+  await page.getByTestId("prebill-more").click();
+  await expect(page.getByRole("menuitem", { name: /Cancelar pré-fatura/ })).toBeDisabled();
+  await page.keyboard.press("Escape");
 
   // The list shows it under Canceladas, filtered by its batch.
   await page.getByRole("link", { name: "Ver lote" }).click();
@@ -122,8 +125,9 @@ test("a lawyer has no pre-bills; a reviewing partner sees one but can't cancel i
   await signIn(page, "carla.partner");
   await page.goto(`/prebills/${prebillId}`);
   await expect(page.getByRole("heading", { level: 1, name: /Pré-fatura \d+/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Cancelar pré-fatura" })).toBeDisabled();
-  await expect(page.getByText("Seu perfil não permite cancelar pré-faturas").first()).toBeVisible();
+  await expect(page.getByTestId("prebill-cancel-reason")).toHaveText("Seu perfil não permite cancelar pré-faturas");
+  await page.getByTestId("prebill-more").click();
+  await expect(page.getByRole("menuitem", { name: /Cancelar pré-fatura/ })).toBeDisabled();
 });
 
 test("the Matter's partner concludes its section, the pre-bill is Reviewed, and the Faturista returns it with an instruction", async ({
@@ -145,27 +149,33 @@ test("the Matter's partner concludes its section, the pre-bill is Reviewed, and 
   const prebillId = await generatedPrebill(admin, setup.arrangementId);
   await admin.close();
 
-  // Her Pre-bill is under Minhas revisões; its summary counts her open Matter.
+  // carla.partner: her Pre-bill is under Minhas revisões; "Revisar meus casos" opens it straight on her Matter.
   await carla.goto("/prebills?state=Mine");
   await expect(carla.getByRole("tab", { name: /Minhas revisões/ })).toHaveAttribute("aria-selected", "true");
-  await carla.goto(`/prebills/${prebillId}`);
-  await expect(carla.getByTestId("prebill-mine")).toContainText("Meus casos: 1 em aberto");
-  await expect(carla.getByTestId("section-reviewer-cell")).toContainText("·");
-  await carla.getByTestId("prebill-section").getByRole("link").first().click();
+  await carla
+    .getByTestId("prebill-row")
+    .filter({ hasText: setup.clientName })
+    .getByTestId("prebill-review-mine")
+    .click();
+  await expect(carla).toHaveURL(new RegExp(`/prebills/${prebillId}/matters/`));
+  await expect(carla.getByTestId("workspace-your-turn")).toContainText("Você tem 1 caso(s) para revisar");
+  await expect(carla.getByTestId("nav-seg-mine")).toHaveAttribute("aria-checked", "true");
 
-  // The section page: she is its reviewer; she concludes it with a restriction and the Pre-bill rolls up.
+  // The section bar: she is its reviewer; she concludes it with a restriction and the Pre-bill rolls up.
   await expect(carla.getByTestId("section-state").first()).toHaveText("Pendente");
+  await carla.getByTestId("section-more").click();
   await expect(carla.getByTestId("section-return")).toBeDisabled();
   await carla.getByTestId("section-conclude-restrictions").click();
   const dialog = carla.getByRole("dialog", { name: /com restrições/ });
   await dialog.getByLabel("Restrição").fill("Aguardar aprovação do cliente");
   await dialog.getByTestId("section-dialog-confirm").click();
-  await expect(carla.getByTestId("section-review-message")).toContainText("Revisada com restrições");
+  await expect(carla.getByTestId("workspace-message")).toContainText("Revisada com restrições");
+  await expect(carla.getByTestId("workspace-finished")).toContainText("Você terminou suas revisões nesta pré-fatura");
   await expect(carla.getByRole("heading", { level: 1 }).getByText("Revisada com restrições")).toBeVisible();
   await expect(carla.getByText("Concluída com restrições: Aguardar aprovação do cliente")).toBeVisible();
   await carla.close();
 
-  // The Faturista returns it with an instruction: the section is Devolvida and the Pre-bill back in review.
+  // diego.billing (Faturista) returns it with an instruction: the section is Devolvida and the Pre-bill back in review.
   await signIn(page, "diego.billing");
   await page.goto(`/prebills/${prebillId}`);
   await page.getByTestId("prebill-section").getByRole("button", { name: "Ações" }).click();
@@ -219,9 +229,9 @@ test("a lawyer reviewing a section without pre-bill permissions finds it from th
   const row = page.getByTestId("prebill-row").filter({ hasText: setup.clientName });
   await row.getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1, name: /Pré-fatura \d+/ })).toBeVisible();
-  await expect(page.getByTestId("prebill-mine")).toContainText("Meus casos: 1 em aberto");
-  await page.getByTestId("prebill-section").getByRole("link").first().click();
+  await expect(page).toHaveURL(new RegExp(`/prebills/${prebillId}/matters/`));
   await expect(page.getByTestId("section-conclude")).toBeEnabled();
+  await page.getByTestId("section-more").click();
   await expect(page.getByTestId("section-return")).toBeDisabled();
 });
 

@@ -7,6 +7,7 @@
     "GET /api/prebill-batches": 4,
     "GET /api/prebills/{id}": 7,
     "GET /api/prebills/{id}/matters": 5,
+    "GET /api/prebills/{id}/sections/nav": 8,
     "GET /api/prebills/{id}/matters/{matterId}": 9,
     "GET /api/prebills/{id}/matters/{matterId}/payors": 5,
     "GET /api/prebills/{id}/lines": 4,

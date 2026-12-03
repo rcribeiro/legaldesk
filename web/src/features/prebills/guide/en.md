@@ -114,9 +114,14 @@ The rate is saved on the pre-bill: reviewing the pre-bill does not change it.
 
 ## Matters, timekeepers and history
 
-The pre-bill opens with its summary: totals, how many matters, entries and hours it has, and the top payors. Below are the tabs:
+A pre-bill opens in one workspace that fills the window and doesn't scroll: only the matter list and the entry list scroll, and where you are and the page buttons always stay at the bottom.
 
-- **Matters**: the pre-bill's matters, 50 at a time, with **Previous** and **Next**. Sort by matter, hours or net amount by clicking the column heading. **Open** goes to the matter's page.
+- **At the top**, on one line: the pre-bill's number and status, the client, the arrangement and the period, and its totals (fees, discounts, net, total, lines, hours and how many matters are done). Next to the tabs are **Export** and the **⋯** button, with **Cancel pre-bill** and the batch that generated it.
+- **On the left, the pre-bill's matters**, all at once. Choose what to see: **Mine** (matters where you are the reviewer now), **To review** (not done yet), **Done** or **All**, each with its count. Search by number, title or client, and sort by number, amount or lines. Each matter shows its status (a colored dot), its reviewer (**you**, when it's you), its lines, hours and amount. **Your reviews on this pre-bill** shows how many of your matters you've marked done or passed on. The button next to the tabs, or the **[** key, hides and shows the list; on a phone it opens from the **Matters** button.
+- **In the center**, the chosen matter (see below) or **All matters**: the top payors, the exchange rates, who generated the pre-bill and the list of matters with filters, to check several and mark them done or reassign them at once.
+
+The other tabs use the same center:
+
 - **Timekeepers**: each timekeeper's hours and amount, by rate.
 - **Payors**: see above.
 - **Instructions**: billing instructions and invoice texts (see below).
@@ -128,7 +133,11 @@ The page fetches one page of each tab at a time, so it stays fast even on a pre-
 
 Each matter on a pre-bill has its own **matter reviewer**. When the pre-bill is generated, the platform copies the matter's **review flow**: first the responsible partner, then the matter reviewer, then the other reviewers, in the order they are on the matter. Only active timekeepers with a user are included. The first one in the flow is the reviewer; a matter with nobody in its flow shows as **No reviewer**, and only someone who may review any prebill can act on it.
 
-You see the pre-bill even without permission to view pre-bills when you review one of its matters: the list shows the **My reviews** tab, with the pre-bills where you review or reviewed a matter, even after marking it done. The **Pre-bills** menu shows for every timekeeper of the firm, so reviewers can get there. On the summary, **Matters by status** shows how many matters are in each status and how many are yours; click one to filter the **Matters** tab.
+You see the pre-bill even without permission to view pre-bills when you review one of its matters: the list shows the **My reviews** tab, with the pre-bills where you review or reviewed a matter, even after marking it done. The **Pre-bills** menu shows for every timekeeper of the firm, so reviewers can get there. When you open a pre-bill with a matter of yours to review, it opens straight on the first one, with the list on **Mine**; under **My reviews**, **Review my matters** takes you straight there.
+
+**The matter bar** stays above the entries with everything a reviewer needs: the matter's status, its **review route** (those who already reviewed are struck through and the current reviewer is marked ▶), **Mark done** (or **Ctrl+Enter**), **Pass to** the next one on the route (or **Ctrl+Shift+Enter**), **Reassign…**, **More** (mark done with exceptions, send back to the previous reviewer, return to reviewer, take over) and **Next**, which opens the next matter in the list (or **Alt+↓**; **Alt+↑** goes back). When you can't act on the matter, a line right under the bar says why, for example when someone else is the current reviewer: you see everything, but you edit only when it's your turn. When it's your turn, a note says how many of your matters are left on this pre-bill and which comes next. A returned matter shows billing's instruction right under the bar.
+
+**When you mark one done, the next opens by itself**: after Mark done, Pass, Send back or Reassign, the page opens your next matter to review and says what it did ("Mark done: matter 0412/0001. Opening 0412/0002."), with **Undo** to reopen the matter you just marked done. When none is left, it tells you you've finished and offers the next pre-bill in **My reviews**. To stay on the same matter after acting, uncheck **Open the next matter when I mark one done** under **More**; your choice is kept.
 
 A matter's status:
 
@@ -144,7 +153,7 @@ The reviewer can also **Pass to next reviewer** or **Send back to previous revie
 
 ## View the entries
 
-A matter's page shows the matter's totals and discounts and, under **Entries**, its time and installments. Scroll the list to see more: the page fetches entries 100 at a time as you scroll and keeps only those near what you see, so it stays fast even on a matter with tens of thousands of entries. The whole page scrolls with the list, and the matter's title, the column names and, at the bottom, where you are ("Entries 201–212 of 20,000") always stay in view. Each entry shows the date, the activity type and narrative, the timekeeper, the billable hours, the rate, the amount and its approval and matter review status. A **non-billable** entry shows struck through, out of the totals; a changed entry shows **Changed**, and its original time and amount appear on hover.
+Under the matter bar are its entries, time and installments; **Totals, payors and instructions** opens the matter's totals, discounts, each payor's part and its instructions. Scroll the list to see more: the page fetches entries 100 at a time as you scroll and keeps only those near what you see, so it stays fast even on a matter with tens of thousands of entries. Only the list scrolls: the matter bar, the column names and, at the bottom, where you are ("Entries 201–212 of 20,000") always stay in view. Each entry shows the date, the activity type and narrative, the timekeeper, the billable hours, the rate, the amount and its approval and matter review status. A **non-billable** entry shows struck through, out of the totals; a changed entry shows **Changed**, and its original time and amount appear on hover.
 
 ## Change the entries
 

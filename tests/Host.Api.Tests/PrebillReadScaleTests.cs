@@ -38,6 +38,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         ["payor-matters"] = 15_000,
         ["professionals"] = 15_000,
         ["history"] = 30_000,
+        ["nav"] = 60_000, // every section at once (prebill-review-ux-v2 §11: ≈ 120 B a section, ≤ 500 sections ≤ 100 KB)
     };
 
     [Fact(Timeout = 300_000)]
@@ -50,6 +51,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
     [QueryBudget("GET /api/prebills/{id}/payors/{position}/matters")]
     [QueryBudget("GET /api/prebills/{id}/professionals")]
     [QueryBudget("GET /api/prebills/{id}/history")]
+    [QueryBudget("GET /api/prebills/{id}/sections/nav")]
     public async Task Every_read_of_a_large_Pre_bill_is_one_bounded_page()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -85,6 +87,11 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.Equal(nets.OrderDescending(), nets);
         var last = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/matters?dir=desc&pageSize=25", ct))!["items"]![0]!;
         Assert.Equal(Sections, (int)last["position"]!);
+
+        // The navigator: all 300 sections in one answer, in position order, a fixed number of queries.
+        var nav = await MeasureAsync(admin, "GET /api/prebills/{id}/sections/nav", "nav", $"/api/prebills/{id}/sections/nav", ct);
+        Assert.Equal(Enumerable.Range(1, Sections), nav["items"]!.AsArray().Select(s => (int)s!["position"]!));
+        Assert.NotNull(nav["items"]![0]!["net"]);
 
         // The last section, its Payors split on read, page by page.
         var matterId = (string)last["matterId"]!;

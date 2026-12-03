@@ -44,15 +44,16 @@ test("the Faturista writes instructions and invoice texts; a reviewing partner o
   await expect(panel.getByRole("status").filter({ hasText: /Texto replicado: 1 casos receberam/ })).toBeVisible();
 
   // The Matter's page shows its own text, edited in place.
-  await page.getByRole("tab", { name: "Casos" }).click();
+  await page.getByRole("tab", { name: "Revisão" }).click();
   await page.getByTestId("prebill-section").getByRole("link").first().click(); // the Matter's name (also Ações › Abrir)
+  await page.getByTestId("section-details-toggle").click(); // Totais, pagadores e instruções
   const section = page.locator("[data-tour='instructions']");
   await expect(section.getByTestId("instructions-list")).toContainText("Honorários fixos do período");
   await section.getByRole("button", { name: "Editar: Texto da fatura" }).click();
   await section.getByRole("textbox", { name: "Texto" }).last().fill("Honorários fixos de janeiro e fevereiro");
   await section.getByRole("button", { name: "Salvar" }).click();
   await expect(section.getByTestId("instructions-list")).toContainText("Honorários fixos de janeiro e fevereiro");
-  await page.getByRole("link", { name: /Pré-fatura \d+/ }).click();
+  await page.getByTestId("nav-all").click();
 
   // Delete the instruction with a DS confirmation; the history keeps each change.
   await page.getByRole("tab", { name: "Instruções" }).click();

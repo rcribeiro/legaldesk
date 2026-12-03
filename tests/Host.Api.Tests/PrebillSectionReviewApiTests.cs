@@ -30,6 +30,7 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
     [Fact(Timeout = 240_000)]
     [QueryBudget("POST /api/prebills/{id}/sections/{matterId}/conclude")]
     [QueryBudget("POST /api/prebills/{id}/sections/{matterId}/delegate")]
+    [QueryBudget("GET /api/prebills/{id}/sections/nav")]
     public async Task Sections_roll_up_return_and_move_between_reviewers_as_LegalDesk_12()
     {
         var s = await SetupAsync("pr_sections");
@@ -93,6 +94,16 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
             "POST /api/prebills/{id}/sections/{matterId}/conclude");
         Assert.Equal(("ConcludedWithRestrictions", "ReviewedWithRestrictions"), ((string)last["review"]!["state"]!, (string)last["prebillState"]!));
         Assert.Equal("ReviewedWithRestrictions", (string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["state"]!);
+        // The navigator (prebill-review-ux-v2 §2.1): every section with its reviewer, and Bruno's part in each for "my progress":
+        // M2 and M3 done by him, M1 none of his. Marina's part in M3 is done too (an earlier step of its flow).
+        var nav = await NavAsync(bruno, prebill);
+        Assert.Equal(s.Bruno, (string)nav["me"]!);
+        Assert.Equal([null, "done", "done"], nav["items"]!.AsArray().Select(x => (string?)x!["mine"]));
+        Assert.Equal(["Concluded", "Concluded", "ConcludedWithRestrictions"], nav["items"]!.AsArray().Select(x => (string)x!["state"]!));
+        Assert.Contains(nav["reviewers"]!.AsArray(), r => (string)r!["id"]! == s.Bruno);
+        Assert.Equal("done", (string?)(await NavAsync(marina, prebill))["items"]![2]!["mine"]);
+        Assert.Equal(HttpStatusCode.Forbidden, (await s.As("gabi.paralegal").GetAsync($"/api/prebills/{prebill}/sections/nav", ct)).StatusCode);
+
         // He still finds it under Minhas revisões: it lists the open Pre-bills he reviews or reviewed, concluded or not.
         Assert.Single((await bruno.GetFromJsonAsync<JsonObject>("/api/prebills?tab=mine-to-review", ct))!["items"]!.AsArray());
 
@@ -248,6 +259,13 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
     /// Starts <paramref name="paused"/>, holds it inside its transaction (its section locked, before the totals row) until
     /// <paramref name="meanwhile"/> is done, then lets it finish; returns every attempt the section acts made, in order.
     /// </summary>
+    private static async Task<JsonObject> NavAsync(HttpClient client, Guid prebill)
+    {
+        using var response = await client.MeasuredGetAsync("GET /api/prebills/{id}/sections/nav", $"/api/prebills/{prebill}/sections/nav", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!.AsObject();
+    }
+
     private static async Task<List<(Guid Matter, bool WithHeader)>> PausedAsync(
         PrebillReviewOptions options, Guid matter, CancellationToken ct, Func<Task<HttpResponseMessage>> paused, Func<Task> meanwhile)
     {
