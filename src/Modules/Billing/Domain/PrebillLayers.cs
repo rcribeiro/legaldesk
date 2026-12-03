@@ -279,7 +279,7 @@ public static class PeriodAdjustments
                 late = period.Late,
                 allowanceKind = terms.Excess?.AllowanceKind?.ToString(),
                 allowance = computed.Minimum,
-                hours = computed.Hours,
+                hours = Cents(computed.Hours),
                 excess = computed.Billed,
                 allowanceHours = terms.Excess?.AllowanceHours,
             })
@@ -290,11 +290,17 @@ public static class PeriodAdjustments
                 late = period.Late,
                 variant = terms.Minimum?.Variant?.ToString(),
                 minimum = computed.Minimum,
-                hours = computed.Hours,
+                hours = Cents(computed.Hours),
                 discountPercent = terms.Minimum?.DiscountPercent,
                 allowanceHours = terms.Minimum?.AllowanceHours,
             });
     }
+
+    /// <summary>
+    /// An amount in cents written with two decimals, whatever scale its sum came with (PostgreSQL keeps a sum's scale, Oracle drops
+    /// trailing zeros): the text shown on the line is the same on both databases and on both emission paths.
+    /// </summary>
+    public static decimal Cents(decimal amount) => Money.Round(amount) + 0.00m;
 
     private static MinimumResult Bill(PeriodTerms terms, decimal hours, int minutes) => terms.Mixed
         ? ExcessFee.Compute(terms.Excess ?? throw new InvalidOperationException("Misto terms without excess terms."), hours, minutes)
@@ -467,7 +473,7 @@ public static class PrebillCapLines
     /// <summary>The line's text (JSON): the fees the caps applied to, and the caps as the unit found them.</summary>
     public static string Detail(CapOutcome outcome, MathCap cap, decimal? overall) => JsonSerializer.Serialize(new
     {
-        fees = outcome.Fees,
+        fees = PeriodAdjustments.Cents(outcome.Fees),
         invoiceCap = cap.InvoiceCap,
         carriedBefore = cap.Carried,
         overallCap = overall,

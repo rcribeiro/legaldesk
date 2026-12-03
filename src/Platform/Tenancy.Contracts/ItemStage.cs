@@ -25,11 +25,15 @@ public static class ItemStage
         + "professional_id uuid NOT NULL, billed_as_id uuid NOT NULL, billable_minutes integer NOT NULL, approval_status varchar(10) NOT NULL, "
         + "review_status varchar(10) NOT NULL, rounding_period date NULL) ON COMMIT DROP";
 
-    /// <summary>The Oracle global temporary table, created once per Tenant schema by a migration.</summary>
+    /// <summary>
+    /// The Oracle global temporary table, created once per Tenant schema by a migration. Days are <c>NVARCHAR2(10)</c> (<c>yyyy-MM-dd</c>),
+    /// as the platform stores a <see cref="DateOnly"/> on Oracle.
+    /// </summary>
     public const string OracleDdl =
-        "CREATE GLOBAL TEMPORARY TABLE ITEM_STAGE (ID RAW(16) NOT NULL, ITEM_VERSION NUMBER(10) NOT NULL, MATTER_ID RAW(16) NOT NULL, WORKED_ON DATE NOT NULL, WORKED_MONTH DATE NOT NULL, "
-        + "PROFESSIONAL_ID RAW(16) NOT NULL, BILLED_AS_ID RAW(16) NOT NULL, BILLABLE_MINUTES NUMBER(10) NOT NULL, APPROVAL_STATUS VARCHAR2(10) NOT NULL, "
-        + "REVIEW_STATUS VARCHAR2(10) NOT NULL, ROUNDING_PERIOD DATE NULL, CONSTRAINT PK_ITEM_STAGE PRIMARY KEY (ID)) ON COMMIT DELETE ROWS";
+        "CREATE GLOBAL TEMPORARY TABLE ITEM_STAGE (ID RAW(16) NOT NULL, ITEM_VERSION NUMBER(10) NOT NULL, MATTER_ID RAW(16) NOT NULL, WORKED_ON NVARCHAR2(10) NOT NULL, "
+        + "WORKED_MONTH NVARCHAR2(10) NOT NULL, PROFESSIONAL_ID RAW(16) NOT NULL, BILLED_AS_ID RAW(16) NOT NULL, BILLABLE_MINUTES NUMBER(10) NOT NULL, "
+        + "APPROVAL_STATUS NVARCHAR2(10) NOT NULL, REVIEW_STATUS NVARCHAR2(10) NOT NULL, ROUNDING_PERIOD NVARCHAR2(10) NULL, CONSTRAINT PK_ITEM_STAGE PRIMARY KEY (ID)) "
+        + "ON COMMIT DELETE ROWS";
 
     /// <summary>
     /// An empty stage for this transaction: created on PostgreSQL (dropped at commit or rollback, so it is new in every transaction); on
@@ -56,9 +60,13 @@ public static class ItemStage
     public static Task AnalyzeAsync(DbContext context, CancellationToken ct) =>
         context.IsOracle() ? Task.CompletedTask : context.Database.ExecuteSqlRawAsync("ANALYZE item_stage", ct);
 
-    /// <summary>The first day of the month of a date column, in the provider's SQL.</summary>
+    /// <summary>The first day of the month of a day column, in the provider's SQL (on Oracle a day is text: <c>yyyy-MM-dd</c>).</summary>
     public static string MonthOf(DbContext context, string column) =>
-        context.IsOracle() ? $"TRUNC({column}, 'MM')" : $"CAST(date_trunc('month', {column}) AS date)";
+        context.IsOracle() ? $"SUBSTR({column}, 1, 8) || '01'" : $"CAST(date_trunc('month', {column}) AS date)";
+
+    /// <summary>A day as a raw SQL parameter: as the platform stores it (text <c>yyyy-MM-dd</c> on Oracle, a date on PostgreSQL).</summary>
+    public static object Day(DbContext context, DateOnly day) =>
+        context.IsOracle() ? day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : day;
 
     /// <summary>A new id for an inserted row, in the provider's SQL (PostgreSQL <c>gen_random_uuid()</c>, Oracle <c>SYS_GUID()</c>).</summary>
     public static string NewId(DbContext context) => context.IsOracle() ? "SYS_GUID()" : "gen_random_uuid()";

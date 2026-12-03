@@ -128,6 +128,22 @@ public sealed class PrebillSetBasedTests(DatabaseFixture database)
         {
             var batch = (string)(await api.PostAsJsonAsync("/api/prebill-batches", new { arrangementIds = new[] { aId, bId }, feesTo = "2026-10-31" }, ct)
                 .OkAsync(ct, HttpStatusCode.Accepted))["id"]!;
+
+            // The batch and its units run by their handlers directly, so a unit's exception fails the test with its message (the queue
+            // would retry it and record only a code); then the queue finds them done.
+            async Task RunAsync(string kind, string subject)
+            {
+                await using var scope = factory.Services.CreateTenantScope(tenant);
+                var handler = scope.ServiceProvider.GetServices<LegalDesk.Platform.Jobs.Contracts.IJobHandler>().Single(h => h.Kind == kind);
+                await handler.RunAsync(new LegalDesk.Platform.Jobs.Contracts.JobRun(Guid.NewGuid(), Guid.Parse(subject), 1, "ana.admin"), ct);
+            }
+
+            await RunAsync("prebill-batch", batch);
+            foreach (var unit in (await api.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}/units", ct))!["items"]!.AsArray())
+            {
+                await RunAsync("prebill-unit", (string)unit!["id"]!);
+            }
+
             var runner = factory.Services.GetRequiredService<JobRunner>();
             for (var pass = 0; pass < 50; pass++)
             {

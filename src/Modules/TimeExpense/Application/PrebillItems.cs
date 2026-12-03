@@ -126,6 +126,8 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
         var staged = 0;
         var oracle = c.IsOracle();
         string N(string name) => oracle ? name.ToUpperInvariant() : name;
+
+        object Day(DateOnly day) => ItemStage.Day(c, day); // text on Oracle, as the platform stores a day there
         foreach (var chunk in ranges.GroupBy(r => r.MatterId).Select(g => g.ToList()).Chunk(MattersPerQuery))
         {
             var all = chunk.SelectMany(g => g).ToList();
@@ -138,9 +140,9 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
                 return $"{{{parameters.Count - 1}}}";
             }
 
-            var terms = all.Select(r => $"({N("e.matter_id")} = {P(r.MatterId)} AND {N("e.worked_on")} <= {P(r.To)}"
-                + (r.From is { } from ? $" AND {N("e.worked_on")} >= {P(from)}" : "")
-                + $" AND ({N("e.deferred_until")} IS NULL OR {N("e.deferred_until")} <= {P(r.To)}))");
+            var terms = all.Select(r => $"({N("e.matter_id")} = {P(r.MatterId)} AND {N("e.worked_on")} <= {P(Day(r.To))}"
+                + (r.From is { } from ? $" AND {N("e.worked_on")} >= {P(Day(from))}" : "")
+                + $" AND ({N("e.deferred_until")} IS NULL OR {N("e.deferred_until")} <= {P(Day(r.To))}))");
             var selectable = Selectable(N, P);
             var sql = $"INSERT INTO {N("item_stage")} ({N(ItemStage.Columns)}) {Select(c, N)} WHERE ({string.Join(" OR ", terms)}) AND {selectable}";
             staged += await c.Database.ExecuteSqlRawAsync(sql, parameters, ct); // identifiers only; every value is a parameter
@@ -158,11 +160,11 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
                 return $"{{{parameters.Count - 1}}}";
             }
 
-            var terms = chunk.SelectMany(g => g).Select(r => $"({N("e.matter_id")} = {P(r.MatterId)} AND {N("e.worked_on")} <= {P(r.To)}"
-                + (r.From is { } from ? $" AND {N("e.worked_on")} >= {P(from)}" : "") + ")");
+            var terms = chunk.SelectMany(g => g).Select(r => $"({N("e.matter_id")} = {P(r.MatterId)} AND {N("e.worked_on")} <= {P(Day(r.To))}"
+                + (r.From is { } from ? $" AND {N("e.worked_on")} >= {P(Day(from))}" : "") + ")");
             var selectable = Selectable(N, P);
             var sql = $"INSERT INTO {N("item_stage")} ({N(ItemStage.Columns)}) {Select(c, N)} WHERE ({string.Join(" OR ", terms)}) AND {N("e.deferred_until")} IS NOT NULL"
-                + $" AND {N("e.deferred_until")} <= {P(deferredBy)} AND {selectable} AND NOT EXISTS (SELECT 1 FROM {N("item_stage")} s WHERE {N("s.id")} = {N("e.id")})";
+                + $" AND {N("e.deferred_until")} <= {P(Day(deferredBy))} AND {selectable} AND NOT EXISTS (SELECT 1 FROM {N("item_stage")} s WHERE {N("s.id")} = {N("e.id")})";
             staged += await c.Database.ExecuteSqlRawAsync(sql, parameters, ct); // identifiers only; every value is a parameter
         }
 
