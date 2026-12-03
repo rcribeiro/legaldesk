@@ -65,11 +65,13 @@ MatterReviewQueriesTests	59
 MatterReviewRouteTests	59
 MatterSearchApiTests	188
 Migration.Tests/BillingArrangementsPreloadTests	67
+Migration.Tests/BillingCurrenciesPreloadTests	67
 Migration.Tests/ClientsAndMattersPreloadTests	232
 Migration.Tests/FavoriteMattersPreloadTests	120
 Migration.Tests/FirmHolidaysPreloadTests	167
 Migration.Tests/IndicatorsLegacyPreloadTests	44
 Migration.Tests/LegacyArchiveTests	84
+Migration.Tests/LegacyCurrenciesTests	0
 Migration.Tests/LegacySettingsTests	0
 Migration.Tests/LegacyStructureTests	0
 Migration.Tests/MigrationRunTests	46
