@@ -60,12 +60,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 name: "days_national",
                 table: "client_payment_terms");
 
+            // Rows with only days have no terms to keep: the earlier schema had no place for them.
+            migrationBuilder.Sql("DELETE FROM client_payment_terms WHERE terms IS NULL");
+
             migrationBuilder.AlterColumn<string>(
                 name: "terms",
                 table: "client_payment_terms",
                 type: "jsonb",
                 nullable: false,
-                defaultValue: "",
                 oldClrType: typeof(string),
                 oldType: "jsonb",
                 oldNullable: true);

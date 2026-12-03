@@ -45,8 +45,13 @@ public sealed class ClientPaymentTerms : IVersioned
         Guid clientId, PaymentTerms? terms, int? daysNational, int? daysForeign, string user, DateTimeOffset now, string? legacySource = null) =>
         new()
         {
-            ClientId = clientId, TermsJson = PaymentTermsCodec.Write(terms), DaysNational = daysNational, DaysForeign = daysForeign,
-            LegacySource = legacySource, UpdatedBy = user, UpdatedAt = now,
+            ClientId = clientId,
+            TermsJson = PaymentTermsCodec.Write(terms),
+            DaysNational = daysNational,
+            DaysForeign = daysForeign,
+            LegacySource = legacySource,
+            UpdatedBy = user,
+            UpdatedAt = now,
         };
 
     public void Change(PaymentTerms? terms, int? daysNational, int? daysForeign, string user, DateTimeOffset now)
