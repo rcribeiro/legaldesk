@@ -120,6 +120,7 @@ public static class PrebillRestoreFields
     public const string Day = "workedOn";
     public const string ActivityType = "activityTypeId";
     public const string Narrative = "narrative";
+    public const string ProductiveMinutes = "productiveMinutes";
 }
 
 /// <summary>An entry of the act, with the version the User read (null: not checked) and, for <c>restore-original</c>, its originals.</summary>
@@ -139,7 +140,7 @@ public sealed record PrebillEditResult(Guid EntryId, string? Code, string? Messa
 
     /// <summary>
     /// For <c>restore-original</c>: every field the line keeps an original of is back to it, and so are the Narrative and the Productive
-    /// Time if this Pre-bill changed them; the line is then no longer edited (docs/specs/prebill-review.md §3.1).
+    /// Time if this Pre-bill changed them (nothing kept); the line is then no longer edited (docs/specs/prebill-review.md §3.1).
     /// </summary>
     public bool BackToOriginal { get; init; }
 

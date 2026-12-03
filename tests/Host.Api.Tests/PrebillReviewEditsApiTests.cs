@@ -157,13 +157,42 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         Assert.True(history.Count(e => (string)e!["kind"]! == "Edited") >= 8);
         Assert.False((await DriftAsync(s, prebill)).Any);
 
-        // Productive Time is never put back: after a time edit and back to original, a line whose Productive Time this Pre-bill changed
-        // stays edited, its Billable Time back.
+        // Productive Time goes back too, by its own Permission (owner, 2026-12-03): Gabi, who may change Billable Time only, puts the time
+        // back and keeps the Productive Time, so the line stays edited; Diego (Faturista) then puts it back and the line is original.
         await ReviewAsync(carla, prebill, new { action = "set-productive-time", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), minutes = 30 }, HttpStatusCode.OK);
         await ReviewAsync(carla, prebill, new { action = "set-billable-time", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), minutes = 30 }, HttpStatusCode.OK);
-        var productiveKept = await ReviewAsync(diego, prebill, new { action = "restore-original", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)) }, HttpStatusCode.OK);
+        var productiveKept = await ReviewAsync(gabi, prebill, new { action = "restore-original", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)) }, HttpStatusCode.OK);
         Assert.True((bool)productiveKept["results"]![0]!["ok"]!, productiveKept.ToJsonString());
+        Assert.Equal(["productiveMinutes"], productiveKept["results"]![0]!["kept"]!.AsArray().Select(k => (string)k!));
         Assert.Equal((60, true), ((int)productiveKept["lines"]![0]!["minutes"]!, (bool)productiveKept["lines"]![0]!["edited"]!));
+        var productiveBack = await ReviewAsync(diego, prebill, new { action = "restore-original", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)) }, HttpStatusCode.OK);
+        Assert.True((bool)productiveBack["results"]![0]!["ok"]!, productiveBack.ToJsonString());
+        Assert.False((bool)productiveBack["lines"]![0]!["edited"]!);
+        await using (var scope = s.Scope())
+        {
+            var te = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
+            var entryId = (await LineAsync(s, second)).SourceId;
+            Assert.Null((await te.TimeEntries.AsNoTracking().FirstAsync(e => e.Id == entryId, ct)).ProductiveMinutesSet);
+        }
+
+        // Edited back by hand (the Narrative changed, then typed back as it was): nothing to put back, yet the line drops its mark,
+        // with no history row.
+        var firstEntry = (await LineAsync(s, first)).SourceId;
+        async Task<int> RestoreRowsAsync()
+        {
+            await using var scope = s.Scope();
+            var te = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
+            return await te.TimeEntryApprovalChanges.AsNoTracking().CountAsync(c => c.TimeEntryId == firstEntry && c.Action == "restore-original", ct);
+        }
+
+        await ReviewAsync(carla, prebill, new { action = "edit-narrative", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), narrative = "Pesquisa revisada" }, HttpStatusCode.OK);
+        var byHand = await ReviewAsync(carla, prebill, new { action = "edit-narrative", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), narrative = "Pesquisa fictícia" }, HttpStatusCode.OK);
+        Assert.True((bool)byHand["lines"]![0]!["edited"]!);
+        var restoreRows = await RestoreRowsAsync();
+        var noop = await ReviewAsync(diego, prebill, new { action = "restore-original", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)) }, HttpStatusCode.OK);
+        Assert.True((bool)noop["results"]![0]!["ok"]!, noop.ToJsonString());
+        Assert.Equal((60, false), ((int)noop["lines"]![0]!["minutes"]!, (bool)noop["lines"]![0]!["edited"]!));
+        Assert.Equal(restoreRows, await RestoreRowsAsync());
         Assert.Equal(m1, Guid.Parse((string)cut["sections"]![0]!["matterId"]!));
     }
 

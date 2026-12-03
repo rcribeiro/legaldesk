@@ -88,6 +88,7 @@ internal sealed class PrebillReviewEdits(
         [PrebillRestoreFields.Day] = Permissions.TimeEntriesEditDay,
         [PrebillRestoreFields.ActivityType] = Permissions.TimeEntriesChangeActivityType,
         [PrebillRestoreFields.Narrative] = Permissions.TimeEntriesEditNarrative,
+        [PrebillRestoreFields.ProductiveMinutes] = Permissions.TimeEntriesEditProductiveTime,
     };
 
     /// <summary>The action's Permission; back to original needs any one of its fields' (each field is then checked on its own).</summary>

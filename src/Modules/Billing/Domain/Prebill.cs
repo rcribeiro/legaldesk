@@ -579,7 +579,11 @@ public sealed class PrebillLine
     internal void BackToOriginal()
     {
         Edited = false;
-        (OriginalMinutes, OriginalBillable, OriginalBilledAsId, OriginalDay, OriginalActivityTypeId, OriginalValue) = (null, null, null, null, null, null);
+        (OriginalMinutes, OriginalBillable, OriginalBilledAsId, OriginalDay, OriginalActivityTypeId) = (null, null, null, null, null);
+        if (OriginalValue == Value)
+        {
+            OriginalValue = null; // a value that differs (rates changed since) stays on record, unread while the line isn't edited
+        }
     }
 
     /// <summary>An edit that changes no amount (Narrative, Productive Time, review state): only the review state shown and the originals.</summary>

@@ -247,7 +247,7 @@ internal static class PrebillEntryEdits
     }
 
     /// <summary>
-    /// Back to the line's originals (Billable Time, billable, billed-as, day, Activity Type, Narrative), each only when the User may change
+    /// Back to the line's originals (Billable Time, billable, billed-as, day, Activity Type, Narrative, Productive Time), each only when the User may change
     /// it (<see cref="PrebillEdit.RestoreFields"/>): one history row with what changed; the fields left as they were go to <paramref name="kept"/>.
     /// </summary>
     private static (string Code, string Message)? Restore(
@@ -339,22 +339,36 @@ internal static class PrebillEntryEdits
             }
         }
 
-        if (changes.Count == 0)
+        // Productive Time back too (owner, 2026-12-03: back to original means every field), from the entry's history like the Narrative.
+        if (texts.ProductiveMinutes.TryGetValue(entry.Id, out var productive) && productive != entry.ProductiveMinutesSet)
         {
-            return kept.Count > 0
-                ? ("restore-not-permitted", $"Your profile doesn't allow putting back what changed on this line: {string.Join(", ", kept)}.")
-                : ("already-original", "This line already has its original values.");
+            if (!May(PrebillRestoreFields.ProductiveMinutes))
+            {
+                kept.Add(PrebillRestoreFields.ProductiveMinutes);
+            }
+            else
+            {
+                changes.Add(new(PrebillRestoreFields.ProductiveMinutes, entry.ProductiveMinutesSet, productive));
+                entry.SetProductiveMinutes(productive, 1, user, now, viaPrebill: true); // already a valid stored value
+            }
         }
 
-        db.TimeEntryApprovalChanges.Add(TimeEntryApprovalChange.OfPrebill(entry.Id, PrebillEditActions.RestoreOriginal, entry.ApprovalStatus, changes, edit.PrebillNumber, edit.RequestKey, null, user, now));
-
         // Back to original when every field the line keeps an original of is (nothing kept), and so are the Narrative and the
-        // Productive Time when this Pre-bill changed them: the line is then no longer edited (§3.1). Productive Time is never put back.
+        // Productive Time when this Pre-bill changed them: the line is then no longer edited (§3.1).
         back = kept.Count == 0
             && entry.BilledAsProfessionalId == original.BilledAsProfessionalId && entry.WorkedOn == original.Day
             && entry.ActivityTypeId == original.ActivityTypeId && entry.BillableMinutesSet == original.BillableMinutes && entry.Billable == original.Billable
             && (!texts.Narratives.TryGetValue(entry.Id, out var n) || n == entry.Narrative)
             && (!texts.ProductiveMinutes.TryGetValue(entry.Id, out var p) || p == entry.ProductiveMinutesSet);
+        if (changes.Count == 0)
+        {
+            // Nothing to put back: the fields were edited back by hand. Done, with no history row, so the line drops its mark.
+            return back ? null
+                : kept.Count > 0 ? ("restore-not-permitted", $"Your profile doesn't allow putting back what changed on this line: {string.Join(", ", kept)}.")
+                : ("already-original", "This line already has its original values.");
+        }
+
+        db.TimeEntryApprovalChanges.Add(TimeEntryApprovalChange.OfPrebill(entry.Id, PrebillEditActions.RestoreOriginal, entry.ApprovalStatus, changes, edit.PrebillNumber, edit.RequestKey, null, user, now));
         return null;
     }
 
