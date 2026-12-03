@@ -94,7 +94,10 @@ public sealed class LegalDemoData(IServiceProvider services)
     /// The Client's Matter titled <paramref name="title"/>, made if missing. A new Matter gets its own Billing Arrangement, as in the
     /// app (ADR-0045 §2).
     /// </summary>
-    public async Task<Guid> EnsureMatterAsync(Guid clientId, string title, DateOnly openedOn, Guid? responsiblePartnerId, Guid? officeId, CancellationToken ct)
+    /// <param name="otherReviewerId">An Other Reviewer (glossary; any active Professional): the volume seed's way to give Section Reviewers
+    /// other than partners.</param>
+    public async Task<Guid> EnsureMatterAsync(
+        Guid clientId, string title, DateOnly openedOn, Guid? responsiblePartnerId, Guid? officeId, CancellationToken ct, Guid? otherReviewerId = null)
     {
         if (await Db.Matters.AsNoTracking().Where(m => m.ClientId == clientId && m.Title == title).Select(m => (Guid?)m.Id).FirstOrDefaultAsync(ct) is { } id)
         {
@@ -102,7 +105,7 @@ public sealed class LegalDemoData(IServiceProvider services)
         }
 
         var data = new MatterData(title, "Dados sintéticos de demonstração.", ParentMatterId: null, openedOn, Confidential: false, CustomFields: null,
-            ResponsiblePartnerId: responsiblePartnerId, OfficeId: officeId);
+            ResponsiblePartnerId: responsiblePartnerId, OfficeId: officeId, OtherReviewerIds: otherReviewerId is { } other ? [other] : null);
         var created = await services.GetRequiredService<MatterService>().CreateAsync(clientId, data, Seed, ct);
         return Check(created, $"matter {title}").Id;
     }

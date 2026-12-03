@@ -44,7 +44,22 @@ builder.Services.AddHealthChecks().AddDbContextCheck<TenancyDbContext>("database
 var app = builder.Build();
 
 // Maintenance verbs: `migrate` brings every Tenant schema up to date; `seed` provisions the demo Tenant
-// (synthetic data only; never real customer data, ADR-0015).
+// (synthetic data only; never real customer data, ADR-0015); `seed-volume [small|medium|large] [reset]` adds large synthetic Pre-bills
+// to it (DemoVolume, `make seed-volume`).
+if (args.Length > 0 && args[0] is "seed" or "seed-volume" && !app.Environment.IsDevelopment())
+{
+    // Demo data is for a developer's own stack: never into a shared or production database (ADR-0015).
+    Console.Error.WriteLine($"`{args[0]}` runs only in the Development environment (ASPNETCORE_ENVIRONMENT), never against a shared database.");
+    Environment.ExitCode = 1;
+    return;
+}
+
+if (args.Length > 0 && args[0] == "seed-volume")
+{
+    await DemoVolume.SeedAsync(app.Services, args.Length > 1 ? args[1] : "medium", args.Contains("reset"), CancellationToken.None);
+    return;
+}
+
 if (args.Length > 0 && args[0] is "migrate" or "seed")
 {
     await using var scope = app.Services.CreateAsyncScope();

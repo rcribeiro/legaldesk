@@ -43,7 +43,7 @@ BUILD_SERVERS_DOWN = true
 endif
 DOTNET = $(TOOL) env $(DEV_ENV) dotnet
 
-.PHONY: test-oracle-shard help up preview realm-sync down logs build test test-performance lint format seed migrate e2e reset legacy legacy-structure legacy-settings
+.PHONY: test-oracle-shard help up preview realm-sync down logs build test test-performance lint format seed seed-volume migrate e2e reset legacy legacy-structure legacy-settings
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -83,6 +83,9 @@ migrate: ## Apply every module's migrations to every Tenant schema
 
 seed: ## Provision the demo Tenant with SYNTHETIC data only (never real customer data)
 	$(COMPOSE) exec -T api dotnet run --no-build --no-launch-profile --project src/Host.Api -- seed
+
+seed-volume: ## Add large SYNTHETIC Pre-bills to the demo Tenant (after `make seed`, worker up): PROFILE=small|medium|large (default medium, ~100k entries), RESET=1 makes them again
+	$(COMPOSE) exec -T api dotnet run --no-build --no-launch-profile --project src/Host.Api -- seed-volume $(or $(PROFILE),medium) $(if $(RESET),reset)
 
 build: web/node_modules ## Build backend and web
 	$(DOTNET) build LegalDesk.sln -nologo $(BUILD_NODES)
