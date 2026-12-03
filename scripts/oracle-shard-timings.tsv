@@ -56,6 +56,8 @@ IntegrityApiTests	50
 IntentionalDivergenceCatalogueTests	50
 InvoiceContactPersonApiTests	159
 InvoiceContactsApiTests	290
+InvoiceSeriesApiTests	25
+InvoiceSeriesConformanceTests	1
 JobRunnerTests	325
 ListCsvTests	0
 ListQueryApiTests	251
@@ -71,6 +73,7 @@ Migration.Tests/ClientsAndMattersPreloadTests	236
 Migration.Tests/FavoriteMattersPreloadTests	106
 Migration.Tests/FirmHolidaysPreloadTests	94
 Migration.Tests/IndicatorsLegacyPreloadTests	62
+Migration.Tests/InvoiceSeriesPreloadTests	60
 Migration.Tests/LegacyArchiveTests	80
 Migration.Tests/LegacyCurrenciesTests	0
 Migration.Tests/LegacySettingsTests	1

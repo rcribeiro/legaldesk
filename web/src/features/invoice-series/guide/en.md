@@ -1,0 +1,33 @@
+# Invoice number series
+
+In **Administration › Invoice number series**, the billing administrator sets where each invoice's and each draft invoice's number comes from. Each **billing office** has its own numbering, continuous and **with no gaps**: invoices get consecutive numbers in the order they are issued, and no number is ever used twice. A canceled invoice keeps its number for good.
+
+## Why the number never goes back
+
+The invoice number is the firm's own control: clients, e-billing systems, finance and auditors use it to find each document, and a gap looks like a missing document. That's why the **next number only goes up**. To skip numbers, raise the next number or reserve a range; it can never be lowered below the last number already issued.
+
+A Brazilian law firm issues an **invoice** (_fatura_), never a _duplicata_: the Brazilian Bar's Code of Ethics doesn't allow a _duplicata_ for fees, and the invoice can't be protested (OAB Resolution 02/2015, art. 52; Law 5,474/1968, art. 20). The invoice number is also not the number of the **service tax invoice (NFS-e)**, which has its own numbering, controlled by the municipality.
+
+## Create a series
+
+1. Click **New series**.
+2. Choose the **billing office** and whether the series numbers **invoices** or **draft invoices**.
+3. For invoices, choose the **series type**:
+   - **Standard:** numbers every invoice of the office. Every office that bills needs it.
+   - **Foreign currency**, **expenses only** and **fees only** are optional: when the office has one, invoices of that type take that series, and the others stay in the standard one. For example, with a foreign currency series, an invoice in US dollars gets that series' number; an invoice in reais, the standard one.
+4. Enter the **first number**. Optionally, the **last number allowed** (the series issues nothing above it, and issuing is refused until someone raises the limit) and a **prefix** of up to 10 characters, such as _SP-_, printed on the invoice and in the LEDES file before the number.
+5. Click **Save**: the page confirms and shows the series in the list.
+
+Draft invoices have a single series per office, separate from invoices.
+
+## Continuing the previous system's numbers
+
+At migration, each series starts right after the last number the previous system used at that office, with the same reserved ranges and the same separate numberings (foreign currency, expenses, fees). These series show the **brought over from the previous system** icon. Until go-live, each new load only moves the next number forward, never back.
+
+## Reserved ranges
+
+A **reserved range** is a span of numbers the series skips, for example numbers the firm uses on invoices made by hand. If the next number falls in a range, the invoice gets the first number after it. Under **Actions › Reserved ranges**, enter the first and last number and, if you like, the reason. Two ranges of one series can't overlap. A range the series hasn't reached yet can be removed; once the series has passed it, it stays, so the history explains the skipped numbers.
+
+## Edit, deactivate and history
+
+Under **Actions › Edit**, change the next number (only upward), the last number allowed and the prefix. **Deactivate** asks you to confirm: without an active series of the type, the office issues no invoices of that type until you reactivate it or create another. **History** shows each change: who, when and what changed.

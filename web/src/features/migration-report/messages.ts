@@ -86,6 +86,19 @@ export const migrationReportMessages = defineMessages({
     "entity:billing-arrangement": "Regras de faturamento",
     "entity:billing-group": "Agrupamentos de casos do SISJURI",
     "entity:fixed-fee-setting": "Preferências de honorário fixo do SISJURI",
+    "entity:invoice-series": "Séries de faturas (numeração do SISJURI)",
+    "problem:invoice-office-not-migrated":
+      "Escritório com faturas no SISJURI que não foi trazido: traga-o em Tabelas de apoio e rode de novo",
+    "problem:numbering-bands-invalid":
+      "Escritório com as três numerações separadas ligadas, o que o SISJURI não permite: corrija as preferências",
+    "problem:numbering-band-start-invalid":
+      "Numeração separada sem número inicial válido: corrija as preferências do escritório",
+    "divergence:legacy-number-in-reserved-range": "Faturas numeradas dentro de uma faixa reservada",
+    "divergence:legacy-number-in-reserved-range.help":
+      "O escritório (ao lado) tem faturas com números dentro de uma faixa reservada, feitas à mão no sistema anterior. Elas foram mantidas; a série pula a faixa inteira e continua depois do último número fora dela.",
+    "divergence:foreign-expenses-band-not-mapped": "Numeração de faturas de despesas em moeda estrangeira",
+    "divergence:foreign-expenses-band-not-mapped.help":
+      "O escritório (ao lado) numerava à parte as faturas só de despesas em moeda estrangeira. Aqui essas faturas usam a série de moeda estrangeira; as faturas de despesas ainda não são emitidas pela plataforma.",
     "entity:fixed-fee-instalment": "Parcelas de honorário fixo",
     "entity:legacy-prebill": "Pré-faturas do sistema anterior",
     "entity:work-group": "Grupos de trabalho",
@@ -560,6 +573,19 @@ export const migrationReportMessages = defineMessages({
     "entity:billing-arrangement": "Billing arrangements",
     "entity:billing-group": "SISJURI matter groups",
     "entity:fixed-fee-setting": "SISJURI flat fee preferences",
+    "entity:invoice-series": "Invoice number series (SISJURI numbering)",
+    "problem:invoice-office-not-migrated":
+      "An office with invoices in SISJURI wasn't brought over: bring it over in Reference lists and run again",
+    "problem:numbering-bands-invalid":
+      "An office has all three separate numberings on, which SISJURI doesn't allow: fix the preferences",
+    "problem:numbering-band-start-invalid":
+      "A separate numbering has no valid first number: fix the office's preferences",
+    "divergence:legacy-number-in-reserved-range": "Invoices numbered inside a reserved range",
+    "divergence:legacy-number-in-reserved-range.help":
+      "The office (beside) has invoices numbered inside a reserved range, made by hand in the previous system. They were kept; the series skips the whole range and continues after the last number outside it.",
+    "divergence:foreign-expenses-band-not-mapped": "Numbering of foreign currency expense invoices",
+    "divergence:foreign-expenses-band-not-mapped.help":
+      "The office (beside) numbered expense-only invoices in a foreign currency separately. Here those invoices use the foreign currency series; expense invoices aren't issued by the platform yet.",
     "entity:fixed-fee-instalment": "Flat fee installments",
     "entity:legacy-prebill": "Previous system's prebills",
     "entity:work-group": "Work groups",
@@ -1038,6 +1064,19 @@ export const migrationReportMessages = defineMessages({
     "entity:billing-arrangement": "Acuerdos de facturación",
     "entity:billing-group": "Agrupaciones de asuntos de SISJURI",
     "entity:fixed-fee-setting": "Preferencias de honorario fijo de SISJURI",
+    "entity:invoice-series": "Series de facturas (numeración de SISJURI)",
+    "problem:invoice-office-not-migrated":
+      "Una oficina con facturas en SISJURI no fue traída: tráela en Listas de referencia y ejecuta de nuevo",
+    "problem:numbering-bands-invalid":
+      "Una oficina tiene activas las tres numeraciones separadas, lo que SISJURI no permite: corrige las preferencias",
+    "problem:numbering-band-start-invalid":
+      "Una numeración separada no tiene un número inicial válido: corrige las preferencias de la oficina",
+    "divergence:legacy-number-in-reserved-range": "Facturas numeradas dentro de un rango reservado",
+    "divergence:legacy-number-in-reserved-range.help":
+      "La oficina (al lado) tiene facturas con números dentro de un rango reservado, hechas a mano en el sistema anterior. Se mantuvieron; la serie salta el rango entero y sigue después del último número fuera de él.",
+    "divergence:foreign-expenses-band-not-mapped": "Numeración de facturas de gastos en moneda extranjera",
+    "divergence:foreign-expenses-band-not-mapped.help":
+      "La oficina (al lado) numeraba aparte las facturas solo de gastos en moneda extranjera. Aquí esas facturas usan la serie de moneda extranjera; la plataforma todavía no emite facturas de gastos.",
     "entity:fixed-fee-instalment": "Cuotas de honorario fijo",
     "entity:legacy-prebill": "Prefacturas del sistema anterior",
     "entity:work-group": "Grupos de trabajo",

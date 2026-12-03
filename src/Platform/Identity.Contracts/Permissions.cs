@@ -60,6 +60,12 @@ public static class Permissions
     /// <summary>Dismiss Billing Issues with a reason, and reopen dismissed ones (spec §13a). Faturista.</summary>
     public const string BillingIssuesDismiss = "billing-issues.dismiss";
 
+    /// <summary>
+    /// Create and change Invoice Numbering Series and their reserved ranges at Administração › Séries de faturas (docs/specs/invoices.md
+    /// §3.3, §3.13): the built-in Administrador de faturamento.
+    /// </summary>
+    public const string InvoiceSeriesManage = "invoice-series.manage";
+
     /// <summary>Read Rate Tables, Matter Rate Terms and Rate Rules (docs/specs/rates-and-valuation.md §3). A lawyer never has it.</summary>
     public const string RatesView = "rates.view";
 
@@ -225,6 +231,7 @@ public static class Permissions
         new(PrebillBatchesRun, PermissionArea.Billing),
         new(PrebillBatchesViewAll, PermissionArea.Billing),
         new(IndicatorsManage, PermissionArea.Billing),
+        new(InvoiceSeriesManage, PermissionArea.Billing),
         new(TimeEntriesRecord, PermissionArea.Time),
         new(TimeEntriesViewAll, PermissionArea.Time),
         new(TimeEntriesRecordForOthers, PermissionArea.Time),

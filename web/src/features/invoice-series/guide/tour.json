@@ -1,0 +1,70 @@
+{
+  "feature": "invoice-series",
+  "pages": ["/invoice-series"],
+  "tours": [
+    {
+      "id": "main",
+      "routes": ["/invoice-series"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-invoice-series']",
+          "title": { "pt-BR": "Séries de faturas", "en": "Invoice number series", "es": "Series de facturas" },
+          "body": {
+            "pt-BR": "De onde vem o número de cada fatura e minuta: uma série por escritório faturador, sem lacunas.",
+            "en": "Where each invoice's and draft invoice's number comes from: one series per billing office, with no gaps.",
+            "es": "De dónde sale el número de cada factura y borrador: una serie por oficina de facturación, sin saltos."
+          }
+        },
+        {
+          "target": "[data-tour='new-invoice-series']",
+          "title": { "pt-BR": "Nova série", "en": "New series", "es": "Nueva serie" },
+          "body": {
+            "pt-BR": "Cada escritório faturador precisa de uma série padrão de faturas e de uma de minutas antes da primeira emissão. Informe o primeiro número.",
+            "en": "Each billing office needs a standard invoice series and a draft invoice series before its first invoice. Enter the first number.",
+            "es": "Cada oficina de facturación necesita una serie estándar de facturas y una de borradores antes de la primera emisión. Ingresa el primer número."
+          }
+        },
+        {
+          "target": "[data-tour='invoice-series-form']",
+          "title": { "pt-BR": "Dados da série", "en": "Series details", "es": "Datos de la serie" },
+          "body": {
+            "pt-BR": "Escolha o escritório, se a série numera faturas ou minutas e o tipo. O limite e o prefixo são opcionais.",
+            "en": "Choose the office, whether the series numbers invoices or draft invoices, and its type. The limit and the prefix are optional.",
+            "es": "Elige la oficina, si la serie numera facturas o borradores y el tipo. El límite y el prefijo son opcionales."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='invoice-series-next']",
+          "title": { "pt-BR": "Próximo número", "en": "Next number", "es": "Próximo número" },
+          "body": {
+            "pt-BR": "O número que a próxima fatura vai receber. Ele só aumenta: nenhum número é usado duas vezes.",
+            "en": "The number the next invoice will get. It only goes up: no number is ever used twice.",
+            "es": "El número que recibirá la próxima factura. Solo sube: ningún número se usa dos veces."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='invoice-series-reserved']",
+          "title": { "pt-BR": "Faixas reservadas", "en": "Reserved ranges", "es": "Rangos reservados" },
+          "body": {
+            "pt-BR": "Números que a série pula, por exemplo os usados em faturas feitas à mão.",
+            "en": "Numbers the series skips, for example those used on invoices made by hand.",
+            "es": "Números que la serie salta, por ejemplo los usados en facturas hechas a mano."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='invoice-series-list']",
+          "title": { "pt-BR": "Ações da série", "en": "Series actions", "es": "Acciones de la serie" },
+          "body": {
+            "pt-BR": "Em Ações: editar o próximo número, o limite e o prefixo; reservar faixas; ver o histórico; ativar ou desativar.",
+            "en": "Under Actions: edit the next number, the limit and the prefix; reserve ranges; see the history; activate or deactivate.",
+            "es": "En Acciones: editar el próximo número, el límite y el prefijo; reservar rangos; ver el historial; activar o desactivar."
+          },
+          "optional": true
+        }
+      ]
+    }
+  ]
+}

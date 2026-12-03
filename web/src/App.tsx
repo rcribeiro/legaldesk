@@ -56,6 +56,9 @@ const ClientsPage = lazy(() => import("@/features/clients/clients-page").then((m
 const FirmHolidaysPage = lazy(() =>
   import("@/features/firm-holidays/firm-holidays-page").then((m) => ({ default: m.FirmHolidaysPage })),
 );
+const InvoiceSeriesPage = lazy(() =>
+  import("@/features/invoice-series/invoice-series-page").then((m) => ({ default: m.InvoiceSeriesPage })),
+);
 const IndicatorsPage = lazy(() =>
   import("@/features/indicators/indicators-page").then((m) => ({ default: m.IndicatorsPage })),
 );
@@ -181,6 +184,7 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/profiles/:id": <ProfileEditor />,
   "/settings": <SettingsPage />,
   "/firm-holidays": <FirmHolidaysPage />,
+  "/invoice-series": <InvoiceSeriesPage />,
   "/indicators": <IndicatorsPage />,
   "/reference-lists": <ReferenceListsPage />,
   "/preferences/notifications": <NotificationPreferencesPage />,

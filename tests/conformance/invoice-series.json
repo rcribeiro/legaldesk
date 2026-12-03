@@ -1,0 +1,32 @@
+{
+  "about": "Conformance vectors of InvoiceSeries.Choose and InvoiceSeries.Allocate (docs/specs/invoices.md §3.3 and §5, examples 4, 6, 7, 8, 20). choose: document (Invoice | Draft), currency and the Functional Currency, whether the Invoice bills fees and expenses, the office's active Series Kinds; expected the kind, or null for no-series. allocate: next number, how many, the ceiling (null: none) and the reserved ranges [from, to] (inclusive); expected the numbers taken and the next number after them, or exhausted (nothing taken, next unchanged).",
+  "choose": [
+    { "name": "Only a standard series: every Invoice takes it", "input": { "document": "Invoice", "currency": "BRL", "functionalCurrency": "BRL", "fees": true, "expenses": false, "kinds": ["Standard"] }, "expected": "Standard" },
+    { "name": "Example 6: USD Invoice, the office has a foreign-currency series", "input": { "document": "Invoice", "currency": "USD", "functionalCurrency": "BRL", "fees": true, "expenses": false, "kinds": ["Standard", "ForeignCurrency"] }, "expected": "ForeignCurrency" },
+    { "name": "Example 4: BRL Invoice of a USD Rate Table stays standard", "input": { "document": "Invoice", "currency": "BRL", "functionalCurrency": "BRL", "fees": true, "expenses": false, "kinds": ["Standard", "ForeignCurrency"] }, "expected": "Standard" },
+    { "name": "USD Invoice, no foreign-currency series: standard", "input": { "document": "Invoice", "currency": "USD", "functionalCurrency": "BRL", "fees": true, "expenses": false, "kinds": ["Standard"] }, "expected": "Standard" },
+    { "name": "Currency compared without case", "input": { "document": "Invoice", "currency": "brl", "functionalCurrency": "BRL", "fees": true, "expenses": false, "kinds": ["Standard", "ForeignCurrency"] }, "expected": "Standard" },
+    { "name": "Expenses only, the office has an expenses-only series", "input": { "document": "Invoice", "currency": "BRL", "functionalCurrency": "BRL", "fees": false, "expenses": true, "kinds": ["Standard", "ExpensesOnly"] }, "expected": "ExpensesOnly" },
+    { "name": "Fees and expenses together: standard, not expenses-only", "input": { "document": "Invoice", "currency": "BRL", "functionalCurrency": "BRL", "fees": true, "expenses": true, "kinds": ["Standard", "ExpensesOnly", "FeesOnly"] }, "expected": "Standard" },
+    { "name": "Fees only, the office has a fees-only series", "input": { "document": "Invoice", "currency": "BRL", "functionalCurrency": "BRL", "fees": true, "expenses": false, "kinds": ["Standard", "FeesOnly"] }, "expected": "FeesOnly" },
+    { "name": "Foreign currency wins over expenses-only", "input": { "document": "Invoice", "currency": "EUR", "functionalCurrency": "BRL", "fees": false, "expenses": true, "kinds": ["Standard", "ForeignCurrency", "ExpensesOnly"] }, "expected": "ForeignCurrency" },
+    { "name": "Foreign currency without its series falls to expenses-only", "input": { "document": "Invoice", "currency": "EUR", "functionalCurrency": "BRL", "fees": false, "expenses": true, "kinds": ["Standard", "ExpensesOnly"] }, "expected": "ExpensesOnly" },
+    { "name": "No active series: no-series", "input": { "document": "Invoice", "currency": "BRL", "functionalCurrency": "BRL", "fees": true, "expenses": false, "kinds": [] }, "expected": null },
+    { "name": "Only a fees-only series and an Invoice with expenses: no-series", "input": { "document": "Invoice", "currency": "BRL", "functionalCurrency": "BRL", "fees": true, "expenses": true, "kinds": ["FeesOnly"] }, "expected": null },
+    { "name": "Draft Invoice takes the office's draft series, whatever its currency", "input": { "document": "Draft", "currency": "USD", "functionalCurrency": "BRL", "fees": true, "expenses": false, "kinds": ["Standard"] }, "expected": "Standard" },
+    { "name": "Draft Invoice, the office has no draft series: no-series", "input": { "document": "Draft", "currency": "BRL", "functionalCurrency": "BRL", "fees": true, "expenses": false, "kinds": [] }, "expected": null }
+  ],
+  "allocate": [
+    { "name": "Example 1: two Invoices from 18.345", "input": { "next": 18345, "count": 2, "last": null, "reserved": [[18400, 18499]] }, "expected": { "numbers": [18345, 18346], "next": 18347 } },
+    { "name": "Example 7: the reserved range is skipped", "input": { "next": 18399, "count": 3, "last": null, "reserved": [[18400, 18499]] }, "expected": { "numbers": [18399, 18500, 18501], "next": 18502 } },
+    { "name": "Next number inside a reserved range starts after it", "input": { "next": 18450, "count": 1, "last": null, "reserved": [[18400, 18499]] }, "expected": { "numbers": [18500], "next": 18501 } },
+    { "name": "Touching and chained ranges are skipped together", "input": { "next": 9, "count": 2, "last": null, "reserved": [[10, 19], [20, 29], [31, 31]] }, "expected": { "numbers": [9, 30], "next": 32 } },
+    { "name": "Ranges given out of order", "input": { "next": 1, "count": 3, "last": null, "reserved": [[5, 6], [2, 3]] }, "expected": { "numbers": [1, 4, 7], "next": 8 } },
+    { "name": "The next number lands on a range's start after the last document: it moves past it", "input": { "next": 98, "count": 2, "last": null, "reserved": [[100, 199]] }, "expected": { "numbers": [98, 99], "next": 200 } },
+    { "name": "Ceiling reached exactly", "input": { "next": 998, "count": 2, "last": 999, "reserved": [] }, "expected": { "numbers": [998, 999], "next": 1000 } },
+    { "name": "Ceiling exceeded: exhausted, nothing taken", "input": { "next": 998, "count": 3, "last": 999, "reserved": [] }, "expected": { "exhausted": true, "next": 998 } },
+    { "name": "A reserved range up to the ceiling: exhausted", "input": { "next": 990, "count": 1, "last": 999, "reserved": [[990, 999]] }, "expected": { "exhausted": true, "next": 990 } },
+    { "name": "Zero documents take nothing", "input": { "next": 731, "count": 0, "last": null, "reserved": [] }, "expected": { "numbers": [], "next": 731 } },
+    { "name": "Example 20: draft series continues at 731", "input": { "next": 731, "count": 2, "last": null, "reserved": [] }, "expected": { "numbers": [731, 732], "next": 733 } }
+  ]
+}

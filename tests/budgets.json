@@ -5,6 +5,7 @@
     "GET /api/me/access (first request)": 6,
     "GET /api/access/profiles": 4,
     "GET /api/prebill-batches": 4,
+    "GET /api/invoice-series": 3,
     "GET /api/prebills/{id}": 7,
     "GET /api/prebills/{id}/matters": 5,
     "GET /api/prebills/{id}/sections/nav": 8,
