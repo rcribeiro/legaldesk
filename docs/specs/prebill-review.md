@@ -1117,7 +1117,7 @@ Product owner (each a default above; former O3 and O6 were settled by the owner'
 - **O5.** The built-in grants of §3.13, notably Faturista with `review-edit`, `lower-total`, `forward` and the time-entry review actions.
 - **O7.** A write-off stands after the Pre-bill is canceled. BackOffice keeps "não cobrável" on cancel (`BKO/10-estados-e-regras.md:77-82`) but has no write-off release yet (`BKO/09-wo.md:9-27`).
 - **O8.** Transfer out of the Pre-bill is allowed by default (LegalDesk 12 makes it a preference, `I04:7282`).
-- **O9.** Recall after a Draft Invoice is issued: SISJURI cancels the open drafts (`OPF:744-773`). Deferred to the Draft Invoice Spec.
+- **O9.** Recall after a Draft Invoice is issued: SISJURI cancels the open drafts (`OPF:744-773`). Deferred to the Draft Invoice Spec. Taken up in `docs/specs/invoices.md` §3.1 and §7 O2 (default: cancel the Draft Invoices and put the Pre-bill *Em ajuste*).
 
 Domain Expert (researched; why the code does not settle it):
 
