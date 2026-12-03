@@ -11,6 +11,10 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// <summary>A section an act edits, with the <c>content_version</c> the client last read (prebill-review §3.8.2).</summary>
 public sealed record SectionEdit(int Position, int ContentVersion);
 
+/// <summary>The header's fields an act reads under its sections' locks (§3.8.8: re-read, never locked).</summary>
+public sealed record LockedHeader(
+    PrebillState State, string? MathTerms, long Number, DateOnly? FeesFrom, DateOnly FeesTo, Guid ArrangementId, string Currency, int Version, DateTimeOffset GeneratedAt);
+
 /// <summary>What a local recompute answered.</summary>
 public abstract record RecomputeOutcome;
 
@@ -80,7 +84,9 @@ internal sealed class PrebillRecompute(BillingDbContext db, IJobQueue jobs, Bill
 
         // The header's state, re-read without a lock (READ COMMITTED): a state change that ends editing locks every section first, so
         // holding ours it is either committed (we see it and refuse) or waits for this act (§3.8.8).
-        var header = await db.Prebills.AsNoTracking().Where(p => p.Id == prebillId).Select(p => new { p.State, p.MathTerms }).FirstAsync(ct);
+        var header = await db.Prebills.AsNoTracking().Where(p => p.Id == prebillId)
+            .Select(p => new LockedHeader(p.State, p.MathTerms, p.Number, p.FeesFrom, p.FeesTo, p.ArrangementId, p.Currency, p.Version, p.GeneratedAt)).FirstAsync(ct);
+        Header = header;
         if (!PrebillStates.IsOpen(header.State))
         {
             return new RecomputeRefused(NotInReview);
@@ -92,10 +98,39 @@ internal sealed class PrebillRecompute(BillingDbContext db, IJobQueue jobs, Bill
         }
 
         locked = (prebillId, positions, header.MathTerms);
+        Sections = rows;
         return null;
     }
 
     private (Guid PrebillId, List<int> Positions, string Terms)? locked;
+
+    /// <summary>The header as <see cref="LockAsync"/> re-read it (without a lock), for the act's own checks and its event.</summary>
+    public LockedHeader? Header { get; private set; }
+
+    /// <summary>The sections <see cref="LockAsync"/> locked, as read under their locks (position order); empty before.</summary>
+    public IReadOnlyList<PrebillMatter> Sections { get; private set; } = [];
+
+    /// <summary>
+    /// After <see cref="LockAsync"/>, for an act that changes what reviewers edit but no amount (a Narrative, Productive Time, a review
+    /// state): bumps the locked sections' <c>content_version</c> only, and answers them and the totals as they are. No group, Payor or
+    /// totals row is written.
+    /// </summary>
+    public async Task<RecomputeDone> TouchAsync(Guid prebillId, CancellationToken ct)
+    {
+        if (locked is not { } held || held.PrebillId != prebillId)
+        {
+            throw new InvalidOperationException("TouchAsync runs after LockAsync, in the same transaction.");
+        }
+
+        locked = null;
+        var positions = held.Positions;
+        await db.PrebillMatters.Where(s => s.PrebillId == prebillId && positions.Contains(s.Position))
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.ContentVersion, s => s.ContentVersion + 1), ct);
+        var totals = await db.PrebillTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).FirstAsync(ct);
+        return new RecomputeDone(
+            [.. Sections.Select(r => new SectionAmounts(r.Position, r.MatterId, r.ContentVersion + 1, r.AmountsVersion, r.Lines, r.Minutes, r.FeesGross, r.Discounts, r.FeesNet, r.SpreadPending))],
+            new PrebillTotalsNow(totals.FeesGross, totals.Discounts, totals.FeesNet, totals.Total, totals.LineCount, totals.Minutes, totals.Recalculating), [], false);
+    }
 
     /// <summary>
     /// Steps 4-6 and 8 of an act, after <see cref="LockAsync"/> and the caller's writes, in the same transaction: the act's line changes

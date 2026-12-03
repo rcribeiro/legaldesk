@@ -297,9 +297,9 @@ public sealed class TimeEntry : IVersioned
     }
 
     /// <summary>Marks the Billing Review Reviewed (ADR-0053 §4): not locked, Pending, and the quality review not Rejected.</summary>
-    public void MarkBillingReviewed(string user, DateTimeOffset now)
+    public void MarkBillingReviewed(string user, DateTimeOffset now, bool viaPrebill = false)
     {
-        RequireUnlocked();
+        RequireEditable(viaPrebill);
         if (BillingReviewed)
         {
             throw new DomainException("invalid-review-status", "This time entry is already reviewed.");
@@ -317,9 +317,9 @@ public sealed class TimeEntry : IVersioned
     }
 
     /// <summary>Undoes the Billing Review (Reviewed to Pending).</summary>
-    public void UndoBillingReview(string user, DateTimeOffset now)
+    public void UndoBillingReview(string user, DateTimeOffset now, bool viaPrebill = false)
     {
-        RequireUnlocked();
+        RequireEditable(viaPrebill);
         if (!BillingReviewed)
         {
             throw new DomainException("invalid-review-status", "This time entry is not reviewed.");
@@ -335,9 +335,9 @@ public sealed class TimeEntry : IVersioned
     /// A billing action's own edit (ADR-0053 §4): allowed on any quality state, Approved included, while the Billing Review is
     /// Pending and the entry isn't locked; it never changes the approval nor resets the Billing Review.
     /// </summary>
-    private void RequireBillingEditable()
+    private void RequireBillingEditable(bool viaPrebill = false)
     {
-        RequireUnlocked();
+        RequireEditable(viaPrebill);
         if (BillingReviewed)
         {
             throw new DomainException("entry-billing-reviewed", "This time entry is reviewed: undo the review to change its billing.");
@@ -345,28 +345,73 @@ public sealed class TimeEntry : IVersioned
     }
 
     /// <summary>Marks the entry billable or non-billable (a billing action); a set Billable Time is kept.</summary>
-    public void SetBillable(bool billable, string user, DateTimeOffset now)
+    public void SetBillable(bool billable, string user, DateTimeOffset now, bool viaPrebill = false)
     {
-        RequireBillingEditable();
+        RequireBillingEditable(viaPrebill);
         Billable = billable;
         Touch(user, now);
     }
 
     /// <summary>The billing reviewer's Narrative (ADR-0053 §4: also on Approved entries, until a Pre-bill).</summary>
-    public void EditNarrative(string narrative, string user, DateTimeOffset now)
+    public void EditNarrative(string narrative, string user, DateTimeOffset now, bool viaPrebill = false)
     {
-        RequireBillingEditable();
+        RequireBillingEditable(viaPrebill);
         Narrative = narrative.Trim();
         NarrativeSearch = ListText.SearchKey(Narrative);
         Touch(user, now);
     }
 
-    /// <summary>The billed-as Professional, as a billing action (interim until the Pre-bill review ships, ADR-0053 §7).</summary>
-    public void SetBilledAs(Guid professionalId, string user, DateTimeOffset now)
+    /// <summary>The billed-as Professional, as a billing action, on <i>Revisão por caso</i> and on the Pre-bill (ADR-0057 §3).</summary>
+    public void SetBilledAs(Guid professionalId, string user, DateTimeOffset now, bool viaPrebill = false)
     {
-        RequireBillingEditable();
+        RequireBillingEditable(viaPrebill);
         BilledAsProfessionalId = professionalId;
         Touch(user, now);
+    }
+
+    /// <summary>
+    /// The day, changed by a reviewer of the Pre-bill the entry is on (ADR-0057 §2b): also on an Approved entry, which stays
+    /// Approved, and never Cut-off checked; the caller checks the Pre-bill's period and the Matter's close date.
+    /// </summary>
+    public void SetDayOnPrebill(DateOnly day, string user, DateTimeOffset now)
+    {
+        RequireBillingEditable(viaPrebill: true);
+        WorkedOn = day;
+        Touch(user, now);
+    }
+
+    /// <summary>
+    /// The Activity Type, changed by a reviewer of the Pre-bill the entry is on (ADR-0057 §2b): also on an Approved entry. When the
+    /// new type zeroes Billable Time (<see cref="ActivityType.ZeroesBillableTime"/>), the Billable Time becomes 0.
+    /// </summary>
+    public void SetActivityTypeOnPrebill(Guid activityTypeId, bool zeroesBillableTime, string user, DateTimeOffset now)
+    {
+        RequireBillingEditable(viaPrebill: true);
+        ActivityTypeId = activityTypeId;
+        if (zeroesBillableTime)
+        {
+            BillableMinutesSet = 0;
+        }
+
+        Touch(user, now);
+    }
+
+    /// <summary>
+    /// Locked for every edit (<see cref="RequireUnlocked"/>), except through the Pre-bill it is on (<paramref name="viaPrebill"/>,
+    /// ADR-0057 §2): then it must still be on a Pre-bill, Unbilled and outside the fixed-fee review.
+    /// </summary>
+    private void RequireEditable(bool viaPrebill)
+    {
+        if (!viaPrebill)
+        {
+            RequireUnlocked();
+            return;
+        }
+
+        if (!OnPreBill || BillingStatus != BillingStatus.Unbilled || FixedFeeReviewed)
+        {
+            throw new DomainException("entry-locked", "This time entry is billed, written off or no longer on this pre-bill, and can't be changed here.");
+        }
     }
 
     private void RequireUnlocked()
@@ -389,9 +434,9 @@ public sealed class TimeEntry : IVersioned
     /// more than the Worked Time is allowed; more than 24 hours is <c>out-of-range</c>. Sending the Worked Time sets it
     /// explicitly: it stops following. Who may do it is the caller's check (billing actions, plan step 5).
     /// </summary>
-    public void SetBillableMinutes(int? minutes, int incrementMinutes, string user, DateTimeOffset now)
+    public void SetBillableMinutes(int? minutes, int incrementMinutes, string user, DateTimeOffset now, bool viaPrebill = false)
     {
-        RequireBillingEditable();
+        RequireBillingEditable(viaPrebill);
 
         int? value = null;
         if (minutes is { } typed)
@@ -411,9 +456,9 @@ public sealed class TimeEntry : IVersioned
     /// never above the Worked Time), or back to following the Worked Time with null (docs/specs/prebill-review.md §3.11). A billing
     /// action: refused on a locked or Billing-Reviewed entry. It never changes an amount.
     /// </summary>
-    public void SetProductiveMinutes(int? minutes, int incrementMinutes, string user, DateTimeOffset now)
+    public void SetProductiveMinutes(int? minutes, int incrementMinutes, string user, DateTimeOffset now, bool viaPrebill = false)
     {
-        RequireBillingEditable();
+        RequireBillingEditable(viaPrebill);
 
         int? value = null;
         if (minutes is { } typed)

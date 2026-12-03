@@ -218,12 +218,12 @@ internal sealed record TimeEntrySettings(
     int IncrementMinutes, string Display, int MaxMinutesPerDay, Guid? ComplementaryTimeClientId, Guid? VacationMatterId, int RejectedGraceDays,
     bool ShowProductiveTime);
 
-internal sealed record ActivityTypeRequest(int? Version, string? Name, bool? Active, string? DefaultNarrative = null)
+internal sealed record ActivityTypeRequest(int? Version, string? Name, bool? Active, string? DefaultNarrative = null, bool? ZeroesBillableTime = null)
 {
-    public ActivityTypeData ToData() => new(Name ?? "", Active ?? true, DefaultNarrative);
+    public ActivityTypeData ToData() => new(Name ?? "", Active ?? true, DefaultNarrative, ZeroesBillableTime ?? false);
 }
 
-internal sealed record ActivityTypeResponse(Guid Id, int Version, string Name, bool Active, string? LegacyId, string? DefaultNarrative = null)
+internal sealed record ActivityTypeResponse(Guid Id, int Version, string Name, bool Active, string? LegacyId, string? DefaultNarrative = null, bool ZeroesBillableTime = false)
 {
-    public static ActivityTypeResponse From(ActivityType t) => new(t.Id, t.Version, t.Name, t.Active, t.LegacyId, t.DefaultNarrative);
+    public static ActivityTypeResponse From(ActivityType t) => new(t.Id, t.Version, t.Name, t.Active, t.LegacyId, t.DefaultNarrative, t.ZeroesBillableTime);
 }

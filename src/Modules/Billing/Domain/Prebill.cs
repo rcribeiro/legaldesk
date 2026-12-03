@@ -503,12 +503,28 @@ public sealed class PrebillLine
     /// <summary>The entry's approval and Billing Review states at generation, for display (time-review-by-matter §3.3).</summary>
     public string? ReviewState { get; private set; }
 
-    /// <summary>Reserved for the Pre-bill review Spec (ADR-0053 §4): null in milestone 2.</summary>
-    public int? OverrideMinutes { get; private set; }
+    /// <summary>
+    /// In the totals (<see cref="PrebillLineState.Billable"/>) or kept visible out of them (docs/specs/prebill-review.md §3.4: non-billable;
+    /// written off, deferred and removed come with plan step 9). Only billable lines are in the rounding groups.
+    /// </summary>
+    public PrebillLineState State { get; private set; }
 
-    public bool? OverrideBillable { get; private set; }
-    public Guid? OverrideBilledAsId { get; private set; }
-    public string? OverrideNarrative { get; private set; }
+    /// <summary>Changed by a reviewer since it joined the Pre-bill (§3.1): its originals below are set.</summary>
+    public bool Edited { get; private set; }
+
+    /// <summary>
+    /// The entry's values when the line joined (§3.1 "Originals on the line"), for <i>Voltar ao original</i> and the "valor original" hint.
+    /// Copied at the line's first edit, when they are still the line's and the entry's (an entry on a Pre-bill changes only through it), so
+    /// emission writes nothing more per line. <see cref="OriginalMinutes"/> is the stored Billable Time (null: followed the Worked Time).
+    /// The original Narrative is the <c>before</c> of the entry's first <c>prebill</c> history row since then, never copied.
+    /// </summary>
+    public int? OriginalMinutes { get; private set; }
+
+    public bool? OriginalBillable { get; private set; }
+    public Guid? OriginalBilledAsId { get; private set; }
+    public DateOnly? OriginalDay { get; private set; }
+    public Guid? OriginalActivityTypeId { get; private set; }
+    public decimal? OriginalValue { get; private set; }
 
     /// <summary>For an instalment: "3/12", its reference period, base value and description (billing-arrangements §4.1).</summary>
     public string? Instalment { get; private set; }
@@ -536,6 +552,48 @@ public sealed class PrebillLine
         ReviewState = line.ReviewState,
         Instalment = line.Instalment,
     };
+
+    /// <summary>
+    /// A reviewer's edit of the line's entry, recomputed from it (§3.1): the entry's facts and its valuation now. On its first edit the
+    /// line keeps the entry's values from before it (<paramref name="original"/>) and its own value as the originals.
+    /// </summary>
+    internal void Revise(
+        (int? Minutes, bool Billable, Guid BilledAsId, DateOnly Day, Guid ActivityTypeId)? original, int minutes, bool billable, Guid billedAsId, DateOnly day,
+        Guid? categoryId, Guid? invoiceCategoryId, decimal rate, string? rateCurrency, decimal value, string fingerprint, string reviewState)
+    {
+        if (!Edited && original is { } o)
+        {
+            (OriginalMinutes, OriginalBillable, OriginalBilledAsId, OriginalDay, OriginalActivityTypeId, OriginalValue) = (o.Minutes, o.Billable, o.BilledAsId, o.Day, o.ActivityTypeId, Value);
+        }
+
+        Edited = true;
+        State = billable ? PrebillLineState.Billable : PrebillLineState.NonBillable;
+        (Minutes, BilledAsId, Day, CategoryId, InvoiceCategoryId, Rate, RateCurrency, Value, Fingerprint, ReviewState) =
+            (minutes, billedAsId, day, categoryId, invoiceCategoryId, rate, rateCurrency, value, fingerprint, reviewState);
+    }
+
+    /// <summary>An edit that changes no amount (Narrative, Productive Time, review state): only the review state shown and the originals.</summary>
+    internal void Touch((int? Minutes, bool Billable, Guid BilledAsId, DateOnly Day, Guid ActivityTypeId)? original, string reviewState)
+    {
+        if (!Edited && original is { } o)
+        {
+            (OriginalMinutes, OriginalBillable, OriginalBilledAsId, OriginalDay, OriginalActivityTypeId, OriginalValue) = (o.Minutes, o.Billable, o.BilledAsId, o.Day, o.ActivityTypeId, Value);
+        }
+
+        Edited = true;
+        ReviewState = reviewState;
+    }
+}
+
+/// <summary>Whether a Pre-bill line counts in its totals (docs/specs/prebill-review.md §3.1 <c>prebill_line.state</c>).</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PrebillLineState>))]
+public enum PrebillLineState
+{
+    /// <summary>In the totals (every generated line).</summary>
+    Billable,
+
+    /// <summary>Marked non-billable on the Pre-bill: out of the totals, kept visible (struck through), its entry still linked.</summary>
+    NonBillable,
 }
 
 /// <summary>A discount on a Matter section, itemised (ADR-0045 §5; billing-arrangements §3 print order).</summary>
@@ -754,6 +812,12 @@ public enum PrebillEventKind
 
     /// <summary>The Pre-bill rolled up to <i>Revisada</i> (±) or back to <i>Em revisão</i>; detail: before and after.</summary>
     RolledUp,
+
+    /// <summary>
+    /// A review edit of lines (prebill-review §3.16): detail: the action, lines changed and refused, and each touched section's
+    /// amounts before and after; the reason is the justification of a cut. Its request key finds the entries' history rows.
+    /// </summary>
+    Edited,
 }
 
 /// <summary>

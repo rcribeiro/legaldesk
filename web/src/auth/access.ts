@@ -60,6 +60,7 @@ export const PERMISSIONS = [
   "time-entries.edit-day",
   "time-entries.record-on-review",
   "time-entries.edit-productive-time",
+  "time-entries.change-activity-type",
   "time-entries.closed-matter",
   "time-entries.closed-period",
   "time-entries.over-daily-cap",

@@ -268,49 +268,76 @@ internal sealed partial class PrebillService(
             query = query.Where(l => l.LineOrdinal > from);
         }
 
-        var rows = await query.OrderBy(l => l.MatterPosition).ThenBy(l => l.LineOrdinal).Take(pageSize + 1)
-            .Select(l => new
-            {
-                l.Id,
-                l.Kind,
-                l.SourceId,
-                l.MatterId,
-                l.MatterPosition,
-                l.LineOrdinal,
-                l.Day,
-                l.BilledAsId,
-                l.CategoryId,
-                l.InvoiceCategoryId,
-                l.Minutes,
-                l.Rate,
-                l.RateCurrency,
-                l.Value,
-                l.Factor,
-                l.ReviewState,
-                l.Instalment,
-            })
-            .ToListAsync(ct);
+        var rows = await Project(query.OrderBy(l => l.MatterPosition).ThenBy(l => l.LineOrdinal).Take(pageSize + 1)).ToListAsync(ct);
         if (rows.Count == 0 && matterId is null && !await db.Prebills.AnyAsync(p => p.Id == id, ct))
         {
             return Outcome<PrebillLinePage>.Missing();
         }
 
         var page = rows.Take(pageSize).ToList();
-        var amounts = actor.Can(ViewAmounts);
         var next = rows.Count > pageSize ? new LineCursor(page[^1].MatterPosition, page[^1].LineOrdinal).ToString() : null;
-        // The entries' Narrative and Activity Type (read from the entry, locked while on the Pre-bill: ADR-0055 §2) and the billed-as
-        // Professionals' names: one query each for the page (≤ 200 lines), never one per line.
+        return Outcome<PrebillLinePage>.Ok(new PrebillLinePage(await ViewsAsync(page, actor, ct), next, pageSize));
+    }
+
+    /// <summary>These lines of a Pre-bill as the lines page shows them (≤ 500, after a review edit), in section and line order.</summary>
+    public async Task<IReadOnlyList<PrebillLineView>> LinesByIdAsync(Guid id, IReadOnlyCollection<Guid> lineIds, Actor actor, CancellationToken ct)
+    {
+        var rows = new List<LineRow>(lineIds.Count);
+        foreach (var chunk in lineIds.Distinct().Chunk(500))
+        {
+            var list = chunk.ToList();
+            rows.AddRange(await Project(db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == id && list.Contains(l.Id))).ToListAsync(ct));
+        }
+
+        return await ViewsAsync([.. rows.OrderBy(r => r.MatterPosition).ThenBy(r => r.LineOrdinal)], actor, ct);
+    }
+
+    private static IQueryable<LineRow> Project(IQueryable<PrebillLine> query) => query.Select(l => new LineRow(
+        l.Id, l.Kind, l.SourceId, l.MatterId, l.MatterPosition, l.LineOrdinal, l.Day, l.BilledAsId, l.CategoryId, l.InvoiceCategoryId, l.Minutes, l.Rate, l.RateCurrency,
+        l.Value, l.Factor, l.ReviewState, l.Instalment, l.State, l.Edited, l.OriginalMinutes, l.OriginalValue));
+
+    /// <summary>
+    /// The page's views: the entries' Narrative, Activity Type, times, review states and version (read from the entry, which changes
+    /// only through this Pre-bill while on it: ADR-0057 §1) and the billed-as Professionals' names, one query each for the page, never one
+    /// per line.
+    /// </summary>
+    private async Task<IReadOnlyList<PrebillLineView>> ViewsAsync(IReadOnlyList<LineRow> page, Actor actor, CancellationToken ct)
+    {
+        var amounts = actor.Can(ViewAmounts);
         var sources = page.Where(l => l.Kind != PrebillLineKind.Instalment).Select(l => l.SourceId).ToList();
         var texts = sources.Count == 0 ? new Dictionary<Guid, PrebillTimeText>() : await items.TextsAsync(sources, ct);
         var billedAs = page.Where(l => l.BilledAsId is not null).Select(l => l.BilledAsId!.Value).Distinct().ToList();
         var names = billedAs.Count == 0 ? new Dictionary<Guid, ProfessionalSummary>() : await professionals.GetAsync(billedAs, clock.Today, ct);
-        return Outcome<PrebillLinePage>.Ok(new PrebillLinePage(page.Select(l => new PrebillLineView(
-            l.Id, l.Kind, l.SourceId, l.MatterId, l.MatterPosition, l.Day, l.BilledAsId,
-            l.BilledAsId is { } who && names.GetValueOrDefault(who) is { } p ? $"{p.Initials} · {p.Name}" : null,
-            texts.GetValueOrDefault(l.SourceId)?.Narrative, texts.GetValueOrDefault(l.SourceId)?.ActivityType,
-            l.CategoryId, l.InvoiceCategoryId, l.Minutes,
-            amounts ? l.Rate : null, l.RateCurrency, amounts ? l.Value : null, l.Factor, l.ReviewState, InstalmentFor(l.Instalment, amounts))).ToList(), next, pageSize));
+        return [.. page.Select(l =>
+        {
+            var text = texts.GetValueOrDefault(l.SourceId);
+            var facts = text?.Facts;
+            return new PrebillLineView(
+                l.Id, l.Kind, l.SourceId, l.MatterId, l.MatterPosition, l.Day, l.BilledAsId,
+                l.BilledAsId is { } who && names.GetValueOrDefault(who) is { } p ? $"{p.Initials} · {p.Name}" : null,
+                text?.Narrative, text?.ActivityType,
+                l.CategoryId, l.InvoiceCategoryId, l.Minutes,
+                amounts ? l.Rate : null, l.RateCurrency, amounts ? l.Value : null, l.Factor, facts?.ReviewState ?? l.ReviewState, InstalmentFor(l.Instalment, amounts))
+            {
+                State = l.State,
+                Edited = l.Edited,
+                OriginalMinutes = l.Edited ? l.OriginalMinutes : null,
+                OriginalValue = amounts && l.Edited ? l.OriginalValue : null,
+                WorkedMinutes = facts?.WorkedMinutes,
+                ProductiveMinutes = facts?.ProductiveMinutes,
+                Billable = facts?.Billable,
+                ActivityTypeId = facts?.ActivityTypeId,
+                ProfessionalId = facts?.ProfessionalId,
+                EntryVersion = facts?.Version,
+                ActivityZeroesTime = text?.ActivityZeroesTime ?? false,
+            };
+        })];
     }
+
+    private sealed record LineRow(
+        Guid Id, PrebillLineKind Kind, Guid SourceId, Guid MatterId, int MatterPosition, int LineOrdinal, DateOnly Day, Guid? BilledAsId, Guid? CategoryId,
+        Guid? InvoiceCategoryId, int? Minutes, decimal? Rate, string? RateCurrency, decimal Value, decimal Factor, string? ReviewState, string? Instalment,
+        PrebillLineState State, bool Edited, int? OriginalMinutes, decimal? OriginalValue);
 
     /// <summary>
     /// The Pre-bill's events, newest first, by keyset on (at, id), 50 a page (prebill-review §3.14: review adds one per act). Without
@@ -360,6 +387,7 @@ internal sealed partial class PrebillService(
     public static readonly IReadOnlySet<string> EventDetailWithoutAmounts = new HashSet<string>(StringComparer.Ordinal)
     {
         "batch", "matters", "lines", "minutes", "released", "instalments", "before", "after", "matterId", "position", "marked", "from", "to", "how",
+        "action", "refused",
     };
 
     /// <summary>
@@ -601,7 +629,34 @@ public sealed record PrebillView(
 public sealed record PrebillLineView(
     Guid Id, PrebillLineKind Kind, Guid SourceId, Guid MatterId, int MatterPosition, DateOnly Day, Guid? BilledAsId, string? BilledAs, string? Narrative, string? ActivityType,
     Guid? CategoryId, Guid? InvoiceCategoryId, int? Minutes,
-    decimal? Rate, string? RateCurrency, decimal? Value, decimal Factor, string? ReviewState, string? Instalment);
+    decimal? Rate, string? RateCurrency, decimal? Value, decimal Factor, string? ReviewState, string? Instalment)
+{
+    /// <summary>In the totals or out of them (non-billable on this Pre-bill, struck through).</summary>
+    public PrebillLineState State { get; init; }
+
+    /// <summary>Changed by a reviewer since it joined: <see cref="OriginalMinutes"/> and <see cref="OriginalValue"/> are its originals.</summary>
+    public bool Edited { get; init; }
+
+    /// <summary>The Billable Time stored on the entry when the line joined (null: it followed the Worked Time); only when edited.</summary>
+    public int? OriginalMinutes { get; init; }
+
+    /// <summary>The line's value when it joined; only when edited and with <c>billing.view-amounts</c>.</summary>
+    public decimal? OriginalValue { get; init; }
+
+    public int? WorkedMinutes { get; init; }
+    public int? ProductiveMinutes { get; init; }
+    public bool? Billable { get; init; }
+    public Guid? ActivityTypeId { get; init; }
+
+    /// <summary>Who did the work (the billed-as Professional may differ).</summary>
+    public Guid? ProfessionalId { get; init; }
+
+    /// <summary>The entry's version, sent back with an edit when the User wants it checked.</summary>
+    public int? EntryVersion { get; init; }
+
+    /// <summary>The entry's Activity Type bills no time: time edits are refused (<c>activity-zeroes-time</c>).</summary>
+    public bool ActivityZeroesTime { get; init; }
+}
 
 public sealed record PrebillLinePage(IReadOnlyList<PrebillLineView> Items, string? Next, int PageSize);
 

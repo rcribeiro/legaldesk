@@ -37,6 +37,13 @@ public sealed class ActivityType : IVersioned
     /// </summary>
     public string? DefaultNarrative { get; private set; }
 
+    /// <summary>
+    /// Time of this type bills nothing once reviewed (LegalDesk 12 <c>CAD_TIPOATIVIDADE.ZERA_TEMPO_REVISADO</c>,
+    /// <c>TimesheetAtividadeNaoCobravel.cs:128-138</c>): when a Pre-bill reviewer gives an entry this type, its Billable Time becomes 0
+    /// and stays there; time edits on that line are refused (<c>activity-zeroes-time</c>, docs/specs/prebill-review.md §3.4).
+    /// </summary>
+    public bool ZeroesBillableTime { get; private set; }
+
     /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.cad_tipoatividade</c>; null for rows created here.</summary>
     public string? LegacySource { get; private set; }
 
@@ -66,6 +73,7 @@ public sealed class ActivityType : IVersioned
         NameSearch = ListText.SearchKey(Name);
         Active = data.Active;
         DefaultNarrative = string.IsNullOrWhiteSpace(data.DefaultNarrative) ? null : data.DefaultNarrative.Trim();
+        ZeroesBillableTime = data.ZeroesBillableTime;
         UpdatedBy = user;
         UpdatedAt = now;
     }
@@ -77,4 +85,4 @@ public sealed class ActivityType : IVersioned
     }
 }
 
-public sealed record ActivityTypeData(string Name, bool Active, string? DefaultNarrative = null);
+public sealed record ActivityTypeData(string Name, bool Active, string? DefaultNarrative = null, bool ZeroesBillableTime = false);

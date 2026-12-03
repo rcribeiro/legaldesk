@@ -83,6 +83,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("VERSION");
 
+                    b.Property<bool>("ZeroesBillableTime")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("ZEROES_BILLABLE_TIME");
+
                     b.HasKey("Id")
                         .HasName("PK_ACTIVITY_TYPE");
 
@@ -1441,6 +1445,11 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(2000)")
                         .HasColumnName("REASONS");
 
+                    b.Property<string>("RequestKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("REQUEST_KEY");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -1459,6 +1468,9 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.HasKey("Id")
                         .HasName("PK_TIME_ENTRY_APPROVAL_HISTORY");
 
+                    b.HasIndex("RequestKey")
+                        .HasDatabaseName("IX_TIME_ENTRY_APPROVAL_HISTORY_REQUEST_KEY");
+
                     b.HasIndex("TimeEntryId", "ChangedAt")
                         .HasDatabaseName("IX_TIME_ENTRY_APPROVAL_HISTORY_TIME_ENTRY_ID_CHANGED_AT");
 
@@ -1466,7 +1478,7 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         {
                             t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_HISTORY_CHANGES", "CHANGES IS JSON");
 
-                            t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_HISTORY_KIND", "KIND IN ('Quality', 'Billing')");
+                            t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_HISTORY_KIND", "KIND IN ('Quality', 'Billing', 'Prebill')");
 
                             t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_HISTORY_STATUS", "STATUS IN ('Pending', 'Approved', 'Rejected')");
                         });
