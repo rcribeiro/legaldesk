@@ -257,8 +257,16 @@ public sealed class PrebillConversionApiTests(DatabaseFixture database)
             {
                 b["fixedFee"] = new JsonObject
                 {
-                    ["currency"] = "USD", ["baseValue"] = 10000m, ["baseDate"] = "2026-10-15", ["periodicityMonths"] = 1, ["referenceStart"] = "2026-12-01",
-                    ["referenceEnd"] = "2027-02-28", ["firstDueDate"] = "2027-01-05", ["correction"] = "Index", ["correctionIndex"] = "IPCA", ["correctionPeriodicityMonths"] = 3,
+                    ["currency"] = "USD",
+                    ["baseValue"] = 10000m,
+                    ["baseDate"] = "2026-10-15",
+                    ["periodicityMonths"] = 1,
+                    ["referenceStart"] = "2026-12-01",
+                    ["referenceEnd"] = "2027-02-28",
+                    ["firstDueDate"] = "2027-01-05",
+                    ["correction"] = "Index",
+                    ["correctionIndex"] = "IPCA",
+                    ["correctionPeriodicityMonths"] = 3,
                 };
                 b["instalmentsNeedApproval"] = false;
             });

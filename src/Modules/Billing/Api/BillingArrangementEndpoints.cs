@@ -190,7 +190,8 @@ internal record ArrangementRequest(string? Name, Guid? FeeTypeId, string? Curren
 
     public ArrangementData ToData() => new(Name ?? "", FeeTypeId, Currency ?? BillingArrangement.DefaultCurrency, InvoiceLanguage ?? BillingArrangement.DefaultLanguage,
         string.IsNullOrWhiteSpace(CoverLetterLanguage) ? null : CoverLetterLanguage, Narrative, Notes, FixedFee, InstalmentsNeedApproval, Discounts, Presentation,
-        Excess, Minimum, Caps, BillingStopped) { ExchangeRateDate = ExchangeRateDate };
+        Excess, Minimum, Caps, BillingStopped)
+    { ExchangeRateDate = ExchangeRateDate };
 }
 
 /// <summary><see cref="Payors"/> empty or missing: the Client's Person pays 100% at its main address.</summary>

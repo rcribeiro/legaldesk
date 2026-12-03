@@ -776,8 +776,12 @@ internal sealed partial class EmissionGenerator(
         ? Json(new { number = i.Number, reference = $"{i.ReferenceStart:yyyy-MM-dd}/{i.ReferenceEnd:yyyy-MM-dd}", baseValue = i.BaseValue, correctedValue = i.CorrectedValue, description = i.Description })
         : JsonSerializer.Serialize(new
         {
-            number = i.Number, reference = $"{i.ReferenceStart:yyyy-MM-dd}/{i.ReferenceEnd:yyyy-MM-dd}", baseValue = i.BaseValue, correctedValue = correction.Corrected,
-            description = i.Description, correction,
+            number = i.Number,
+            reference = $"{i.ReferenceStart:yyyy-MM-dd}/{i.ReferenceEnd:yyyy-MM-dd}",
+            baseValue = i.BaseValue,
+            correctedValue = correction.Corrected,
+            description = i.Description,
+            correction,
         }, PeriodAdjustments.TraceOptions);
 
     /// <summary>
