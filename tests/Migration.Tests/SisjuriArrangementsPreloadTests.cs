@@ -245,7 +245,7 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
                 var invalid = await after.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
                     .Where(i => i.Code == "fixed-terms-invalid" && i.Status == LegalDesk.Platform.DataIssues.Contracts.DataIssueStatus.Open).ToListAsync(ct);
                 Assert.Equal(["m-12", "m-20", "m-21"], invalid.Select(i => i.LegacyId).Order(StringComparer.Ordinal));
-                Assert.All(invalid, i => Assert.Equal("PERCOBFIXO=150; DESCRICAORELAT: 250 caracteres", i.LegacyValue));
+                Assert.All(invalid, i => Assert.Equal("PERCOBFIXO=150; DESCRICAORELAT: 250 > 200", i.LegacyValue));
                 Assert.Equal((null, 200), (mixed.FixedFee!.PeriodicityMonths, mixed.FixedFee.Description!.Length));
             }
         }

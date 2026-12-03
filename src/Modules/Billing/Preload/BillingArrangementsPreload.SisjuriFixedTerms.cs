@@ -16,8 +16,9 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// <i>None</i> with Data Issue <c>correction-terms-incomplete</c>, never a guess; a periodicity of 1-11 months is kept with Data Issue
 /// <c>correction-periodicity-under-a-year</c> (Law 10.192/2001 art. 2 §1; Domain Expert answer 1a: warn, never block).</item>
 /// <item>With the correction mapped the platform computes the corrected amount itself, so the base is <c>VALORBASE</c> (a Misto allowance
-/// and a Valor mínimo too): SISJURI's stored <c>VALORATUALIZADO</c> is archived, and when it differs from what the terms give at its
-/// <c>DATAATUALIZACAO</c> the warning <c>correction-stale-legacy</c> shows both (billing-methods-m3b.md §6.1). Without correction the
+/// and a Valor mínimo too): SISJURI's stored <c>VALORATUALIZADO</c> is archived, and when it differs from what the terms give at SISJURI's
+/// target (the latest pending instalment's end, else the batch's hours end, else <c>DATAREFFIM</c>; <c>DATAATUALIZACAO</c> is only a
+/// <c>SYSDATE</c> stamp) the warning <c>correction-stale-legacy</c> shows both (billing-methods-m3b.md §6.1). Without correction the
 /// value SISJURI bills, <c>nvl(VALORATUALIZADO, VALORBASE)</c>, is kept, as before.</item>
 /// </list>
 /// The Tenant's Correction Indexes (by SISJURI code), their values and the conversion tables are read once per run (tens of rows each).
@@ -185,7 +186,7 @@ internal sealed partial class BillingArrangementsPreload
 
         if (description is { Length: > FixedFeeTerms.DescriptionMaxLength })
         {
-            invalid.Add(string.Create(CultureInfo.InvariantCulture, $"DESCRICAORELAT: {description.Length} caracteres"));
+            invalid.Add(string.Create(CultureInfo.InvariantCulture, $"DESCRICAORELAT: {description.Length} > {FixedFeeTerms.DescriptionMaxLength}"));
         }
 
         if (invalid.Count > 0)
@@ -208,7 +209,7 @@ internal sealed partial class BillingArrangementsPreload
             CorrectionRateTo = correction == FixedFeeCorrection.ConversionTable ? rateTo : null,
             OpenEnded = c.OpenEnded,
             BillAtMatterEnd = c.AtMatterEnd,
-            Description = description is null ? null : description[..Math.Min(description.Length, FixedFeeTerms.DescriptionMaxLength)],
+            Description = description is null ? null : description[..Math.Min(description.Length, FixedFeeTerms.DescriptionMaxLength)].TrimEnd(),
         };
 
         // SISJURI writes VALORATUALIZADO on the Caso only with TPCOBHORA and TPCOBFIXO = S, a Misto or a Valor mínimo (ATU:11086-11087).
