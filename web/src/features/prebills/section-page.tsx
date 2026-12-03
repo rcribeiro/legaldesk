@@ -11,6 +11,7 @@ import { formatDecimalHours } from "@/features/time-entries/duration";
 import { useI18n } from "@/i18n/i18n";
 
 import {
+  isOpenSection,
   monthText,
   payorLabel,
   type Prebill,
@@ -150,7 +151,18 @@ export function PrebillSectionPage() {
         </section>
       )}
 
-      <InstructionsPanel prebillId={prebill.id} inReview={prebill.state === "InReview"} matterId={section.matterId} />
+      <InstructionsPanel
+        prebillId={prebill.id}
+        inReview={prebill.state === "InReview"}
+        matterId={section.matterId}
+        sectionReviewer={
+          !!section.review &&
+          isOpenSection(section.review.state) &&
+          myProfessional !== undefined &&
+          myProfessional !== null &&
+          section.review.reviewerId === myProfessional.id
+        }
+      />
 
       <section aria-labelledby="section-lines" className="flex flex-col gap-2" data-tour="section-lines">
         <h2 id="section-lines" className="text-base font-semibold">

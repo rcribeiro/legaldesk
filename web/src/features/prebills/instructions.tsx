@@ -47,17 +47,20 @@ const MAX = 4000;
  * Instructions and invoice texts of a Pre-bill (*Instruções* tab) or of one section (`matterId`): the list in creation order, 50 a
  * page with *Carregar mais*; adding a billing instruction, the invoice text or the service phrase; editing and deleting them. On a
  * section, the invoice text can be composed from the Narratives or the arrangement's text (previewed in the box, never saved
- * by itself); on the Pre-bill, its invoice text can be copied to the sections. Writing needs `prebills.review-edit` and a Pre-bill in
+ * by itself); on the Pre-bill, its invoice text can be copied to the sections. Writing needs `prebills.review-edit` (on a section, or being its open section's reviewer) and a Pre-bill in
  * review; each button says why when it cannot be used.
  */
 export function InstructionsPanel({
   prebillId,
   inReview,
   matterId,
+  sectionReviewer = false,
 }: {
   prebillId: string;
   inReview: boolean;
   matterId?: string;
+  /** The User is this open section's reviewer: they write its instructions without `prebills.review-edit` (prebill-review §3.7). */
+  sectionReviewer?: boolean;
 }) {
   const api = useApiClient();
   const { can } = useAccess();
@@ -68,8 +71,9 @@ export function InstructionsPanel({
   const base = `/api/prebills/${prebillId}/instructions`;
   const path = matterId ? `${base}?matterId=${matterId}` : base;
   const list = useInstructionPages(path, version);
-  const writable = can("prebills.review-edit") && inReview;
-  const reason = !can("prebills.review-edit") ? m.noPermission : !inReview ? m.closed : undefined;
+  const mayWrite = can("prebills.review-edit") || (matterId !== undefined && sectionReviewer);
+  const writable = mayWrite && inReview;
+  const reason = !mayWrite ? m.noPermission : !inReview ? m.closed : undefined;
   const [kind, setKind] = useState<InstructionKind>("Instruction");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
