@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   convertedValue,
+  correctionOf,
   previousDay,
   batchProgress,
   batchSummary,
@@ -137,4 +138,24 @@ test("a converted line's amount and the day a rate is asked for (billing-methods
   assert.equal(convertedValue(1020, 5.1234), 5225.87);
   assert.equal(previousDay("2027-03-01"), "2027-02-28");
   assert.equal(previousDay("2027-01-01"), "2026-12-31");
+});
+
+test("a corrected line's trace is read from its text (billing-methods-m3b.md §3.3)", () => {
+  const trace = correctionOf(
+    JSON.stringify({
+      number: 2,
+      correction: {
+        kind: "index",
+        index: "IPCA",
+        base: 10000,
+        factor: 1.01204706,
+        corrected: 10120.47,
+        months: [{ month: "2026-10-01", rate: 0.5 }],
+      },
+    }),
+  );
+  assert.equal(trace?.corrected, 10120.47);
+  assert.equal(trace?.months.length, 1);
+  assert.equal(correctionOf(JSON.stringify({ number: 1 })), null);
+  assert.equal(correctionOf("not json"), null);
 });

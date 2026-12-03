@@ -172,6 +172,8 @@ public sealed class BillingArrangement : IVersioned
             Correction = FixedCorrection,
             CorrectionIndex = FixedCorrectionIndex,
             CorrectionPeriodicityMonths = FixedCorrectionPeriodicityMonths,
+            CorrectionRateFrom = FixedCorrectionRateFrom,
+            CorrectionRateTo = FixedCorrectionRateTo,
             OpenEnded = FixedOpenEnded,
             BillAtMatterEnd = FixedBillAtMatterEnd,
             Description = FixedDescription,
@@ -188,6 +190,8 @@ public sealed class BillingArrangement : IVersioned
             FixedCorrection = value.Correction;
             FixedCorrectionIndex = value.CorrectionIndex;
             FixedCorrectionPeriodicityMonths = value.CorrectionPeriodicityMonths;
+            FixedCorrectionRateFrom = value.CorrectionRateFrom;
+            FixedCorrectionRateTo = value.CorrectionRateTo;
             FixedOpenEnded = value.OpenEnded;
             FixedBillAtMatterEnd = value.BillAtMatterEnd;
             FixedDescription = value.Description;
@@ -204,9 +208,19 @@ public sealed class BillingArrangement : IVersioned
     public FixedFeeCorrection FixedCorrection { get; private set; }
     public string? FixedCorrectionIndex { get; private set; }
     public int? FixedCorrectionPeriodicityMonths { get; private set; }
+    public string? FixedCorrectionRateFrom { get; private set; }
+    public string? FixedCorrectionRateTo { get; private set; }
     public bool FixedOpenEnded { get; private set; }
     public bool FixedBillAtMatterEnd { get; private set; }
     public string? FixedDescription { get; private set; }
+
+    /// <summary>
+    /// "Data do câmbio" (docs/specs/prebill-review.md §3.10, billing-methods-m3b.md §3.4): the date whose Exchange Rate the issue of a Draft
+    /// Invoice or Invoice will propose (milestone 5), <see cref="Domain.ExchangeRateDate.IssueDate"/> (the default) or
+    /// <see cref="Domain.ExchangeRateDate.PrebillDate"/>. Recorded only for now: the Pre-bill always freezes the rate of the day before it
+    /// was generated.
+    /// </summary>
+    public ExchangeRateDate ExchangeRateDate { get; private set; }
 
     /// <summary>Its instalments need approval before a Pre-bill bills them (LegalDesk 12 <c>REQUER_APROVACAO_PARCELAS</c>, SISJURI <c>APROVAR_PARCELAS</c>).</summary>
     public bool InstalmentsNeedApproval { get; private set; }
@@ -435,7 +449,9 @@ public sealed class BillingArrangement : IVersioned
             FixedFee = terms with
             {
                 Currency = string.IsNullOrWhiteSpace(terms.Currency) ? null : terms.Currency.Trim().ToUpperInvariant(),
-                CorrectionIndex = string.IsNullOrWhiteSpace(terms.CorrectionIndex) ? null : terms.CorrectionIndex.Trim(),
+                CorrectionIndex = string.IsNullOrWhiteSpace(terms.CorrectionIndex) || terms.Correction != FixedFeeCorrection.Index ? null : terms.CorrectionIndex.Trim(),
+                CorrectionRateFrom = string.IsNullOrWhiteSpace(terms.CorrectionRateFrom) || terms.Correction != FixedFeeCorrection.ConversionTable ? null : terms.CorrectionRateFrom.Trim().ToUpperInvariant(),
+                CorrectionRateTo = string.IsNullOrWhiteSpace(terms.CorrectionRateTo) || terms.Correction != FixedFeeCorrection.ConversionTable ? null : terms.CorrectionRateTo.Trim().ToUpperInvariant(),
                 Description = string.IsNullOrWhiteSpace(terms.Description) ? null : terms.Description.Trim(),
             };
         }
@@ -465,6 +481,11 @@ public sealed class BillingArrangement : IVersioned
         if (data.InstalmentsNeedApproval is { } approval)
         {
             InstalmentsNeedApproval = approval;
+        }
+
+        if (data.ExchangeRateDate is { } rateDate && Enum.IsDefined(rateDate))
+        {
+            ExchangeRateDate = rateDate;
         }
 
         if (data.Presentation is { } p)
@@ -948,7 +969,22 @@ public static class Months
 public sealed record ArrangementData(
     string Name, Guid? FeeTypeId, string Currency, string InvoiceLanguage, string? CoverLetterLanguage, string? Narrative, string? Notes,
     FixedFeeTerms? FixedFee = null, bool? InstalmentsNeedApproval = null, IReadOnlyList<DiscountData>? Discounts = null,
-    PresentationData? Presentation = null, ExcessTerms? Excess = null, MinimumTerms? Minimum = null, CapTerms? Caps = null, BillingStop? Stopped = null);
+    PresentationData? Presentation = null, ExcessTerms? Excess = null, MinimumTerms? Minimum = null, CapTerms? Caps = null, BillingStop? Stopped = null)
+{
+    /// <summary>"Data do câmbio"; null keeps what the arrangement has.</summary>
+    public ExchangeRateDate? ExchangeRateDate { get; init; }
+}
+
+/// <summary>"Data do câmbio" of an arrangement (docs/specs/prebill-review.md §3.10): the date whose rate the issue will propose.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ExchangeRateDate>))]
+public enum ExchangeRateDate
+{
+    /// <summary>The issue date: the rate of the day before it (the default).</summary>
+    IssueDate,
+
+    /// <summary>The Pre-bill's date: the rate the Pre-bill froze.</summary>
+    PrebillDate,
+}
 
 /// <summary>
 /// Billing Stopped per Item Kind (glossary; spec billing-arrangements.md §4.4): each kind's reason, null when it is billed. Reasons are

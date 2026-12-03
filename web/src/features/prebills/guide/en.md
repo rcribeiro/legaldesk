@@ -88,6 +88,16 @@ Each payor's part of each matter is computed by the same rule that generated the
 
 **The leftover cent.** When an amount is split, each part is rounded to the cent and the parts always add up to the exact total. The cent left over (or short) goes to the largest part; on a tie, to the arrangement's first payor, or to the matter with the lowest number. For example, R$ 100.01 split evenly gives R$ 50.00 to the first payor and R$ 50.01 to the second, in the arrangement's order.
 
+## Adjusted amount
+
+On an arrangement whose flat fee is **adjusted** (by index or by exchange rate, on the billing arrangement), the pre-bill adjusts each installment, the minimum fee and a mixed fee's value allowance on its own. The line shows **Adjustment IPCA: base amount × factor = adjusted amount**, in the flat fee's currency; click it to open the **Adjustment details**, with the months and index values used.
+
+- **Which month counts?** An installment is adjusted to the last month of its reference period; the minimum fee and the allowance, to the last month of the period billed. The amount changes only in anniversary months (the base date plus the frequency).
+- **In another currency**, the amount is adjusted in the flat fee's currency and then converted at the pre-bill's rate.
+- When a minimum fee or an allowance is split over several matters, the details show on the first matter's line.
+- **A month's index missing**: the arrangement gets the billing issue **Missing adjustment index value** and the pre-bill isn't generated until the index is entered.
+- Canceling the pre-bill gives the installment back with the adjusted amount it had before.
+
 ## Another currency and exchange rates
 
 A pre-bill is always in the arrangement's currency. When something on it is in another currency, it converts at the exchange rate and shows the **Pre-bill exchange rates** panel with each rate used, its day and its source (PTAX closing rate, entered by the firm, or migrated from the previous system).

@@ -1,0 +1,34 @@
+{
+  "description": "Monetary Correction of fixed amounts (docs/specs/billing-methods-m3b.md §3.3, §5 examples 1-4; SISJURI SSJR.FAT_CORRECAOINDICE). Values are fictitious. kind: MonthlyPercent | AccumulatedIncreasing | AccumulatedDecreasing | Factor; values by month (yyyy-MM). Expected: corrected (cents) and factor (10 decimals), or the missing months.",
+  "cases": [
+    { "name": "quarterly, before the first anniversary", "base": 10000, "baseMonth": "2026-01", "periodicity": 3, "kind": "MonthlyPercent",
+      "values": { "2026-01": 0.5, "2026-02": 0.4, "2026-03": 0.3, "2026-04": 0.2 }, "target": "2026-03", "corrected": 10000.00, "factor": 1, "months": [] },
+    { "name": "quarterly, at the anniversary", "base": 10000, "baseMonth": "2026-01", "periodicity": 3, "kind": "MonthlyPercent",
+      "values": { "2026-01": 0.5, "2026-02": 0.4, "2026-03": 0.3, "2026-04": 0.2 }, "target": "2026-04", "corrected": 10120.47, "factor": 1.0120470600, "months": ["2026-01", "2026-02", "2026-03"] },
+    { "name": "quarterly, between anniversaries", "base": 10000, "baseMonth": "2026-01", "periodicity": 3, "kind": "MonthlyPercent",
+      "values": { "2026-01": 0.5, "2026-02": 0.4, "2026-03": 0.3, "2026-04": 0.2 }, "target": "2026-05", "corrected": 10120.47, "factor": 1.0120470600, "months": ["2026-01", "2026-02", "2026-03"] },
+    { "name": "annual IPCA, month 12", "base": 10000, "baseMonth": "2026-01", "periodicity": 12, "kind": "MonthlyPercent",
+      "values": { "2026-01": 0.4, "2026-02": 0.4, "2026-03": 0.4, "2026-04": 0.4, "2026-05": 0.4, "2026-06": 0.4, "2026-07": 0.4, "2026-08": 0.4, "2026-09": 0.4, "2026-10": 0.4, "2026-11": 0.4, "2026-12": 0.4 },
+      "target": "2026-12", "corrected": 10000.00, "factor": 1, "months": [] },
+    { "name": "annual IPCA, first anniversary", "base": 10000, "baseMonth": "2026-01", "periodicity": 12, "kind": "MonthlyPercent",
+      "values": { "2026-01": 0.4, "2026-02": 0.4, "2026-03": 0.4, "2026-04": 0.4, "2026-05": 0.4, "2026-06": 0.4, "2026-07": 0.4, "2026-08": 0.4, "2026-09": 0.4, "2026-10": 0.4, "2026-11": 0.4, "2026-12": 0.4 },
+      "target": "2027-01", "corrected": 10490.70, "factor": 1.0490702075,
+      "months": ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"] },
+    { "name": "missing month", "base": 10000, "baseMonth": "2026-01", "periodicity": 12, "kind": "MonthlyPercent",
+      "values": { "2026-01": 0.4, "2026-02": 0.4, "2026-03": 0.4, "2026-04": 0.4, "2026-05": 0.4, "2026-06": 0.4, "2026-07": 0.4, "2026-08": 0.4, "2026-09": 0.4, "2026-10": 0.4, "2026-11": 0.4 },
+      "target": "2027-01", "missing": ["2026-12"] },
+    { "name": "a month after the last anniversary is not needed", "base": 10000, "baseMonth": "2026-01", "periodicity": 3, "kind": "MonthlyPercent",
+      "values": { "2026-01": 0.5, "2026-02": 0.4, "2026-03": 0.3 }, "target": "2026-06", "corrected": 10120.47, "factor": 1.0120470600, "months": ["2026-01", "2026-02", "2026-03"] },
+    { "name": "negative rate reduces", "base": 1000, "baseMonth": "2026-01", "periodicity": 1, "kind": "MonthlyPercent",
+      "values": { "2026-01": -1 }, "target": "2026-02", "corrected": 990.00, "factor": 0.99, "months": ["2026-01"] },
+    { "name": "no periodicity: never corrected", "base": 1000, "baseMonth": "2026-01", "periodicity": 0, "kind": "MonthlyPercent",
+      "values": {}, "target": "2027-06", "corrected": 1000.00, "factor": 1, "months": [] },
+    { "name": "accumulated increasing (SISJURI TJ)", "base": 100, "baseMonth": "2026-01", "periodicity": 1, "kind": "AccumulatedIncreasing",
+      "values": { "2025-12": 10, "2026-01": 12 }, "target": "2026-02", "corrected": 102.00, "factor": 1.02, "months": ["2026-01"] },
+    { "name": "factor kind (a court's table)", "base": 100, "baseMonth": "2026-01", "periodicity": 1, "kind": "Factor",
+      "values": { "2025-12": 2.0, "2026-01": 2.05 }, "target": "2026-02", "corrected": 102.50, "factor": 1.025, "months": ["2026-01"] }
+  ],
+  "rateCases": [
+    { "name": "by an exchange-rate pair", "base": 10000, "rateAtBase": 5.0, "rateAtTarget": 5.25, "corrected": 10500.00, "factor": 1.05 }
+  ]
+}

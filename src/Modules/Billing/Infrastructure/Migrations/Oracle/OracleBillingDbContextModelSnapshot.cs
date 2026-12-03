@@ -280,6 +280,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("EXCESS_FREQUENCY_MONTHS");
 
+                    b.Property<string>("ExchangeRateDate")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasDefaultValue("IssueDate")
+                        .HasColumnName("EXCHANGE_RATE_DATE");
+
                     b.Property<Guid?>("FeeTypeId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("FEE_TYPE_ID");
@@ -311,6 +319,16 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.Property<int?>("FixedCorrectionPeriodicityMonths")
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("FIXED_CORRECTION_PERIODICITY_MONTHS");
+
+                    b.Property<string>("FixedCorrectionRateFrom")
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("FIXED_CORRECTION_RATE_FROM");
+
+                    b.Property<string>("FixedCorrectionRateTo")
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("FIXED_CORRECTION_RATE_TO");
 
                     b.Property<string>("FixedCurrency")
                         .HasMaxLength(3)
@@ -532,6 +550,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_CURRENCY_CHECK", "CURRENCY_CHECK IN ('None', 'Unconfirmed', 'Confirmed')");
 
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_EXCESS_ALLOWANCE_KIND", "EXCESS_ALLOWANCE_KIND IN ('Value', 'Hours')");
+
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_EXCHANGE_RATE_DATE", "EXCHANGE_RATE_DATE IN ('IssueDate', 'PrebillDate')");
 
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_FIXED_CORRECTION", "FIXED_CORRECTION IN ('None', 'Index', 'ConversionTable')");
 

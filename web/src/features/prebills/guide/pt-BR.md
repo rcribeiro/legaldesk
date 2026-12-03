@@ -88,6 +88,16 @@ A parte de cada pagador em cada caso é calculada pela mesma regra que gerou a p
 
 **O centavo que sobra.** Ao dividir um valor, cada parte é arredondada em centavos e as partes sempre somam exatamente o total. O centavo que sobra (ou falta) vai para a parte maior; em caso de empate, para o primeiro pagador da regra, ou para o caso de menor número. Por exemplo, R$ 100,01 dividido meio a meio fica R$ 50,00 para o primeiro pagador e R$ 50,01 para o segundo, pela ordem da regra.
 
+## Valor corrigido
+
+Numa regra com **correção** do honorário fixo (por índice ou por câmbio, na regra de faturamento), a pré-fatura corrige sozinha cada parcela, o valor mínimo e a franquia em valor do misto. A linha mostra **Correção IPCA: valor base × fator = valor corrigido**, na moeda do honorário fixo; clique nela para abrir a **Memória da correção**, com os meses e os índices usados.
+
+- **Que mês vale?** A parcela é corrigida até o último mês do seu período de referência; o valor mínimo e a franquia, até o último mês do período cobrado. O valor só muda nos meses de aniversário (a data-base mais a periodicidade).
+- **Em outra moeda**, o valor é corrigido na moeda do honorário fixo e depois convertido pela cotação da pré-fatura.
+- Num valor mínimo ou numa franquia dividida entre vários casos, a memória aparece na linha do primeiro caso.
+- **Sem o índice de um mês** necessário, a regra fica com a pendência **Índice de correção sem valor** e a pré-fatura não é gerada até o índice ser informado.
+- Cancelar a pré-fatura devolve a parcela com o valor corrigido que ela tinha antes.
+
 ## Outra moeda e câmbio
 
 A pré-fatura é sempre na moeda da regra. Quando algo dela está em outra moeda, ela converte pelo câmbio e mostra o painel **Câmbio da pré-fatura** com cada taxa usada, o dia e a origem (PTAX de fechamento, informada pelo escritório ou migrada do sistema anterior).

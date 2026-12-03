@@ -88,6 +88,16 @@ La parte de cada pagador en cada asunto se calcula con la misma regla que gener�
 
 **El centavo que sobra.** Al dividir un importe, cada parte se redondea al centavo y las partes siempre suman exactamente el total. El centavo que sobra (o falta) va a la parte mayor; en caso de empate, al primer pagador del acuerdo, o al asunto de menor número. Por ejemplo, R$ 100,01 dividido en partes iguales queda R$ 50,00 para el primer pagador y R$ 50,01 para el segundo, según el orden del acuerdo.
 
+## Importe reajustado
+
+En un acuerdo cuyo honorario fijo se **actualiza** (por índice o por tipo de cambio, en el acuerdo de facturación), la prefactura actualiza sola cada cuota, el valor mínimo y la franquicia en valor del mixto. La línea muestra **Reajuste IPCA: importe base × factor = importe reajustado**, en la moneda del honorario fijo; haz clic en ella para abrir el **Detalle del reajuste**, con los meses e índices usados.
+
+- **¿Qué mes vale?** La cuota se actualiza hasta el último mes de su período de referencia; el valor mínimo y la franquicia, hasta el último mes del período facturado. El importe solo cambia en los meses de aniversario (la fecha base más la periodicidad).
+- **En otra moneda**, el importe se actualiza en la moneda del honorario fijo y después se convierte al tipo de la prefactura.
+- Cuando un valor mínimo o una franquicia se divide entre varios asuntos, el detalle aparece en la línea del primer asunto.
+- **Sin el índice de un mes** necesario, el acuerdo queda con la pendiente **Índice de reajuste sin valor** y la prefactura no se genera hasta que se ingrese el índice.
+- Cancelar la prefactura devuelve la cuota con el importe reajustado que tenía antes.
+
 ## Otra moneda y tipo de cambio
 
 La prefactura siempre está en la moneda del acuerdo. Cuando algo en ella está en otra moneda, la convierte al tipo de cambio y muestra el panel **Tipo de cambio de la prefactura** con cada tipo usado, su día y su origen (PTAX de cierre, registrado por el estudio o migrado del sistema anterior).

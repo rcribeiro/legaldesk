@@ -19,6 +19,8 @@ A **moeda** da regra, a moeda própria de um pagador, a do honorário fixo e a d
 
 Uma regra que já está numa moeda inativada depois continua salvando com ela; só não dá para escolhê-la de novo. Nas regras trazidas do sistema anterior, a moeda vem pelo cadastro de moedas migrado (o "R" do SISJURI vira BRL). Uma moeda antiga sem código ISO não é trocada por outra: a carga guarda a moeda padrão do escritório só para não perder a regra, a regra recebe uma pendência de cadastro com o código antigo, e a virada espera. Enquanto isso a regra **não é faturada** (pendência de faturamento "Moeda trazida sem código ISO a confirmar"). Para liberar, escolha a moeda certa ou, se a moeda mostrada estiver certa, marque **Confirmar moeda** e salve; salvar outra coisa na regra não confirma a moeda. A moeda dos limites é confirmada à parte, do mesmo jeito (**Confirmar moeda dos limites**): mudar uma das moedas não confirma a outra. Também resolve informar o código ISO dessa moeda em Cotações e índices e rodar a carga de novo.
 
+**Data do câmbio.** Quando algo da pré-fatura está em outra moeda, a pré-fatura sempre converte pela cotação do dia anterior à geração e mostra a taxa usada. A **Data do câmbio** fica registrada na regra: a da **data da emissão da fatura** (o padrão) ou a da **data da pré-fatura**. Por enquanto ela não muda nenhum valor.
+
 ## Pagadores
 
 Os **pagadores** são de cada regra: quem paga as faturas dela e em que percentual. Cada pagador é uma pessoa com CPF ou CNPJ (ou estrangeira), aparece uma vez e tem um **endereço de cobrança**, que deve ser um endereço dela: **a fatura e a NFS-e vão para esse endereço**. Sem endereço escolhido, vale o endereço principal.
@@ -60,8 +62,20 @@ Numa regra cujo tipo de honorário é **fixo – parcelado**, preencha as **cond
 - Uma parcela **pendente** pode ser alterada (vencimento, valor) ou excluída.
 - Com **Parcelas exigem aprovação**, cada parcela é aprovada na lista de parcelas.
 - Enquanto houver parcelas pendentes, o tipo de honorário da regra não pode ser trocado.
-- Correção por índice e as parcelas fixas que se renovam sozinhas ficam registradas na regra; o cálculo da correção ainda não é feito.
+- As parcelas fixas que se renovam sozinhas ficam registradas na regra; a renovação ainda não é feita.
 - A parcela entra na pré-fatura quando o vencimento chega dentro da **antecedência** de Configurações › Honorário fixo (em reais ou em moeda estrangeira). Um cliente pode ter antecedência própria, na ficha do cliente; em branco vale a do escritório.
+
+### Correção do valor
+
+Com **Correção** por índice ou por câmbio, a pré-fatura corrige sozinha os valores fixos: cada parcela, o valor mínimo e a franquia em valor do misto. Ninguém digita o valor corrigido, e as condições da regra nunca mudam.
+
+- **Por índice**: escolha o **índice de correção** (IPCA, IGP-M ou um do escritório, com os valores mês a mês em Cotações e índices), a **data-base** e a **periodicidade da correção**. O valor muda só nos meses de aniversário: a data-base mais a periodicidade (anual: 12 meses). Cada mês multiplica pelo índice do mês anterior (1 + índice ÷ 100), e o resultado é arredondado em centavos uma vez. Um índice negativo reduz o valor. Exemplo: R$ 10.000,00 com data-base em janeiro de 2026 e IPCA de 0,40% ao mês, correção anual: a parcela de dezembro de 2026 sai R$ 10.000,00; a de janeiro de 2027 sai R$ 10.490,70.
+- **Por câmbio**: escolha as duas moedas; o valor é multiplicado pela cotação do fim do período de referência e dividido pela cotação da data-base (cada uma a do dia anterior). Um período que termina depois do dia em que a pré-fatura é gerada ainda não é corrigido.
+- **Que mês vale?** Uma parcela é corrigida até o mês final do seu período de referência; o valor mínimo e a franquia, até o último mês do período cobrado.
+- **Falta o índice de um mês**: a regra fica com a pendência **Índice de correção sem valor**, com o índice e os meses. O índice de um mês sai no mês seguinte; quando ele for informado (ou importado), gere a pré-fatura de novo. O LegalDesk nunca conta um mês sem valor como 0%.
+- **Correção em menos de 12 meses**: a regra avisa e pode ser salva. A Lei 10.192/2001, art. 2º, § 1º, considera nula a correção monetária com periodicidade inferior a um ano em contratos no Brasil; confira o contrato.
+- A pré-fatura mostra em cada linha corrigida o valor base, o fator e os meses usados, e a parcela fica com o valor que a pré-fatura cobrou. Cancelar a pré-fatura devolve a parcela sem esse valor.
+- Sem correção, vale o valor corrigido da parcela quando há um (por exemplo, um trazido do sistema anterior), senão o valor base.
 
 ### Parcelas trazidas do SISJURI
 

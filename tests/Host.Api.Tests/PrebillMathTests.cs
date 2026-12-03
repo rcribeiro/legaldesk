@@ -483,6 +483,44 @@ public sealed class PrebillMathTests
         Assert.Equal((3074.04m, 925.96m), (excess.Minimum, excess.Billed));
     }
 
+    private static readonly JsonNode CorrectionFile = JsonNode.Parse(System.IO.File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "conformance", "correction.json")))!;
+
+    public static TheoryData<string> CorrectionCases() => [.. CorrectionFile["cases"]!.AsArray().Select(c => (string)c!["name"]!)];
+
+    /// <summary>Monetary Correction (billing-methods-m3b.md §3.3): tests/conformance/correction.json.</summary>
+    [Theory]
+    [MemberData(nameof(CorrectionCases))]
+    public void Correction_conformance(string name)
+    {
+        var c = CorrectionFile["cases"]!.AsArray().Single(x => (string)x!["name"]! == name)!;
+        static DateOnly Month(string s) => DateOnly.ParseExact(s + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var values = c["values"]!.AsObject().ToDictionary(v => Month(v.Key), v => (decimal)v.Value!);
+        var series = new LegalDesk.Platform.Indicators.Contracts.IndexSeries(Guid.Empty, "TEST", "Test",
+            Enum.Parse<LegalDesk.Platform.Indicators.Contracts.CorrectionIndexKind>((string)c["kind"]!), values);
+        var result = Correction.Apply((decimal)c["base"]!, Month((string)c["baseMonth"]!), Month((string)c["target"]!), (int)c["periodicity"]!, series);
+        if (c["missing"] is JsonArray missing)
+        {
+            Assert.True(result.Missing);
+            Assert.Equal(missing.Select(m => Month((string)m!)), result.MissingMonths);
+            return;
+        }
+
+        var trace = Assert.IsType<CorrectionTrace>(result.Trace);
+        Assert.Equal((decimal)c["corrected"]!, trace.Corrected);
+        Assert.Equal((decimal)c["factor"]!, trace.Factor);
+        Assert.Equal(c["months"]!.AsArray().Select(m => Month((string)m!)), trace.Months.Select(m => m.Month));
+    }
+
+    [Fact]
+    public void Correction_by_an_exchange_rate_pair_conformance()
+    {
+        foreach (var c in CorrectionFile["rateCases"]!.AsArray())
+        {
+            var trace = Correction.ApplyRate((decimal)c!["base"]!, new DateOnly(2026, 3, 1), new DateOnly(2026, 6, 1), "USD/BRL", (decimal)c["rateAtBase"]!, (decimal)c["rateAtTarget"]!);
+            Assert.Equal(((decimal)c["corrected"]!, (decimal)c["factor"]!), (trace.Corrected, trace.Factor));
+        }
+    }
+
     private static string M(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
 
     private static string[] Strings(JsonNode? node) => node!.AsArray().Select(x => (string)x!).ToArray();

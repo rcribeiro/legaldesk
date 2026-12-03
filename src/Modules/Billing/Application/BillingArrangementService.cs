@@ -6,6 +6,7 @@ using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Indicators.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,7 +19,7 @@ namespace LegalDesk.Modules.Billing.Application;
 /// </summary>
 internal sealed partial class BillingArrangementService(
     BillingDbContext db, BillingClock clock, IPersonDirectory persons, IClientDirectory clients, IMatterDirectory matters, IDataIssues dataIssues,
-    IUnbilledWork work, CoverageCheck coverageCheck, ChildCoverage children, BillingCurrencies currencies,
+    IUnbilledWork work, CoverageCheck coverageCheck, ChildCoverage children, BillingCurrencies currencies, ICorrectionIndexes correctionIndexes,
     Microsoft.Extensions.Logging.ILogger<BillingArrangementService> logger)
 {
     /// <summary>The export's amount columns: left out without <c>billing.view-amounts</c> (billing-methods-m3.md §3.8).</summary>
@@ -54,9 +55,13 @@ internal sealed partial class BillingArrangementService(
         .Code("currency", a => a.Currency)
         .Boolean("active", a => a.Active)
         .Boolean("instalmentsNeedApproval", a => a.InstalmentsNeedApproval)
+        .Enum("exchangeRateDate", a => a.ExchangeRateDate)
         .Code("fixedCurrency", a => a.FixedCurrency)
         .Date("fixedFirstDueDate", a => a.FixedFirstDueDate)
         .Date("fixedReferenceEnd", a => a.FixedReferenceEnd)
+        .Code("fixedCorrectionIndex", a => a.FixedCorrectionIndex)
+        .Code("fixedCorrectionRateFrom", a => a.FixedCorrectionRateFrom)
+        .Code("fixedCorrectionRateTo", a => a.FixedCorrectionRateTo)
         .Code("capCurrency", a => a.CapCurrency)
         .Number("capReserved", a => a.CapReserved)
         .Number("carriedBalance", a => a.CarriedBalance)
@@ -115,7 +120,11 @@ internal sealed partial class BillingArrangementService(
             ("fixed_currency", r => r.A.FixedCurrency), ("fixed_base_value", r => r.A.FixedBaseValue), ("fixed_periodicity_months", r => r.A.FixedPeriodicityMonths),
             ("fixed_reference_start", r => r.A.FixedReferenceStart), ("fixed_reference_end", r => r.A.FixedReferenceEnd),
             ("fixed_first_due_date", r => r.A.FixedFirstDueDate), ("fixed_correction", r => r.A.FixedCorrection),
+            ("fixed_base_date", r => r.A.FixedBaseDate), ("fixed_correction_index", r => r.A.FixedCorrectionIndex),
+            ("fixed_correction_periodicity_months", r => r.A.FixedCorrectionPeriodicityMonths),
+            ("fixed_correction_rate_from", r => r.A.FixedCorrectionRateFrom), ("fixed_correction_rate_to", r => r.A.FixedCorrectionRateTo),
             ("fixed_open_ended", r => r.A.FixedOpenEnded), ("instalments_need_approval", r => r.A.InstalmentsNeedApproval),
+            ("exchange_rate_date", r => r.A.ExchangeRateDate),
             ("excess_frequency_months", r => r.A.ExcessFrequencyMonths), ("excess_allowance_kind", r => r.A.ExcessAllowanceKind),
             ("excess_allowance_value", r => r.A.ExcessAllowanceValue), ("excess_allowance_hours", r => r.A.ExcessAllowanceHours),
             ("minimum_variant", r => r.A.MinimumVariant), ("minimum_discount_percent", r => r.A.MinimumDiscountPercent),
@@ -1090,6 +1099,33 @@ internal sealed partial class BillingArrangementService(
         if (data.FixedFee is { } terms)
         {
             problems.AddRange(ValidateFixedFee(terms));
+
+            // The index is one of the Tenant's Correction Indexes (Indicators), or the one the record already holds (a migrated code).
+            // One indexed read, only when the index changes.
+            if (terms.Correction == FixedFeeCorrection.Index && !string.IsNullOrWhiteSpace(terms.CorrectionIndex)
+                && !string.Equals(terms.CorrectionIndex.Trim(), current?.FixedCorrectionIndex, StringComparison.Ordinal))
+            {
+                var index = await correctionIndexes.FindAsync(terms.CorrectionIndex.Trim(), ct);
+                if (index is null)
+                {
+                    problems.Add(new("fixedFee.correctionIndex", "correction-index-unknown", "Choose one of the firm's correction indexes."));
+                }
+                else if (!index.Active)
+                {
+                    problems.Add(new("fixedFee.correctionIndex", "correction-index-inactive", "This correction index is inactive and can't be chosen."));
+                }
+            }
+
+            if (terms.Correction == FixedFeeCorrection.ConversionTable)
+            {
+                foreach (var (path, value, before) in new[] { ("fixedFee.correctionRateFrom", terms.CorrectionRateFrom, current?.FixedCorrectionRateFrom), ("fixedFee.correctionRateTo", terms.CorrectionRateTo, current?.FixedCorrectionRateTo) })
+                {
+                    if (await currencies.CheckAsync(path, value, before, ct) is { } problem)
+                    {
+                        problems.Add(problem);
+                    }
+                }
+            }
         }
 
         problems.AddRange(MethodTermsValidation.Validate(data.Excess, data.Minimum, data.Caps));
@@ -1134,9 +1170,17 @@ internal sealed partial class BillingArrangementService(
         {
             yield return new("fixedFee.correction", "invalid-value", "Choose none, an index or a conversion table.");
         }
-        else if (t.Correction != FixedFeeCorrection.None && string.IsNullOrWhiteSpace(t.CorrectionIndex))
+        else if (t.Correction == FixedFeeCorrection.Index && string.IsNullOrWhiteSpace(t.CorrectionIndex))
         {
-            yield return new("fixedFee.correctionIndex", "required", "Name the index or table that corrects the amount.");
+            yield return new("fixedFee.correctionIndex", "required", "Choose the correction index.");
+        }
+        else if (t.Correction == FixedFeeCorrection.ConversionTable && (string.IsNullOrWhiteSpace(t.CorrectionRateFrom) || string.IsNullOrWhiteSpace(t.CorrectionRateTo)))
+        {
+            yield return new("fixedFee.correctionRateFrom", "required", "Choose the two currencies whose exchange rate corrects the amount.");
+        }
+        else if (t.Correction == FixedFeeCorrection.ConversionTable && string.Equals(t.CorrectionRateFrom?.Trim(), t.CorrectionRateTo?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            yield return new("fixedFee.correctionRateTo", "same-currency", "Choose two different currencies.");
         }
 
         if (t.ReferenceStart is { } start && t.ReferenceEnd is { } end && end < start)
@@ -1640,6 +1684,7 @@ internal sealed partial class BillingArrangementService(
         {
             CurrencyCheck = a.CurrencyCheck,
             CapCurrencyCheck = a.CapCurrencyCheck,
+            ExchangeRateDate = a.ExchangeRateDate,
             MinimumPending = await MinimumPendingAsync(a, feeType, ct),
         };
     }
@@ -1711,6 +1756,7 @@ internal sealed partial class BillingArrangementService(
             ["notes"] = a.Notes ?? "",
             ["fixedFee"] = FixedFeeText(a.FixedFee),
             ["instalmentsNeedApproval"] = a.InstalmentsNeedApproval ? "yes" : "no",
+            ["exchangeRateDate"] = a.ExchangeRateDate.ToString(),
             ["excess"] = a.Excess.IsEmpty ? "" : $"every {a.ExcessFrequencyMonths} months, allowance {a.ExcessAllowanceKind} {(a.ExcessAllowanceKind == AllowanceKind.Hours ? a.ExcessAllowanceHours : a.ExcessAllowanceValue)}",
             ["minimum"] = a.MinimumVariant is null ? "" : $"{a.MinimumVariant} {a.MinimumDiscountPercent?.ToString("0.00", CultureInfo.InvariantCulture)}{a.MinimumAllowanceHours?.ToString("0.##", CultureInfo.InvariantCulture)}".Trim(),
             ["caps"] = a.CapOverallAmount is null && a.CapInvoiceAmount is null ? ""
@@ -1813,6 +1859,9 @@ public sealed record ArrangementView(
 
     /// <summary>The same for the caps' currency.</summary>
     public CurrencyCheck CapCurrencyCheck { get; init; }
+
+    /// <summary>"Data do câmbio" (prebill-review §3.10).</summary>
+    public ExchangeRateDate ExchangeRateDate { get; init; }
 
     public MinimumPendingView? MinimumPending { get; init; }
 }

@@ -88,6 +88,7 @@ export function fixLink(issue: Pick<BillingIssue, "code" | "matter" | "arrangeme
     case "currency-not-iso":
       return issue.arrangement ? `/billing-arrangements/${issue.arrangement.id}` : null;
     case "missing-exchange-rate":
+    case "missing-correction-index":
       return "/indicators";
     case "time-not-reviewed":
       return issue.matter ? `/time-entries/matter-review/${issue.matter.id}` : null;
@@ -368,7 +369,7 @@ export const billingIssueMessages = defineMessages({
     "code.fixed-fee-incomplete": "Incomplete flat fee",
     "help.fixed-fee-incomplete": "A flat-fee installment is due, but the flat-fee terms are missing data.",
     "fix.fixed-fee-incomplete": "The billing arrangement, Flat fee tab",
-    "code.missing-correction-index": "Index with no value",
+    "code.missing-correction-index": "Missing adjustment index value",
     "help.missing-correction-index": "The adjustment index has no value for a month it needs.",
     "fix.missing-correction-index": "The index's values",
     "code.valuation-pending": "Time entry values still updating",
@@ -530,7 +531,7 @@ export const billingIssueMessages = defineMessages({
     "code.fixed-fee-incomplete": "Honorario fijo incompleto",
     "help.fixed-fee-incomplete": "Venció una cuota de honorario fijo, pero faltan datos de sus condiciones.",
     "fix.fixed-fee-incomplete": "El acuerdo de facturación, pestaña Honorario fijo",
-    "code.missing-correction-index": "Índice de ajuste sin valor",
+    "code.missing-correction-index": "Índice de reajuste sin valor",
     "help.missing-correction-index": "El índice de ajuste no tiene valor para un mes que se necesita.",
     "fix.missing-correction-index": "Los valores del índice",
     "code.valuation-pending": "Valores de los registros en actualización",

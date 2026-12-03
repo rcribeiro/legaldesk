@@ -19,6 +19,8 @@ The arrangement's **currency**, a payor's own currency, the flat fee's and the c
 
 An arrangement already in a currency deactivated later still saves with it; it just can't be chosen again. On arrangements brought over from the previous system, the currency comes through the migrated currencies (SISJURI's "R" becomes BRL). An old currency with no ISO code is never swapped for another: the pre-load keeps the firm's default currency only so the arrangement isn't lost, the arrangement gets a data issue with the old code, and go-live waits. Meanwhile the arrangement **isn't billed** (billing issue "Migrated currency with no ISO code to confirm"). To release it, choose the right currency or, if the one shown is right, check **Confirm currency** and save; saving anything else doesn't confirm the currency. The cap currency is confirmed on its own, the same way (**Confirm cap currency**): changing one currency never confirms the other. Setting that currency's ISO code in Exchange rates and indexes and running the pre-load again also clears it.
 
+**Exchange rate date.** When something on a pre-bill is in another currency, the pre-bill always converts at the rate of the day before it is generated and shows the rate used. The **Exchange rate date** is recorded on the arrangement: the **invoice issue date** (the default) or the **pre-bill date**. For now it doesn't change any amount.
+
 ## Payors
 
 **Payors** belong to each arrangement: who pays its invoices and what share. Each payor is a person with a CPF or CNPJ (or foreign), appears once and has a **billing address**, which must be one of its own: **the invoice and the NFS-e go to that address**. With no address chosen, the main address applies.
@@ -60,8 +62,20 @@ On an arrangement whose fee type is **flat fee in installments**, fill in the **
 - A **pending** installment can be changed (due date, amount) or deleted.
 - With **Installments need approval**, each installment is approved in the installments list.
 - While there are pending installments, the arrangement's fee type can't be changed.
-- Adjustment by an index and recurring installments are recorded on the arrangement; the adjustment is not computed yet.
+- Recurring installments are recorded on the arrangement; they don't renew themselves yet.
 - An installment goes on a prebill once its due date is within the **lead time** in Settings › Flat fee (in reais or in a foreign currency). A client can have its own lead time, on the client's page; blank uses the firm's.
+
+### Adjusting the amount
+
+With **Adjustment** by index or by exchange rate, the pre-bill adjusts the fixed amounts on its own: each installment, the minimum fee and a mixed fee's value allowance. Nobody types the adjusted amount, and the arrangement's terms never change.
+
+- **By index**: choose the **adjustment index** (IPCA, IGP-M or one of the firm's, with its monthly values in Exchange rates and indexes), the **base date** and the **adjustment frequency**. The amount changes only in anniversary months: the base date plus the frequency (yearly: 12 months). Each month multiplies by the previous month's index (1 + index ÷ 100), and the result is rounded to the cent once. A negative index lowers the amount. Example: R$ 10,000.00 with a January 2026 base date and an IPCA of 0.40% a month, adjusted yearly: the December 2026 installment is R$ 10,000.00; the January 2027 one is R$ 10,490.70.
+- **By exchange rate**: choose the two currencies; the amount is multiplied by the rate at the end of the reference period and divided by the base date's rate (each the rate of the day before). A period that ends after the day the pre-bill is generated isn't adjusted yet.
+- **Which month counts?** An installment is adjusted to the last month of its reference period; the minimum fee and the allowance, to the last month of the period billed.
+- **A month's index is missing**: the arrangement gets the billing issue **Missing adjustment index value**, naming the index and the months. A month's index comes out the next month; once it is entered (or imported), generate the pre-bill again. LegalDesk never counts a month without a value as 0%.
+- **Adjusted more often than every 12 months**: the arrangement warns and can be saved. Brazilian Law 10.192/2001, art. 2, § 1, voids inflation adjustments more frequent than once a year in contracts in Brazil; check the contract.
+- The pre-bill shows on each adjusted line the base amount, the factor and the months used, and the installment keeps the amount the pre-bill billed. Canceling the pre-bill gives the installment back without it.
+- With no adjustment, an installment's adjusted amount counts when it has one (for example, one brought over from the previous system), otherwise its base amount.
 
 ### Installments brought over from SISJURI
 

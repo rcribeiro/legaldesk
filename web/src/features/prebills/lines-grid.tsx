@@ -19,6 +19,7 @@ import { useI18n } from "@/i18n/i18n";
 
 import {
   convertedValue,
+  correctionOf,
   instalmentOf,
   LINES_PAGE,
   minimumOf,
@@ -46,6 +47,7 @@ import {
   type ReviewEditResult,
   type WhyNot,
 } from "./line-edits";
+import { CorrectionMemory } from "./correction-memory";
 import { prebillMessages, type PrebillMessages } from "./messages";
 
 const ROW_HEIGHT = 56;
@@ -782,6 +784,7 @@ function LineCells({
             minutes: line.originalMinutes === null ? e.followsWorked : hours(line.originalMinutes),
           })
       : undefined;
+  const correction = amounts ? correctionOf(line.instalment) : null;
   return (
     <>
       <span role="cell" className={`tabular-nums ${struck}`}>
@@ -820,6 +823,7 @@ function LineCells({
             </span>
           )
         )}
+        {correction && <CorrectionMemory correction={correction} currency={correction.currency ?? lineCurrency} />}
       </span>
       <span role="cell" className={`truncate ${struck}`}>
         {line.billedAs ?? "—"}

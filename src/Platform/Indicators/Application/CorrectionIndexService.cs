@@ -9,6 +9,9 @@ namespace LegalDesk.Platform.Indicators.Application;
 /// <summary>Correction Indexes and their monthly values (<see cref="ICorrectionIndexes"/>; docs/specs/billing-methods-m3b.md §3.3, §3.5).</summary>
 internal sealed class CorrectionIndexService(IndicatorsDbContext db, TimeProvider clock) : ICorrectionIndexes
 {
+    public Task<CorrectionIndexRef?> FindAsync(string code, CancellationToken cancellationToken) =>
+        db.CorrectionIndexes.AsNoTracking().Where(i => i.Code == code).Select(i => new CorrectionIndexRef(i.Id, i.Code, i.Name, i.Active)).SingleOrDefaultAsync(cancellationToken)!;
+
     public async Task<IndexSeries?> SeriesAsync(string code, DateOnly fromMonth, DateOnly toMonth, CancellationToken cancellationToken)
     {
         var index = await db.CorrectionIndexes.AsNoTracking().Where(i => i.Code == code)

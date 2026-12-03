@@ -339,6 +339,27 @@ internal sealed partial class PrebillService(
         Guid? InvoiceCategoryId, int? Minutes, decimal? Rate, string? RateCurrency, decimal Value, decimal Factor, string? ReviewState, string? Instalment,
         PrebillLineState State, bool Edited, int? OriginalMinutes, decimal? OriginalValue);
 
+    /// <summary>Whether an instalment line's text says this Pre-bill corrected it, and the corrected value the instalment held before.</summary>
+    private static (decimal? Before, bool Wrote)? CorrectionWritten(string? detail)
+    {
+        // Only a line emission wrote as an object carries a trace; any other text (older or hand-written detail) restores nothing.
+        if (string.IsNullOrEmpty(detail) || !detail.TrimStart().StartsWith('{'))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonNode.Parse(detail) is JsonObject node && node["correction"] is not null
+                ? (node["correctedValue"] is JsonValue v && v.TryGetValue<decimal>(out var before) ? before : null, true)
+                : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>
     /// The Exchange Rates the Pre-bill used (billing-methods-m3b.md §3.4, §3.9 "Câmbio da pré-fatura"): one row per pair, a handful; none
     /// in one currency. Rates are not amounts (§3.9): every User who sees the Pre-bill sees them. One query (a second only when none).
@@ -509,13 +530,16 @@ internal sealed partial class PrebillService(
             await CapLedgerWrites.ApplyAsync(db, prebill.ArrangementId, CapLedgerWrites.Reversal(id, moved, actor.Login, now), ct);
             // Its Fixed-fee Instalments go back to pending (spec §3.2), 500 per query.
             var instalments = await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == id && l.Kind == PrebillLineKind.Instalment)
-                .Select(l => l.SourceId).ToListAsync(ct);
-            foreach (var chunk in instalments.Chunk(500))
+                .Select(l => new { l.SourceId, l.Instalment }).ToListAsync(ct);
+            // One this Pre-bill corrected (its line carries the trace, billing-methods-m3b.md §3.3) gets back the corrected value it held
+            // before, a migrated one included; the others keep theirs.
+            var written = instalments.ToDictionary(l => l.SourceId, l => CorrectionWritten(l.Instalment));
+            foreach (var chunk in written.Keys.Chunk(500))
             {
                 var ids = chunk.ToList();
                 foreach (var instalment in await db.Instalments.Where(i => ids.Contains(i.Id)).ToListAsync(ct))
                 {
-                    instalment.Release(actor.Login, now);
+                    instalment.Release(actor.Login, now, written[instalment.Id]);
                 }
             }
 

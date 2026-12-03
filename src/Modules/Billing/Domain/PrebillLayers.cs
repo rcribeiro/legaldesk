@@ -192,7 +192,11 @@ public sealed record PeriodTerms(bool Mixed, MinimumTerms? Minimum, decimal Mini
 }
 
 /// <param name="Late">A period billed before: the Pre-bill bills only the difference its late entries make (billing-arrangements §4.2).</param>
-public sealed record PeriodTerm(Guid Id, DateOnly From, DateOnly To, bool Late, decimal BeforeHours = 0m, int BeforeMinutes = 0, decimal BeforeBilled = 0m);
+/// <param name="Base">The period's minimum (Valor mínimo) or allowance in value (Misto) corrected to its last month, in the fixed fee's
+/// currency (billing-methods-m3b.md §3.3); null when the arrangement doesn't correct (the terms' own value).</param>
+/// <param name="Correction">How <paramref name="Base"/> was corrected ("Memória da correção").</param>
+public sealed record PeriodTerm(Guid Id, DateOnly From, DateOnly To, bool Late, decimal BeforeHours = 0m, int BeforeMinutes = 0, decimal BeforeBilled = 0m,
+    decimal? Base = null, CorrectionTrace? Correction = null);
 
 /// <summary>What one period bills now and its adjustment spread over the Matters (in Matter code order, parts of zero left out).</summary>
 public sealed record PeriodOutcome(PeriodTerm Period, MinimumResult Computed, decimal Adjustment, IReadOnlyList<(Guid Matter, decimal Amount)> Parts);
@@ -253,12 +257,12 @@ public static class PeriodAdjustments
             decimal adjustment;
             if (period.Late)
             {
-                computed = Bill(terms, period.BeforeHours + hours, period.BeforeMinutes + periodMinutes);
+                computed = Bill(terms, period, period.BeforeHours + hours, period.BeforeMinutes + periodMinutes);
                 adjustment = Math.Max(computed.Billed - period.BeforeBilled, 0m) - hours;
             }
             else
             {
-                computed = Bill(terms, hours, periodMinutes);
+                computed = Bill(terms, period, hours, periodMinutes);
                 adjustment = computed.Adjustment;
             }
 
@@ -269,11 +273,27 @@ public static class PeriodAdjustments
     }
 
     /// <summary>The adjustment line's text (JSON, shown on the Pre-bill): the period, what it bills and the terms it was billed on.</summary>
-    public static string Detail(PeriodTerms terms, PeriodOutcome outcome)
+    /// <summary>
+    /// Each part's line text, in the order of <see cref="PeriodOutcome.Parts"/>: the correction trace only on the first part's line (the
+    /// period's, not each Matter's share), so it isn't repeated on every Matter of the period.
+    /// </summary>
+    public static IReadOnlyList<string> Details(PeriodTerms terms, PeriodOutcome outcome)
+    {
+        if (outcome.Parts.Count == 0)
+        {
+            return [];
+        }
+
+        var first = Detail(terms, outcome);
+        var rest = outcome.Period.Correction is null ? first : Detail(terms, outcome, withCorrection: false);
+        return [first, .. Enumerable.Repeat(rest, outcome.Parts.Count - 1)];
+    }
+
+    public static string Detail(PeriodTerms terms, PeriodOutcome outcome, bool withCorrection = true)
     {
         var period = outcome.Period;
         var computed = outcome.Computed;
-        return terms.Mixed
+        var text = terms.Mixed
             ? JsonSerializer.Serialize(new
             {
                 period = $"{period.From:yyyy-MM-dd}/{period.To:yyyy-MM-dd}",
@@ -296,7 +316,19 @@ public static class PeriodAdjustments
                 discountPercent = terms.Minimum?.DiscountPercent,
                 allowanceHours = terms.Minimum?.AllowanceHours,
             });
+        if (!withCorrection || period.Correction is not { } correction)
+        {
+            return text;
+        }
+
+        // "Memória da correção" (billing-methods-m3b.md §3.3): only on a corrected period, so other lines read as before.
+        var node = System.Text.Json.Nodes.JsonNode.Parse(text)!.AsObject();
+        node["correction"] = JsonSerializer.SerializeToNode(correction, TraceOptions);
+        return node.ToJsonString();
     }
+
+    /// <summary>How a correction trace is written on a line: camelCase, like the rest of the line's text.</summary>
+    public static readonly JsonSerializerOptions TraceOptions = new(JsonSerializerDefaults.Web);
 
     /// <summary>
     /// An amount in cents written with two decimals, whatever scale its sum came with (PostgreSQL keeps a sum's scale, Oracle drops
@@ -304,9 +336,16 @@ public static class PeriodAdjustments
     /// </summary>
     public static decimal Cents(decimal amount) => Money.Round(amount) + 0.00m;
 
-    private static MinimumResult Bill(PeriodTerms terms, decimal hours, int minutes) => terms.Mixed
-        ? ExcessFee.Compute(terms.Excess ?? throw new InvalidOperationException("Misto terms without excess terms."), hours, minutes, terms.Rate)
-        : MinimumFee.Compute(terms.Minimum ?? throw new InvalidOperationException("Valor mínimo terms without minimum terms."), terms.MinimumBase, hours, minutes, terms.Rate);
+    private static MinimumResult Bill(PeriodTerms terms, PeriodTerm period, decimal hours, int minutes)
+    {
+        if (terms.Mixed)
+        {
+            var excess = terms.Excess ?? throw new InvalidOperationException("Misto terms without excess terms.");
+            return ExcessFee.Compute(period.Base is { } corrected ? excess with { AllowanceValue = corrected } : excess, hours, minutes, terms.Rate);
+        }
+
+        return MinimumFee.Compute(terms.Minimum ?? throw new InvalidOperationException("Valor mínimo terms without minimum terms."), period.Base ?? terms.MinimumBase, hours, minutes, terms.Rate);
+    }
 }
 
 /// <summary>

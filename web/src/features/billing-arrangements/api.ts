@@ -179,6 +179,9 @@ export type FixedFeeTerms = {
   correction: "None" | "Index" | "ConversionTable";
   correctionIndex: string | null;
   correctionPeriodicityMonths: number | null;
+  /** By conversion table: the Exchange Rate pair whose ratio corrects the amount ("1 from = rate to"). */
+  correctionRateFrom?: string | null;
+  correctionRateTo?: string | null;
   openEnded: boolean;
   billAtMatterEnd: boolean;
   description: string | null;
@@ -266,6 +269,8 @@ export type Arrangement = {
   warnings: { path: string; code: string; message: string }[];
   fixedFee: FixedFeeTerms;
   instalmentsNeedApproval: boolean;
+  /** "Data do câmbio" (prebill-review §3.10): the date whose exchange rate the invoice issue proposes. */
+  exchangeRateDate?: "IssueDate" | "PrebillDate";
   discounts: Discount[];
   presentation: Presentation;
   excess: ExcessTerms;

@@ -15,7 +15,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure;
 public class BillingDbContext(DbContextOptions options) : DbContext(options), LegalDesk.Platform.Tenancy.Contracts.IAfterTenantMigration
 {
     /// <summary>Retires the stored Payor × Matter rows of open Pre-bills once the split on read reproduces them (prebill-review §3.8.9).</summary>
-    public Task AfterTenantMigrationAsync(CancellationToken cancellationToken) => PrebillPayorAmountRetirement.RunAsync(this, cancellationToken);
+    public async Task AfterTenantMigrationAsync(CancellationToken cancellationToken)
+    {
+        await PrebillPayorAmountRetirement.RunAsync(this, cancellationToken);
+        await RetiredIssueCodes.RunAsync(this, cancellationToken);
+    }
 
     public DbSet<FeeType> FeeTypes => Set<FeeType>();
     public DbSet<BillingArrangement> Arrangements => Set<BillingArrangement>();
@@ -109,6 +113,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
             t.HasAllowedValues<InvoicePresentation>(this, "presentation");
             t.HasAllowedValues<AllowanceKind>(this, "excess_allowance_kind");
             t.HasAllowedValues<MinimumVariant>(this, "minimum_variant");
+            t.HasAllowedValues<ExchangeRateDate>(this, "exchange_rate_date");
             t.HasRange(this, "minimum_discount_percent", 0.01m, 100m);
         });
         arrangement.Property(a => a.Id).ValueGeneratedNever();
@@ -185,6 +190,9 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
         arrangement.Property(a => a.FixedBaseValue).HasPrecision(18, 2);
         arrangement.Property(a => a.FixedCorrection).HasConversion<string>().HasMaxLength(20);
         arrangement.Property(a => a.FixedCorrectionIndex).HasMaxLength(20);
+        arrangement.Property(a => a.FixedCorrectionRateFrom).HasMaxLength(10);
+        arrangement.Property(a => a.ExchangeRateDate).HasConversion<string>().HasMaxLength(20).HasDefaultValue(ExchangeRateDate.IssueDate).HasSentinel(ExchangeRateDate.IssueDate);
+        arrangement.Property(a => a.FixedCorrectionRateTo).HasMaxLength(10);
         arrangement.Property(a => a.FixedDescription).HasMaxLength(FixedFeeTerms.DescriptionMaxLength);
 
         // Misto, Valor mínimo and caps (billing-methods-m3.md §3.6), columns prefixed excess_, minimum_ and cap_.
