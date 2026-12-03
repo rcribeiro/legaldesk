@@ -174,6 +174,25 @@ internal static class PrebillModel
         Money(payorTotal.Property(p => p.Gross));
         Money(payorTotal.Property(p => p.Discounts));
         Money(payorTotal.Property(p => p.Net));
+        payorTotal.Property(p => p.PayorCurrency).HasMaxLength(3);
+        payorTotal.Property(p => p.PayorRate).HasPrecision(18, 10);
+        payorTotal.Ignore(p => p.NetInPayorCurrency);
+
+        // The Exchange Rates a Pre-bill used (billing-methods-m3b.md §3.4, §3.7): one row per pair, read by Pre-bill.
+        var rate = modelBuilder.Entity<PrebillExchangeRate>();
+        rate.ToTable(context.PortableTable("prebill_exchange_rate"), t =>
+        {
+            t.HasAllowedValues<LegalDesk.Platform.Indicators.Contracts.ExchangeRateSource>(context, "source");
+            t.HasRange(context, "rate", 0.0000000001m, 99999999.9999999999m); // > 0, within numeric(18,10)
+        });
+        rate.Property(r => r.Id).ValueGeneratedNever();
+        rate.HasOne<Prebill>().WithMany().HasForeignKey(r => r.PrebillId).OnDelete(DeleteBehavior.Cascade);
+        rate.HasIndex(r => new { r.PrebillId, r.FromCurrency, r.ToCurrency }).IsUnique();
+        rate.Property(r => r.FromCurrency).HasMaxLength(10);
+        rate.Property(r => r.ToCurrency).HasMaxLength(10);
+        rate.Property(r => r.Rate).HasPrecision(18, 10);
+        rate.Property(r => r.Source).HasMaxLength(10);
+        rate.Property(r => r.Bulletin).HasMaxLength(40);
 
         var history = modelBuilder.Entity<PrebillEvent>();
         history.ToTable(context.PortableTable("prebill_event"), t => t.HasAllowedValues<PrebillEventKind>(context, "kind"));

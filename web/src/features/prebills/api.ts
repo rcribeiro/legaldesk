@@ -283,7 +283,40 @@ export type PrebillPayor = {
   gross: number | null;
   discounts: number | null;
   net: number | null;
+  /** The currency of this Payor's invoices when it isn't the Pre-bill's (its override), with the net in it at the frozen rate. */
+  currency?: string | null;
+  netInCurrency?: number | null;
+  rate?: number | null;
 };
+
+/**
+ * An Exchange Rate the Pre-bill used, frozen on it ("Câmbio da pré-fatura", billing-methods-m3b.md §3.4): "1 from = rate to", the day of
+ * the rate (the day before the Pre-bill was generated, or the last Business Day before it with a rate) and where it came from.
+ */
+export type PrebillExchangeRate = {
+  from: string;
+  to: string;
+  rate: number;
+  referenceDate: string;
+  rateDate: string;
+  source: "Ptax" | "Tenant" | "Legacy";
+  bulletin: string | null;
+  inverted: boolean;
+  lookbackDays: number;
+};
+
+/** The day before an ISO date: the day whose rate a Pre-bill asks for first. */
+export function previousDay(iso: string): string {
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  // eslint-disable-next-line no-restricted-syntax -- arithmetic on a date-only value, in UTC on both ends
+  return d.toISOString().slice(0, 10);
+}
+
+/** A line's amount in the Pre-bill's currency: a line in another currency carries the rate as its factor (time is rounded per group). */
+export function convertedValue(value: number, factor: number): number {
+  return Math.round((value * factor + Number.EPSILON) * 100) / 100;
+}
 
 /** A Payor's name, or `unnamed(position)` ("Pagador 3") when its Person is unknown. */
 export function payorLabel(

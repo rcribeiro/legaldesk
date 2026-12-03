@@ -343,6 +343,18 @@ internal sealed partial class PrebillService(
     /// The Pre-bill's events, newest first, by keyset on (at, id), 50 a page (prebill-review §3.14: review adds one per act). Without
     /// <c>billing.view-amounts</c> each detail keeps only <see cref="EventDetailWithoutAmounts"/>.
     /// </summary>
+    /// <summary>
+    /// The Exchange Rates the Pre-bill used (billing-methods-m3b.md §3.4, §3.9 "Câmbio da pré-fatura"): one row per pair, a handful; none
+    /// in one currency. Rates are not amounts (§3.9): every User who sees the Pre-bill sees them. One query (a second only when none).
+    /// </summary>
+    public async Task<IReadOnlyList<PrebillExchangeRateView>?> ExchangeRatesAsync(Guid id, CancellationToken ct)
+    {
+        var rows = await db.PrebillExchangeRates.AsNoTracking().Where(r => r.PrebillId == id).OrderBy(r => r.FromCurrency).ThenBy(r => r.ToCurrency)
+            .Select(r => new PrebillExchangeRateView(r.FromCurrency, r.ToCurrency, r.Rate, r.ReferenceDate, r.RateDate, r.Source, r.Bulletin, r.Inverted, r.LookbackDays))
+            .ToListAsync(ct);
+        return rows.Count == 0 && !await db.Prebills.AnyAsync(p => p.Id == id, ct) ? null : rows;
+    }
+
     public async Task<Outcome<PrebillEventPage>> HistoryAsync(Guid id, string? after, int pageSize, Actor actor, CancellationToken ct)
     {
         pageSize = Math.Clamp(pageSize, 1, 100);

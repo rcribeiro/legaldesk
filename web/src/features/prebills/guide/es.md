@@ -86,6 +86,20 @@ La parte de cada pagador en cada asunto se calcula con la misma regla que gener�
 
 **El centavo que sobra.** Al dividir un importe, cada parte se redondea al centavo y las partes siempre suman exactamente el total. El centavo que sobra (o falta) va a la parte mayor; en caso de empate, al primer pagador del acuerdo, o al asunto de menor número. Por ejemplo, R$ 100,01 dividido en partes iguales queda R$ 50,00 para el primer pagador y R$ 50,01 para el segundo, según el orden del acuerdo.
 
+## Otra moneda y tipo de cambio
+
+La prefactura siempre está en la moneda del acuerdo. Cuando algo en ella está en otra moneda, la convierte al tipo de cambio y muestra el panel **Tipo de cambio de la prefactura** con cada tipo usado, su día y su origen (PTAX de cierre, registrado por el estudio o migrado del sistema anterior).
+
+- **¿Qué tipo se usa?** El del día anterior al día en que se generó la prefactura. Si ese día no tiene cotización (fin de semana, feriado), el del último día hábil con cotización, dentro de los días hábiles configurados (5, por defecto); el panel avisa "sin cotización el ...". Un tipo registrado por el estudio vale antes que la PTAX del mismo día, salvo que el estudio configure lo contrario.
+- **Sin tipo** en ese plazo, el acuerdo queda con la pendiente **Falta el tipo de cambio**, con el par y el día; ingresa la cotización en [Administración › Tipos de cambio e índices](/indicators) y vuelve a generar la prefactura.
+- **Horas** valoradas por una tabla en otra moneda: cada línea muestra el importe en la moneda de la tabla y "× tipo = importe convertido". El redondeo es uno solo por grupo (asunto, profesional, tarifa y tipo de cambio): los centavos del asunto pueden diferir de la suma de las líneas convertidas una a una.
+- **Cuotas** de honorario fijo en otra moneda: cada cuota se convierte y se redondea al centavo.
+- **Valor mínimo** y **franquicia en valor** del mixto en otra moneda: el importe se convierte una vez y se redondea antes de compararlo con las horas.
+- **Topes** en otra moneda: el tope por factura, el saldo por facturar y lo que queda del tope del contrato se convierten a la moneda de la prefactura. Lo que la prefactura reserva o guarda vuelve en la moneda del tope; cuando la prefactura usa todo lo que queda, la reserva es exactamente lo que quedaba, sin un centavo de diferencia.
+- **Un pagador** facturado en otra moneda: la pestaña **Pagadores** muestra, debajo del neto, el importe en su moneda.
+
+El tipo queda guardado en la prefactura: revisar la prefactura no lo cambia.
+
 ## Asuntos, profesionales e historial
 
 La prefactura abre por el resumen: totales, cuántos asuntos, registros y horas tiene y los principales pagadores. Abajo, las pestañas:

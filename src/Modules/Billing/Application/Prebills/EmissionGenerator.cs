@@ -5,6 +5,7 @@ using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.Configuration.Contracts;
+using LegalDesk.Platform.Indicators.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Billing.Application.Prebills;
@@ -24,7 +25,7 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// </summary>
 internal sealed partial class EmissionGenerator(
     BillingDbContext db, IPrebillItems items, IValuationReader valuationReader, IValuationReadiness readiness, PrebillHold hold, ITenantSettings settings, IMatterDirectory matters,
-    EmissionOptions options)
+    EmissionOptions options, IExchangeRates exchangeRates, BillingClock clock)
     : IPrebillGenerator
 {
     public const int PageSize = 2000;
@@ -146,12 +147,6 @@ internal sealed partial class EmissionGenerator(
         MathCap? cap = null;
         if (method is BillingMethod.HourlyOverallCap or BillingMethod.HourlyInvoiceCap)
         {
-            var capCurrency = arrangement.CapCurrency ?? arrangement.Currency;
-            if (!string.Equals(capCurrency, arrangement.Currency, StringComparison.Ordinal))
-            {
-                issues.Add(new(MissingExchangeRate, firstMatter, month, 0, Json(new { from = capCurrency, to = arrangement.Currency })));
-            }
-
             // A migrated overall cap whose SISJURI consumption isn't brought over yet: its remaining is unknown, never the whole cap.
             if (arrangement.CapOverallAmount is not null && arrangement.CapRemaining is null)
             {
@@ -188,11 +183,6 @@ internal sealed partial class EmissionGenerator(
                     to = open[^1].Period.To,
                 })));
                 minimumPeriods.RemoveAll(p => !p.Late);
-            }
-
-            if (arrangement.FixedCurrency is { } fixedCurrency && !string.Equals(fixedCurrency, arrangement.Currency, StringComparison.Ordinal))
-            {
-                issues.Add(new(MissingExchangeRate, firstMatter, month, 0, Json(new { from = fixedCurrency, to = arrangement.Currency })));
             }
         }
 
@@ -274,11 +264,6 @@ internal sealed partial class EmissionGenerator(
             foreach (var group in unapproved.GroupBy(i => i.MatterId))
             {
                 issues.Add(new(InstalmentNotApproved, group.Key, month, group.Count(), Json(new { instalments = group.Select(i => i.Number) })));
-            }
-
-            if (instalments.Any(i => !string.Equals(i.Currency, arrangement.Currency, StringComparison.Ordinal)))
-            {
-                issues.Add(new(MissingExchangeRate, firstMatter, month, 0, Json(new { from = instalments.First(i => i.Currency != arrangement.Currency).Currency, to = arrangement.Currency })));
             }
         }
 
@@ -446,22 +431,48 @@ internal sealed partial class EmissionGenerator(
                 Json(new { problems = cause.Problems, entries = cause.Entries, professionals = cause.Professionals.Count })));
         }
 
-        foreach (var (matterId, (codes, entries)) in currencies)
+        // 5d. Exchange Rates (billing-methods-m3b.md §3.4): every pair this Pre-bill meets, looked up once for the day the unit runs (the
+        //     rate of the day before, or of the look-back), frozen on the Pre-bill. A pair without a rate is missing-exchange-rate, naming
+        //     the pair and the day wanted; never 0, 1 or a last known rate (owner decision 37). One lookup per pair, none in one currency.
+        var rates = new ExchangeRateCache(exchangeRates, clock.Today, arrangement.Currency);
+        async Task NeedAsync(string? from, Guid matterId, int items, string? to = null)
+        {
+            if (await rates.LookupAsync(from ?? arrangement.Currency, to ?? arrangement.Currency, ct) is { Found: null } missing)
+            {
+                issues.Add(new(MissingExchangeRate, matterId, month, items, Json(new { from = missing.From, to = missing.To, date = missing.WantedDate })));
+            }
+        }
+
+        foreach (var (matterId, (codes, entries)) in currencies.OrderBy(c => c.Key))
         {
             if (codes.Count > 1)
             {
                 issues.Add(new(RateTableCurrency, matterId, month, entries, Json(new { currencies = codes })));
             }
-            else if (!string.Equals(codes.Min, arrangement.Currency, StringComparison.Ordinal))
+            else
             {
-                issues.Add(new(MissingExchangeRate, matterId, month, entries, Json(new { from = codes.Min, to = arrangement.Currency })));
+                await NeedAsync(codes.Min, matterId, entries); // the Rate Table's currency → the Pre-bill's
             }
         }
 
-        var payorCurrencies = arrangement.Payors.Select(p => p.CurrencyOverride).OfType<string>().Where(c => c != arrangement.Currency).Distinct().ToList();
-        if (payorCurrencies.Count > 0)
+        if (cap is not null)
         {
-            issues.Add(new(MissingExchangeRate, firstMatter, month, 0, Json(new { from = arrangement.Currency, to = payorCurrencies })));
+            await NeedAsync(arrangement.CapCurrency, firstMatter, 0);
+        }
+
+        if (minimumPeriods.Count > 0)
+        {
+            await NeedAsync(arrangement.FixedCurrency, firstMatter, 0); // the minimum and a Misto allowance given as a value
+        }
+
+        foreach (var currency in instalments.Select(i => i.Currency).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            await NeedAsync(currency, firstMatter, 0);
+        }
+
+        foreach (var currency in arrangement.Payors.Select(p => p.CurrencyOverride).OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            await NeedAsync(arrangement.Currency, firstMatter, 0, currency); // the Pre-bill's → the Payor's (its invoices' net)
         }
 
         if (issues.Count > 0)
@@ -485,7 +496,18 @@ internal sealed partial class EmissionGenerator(
         var leadMatter = arrangement.PresentedAsMatterId is { } presented && rangeMatters.Contains(presented)
             ? presented
             : rangeMatters.OrderBy(m => periodCodes.GetValueOrDefault(m) ?? "", StringComparer.Ordinal).ThenBy(m => m).FirstOrDefault(firstMatter);
-        var groups = groupSums.Select(g => new StoredGroup(g.Key, g.Value.Lines, g.Value.Minutes, g.Value.Value)).ToList();
+        // Time in another currency: each group's and line's factor is the frozen rate (rounded per group, Round(Σ values × rate), §3.4).
+        var groups = groupSums.Select(g => new StoredGroup(g.Key with { Factor = rates.Factor(g.Key.RateCurrency) }, g.Value.Lines, g.Value.Minutes, g.Value.Value)).ToList();
+        if (rates.Converts)
+        {
+            for (var i = 0; i < draftLines.Count; i++)
+            {
+                if (draftLines[i] is { Kind: PrebillLineKind.Time } line && rates.Factor(line.RateCurrency) is var f && f != 1m)
+                {
+                    draftLines[i] = line with { Factor = f };
+                }
+            }
+        }
         PeriodTerms? periodTerms = null;
         var adjustments = new List<InstalmentAmount>();
         var draftPeriods = new List<PrebillDraftPeriod>();
@@ -500,7 +522,8 @@ internal sealed partial class EmissionGenerator(
                 terms.Add(new PeriodTerm(id, period.From, period.To, late, before.Hours, before.Minutes, before.Billed));
             }
 
-            periodTerms = new PeriodTerms(mixed, mixed ? null : arrangement.Minimum, mixed ? 0m : arrangement.FixedBaseValue ?? 0m, mixed ? arrangement.Excess : null, leadMatter, terms);
+            periodTerms = new PeriodTerms(mixed, mixed ? null : arrangement.Minimum, mixed ? 0m : arrangement.FixedBaseValue ?? 0m, mixed ? arrangement.Excess : null, leadMatter, terms,
+                rates.Factor(arrangement.FixedCurrency));
             var codeOrder = rangeMatters.OrderBy(m => periodCodes.GetValueOrDefault(m) ?? "", StringComparer.Ordinal).ThenBy(m => m).ToList();
             var exists = minimumPeriods.ToDictionary(p => p.Id, p => p.Exists);
             foreach (var outcome in PeriodAdjustments.Compute(periodTerms, codeOrder, groups))
@@ -540,10 +563,18 @@ internal sealed partial class EmissionGenerator(
             timeMonths.Add(month);
         }
 
+        // Caps in another currency (§3.4): converted to the Pre-bill's; what the Pre-bill moves goes back to the Cap Ledger in the cap's.
+        var capInCapCurrency = cap;
+        var capRate = cap is null ? 1m : rates.Factor(arrangement.CapCurrency);
+        if (cap is not null)
+        {
+            cap = PrebillConversion.Cap(cap, capRate);
+        }
+
         var inForce = PrebillInputBuilder.Discounts(arrangement, timeMonths);
         var discounts = inForce.Terms;
         var mathInput = PrebillInputBuilder.Build(arrangement, inForce, PrebillInputBuilder.MatterDiscounts(arrangement, monthsByMatter), matterCodes, mathLines,
-            instalments.Select(i => new InstalmentAmount(i.MatterId, Amount(i), Months.Start(i.ReferenceStart))).ToList(), lineMatters, adjustments) with
+            instalments.Select(i => new InstalmentAmount(i.MatterId, PrebillConversion.Convert(Amount(i), rates.Factor(i.Currency)), Months.Start(i.ReferenceStart))).ToList(), lineMatters, adjustments) with
         { Cap = cap };
         var ordered = mathInput.Matters.Select(m => m.MatterId).ToList();
         var payors = arrangement.PayorsInOrder();
@@ -551,7 +582,9 @@ internal sealed partial class EmissionGenerator(
         var mathTerms = PrebillMathTerms.Of(mathInput, periodTerms) with
         {
             Labels = [.. discounts.Select(d => new DiscountLabel(d.Id.ToString(), Label(d, arrangement.InvoiceLanguage), d.Itemise))],
-            CapOverall = cap is null ? null : arrangement.CapOverallAmount,
+            CapOverall = cap is null || arrangement.CapOverallAmount is not { } overall ? null : PrebillConversion.Convert(overall, capRate),
+            CapRate = cap is not null && capRate != 1m ? capRate : null,
+            CapInCapCurrency = cap is not null && capRate != 1m ? capInCapCurrency : null,
         };
         var result = PrebillLayers.Compute(mathTerms, groups).Math;
         if (result.Issues.Count > 0)
@@ -572,8 +605,10 @@ internal sealed partial class EmissionGenerator(
         // 7. The draft: sections, lines, discount lines and Payor amounts as computed; the snapshot of the terms used.
         var position = ordered.Select((m, n) => (m, n + 1)).ToDictionary(x => x.m, x => x.Item2);
         var sections = result.Matters.Select(m => new PrebillDraftSection(m.MatterId, position[m.MatterId], m.Gross, m.Discounts)).ToList();
-        draftLines.AddRange(instalments.Select(i => new PrebillDraftLine(PrebillLineKind.Instalment, i.Id, i.MatterId, i.DueDate, Amount(i),
-            Instalment: Json(new { number = i.Number, reference = $"{i.ReferenceStart:yyyy-MM-dd}/{i.ReferenceEnd:yyyy-MM-dd}", baseValue = i.BaseValue, correctedValue = i.CorrectedValue, description = i.Description }))));
+        // An instalment in another currency keeps its amount in that currency with the rate as its factor (as time lines do); the
+        // section bills Round(amount × rate) (§3.4).
+        draftLines.AddRange(instalments.Select(i => new PrebillDraftLine(PrebillLineKind.Instalment, i.Id, i.MatterId, i.DueDate, Amount(i), rates.Factor(i.Currency),
+            RateCurrency: rates.Factor(i.Currency) == 1m ? null : i.Currency, Instalment: Json(new { number = i.Number, reference = $"{i.ReferenceStart:yyyy-MM-dd}/{i.ReferenceEnd:yyyy-MM-dd}", baseValue = i.BaseValue, correctedValue = i.CorrectedValue, description = i.Description }))));
         var labels = PrebillDiscountRows.Labels(mathTerms);
         var draftDiscounts = result.Discounts.Select(d => PrebillDiscountRows.Draft(d, labels)).ToList();
         // The caps' lines (billing-methods-m3.md §3.4-3.5): one per kind and Matter, dated the batch's "to", its source derived from a
@@ -590,19 +625,20 @@ internal sealed partial class EmissionGenerator(
             }
 
             var capCurrency = arrangement.CapCurrency ?? arrangement.Currency;
-            if (capped.Reserve != 0m)
+            var (reserve, carry, draw) = mathTerms.CapMoves(capped);
+            if (reserve != 0m)
             {
-                capMoves.Add(new(CapLedgerKind.Reserve, capped.Reserve, capCurrency));
+                capMoves.Add(new(CapLedgerKind.Reserve, reserve, capCurrency));
             }
 
-            if (capped.Carry != 0m)
+            if (carry != 0m)
             {
-                capMoves.Add(new(CapLedgerKind.Carry, capped.Carry, capCurrency));
+                capMoves.Add(new(CapLedgerKind.Carry, carry, capCurrency));
             }
 
-            if (capped.Draw != 0m)
+            if (draw != 0m)
             {
-                capMoves.Add(new(CapLedgerKind.Draw, -capped.Draw, capCurrency));
+                capMoves.Add(new(CapLedgerKind.Draw, -draw, capCurrency));
             }
         }
 
@@ -625,8 +661,32 @@ internal sealed partial class EmissionGenerator(
             arrangement.Currency, PrebillSnapshot.Of(arrangement, input.FeeType, discounts, batch.FeesFrom, batch.FeesTo), PrebillMath.Version, sections, draftLines, draftDiscounts, payorAmounts, versions,
             Instalments: [.. instalments.Select(i => new PrebillItemVersion(i.Id, i.Version))], Periods: draftPeriods, CapMoves: capMoves,
             Terms: mathTerms, Groups: groups,
-            Staged: staged is null ? null : new PrebillDraftStaged(staged.Kind, staged.Count, staged.PerMatter),
-            PayorSumsByMatter: result.Payors.Count == 0 ? null : matterSums));
+            Staged: staged is null ? null : new PrebillDraftStaged(staged.Kind, staged.Count, Converted(staged.PerMatter, groups))
+            {
+                Factors = rates.Converts ? rates.Factors : null,
+            },
+            PayorSumsByMatter: result.Payors.Count == 0 ? null : matterSums)
+        {
+            ExchangeRates = rates.Frozen,
+            PayorCurrencies = arrangement.Payors.Where(p => p.CurrencyOverride is { } c && c != arrangement.Currency)
+                .ToDictionary(p => p.Id, p => (p.CurrencyOverride!, rates.Factor(arrangement.Currency, p.CurrencyOverride!))),
+        });
+    }
+
+    /// <summary>
+    /// The staged lines' exact sums per Matter in the Pre-bill's currency (Σ value × factor of its groups), so the reconciliation compares
+    /// them with the section's gross as it compares the item-by-item lines' value × factor.
+    /// </summary>
+    private static IReadOnlyDictionary<Guid, (int Lines, int Minutes, decimal Value)> Converted(
+        IReadOnlyDictionary<Guid, (int Lines, int Minutes, decimal Value)> perMatter, IReadOnlyList<StoredGroup> groups)
+    {
+        if (groups.All(g => g.Key.Factor == 1m))
+        {
+            return perMatter;
+        }
+
+        var converted = groups.GroupBy(g => g.Key.MatterId).ToDictionary(g => g.Key, g => g.Sum(x => x.ValueSum * x.Key.Factor));
+        return perMatter.ToDictionary(p => p.Key, p => (p.Value.Lines, p.Value.Minutes, converted.TryGetValue(p.Key, out var v) ? v : p.Value.Value));
     }
 
     /// <summary>The valuation's problem as a Billing Issue code (billing-arrangements §13); null when it is valued.</summary>

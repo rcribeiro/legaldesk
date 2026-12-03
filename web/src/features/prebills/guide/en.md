@@ -86,6 +86,20 @@ Each payor's part of each matter is computed by the same rule that generated the
 
 **The leftover cent.** When an amount is split, each part is rounded to the cent and the parts always add up to the exact total. The cent left over (or short) goes to the largest part; on a tie, to the arrangement's first payor, or to the matter with the lowest number. For example, R$ 100.01 split evenly gives R$ 50.00 to the first payor and R$ 50.01 to the second, in the arrangement's order.
 
+## Another currency and exchange rates
+
+A pre-bill is always in the arrangement's currency. When something on it is in another currency, it converts at the exchange rate and shows the **Pre-bill exchange rates** panel with each rate used, its day and its source (PTAX closing rate, entered by the firm, or migrated from the previous system).
+
+- **Which rate is used?** The rate of the day before the pre-bill was generated. With no rate that day (a weekend, a holiday), the rate of the last business day that has one, within the business days set (5, out of the box); the panel says "no rate on ...". A rate entered by the firm wins over the PTAX rate of the same day, unless the firm set otherwise.
+- **No rate** in that window: the arrangement gets the billing issue **Missing exchange rate**, naming the pair and the day; enter the rate in [Administration › Exchange rates and indexes](/indicators) and generate the pre-bill again.
+- **Hours** valued on a rate table in another currency: each line shows the amount in the table's currency and "× rate = converted amount". Rounding happens once per group (matter, timekeeper, rate and exchange rate), so the matter's cents can differ from adding up each converted line.
+- **Instalments** of a fixed fee in another currency: each instalment is converted and rounded to the cent.
+- **Minimum fee** and a mixed fee's **value allowance** in another currency: the amount is converted once and rounded before it is compared with the hours.
+- **Caps** in another currency: the per-invoice cap, the carried balance and what is left of the overall cap are converted to the pre-bill's currency. What the pre-bill reserves or carries goes back in the cap's currency; when the pre-bill uses all that is left, the reservation is exactly what was left, with no cent of difference.
+- **A payor** invoiced in another currency: the **Payors** tab shows the amount in that currency below the net.
+
+The rate is saved on the pre-bill: reviewing the pre-bill does not change it.
+
 ## Matters, timekeepers and history
 
 The pre-bill opens with its summary: totals, how many matters, entries and hours it has, and the top payors. Below are the tabs:

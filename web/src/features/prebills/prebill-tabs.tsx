@@ -521,7 +521,20 @@ function PayorRow({
         <Td className="text-right tabular-nums">{percent(payor.ownDiscountPercent)}</Td>
         {amounts && <Td className="text-right tabular-nums">{amount(payor.gross)}</Td>}
         {amounts && <Td className="text-right tabular-nums">{amount(payor.discounts)}</Td>}
-        {amounts && <Td className="text-right font-semibold tabular-nums">{amount(payor.net)}</Td>}
+        {amounts && (
+          <Td className="text-right font-semibold tabular-nums">
+            {amount(payor.net)}
+            {payor.currency && payor.netInCurrency != null && (
+              <span
+                className="block text-xs font-normal text-muted-foreground"
+                title={m.payorNetInCurrency}
+                data-testid="prebill-payor-net-currency"
+              >
+                {amount(payor.netInCurrency, payor.currency)}
+              </span>
+            )}
+          </Td>
+        )}
         <Td className="text-right">
           <Button variant="outline" size="sm" aria-expanded={open} aria-controls={panel} onClick={onToggle}>
             <Icon name={open ? "expand_less" : "expand_more"} size="sm" />{" "}

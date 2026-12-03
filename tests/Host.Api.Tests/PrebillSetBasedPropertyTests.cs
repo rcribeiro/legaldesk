@@ -20,9 +20,10 @@ namespace LegalDesk.Host.Api.Tests;
 
 /// <summary>
 /// Set-based emission = item-by-item emission, as a property (docs/specs/prebill-review.md §4 "How it is tested"): seeded random worlds
-/// over the method mixes (hourly with percentage and fixed discounts and several Payors, one with its own discount; a per-invoice cap
-/// with a Carried Balance; an overall cap; Valor mínimo; Misto with its Excess Periods; fixed instalments; a Matter valued in USD under a
-/// BRL arrangement; a Professional whose Category has no rate), odd minutes, two rates, three Categories, entries over five months,
+/// over the method mixes (hourly with percentage and fixed discounts and several Payors, one with its own discount and sometimes invoiced
+/// in USD; a per-invoice cap in USD with a Carried Balance; an overall cap; Valor mínimo; Misto in USD with its Excess Periods; fixed
+/// instalments; a Matter valued in USD under a BRL arrangement, converted at a typed USD → BRL rate (billing-methods-m3b.md §3.4); a
+/// Professional whose Category has no rate), odd minutes, two rates, three Categories, entries over five months,
 /// some deferred. Each unit runs by both paths in its own transaction, rolled back after the probe reads what it wrote (every line with
 /// its line ordinal, section, discount line, Payor total, rounding group, period, instalment and Cap Ledger row), or the Billing Issues
 /// it raised; the two must be equal. Seeds: <c>LEGALDESK_PROPERTY_SEEDS</c> (CI: 300 on PostgreSQL, 100 on Oracle; the weekly suite 1,000). Synthetic data only.
@@ -368,20 +369,27 @@ public sealed class PrebillSetBasedPropertyTests(DatabaseFixture database)
             await ReshapeHourlyAsync(new Random(0));
             Arrangements.Add(Hourly);
 
-            // M3: per-invoice cap 1.500,00 with a Carried Balance of 300,00. M4: overall cap 20.000,00 with 15.000,00 consumed before.
-            var invoiceCap = await PutAsync(Matters[2], Type("HORA-LF"), b => b["caps"] = new JsonObject { ["currency"] = "BRL", ["invoiceAmount"] = 1500m });
+            // A typed USD → BRL rate for every day of the last two weeks, so a unit run today finds the day before's (billing-methods-m3b.md §3.4).
+            var today = LegalDesk.Modules.Billing.Application.BillingClock.TodayIn(TimeProvider.System);
+            for (var day = today.AddDays(-14); day <= today; day = day.AddDays(1))
+            {
+                await Api.PutAsJsonAsync("/api/exchange-rates", new { from = "USD", to = "BRL", date = day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), rate = 5.1234m }, Ct).OkAsync(Ct);
+            }
+
+            // M3: per-invoice cap USD 300,00 with a Carried Balance of USD 60,00 (converted). M4: overall cap 20.000,00 with 15.000,00 consumed before.
+            var invoiceCap = await PutAsync(Matters[2], Type("HORA-LF"), b => b["caps"] = new JsonObject { ["currency"] = "USD", ["invoiceAmount"] = 300m });
             await using (var scope = Factory.Services.CreateTenantScope(Tenant))
             {
                 var id = Guid.Parse(invoiceCap);
                 await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.Where(a => a.Id == id)
-                    .ExecuteUpdateAsync(u => u.SetProperty(a => a.CarriedBalance, 300m), Ct);
+                    .ExecuteUpdateAsync(u => u.SetProperty(a => a.CarriedBalance, 60m), Ct);
             }
 
             Arrangements.Add(invoiceCap);
             Arrangements.Add(await PutAsync(Matters[3], Type("HORA-LG"), b => b["caps"] = new JsonObject { ["currency"] = "BRL", ["overallAmount"] = 20000m, ["openingConsumed"] = 15000m }));
 
-            // M5: Valor mínimo 1.000,00 a month from September, 10% off. M6: Misto 1.000,00 a month from July, excess quarterly over
-            // 3.000,00. M7: fixed 5.000,00 a month from July.
+            // M5: Valor mínimo 1.000,00 a month from September, 10% off. M6: Misto USD 200,00 a month from July, excess quarterly over
+            // USD 600,00 (both converted). M7: fixed 5.000,00 a month from July.
             Minimum = await PutAsync(Matters[4], Type("MINIMO"), b =>
             {
                 b["fixedFee"] = new JsonObject { ["currency"] = "BRL", ["baseValue"] = 1000m, ["periodicityMonths"] = 1, ["referenceStart"] = "2026-09-01", ["correction"] = "None" };
@@ -390,8 +398,8 @@ public sealed class PrebillSetBasedPropertyTests(DatabaseFixture database)
             Arrangements.Add(Minimum);
             var mixed = await PutAsync(Matters[5], Type("MISTO"), b =>
             {
-                b["fixedFee"] = new JsonObject { ["currency"] = "BRL", ["baseValue"] = 1000m, ["periodicityMonths"] = 1, ["referenceStart"] = "2026-07-01", ["referenceEnd"] = "2027-06-30", ["firstDueDate"] = "2026-08-05", ["correction"] = "None" };
-                b["excess"] = new JsonObject { ["frequencyMonths"] = 3, ["allowanceKind"] = "Value", ["allowanceValue"] = 3000m };
+                b["fixedFee"] = new JsonObject { ["currency"] = "USD", ["baseValue"] = 200m, ["periodicityMonths"] = 1, ["referenceStart"] = "2026-07-01", ["referenceEnd"] = "2027-06-30", ["firstDueDate"] = "2026-08-05", ["correction"] = "None" };
+                b["excess"] = new JsonObject { ["frequencyMonths"] = 3, ["allowanceKind"] = "Value", ["allowanceValue"] = 600m };
             });
             await GenerateInstalmentsAsync(mixed);
             Arrangements.Add(mixed);
@@ -403,7 +411,7 @@ public sealed class PrebillSetBasedPropertyTests(DatabaseFixture database)
             await GenerateInstalmentsAsync(fixedFee);
             Arrangements.Add(fixedFee);
 
-            // M8: valued on the USD table under a BRL arrangement: missing-exchange-rate whenever it has time.
+            // M8: valued on the USD table under a BRL arrangement: its time converted at the rate.
             var terms = (await Api.GetFromJsonAsync<JsonObject>($"/api/matters/{Matters[7]}/rate-terms", Ct))!["terms"]!.AsArray().Single()!;
             await Api.PutAsJsonAsync($"/api/matters/{Matters[7]}/rate-terms", new
             {
@@ -454,7 +462,11 @@ public sealed class PrebillSetBasedPropertyTests(DatabaseFixture database)
                 feeTypeId = (string?)a["feeType"]?["id"],
                 currency = "BRL",
                 invoiceLanguage = (string)a["invoiceLanguage"]!,
-                payors = new object[] { new { personId = Owner, share = owner }, new { personId = Holding, share = 100m - owner, overrides = new { discount = (decimal)rnd.Next(1, 21) } } },
+                payors = new object[]
+                {
+                    new { personId = Owner, share = owner },
+                    new { personId = Holding, share = 100m - owner, overrides = new { discount = (decimal)rnd.Next(1, 21), currency = rnd.Next(2) == 0 ? "USD" : (string?)null } },
+                },
                 discounts,
             }, Ct).OkAsync(Ct);
         }
@@ -680,7 +692,9 @@ public sealed class PrebillSetBasedPropertyTests(DatabaseFixture database)
             read.AddRange((await db.PrebillDiscounts.AsNoTracking().Where(d => d.PrebillId == p.Id).ToListAsync(ct))
                 .Select(d => $"discount {d.MatterId} {d.PayorId} {d.Source} {d.SourceId} {d.Label} {d.Percent} {d.Base} {d.Amount} {d.Position} {d.Month}").Order(StringComparer.Ordinal));
             read.AddRange((await db.PrebillPayorTotals.AsNoTracking().Where(t => t.PrebillId == p.Id).ToListAsync(ct))
-                .Select(t => $"payor {t.PayorId} {t.PayorPosition} {t.Gross} {t.Discounts} {t.Net}").Order(StringComparer.Ordinal));
+                .Select(t => $"payor {t.PayorId} {t.PayorPosition} {t.Gross} {t.Discounts} {t.Net} {t.PayorCurrency} {t.PayorRate}").Order(StringComparer.Ordinal));
+            read.AddRange((await db.PrebillExchangeRates.AsNoTracking().Where(r => r.PrebillId == p.Id).ToListAsync(ct))
+                .Select(r => $"rate {r.FromCurrency} {r.ToCurrency} {r.Rate} {r.ReferenceDate} {r.RateDate} {r.Source} {r.Inverted} {r.LookbackDays}").Order(StringComparer.Ordinal));
             read.AddRange((await db.PrebillGroups.AsNoTracking().Where(g => g.PrebillId == p.Id).ToListAsync(ct))
                 .Select(g => $"group {g.GroupKey} {g.MatterPosition} {g.Lines} {g.Minutes} {g.ValueSum} {g.Amount}").Order(StringComparer.Ordinal));
             read.AddRange((await db.BillingPeriods.AsNoTracking().Where(x => x.PrebillId == p.Id).ToListAsync(ct))

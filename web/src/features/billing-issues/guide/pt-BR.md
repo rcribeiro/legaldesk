@@ -11,7 +11,8 @@ Uma **pendência de faturamento** é algo que impede o escritório de faturar co
 A geração de pré-faturas também registra aqui o que impede a pré-fatura de uma regra. Nesse caso a **regra inteira fica sem pré-fatura**, e as demais do lote seguem normalmente. Ela junta todas as causas que encontra de uma vez, para você corrigir tudo numa passada:
 
 - **Sem valor na tabela**, **sem período do profissional** ou **caso sem tabela de honorários**: algum lançamento não tem valor-hora. A pendência diz quantos lançamentos e profissionais.
-- **Moedas diferentes** ou **sem câmbio**: as horas de um caso estão em tabelas de moedas diferentes, ou numa moeda diferente da regra. Por enquanto a pré-fatura sai só na moeda da regra.
+- **Moedas diferentes**: as horas de um caso estão em tabelas de moedas diferentes; use uma tabela só por caso.
+- **Câmbio não cadastrado**: a pré-fatura precisa converter um valor (horas de uma tabela em outra moeda, parcela, valor mínimo, limite ou pagador em outra moeda) e não há cotação do par no dia anterior à geração nem nos dias úteis antes dele. A pendência diz o par e o dia; informe a cotação em Cotações e índices e gere de novo.
 - **Descontos maiores que o valor**: os descontos da regra passariam do valor dos honorários.
 - **Regra incompleta**, **honorário fixo incompleto** ou **parcela sem aprovação**: falta algo na regra, ou a regra exige aprovar as parcelas e uma que vence no período ainda não foi aprovada.
 - **Horas aguardando revisão por caso**: o escritório ligou **Segurar pré-faturas até a revisão por caso** (em Configurações) e algum lançamento do período ainda não foi revisado.

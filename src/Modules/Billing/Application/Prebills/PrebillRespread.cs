@@ -464,17 +464,19 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
         var carried = moved.Where(m => m.Kind == CapLedgerKind.Carry).Sum(m => m.Amount);
         var drawn = moved.Where(m => m.Kind == CapLedgerKind.Draw).Sum(m => m.Amount);
         var moves = new List<PrebillDraftCapMove>();
-        if (capped.Reserve - reserved is var r && r != 0m)
+        // In the cap's currency: converted back from the Pre-bill's when the caps were converted (billing-methods-m3b.md §3.4).
+        var (reserve, carry, draw) = terms.CapMoves(capped);
+        if (reserve - reserved is var r && r != 0m)
         {
             moves.Add(new(r > 0m ? CapLedgerKind.Reserve : CapLedgerKind.Release, r, currency));
         }
 
-        if (capped.Carry - carried is var c && c != 0m)
+        if (carry - carried is var c && c != 0m)
         {
             moves.Add(new(CapLedgerKind.Carry, c, currency));
         }
 
-        if (-capped.Draw - drawn is var d && d != 0m)
+        if (-draw - drawn is var d && d != 0m)
         {
             moves.Add(new(CapLedgerKind.Draw, d, currency));
         }

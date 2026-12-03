@@ -43,13 +43,25 @@ public sealed record PrebillDraft(
     PrebillMathTerms? Terms = null,
     IReadOnlyList<StoredGroup>? Groups = null,
     PrebillDraftStaged? Staged = null,
-    IReadOnlyDictionary<Guid, (decimal Gross, decimal Discounts)>? PayorSumsByMatter = null);
+    IReadOnlyDictionary<Guid, (decimal Gross, decimal Discounts)>? PayorSumsByMatter = null)
+{
+    /// <summary>The Exchange Rates it used, frozen on it (billing-methods-m3b.md §3.4): one per pair; empty in one currency.</summary>
+    public IReadOnlyList<FrozenRate> ExchangeRates { get; init; } = [];
+
+    /// <summary>The Payors whose invoices are in another currency: that currency and the frozen rate from the Pre-bill's (§3.4).</summary>
+    public IReadOnlyDictionary<Guid, (string Currency, decimal Rate)>? PayorCurrencies { get; init; }
+}
 
 /// <summary>
 /// The time lines left in the Item Stage (prebill-review §4 "Set-based emission"): the writer inserts them with one <c>INSERT … SELECT</c>
-/// and links the staged entries, so no line enters memory. Per Matter: its lines, minutes and exact value (the reconciliation's sums).
+/// and links the staged entries, so no line enters memory (the reconciliation's sums below).
+/// Per Matter: its lines, minutes and exact value in the Pre-bill's currency (Σ value × factor).
 /// </summary>
-public sealed record PrebillDraftStaged(PrebillLineKind Kind, int Count, IReadOnlyDictionary<Guid, (int Lines, int Minutes, decimal Value)> PerMatter);
+public sealed record PrebillDraftStaged(PrebillLineKind Kind, int Count, IReadOnlyDictionary<Guid, (int Lines, int Minutes, decimal Value)> PerMatter)
+{
+    /// <summary>Time valued in another currency: each Rate Table currency's frozen rate, the lines' factor (billing-methods-m3b.md §3.4); null in one currency.</summary>
+    public IReadOnlyDictionary<string, decimal>? Factors { get; init; }
+}
 
 /// <summary>
 /// What the Pre-bill moves of its arrangement's caps (billing-methods-m3.md §3.4-3.6): the unit writes each as a Cap Ledger row and adds it

@@ -52,7 +52,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         var row = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={arrangement["id"]}", ct))!["items"]![0]!;
         var page = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}", ct))!;
         Assert.Equal((1200.00m, 120.00m, 1080.00m), ((decimal)page["totals"]!["feesGross"]!, (decimal)page["totals"]!["discounts"]!, (decimal)page["totals"]!["total"]!));
-        Assert.Equal("prebill-math/2", (string)page["engineVersion"]!);
+        Assert.Equal("prebill-math/3", (string)page["engineVersion"]!);
         var section = await SectionAsync(s.Api, (string)row["id"]!, ct);
         var discount = section["discountLines"]!.AsArray().Single()!;
         Assert.Equal(("Desconto contratual", 10m, 120.00m), ((string)discount["label"]!, (decimal)discount["percent"]!, (decimal)discount["amount"]!));

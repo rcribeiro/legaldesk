@@ -483,7 +483,8 @@ internal sealed partial class PrebillService
 
     private static PrebillPayorView PayorView(PrebillPayorTotal t, IReadOnlyDictionary<Guid, string> names, bool amounts) => new(
         t.PayorPosition, t.PayorId, t.PersonId, t.PersonId is { } p ? names.GetValueOrDefault(p) : null, t.Share, t.OwnDiscountPercent,
-        amounts ? t.Gross : null, amounts ? t.Discounts : null, amounts ? t.Net : null);
+        amounts ? t.Gross : null, amounts ? t.Discounts : null, amounts ? t.Net : null,
+        t.PayorCurrency, amounts ? t.NetInPayorCurrency : null, t.PayorRate);
 
     /// <summary>The Persons' names in one query (none when there is nobody to name).</summary>
     private async Task<IReadOnlyDictionary<Guid, string>> PersonNamesAsync(IEnumerable<Guid> ids, CancellationToken ct)
@@ -593,8 +594,19 @@ public sealed record PrebillFlowStep(int Step, Guid ProfessionalId, string? Init
 public sealed record PrebillSectionPage(IReadOnlyList<PrebillSectionRow> Items, string? Next, int PageSize);
 
 /// <summary>A Payor's row: its share and own discount are terms (shown without amounts); gross, discounts and net are amounts.</summary>
+/// <param name="Currency">The currency of this Payor's invoices when it isn't the Pre-bill's (billing-methods-m3b.md §3.4); null otherwise.</param>
+/// <param name="NetInCurrency">The net in <paramref name="Currency"/> at the Pre-bill's frozen rate, <c>Round(net × rate)</c>.</param>
+/// <param name="Rate">The frozen rate from the Pre-bill's currency to <paramref name="Currency"/>.</param>
 public sealed record PrebillPayorView(
-    int Position, Guid PayorId, Guid? PersonId, string? Name, decimal? Share, decimal? OwnDiscountPercent, decimal? Gross, decimal? Discounts, decimal? Net);
+    int Position, Guid PayorId, Guid? PersonId, string? Name, decimal? Share, decimal? OwnDiscountPercent, decimal? Gross, decimal? Discounts, decimal? Net,
+    string? Currency = null, decimal? NetInCurrency = null, decimal? Rate = null);
+
+/// <summary>
+/// An Exchange Rate the Pre-bill used, frozen on it ("Câmbio da pré-fatura", billing-methods-m3b.md §3.4, §3.9): "1 from = rate to", the
+/// day of the rate and where it came from; <paramref name="LookbackDays"/> &gt; 0 when the day before the Pre-bill had none.
+/// </summary>
+public sealed record PrebillExchangeRateView(
+    string From, string To, decimal Rate, DateOnly ReferenceDate, DateOnly RateDate, string Source, string? Bulletin, bool Inverted, int LookbackDays);
 
 public sealed record PrebillPayorPage(IReadOnlyList<PrebillPayorView> Items, string? Next, int PageSize);
 

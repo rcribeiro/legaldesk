@@ -171,8 +171,10 @@ public sealed record MonthDiscounts(DateOnly Month, IReadOnlyList<string> Ids);
 /// from the stored groups: the method's terms, the lead Matter, and for a late period what its earlier Pre-bills billed.
 /// </summary>
 /// <param name="Mixed">Misto: Excess Periods and <see cref="PrebillLineKind.ExcessAllowance"/> lines; else Minimum Periods.</param>
-/// <param name="MinimumBase">The fixed base value (Valor mínimo's minimum), already corrected.</param>
-public sealed record PeriodTerms(bool Mixed, MinimumTerms? Minimum, decimal MinimumBase, ExcessTerms? Excess, Guid LeadMatter, IReadOnlyList<PeriodTerm> Periods)
+/// <param name="MinimumBase">The fixed base value (Valor mínimo's minimum), already corrected, in the fixed fee's currency.</param>
+/// <param name="Rate">The Exchange Rate from the fixed fee's currency to the Pre-bill's (billing-methods-m3b.md §3.4): the minimum and a Misto
+/// allowance given as a value are <c>Round(rate × value)</c>, as SISJURI's <c>ROUND(indice × valorbase, 2)</c>; 1 in one currency.</param>
+public sealed record PeriodTerms(bool Mixed, MinimumTerms? Minimum, decimal MinimumBase, ExcessTerms? Excess, Guid LeadMatter, IReadOnlyList<PeriodTerm> Periods, decimal Rate = 1m)
 {
     /// <summary>The first day of the period <paramref name="day"/> is in, or null (a day outside every period this Pre-bill bills).</summary>
     public DateOnly? RoundingPeriodOf(DateOnly day)
@@ -303,8 +305,8 @@ public static class PeriodAdjustments
     public static decimal Cents(decimal amount) => Money.Round(amount) + 0.00m;
 
     private static MinimumResult Bill(PeriodTerms terms, decimal hours, int minutes) => terms.Mixed
-        ? ExcessFee.Compute(terms.Excess ?? throw new InvalidOperationException("Misto terms without excess terms."), hours, minutes)
-        : MinimumFee.Compute(terms.Minimum ?? throw new InvalidOperationException("Valor mínimo terms without minimum terms."), terms.MinimumBase, hours, minutes);
+        ? ExcessFee.Compute(terms.Excess ?? throw new InvalidOperationException("Misto terms without excess terms."), hours, minutes, terms.Rate)
+        : MinimumFee.Compute(terms.Minimum ?? throw new InvalidOperationException("Valor mínimo terms without minimum terms."), terms.MinimumBase, hours, minutes, terms.Rate);
 }
 
 /// <summary>
@@ -320,6 +322,9 @@ public static class PeriodAdjustments
 /// <param name="Periods">Valor mínimo or Misto: the periods it bills; null for other methods.</param>
 /// <param name="Labels">Each arrangement discount's printed text (in the invoice language) and whether it is itemised.</param>
 /// <param name="CapOverall">The overall cap, shown on the cap lines.</param>
+/// <param name="CapRate">The Exchange Rate from the cap's currency to the Pre-bill's when they differ (billing-methods-m3b.md §3.4): then
+/// <paramref name="Cap"/> is converted and <paramref name="CapInCapCurrency"/> keeps the caps as found, so what the Pre-bill reserves,
+/// carries and draws goes back to the Cap Ledger in the cap's currency (<see cref="PrebillConversion.CapMoves"/>); null in one currency.</param>
 public sealed record PrebillMathTerms(
     IReadOnlyList<TermsMatter> Matters,
     IReadOnlyList<MathDiscount> Discounts,
@@ -330,7 +335,9 @@ public sealed record PrebillMathTerms(
     IReadOnlyList<InstalmentAmount>? Instalments = null,
     PeriodTerms? Periods = null,
     IReadOnlyList<DiscountLabel>? Labels = null,
-    decimal? CapOverall = null)
+    decimal? CapOverall = null,
+    decimal? CapRate = null,
+    MathCap? CapInCapCurrency = null)
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
@@ -343,6 +350,10 @@ public sealed record PrebillMathTerms(
         Cap is not null || InvoiceDiscount is not null || Periods is not null || Discounts.Any(d => d.Kind == DiscountKind.FixedAmount);
 
     public string ToJson() => JsonSerializer.Serialize(this, Options);
+
+    /// <summary>What <paramref name="outcome"/> moves of the caps, in the cap's currency (the Cap Ledger's): converted back when the caps were converted.</summary>
+    public (decimal Reserve, decimal Carry, decimal Draw) CapMoves(CapOutcome outcome) =>
+        CapRate is { } rate && CapInCapCurrency is { } original ? PrebillConversion.CapMoves(outcome, original, rate) : (outcome.Reserve, outcome.Carry, outcome.Draw);
 
     public static PrebillMathTerms FromJson(string json) =>
         JsonSerializer.Deserialize<PrebillMathTerms>(json, Options) ?? throw new JsonException("Empty Pre-bill terms.");

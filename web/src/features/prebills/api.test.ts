@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  convertedValue,
+  previousDay,
   batchProgress,
   batchSummary,
   canRerun,
@@ -128,4 +130,11 @@ test("section acts follow the reviewer, the Permissions and the states (prebill-
   assert.equal(sectionActions(review, false, none, "p1").conclude, false);
   assert.equal(isOpenPrebill("ReviewedWithRestrictions"), true);
   assert.equal(isOpenPrebill("Canceled"), false);
+});
+
+test("a converted line's amount and the day a rate is asked for (billing-methods-m3b.md §3.4)", () => {
+  assert.equal(convertedValue(4000, 5.1234), 20493.6);
+  assert.equal(convertedValue(1020, 5.1234), 5225.87);
+  assert.equal(previousDay("2027-03-01"), "2027-02-28");
+  assert.equal(previousDay("2027-01-01"), "2026-12-31");
 });

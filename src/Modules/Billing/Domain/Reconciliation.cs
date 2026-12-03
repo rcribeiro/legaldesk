@@ -31,7 +31,7 @@ public static class Reconciliation
             lines[line.MatterId] = (sum + (line.Value * line.Factor), count + 1);
         }
 
-        // The lines still in the Item Stage (set-based emission): their exact sums per Matter, at factor 1.
+        // The lines still in the Item Stage (set-based emission): their exact sums per Matter, already × their factor.
         foreach (var (matterId, own) in draft.Staged?.PerMatter ?? new Dictionary<Guid, (int Lines, int Minutes, decimal Value)>())
         {
             if (!sections.ContainsKey(matterId))

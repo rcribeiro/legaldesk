@@ -442,6 +442,47 @@ public sealed class PrebillMathTests
 
     private static decimal D(JsonNode? node) => decimal.Parse((string)node!, CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// Currency conversion (billing-methods-m3b.md §3.4, §5 examples 8 and 10): the caps converted to the Pre-bill's currency, and what a
+    /// Pre-bill reserves, carries and draws converted back to the cap's: the whole remaining or Carried Balance exactly, never a
+    /// round-trip cent; otherwise Round(amount / rate), never more than there was.
+    /// </summary>
+    [Fact]
+    public void Caps_in_another_currency_are_converted_and_reserved_back_without_a_round_trip_cent()
+    {
+        var cap = new MathCap(InvoiceCap: 300m, Carried: 60m, Remaining: 1000m, BillWhenExhausted: false);
+        var converted = PrebillConversion.Cap(cap, 5.1234m);
+        Assert.Equal((1537.02m, 307.40m, 5123.40m), (converted.InvoiceCap!.Value, converted.Carried, converted.Remaining!.Value));
+
+        // Fees cut to the whole remaining: USD 1.000,00 exactly.
+        Assert.Equal((1000m, 0m, 0m), PrebillConversion.CapMoves(new CapOutcome(8000m, 5123.40m, 5123.40m, 0m, 0m, []), cap with { InvoiceCap = null, Carried = 0m }, 5.1234m));
+
+        // Below the remaining: Round(4.000,00 / 5,0000) = USD 800,00 (example 8).
+        Assert.Equal((800m, 0m, 0m), PrebillConversion.CapMoves(new CapOutcome(4000m, 4000m, 4000m, 0m, 0m, []), cap with { InvoiceCap = null, Carried = 0m }, 5m));
+
+        // The whole Carried Balance drawn: USD 60,00 exactly; a carry: Round(carry / rate).
+        Assert.Equal((0m, 0m, 60m), PrebillConversion.CapMoves(new CapOutcome(1000m, 1307.40m, 0m, 0m, 307.40m, []), cap with { Remaining = null }, 5.1234m));
+        Assert.Equal((0m, Money.Round(462.98m / 5.1234m), 0m), PrebillConversion.CapMoves(new CapOutcome(2000m, 1537.02m, 0m, 462.98m, 0m, []), cap with { Remaining = null }, 5.1234m));
+
+        // One currency: as computed.
+        Assert.Equal((10m, 2m, 3m), PrebillConversion.CapMoves(new CapOutcome(0m, 0m, 10m, 2m, 3m, []), cap, 1m));
+
+        // Correction then conversion (example 10): USD 1.020,00 × 5,1234 = 5.225,868 → R$ 5.225,87.
+        Assert.Equal(5225.87m, PrebillConversion.Convert(1020.00m, 5.1234m));
+        // A Payor invoiced in USD (example 9): R$ 5.000,00 at 1 / 5,1234 kept to 10 decimals → USD 975,91.
+        Assert.Equal(975.91m, PrebillConversion.PayorNet(5000m, PrebillConversion.Factor(1m / 5.1234m)));
+    }
+
+    /// <summary>A Valor mínimo and a Misto allowance given as a value in another currency: Round(rate × value), as SISJURI (example 7).</summary>
+    [Fact]
+    public void A_minimum_and_a_value_allowance_in_another_currency_are_converted_once()
+    {
+        var minimum = MinimumFee.Compute(new MinimumTerms { Variant = MinimumVariant.Plain }, 2000m, 9000m, 1350, 5.1234m);
+        Assert.Equal((10246.80m, 1246.80m), (minimum.Minimum, minimum.Adjustment));
+        var excess = ExcessFee.Compute(new ExcessTerms { AllowanceKind = AllowanceKind.Value, AllowanceValue = 600m }, 4000m, 600, 5.1234m);
+        Assert.Equal((3074.04m, 925.96m), (excess.Minimum, excess.Billed));
+    }
+
     private static string M(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
 
     private static string[] Strings(JsonNode? node) => node!.AsArray().Select(x => (string)x!).ToArray();

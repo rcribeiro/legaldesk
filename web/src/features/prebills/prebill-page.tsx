@@ -14,6 +14,7 @@ import { formatDecimalHours } from "@/features/time-entries/duration";
 import { useI18n } from "@/i18n/i18n";
 import { cn } from "@/lib/utils";
 
+import { ExchangeRatesPanel } from "./exchange-rates";
 import { useGet } from "./use-get";
 
 import { isOpenPrebill, payorLabel, type Prebill, type PrebillBatch } from "./api";
@@ -383,6 +384,7 @@ export function PrebillPage() {
             )}
           </section>
         )}
+        <ExchangeRatesPanel prebillId={prebill.id} />
       </div>
 
       {prebill.billingIssueIds.length > 0 && prebill.batchId && (

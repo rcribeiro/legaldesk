@@ -86,6 +86,20 @@ A parte de cada pagador em cada caso é calculada pela mesma regra que gerou a p
 
 **O centavo que sobra.** Ao dividir um valor, cada parte é arredondada em centavos e as partes sempre somam exatamente o total. O centavo que sobra (ou falta) vai para a parte maior; em caso de empate, para o primeiro pagador da regra, ou para o caso de menor número. Por exemplo, R$ 100,01 dividido meio a meio fica R$ 50,00 para o primeiro pagador e R$ 50,01 para o segundo, pela ordem da regra.
 
+## Outra moeda e câmbio
+
+A pré-fatura é sempre na moeda da regra. Quando algo dela está em outra moeda, ela converte pelo câmbio e mostra o painel **Câmbio da pré-fatura** com cada taxa usada, o dia e a origem (PTAX de fechamento, informada pelo escritório ou migrada do sistema anterior).
+
+- **Que taxa é usada?** A do dia anterior ao dia em que a pré-fatura foi gerada. Sem cotação nesse dia (fim de semana, feriado), a do último dia útil com cotação, dentro dos dias úteis configurados (5, no padrão); o painel avisa "sem cotação em ...". Uma cotação informada pelo escritório vale antes da PTAX do mesmo dia, salvo se o escritório configurou o contrário.
+- **Sem taxa** no período, a regra fica com a pendência **Câmbio não cadastrado**, com o par e o dia; informe a cotação em [Administração › Cotações e índices](/indicators) e gere a pré-fatura de novo.
+- **Horas** valoradas por uma tabela em outra moeda: cada linha mostra o valor na moeda da tabela e "× taxa = valor convertido". O arredondamento é um só por grupo (caso, profissional, valor-hora e taxa): os centavos do caso podem diferir da soma das linhas convertidas uma a uma.
+- **Parcelas** de honorário fixo em outra moeda: cada parcela é convertida e arredondada em centavos.
+- **Valor mínimo** e **franquia em valor** do misto em outra moeda: o valor é convertido uma vez e arredondado antes de comparar com as horas.
+- **Limites** em outra moeda: o limite por fatura, o saldo a faturar e o que resta do limite do contrato são convertidos para a moeda da pré-fatura. O que a pré-fatura reserva ou guarda volta para a moeda do limite; quando a pré-fatura usa todo o restante, a reserva é exatamente o restante, sem centavo de diferença.
+- **Pagador** com faturas em outra moeda: a aba **Pagadores** mostra, abaixo do líquido, o valor na moeda dele.
+
+A taxa fica gravada na pré-fatura: revisar a pré-fatura não muda o câmbio.
+
 ## Casos, profissionais e histórico
 
 A pré-fatura abre pelo resumo: totais, quantos casos, lançamentos e horas ela tem e os maiores pagadores. Embaixo, as abas:

@@ -237,7 +237,9 @@ internal sealed class PrebillUnitRunner(
         db.PrebillDiscounts.AddRange(draft.Discounts.Take(GroupBatch).Select(d => PrebillDiscount.Create(prebill.Id, d, now)));
         // One row per Payor with its sums (prebill-review §3.1). Payor × Matter amounts are not stored while the Pre-bill is in review:
         // pages compute them on read with the same split (§3.8.9); the Draft Invoice and Invoice materialise them at issue (M5).
-        db.PrebillPayorTotals.AddRange(PrebillPayorTotal.Of(prebill.Id, draft.PayorAmounts, PrebillSnapshot.Payors(draft.Snapshot), now));
+        db.PrebillPayorTotals.AddRange(PrebillPayorTotal.Of(prebill.Id, draft.PayorAmounts, PrebillSnapshot.Payors(draft.Snapshot), now, draft.PayorCurrencies));
+        // The Exchange Rates it used, frozen (billing-methods-m3b.md §3.4): a handful of rows, with the header.
+        db.PrebillExchangeRates.AddRange(draft.ExchangeRates.Select(r => PrebillExchangeRate.Create(prebill.Id, r, now)));
         db.PrebillTotals.Add(PrebillTotalsRow.Of(prebill));
         // The first batch of rounding groups goes with the header (most Pre-bills have a handful); the rest below, in batches.
         var firstGroups = (draft.Groups ?? []).Take(GroupBatch).ToList();
@@ -322,7 +324,7 @@ internal sealed class PrebillUnitRunner(
         // (prebill-review §4 steps 4 and 6): no line enters memory, ≈ 30 statements per unit whatever its size.
         if (draft.Staged is { } staged)
         {
-            var inserted = await StagedLines.InsertAsync(db, prebill.Id, staged.Kind, mixed, ct);
+            var inserted = await StagedLines.InsertAsync(db, prebill.Id, staged.Kind, mixed, ct, staged.Factors);
             if (inserted != staged.Count)
             {
                 throw new InvalidOperationException($"{staged.Count} entries staged, {inserted} lines inserted: a staged entry without its section.");

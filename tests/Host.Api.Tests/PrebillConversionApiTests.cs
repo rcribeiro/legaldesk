@@ -1,0 +1,399 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using LegalDesk.Modules.Billing.Application.Prebills;
+using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Platform.Jobs.Contracts;
+using LegalDesk.Platform.Tenancy;
+using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.Platform.Tenancy.Contracts;
+using LegalDesk.TestSupport;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LegalDesk.Host.Api.Tests;
+
+/// <summary>
+/// Currency conversion in emission (docs/specs/billing-methods-m3b.md §3.4, §5 examples 5, 7, 8 and 9), on both emission paths: the
+/// set-based Item Stage path and the item-by-item one must write the same Pre-bill. The day is fixed (Wednesday 10/03/2027, so the rate
+/// is Tuesday's); a typed USD → BRL rate of 5,1234. Synthetic data only.
+/// </summary>
+[Collection(nameof(PrebillCoreApiTests))]
+public sealed class PrebillConversionApiTests(DatabaseFixture database)
+{
+    private const decimal Rate = 5.1234m;
+
+    [Fact(Timeout = 600_000)]
+    [QueryBudget("GET /api/prebills/{id}/exchange-rates")]
+    public async Task Hours_minimum_cap_and_Payor_in_another_currency_are_converted_at_the_frozen_rate_on_both_paths()
+    {
+        await using var w = await World.CreateAsync(database, "pe_conv");
+        var ct = TestContext.Current.CancellationToken;
+
+        // No rate yet: missing-exchange-rate naming the pair and the day wanted, on both paths.
+        foreach (var itemByItem in new[] { false, true })
+        {
+            var issues = await w.IssuesAsync(w.Hourly, itemByItem);
+            var missing = Assert.Single(issues, i => i.Code == EmissionGenerator.MissingExchangeRate && i.MatterId == Guid.Parse(w.M1));
+            Assert.Contains("\"from\":\"USD\"", missing.Detail, StringComparison.Ordinal);
+            Assert.Contains("\"date\":\"2027-03-09\"", missing.Detail, StringComparison.Ordinal);
+        }
+
+        await w.Api.PutAsJsonAsync("/api/exchange-rates", new { from = "USD", to = "BRL", date = "2027-03-09", rate = Rate }, ct).OkAsync(ct);
+
+        // Each unit by both paths: the same rows.
+        foreach (var arrangement in new[] { w.Hourly, w.Minimum, w.Capped })
+        {
+            var setBased = await w.ProbeAsync(arrangement, itemByItem: false);
+            var itemByItem = await w.ProbeAsync(arrangement, itemByItem: true);
+            Assert.Equal(setBased, itemByItem);
+            Assert.Equal("generated", setBased[0]);
+        }
+
+        // Then for real, set-based.
+        var prebills = await w.CommitAsync([w.Hourly, w.Minimum, w.Capped]);
+
+        // Example 5: 10 h at USD 400,00 on a BRL arrangement → Round(4.000,00 × 5,1234) = R$ 20.493,60; the lines keep USD and the factor.
+        var hourly = await w.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebills[w.Hourly]}", ct);
+        Assert.Equal(20493.60m, (decimal)hourly!["totals"]!["feesGross"]!);
+        Assert.Equal("prebill-math/3", (string)hourly["engineVersion"]!);
+        var lines = (await w.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebills[w.Hourly]}/lines?pageSize=200", ct))!["items"]!.AsArray();
+        Assert.All(lines, l => Assert.Equal((Rate, "USD"), ((decimal)l!["factor"]! / 1.0000000000000000000000000000m, (string)l["rateCurrency"]!)));
+        var measured = await w.Api.MeasuredAsync("GET /api/prebills/{id}/exchange-rates", new HttpRequestMessage(HttpMethod.Get, $"/api/prebills/{prebills[w.Hourly]}/exchange-rates"), ct);
+        var rates = (await measured.Content.ReadFromJsonAsync<JsonArray>(ct))!;
+        static decimal Canonical(decimal d) => d / 1.0000000000000000000000000000m;
+        Assert.Equal(["USD>BRL 5.1234 2027-03-09 Tenant", "BRL>USD 0.1951828864 2027-03-09 Tenant"],
+            rates.Select(r => string.Create(CultureInfo.InvariantCulture, $"{r!["from"]}>{r["to"]} {Canonical((decimal)r["rate"]!)} {r["rateDate"]} {r["source"]}")).OrderByDescending(x => x, StringComparer.Ordinal));
+
+        // Example 9: the Holding pays half in USD; its net R$ 10.246,80 at 1 / 5,1234 → Round(10.246,80 × 0,1951828864) = USD 2.000,00.
+        var payors = (await w.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebills[w.Hourly]}/payors", ct))!["items"]!.AsArray();
+        var holding = Assert.Single(payors, p => (string?)p!["currency"] == "USD")!;
+        Assert.Equal(10246.80m, (decimal)holding["net"]!);
+        Assert.Equal(Money.Round(10246.80m * 0.1951828864m), (decimal)holding["netInCurrency"]!);
+
+        // Example 7: a minimum of USD 2.000,00 → M = Round(5,1234 × 2.000,00) = 10.246,80; hours R$ 9.000,00 → top-up 1.246,80.
+        var minimum = await w.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebills[w.Minimum]}", ct);
+        Assert.Equal(10246.80m, (decimal)minimum!["totals"]!["feesGross"]!);
+        var adjustment = (await w.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebills[w.Minimum]}/lines?kind=MinimumAdjustment", ct))!["items"]!.AsArray();
+        Assert.Equal(1246.80m, (decimal)Assert.Single(adjustment)!["value"]!);
+
+        // Example 8: USD 1.000,00 left of the overall cap → R$ 5.123,40; fees R$ 8.000,00 are cut to it and the Cap Ledger reserves
+        // USD 1.000,00 exactly (no round-trip cent).
+        var capped = await w.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebills[w.Capped]}", ct);
+        Assert.Equal(5123.40m, (decimal)capped!["totals"]!["feesNet"]!);
+        await using (var scope = w.Factory.Services.CreateTenantScope(w.Tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var id = Guid.Parse(prebills[w.Capped]);
+            var reserved = await db.CapLedger.AsNoTracking().Where(e => e.PrebillId == id && e.Kind == CapLedgerKind.Reserve).Select(e => new { e.Amount, e.Currency }).SingleAsync(ct);
+            Assert.Equal((1000.00m, "USD"), (reserved.Amount, reserved.Currency));
+        }
+    }
+
+    /// <summary>A firm with a USD Rate Table and three BRL arrangements (hourly with a USD Payor, a USD minimum, a USD cap).</summary>
+    private sealed class World : IAsyncDisposable
+    {
+        private readonly ApiFactory baseFactory;
+        private readonly EmissionOptions options;
+
+        private World(ApiFactory baseFactory, WebApplicationFactory<Program> factory, EmissionOptions options, HttpClient api, string tenant, CancellationToken ct)
+        {
+            this.baseFactory = baseFactory;
+            Factory = factory;
+            this.options = options;
+            Api = api;
+            Tenant = tenant;
+            Ct = ct;
+        }
+
+        public WebApplicationFactory<Program> Factory { get; }
+        public HttpClient Api { get; }
+        public string Tenant { get; }
+        public CancellationToken Ct { get; }
+        public string M1 { get; private set; } = "";
+        public string Hourly { get; private set; } = "";
+        public string Minimum { get; private set; } = "";
+        public string Capped { get; private set; } = "";
+
+        public static async Task<World> CreateAsync(DatabaseFixture database, string tenant)
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var options = new EmissionOptions();
+            var baseFactory = new ApiFactory(database);
+            // Wednesday 10/03/2027 in Brasília.
+            var clock = new FixedTime(new DateTimeOffset(2027, 3, 10, 15, 0, 0, TimeSpan.Zero));
+            var factory = baseFactory.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
+            {
+                services.AddSingleton(TestJob.Options);
+                services.AddSingleton(options);
+                services.AddSingleton<TimeProvider>(clock);
+            }));
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, ct);
+            }
+
+            var api = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+            Assert.Equal(HttpStatusCode.OK, (await api.GetAsync("/api/me/access", ct)).StatusCode);
+            var w = new World(baseFactory, factory, options, api, tenant, ct);
+            await w.BuildAsync();
+            return w;
+        }
+
+        private async Task<string> Id(Task<HttpResponseMessage> call) => (string)(await call.OkAsync(Ct, HttpStatusCode.Created))["id"]!;
+
+        private async Task BuildAsync()
+        {
+            var sr = await Id(Api.PostAsJsonAsync("/api/professional-categories", new { code = "SR", name = "Sócio" }, Ct));
+            async Task<string> TableAsync(string code, string currency, decimal rate)
+            {
+                var table = await Id(Api.PostAsJsonAsync("/api/rate-tables", new { code, name = code, currency, effectiveFrom = "2026-01-01" }, Ct));
+                var created = (await Api.GetFromJsonAsync<JsonObject>($"/api/rate-tables/{table}", Ct))!;
+                await Api.PutAsJsonAsync($"/api/rate-tables/{table}/versions/2026-01", new { version = (int)created["version"]!, rates = new[] { new { categoryId = sr, rate } } }, Ct).OkAsync(Ct);
+                return table;
+            }
+
+            var pad = await TableAsync("PAD", "BRL", 400m);
+            var usd = await TableAsync("USD", "USD", 400m);
+            var cf = await Id(Api.PostAsJsonAsync("/api/professionals", new
+            {
+                personId = await Id(Api.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Carlos Fictício", taxId = "11144477735" }, Ct)),
+                initials = "CF",
+                startedOn = "2024-01-02",
+                period = new { officeId = await StaffReferences.OfficeAsync(Api), practiceGroupId = await StaffReferences.PracticeGroupAsync(Api), categoryId = sr, partner = false, dailyHours = 8m },
+            }, Ct));
+            var client = await Id(Api.PostAsJsonAsync("/api/clients", new
+            {
+                person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+            }, Ct));
+            await Api.PutAsJsonAsync($"/api/clients/{client}/rate-default", new { version = 0, rateTableId = pad }, Ct).OkAsync(Ct);
+            var matters = new List<string>();
+            for (var i = 1; i <= 3; i++)
+            {
+                matters.Add(await Id(Api.PostAsJsonAsync("/api/matters", new { clientId = client, title = $"Caso Fictício {i}", openedOn = "2026-01-05" }, Ct)));
+            }
+
+            M1 = matters[0];
+            var activity = await Id(Api.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, Ct));
+            var holding = await Id(Api.PostAsJsonAsync("/api/persons", new { kind = "Company", name = "Fictícia Holding S.A.", taxId = "45.997.418/0001-53" }, Ct));
+            var types = (await Api.GetFromJsonAsync<JsonArray>("/api/fee-types", Ct))!;
+            string Type(string code) => (string)types.Single(t => (string)t!["code"]! == code)!["id"]!;
+
+            // M1: valued on the USD table; half paid by the Holding, in USD.
+            var terms = (await Api.GetFromJsonAsync<JsonObject>($"/api/matters/{M1}/rate-terms", Ct))!["terms"]!.AsArray().Single()!;
+            await Api.PutAsJsonAsync($"/api/matters/{M1}/rate-terms", new
+            {
+                terms = new[] { new { id = (string)terms["id"]!, version = (int)terms["version"]!, effectiveFrom = (string)terms["effectiveFrom"]!, rateTableId = usd, inheritParentRules = true } },
+            }, Ct).OkAsync(Ct);
+            Hourly = await PutAsync(M1, null, b =>
+            {
+                var owner = (string)b["payors"]![0]!["personId"]!;
+                b["payors"] = new JsonArray(
+                    new JsonObject { ["personId"] = owner, ["share"] = 50m },
+                    new JsonObject { ["personId"] = holding, ["share"] = 50m, ["overrides"] = new JsonObject { ["currency"] = "USD" } });
+            });
+
+            // M2: Valor mínimo of USD 2.000,00 a month from February 2027.
+            Minimum = await PutAsync(matters[1], Type("MINIMO"), b =>
+                b["fixedFee"] = new JsonObject { ["currency"] = "USD", ["baseValue"] = 2000m, ["periodicityMonths"] = 1, ["referenceStart"] = "2027-02-01", ["correction"] = "None" });
+
+            // M3: an overall cap of USD 3.000,00 with USD 2.000,00 consumed before.
+            Capped = await PutAsync(matters[2], Type("HORA-LG"), b => b["caps"] = new JsonObject { ["currency"] = "USD", ["overallAmount"] = 3000m, ["openingConsumed"] = 2000m });
+
+            // February's time: 10 h on M1 (USD 4.000,00); 22,5 h on M2 (R$ 9.000,00); 20 h on M3 (R$ 8.000,00).
+            async Task EntriesAsync(string matter, int minutes)
+            {
+                for (var day = 1; minutes > 0; day++)
+                {
+                    var today = Math.Min(minutes, 300);
+                    await Api.PostAsJsonAsync("/api/time-entries", new
+                    {
+                        professionalId = cf, matterId = matter, activityTypeId = activity, workedOn = $"2027-02-{day:00}", minutes = today, narrative = "Pesquisa fictícia", billable = true,
+                    }, Ct).OkAsync(Ct, HttpStatusCode.Created);
+                    minutes -= today;
+                }
+            }
+
+            await EntriesAsync(M1, 600);
+            await EntriesAsync(matters[1], 1350);
+            await EntriesAsync(matters[2], 1200);
+        }
+
+        private async Task<string> PutAsync(string matter, string? feeType, Action<JsonObject> terms)
+        {
+            var a = await Api.OwnArrangementAsync(matter, Ct);
+            var body = new JsonObject
+            {
+                ["version"] = (int)a["version"]!,
+                ["name"] = (string)a["name"]!,
+                ["feeTypeId"] = feeType ?? (string?)a["feeType"]?["id"],
+                ["currency"] = "BRL",
+                ["invoiceLanguage"] = (string)a["invoiceLanguage"]!,
+                ["payors"] = new JsonArray([.. a["payors"]!.AsArray().Select(p => (JsonNode)new JsonObject { ["personId"] = (string)p!["personId"]!, ["share"] = (decimal)p["share"]! })]),
+            };
+            terms(body);
+            var saved = await Api.PutAsJsonAsync($"/api/billing-arrangements/{a["id"]}", body, Ct).OkAsync(Ct);
+            Assert.Equal("Ready", (string)saved["status"]!);
+            return (string)a["id"]!;
+        }
+
+        public async Task<IReadOnlyList<EmissionIssue>> IssuesAsync(string arrangement, bool itemByItem)
+        {
+            IReadOnlyList<EmissionIssue> issues = [];
+            await RunBatchAsync([arrangement], async units =>
+            {
+                options.ItemByItem = itemByItem;
+                options.BeforeCommit = (_, result, _, _) =>
+                {
+                    issues = result is PrebillIssuesFound found ? found.Issues : [];
+                    throw new RolledBack();
+                };
+                await RunUnitAsync(units.Single());
+                return true;
+            });
+            return issues;
+        }
+
+        /// <summary>What one arrangement's unit writes by one path, as sorted text, rolled back.</summary>
+        public async Task<List<string>> ProbeAsync(string arrangement, bool itemByItem)
+        {
+            List<string> read = [];
+            await RunBatchAsync([arrangement], async units =>
+            {
+                options.ItemByItem = itemByItem;
+                options.BeforeCommit = async (db, result, prebill, ct) =>
+                {
+                    read = await ReadAsync(db, result, prebill, ct);
+                    throw new RolledBack();
+                };
+                await RunUnitAsync(units.Single());
+                return true;
+            });
+            return read;
+        }
+
+        /// <summary>A batch run for real (set-based): each arrangement's Pre-bill id.</summary>
+        public async Task<Dictionary<string, string>> CommitAsync(IReadOnlyList<string> arrangements)
+        {
+            var written = new Dictionary<string, string>();
+            options.ItemByItem = false;
+            options.BeforeCommit = async (db, _, prebill, ct) =>
+            {
+                if (prebill is { } id)
+                {
+                    written[(await db.Prebills.AsNoTracking().SingleAsync(p => p.Id == id, ct)).ArrangementId.ToString()] = id.ToString();
+                }
+            };
+            await RunBatchAsync(arrangements, async units =>
+            {
+                foreach (var unit in units)
+                {
+                    await RunUnitAsync(unit);
+                }
+
+                return false;
+            });
+            Assert.Equal(arrangements.Count, written.Count);
+            return written;
+        }
+
+        private async Task RunBatchAsync(IReadOnlyList<string> arrangements, Func<IReadOnlyList<Guid>, Task<bool>> work)
+        {
+            await using (var scope = Factory.Services.CreateTenantScope(Tenant))
+            {
+                await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Messaging.Contracts.IOutboxDrain>().DrainAsync("valuation", Ct);
+            }
+
+            var batch = (string)(await Api.PostAsJsonAsync("/api/prebill-batches", new { arrangementIds = arrangements, feesFrom = "2027-02-01", feesTo = "2027-02-28" }, Ct)
+                .OkAsync(Ct, HttpStatusCode.Accepted))["id"]!;
+            await RunAsync("prebill-batch", Guid.Parse(batch));
+            var units = (await Api.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}/units?pageSize=100", Ct))!["items"]!.AsArray()
+                .Select(u => Guid.Parse((string)u!["id"]!)).ToList();
+            try
+            {
+                if (await work(units))
+                {
+                    await Api.PostAsync($"/api/prebill-batches/{batch}/cancel", null, Ct).OkAsync(Ct);
+                    options.BeforeCommit = null;
+                    foreach (var unit in units)
+                    {
+                        await RunAsync("prebill-unit", unit);
+                    }
+                }
+            }
+            finally
+            {
+                options.BeforeCommit = null;
+                options.ItemByItem = false;
+            }
+        }
+
+        private async Task RunAsync(string kind, Guid subject)
+        {
+            await using var scope = Factory.Services.CreateTenantScope(Tenant);
+            var handler = scope.ServiceProvider.GetServices<IJobHandler>().Single(h => h.Kind == kind);
+            await handler.RunAsync(new JobRun(Guid.NewGuid(), subject, 1, "ana.admin"), Ct);
+        }
+
+        private async Task RunUnitAsync(Guid unit)
+        {
+            try
+            {
+                await RunAsync("prebill-unit", unit);
+            }
+            catch (RolledBack)
+            {
+            }
+        }
+
+        private static async Task<List<string>> ReadAsync(BillingDbContext db, PrebillUnitResult result, Guid? prebillId, CancellationToken ct)
+        {
+            if (result is PrebillIssuesFound found)
+            {
+                return ["issues", .. found.Issues.Select(i => $"issue {i.Code} {i.MatterId} {i.Items} {i.Detail}").Order(StringComparer.Ordinal)];
+            }
+
+            if (prebillId is null)
+            {
+                return [$"other {result.GetType().Name}"];
+            }
+
+            var p = await db.Prebills.AsNoTracking().SingleAsync(x => x.Id == prebillId, ct);
+            var read = new List<string> { "generated", $"prebill {p.FeesGross} {p.Discounts} {p.FeesNet} {p.LineCount} {p.Minutes} {p.MathTerms}" };
+            read.AddRange((await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == p.Id).ToListAsync(ct))
+                .Select(l => $"line {l.MatterPosition}#{l.LineOrdinal} {l.Kind} {(l.Kind == PrebillLineKind.Time ? l.SourceId : "")} {l.Day} {l.Value} {l.Minutes} {l.Rate} {l.RateCurrency} {l.Factor} {l.Instalment}")
+                .Order(StringComparer.Ordinal));
+            read.AddRange((await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == p.Id).ToListAsync(ct))
+                .Select(s => $"section {s.Position} {s.FeesGross} {s.Discounts} {s.FeesNet} {s.Lines} {s.Minutes}").Order(StringComparer.Ordinal));
+            read.AddRange((await db.PrebillPayorTotals.AsNoTracking().Where(t => t.PrebillId == p.Id).ToListAsync(ct))
+                .Select(t => $"payor {t.PayorPosition} {t.Gross} {t.Discounts} {t.Net} {t.PayorCurrency} {t.PayorRate}").Order(StringComparer.Ordinal));
+            read.AddRange((await db.PrebillGroups.AsNoTracking().Where(g => g.PrebillId == p.Id).ToListAsync(ct))
+                .Select(g => $"group {g.GroupKey} {g.Lines} {g.Minutes} {g.ValueSum} {g.Amount}").Order(StringComparer.Ordinal));
+            read.AddRange((await db.PrebillExchangeRates.AsNoTracking().Where(r => r.PrebillId == p.Id).ToListAsync(ct))
+                .Select(r => $"rate {r.FromCurrency} {r.ToCurrency} {r.Rate} {r.RateDate} {r.Source}").Order(StringComparer.Ordinal));
+            read.AddRange((await db.CapLedger.AsNoTracking().Where(e => e.PrebillId == p.Id).ToListAsync(ct))
+                .Select(e => $"cap {e.Kind} {e.Amount} {e.Currency}").Order(StringComparer.Ordinal));
+            var periods = await db.BillingPeriods.AsNoTracking().Where(x => x.ArrangementId == p.ArrangementId).Select(x => new { x.Id, x.Kind, x.FromMonth }).ToListAsync(ct);
+            return [.. read.Select(r => periods.Aggregate(r, (text, x) => text.Replace(x.Id.ToString(), $"{x.Kind}:{x.FromMonth:yyyy-MM}", StringComparison.OrdinalIgnoreCase)))];
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await Factory.DisposeAsync();
+            await baseFactory.DisposeAsync();
+        }
+
+        private sealed class RolledBack : Exception
+        {
+        }
+
+        private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+        {
+            public override DateTimeOffset GetUtcNow() => now;
+        }
+    }
+}
