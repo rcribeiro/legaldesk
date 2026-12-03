@@ -26,7 +26,7 @@ internal sealed class PrebillValuesChanged(BillingDbContext db, BillingClock clo
             var ids = chunk.ToList();
             lines.AddRange((await db.PrebillLines.AsNoTracking()
                     .Where(l => l.Kind == PrebillLineKind.Time && ids.Contains(l.SourceId))
-                    .Join(db.Prebills.Where(p => p.State == PrebillState.InReview), l => l.PrebillId, p => p.Id, (l, p) => new { l.PrebillId, l.SourceId, l.Fingerprint })
+                    .Join(db.Prebills.Where(p => PrebillStates.Open.Contains(p.State)), l => l.PrebillId, p => p.Id, (l, p) => new { l.PrebillId, l.SourceId, l.Fingerprint })
                     .ToListAsync(ct))
                 .Select(l => (l.PrebillId, l.SourceId, l.Fingerprint)));
         }
@@ -78,7 +78,7 @@ internal sealed class PrebillValuesChanged(BillingDbContext db, BillingClock clo
     private async Task ApplyAsync(Guid prebillId, decimal delta, bool differs, string cause, int lines, CancellationToken ct)
     {
         var prebill = await db.Prebills.FirstAsync(p => p.Id == prebillId, ct);
-        if (prebill.State != PrebillState.InReview)
+        if (!PrebillStates.IsOpen(prebill.State))
         {
             return;
         }

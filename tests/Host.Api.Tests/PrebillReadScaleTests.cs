@@ -30,7 +30,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
     private static readonly Dictionary<string, int> Bytes = new(StringComparer.Ordinal)
     {
         ["summary"] = 50_000,
-        ["matters"] = 30_000,
+        ["matters"] = 45_000, // 100 rows with their review (state, reviewer, flow position): prebill-review §8 step 7
         ["section"] = 30_000,
         ["section-payors"] = 30_000,
         ["lines"] = 80_000,

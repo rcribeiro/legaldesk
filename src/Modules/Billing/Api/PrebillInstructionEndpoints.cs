@@ -19,27 +19,29 @@ internal static class PrebillInstructionEndpoints
 {
     public static void Map(IEndpointRouteBuilder endpoints)
     {
+        // Reads and section-level writes: whoever may see the Pre-bill (prebills.view, a review Permission, or a Section Reviewer of one of
+        // its sections, prebill-review §3.2); the service decides who writes at each level (a section's own reviewer included).
         var group = endpoints.MapGroup("/api/prebills/{id:guid}/instructions").WithTags("Pre-bills");
         group.MapGet("/", async (Guid id, PrebillInstructionLevel? level, PrebillInstructionKind? kind, Guid? matterId, Guid? lineId, string? after, int? pageSize,
             PrebillInstructions service, CancellationToken ct) =>
             await service.ListAsync(id, new PrebillInstructionQuery(level, kind, matterId, lineId, after, pageSize ?? PrebillInstructions.PageSizeMax), ct) is { } page
                 ? Results.Ok(page)
                 : Results.NotFound())
-            .RequirePermission(Permissions.PrebillsView, Permissions.PrebillsReviewEdit);
+            .RequireAuthorization().AddEndpointFilter(PrebillEndpoints.Visible);
         group.MapPost("/", async (Guid id, CreateInstruction request, PrebillInstructions service, HttpContext http, CancellationToken ct) =>
             Http(await service.CreateAsync(id, request, IdempotencyKey(http), await ActorAsync(http), ct), created: true))
-            .RequirePermission(Permissions.PrebillsView, Permissions.PrebillsReviewEdit);
+            .RequireAuthorization().AddEndpointFilter(PrebillEndpoints.Visible);
         group.MapPut("/{instructionId:guid}", async (Guid id, Guid instructionId, UpdateInstruction request, PrebillInstructions service, HttpContext http, CancellationToken ct) =>
             Http(await service.UpdateAsync(id, instructionId, request, await ActorAsync(http), ct)))
-            .RequirePermission(Permissions.PrebillsView, Permissions.PrebillsReviewEdit);
+            .RequireAuthorization().AddEndpointFilter(PrebillEndpoints.Visible);
         group.MapDelete("/{instructionId:guid}", async (Guid id, Guid instructionId, int? version, PrebillInstructions service, HttpContext http, CancellationToken ct) =>
             version is not { } v
                 ? Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = new[] { new FieldProblem("version", "required", "Send the version you read.") } })
                 : await service.DeleteAsync(id, instructionId, v, await ActorAsync(http), ct) is var outcome && outcome.Value ? Results.NoContent() : Http(outcome))
-            .RequirePermission(Permissions.PrebillsView, Permissions.PrebillsReviewEdit);
+            .RequireAuthorization().AddEndpointFilter(PrebillEndpoints.Visible);
         group.MapPost("/compose", async (Guid id, ComposeText request, PrebillInstructions service, HttpContext http, CancellationToken ct) =>
             Http(await service.ComposeAsync(id, request, await ActorAsync(http), ct)))
-            .RequirePermission(Permissions.PrebillsView, Permissions.PrebillsReviewEdit);
+            .RequireAuthorization().AddEndpointFilter(PrebillEndpoints.Visible);
         group.MapPost("/replicate", async (Guid id, ReplicateText request, PrebillInstructions service, HttpContext http, CancellationToken ct) =>
             Http(await service.ReplicateAsync(id, request, await ActorAsync(http), ct)))
             .RequirePermission(Permissions.PrebillsReviewEdit);

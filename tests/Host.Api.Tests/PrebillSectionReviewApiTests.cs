@@ -1,0 +1,447 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using LegalDesk.Modules.Billing.Application.Prebills;
+using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Jobs.Application;
+using LegalDesk.Platform.Tenancy;
+using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.TestSupport;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LegalDesk.Host.Api.Tests;
+
+/// <summary>
+/// Sections and reviewers (docs/specs/prebill-review.md §3.2, §3.3, plan step 7; Examples 9 and 12): generation copies each section's
+/// reviewer flow (Responsible Partner, Matter Reviewer, Other Reviewers with a User); conclude, conclude with restrictions, reopen,
+/// return, delegate, take over and move along the flow, one by one and in bulk by filter; the roll-up to <i>Revisada</i> (±) and back;
+/// concluding marks the section's entries Reviewed; <i>Minhas revisões</i> and Section Reviewer visibility without <c>prebills.view</c>.
+/// Synthetic data: Professionals Carla, Bruno, Marina (partners with Users), Xavier (no User), Diego (Faturista); Matters M1-M3.
+/// </summary>
+[Collection(nameof(PrebillCoreApiTests))]
+public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
+{
+    [Fact(Timeout = 240_000)]
+    [QueryBudget("POST /api/prebills/{id}/sections/{matterId}/conclude")]
+    [QueryBudget("POST /api/prebills/{id}/sections/{matterId}/delegate")]
+    public async Task Sections_roll_up_return_and_move_between_reviewers_as_LegalDesk_12()
+    {
+        var s = await SetupAsync("pr_sections");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var prebill = await GenerateAsync(s);
+        var carla = s.As("carla.partner");
+        var bruno = s.As("bruno.lawyer");
+        var marina = s.As("marina.manager");
+        var diego = s.As("diego.billing");
+
+        // Generation copied the flows: M1 Carla; M2 Bruno; M3 Marina → Bruno → Carla (Xavier has no User and is left out).
+        var sections = await SectionsAsync(s.Admin, prebill);
+        Assert.Equal(["Pending", "Pending", "Pending"], sections.Select(x => (string)x["review"]!["state"]!));
+        Assert.Equal([s.Carla, s.Bruno, s.Marina], sections.Select(x => (string)x["review"]!["reviewerId"]!));
+        var detail = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters/{s.M3}", ct))!;
+        Assert.Equal([s.Marina, s.Bruno, s.Carla], detail["flow"]!.AsArray().Select(f => (string)f!["professionalId"]!));
+        var summary = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!;
+        Assert.Equal(3, (int)summary["sectionStates"]!["pending"]!);
+
+        // Visibility (Example 12): Bruno, a Section Reviewer without prebills.view, sees the Pre-bill and lists it under Minhas revisões;
+        // Gabi, who reviews nothing, gets 403.
+        Assert.Equal(HttpStatusCode.OK, (await bruno.GetAsync($"/api/prebills/{prebill}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await bruno.GetAsync($"/api/prebills/{prebill}/matters?reviewer=me", ct)).StatusCode);
+        var mine = (await bruno.GetFromJsonAsync<JsonObject>("/api/prebills?tab=mine-to-review", ct))!;
+        Assert.Equal(prebill.ToString(), (string)Assert.Single(mine["items"]!.AsArray())!["id"]!);
+        Assert.Equal(1, (int)mine["counts"]!["mineToReview"]!);
+        var gabi = s.As("gabi.paralegal");
+        Assert.Equal(HttpStatusCode.Forbidden, (await gabi.GetAsync($"/api/prebills/{prebill}", ct)).StatusCode);
+        Assert.Empty((await gabi.GetFromJsonAsync<JsonObject>("/api/prebills", ct))!["items"]!.AsArray());
+
+        // A Section Reviewer writes Matter-level instructions on his own open section, as a review-edit holder does, and not on another's;
+        // the Pre-bill level stays review-edit only (prebill-review §3.7).
+        var own = await bruno.PostAsJsonAsync($"/api/prebills/{prebill}/instructions", new { level = "Matter", kind = "Instruction", matterId = s.M2, text = "Conferir audiência" }, ct);
+        Assert.Equal(HttpStatusCode.Created, own.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await bruno.PostAsJsonAsync($"/api/prebills/{prebill}/instructions", new { level = "Matter", kind = "Instruction", matterId = s.M1, text = "Não é meu" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await bruno.PostAsJsonAsync($"/api/prebills/{prebill}/instructions", new { level = "Prebill", kind = "Instruction", text = "Geral" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await bruno.GetAsync($"/api/prebills/{prebill}/instructions?matterId={s.M2}", ct)).StatusCode);
+
+        // Example 9. Carla concludes M1: its entries are marked Reviewed; nothing else moves (no all-Matters tick).
+        var m1 = await PostAsync(carla, $"/api/prebills/{prebill}/sections/{s.M1}/conclude", new { contentVersion = 1 }, HttpStatusCode.OK, "POST /api/prebills/{id}/sections/{matterId}/conclude");
+        Assert.Equal(("Concluded", "InReview"), ((string)m1["review"]!["state"]!, (string)m1["prebillState"]!));
+        Assert.Equal((2, 0), await ReviewedAsync(s, s.M1, s.M2));
+        Assert.Equal(["Concluded", "Pending", "Pending"], (await SectionsAsync(s.Admin, prebill)).Select(x => (string)x["review"]!["state"]!));
+        // A stale version: 409 with the current one.
+        var stale = await PostAsync(carla, $"/api/prebills/{prebill}/sections/{s.M1}/reopen", new { contentVersion = 1 }, HttpStatusCode.Conflict);
+        Assert.Equal(("stale", 2), ((string)stale["code"]!, (int)stale["contentVersion"]!));
+
+        // Marina may not delegate Bruno's M2 without prebills.delegate; she may delegate her own M3 (to Bruno, a later step of its flow).
+        Assert.Equal("delegate-not-permitted", (string)(await PostAsync(marina, $"/api/prebills/{prebill}/sections/{s.M2}/delegate", new { professionalId = s.Carla }, HttpStatusCode.Forbidden))["code"]!);
+        var delegated = await PostAsync(marina, $"/api/prebills/{prebill}/sections/{s.M3}/delegate", new { professionalId = s.Bruno, reason = "Férias" }, HttpStatusCode.OK,
+            "POST /api/prebills/{id}/sections/{matterId}/delegate");
+        Assert.Equal((s.Bruno, 1, true, true), ((string)delegated["review"]!["reviewerId"]!, (int)delegated["review"]!["step"]!, (bool)delegated["review"]!["hasPrevious"]!, (bool)delegated["review"]!["hasNext"]!));
+        Assert.Equal(HttpStatusCode.Forbidden, (await marina.PostAsJsonAsync($"/api/prebills/{prebill}/sections/{s.M3}/conclude", new { }, ct)).StatusCode);
+        // Marina keeps read access (she was in its flow).
+        Assert.Equal(HttpStatusCode.OK, (await marina.GetAsync($"/api/prebills/{prebill}", ct)).StatusCode);
+
+        // Bruno concludes M2, then M3 with restrictions: the last conclusion rolls the Pre-bill up in its own transaction.
+        await PostAsync(bruno, $"/api/prebills/{prebill}/sections/{s.M2}/conclude", new { }, HttpStatusCode.OK);
+        var last = await PostAsync(bruno, $"/api/prebills/{prebill}/sections/{s.M3}/conclude", new { restriction = "Aguardar aprovação do cliente para 2 horas" }, HttpStatusCode.OK,
+            "POST /api/prebills/{id}/sections/{matterId}/conclude");
+        Assert.Equal(("ConcludedWithRestrictions", "ReviewedWithRestrictions"), ((string)last["review"]!["state"]!, (string)last["prebillState"]!));
+        Assert.Equal("ReviewedWithRestrictions", (string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["state"]!);
+        // He still finds it under Minhas revisões: it lists the open Pre-bills he reviews or reviewed, concluded or not.
+        Assert.Single((await bruno.GetFromJsonAsync<JsonObject>("/api/prebills?tab=mine-to-review", ct))!["items"]!.AsArray());
+
+        // Diego (Faturista: prebills.recall) returns M2 with an instruction: Devolvida, and the Pre-bill is back in review.
+        Assert.Equal("instruction-required", (string)(await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M2}/return", new { }, (HttpStatusCode)422))["problems"]![0]!["code"]!);
+        var returned = await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M2}/return", new { instruction = "Rever narrativa da audiência" }, HttpStatusCode.OK);
+        Assert.Equal(("Returned", "Rever narrativa da audiência", "InReview"),
+            ((string)returned["review"]!["state"]!, (string)returned["review"]!["returnInstruction"]!, (string)returned["prebillState"]!));
+        Assert.Equal("recall-not-permitted", (string)(await PostAsync(carla, $"/api/prebills/{prebill}/sections/{s.M1}/return", new { instruction = "x" }, HttpStatusCode.Forbidden))["code"]!);
+        Assert.Equal(["Concluded", "Returned", "ConcludedWithRestrictions"], (await SectionsAsync(s.Admin, prebill)).Select(x => (string)x["review"]!["state"]!));
+        Assert.Single((await SectionsAsync(s.Admin, prebill, "?state=open")));
+        Assert.Single((await bruno.GetFromJsonAsync<JsonObject>("/api/prebills?tab=mine-to-review", ct))!["items"]!.AsArray());
+
+        // The flow: M2's has one step (no next); M3 goes back to Marina and forward to Bruno again; Diego (prebills.delegate) takes it over.
+        Assert.Equal("no-next-reviewer", (string)(await PostAsync(bruno, $"/api/prebills/{prebill}/sections/{s.M2}/next-reviewer", new { }, HttpStatusCode.Conflict))["code"]!);
+        Assert.Equal("invalid-state", (string)(await PostAsync(bruno, $"/api/prebills/{prebill}/sections/{s.M3}/previous-reviewer", new { }, HttpStatusCode.Conflict))["code"]!);
+        await PostAsync(bruno, $"/api/prebills/{prebill}/sections/{s.M3}/reopen", new { }, HttpStatusCode.OK);
+        Assert.Equal(s.Marina, (string)(await PostAsync(bruno, $"/api/prebills/{prebill}/sections/{s.M3}/previous-reviewer", new { }, HttpStatusCode.OK))["review"]!["reviewerId"]!);
+        Assert.Equal(s.Bruno, (string)(await PostAsync(marina, $"/api/prebills/{prebill}/sections/{s.M3}/next-reviewer", new { }, HttpStatusCode.OK))["review"]!["reviewerId"]!);
+        var taken = await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M3}/assume", new { }, HttpStatusCode.OK);
+        Assert.Equal(s.Diego, (string)taken["review"]!["reviewerId"]!);
+        var flow = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters/{s.M3}", ct))!["flow"]!.AsArray();
+        Assert.Equal([s.Marina, s.Diego, s.Carla], flow.Select(f => (string)f!["professionalId"]!)); // LegalDesk 12: the current step's reviewer is replaced
+        Assert.Equal("professional-without-user", (string)(await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M3}/delegate", new { professionalId = s.Xavier }, (HttpStatusCode)422))["problems"]![0]!["code"]!);
+
+        // Idempotency: the same key answers the same, once.
+        using (var first = new HttpRequestMessage(HttpMethod.Post, $"/api/prebills/{prebill}/sections/{s.M3}/delegate") { Content = JsonContent.Create(new { professionalId = s.Carla }) })
+        using (var again = new HttpRequestMessage(HttpMethod.Post, $"/api/prebills/{prebill}/sections/{s.M3}/delegate") { Content = JsonContent.Create(new { professionalId = s.Carla }) })
+        {
+            first.Headers.Add("Idempotency-Key", "k-delegate-1");
+            again.Headers.Add("Idempotency-Key", "k-delegate-1");
+            var a = await diego.SendAsync(first, ct).OkAsync(ct);
+            var b = await diego.SendAsync(again, ct).OkAsync(ct);
+            Assert.Equal(a.ToJsonString(), b.ToJsonString());
+        }
+
+        // Bulk conclude marks entries in the request: more lines than the limit are refused, telling the User to choose fewer sections.
+        s.Options.MaxBulkConcludeLines = 3;
+        Assert.Equal("too-many-lines", (string)(await PostAsync(diego, $"/api/prebills/{prebill}/sections/conclude", new { state = "open", expectedCount = 2 }, (HttpStatusCode)422))["problems"]![0]!["code"]!);
+        s.Options.MaxBulkConcludeLines = 30_000;
+
+        // Bulk conclude by filter: the count the User saw must still hold; then every open section concludes and the Pre-bill rolls up.
+        var refused = await diego.PostAsJsonAsync($"/api/prebills/{prebill}/sections/conclude", new { state = "open", expectedCount = 5 }, ct);
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        var bulk = await PostAsync(diego, $"/api/prebills/{prebill}/sections/conclude", new { state = "open", expectedCount = 2 }, HttpStatusCode.OK);
+        Assert.Equal((2, 0), ((int)bulk["done"]!, (int)bulk["refused"]!));
+        Assert.Equal("Reviewed", (string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["state"]!);
+
+        // The history tells every act; without amounts nothing but states and counts.
+        var history = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/history?pageSize=100", ct))!["items"]!.AsArray();
+        Assert.Equal(3, history.Count(e => (string)e!["kind"]! == "RolledUp"));
+        Assert.Contains(history, e => (string)e!["kind"]! == "SectionReturned" && (string)e["reason"]! == "Rever narrativa da audiência");
+
+        // Canceling a reviewed Pre-bill is allowed; no section act afterwards.
+        var version = (int)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["version"]!;
+        await s.Admin.PostAsJsonAsync($"/api/prebills/{prebill}/cancel", new { version, reason = "Teste" }, ct).OkAsync(ct);
+        Assert.Equal("prebill-not-in-review", (string)(await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M1}/reopen", new { }, HttpStatusCode.Conflict))["code"]!);
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task Two_last_sections_concluded_at_once_roll_the_Pre_bill_up_exactly_once()
+    {
+        var s = await SetupAsync("pr_sections_race");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var prebill = await GenerateAsync(s);
+        var diego = s.As("diego.billing");
+        await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M1}/conclude", new { }, HttpStatusCode.OK);
+
+        // M2's conclusion holds its section's lock, paused before the totals row; M3's conclusion runs whole meanwhile. Neither saw the
+        // other at its start (2 open sections each), so neither locked the header: M2 finds out at the totals row that it closed the last
+        // section, rolls back and runs again with the header first.
+        var m2 = Guid.Parse(s.M2);
+        var attempts = await PausedAsync(s.Options, m2, ct,
+            () => diego.PostAsJsonAsync($"/api/prebills/{prebill}/sections/{s.M2}/conclude", new { }, ct),
+            () => PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M3}/conclude", new { restriction = "Conferir horas" }, HttpStatusCode.OK));
+        Assert.Equal([false, true], attempts.Where(a => a.Matter == m2).Select(a => a.WithHeader));
+        Assert.Equal("ReviewedWithRestrictions", (string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["state"]!);
+        await using var scope = s.Scope();
+        var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        var totals = await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, ct);
+        Assert.Equal((0, 1), (totals.OpenSections, totals.RestrictedSections));
+        Assert.Equal(1, await db.PrebillEvents.CountAsync(e => e.PrebillId == prebill && e.Kind == PrebillEventKind.RolledUp, ct));
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task A_reopen_racing_the_last_conclusion_takes_the_Pre_bill_back_to_review()
+    {
+        var s = await SetupAsync("pr_sections_reopen");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var prebill = await GenerateAsync(s);
+        var diego = s.As("diego.billing");
+        await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M1}/conclude", new { }, HttpStatusCode.OK);
+        await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M2}/conclude", new { }, HttpStatusCode.OK);
+
+        // M1's reopen starts while the Pre-bill is in review (no header lock), and pauses before the totals row; the last conclusion
+        // (M3) rolls the Pre-bill up and commits meanwhile. The reopen then sees Revisada under the totals row's lock and runs again with
+        // the header: the Pre-bill is back in review, never left Revisada with an open section.
+        var m1 = Guid.Parse(s.M1);
+        var attempts = await PausedAsync(s.Options, m1, ct,
+            () => diego.PostAsJsonAsync($"/api/prebills/{prebill}/sections/{s.M1}/reopen", new { }, ct),
+            async () =>
+            {
+                var last = await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M3}/conclude", new { }, HttpStatusCode.OK);
+                Assert.Equal("Reviewed", (string)last["prebillState"]!);
+            });
+        Assert.Equal([false, true], attempts.Where(a => a.Matter == m1).Select(a => a.WithHeader));
+        Assert.Equal("InReview", (string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["state"]!);
+        await using var scope = s.Scope();
+        var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        Assert.Equal(1, (await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, ct)).OpenSections);
+        Assert.Equal(2, await db.PrebillEvents.CountAsync(e => e.PrebillId == prebill && e.Kind == PrebillEventKind.RolledUp, ct));
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task A_reviewer_delegated_away_while_writing_an_instruction_is_refused_under_the_lock()
+    {
+        var s = await SetupAsync("pr_sections_instr");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var prebill = await GenerateAsync(s);
+        var bruno = s.As("bruno.lawyer");
+
+        // Bruno's instruction on his M2 passes the unlocked check and waits before the section's lock; meanwhile the admin delegates M2
+        // to Carla. Checked again under the lock, the write is refused and nothing is saved.
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        s.Options.BeforeInstructionLock = async _ =>
+        {
+            reached.TrySetResult();
+            await release.Task;
+        };
+        try
+        {
+            var write = bruno.PostAsJsonAsync($"/api/prebills/{prebill}/instructions", new { level = "Matter", kind = "Instruction", matterId = s.M2, text = "Conferir" }, ct);
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
+            s.Options.BeforeInstructionLock = null;
+            await PostAsync(s.Admin, $"/api/prebills/{prebill}/sections/{s.M2}/delegate", new { professionalId = s.Carla }, HttpStatusCode.OK);
+            release.SetResult();
+            Assert.Equal(HttpStatusCode.Forbidden, (await write).StatusCode);
+        }
+        finally
+        {
+            release.TrySetResult();
+            s.Options.BeforeInstructionLock = null;
+        }
+
+        Assert.Empty((await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/instructions?matterId={s.M2}", ct))!["items"]!.AsArray());
+    }
+
+    /// <summary>
+    /// Starts <paramref name="paused"/>, holds it inside its transaction (its section locked, before the totals row) until
+    /// <paramref name="meanwhile"/> is done, then lets it finish; returns every attempt the section acts made, in order.
+    /// </summary>
+    private static async Task<List<(Guid Matter, bool WithHeader)>> PausedAsync(
+        PrebillReviewOptions options, Guid matter, CancellationToken ct, Func<Task<HttpResponseMessage>> paused, Func<Task> meanwhile)
+    {
+        var attempts = new List<(Guid Matter, bool WithHeader)>();
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        options.BeforeTotals = async (m, withHeader) =>
+        {
+            lock (attempts)
+            {
+                attempts.Add((m, withHeader));
+            }
+
+            if (m == matter && !withHeader)
+            {
+                reached.TrySetResult();
+                await release.Task;
+            }
+        };
+        try
+        {
+            var first = paused();
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
+            await meanwhile();
+            release.SetResult();
+            var response = await first;
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(ct));
+        }
+        finally
+        {
+            release.TrySetResult();
+            options.BeforeTotals = null;
+        }
+
+        lock (attempts)
+        {
+            return [.. attempts];
+        }
+    }
+
+    private static async Task<JsonObject> PostAsync(HttpClient client, string path, object body, HttpStatusCode expected, string? budget = null)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body) };
+        var response = budget is null ? await client.SendAsync(request, ct) : await client.MeasuredAsync(budget, request, ct);
+        var text = await response.Content.ReadAsStringAsync(ct);
+        Assert.True(response.StatusCode == expected, $"{path}: {(int)response.StatusCode} {text}");
+        return string.IsNullOrEmpty(text) ? [] : JsonNode.Parse(text)!.AsObject();
+    }
+
+    private static async Task<List<JsonObject>> SectionsAsync(HttpClient client, Guid prebill, string query = "") =>
+        (await client.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters{query}", TestContext.Current.CancellationToken))!["items"]!.AsArray()
+            .Select(x => x!.AsObject()).ToList();
+
+    /// <summary>How many entries of each Matter are Billing-Reviewed.</summary>
+    private static async Task<(int, int)> ReviewedAsync(Setup s, string m1, string m2)
+    {
+        await using var scope = s.Scope();
+        var db = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
+        var reviewed = await db.TimeEntries.AsNoTracking().Where(e => e.BillingReviewStatus == LegalDesk.Modules.TimeExpense.Domain.BillingReviewStatus.Reviewed)
+            .GroupBy(e => e.MatterId).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(s.Ct);
+        return (reviewed.Where(r => r.Key == Guid.Parse(m1)).Sum(r => r.Count), reviewed.Where(r => r.Key == Guid.Parse(m2)).Sum(r => r.Count));
+    }
+
+    /// <summary>One arrangement covering M1-M3, two entries on each, and its Pre-bill.</summary>
+    private static async Task<Guid> GenerateAsync(Setup s)
+    {
+        var ct = s.Ct;
+        var arrangement = await s.Admin.OwnArrangementAsync(s.M1, ct);
+        var id = (string)arrangement["id"]!;
+        foreach (var other in new[] { s.M2, s.M3 })
+        {
+            await s.Admin.PostAsJsonAsync($"/api/matters/{other}/billing-coverage/move", new { itemKind = "Fees", arrangementId = id, fromMonth = "2026-09-01", reason = "Mesmo contrato" }, ct)
+                .OkAsync(ct);
+        }
+
+        foreach (var matter in new[] { s.M1, s.M2, s.M3 })
+        {
+            foreach (var day in new[] { "2026-10-05", "2026-10-06" })
+            {
+                await s.Admin.PostAsJsonAsync("/api/time-entries",
+                    new { professionalId = s.Worker, matterId = matter, activityTypeId = s.Activity, workedOn = day, minutes = 60, narrative = "Pesquisa fictícia", billable = true }, ct)
+                    .OkAsync(ct, HttpStatusCode.Created);
+            }
+        }
+
+        var batch = (string)(await s.Admin.PostAsJsonAsync("/api/prebill-batches", new { arrangementIds = new[] { id }, feesTo = "2026-10-31" }, ct).OkAsync(ct, HttpStatusCode.Accepted))["id"]!;
+        var runner = s.Factory.Services.GetRequiredService<JobRunner>();
+        for (var pass = 0; pass < 50; pass++)
+        {
+            await runner.StartDueAsync([s.Tenant], ct);
+            await runner.DrainAsync();
+            if ((string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}", ct))!["state"]! == "Finished")
+            {
+                return Guid.Parse((string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]![0]!["id"]!);
+            }
+
+            await Task.Delay(100, ct);
+        }
+
+        Assert.Fail($"Batch {batch} did not finish.");
+        return default;
+    }
+
+    private static async Task<string> Id(Task<HttpResponseMessage> call, CancellationToken ct) => (string)(await call.OkAsync(ct, HttpStatusCode.Created))["id"]!;
+
+    private async Task<Setup> SetupAsync(string tenant)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var baseFactory = new ApiFactory(database);
+        var options = new PrebillReviewOptions();
+        var factory = baseFactory.WithWebHostBuilder(b => b.ConfigureTestServices(services => services.AddSingleton(TestJob.Options).AddSingleton(options)));
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, ct);
+        }
+
+        var api = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        Assert.Equal(HttpStatusCode.OK, (await api.GetAsync("/api/me/access", ct)).StatusCode);
+        var sr = await Id(api.PostAsJsonAsync("/api/professional-categories", new { code = "SR", name = "Sócio" }, ct), ct);
+        var table = await Id(api.PostAsJsonAsync("/api/rate-tables", new { code = "PAD", name = "Padrão", currency = "BRL", effectiveFrom = "2026-01-01" }, ct), ct);
+        var created = (await api.GetFromJsonAsync<JsonObject>($"/api/rate-tables/{table}", ct))!;
+        await api.PutAsJsonAsync($"/api/rate-tables/{table}/versions/2026-01", new { version = (int)created["version"]!, rates = new[] { new { categoryId = sr, rate = 400m } } }, ct).OkAsync(ct);
+        var office = await StaffReferences.OfficeAsync(api);
+        var group = await StaffReferences.PracticeGroupAsync(api);
+        var n = 0;
+        async Task<string> ProfessionalAsync(string name, string initials, string? login)
+        {
+            n++;
+            var person = await Id(api.PostAsJsonAsync("/api/persons", new { kind = "Individual", name, taxId = Cpf(n) }, ct), ct);
+            return await Id(api.PostAsJsonAsync("/api/professionals", new
+            {
+                personId = person,
+                initials,
+                startedOn = "2024-01-02",
+                login,
+                period = new { officeId = office, practiceGroupId = group, categoryId = sr, partner = true, dailyHours = 8m },
+            }, ct), ct);
+        }
+
+        var worker = await ProfessionalAsync("Carlos Fictício", "CF", null);
+        var carla = await ProfessionalAsync("Carla Fictícia", "CA", "carla.partner");
+        var bruno = await ProfessionalAsync("Bruno Fictício", "BR", "bruno.lawyer");
+        var marina = await ProfessionalAsync("Marina Fictícia", "MA", "marina.manager");
+        var xavier = await ProfessionalAsync("Xavier Fictício", "XV", null);
+        var diego = await ProfessionalAsync("Diego Fictício", "DG", "diego.billing");
+        await WorkGroupTeam.GiveAsync(api, BuiltInProfiles.Partner, ["carla.partner"], ct);
+        await WorkGroupTeam.GiveAsync(api, BuiltInProfiles.Lawyer, ["bruno.lawyer", "marina.manager", "gabi.paralegal"], ct);
+        await WorkGroupTeam.GiveAsync(api, BuiltInProfiles.BillingClerk, ["diego.billing"], ct);
+        var client = await Id(api.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct), ct);
+        await api.PutAsJsonAsync($"/api/clients/{client}/rate-default", new { version = 0, rateTableId = table }, ct).OkAsync(ct);
+        var m1 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Consultoria Fictícia", openedOn = "2026-01-05", responsiblePartnerId = carla }, ct), ct);
+        var m2 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Contencioso Fictício", openedOn = "2026-01-05", responsiblePartnerId = bruno }, ct), ct);
+        var m3 = await Id(api.PostAsJsonAsync("/api/matters", new
+        {
+            clientId = client,
+            title = "Tributário Fictício",
+            openedOn = "2026-01-05",
+            responsiblePartnerId = marina,
+            reviewerProfessionalId = bruno,
+            otherReviewerIds = new[] { xavier, carla },
+        }, ct), ct);
+        var activity = await Id(api.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct), ct);
+        return new Setup(baseFactory, factory, api, ct, tenant, m1, m2, m3, worker, carla, bruno, marina, xavier, diego, activity, options);
+    }
+
+    private static string Cpf(int n)
+    {
+        var digits = $"{n + 300:D3}{n + 410:D3}{n + 520:D3}".Select(c => c - '0').ToList();
+        for (var round = 0; round < 2; round++)
+        {
+            var sum = digits.Select((d, i) => d * (digits.Count + 1 - i)).Sum();
+            var check = sum * 10 % 11;
+            digits.Add(check == 10 ? 0 : check);
+        }
+
+        return string.Concat(digits);
+    }
+
+    private sealed record Setup(
+        ApiFactory Base, WebApplicationFactory<Program> Factory, HttpClient Admin, CancellationToken Ct, string Tenant, string M1, string M2, string M3,
+        string Worker, string Carla, string Bruno, string Marina, string Xavier, string Diego, string Activity, PrebillReviewOptions Options) : IAsyncDisposable
+    {
+        public AsyncServiceScope Scope() => Factory.Services.CreateTenantScope(Tenant);
+
+        public HttpClient As(string login) => Factory.CreateClient().As(login, Tenant, "user");
+
+        public async ValueTask DisposeAsync()
+        {
+            await Factory.DisposeAsync();
+            await Base.DisposeAsync();
+        }
+    }
+}

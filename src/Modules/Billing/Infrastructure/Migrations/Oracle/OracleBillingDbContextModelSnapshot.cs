@@ -1595,8 +1595,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.Property<string>("State")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("NVARCHAR2(20)")
+                        .HasMaxLength(30)
+                        .HasColumnType("NVARCHAR2(30)")
                         .HasColumnName("STATE");
 
                     b.Property<decimal>("Total")
@@ -1654,7 +1654,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                             t.HasCheckConstraint("CK_PREBILL_SNAPSHOT", "SNAPSHOT IS JSON");
 
-                            t.HasCheckConstraint("CK_PREBILL_STATE", "STATE IN ('InReview', 'Canceled')");
+                            t.HasCheckConstraint("CK_PREBILL_STATE", "STATE IN ('InReview', 'Canceled', 'Reviewed', 'ReviewedWithRestrictions')");
                         });
                 });
 
@@ -2002,7 +2002,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.ToTable("PREBILL_EVENT", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PREBILL_EVENT_KIND", "KIND IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction')");
+                            t.HasCheckConstraint("CK_PREBILL_EVENT_KIND", "KIND IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction', 'SectionConcluded', 'SectionReopened', 'SectionReturned', 'ReviewerChanged', 'RolledUp')");
                         });
                 });
 
@@ -2348,6 +2348,15 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("AMOUNTS_VERSION");
 
+                    b.Property<DateTimeOffset?>("ConcludedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CONCLUDED_AT");
+
+                    b.Property<string>("ConcludedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CONCLUDED_BY");
+
                     b.Property<int>("ContentVersion")
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("CONTENT_VERSION");
@@ -2392,9 +2401,47 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("PREBILL_ID");
 
+                    b.Property<string>("Restriction")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("RESTRICTION");
+
+                    b.Property<string>("ReturnInstruction")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("RETURN_INSTRUCTION");
+
+                    b.Property<DateTimeOffset?>("ReturnedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("RETURNED_AT");
+
+                    b.Property<string>("ReturnedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("RETURNED_BY");
+
+                    b.Property<string>("ReviewerFlow")
+                        .HasMaxLength(1400)
+                        .HasColumnType("NVARCHAR2(1400)")
+                        .HasColumnName("REVIEWER_FLOW");
+
+                    b.Property<Guid?>("ReviewerProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("REVIEWER_PROFESSIONAL_ID");
+
+                    b.Property<int>("ReviewerStep")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("REVIEWER_STEP");
+
                     b.Property<bool>("SpreadPending")
                         .HasColumnType("NUMBER(1)")
                         .HasColumnName("SPREAD_PENDING");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("NVARCHAR2(30)")
+                        .HasColumnName("STATE");
 
                     b.HasKey("Id")
                         .HasName("PK_PREBILL_MATTER");
@@ -2406,7 +2453,16 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .IsUnique()
                         .HasDatabaseName("IX_PREBILL_MATTER_PREBILL_ID_POSITION");
 
-                    b.ToTable("PREBILL_MATTER", (string)null);
+                    b.HasIndex("PrebillId", "State")
+                        .HasDatabaseName("IX_PREBILL_MATTER_PREBILL_ID_STATE");
+
+                    b.HasIndex("ReviewerProfessionalId", "State", "PrebillId")
+                        .HasDatabaseName("IX_PREBILL_MATTER_REVIEWER_PROFESSIONAL_ID_STATE_PREBILL_ID");
+
+                    b.ToTable("PREBILL_MATTER", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PREBILL_MATTER_STATE", "STATE IN ('Pending', 'InReview', 'Returned', 'Concluded', 'ConcludedWithRestrictions')");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillPayorAmount", b =>
@@ -2576,6 +2632,29 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillReviewer", b =>
+                {
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PREBILL_ID");
+
+                    b.Property<int>("MatterPosition")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("MATTER_POSITION");
+
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PROFESSIONAL_ID");
+
+                    b.HasKey("PrebillId", "MatterPosition", "ProfessionalId")
+                        .HasName("PK_PREBILL_REVIEWER");
+
+                    b.HasIndex("ProfessionalId", "PrebillId")
+                        .HasDatabaseName("IX_PREBILL_REVIEWER_PROFESSIONAL_ID_PREBILL_ID");
+
+                    b.ToTable("PREBILL_REVIEWER", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillTotalsRow", b =>
                 {
                     b.Property<Guid>("PrebillId")
@@ -2614,6 +2693,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("MINUTES");
 
+                    b.Property<int>("OpenSections")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("OPEN_SECTIONS");
+
                     b.Property<long>("RespreadGeneration")
                         .HasColumnType("NUMBER(19)")
                         .HasColumnName("RESPREAD_GENERATION");
@@ -2625,6 +2708,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.Property<DateTimeOffset?>("RespreadLeaseUntil")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("RESPREAD_LEASE_UNTIL");
+
+                    b.Property<int>("RestrictedSections")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("RESTRICTED_SECTIONS");
 
                     b.Property<decimal>("Total")
                         .HasPrecision(18, 2)
@@ -4001,6 +4088,16 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("FK_PREBILL_REVIEW_REQUEST_PREBILL_PREBILL_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillReviewer", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PREBILL_REVIEWER_PREBILL_PREBILL_ID");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillTotalsRow", b =>

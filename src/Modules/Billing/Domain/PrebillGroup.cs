@@ -122,6 +122,15 @@ public sealed class PrebillTotalsRow
     /// <summary>The re-spread is behind: amounts that span Matters show "recalculando"; forward and issue answer <c>recalculating</c>.</summary>
     public bool Recalculating => RespreadGeneration != CleanGeneration;
 
+    /// <summary>
+    /// Sections not concluded (prebill-review §3.3): every section act changes it by difference under this row's lock (level 8), so
+    /// exactly one act sees it reach 0 and rolls the Pre-bill up, without locking the header unless the roll-up changes.
+    /// </summary>
+    public int OpenSections { get; private set; }
+
+    /// <summary>Sections <i>Concluída com restrições</i>: the roll-up is <i>Revisada com restrições</i> when there is one.</summary>
+    public int RestrictedSections { get; private set; }
+
     internal static PrebillTotalsRow Of(Prebill prebill) => new()
     {
         PrebillId = prebill.Id,
@@ -132,6 +141,7 @@ public sealed class PrebillTotalsRow
         Total = prebill.Total,
         LineCount = prebill.LineCount,
         Minutes = prebill.Minutes,
+        OpenSections = prebill.MatterCount,
     };
 }
 

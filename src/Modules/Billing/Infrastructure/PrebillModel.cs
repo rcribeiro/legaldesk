@@ -20,7 +20,7 @@ internal static class PrebillModel
         prebill.Property(p => p.Number).HasPortableName(context, "prebill_number"); // NUMBER is reserved on Oracle
         prebill.HasIndex(p => p.Number).IsUnique();
         prebill.HasOne<BillingArrangement>().WithMany().HasForeignKey(p => p.ArrangementId).OnDelete(DeleteBehavior.Restrict);
-        prebill.Property(p => p.State).HasConversion<string>().HasMaxLength(20);
+        prebill.Property(p => p.State).HasConversion<string>().HasMaxLength(30); // "ReviewedWithRestrictions"
         prebill.Property(p => p.ItemKinds).HasMaxLength(100);
         prebill.Property(p => p.Currency).HasMaxLength(3);
         prebill.JsonColumn(p => p.Snapshot, context, "snapshot");
@@ -45,11 +45,27 @@ internal static class PrebillModel
         prebill.HasIndex(p => new { p.BillingAttorneyId, p.GeneratedAt, p.Id });
 
         var section = modelBuilder.Entity<PrebillMatter>();
-        section.ToTable(context.PortableTable("prebill_matter"));
+        section.ToTable(context.PortableTable("prebill_matter"), t => t.HasAllowedValues<PrebillSectionState>(context, "state"));
         section.Property(s => s.Id).ValueGeneratedNever();
         section.HasOne<Prebill>().WithMany().HasForeignKey(s => s.PrebillId).OnDelete(DeleteBehavior.Cascade);
         section.HasIndex(s => new { s.PrebillId, s.Position }).IsUnique();
         section.HasIndex(s => s.MatterId);
+        // The review (prebill-review §3.2, §4): counts per state on the summary; "Minhas revisões" and "Meus casos" by reviewer.
+        section.Property(s => s.State).HasConversion<string>().HasMaxLength(30);
+        section.HasIndex(s => new { s.PrebillId, s.State });
+        section.HasIndex(s => new { s.ReviewerProfessionalId, s.State, s.PrebillId });
+        section.Property(s => s.ReviewerFlow).HasMaxLength(PrebillMatter.FlowMaxLength); // null: nobody (Oracle keeps no empty strings)
+        section.Ignore(s => s.IsOpen);
+        section.Property(s => s.ConcludedBy).HasMaxLength(200);
+        section.Property(s => s.Restriction).HasMaxLength(PrebillMatter.TextMaxLength);
+        section.Property(s => s.ReturnInstruction).HasMaxLength(PrebillMatter.TextMaxLength);
+        section.Property(s => s.ReturnedBy).HasMaxLength(200);
+
+        var reviewer = modelBuilder.Entity<PrebillReviewer>();
+        reviewer.ToTable(context.PortableTable("prebill_reviewer"));
+        reviewer.HasKey(r => new { r.PrebillId, r.MatterPosition, r.ProfessionalId });
+        reviewer.HasOne<Prebill>().WithMany().HasForeignKey(r => r.PrebillId).OnDelete(DeleteBehavior.Cascade);
+        reviewer.HasIndex(r => new { r.ProfessionalId, r.PrebillId }); // "may this Professional see this Pre-bill" (§3.2 Visibility)
         Money(section.Property(s => s.FeesGross));
         Money(section.Property(s => s.Discounts));
         Money(section.Property(s => s.FeesNet));
