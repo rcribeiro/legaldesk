@@ -79,11 +79,15 @@ export function HelpPanel() {
           <div className="flex h-[50px] shrink-0 items-center gap-2 border-b bg-surface px-4">
             <Icon name="help_outline" size="lg" className="text-[var(--ds-foreground-brand)]" />
             <div className="mr-auto flex min-w-0 flex-col">
-              <Dialog.Title className="truncate text-base leading-tight font-semibold" data-testid="help-title">
-                {heading ? format(m.helpFor, { feature: heading }) : m.help}
+              <Dialog.Title
+                className="truncate text-base leading-tight font-semibold"
+                data-testid="help-title"
+                title={heading ? format(m.helpFor, { topic: heading }) : undefined}
+              >
+                {heading ? format(m.helpFor, { topic: heading }) : m.help}
               </Dialog.Title>
               {sectionHeading && feature && (
-                <p className="truncate text-xs text-muted-foreground" data-testid="help-feature">
+                <p className="truncate text-xs text-muted-foreground" data-testid="help-feature" title={feature}>
                   {feature}
                 </p>
               )}
@@ -163,17 +167,17 @@ export function HelpPanel() {
                       >
                         {m.onThisPage}
                       </p>
-                      {renderBlocks(pageSection, close, false)}
+                      {renderBlocks(pageSection, close, false, m.table)}
                     </section>
                     <details className="border-t pt-3" data-testid="help-whole-guide">
                       <summary className="cursor-pointer text-sm font-semibold text-[var(--ds-foreground-emphasis)]">
                         {m.wholeGuide}
                       </summary>
-                      <div className="mt-3 flex flex-col gap-3">{renderBlocks(blocks, close, true)}</div>
+                      <div className="mt-3 flex flex-col gap-3">{renderBlocks(blocks, close, true, m.table)}</div>
                     </details>
                   </>
                 ) : (
-                  renderBlocks(blocks, close, true)
+                  renderBlocks(blocks, close, true, m.table)
                 )}
               </article>
             )}
@@ -207,7 +211,7 @@ export function HelpPanel() {
 }
 
 /** A guide's blocks as elements; `anchors` gives headings their ids (only once per panel, for the guide's #links). */
-function renderBlocks(blocks: Block[], close: () => void, anchors: boolean): ReactNode {
+function renderBlocks(blocks: Block[], close: () => void, anchors: boolean, tableLabel: string): ReactNode {
   return blocks.map((block, i) => {
     if (block.kind === "heading") {
       if (block.level === 1) return null;
@@ -224,7 +228,13 @@ function renderBlocks(blocks: Block[], close: () => void, anchors: boolean): Rea
       const align = (j: number) =>
         block.align[j] === "right" ? "text-right" : block.align[j] === "center" ? "text-center" : "text-left";
       return (
-        <div key={i} className="max-w-full overflow-x-auto rounded-sm border" tabIndex={0}>
+        <div
+          key={i}
+          role="region"
+          aria-label={tableLabel}
+          tabIndex={0}
+          className="max-w-full overflow-x-auto rounded-sm border outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+        >
           <table className="w-full border-collapse text-xs">
             <thead className="bg-muted">
               <tr>
@@ -276,6 +286,8 @@ function inline(parts: Inline[], close: () => void): ReactNode {
         );
       case "link": {
         const className = "text-[var(--ds-foreground-emphasis)] underline underline-offset-2";
+        // Only app paths, #headings, https and mailto are links; any other address shows as text.
+        if (!isSafeHref(part.href)) return <Fragment key={i}>{part.text}</Fragment>;
         if (part.href.startsWith("#")) {
           return (
             <a
@@ -302,8 +314,6 @@ function inline(parts: Inline[], close: () => void): ReactNode {
             </Link>
           );
         }
-        // Only https and mailto leave the app; any other address shows as text.
-        if (!isSafeHref(part.href)) return <Fragment key={i}>{part.text}</Fragment>;
         return (
           <a key={i} href={part.href} target="_blank" rel="noreferrer" className={className}>
             {part.text}

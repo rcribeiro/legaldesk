@@ -15,7 +15,14 @@ export type Block =
   | { kind: "heading"; level: 1 | 2 | 3; text: string; id: string }
   | { kind: "paragraph"; content: Inline[] }
   | { kind: "list"; ordered: boolean; items: Inline[][] }
-  | { kind: "table"; header: Inline[][]; align: Align[]; rows: Inline[][][] };
+  | {
+      kind: "table";
+      header: Inline[][];
+      align: Align[];
+      rows: Inline[][][];
+      /** Cells past the header's columns, which the panel can't show (the guide check fails on them). */
+      extra: string[];
+    };
 
 export type Align = "left" | "center" | "right" | undefined;
 
@@ -71,12 +78,20 @@ export function parseMarkdown(source: string): Block[] {
               : undefined,
       );
       const rows: Inline[][][] = [];
+      const extra: string[] = [];
       for (n += 2; n < lines.length && isRow(lines[n]!.trim()); n++) {
         const row = cells(lines[n]!.trim());
         rows.push(header.map((_, i) => parseInline(row[i] ?? "")));
+        extra.push(...row.slice(header.length));
       }
       n--;
-      blocks.push({ kind: "table", header: header.map(parseInline), align: header.map((_, i) => align[i]), rows });
+      blocks.push({
+        kind: "table",
+        header: header.map(parseInline),
+        align: header.map((_, i) => align[i]),
+        rows,
+        extra,
+      });
       continue;
     }
     const heading = /^(#{1,3})\s+(.*)$/.exec(line);
@@ -108,7 +123,7 @@ export function parseInline(text: string): Inline[] {
   const parts: Inline[] = [];
   // _italic_ only between non-word characters, so snake_case or a file_name stays text.
   const pattern =
-    /\*\*(.+?)\*\*|\*(.+?)\*|(?<![\p{L}\p{N}_])_([^_\s](?:.*?[^_\s])?)_(?![\p{L}\p{N}_])|`(.+?)`|\[(.+?)\]\((.+?)\)/gu;
+    /\*\*(.+?)\*\*|\*(.+?)\*|(?<![\p{L}\p{N}_])_([^_\s](?:.*?[^_\s])??)_(?![\p{L}\p{N}_])|`(.+?)`|\[(.+?)\]\((.+?)\)/gu;
   let last = 0;
   for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
     if (match.index > last) parts.push({ kind: "text", text: text.slice(last, match.index) });
@@ -137,13 +152,22 @@ function inlinesOf(block: Block): Inline[] {
   }
 }
 
-/** Every link in a guide, for the Feature Guide check. */
+/**
+ * Bold and italic show their text as is: the marks inside them (a [link](/x), `code`) are parsed here only so the check
+ * finds them, as the text the User would see.
+ */
+const nested = (part: Inline): Inline[] => (part.kind === "strong" || part.kind === "em" ? parseInline(part.text) : []);
+
+/** Every link in a guide, for the Feature Guide check (inside bold or italic too). */
 export function links(blocks: Block[]): string[] {
-  return blocks.flatMap(inlinesOf).flatMap((i) => (i.kind === "link" ? [i.href] : []));
+  return blocks
+    .flatMap(inlinesOf)
+    .flatMap((i) => [i, ...nested(i)])
+    .flatMap((i) => (i.kind === "link" ? [i.href] : []));
 }
 
 /** Where a link may go: an app path, a #heading of the guide, or an https or mailto address. Others render as text. */
-export const isSafeHref = (href: string) => /^(\/(?!\/)|#|https:\/\/|mailto:)/.test(href);
+export const isSafeHref = (href: string) => /^(\/(?![/\\])|#|https:\/\/|mailto:)/.test(href);
 
 /**
  * Markdown the renderer doesn't support, as the User would see it: markup left in the rendered text (table pipes,
@@ -166,8 +190,13 @@ export function unsupported(blocks: Block[]): string[] {
   };
   for (const block of blocks) {
     if (block.kind === "heading") check(block.text, false);
+    if (block.kind === "table" && block.extra.length)
+      problems.push(`a table row with more cells than the header (not shown): "${block.extra.join(" | ")}"`);
     for (const part of inlinesOf(block)) {
       if (part.kind === "text") check(part.text, block.kind === "table");
+      // Bold or italic shows its text as is: a mark inside it would show raw.
+      else if ((part.kind === "strong" || part.kind === "em") && nested(part).some((i) => i.kind !== "text"))
+        problems.push(`a mark inside bold or italic, shown raw: "${part.text}"`);
       else if (part.kind === "link" && !isSafeHref(part.href))
         problems.push(`a link to ${part.href}, which shows as text (only /paths, #headings, https: and mailto:)`);
     }

@@ -34,7 +34,7 @@ Se algum cliente do lote tem lançamentos que nenhuma regra cobre, o lote avisa 
 
 ## Lotes de pré-faturas
 
-Em **Faturamento › [Lotes de pré-faturas](/prebill-batches)** ficam os lotes que você iniciou, do mais recente ao mais antigo, nas abas **Em andamento**, **Concluídos**, **Cancelados** e **Todos**. Os lotes em andamento mostram o progresso; os concluídos, quantas regras foram geradas, ficaram com pendências ou falharam. Quem pode ver os lotes de todos marca **Mostrar os lotes de todos**.
+Em **Faturamento** › [Lotes de pré-faturas](/prebill-batches) ficam os lotes que você iniciou, do mais recente ao mais antigo, nas abas **Em andamento**, **Concluídos**, **Cancelados** e **Todos**. Os lotes em andamento mostram o progresso; os concluídos, quantas regras foram geradas, ficaram com pendências ou falharam. Quem pode ver os lotes de todos marca **Mostrar os lotes de todos**.
 
 ## Por que um lançamento não está na pré-fatura
 

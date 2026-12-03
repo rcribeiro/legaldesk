@@ -95,3 +95,31 @@ test("Markdown the renderer doesn't support is reported, so the guide check fail
   assert.equal(isSafeHref("//evil.example"), false);
   assert.equal(isSafeHref("/clients"), true);
 });
+
+test("one-letter _italics_ end at their own underscore", () => {
+  assert.deepEqual(parseInline("_a_ ou _b_"), [
+    { kind: "em", text: "a" },
+    { kind: "text", text: " ou " },
+    { kind: "em", text: "b" },
+  ]);
+});
+
+test("links inside bold or italic are found and reported, since bold shows its text as is", () => {
+  const blocks = parseMarkdown("Em **Faturamento › [Lotes](/prebill-batches)** ficam os lotes.");
+  assert.deepEqual(links(blocks), ["/prebill-batches"]);
+  assert.equal(unsupported(blocks).length, 1);
+  assert.deepEqual(unsupported(parseMarkdown("Em **Faturamento** › [Lotes](/prebill-batches).")), []);
+});
+
+test("a table row with more cells than its header is reported", () => {
+  const blocks = parseMarkdown("| a | b |\n| --- | --- |\n| 1 | 2 | 3 |");
+  assert.equal(blocks[0]!.kind === "table" && blocks[0]!.rows[0]!.length, 2);
+  assert.equal(unsupported(blocks).length, 1);
+});
+
+test("only app paths, #headings, https and mailto are links", () => {
+  for (const href of ["/clients", "#ferias", "https://www.planalto.gov.br", "mailto:x@example.org"])
+    assert.equal(isSafeHref(href), true, href);
+  for (const href of ["//evil.example", "/\\evil.example", "javascript:alert(1)", "http://example.org", "data:x"])
+    assert.equal(isSafeHref(href), false, href);
+});

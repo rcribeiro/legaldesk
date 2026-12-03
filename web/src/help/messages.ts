@@ -4,7 +4,8 @@ import { defineMessages } from "@/i18n/locale";
 export const helpMessages = defineMessages({
   "pt-BR": {
     help: "Ajuda",
-    helpFor: "Ajuda: {feature}",
+    helpFor: "Ajuda: {topic}",
+    table: "Tabela do guia (role para os lados para ver todas as colunas)",
     noGuide: "Esta página ainda não tem guia.",
     tours: "Tour guiado",
     playTour: "Ver o tour",
@@ -27,7 +28,8 @@ export const helpMessages = defineMessages({
   },
   en: {
     help: "Help",
-    helpFor: "Help: {feature}",
+    helpFor: "Help: {topic}",
+    table: "Guide table (scroll sideways to see every column)",
     noGuide: "This page has no guide yet.",
     tours: "Guided tour",
     playTour: "Take the tour",
@@ -50,7 +52,8 @@ export const helpMessages = defineMessages({
   },
   es: {
     help: "Ayuda",
-    helpFor: "Ayuda: {feature}",
+    helpFor: "Ayuda: {topic}",
+    table: "Tabla de la guía (desplázate hacia los lados para ver todas las columnas)",
     noGuide: "Esta página todavía no tiene guía.",
     tours: "Recorrido guiado",
     playTour: "Ver el recorrido",
