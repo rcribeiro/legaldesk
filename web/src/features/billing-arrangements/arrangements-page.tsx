@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router";
 
 import { useAccess } from "@/auth/access";
 import { accessMessages } from "@/auth/access-messages";
+import { DataPage } from "@/components/list/data-page";
 import {
   EmptyState,
   FilterBar,
@@ -111,7 +112,7 @@ export function ArrangementsPage() {
     );
 
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="arrangements-heading">
+    <DataPage aria-labelledby="arrangements-heading">
       <div className="flex flex-wrap items-center gap-3">
         <h1 id="arrangements-heading" className="mr-auto text-xl font-semibold">
           {m.arrangements}
@@ -212,7 +213,7 @@ export function ArrangementsPage() {
         <EmptyState icon="search_off" title={lm.noResults} />
       ) : (
         <>
-          <Table data-tour="arrangements-list">
+          <Table scroll="self" data-tour="arrangements-list">
             <thead>
               <tr>
                 {th("code", m.code)}
@@ -289,6 +290,6 @@ export function ArrangementsPage() {
           )}
         </>
       )}
-    </section>
+    </DataPage>
   );
 }

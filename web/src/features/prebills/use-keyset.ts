@@ -26,6 +26,8 @@ export function useKeyset<T>(path: string | null, version: unknown = 0) {
   );
   return {
     page,
+    /** How many pages back the first one is: the position shown is depth × page size + 1 on. */
+    depth: cursors.length,
     hasPrevious: cursorStack.hasPrevious(cursors),
     hasNext: page.status === "ok" && page.data.next !== null,
     previous: () => setCursors((c) => cursorStack.previous(c)),

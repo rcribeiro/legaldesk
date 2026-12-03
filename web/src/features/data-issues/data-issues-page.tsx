@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router";
 
 import { useApiClient } from "@/api/http";
 import { useAccess } from "@/auth/access";
+import { DataPage } from "@/components/list/data-page";
 import {
   EmptyState,
   FilterBar,
@@ -136,7 +137,7 @@ export function DataIssuesPage() {
   }
 
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="data-issues-heading">
+    <DataPage aria-labelledby="data-issues-heading">
       <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto">
           <h1 id="data-issues-heading" className="text-xl font-semibold">
@@ -245,7 +246,7 @@ export function DataIssuesPage() {
         <EmptyState icon="task_alt" title={m.emptyTitle} body={m.emptyBody} />
       ) : (
         <>
-          <Table>
+          <Table scroll="self">
             <thead>
               <tr>
                 <Th>{m.record}</Th>
@@ -342,6 +343,6 @@ export function DataIssuesPage() {
           )}
         </>
       )}
-    </section>
+    </DataPage>
   );
 }

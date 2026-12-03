@@ -6,6 +6,7 @@ import { problemMessages } from "@/api/problem-messages";
 import { problemText as describe, wallClock } from "@/api/problem-text";
 import { useAccess } from "@/auth/access";
 import { useCurrentUser } from "@/auth/current-user";
+import { DataPage, DataRegion } from "@/components/list/data-page";
 import {
   EmptyState,
   FilterBar,
@@ -523,29 +524,62 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const editEntry = editing.status === "ok" && editing.data.id === entryId ? editing.data : null;
 
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="time-entries-heading">
+    <DataPage aria-labelledby="time-entries-heading">
       {header}
+      {/* Everything under the title scrolls as one: the forms, the week, the filters and the list (one scroll level). */}
+      <DataRegion className="flex flex-col gap-4">
+        {entryId && (
+          <div className="flex flex-col gap-2">
+            <h2 className="text-base font-semibold">{m.editEntry}</h2>
+            {editing.status === "error" && <p role="alert">{pm["not-found"]}</p>}
+            {editEntry?.locked && (
+              <p role="alert" className="text-sm text-muted-foreground">
+                <Icon name="lock" className="mr-1 align-[-2px]" />
+                {pm["entry-locked"]}{" "}
+                <Button variant="ghost" size="sm" onClick={() => go({ entry: "" })}>
+                  {m.close}
+                </Button>
+              </p>
+            )}
+            {editEntry && !editEntry.locked && me !== undefined && (
+              <TimeEntryForm
+                key={`${editEntry.id}-${editEntry.version}`}
+                entry={editEntry}
+                recordsForOthers={recordsForSomeone}
+                professionalSearchPath={recordsForOthers ? undefined : TEAM_RECORD_SEARCH}
+                billedAsOnly={!mayChange(editEntry)}
+                me={me}
+                settings={settings}
+                today={today}
+                closedThrough={closedThrough}
+                isClosed={isClosed}
+                minDay={minDay}
+                autoFocus
+                onSaved={(saved) => {
+                  setBanner({
+                    kind: "ok",
+                    text: saved.warnings?.includes("not-covered")
+                      ? `${m.entryUpdated} ${m.notCoveredWarning}`
+                      : m.entryUpdated,
+                  });
+                  go({ entry: "" });
+                  setRefresh((x) => x + 1);
+                }}
+                onCancel={() => go({ entry: "" })}
+              />
+            )}
+          </div>
+        )}
 
-      {entryId && (
-        <div className="flex flex-col gap-2">
-          <h2 className="text-base font-semibold">{m.editEntry}</h2>
-          {editing.status === "error" && <p role="alert">{pm["not-found"]}</p>}
-          {editEntry?.locked && (
-            <p role="alert" className="text-sm text-muted-foreground">
-              <Icon name="lock" className="mr-1 align-[-2px]" />
-              {pm["entry-locked"]}{" "}
-              <Button variant="ghost" size="sm" onClick={() => go({ entry: "" })}>
-                {m.close}
-              </Button>
-            </p>
-          )}
-          {editEntry && !editEntry.locked && me !== undefined && (
+        {timerGone && <Banner error>{m.timerGone}</Banner>}
+        {addOpen && !entryId && me !== undefined && (!timerId || !!timer) && (
+          <div id="quick-add-panel">
             <TimeEntryForm
-              key={`${editEntry.id}-${editEntry.version}`}
-              entry={editEntry}
+              key={`new-${matterId}-${timer?.id ?? ""}`}
+              timer={timer}
+              initialMatterId={matterId || undefined}
               recordsForOthers={recordsForSomeone}
               professionalSearchPath={recordsForOthers ? undefined : TEAM_RECORD_SEARCH}
-              billedAsOnly={!mayChange(editEntry)}
               me={me}
               settings={settings}
               today={today}
@@ -554,318 +588,289 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
               minDay={minDay}
               autoFocus
               onSaved={(saved) => {
-                setBanner({
-                  kind: "ok",
-                  text: saved.warnings?.includes("not-covered")
-                    ? `${m.entryUpdated} ${m.notCoveredWarning}`
-                    : m.entryUpdated,
-                });
-                go({ entry: "" });
                 setRefresh((x) => x + 1);
+                // The Timer became this entry and is gone: the header reads the list again, and back to the Timesheet without
+                // ?timer= (so it isn't looked for again), saying what was saved.
+                if (timer) {
+                  void timerStore.reload();
+                  setAddOpen(false);
+                  const next = new URLSearchParams(params);
+                  next.delete("timer");
+                  const text = fmt(m.entrySaved, {
+                    time: formatDuration(saved.minutes),
+                    matter: matterCode(saved.matter),
+                    activity: saved.activityType.name,
+                  });
+                  navigate(
+                    { pathname: "/time-entries", search: next.toString() },
+                    { replace: true, state: { banner: text } },
+                  );
+                }
               }}
-              onCancel={() => go({ entry: "" })}
-            />
-          )}
-        </div>
-      )}
-
-      {timerGone && <Banner error>{m.timerGone}</Banner>}
-      {addOpen && !entryId && me !== undefined && (!timerId || !!timer) && (
-        <div id="quick-add-panel">
-          <TimeEntryForm
-            key={`new-${matterId}-${timer?.id ?? ""}`}
-            timer={timer}
-            initialMatterId={matterId || undefined}
-            recordsForOthers={recordsForSomeone}
-            professionalSearchPath={recordsForOthers ? undefined : TEAM_RECORD_SEARCH}
-            me={me}
-            settings={settings}
-            today={today}
-            closedThrough={closedThrough}
-            isClosed={isClosed}
-            minDay={minDay}
-            autoFocus
-            onSaved={(saved) => {
-              setRefresh((x) => x + 1);
-              // The Timer became this entry and is gone: the header reads the list again, and back to the Timesheet without
-              // ?timer= (so it isn't looked for again), saying what was saved.
-              if (timer) {
-                void timerStore.reload();
-                setAddOpen(false);
-                const next = new URLSearchParams(params);
-                next.delete("timer");
-                const text = fmt(m.entrySaved, {
-                  time: formatDuration(saved.minutes),
-                  matter: matterCode(saved.matter),
-                  activity: saved.activityType.name,
-                });
-                navigate(
-                  { pathname: "/time-entries", search: next.toString() },
-                  { replace: true, state: { banner: text } },
-                );
-              }
-            }}
-            onCancel={closeQuickAdd}
-            onProfessionalChange={(id) => {
-              setRecordingFor(id);
-              statusFor(id);
-            }}
-          />
-        </div>
-      )}
-
-      {cutoff && (
-        <CutoffBanner
-          status={
-            addOpen && !entryId && recordingFor && recordingFor !== me?.id ? (others[recordingFor] ?? cutoff) : cutoff
-          }
-          professionalId={addOpen && !entryId && recordingFor ? recordingFor : (me?.id ?? null)}
-        />
-      )}
-
-      <WeekNavigator
-        from={from}
-        today={today}
-        day={day}
-        allDates={allDates}
-        days={summary.status === "ok" ? (summary.data.days ?? []) : null}
-        totals={summary.status === "ok" ? summary.data.totals : null}
-        showBillable={showBillable}
-        onWeek={(start) => go({ from: start, to: addDays(start, 6), day: "", range: "", page: "1" })}
-        onDay={(d) => go({ day: d === day ? "" : d, page: "1" })}
-      />
-
-      {seesOthers && (
-        <div className="flex flex-wrap items-center gap-2" data-tour="professional-filter">
-          <div className="w-full max-w-xs">
-            <ProfessionalPicker
-              value={null}
-              label={m.filterByProfessional}
-              placeholder={m.filterByProfessional}
-              searchPath={seesAll ? undefined : TEAM_SEE_SEARCH}
-              onChange={(picked) => {
-                if (!picked) return;
-                setFilterProfessional(picked);
-                go({ professionalId: picked.id, day: "", page: "1" });
+              onCancel={closeQuickAdd}
+              onProfessionalChange={(id) => {
+                setRecordingFor(id);
+                statusFor(id);
               }}
             />
           </div>
-          {seesAll && (professionalId || teamView) && (
-            <Button variant="ghost" size="sm" onClick={() => go({ professionalId: "all", page: "1" })}>
-              <Icon name="groups" size="sm" /> {m.allProfessionals}
-            </Button>
-          )}
-          {hasTeam && !teamView && (
-            <Button
-              variant="ghost"
-              size="sm"
-              data-tour="team-filter"
-              title={m.myTeamHelp}
-              onClick={() => go({ professionalId: "team", day: "", page: "1" })}
-            >
-              <Icon name="diversity_3" size="sm" /> {m.myTeam}
-            </Button>
-          )}
-        </div>
-      )}
+        )}
 
-      {gridProfessional && (
-        <div
-          className="flex gap-1 self-start rounded-md border p-0.5"
-          role="group"
-          aria-label={gm.title}
-          data-tour="view-switch"
-        >
-          <Button
-            size="sm"
-            variant={gridView || monthView ? "ghost" : "secondary"}
-            aria-pressed={!gridView && !monthView}
-            onClick={() => go({ view: "", month: "" })}
-          >
-            <Icon name="list" size="sm" /> {gm.list}
-          </Button>
-          <Button
-            size="sm"
-            variant={gridView ? "secondary" : "ghost"}
-            aria-pressed={gridView}
-            onClick={() => go({ view: "week-grid", day: "", month: "" })}
-          >
-            <Icon name="grid_on" size="sm" /> {gm.grid}
-          </Button>
-          <Button
-            size="sm"
-            variant={monthView ? "secondary" : "ghost"}
-            aria-pressed={monthView}
-            onClick={() => go({ view: "month", day: "" })}
-          >
-            <Icon name="calendar_month" size="sm" /> {mm.month}
-          </Button>
-        </div>
-      )}
+        {cutoff && (
+          <CutoffBanner
+            status={
+              addOpen && !entryId && recordingFor && recordingFor !== me?.id ? (others[recordingFor] ?? cutoff) : cutoff
+            }
+            professionalId={addOpen && !entryId && recordingFor ? recordingFor : (me?.id ?? null)}
+          />
+        )}
 
-      <FilterBar
-        filters={filters}
-        values={{ professionalId: teamView ? "team" : professionalId, withIssues, matterId }}
-        onChange={go}
-        advanced={{ fields: advanced, conditions }}
-      />
-
-      {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
-
-      {copyBatch && (
-        <CopyResults
-          key={copyRun}
-          batch={copyBatch}
-          onChanged={() => setRefresh((x) => x + 1)}
-          onClose={() => setCopyBatch(null)}
-        />
-      )}
-      {copying && (
-        <CopyEntryDialog
-          entry={copying}
-          today={today}
-          onClose={() => setCopying(null)}
-          onDone={(batch) => {
-            setCopying(null);
-            setCopyBatch(batch);
-            setCopyRun((n) => n + 1);
-            setRefresh((x) => x + 1);
-          }}
-        />
-      )}
-      {copyingToMatters && (
-        <CopyMattersDialog
-          entry={copyingToMatters}
-          incrementMinutes={settings.incrementMinutes}
-          onClose={() => setCopyingToMatters(null)}
-          onCopied={(batch) => {
-            if (batch.created > 0)
-              setBanner({ kind: "ok", text: cformat(cm.created, { count: String(batch.created) }) });
-            setRefresh((x) => x + 1);
-          }}
-        />
-      )}
-      {sharing && (
-        <ShareDialog
-          entry={sharing}
-          onClose={() => setSharing(null)}
-          onShared={(text) => {
-            setSharing(null);
-            setBanner({ kind: "ok", text });
-          }}
-        />
-      )}
-      {confirmDialog}
-
-      {gridView && gridProfessional && (
-        <WeekGrid
-          professionalId={gridProfessional}
+        <WeekNavigator
           from={from}
           today={today}
-          entries={grid.status === "ok" ? grid.data.items : []}
-          status={grid.status}
-          truncated={grid.status === "ok" && grid.data.total > grid.data.items.length}
-          onOpenDay={(d, matter) => go({ view: "", day: d, matterId: matter, page: "1" })}
-          incrementMinutes={settings.incrementMinutes}
-          isClosed={(d) => isClosed(gridProfessional, d)}
-          onChanged={() => setRefresh((x) => x + 1)}
+          day={day}
+          allDates={allDates}
+          days={summary.status === "ok" ? (summary.data.days ?? []) : null}
+          totals={summary.status === "ok" ? summary.data.totals : null}
+          showBillable={showBillable}
+          onWeek={(start) => go({ from: start, to: addDays(start, 6), day: "", range: "", page: "1" })}
+          onDay={(d) => go({ day: d === day ? "" : d, page: "1" })}
         />
-      )}
-      {monthView && (
-        <MonthCalendar
-          professionalId={gridProfessional}
-          month={monthShown}
-          onMonth={(first) => go({ month: first })}
-          onDay={(d) =>
-            go({ view: "", month: "", day: d, from: weekStart(d), to: addDays(weekStart(d), 6), page: "1" })
-          }
-        />
-      )}
-      {!gridView && !monthView && (
-        <>
-          {list.status === "error" && <ListError message={list.message} problems={list.problems} onClear={clearAll} />}
-          <ResultCount count={list.status === "ok" ? list.data.total : null} />
-          {list.status === "ok" && list.data.items.length === 0 && conditions.length > 0 ? (
-            <EmptyState icon="search_off" title={lm.noResults} />
-          ) : list.status === "ok" && list.data.items.length === 0 ? (
-            <EmptyState
-              icon="schedule"
-              title={day ? m.emptyDay : m.emptyWeek}
-              body={m.emptyBody}
-              action={
-                !addOpen && (
-                  <Button onClick={() => setAddOpen(true)}>
-                    <Icon name="more_time" /> {m.recordTime}
-                  </Button>
-                )
-              }
-            />
-          ) : (
-            <>
-              <TimeEntriesTable
-                entries={list.status === "ok" ? list.data.items : null}
-                showProfessional={(seesAll && !professionalId) || teamView}
-                showBillableTime={showBillable}
-                showProductiveTime={!!settings.showProductiveTime}
-                sortsByBilling={viewsBilling}
-                isClosed={(x) => isClosed(x.professional.id, x.workedOn)}
-                reclassification={!!cutoff?.reclassification}
-                sort={sort}
-                onSort={setSort}
-                isDefaultSort={isDefaultSort}
-                onEdit={(entry) => {
-                  setBanner(null);
-                  // One form at a time, at once: the search-params update renders in a transition, so without this the quick
-                  // add (with its own "Tempo") stayed on screen for a moment and typing could land in it instead.
-                  setAddOpen(false);
-                  go({ entry: entry.id });
-                  // The page scrolls inside the shell's <main>, not the window.
-                  document.getElementById("main")?.scrollTo({ top: 0 });
+
+        {seesOthers && (
+          <div className="flex flex-wrap items-center gap-2" data-tour="professional-filter">
+            <div className="w-full max-w-xs">
+              <ProfessionalPicker
+                value={null}
+                label={m.filterByProfessional}
+                placeholder={m.filterByProfessional}
+                searchPath={seesAll ? undefined : TEAM_SEE_SEARCH}
+                onChange={(picked) => {
+                  if (!picked) return;
+                  setFilterProfessional(picked);
+                  go({ professionalId: picked.id, day: "", page: "1" });
                 }}
-                onDuplicate={(entry) => void duplicate(entry)}
-                onCopyToMatters={(entry) => {
-                  setBanner(null);
-                  setCopyingToMatters(entry);
-                }}
-                onCopy={(entry) => {
-                  setBanner(null);
-                  setCopying(entry);
-                }}
-                onShare={(entry) => {
-                  setBanner(null);
-                  setSharing(entry);
-                }}
-                onDelete={(entry) => void remove(entry)}
-                mayChange={mayChange}
-                mayDelete={(entry) => may(entry, "Delete")}
-                mayRecord={(entry) => may(entry, "Record")}
-                // Billed-as and billable change on Revisão por caso now (ADR-0053 §7), never from the Timesheet.
-                mayChangeBilledAs={() => false}
               />
-              {list.status === "ok" && (list.data.total > pageSize || page > 1) && (
-                <Pagination page={page} pageSize={pageSize} total={list.data.total} onChange={go} />
-              )}
-            </>
-          )}
-        </>
-      )}
+            </div>
+            {seesAll && (professionalId || teamView) && (
+              <Button variant="ghost" size="sm" onClick={() => go({ professionalId: "all", page: "1" })}>
+                <Icon name="groups" size="sm" /> {m.allProfessionals}
+              </Button>
+            )}
+            {hasTeam && !teamView && (
+              <Button
+                variant="ghost"
+                size="sm"
+                data-tour="team-filter"
+                title={m.myTeamHelp}
+                onClick={() => go({ professionalId: "team", day: "", page: "1" })}
+              >
+                <Icon name="diversity_3" size="sm" /> {m.myTeam}
+              </Button>
+            )}
+          </div>
+        )}
 
-      {leadsMembers && (
-        <p className="text-xs text-muted-foreground">
-          <Link to="/time-entries/cutoff-exceptions" className="hover:underline" data-tour="team-unlocks">
-            {m.unlockTeamDays}
-          </Link>
-        </p>
-      )}
+        {gridProfessional && (
+          <div
+            className="flex gap-1 self-start rounded-md border p-0.5"
+            role="group"
+            aria-label={gm.title}
+            data-tour="view-switch"
+          >
+            <Button
+              size="sm"
+              variant={gridView || monthView ? "ghost" : "secondary"}
+              aria-pressed={!gridView && !monthView}
+              onClick={() => go({ view: "", month: "" })}
+            >
+              <Icon name="list" size="sm" /> {gm.list}
+            </Button>
+            <Button
+              size="sm"
+              variant={gridView ? "secondary" : "ghost"}
+              aria-pressed={gridView}
+              onClick={() => go({ view: "week-grid", day: "", month: "" })}
+            >
+              <Icon name="grid_on" size="sm" /> {gm.grid}
+            </Button>
+            <Button
+              size="sm"
+              variant={monthView ? "secondary" : "ghost"}
+              aria-pressed={monthView}
+              onClick={() => go({ view: "month", day: "" })}
+            >
+              <Icon name="calendar_month" size="sm" /> {mm.month}
+            </Button>
+          </div>
+        )}
 
-      {can("activity-types.manage") && (
-        <p className="text-xs text-muted-foreground">
-          <Link to="/time-entries/activity-types" className="hover:underline">
-            {m.manageActivityTypes}
-          </Link>
-        </p>
-      )}
-    </section>
+        <FilterBar
+          filters={filters}
+          values={{ professionalId: teamView ? "team" : professionalId, withIssues, matterId }}
+          onChange={go}
+          advanced={{ fields: advanced, conditions }}
+        />
+
+        {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
+
+        {copyBatch && (
+          <CopyResults
+            key={copyRun}
+            batch={copyBatch}
+            onChanged={() => setRefresh((x) => x + 1)}
+            onClose={() => setCopyBatch(null)}
+          />
+        )}
+        {copying && (
+          <CopyEntryDialog
+            entry={copying}
+            today={today}
+            onClose={() => setCopying(null)}
+            onDone={(batch) => {
+              setCopying(null);
+              setCopyBatch(batch);
+              setCopyRun((n) => n + 1);
+              setRefresh((x) => x + 1);
+            }}
+          />
+        )}
+        {copyingToMatters && (
+          <CopyMattersDialog
+            entry={copyingToMatters}
+            incrementMinutes={settings.incrementMinutes}
+            onClose={() => setCopyingToMatters(null)}
+            onCopied={(batch) => {
+              if (batch.created > 0)
+                setBanner({ kind: "ok", text: cformat(cm.created, { count: String(batch.created) }) });
+              setRefresh((x) => x + 1);
+            }}
+          />
+        )}
+        {sharing && (
+          <ShareDialog
+            entry={sharing}
+            onClose={() => setSharing(null)}
+            onShared={(text) => {
+              setSharing(null);
+              setBanner({ kind: "ok", text });
+            }}
+          />
+        )}
+        {confirmDialog}
+
+        {gridView && gridProfessional && (
+          <WeekGrid
+            professionalId={gridProfessional}
+            from={from}
+            today={today}
+            entries={grid.status === "ok" ? grid.data.items : []}
+            status={grid.status}
+            truncated={grid.status === "ok" && grid.data.total > grid.data.items.length}
+            onOpenDay={(d, matter) => go({ view: "", day: d, matterId: matter, page: "1" })}
+            incrementMinutes={settings.incrementMinutes}
+            isClosed={(d) => isClosed(gridProfessional, d)}
+            onChanged={() => setRefresh((x) => x + 1)}
+          />
+        )}
+        {monthView && (
+          <MonthCalendar
+            professionalId={gridProfessional}
+            month={monthShown}
+            onMonth={(first) => go({ month: first })}
+            onDay={(d) =>
+              go({ view: "", month: "", day: d, from: weekStart(d), to: addDays(weekStart(d), 6), page: "1" })
+            }
+          />
+        )}
+        {!gridView && !monthView && (
+          <>
+            {list.status === "error" && (
+              <ListError message={list.message} problems={list.problems} onClear={clearAll} />
+            )}
+            <ResultCount count={list.status === "ok" ? list.data.total : null} />
+            {list.status === "ok" && list.data.items.length === 0 && conditions.length > 0 ? (
+              <EmptyState icon="search_off" title={lm.noResults} />
+            ) : list.status === "ok" && list.data.items.length === 0 ? (
+              <EmptyState
+                icon="schedule"
+                title={day ? m.emptyDay : m.emptyWeek}
+                body={m.emptyBody}
+                action={
+                  !addOpen && (
+                    <Button onClick={() => setAddOpen(true)}>
+                      <Icon name="more_time" /> {m.recordTime}
+                    </Button>
+                  )
+                }
+              />
+            ) : (
+              <>
+                <TimeEntriesTable
+                  entries={list.status === "ok" ? list.data.items : null}
+                  showProfessional={(seesAll && !professionalId) || teamView}
+                  showBillableTime={showBillable}
+                  showProductiveTime={!!settings.showProductiveTime}
+                  sortsByBilling={viewsBilling}
+                  isClosed={(x) => isClosed(x.professional.id, x.workedOn)}
+                  reclassification={!!cutoff?.reclassification}
+                  sort={sort}
+                  onSort={setSort}
+                  isDefaultSort={isDefaultSort}
+                  onEdit={(entry) => {
+                    setBanner(null);
+                    // One form at a time, at once: the search-params update renders in a transition, so without this the quick
+                    // add (with its own "Tempo") stayed on screen for a moment and typing could land in it instead.
+                    setAddOpen(false);
+                    go({ entry: entry.id });
+                    // The page scrolls inside its data region (one scroll level), not the window.
+                    document.querySelector("[data-testid='data-region']")?.scrollTo({ top: 0 });
+                  }}
+                  onDuplicate={(entry) => void duplicate(entry)}
+                  onCopyToMatters={(entry) => {
+                    setBanner(null);
+                    setCopyingToMatters(entry);
+                  }}
+                  onCopy={(entry) => {
+                    setBanner(null);
+                    setCopying(entry);
+                  }}
+                  onShare={(entry) => {
+                    setBanner(null);
+                    setSharing(entry);
+                  }}
+                  onDelete={(entry) => void remove(entry)}
+                  mayChange={mayChange}
+                  mayDelete={(entry) => may(entry, "Delete")}
+                  mayRecord={(entry) => may(entry, "Record")}
+                  // Billed-as and billable change on Revisão por caso now (ADR-0053 §7), never from the Timesheet.
+                  mayChangeBilledAs={() => false}
+                />
+                {list.status === "ok" && list.data.total > 0 && (
+                  <Pagination page={page} pageSize={pageSize} total={list.data.total} onChange={go} />
+                )}
+              </>
+            )}
+          </>
+        )}
+
+        {leadsMembers && (
+          <p className="text-xs text-muted-foreground">
+            <Link to="/time-entries/cutoff-exceptions" className="hover:underline" data-tour="team-unlocks">
+              {m.unlockTeamDays}
+            </Link>
+          </p>
+        )}
+
+        {can("activity-types.manage") && (
+          <p className="text-xs text-muted-foreground">
+            <Link to="/time-entries/activity-types" className="hover:underline">
+              {m.manageActivityTypes}
+            </Link>
+          </p>
+        )}
+      </DataRegion>
+    </DataPage>
   );
 }
 

@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "react-router";
 
 import { useAccess } from "@/auth/access";
+import { DataPage } from "@/components/list/data-page";
 import {
   EmptyState,
   FilterBar,
@@ -114,7 +115,7 @@ export function ProfessionalsPage() {
   );
 
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="professionals-heading">
+    <DataPage aria-labelledby="professionals-heading">
       <div className="flex flex-wrap items-center gap-3">
         <h1 id="professionals-heading" className="mr-auto text-xl font-semibold">
           {m.professionals}
@@ -193,7 +194,7 @@ export function ProfessionalsPage() {
         <EmptyState icon="search_off" title={lm.noResults} />
       ) : (
         <>
-          <Table>
+          <Table scroll="self">
             <thead>
               <tr>
                 {th("initials", m.initials)}
@@ -265,6 +266,6 @@ export function ProfessionalsPage() {
           )}
         </>
       )}
-    </section>
+    </DataPage>
   );
 }

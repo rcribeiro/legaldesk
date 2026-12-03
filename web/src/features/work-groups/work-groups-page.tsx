@@ -1,6 +1,7 @@
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { useAccess } from "@/auth/access";
+import { DataPage } from "@/components/list/data-page";
 import {
   EmptyState,
   FilterBar,
@@ -71,7 +72,7 @@ export function WorkGroupsPage() {
   );
 
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="work-groups-heading">
+    <DataPage aria-labelledby="work-groups-heading">
       <div className="flex flex-wrap items-center gap-3">
         <h1 id="work-groups-heading" className="mr-auto text-xl font-semibold">
           {m.workGroups}
@@ -139,7 +140,7 @@ export function WorkGroupsPage() {
         <EmptyState icon="search_off" title={lm.noResults} />
       ) : (
         <>
-          <Table>
+          <Table scroll="self">
             <thead>
               <tr>
                 {th("name", m.name)}
@@ -203,6 +204,6 @@ export function WorkGroupsPage() {
           )}
         </>
       )}
-    </section>
+    </DataPage>
   );
 }

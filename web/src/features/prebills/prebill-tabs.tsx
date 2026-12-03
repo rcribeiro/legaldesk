@@ -1,10 +1,9 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { useApiClient } from "@/api/http";
 
-import { EmptyState, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
-import { listMessages } from "@/components/list/messages";
+import { EmptyState, KeysetPager, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
 import type { SortKey } from "@/components/list/list-query";
 import { SortableTh } from "@/components/list/sort-filter";
 import { Banner } from "@/components/ui/banner";
@@ -46,50 +45,46 @@ type Shared = {
   me?: string | null;
 };
 
-/** *Anteriores* / *Próximas* under a keyset table, shown only when there is somewhere to go. */
+/**
+ * *Anteriores* / *Próximas* and the position ("51–100 de 120") of a keyset table, 50 a page, in the data page's footer: always on
+ * screen (docs/ux/reference-patterns.md, "One scroll level").
+ */
 function Pager({
   m,
   keyset,
+  total,
 }: {
   m: PrebillMessages;
-  keyset: { hasPrevious: boolean; hasNext: boolean; previous: () => void; next: () => void };
+  keyset: {
+    depth: number;
+    page: { status: string; data?: { items: readonly unknown[] } };
+    hasPrevious: boolean;
+    hasNext: boolean;
+    previous: () => void;
+    next: () => void;
+  };
+  /** Known only when the list isn't filtered. */
+  total?: number | null;
 }) {
-  const { m: lm } = useI18n(listMessages);
-  const id = useId();
-  if (!keyset.hasPrevious && !keyset.hasNext) return null;
+  if (keyset.page.status !== "ok") return null;
   return (
-    <nav className="flex items-center justify-end gap-2 text-sm" aria-label={m.pages}>
-      <span title={keyset.hasPrevious ? undefined : lm.onFirstPage}>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!keyset.hasPrevious}
-          aria-describedby={keyset.hasPrevious ? undefined : `${id}-first`}
-          onClick={keyset.previous}
-        >
-          {m.newer}
-        </Button>
-      </span>
-      <span title={keyset.hasNext ? undefined : lm.onLastPage}>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!keyset.hasNext}
-          aria-describedby={keyset.hasNext ? undefined : `${id}-last`}
-          onClick={keyset.next}
-        >
-          {m.older}
-        </Button>
-      </span>
-      <span id={`${id}-first`} className="sr-only">
-        {lm.onFirstPage}
-      </span>
-      <span id={`${id}-last`} className="sr-only">
-        {lm.onLastPage}
-      </span>
-    </nav>
+    <KeysetPager
+      label={m.pages}
+      from={keyset.depth * TAB_PAGE + 1}
+      shown={keyset.page.data?.items.length ?? 0}
+      total={total}
+      hasPrevious={keyset.hasPrevious}
+      hasNext={keyset.hasNext}
+      onPrevious={keyset.previous}
+      onNext={keyset.next}
+      previousLabel={m.newer}
+      nextLabel={m.older}
+    />
   );
 }
+
+/** The tabs' page size (their requests ask pageSize=50). */
+const TAB_PAGE = 50;
 
 /**
  * *Casos*: the sections, 50 a page, sorted by the server (code order, hours or net; net only with amounts, since the order
@@ -270,7 +265,7 @@ export function SectionsTab({ prebill, amount, hours, me = null }: Shared) {
           <EmptyState icon="folder_off" title={m.sectionsEmpty} />
         )
       ) : (
-        <Table data-testid="prebill-sections">
+        <Table scroll="page" data-testid="prebill-sections">
           <thead>
             <tr>
               <Th>
@@ -391,7 +386,7 @@ export function SectionsTab({ prebill, amount, hours, me = null }: Shared) {
           </tbody>
         </Table>
       )}
-      <Pager m={m} keyset={keyset} />
+      <Pager m={m} keyset={keyset} total={stateFilter || reviewerFilter ? null : prebill.matters} />
       {confirmDialog}
       {dialog?.kind === "delegate" && (
         <DelegateDialog
@@ -430,7 +425,7 @@ export function ProfessionalsTab({ prebill, amount, hours }: Shared) {
     return <EmptyState icon="person_off" title={m.professionalsEmpty} />;
   return (
     <div className="flex flex-col gap-2">
-      <Table data-testid="prebill-professionals">
+      <Table scroll="page" data-testid="prebill-professionals">
         <thead>
           <tr>
             <Th>{m.lineProfessional}</Th>
@@ -480,7 +475,7 @@ export function PayorsTab({ prebill, amount }: Shared) {
   const sort: SortKey[] = byNet ? [{ field: "net", descending: true }] : [];
   return (
     <div className="flex flex-col gap-2">
-      <Table data-testid="prebill-payors">
+      <Table scroll="page" data-testid="prebill-payors">
         <thead>
           <tr>
             <Th>{m.payorsTitle}</Th>
@@ -512,7 +507,7 @@ export function PayorsTab({ prebill, amount }: Shared) {
           ))}
         </tbody>
       </Table>
-      <Pager m={m} keyset={keyset} />
+      <Pager m={m} keyset={keyset} total={prebill.payors} />
     </div>
   );
 }

@@ -117,7 +117,8 @@ export function TimeEntriesTable({
 
   return (
     <div data-tour="time-entries-list">
-      <Table>
+      {/* On the Timesheet's data page the region around it scrolls, so its header sticks there. */}
+      <Table scroll="page">
         <thead>
           <tr>
             <SortableTh field="workedOn" label={m.date} sort={sort} onSort={onSort} isDefault={isDefaultSort} />

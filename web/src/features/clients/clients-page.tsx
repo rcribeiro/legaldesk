@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "react-router";
 
+import { DataPage } from "@/components/list/data-page";
 import {
   EmptyState,
   FilterBar,
@@ -105,7 +106,7 @@ export function ClientsPage() {
   );
 
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="clients-heading">
+    <DataPage aria-labelledby="clients-heading">
       <div className="flex flex-wrap items-center gap-3">
         <h1 id="clients-heading" className="mr-auto text-xl font-semibold">
           {m.clients}
@@ -180,7 +181,7 @@ export function ClientsPage() {
         <EmptyState icon="search_off" title={lm.noResults} />
       ) : (
         <>
-          <Table>
+          <Table scroll="self">
             <thead>
               <tr>
                 {th("code", m.code)}
@@ -254,6 +255,6 @@ export function ClientsPage() {
           )}
         </>
       )}
-    </section>
+    </DataPage>
   );
 }

@@ -2,7 +2,15 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { useAccess } from "@/auth/access";
-import { EmptyState, ListError, RowActionsTrigger, SkeletonRows, StatusTabs } from "@/components/list/list-controls";
+import { DataPage } from "@/components/list/data-page";
+import {
+  EmptyState,
+  ListError,
+  RowActionsTrigger,
+  SkeletonRows,
+  StatusTabs,
+  KeysetPager,
+} from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -82,7 +90,7 @@ export function BatchesPage() {
     s === "done" ? "success" : s === "done-with-failures" ? "danger" : s === "canceled" ? "neutral" : "warning";
 
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="batches-heading">
+    <DataPage aria-labelledby="batches-heading">
       <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto">
           <h1 id="batches-heading" className="text-xl font-semibold">
@@ -126,7 +134,7 @@ export function BatchesPage() {
         )
       ) : (
         result.status !== "error" && (
-          <Table data-tour="batches-list">
+          <Table scroll="self" data-tour="batches-list">
             <thead>
               <tr>
                 <Th>{m.batchNumber}</Th>
@@ -210,25 +218,19 @@ export function BatchesPage() {
         )
       )}
 
-      {result.status === "ok" && (cursorStack.hasPrevious(cursors) || result.data.next) && (
-        <nav className="flex items-center justify-end gap-2 text-sm" aria-label={m.pages}>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!cursorStack.hasPrevious(cursors)}
-            onClick={() => setCursors((c) => cursorStack.previous(c))}
-          >
-            {m.newer}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!result.data.next}
-            onClick={() => setCursors((c) => cursorStack.next(c, result.data.next))}
-          >
-            {m.older}
-          </Button>
-        </nav>
+      {result.status === "ok" && (
+        <KeysetPager
+          label={m.pages}
+          from={cursors.length * PAGE_SIZE + 1}
+          shown={result.data.items.length}
+          total={shownCounts ? shownCounts[tab as keyof typeof shownCounts] : null}
+          hasPrevious={cursorStack.hasPrevious(cursors)}
+          hasNext={!!result.data.next}
+          onPrevious={() => setCursors((c) => cursorStack.previous(c))}
+          onNext={() => setCursors((c) => cursorStack.next(c, result.data.next))}
+          previousLabel={m.newer}
+          nextLabel={m.older}
+        />
       )}
       {generating && (
         <GenerateDialog
@@ -239,6 +241,6 @@ export function BatchesPage() {
           }}
         />
       )}
-    </section>
+    </DataPage>
   );
 }

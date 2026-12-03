@@ -2,7 +2,15 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { useAccess } from "@/auth/access";
-import { EmptyState, ListError, RowActionsTrigger, SkeletonRows, StatusTabs } from "@/components/list/list-controls";
+import { DataPage } from "@/components/list/data-page";
+import {
+  EmptyState,
+  ListError,
+  RowActionsTrigger,
+  SkeletonRows,
+  StatusTabs,
+  KeysetPager,
+} from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
 import { ExportButton } from "@/components/list/sort-filter";
 import { DateInput } from "@/components/ui/date-input";
@@ -122,6 +130,18 @@ export function PrebillsPage() {
     setCounts({ key: countsKey, value: fresh.counts });
   }
   const shownCounts = counts?.key.startsWith(`${countsFor}|`) ? counts.value : null;
+  // The open tab's count: the Export's size and the pager's total.
+  const tabTotal = shownCounts
+    ? tab === "Mine"
+      ? shownCounts.mineToReview
+      : tab === "InReview"
+        ? shownCounts.inReview
+        : tab === "Canceled"
+          ? shownCounts.canceled
+          : tab === "Reviewed"
+            ? shownCounts.reviewed
+            : shownCounts.all
+    : null;
 
   const [generating, setGenerating] = useState(false);
   const [canceling, setCanceling] = useState<PrebillRow | null>(null);
@@ -155,7 +175,7 @@ export function PrebillsPage() {
   );
 
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="prebills-heading">
+    <DataPage aria-labelledby="prebills-heading">
       <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto">
           <h1 id="prebills-heading" className="text-xl font-semibold">
@@ -166,21 +186,7 @@ export function PrebillsPage() {
         {/* Minhas revisões is the User's own working list, not a firm-wide report: no Export there. */}
         {tab !== "Mine" && canView && (
           <span data-tour="prebills-export">
-            <ExportButton
-              list="prebills"
-              query={exportQuery}
-              count={
-                shownCounts
-                  ? tab === "InReview"
-                    ? shownCounts.inReview
-                    : tab === "Canceled"
-                      ? shownCounts.canceled
-                      : tab === "Reviewed"
-                        ? shownCounts.reviewed
-                        : shownCounts.all
-                  : null
-              }
-            />
+            <ExportButton list="prebills" query={exportQuery} count={tabTotal} />
           </span>
         )}
         <span data-tour="prebills-generate" title={canRun ? undefined : m.noRunPermission}>
@@ -292,7 +298,7 @@ export function PrebillsPage() {
         )
       ) : (
         result.status !== "error" && (
-          <Table data-tour="prebills-list">
+          <Table scroll="self" data-tour="prebills-list">
             <thead>
               <tr>
                 <Th>{m.number}</Th>
@@ -386,25 +392,19 @@ export function PrebillsPage() {
         )
       )}
 
-      {result.status === "ok" && (cursorStack.hasPrevious(cursors) || result.data.next) && (
-        <nav className="flex items-center justify-end gap-2 text-sm" aria-label={m.pages}>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!cursorStack.hasPrevious(cursors)}
-            onClick={() => setCursors((c) => cursorStack.previous(c))}
-          >
-            {m.newer}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!result.data.next}
-            onClick={() => setCursors((c) => cursorStack.next(c, result.data.next))}
-          >
-            {m.older}
-          </Button>
-        </nav>
+      {result.status === "ok" && (
+        <KeysetPager
+          label={m.pages}
+          from={cursors.length * PAGE_SIZE + 1}
+          shown={result.data.items.length}
+          total={tabTotal}
+          hasPrevious={cursorStack.hasPrevious(cursors)}
+          hasNext={!!result.data.next}
+          onPrevious={() => setCursors((c) => cursorStack.previous(c))}
+          onNext={() => setCursors((c) => cursorStack.next(c, result.data.next))}
+          previousLabel={m.newer}
+          nextLabel={m.older}
+        />
       )}
 
       {generating && <GenerateDialog open onOpenChange={setGenerating} />}
@@ -423,6 +423,6 @@ export function PrebillsPage() {
           }}
         />
       )}
-    </section>
+    </DataPage>
   );
 }

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { useApiClient } from "@/api/http";
 import { useAccess } from "@/auth/access";
+import { DataPage, DataRegion } from "@/components/list/data-page";
 import { EmptyState, SkeletonRows } from "@/components/list/list-controls";
 import { ExportButton } from "@/components/list/sort-filter";
 import { Badge } from "@/components/ui/badge";
@@ -147,356 +148,366 @@ export function PrebillPage() {
   }
 
   return (
-    <section className="flex flex-col gap-5" aria-labelledby="prebill-heading">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="mr-auto flex flex-col gap-1">
-          <Link to="/prebills" className="text-sm text-[var(--ds-foreground-brand)] hover:underline">
-            <Icon name="arrow_back" size="sm" /> {m.title}
-          </Link>
-          <h1 id="prebill-heading" className="flex items-center gap-3 text-xl font-semibold">
-            {format(m.prebillTitle, { number: String(prebill.number) })}
-            <Badge
-              tone={prebill.state === "InReview" ? "warning" : prebill.state === "Canceled" ? "neutral" : "success"}
-              data-testid="prebill-state"
-            >
-              {stateLabel}
-            </Badge>
-          </h1>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm" data-tour="prebill-header">
-            <dt className="text-muted-foreground">{m.client}</dt>
-            <dd>{prebill.client ? `${prebill.client.code} · ${prebill.client.name}` : "—"}</dd>
-            <dt className="text-muted-foreground">{m.arrangement}</dt>
-            <dd>
-              {prebill.arrangement ? (
-                seesArrangements ? (
-                  <Link
-                    to={`/billing-arrangements/${prebill.arrangement.id}`}
-                    className="text-[var(--ds-foreground-brand)] hover:underline"
-                  >
-                    {prebill.arrangement.code} · {prebill.arrangement.name}
-                  </Link>
+    <DataPage aria-labelledby="prebill-heading">
+      {/* The summary and the open tab scroll as one region; the tab's pager stays in the footer (one scroll level). */}
+      <DataRegion className="flex flex-col gap-5">
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="mr-auto flex flex-col gap-1">
+            <Link to="/prebills" className="text-sm text-[var(--ds-foreground-brand)] hover:underline">
+              <Icon name="arrow_back" size="sm" /> {m.title}
+            </Link>
+            <h1 id="prebill-heading" className="flex items-center gap-3 text-xl font-semibold">
+              {format(m.prebillTitle, { number: String(prebill.number) })}
+              <Badge
+                tone={prebill.state === "InReview" ? "warning" : prebill.state === "Canceled" ? "neutral" : "success"}
+                data-testid="prebill-state"
+              >
+                {stateLabel}
+              </Badge>
+            </h1>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm" data-tour="prebill-header">
+              <dt className="text-muted-foreground">{m.client}</dt>
+              <dd>{prebill.client ? `${prebill.client.code} · ${prebill.client.name}` : "—"}</dd>
+              <dt className="text-muted-foreground">{m.arrangement}</dt>
+              <dd>
+                {prebill.arrangement ? (
+                  seesArrangements ? (
+                    <Link
+                      to={`/billing-arrangements/${prebill.arrangement.id}`}
+                      className="text-[var(--ds-foreground-brand)] hover:underline"
+                    >
+                      {prebill.arrangement.code} · {prebill.arrangement.name}
+                    </Link>
+                  ) : (
+                    `${prebill.arrangement.code} · ${prebill.arrangement.name}`
+                  )
                 ) : (
-                  `${prebill.arrangement.code} · ${prebill.arrangement.name}`
-                )
-              ) : (
-                "—"
-              )}
-            </dd>
-            <dt className="text-muted-foreground">{m.period}</dt>
-            <dd>
-              {prebill.feesFrom
-                ? format(m.periodFromTo, { from: date(prebill.feesFrom), to: date(prebill.feesTo) })
-                : format(m.periodUpTo, { to: date(prebill.feesTo) })}
-            </dd>
-            <dt className="text-muted-foreground">{m.currency}</dt>
-            <dd>{prebill.currency}</dd>
-          </dl>
-          <p className="text-xs text-muted-foreground">
-            {format(m.generatedInfo, { date: dateTime(prebill.generatedAt), by: prebill.generatedBy })}
-            {prebill.batchId && (
-              <>
-                {" · "}
-                {seesBatch ? (
-                  <Link
-                    to={`/prebill-batches/${prebill.batchId}`}
-                    className="text-[var(--ds-foreground-brand)] hover:underline"
-                  >
-                    {m.actionBatch}
-                  </Link>
-                ) : (
-                  <span title={m.batchHidden}>
-                    {m.actionBatch} ({m.batchHidden})
-                  </span>
+                  "—"
                 )}
-              </>
+              </dd>
+              <dt className="text-muted-foreground">{m.period}</dt>
+              <dd>
+                {prebill.feesFrom
+                  ? format(m.periodFromTo, { from: date(prebill.feesFrom), to: date(prebill.feesTo) })
+                  : format(m.periodUpTo, { to: date(prebill.feesTo) })}
+              </dd>
+              <dt className="text-muted-foreground">{m.currency}</dt>
+              <dd>{prebill.currency}</dd>
+            </dl>
+            <p className="text-xs text-muted-foreground">
+              {format(m.generatedInfo, { date: dateTime(prebill.generatedAt), by: prebill.generatedBy })}
+              {prebill.batchId && (
+                <>
+                  {" · "}
+                  {seesBatch ? (
+                    <Link
+                      to={`/prebill-batches/${prebill.batchId}`}
+                      className="text-[var(--ds-foreground-brand)] hover:underline"
+                    >
+                      {m.actionBatch}
+                    </Link>
+                  ) : (
+                    <span title={m.batchHidden}>
+                      {m.actionBatch} ({m.batchHidden})
+                    </span>
+                  )}
+                </>
+              )}
+            </p>
+            {prebill.canceledAt && (
+              <p className="text-sm text-muted-foreground">
+                {format(m.canceledInfo, {
+                  date: dateTime(prebill.canceledAt),
+                  by: prebill.canceledBy ?? "",
+                  reason: prebill.cancelReason ?? "",
+                })}
+              </p>
+            )}
+          </div>
+          <span title={cancelDisabledReason}>
+            <Button
+              variant="outline"
+              disabled={!!cancelDisabledReason}
+              data-tour="prebill-cancel"
+              onClick={() => {
+                setBanner(null);
+                setDialog("cancel");
+              }}
+            >
+              <Icon name="cancel" size="sm" /> {m.actionCancel}
+            </Button>
+          </span>
+        </div>
+        {cancelDisabledReason && (
+          <p className="-mt-3 text-right text-xs text-muted-foreground">{cancelDisabledReason}</p>
+        )}
+
+        {banner && (
+          <p
+            role={banner.kind === "error" ? "alert" : "status"}
+            className={banner.kind === "error" ? "text-destructive" : "text-success"}
+          >
+            {banner.text}
+            {retry === banner.text && prebill.arrangement && canRun && (
+              <Button variant="outline" size="sm" className="ml-3" onClick={() => setDialog("retry")}>
+                <Icon name="replay" size="sm" /> {m.retryGenerate}
+              </Button>
             )}
           </p>
-          {prebill.canceledAt && (
-            <p className="text-sm text-muted-foreground">
-              {format(m.canceledInfo, {
-                date: dateTime(prebill.canceledAt),
-                by: prebill.canceledBy ?? "",
-                reason: prebill.cancelReason ?? "",
-              })}
-            </p>
-          )}
-        </div>
-        <span title={cancelDisabledReason}>
-          <Button
-            variant="outline"
-            disabled={!!cancelDisabledReason}
-            data-tour="prebill-cancel"
-            onClick={() => {
-              setBanner(null);
-              setDialog("cancel");
-            }}
+        )}
+
+        {prebill.valuesChanged && (
+          <div
+            role="status"
+            data-testid="values-changed"
+            className="flex flex-wrap items-center gap-3 rounded-sm border border-[var(--ds-border-warning-base)] bg-[var(--ds-background-warning-emphasis)] p-3 text-sm text-[var(--ds-foreground-warning)]"
           >
-            <Icon name="cancel" size="sm" /> {m.actionCancel}
-          </Button>
-        </span>
-      </div>
-      {cancelDisabledReason && <p className="-mt-3 text-right text-xs text-muted-foreground">{cancelDisabledReason}</p>}
-
-      {banner && (
-        <p
-          role={banner.kind === "error" ? "alert" : "status"}
-          className={banner.kind === "error" ? "text-destructive" : "text-success"}
-        >
-          {banner.text}
-          {retry === banner.text && prebill.arrangement && canRun && (
-            <Button variant="outline" size="sm" className="ml-3" onClick={() => setDialog("retry")}>
-              <Icon name="replay" size="sm" /> {m.retryGenerate}
-            </Button>
-          )}
-        </p>
-      )}
-
-      {prebill.valuesChanged && (
-        <div
-          role="status"
-          data-testid="values-changed"
-          className="flex flex-wrap items-center gap-3 rounded-sm border border-[var(--ds-border-warning-base)] bg-[var(--ds-background-warning-emphasis)] p-3 text-sm text-[var(--ds-foreground-warning)]"
-        >
-          <Icon name="warning" />
-          <div className="mr-auto">
-            <p className="font-semibold">
-              {prebill.valuesChangedBy === null
-                ? m.valuesChangedNoAmount
-                : format(m.valuesChanged, { amount: money(prebill.valuesChangedBy, prebill.currency) })}
-            </p>
-            <p>{m.valuesChangedHelp}</p>
-          </div>
-          <span title={regenerateReason}>
-            <Button variant="outline" disabled={!!regenerateReason} onClick={() => setDialog("regenerate")}>
-              <Icon name="refresh" size="sm" /> {m.regenerate}
-            </Button>
-          </span>
-        </div>
-      )}
-
-      {!amounts && <p className="text-xs text-muted-foreground">{m.amountsHidden}</p>}
-      {prebill.totals && (
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-tour="prebill-totals">
-          {(
-            [
-              [m.feesGross, prebill.totals.feesGross],
-              [m.discounts, prebill.totals.discounts],
-              [m.feesNet, prebill.totals.feesNet],
-              [m.total, prebill.totals.total],
-            ] as const
-          ).map(([label, value]) => (
-            <div key={label} className="rounded-sm border p-3">
-              <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="text-lg font-semibold tabular-nums">{money(value, prebill.currency)}</dd>
+            <Icon name="warning" />
+            <div className="mr-auto">
+              <p className="font-semibold">
+                {prebill.valuesChangedBy === null
+                  ? m.valuesChangedNoAmount
+                  : format(m.valuesChanged, { amount: money(prebill.valuesChangedBy, prebill.currency) })}
+              </p>
+              <p>{m.valuesChangedHelp}</p>
             </div>
-          ))}
-        </dl>
-      )}
+            <span title={regenerateReason}>
+              <Button variant="outline" disabled={!!regenerateReason} onClick={() => setDialog("regenerate")}>
+                <Icon name="refresh" size="sm" /> {m.regenerate}
+              </Button>
+            </span>
+          </div>
+        )}
 
-      {/* Each card is as tall as its own content (items-start): a short card never stretches to the payors list's height. */}
-      <div className="flex flex-wrap items-start gap-3">
-        {counts && (
-          <section
-            aria-labelledby="prebill-section-states"
-            className="rounded-sm border p-3 text-sm"
-            data-tour="prebill-section-states"
-            data-testid="prebill-section-states"
-          >
-            <h2 id="prebill-section-states" className="text-xs font-semibold text-muted-foreground uppercase">
-              {r.cardsTitle}
-            </h2>
-            <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-              {(
-                [
-                  ["Pending", counts.pending],
-                  ["InReview", counts.inReview],
-                  ["Returned", counts.returned],
-                  ["Concluded", counts.concluded],
-                  ["ConcludedWithRestrictions", counts.concludedWithRestrictions],
-                ] as const
-              )
-                .filter(([, n]) => n > 0)
-                .map(([state, n]) => (
-                  <li key={state}>
-                    <button
-                      type="button"
-                      className="text-[var(--ds-foreground-brand)] hover:underline"
-                      onClick={() => filterSections({ sectionState: state })}
-                    >
-                      {r[`sectionState.${state}`]} {count(n)}
-                    </button>
+        {!amounts && <p className="text-xs text-muted-foreground">{m.amountsHidden}</p>}
+        {prebill.totals && (
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-tour="prebill-totals">
+            {(
+              [
+                [m.feesGross, prebill.totals.feesGross],
+                [m.discounts, prebill.totals.discounts],
+                [m.feesNet, prebill.totals.feesNet],
+                [m.total, prebill.totals.total],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label} className="rounded-sm border p-3">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="text-lg font-semibold tabular-nums">{money(value, prebill.currency)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+
+        {/* Each card is as tall as its own content (items-start): a short card never stretches to the payors list's height. */}
+        <div className="flex flex-wrap items-start gap-3">
+          {counts && (
+            <section
+              aria-labelledby="prebill-section-states"
+              className="rounded-sm border p-3 text-sm"
+              data-tour="prebill-section-states"
+              data-testid="prebill-section-states"
+            >
+              <h2 id="prebill-section-states" className="text-xs font-semibold text-muted-foreground uppercase">
+                {r.cardsTitle}
+              </h2>
+              <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                {(
+                  [
+                    ["Pending", counts.pending],
+                    ["InReview", counts.inReview],
+                    ["Returned", counts.returned],
+                    ["Concluded", counts.concluded],
+                    ["ConcludedWithRestrictions", counts.concludedWithRestrictions],
+                  ] as const
+                )
+                  .filter(([, n]) => n > 0)
+                  .map(([state, n]) => (
+                    <li key={state}>
+                      <button
+                        type="button"
+                        className="text-[var(--ds-foreground-brand)] hover:underline"
+                        onClick={() => filterSections({ sectionState: state })}
+                      >
+                        {r[`sectionState.${state}`]} {count(n)}
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+              {counts.mine > 0 && (
+                <button
+                  type="button"
+                  className="mt-1 block text-[var(--ds-foreground-brand)] hover:underline"
+                  data-testid="prebill-mine"
+                  data-tour="prebill-mine"
+                  onClick={() => filterSections({ reviewer: "me", sectionState: "open" })}
+                >
+                  {format(r.cardMine, { n: count(counts.mineOpen) })}
+                </button>
+              )}
+              {counts.withoutReviewer > 0 && (
+                <button
+                  type="button"
+                  className="mt-1 block text-[var(--ds-foreground-brand)] hover:underline"
+                  onClick={() => filterSections({ reviewer: "none" })}
+                >
+                  {format(r.cardNone, { n: count(counts.withoutReviewer) })}
+                </button>
+              )}
+            </section>
+          )}
+          <p className="rounded-sm border p-3 text-sm" data-testid="prebill-counts">
+            {format(m.summaryCounts, {
+              matters: count(prebill.matters),
+              lines: count(prebill.lines),
+              hours: hours(prebill.minutes),
+            })}
+          </p>
+          {prebill.topPayors.length > 0 && (
+            <section
+              aria-labelledby="prebill-top-payors"
+              className="min-w-64 flex-1 rounded-sm border p-3 text-sm"
+              data-tour="prebill-top-payors"
+            >
+              <h2 id="prebill-top-payors" className="text-xs font-semibold text-muted-foreground uppercase">
+                {amounts ? m.topPayorsTitle : m.firstPayorsTitle}
+              </h2>
+              <ol className="mt-1 flex flex-col gap-0.5" data-testid="prebill-top-payors">
+                {prebill.topPayors.map((p) => (
+                  <li key={p.payorId} className="flex gap-3">
+                    <span className="mr-auto truncate">{payorLabel(p, (n) => format(m.payorN, { n: String(n) }))}</span>
+                    {amounts && <span className="tabular-nums">{amount(p.net)}</span>}
                   </li>
                 ))}
-            </ul>
-            {counts.mine > 0 && (
-              <button
-                type="button"
-                className="mt-1 block text-[var(--ds-foreground-brand)] hover:underline"
-                data-testid="prebill-mine"
-                data-tour="prebill-mine"
-                onClick={() => filterSections({ reviewer: "me", sectionState: "open" })}
-              >
-                {format(r.cardMine, { n: count(counts.mineOpen) })}
-              </button>
-            )}
-            {counts.withoutReviewer > 0 && (
-              <button
-                type="button"
-                className="mt-1 block text-[var(--ds-foreground-brand)] hover:underline"
-                onClick={() => filterSections({ reviewer: "none" })}
-              >
-                {format(r.cardNone, { n: count(counts.withoutReviewer) })}
-              </button>
-            )}
-          </section>
+              </ol>
+              {prebill.payors > prebill.topPayors.length && (
+                <button
+                  type="button"
+                  className="mt-1 text-xs text-[var(--ds-foreground-brand)] hover:underline"
+                  onClick={() => setSearch({ tab: "payors" }, { replace: true })}
+                >
+                  {format(m.morePayors, { n: count(prebill.payors - prebill.topPayors.length) })}
+                </button>
+              )}
+            </section>
+          )}
+          <ExchangeRatesPanel prebillId={prebill.id} />
+        </div>
+
+        {prebill.billingIssueIds.length > 0 && prebill.batchId && (
+          <p className="text-sm">
+            <Icon name="assignment_late" size="sm" />{" "}
+            <Link
+              to={`/billing-issues?state=All&batchId=${prebill.batchId}${prebill.arrangement ? `&arrangementId=${prebill.arrangement.id}` : ""}`}
+              className="text-[var(--ds-foreground-brand)] hover:underline"
+            >
+              {m.issuesLink}
+            </Link>
+          </p>
         )}
-        <p className="rounded-sm border p-3 text-sm" data-testid="prebill-counts">
-          {format(m.summaryCounts, {
-            matters: count(prebill.matters),
-            lines: count(prebill.lines),
-            hours: hours(prebill.minutes),
-          })}
-        </p>
-        {prebill.topPayors.length > 0 && (
-          <section
-            aria-labelledby="prebill-top-payors"
-            className="min-w-64 flex-1 rounded-sm border p-3 text-sm"
-            data-tour="prebill-top-payors"
-          >
-            <h2 id="prebill-top-payors" className="text-xs font-semibold text-muted-foreground uppercase">
-              {amounts ? m.topPayorsTitle : m.firstPayorsTitle}
-            </h2>
-            <ol className="mt-1 flex flex-col gap-0.5" data-testid="prebill-top-payors">
-              {prebill.topPayors.map((p) => (
-                <li key={p.payorId} className="flex gap-3">
-                  <span className="mr-auto truncate">{payorLabel(p, (n) => format(m.payorN, { n: String(n) }))}</span>
-                  {amounts && <span className="tabular-nums">{amount(p.net)}</span>}
-                </li>
+
+        <section className="flex flex-col gap-3" data-tour="prebill-tabs">
+          <div className="flex flex-wrap items-end gap-3 border-b">
+            <div role="tablist" aria-label={m.tabsLabel} className="mr-auto flex flex-wrap gap-1">
+              {TABS.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  id={`prebill-tab-${t}`}
+                  aria-selected={tab === t}
+                  aria-controls="prebill-tab-panel"
+                  tabIndex={tab === t ? 0 : -1}
+                  onClick={() => setSearch(t === "matters" ? {} : { tab: t }, { replace: true })}
+                  onKeyDown={(e) => {
+                    // WAI-ARIA tabs: arrows, Home and End move to a tab and select it; only the selected tab is in the Tab order.
+                    const at = TABS.indexOf(t);
+                    const to =
+                      e.key === "ArrowRight"
+                        ? TABS[(at + 1) % TABS.length]
+                        : e.key === "ArrowLeft"
+                          ? TABS[(at + TABS.length - 1) % TABS.length]
+                          : e.key === "Home"
+                            ? TABS[0]
+                            : e.key === "End"
+                              ? TABS[TABS.length - 1]
+                              : undefined;
+                    if (!to) return;
+                    e.preventDefault();
+                    setSearch(to === "matters" ? {} : { tab: to }, { replace: true });
+                    document.getElementById(`prebill-tab-${to}`)?.focus();
+                  }}
+                  className={cn(
+                    "-mb-px border-b-[3px] px-3 py-2 text-sm hover:bg-muted",
+                    tab === t
+                      ? "border-primary font-semibold text-foreground"
+                      : "border-transparent text-muted-foreground",
+                  )}
+                >
+                  {tabLabel[t]}
+                </button>
               ))}
-            </ol>
-            {prebill.payors > prebill.topPayors.length && (
-              <button
-                type="button"
-                className="mt-1 text-xs text-[var(--ds-foreground-brand)] hover:underline"
-                onClick={() => setSearch({ tab: "payors" }, { replace: true })}
-              >
-                {format(m.morePayors, { n: count(prebill.payors - prebill.topPayors.length) })}
-              </button>
-            )}
-          </section>
-        )}
-        <ExchangeRatesPanel prebillId={prebill.id} />
-      </div>
-
-      {prebill.billingIssueIds.length > 0 && prebill.batchId && (
-        <p className="text-sm">
-          <Icon name="assignment_late" size="sm" />{" "}
-          <Link
-            to={`/billing-issues?state=All&batchId=${prebill.batchId}${prebill.arrangement ? `&arrangementId=${prebill.arrangement.id}` : ""}`}
-            className="text-[var(--ds-foreground-brand)] hover:underline"
-          >
-            {m.issuesLink}
-          </Link>
-        </p>
-      )}
-
-      <section className="flex flex-col gap-3" data-tour="prebill-tabs">
-        <div className="flex flex-wrap items-end gap-3 border-b">
-          <div role="tablist" aria-label={m.tabsLabel} className="mr-auto flex flex-wrap gap-1">
-            {TABS.map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                id={`prebill-tab-${t}`}
-                aria-selected={tab === t}
-                aria-controls="prebill-tab-panel"
-                tabIndex={tab === t ? 0 : -1}
-                onClick={() => setSearch(t === "matters" ? {} : { tab: t }, { replace: true })}
-                onKeyDown={(e) => {
-                  // WAI-ARIA tabs: arrows, Home and End move to a tab and select it; only the selected tab is in the Tab order.
-                  const at = TABS.indexOf(t);
-                  const to =
-                    e.key === "ArrowRight"
-                      ? TABS[(at + 1) % TABS.length]
-                      : e.key === "ArrowLeft"
-                        ? TABS[(at + TABS.length - 1) % TABS.length]
-                        : e.key === "Home"
-                          ? TABS[0]
-                          : e.key === "End"
-                            ? TABS[TABS.length - 1]
-                            : undefined;
-                  if (!to) return;
-                  e.preventDefault();
-                  setSearch(to === "matters" ? {} : { tab: to }, { replace: true });
-                  document.getElementById(`prebill-tab-${to}`)?.focus();
-                }}
-                className={cn(
-                  "-mb-px border-b-[3px] px-3 py-2 text-sm hover:bg-muted",
-                  tab === t
-                    ? "border-primary font-semibold text-foreground"
-                    : "border-transparent text-muted-foreground",
-                )}
-              >
-                {tabLabel[t]}
-              </button>
-            ))}
+            </div>
+            <span data-tour="prebill-export" className="pb-1">
+              <ExportButton
+                list="prebill-lines"
+                query={`prebillId=${prebill.id}`}
+                count={prebill.lines}
+                label={m.exportLines}
+              />
+            </span>
           </div>
-          <span data-tour="prebill-export" className="pb-1">
-            <ExportButton
-              list="prebill-lines"
-              query={`prebillId=${prebill.id}`}
-              count={prebill.lines}
-              label={m.exportLines}
-            />
-          </span>
-        </div>
-        <div id="prebill-tab-panel" role="tabpanel" aria-labelledby={`prebill-tab-${tab}`} data-tour="prebill-sections">
-          {tab === "matters" && <SectionsTab {...shared} />}
-          {tab === "professionals" && <ProfessionalsTab {...shared} />}
-          {tab === "payors" && <PayorsTab {...shared} />}
-          {tab === "instructions" && <InstructionsPanel prebillId={prebill.id} inReview={inReview} />}
-          {tab === "history" && <HistoryTab prebill={prebill} version={reload} />}
-        </div>
-      </section>
+          <div
+            id="prebill-tab-panel"
+            role="tabpanel"
+            aria-labelledby={`prebill-tab-${tab}`}
+            data-tour="prebill-sections"
+          >
+            {tab === "matters" && <SectionsTab {...shared} />}
+            {tab === "professionals" && <ProfessionalsTab {...shared} />}
+            {tab === "payors" && <PayorsTab {...shared} />}
+            {tab === "instructions" && <InstructionsPanel prebillId={prebill.id} inReview={inReview} />}
+            {tab === "history" && <HistoryTab prebill={prebill} version={reload} />}
+          </div>
+        </section>
 
-      {dialog === "cancel" && (
-        <CancelPrebillDialog
-          prebill={prebill}
-          onClose={() => setDialog(null)}
-          onDone={(outcome) => {
-            setDialog(null);
-            setBanner(
-              outcome === "ok"
-                ? { kind: "ok", text: format(m.canceled, { number: String(prebill.number) }) }
-                : { kind: "error", text: outcome === "changed" ? m.changed : m.actionError },
-            );
-            setReload((n) => n + 1);
-          }}
-        />
-      )}
-      {dialog === "retry" && prebill.arrangement && (
-        <GenerateDialog
-          open
-          onOpenChange={(open) => !open && setDialog(null)}
-          arrangement={{
-            id: prebill.arrangement.id,
-            label: `${prebill.arrangement.code} · ${prebill.arrangement.name}`,
-          }}
-          period={{ from: prebill.feesFrom, to: prebill.feesTo }}
-        />
-      )}
-      {dialog === "regenerate" && (
-        <CancelPrebillDialog
-          prebill={prebill}
-          title={format(m.regenerateTitle, { number: String(prebill.number) })}
-          description={m.regenerateBody}
-          confirmLabel={m.regenerate}
-          initialReason={m.regenerateReason}
-          onClose={() => setDialog(null)}
-          onDone={(outcome) => void regenerate(outcome)}
-        />
-      )}
-    </section>
+        {dialog === "cancel" && (
+          <CancelPrebillDialog
+            prebill={prebill}
+            onClose={() => setDialog(null)}
+            onDone={(outcome) => {
+              setDialog(null);
+              setBanner(
+                outcome === "ok"
+                  ? { kind: "ok", text: format(m.canceled, { number: String(prebill.number) }) }
+                  : { kind: "error", text: outcome === "changed" ? m.changed : m.actionError },
+              );
+              setReload((n) => n + 1);
+            }}
+          />
+        )}
+        {dialog === "retry" && prebill.arrangement && (
+          <GenerateDialog
+            open
+            onOpenChange={(open) => !open && setDialog(null)}
+            arrangement={{
+              id: prebill.arrangement.id,
+              label: `${prebill.arrangement.code} · ${prebill.arrangement.name}`,
+            }}
+            period={{ from: prebill.feesFrom, to: prebill.feesTo }}
+          />
+        )}
+        {dialog === "regenerate" && (
+          <CancelPrebillDialog
+            prebill={prebill}
+            title={format(m.regenerateTitle, { number: String(prebill.number) })}
+            description={m.regenerateBody}
+            confirmLabel={m.regenerate}
+            initialReason={m.regenerateReason}
+            onClose={() => setDialog(null)}
+            onDone={(outcome) => void regenerate(outcome)}
+          />
+        )}
+      </DataRegion>
+    </DataPage>
   );
 }
