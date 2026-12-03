@@ -46,16 +46,10 @@ internal sealed partial class PrebillParityPreload(
         new(PrebillParityOutcome.TermsChanged, "adr-0055"),
         new(PrebillParityOutcome.ValuationExplained, "adr-0041"),
         new(PrebillParityOutcome.CapPerCaso, "spec:billing-methods-m3"),
-        new(RateTypedOnInvoice, "spec:billing-methods-m3b"),
+        new("prebill-rate-typed-on-invoice", "spec:billing-methods-m3b"), // an invoice's frozen rate isn't the migrated one: SISJURI lets the operator type it
         new(PrebillParityOutcome.CorrectionNotApplied, "spec:billing-methods-m3b"),
         new(PrebillParityOutcome.CorrectionMissingMonth, "spec:billing-methods-m3b"),
     ];
-
-    /// <summary>
-    /// An invoice's frozen rate (<c>SSJR.FAT_CAMBIOFATURA</c>) isn't the migrated rate of the day before the pre-bill's issue: SISJURI lets
-    /// the operator change the print queue's rate (billing-methods-m3b.md §6.3). The unit is still compared, at the invoice's rate.
-    /// </summary>
-    internal const string RateTypedOnInvoice = "prebill-rate-typed-on-invoice";
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
@@ -208,7 +202,7 @@ internal sealed partial class PrebillParityPreload(
                     else if (PrebillConversion.Factor(found.Rate) != PrebillConversion.Factor(rate))
                     {
                         report.Count("check:rate-typed-on-invoice");
-                        report.Warning(RateTypedOnInvoice, key);
+                        report.Warning("prebill-rate-typed-on-invoice", key);
                     }
                 }
             }
