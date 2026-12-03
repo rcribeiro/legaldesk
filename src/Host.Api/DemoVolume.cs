@@ -21,8 +21,9 @@ namespace LegalDesk.Host.Api;
 /// </list>
 /// Reference records (Clients, Matters, Payors, arrangements, Professionals, one template entry per Professional) go through the
 /// services the screens use. The bulk entries and their valuations are written set-based (<c>INSERT … SELECT</c> over
-/// <c>generate_series</c>, ≤ 50,000 rows a statement), copying the engine's valuation of each Professional's template: the Rate Table
-/// has no Rate Rules, so a value is the Category rate × minutes / 60. The Pre-bills are then made by a real Pre-bill Batch, which the
+/// <c>generate_series</c>, ≤ 50,000 rows a statement), copying the columns of one template entry per Professional; their valuations are
+/// the engine's own results, computed once per distinct input and joined in (<see cref="BillingDemoData.ValueVolumeAsync"/>), so a later
+/// revaluation changes nothing. The Pre-bills are then made by a real Pre-bill Batch, which the
 /// worker emits through the Item Stage (set-based emission). Re-runnable: what exists is kept, missing entries are topped up, and an
 /// arrangement that already has an open Pre-bill is skipped unless <c>RESET=1</c>, which cancels those Pre-bills first (their entries
 /// are released and billed again). Section Reviewers come from each Matter's Responsible Partner and Other Reviewers, so Carla, Marina,
@@ -210,7 +211,7 @@ internal static class DemoVolume
             [(tradingPerson, 60m), (partnerCompany, 40m)], BillingMethod.Hourly, [new DiscountData("Desconto de fidelidade", DiscountKind.Percentage, 5m)], null, null, null, ct);
         Log("deep and variety arrangements (USD, per-invoice cap, Valor mínimo, deferred).");
 
-        // One template entry per Professional, valued by the engine (the outbox drained here; the worker would do it too).
+        // One template entry per Professional through the service: the bulk entries copy its columns.
         var templates = await time.VolumeTemplatesAsync(volumeMatters[0], TemplateNarrative, ct);
         foreach (var professional in professionals.Where(p => !templates.ContainsKey(p)))
         {
@@ -218,16 +219,6 @@ internal static class DemoVolume
         }
 
         var templateIds = professionals.Select(p => templates[p]).ToList();
-        for (var attempt = 0; !await billing.ValuedAsync(templateIds, ct); attempt++)
-        {
-            if (attempt == 30)
-            {
-                throw new InvalidOperationException("The template entries were not valued: is the valuation engine failing? See `make logs s=worker`.");
-            }
-
-            await sp.GetRequiredService<IOutboxDrain>().DrainAsync("valuation", ct);
-            await Task.Delay(TimeSpan.FromSeconds(1), ct);
-        }
 
         // The entries, topped up to each Matter's target (a re-run adds only what is missing).
         var targets = new List<(Guid Matter, int Count)>();
@@ -262,8 +253,8 @@ internal static class DemoVolume
 
         await sp.GetRequiredService<IOutboxDrain>().DrainAsync("valuation", ct);
         await time.AnalyzeAsync(ct);
-        var valued = await billing.CopyVolumeValuationsAsync(templateIds, TimeExpenseDemoData.VolumeAuthor, ct);
-        Log($"{inserted:N0} entries inserted and {valued:N0} valued, set-based.");
+        var valued = await billing.ValueVolumeAsync(TimeExpenseDemoData.VolumeAuthor, ct);
+        Log($"{inserted:N0} entries inserted set-based; {valued:N0} valued here, the rest by the worker (both by the engine).");
 
         // The Pre-bills: a real batch, emitted by the worker. An arrangement with an open Pre-bill is kept unless RESET=1.
         var arrangements = new[] { volume, deep, usd, cap, minimum, deferred };

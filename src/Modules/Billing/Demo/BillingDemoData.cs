@@ -207,43 +207,133 @@ public sealed class BillingDemoData(IServiceProvider services)
     }
 
     /// <summary>
-    /// Valuations for the volume seed's entries (<c>make seed-volume</c>), set-based: each entry without one copies the engine's valuation
-    /// of the template entry of its Professional, with value = rate × minutes / 60 at the valuation's 10 decimals. The volume Matters
-    /// share one Rate Table with no Rate Rules, so the rate is the Professional's Category rate whatever the Matter (spec step 12).
-    /// PostgreSQL only.
+    /// Valuations for the volume seed's entries (<c>make seed-volume</c>), exactly as the engine writes them, set-based: the engine runs once
+    /// per distinct (billed as, Matter, month, Billable Time, billable) of the entries without a valuation (≈ Professionals × Matters × a
+    /// few times, not one per entry), and one <c>INSERT … SELECT</c> joins each entry to its result. Rate, value, trace and fingerprint are
+    /// the engine's, so a later revaluation (nightly, a rule change) finds nothing changed. PostgreSQL only.
     /// </summary>
-    public async Task<int> CopyVolumeValuationsAsync(IReadOnlyList<Guid> templates, string author, CancellationToken ct)
+    public async Task<int> ValueVolumeAsync(string author, CancellationToken ct)
     {
         var db = Db;
         db.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
-        var columns = await db.Database.SqlQueryRaw<string>(
-            "SELECT column_name AS \"Value\" FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'time_entry_valuation' ORDER BY ordinal_position")
-            .ToListAsync(ct);
-        var valued = new Dictionary<string, string>(StringComparer.Ordinal)
+        await db.Database.OpenConnectionAsync(ct);
+        try
         {
-            ["time_entry_id"] = "e.id",
-            ["minutes"] = "e.duration_minutes",
-            ["entry_value"] = "ROUND(v.rate_value * e.duration_minutes / 60.0, 10)",
-            ["cause"] = "'seed'",
-            ["valued_at"] = "now()",
-            ["state"] = "'Current'",
-            ["frozen_at"] = "NULL",
-            ["version"] = "1",
-        };
-        var select = string.Join(", ", columns.Select(c => valued.TryGetValue(c, out var value) ? value : "v." + c));
-        var ids = $"ARRAY[{string.Join(",", templates.Select(t => $"'{t}'"))}]::uuid[]";
-        var sql = $"INSERT INTO time_entry_valuation ({string.Join(", ", columns)}) SELECT {select} FROM time_entry e "
-            + $"JOIN time_entry t ON t.id = ANY({ids}) AND t.professional_id = e.professional_id "
-            + "JOIN time_entry_valuation v ON v.time_entry_id = t.id "
-            + "WHERE e.created_by = {0} AND e.id <> ALL(" + ids + ") AND NOT EXISTS (SELECT 1 FROM time_entry_valuation x WHERE x.time_entry_id = e.id)";
-        var inserted = await db.Database.ExecuteSqlRawAsync(sql, [author], ct);
-        await db.Database.ExecuteSqlRawAsync("ANALYZE time_entry_valuation", ct);
-        return inserted;
+            const string pending = "FROM time_entry e WHERE e.created_by = {0} AND NOT EXISTS (SELECT 1 FROM time_entry_valuation x WHERE x.time_entry_id = e.id)";
+            var combos = await db.Database.SqlQueryRaw<VolumeCombo>(
+                "SELECT DISTINCT e.billed_as_professional_id AS billed_as, e.matter_id, CAST(date_trunc('month', e.worked_on) AS date) AS month, "
+                + "COALESCE(e.billable_minutes, e.duration_minutes) AS minutes, e.billable " + pending, author).ToListAsync(ct);
+            if (combos.Count == 0)
+            {
+                return 0;
+            }
+
+            var rounding = BillingSettings.Of(await services.GetRequiredService<LegalDesk.Platform.Configuration.Contracts.ITenantSettings>().GetAsync(ct));
+            var context = await services.GetRequiredService<RateContextLoader>().LoadAsync([.. combos.Select(c => c.MatterId).Distinct()], ct);
+            var history = await services.GetRequiredService<IProfessionalPeriods>().CategoriesAsync([.. combos.Select(c => c.BilledAs).Distinct()], ct);
+            var now = services.GetRequiredService<BillingClock>().Now;
+            await db.Database.ExecuteSqlRawAsync(
+                "CREATE TEMP TABLE volume_valuation (billed_as uuid, matter_id uuid, month date, minutes int, billable boolean, rate numeric(24,10), currency varchar(10), "
+                + "entry_minutes int, entry_value numeric(24,10), category_id uuid, invoice_category_id uuid, trace text, fingerprint varchar(64), engine_version varchar(20), "
+                + "problem varchar(60), version int) ON COMMIT PRESERVE ROWS", ct);
+            foreach (var chunk in combos.Chunk(500))
+            {
+                var values = new List<string>();
+                var parameters = new List<object>();
+                foreach (var c in chunk)
+                {
+                    var category = history.TryGetValue(c.BilledAs, out var ps) ? PeriodCategory.For(ps, c.Month) : null;
+                    var v = TimeEntryValuation.From(Guid.Empty, ValuationEngine.Evaluate(new(c.BilledAs, category, c.MatterId, c.Month, c.Minutes, c.Billable), context, rounding),
+                        ValuationState.Current, "seed", now);
+                    object?[] row = [c.BilledAs, c.MatterId, c.Month, c.Minutes, c.Billable, v.Rate, v.Currency, v.Minutes, v.Value, v.CategoryId, v.InvoiceCategoryId, v.Trace,
+                        v.Fingerprint, v.EngineVersion, v.Problem, v.Version];
+                    var cells = new List<string>();
+                    foreach (var cell in row)
+                    {
+                        if (cell is null)
+                        {
+                            cells.Add("NULL"); // a typed column takes an untyped NULL; EF has no mapping for DBNull parameters
+                            continue;
+                        }
+
+                        cells.Add($"{{{parameters.Count}}}");
+                        parameters.Add(cell);
+                    }
+
+                    values.Add($"({string.Join(", ", cells)})");
+                }
+
+                var insert = $"INSERT INTO volume_valuation VALUES {string.Join(", ", values)}"; // placeholders only: every value is a parameter
+                await db.Database.ExecuteSqlRawAsync(insert, parameters, ct);
+            }
+
+            var columns = await db.Database.SqlQueryRaw<string>(
+                "SELECT column_name AS \"Value\" FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'time_entry_valuation' ORDER BY ordinal_position")
+                .ToListAsync(ct);
+            var source = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["time_entry_id"] = "e.id",
+                ["rate_value"] = "c.rate",
+                ["currency"] = "c.currency",
+                ["minutes"] = "c.entry_minutes",
+                ["entry_value"] = "c.entry_value",
+                ["category_id"] = "c.category_id",
+                ["invoice_category_id"] = "c.invoice_category_id",
+                ["trace"] = "c.trace",
+                ["fingerprint"] = "c.fingerprint",
+                ["engine_version"] = "c.engine_version",
+                ["problem"] = "c.problem",
+                ["state"] = "'Current'",
+                ["valued_at"] = "now()",
+                ["cause"] = "'seed'",
+                ["frozen_at"] = "NULL",
+                ["version"] = "c.version",
+            };
+            var unknown = columns.Where(c => !source.ContainsKey(c)).ToList();
+            if (unknown.Count > 0)
+            {
+                throw new InvalidOperationException($"seed-volume: time_entry_valuation has columns the seed doesn't fill: {string.Join(", ", unknown)}.");
+            }
+
+            var sql = $"INSERT INTO time_entry_valuation ({string.Join(", ", columns)}) SELECT {string.Join(", ", columns.Select(c => source[c]))} "
+                + "FROM time_entry e JOIN volume_valuation c ON c.billed_as = e.billed_as_professional_id AND c.matter_id = e.matter_id "
+                + "AND c.month = CAST(date_trunc('month', e.worked_on) AS date) AND c.minutes = COALESCE(e.billable_minutes, e.duration_minutes) AND c.billable = e.billable "
+                + "WHERE e.created_by = {0} AND NOT EXISTS (SELECT 1 FROM time_entry_valuation x WHERE x.time_entry_id = e.id)"; // identifiers from the catalogue
+            // The worker may value some of these entries meanwhile (a new Matter's rate terms publish a revaluation of its entries): the same
+            // engine, the same result. A row it wrote between the NOT EXISTS and the insert fails the statement on the key: run it again.
+            var inserted = 0;
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    inserted = await db.Database.ExecuteSqlRawAsync(sql, [author], ct);
+                    break;
+                }
+                catch (Npgsql.PostgresException e) when (attempt < 5 && e.SqlState == "23505")
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), ct);
+                }
+            }
+
+            await db.Database.ExecuteSqlRawAsync("DROP TABLE volume_valuation", ct);
+            await db.Database.ExecuteSqlRawAsync("ANALYZE time_entry_valuation", ct);
+            return inserted;
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
     }
 
-    /// <summary>Whether every template entry has its engine valuation yet.</summary>
-    public async Task<bool> ValuedAsync(IReadOnlyCollection<Guid> entryIds, CancellationToken ct) =>
-        await Db.Valuations.AsNoTracking().CountAsync(v => entryIds.Contains(v.TimeEntryId), ct) == entryIds.Count;
+    /// <summary>One distinct valuation input of the volume entries (columns in the model's snake_case).</summary>
+    private sealed class VolumeCombo
+    {
+        public Guid BilledAs { get; init; }
+        public Guid MatterId { get; init; }
+        public DateOnly Month { get; init; }
+        public int Minutes { get; init; }
+        public bool Billable { get; init; }
+    }
 
     /// <summary>The open (in review) Pre-bills of these arrangements: how a re-run of the volume seed knows what it already made.</summary>
     public async Task<IReadOnlyList<DemoPrebill>> OpenPrebillsAsync(IReadOnlyCollection<Guid> arrangementIds, CancellationToken ct) =>

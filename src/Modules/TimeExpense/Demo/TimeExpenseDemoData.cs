@@ -231,7 +231,7 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
     /// Volume entries for <c>make seed-volume</c> (docs/specs/prebill-review.md §8 step 12), written set-based: one
     /// <c>INSERT … SELECT</c> over <c>generate_series</c> per chunk of ≤ 50,000 rows, never row by row, so the process holds only the
     /// statement text whatever the volume. Each new entry copies a template entry (the Professional, billed as the same) with the
-    /// Matter, day, minutes (whole half hours: every Billing Increment divides them, so the valuation's minutes are the entry's),
+    /// Matter, day, minutes (30 or 60, rounded up to the Tenant's Billing Increment),
     /// Activity Type and narrative spread deterministically. Columns are read from the catalogue, so a new column needs no change here.
     /// PostgreSQL only (the local stack's database).
     /// </summary>
@@ -248,6 +248,9 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
         db.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
         static string Uuids(IEnumerable<Guid> ids) => $"ARRAY[{string.Join(",", ids.Select(i => $"'{i}'"))}]::uuid[]";
         static string Texts(IEnumerable<string> texts) => $"ARRAY[{string.Join(",", texts.Select(t => "'" + t.Replace("'", "''", StringComparison.Ordinal) + "'"))}]::text[]";
+        // Half an hour or an hour, rounded up to the Tenant's Billing Increment as a save would round them (ADR-0044).
+        var policy = await TimeEntryPolicy.ReadAsync(services.GetRequiredService<ITenantSettings>(), ct);
+        var (half, hour) = (policy.RoundUp(30), policy.RoundUp(60));
         var dayArray = $"ARRAY[{string.Join(",", days.Select(d => $"'{d:yyyy-MM-dd}'"))}]::date[]";
         var columns = await db.Database.SqlQueryRaw<string>(
             "SELECT column_name AS \"Value\" FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'time_entry' ORDER BY ordinal_position")
@@ -258,7 +261,7 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
             ["matter_id"] = "v.matter_id",
             ["activity_type_id"] = $"({Uuids(activityTypes)})[1 + (g + v.k) % {activityTypes.Count}]",
             ["worked_on"] = $"({dayArray})[1 + (g * 7 + v.k) % {days.Count}]",
-            ["duration_minutes"] = "30 * (1 + (g * 13 + v.k) % 8)",
+            ["duration_minutes"] = $"CASE WHEN (g * 13 + v.k) % 2 = 0 THEN {half} ELSE {hour} END",
             ["billable_minutes"] = "NULL",
             ["narrative"] = $"({Texts(narratives)})[1 + (g + v.k * 3) % {narratives.Count}]",
             ["narrative_search"] = $"({Texts(narratives.Select(n => ListText.SearchKey(n) ?? n))})[1 + (g + v.k * 3) % {narratives.Count}]",

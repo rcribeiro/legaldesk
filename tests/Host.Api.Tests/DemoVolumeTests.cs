@@ -14,8 +14,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace LegalDesk.Host.Api.Tests;
 
 /// <summary>
-/// <c>make seed-volume</c> (docs/specs/prebill-review.md §8 step 12) at its small profile: set-based entries valued as the engine values
-/// them, a real Pre-bill Batch emitting six Pre-bills (volume, deep, USD, per-invoice cap, Valor mínimo, deferred), and a re-run that
+/// <c>make seed-volume</c> (docs/specs/prebill-review.md §8 step 12) at its small profile: set-based entries whose valuations a full
+/// revaluation leaves unchanged, a real Pre-bill Batch emitting six Pre-bills (volume, deep, USD, per-invoice cap, Valor mínimo, deferred), and a re-run that
 /// adds nothing. The seed waits for the worker, played here by job-runner passes. PostgreSQL only (the seed uses generate_series).
 /// </summary>
 public sealed class DemoVolumeTests(DatabaseFixture database)
@@ -51,12 +51,14 @@ public sealed class DemoVolumeTests(DatabaseFixture database)
             Assert.Contains(prebills, p => p.Total == 80_000m); // the Valor mínimo tops the month up
             Assert.Contains(prebills, p => p.LineCount == 520); // 400 of the month and 120 deferred into it; 40 still deferred
 
-            // Every bulk entry is valued exactly as its Professional's template: rate × minutes / 60.
+            // The seeded valuations are the engine's own: a full revaluation (the nightly check) changes none and flags no Pre-bill.
             var bulk = await time.TimeEntries.AsNoTracking().Where(e => e.CreatedBy == TimeExpenseDemoData.VolumeAuthor).Select(e => e.Id).ToListAsync(ct);
-            var valuations = await billing.Valuations.AsNoTracking().Where(v => bulk.Contains(v.TimeEntryId)).Select(v => new { v.Rate, v.Minutes, v.Value }).ToListAsync(ct);
-            Assert.Equal(bulk.Count, valuations.Count);
-            Assert.All(valuations, v => Assert.Equal(Math.Round(v.Rate * v.Minutes / 60m, 10), v.Value));
+            Assert.Equal(bulk.Count, await billing.Valuations.AsNoTracking().CountAsync(v => bulk.Contains(v.TimeEntryId), ct));
             var entries = bulk.Count;
+            Assert.NotNull(await scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.Billing.Application.ValuationChecks>().NightlyAsync(ct));
+            await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Messaging.Contracts.IOutboxDrain>().DrainAsync("valuation", ct);
+            Assert.Equal(0, await billing.ValuationChanges.AsNoTracking().CountAsync(ct));
+            Assert.False(await billing.Prebills.AsNoTracking().AnyAsync(p => p.ValuesChanged || p.ValuesChangedBy != null, ct));
 
             // A re-run keeps everything.
             await SeedWithWorkerAsync(factory.Services, tenant, ct);
