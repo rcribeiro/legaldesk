@@ -9,7 +9,8 @@
 //  - a tour step's data-tour anchor is not in the code of every page it is expected on (the page's module and what it
 //    imports, plus the app shell); comments don't count;
 //  - a step misses a language, or a guide links to a route that doesn't exist or to a #heading not in that guide;
-//  - the three languages of a guide don't have the same sections.
+//  - the three languages of a guide don't have the same sections;
+//  - a page's guide section (tour.json "sections") names a page the Feature doesn't own or a heading missing in a language.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
@@ -148,12 +149,22 @@ for (const feature of readdirSync(featuresDir).filter((f) => statSync(join(featu
     }
   }
 
+  for (const page of Object.keys(tours.sections ?? {})) {
+    if (!tours.pages?.includes(page)) fail(tourPath, `"sections" names ${page}, which is not in "pages"`);
+  }
+
   const sections = {};
   for (const language of LANGUAGES) {
     const path = join(guideDir, `${language}.md`);
     if (!existsSync(path)) continue;
     const blocks = parseMarkdown(readFileSync(path, "utf8"));
     const anchors = new Set(blocks.filter((b) => b.kind === "heading").map((b) => b.id));
+    // The help panel opens a page's guide at its section: the heading must exist in every language.
+    for (const [page, byLanguage] of Object.entries(tours.sections ?? {})) {
+      const id = byLanguage?.[language];
+      if (!id) fail(tourPath, `"sections" ${page}: missing ${language}`);
+      else if (!anchors.has(id)) fail(tourPath, `"sections" ${page}: no heading #${id} in ${language}.md`);
+    }
     sections[language] = blocks.filter((b) => b.kind === "heading").length;
     for (const href of links(blocks)) {
       if (/^(https?:|mailto:)/.test(href)) continue;

@@ -16,6 +16,8 @@ O LegalDesk cria um **lote de pré-faturas** e gera uma pré-fatura por regra qu
 
 Uma regra que já está num lote em andamento não entra em outro ao mesmo tempo: o segundo lote mostra a regra como **Em outro lote**, com o link para ele.
 
+Para achar uma pré-fatura na lista, filtre por cliente, por regra ou por **Período até**: a data em que termina o período de honorários da pré-fatura.
+
 ## Acompanhar o lote
 
 A tela do lote se atualiza sozinha a cada 5 segundos enquanto ele está em andamento. Ela mostra quantas regras terminaram com cada resultado; clique num resultado para ver só aquelas regras:

@@ -25,7 +25,16 @@ export type Tour = {
   steps: TourStep[];
 };
 
-export type FeatureTours = { feature: string; pages: string[]; tours: Tour[] };
+export type FeatureTours = {
+  feature: string;
+  pages: string[];
+  tours: Tour[];
+  /**
+   * The guide section about each page, by the heading's anchor in each language ("gerar-pre-faturas"): the help panel shows
+   * it first, so a long guide opens at what the User is looking at. A page without one shows the whole guide.
+   */
+  sections?: Record<string, Localized>;
+};
 
 /** The preference that records a User finished or skipped a tour. */
 export const tourPreference = (feature: string, tour: string) => `tour.${feature}.${tour}`;

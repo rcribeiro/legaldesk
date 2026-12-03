@@ -85,3 +85,15 @@ export function links(blocks: Block[]): string[] {
   const inlines = blocks.flatMap((b) => (b.kind === "paragraph" ? b.content : b.kind === "list" ? b.items.flat() : []));
   return inlines.flatMap((i) => (i.kind === "link" ? [i.href] : []));
 }
+
+/**
+ * The blocks of one section: the heading with this anchor and what follows it, up to the next heading of the same or a
+ * higher level (its subsections stay in). Empty when the guide has no such heading.
+ */
+export function section(blocks: Block[], id: string): Block[] {
+  const start = blocks.findIndex((b) => b.kind === "heading" && b.id === id);
+  if (start < 0) return [];
+  const level = (blocks[start] as Extract<Block, { kind: "heading" }>).level;
+  const end = blocks.findIndex((b, i) => i > start && b.kind === "heading" && b.level <= level);
+  return blocks.slice(start, end < 0 ? undefined : end);
+}

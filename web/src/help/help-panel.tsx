@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 
 import { useAssistance } from "./assistance-context";
-import { parseMarkdown, type Inline } from "./markdown";
+import { parseMarkdown, section, type Block, type Inline } from "./markdown";
 import { helpMessages } from "./messages";
 
 type FieldHelp = { id: string; label: string; help: string; required: boolean };
@@ -52,6 +52,8 @@ export function HelpPanel() {
 
   const blocks = parseMarkdown(doc?.key === docKey ? doc.text : "");
   const title = blocks.find((b) => b.kind === "heading" && b.level === 1);
+  const sectionId = current?.section?.[locale];
+  const pageSection = sectionId ? section(blocks, sectionId) : [];
   const close = () => setHelpOpen(false);
 
   return (
@@ -135,29 +137,32 @@ export function HelpPanel() {
                 aria-label={m.guide}
                 data-testid="help-guide"
               >
-                {blocks.map((block, i) => {
-                  if (block.kind === "heading") {
-                    if (block.level === 1) return null;
-                    const Tag = block.level === 2 ? "h3" : "h4";
-                    return (
-                      <Tag key={i} id={`guide-${block.id}`} className="mt-2 text-base font-semibold">
-                        {block.text}
-                      </Tag>
-                    );
-                  }
-                  if (block.kind === "paragraph") return <p key={i}>{inline(block.content, close)}</p>;
-                  const List = block.ordered ? "ol" : "ul";
-                  return (
-                    <List
-                      key={i}
-                      className={`flex flex-col gap-1 pl-5 ${block.ordered ? "list-decimal" : "list-disc"}`}
+                {pageSection.length > 0 ? (
+                  <>
+                    {/* A long guide opens at the section about this page; the whole guide stays one click away. */}
+                    <section
+                      className="flex flex-col gap-3"
+                      aria-labelledby="help-page-section"
+                      data-testid="help-page-section"
                     >
-                      {block.items.map((item, j) => (
-                        <li key={j}>{inline(item, close)}</li>
-                      ))}
-                    </List>
-                  );
-                })}
+                      <h3
+                        id="help-page-section"
+                        className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+                      >
+                        {m.onThisPage}
+                      </h3>
+                      {renderBlocks(pageSection, close, false)}
+                    </section>
+                    <details className="border-t pt-3" data-testid="help-whole-guide">
+                      <summary className="cursor-pointer text-sm font-semibold text-[var(--ds-foreground-emphasis)]">
+                        {m.wholeGuide}
+                      </summary>
+                      <div className="mt-3 flex flex-col gap-3">{renderBlocks(blocks, close, true)}</div>
+                    </details>
+                  </>
+                ) : (
+                  renderBlocks(blocks, close, true)
+                )}
               </article>
             )}
 
@@ -189,6 +194,30 @@ export function HelpPanel() {
   );
 }
 
+/** A guide's blocks as elements; `anchors` gives headings their ids (only once per panel, for the guide's #links). */
+function renderBlocks(blocks: Block[], close: () => void, anchors: boolean): ReactNode {
+  return blocks.map((block, i) => {
+    if (block.kind === "heading") {
+      if (block.level === 1) return null;
+      const Tag = block.level === 2 ? "h3" : "h4";
+      return (
+        <Tag key={i} id={anchors ? `guide-${block.id}` : undefined} className="mt-2 text-base font-semibold">
+          {block.text}
+        </Tag>
+      );
+    }
+    if (block.kind === "paragraph") return <p key={i}>{inline(block.content, close)}</p>;
+    const List = block.ordered ? "ol" : "ul";
+    return (
+      <List key={i} className={`flex flex-col gap-1 pl-5 ${block.ordered ? "list-decimal" : "list-disc"}`}>
+        {block.items.map((item, j) => (
+          <li key={j}>{inline(item, close)}</li>
+        ))}
+      </List>
+    );
+  });
+}
+
 function inline(parts: Inline[], close: () => void): ReactNode {
   return parts.map((part, i) => {
     switch (part.kind) {
@@ -212,7 +241,11 @@ function inline(parts: Inline[], close: () => void): ReactNode {
               className={className}
               onClick={(e) => {
                 e.preventDefault();
-                document.getElementById(`guide-${part.href.slice(1)}`)?.scrollIntoView({ block: "start" });
+                const target = document.getElementById(`guide-${part.href.slice(1)}`);
+                // From the page's section, the heading is in the whole guide: open it first.
+                const details = target?.closest("details");
+                if (details) details.open = true;
+                target?.scrollIntoView({ block: "start" });
               }}
             >
               {part.text}
