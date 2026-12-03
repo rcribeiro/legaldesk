@@ -59,7 +59,7 @@ public sealed record SectionBulkResult(IReadOnlyList<SectionActResult> Items, in
 /// </summary>
 internal sealed class PrebillSectionReview(
     BillingDbContext db, IPrebillItems items, IProfessionalDirectory professionals, PrebillService reads, PrebillReviewRequests requests, BillingClock clock,
-    PrebillReviewOptions options)
+    PrebillReviewOptions options, PrebillRespreadKick kick)
 {
     public const int MaxBulk = 500;
 
@@ -100,7 +100,13 @@ internal sealed class PrebillSectionReview(
 
         try
         {
-            return await RunAsync(prebillId, matterId, action, request, actor, me, target.Id, idempotencyKey, hash, ct);
+            var result = await RunAsync(prebillId, matterId, action, request, actor, me, target.Id, idempotencyKey, hash, ct);
+            if (result.Code == Recalculating)
+            {
+                await kick.KickAsync(prebillId, actor.Login, ct); // the amounts it waits for always have a job (§3.8.4)
+            }
+
+            return result;
         }
         catch (DbUpdateException e) when (PrebillReviewRequests.IsDuplicate(e) && !string.IsNullOrEmpty(idempotencyKey))
         {
@@ -186,6 +192,11 @@ internal sealed class PrebillSectionReview(
         {
             db.ChangeTracker.Clear();
             results.Add(await RunAsync(prebillId, matterId, action, request with { ContentVersion = null }, actor, me, target.Id, null, null, ct));
+        }
+
+        if (results.Any(r => r.Code == Recalculating))
+        {
+            await kick.KickAsync(prebillId, actor.Login, ct);
         }
 
         return Outcome<SectionBulkResult>.Ok(new SectionBulkResult(results, results.Count(r => r.Ok), results.Count(r => !r.Ok)));

@@ -142,7 +142,9 @@ internal sealed partial class PrebillLayerCheck(
 
         if (behind)
         {
-            await jobs.EnqueueAsync(PrebillRespread.Kind, prebillId, RequestedBy, ct); // a dirty generation left without its job
+            // A dirty generation left without its job (or a chain that stopped at its cap): a new chain.
+            await db.PrebillTotals.Where(t => t.PrebillId == prebillId && t.RespreadRequeues > 0).ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadRequeues, 0), ct);
+            await jobs.EnqueueAsync(PrebillRespread.Kind, prebillId, RequestedBy, ct);
         }
 
         return false;
@@ -197,6 +199,8 @@ internal sealed partial class PrebillLayerCheck(
             db.ChangeTracker.Clear();
         }
 
+        // The new groups and a dirty generation commit together, so no re-spread ever marks clean amounts computed from the old groups.
+        await db.PrebillTotals.Where(t => t.PrebillId == prebillId).ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadGeneration, t => t.RespreadGeneration + 1), ct);
         await transaction.CommitAsync(ct);
         return true;
     }

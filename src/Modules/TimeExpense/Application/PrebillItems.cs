@@ -175,21 +175,7 @@ internal sealed class PrebillItems(TimeExpenseDbContext db, LegalDesk.Platform.C
         //    (the stage's key would refuse it: a bug, never a double bill).
         foreach (var chunk in deferred.GroupBy(r => r.MatterId).Select(g => g.ToList()).Chunk(MattersPerQuery))
         {
-            var parameters = new List<object>();
-            string P(object value)
-            {
-                parameters.Add(value);
-                return $"{{{parameters.Count - 1}}}";
-            }
-
-            // On Oracle the deferred index is function-based (IX_TIME_ENTRY_DEFERRED on CASE WHEN DEFERRED_UNTIL IS NOT NULL THEN MATTER_ID
-            // END, DEFERRED_UNTIL; ProductiveTimeAndDeferral migration): the filter uses that same expression, or the index is never used.
-            var deferredMatter = oracle ? TimeExpenseDbContext.OracleDeferredMatter("E.") : "e.matter_id";
-            var terms = chunk.SelectMany(g => g).Select(r => $"({deferredMatter} = {P(r.MatterId)} AND {N("e.worked_on")} <= {P(Day(r.To))}"
-                + (r.From is { } from ? $" AND {N("e.worked_on")} >= {P(Day(from))}" : "") + ")");
-            var selectable = Selectable(N, P);
-            var sql = $"INSERT INTO {N("item_stage")} ({N(ItemStage.Columns)}) {Select(c, N)} WHERE ({string.Join(" OR ", terms)}) AND {N("e.deferred_until")} IS NOT NULL"
-                + $" AND {N("e.deferred_until")} <= {P(Day(deferredBy))} AND {selectable} AND NOT EXISTS (SELECT 1 FROM {N("item_stage")} s WHERE {N("s.id")} = {N("e.id")})";
+            var (sql, parameters) = DeferredInsert(c, [.. chunk.SelectMany(g => g)], deferredBy);
             staged += await c.Database.ExecuteSqlRawAsync(sql, parameters, ct); // identifiers only; every value is a parameter
         }
 
@@ -213,6 +199,35 @@ internal sealed class PrebillItems(TimeExpenseDbContext db, LegalDesk.Platform.C
         {
             throw new PrebillItemsChangedException(expected, linked);
         }
+    }
+
+    /// <summary>
+    /// The deferred pickup's <c>INSERT … SELECT</c> for up to 100 Matters' ranges (StageAsync step 2), with its parameters in order.
+    /// The Matters are one IN list on the deferred index's first key, so the index is read by an in-list iterator; each range's days
+    /// filter the few deferred rows it returns. On Oracle that key is IX_TIME_ENTRY_DEFERRED's own expression (function-based: a query
+    /// that filters by anything else never uses it); a test explains this very statement on Oracle and asserts it reads the index.
+    /// </summary>
+    internal static (string Sql, List<object> Parameters) DeferredInsert(TimeExpenseDbContext c, IReadOnlyList<MatterDays> ranges, DateOnly deferredBy)
+    {
+        var oracle = c.IsOracle();
+        string N(string name) => oracle ? name.ToUpperInvariant() : name;
+        object Day(DateOnly day) => ItemStage.Day(c, day);
+        var parameters = new List<object>();
+        string P(object value)
+        {
+            parameters.Add(value);
+            return $"{{{parameters.Count - 1}}}";
+        }
+
+        var deferredMatter = oracle ? TimeExpenseDbContext.OracleDeferredMatter("E.") : "e.matter_id";
+        var matters = string.Join(", ", ranges.Select(r => r.MatterId).Distinct().Select(m => P(m)));
+        var by = P(Day(deferredBy));
+        var terms = ranges.Select(r => $"({N("e.matter_id")} = {P(r.MatterId)} AND {N("e.worked_on")} <= {P(Day(r.To))}"
+            + (r.From is { } from ? $" AND {N("e.worked_on")} >= {P(Day(from))}" : "") + ")");
+        var selectable = Selectable(N, P);
+        var sql = $"INSERT INTO {N("item_stage")} ({N(ItemStage.Columns)}) {Select(c, N)} WHERE {deferredMatter} IN ({matters}) AND {N("e.deferred_until")} <= {by}"
+            + $" AND ({string.Join(" OR ", terms)}) AND {selectable} AND NOT EXISTS (SELECT 1 FROM {N("item_stage")} s WHERE {N("s.id")} = {N("e.id")})";
+        return (sql, parameters);
     }
 
     /// <summary>The staged columns, from <c>time_entry e</c>.</summary>

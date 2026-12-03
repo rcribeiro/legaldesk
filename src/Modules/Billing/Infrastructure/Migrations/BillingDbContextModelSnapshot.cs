@@ -2698,6 +2698,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("respread_lease_until");
 
+                    b.Property<int>("RespreadRequeues")
+                        .HasColumnType("integer")
+                        .HasColumnName("respread_requeues");
+
                     b.Property<int>("RestrictedSections")
                         .HasColumnType("integer")
                         .HasColumnName("restricted_sections");

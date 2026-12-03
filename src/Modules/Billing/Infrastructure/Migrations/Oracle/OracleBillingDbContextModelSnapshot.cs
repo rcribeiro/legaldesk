@@ -2733,6 +2733,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("RESPREAD_LEASE_UNTIL");
 
+                    b.Property<int>("RespreadRequeues")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("RESPREAD_REQUEUES");
+
                     b.Property<int>("RestrictedSections")
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("RESTRICTED_SECTIONS");
