@@ -54,6 +54,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
     public DbSet<PrebillPayorAmount> PrebillPayorAmounts => Set<PrebillPayorAmount>();
     public DbSet<PrebillPayorTotal> PrebillPayorTotals => Set<PrebillPayorTotal>();
     public DbSet<PrebillGroup> PrebillGroups => Set<PrebillGroup>();
+    internal DbSet<StagedItem> StagedItems => Set<StagedItem>();
     public DbSet<PrebillTotalsRow> PrebillTotals => Set<PrebillTotalsRow>();
     public DbSet<PrebillReviewer> PrebillReviewers => Set<PrebillReviewer>();
     public DbSet<PrebillReviewRequest> PrebillReviewRequests => Set<PrebillReviewRequest>();
@@ -591,6 +592,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
         rateChange.Property(c => c.ChangedBy).HasMaxLength(200);
         rateChange.HasIndex(c => new { c.Subject, c.SubjectId, c.ChangedAt });
         PrebillModel.Configure(modelBuilder, this);
+        StagedItem.Configure(modelBuilder, this);
         PrebillInstructionModel.Configure(modelBuilder, this);
 
         var counter = modelBuilder.Entity<BillingCounter>();
