@@ -14,6 +14,7 @@ public sealed record Outcome<T>(T? Value, IReadOnlyList<FieldProblem> Problems, 
     public static Outcome<T> Invalid(string path, string code, string message) => new(default, [new(path, code, message)]);
     public static Outcome<T> Missing() => new(default, [], NotFound: true);
     public static Outcome<T> Conflict() => new(default, [], Stale: true);
+    public static Outcome<T> Forbid() => new(default, [], Forbidden: true);
 }
 
 /// <summary>Who is acting: the signed-in User's sign-in name, and the Permissions of their Active Profile (ADR-0036).</summary>
