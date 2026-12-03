@@ -239,6 +239,8 @@ export type ActivityType = {
   legacyId: string | null;
   /** The Default Narrative (docs/specs/timesheet-productivity.md §3.5). */
   defaultNarrative?: string | null;
+  /** Time of this type bills nothing once a Pre-bill reviewer gives it to an entry (LegalDesk 12 ZERA_TEMPO_REVISADO). */
+  zeroesBillableTime?: boolean;
 };
 
 export type MyProfessional = { id: string; initials: string; displayName: string | null; person: { name: string } };

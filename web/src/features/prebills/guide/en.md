@@ -118,7 +118,27 @@ The reviewer can also **Pass to next reviewer** or **Send back to previous revie
 
 ## View the entries
 
-A matter's page shows the matter's totals and discounts and, under **Entries**, its time and installments. Scroll the list to see more: the page fetches entries 100 at a time as you scroll and keeps only those near what you see, so it stays fast even on a matter with tens of thousands of entries. Each entry shows the date, the activity type and narrative, the timekeeper, the billable hours, the rate, the amount and its approval and matter review status when the pre-bill was generated.
+A matter's page shows the matter's totals and discounts and, under **Entries**, its time and installments. Scroll the list to see more: the page fetches entries 100 at a time as you scroll and keeps only those near what you see, so it stays fast even on a matter with tens of thousands of entries. Each entry shows the date, the activity type and narrative, the timekeeper, the billable hours, the rate, the amount and its approval and matter review status. A **non-billable** entry shows struck through, out of the totals; a changed entry shows **Changed**, and its original time and amount appear on hover.
+
+## Change the entries
+
+On the matter's page, the matter's reviewer (or someone who reviews any prebill) changes the entries in place, as on LegalDesk 12's prebill. **The change goes to the time entry itself**: if the prebill is canceled and generated again, the changes stay. Each change is kept in the entry's history, with before and after and the prebill's number, and in the prebill's **History** tab.
+
+- **Billable time**: click the time (or focus the entry and press Enter) and type h:mm or hours (1.5). It is rounded up to the firm's billing increment and may exceed the time worked. **No charge** bills 0. If your firm requires it, billing less than the time worked asks for a reason.
+- **Narrative**: click the narrative (or Shift + Enter). It is the text the client reads on the invoice.
+- Under **More actions**: **Productive time** (what productivity reports count; never more than the time worked, and it changes no amount), **Date** (inside the prebill's period, in a month the arrangement covers for the matter), **Activity type**, **Billed as** (the timekeeper the time is billed as), **Undo review** and **Restore original**.
+- **Mark non-billable**: the entry stays on the prebill, struck through and out of the totals, and comes back with **Mark billable**. The prebill must keep at least one billable entry; with none, cancel it.
+- **Mark reviewed**: a reviewed entry doesn't change on the prebill until you undo the review.
+
+**Why the amount changed.** An entry's amount always comes from the billed-as timekeeper's rate on the matter in the entry's month: when you change the time, date, activity type or timekeeper, the platform recalculates the entry, the matter, the payors and the prebill at once. Rates aren't typed here. If no rate applies to the new timekeeper or month, the change is refused and nothing changes. A changed entry takes the current rates. On an arrangement with an allowance, a minimum fee, a cap or a fixed discount, the part shared across matters shows **recalculating** for a few seconds.
+
+**Dates and approval.** On the prebill, the reviewer may change the date and activity type even of an approved entry, without the timesheet cut-off, because the month is closed and adjusting what will be billed is billing work. The approval stays. Outside the prebill, the entry stays locked for everyone.
+
+**Your own time.** You decide how your own time is billed only on the matters you review, and you never change who it is billed as.
+
+**Many at once.** Check entries (or all the loaded ones, in the header's box) and use the action bar: each entry is handled on its own, and the message says how many changed and why the others didn't. If another reviewer changed the matter while you were viewing it, the page says so, reloads the entries and saves nothing; check them and try again.
+
+**Keyboard.** ↑ and ↓ move between entries; Space checks; Shift + ↑ / ↓ extends the selection; Enter changes the time; Shift + Enter, the narrative; R marks reviewed; N, non-billable; Esc cancels; ? shows the shortcuts.
 
 ## Instructions and invoice texts
 
@@ -155,6 +175,7 @@ If an entry's rate changes after the pre-bill was generated (for example, a corr
 - **Generate pre-bills**: start batches, follow them, re-run and cancel them. Each batch is seen by whoever started it.
 - **View everyone's pre-bill batches**: also see batches started by other people. Without it, **View batch** is unavailable on other people's batches and says why.
 - **Review any prebill**: mark done and reopen any matter, not only your own. A matter's reviewer needs no permission to mark done, reopen, pass on or reassign their own matter.
+- **Review time by matter**, **Edit billable time**, **Edit narratives in review**, **Edit the date in review**, **Change activity type in review**, **Edit productive time**, **Change the billed-as timekeeper** and **Mark time as billable or non-billable**: each change of an entry on a prebill needs its own, on the matters you review (or on all, with **Review any prebill**). Sócio revisor, Faturista and Administrador de faturamento come with them; an action without its permission is unavailable and says why.
 - **Reassign reviews**: reassign other reviewers' matters, and **Take over**.
 - **Recall and return prebills**: **Return to reviewer** a matter marked done, with an instruction.
 - **Cancel pre-bills**: kept apart from review, as in LegalDesk 12.

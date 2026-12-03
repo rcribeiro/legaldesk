@@ -118,7 +118,27 @@ O revisor também pode **Passar ao próximo revisor** ou **Devolver ao revisor a
 
 ## Ver os lançamentos
 
-A página de um caso mostra os totais e os descontos do caso e, em **Lançamentos**, as horas e parcelas dele. Role a lista para ver mais: a tela busca os lançamentos 100 por vez enquanto você rola e mantém só os que estão perto do que você vê, por isso continua rápida mesmo num caso com dezenas de milhares de lançamentos. Cada lançamento mostra a data, o tipo de atividade e a descrição, o profissional, as horas faturáveis, o valor-hora, o valor e a situação da aprovação e da revisão por caso no momento da geração.
+A página de um caso mostra os totais e os descontos do caso e, em **Lançamentos**, as horas e parcelas dele. Role a lista para ver mais: a tela busca os lançamentos 100 por vez enquanto você rola e mantém só os que estão perto do que você vê, por isso continua rápida mesmo num caso com dezenas de milhares de lançamentos. Cada lançamento mostra a data, o tipo de atividade e a descrição, o profissional, as horas faturáveis, o valor-hora, o valor e a situação da aprovação e da revisão por caso. Um lançamento **não cobrável** aparece riscado, fora dos totais; um lançamento alterado mostra **Alterado**, e o tempo e o valor originais aparecem ao passar o mouse.
+
+## Alterar os lançamentos
+
+Na página do caso, o revisor do caso (ou quem pode revisar qualquer pré-fatura) altera os lançamentos ali mesmo, como na pré-fatura do LegalDesk 12. **A alteração vai para o próprio lançamento de horas**: se a pré-fatura for cancelada e gerada de novo, as alterações continuam lá. Cada alteração fica no histórico do lançamento, com o antes e o depois e o número da pré-fatura, e na aba **Histórico** da pré-fatura.
+
+- **Tempo revisado**: clique no tempo (ou foque o lançamento e tecle Enter) e digite em h:mm ou horas (1,5). O tempo é arredondado para cima ao incremento de cobrança do escritório e pode passar do trabalhado. **Zerar** cobra 0. Se o escritório exige, cobrar menos que o trabalhado pede uma justificativa.
+- **Descrição**: clique na descrição (ou Shift + Enter). É o texto que o cliente lê na fatura.
+- Em **Mais ações**: **Tempo produtivo** (o que conta nos relatórios de produtividade; nunca acima do trabalhado e não muda valores), **Data** (dentro do período da pré-fatura e num mês que o contrato cobre para o caso), **Tipo de atividade**, **Profissional revisado** (em nome de quem as horas são cobradas), **Desfazer revisão** e **Voltar ao original**.
+- **Marcar como não cobrável**: o lançamento fica na pré-fatura, riscado e fora dos totais, e volta com **Marcar como cobrável**. A pré-fatura precisa manter ao menos um lançamento cobrável; sem nenhum, cancele-a.
+- **Marcar como revisado**: um lançamento revisado não muda na pré-fatura até você desfazer a revisão.
+
+**Por que o valor mudou.** O valor de um lançamento vem sempre do valor-hora do profissional revisado no caso, no mês do lançamento: ao mudar o tempo, a data, o tipo de atividade ou o profissional, a plataforma calcula de novo o valor do lançamento, do caso, dos pagadores e da pré-fatura na hora. O valor-hora não é digitado aqui. Se não houver valor-hora para o novo profissional ou mês, a alteração é recusada e nada muda. Um lançamento alterado passa a usar os valores-hora atuais. Num contrato com franquia, valor mínimo, limite ou desconto fixo, a parte que se divide entre os casos aparece como **recalculando** por alguns segundos.
+
+**Datas e aprovação.** Na pré-fatura, o revisor pode mudar a data e o tipo de atividade mesmo de um lançamento já aprovado, sem a trava do corte de timesheet, porque o mês já está fechado e ajustar o que será cobrado é trabalho de faturamento. A aprovação continua. Fora da pré-fatura, o lançamento continua bloqueado para todos.
+
+**Suas próprias horas.** Você altera a cobrança das suas próprias horas só nos casos de que é revisor, e nunca muda em nome de quem elas são cobradas.
+
+**Vários de uma vez.** Marque lançamentos (ou todos os carregados, na caixa do título) e use a barra de ações: cada lançamento é tratado separadamente, e o aviso diz quantos foram alterados e por que os outros não. Se outro revisor alterou o caso enquanto você o via, a tela avisa, recarrega os lançamentos e nada é salvo; confira e repita.
+
+**Teclado.** ↑ e ↓ andam pelos lançamentos; Espaço marca; Shift + ↑ / ↓ estende a marcação; Enter altera o tempo; Shift + Enter, a descrição; R marca como revisado; N, como não cobrável; Esc cancela; ? mostra os atalhos.
 
 ## Instruções e textos da fatura
 
@@ -155,6 +175,7 @@ Se o valor-hora de algum lançamento muda depois que a pré-fatura foi gerada (p
 - **Gerar pré-faturas**: iniciar lotes, acompanhá-los, reprocessá-los e cancelá-los. Cada lote é visto por quem o iniciou.
 - **Ver os lotes de pré-faturas de todos**: ver também os lotes iniciados por outras pessoas. Sem ela, **Ver lote** fica indisponível nos lotes dos outros e diz por quê.
 - **Revisar qualquer pré-fatura**: concluir e reabrir qualquer caso, não só os seus. O revisor do caso não precisa de permissão para concluir, reabrir, passar adiante ou delegar o próprio caso.
+- **Revisar horas por caso**, **Editar tempo revisado**, **Editar descrição na revisão**, **Editar data na revisão**, **Alterar tipo de atividade na revisão**, **Editar tempo produtivo**, **Alterar o profissional revisado** e **Definir se as horas são cobráveis**: cada alteração de lançamento na pré-fatura pede a sua, nos casos que você revisa (ou em todos, com **Revisar qualquer pré-fatura**). O Sócio revisor, o Faturista e o Administrador de faturamento já vêm com elas; uma ação sem a permissão fica indisponível e diz por quê.
 - **Delegar revisão de outros**: delegar casos de outros revisores e **Assumir**.
 - **Recolher e devolver pré-faturas**: **Devolver ao revisor** um caso concluído, com uma instrução.
 - **Cancelar pré-faturas**: separado da revisão, como no LegalDesk 12.

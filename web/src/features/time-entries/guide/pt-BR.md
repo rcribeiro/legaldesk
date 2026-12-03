@@ -208,7 +208,7 @@ Quando o caso é de um cliente que **utiliza e-billing**, o **Lançar horas** mo
 
 ## Tipos de atividade (administradores)
 
-Em [Administração › Tipos de atividade](/time-entries/activity-types), cadastre os tipos que classificam cada lançamento (por exemplo, Consultoria, Audiência, Reunião). Edite o nome na própria lista. Um tipo **inativo** não pode mais ser escolhido, mas os lançamentos que já o usam o mantêm. Não há exclusão. Sem nenhum tipo ativo, ninguém consegue lançar horas. Um tipo pode ter uma **descrição padrão**, que preenche a descrição vazia de um lançamento novo quando o tipo é escolhido.
+Em [Administração › Tipos de atividade](/time-entries/activity-types), cadastre os tipos que classificam cada lançamento (por exemplo, Consultoria, Audiência, Reunião). Edite o nome na própria lista. Um tipo **inativo** não pode mais ser escolhido, mas os lançamentos que já o usam o mantêm. Não há exclusão. Sem nenhum tipo ativo, ninguém consegue lançar horas. Um tipo pode ter uma **descrição padrão**, que preenche a descrição vazia de um lançamento novo quando o tipo é escolhido. Marque **Zera o tempo revisado** num tipo que nunca se cobra (cortesia, tempo interno): quando um revisor dá esse tipo a um lançamento na pré-fatura, o tempo revisado vira 0 e o lançamento fica sem valor, como no LegalDesk 12. O tempo trabalhado não muda, e o tempo revisado desse lançamento só volta a ser alterado depois de trocar o tipo.
 
 ## Férias
 

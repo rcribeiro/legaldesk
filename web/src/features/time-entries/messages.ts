@@ -133,6 +133,10 @@ export const timeEntryMessages = defineMessages({
       "Classificam cada lançamento de horas (por exemplo, Consultoria, Audiência, Reunião). Um tipo inativo não pode mais ser escolhido, mas os lançamentos que já o usam o mantêm.",
     activityTypeName: "Nome",
     defaultNarrative: "Descrição padrão",
+    zeroesBillableTime: "Zera o tempo revisado",
+    zeroesBillableTimeBadge: "Zera o tempo",
+    zeroesBillableTimeHelp:
+      "Quando um revisor dá este tipo a um lançamento na pré-fatura, o tempo revisado vira 0 e o lançamento fica sem valor; o tempo trabalhado não muda.",
     defaultNarrativeHelp:
       "Preenche a descrição de um lançamento novo quando este tipo é escolhido e a descrição está vazia.",
     suggestionHint: "Tab aceita a sugestão",
@@ -274,6 +278,10 @@ export const timeEntryMessages = defineMessages({
       "They classify each time entry (e.g. Advice, Hearing, Meeting). An inactive type can no longer be chosen, but entries that already use it keep it.",
     activityTypeName: "Name",
     defaultNarrative: "Default narrative",
+    zeroesBillableTime: "Bills no time",
+    zeroesBillableTimeBadge: "No charge",
+    zeroesBillableTimeHelp:
+      "When a reviewer gives an entry this type on a prebill, its billable time becomes 0 and the entry bills nothing; the time worked stays.",
     defaultNarrativeHelp: "Fills in a new entry's narrative when this type is chosen and the narrative is empty.",
     suggestionHint: "Tab accepts the suggestion",
     newActivityType: "New activity type",
@@ -416,6 +424,10 @@ export const timeEntryMessages = defineMessages({
       "Clasifican cada registro de horas (por ejemplo, Consultoría, Audiencia, Reunión). Un tipo inactivo ya no puede elegirse, pero los registros que ya lo usan lo conservan.",
     activityTypeName: "Nombre",
     defaultNarrative: "Descripción predeterminada",
+    zeroesBillableTime: "No factura tiempo",
+    zeroesBillableTimeBadge: "Sin cargo",
+    zeroesBillableTimeHelp:
+      "Cuando un revisor le da este tipo a un registro en la prefactura, su tiempo facturable pasa a 0 y el registro no factura nada; el tiempo trabajado no cambia.",
     defaultNarrativeHelp:
       "Completa la descripción de un registro nuevo cuando se elige este tipo y la descripción está vacía.",
     suggestionHint: "Tab acepta la sugerencia",

@@ -521,10 +521,51 @@
             "es": "Registros"
           },
           "body": {
-            "pt-BR": "Role a lista: a tela busca os lançamentos 100 por vez enquanto você rola, mesmo num caso com dezenas de milhares.",
-            "en": "Scroll the list: the page fetches entries 100 at a time as you scroll, even on a matter with tens of thousands.",
-            "es": "Desplaza la lista: la pantalla busca los registros 100 por vez mientras desplazas, aun en un asunto con decenas de miles."
+            "pt-BR": "Role a lista: a tela busca os lançamentos 100 por vez enquanto você rola, mesmo num caso com dezenas de milhares. Clique no tempo ou na descrição de um lançamento para alterá-los.",
+            "en": "Scroll the list: the page fetches entries 100 at a time as you scroll, even on a matter with tens of thousands. Click an entry's time or narrative to change it.",
+            "es": "Desplaza la lista: la pantalla busca los registros 100 por vez mientras desplazas, aun en un asunto con decenas de miles. Haz clic en el tiempo o la descripción de un registro para cambiarlos."
           }
+        },
+        {
+          "target": "[data-tour='lines-toolbar']",
+          "title": {
+            "pt-BR": "Alterar os lançamentos",
+            "en": "Change the entries",
+            "es": "Cambiar los registros"
+          },
+          "body": {
+            "pt-BR": "Marque lançamentos (ou use o lançamento em foco) e escolha uma ação: marcar como revisado, zerar ou marcar como não cobrável. A alteração vai para o próprio lançamento e os totais mudam na hora. Uma ação indisponível diz por quê.",
+            "en": "Check entries (or use the focused one) and choose an action: mark reviewed, no charge or mark non-billable. The change goes to the time entry itself and the totals update at once. An unavailable action says why.",
+            "es": "Marca registros (o usa el enfocado) y elige una acción: marcar como revisado, sin cargo o marcar como no facturable. El cambio va al propio registro y los totales cambian al instante. Una acción no disponible dice por qué."
+          }
+        },
+        {
+          "target": "[data-tour='lines-more']",
+          "title": {
+            "pt-BR": "Mais ações",
+            "en": "More actions",
+            "es": "Más acciones"
+          },
+          "body": {
+            "pt-BR": "Tempo revisado, descrição, tempo produtivo, data, tipo de atividade, profissional revisado, desfazer revisão e voltar ao original, para um ou vários lançamentos.",
+            "en": "Billable time, narrative, productive time, date, activity type, billed-as timekeeper, undo review and restore original, for one or many entries.",
+            "es": "Tiempo facturable, descripción, tiempo productivo, fecha, tipo de actividad, profesional facturado, deshacer revisión y volver al original, para uno o varios registros."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='lines-shortcuts']",
+          "title": {
+            "pt-BR": "Atalhos do teclado",
+            "en": "Keyboard shortcuts",
+            "es": "Atajos del teclado"
+          },
+          "body": {
+            "pt-BR": "Na lista: ↑/↓ andam, Espaço marca, Enter altera o tempo, Shift + Enter a descrição, R marca como revisado, N como não cobrável. Tecle ? para ver todos.",
+            "en": "In the list: ↑/↓ move, Space checks, Enter changes the time, Shift + Enter the narrative, R marks reviewed, N non-billable. Press ? to see them all.",
+            "es": "En la lista: ↑/↓ recorren, Espacio marca, Enter cambia el tiempo, Shift + Enter la descripción, R marca como revisado, N como no facturable. Pulsa ? para verlos todos."
+          },
+          "optional": true
         }
       ]
     },

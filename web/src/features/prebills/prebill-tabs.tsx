@@ -29,6 +29,7 @@ import {
   type PrebillProfessional,
   type PrebillSectionRow,
 } from "./api";
+import { editMessages } from "./edit-messages";
 import { prebillMessages, type PrebillMessages } from "./messages";
 import { reviewMessages } from "./review-messages";
 import { actError, useReviewPermissions, whyText } from "./review";
@@ -651,6 +652,7 @@ function HistoryList({
             <span className="text-muted-foreground">
               {dateTime(e.at)} · {e.by}
             </span>
+            {e.kind === "Edited" && <EditedSummary detail={e.detail} />}
             {e.reason && <span className="block">{e.reason}</span>}
           </li>
         ))}
@@ -662,4 +664,18 @@ function HistoryList({
       )}
     </div>
   );
+}
+
+/** What an *Edited* event changed, in words: the action and how many entries ("Zerar · 3 lançamentos"). */
+function EditedSummary({ detail }: { detail: string | null }) {
+  const { m, format } = useI18n(editMessages);
+  let parsed: { action?: string; lines?: number } = {};
+  try {
+    parsed = detail ? (JSON.parse(detail) as typeof parsed) : {};
+  } catch {
+    return null;
+  }
+  const key = `action.${parsed.action}` as keyof typeof m;
+  if (!parsed.action || !(key in m)) return null;
+  return <span className="block">{format(m.editedSummary, { action: m[key], n: String(parsed.lines ?? 0) })}</span>;
 }

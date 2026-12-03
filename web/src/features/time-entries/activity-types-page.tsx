@@ -19,7 +19,7 @@ import { useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Field, InlineForm, InlineFormActions, Input, Textarea } from "@/components/ui/form";
+import { Checkbox, Field, InlineForm, InlineFormActions, Input, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { Banner } from "@/components/ui/banner";
@@ -43,6 +43,7 @@ export function ActivityTypesPage() {
   const advanced: FilterField[] = [
     { key: "name", label: m.activityTypeName, type: "text" },
     { key: "active", label: m.active, type: "boolean" },
+    { key: "zeroesBillableTime", label: m.zeroesBillableTime, type: "boolean" },
   ];
   const th = (field: string, label: string) => (
     <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
@@ -53,6 +54,7 @@ export function ActivityTypesPage() {
     version?: number;
     name: string;
     defaultNarrative?: string | null;
+    zeroesBillableTime?: boolean;
   } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -61,7 +63,14 @@ export function ActivityTypesPage() {
   const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
 
   async function save(
-    type: { id?: string; version?: number; name: string; active: boolean; defaultNarrative?: string | null },
+    type: {
+      id?: string;
+      version?: number;
+      name: string;
+      active: boolean;
+      defaultNarrative?: string | null;
+      zeroesBillableTime?: boolean;
+    },
     done: string,
   ) {
     setBusy(true);
@@ -72,6 +81,7 @@ export function ActivityTypesPage() {
       active: type.active,
       // Always sent: a missing value would clear it.
       defaultNarrative: type.defaultNarrative?.trim() || null,
+      zeroesBillableTime: type.zeroesBillableTime ?? false,
     };
     const result = type.id
       ? await api.put<ActivityType>(`/api/activity-types/${type.id}`, body)
@@ -128,6 +138,17 @@ export function ActivityTypesPage() {
           maxLength={4000}
           value={editing.defaultNarrative ?? ""}
           onChange={(e) => setEditing({ ...editing, defaultNarrative: e.target.value })}
+        />
+      </Field>
+      <Field
+        id="activity-type-zeroes"
+        label={m.zeroesBillableTime}
+        help={m.zeroesBillableTimeHelp}
+        className="min-w-64"
+      >
+        <Checkbox
+          checked={editing.zeroesBillableTime ?? false}
+          onChange={(e) => setEditing({ ...editing, zeroesBillableTime: e.target.checked })}
         />
       </Field>
       <InlineFormActions>
@@ -202,7 +223,14 @@ export function ActivityTypesPage() {
             ) : (
               list.data.map((t) => (
                 <tr key={t.id} className={t.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
-                  <Td className="font-semibold">{t.name}</Td>
+                  <Td className="font-semibold">
+                    {t.name}{" "}
+                    {t.zeroesBillableTime && (
+                      <Badge tone="neutral" title={m.zeroesBillableTimeHelp}>
+                        {m.zeroesBillableTimeBadge}
+                      </Badge>
+                    )}
+                  </Td>
                   <Td>
                     <Badge tone={t.active ? "success" : "neutral"}>{t.active ? m.active : m.inactive}</Badge>
                   </Td>
@@ -217,6 +245,7 @@ export function ActivityTypesPage() {
                               version: t.version,
                               name: t.name,
                               defaultNarrative: t.defaultNarrative,
+                              zeroesBillableTime: t.zeroesBillableTime,
                             })
                           }
                         >
