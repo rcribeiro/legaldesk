@@ -18,8 +18,11 @@ public partial class PrebillSectionReview : Migration
             name: "CK_PREBILL_STATE",
             table: "PREBILL");
 
-        // Plain DDL: the provider's AlterColumn misses a Tenant schema reached through CURRENT_SCHEMA (see PrebillStoredLayers).
+        // Plain DDL: the provider's AlterColumn misses a Tenant schema reached through CURRENT_SCHEMA (see PrebillStoredLayers). The index
+        // on STATE goes first and comes back after: Oracle refuses to widen a column an index of its own makes functional (ORA-30556).
+        migrationBuilder.DropIndex(name: "IX_PREBILL_STATE_GENERATED_AT_ID", table: "PREBILL");
         migrationBuilder.Sql("ALTER TABLE PREBILL MODIFY (STATE NVARCHAR2(30))");
+        migrationBuilder.CreateIndex(name: "IX_PREBILL_STATE_GENERATED_AT_ID", table: "PREBILL", columns: new[] { "STATE", "GENERATED_AT", "ID" });
 
         migrationBuilder.AddColumn<int>(
             name: "OPEN_SECTIONS",
@@ -242,6 +245,8 @@ public partial class PrebillSectionReview : Migration
             table: "PREBILL",
             sql: "STATE IN ('InReview', 'Canceled')");
 
+        migrationBuilder.DropIndex(name: "IX_PREBILL_STATE_GENERATED_AT_ID", table: "PREBILL");
         migrationBuilder.Sql("ALTER TABLE PREBILL MODIFY (STATE NVARCHAR2(20))");
+        migrationBuilder.CreateIndex(name: "IX_PREBILL_STATE_GENERATED_AT_ID", table: "PREBILL", columns: new[] { "STATE", "GENERATED_AT", "ID" });
     }
 }
