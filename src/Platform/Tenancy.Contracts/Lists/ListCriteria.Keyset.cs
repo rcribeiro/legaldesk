@@ -46,7 +46,7 @@ public sealed partial class ListCriteria<T>
         }
 
         var parameter = select.Parameters[0];
-        var keys = Keys(inMemory: false).Select(k => (Body: Rebind(k.Key, parameter), k.Descending)).ToList();
+        var keys = Keys(inMemory: false).Select(k => (Body: Lift(Rebind(k.Key, parameter)), k.Descending)).ToList();
         if (after is not null)
         {
             var values = ReadCursor(after) ?? throw new ArgumentException("Unreadable list cursor.", nameof(after));
@@ -71,7 +71,7 @@ public sealed partial class ListCriteria<T>
 
     private string WriteCursor(object?[] values)
     {
-        var types = Keys(inMemory: false).Select(k => k.Key.ReturnType).ToList();
+        var types = KeyTypes();
         var json = JsonSerializer.SerializeToUtf8Bytes(new Cursor(Signature, values.Select((v, i) => JsonSerializer.SerializeToElement(v, types[i])).ToList()));
         return Base64Url.EncodeToString(json);
     }
@@ -86,7 +86,7 @@ public sealed partial class ListCriteria<T>
                 return null;
             }
 
-            var types = Keys(inMemory: false).Select(k => k.Key.ReturnType).ToList();
+            var types = KeyTypes();
             if (cursor.K is null || cursor.K.Count != types.Count)
             {
                 return null;
@@ -96,10 +96,6 @@ public sealed partial class ListCriteria<T>
             for (var i = 0; i < types.Count; i++)
             {
                 values[i] = cursor.K[i].Deserialize(types[i]);
-                if (values[i] is null && !CanBeNull(types[i]))
-                {
-                    return null;
-                }
             }
 
             return values;
@@ -111,6 +107,17 @@ public sealed partial class ListCriteria<T>
     }
 
     private sealed record Cursor(string S, List<JsonElement> K);
+
+    private List<Type> KeyTypes() => Keys(inMemory: false).Select(k => Lift(k.Key.Body).Type).ToList();
+
+    /// <summary>
+    /// A key as a nullable value: a computed key can be NULL where its type says it can't (on Oracle an empty text is NULL, so a
+    /// code of zeros has a NULL length), and the page must read it rather than fail.
+    /// </summary>
+    private static Expression Lift(Expression key) =>
+        key.Type.IsValueType && Nullable.GetUnderlyingType(key.Type) is null
+            ? Expression.Convert(key, typeof(Nullable<>).MakeGenericType(key.Type))
+            : key;
 
     /// <summary>
     /// After the cursor's row: <c>after(k1) OR (k1 = c1 AND (after(k2) OR (k2 = c2 AND …)))</c>, preceded by the bound on the leading
