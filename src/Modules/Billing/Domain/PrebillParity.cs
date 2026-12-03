@@ -299,12 +299,16 @@ public static class PrebillParityOutcome
     public const string Differs = "prebill-differs";
 
     /// <summary>
-    /// An instalment on an arrangement that corrects by an index: SISJURI billed another amount (the base, or a stored value nobody
-    /// updated), ours is the terms' (billing-methods-m3b.md §6.3, Intentional Divergence <c>correction-automatic</c>).
+    /// An instalment on an arrangement that corrects by an index: SISJURI billed the base or the stored value nobody updated, ours is the
+    /// terms' (billing-methods-m3b.md §6.3, the spec's "correction-automatic"; declared as an Intentional Divergence under this code). Any
+    /// other amount SISJURI billed stays <see cref="Differs"/>.
     /// </summary>
     public const string CorrectionNotApplied = "prebill-correction-not-applied";
 
-    /// <summary>A month the correction needs has no value: SISJURI counted it as 0 %, emission raises missing-correction-index.</summary>
+    /// <summary>
+    /// A month the correction needs has no value (SISJURI counted it as 0 %, emission raises the Billing Issue <c>missing-correction-index</c>)
+    /// and SISJURI billed the base or the stored value.
+    /// </summary>
     public const string CorrectionMissingMonth = "prebill-correction-missing-month";
 
     /// <summary>Differences nobody explained: listed for the Tenant to review before accepting the Pre-load.</summary>

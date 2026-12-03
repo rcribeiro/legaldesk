@@ -189,12 +189,12 @@ internal sealed partial class PrebillParityPreload(
             }
 
             // The invoices' frozen rates against the migrated rate of the day before the pre-bill's issue (billing-methods-m3b.md §6.3):
-            // SISJURI lets the operator change the print queue's rate. One lookup per pair and unit (a handful).
+            // SISJURI lets the operator change the print queue's rate. One lookup per pair and day for the run.
             if (kind == ParityUnitKind.Invoiced && legacy.Rates.TryGetValue(number, out var frozen) && header.Issued is { } issued)
             {
                 foreach (var (from, to, rate) in frozen)
                 {
-                    var found = (await exchangeRates.RateForAsync(from, to, DateOnly.FromDateTime(issued), ct)).Found;
+                    var found = await MigratedRateAsync(from, to, DateOnly.FromDateTime(issued), ct);
                     if (found is null)
                     {
                         report.Count("check:rate-not-migrated");
@@ -497,6 +497,9 @@ internal sealed partial class PrebillParityPreload(
 
         /// <summary>An invoiced unit's frozen rates: "1 <c>From</c> = <c>Rate</c> <c>To</c>" as ISO codes (<c>TABCONV.CODIGO2</c> → <c>CODIGO</c>).</summary>
         public Dictionary<long, List<(string From, string To, decimal Rate)>> Rates { get; } = [];
+
+        /// <summary>Pre-bills whose Payor invoices froze different rates for one pair: a unit that converts is out of scope.</summary>
+        public HashSet<long> RateConflicts { get; } = [];
     }
 
     private static string List(IEnumerable<long> numbers) => string.Join(", ", numbers.Select(n => n.ToString(CultureInfo.InvariantCulture)));
@@ -580,13 +583,20 @@ internal sealed partial class PrebillParityPreload(
                 foreach (var chunk in invoices.Keys.Select(k => k.Item2).Distinct().Chunk(PageSize))
                 {
                     await foreach (var r in context.Source.QueryAsync(
-                        $"SELECT {Num("f.orgncodig", "orgncodig")}, {Num("f.fatura", "fatura")}, t.codigo, t.codigo2, f.valor FROM ssjr.fat_cambiofatura f JOIN rcr.tabconv t ON t.cod_conv = f.cod_conv WHERE f.fatura IN ({List(chunk)})", ct))
+                        $"SELECT {Num("f.orgncodig", "orgncodig")}, {Num("f.fatura", "fatura")}, t.codigo, t.codigo2, f.valor FROM ssjr.fat_cambiofatura f JOIN rcr.tabconv t ON t.cod_conv = f.cod_conv WHERE f.fatura IN ({List(chunk)}) ORDER BY f.fatura, f.orgncodig, f.cod_conv", ct))
                     {
                         if (invoices.TryGetValue((Long(r, "ORGNCODIG"), Long(r, "FATURA")), out var invoice) && Decimal(r, "VALOR") is > 0m and var rate
                             && _currencies.IsoFor(Text(r, "CODIGO2")) is { } from && _currencies.IsoFor(Text(r, "CODIGO")) is { } to)
                         {
                             var list = result.Rates.TryGetValue(invoice.Prebill, out var l) ? l : result.Rates[invoice.Prebill] = [];
-                            if (!list.Any(x => x.From == from && x.To == to))
+                            if (list.FirstOrDefault(x => x.From == from && x.To == to) is { From: not null } kept)
+                            {
+                                if (kept.Rate != rate)
+                                {
+                                    result.RateConflicts.Add(invoice.Prebill); // the Payor invoices froze different rates: not replayed
+                                }
+                            }
+                            else
                             {
                                 list.Add((from, to, rate));
                             }
@@ -809,7 +819,34 @@ internal sealed partial class PrebillParityPreload(
     }
 
     /// <summary>A migrated instalment as emission bills it: its amount, its base, and whether a correction computed it or lacked a month.</summary>
-    private sealed record OurInstalment(Guid Id, Guid MatterId, decimal Amount, decimal Base, bool Corrected = false, bool MissingMonth = false);
+    internal sealed record OurInstalment(Guid Id, Guid MatterId, decimal Amount, decimal Base, decimal Stored, bool Corrected = false, bool MissingMonth = false);
+
+    /// <summary>
+    /// The explained outcome of an instalment SISJURI billed at <paramref name="legacyValue"/> (billing-methods-m3b.md §6.3): only when it
+    /// billed the base or the stored corrected value, the amounts nobody corrected. Equal, any other amount, or an instalment without a
+    /// correction: null (equal, or prebill-differs).
+    /// </summary>
+    internal static string? InstalmentOutcome(decimal legacyValue, OurInstalment mine) =>
+        mine.Amount == legacyValue || !(mine.Corrected || mine.MissingMonth) || (legacyValue != mine.Base && legacyValue != mine.Stored) ? null
+        : mine.MissingMonth ? PrebillParityOutcome.CorrectionMissingMonth
+        : PrebillParityOutcome.CorrectionNotApplied;
+
+    private readonly Dictionary<(string From, string To, DateOnly Day), ExchangeRateFound?> _migratedRates = [];
+
+    /// <summary>
+    /// The migrated rate SISJURI's frozen one is compared with: the rule's day and look-back over the rates the legacy systems held (and
+    /// any the Tenant typed), never PTAX, whatever the Tenant's source order; once per pair and day for the run.
+    /// </summary>
+    private async Task<ExchangeRateFound?> MigratedRateAsync(string from, string to, DateOnly day, CancellationToken ct)
+    {
+        if (!_migratedRates.TryGetValue((from, to, day), out var found))
+        {
+            found = (await exchangeRates.RateForAsync(from, to, day, [ExchangeRateSource.Legacy, ExchangeRateSource.Tenant], ct)).Found;
+            _migratedRates[(from, to, day)] = found;
+        }
+
+        return found;
+    }
 
     private readonly Dictionary<string, IndexSeries?> _series = new(StringComparer.Ordinal);
 
@@ -871,7 +908,7 @@ internal sealed partial class PrebillParityPreload(
             foreach (var i in rows)
             {
                 var stored = Money.Round(i.CorrectedValue is > 0m ? i.CorrectedValue.Value : i.BaseValue);
-                var mine = new OurInstalment(i.Id, i.MatterId, stored, Money.Round(i.BaseValue));
+                var mine = new OurInstalment(i.Id, i.MatterId, stored, Money.Round(i.BaseValue), stored);
                 if (terms.TryGetValue(i.ArrangementId, out var t) && t.FixedBaseDate is { } baseDate && t.FixedCorrectionIndex is { } code
                     && await SeriesAsync(code, ct) is { } series)
                 {
@@ -956,7 +993,7 @@ internal sealed partial class PrebillParityPreload(
                 continue;
             }
 
-            var rates = legacy.Rates.GetValueOrDefault(number) ?? [];
+            var rates = legacy.RateConflicts.Contains(number) ? [] : legacy.Rates.GetValueOrDefault(number) ?? [];
             var direct = rates.FirstOrDefault(r => r.From == currency && r.To == unitCurrency);
             var reverse = rates.FirstOrDefault(r => r.From == unitCurrency && r.To == currency);
             if (kind == ParityUnitKind.Invoiced && direct.Rate > 0m)
@@ -1038,11 +1075,8 @@ internal sealed partial class PrebillParityPreload(
                 if (ours.Instalments.TryGetValue(link.Key, out var mine))
                 {
                     // A correction SISJURI didn't apply (it billed the base, or a stale value nobody updated) or couldn't (a month without a
-                    // value counted as 0 %): explained, listed with both amounts (billing-methods-m3b.md §6.3).
-                    var outcome = mine.Amount == link.Value ? null
-                        : mine.MissingMonth ? PrebillParityOutcome.CorrectionMissingMonth
-                        : mine.Corrected ? PrebillParityOutcome.CorrectionNotApplied
-                        : null;
+                    // value counted as 0 %): explained, listed with both amounts (billing-methods-m3b.md §6.3); any other amount differs.
+                    var outcome = InstalmentOutcome(link.Value, mine);
                     lines.Add(new(legacyId, mine.Id, mine.MatterId, link.Value, mine.Amount, outcome));
                     instalments.Add((mine.MatterId, link.Value, mine.Amount));
                     MatterFor(link.Client, link.Caso);

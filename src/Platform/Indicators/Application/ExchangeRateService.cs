@@ -17,7 +17,13 @@ internal sealed class ExchangeRateService(IndicatorsDbContext db, IBusinessDays 
     /// <summary>Rows per page of the list (keyset, newest first; spec §4).</summary>
     public const int PageSize = 100;
 
-    public async Task<RateLookup> RateForAsync(string from, string to, DateOnly referenceDate, CancellationToken cancellationToken)
+    public Task<RateLookup> RateForAsync(string from, string to, DateOnly referenceDate, CancellationToken cancellationToken) =>
+        LookupAsync(from, to, referenceDate, null, cancellationToken);
+
+    public Task<RateLookup> RateForAsync(string from, string to, DateOnly referenceDate, IReadOnlyList<ExchangeRateSource> sources, CancellationToken cancellationToken) =>
+        LookupAsync(from, to, referenceDate, sources, cancellationToken);
+
+    private async Task<RateLookup> LookupAsync(string from, string to, DateOnly referenceDate, IReadOnlyList<ExchangeRateSource>? sources, CancellationToken cancellationToken)
     {
         var lookup = new RateLookup(from, to, referenceDate, null);
         var wanted = lookup.WantedDate;
@@ -28,7 +34,8 @@ internal sealed class ExchangeRateService(IndicatorsDbContext db, IBusinessDays 
 
         var values = await settings.GetAsync(cancellationToken);
         var lookback = (int)Math.Clamp(values.Integer(IndicatorsSettings.LookbackBusinessDays), 0, 10);
-        var order = values.Text(IndicatorsSettings.ExchangeRateSource) == IndicatorsSettings.PtaxFirst
+        var order = sources is not null ? sources.ToArray()
+            : values.Text(IndicatorsSettings.ExchangeRateSource) == IndicatorsSettings.PtaxFirst
             ? new[] { ExchangeRateSource.Ptax, ExchangeRateSource.Tenant, ExchangeRateSource.Legacy }
             : new[] { ExchangeRateSource.Tenant, ExchangeRateSource.Ptax, ExchangeRateSource.Legacy };
 
@@ -51,7 +58,7 @@ internal sealed class ExchangeRateService(IndicatorsDbContext db, IBusinessDays 
             .ToListAsync(cancellationToken);
         for (var k = 0; k < days.Count; k++)
         {
-            var onDay = rows.Where(r => r.RateDate == days[k]).OrderBy(r => Array.IndexOf(order, r.Source)).ToList();
+            var onDay = rows.Where(r => r.RateDate == days[k] && order.Contains(r.Source)).OrderBy(r => Array.IndexOf(order, r.Source)).ToList();
             // The direct pair first, then the inverse (SISJURI STR:483; research §b), each in the setting's source order.
             if (onDay.FirstOrDefault(r => r.FromCurrency == from) is { } direct)
             {

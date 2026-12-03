@@ -1,4 +1,5 @@
 using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Modules.Billing.Preload;
 
 namespace LegalDesk.Host.Api.Tests;
 
@@ -275,5 +276,23 @@ public sealed class PrebillParityTests
         var result = Classify(Open(2500m, 250m, lines));
         Assert.Equal(PrebillParity.LinesKept, result.Lines.Count);
         Assert.Equal(250, result.DifferingLines);
+    }
+
+    [Fact]
+    public void A_corrected_instalment_is_explained_only_when_SISJURI_billed_its_base_or_its_stored_value()
+    {
+        // Base 1.000,00, stored corrected 1.050,00, ours 1.080,00 (billing-methods-m3b.md §6.3).
+        var corrected = new PrebillParityPreload.OurInstalment(Guid.Empty, M1, 1080m, 1000m, 1050m, Corrected: true);
+        Assert.Null(PrebillParityPreload.InstalmentOutcome(1080m, corrected));
+        Assert.Equal(PrebillParityOutcome.CorrectionNotApplied, PrebillParityPreload.InstalmentOutcome(1000m, corrected));
+        Assert.Equal(PrebillParityOutcome.CorrectionNotApplied, PrebillParityPreload.InstalmentOutcome(1050m, corrected));
+        Assert.Null(PrebillParityPreload.InstalmentOutcome(1234.56m, corrected)); // any other amount: prebill-differs
+
+        var missing = corrected with { Amount = 1050m, Corrected = false, MissingMonth = true };
+        Assert.Equal(PrebillParityOutcome.CorrectionMissingMonth, PrebillParityPreload.InstalmentOutcome(1000m, missing));
+        Assert.Null(PrebillParityPreload.InstalmentOutcome(1066.66m, missing));
+
+        var uncorrected = new PrebillParityPreload.OurInstalment(Guid.Empty, M1, 1000m, 1000m, 1000m);
+        Assert.Null(PrebillParityPreload.InstalmentOutcome(1050m, uncorrected));
     }
 }

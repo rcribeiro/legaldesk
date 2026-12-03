@@ -96,7 +96,7 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
         }
 
         // The invoice's frozen rate against the migrated rates (billing-methods-m3b.md §6.3): none migrated for that day.
-        Assert.True(parity.Totals.GetValueOrDefault("check:rate-not-migrated") + parity.Totals.GetValueOrDefault("check:rate-typed-on-invoice") >= 1);
+        Assert.Equal((1L, 0L), (parity.Totals.GetValueOrDefault("check:rate-not-migrated"), parity.Totals.GetValueOrDefault("check:rate-typed-on-invoice")));
         Assert.False(parity.Totals.ContainsKey("out-of-scope:conversion"));
 
         // The report: codes and legacy keys only; explained outcomes are warnings, the rest Issues.
