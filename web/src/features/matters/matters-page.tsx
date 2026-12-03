@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "react-router";
 
 import { DataPage } from "@/components/list/data-page";
+import { DataTable } from "@/components/list/data-table";
 import {
   EmptyState,
   FilterBar,
@@ -21,7 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
-import { Table, Td, Th } from "@/components/ui/table";
+import { Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
@@ -230,7 +231,7 @@ export function MattersPage() {
         <EmptyState icon="search_off" title={lm.noResults} />
       ) : (
         <>
-          <Table scroll="self">
+          <DataTable>
             <thead>
               <tr>
                 {th("clientName", m.client)}
@@ -352,7 +353,7 @@ export function MattersPage() {
                 ))
               )}
             </tbody>
-          </Table>
+          </DataTable>
           {result.status === "ok" && (
             <Pagination page={page} pageSize={pageSize} total={result.data.total} onChange={go} />
           )}

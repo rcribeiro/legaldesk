@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { useAccess } from "@/auth/access";
 import { DataPage } from "@/components/list/data-page";
+import { DataTable } from "@/components/list/data-table";
 import {
   EmptyState,
   ListError,
@@ -19,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Field } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
-import { Table, Td, Th } from "@/components/ui/table";
+import { Td, Th } from "@/components/ui/table";
 import { formatDecimalHours } from "@/features/time-entries/duration";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
@@ -130,7 +131,8 @@ export function PrebillsPage() {
     setCounts({ key: countsKey, value: fresh.counts });
   }
   const shownCounts = counts?.key.startsWith(`${countsFor}|`) ? counts.value : null;
-  // The open tab's count: the Export's size and the pager's total.
+  // The open tab's count: the pager's total, and the Export's size (never on Minhas revisões, which has no Export: its query
+  // would not carry the tab).
   const tabTotal = shownCounts
     ? tab === "Mine"
       ? shownCounts.mineToReview
@@ -298,7 +300,7 @@ export function PrebillsPage() {
         )
       ) : (
         result.status !== "error" && (
-          <Table scroll="self" data-tour="prebills-list">
+          <DataTable data-tour="prebills-list">
             <thead>
               <tr>
                 <Th>{m.number}</Th>
@@ -388,7 +390,7 @@ export function PrebillsPage() {
                   </tr>
                 ))}
             </tbody>
-          </Table>
+          </DataTable>
         )
       )}
 

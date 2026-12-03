@@ -8,7 +8,6 @@ import { signIn } from "./sign-in";
  * the pager with the position ("1–25 de 70") is on screen without scrolling, at a laptop's 1366×768. Checked on the Pre-bills list
  * and on a Pre-bill's Matter section with its lines. Synthetic data only.
  */
-test.use({ viewport: { width: 1366, height: 768 } });
 
 /** The shell's <main> never scrolls on a data page: its content fits it. */
 async function mainDoesNotScroll(page: Page) {
@@ -23,6 +22,7 @@ test("the pager is on screen without scrolling on the Pre-bills list and on a Ma
   browser,
   page,
 }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
   test.setTimeout(150_000);
   const admin = await browser.newPage();
   await signIn(admin, "ana.admin");
@@ -55,4 +55,17 @@ test("the pager is on screen without scrolling on the Pre-bills list and on a Ma
   await expect(position).toBeInViewport();
   await expect(page.getByTestId("prebill-line").first()).toBeInViewport();
   await mainDoesNotScroll(page);
+});
+
+test.describe("at phone width", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("a list keeps one scroll level, its pager in view and no sideways page scroll", async ({ page }) => {
+    await signIn(page, "diego.billing");
+    await page.goto("/clients?status=");
+    await expect(page.getByTestId("pager-position")).toBeInViewport();
+    await mainDoesNotScroll(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    expect(await page.evaluate(() => document.getElementById("main")!.scrollWidth)).toBeLessThanOrEqual(390);
+  });
 });

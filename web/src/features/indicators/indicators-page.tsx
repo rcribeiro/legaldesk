@@ -165,7 +165,7 @@ function RatesTab({
 }) {
   const api = useApiClient();
   const { m, date, format, locale } = useI18n(indicatorMessages);
-  const { m: lm } = useI18n(listMessages);
+  const { m: lm, count } = useI18n(listMessages);
   const { pm, text } = useProblemText();
   const { confirm, dialog } = useConfirm();
   const [from, setFrom] = useState("");
@@ -411,7 +411,7 @@ function RatesTab({
         <DataFooter>
           <div className="flex items-center justify-end gap-2 text-sm" data-testid="pager">
             <span className="mr-auto text-xs text-muted-foreground tabular-nums" data-testid="pager-position">
-              {format(lm.rangeOpen, { from: "1", to: String(rows.length) })}
+              {format(lm.rangeOpen, { from: count(1), to: count(rows.length) })}
             </span>
             <Button variant="outline" size="sm" onClick={() => void loadMore()}>
               {m.loadMore}

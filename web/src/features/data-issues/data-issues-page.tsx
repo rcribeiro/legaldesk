@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { useApiClient } from "@/api/http";
 import { useAccess } from "@/auth/access";
 import { DataPage } from "@/components/list/data-page";
+import { DataTable } from "@/components/list/data-table";
 import {
   EmptyState,
   FilterBar,
@@ -23,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
-import { Table, Td, Th } from "@/components/ui/table";
+import { Td, Th } from "@/components/ui/table";
 import { Banner } from "@/components/ui/banner";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
@@ -246,7 +247,7 @@ export function DataIssuesPage() {
         <EmptyState icon="task_alt" title={m.emptyTitle} body={m.emptyBody} />
       ) : (
         <>
-          <Table scroll="self">
+          <DataTable>
             <thead>
               <tr>
                 <Th>{m.record}</Th>
@@ -337,7 +338,7 @@ export function DataIssuesPage() {
                 })
               )}
             </tbody>
-          </Table>
+          </DataTable>
           {result.status === "ok" && (
             <Pagination page={page} pageSize={pageSize} total={result.data.total} onChange={go} />
           )}

@@ -131,6 +131,20 @@ export function LinesGrid({
   // and the sticky header covers the first HEADER_HEIGHT px of the view. Elsewhere the rows scroll in their own box.
   const region = useDataRegion();
   const [margin, setMargin] = useState(0);
+  // The bulk-action toolbar sticks on top of the region with the column header under it, so the actions stay at hand while the
+  // lines scroll (owner review, 2026-12-03); its height moves the header down and keeps a focused line from hiding under them.
+  const toolbar = useRef<HTMLDivElement>(null);
+  const [toolbarHeight, setToolbarHeight] = useState(0);
+  const editable = editing !== undefined;
+  useLayoutEffect(() => {
+    const element = toolbar.current;
+    if (!region || !element) return;
+    const measure = () => setToolbarHeight((h) => (Math.abs(h - element.offsetHeight) < 1 ? h : element.offsetHeight));
+    const resize = new ResizeObserver(measure);
+    resize.observe(element);
+    measure();
+    return () => resize.disconnect();
+  }, [region, editable]);
   useLayoutEffect(() => {
     if (!region) return;
     const measure = () => {
@@ -162,7 +176,7 @@ export function LinesGrid({
     estimateSize: () => ROW_HEIGHT,
     overscan: 10,
     scrollMargin: region ? margin : 0,
-    scrollPaddingStart: region ? HEADER_HEIGHT : 0,
+    scrollPaddingStart: region ? toolbarHeight + HEADER_HEIGHT : 0,
   });
   const offset = region ? margin : 0;
   // Until the page is scrolled down to the rows, the footer gives the section's count, not a position.
@@ -506,7 +520,11 @@ export function LinesGrid({
     <div className="flex flex-col gap-2">
       {confirmDialog}
       {editing && (
-        <div className="flex flex-col gap-2" data-tour="lines-toolbar">
+        <div
+          ref={toolbar}
+          className={`flex flex-col gap-2 ${region ? "sticky top-0 z-20 bg-background pb-2" : ""}`}
+          data-tour="lines-toolbar"
+        >
           {sectionWhy ? (
             <p className="text-xs text-muted-foreground" data-testid="lines-read-only">
               {format(e.readOnly, { why: e[`why.${sectionWhy}`] })}
@@ -632,7 +650,11 @@ export function LinesGrid({
         className="rounded-sm border text-sm"
         data-testid="prebill-lines"
       >
-        <div role="rowgroup" className={region ? "sticky top-0 z-10" : undefined}>
+        <div
+          role="rowgroup"
+          className={region ? "sticky z-10" : undefined}
+          style={region ? { top: toolbarHeight } : undefined}
+        >
           <div
             role="row"
             aria-rowindex={1}

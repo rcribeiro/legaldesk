@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { useAccess } from "@/auth/access";
 import { DataPage } from "@/components/list/data-page";
+import { DataTable } from "@/components/list/data-table";
 import {
   EmptyState,
   ListError,
@@ -17,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Checkbox } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
-import { Table, Td, Th } from "@/components/ui/table";
+import { Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 
 import { batchProgress, batchSummary, cursorStack, type CursorStack, type PrebillBatchPage } from "./api";
@@ -134,7 +135,7 @@ export function BatchesPage() {
         )
       ) : (
         result.status !== "error" && (
-          <Table scroll="self" data-tour="batches-list">
+          <DataTable data-tour="batches-list">
             <thead>
               <tr>
                 <Th>{m.batchNumber}</Th>
@@ -214,7 +215,7 @@ export function BatchesPage() {
                   );
                 })}
             </tbody>
-          </Table>
+          </DataTable>
         )
       )}
 

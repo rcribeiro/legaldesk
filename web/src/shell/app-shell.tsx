@@ -160,7 +160,10 @@ function Layout({ onSignOut, children }: { onSignOut: () => void; children: Reac
           onScroll={(e) => scrolls.current.set(scrollKey.current, e.currentTarget.scrollTop)}
           className="min-w-0 flex-1 overflow-y-auto bg-background outline-none print:overflow-visible"
         >
-          <div className="w-full px-4 py-4 md:px-6 md:py-5 print:p-0">{children}</div>
+          {/* A column as tall as <main> at least, so a data page can fill it (docs/ux/reference-patterns.md, "One scroll level"). */}
+          <div className="flex min-h-full w-full flex-col px-4 py-4 md:px-6 md:py-5 print:block print:p-0">
+            {children}
+          </div>
         </main>
       </div>
       <ExportToasts />
