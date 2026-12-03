@@ -33,13 +33,15 @@ public sealed class BillingCurrenciesPreloadTests(DatabaseFixture database, Lega
         await using var services = PreloadRunner.BuildServices(configuration);
         const string tenant = "cur_preload";
 
-        await LegacyAsync("UPDATE ldesk.sis_preferencia SET valor = 'S' WHERE nome = 'LD_BACKOFFICE'", ct);
-        await LegacyAsync("UPDATE rcr.pasta SET moeda = 'R' WHERE cod_cliente = 103 AND pasta = 1", ct);
-        await LegacyAsync("UPDATE rcr.pasta SET moeda = 'US', moedalimitehora = 'US' WHERE cod_cliente = 102 AND pasta = 1", ct);
-        await LegacyAsync("UPDATE rcr.tabhonor SET moeda = 'PX' WHERE tabela = 'PAD'", ct);
-        await LegacyAsync("UPDATE rcr.tabhonor SET moeda = 'US' WHERE tabela = 'USD1'", ct);
         try
         {
+            // Inside the try: a change that fails half-way is still put back, so no other Pre-load test sees it (LD_BACKOFFICE above all).
+            await LegacyAsync("UPDATE ldesk.sis_preferencia SET valor = 'S' WHERE nome = 'LD_BACKOFFICE'", ct);
+            await LegacyAsync("UPDATE rcr.pasta SET moeda = 'R' WHERE cod_cliente = 103 AND pasta = 1", ct);
+            await LegacyAsync("UPDATE rcr.pasta SET moeda = 'US', moedalimitehora = 'US' WHERE cod_cliente = 102 AND pasta = 1", ct);
+            await LegacyAsync("UPDATE rcr.tabhonor SET moeda = 'PX' WHERE tabela = 'PAD'", ct);
+            await LegacyAsync("UPDATE rcr.tabhonor SET moeda = 'US' WHERE tabela = 'USD1'", ct);
+
             // A first Readiness Scan saves no currency, but predicts Indicators' mapping from RCR.MOEDA: PAD's PX is a Problem already.
             var scan = await PreloadRunner.RunAsync(services, "cur_dry", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);
             Assert.Equal(["currency-not-iso:PAD"], scan.For("rate-table").Problems.Where(p => p.Code == "currency-not-iso").Select(p => $"{p.Code}:{p.LegacyId}"));
@@ -83,11 +85,11 @@ public sealed class BillingCurrenciesPreloadTests(DatabaseFixture database, Lega
         }
         finally
         {
+            await LegacyAsync("UPDATE ldesk.sis_preferencia SET valor = 'L' WHERE nome = 'LD_BACKOFFICE'", ct);
             await LegacyAsync("UPDATE rcr.pasta SET moeda = 'BRL' WHERE cod_cliente = 103 AND pasta = 1", ct);
             await LegacyAsync("UPDATE rcr.pasta SET moeda = 'USD', moedalimitehora = 'USD' WHERE cod_cliente = 102 AND pasta = 1", ct);
             await LegacyAsync("UPDATE rcr.tabhonor SET moeda = 'BRL' WHERE tabela = 'PAD'", ct);
             await LegacyAsync("UPDATE rcr.tabhonor SET moeda = 'USD' WHERE tabela = 'USD1'", ct);
-            await LegacyAsync("UPDATE ldesk.sis_preferencia SET valor = 'L' WHERE nome = 'LD_BACKOFFICE'", ct);
         }
 
         // The legacy fixed (ISO codes again), LegalDesk 12 the back-office: a re-run settles both and reports no Problem.
