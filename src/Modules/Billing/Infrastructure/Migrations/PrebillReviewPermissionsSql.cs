@@ -8,21 +8,20 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations;
 /// <list type="bullet">
 /// <item>Every Pre-bill's open-section counter: all its sections start <i>Pendente</i>, so the counter is its section count.</item>
 /// <item>The built-in grants (owner default 2026-12-02): the Faturista and the Administrador de faturamento get
-/// <c>prebills.review-edit</c>, <c>prebills.delegate</c> and <c>prebills.recall</c>; the Sócio revisor reviews only its own sections and
-/// gets none. As <see cref="PrebillCoreSql"/>: a Profiles history row by "system" first, then the grants; the Administrator has every
+/// <c>prebills.delegate</c> and <c>prebills.recall</c> (Identity's <c>GrantPrebillsReviewEdit</c> gives them <c>prebills.review-edit</c>);
+/// the Sócio revisor reviews only its own sections and gets none. As <see cref="PrebillCoreSql"/>: a Profiles history row by "system" first, then the grants; the Administrator has every
 /// Permission already. <c>Down</c> revokes only these grants on the built-in Profiles.</item>
 /// </list>
 /// </summary>
 internal static class PrebillReviewPermissionsSql
 {
-    private const string ReviewEdit = "prebills.review-edit";
     private const string Delegate = "prebills.delegate";
     private const string Recall = "prebills.recall";
 
     private static readonly (string Key, string[] Grant)[] Grants =
     [
-        ("billing-clerk", [ReviewEdit, Delegate, Recall]),
-        ("billing-admin", [ReviewEdit, Delegate, Recall]),
+        ("billing-clerk", [Delegate, Recall]),
+        ("billing-admin", [Delegate, Recall]),
     ];
 
     public static void Up(MigrationBuilder migrationBuilder, bool oracle)

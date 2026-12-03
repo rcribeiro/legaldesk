@@ -73,6 +73,8 @@ Quem tem estas permissões não está sujeito à regra correspondente. Dê-as a 
 
 **Pendências de faturamento.** Consultar a lista de [pendências de faturamento](/billing-issues) é do Faturista, do Sócio revisor, do Administrador de faturamento e do Administrador; descartar e reabrir pendências, do Faturista e do Administrador.
 
+**Revisar qualquer pré-fatura** vem no Faturista e no Administrador de faturamento: quem a tem escreve as instruções ao faturamento e os textos da fatura da pré-fatura inteira, de um pagador e de qualquer caso da pré-fatura.
+
 **Revisão por caso.** Estas permissões são do **Sócio revisor** nos perfis que já vêm prontos: **Revisar horas por caso**, **Editar tempo revisado**, **Editar descrição na revisão**, **Transferir horas para outro caso**, **Editar data na revisão** e **Lançar horas na revisão por caso**. Elas valem nos casos em que o profissional do usuário é sócio responsável, revisor do caso ou um dos outros revisores. **Editar tempo produtivo** (o tempo que conta nos relatórios de produtividade, nunca acima do tempo trabalhado) vem no Sócio revisor, no Faturista e no Administrador de faturamento; na revisão por caso ele também vale só nos casos em que o profissional do usuário é revisor. **Revisar horas de todos os casos** fica só com o Administrador; dê-a a outro perfil só se quem o usa deve revisar o faturamento de qualquer caso. Um sócio que usa o perfil Advogado precisa do Sócio revisor (ou dessas permissões no perfil) para revisar.
 
 **Alterar o profissional revisado** é uma permissão à parte: ela também vale na revisão das horas, nos casos que o usuário revisa. Ninguém altera o profissional revisado das próprias horas. O Administrador tem todas estas permissões.

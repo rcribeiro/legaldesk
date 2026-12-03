@@ -739,6 +739,9 @@ public enum PrebillEventKind
     ValuesChanged,
     Canceled,
 
+    /// <summary>An instruction or invoice text added, edited or deleted (prebill-review.md §3.7); its detail names the level and kind.</summary>
+    Instruction,
+
     /// <summary>A section concluded (with or without restrictions); detail: the Matter, before and after, entries marked Reviewed.</summary>
     SectionConcluded,
 

@@ -76,8 +76,9 @@ public static class Permissions
     public const string PrebillsCancel = "prebills.cancel";
 
     /// <summary>
-    /// Review any Pre-bill (docs/specs/prebill-review.md §3.13): act on every section's lines and states (conclude, reopen), with the
-    /// per-action Permission; a section's own Section Reviewer needs no grant. Implies <see cref="PrebillsView"/>.
+    /// Review any Pre-bill (docs/specs/prebill-review.md §3.13): act on every section, and write Pre-bill-level and Payor-level
+    /// instructions and invoice texts (§3.7). A section's own reviewer needs nothing for its section. Implies <see cref="PrebillsView"/>.
+    /// Faturista and Administrador de faturamento.
     /// </summary>
     public const string PrebillsReviewEdit = "prebills.review-edit";
 
