@@ -44,7 +44,14 @@ builder.Services.AddHealthChecks().AddDbContextCheck<TenancyDbContext>("database
 var app = builder.Build();
 
 // Maintenance verbs: `migrate` brings every Tenant schema up to date; `seed` provisions the demo Tenant
-// (synthetic data only; never real customer data, ADR-0015).
+// (synthetic data only; never real customer data, ADR-0015); `seed-volume [small|medium|large] [reset]` adds large synthetic Pre-bills
+// to it (DemoVolume, `make seed-volume`).
+if (args.Length > 0 && args[0] == "seed-volume")
+{
+    await DemoVolume.SeedAsync(app.Services, args.Length > 1 ? args[1] : "medium", args.Contains("reset"), CancellationToken.None);
+    return;
+}
+
 if (args.Length > 0 && args[0] is "migrate" or "seed")
 {
     await using var scope = app.Services.CreateAsyncScope();

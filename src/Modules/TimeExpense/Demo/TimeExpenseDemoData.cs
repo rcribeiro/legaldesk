@@ -4,6 +4,7 @@ using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -49,7 +50,7 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
         CancellationToken ct)
     {
         var normalized = Professional.NormalizeLogin(login);
-        if (await Db.Professionals.AsNoTracking().Where(p => p.Login == normalized || p.PersonId == personId).OrderBy(p => p.Login == normalized ? 0 : 1)
+        if (await Db.Professionals.AsNoTracking().Where(p => (normalized != null && p.Login == normalized) || p.PersonId == personId).OrderBy(p => p.Login == normalized ? 0 : 1)
             .Select(p => (Guid?)p.Id).FirstOrDefaultAsync(ct) is { } id)
         {
             return id;
@@ -205,6 +206,112 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
                 ?? string.Join("; ", result.Problems.Select(p => $"{p.Path} {p.Code}"))));
         }
     }
+
+    /// <summary>Who the volume seed records its entries as (<c>make seed-volume</c>): how a re-run finds them.</summary>
+    public const string VolumeAuthor = "seed-volume";
+
+    /// <summary>One Time Entry through the service the screens use (a volume template, valued by the engine like any other).</summary>
+    public async Task<Guid> CreateTimeEntryAsync(Guid professionalId, Guid matterId, DemoTimeEntry entry, CancellationToken ct) =>
+        Check(await services.GetRequiredService<TimeEntryService>().CreateAsync(
+            new TimeEntryInput(professionalId, matterId, entry.ActivityTypeId, entry.WorkedOn, entry.Minutes, entry.Narrative, null, Billable: true), As(VolumeAuthor), ct),
+            $"time entry {entry.Narrative}").Id;
+
+    /// <summary>The volume seed's template entries on the Matter (one per Professional), by Professional.</summary>
+    public async Task<Dictionary<Guid, Guid>> VolumeTemplatesAsync(Guid matterId, string narrative, CancellationToken ct) =>
+        (await Db.TimeEntries.AsNoTracking().Where(e => e.CreatedBy == VolumeAuthor && e.MatterId == matterId && e.Narrative == narrative)
+            .Select(e => new { e.ProfessionalId, e.Id }).ToListAsync(ct))
+            .GroupBy(e => e.ProfessionalId).ToDictionary(g => g.Key, g => g.Min(e => e.Id));
+
+    /// <summary>The volume seed's entries per Matter (a re-run adds to a Matter only what it lacks).</summary>
+    public async Task<Dictionary<Guid, int>> VolumeEntryCountsAsync(IReadOnlyCollection<Guid> matterIds, CancellationToken ct) =>
+        await Db.TimeEntries.AsNoTracking().Where(e => e.CreatedBy == VolumeAuthor && matterIds.Contains(e.MatterId))
+            .GroupBy(e => e.MatterId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+
+    /// <summary>
+    /// Volume entries for <c>make seed-volume</c> (docs/specs/prebill-review.md §8 step 12), written set-based: one
+    /// <c>INSERT … SELECT</c> over <c>generate_series</c> per chunk of ≤ 50,000 rows, never row by row, so the process holds only the
+    /// statement text whatever the volume. Each new entry copies a template entry (the Professional, billed as the same) with the
+    /// Matter, day, minutes (whole half hours: every Billing Increment divides them, so the valuation's minutes are the entry's),
+    /// Activity Type and narrative spread deterministically. Columns are read from the catalogue, so a new column needs no change here.
+    /// PostgreSQL only (the local stack's database).
+    /// </summary>
+    public async Task<int> InsertVolumeEntriesAsync(
+        IReadOnlyList<(Guid MatterId, int Count)> matters, IReadOnlyList<Guid> templates, IReadOnlyList<DateOnly> days, IReadOnlyList<Guid> activityTypes,
+        IReadOnlyList<string> narratives, DateOnly? deferredUntil, CancellationToken ct)
+    {
+        var db = Db;
+        if (db.Database.ProviderName?.Contains("Oracle", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            throw new InvalidOperationException("make seed-volume runs on PostgreSQL only (the local stack).");
+        }
+
+        db.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
+        static string Uuids(IEnumerable<Guid> ids) => $"ARRAY[{string.Join(",", ids.Select(i => $"'{i}'"))}]::uuid[]";
+        static string Texts(IEnumerable<string> texts) => $"ARRAY[{string.Join(",", texts.Select(t => "'" + t.Replace("'", "''", StringComparison.Ordinal) + "'"))}]::text[]";
+        var dayArray = $"ARRAY[{string.Join(",", days.Select(d => $"'{d:yyyy-MM-dd}'"))}]::date[]";
+        var columns = await db.Database.SqlQueryRaw<string>(
+            "SELECT column_name AS \"Value\" FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'time_entry' ORDER BY ordinal_position")
+            .ToListAsync(ct);
+        var overrides = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["id"] = "gen_random_uuid()",
+            ["matter_id"] = "v.matter_id",
+            ["activity_type_id"] = $"({Uuids(activityTypes)})[1 + (g + v.k) % {activityTypes.Count}]",
+            ["worked_on"] = $"({dayArray})[1 + (g * 7 + v.k) % {days.Count}]",
+            ["duration_minutes"] = "30 * (1 + (g * 13 + v.k) % 8)",
+            ["billable_minutes"] = "NULL",
+            ["narrative"] = $"({Texts(narratives)})[1 + (g + v.k * 3) % {narratives.Count}]",
+            ["narrative_search"] = $"({Texts(narratives.Select(n => ListText.SearchKey(n) ?? n))})[1 + (g + v.k * 3) % {narratives.Count}]",
+            ["created_by"] = $"'{VolumeAuthor}'",
+            ["updated_by"] = $"'{VolumeAuthor}'",
+            ["created_at"] = "now()",
+            ["updated_at"] = "now()",
+            ["legacy_source"] = "NULL",
+            ["legacy_id"] = "NULL",
+            ["copied_from_id"] = "NULL",
+            ["deferred_until"] = deferredUntil is { } d ? $"DATE '{d:yyyy-MM-dd}'" : "NULL",
+            ["billing_status"] = "'Unbilled'", // whatever happened to the template since: a new entry is open
+            ["on_pre_bill"] = "false",
+            ["version"] = "1",
+        };
+        var select = string.Join(", ", columns.Select(c => overrides.TryGetValue(c, out var value) ? value : "t." + c));
+        var inserted = 0;
+        var chunk = new List<(Guid MatterId, int Count, int K)>();
+        async Task FlushAsync()
+        {
+            if (chunk.Count == 0)
+            {
+                return;
+            }
+
+            var values = string.Join(",", chunk.Select(c => $"('{c.MatterId}'::uuid, {c.Count}, {c.K})"));
+            var sql = $"INSERT INTO time_entry ({string.Join(", ", columns)}) SELECT {select} FROM (VALUES {values}) AS v(matter_id, n, k) "
+                + "CROSS JOIN LATERAL generate_series(1, v.n) g "
+                + $"JOIN time_entry t ON t.id = ({Uuids(templates)})[1 + (g + v.k * 5) % {templates.Count}]";
+            inserted += await db.Database.ExecuteSqlRawAsync(sql, ct);
+            chunk.Clear();
+        }
+
+        var rows = 0;
+        var k = 0;
+        foreach (var (matterId, count) in matters.Where(m => m.Count > 0))
+        {
+            if (rows + count > 50_000)
+            {
+                await FlushAsync();
+                rows = 0;
+            }
+
+            chunk.Add((matterId, count, k++));
+            rows += count;
+        }
+
+        await FlushAsync();
+        return inserted;
+    }
+
+    /// <summary>Refreshes the planner's statistics after a volume insert.</summary>
+    public Task AnalyzeAsync(CancellationToken ct) => Db.Database.ExecuteSqlRawAsync("ANALYZE time_entry", ct);
 
     private static T Check<T>(Outcome<T> outcome, string what) => outcome.Value is { } value && outcome.Problems.Count == 0
         ? value
