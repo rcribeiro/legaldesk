@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleBillingDbContext))]
-    [Migration("20261202234018_PrebillStoredLayers")]
+    [Migration("20261203020018_PrebillStoredLayers")]
     partial class PrebillStoredLayers
     {
         /// <inheritdoc />
