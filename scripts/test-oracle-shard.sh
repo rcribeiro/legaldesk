@@ -15,6 +15,10 @@
 # DisableParallelization = true (read from the source): xUnit runs those alone, after the parallel ones, so their whole
 # time adds to the shard; such classes may still go to different shards.
 #
+# Headroom: the classes share one Oracle Free (2 CPUs), so a class's seconds depend on its neighbours. A DB-heavy mix ran
+# 1.3-2x its recorded times (shard 3 in December 2026: predicted 19.5 min, took 27-34 and hit the step's 34-minute timeout
+# with no test hanging). Keep the prediction near 17 minutes (34 / 2) and add a shard when the plan passes it.
+#
 #   1..SHARDS        run that shard; writes xUnit XML reports to TestResults/oracle-shard-N, prints each class's
 #                    time and the shard's, and warns past WARN_MINUTES (time to refresh the timings file or add a shard)
 #   plan             print the packing: predicted minutes and classes per shard, stale rows of the timings file
@@ -25,7 +29,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-SHARDS=7          # keep in sync with the backend-oracle matrix (and the Pre-load step's shard) in .github/workflows/ci.yml
+SHARDS=8          # keep in sync with the backend-oracle matrix (and the Pre-load step's shard) in .github/workflows/ci.yml
 WARN_MINUTES=22   # a shard's tests past this: refresh the timings file (or add a shard); the CI step's timeout is 34
 TIMINGS=scripts/oracle-shard-timings.tsv
 HOST=Host.Api.Tests  # its rows are the bare class name
