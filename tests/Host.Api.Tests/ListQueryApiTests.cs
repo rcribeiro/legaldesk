@@ -105,7 +105,7 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         // A cursor that isn't one, or one read in another order, is refused: the client starts again from the first page.
         var page = await JsonAsync(await api.GetAsync("/api/clients?sort=code&pageSize=2", ct), ct);
         var cursor = Uri.EscapeDataString((string)page["next"]!);
-        foreach (var path in new[] { $"/api/clients?sort=name&after={cursor}", "/api/clients?after=not-a-cursor", $"/api/matters?sort=code&after={cursor}" })
+        foreach (var path in new[] { $"/api/clients?sort=name&after={cursor}", "/api/clients?after=not-a-cursor", $"/api/clients?sort=-code&after={cursor}" })
         {
             var refused = await JsonAsync(await api.GetAsync(path, ct), ct, HttpStatusCode.BadRequest);
             Assert.Contains("invalid-cursor", refused.ToJsonString(), StringComparison.Ordinal);
