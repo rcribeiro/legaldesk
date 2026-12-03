@@ -30,28 +30,29 @@ export function matterFields(
     reference: pickers?.[name],
   });
   return [
-    { name: "number", kind: "text", label: m.number, readOnly: true },
-    { name: "title", kind: "text", label: m.title, required: true, maxLength: 200 },
-    { name: "description", kind: "longText", label: m.description },
+    { name: "number", kind: "text", label: m.number, help: m.numberHelp, readOnly: true },
+    { name: "title", kind: "text", label: m.title, help: m.titleHelp, required: true, maxLength: 200 },
+    { name: "description", kind: "longText", label: m.description, help: m.descriptionHelp },
     {
       name: "status",
       kind: "choice",
       label: m.status,
+      help: m.statusHelp,
       readOnly: true,
       options: [
         { value: "Open", label: m.statusOpen },
         { value: "Closed", label: m.statusClosed },
       ],
     },
-    { name: "openedOn", kind: "date", label: m.openedOn, required: true },
-    { name: "closedOn", kind: "date", label: m.closedOn, readOnly: true },
-    { name: "confidential", kind: "boolean", label: m.confidential, required: true },
+    { name: "openedOn", kind: "date", label: m.openedOn, help: m.openedOnHelp, required: true },
+    { name: "closedOn", kind: "date", label: m.closedOn, help: m.closedOnHelp, readOnly: true },
+    { name: "confidential", kind: "boolean", label: m.confidential, help: m.confidentialHelp, required: true },
     reference("responsiblePartnerId", m.responsiblePartner, m.responsiblePartnerHelp),
     reference("requestingProfessionalId", m.requestingProfessional, m.requestingProfessionalHelp),
     reference("originatingProfessionalId", m.originatingProfessional, m.originatingProfessionalHelp),
     reference("reviewerProfessionalId", m.reviewerProfessional, m.reviewerProfessionalHelp),
-    reference("officeId", m.office),
-    reference("practiceAreaId", m.practiceArea),
+    reference("officeId", m.office, m.officeHelp),
+    reference("practiceAreaId", m.practiceArea, m.practiceAreaHelp),
     reference("practiceSubareaId", m.practiceSubarea, m.practiceSubareaHelp),
   ];
 }

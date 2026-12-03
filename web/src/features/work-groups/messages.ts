@@ -119,6 +119,7 @@ export const workGroupMessages = defineMessages({
     professionalTab: "Grupos de trabalho",
     professionalTabEmpty: "Este profissional não está em nenhum grupo de trabalho.",
     openGroup: "Abrir o grupo {name}",
+    nameHelp: "Um nome que identifique o grupo. Não pode repetir o de outro grupo.",
   },
   en: {
     workGroups: "Work groups",
@@ -232,6 +233,7 @@ export const workGroupMessages = defineMessages({
     professionalTab: "Work groups",
     professionalTabEmpty: "This timekeeper isn't in any work group.",
     openGroup: "Open the group {name}",
+    nameHelp: "A name that identifies the group. No other group may have it.",
   },
   es: {
     workGroups: "Grupos de trabajo",
@@ -349,6 +351,7 @@ export const workGroupMessages = defineMessages({
     professionalTab: "Grupos de trabajo",
     professionalTabEmpty: "Este profesional no está en ningún grupo de trabajo.",
     openGroup: "Abrir el grupo {name}",
+    nameHelp: "Un nombre que identifique el grupo. No puede repetir el de otro grupo.",
   },
 });
 

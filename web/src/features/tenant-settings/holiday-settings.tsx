@@ -62,7 +62,7 @@ export function HolidaySettings({
           {banner.text}
         </p>
       )}
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1" data-field="setting-holidays-auto">
         <label className="flex items-center gap-2 text-sm">
           <Checkbox
             checked={shown}

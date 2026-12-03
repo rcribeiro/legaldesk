@@ -131,6 +131,8 @@ export const approvalMessages = defineMessages({
     "code.duplicate-name": "Outro motivo já tem este nome.",
     "code.required": "Informe o motivo.",
     "code.too-long": "Use no máximo 200 caracteres.",
+    fromHelp: "Mostra as horas trabalhadas a partir deste dia.",
+    toHelp: "Mostra as horas trabalhadas até este dia.",
   },
   en: {
     pending: "Pending",
@@ -254,6 +256,8 @@ export const approvalMessages = defineMessages({
     "code.duplicate-name": "Another reason already has this name.",
     "code.required": "Enter the reason.",
     "code.too-long": "Use at most 200 characters.",
+    fromHelp: "Shows time worked from this day on.",
+    toHelp: "Shows time worked up to this day.",
   },
   es: {
     pending: "Pendiente",
@@ -379,5 +383,7 @@ export const approvalMessages = defineMessages({
     "code.duplicate-name": "Otro motivo ya tiene este nombre.",
     "code.required": "Ingresa el motivo.",
     "code.too-long": "Usa como máximo 200 caracteres.",
+    fromHelp: "Muestra las horas trabajadas desde este día.",
+    toHelp: "Muestra las horas trabajadas hasta este día.",
   },
 });

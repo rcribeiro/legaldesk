@@ -29,7 +29,7 @@ export function BillingStoppedEditor({
       <p className="text-xs text-muted-foreground">{m.billingStoppedHelp}</p>
       {fromPreload && <p className="text-xs text-muted-foreground">{m.billingStoppedFromPreload}</p>}
       {STOP_KINDS.map((kind) => (
-        <div key={kind} className="flex flex-wrap items-end gap-3">
+        <div key={kind} className="flex flex-wrap items-end gap-3" data-field={`billing-stopped-${kind}-on`}>
           <label className="flex min-w-48 items-center gap-2 text-sm">
             <Checkbox
               checked={value[kind].on}
@@ -42,6 +42,7 @@ export function BillingStoppedEditor({
             <Field
               id={`billing-stopped-${kind}`}
               label={`${m.stopReason} (${label(kind)})`}
+              help={m.stopReasonHelp}
               error={errors[`billingStopped.${kind}`]}
               className="min-w-64 flex-1"
             >

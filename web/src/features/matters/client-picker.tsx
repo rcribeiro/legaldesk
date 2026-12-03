@@ -10,10 +10,17 @@ export function ClientPicker({
   id,
   label,
   onPick,
+  required,
+  "aria-invalid": invalid,
+  "aria-describedby": describedBy,
 }: {
   id: string;
   label: string;
   onPick: (client: PickedClient) => void;
+  /** From `Field`: marks the search box as required for screen readers and the help panel. */
+  required?: boolean;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
 }) {
   const api = useApiClient();
   const [search, setSearch] = useState("");
@@ -47,6 +54,9 @@ export function ClientPicker({
         type="search"
         placeholder={label}
         aria-label={label}
+        aria-required={required || undefined}
+        aria-invalid={invalid}
+        aria-describedby={describedBy}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />

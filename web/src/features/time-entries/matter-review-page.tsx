@@ -147,21 +147,21 @@ export function MatterReviewPage() {
         </p>
       )}
       <div className="flex flex-wrap items-end gap-3" data-tour="matter-review-filters">
-        <Field id="matter-review-from" label={m.from}>
+        <Field id="matter-review-from" label={m.from} help={m.fromHelp} quietHelp>
           <DateInput
             value={from}
             max={to}
             onChange={(e) => ISO_DATE.test(e.target.value) && change({ from: e.target.value })}
           />
         </Field>
-        <Field id="matter-review-to" label={m.to}>
+        <Field id="matter-review-to" label={m.to} help={m.toHelp} quietHelp>
           <DateInput
             value={to}
             min={from}
             onChange={(e) => ISO_DATE.test(e.target.value) && change({ to: e.target.value })}
           />
         </Field>
-        <div className="w-72">
+        <Field id="matter-review-client" label={m.client} help={m.clientHelp} quietHelp className="w-72">
           {clientId ? (
             <Button
               variant="outline"
@@ -182,14 +182,20 @@ export function MatterReviewPage() {
               }}
             />
           )}
+        </Field>
+        <div data-field="matter-review-only-responsible">
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={onlyResponsible}
+              aria-describedby="matter-review-only-responsible-help"
+              onChange={(e) => change({ onlyResponsible: e.target.checked ? "true" : "" })}
+            />
+            {m.onlyResponsible}
+          </label>
+          <p id="matter-review-only-responsible-help" className="sr-only">
+            {m.onlyResponsibleHelp}
+          </p>
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          <Checkbox
-            checked={onlyResponsible}
-            onChange={(e) => change({ onlyResponsible: e.target.checked ? "true" : "" })}
-          />
-          {m.onlyResponsible}
-        </label>
       </div>
       <StatusTabs
         value={status === "" ? "all" : status}
@@ -534,14 +540,14 @@ export function MatterReviewEntriesPage() {
         </p>
       )}
       <div className="flex flex-wrap items-end gap-3">
-        <Field id="matter-entries-from" label={m.from}>
+        <Field id="matter-entries-from" label={m.from} help={m.fromHelp} quietHelp>
           <DateInput
             value={from}
             max={to}
             onChange={(e) => ISO_DATE.test(e.target.value) && change({ from: e.target.value })}
           />
         </Field>
-        <Field id="matter-entries-to" label={m.to}>
+        <Field id="matter-entries-to" label={m.to} help={m.toHelp} quietHelp>
           <DateInput
             value={to}
             min={from}

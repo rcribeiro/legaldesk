@@ -450,7 +450,7 @@ export function MatterEditor() {
         }}
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field id="matter-client" label={m.client} required error={errors.clientId}>
+          <Field id="matter-client" label={m.client} required help={m.clientHelp} error={errors.clientId}>
             {client ? (
               <Input value={`${client.code} · ${client.person.name}`} readOnly />
             ) : (
@@ -461,7 +461,7 @@ export function MatterEditor() {
               />
             )}
           </Field>
-          <Field id="matter-parent" label={m.parentMatter} error={errors.parentMatterId}>
+          <Field id="matter-parent" label={m.parentMatter} help={m.parentMatterHelp} error={errors.parentMatterId}>
             <Select value={parentId} onChange={(e) => setParentId(e.target.value)} disabled={!client}>
               <option value="">{m.none}</option>
               {siblings.map((s) => (

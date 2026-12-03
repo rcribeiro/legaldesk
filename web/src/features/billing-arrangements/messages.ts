@@ -403,6 +403,9 @@ export const billingMessages = defineMessages({
     leadDaysSaved: "Antecedência do cliente salva.",
     leadDaysMigrated: "Trazida do SISJURI.",
     "method.NoCharge": "Não cobrar",
+    deactivateReasonHelp: "Por que a regra está sendo inativada. Fica no histórico da regra.",
+    coverageReasonHelp: "Opcional. Por que a abrangência mudou. Fica no histórico da regra.",
+    stopReasonHelp: "Por que a cobrança deste tipo de lançamento foi encerrada.",
   },
   en: {
     uncoveredTitle: "Items with no billing arrangement (they won't be billed):",
@@ -802,6 +805,9 @@ export const billingMessages = defineMessages({
     leadDaysSaved: "Client lead time saved.",
     leadDaysMigrated: "Brought over from SISJURI.",
     "method.NoCharge": "No charge",
+    deactivateReasonHelp: "Why the arrangement is being deactivated. Kept in the arrangement's history.",
+    coverageReasonHelp: "Optional. Why the coverage changed. Kept in the arrangement's history.",
+    stopReasonHelp: "Why billing of this kind of item was stopped.",
   },
   es: {
     uncoveredTitle: "Registros sin acuerdo de facturación (no se facturarán):",
@@ -1202,5 +1208,8 @@ export const billingMessages = defineMessages({
     leadDaysSaved: "Anticipación del cliente guardada.",
     leadDaysMigrated: "Traída de SISJURI.",
     "method.NoCharge": "Sin cargo",
+    deactivateReasonHelp: "Por qué se inactiva el acuerdo. Queda en el historial del acuerdo.",
+    coverageReasonHelp: "Opcional. Por qué cambió la cobertura. Queda en el historial del acuerdo.",
+    stopReasonHelp: "Por qué se cerró el cobro de este tipo de registro.",
   },
 });

@@ -258,7 +258,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
           void save();
         }}
       >
-        <Field id="work-group-name" label={m.name} required error={errors.name}>
+        <Field id="work-group-name" label={m.name} required help={m.nameHelp} error={errors.name}>
           <Input
             value={draft.name}
             maxLength={100}

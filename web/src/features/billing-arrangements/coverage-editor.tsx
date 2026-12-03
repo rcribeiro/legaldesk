@@ -251,7 +251,7 @@ export function CoverageEditor({
           >
             <Icon name="add" /> {m.addCoverage}
           </Button>
-          <Field id="coverage-reason" label={m.reason} className="min-w-64 flex-1">
+          <Field id="coverage-reason" label={m.reason} help={m.coverageReasonHelp} className="min-w-64 flex-1">
             <Input value={reason} maxLength={2000} onChange={(e) => setReason(e.target.value)} />
           </Field>
           <Button type="button" disabled={busy} onClick={() => void save()}>

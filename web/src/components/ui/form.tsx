@@ -53,6 +53,7 @@ function Field({
   label,
   required,
   help,
+  quietHelp,
   error,
   changed,
   children,
@@ -62,6 +63,11 @@ function Field({
   label: string;
   required?: boolean;
   help?: string;
+  /**
+   * The help is read by screen readers and listed in the help panel, but not shown under the control: for compact filter
+   * bars, where a line of text under one control would break the row.
+   */
+  quietHelp?: boolean;
   error?: string;
   changed?: boolean;
   children: React.ReactElement<{
@@ -93,7 +99,10 @@ function Field({
       </label>
       {React.cloneElement(children, { id, "aria-invalid": !!error, "aria-describedby": describedBy, required })}
       {help && (
-        <p id={`${id}-help`} className="text-xs text-muted-foreground in-data-[density=compact]:text-[11px]">
+        <p
+          id={`${id}-help`}
+          className={quietHelp ? "sr-only" : "text-xs text-muted-foreground in-data-[density=compact]:text-[11px]"}
+        >
           {help}
         </p>
       )}

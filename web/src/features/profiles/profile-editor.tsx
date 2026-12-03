@@ -266,6 +266,7 @@ function Editor({
           id="profile-name"
           label={m.name}
           required
+          help={m.nameHelp}
           error={page.error("profile-name")}
           changed={changed.has("name")}
         >
@@ -301,6 +302,7 @@ function Editor({
         <Field
           id="profile-description"
           label={m.description}
+          help={m.descriptionHelp}
           error={page.error("profile-description")}
           changed={changed.has("description")}
           className="col-span-full"

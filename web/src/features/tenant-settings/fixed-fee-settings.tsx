@@ -98,7 +98,7 @@ export function FixedFeeSettings({
         </label>
       </div>
       <p className="text-xs text-muted-foreground">{m.leadDaysHelp}</p>
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1" data-field="setting-fixed-fee-consumes">
         <label className="flex items-center gap-2 text-sm">
           <Checkbox
             checked={shownConsumes}

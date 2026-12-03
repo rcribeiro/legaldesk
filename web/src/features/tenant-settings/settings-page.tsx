@@ -245,29 +245,35 @@ export function SettingsPage() {
             ))}
           </Select>
         </Field>
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1" data-field="setting-justify-cuts">
           <label className="flex items-center gap-2 text-sm font-semibold">
             <Checkbox
               id="setting-justify-cuts"
+              aria-describedby="setting-justify-cuts-help"
               checked={justifyCuts}
               disabled={!loaded}
               onChange={(e) => setJustifyCuts(e.target.checked)}
             />
             {m.justifyCuts}
           </label>
-          <p className="pl-6 text-xs text-muted-foreground">{m.justifyCutsHelp}</p>
+          <p id="setting-justify-cuts-help" className="pl-6 text-xs text-muted-foreground">
+            {m.justifyCutsHelp}
+          </p>
         </div>
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1" data-field="setting-show-productive">
           <label className="flex items-center gap-2 text-sm font-semibold">
             <Checkbox
               id="setting-show-productive"
+              aria-describedby="setting-show-productive-help"
               checked={showProductive}
               disabled={!loaded}
               onChange={(e) => setShowProductive(e.target.checked)}
             />
             {m.showProductive}
           </label>
-          <p className="pl-6 text-xs text-muted-foreground">{m.showProductiveHelp}</p>
+          <p id="setting-show-productive-help" className="pl-6 text-xs text-muted-foreground">
+            {m.showProductiveHelp}
+          </p>
         </div>
         <div>
           <Button type="submit" disabled={busy || !loaded}>

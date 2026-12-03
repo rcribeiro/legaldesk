@@ -21,6 +21,7 @@ export function ProfessionalPicker({
   label,
   inputRef,
   searchPath = "/api/professionals?status=Active&pageSize=8",
+  required,
   "aria-invalid": invalid,
   "aria-describedby": describedBy,
 }: {
@@ -33,6 +34,8 @@ export function ProfessionalPicker({
   inputRef?: Ref<HTMLInputElement>;
   /** Where to search, without `search=`: active Professionals by default; the Timesheet passes the User's team. */
   searchPath?: string;
+  /** From `Field`: marks the search box as required for screen readers and the help panel. */
+  required?: boolean;
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
 }) {
@@ -80,6 +83,7 @@ export function ProfessionalPicker({
           aria-label={label}
           value={professionalLabel(value)}
           aria-invalid={invalid}
+          aria-required={required || undefined}
           aria-describedby={describedBy}
           className="pr-9"
         />
@@ -109,6 +113,7 @@ export function ProfessionalPicker({
         placeholder={placeholder ?? m.professionalSearch}
         value={search}
         aria-invalid={invalid}
+        aria-required={required || undefined}
         aria-describedby={describedBy}
         onChange={(e) => setSearch(e.target.value)}
         onKeyDown={(e) => {

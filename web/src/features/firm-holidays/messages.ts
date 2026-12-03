@@ -93,6 +93,8 @@ export const firmHolidayMessages = defineMessages({
     settingsSaved: "Configuração de feriados salva.",
     saveSettings: "Salvar feriados",
     readOnly: "Somente administradores com permissão para alterar as configurações cadastram feriados.",
+    officeFilterHelp:
+      "Mostra os feriados que valem para uma unidade: os de todo o escritório, os nacionais, os do estado e do município dela e os só dela. Em branco, mostra todos.",
   },
   en: {
     title: "Firm holidays",
@@ -183,6 +185,8 @@ export const firmHolidayMessages = defineMessages({
     settingsSaved: "Holiday setting saved.",
     saveSettings: "Save holidays",
     readOnly: "Only administrators allowed to change settings add holidays.",
+    officeFilterHelp:
+      "Shows the holidays that apply to one office: firm-wide, national, its state's and municipality's, and its own. Blank shows them all.",
   },
   es: {
     title: "Feriados del estudio",
@@ -274,5 +278,7 @@ export const firmHolidayMessages = defineMessages({
     settingsSaved: "Configuración de feriados guardada.",
     saveSettings: "Guardar feriados",
     readOnly: "Solo los administradores con permiso para cambiar la configuración registran feriados.",
+    officeFilterHelp:
+      "Muestra los feriados que valen para una oficina: los de todo el estudio, los nacionales, los de su estado y municipio y los suyos. En blanco, muestra todos.",
   },
 });

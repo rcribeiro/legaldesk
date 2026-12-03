@@ -184,6 +184,8 @@ export const profileMessages = defineMessages({
     summaryNew:
       "O perfil passa a existir quando você salvar. Depois, dê-o aos usuários na aba Usuários da tela Perfis.",
     privilegedNote: "Só quem atua como Administrador pode dar, retirar ou alterar perfis que gerenciam perfis.",
+    nameHelp: "Como o perfil aparece na troca de perfil e nas listas. Não pode repetir o de outro perfil.",
+    descriptionHelp: "Opcional. Para quem é o perfil e o que ele permite, para ajudar quem vai atribuí-lo.",
   },
   en: {
     profiles: "Roles",
@@ -357,6 +359,8 @@ export const profileMessages = defineMessages({
     summaryUpdatedBy: "{name}, {when}",
     summaryNew: "The role exists once you save it. Then give it to users on the Users tab of the Roles page.",
     privilegedNote: "Only someone acting as Administrador can give, take away or change roles that manage roles.",
+    nameHelp: "How the profile shows in the profile switcher and in lists. No other profile may have it.",
+    descriptionHelp: "Optional. Who the profile is for and what it allows, to help whoever assigns it.",
   },
   es: {
     profiles: "Perfiles",
@@ -535,5 +539,7 @@ export const profileMessages = defineMessages({
       "El perfil existe cuando lo guardas. Después, dáselo a los usuarios en la pestaña Usuarios de la pantalla Perfiles.",
     privilegedNote:
       "Solo quien actúa como Administrador puede dar, quitar o modificar perfiles que gestionan perfiles.",
+    nameHelp: "Cómo aparece el perfil al cambiar de perfil y en las listas. No puede repetir el de otro perfil.",
+    descriptionHelp: "Opcional. Para quién es el perfil y qué permite, para ayudar a quien lo asigne.",
   },
 });
