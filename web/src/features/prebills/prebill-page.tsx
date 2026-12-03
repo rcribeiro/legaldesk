@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { useApiClient } from "@/api/http";
 import { useAccess } from "@/auth/access";
@@ -8,58 +8,41 @@ import { ExportButton } from "@/components/list/sort-filter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { Table, Td, Th } from "@/components/ui/table";
-import type { Arrangement } from "@/features/billing-arrangements/api";
+import { Table } from "@/components/ui/table";
 import { formatDecimalHours } from "@/features/time-entries/duration";
 import { useI18n } from "@/i18n/i18n";
-import { useApi } from "@/useApi";
+import { cn } from "@/lib/utils";
 
 import { useGet } from "./use-get";
 
-import {
-  cursorStack,
-  instalmentOf,
-  minimumOf,
-  monthText,
-  payorAmountsOf,
-  reviewStates,
-  type CursorStack,
-  type Prebill,
-  type PrebillBatch,
-  type PrebillEventPage,
-  type PrebillLine,
-  type PrebillLinePage,
-  type PrebillSection,
-  type SnapshotPayor,
-} from "./api";
+import { payorLabel, type Prebill, type PrebillBatch } from "./api";
 import { CancelPrebillDialog } from "./cancel-dialog";
 import { GenerateDialog } from "./generate-dialog";
-import { prebillMessages, type PrebillMessages } from "./messages";
+import { prebillMessages } from "./messages";
+import { HistoryTab, PayorsTab, ProfessionalsTab, SectionsTab } from "./prebill-tabs";
 
-const LINES_PAGE = 50;
+const TABS = ["matters", "professionals", "payors", "history"] as const;
+type Tab = (typeof TABS)[number];
 
 /**
- * A Pre-bill (docs/specs/prebill-emission.md §3.13): header and totals, the "values changed" banner with *Cancelar e gerar de
- * novo*, the Payors as the snapshot keeps them (share, effective terms with their origin, primary Invoice Contact), Matter
- * sections with their discount lines and Payor amounts, and one section's lines at a time, 50 per page by keyset (spec §4,
- * Browser: never more than one page of lines). Amounts only with `billing.view-amounts`.
+ * A Pre-bill, summary first (docs/specs/prebill-review.md §3.15): header with its actions and banners, totals, counts and the top
+ * Payors, then the tabs *Casos* (sections, paged and sorted by the server; each opens its own page with its lines),
+ * *Profissionais*, *Pagadores* (each Payor's terms and part of each Matter only when opened) and *Histórico*. The page never holds
+ * Payors × Matters nor more than one page of anything; every amount is the server's. Amounts only with `billing.view-amounts`.
  */
 export function PrebillPage() {
   const { id = "" } = useParams();
   const api = useApiClient();
   const navigate = useNavigate();
   const { can, access } = useAccess();
-  const { m, format, date, dateTime, money, number, locale } = useI18n(prebillMessages);
+  const { m, format, date, dateTime, money, locale } = useI18n(prebillMessages);
   const [reload, setReload] = useState(0);
   // The deprecated sections and Payor amounts until the summary-first page (docs/specs/prebill-review.md §8 step 4).
-  const result = useGet<Prebill>(can("prebills.view") ? `/api/prebills/${id}?include=sections` : null, reload, true);
-  const history = useGet<PrebillEventPage>(can("prebills.view") ? `/api/prebills/${id}/history` : null, reload);
+  const result = useGet<Prebill>(can("prebills.view") ? `/api/prebills/${id}` : null, reload, true);
   const prebill = result.status === "ok" ? result.data : null;
   const seesArrangements = can("billing-arrangements.view") || can("billing-arrangements.edit");
-  const arrangement = useApi<Arrangement>(
-    prebill?.arrangement && seesArrangements ? `/api/billing-arrangements/${prebill.arrangement.id}` : null,
-  );
-  const [open, setOpen] = useState<string | null>(null);
+  const [search, setSearch] = useSearchParams();
+  const tab: Tab = TABS.find((t) => t === search.get("tab")) ?? "matters";
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [dialog, setDialog] = useState<"cancel" | "regenerate" | "retry" | null>(null);
   // One key per page visit: retrying "Cancelar e gerar de novo" never starts two batches.
@@ -84,20 +67,14 @@ export function PrebillPage() {
   const amounts = prebill.totals !== null;
   const amount = (value: number | null, currency = prebill.currency) =>
     value === null ? m.hidden : money(value, currency);
-  const payorNames = new Map(
-    (arrangement.status === "ok" ? arrangement.data.payors : []).map((p) => [p.id, p.personName ?? ""]),
-  );
-  const contactNames = new Map(
-    (arrangement.status === "ok" ? arrangement.data.payors.flatMap((p) => p.contacts) : []).map((c) => [
-      c.id,
-      c.personName ?? "",
-    ]),
-  );
-  const payors = prebill.snapshot?.payors ?? [];
-  const payorLabel = (payorId: string, position?: number) =>
-    payorNames.get(payorId) ||
-    format(m.payorN, { n: String(position ?? payors.find((p) => p.payorId === payorId)?.position ?? "?") });
-  const originLabel = (origin: string | undefined) => (origin === "Payor" ? m.originPayor : m.originArrangement);
+  const hours = (minutes: number) => formatDecimalHours(minutes, locale);
+  const shared = { prebill, amount, hours };
+  const tabLabel: Record<Tab, string> = {
+    matters: m.tabMatters,
+    professionals: m.tabProfessionals,
+    payors: m.tabPayors,
+    history: m.tabHistory,
+  };
   const cancelDisabledReason = !canCancel ? m.noCancelPermission : !inReview ? m.alreadyCanceled : undefined;
   const regenerateReason =
     !canCancel || !canRun
@@ -289,6 +266,44 @@ export function PrebillPage() {
         </dl>
       )}
 
+      <div className="flex flex-wrap gap-3">
+        <p className="rounded-sm border p-3 text-sm" data-testid="prebill-counts">
+          {format(m.summaryCounts, {
+            matters: String(prebill.matters),
+            lines: String(prebill.lines),
+            hours: hours(prebill.minutes),
+          })}
+        </p>
+        {prebill.topPayors.length > 0 && (
+          <section
+            aria-labelledby="prebill-top-payors"
+            className="min-w-64 flex-1 rounded-sm border p-3 text-sm"
+            data-tour="prebill-top-payors"
+          >
+            <h2 id="prebill-top-payors" className="text-xs font-semibold text-muted-foreground uppercase">
+              {amounts ? m.topPayorsTitle : m.firstPayorsTitle}
+            </h2>
+            <ol className="mt-1 flex flex-col gap-0.5" data-testid="prebill-top-payors">
+              {prebill.topPayors.map((p) => (
+                <li key={p.payorId} className="flex gap-3">
+                  <span className="mr-auto truncate">{payorLabel(p, (n) => format(m.payorN, { n: String(n) }))}</span>
+                  {amounts && <span className="tabular-nums">{amount(p.net)}</span>}
+                </li>
+              ))}
+            </ol>
+            {prebill.payors > prebill.topPayors.length && (
+              <button
+                type="button"
+                className="mt-1 text-xs text-[var(--ds-foreground-brand)] hover:underline"
+                onClick={() => setSearch({ tab: "payors" }, { replace: true })}
+              >
+                {format(m.morePayors, { n: String(prebill.payors - prebill.topPayors.length) })}
+              </button>
+            )}
+          </section>
+        )}
+      </div>
+
       {prebill.billingIssueIds.length > 0 && prebill.batchId && (
         <p className="text-sm">
           <Icon name="assignment_late" size="sm" />{" "}
@@ -301,46 +316,49 @@ export function PrebillPage() {
         </p>
       )}
 
-      {payors.length > 0 && (
-        <section aria-labelledby="prebill-payors" data-tour="prebill-payors" className="flex flex-col gap-2">
-          <h2 id="prebill-payors" className="text-base font-semibold">
-            {m.payorsTitle}
-          </h2>
-          <Table>
-            <thead>
-              <tr>
-                <Th>{m.payorsTitle}</Th>
-                <Th className="text-right">{m.share}</Th>
-                <Th>{m.payorDiscount}</Th>
-                <Th>{m.payorCurrency}</Th>
-                <Th>{m.payorLanguage}</Th>
-                <Th>{m.primaryContact}</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {payors.map((p) => (
-                <PayorRow
-                  key={p.payorId}
-                  payor={p}
-                  m={m}
-                  name={payorLabel(p.payorId, p.position)}
-                  contact={contactNameOf(p, contactNames)}
-                  origin={originLabel}
-                  share={number(p.share, p.share % 1 === 0 ? 0 : 2)}
-                  percent={(v) => number(v, v % 1 === 0 ? 0 : 2)}
-                />
-              ))}
-            </tbody>
-          </Table>
-        </section>
-      )}
-
-      <section aria-labelledby="prebill-sections" className="flex flex-col gap-3" data-tour="prebill-sections">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 id="prebill-sections" className="mr-auto text-base font-semibold">
-            {m.sectionsTitle}
-          </h2>
-          <span data-tour="prebill-export">
+      <section className="flex flex-col gap-3" data-tour="prebill-tabs">
+        <div className="flex flex-wrap items-end gap-3 border-b">
+          <div role="tablist" aria-label={m.tabsLabel} className="mr-auto flex flex-wrap gap-1">
+            {TABS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                id={`prebill-tab-${t}`}
+                aria-selected={tab === t}
+                aria-controls="prebill-tab-panel"
+                tabIndex={tab === t ? 0 : -1}
+                onClick={() => setSearch(t === "matters" ? {} : { tab: t }, { replace: true })}
+                onKeyDown={(e) => {
+                  // WAI-ARIA tabs: arrows, Home and End move to a tab and select it; only the selected tab is in the Tab order.
+                  const at = TABS.indexOf(t);
+                  const to =
+                    e.key === "ArrowRight"
+                      ? TABS[(at + 1) % TABS.length]
+                      : e.key === "ArrowLeft"
+                        ? TABS[(at + TABS.length - 1) % TABS.length]
+                        : e.key === "Home"
+                          ? TABS[0]
+                          : e.key === "End"
+                            ? TABS[TABS.length - 1]
+                            : undefined;
+                  if (!to) return;
+                  e.preventDefault();
+                  setSearch(to === "matters" ? {} : { tab: to }, { replace: true });
+                  document.getElementById(`prebill-tab-${to}`)?.focus();
+                }}
+                className={cn(
+                  "-mb-px border-b-[3px] px-3 py-2 text-sm hover:bg-muted",
+                  tab === t
+                    ? "border-primary font-semibold text-foreground"
+                    : "border-transparent text-muted-foreground",
+                )}
+              >
+                {tabLabel[t]}
+              </button>
+            ))}
+          </div>
+          <span data-tour="prebill-export" className="pb-1">
             <ExportButton
               list="prebill-lines"
               query={`prebillId=${prebill.id}`}
@@ -349,41 +367,12 @@ export function PrebillPage() {
             />
           </span>
         </div>
-        {prebill.sectionsTruncated && <p className="text-sm text-muted-foreground">{m.sectionsTruncated}</p>}
-        {prebill.sections.map((section) => (
-          <SectionCard
-            key={section.matterId}
-            prebill={prebill}
-            section={section}
-            open={open === section.matterId}
-            onToggle={() => setOpen((o) => (o === section.matterId ? null : section.matterId))}
-            payorLabel={payorLabel}
-            amount={amount}
-            hours={(minutes) => formatDecimalHours(minutes, locale)}
-          />
-        ))}
-      </section>
-
-      <section aria-labelledby="prebill-history" className="flex flex-col gap-2">
-        <h2 id="prebill-history" className="text-base font-semibold">
-          {m.history}
-        </h2>
-        {history.status === "ok" && history.data.items.length === 0 && (
-          <p className="text-sm text-muted-foreground">{m.historyEmpty}</p>
-        )}
-        {history.status === "ok" && history.data.items.length > 0 && (
-          <ol className="flex flex-col gap-2 text-sm" data-testid="prebill-history">
-            {history.data.items.map((e, n) => (
-              <li key={n} className="border-l-2 pl-3">
-                <span className="font-semibold">{m[`event.${e.kind}`]}</span>{" "}
-                <span className="text-muted-foreground">
-                  {dateTime(e.at)} · {e.by}
-                </span>
-                {e.reason && <span className="block">{e.reason}</span>}
-              </li>
-            ))}
-          </ol>
-        )}
+        <div id="prebill-tab-panel" role="tabpanel" aria-labelledby={`prebill-tab-${tab}`} data-tour="prebill-sections">
+          {tab === "matters" && <SectionsTab {...shared} />}
+          {tab === "professionals" && <ProfessionalsTab {...shared} />}
+          {tab === "payors" && <PayorsTab {...shared} />}
+          {tab === "history" && <HistoryTab prebill={prebill} version={reload} />}
+        </div>
       </section>
 
       {dialog === "cancel" && (
@@ -425,336 +414,4 @@ export function PrebillPage() {
       )}
     </section>
   );
-}
-
-function contactNameOf(payor: SnapshotPayor, names: Map<string, string>): string | null {
-  const primary = payor.invoiceContacts?.find((c) => c.primary) ?? payor.invoiceContacts?.[0];
-  return primary ? names.get(primary.contactId) || null : null;
-}
-
-function PayorRow({
-  payor,
-  m,
-  name,
-  contact,
-  origin,
-  share,
-  percent,
-}: {
-  payor: SnapshotPayor;
-  m: PrebillMessages;
-  name: string;
-  contact: string | null;
-  origin: (o: string | undefined) => string;
-  share: string;
-  percent: (value: number) => string;
-}) {
-  const o = payor.overrides;
-  const withOrigin = (value: string | null | undefined, from: string | undefined) =>
-    value ? (
-      <>
-        {value} <span className="text-xs text-muted-foreground">({origin(from)})</span>
-      </>
-    ) : (
-      <span className="text-muted-foreground">{m.none}</span>
-    );
-  return (
-    <tr data-testid="prebill-payor">
-      <Td>{name}</Td>
-      <Td className="text-right tabular-nums">{share}%</Td>
-      <Td>
-        {withOrigin(o?.discount?.percent != null ? `${percent(o.discount.percent)}%` : null, o?.discount?.origin)}
-      </Td>
-      <Td>{withOrigin(o?.currency?.currencyCode, o?.currency?.origin)}</Td>
-      <Td>{withOrigin(o?.invoiceLanguage?.language, o?.invoiceLanguage?.origin)}</Td>
-      <Td>{contact ?? <span className="text-muted-foreground">{m.none}</span>}</Td>
-    </tr>
-  );
-}
-
-function SectionCard({
-  prebill,
-  section,
-  open,
-  onToggle,
-  payorLabel,
-  amount,
-  hours,
-}: {
-  prebill: Prebill;
-  section: PrebillSection;
-  open: boolean;
-  onToggle: () => void;
-  payorLabel: (payorId: string, position?: number) => string;
-  amount: (value: number | null, currency?: string) => string;
-  hours: (minutes: number) => string;
-}) {
-  const { m, format, number } = useI18n(prebillMessages);
-  const amounts = prebill.totals !== null;
-  const payorAmounts = payorAmountsOf(prebill.payorAmounts, section.matterId);
-  const panel = `prebill-section-${section.matterId}`;
-  return (
-    <div className="rounded-sm border" data-testid="prebill-section">
-      <div className="flex flex-wrap items-center gap-3 p-3">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panel}
-          onClick={onToggle}
-          className="mr-auto flex items-center gap-2 text-left"
-        >
-          <Icon name={open ? "expand_less" : "expand_more"} />
-          <span>
-            <span className="font-semibold">
-              {section.matterCode} · {section.matterTitle}
-            </span>
-            <span className="block text-xs text-muted-foreground">
-              {format(m.sectionSummary, { lines: String(section.lines), hours: hours(section.minutes) })} ·{" "}
-              {open ? m.hideLines : m.showLines}
-            </span>
-          </span>
-        </button>
-        {amounts && (
-          <dl className="flex gap-4 text-sm tabular-nums">
-            <div>
-              <dt className="text-xs text-muted-foreground">{m.feesGross}</dt>
-              <dd>{amount(section.feesGross)}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">{m.discounts}</dt>
-              <dd>{amount(section.discounts)}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">{m.feesNet}</dt>
-              <dd className="font-semibold">{amount(section.feesNet)}</dd>
-            </div>
-          </dl>
-        )}
-      </div>
-
-      {section.discountLines.length > 0 && (
-        <div className="border-t px-3 py-2">
-          <h3 className="text-xs font-semibold text-muted-foreground uppercase">{m.discountLines}</h3>
-          <ul className="flex flex-col gap-1 text-sm" data-testid="prebill-discounts">
-            {section.discountLines.map((d) => (
-              <li
-                key={`${d.position}-${d.month ?? ""}-${d.payorId ?? ""}`}
-                className="flex flex-wrap items-baseline gap-2"
-              >
-                <span className="mr-auto">
-                  {d.label}
-                  {d.percent !== null &&
-                    ` (${format(m.discountPercent, { percent: number(d.percent, d.percent % 1 === 0 ? 0 : 2) })})`}{" "}
-                  <Badge>{originOf(m, d.source)}</Badge>
-                  {d.payorId && (
-                    <span className="ml-1 text-xs text-muted-foreground">
-                      {format(m.discountForPayor, { payor: payorLabel(d.payorId) })}
-                    </span>
-                  )}
-                  {d.month && (
-                    <span className="ml-1 text-xs text-muted-foreground" data-testid="prebill-discount-month">
-                      {format(m.discountMonth, { month: monthText(d.month) })}
-                    </span>
-                  )}
-                </span>
-                {amounts && <span className="tabular-nums">−{amount(d.amount)}</span>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {payorAmounts.length > 1 && amounts && (
-        <div className="border-t px-3 py-2">
-          <h3 className="text-xs font-semibold text-muted-foreground uppercase">{m.payorAmounts}</h3>
-          <table className="w-full text-sm" data-testid="prebill-payor-amounts">
-            <thead>
-              <tr className="text-xs text-muted-foreground">
-                <th className="text-left font-normal">{m.payorsTitle}</th>
-                <th className="text-right font-normal">{m.gross}</th>
-                <th className="text-right font-normal">{m.discounts}</th>
-                <th className="text-right font-normal">{m.net}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {payorAmounts.map((p) => (
-                <tr key={`${p.payorId}-${p.itemKind}`}>
-                  <td>{payorLabel(p.payorId, p.payorPosition)}</td>
-                  <td className="text-right tabular-nums">{amount(p.gross)}</td>
-                  <td className="text-right tabular-nums">{amount(p.discounts)}</td>
-                  <td className="text-right tabular-nums">{amount(p.net)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {open && (
-        <div id={panel} className="border-t p-3">
-          <SectionLines prebill={prebill} matterId={section.matterId} hours={hours} />
-        </div>
-      )}
-    </div>
-  );
-}
-
-function originOf(m: PrebillMessages, source: string): string {
-  switch (source) {
-    case "matter":
-      return m["origin.matter"];
-    case "payor":
-      return m["origin.payor"];
-    case "invoice":
-      return m["origin.invoice"];
-    default:
-      return m["origin.arrangement"];
-  }
-}
-
-/** One section's lines, one keyset page of 50 at a time (spec §4, Browser), with the names and texts the API sends with them. */
-function SectionLines({
-  prebill,
-  matterId,
-  hours,
-}: {
-  prebill: Prebill;
-  matterId: string;
-  hours: (minutes: number) => string;
-}) {
-  const { m, format, date, money } = useI18n(prebillMessages);
-  const [cursors, setCursors] = useState<CursorStack>([]);
-  const after = cursorStack.current(cursors);
-  const page = useApi<PrebillLinePage>(
-    `/api/prebills/${prebill.id}/lines?matterId=${matterId}&pageSize=${LINES_PAGE}${after ? `&after=${encodeURIComponent(after)}` : ""}`,
-  );
-  const lines = page.status === "ok" ? page.data.items : null;
-
-  const amounts = prebill.totals !== null;
-  const kindLabel = (line: PrebillLine) => {
-    if (line.kind === "TimeInFixedFee") return m.includedInFixedFee;
-    if (line.kind === "ExcessAllowance") {
-      const a = minimumOf(line.instalment);
-      const [from, to] = (a?.period ?? "").split("/");
-      return format(a?.late ? m.kindExcessLate : m.kindExcessAllowance, {
-        period: from && to ? `${date(from)} – ${date(to)}` : "",
-      });
-    }
-    if (line.kind === "InvoiceCapExcess") return m.kindInvoiceCapExcess;
-    if (line.kind === "CarriedBalanceDraw") return m.kindCarriedBalanceDraw;
-    if (line.kind === "OverallCapExcess") return m.kindOverallCapExcess;
-    if (line.kind === "MinimumAdjustment") {
-      const a = minimumOf(line.instalment);
-      const [from, to] = (a?.period ?? "").split("/");
-      const period = from && to ? `${date(from)} – ${date(to)}` : "";
-      // Late entries of a billed period: what they add to it. Without amounts the sign isn't known: a plain minimum only ever
-      // tops up; the other calculations say "adjustment".
-      const label = a?.late
-        ? m.kindMinimumLate
-        : line.value !== null && line.value < 0
-          ? a?.variant === "MinimumDiscount"
-            ? m.kindMinimumDiscount
-            : m.kindMinimumAdjustment
-          : line.value !== null || a?.variant === "Plain"
-            ? m.kindMinimumComplement
-            : m.kindMinimumAdjustment;
-      return format(label, { period });
-    }
-    if (line.kind === "Instalment") {
-      const i = instalmentOf(line.instalment);
-      const head = i?.number ? format(m.kindInstalment, { number: String(i.number) }) : m.kindInstalmentNoNumber;
-      return i?.description ? `${head} – ${i.description}` : head;
-    }
-    return m.kindTime;
-  };
-
-  if (page.status === "error") return <p className="text-sm text-destructive">{m.linesError}</p>;
-  if (lines && lines.length === 0 && cursors.length === 0) {
-    return <p className="text-sm text-muted-foreground">{m.linesEmpty}</p>;
-  }
-  return (
-    <div className="flex flex-col gap-2">
-      <Table data-testid="prebill-lines">
-        <thead>
-          <tr>
-            <Th>{m.lineDay}</Th>
-            <Th>{m.lineItem}</Th>
-            <Th>{m.lineProfessional}</Th>
-            <Th className="text-right">{m.lineTime}</Th>
-            {amounts && <Th className="text-right">{m.lineRate}</Th>}
-            {amounts && <Th className="text-right">{m.lineValue}</Th>}
-            <Th>{m.lineReview}</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {!lines && <SkeletonRows columns={amounts ? 7 : 5} rows={3} />}
-          {lines?.map((line) => {
-            const review = reviewStates(line.reviewState);
-            const currency = line.rateCurrency ?? prebill.currency;
-            return (
-              <tr key={line.id} data-testid="prebill-line">
-                <Td className="tabular-nums">{date(line.day)}</Td>
-                <Td>
-                  {kindLabel(line)}
-                  {line.activityType && (
-                    <span className="block text-xs text-muted-foreground">{line.activityType}</span>
-                  )}
-                  {line.narrative && (
-                    <span className="block max-w-md text-xs whitespace-pre-line">{line.narrative}</span>
-                  )}
-                </Td>
-                <Td>{line.billedAs ?? "—"}</Td>
-                <Td className="text-right tabular-nums">{line.minutes === null ? "—" : hours(line.minutes)}</Td>
-                {amounts && (
-                  <Td className="text-right tabular-nums">{line.rate === null ? "—" : money(line.rate, currency)}</Td>
-                )}
-                {amounts && (
-                  <Td className="text-right tabular-nums">{line.value === null ? "—" : money(line.value, currency)}</Td>
-                )}
-                <Td>
-                  <span className="flex flex-wrap gap-1">
-                    {review.approval && (
-                      <Badge tone={review.approval === "Approved" ? "success" : "warning"}>
-                        {reviewLabel(m, "approval", review.approval)}
-                      </Badge>
-                    )}
-                    {review.billingReview && (
-                      <Badge tone={review.billingReview === "Reviewed" ? "success" : "warning"}>
-                        {reviewLabel(m, "billingReview", review.billingReview)}
-                      </Badge>
-                    )}
-                  </span>
-                </Td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </Table>
-      {page.status === "ok" && (cursorStack.hasPrevious(cursors) || page.data.next) && (
-        <nav className="flex items-center justify-end gap-2 text-sm" aria-label={m.pages}>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!cursorStack.hasPrevious(cursors)}
-            onClick={() => setCursors((c) => cursorStack.previous(c))}
-          >
-            {m.newer}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!page.data.next}
-            onClick={() => setCursors((c) => cursorStack.next(c, page.data.next))}
-          >
-            {m.older}
-          </Button>
-        </nav>
-      )}
-    </div>
-  );
-}
-
-function reviewLabel(m: PrebillMessages, kind: "approval" | "billingReview", value: string): string {
-  const key = `${kind}.${value}` as keyof PrebillMessages;
-  return key in m ? m[key] : value;
 }

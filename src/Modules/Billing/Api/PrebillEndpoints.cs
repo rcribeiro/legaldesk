@@ -24,9 +24,9 @@ internal static class PrebillEndpoints
             string? after, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
             Results.Ok(await service.ListAsync(new PrebillQuery(state, clientId, arrangementId, batchId, billingAttorneyId, feesTo, after, pageSize ?? 25), await ActorAsync(http), ct)))
             .RequirePermission(Permissions.PrebillsView);
-        // The summary (prebill-review §3.14); include=sections adds the deprecated sections and Payor amounts until §8 step 4.
-        prebills.MapGet("/{id:guid}", async (Guid id, string? include, PrebillService service, HttpContext http, CancellationToken ct) =>
-            await service.GetAsync(id, await ActorAsync(http), ct, sections: include == "sections") is { } prebill ? Results.Ok(prebill) : Results.NotFound())
+        // The summary (prebill-review §3.14): never Payors × Matters.
+        prebills.MapGet("/{id:guid}", async (Guid id, PrebillService service, HttpContext http, CancellationToken ct) =>
+            await service.GetAsync(id, await ActorAsync(http), ct) is { } prebill ? Results.Ok(prebill) : Results.NotFound())
             .RequirePermission(Permissions.PrebillsView);
         // Lines of one section by its position (or Matter id), keyset ≤ 200 (prebill-review §3.14).
         prebills.MapGet("/{id:guid}/lines", async (Guid id, Guid? matterId, int? matterPosition, PrebillLineKind? kind, string? after, int? at, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>

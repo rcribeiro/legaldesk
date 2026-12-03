@@ -79,7 +79,8 @@ export type PrebillDiscount = {
   month: string | null;
 };
 
-export type PrebillSection = {
+/** One section (a Matter on the Pre-bill), as the paged list sends it (docs/specs/prebill-review.md §3.14). */
+export type PrebillSectionRow = {
   matterId: string;
   matterCode: string;
   matterTitle: string;
@@ -89,17 +90,48 @@ export type PrebillSection = {
   feesGross: number | null;
   discounts: number | null;
   feesNet: number | null;
-  discountLines: PrebillDiscount[];
 };
 
-export type PrebillPayorAmount = {
-  payorId: string;
-  payorPosition: number;
+export type Page<T> = { items: T[]; next: string | null; pageSize: number };
+
+/** A section's part for one Payor, computed by the server when asked (never stored, never summed in the browser). */
+export type PrebillSectionPayor = PrebillPayor & { discountLines: PrebillDiscount[] };
+
+export type PrebillSectionDetail = {
+  section: PrebillSectionRow;
+  /** The Matter-wide discount lines; a Payor's own discount lines come with its row. */
+  discountLines: PrebillDiscount[];
+  payors: Page<PrebillSectionPayor>;
+};
+
+/** One Payor's part of one Matter (the Pagadores tab, a Payor opened). */
+export type PrebillPayorMatter = {
   matterId: string;
-  itemKind: string;
+  matterCode: string;
+  matterTitle: string;
+  position: number;
   gross: number | null;
   discounts: number | null;
   net: number | null;
+};
+
+/** One Payor opened: its terms as the snapshot keeps them, and its Invoice Contacts named. */
+export type PrebillPayorDetail = {
+  payor: PrebillPayor;
+  terms: SnapshotPayor | null;
+  contacts: { contactId: string; personId: string; name: string | null; primary: boolean }[];
+};
+
+/** Per billed-as Professional and rate. */
+export type PrebillProfessional = {
+  professionalId: string;
+  initials: string | null;
+  name: string | null;
+  rate: number | null;
+  rateCurrency: string | null;
+  lines: number;
+  minutes: number;
+  value: number | null;
 };
 
 /** A Payor's totals on the Pre-bill (`prebill_payor_total`): share and own discount are terms; amounts null without the Permission. */
@@ -114,6 +146,14 @@ export type PrebillPayor = {
   discounts: number | null;
   net: number | null;
 };
+
+/** A Payor's name, or `unnamed(position)` ("Pagador 3") when its Person is unknown. */
+export function payorLabel(
+  payor: Pick<PrebillPayor, "name" | "position">,
+  unnamed: (position: number) => string,
+): string {
+  return payor.name || unnamed(payor.position);
+}
 
 export type SnapshotOrigin = { origin: string };
 
@@ -165,11 +205,6 @@ export type Prebill = {
   payors: number;
   /** The first 10 Payors by net (by position without amounts). */
   topPayors: PrebillPayor[];
-  /** Deprecated: only with `?include=sections`, until the summary-first page (prebill-review §8 step 4). */
-  sections: PrebillSection[];
-  sectionsTruncated: boolean;
-  /** Deprecated: only with `?include=sections`; computed on read by the server. */
-  payorAmounts: PrebillPayorAmount[];
   billingIssueIds: string[];
   batchId: string | null;
   generatedBy: string;
@@ -387,9 +422,27 @@ export function instalmentOf(
   }
 }
 
-/** The Payor amounts of one Matter section, in the Payors' order (as stored; never summed in the browser). */
-export function payorAmountsOf(amounts: readonly PrebillPayorAmount[], matterId: string): PrebillPayorAmount[] {
-  return amounts.filter((a) => a.matterId === matterId).sort((a, b) => a.payorPosition - b.payorPosition);
+/** The lines grid asks pages of 100 and keeps at most 5 in memory (docs/specs/prebill-review.md §3.15, §4 Browser). */
+export const LINES_PAGE = 100;
+
+export const LINES_PAGES_KEPT = 5;
+
+/** The pages to keep: the loaded ones nearest the page in view, at most `max`, in order. */
+export function pagesToKeep(loaded: readonly number[], visible: number, max = LINES_PAGES_KEPT): number[] {
+  return [...loaded]
+    .sort((a, b) => Math.abs(a - visible) - Math.abs(b - visible) || a - b)
+    .slice(0, max)
+    .sort((a, b) => a - b);
+}
+
+/**
+ * How to ask for line page `page`: by the cursor the page before it gave, when it was read; else by its place in the section
+ * (`at`, a scrollbar jump), never walking the pages in between. Page 0 needs neither.
+ */
+export function pageQuery(page: number, cursors: ReadonlyMap<number, string>): string {
+  if (page === 0) return "";
+  const after = cursors.get(page);
+  return after ? `&after=${encodeURIComponent(after)}` : `&at=${page * LINES_PAGE}`;
 }
 
 /** The first day of the month before `today` and its last day (yyyy-MM-dd): the default fees period of a new batch. */

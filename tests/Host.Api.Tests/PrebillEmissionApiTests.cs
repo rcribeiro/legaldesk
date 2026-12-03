@@ -1266,7 +1266,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
 
     /// <summary>
     /// Emission stores no Payor × Matter rows (prebill-review §3.8.9); every section's split computed on read, summed per Payor, equals
-    /// the stored Payor totals to the cent (correctness rule), and the deprecated header rows are that same split.
+    /// the stored Payor totals to the cent (correctness rule).
     /// </summary>
     private static async Task AssertSplitOnReadAsync(Setup s, string prebillId, CancellationToken ct)
     {
@@ -1287,9 +1287,6 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         }
 
         Assert.Equal(totals.Select(t => (t.Gross, t.Discounts)), sum);
-        var legacy = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebillId}?include=sections", ct))!;
-        Assert.Equal(totals.Count * legacy["sections"]!.AsArray().Count, legacy["payorAmounts"]!.AsArray().Count);
-        Assert.Null((await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebillId}", ct))!["sections"]);
     }
 
     private static Task<HttpResponseMessage> PutAsync(HttpClient api, JsonObject arrangement, object[] discounts, object[] payors, CancellationToken ct) =>
