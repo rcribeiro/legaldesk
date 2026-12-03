@@ -342,13 +342,22 @@ internal sealed partial class PrebillService(
     /// <summary>Whether an instalment line's text says this Pre-bill corrected it, and the corrected value the instalment held before.</summary>
     private static (decimal? Before, bool Wrote)? CorrectionWritten(string? detail)
     {
-        if (string.IsNullOrEmpty(detail))
+        // Only a line emission wrote as an object carries a trace; any other text (older or hand-written detail) restores nothing.
+        if (string.IsNullOrEmpty(detail) || !detail.TrimStart().StartsWith('{'))
         {
             return null;
         }
 
-        var node = JsonNode.Parse(detail);
-        return node?["correction"] is null ? null : (node["correctedValue"]?.GetValue<decimal?>(), true);
+        try
+        {
+            return JsonNode.Parse(detail) is JsonObject node && node["correction"] is not null
+                ? (node["correctedValue"] is JsonValue v && v.TryGetValue<decimal>(out var before) ? before : null, true)
+                : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
