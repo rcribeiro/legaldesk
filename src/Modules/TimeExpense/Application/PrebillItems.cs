@@ -179,8 +179,9 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
         // Only entries still free and at the staged version: each row's lock is taken by the update (spec §4 step 6).
         var sql = $"UPDATE {N("time_entry")} SET {N("on_pre_bill")} = {{0}}, {N("version")} = {N("version")} + 1 WHERE {N("id")} IN "
             + $"(SELECT {N("s.id")} FROM {N("item_stage")} s WHERE {N("s.item_version")} = {N("time_entry.version")}) "
-            + $"AND {N("on_pre_bill")} = {{1}} AND {N("billing_status")} = {{2}} AND {N("reviewed")} = {{1}}";
-        var linked = await c.Database.ExecuteSqlRawAsync(sql, [true, false, nameof(BillingStatus.Unbilled)], ct);
+            + $"AND {N("on_pre_bill")} = {{1}} AND {N("billing_status")} = {{2}} AND {N("reviewed")} = {{3}}";
+        // Each placeholder once: Oracle binds by position.
+        var linked = await c.Database.ExecuteSqlRawAsync(sql, [true, false, nameof(BillingStatus.Unbilled), false], ct);
         if (linked != expected)
         {
             throw new PrebillItemsChangedException(expected, linked);
