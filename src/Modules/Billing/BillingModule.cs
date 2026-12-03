@@ -101,6 +101,7 @@ public static class BillingModule
         services.AddScoped<Application.Prebills.PrebillReviewEdits>(); // review edits written to the Time Entry (prebill-review §3.1, plan step 8)
         services.AddScoped<Application.Prebills.PrebillReviewerFlows>();
         services.AddScoped<Application.Prebills.PrebillSectionReview>();
+        services.TryAddSingleton(new Application.Prebills.PrebillReviewOptions());
         services.AddJobHandler<Application.Prebills.PrebillRespread>();
         services.AddScoped<LegalDesk.Platform.Jobs.Contracts.IPeriodicJob, Application.Prebills.PrebillLayerCheck>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.BillingArrangementsPreload>(); // billing-arrangements §8

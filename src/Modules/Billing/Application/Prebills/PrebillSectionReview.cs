@@ -58,18 +58,13 @@ public sealed record SectionBulkResult(IReadOnlyList<SectionActResult> Items, in
 /// </para>
 /// </summary>
 internal sealed class PrebillSectionReview(
-    BillingDbContext db, IPrebillItems items, IProfessionalDirectory professionals, PrebillService reads, PrebillReviewRequests requests, BillingClock clock)
+    BillingDbContext db, IPrebillItems items, IProfessionalDirectory professionals, PrebillService reads, PrebillReviewRequests requests, BillingClock clock,
+    PrebillReviewOptions options)
 {
     public const int MaxBulk = 500;
 
-    /// <summary>
-    /// The most lines one bulk conclusion marks Reviewed in the request (prebill-review §4: about 30,000 lines take a few seconds);
-    /// more waits for the background bulk of plan step 11.
-    /// </summary>
-    public static int MaxBulkConcludeLines { get; internal set; } = 30_000; // tests lower it
-
-    /// <summary>Tests only: runs inside a section act's transaction, after its section's lock and writes, before the totals row (level 8).</summary>
-    internal static Func<Guid, bool, Task>? BeforeTotalsForTests { get; set; }
+    /// <summary>The most lines one bulk conclusion marks Reviewed in the request (<see cref="PrebillReviewOptions.MaxBulkConcludeLines"/>).</summary>
+    public int MaxBulkConcludeLines => options.MaxBulkConcludeLines;
     public const int ReasonMaxLength = 500;
 
     public const string NotInReview = PrebillRecompute.NotInReview;
@@ -323,7 +318,7 @@ internal sealed class PrebillSectionReview(
         // Level 8, last: the open and restricted counters by difference; the roll-up when the last section closed or one reopened.
         var dOpen = (section.IsOpen ? 1 : 0) - (IsOpen(before) ? 1 : 0);
         var dRestricted = (section.State == PrebillSectionState.ConcludedWithRestrictions ? 1 : 0) - (before == PrebillSectionState.ConcludedWithRestrictions ? 1 : 0);
-        if (BeforeTotalsForTests is { } hook)
+        if (options.BeforeTotals is { } hook)
         {
             await hook(matterId, withHeader);
         }

@@ -170,7 +170,7 @@ internal static class PrebillEndpoints
     /// A Pre-bill's reads and section acts need <c>prebills.view</c> (or a review Permission), or being a Section Reviewer of one of its
     /// sections (prebill-review §3.2 "Visibility"); otherwise 403, as for a Permission.
     /// </summary>
-    private static async ValueTask<object?> Visible(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    internal static async ValueTask<object?> Visible(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var http = context.HttpContext;
         if (http.Request.RouteValues["id"] is string text && Guid.TryParse(text, out var id)
