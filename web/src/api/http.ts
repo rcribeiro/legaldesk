@@ -5,7 +5,7 @@ import { accessToken } from "@/auth/token";
 export type ApiProblem = { path: string; code: string; message: string; params?: Record<string, string> | null };
 
 export type ApiResult<T> =
-  { ok: true; data: T } | { ok: false; status: number; message: string; problems: ApiProblem[] };
+  { ok: true; data: T } | { ok: false; status: number; message: string; problems: ApiProblem[]; code?: string };
 
 async function send<T>(
   method: string,
@@ -43,6 +43,8 @@ async function send<T>(
     status: response.status,
     message: typeof json.message === "string" ? json.message : `HTTP ${response.status}`,
     problems: Array.isArray(json.problems) ? (json.problems as ApiProblem[]) : [],
+    // A 403 or 409 names what went wrong in `code` (e.g. "stale", "recalculating"), for the screen to explain it.
+    ...(typeof json.code === "string" ? { code: json.code } : {}),
   };
 }
 

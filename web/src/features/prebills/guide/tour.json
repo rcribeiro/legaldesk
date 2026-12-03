@@ -54,14 +54,14 @@
         {
           "target": "[data-tour='status-tabs']",
           "title": {
-            "pt-BR": "Em revisão e canceladas",
-            "en": "In review and canceled",
-            "es": "En revisión y canceladas"
+            "pt-BR": "Minhas revisões, em revisão, revisadas",
+            "en": "My reviews, in review, reviewed",
+            "es": "Mis revisiones, en revisión, revisadas"
           },
           "body": {
-            "pt-BR": "Toda pré-fatura começa Em revisão. As canceladas ficam com o motivo e o histórico.",
-            "en": "Every pre-bill starts In review. Canceled ones keep their reason and history.",
-            "es": "Toda prefactura empieza En revisión. Las canceladas conservan su motivo e historial."
+            "pt-BR": "Minhas revisões traz as pré-faturas com um caso seu em aberto. Toda pré-fatura começa Em revisão e fica Revisada quando todos os casos são concluídos. As canceladas ficam com o motivo e o histórico.",
+            "en": "My reviews shows the pre-bills with a matter of yours still open. Every pre-bill starts In review and becomes Reviewed when every matter is done. Canceled ones keep their reason and history.",
+            "es": "Mis revisiones trae las prefacturas con un asunto tuyo abierto. Toda prefactura empieza En revisión y queda Revisada cuando todos los asuntos se concluyen. Las canceladas conservan su motivo e historial."
           }
         },
         {
@@ -139,6 +139,20 @@
           "optional": true
         },
         {
+          "target": "[data-tour='prebill-section-states']",
+          "title": {
+            "pt-BR": "Casos por situação",
+            "en": "Matters by status",
+            "es": "Asuntos por estado"
+          },
+          "body": {
+            "pt-BR": "Quantos casos estão pendentes, em revisão, devolvidos ou concluídos, e quantos são seus. Clique para filtrar os casos.",
+            "en": "How many matters are not started, in review, returned or done, and how many are yours. Click to filter the matters.",
+            "es": "Cuántos asuntos están pendientes, en revisión, devueltos o concluidos, y cuántos son tuyos. Haz clic para filtrar los asuntos."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='prebill-tabs']",
           "title": {
             "pt-BR": "Casos, profissionais, pagadores e histórico",
@@ -150,6 +164,20 @@
             "en": "Each tab shows one part of the pre-bill, a page at a time, even on a pre-bill with thousands of matters.",
             "es": "Cada pestaña muestra una parte de la prefactura, una página por vez, aun en una prefactura con miles de asuntos."
           }
+        },
+        {
+          "target": "[data-tour='prebill-sections-filters']",
+          "title": {
+            "pt-BR": "Filtrar e agir em vários casos",
+            "en": "Filter and act on several matters",
+            "es": "Filtrar y actuar en varios asuntos"
+          },
+          "body": {
+            "pt-BR": "Filtre por situação e revisor (Meus casos, Sem revisor). Marque casos para concluí-los ou delegá-los de uma vez.",
+            "en": "Filter by status and reviewer (My matters, No reviewer). Select matters to mark them done or reassign them at once.",
+            "es": "Filtra por estado y revisor (Mis asuntos, Sin revisor). Marca asuntos para concluirlos o delegarlos de una vez."
+          },
+          "optional": true
         },
         {
           "target": "[data-tour='prebill-sections']",
@@ -208,6 +236,48 @@
             "en": "The matter, the pre-bill's status and how many entries and hours it has. The link above goes back to the pre-bill.",
             "es": "El asunto, la situación de la prefactura y cuántos registros y horas tiene. El enlace de arriba vuelve a la prefactura."
           }
+        },
+        {
+          "target": "[data-tour='section-review']",
+          "title": {
+            "pt-BR": "Revisor e situação",
+            "en": "Reviewer and status",
+            "es": "Revisor y estado"
+          },
+          "body": {
+            "pt-BR": "Quem revisa este caso e em que situação ele está. Uma instrução de devolução ou uma restrição aparece aqui.",
+            "en": "Who reviews this matter and its status. A return instruction or an exception shows here.",
+            "es": "Quién revisa este asunto y en qué estado está. Una instrucción de devolución o una restricción aparece aquí."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='section-review-actions']",
+          "title": {
+            "pt-BR": "Concluir, delegar, devolver",
+            "en": "Mark done, reassign, return",
+            "es": "Concluir, delegar, devolver"
+          },
+          "body": {
+            "pt-BR": "Concluir marca os lançamentos pendentes como revisados. Os botões indisponíveis dizem por quê.",
+            "en": "Mark done marks the pending time entries reviewed. Unavailable buttons say why.",
+            "es": "Concluir marca los registros pendientes como revisados. Los botones no disponibles dicen por qué."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='section-flow']",
+          "title": {
+            "pt-BR": "Fluxo de revisão",
+            "en": "Review flow",
+            "es": "Flujo de revisión"
+          },
+          "body": {
+            "pt-BR": "Os revisores do caso, na ordem: sócio responsável, revisor do caso e outros revisores.",
+            "en": "The matter's reviewers, in order: responsible partner, matter reviewer and other reviewers.",
+            "es": "Los revisores del asunto, en orden: socio responsable, revisor del asunto y otros revisores."
+          },
+          "optional": true
         },
         {
           "target": "[data-tour='section-totals']",

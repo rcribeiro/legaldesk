@@ -4,7 +4,81 @@
  * amounts and never adds them up (spec §4, Browser). Pure: `node --test` runs the helpers.
  */
 
-export type PrebillState = "InReview" | "Canceled";
+export type PrebillState = "InReview" | "Canceled" | "Reviewed" | "ReviewedWithRestrictions";
+
+/** Still under review: generated, not canceled (a rolled-up *Revisada* Pre-bill goes back to review when a section reopens). */
+export function isOpenPrebill(state: PrebillState): boolean {
+  return state === "InReview" || state === "Reviewed" || state === "ReviewedWithRestrictions";
+}
+
+/** A Matter section's review state (docs/specs/prebill-review.md §3.2). */
+export type SectionState = "Pending" | "InReview" | "Returned" | "Concluded" | "ConcludedWithRestrictions";
+
+export const SECTION_STATES: readonly SectionState[] = [
+  "Pending",
+  "InReview",
+  "Returned",
+  "Concluded",
+  "ConcludedWithRestrictions",
+];
+
+/** Not concluded: the reviewer still works on it. */
+export function isOpenSection(state: SectionState): boolean {
+  return state === "Pending" || state === "InReview" || state === "Returned";
+}
+
+/** A section's review as the API sends it: its state, its Section Reviewer (null: *Sem revisor*), and where it stands in its flow. */
+export type SectionReview = {
+  state: SectionState;
+  reviewerId: string | null;
+  reviewerInitials: string | null;
+  reviewerName: string | null;
+  /** The signed-in User reviews it. */
+  mine: boolean;
+  restriction: string | null;
+  returnInstruction: string | null;
+  /** Sent back with an act; a different one answers 409 `stale`. */
+  contentVersion: number;
+  step: number | null;
+  steps: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+};
+
+export type SectionAction =
+  "conclude" | "reopen" | "return" | "delegate" | "next-reviewer" | "previous-reviewer" | "assume";
+
+/**
+ * What the User may do on a section (prebill-review §3.2, §3.13), as the server decides it; the screen uses it to enable or explain.
+ * `reviewEdit`, `delegate` and `recall` are the Permissions; the Pre-bill must still be in review.
+ */
+export function sectionActions(
+  review: SectionReview,
+  prebillOpen: boolean,
+  can: { reviewEdit: boolean; delegate: boolean; recall: boolean },
+): Record<SectionAction, boolean> {
+  const open = isOpenSection(review.state);
+  const own = review.mine;
+  const ok = (v: boolean) => prebillOpen && v;
+  return {
+    conclude: ok(open && (own || can.reviewEdit)),
+    reopen: ok(!open && (own || can.reviewEdit)),
+    return: ok(!open && can.recall),
+    delegate: ok(open && (own || can.delegate)),
+    "next-reviewer": ok(open && review.hasNext && (own || can.delegate)),
+    "previous-reviewer": ok(open && review.hasPrevious && (own || can.delegate)),
+    assume: ok(open && !own && can.delegate),
+  };
+}
+
+/** One step of a section's reviewer flow. */
+export type FlowStep = {
+  step: number;
+  professionalId: string;
+  initials: string | null;
+  name: string | null;
+  current: boolean;
+};
 
 export type PrebillBatchState = "Expanding" | "Running" | "Finished" | "Canceled";
 
@@ -60,7 +134,7 @@ export type PrebillPage = {
   next: string | null;
   pageSize: number;
   /** With the first page only (no `after`). */
-  counts: { inReview: number; canceled: number; all: number } | null;
+  counts: { inReview: number; canceled: number; all: number; reviewed: number; mineToReview: number } | null;
 };
 
 export type PrebillTotals = { feesGross: number; discounts: number; feesNet: number; expenses: number; total: number };
@@ -90,6 +164,7 @@ export type PrebillSectionRow = {
   feesGross: number | null;
   discounts: number | null;
   feesNet: number | null;
+  review: SectionReview | null;
 };
 
 export type Page<T> = { items: T[]; next: string | null; pageSize: number };
@@ -102,6 +177,24 @@ export type PrebillSectionDetail = {
   /** The Matter-wide discount lines; a Payor's own discount lines come with its row. */
   discountLines: PrebillDiscount[];
   payors: Page<PrebillSectionPayor>;
+  /** The reviewer flow, in order (LegalDesk 12's *Fluxo de revisão*). */
+  flow: FlowStep[];
+  concludedBy: string | null;
+  concludedAt: string | null;
+  returnedBy: string | null;
+  returnedAt: string | null;
+};
+
+/** The sections per state on the summary (prebill-review §3.15 cards). */
+export type SectionCounts = {
+  pending: number;
+  inReview: number;
+  returned: number;
+  concluded: number;
+  concludedWithRestrictions: number;
+  withoutReviewer: number;
+  mineOpen: number;
+  mine: number;
 };
 
 /** One Payor's part of one Matter (the Pagadores tab, a Payor opened). */
@@ -213,6 +306,7 @@ export type Prebill = {
   canceledAt: string | null;
   cancelReason: string | null;
   version: number;
+  sectionStates: SectionCounts | null;
 };
 
 export type PrebillLine = {
@@ -245,7 +339,15 @@ export type PrebillLine = {
 export type PrebillLinePage = { items: PrebillLine[]; next: string | null; pageSize: number };
 
 export type PrebillEvent = {
-  kind: "Generated" | "ValuesChanged" | "Canceled";
+  kind:
+    | "Generated"
+    | "ValuesChanged"
+    | "Canceled"
+    | "SectionConcluded"
+    | "SectionReopened"
+    | "SectionReturned"
+    | "ReviewerChanged"
+    | "RolledUp";
   at: string;
   by: string;
   version: number;

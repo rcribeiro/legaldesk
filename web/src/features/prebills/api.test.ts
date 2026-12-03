@@ -7,12 +7,14 @@ import {
   canRerun,
   cursorStack,
   instalmentOf,
+  isOpenPrebill,
   isBatchActive,
   monthText,
   pageQuery,
   pagesToKeep,
   previousMonth,
   reviewStates,
+  sectionActions,
 } from "./api.ts";
 
 test("a batch is polled only while it is preparing or running", () => {
@@ -93,4 +95,35 @@ test("a new batch defaults to last month", () => {
 
 test("a per-month discount line names its month as MM/yyyy", () => {
   assert.equal(monthText("2026-09-01"), "09/2026");
+});
+
+test("section acts follow the reviewer, the Permissions and the states (prebill-review §3.2)", () => {
+  const review = {
+    state: "Pending" as const,
+    reviewerId: "p1",
+    reviewerInitials: "CA",
+    reviewerName: "Carla",
+    mine: true,
+    restriction: null,
+    returnInstruction: null,
+    contentVersion: 1,
+    step: 0,
+    steps: 2,
+    hasPrevious: false,
+    hasNext: true,
+  };
+  const none = { reviewEdit: false, delegate: false, recall: false };
+  const own = sectionActions(review, true, none);
+  assert.deepEqual(
+    [own.conclude, own.reopen, own.return, own.delegate, own["next-reviewer"], own["previous-reviewer"], own.assume],
+    [true, false, false, true, true, false, false],
+  );
+  const other = sectionActions({ ...review, mine: false }, true, none);
+  assert.equal(other.conclude, false);
+  assert.equal(sectionActions({ ...review, mine: false }, true, { ...none, reviewEdit: true }).conclude, true);
+  const done = sectionActions({ ...review, state: "Concluded" }, true, { ...none, recall: true });
+  assert.deepEqual([done.conclude, done.reopen, done.return, done.delegate], [false, true, true, false]);
+  assert.equal(sectionActions(review, false, none).conclude, false);
+  assert.equal(isOpenPrebill("ReviewedWithRestrictions"), true);
+  assert.equal(isOpenPrebill("Canceled"), false);
 });

@@ -101,7 +101,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "prebills",
         icon: "receipt_long",
         tour: "nav-prebills",
-        permission: "prebills.view",
+        permission: ["prebills.view", "prebills.review-edit", "prebills.delegate", "prebills.recall"],
       },
       {
         to: "/prebill-batches",

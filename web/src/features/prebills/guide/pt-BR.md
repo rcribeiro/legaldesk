@@ -97,6 +97,24 @@ A pré-fatura abre pelo resumo: totais, quantos casos, lançamentos e horas ela 
 
 A tela traz uma página por vez de cada aba, para continuar rápida mesmo numa pré-fatura com centenas de casos e pagadores.
 
+## Revisar os casos
+
+Cada caso da pré-fatura tem o seu **revisor do caso**. Ao gerar a pré-fatura, a plataforma copia o **fluxo de revisão** do caso: primeiro o sócio responsável, depois o revisor do caso e depois os outros revisores, na ordem em que estão no cadastro do caso. Só entram profissionais com usuário. O primeiro do fluxo é o revisor; um caso sem ninguém no fluxo aparece como **Sem revisor**, e só quem pode revisar qualquer pré-fatura age nele.
+
+Você vê a pré-fatura mesmo sem a permissão de ver pré-faturas quando é revisor de algum caso dela: a lista mostra a aba **Minhas revisões**, com as pré-faturas que têm um caso seu ainda em aberto. No resumo, **Casos por situação** mostra quantos casos estão em cada situação e quantos são seus; clique num deles para filtrar a aba **Casos**.
+
+Situações de um caso:
+
+- **Pendente**: ninguém mexeu nele ainda.
+- **Em revisão**: alguém já o alterou, ou ele foi reaberto.
+- **Devolvida**: o faturamento o devolveu ao revisor com uma instrução, que aparece no caso até ele ser concluído de novo.
+- **Concluída**: o revisor terminou.
+- **Concluída com restrições**: o revisor terminou, mas deixou um aviso ao faturamento (por exemplo, "aguardar aprovação do cliente para 2 horas").
+
+**Concluir revisão** marca como revisados os lançamentos do caso que ainda estavam pendentes de revisão, como o LegalDesk 12 fazia. Concluir um caso só muda esse caso. Quando o último caso é concluído, a pré-fatura passa a **Revisada**, ou **Revisada com restrições** se algum caso foi concluído com restrições. Se um caso é reaberto ou devolvido, ela volta a **Em revisão**. Enquanto os valores que se dividem entre os casos estão sendo recalculados, a conclusão do último caso espera alguns segundos.
+
+O revisor também pode **Passar ao próximo revisor** ou **Devolver ao revisor anterior** no fluxo, e **Delegar** o caso a outro profissional com usuário. Se esse profissional já está no fluxo, o caso vai para a etapa dele; se não, ele toma o lugar do revisor atual no fluxo. Quem delegou continua vendo a pré-fatura. **Assumir** faz de você o revisor do caso. Na aba **Casos** você pode marcar vários casos e concluí-los ou delegá-los de uma vez; cada caso é tratado separadamente e a tela diz quantos deram certo.
+
 ## Ver os lançamentos
 
 A página de um caso mostra os totais e os descontos do caso e, em **Lançamentos**, as horas e parcelas dele. Role a lista para ver mais: a tela busca os lançamentos 100 por vez enquanto você rola e mantém só os que estão perto do que você vê, por isso continua rápida mesmo num caso com dezenas de milhares de lançamentos. Cada lançamento mostra a data, o tipo de atividade e a descrição, o profissional, as horas faturáveis, o valor-hora, o valor e a situação da aprovação e da revisão por caso no momento da geração.
@@ -118,5 +136,8 @@ Se o valor-hora de algum lançamento muda depois que a pré-fatura foi gerada (p
 - **Ver pré-faturas**: abrir a lista e as pré-faturas.
 - **Gerar pré-faturas**: iniciar lotes, acompanhá-los, reprocessá-los e cancelá-los. Cada lote é visto por quem o iniciou.
 - **Ver os lotes de pré-faturas de todos**: ver também os lotes iniciados por outras pessoas. Sem ela, **Ver lote** fica indisponível nos lotes dos outros e diz por quê.
+- **Revisar qualquer pré-fatura**: concluir e reabrir qualquer caso, não só os seus. O revisor do caso não precisa de permissão para concluir, reabrir, passar adiante ou delegar o próprio caso.
+- **Delegar revisão de outros**: delegar casos de outros revisores e **Assumir**.
+- **Recolher e devolver pré-faturas**: **Devolver ao revisor** um caso concluído, com uma instrução.
 - **Cancelar pré-faturas**: separado da revisão, como no LegalDesk 12.
 - **Ver valores de faturamento**: sem essa permissão, a tela mostra horas, casos e situações, mas nenhum valor.

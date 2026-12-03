@@ -1,17 +1,26 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
-import { EmptyState, SkeletonRows } from "@/components/list/list-controls";
+import { useApiClient } from "@/api/http";
+
+import { EmptyState, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
 import type { SortKey } from "@/components/list/list-query";
 import { SortableTh } from "@/components/list/sort-filter";
+import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Field, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 
 import {
+  isOpenPrebill,
   payorLabel,
+  SECTION_STATES,
+  sectionActions,
   type Prebill,
+  type PrebillState,
   type PrebillEvent,
   type PrebillPayor,
   type PrebillPayorDetail,
@@ -20,6 +29,9 @@ import {
   type PrebillSectionRow,
 } from "./api";
 import { prebillMessages, type PrebillMessages } from "./messages";
+import { reviewMessages } from "./review-messages";
+import { actError, useReviewPermissions } from "./review";
+import { DelegateDialog, SectionStateBadge, TextDialog } from "./section-review";
 import { useGet } from "./use-get";
 import { useAppendPages, useKeyset } from "./use-keyset";
 
@@ -52,82 +64,307 @@ function Pager({
 
 /**
  * *Casos*: the sections, 50 a page, sorted by the server (code order, hours or net; net only with amounts, since the order
- * alone would tell them). Each opens its own page with its lines (docs/specs/prebill-review.md §3.15).
+ * alone would tell them), filtered by review state and reviewer (*Meus casos*, *Sem revisor*). Each opens its own page with its
+ * lines; the row's *Ações* conclude, delegate or return it; checkboxes conclude or delegate many at once, each answered on its own
+ * (docs/specs/prebill-review.md §3.2, §3.15).
  */
 export function SectionsTab({ prebill, amount, hours }: Shared) {
-  const { m } = useI18n(prebillMessages);
+  const { m, format } = useI18n(prebillMessages);
+  const { m: r } = useI18n(reviewMessages);
+  const api = useApiClient();
+  const navigate = useNavigate();
+  const permissions = useReviewPermissions();
   const amounts = prebill.totals !== null;
+  const [search, setSearch] = useSearchParams();
+  const stateFilter = search.get("sectionState") ?? "";
+  const reviewerFilter = search.get("reviewer") ?? "";
   const [sort, setSort] = useState<SortKey[]>([]);
+  const [version, setVersion] = useState(0);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [dialog, setDialog] = useState<null | { kind: "return" | "delegate"; rows: PrebillSectionRow[] }>(null);
+  const [banner, setBanner] = useState<{ text: string; error: boolean } | null>(null);
   const key = sort[0];
   const field = key?.field === "net" && !amounts ? undefined : key?.field;
-  const query = field ? `sort=${field}&dir=${key!.descending ? "desc" : "asc"}` : "sort=position";
-  const keyset = useKeyset<PrebillSectionRow>(`/api/prebills/${prebill.id}/matters?${query}&pageSize=50`);
+  const query = [
+    field ? `sort=${field}&dir=${key!.descending ? "desc" : "asc"}` : "sort=position",
+    stateFilter ? `state=${encodeURIComponent(stateFilter)}` : "",
+    reviewerFilter ? `reviewer=${encodeURIComponent(reviewerFilter)}` : "",
+  ]
+    .filter(Boolean)
+    .join("&");
+  const keyset = useKeyset<PrebillSectionRow>(`/api/prebills/${prebill.id}/matters?${query}&pageSize=50`, version);
   const rows = keyset.page.status === "ok" ? keyset.page.data.items : null;
+  const prebillOpen = isOpenPrebill(prebill.state);
+
+  function filter(name: "sectionState" | "reviewer", value: string) {
+    const next = new URLSearchParams(search);
+    if (value) next.set(name, value);
+    else next.delete(name);
+    setSearch(next, { replace: true });
+    setSelected(new Set());
+  }
+
+  async function bulk(
+    action: "conclude" | "delegate" | "return",
+    targets: PrebillSectionRow[],
+    body: Record<string, unknown> = {},
+  ) {
+    if (targets.length === 1) {
+      const t = targets[0]!;
+      const res = await api.post<{ prebillState: PrebillState }>(
+        `/api/prebills/${prebill.id}/sections/${t.matterId}/${action}`,
+        { contentVersion: t.review?.contentVersion, ...body },
+        { "Idempotency-Key": crypto.randomUUID() },
+      );
+      setBanner(
+        res.ok
+          ? { text: format(r.saved, { action: actionLabel(action), code: t.matterCode }), error: false }
+          : { text: actError(r, res), error: true },
+      );
+      if (!res.ok && res.status === 422) return false;
+    } else {
+      const res = await api.post<{ done: number; refused: number }>(`/api/prebills/${prebill.id}/sections/${action}`, {
+        matterIds: targets.map((t) => t.matterId),
+        ...body,
+      });
+      setBanner(
+        res.ok
+          ? {
+              text: format(action === "delegate" ? r.bulkDelegated : r.bulkDone, {
+                done: String(res.data.done),
+                refused: String(res.data.refused),
+              }),
+              error: res.data.refused > 0,
+            }
+          : { text: actError(r, res), error: true },
+      );
+      if (!res.ok && res.status === 422) return false;
+    }
+    setSelected(new Set());
+    setVersion((v) => v + 1);
+    return true;
+  }
+
+  function actionLabel(action: "conclude" | "delegate" | "return") {
+    return action === "conclude" ? r.conclude : action === "delegate" ? r.delegate : r.returnToReviewer;
+  }
+
+  const chosen = rows?.filter((s) => selected.has(s.matterId)) ?? [];
+  const toggle = (id: string) =>
+    setSelected((old) => {
+      const next = new Set(old);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
   if (keyset.page.status === "error") return <p className="text-sm text-destructive">{m.partError}</p>;
-  if (rows && rows.length === 0 && !keyset.hasPrevious) return <EmptyState icon="folder_off" title={m.sectionsEmpty} />;
   return (
     <div className="flex flex-col gap-2">
-      <Table data-testid="prebill-sections">
-        <thead>
-          <tr>
-            <SortableTh
-              field="position"
-              label={m.matterCol}
-              sort={sort}
-              onSort={(k) => setSort(k.slice(0, 1))}
-              isDefault={sort.length === 0}
-            />
-            <Th className="text-right">{m.linesCol}</Th>
-            <SortableTh
-              field="minutes"
-              label={m.hours}
-              sort={sort}
-              onSort={(k) => setSort(k.slice(0, 1))}
-              align="right"
-            />
-            {amounts && <Th className="text-right">{m.feesGross}</Th>}
-            {amounts && <Th className="text-right">{m.discounts}</Th>}
-            {amounts && (
+      <div className="flex flex-wrap items-end gap-3" data-tour="prebill-sections-filters">
+        <Field id="sections-state" label={r.filterState}>
+          <Select
+            value={stateFilter}
+            onChange={(e) => filter("sectionState", e.target.value)}
+            data-testid="sections-state-filter"
+          >
+            <option value="">{r.filterAll}</option>
+            <option value="open">{r.filterOpen}</option>
+            {SECTION_STATES.map((st) => (
+              <option key={st} value={st}>
+                {r[`sectionState.${st}`]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field id="sections-reviewer" label={r.filterReviewer}>
+          <Select
+            value={reviewerFilter}
+            onChange={(e) => filter("reviewer", e.target.value)}
+            data-testid="sections-reviewer-filter"
+          >
+            <option value="">{r.filterAnyone}</option>
+            <option value="me">{r.filterMine}</option>
+            <option value="none">{r.noReviewer}</option>
+          </Select>
+        </Field>
+        {chosen.length > 0 && (
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label={format(r.selected, { n: String(chosen.length) })}
+          >
+            <span className="text-sm">{format(r.selected, { n: String(chosen.length) })}</span>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!prebillOpen}
+              onClick={() => void bulk("conclude", chosen)}
+              data-testid="sections-bulk-conclude"
+            >
+              <Icon name="task_alt" size="sm" /> {r.bulkConclude}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!prebillOpen}
+              onClick={() => setDialog({ kind: "delegate", rows: chosen })}
+              data-testid="sections-bulk-delegate"
+            >
+              <Icon name="forward" size="sm" /> {r.bulkDelegate}
+            </Button>
+          </div>
+        )}
+      </div>
+      {banner && (
+        <div role="status" data-testid="sections-banner">
+          <Banner error={banner.error}>{banner.text}</Banner>
+        </div>
+      )}
+      {rows && rows.length === 0 && !keyset.hasPrevious ? (
+        <EmptyState icon="folder_off" title={m.sectionsEmpty} />
+      ) : (
+        <Table data-testid="prebill-sections">
+          <thead>
+            <tr>
+              <Th>
+                <input
+                  type="checkbox"
+                  aria-label={r.selectPage}
+                  checked={!!rows && rows.length > 0 && rows.every((x) => selected.has(x.matterId))}
+                  onChange={(e) =>
+                    setSelected(e.target.checked && rows ? new Set(rows.map((x) => x.matterId)) : new Set())
+                  }
+                />
+              </Th>
               <SortableTh
-                field="net"
-                label={m.feesNet}
+                field="position"
+                label={m.matterCol}
+                sort={sort}
+                onSort={(k) => setSort(k.slice(0, 1))}
+                isDefault={sort.length === 0}
+              />
+              <Th>{r.reviewer}</Th>
+              <Th>{r.sectionStateCol}</Th>
+              <Th className="text-right">{m.linesCol}</Th>
+              <SortableTh
+                field="minutes"
+                label={m.hours}
                 sort={sort}
                 onSort={(k) => setSort(k.slice(0, 1))}
                 align="right"
               />
-            )}
-            <Th>
-              <span className="sr-only">{m.actionOpen}</span>
-            </Th>
-          </tr>
-        </thead>
-        <tbody>
-          {!rows && <SkeletonRows columns={amounts ? 7 : 4} rows={5} />}
-          {rows?.map((s) => (
-            <tr key={s.matterId} data-testid="prebill-section">
-              <Td>
-                <Link
-                  to={`/prebills/${prebill.id}/matters/${s.matterId}`}
-                  className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
-                >
-                  {s.matterCode} · {s.matterTitle}
-                </Link>
-              </Td>
-              <Td className="text-right tabular-nums">{s.lines}</Td>
-              <Td className="text-right tabular-nums">{hours(s.minutes)}</Td>
-              {amounts && <Td className="text-right tabular-nums">{amount(s.feesGross)}</Td>}
-              {amounts && <Td className="text-right tabular-nums">{amount(s.discounts)}</Td>}
-              {amounts && <Td className="text-right font-semibold tabular-nums">{amount(s.feesNet)}</Td>}
-              <Td className="text-right">
-                <Button asChild variant="outline" size="sm">
-                  <Link to={`/prebills/${prebill.id}/matters/${s.matterId}`}>{m.actionOpen}</Link>
-                </Button>
-              </Td>
+              {amounts && <Th className="text-right">{m.feesGross}</Th>}
+              {amounts && <Th className="text-right">{m.discounts}</Th>}
+              {amounts && (
+                <SortableTh
+                  field="net"
+                  label={m.feesNet}
+                  sort={sort}
+                  onSort={(k) => setSort(k.slice(0, 1))}
+                  align="right"
+                />
+              )}
+              <Th>
+                <span className="sr-only">{m.actionOpen}</span>
+              </Th>
             </tr>
-          ))}
-        </tbody>
-      </Table>
+          </thead>
+          <tbody>
+            {!rows && <SkeletonRows columns={amounts ? 10 : 7} rows={5} />}
+            {rows?.map((s) => {
+              const allowed = s.review
+                ? sectionActions(s.review, prebillOpen, permissions)
+                : { conclude: false, delegate: false, return: false };
+              return (
+                <tr key={s.matterId} data-testid="prebill-section">
+                  <Td>
+                    <input
+                      type="checkbox"
+                      aria-label={format(r.selectSection, { code: s.matterCode })}
+                      checked={selected.has(s.matterId)}
+                      onChange={() => toggle(s.matterId)}
+                    />
+                  </Td>
+                  <Td>
+                    <Link
+                      to={`/prebills/${prebill.id}/matters/${s.matterId}`}
+                      className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
+                    >
+                      {s.matterCode} · {s.matterTitle}
+                    </Link>
+                  </Td>
+                  <Td className="text-sm" data-testid="section-reviewer-cell">
+                    {s.review?.reviewerName
+                      ? `${s.review.reviewerInitials ?? ""} · ${s.review.reviewerName}`
+                      : r.noReviewer}
+                  </Td>
+                  <Td>{s.review && <SectionStateBadge state={s.review.state} />}</Td>
+                  <Td className="text-right tabular-nums">{s.lines}</Td>
+                  <Td className="text-right tabular-nums">{hours(s.minutes)}</Td>
+                  {amounts && <Td className="text-right tabular-nums">{amount(s.feesGross)}</Td>}
+                  {amounts && <Td className="text-right tabular-nums">{amount(s.discounts)}</Td>}
+                  {amounts && <Td className="text-right font-semibold tabular-nums">{amount(s.feesNet)}</Td>}
+                  <Td className="text-right">
+                    <DropdownMenu>
+                      <RowActionsTrigger />
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => navigate(`/prebills/${prebill.id}/matters/${s.matterId}`)}>
+                          <Icon name="open_in_new" size="sm" /> {m.actionOpen}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          disabled={!allowed.conclude}
+                          reason={r.whyNotReviewer}
+                          onSelect={() => void bulk("conclude", [s])}
+                        >
+                          <Icon name="task_alt" size="sm" /> {r.conclude}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          disabled={!allowed.delegate}
+                          reason={r.whyNotDelegate}
+                          onSelect={() => setDialog({ kind: "delegate", rows: [s] })}
+                        >
+                          <Icon name="forward" size="sm" /> {r.delegate}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          disabled={!allowed.return}
+                          reason={r.whyNotRecall}
+                          onSelect={() => setDialog({ kind: "return", rows: [s] })}
+                        >
+                          <Icon name="reply" size="sm" /> {r.returnToReviewer}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </Td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </Table>
+      )}
       <Pager m={m} keyset={keyset} />
+      {dialog?.kind === "delegate" && (
+        <DelegateDialog
+          title={
+            dialog.rows.length === 1
+              ? format(r.delegateTitle, { code: dialog.rows[0]!.matterCode })
+              : format(r.bulkDelegateTitle, { n: String(dialog.rows.length) })
+          }
+          onClose={() => setDialog(null)}
+          onSubmit={(professionalId, reason) => bulk("delegate", dialog.rows, { professionalId, reason })}
+        />
+      )}
+      {dialog?.kind === "return" && (
+        <TextDialog
+          title={format(r.returnTitle, { code: dialog.rows[0]!.matterCode })}
+          label={r.instruction}
+          help={r.instructionHelp}
+          confirmLabel={r.returnToReviewer}
+          onClose={() => setDialog(null)}
+          onSubmit={(text) => bulk("return", dialog.rows, { instruction: text })}
+          m={r}
+        />
+      )}
     </div>
   );
 }

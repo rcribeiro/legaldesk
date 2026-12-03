@@ -102,10 +102,12 @@ test("a lawyer has no pre-bills; a reviewing partner sees one but can't cancel i
   const lawyer = await browser.newPage();
   await signIn(lawyer, "bruno.lawyer");
   await expect(lawyer.getByRole("link", { name: "Pré-faturas", exact: true })).toHaveCount(0);
-  const denied = await lawyer.request.get("/api/prebills", {
-    headers: { Authorization: `Bearer ${await accessToken(lawyer)}` },
-  });
-  expect(denied.status()).toBe(403);
+  // A lawyer who reviews none of its Matters lists nothing (only *Minhas revisões*) and may not open it.
+  const lawyerHeaders = { Authorization: `Bearer ${await accessToken(lawyer)}` };
+  const listed = await lawyer.request.get("/api/prebills?tab=mine-to-review", { headers: lawyerHeaders });
+  expect(listed.status()).toBe(200);
+  expect(((await listed.json()) as { items: { id: string }[] }).items.map((p) => p.id)).not.toContain(prebillId);
+  expect((await lawyer.request.get(`/api/prebills/${prebillId}`, { headers: lawyerHeaders })).status()).toBe(403);
   await lawyer.close();
 
   await signIn(page, "carla.partner");
@@ -113,4 +115,57 @@ test("a lawyer has no pre-bills; a reviewing partner sees one but can't cancel i
   await expect(page.getByRole("heading", { level: 1, name: /Pré-fatura \d+/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cancelar pré-fatura" })).toBeDisabled();
   await expect(page.getByText("Seu perfil não permite cancelar pré-faturas").first()).toBeVisible();
+});
+
+test("the Matter's partner concludes its section, the pre-bill is Reviewed, and the Faturista returns it with an instruction", async ({
+  browser,
+  page,
+}) => {
+  test.setTimeout(150_000);
+  // Carla (Sócio revisor) is the Matter's Responsible Partner, so the first step of its reviewer flow (prebill-review §3.2).
+  const carla = await browser.newPage();
+  await signIn(carla, "carla.partner");
+  const me = await carla.request.get("/api/professionals/me", {
+    headers: { Authorization: `Bearer ${await accessToken(carla)}` },
+  });
+  expect(me.ok(), await me.text()).toBe(true);
+  const carlaId = String(((await me.json()) as { id: string }).id);
+  const admin = await browser.newPage();
+  await signIn(admin, "ana.admin");
+  const setup = await fixedFeeArrangement(admin, { responsiblePartnerId: carlaId });
+  const prebillId = await generatedPrebill(admin, setup.arrangementId);
+  await admin.close();
+
+  // Her Pre-bill is under Minhas revisões; its summary counts her open Matter.
+  await carla.goto("/prebills?state=Mine");
+  await expect(carla.getByRole("tab", { name: /Minhas revisões/ })).toHaveAttribute("aria-selected", "true");
+  await carla.goto(`/prebills/${prebillId}`);
+  await expect(carla.getByTestId("prebill-mine")).toContainText("Meus casos: 1 em aberto");
+  await expect(carla.getByTestId("section-reviewer-cell")).toContainText("·");
+  await carla.getByTestId("prebill-section").getByRole("link").first().click();
+
+  // The section page: she is its reviewer; she concludes it with a restriction and the Pre-bill rolls up.
+  await expect(carla.getByTestId("section-state").first()).toHaveText("Pendente");
+  await expect(carla.getByTestId("section-return")).toBeDisabled();
+  await carla.getByTestId("section-conclude-restrictions").click();
+  const dialog = carla.getByRole("dialog", { name: /com restrições/ });
+  await dialog.getByLabel("Restrição").fill("Aguardar aprovação do cliente");
+  await dialog.getByTestId("section-dialog-confirm").click();
+  await expect(carla.getByTestId("section-review-message")).toContainText("Revisada com restrições");
+  await expect(carla.getByRole("heading", { level: 1 }).getByText("Revisada com restrições")).toBeVisible();
+  await expect(carla.getByText("Concluída com restrições: Aguardar aprovação do cliente")).toBeVisible();
+  await carla.close();
+
+  // The Faturista returns it with an instruction: the section is Devolvida and the Pre-bill back in review.
+  await signIn(page, "diego.billing");
+  await page.goto(`/prebills/${prebillId}`);
+  await page.getByTestId("prebill-section").getByRole("button", { name: "Ações" }).click();
+  await page.getByRole("menuitem", { name: "Devolver ao revisor" }).click();
+  const returned = page.getByRole("dialog", { name: /Devolver .* ao revisor/ });
+  await returned.getByLabel("Instrução ao revisor").fill("Rever a descrição da parcela");
+  await returned.getByTestId("section-dialog-confirm").click();
+  await expect(page.getByTestId("sections-banner")).toContainText("Devolver ao revisor");
+  await expect(page.getByTestId("prebill-section").getByTestId("section-state")).toHaveText("Devolvida");
+  await page.reload();
+  await expect(page.getByTestId("prebill-state")).toHaveText("Em revisão");
 });

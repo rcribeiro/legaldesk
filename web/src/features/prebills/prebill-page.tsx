@@ -15,11 +15,13 @@ import { cn } from "@/lib/utils";
 
 import { useGet } from "./use-get";
 
-import { payorLabel, type Prebill, type PrebillBatch } from "./api";
+import { isOpenPrebill, payorLabel, type Prebill, type PrebillBatch } from "./api";
 import { CancelPrebillDialog } from "./cancel-dialog";
 import { GenerateDialog } from "./generate-dialog";
 import { prebillMessages } from "./messages";
 import { HistoryTab, PayorsTab, ProfessionalsTab, SectionsTab } from "./prebill-tabs";
+import { reviewMessages } from "./review-messages";
+import { reviewedLabel } from "./review";
 
 const TABS = ["matters", "professionals", "payors", "history"] as const;
 type Tab = (typeof TABS)[number];
@@ -36,9 +38,10 @@ export function PrebillPage() {
   const navigate = useNavigate();
   const { can, access } = useAccess();
   const { m, format, date, dateTime, money, locale } = useI18n(prebillMessages);
+  const { m: r } = useI18n(reviewMessages);
   const [reload, setReload] = useState(0);
-  // The deprecated sections and Payor amounts until the summary-first page (docs/specs/prebill-review.md §8 step 4).
-  const result = useGet<Prebill>(can("prebills.view") ? `/api/prebills/${id}` : null, reload, true);
+  // A Section Reviewer without prebills.view sees the Pre-bills they review (prebill-review §3.2): the server answers 403 otherwise.
+  const result = useGet<Prebill>(`/api/prebills/${id}`, reload, true);
   const prebill = result.status === "ok" ? result.data : null;
   const seesArrangements = can("billing-arrangements.view") || can("billing-arrangements.edit");
   const [search, setSearch] = useSearchParams();
@@ -49,7 +52,7 @@ export function PrebillPage() {
   const [regenerateKey] = useState(() => crypto.randomUUID());
   const [retry, setRetry] = useState<string | null>(null);
 
-  if (!can("prebills.view")) return <EmptyState icon="lock" title={m.noAccess} />;
+  if (result.status === "error" && result.httpStatus === 403) return <EmptyState icon="lock" title={m.noAccess} />;
   if (result.status === "error") return <EmptyState icon="search_off" title={m.notFound} />;
   if (!prebill) {
     return (
@@ -63,7 +66,12 @@ export function PrebillPage() {
 
   const canCancel = can("prebills.cancel");
   const canRun = can("prebill-batches.run");
-  const inReview = prebill.state === "InReview";
+  const inReview = isOpenPrebill(prebill.state);
+  const stateLabel =
+    reviewedLabel(r, prebill.state) ?? (prebill.state === "Canceled" ? m.stateCanceled : m.stateInReview);
+  const counts = prebill.sectionStates;
+  const filterSections = (params: Record<string, string>) =>
+    setSearch({ tab: "matters", ...params }, { replace: true });
   const amounts = prebill.totals !== null;
   const amount = (value: number | null, currency = prebill.currency) =>
     value === null ? m.hidden : money(value, currency);
@@ -133,7 +141,12 @@ export function PrebillPage() {
           </Link>
           <h1 id="prebill-heading" className="flex items-center gap-3 text-xl font-semibold">
             {format(m.prebillTitle, { number: String(prebill.number) })}
-            <Badge tone={inReview ? "warning" : "neutral"}>{inReview ? m.stateInReview : m.stateCanceled}</Badge>
+            <Badge
+              tone={prebill.state === "InReview" ? "warning" : prebill.state === "Canceled" ? "neutral" : "success"}
+              data-testid="prebill-state"
+            >
+              {stateLabel}
+            </Badge>
           </h1>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm" data-tour="prebill-header">
             <dt className="text-muted-foreground">{m.client}</dt>
@@ -267,6 +280,60 @@ export function PrebillPage() {
       )}
 
       <div className="flex flex-wrap gap-3">
+        {counts && (
+          <section
+            aria-labelledby="prebill-section-states"
+            className="rounded-sm border p-3 text-sm"
+            data-tour="prebill-section-states"
+            data-testid="prebill-section-states"
+          >
+            <h2 id="prebill-section-states" className="text-xs font-semibold text-muted-foreground uppercase">
+              {r.cardsTitle}
+            </h2>
+            <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+              {(
+                [
+                  ["Pending", counts.pending],
+                  ["InReview", counts.inReview],
+                  ["Returned", counts.returned],
+                  ["Concluded", counts.concluded],
+                  ["ConcludedWithRestrictions", counts.concludedWithRestrictions],
+                ] as const
+              )
+                .filter(([, n]) => n > 0)
+                .map(([state, n]) => (
+                  <li key={state}>
+                    <button
+                      type="button"
+                      className="text-[var(--ds-foreground-brand)] hover:underline"
+                      onClick={() => filterSections({ sectionState: state })}
+                    >
+                      {r[`sectionState.${state}`]} {n}
+                    </button>
+                  </li>
+                ))}
+            </ul>
+            {counts.mine > 0 && (
+              <button
+                type="button"
+                className="mt-1 block text-[var(--ds-foreground-brand)] hover:underline"
+                data-testid="prebill-mine"
+                onClick={() => filterSections({ reviewer: "me", sectionState: "open" })}
+              >
+                {format(r.cardMine, { n: String(counts.mineOpen) })}
+              </button>
+            )}
+            {counts.withoutReviewer > 0 && (
+              <button
+                type="button"
+                className="mt-1 block text-[var(--ds-foreground-brand)] hover:underline"
+                onClick={() => filterSections({ reviewer: "none" })}
+              >
+                {format(r.cardNone, { n: String(counts.withoutReviewer) })}
+              </button>
+            )}
+          </section>
+        )}
         <p className="rounded-sm border p-3 text-sm" data-testid="prebill-counts">
           {format(m.summaryCounts, {
             matters: String(prebill.matters),

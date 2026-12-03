@@ -97,6 +97,24 @@ The pre-bill opens with its summary: totals, how many matters, entries and hours
 
 The page fetches one page of each tab at a time, so it stays fast even on a pre-bill with hundreds of matters and payors.
 
+## Review the matters
+
+Each matter on a pre-bill has its own **matter reviewer**. When the pre-bill is generated, the platform copies the matter's **review flow**: first the responsible partner, then the matter reviewer, then the other reviewers, in the order they are on the matter. Only timekeepers with a user are included. The first one in the flow is the reviewer; a matter with nobody in its flow shows as **No reviewer**, and only someone who may review any prebill can act on it.
+
+You see the pre-bill even without permission to view pre-bills when you review one of its matters: the list shows the **My reviews** tab, with the pre-bills that have a matter of yours still open. On the summary, **Matters by status** shows how many matters are in each status and how many are yours; click one to filter the **Matters** tab.
+
+A matter's status:
+
+- **Not started**: nobody has changed it yet.
+- **In review**: someone has changed it, or it was reopened.
+- **Returned**: billing returned it to its reviewer with an instruction, which shows on the matter until it is marked done again.
+- **Done**: the reviewer finished.
+- **Done with exceptions**: the reviewer finished but left a note for billing (for example, "wait for the client to approve 2 hours").
+
+**Mark done** marks the matter's time entries still pending review as reviewed, as LegalDesk 12 did. Marking one matter done changes only that matter. When the last matter is done, the pre-bill becomes **Reviewed**, or **Reviewed with exceptions** if any matter was done with exceptions. If a matter is reopened or returned, the pre-bill goes back to **In review**. While amounts shared across matters are being recalculated, marking the last matter done waits a few seconds.
+
+The reviewer can also **Pass to next reviewer** or **Send back to previous reviewer** in the flow, and **Reassign** the matter to another timekeeper with a user. If that timekeeper is already in the flow, the matter moves to their step; otherwise they take the current reviewer's place in the flow. Whoever reassigned it can still see the pre-bill. **Take over** makes you the matter's reviewer. On the **Matters** tab you can select several matters and mark them done or reassign them at once; each matter is handled on its own and the page says how many succeeded.
+
 ## View the entries
 
 A matter's page shows the matter's totals and discounts and, under **Entries**, its time and installments. Scroll the list to see more: the page fetches entries 100 at a time as you scroll and keeps only those near what you see, so it stays fast even on a matter with tens of thousands of entries. Each entry shows the date, the activity type and narrative, the timekeeper, the billable hours, the rate, the amount and its approval and matter review status when the pre-bill was generated.
@@ -118,5 +136,8 @@ If an entry's rate changes after the pre-bill was generated (for example, a corr
 - **View pre-bills**: open the list and the pre-bills.
 - **Generate pre-bills**: start batches, follow them, re-run and cancel them. Each batch is seen by whoever started it.
 - **View everyone's pre-bill batches**: also see batches started by other people. Without it, **View batch** is unavailable on other people's batches and says why.
+- **Review any prebill**: mark done and reopen any matter, not only your own. A matter's reviewer needs no permission to mark done, reopen, pass on or reassign their own matter.
+- **Reassign reviews**: reassign other reviewers' matters, and **Take over**.
+- **Recall and return prebills**: **Return to reviewer** a matter marked done, with an instruction.
 - **Cancel pre-bills**: kept apart from review, as in LegalDesk 12.
 - **View billing amounts**: without it, the page shows hours, matters and statuses, but no amounts.

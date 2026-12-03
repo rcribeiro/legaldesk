@@ -9,7 +9,7 @@ import { accessToken, randomCnpj } from "./sign-in";
  * up to 28/02/2025 then bills instalment 1 on a Pre-bill, with no rates or time needed. A past period, so no other spec's
  * current figures move. Synthetic data only.
  */
-export async function fixedFeeArrangement(page: Page) {
+export async function fixedFeeArrangement(page: Page, options: { responsiblePartnerId?: string } = {}) {
   const headers = { Authorization: `Bearer ${await accessToken(page)}` };
   const json = async (response: Awaited<ReturnType<Page["request"]["get"]>>, what: string) => {
     expect(response.ok(), `${what}: HTTP ${response.status()} ${await response.text()}`).toBe(true);
@@ -34,7 +34,12 @@ export async function fixedFeeArrangement(page: Page) {
   const matter = await json(
     await page.request.post("/api/matters", {
       headers,
-      data: { clientId: client.id, title: `Honorário fixo ${stamp}`, openedOn: "2024-01-02" },
+      data: {
+        clientId: client.id,
+        title: `Honorário fixo ${stamp}`,
+        openedOn: "2024-01-02",
+        ...(options.responsiblePartnerId ? { responsiblePartnerId: options.responsiblePartnerId } : {}),
+      },
     }),
     "matter",
   );
