@@ -21,7 +21,7 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// may edit the section. Until Section Reviewers arrive (plan step 7), that is a <c>prebills.review-edit</c> holder too.
 /// </para>
 /// </summary>
-internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory matters, IPrebillItems items, BillingClock clock)
+internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory matters, IPrebillItems items, IProfessionalDirectory professionals, BillingClock clock)
 {
     public const int PageSizeMax = 50;
 
@@ -112,7 +112,9 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
             return Outcome<IReadOnlyList<PrebillInstructionView>>.Invalid("level", "level-not-allowed", "Invoice texts and service phrases belong to the Pre-bill or a Matter.");
         }
 
-        if (!MayWrite(level, actor))
+        // Pre-bill and Payor level: review-edit only. Matter, line and instalment level: also the sections' own reviewer, checked below
+        // once the sections are known.
+        if (level is PrebillInstructionLevel.Prebill or PrebillInstructionLevel.Payor && !actor.Can(Permissions.PrebillsReviewEdit))
         {
             return Outcome<IReadOnlyList<PrebillInstructionView>>.Forbid();
         }
@@ -188,6 +190,11 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
                 break;
         }
 
+        if (positions is not null && !await MayEditSectionsAsync(id, positions, actor, ct))
+        {
+            return Outcome<IReadOnlyList<PrebillInstructionView>>.Forbid();
+        }
+
         detail["after"] = Excerpt(text);
         try
         {
@@ -237,7 +244,7 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
             return Outcome<PrebillInstructionView>.Missing();
         }
 
-        if (!MayWrite(target.Level, actor))
+        if (!await MayWriteAsync(id, target, actor, ct))
         {
             return Outcome<PrebillInstructionView>.Forbid();
         }
@@ -291,7 +298,7 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
             return Outcome<bool>.Ok(true);
         }
 
-        if (!MayWrite(target.Level, actor))
+        if (!await MayWriteAsync(id, target, actor, ct))
         {
             return Outcome<bool>.Forbid();
         }
@@ -331,7 +338,7 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
 
         if (request.Source == ComposeSource.Arrangement)
         {
-            if (!(request.MatterId is null ? actor.Can(Permissions.PrebillsReviewEdit) : MayEditSection(actor)))
+            if (!(request.MatterId is not { } forMatter ? actor.Can(Permissions.PrebillsReviewEdit) : await MayEditMatterAsync(id, forMatter, actor, ct)))
             {
                 return Outcome<ComposedText>.Forbid();
             }
@@ -345,7 +352,7 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
             return Outcome<ComposedText>.Invalid("matterId", "matter-not-on-prebill", "Choose a Matter of this Pre-bill.");
         }
 
-        if (!MayEditSection(actor))
+        if (!await MayEditMatterAsync(id, matterId, actor, ct))
         {
             return Outcome<ComposedText>.Forbid();
         }
@@ -596,15 +603,45 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
         _ => "text",
     };
 
-    /// <summary>Who may write an instruction at this level (spec §3.7).</summary>
-    private static bool MayWrite(PrebillInstructionLevel level, Actor actor) =>
-        level is PrebillInstructionLevel.Prebill or PrebillInstructionLevel.Payor ? actor.Can(Permissions.PrebillsReviewEdit) : MayEditSection(actor);
+    /// <summary>Who may change or delete an existing instruction (spec §3.7): by its level, and for a section's rows its sections.</summary>
+    private Task<bool> MayWriteAsync(Guid id, WriteTarget target, Actor actor, CancellationToken ct) =>
+        target.Level is PrebillInstructionLevel.Prebill or PrebillInstructionLevel.Payor || target.Positions is null
+            ? Task.FromResult(actor.Can(Permissions.PrebillsReviewEdit))
+            : MayEditSectionsAsync(id, target.Positions, actor, ct);
 
     /// <summary>
-    /// "Anyone who may edit the section" (spec §3.2): a <c>prebills.review-edit</c> holder; the section's own reviewer joins with the
-    /// Section Reviewer (plan step 7), which checks it here.
+    /// "Anyone who may edit the section" (spec §3.2, §3.7): a <c>prebills.review-edit</c> holder, or the section's current Section Reviewer
+    /// while it is open (Pendente, Em revisão, Devolvida), for every section named. 1 query for the User's Professional and 1 for the
+    /// sections when the User holds no review-edit; none otherwise.
     /// </summary>
-    private static bool MayEditSection(Actor actor) => actor.Can(Permissions.PrebillsReviewEdit);
+    private async Task<bool> MayEditSectionsAsync(Guid id, IReadOnlyCollection<int> positions, Actor actor, CancellationToken ct)
+    {
+        if (actor.Can(Permissions.PrebillsReviewEdit))
+        {
+            return true;
+        }
+
+        var wanted = positions.Distinct().ToList();
+        if (wanted.Count == 0 || await professionals.OfLoginAsync(actor.Login, ct) is not { } me)
+        {
+            return false;
+        }
+
+        var own = await db.PrebillMatters.AsNoTracking().CountAsync(s => s.PrebillId == id && wanted.Contains(s.Position) && s.ReviewerProfessionalId == me
+            && (s.State == PrebillSectionState.Pending || s.State == PrebillSectionState.InReview || s.State == PrebillSectionState.Returned), ct);
+        return own == wanted.Count;
+    }
+
+    private async Task<bool> MayEditMatterAsync(Guid id, Guid matterId, Actor actor, CancellationToken ct)
+    {
+        if (actor.Can(Permissions.PrebillsReviewEdit))
+        {
+            return true;
+        }
+
+        var position = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id && s.MatterId == matterId).Select(s => (int?)s.Position).FirstOrDefaultAsync(ct);
+        return position is { } p && await MayEditSectionsAsync(id, [p], actor, ct);
+    }
 
     /// <summary>The rows a request with this key created, in the order it created them (its key, then its numbered children).</summary>
     private async Task<List<PrebillInstruction>> RetriedAsync(string key, CancellationToken ct)

@@ -61,6 +61,14 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.Forbidden, (await gabi.GetAsync($"/api/prebills/{prebill}", ct)).StatusCode);
         Assert.Empty((await gabi.GetFromJsonAsync<JsonObject>("/api/prebills", ct))!["items"]!.AsArray());
 
+        // A Section Reviewer writes Matter-level instructions on his own open section, as a review-edit holder does, and not on another's;
+        // the Pre-bill level stays review-edit only (prebill-review §3.7).
+        var own = await bruno.PostAsJsonAsync($"/api/prebills/{prebill}/instructions", new { level = "Matter", kind = "Instruction", matterId = s.M2, text = "Conferir audiência" }, ct);
+        Assert.Equal(HttpStatusCode.Created, own.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await bruno.PostAsJsonAsync($"/api/prebills/{prebill}/instructions", new { level = "Matter", kind = "Instruction", matterId = s.M1, text = "Não é meu" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await bruno.PostAsJsonAsync($"/api/prebills/{prebill}/instructions", new { level = "Prebill", kind = "Instruction", text = "Geral" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await bruno.GetAsync($"/api/prebills/{prebill}/instructions?matterId={s.M2}", ct)).StatusCode);
+
         // Example 9. Carla concludes M1: its entries are marked Reviewed; nothing else moves (no all-Matters tick).
         var m1 = await PostAsync(carla, $"/api/prebills/{prebill}/sections/{s.M1}/conclude", new { contentVersion = 1 }, HttpStatusCode.OK, "POST /api/prebills/{id}/sections/{matterId}/conclude");
         Assert.Equal(("Concluded", "InReview"), ((string)m1["review"]!["state"]!, (string)m1["prebillState"]!));
