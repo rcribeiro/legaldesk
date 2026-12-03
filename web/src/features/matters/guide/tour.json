@@ -1,6 +1,15 @@
 {
   "feature": "matters",
   "pages": ["/matters", "/matters/new", "/matters/:id"],
+  "sections": {
+    "/matters": {
+      "pt-BR": "ordenar-filtrar-e-exportar",
+      "en": "sort-filter-and-export",
+      "es": "ordenar-filtrar-y-exportar"
+    },
+    "/matters/new": { "pt-BR": "abrir-um-caso", "en": "open-a-matter", "es": "abrir-un-asunto" },
+    "/matters/:id": { "pt-BR": "abrir-um-caso", "en": "open-a-matter", "es": "abrir-un-asunto" }
+  },
   "tours": [
     {
       "id": "editor",

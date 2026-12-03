@@ -10,11 +10,15 @@
 //    imports, plus the app shell); comments don't count;
 //  - a step misses a language, or a guide links to a route that doesn't exist or to a #heading not in that guide;
 //  - the three languages of a guide don't have the same sections;
-//  - a page's guide section (tour.json "sections") names a page the Feature doesn't own or a heading missing in a language.
+//  - a page's guide section (tour.json "sections") names a page the Feature doesn't own or a heading missing in a language;
+//  - a Feature with more than one page has no "sections" entry for one of them (the help panel would open at the top of
+//    the guide, titled with the Feature, not the page);
+//  - a guide has Markdown the help panel's renderer doesn't support (src/help/markdown.ts `unsupported`: leftover table
+//    pipes, unpaired * or _, raw HTML, ...), so a User never sees raw Markdown.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
-import { links, parseMarkdown, slug } from "../src/help/markdown.ts";
+import { links, parseMarkdown, slug, unsupported } from "../src/help/markdown.ts";
 import { matchesRoute } from "../src/help/routes.ts";
 import { PAGES } from "../src/routes.ts";
 
@@ -152,12 +156,23 @@ for (const feature of readdirSync(featuresDir).filter((f) => statSync(join(featu
   for (const page of Object.keys(tours.sections ?? {})) {
     if (!tours.pages?.includes(page)) fail(tourPath, `"sections" names ${page}, which is not in "pages"`);
   }
+  // A guide about several pages opens at the section about the page the User is on (src/help/help-panel.tsx).
+  if ((tours.pages ?? []).length > 1) {
+    for (const page of tours.pages) {
+      if (!tours.sections?.[page])
+        fail(
+          tourPath,
+          `page ${page} has no guide section: add it to "sections" (the heading's anchor in each language)`,
+        );
+    }
+  }
 
   const sections = {};
   for (const language of LANGUAGES) {
     const path = join(guideDir, `${language}.md`);
     if (!existsSync(path)) continue;
     const blocks = parseMarkdown(readFileSync(path, "utf8"));
+    for (const problem of unsupported(blocks)) fail(path, `shows raw Markdown: ${problem}`);
     const anchors = new Set(blocks.filter((b) => b.kind === "heading").map((b) => b.id));
     // The help panel opens a page's guide at its section: the heading must exist in every language.
     for (const [page, byLanguage] of Object.entries(tours.sections ?? {})) {

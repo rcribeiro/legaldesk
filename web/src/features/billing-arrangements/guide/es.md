@@ -13,6 +13,10 @@ La mayoría de los asuntos se queda solo con su acuerdo. Crea otros cuando el es
 
 Los valores de un acuerdo nuevo se **copian** del cliente al crearlo. Cambiar el cliente después no cambia los acuerdos existentes.
 
+## Encontrar un acuerdo
+
+En **Facturación › Acuerdos de facturación**, busca por el nombre o el código del acuerdo, filtra por **Tipo de honorario** o elige un **Cliente** para ver solo sus acuerdos. Las pestañas **Listo para facturar**, **Incompleto**, **Inactivo** y **Todos** muestran cuántos acuerdos hay en cada situación. Un acuerdo **incompleto** todavía no genera prefactura: ábrelo para ver lo que falta (ver [Listo para facturar](#listo-para-facturar)). En **Filtro avanzado**, combina condiciones; haz clic en el título de una columna para ordenar; **Exportar** genera un archivo CSV de la lista, con los filtros y el orden actuales.
+
 ## Moneda
 
 La **moneda** del acuerdo, la moneda propia de un pagador, la del honorario fijo y la de los topes se eligen de una lista: escribe el código (USD, BRL) o parte del nombre (dólar) y elige. La lista tiene las **monedas activas del estudio**, por código ISO 4217, con el nombre en el idioma del sistema ("BRL — real brasileño"). Una moneda que no está en la lista no se puede elegir; quien administra **Tipos de cambio e índices** activa otras en la pestaña Monedas (el enlace aparece al final de la lista para quien tiene ese acceso).
@@ -185,7 +189,7 @@ El acuerdo propio de cada asunto nuevo empieza con el tipo **Por hora** (`HORA`)
 
 El **método de cobro** no cambia después de guardado, porque los acuerdos con ese tipo se cobran según él. Para usar otro método, crea otro tipo.
 
-## Métodos de cobro
+### Métodos de cobro
 
 La plataforma define los métodos; el estudio no crea métodos nuevos, solo les da nombre.
 
@@ -203,10 +207,10 @@ Por ejemplo, con un **valor mínimo** de R$ 10.000,00 por mes: si las horas de e
 
 En el **mixto**, con R$ 10.000,00 por mes y excedente trimestral, si las horas del trimestre valen R$ 12.000,00 + R$ 7.000,00 + R$ 14.000,00 = R$ 33.000,00, el excedente que se cobra al final del trimestre es R$ 33.000,00 − R$ 30.000,00 = R$ 3.000,00: un mes por debajo del fijo compensa un mes por encima.
 
-## Quién los registra
+### Quién los registra
 
 Quien tiene el permiso **Registrar tipos de honorario** en su perfil activo: Administrador y Administrador de faturamento, al comienzo. Ven la lista los mismos que ven los acuerdos.
 
-## Ordenar y filtrar
+### Ordenar y filtrar
 
 Haz clic en el título de una columna para ordenar (Shift+clic suma columnas). En **Filtro avanzado**, combina condiciones, por ejemplo _Método de cobro es Valor mínimo_ o _Activo es igual a No_. El orden y los filtros quedan en la dirección de la página.

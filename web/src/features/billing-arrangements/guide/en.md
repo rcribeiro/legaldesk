@@ -13,6 +13,10 @@ Most matters keep just their own arrangement. Add others when your firm bills di
 
 A new arrangement's values are **copied** from the client when it's created. Changing the client later doesn't change existing arrangements.
 
+## Find an arrangement
+
+In **Billing › Billing arrangements**, search by the arrangement's name or code, filter by **Fee type**, or choose a **Client** to see only that client's arrangements. The **Ready to bill**, **Incomplete**, **Inactive** and **All** tabs show how many arrangements are in each status. An **incomplete** arrangement can't generate a pre-bill yet: open it to see what is missing (see [Ready to bill](#ready-to-bill)). In **Advanced filter**, combine conditions; click a column title to sort; **Export** downloads a CSV file of the list, with the current filters and sort order.
+
 ## Currency
 
 The arrangement's **currency**, a payor's own currency, the flat fee's and the caps' are chosen from a list: type the code (USD, BRL) or part of the name (dollar) and pick one. The list holds the **firm's active currencies**, by ISO 4217 code, named in the app's language ("USD — US Dollar"). A currency that isn't on the list can't be chosen; whoever manages **Exchange rates and indexes** activates others on its Currencies tab (the link shows at the end of the list for those who can).
@@ -185,7 +189,7 @@ Each new matter's own arrangement starts with the **Hourly** fee type (`HORA`). 
 
 The **billing method** can't change once saved, because the arrangements with that fee type are billed by it. To use another method, add another fee type.
 
-## Billing methods
+### Billing methods
 
 The platform defines the billing methods; your firm doesn't add methods, it only names them.
 
@@ -203,10 +207,10 @@ For example, with a **minimum fee** of R$ 10,000.00 a month: if January's time i
 
 With a **mixed** fee of R$ 10,000.00 a month and a quarterly excess, if the quarter's time is worth R$ 12,000.00 + R$ 7,000.00 + R$ 14,000.00 = R$ 33,000.00, the excess billed at the end of the quarter is R$ 33,000.00 − R$ 30,000.00 = R$ 3,000.00: a month below the flat fee offsets a month above it.
 
-## Who maintains them
+### Who maintains them
 
 Anyone whose active role has the **Add fee types** permission: Administrador and Administrador de faturamento, to begin with. The same people who see arrangements see the list.
 
-## Sort and filter
+### Sort and filter
 
 Click a column heading to sort (Shift+click adds columns). In **Advanced filter**, combine conditions, for example _Billing method is Minimum fee_ or _Active is No_. The sort and filters stay in the page's address.

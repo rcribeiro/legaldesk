@@ -34,7 +34,7 @@ Si algún cliente del lote tiene registros que ningún acuerdo cubre, el lote av
 
 ## Lotes de prefacturas
 
-En **Facturación › [Lotes de prefacturas](/prebill-batches)** están los lotes que iniciaste, del más reciente al más antiguo, en las pestañas **En curso**, **Terminados**, **Cancelados** y **Todos**. Los lotes en curso muestran su avance; los terminados, cuántos acuerdos se generaron, quedaron con pendientes o fallaron. Quien puede ver los lotes de todos marca **Mostrar los lotes de todos**.
+En **Facturación** › [Lotes de prefacturas](/prebill-batches) están los lotes que iniciaste, del más reciente al más antiguo, en las pestañas **En curso**, **Terminados**, **Cancelados** y **Todos**. Los lotes en curso muestran su avance; los terminados, cuántos acuerdos se generaron, quedaron con pendientes o fallaron. Quien puede ver los lotes de todos marca **Mostrar los lotes de todos**.
 
 ## Por qué un registro no está en la prefactura
 

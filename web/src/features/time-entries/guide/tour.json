@@ -13,6 +13,51 @@
     "/time-entries/shared",
     "/time-entries/narrative-shortcuts"
   ],
+  "sections": {
+    "/time-entries": {
+      "pt-BR": "lancar-horas-rapidamente",
+      "en": "record-time-quickly",
+      "es": "registrar-horas-rapidamente"
+    },
+    "/time-entries/new": {
+      "pt-BR": "como-informar-o-tempo",
+      "en": "how-to-enter-time",
+      "es": "como-ingresar-el-tiempo"
+    },
+    "/time-entries/activity-types": {
+      "pt-BR": "tipos-de-atividade-administradores",
+      "en": "activity-types-administrators",
+      "es": "tipos-de-actividad-administradores"
+    },
+    "/time-entries/cutoff-exceptions": {
+      "pt-BR": "desbloqueios-e-reclassificacoes",
+      "en": "unlocks-and-reclassification",
+      "es": "desbloqueos-y-reclasificaciones"
+    },
+    "/time-entries/review": { "pt-BR": "revisao-de-horas", "en": "time-approval", "es": "aprobacion-de-horas" },
+    "/time-entries/matter-review": { "pt-BR": "revisao-por-caso", "en": "matter-review", "es": "revision-por-asunto" },
+    "/time-entries/matter-review/:matterId": {
+      "pt-BR": "revisao-por-caso",
+      "en": "matter-review",
+      "es": "revision-por-asunto"
+    },
+    "/time-entries/rejection-reasons": {
+      "pt-BR": "motivos-de-recusa-administradores",
+      "en": "rejection-reasons-administrators",
+      "es": "motivos-de-rechazo-administradores"
+    },
+    "/time-entries/vacations": { "pt-BR": "ferias", "en": "vacations", "es": "vacaciones" },
+    "/time-entries/shared": {
+      "pt-BR": "lancamentos-vinculados",
+      "en": "shared-entries",
+      "es": "registros-compartidos"
+    },
+    "/time-entries/narrative-shortcuts": {
+      "pt-BR": "termos-de-substituicao-administradores",
+      "en": "text-shortcuts-administrators",
+      "es": "atajos-de-texto-administradores"
+    }
+  },
   "tours": [
     {
       "id": "list",

@@ -40,7 +40,7 @@ La lista muestra un año a la vez, con el día de la semana de cada feriado; usa
 - los **feriados nacionales** fijados por ley, ya marcados;
 - **Carnaval** (lunes y martes), **Miércoles de Ceniza**, **Viernes Santo** y **Corpus Christi**, también marcados: solo son feriados donde una ley estatal o municipal lo dice (el Viernes Santo es feriado religioso municipal por la Ley 9.093/1995), pero la mayoría de los estudios no trabaja esos días; desmarca los que el estudio no observa;
 - los feriados estatales y municipales conocidos de los lugares de tus oficinas, con la ley de cada uno (por ejemplo, el 9 de julio en São Paulo);
-- las líneas de un **archivo CSV**, si envías uno (hasta 1 MB), con las columnas date, name, scope, uf, municipality_code, office_code, every_year, hours_off y counts_for_deadlines.
+- las líneas de un **archivo CSV**, si envías uno (hasta 1 MB), con las columnas `date`, `name`, `scope`, `uf`, `municipality_code`, `office_code`, `every_year`, `hours_off` y `counts_for_deadlines`.
 
 Haz clic en **Ver lo que se importará**: cada línea dice si es **Nueva**, si **Ya está registrada** o por qué sería **Rechazada** (por ejemplo, un día que el cierre ya cerró). Luego haz clic en **Importar marcados**: cada feriado se guarda con las mismas reglas que uno escrito, y la pantalla dice cuántos entraron. LegalDesk no busca feriados en internet.
 

@@ -1,6 +1,14 @@
 {
   "feature": "exports",
   "pages": ["/exports", "/administration/exports"],
+  "sections": {
+    "/exports": { "pt-BR": "minhas-exportacoes", "en": "my-exports", "es": "mis-exportaciones" },
+    "/administration/exports": {
+      "pt-BR": "o-registro-das-exportacoes",
+      "en": "the-record-of-exports",
+      "es": "el-registro-de-las-exportaciones"
+    }
+  },
   "tours": [
     {
       "id": "mine",

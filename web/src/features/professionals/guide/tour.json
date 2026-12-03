@@ -1,6 +1,28 @@
 {
   "feature": "professionals",
   "pages": ["/professionals", "/professionals/new", "/professionals/categories", "/professionals/:id"],
+  "sections": {
+    "/professionals": {
+      "pt-BR": "encontrar-um-profissional",
+      "en": "find-a-timekeeper",
+      "es": "encontrar-un-profesional"
+    },
+    "/professionals/new": {
+      "pt-BR": "cadastrar-um-profissional",
+      "en": "add-a-timekeeper",
+      "es": "registrar-un-profesional"
+    },
+    "/professionals/categories": {
+      "pt-BR": "antes-de-comecar-categorias",
+      "en": "before-you-start-classifications",
+      "es": "antes-de-empezar-categorias"
+    },
+    "/professionals/:id": {
+      "pt-BR": "cadastrar-um-profissional",
+      "en": "add-a-timekeeper",
+      "es": "registrar-un-profesional"
+    }
+  },
   "tours": [
     {
       "id": "list",

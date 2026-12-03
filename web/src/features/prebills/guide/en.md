@@ -34,7 +34,7 @@ If a client in the batch has time no arrangement covers, the batch says how many
 
 ## Pre-bill batches
 
-**Billing › [Pre-bill batches](/prebill-batches)** lists the batches you started, newest first, on the **Running**, **Done**, **Canceled** and **All** tabs. Running batches show their progress; finished ones, how many arrangements were generated, ended with billing issues or failed. Whoever can view everyone's batches checks **Show everyone's batches**.
+**Billing** › [Pre-bill batches](/prebill-batches) lists the batches you started, newest first, on the **Running**, **Done**, **Canceled** and **All** tabs. Running batches show their progress; finished ones, how many arrangements were generated, ended with billing issues or failed. Whoever can view everyone's batches checks **Show everyone's batches**.
 
 ## Why an entry isn't on the pre-bill
 

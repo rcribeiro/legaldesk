@@ -1,6 +1,11 @@
 {
   "feature": "clients",
   "pages": ["/clients", "/clients/new", "/clients/:id"],
+  "sections": {
+    "/clients": { "pt-BR": "encontrar-um-cliente", "en": "find-a-client", "es": "buscar-un-cliente" },
+    "/clients/new": { "pt-BR": "cadastrar-um-cliente", "en": "add-a-client", "es": "registrar-un-cliente" },
+    "/clients/:id": { "pt-BR": "cadastrar-um-cliente", "en": "add-a-client", "es": "registrar-un-cliente" }
+  },
   "tours": [
     {
       "id": "list",
