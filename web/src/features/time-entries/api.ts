@@ -134,7 +134,8 @@ export type BillingReviewItemResult = {
 export type TimeEntryPage = {
   items: TimeEntry[];
   total: number;
-  page: number;
+  /** The cursor of the next page (after=), null on the last one: keyset pages, never OFFSET (ADR-0048). */
+  next: string | null;
   pageSize: number;
   /** Worked Time of every entry, and Billable Time of the billable ones. */
   totals: { minutes: number; billableMinutes: number | null };

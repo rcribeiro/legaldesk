@@ -203,13 +203,12 @@ internal sealed partial class TimeEntryService(
 
     public async Task<TimeEntryPage> ListAsync(TimeEntryQuery q, ListCriteria<TimeEntry> criteria, Actor actor, CancellationToken ct)
     {
-        var page = Math.Max(q.Page, 1);
         var pageSize = Math.Clamp(q.PageSize, 1, 200);
         var seesBillable = await SeesBillableTimeAsync(actor, ct);
         var visibility = await BillingVisibilityAsync(actor, ct);
         if (await FilteredAsync(q, criteria, actor, ct) is not { } query)
         {
-            return new TimeEntryPage([], 0, page, pageSize, new TimeEntryTotals(0, seesBillable ? 0 : null), []);
+            return new TimeEntryPage([], 0, null, pageSize, new TimeEntryTotals(0, seesBillable ? 0 : null), []);
         }
 
         var total = await query.CountAsync(ct);
@@ -224,10 +223,10 @@ internal sealed partial class TimeEntryService(
                 .OrderBy(d => d.Key).Select(d => new TimeEntryDay(d.Key, d.Minutes)).ToList();
         }
 
-        var entries = await criteria.Order(query, db.Database)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        // Keyset pages in the order asked for, never OFFSET (ADR-0048): the rows after the previous page's last one.
+        var keyset = await criteria.PageAsync(query, db.Database, e => e, q.After, pageSize, ct);
         return new TimeEntryPage(
-            Shown(await ViewsAsync(entries, ct), visibility), total, page, pageSize,
+            Shown(await ViewsAsync(keyset.Items, ct), visibility), total, keyset.Next, pageSize,
             new TimeEntryTotals(sums?.Minutes ?? 0, seesBillable ? sums?.Billable ?? 0 : null), days);
     }
 
@@ -1596,7 +1595,7 @@ public sealed record TimeEntryInput(
     Guid? BilledAsProfessionalId = null, string? Response = null, EbillingInput? Ebilling = null, bool OnReview = false);
 
 public sealed record TimeEntryQuery(
-    Guid? ProfessionalId, Guid? MatterId, Guid? ClientId, DateOnly? From, DateOnly? To, bool? WithIssues, int Page, int PageSize, bool? Team = null);
+    Guid? ProfessionalId, Guid? MatterId, Guid? ClientId, DateOnly? From, DateOnly? To, bool? WithIssues, string? After, int PageSize, bool? Team = null);
 
 /// <summary>Narrative Suggestions: the Professional's own recent narratives on a Matter, newest first, and the Activity Type's Default Narrative.</summary>
 public sealed record NarrativeSuggestions(IReadOnlyList<string> Items, string? DefaultNarrative);
@@ -1643,8 +1642,9 @@ public sealed record TimeEntryTotals(long Minutes, long? BillableMinutes);
 /// <summary>Minutes recorded on one day (returned when the date range spans at most 62 days).</summary>
 public sealed record TimeEntryDay(DateOnly Date, long Minutes);
 
+/// <summary>A page of the time entries list: <paramref name="Next"/> is the cursor of the next page (<c>after=</c>), null on the last one.</summary>
 public sealed record TimeEntryPage(
-    IReadOnlyList<TimeEntryView> Items, int Total, int Page, int PageSize, TimeEntryTotals Totals, IReadOnlyList<TimeEntryDay> Days);
+    IReadOnlyList<TimeEntryView> Items, int Total, string? Next, int PageSize, TimeEntryTotals Totals, IReadOnlyList<TimeEntryDay> Days);
 
 /// <summary>
 /// The Cut-off rules with every calendar, the Professionals whose days are checked and the instant a save is checked at. A

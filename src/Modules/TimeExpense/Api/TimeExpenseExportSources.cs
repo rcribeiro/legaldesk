@@ -23,7 +23,7 @@ internal sealed class TimeEntryExportSource(TimeEntryService service) : IListExp
     public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
     {
         var q = new ListQueryString(query);
-        var entries = new TimeEntryQuery(q.Id("professionalId"), q.Id("matterId"), q.Id("clientId"), q.Date("from"), q.Date("to"), q.Boolean("withIssues"), 1, 1,
+        var entries = new TimeEntryQuery(q.Id("professionalId"), q.Id("matterId"), q.Id("clientId"), q.Date("from"), q.Date("to"), q.Boolean("withIssues"), null, 1,
             q.Boolean("team"));
         if (!TimeEntryService.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems) || q.Problems.Count > 0)
         {

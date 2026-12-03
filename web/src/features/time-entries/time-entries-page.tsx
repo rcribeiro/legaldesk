@@ -12,12 +12,12 @@ import {
   FilterBar,
   ListError,
   ResultCount,
-  Pagination,
+  KeysetPager,
   type FilterDefinition,
 } from "@/components/list/list-controls";
 import type { Condition, FilterField } from "@/components/list/list-query";
 import { ExportButton } from "@/components/list/sort-filter";
-import { useListUrl } from "@/components/list/use-list-url";
+import { useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Icon } from "@/components/ui/icon";
@@ -206,7 +206,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const timer = timers.status === "ok" ? timers.data.timers.find((t) => t.id === timerId) : undefined;
   // A link to a Timer that is gone (saved in another tab, deleted): said, never a blank entry in its place.
   const timerGone = !!timerId && timers.status === "ok" && !timer;
-  const page = Number(params.get("page") ?? "1");
+  const keyset = useKeysetUrl();
   const pageSize = Number(params.get("pageSize") ?? "50");
   const rawProfessional = params.get("professionalId");
   const teamView = rawProfessional === "team" && seesOthers;
@@ -302,7 +302,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     { key: "ebillingActivity", label: em.entryActivity, type: "text" },
   ];
 
-  const query = (range: { from: string; to: string }, size: number, at: number) =>
+  const query = (range: { from: string; to: string }, size: number, after = "") =>
     new URLSearchParams(
       Object.entries({
         ...range,
@@ -310,7 +310,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         team: teamView ? "true" : "",
         matterId,
         withIssues,
-        page: String(at),
+        after,
         pageSize: String(size),
         r: String(refresh),
       }).filter(([, v]) => v),
@@ -324,7 +324,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     !!professionalId;
   // The list isn't read while the Week Grid or the Month Calendar shows (each reads its own data).
   const list = useApi<TimeEntryPage>(
-    ready && !gridRequested ? `/api/time-entries?${query(range, pageSize, page)}` : null,
+    ready && !gridRequested ? `/api/time-entries?${query(range, pageSize, keyset.after)}` : null,
   );
   // The Week Grid (docs/specs/timesheet-productivity.md §3.6): one Professional's week at a time, at most 200 entries.
   const { m: gm } = useI18n(weekGridMessages);
@@ -360,7 +360,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const teamMember = (id: string) =>
     rightsResult.status === "ok" ? rightsResult.data.items.find((p) => p.id === id) : undefined;
   // With a day chosen, the tiles and totals still show the whole week.
-  const week = useApi<TimeEntryPage>(ready && day ? `/api/time-entries?${query({ from, to }, 1, 1)}` : null);
+  const week = useApi<TimeEntryPage>(ready && day ? `/api/time-entries?${query({ from, to }, 1)}` : null);
   const summary = day ? week : list;
   const editing = useApi<TimeEntry>(entryId ? `/api/time-entries/${entryId}?r=${refresh}` : null);
 
@@ -497,7 +497,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       {ready && (
         <ExportButton
           list="time-entries"
-          query={query(range, 1, 1)}
+          query={query(range, 1)}
           count={list.status === "ok" ? list.data.total : null}
         />
       )}
@@ -851,7 +851,20 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
                   mayChangeBilledAs={() => false}
                 />
                 {list.status === "ok" && list.data.total > 0 && (
-                  <Pagination page={page} pageSize={pageSize} total={list.data.total} onChange={go} />
+                  <KeysetPager
+                    from={keyset.from}
+                    shown={list.data.items.length}
+                    total={list.data.total}
+                    hasPrevious={keyset.hasPrevious}
+                    hasNext={list.data.next !== null}
+                    onPrevious={() => keyset.previous(pageSize)}
+                    onNext={() => {
+                      if (list.data.next) keyset.next(list.data.next, list.data.items.length);
+                    }}
+                    label={lm.pages}
+                    pageSize={pageSize}
+                    onPageSize={(size) => go({ pageSize: String(size), page: "" })}
+                  />
                 )}
               </>
             )}
