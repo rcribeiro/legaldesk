@@ -44,7 +44,11 @@ public sealed class TimeReviewPermissionsTests(DatabaseFixture database)
         var profiles = await BuiltInAsync();
         Assert.Subset(profiles[BuiltInProfiles.Partner].ToHashSet(), ReviewKeys.ToHashSet());
         Assert.Contains(Permissions.TimeEntriesViewAll, profiles[BuiltInProfiles.BillingAdmin]);
-        foreach (var (key, permissions) in profiles.Where(p => p.Key != BuiltInProfiles.Partner))
+        // Faturista and Administrador de faturamento get them for the Pre-bill review (GrantPrebillReviewEdits, prebill-review.md §3.13);
+        // without a Matter route they use none outside a Pre-bill.
+        var billing = new[] { BuiltInProfiles.BillingClerk, BuiltInProfiles.BillingAdmin };
+        Assert.All(billing, key => Assert.Subset(profiles[key].ToHashSet(), ReviewKeys.ToHashSet()));
+        foreach (var (key, permissions) in profiles.Where(p => p.Key != BuiltInProfiles.Partner && !billing.Contains(p.Key)))
         {
             Assert.Empty(permissions.Intersect(ReviewKeys));
         }

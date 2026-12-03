@@ -112,7 +112,11 @@ internal static class PrebillModel
         request.JsonColumn(r => r.Outcome, context, "outcome");
 
         var line = modelBuilder.Entity<PrebillLine>();
-        line.ToTable(context.PortableTable("prebill_line"), t => t.HasAllowedValues<PrebillLineKind>(context, "kind"));
+        line.ToTable(context.PortableTable("prebill_line"), t =>
+        {
+            t.HasAllowedValues<PrebillLineKind>(context, "kind");
+            t.HasAllowedValues<PrebillLineState>(context, "state");
+        });
         line.Property(l => l.Id).ValueGeneratedNever();
         line.HasOne<Prebill>().WithMany().HasForeignKey(l => l.PrebillId).OnDelete(DeleteBehavior.Cascade);
         line.Property(l => l.Kind).HasConversion<string>().HasMaxLength(30);
@@ -128,7 +132,11 @@ internal static class PrebillModel
         line.Property(l => l.Factor).HasPrecision(18, 10);
         line.Property(l => l.Fingerprint).HasMaxLength(64);
         line.Property(l => l.ReviewState).HasMaxLength(60);
-        line.Property(l => l.OverrideNarrative).HasMaxLength(4000);
+        // In the totals or out (prebill-review §3.1); 'Billable' by the column's default too, which the set-based emission's INSERT … SELECT
+        // leaves to the database (it names only the columns it fills).
+        line.Property(l => l.State).HasConversion<string>().HasMaxLength(20).HasDefaultValue(PrebillLineState.Billable).HasSentinel((PrebillLineState)(-1));
+        line.Property(l => l.Edited).HasDefaultValue(false);
+        line.Property(l => l.OriginalValue).HasPrecision(24, 10);
         line.Property(l => l.Instalment).HasMaxLength(1000);
 
         var discount = modelBuilder.Entity<PrebillDiscount>();

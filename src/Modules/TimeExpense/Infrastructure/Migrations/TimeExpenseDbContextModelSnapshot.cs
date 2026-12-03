@@ -83,6 +83,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("version");
 
+                    b.Property<bool>("ZeroesBillableTime")
+                        .HasColumnType("boolean")
+                        .HasColumnName("zeroes_billable_time");
+
                     b.HasKey("Id")
                         .HasName("pk_activity_type");
 
@@ -1422,6 +1426,11 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("reasons");
 
+                    b.Property<string>("RequestKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("request_key");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -1440,12 +1449,16 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_time_entry_approval_history");
 
+                    b.HasIndex("RequestKey")
+                        .HasDatabaseName("ix_time_entry_approval_history_request_key")
+                        .HasFilter("request_key IS NOT NULL");
+
                     b.HasIndex("TimeEntryId", "ChangedAt")
                         .HasDatabaseName("ix_time_entry_approval_history_time_entry_id_changed_at");
 
                     b.ToTable("time_entry_approval_history", null, t =>
                         {
-                            t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_HISTORY_KIND", "kind IN ('Quality', 'Billing')");
+                            t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_HISTORY_KIND", "kind IN ('Quality', 'Billing', 'Prebill')");
 
                             t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_HISTORY_STATUS", "status IN ('Pending', 'Approved', 'Rejected')");
                         });

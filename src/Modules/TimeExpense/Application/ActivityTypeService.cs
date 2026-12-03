@@ -12,6 +12,7 @@ internal sealed class ActivityTypeService(TimeExpenseDbContext db, TimeExpenseCl
     public static readonly ListFields<ActivityType> Fields = new ListFields<ActivityType>()
         .Text("name", t => t.Name, key: t => t.NameSearch)
         .Boolean("active", t => t.Active)
+        .Boolean("zeroesBillableTime", t => t.ZeroesBillableTime)
         .ThenBy(t => t.Id)
         .SortByDefault("name");
 

@@ -2002,7 +2002,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.ToTable("PREBILL_EVENT", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PREBILL_EVENT_KIND", "KIND IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction', 'SectionConcluded', 'SectionReopened', 'SectionReturned', 'ReviewerChanged', 'RolledUp')");
+                            t.HasCheckConstraint("CK_PREBILL_EVENT_KIND", "KIND IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction', 'SectionConcluded', 'SectionReopened', 'SectionReturned', 'ReviewerChanged', 'RolledUp', 'Edited')");
                         });
                 });
 
@@ -2225,6 +2225,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(10)")
                         .HasColumnName("DAY");
 
+                    b.Property<bool>("Edited")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("NUMBER(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("EDITED");
+
                     b.Property<decimal>("Factor")
                         .HasPrecision(18, 10)
                         .HasColumnType("DECIMAL(18,10)")
@@ -2266,22 +2272,30 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("MINUTES");
 
-                    b.Property<bool?>("OverrideBillable")
-                        .HasColumnType("NUMBER(1)")
-                        .HasColumnName("OVERRIDE_BILLABLE");
-
-                    b.Property<Guid?>("OverrideBilledAsId")
+                    b.Property<Guid?>("OriginalActivityTypeId")
                         .HasColumnType("RAW(16)")
-                        .HasColumnName("OVERRIDE_BILLED_AS_ID");
+                        .HasColumnName("ORIGINAL_ACTIVITY_TYPE_ID");
 
-                    b.Property<int?>("OverrideMinutes")
+                    b.Property<bool?>("OriginalBillable")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("ORIGINAL_BILLABLE");
+
+                    b.Property<Guid?>("OriginalBilledAsId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ORIGINAL_BILLED_AS_ID");
+
+                    b.Property<string>("OriginalDay")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("ORIGINAL_DAY");
+
+                    b.Property<int?>("OriginalMinutes")
                         .HasColumnType("NUMBER(10)")
-                        .HasColumnName("OVERRIDE_MINUTES");
+                        .HasColumnName("ORIGINAL_MINUTES");
 
-                    b.Property<string>("OverrideNarrative")
-                        .HasMaxLength(4000)
-                        .HasColumnType("NCLOB")
-                        .HasColumnName("OVERRIDE_NARRATIVE");
+                    b.Property<decimal?>("OriginalValue")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("DECIMAL(24,10)")
+                        .HasColumnName("ORIGINAL_VALUE");
 
                     b.Property<Guid>("PrebillId")
                         .HasColumnType("RAW(16)")
@@ -2305,6 +2319,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.Property<Guid>("SourceId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("SOURCE_ID");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasDefaultValue("Billable")
+                        .HasColumnName("STATE");
 
                     b.Property<Guid?>("ValuationId")
                         .HasColumnType("RAW(16)")
@@ -2335,6 +2357,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.ToTable("PREBILL_LINE", null, t =>
                         {
                             t.HasCheckConstraint("CK_PREBILL_LINE_KIND", "KIND IN ('Time', 'Instalment', 'TimeInFixedFee', 'MinimumAdjustment', 'ExcessAllowance', 'InvoiceCapExcess', 'CarriedBalanceDraw', 'OverallCapExcess')");
+
+                            t.HasCheckConstraint("CK_PREBILL_LINE_STATE", "STATE IN ('Billable', 'NonBillable')");
                         });
                 });
 
@@ -2708,6 +2732,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.Property<DateTimeOffset?>("RespreadLeaseUntil")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("RESPREAD_LEASE_UNTIL");
+
+                    b.Property<int>("RespreadRequeues")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("RESPREAD_REQUEUES");
 
                     b.Property<int>("RestrictedSections")
                         .HasColumnType("NUMBER(10)")
@@ -3244,6 +3272,71 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasName("PK_BILLING_COUNTER");
 
                     b.ToTable("BILLING_COUNTER", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Infrastructure.StagedItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<string>("ApprovalStatus")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("APPROVAL_STATUS");
+
+                    b.Property<int>("BillableMinutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("BILLABLE_MINUTES");
+
+                    b.Property<Guid>("BilledAsId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("BILLED_AS_ID");
+
+                    b.Property<bool>("Deferred")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("DEFERRED");
+
+                    b.Property<int>("ItemVersion")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("ITEM_VERSION");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PROFESSIONAL_ID");
+
+                    b.Property<string>("ReviewStatus")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("REVIEW_STATUS");
+
+                    b.Property<string>("RoundingPeriod")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("ROUNDING_PERIOD");
+
+                    b.Property<string>("WorkedMonth")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("WORKED_MONTH");
+
+                    b.Property<string>("WorkedOn")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("WORKED_ON");
+
+                    b.HasKey("Id")
+                        .HasName("PK_ITEM_STAGE");
+
+                    b.ToTable("ITEM_STAGE", null, t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Preload.PrebillParityAmountRow", b =>

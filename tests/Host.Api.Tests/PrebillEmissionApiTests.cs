@@ -1097,6 +1097,67 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     }
 
     [Fact(Timeout = 180_000)]
+    public async Task A_line_marked_non_billable_on_a_billed_minimum_period_is_not_counted_as_billed()
+    {
+        var s = await SetupAsync("pe_min_nonbillable");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+
+        // Minimum R$ 1.000,00 a month: September billed with 2 h (800,00) topped up to 1.000,00. The reviewer marks one hour
+        // non-billable on that Pre-bill (prebill-review §3.4): it leaves the totals, so the re-spread tops up 600,00.
+        var arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
+        var minimo = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "MINIMO")!["id"]!;
+        arrangement = await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", new
+        {
+            version = (int)arrangement["version"]!,
+            name = (string)arrangement["name"]!,
+            feeTypeId = minimo,
+            currency = "BRL",
+            invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
+            payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+            fixedFee = new { currency = "BRL", baseValue = 1000m, periodicityMonths = 1, referenceStart = "2026-09-01", correction = "None" },
+        }, ct).OkAsync(ct);
+        var id = (string)arrangement["id"]!;
+        await s.EntryAsync(s.M1, s.Cf, "2026-09-10", 60);
+        await s.EntryAsync(s.M1, s.Cf, "2026-09-11", 60);
+        await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-09-30" });
+        async Task<JsonObject> LatestAsync() => (JsonObject)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]!.AsArray()
+            .OrderByDescending(p => (long)p!["number"]!).First()!;
+        var first = await LatestAsync();
+        Assert.Equal(1000.00m, (decimal)first["total"]!);
+        var prebill = (string)first["id"]!;
+        var line = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/lines?kind=Time", ct))!["items"]![0]!;
+        var section = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters", ct))!["items"]![0]!;
+        using (var request = new HttpRequestMessage(HttpMethod.Post, $"/api/prebills/{prebill}/review")
+        {
+            Content = JsonContent.Create(new
+            {
+                action = "set-billable",
+                lineIds = new[] { (string)line["id"]! },
+                sectionVersions = new Dictionary<string, int> { [(string)section["matterId"]!] = (int)section["review"]!["contentVersion"]! },
+                billable = false,
+            }),
+        })
+        {
+            request.Headers.Add("Idempotency-Key", "nb-1");
+            var answer = await s.Api.SendAsync(request, ct).OkAsync(ct);
+            Assert.True((bool)answer["results"]![0]!["ok"]!, answer.ToJsonString());
+        }
+
+        await s.RunHandlerAsync(LegalDesk.Modules.Billing.Application.Prebills.PrebillRespread.Kind, Guid.Parse(prebill));
+        Assert.Equal(1000.00m, (decimal)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["totals"]!["total"]!);
+
+        // A late September hour: the billed hours are the one billable hour (400,00), so 800,00 now is still below the 1.000,00 billed
+        // and adds nothing. Counting the non-billable hour as billed would make it 1.200,00 against 1.400,00.
+        await s.EntryAsync(s.M1, s.Cf, "2026-09-20", 60);
+        await s.BatchAsync(new { arrangementIds = new[] { id }, feesTo = "2026-09-30" });
+        var second = await LatestAsync();
+        Assert.Equal(0.00m, (decimal)second["total"]!);
+        var lines = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{second["id"]}/lines", ct))!["items"]!.AsArray();
+        Assert.Equal(["MinimumAdjustment:-400.00", "Time:400.00"], lines.Select(l => $"{(string)l!["kind"]!}:{(decimal)l["value"]!:0.00}").Order(StringComparer.Ordinal));
+    }
+
+    [Fact(Timeout = 180_000)]
     public async Task A_mixed_fee_bills_its_instalments_and_each_ended_quarters_hours_above_the_allowance()
     {
         var s = await SetupAsync("pe_mixed");
@@ -1179,7 +1240,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     }
 
     [Fact(Timeout = 900_000)]
-    [QueryBudget("Pre-bill emission, per 2,000 lines")]
+    [QueryBudget("Pre-bill emission, per unit")]
     public async Task Emission_of_fifty_thousand_valued_lines_stays_within_the_memory_cap()
     {
         var s = await SetupAsync("pe_volume");
@@ -1245,7 +1306,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
             .OkAsync(ct, HttpStatusCode.Accepted))["id"]!;
         await s.RunHandlerAsync("prebill-batch", Guid.Parse(batch));
         var unit = (string)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}/units", ct))!["items"]![0]!["id"]!;
-        await QueryBudgets.MeasuredWorkAsync("Pre-bill emission, per 2,000 lines", () => s.RunHandlerAsync("prebill-unit", Guid.Parse(unit)), Lines / 2000);
+        await QueryBudgets.MeasuredWorkAsync("Pre-bill emission, per unit", () => s.RunHandlerAsync("prebill-unit", Guid.Parse(unit)));
         clock.Stop();
         await sampling.CancelAsync();
         await sampler;

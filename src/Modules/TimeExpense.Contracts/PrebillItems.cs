@@ -15,8 +15,11 @@ public interface IPrebillItems
     /// Pre-bill, not locked by the fixed-fee review. Ordered by Matter, day and id; <paramref name="after"/> is the last entry of the
     /// previous page (keyset, never OFFSET). At most <paramref name="pageSize"/> entries (1 to 5,000).
     /// </summary>
+    /// <param name="deferred">The months before the ranges that the arrangement covers: their deferred entries whose deferral ended by
+    /// <paramref name="deferredBy"/> are read too (prebill-review §3.6, as <see cref="StageAsync"/> stages them).</param>
     Task<IReadOnlyList<PrebillTimeItem>> PageTimeAsync(
-        IReadOnlyList<MatterDays> ranges, PrebillTimeCursor? after, int pageSize, DbTransaction? transaction, CancellationToken cancellationToken);
+        IReadOnlyList<MatterDays> ranges, PrebillTimeCursor? after, int pageSize, DbTransaction? transaction, CancellationToken cancellationToken,
+        IReadOnlyList<MatterDays>? deferred = null, DateOnly deferredBy = default);
 
     /// <summary>
     /// Marks these entries as on a Pre-bill, 500 at a time: each must still be Unbilled, not on a Pre-bill and at the version read.
@@ -36,6 +39,23 @@ public interface IPrebillItems
     Task UnlinkAsync(IReadOnlyCollection<Guid> ids, DbTransaction transaction, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Fills the Item Stage (<c>Tenancy.Contracts.ItemStage</c>) with the entries a unit bills, set-based, in the caller's transaction
+    /// (docs/specs/prebill-review.md §4 "Set-based emission"; ADR-0057 §7): the selectable entries of <paramref name="ranges"/> whose
+    /// deferral, if any, ended by the range's end; then the deferred entries of <paramref name="deferred"/> (the months before the ranges
+    /// that the arrangement covers) whose deferral ended by <paramref name="deferredBy"/> (§3.6: picked up whatever the batch's "from").
+    /// One <c>INSERT … SELECT</c> per 100 Matters each; the stage's key refuses an entry twice. Returns how many entries were staged. The
+    /// caller narrows the stage (periods, fixed-fee consumption) and links what is left with <see cref="LinkStagedAsync"/>.
+    /// </summary>
+    Task<int> StageAsync(IReadOnlyList<MatterDays> ranges, IReadOnlyList<MatterDays> deferred, DateOnly deferredBy, DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Links every staged entry at the version it was staged with: one <c>UPDATE … WHERE id IN (SELECT … FROM item_stage …)</c>. Fewer
+    /// than <paramref name="expected"/> throws <see cref="PrebillItemsChangedException"/> (an entry changed or was taken since; the unit
+    /// retries, ADR-0047 §5).
+    /// </summary>
+    Task LinkStagedAsync(int expected, DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Marks the Billing Review of these entries Reviewed because their Pre-bill section was concluded (docs/specs/prebill-review.md
     /// §3.1 "Conclusion"; LegalDesk 12 writes the reviewed flag back at conclusion): only those on a Pre-bill, still Pending and not
     /// Rejected; the others are left as they are. Each one gets a billing history row <c>mark-reviewed</c> whose change names
@@ -43,10 +63,101 @@ public interface IPrebillItems
     /// order (lock level 4 of §3.8.8). Returns how many were marked.
     /// </summary>
     Task<int> MarkReviewedAsync(IReadOnlyCollection<Guid> ids, string source, string user, DateTimeOffset now, DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A Pre-bill reviewer's edit of these entries (docs/specs/prebill-review.md §3.1, §3.4; ADR-0057 §1-§2b), in Billing's transaction
+    /// (lock level 4 of §3.8.8, after the caller locked their sections): the same rules and refusals as <i>Revisão por caso</i>, through the
+    /// Pre-bill's lock exception: only entries on a Pre-bill, Unbilled, not Billing-Reviewed; the day and Activity Type also on Approved
+    /// entries, never Cut-off checked. Each entry is answered on its own with its facts before and after; each changed entry gets a history
+    /// row of kind <c>Prebill</c> with the Pre-bill's number and <see cref="PrebillEdit.RequestKey"/>. Who may (Section Reviewer or
+    /// <c>prebills.review-edit</c>, the per-action Permission) is the caller's check; one's own time is checked here. ≤ 500 entries.
+    /// </summary>
+    Task<IReadOnlyList<PrebillEditResult>> ReviewEditAsync(PrebillEdit edit, DbTransaction transaction, CancellationToken cancellationToken);
 }
 
-/// <summary>A time line's text on a Pre-bill page: its entry's Narrative and Activity Type.</summary>
-public sealed record PrebillTimeText(string? Narrative, string? ActivityType);
+/// <summary>The edits a Pre-bill reviewer makes on its entries (docs/specs/prebill-review.md §3.14 actions).</summary>
+public static class PrebillEditActions
+{
+    public const string MarkReviewed = "mark-reviewed";
+    public const string UndoReview = "undo-review";
+    public const string SetBillableTime = "set-billable-time";
+    public const string SetProductiveTime = "set-productive-time";
+    public const string EditNarrative = "edit-narrative";
+    public const string SetBilledAs = "set-billed-as";
+    public const string SetDay = "set-day";
+    public const string SetActivityType = "set-activity-type";
+    public const string SetBillable = "set-billable";
+    public const string RestoreOriginal = "restore-original";
+
+    public static readonly IReadOnlyList<string> All =
+        [MarkReviewed, UndoReview, SetBillableTime, SetProductiveTime, EditNarrative, SetBilledAs, SetDay, SetActivityType, SetBillable, RestoreOriginal];
+}
+
+/// <summary>
+/// One act on entries of a Pre-bill: the action and its value (the same for every entry; null Minutes with <c>set-billable-time</c> or
+/// <c>set-productive-time</c> follows the Worked Time again), who and when, the Pre-bill's number and the act's request key. The actor's
+/// own entries may be billing-edited only on the Matters of <paramref name="OwnTimeMatters"/> (the sections they review, ADR-0053 §6), and
+/// their billed-as never.
+/// </summary>
+public sealed record PrebillEdit(
+    string Action, IReadOnlyList<PrebillEditItem> Items, long PrebillNumber, string RequestKey, string User, DateTimeOffset Now, Guid? OwnProfessionalId,
+    IReadOnlySet<Guid> OwnTimeMatters, string? Justification = null, int? Minutes = null, bool? Billable = null, string? Narrative = null,
+    Guid? ProfessionalId = null, DateOnly? Day = null, Guid? ActivityTypeId = null)
+{
+    /// <summary>
+    /// For <c>restore-original</c>: the fields (<see cref="PrebillRestoreFields"/>) the User may put back, each by its own Permission;
+    /// the others stay as they are and are named in <see cref="PrebillEditResult.Kept"/>. All of them when null.
+    /// </summary>
+    public IReadOnlySet<string>? RestoreFields { get; init; }
+}
+
+/// <summary>The fields <c>restore-original</c> puts back (docs/specs/prebill-review.md §3.4 "Back to original").</summary>
+public static class PrebillRestoreFields
+{
+    public const string BillableMinutes = "billableMinutes";
+    public const string Billable = "billable";
+    public const string BilledAs = "billedAsProfessionalId";
+    public const string Day = "workedOn";
+    public const string ActivityType = "activityTypeId";
+    public const string Narrative = "narrative";
+}
+
+/// <summary>An entry of the act, with the version the User read (null: not checked) and, for <c>restore-original</c>, its originals.</summary>
+public sealed record PrebillEditItem(Guid EntryId, int? Version = null, PrebillEntryOriginal? Original = null);
+
+/// <summary>
+/// The entry's values when its line joined the Pre-bill (docs/specs/prebill-review.md §3.1 "Originals on the line"); the Narrative is
+/// the one before the first change of this Pre-bill, found in the entry's history from <paramref name="JoinedAt"/> on.
+/// </summary>
+public sealed record PrebillEntryOriginal(int? BillableMinutes, bool Billable, Guid BilledAsProfessionalId, DateOnly Day, Guid ActivityTypeId, DateTimeOffset JoinedAt);
+
+/// <summary>One entry's answer: done (<paramref name="Code"/> null, with its facts before and after) or refused with a code.</summary>
+public sealed record PrebillEditResult(Guid EntryId, string? Code, string? Message, PrebillEntryFacts? Before, PrebillEntryFacts? After)
+{
+    /// <summary>For <c>restore-original</c>: the fields that differ from the original but stayed, for want of their Permission.</summary>
+    public IReadOnlyList<string>? Kept { get; init; }
+
+    public bool Ok => Code is null;
+}
+
+/// <summary>What a Pre-bill line shows and is valued from, read from its Time Entry.</summary>
+public sealed record PrebillEntryFacts(
+    Guid MatterId, Guid ProfessionalId, Guid BilledAsProfessionalId, DateOnly Day, Guid ActivityTypeId, int WorkedMinutes, int? BillableMinutesSet,
+    int? ProductiveMinutesSet, bool Billable, string? Narrative, string ApprovalStatus, string BillingReviewStatus, int Version)
+{
+    public int BillableMinutes => BillableMinutesSet ?? WorkedMinutes;
+
+    public int ProductiveMinutes => ProductiveMinutesSet ?? WorkedMinutes;
+
+    /// <summary>The line's review state as generation wrote it: <c>approval/billingReview</c>.</summary>
+    public string ReviewState => $"{ApprovalStatus}/{BillingReviewStatus}";
+}
+
+/// <summary>
+/// A time line's entry on a Pre-bill page: its Narrative and Activity Type and, for the review grid (docs/specs/prebill-review.md
+/// §3.15), its times, billable flag, review states, worker and version as they are now.
+/// </summary>
+public sealed record PrebillTimeText(string? Narrative, string? ActivityType, PrebillEntryFacts? Facts = null, bool ActivityZeroesTime = false);
 
 /// <summary>The days of one Matter a unit bills: from <paramref name="From"/> (null: everything pending) to <paramref name="To"/>.</summary>
 public sealed record MatterDays(Guid MatterId, DateOnly? From, DateOnly To);
@@ -57,7 +168,7 @@ public sealed record MatterDays(Guid MatterId, DateOnly? From, DateOnly To);
 /// </summary>
 public sealed record PrebillTimeItem(
     Guid Id, Guid MatterId, DateOnly WorkedOn, int BillableMinutes, Guid ProfessionalId, Guid BilledAsProfessionalId, string ApprovalStatus, int Version,
-    string BillingReviewStatus = "")
+    string BillingReviewStatus = "", DateOnly? DeferredUntil = null)
 {
     public PrebillTimeCursor Cursor => new(MatterId, WorkedOn, Id);
 }

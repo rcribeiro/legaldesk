@@ -100,6 +100,12 @@ public enum ReviewKind
 
     /// <summary>The Billing Review and the billing fields.</summary>
     Billing,
+
+    /// <summary>
+    /// A billing field changed by a reviewer from a Pre-bill (docs/specs/prebill-review.md §3.1, §3.16): the changes name the Pre-bill's
+    /// number, and the row carries the act's request key, so an act's rows are found together.
+    /// </summary>
+    Prebill,
 }
 
 /// <summary>One field a review action changed, with the values before and after (ADR-0053 §9).</summary>
@@ -145,6 +151,11 @@ public sealed class TimeEntryApprovalChange
     public string ChangedBy { get; private set; }
     public DateTimeOffset ChangedAt { get; private set; }
 
+    /// <summary>The Pre-bill act's request key (its <c>Idempotency-Key</c>), on <see cref="ReviewKind.Prebill"/> rows; null on the others.</summary>
+    public string? RequestKey { get; private set; }
+
+    public const int RequestKeyMaxLength = 100;
+
     public static TimeEntryApprovalChange Of(Guid timeEntryId, string action, ApprovalStatus status, string? reasons, string? text, string user, DateTimeOffset now) =>
         new()
         {
@@ -165,6 +176,16 @@ public sealed class TimeEntryApprovalChange
         var row = Of(timeEntryId, action, status, null, text, user, now);
         row.Kind = kind;
         row.Changes = changes is null or [] ? null : System.Text.Json.JsonSerializer.Serialize(changes, Json);
+        return row;
+    }
+
+    /// <summary>A Pre-bill reviewer's change (kind <see cref="ReviewKind.Prebill"/>): the fields, the Pre-bill's number and the act's key.</summary>
+    public static TimeEntryApprovalChange OfPrebill(
+        Guid timeEntryId, string action, ApprovalStatus status, IReadOnlyList<FieldChange> changes, long prebillNumber, string requestKey, string? text, string user,
+        DateTimeOffset now)
+    {
+        var row = OfBilling(timeEntryId, action, status, [.. changes, new FieldChange("prebill", null, prebillNumber)], text, user, now, ReviewKind.Prebill);
+        row.RequestKey = requestKey.Length > RequestKeyMaxLength ? requestKey[..RequestKeyMaxLength] : requestKey;
         return row;
     }
 

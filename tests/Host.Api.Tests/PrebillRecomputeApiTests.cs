@@ -252,6 +252,31 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
             await Task.WhenAll(work);
         }
 
+        // The fence itself: an edit lands between a pass's computation and its write. The pass writes nothing (Retry), the next one
+        // computes again from the edited groups.
+        var retried = 0;
+        var edited = 0;
+        var (s1, _) = await SectionsAsync(s, prebill);
+        PrebillLayerWriter.RetriedForTests = id => { if (id == prebill) { Interlocked.Increment(ref retried); } };
+        PrebillLayerWriter.BeforeFenceForTests = async id =>
+        {
+            if (id == prebill && Interlocked.Exchange(ref edited, 1) == 0)
+            {
+                await EditAsync(s, prebill, s1.MatterId, 42, 777.77m);
+            }
+        };
+        try
+        {
+            await EditAsync(s, prebill, s1.MatterId, 36, 555.55m);
+            await s.RunHandlerAsync(PrebillRespread.Kind, prebill);
+        }
+        finally
+        {
+            PrebillLayerWriter.BeforeFenceForTests = null;
+            PrebillLayerWriter.RetriedForTests = null;
+        }
+
+        Assert.True(retried >= 1, "the fenced write never found an edit since its read");
         await s.RunHandlerAsync(PrebillRespread.Kind, prebill);
         Assert.False((await DriftAsync(s, prebill)).Any); // sections, lines, Payor totals, totals and the Cap Ledger
         await using var scope = s.Scope();
@@ -259,6 +284,157 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
         var totals = await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, s.Ct);
         Assert.Equal((totals.RespreadGeneration, (Guid?)null), (totals.CleanGeneration, totals.RespreadLeaseToken));
         Assert.False(await db.PrebillMatters.AnyAsync(x => x.PrebillId == prebill && x.SpreadPending, s.Ct));
+    }
+
+    /// <summary>
+    /// A lease whose holder died (lapsed, another job's token) is taken over by the next job, which settles the Pre-bill and gives the
+    /// lease back; the dead holder's late release (its own token) never frees a lease another job holds.
+    /// </summary>
+    [Fact(Timeout = 180_000)]
+    public async Task A_lapsed_respread_lease_is_taken_over_and_a_stale_release_never_frees_the_new_holder()
+    {
+        var s = await SetupAsync("pr_lease");
+        await using var _ = s;
+        Assert.Equal(TestContext.Current.CancellationToken, s.Ct);
+        var prebill = await GenerateAsync(s, [new { label = "Desconto fixo", kind = "FixedAmount", value = 100m }], owner => [new { personId = owner, share = 100m }]);
+        var (m1, _) = await SectionsAsync(s, prebill);
+        Assert.True(Assert.IsType<RecomputeDone>(await EditAsync(s, prebill, m1.MatterId, 60, 1234.56m)).RespreadNeeded);
+
+        var dead = Guid.NewGuid();
+        await using (var scope = s.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var writer = scope.ServiceProvider.GetRequiredService<PrebillLayerWriter>();
+            var now = DateTimeOffset.UtcNow;
+            Assert.True(await writer.TryLeaseAsync(prebill, dead, now.AddMinutes(-10), PrebillRespread.Lease, s.Ct)); // lapsed 5 min ago
+            Assert.False(await writer.TryLeaseAsync(prebill, Guid.NewGuid(), now.AddMinutes(-6), PrebillRespread.Lease, s.Ct)); // still held then
+        }
+
+        await s.RunHandlerAsync(PrebillRespread.Kind, prebill);
+        Assert.False((await DriftAsync(s, prebill)).Any);
+        await using (var scope = s.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var writer = scope.ServiceProvider.GetRequiredService<PrebillLayerWriter>();
+            var totals = await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, s.Ct);
+            Assert.Equal((totals.RespreadGeneration, (Guid?)null, (DateTimeOffset?)null), (totals.CleanGeneration, totals.RespreadLeaseToken, totals.RespreadLeaseUntil));
+
+            // A new holder; the dead one's release comes late: the lease stays the new holder's, renewable only by it.
+            var holder = Guid.NewGuid();
+            Assert.True(await writer.TryLeaseAsync(prebill, holder, DateTimeOffset.UtcNow, PrebillRespread.Lease, s.Ct));
+            await writer.ReleaseLeaseAsync(prebill, dead, s.Ct);
+            Assert.False(await writer.RenewLeaseAsync(prebill, dead, DateTimeOffset.UtcNow.AddMinutes(5), s.Ct));
+            Assert.True(await writer.RenewLeaseAsync(prebill, holder, DateTimeOffset.UtcNow.AddMinutes(5), s.Ct));
+            Assert.Equal(holder, (await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, s.Ct)).RespreadLeaseToken);
+            await writer.ReleaseLeaseAsync(prebill, holder, s.Ct);
+        }
+    }
+
+    /// <summary>
+    /// A Pre-bill canceled while its re-spread is still owed: the next job clears its sections' marks and its generation, queues
+    /// nothing, and nothing counts it dirty again (no endless chain of jobs). And a chain that never reaches clean stops at its cap.
+    /// </summary>
+    [Fact(Timeout = 180_000)]
+    public async Task A_Pre_bill_canceled_while_its_respread_is_owed_queues_no_more_jobs()
+    {
+        var s = await SetupAsync("pr_cancelq");
+        await using var _ = s;
+        Assert.Equal(TestContext.Current.CancellationToken, s.Ct);
+        var prebill = await GenerateAsync(s, [new { label = "Desconto fixo", kind = "FixedAmount", value = 100m }], owner => [new { personId = owner, share = 100m }]);
+        var (m1, _) = await SectionsAsync(s, prebill);
+        Assert.True(Assert.IsType<RecomputeDone>(await EditAsync(s, prebill, m1.MatterId, 60, 1234.56m)).RespreadNeeded);
+        var row = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", s.Ct))!;
+        await s.Api.PostAsJsonAsync($"/api/prebills/{prebill}/cancel", new { version = (int)row["version"]!, reason = "Refazer" }, s.Ct).OkAsync(s.Ct);
+
+        async Task<int> QueuedAsync()
+        {
+            await using var scope = s.Scope();
+            return await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Jobs.Infrastructure.JobsDbContext>().Jobs
+                .CountAsync(j => j.Kind == PrebillRespread.Kind && j.SubjectId == prebill && j.State == LegalDesk.Platform.Jobs.Domain.JobState.Queued, s.Ct);
+        }
+
+        var before = await QueuedAsync();
+        await s.RunHandlerAsync(PrebillRespread.Kind, prebill);
+        await s.RunHandlerAsync(PrebillRespread.Kind, prebill);
+        Assert.Equal(before, await QueuedAsync());
+        await using (var scope = s.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var writer = scope.ServiceProvider.GetRequiredService<PrebillLayerWriter>();
+            Assert.False(await db.PrebillMatters.AnyAsync(x => x.PrebillId == prebill && x.SpreadPending, s.Ct));
+            var totals = await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, s.Ct);
+            Assert.Equal((totals.RespreadGeneration, 0), (totals.CleanGeneration, totals.RespreadRequeues));
+            Assert.False(await writer.DirtyAsync(prebill, s.Ct));
+
+            // The cap: counted one by one up to MaxRequeues, then refused (the chain stops; the nightly check starts a new one).
+            for (var n = 1; n <= PrebillRespread.MaxRequeues; n++)
+            {
+                Assert.Equal(n, await writer.CountRequeueAsync(prebill, PrebillRespread.MaxRequeues, s.Ct));
+            }
+
+            Assert.Null(await writer.CountRequeueAsync(prebill, PrebillRespread.MaxRequeues, s.Ct));
+        }
+    }
+
+    /// <summary>
+    /// A chain that stopped at its cap (or whose job failed) starts again: by the next edit of the dirty Pre-bill, and by an act refused
+    /// with recalculating; either way the Pre-bill reaches clean.
+    /// </summary>
+    [Fact(Timeout = 180_000)]
+    public async Task A_stopped_respread_chain_starts_again_on_the_next_edit_or_a_recalculating_refusal()
+    {
+        var s = await SetupAsync("pr_kick");
+        await using var _ = s;
+        Assert.Equal(TestContext.Current.CancellationToken, s.Ct);
+        var prebill = await GenerateAsync(s, [new { label = "Desconto fixo", kind = "FixedAmount", value = 100m }], owner => [new { personId = owner, share = 100m }]);
+        var (m1, _) = await SectionsAsync(s, prebill);
+
+        async Task<int> QueuedAsync()
+        {
+            await using var scope = s.Scope();
+            return await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Jobs.Infrastructure.JobsDbContext>().Jobs
+                .CountAsync(j => j.Kind == PrebillRespread.Kind && j.SubjectId == prebill && j.State == LegalDesk.Platform.Jobs.Domain.JobState.Queued, s.Ct);
+        }
+
+        // Dirty, its chain stopped at the cap: the counter at MaxRequeues and no job left.
+        async Task StopTheChainAsync()
+        {
+            await using var scope = s.Scope();
+            await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Jobs.Infrastructure.JobsDbContext>().Jobs
+                .Where(j => j.Kind == PrebillRespread.Kind && j.SubjectId == prebill).ExecuteDeleteAsync(s.Ct);
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().PrebillTotals.Where(t => t.PrebillId == prebill)
+                .ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadRequeues, PrebillRespread.MaxRequeues), s.Ct);
+            Assert.Equal(0, await QueuedAsync());
+        }
+
+        async Task SettledAsync()
+        {
+            Assert.Equal(1, await QueuedAsync());
+            await using (var scope = s.Scope())
+            {
+                Assert.Equal(0, (await scope.ServiceProvider.GetRequiredService<BillingDbContext>().PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, s.Ct)).RespreadRequeues);
+            }
+
+            await s.RunHandlerAsync(PrebillRespread.Kind, prebill);
+            await using var after = s.Scope();
+            Assert.False(await after.ServiceProvider.GetRequiredService<PrebillLayerWriter>().DirtyAsync(prebill, s.Ct));
+            Assert.False((await DriftAsync(s, prebill)).Any);
+        }
+
+        // The next edit: already dirty, so not the clean-to-dirty enqueue; the kick starts a new chain.
+        Assert.True(Assert.IsType<RecomputeDone>(await EditAsync(s, prebill, m1.MatterId, 60, 1234.56m)).RespreadNeeded);
+        await StopTheChainAsync();
+        var again = Assert.IsType<RecomputeDone>(await EditAsync(s, prebill, m1.MatterId, 66, 1300.00m));
+        Assert.Equal((false, true), (again.RespreadNeeded, again.Spanning));
+        await SettledAsync();
+
+        // A conclusion refused with recalculating (its section waits for its spread amounts) starts one too.
+        Assert.True(Assert.IsType<RecomputeDone>(await EditAsync(s, prebill, m1.MatterId, 72, 1400.00m)).RespreadNeeded);
+        await StopTheChainAsync();
+        var refused = await s.Api.PostAsJsonAsync($"/api/prebills/{prebill}/sections/{m1.MatterId}/conclude", new { }, s.Ct);
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Contains("recalculating", await refused.Content.ReadAsStringAsync(s.Ct), StringComparison.Ordinal);
+        await SettledAsync();
     }
 
     /// <summary>Query budgets (spec §4): a local edit of one line, and one re-spread pass, whatever the Pre-bill's size.</summary>

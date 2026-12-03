@@ -41,7 +41,8 @@ internal sealed class PrebillExports(
             ("kind", r => r.Kind), ("billed_as", r => r.BilledAs), ("activity_type", r => r.ActivityType), ("narrative", r => r.Narrative),
             ("hours", r => r.Minutes is { } m ? Durations.ToDecimalHours(m) : null), ("rate", r => amounts ? r.Rate : null), ("rate_currency", r => r.RateCurrency),
             ("value", r => amounts ? r.Value : null), ("approval", r => r.Approval), ("billing_review", r => r.BillingReview),
-            ("instalment_number", r => r.InstalmentNumber), ("instalment_reference", r => r.InstalmentReference)]);
+            ("instalment_number", r => r.InstalmentNumber), ("instalment_reference", r => r.InstalmentReference), ("line_state", r => r.State),
+            ("edited", r => r.Edited)]);
     }
 
     internal static IQueryable<Prebill> Filtered(BillingDbContext context, PrebillQuery q)
@@ -159,7 +160,7 @@ internal sealed class PrebillExports(
             return new PrebillLineExportRow(
                 x.Number, matter?.Code, matter?.Title, l.Day, l.Kind, who is null ? null : $"{who.Initials} · {who.Name}", text?.ActivityType, text?.Narrative,
                 l.Minutes, l.Rate, l.RateCurrency, l.Value, review is [var a, ..] && a.Length > 0 ? a : null, review is [_, var b] && b.Length > 0 ? b : null,
-                number, reference);
+                number, reference, l.State, l.Edited);
         }).ToList();
     }
 
@@ -196,4 +197,4 @@ internal sealed record PrebillExportRow(
 internal sealed record PrebillLineExportRow(
     long PrebillNumber, string? MatterCode, string? MatterTitle, DateOnly Day, PrebillLineKind Kind, string? BilledAs, string? ActivityType,
     string? Narrative, int? Minutes, decimal? Rate, string? RateCurrency, decimal? Value, string? Approval, string? BillingReview, int? InstalmentNumber,
-    string? InstalmentReference);
+    string? InstalmentReference, PrebillLineState State = PrebillLineState.Billable, bool Edited = false);

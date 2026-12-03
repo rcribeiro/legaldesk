@@ -119,6 +119,12 @@ public sealed class PrebillTotalsRow
     /// <summary>Which job holds the lease: renewing and releasing it need this token, so a job whose lease lapsed never frees another's.</summary>
     public Guid? RespreadLeaseToken { get; private set; }
 
+    /// <summary>
+    /// How many times in a row a re-spread job queued the next one because the Pre-bill was still dirty (§3.8.4); back to 0 when a pass
+    /// writes the clean generation. At <c>PrebillRespread.MaxRequeues</c> the chain stops (logged) and the nightly check takes over.
+    /// </summary>
+    public int RespreadRequeues { get; private set; }
+
     /// <summary>The re-spread is behind: amounts that span Matters show "recalculando"; forward and issue answer <c>recalculating</c>.</summary>
     public bool Recalculating => RespreadGeneration != CleanGeneration;
 

@@ -90,6 +90,7 @@ public static class BillingModule
         services.AddScoped<Application.Prebills.PrebillBatchService>();
         services.AddScoped<Application.Prebills.PrebillBatchProgress>();
         services.TryAddScoped<Application.Prebills.IPrebillGenerator, Application.Prebills.EmissionGenerator>();
+        services.TryAddSingleton<Application.Prebills.EmissionOptions>();
         services.AddScoped<Application.Prebills.PrebillValuesChanged>();
         services.AddScoped<Application.Prebills.IValuationReader, Application.Prebills.ValuationReader>();
         services.AddJobHandler<Application.Prebills.PrebillBatchExpansion>();
@@ -97,7 +98,9 @@ public static class BillingModule
         // The stored layers and their recompute (prebill-review §3.8): local by difference, the re-spread in the background, the nightly check.
         services.AddScoped<Application.Prebills.PrebillRecompute>();
         services.AddScoped<Application.Prebills.PrebillLayerWriter>();
+        services.AddScoped<Application.Prebills.PrebillRespreadKick>();
         services.AddScoped<Application.Prebills.PrebillReviewRequests>();
+        services.AddScoped<Application.Prebills.PrebillReviewEdits>(); // review edits written to the Time Entry (prebill-review §3.1, plan step 8)
         services.AddScoped<Application.Prebills.PrebillReviewerFlows>();
         services.AddScoped<Application.Prebills.PrebillSectionReview>();
         services.TryAddSingleton(new Application.Prebills.PrebillReviewOptions());

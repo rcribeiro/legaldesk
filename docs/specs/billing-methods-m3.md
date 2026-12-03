@@ -127,6 +127,7 @@ Every write happens in the unit's transaction (PE §3.4 step 9), under the arran
 |---|---|---|
 | `cap-exhausted` | Overall cap remaining ≤ 0 and `billing.billWhenCapExhausted` off | The arrangement's cap, or the setting |
 | `excess-terms-incomplete` | Misto without excess frequency or allowance, or Valor mínimo without minimum or, when migrated, without its variant (§3.3) | The arrangement |
+| `deferred-outside-period` (prebill-review step 6) | A deferred entry (prebill-review §3.6) of a Valor mínimo or Misto arrangement dated before its fixed reference start or after its end, so no Minimum or Excess Period can ever bill it (an entry dated in a period already billed bills as a late entry, §3.3). The unit bills nothing until it is placed | The arrangement's reference start, or the entry's deferral |
 | `period-already-on-prebill` | An Excess or Minimum Period the batch would bill is on an open Pre-bill | That Pre-bill |
 | `cap-consumption-unknown` (step 5) | A migrated overall cap whose SISJURI consumption hasn't been brought over (`caps_from_preload` without `cap_legacy_consumed`): its remaining is unknown. Cleared only by a Pre-load re-run (owner decision 2026-12-02) | The next Pre-load (cap pass) |
 | `cap-ledger-mismatch` (step 5b) | The nightly check finds an arrangement's `cap_reserved` or `carried_balance` differing from its Cap Ledger's sums; both values in the detail; never fixed by the check, resolved when they add up again; not resolved by a Pre-bill unit | Support |

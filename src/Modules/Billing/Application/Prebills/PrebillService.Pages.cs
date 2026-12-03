@@ -113,10 +113,14 @@ internal sealed partial class PrebillService
         var info = await matters.GetAsync([matterId], ct);
         var flow = PrebillMatter.ParseFlow(section.ReviewerFlow);
         var reviewers = await ReviewerNamesAsync(flow.Append(section.ReviewerProfessionalId ?? Guid.Empty).Where(g => g != Guid.Empty), ct);
+        // Every line of the section, in the totals or not (a non-billable line stays visible, prebill-review §3.4): the lines grid's
+        // length. An index-only count over (prebill_id, matter_position, line_ordinal).
+        var position = section.Position;
+        var lineRows = await db.PrebillLines.AsNoTracking().CountAsync(l => l.PrebillId == id && l.MatterPosition == position, ct);
         return new PrebillSectionDetail(SectionRow(section, info, amounts, reviewers),
             lines.Where(l => l.PayorId is null).Select(l => DiscountView(l, amounts)).ToList(), payors,
             flow.Select((p, i) => new PrebillFlowStep(i, p, reviewers.GetValueOrDefault(p)?.Initials, reviewers.GetValueOrDefault(p)?.Name, i == section.ReviewerStep)).ToList(),
-            section.ConcludedBy, section.ConcludedAt, section.ReturnedBy, section.ReturnedAt);
+            section.ConcludedBy, section.ConcludedAt, section.ReturnedBy, section.ReturnedAt, lineRows);
     }
 
     /// <summary>A section's Payors after the first page, by keyset on position, 50 a page. 4 queries.</summary>
@@ -304,8 +308,8 @@ internal sealed partial class PrebillService
                 return Outcome<PrebillProfessionalPage>.Missing();
             }
 
-            // A Pre-bill generated before groups were stored, until the nightly layer check backfills them: its lines, as before.
-            groups = await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == id && l.BilledAsId != null)
+            // A Pre-bill generated before groups were stored, until the nightly layer check backfills them: its billed lines, as before.
+            groups = await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == id && l.BilledAsId != null && l.State == PrebillLineState.Billable)
                 .GroupBy(l => new { l.BilledAsId, l.Rate, l.RateCurrency, l.Factor })
                 .Select(g => new { g.Key.BilledAsId, g.Key.Rate, g.Key.RateCurrency, g.Key.Factor, Lines = g.Count(), Minutes = g.Sum(l => l.Minutes ?? 0), Value = g.Sum(l => l.Value) })
                 .ToListAsync(ct);
@@ -602,7 +606,7 @@ public sealed record PrebillSectionPayorPage(IReadOnlyList<PrebillSectionPayorRo
 
 public sealed record PrebillSectionDetail(
     PrebillSectionRow Section, IReadOnlyList<PrebillDiscountView> DiscountLines, PrebillSectionPayorPage Payors, IReadOnlyList<PrebillFlowStep> Flow,
-    string? ConcludedBy, DateTimeOffset? ConcludedAt, string? ReturnedBy, DateTimeOffset? ReturnedAt);
+    string? ConcludedBy, DateTimeOffset? ConcludedAt, string? ReturnedBy, DateTimeOffset? ReturnedAt, int LineRows = 0);
 
 public sealed record PrebillContactView(Guid ContactId, Guid PersonId, string? Name, bool Primary);
 

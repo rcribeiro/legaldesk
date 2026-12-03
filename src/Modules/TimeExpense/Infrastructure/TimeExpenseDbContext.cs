@@ -14,6 +14,13 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure;
 /// </summary>
 public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
 {
+    /// <summary>
+    /// The first key of Oracle's IX_TIME_ENTRY_DEFERRED (ProductiveTimeAndDeferral migration): a query must filter by this same
+    /// expression for Oracle to use that function-based index (<c>PrebillItems.StageAsync</c>); a test reads the index's expression back
+    /// from the data dictionary and compares, so the two can't drift apart.
+    /// </summary>
+    internal static string OracleDeferredMatter(string alias = "") => $"CASE WHEN {alias}DEFERRED_UNTIL IS NOT NULL THEN {alias}MATTER_ID END";
+
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Professional> Professionals => Set<Professional>();
     public DbSet<StatusChange> StatusChanges => Set<StatusChange>();
@@ -261,6 +268,14 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         approvalChange.ToTable(t => t.HasAllowedValues<ReviewKind>(this, "kind"));
         approvalChange.Property(c => c.Kind).HasConversion<string>().HasMaxLength(10).HasDefaultValue(ReviewKind.Quality);
         approvalChange.JsonColumn(c => c.Changes, this, "changes");
+        // A Pre-bill act's rows by its request key, for its undo (prebill-review.md §3.8.7, §3.16): partial on PostgreSQL; on Oracle a
+        // plain index, which leaves the null keys of every other row out anyway.
+        approvalChange.Property(c => c.RequestKey).HasMaxLength(TimeEntryApprovalChange.RequestKeyMaxLength);
+        var byKey = approvalChange.HasIndex(c => c.RequestKey);
+        if (!this.IsOracle())
+        {
+            byKey.HasFilter("request_key IS NOT NULL");
+        }
 
         // The Matter picker's Favoritos (docs/specs/matter-search.md); matter_id references Legal's matter (SQL in the migration).
         // The Matter review route (ADR-0053 §3): matter_id's foreign key to Legal's matter is SQL in the migration (ADR-0031);

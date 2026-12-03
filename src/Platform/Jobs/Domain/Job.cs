@@ -56,7 +56,8 @@ public sealed class Job
 
     public string? ErrorCode { get; private set; }
 
-    public static Job Queue(string kind, Guid subjectId, string requestedBy, DateTimeOffset now) => new()
+    /// <param name="notBefore">No worker claims it before then (a backoff); earlier than <paramref name="now"/> means at once.</param>
+    public static Job Queue(string kind, Guid subjectId, string requestedBy, DateTimeOffset now, DateTimeOffset notBefore = default) => new()
     {
         Id = Guid.CreateVersion7(now),
         Kind = kind,
@@ -64,7 +65,7 @@ public sealed class Job
         RequestedBy = requestedBy,
         State = JobState.Queued,
         QueuedAt = now,
-        NextAttemptAt = now,
+        NextAttemptAt = notBefore > now ? notBefore : now,
     };
 }
 
