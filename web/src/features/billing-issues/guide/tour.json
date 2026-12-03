@@ -34,6 +34,20 @@
           "optional": true
         },
         {
+          "target": "[data-tour='billing-issues-client']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Cliente",
+            "en": "Client",
+            "es": "Cliente"
+          },
+          "body": {
+            "pt-BR": "Escolha um cliente para ver só as pendências das regras dele.",
+            "en": "Choose a client to see only the issues of its arrangements.",
+            "es": "Elige un cliente para ver solo los pendientes de sus acuerdos."
+          }
+        },
+        {
           "target": "[data-tour='status-tabs']",
           "title": {
             "pt-BR": "Abertas, resolvidas e descartadas",

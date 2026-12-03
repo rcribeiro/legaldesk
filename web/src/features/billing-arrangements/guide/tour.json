@@ -13,15 +13,15 @@
       "es": "encontrar-un-acuerdo"
     },
     "/billing-arrangements/new": {
-      "pt-BR": "a-regra-de-cada-caso",
-      "en": "each-matter-s-own-arrangement",
-      "es": "el-acuerdo-de-cada-asunto"
+      "pt-BR": "a-tela-da-regra",
+      "en": "the-arrangement-page",
+      "es": "la-pantalla-del-acuerdo"
     },
     "/billing-arrangements/fee-types": { "pt-BR": "tipos-de-honorario", "en": "fee-types", "es": "tipos-de-honorario" },
     "/billing-arrangements/:id": {
-      "pt-BR": "a-regra-de-cada-caso",
-      "en": "each-matter-s-own-arrangement",
-      "es": "el-acuerdo-de-cada-asunto"
+      "pt-BR": "a-tela-da-regra",
+      "en": "the-arrangement-page",
+      "es": "la-pantalla-del-acuerdo"
     }
   },
   "tours": [
@@ -102,6 +102,51 @@
       "id": "editor",
       "routes": ["/billing-arrangements/new", "/billing-arrangements/:id"],
       "steps": [
+        {
+          "target": "[data-tour='arrangement-generate']",
+          "only": ["/billing-arrangements/:id"],
+          "optional": true,
+          "title": {
+            "pt-BR": "Gerar pré-fatura",
+            "en": "Generate pre-bill",
+            "es": "Generar prefactura"
+          },
+          "body": {
+            "pt-BR": "Gera a pré-fatura só desta regra, para o período que você escolher. Uma regra inativa ou incompleta não gera.",
+            "en": "Generates the pre-bill of this arrangement only, for the period you choose. An inactive or incomplete arrangement doesn't generate one.",
+            "es": "Genera la prefactura solo de este acuerdo, para el período que elijas. Un acuerdo inactivo o incompleto no la genera."
+          }
+        },
+        {
+          "target": "[data-tour='arrangement-missing']",
+          "only": ["/billing-arrangements/:id"],
+          "optional": true,
+          "title": {
+            "pt-BR": "Falta para faturar",
+            "en": "Missing before it can bill",
+            "es": "Falta para facturar"
+          },
+          "body": {
+            "pt-BR": "O que a regra ainda precisa para ficar pronta para faturar. Ela pode ser salva assim, mas não fatura.",
+            "en": "What the arrangement still needs to be ready to bill. It can be saved like this, but it doesn't bill.",
+            "es": "Lo que el acuerdo aún necesita para quedar listo para facturar. Puede guardarse así, pero no factura."
+          }
+        },
+        {
+          "target": "[data-tour='arrangement-actions']",
+          "only": ["/billing-arrangements/:id"],
+          "optional": true,
+          "title": {
+            "pt-BR": "Ações da regra",
+            "en": "Arrangement actions",
+            "es": "Acciones del acuerdo"
+          },
+          "body": {
+            "pt-BR": "Inativar encerra a abrangência no último mês que você informar; Ativar volta a regra a faturar.",
+            "en": "Deactivate ends coverage in the last month you enter; Activate lets the arrangement bill again.",
+            "es": "Desactivar termina la cobertura en el último mes que indiques; Activar hace que el acuerdo vuelva a facturar."
+          }
+        },
         {
           "target": "[data-tour='arrangement-form']",
           "title": {
@@ -184,6 +229,20 @@
           "optional": true
         },
         {
+          "target": "[data-tour='arrangement-method-terms']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Mínimo e limites",
+            "en": "Minimum and caps",
+            "es": "Mínimo y topes"
+          },
+          "body": {
+            "pt-BR": "Nos tipos de honorário misto, valor mínimo ou com limite, informe aqui o que o tipo exige.",
+            "en": "For mixed, minimum or capped fee types, enter here what the fee type requires.",
+            "es": "En los tipos de honorario mixto, de valor mínimo o con tope, indica aquí lo que el tipo exige."
+          }
+        },
+        {
           "target": "[data-tour='arrangement-presentation']",
           "title": {
             "pt-BR": "Apresentação na fatura",
@@ -196,6 +255,20 @@
             "es": "Una sección por asunto, o todos los asuntos bajo un solo título."
           },
           "optional": true
+        },
+        {
+          "target": "[data-tour='arrangement-billing-stopped']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Encerrar cobrança",
+            "en": "Stop billing",
+            "es": "Suspender facturación"
+          },
+          "body": {
+            "pt-BR": "Marque o tipo de lançamento que não deve mais ser faturado, com o motivo, sem inativar a regra; os lançamentos ficam pendentes até você desmarcar.",
+            "en": "Tick the kind of item that should no longer be billed, with the reason, without deactivating the arrangement; its items wait until you untick it.",
+            "es": "Marca el tipo de registro que ya no debe facturarse, con el motivo, sin desactivar el acuerdo; sus registros esperan hasta que lo desmarques."
+          }
         },
         {
           "target": "[data-tour='arrangement-save']",

@@ -43,3 +43,32 @@ test("a guide table renders as a table with header cells in the page's section",
     await page.evaluate(() => document.documentElement.clientWidth),
   );
 });
+
+// A form page opens at the section about filling it in, and its required pickers are listed as required.
+test("on Lançar horas the help panel opens at the form's section and lists the required pickers", async ({ page }) => {
+  await signIn(page, "bruno.lawyer");
+  await page.goto("/time-entries/new");
+  await expect(page.locator("main [data-field]").first()).toBeVisible();
+  await page.getByRole("button", { name: "Ajuda" }).click();
+
+  const panel = page.getByTestId("help-panel");
+  await expect(panel.getByRole("heading", { name: "Ajuda: Lançar horas rapidamente" })).toBeVisible();
+  const caso = panel.getByTestId("help-fields").locator("dt", { hasText: /^Caso/ });
+  await expect(caso).toContainText("obrigatório");
+});
+
+// A page with several parts opens at an overview that links each part's section in the whole guide.
+test("a pre-bill's help opens at the page overview, whose links open the whole guide", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  await page.goto("/prebills");
+  await page.getByRole("button", { name: "Ajuda" }).click();
+
+  const panel = page.getByTestId("help-panel");
+  const pageSection = panel.getByTestId("help-page-section");
+  await expect(pageSection.getByRole("heading", { name: "A lista de pré-faturas" })).toBeVisible();
+  await expect(pageSection).toContainText("Minhas revisões");
+  await pageSection.getByRole("link", { name: "gere novas pré-faturas" }).click();
+  await expect(
+    panel.getByTestId("help-whole-guide").getByRole("heading", { name: "Gerar pré-faturas" }),
+  ).toBeInViewport();
+});

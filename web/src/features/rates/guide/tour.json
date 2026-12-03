@@ -89,6 +89,20 @@
           }
         },
         {
+          "target": "[data-tour='new-rate-version']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Nova vigência",
+            "en": "New effective month",
+            "es": "Nueva vigencia"
+          },
+          "body": {
+            "pt-BR": "Escolha o mês em que os novos valores começam a valer. A vigência nova começa com os valores da anterior; altere só o que muda e salve.",
+            "en": "Choose the month the new rates start. The new effective month starts with the previous rates; change only what changes and save.",
+            "es": "Elige el mes en que empiezan los nuevos valores. La nueva vigencia empieza con los valores de la anterior; cambia solo lo que cambia y guarda."
+          }
+        },
+        {
           "target": "[data-tour='rate-table-rates']",
           "title": {
             "pt-BR": "Valor-hora por categoria",

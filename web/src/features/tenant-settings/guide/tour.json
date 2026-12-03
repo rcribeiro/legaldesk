@@ -60,6 +60,45 @@
           "optional": true
         },
         {
+          "target": "[data-tour='settings-exports']",
+          "title": {
+            "pt-BR": "Exportações",
+            "en": "Exports",
+            "es": "Exportaciones"
+          },
+          "body": {
+            "pt-BR": "Por quantos dias um arquivo exportado fica disponível para baixar.",
+            "en": "How many days an exported file stays available to download.",
+            "es": "Cuántos días un archivo exportado queda disponible para descargar."
+          }
+        },
+        {
+          "target": "[data-tour='settings-holidays']",
+          "title": {
+            "pt-BR": "Feriados",
+            "en": "Holidays",
+            "es": "Feriados"
+          },
+          "body": {
+            "pt-BR": "Escolha se os feriados nacionais do próximo ano entram sozinhos no calendário do escritório.",
+            "en": "Choose whether next year's national holidays are added to the firm's calendar by themselves.",
+            "es": "Elige si los feriados nacionales del próximo año entran solos en el calendario del estudio."
+          }
+        },
+        {
+          "target": "[data-tour='settings-indicators']",
+          "title": {
+            "pt-BR": "Cotações",
+            "en": "Exchange rates",
+            "es": "Tipos de cambio"
+          },
+          "body": {
+            "pt-BR": "Qual cotação vale quando o mesmo dia tem duas, quantos dias úteis para trás procurar uma cotação e se a PTAX é importada do Banco Central.",
+            "en": "Which rate applies when a day has two, how many business days back to look for a rate, and whether PTAX is imported from the Central Bank.",
+            "es": "Qué tipo de cambio vale cuando el mismo día tiene dos, cuántos días hábiles hacia atrás buscar uno y si la PTAX se importa del Banco Central."
+          }
+        },
+        {
           "target": "[data-tour='settings-fixed-fee']",
           "title": {
             "pt-BR": "Honorário fixo",
@@ -98,6 +137,19 @@
             "pt-BR": "Como os casos são numerados (por cliente ou para todo o escritório), o formato do código do caso, com um exemplo, e se o código pode ser digitado.",
             "en": "How matters are numbered (per client or for the whole firm), the matter number format, with an example, and whether numbers may be typed.",
             "es": "Cómo se numeran los asuntos (por cliente o para todo el estudio), el formato del código del asunto, con un ejemplo, y si el código se puede escribir."
+          }
+        },
+        {
+          "target": "[data-tour='settings-valuation']",
+          "title": {
+            "pt-BR": "Valor das horas",
+            "en": "Value of time",
+            "es": "Valor de las horas"
+          },
+          "body": {
+            "pt-BR": "Como o valor de cada lançamento é arredondado e se as pré-faturas esperam a revisão por caso.",
+            "en": "How each entry's value is rounded and whether pre-bills wait for matter review.",
+            "es": "Cómo se redondea el valor de cada registro y si las prefacturas esperan la revisión por asunto."
           }
         }
       ]

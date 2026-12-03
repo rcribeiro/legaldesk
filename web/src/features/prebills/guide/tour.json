@@ -9,9 +9,9 @@
   ],
   "sections": {
     "/prebills": {
-      "pt-BR": "gerar-pre-faturas",
-      "en": "generate-pre-bills",
-      "es": "generar-prefacturas"
+      "pt-BR": "a-lista-de-pre-faturas",
+      "en": "the-pre-bills-list",
+      "es": "la-lista-de-prefacturas"
     },
     "/prebills/:id": {
       "pt-BR": "casos-profissionais-e-historico",
@@ -86,9 +86,9 @@
             "es": "Mis revisiones, en revisión, revisadas"
           },
           "body": {
-            "pt-BR": "Minhas revisões traz as pré-faturas com um caso seu em aberto. Toda pré-fatura começa Em revisão e fica Revisada quando todos os casos são concluídos. As canceladas ficam com o motivo e o histórico.",
-            "en": "My reviews shows the pre-bills with a matter of yours still open. Every pre-bill starts In review and becomes Reviewed when every matter is done. Canceled ones keep their reason and history.",
-            "es": "Mis revisiones trae las prefacturas con un asunto tuyo abierto. Toda prefactura empieza En revisión y queda Revisada cuando todos los asuntos se concluyen. Las canceladas conservan su motivo e historial."
+            "pt-BR": "Minhas revisões traz as pré-faturas em que você revisa ou revisou um caso. Toda pré-fatura começa Em revisão e fica Revisada quando todos os casos são concluídos. As canceladas ficam com o motivo e o histórico.",
+            "en": "My reviews shows the pre-bills where you review or reviewed a matter. Every pre-bill starts In review and becomes Reviewed when every matter is done. Canceled ones keep their reason and history.",
+            "es": "Mis revisiones trae las prefacturas en las que revisas o revisaste un asunto. Toda prefactura empieza En revisión y queda Revisada cuando todos los asuntos se concluyen. Las canceladas conservan su motivo e historial."
           }
         },
         {
@@ -591,6 +591,19 @@
             "pt-BR": "Os lotes que você iniciou, do mais recente ao mais antigo.",
             "en": "The batches you started, newest first.",
             "es": "Los lotes que iniciaste, del más reciente al más antiguo."
+          }
+        },
+        {
+          "target": "[data-tour='batches-generate']",
+          "title": {
+            "pt-BR": "Gerar pré-faturas",
+            "en": "Generate pre-bills",
+            "es": "Generar prefacturas"
+          },
+          "body": {
+            "pt-BR": "Inicie um lote: escolha as regras ou os clientes e o período. Sem a permissão de gerar pré-faturas, o botão fica desabilitado e diz por quê.",
+            "en": "Start a batch: choose the arrangements or clients and the period. Without the permission to generate pre-bills, the button is disabled and says why.",
+            "es": "Inicia un lote: elige los acuerdos o los clientes y el período. Sin el permiso para generar prefacturas, el botón queda deshabilitado y dice por qué."
           }
         },
         {

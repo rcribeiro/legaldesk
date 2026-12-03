@@ -15,7 +15,7 @@ In **Administration › Settings**, **firm administrators** set options that app
 
 To find the client, type part of its name, number or CNPJ/CPF and pick it from the list; **Remove** clears the field. Click **Save**: the page confirms with the new version number.
 
-When migrating from LegalDesk 12, these fields come from the _UT_QUANT_MINUTOS_, _CLIENTE_TEMPOCOMP_, _CASO_FERIAS_, _TIMESHEET_EXIBIR_TEMPO_REVISADO_, _JUSTIFICA_CORTE_HORAS_ and _EXIBIR_TEMPO_PRODUTIVO_PREFAT_ (S turns it on, N or empty off) preferences. **Until the cutover, each pre-load brings the legacy values again**: anything changed here before then goes back to the legacy value.
+When migrating from LegalDesk 12, these fields come from the matching preferences there. **Until the cutover, each pre-load brings the legacy values again**: anything changed here before then goes back to the legacy value.
 
 Changing the billing increment doesn't change saved entries: an entry's time changes only when someone types a new time. Publishing other configuration changes or rolling back a version doesn't change these settings either, unless explicitly asked; every change is recorded with its old and new value. If a client or matter chosen here is no longer valid, the page shows a warning and the setting has no effect until it is reviewed.
 
@@ -36,7 +36,7 @@ Business days are Monday to Friday, except the **firm holidays** (Administration
 
 **Days to fix rejected entries (business days)**, 0 to 30 (2 by default): when a reviewer rejects a time entry, the timekeeper can fix or delete it until the end of that business day after the rejection, even if the entry's day is already closed by the cut-off; with 0, until the end of the rejection day. See **Time approval** in the Timesheet guide.
 
-When migrating from LegalDesk 12, the cut-off comes from the general preferences _PERIODO_CORTE_MENSAL_, _PERIODO_CORTE_DATA_, _PERIODO_CORTE_SEMANAL_, _PERIODO_CORTE_N_DIAS_ and their grace periods (_days/hh:mm_). Grace periods come over as they are. The semi-monthly close is new.
+When migrating from LegalDesk 12, the cut-off and its grace periods come over as they are from the general time cut-off preferences there. The semi-monthly close is new.
 
 ## Missing time reminders
 
@@ -58,7 +58,7 @@ Examples: `{client}/{number}` (default) writes **1023/7**; `{client}-{number:3}`
 
 When you change the format, every matter's number is **updated in the background**; the screen shows "Updating matter numbers: n of N" until it ends. Meanwhile and afterwards, a matter is still found by its client number and number, with any separator (`1023/7`, `1023-7`).
 
-On migration, numbering comes from the previous system's preference (_CODIGO_CASO_CLIENTE_ in LegalDesk 12 or _NUMCASOCLI_ in SISJURI), migrated numbers are kept as they are, typed numbers are allowed, and each sequence continues after the highest migrated number.
+On migration, numbering comes from the previous system's matter numbering preference (LegalDesk 12 or SISJURI), migrated numbers are kept as they are, typed numbers are allowed, and each sequence continues after the highest migrated number.
 
 ## Decimal hours
 

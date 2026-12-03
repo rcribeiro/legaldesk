@@ -15,7 +15,7 @@ En **Administración › Configuración**, los **administradores del estudio** d
 
 Para buscar el cliente, escribe parte del nombre, del código o del CNPJ/CPF y elígelo en la lista; **Quitar** deja el campo vacío. Haz clic en **Guardar**: la pantalla confirma con el número de la nueva versión.
 
-En la migración desde LegalDesk 12, estos campos vienen de las preferencias _UT_QUANT_MINUTOS_, _CLIENTE_TEMPOCOMP_, _CASO_FERIAS_, _TIMESHEET_EXIBIR_TEMPO_REVISADO_, _JUSTIFICA_CORTE_HORAS_ y _EXIBIR_TEMPO_PRODUTIVO_PREFAT_ (S lo activa, N o vacío lo desactiva). **Hasta el paso a producción, cada precarga vuelve a traer los valores del sistema anterior**: lo que se cambie aquí antes vuelve al valor de allá.
+En la migración desde LegalDesk 12, estos campos vienen de las preferencias equivalentes de allá. **Hasta el paso a producción, cada precarga vuelve a traer los valores del sistema anterior**: lo que se cambie aquí antes vuelve al valor de allá.
 
 Cambiar la unidad de tiempo no altera los registros ya guardados: el tiempo de un registro solo cambia cuando alguien escribe otro tiempo. Publicar otros cambios de la configuración o revertir una versión tampoco cambia esta configuración, salvo que se pida explícitamente; cada cambio queda registrado con el valor anterior y el nuevo. Si un cliente o asunto elegido aquí deja de ser válido, la pantalla muestra un aviso y la configuración no tiene efecto hasta que se revise.
 
@@ -36,7 +36,7 @@ Los días hábiles son de lunes a viernes, menos los **feriados del estudio** (A
 
 **Días para corregir rechazados (días hábiles)**, de 0 a 30 (2 por defecto): cuando un revisor rechaza un registro, el profesional puede corregirlo o eliminarlo hasta el fin de ese día hábil después del rechazo, aunque el día del registro ya esté cerrado por el cierre; con 0, hasta el fin del día del rechazo. Mira **Aprobación de horas** en la guía de la hoja de tiempo.
 
-En la migración desde LegalDesk 12, el cierre viene de las preferencias generales _PERIODO_CORTE_MENSAL_, _PERIODO_CORTE_DATA_, _PERIODO_CORTE_SEMANAL_, _PERIODO_CORTE_N_DIAS_ y de sus tolerancias (_días/hh:mm_). Las tolerancias se traen tal como están. El cierre quincenal es nuevo.
+En la migración desde LegalDesk 12, el cierre y sus tolerancias se traen tal como están de las preferencias generales de cierre de horas de allá. El cierre quincenal es nuevo.
 
 ## Recordatorios de horas faltantes
 
@@ -58,7 +58,7 @@ Ejemplos: `{client}/{number}` (por defecto) escribe **1023/7**; `{client}-{numbe
 
 Al cambiar el formato, los códigos de todos los asuntos se **actualizan en segundo plano**; la pantalla muestra "Actualizando códigos: n de N" hasta terminar. Mientras tanto, y después, el asunto se sigue encontrando por el código del cliente y el número, con cualquier separador (`1023/7`, `1023-7`).
 
-En la migración, la numeración viene de la preferencia del sistema anterior (_CODIGO_CASO_CLIENTE_ en LegalDesk 12 o _NUMCASOCLI_ en SISJURI), los códigos migrados se mantienen como están, se permite escribir el código y cada secuencia sigue después del mayor número migrado.
+En la migración, la numeración viene de la preferencia de numeración de asuntos del sistema anterior (LegalDesk 12 o SISJURI), los códigos migrados se mantienen como están, se permite escribir el código y cada secuencia sigue después del mayor número migrado.
 
 ## Horas decimales
 

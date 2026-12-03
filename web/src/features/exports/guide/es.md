@@ -1,6 +1,6 @@
 # Exportaciones
 
-**Exportar**, en cualquier lista (Clientes, Asuntos, Registros de horas, Profesionales, Pendientes de registro), genera un archivo CSV con las filas que muestra la lista, con los mismos filtros y el mismo orden. El archivo se abre directamente en Excel.
+**Exportar**, en toda lista que tiene ese botón (por ejemplo Clientes, Asuntos, Hoja de tiempo, Profesionales, Acuerdos de facturación, Prefacturas o Pendientes de registro), genera un archivo CSV con las filas que muestra la lista, con los mismos filtros y el mismo orden. El archivo se abre directamente en Excel.
 
 ## Listas pequeñas y grandes
 

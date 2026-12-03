@@ -1,6 +1,6 @@
 # Exports
 
-**Export**, on any list (Clients, Matters, Time entries, Timekeepers, Data issues), creates a CSV file with the rows the list shows, with the same filters and the same sort. The file opens directly in Excel.
+**Export**, on every list that has the button (Clients, Matters, the Timesheet, Timekeepers, Billing arrangements, Pre-bills or Data issues, for example), creates a CSV file with the rows the list shows, with the same filters and the same sort. The file opens directly in Excel.
 
 ## Small and large lists
 

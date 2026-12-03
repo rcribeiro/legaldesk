@@ -2,12 +2,22 @@
 
 A **time entry** records the time a timekeeper worked on a matter on one day: the **matter**, the **activity type**, the **date**, the **time** and the **narrative** (the description of the work the client will see on the invoice). Time entries make up the **Timesheet**, under **Time › Timesheet**, and will be billed later.
 
+## The Timesheet page
+
+The Timesheet shows your time entries, one week at a time. On this page you:
+
+- [record time](#record-time-quickly) with **Record time** and track it with the [timers](#timers);
+- see the week as a [list](#the-week) or a [grid](#the-week-grid), or the [month](#the-month-calendar);
+- [edit, duplicate, copy and delete](#edit-duplicate-and-delete) entries from each row's **Actions** menu, or copy last week;
+- [sort, filter and export](#sort-filter-and-export) the list;
+- follow the [timesheet cut-off](#timesheet-cut-off), in the notice above the list, and each entry's [approval](#time-approval), in the **Approval** column.
+
 ## Record time quickly
 
 1. In **Timesheet**, click **Record time** (or use **New › Time entry**, or **Record time** in a matter's **Actions** menu or on the matter's page, which fills in the matter for you).
-2. Choose the **matter** from your recent matters and favorites, or type its code, the client's CNPJ or words of the title or client (see Finding the matter).
+2. Choose the **matter** from your recent matters and favorites, or type its code, the client's CNPJ or words of the title or client (see [Finding the matter](#finding-the-matter)).
 3. Choose the **activity type**.
-4. Check the **date** (today by default) and enter the **time**.
+4. Check the **date** (today by default) and enter the **time** (see [How to enter time](#how-to-enter-time)).
 5. Write the **narrative**. If you like, click **Add an internal note** for a note the client doesn't see.
 6. **Billable** shows read-only: new time is billable, and whether it is charged to the client is decided by the matter's reviewers (the responsible attorney, the matter reviewer and the additional reviewers) when they review the matter's time, not on the form. The same goes for the timekeeper the time is billed as: the one who did the work, unless a matter reviewer changes it.
 7. Click **Save time entry**.
@@ -198,7 +208,7 @@ In each entry's **Actions** menu:
 
 **Copy last week** (above the list, in the week view) copies every entry of the previous week to the same weekday of the week you're viewing, for you or for the timekeeper you're viewing if you may record their time.
 
-Every copy is a new entry and follows every rule of a new one (future days, cut-off, closed or blocked matters, 24 hours and the daily limit). Each day is saved on its own: the ones that pass are created, and the result box lists the ones that weren't, with the reason, so you can pick another date and **Try again**. For example, a weekday that is a holiday in the week you copy to comes back with "not a business day". Future days aren't copied: the box says how many were left out, and the copy window only takes dates up to today. Copies show a **Copied** badge and can be found with the **Copied** filter; the export has a _copied_ column.
+Every copy is a new entry and follows every rule of a new one (future days, cut-off, closed or blocked matters, 24 hours and the daily limit). Each day is saved on its own: the ones that pass are created, and the result box lists the ones that weren't, with the reason, so you can pick another date and **Try again**. For example, a weekday that is a holiday in the week you copy to comes back with "not a business day". Future days aren't copied: the box says how many were left out, and the copy window only takes dates up to today. Copies show a **Copied** badge and can be found with the **Copied** filter; the export has a **Copied** column.
 
 Entries that are **billed**, **written off**, **reviewed** or **on a pre-bill** show a **Locked** badge and can't be edited or deleted (the menu says why). This also applies to entries brought over from the previous system in those states. Migrated entries without a narrative need one before they can be saved again.
 
@@ -254,6 +264,8 @@ In **Time › Matter review**, a matter's responsible attorney, matter reviewer 
 
 On the matters list, choose the period (the page opens on the last month) and, if you want, a **client**. When you review many matters and the period is longer than 31 days, the page asks for a client or a shorter period before listing.
 
+The **To review**, **Reviewed** and **All** tabs show the matters with entries in that state in the period; each tab's number counts entries, not matters (when you review many matters, the tabs show no number until you choose a client). Check **Only my matters as responsible attorney** to leave out the matters where you are the matter reviewer or an additional reviewer. When you open a matter's entries, the same tabs separate the entries to review from the reviewed ones.
+
 On a matter's entries you also **approve**, **reject** (with reasons) and **undo the approval**, as in Time approval, and, under **Actions**, **change the billed-as timekeeper** (who the time is billed as), if your role allows it. The row then shows, under the initials of who recorded the time, the ⇄ symbol and the billed-as timekeeper's initials. Nobody approves their own time without the permission to approve everyone's time.
 
 Also on a matter's entries, if your role allows it: **Transfer to another matter** moves the selected entries to another matter (one that accepts time; billable time follows the worked time again and reviewed entries go back to review); **Edit the date** changes an entry's day; and **Record time on this matter** records time for any active timekeeper on this matter. Approved entries don't change matter or date (undo the approval first), and both changes follow the timesheet cut-off: in a closed period a transfer goes through with an unlock or a reclassification window covering the entry, and a date change only with an unlock (a window never moves entries between days).
@@ -271,6 +283,8 @@ Each colleague is notified in the bell and answers in [Time › Shared entries](
 - **Accept** creates their entry with the same matter, activity type, date, time and narrative, under every rule of a new entry. Nothing counts as their time before they accept. Up to 50 can be accepted at once.
 - **Change and accept** lets them change the time or narrative first; their entry then no longer follows yours.
 - **Reject** keeps their answer, with a reason if they give one; you see each colleague's status on your entry.
+
+The tabs separate the entries shared with you: **Pending** (waiting for your answer), **Accepted**, **Rejected** and **Unshared**: the colleague unshared it or deleted their entry before you answered, or you deleted the entry you had accepted. Each tab shows how many there are.
 
 While the colleague's entry is pending review and they haven't changed it, changes to your entry's time or narrative reach theirs (each one if you left it checked when sharing). Once they change their entry, or it is approved or rejected in review, each goes its own way. Deleting your entry unshares the pending ones; accepted entries stay. Accepted entries are billable, like any new entry.
 

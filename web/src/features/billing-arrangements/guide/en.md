@@ -17,6 +17,20 @@ A new arrangement's values are **copied** from the client when it's created. Cha
 
 In **Billing › Billing arrangements**, search by the arrangement's name or code, filter by **Fee type**, or choose a **Client** to see only that client's arrangements. The **Ready to bill**, **Incomplete**, **Inactive** and **All** tabs show how many arrangements are in each status. An **incomplete** arrangement can't generate a pre-bill yet: open it to see what is missing (see [Ready to bill](#ready-to-bill)). In **Advanced filter**, combine conditions; click a column title to sort; **Export** downloads a CSV file of the list, with the current filters and sort order.
 
+## The arrangement page
+
+An arrangement's page shows, from top to bottom:
+
+- at the top, the arrangement's status and, if anything is missing, what it needs to be [ready to bill](#ready-to-bill); next to it, **Generate pre-bill** ([for this arrangement only](#generate-an-arrangement-s-pre-bill)) and **Deactivate** or **Activate** ([Deactivate an arrangement](#deactivate-an-arrangement));
+- **General**: the client, the name, the fee type, the [currency](#currency) and the arrangement's texts;
+- **Payors**: who pays and what share, with each one's language and contacts ([Payors](#payors), [Billing contacts](#billing-contacts));
+- depending on the fee type, the [flat fee and installments](#flat-fee-and-installments) or the [minimum and caps](#mixed-fees-minimum-fees-and-caps);
+- [Discounts](#discounts), [Invoice presentation](#invoice-presentation) and [Stop billing](#stop-billing);
+- **Save arrangement** and, below it, the [matters and items covered](#matters-and-items-covered), saved separately ([Two save buttons](#two-save-buttons));
+- the [History](#history) of changes.
+
+On a new arrangement, coverage and history appear once you save the arrangement for the first time.
+
 ## Currency
 
 The arrangement's **currency**, a payor's own currency, the flat fee's and the caps' are chosen from a list: type the code (USD, BRL) or part of the name (dollar) and pick one. The list holds the **firm's active currencies**, by ISO 4217 code, named in the app's language ("USD — US Dollar"). A currency that isn't on the list can't be chosen; whoever manages **Exchange rates and indexes** activates others on its Currencies tab (the link shows at the end of the list for those who can).

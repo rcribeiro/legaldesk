@@ -7,7 +7,7 @@ O Início mostra a sua **área de trabalho**: widgets com o que você acompanha 
 - Cada **widget** mostra um número, um gráfico ou uma lista curta e diz quando os dados foram calculados ("Atualizado às 14:05").
 - Você só vê os dados que veria na tela de origem. Uma widget de horas mostra as suas horas, a não ser que o seu perfil veja as horas de todos.
 - Enquanto você não organiza a sua área de trabalho, vê a **organização padrão do seu perfil**. Um perfil sem padrão começa vazio, com **Adicionar widgets**.
-- Widgets novos não entram sozinhos numa área de trabalho que você já organizou: adicione-os em **Personalizar** › **Adicionar widgets**. As pendências de cadastro em aberto, por exemplo, aparecem no widget **Pendências de cadastro**.
+- Widgets novas não entram sozinhas numa área de trabalho que você já organizou: adicione-as em **Personalizar** › **Adicionar widgets**. As pendências de cadastro em aberto, por exemplo, aparecem na widget **Pendências de cadastro**.
 - Se o seu perfil perde a permissão que uma widget exige, ela some da tela. Ela continua guardada e volta no mesmo lugar quando a permissão voltar.
 - O menu **⋮** de cada widget tem **Ver todos** (a lista completa, com o mesmo filtro), **Ver como tabela** e **Atualizar**.
 

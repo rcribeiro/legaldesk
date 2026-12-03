@@ -15,14 +15,14 @@
   ],
   "sections": {
     "/time-entries": {
+      "pt-BR": "a-tela-do-timesheet",
+      "en": "the-timesheet-page",
+      "es": "la-pantalla-de-la-hoja-de-tiempo"
+    },
+    "/time-entries/new": {
       "pt-BR": "lancar-horas-rapidamente",
       "en": "record-time-quickly",
       "es": "registrar-horas-rapidamente"
-    },
-    "/time-entries/new": {
-      "pt-BR": "como-informar-o-tempo",
-      "en": "how-to-enter-time",
-      "es": "como-ingresar-el-tiempo"
     },
     "/time-entries/activity-types": {
       "pt-BR": "tipos-de-atividade-administradores",
@@ -348,6 +348,34 @@
           "optional": true
         },
         {
+          "target": "[data-tour='new-cutoff-unlock']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Novo desbloqueio",
+            "en": "New unlock",
+            "es": "Nuevo desbloqueo"
+          },
+          "body": {
+            "pt-BR": "Escolha o profissional, os dias fechados, o prazo e o motivo.",
+            "en": "Choose the timekeeper, the closed days, the deadline and the reason.",
+            "es": "Elige el profesional, los días cerrados, el plazo y el motivo."
+          }
+        },
+        {
+          "target": "[data-tour='status-tabs']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Em vigor e encerrados",
+            "en": "In effect and ended",
+            "es": "Vigentes y terminadas"
+          },
+          "body": {
+            "pt-BR": "Cada lista separa as exceções em vigor das encerradas. Encerrar uma exceção antes do prazo a mantém na lista, com quem a encerrou.",
+            "en": "Each list separates the exceptions in effect from the ended ones. Ending one before its deadline keeps it on the list, with who ended it.",
+            "es": "Cada lista separa las excepciones vigentes de las terminadas. Terminar una antes del plazo la mantiene en la lista, con quién la terminó."
+          }
+        },
+        {
           "target": "[data-tour='reclassification-windows']",
           "title": {
             "pt-BR": "Janelas de reclassificação",
@@ -360,6 +388,20 @@
             "es": "Permite mover registros cerrados a otro asunto o actividad, sin cambiar su fecha ni su tiempo."
           },
           "optional": true
+        },
+        {
+          "target": "[data-tour='new-reclassification-window']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Nova janela",
+            "en": "New window",
+            "es": "Nueva ventana"
+          },
+          "body": {
+            "pt-BR": "Informe o prazo, o motivo e, se quiser, os usuários, o cliente, o caso, o profissional e as datas que a janela cobre.",
+            "en": "Enter the deadline, the reason and, if you want, the users, client, matter, timekeeper and dates the window covers.",
+            "es": "Indica el plazo, el motivo y, si quieres, los usuarios, el cliente, el asunto, el profesional y las fechas que cubre la ventana."
+          }
         }
       ]
     },
@@ -514,14 +556,27 @@
         {
           "target": "[data-tour='matter-review-filters']",
           "title": {
-            "pt-BR": "Período",
-            "en": "Period",
-            "es": "Período"
+            "pt-BR": "Período e cliente",
+            "en": "Period and client",
+            "es": "Período y cliente"
           },
           "body": {
-            "pt-BR": "Escolha o período (até um ano). As abas mostram quantos lançamentos faltam revisar.",
-            "en": "Choose the period (up to a year). The tabs show how many entries are left to review.",
-            "es": "Elige el período (hasta un año). Las pestañas muestran cuántos registros faltan por revisar."
+            "pt-BR": "Escolha o período e, se quiser, um cliente. Marque Só os meus casos como sócio responsável para ver só os casos em que você é o sócio responsável.",
+            "en": "Choose the period and, if you want, a client. Check Only my matters as responsible attorney to see only the matters where you are the responsible attorney.",
+            "es": "Elige el período y, si quieres, un cliente. Marca Solo mis asuntos como socio responsable para ver solo los asuntos en los que eres el socio responsable."
+          }
+        },
+        {
+          "target": "[data-tour='status-tabs']",
+          "title": {
+            "pt-BR": "A revisar, Revisados, Todos",
+            "en": "To review, Reviewed, All",
+            "es": "Por revisar, Revisados, Todos"
+          },
+          "body": {
+            "pt-BR": "As abas separam os casos pela situação dos lançamentos no período e mostram quantos lançamentos há em cada uma.",
+            "en": "The tabs sort the matters by the state of their entries in the period and show how many entries each has.",
+            "es": "Las pestañas separan los asuntos según la situación de sus registros en el período y muestran cuántos registros hay en cada una."
           }
         },
         {
@@ -545,6 +600,19 @@
       "routes": ["/time-entries/matter-review/:matterId"],
       "steps": [
         {
+          "target": "[data-tour='status-tabs']",
+          "title": {
+            "pt-BR": "A revisar, Revisados, Todos",
+            "en": "To review, Reviewed, All",
+            "es": "Por revisar, Revisados, Todos"
+          },
+          "body": {
+            "pt-BR": "Veja os lançamentos do caso que faltam revisar, os já revisados ou todos.",
+            "en": "See the matter's entries left to review, the reviewed ones or all of them.",
+            "es": "Ve los registros del asunto que faltan por revisar, los ya revisados o todos."
+          }
+        },
+        {
           "target": "[data-tour='matter-review-bulk']",
           "title": {
             "pt-BR": "Ações nos selecionados",
@@ -555,6 +623,19 @@
             "pt-BR": "Marque como revisado, desfaça a revisão ou mude se as horas são cobráveis, em vários lançamentos de uma vez.",
             "en": "Mark as reviewed, undo the review or change whether time is billable, on several entries at once.",
             "es": "Marca como revisado, deshaz la revisión o cambia si las horas son facturables, en varios registros a la vez."
+          }
+        },
+        {
+          "target": "[data-tour='matter-review-record']",
+          "title": {
+            "pt-BR": "Lançar horas neste caso",
+            "en": "Record time on this matter",
+            "es": "Registrar horas en este asunto"
+          },
+          "body": {
+            "pt-BR": "Registre horas de qualquer profissional ativo neste caso, sem sair da revisão, se o seu perfil permite.",
+            "en": "Record time for any active timekeeper on this matter without leaving the review, if your role allows it.",
+            "es": "Registra horas de cualquier profesional activo en este asunto sin salir de la revisión, si tu perfil lo permite."
           }
         },
         {
