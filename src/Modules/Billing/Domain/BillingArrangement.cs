@@ -216,11 +216,11 @@ public sealed class BillingArrangement : IVersioned
 
     /// <summary>
     /// "Data do câmbio" (docs/specs/prebill-review.md §3.10, billing-methods-m3b.md §3.4): the date whose Exchange Rate the issue of a Draft
-    /// Invoice or Invoice proposes, <see cref="ExchangeRateDates.PrebillDate"/> (keep the Pre-bill's frozen rate) or
-    /// <see cref="ExchangeRateDates.IssueDate"/> (the default). Read at issue (milestone 5); the Pre-bill always freezes the rate of the day
-    /// before it was generated.
+    /// Invoice or Invoice will propose (milestone 5), <see cref="Domain.ExchangeRateDate.IssueDate"/> (the default) or
+    /// <see cref="Domain.ExchangeRateDate.PrebillDate"/>. Recorded only for now: the Pre-bill always freezes the rate of the day before it
+    /// was generated.
     /// </summary>
-    public string ExchangeRateDate { get; private set; } = ExchangeRateDates.IssueDate;
+    public ExchangeRateDate ExchangeRateDate { get; private set; }
 
     /// <summary>Its instalments need approval before a Pre-bill bills them (LegalDesk 12 <c>REQUER_APROVACAO_PARCELAS</c>, SISJURI <c>APROVAR_PARCELAS</c>).</summary>
     public bool InstalmentsNeedApproval { get; private set; }
@@ -483,7 +483,7 @@ public sealed class BillingArrangement : IVersioned
             InstalmentsNeedApproval = approval;
         }
 
-        if (data.ExchangeRateDate is { } rateDate && ExchangeRateDates.All.Contains(rateDate))
+        if (data.ExchangeRateDate is { } rateDate && Enum.IsDefined(rateDate))
         {
             ExchangeRateDate = rateDate;
         }
@@ -971,20 +971,19 @@ public sealed record ArrangementData(
     FixedFeeTerms? FixedFee = null, bool? InstalmentsNeedApproval = null, IReadOnlyList<DiscountData>? Discounts = null,
     PresentationData? Presentation = null, ExcessTerms? Excess = null, MinimumTerms? Minimum = null, CapTerms? Caps = null, BillingStop? Stopped = null)
 {
-    /// <summary>"Data do câmbio" (<see cref="ExchangeRateDates"/>); null keeps what the arrangement has.</summary>
-    public string? ExchangeRateDate { get; init; }
+    /// <summary>"Data do câmbio"; null keeps what the arrangement has.</summary>
+    public ExchangeRateDate? ExchangeRateDate { get; init; }
 }
 
-/// <summary>The values of <see cref="BillingArrangement.ExchangeRateDate"/> (docs/specs/prebill-review.md §3.10).</summary>
-public static class ExchangeRateDates
+/// <summary>"Data do câmbio" of an arrangement (docs/specs/prebill-review.md §3.10): the date whose rate the issue will propose.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ExchangeRateDate>))]
+public enum ExchangeRateDate
 {
-    /// <summary>The Pre-bill's date: the issue keeps the rate the Pre-bill froze.</summary>
-    public const string PrebillDate = "prebill-date";
+    /// <summary>The issue date: the rate of the day before it (the default).</summary>
+    IssueDate,
 
-    /// <summary>The issue date: the issue proposes the rate of the day before it (the default).</summary>
-    public const string IssueDate = "issue-date";
-
-    public static readonly IReadOnlyList<string> All = [PrebillDate, IssueDate];
+    /// <summary>The Pre-bill's date: the rate the Pre-bill froze.</summary>
+    PrebillDate,
 }
 
 /// <summary>

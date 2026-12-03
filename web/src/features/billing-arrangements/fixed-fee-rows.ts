@@ -58,8 +58,12 @@ const wholeOrNull = (v: string, locale: Locale) => parseIntegerInput(v, locale);
  */
 export const correctionUnderAYear = (r: Pick<FixedFeeRow, "correction" | "correctionPeriodicityMonths">): boolean => {
   const months = Number(r.correctionPeriodicityMonths);
-  return r.correction !== "None" && Number.isInteger(months) && months >= 1 && months < 12;
+  return r.correction === "Index" && Number.isInteger(months) && months >= 1 && months < 12;
 };
+
+/** By index with no periodicity (blank or 0): the amount is never corrected (billing-methods-m3b.md §3.3), so the form says so. */
+export const correctionNever = (r: Pick<FixedFeeRow, "correction" | "correctionPeriodicityMonths">): boolean =>
+  r.correction === "Index" && (r.correctionPeriodicityMonths.trim() === "" || Number(r.correctionPeriodicityMonths) === 0);
 
 /** The fields that take whole numbers. */
 export const WHOLE_NUMBER_FIELDS = ["fixedFee.periodicityMonths", "fixedFee.correctionPeriodicityMonths"];
@@ -70,7 +74,7 @@ export const fixedFeeNumberErrors = (r: FixedFeeRow, locale: Locale): string[] =
     [
       ["baseValue", r.baseValue],
       ["periodicityMonths", r.periodicityMonths],
-      ["correctionPeriodicityMonths", r.correction === "None" ? "" : r.correctionPeriodicityMonths],
+      ["correctionPeriodicityMonths", r.correction === "Index" ? r.correctionPeriodicityMonths : ""],
     ] as const
   )
     .filter(([k, v]) => Number.isNaN(k === "baseValue" ? parseDecimalInput(v, locale) : parseIntegerInput(v, locale)))
@@ -88,7 +92,7 @@ export const fixedFeeBody = (r: FixedFeeRow, locale: Locale): FixedFeeTerms => (
   correctionIndex: r.correction === "Index" ? orNull(r.correctionIndex) : null,
   correctionRateFrom: r.correction === "ConversionTable" ? orNull(r.correctionRateFrom) : null,
   correctionRateTo: r.correction === "ConversionTable" ? orNull(r.correctionRateTo) : null,
-  correctionPeriodicityMonths: r.correction === "None" ? null : wholeOrNull(r.correctionPeriodicityMonths, locale),
+  correctionPeriodicityMonths: r.correction === "Index" ? wholeOrNull(r.correctionPeriodicityMonths, locale) : null,
   openEnded: r.openEnded,
   billAtMatterEnd: r.billAtMatterEnd,
   description: orNull(r.description),

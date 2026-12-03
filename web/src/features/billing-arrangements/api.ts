@@ -270,7 +270,7 @@ export type Arrangement = {
   fixedFee: FixedFeeTerms;
   instalmentsNeedApproval: boolean;
   /** "Data do câmbio" (prebill-review §3.10): the date whose exchange rate the invoice issue proposes. */
-  exchangeRateDate?: "prebill-date" | "issue-date";
+  exchangeRateDate?: "IssueDate" | "PrebillDate";
   discounts: Discount[];
   presentation: Presentation;
   excess: ExcessTerms;

@@ -55,7 +55,7 @@ internal sealed partial class BillingArrangementService(
         .Code("currency", a => a.Currency)
         .Boolean("active", a => a.Active)
         .Boolean("instalmentsNeedApproval", a => a.InstalmentsNeedApproval)
-        .Code("exchangeRateDate", a => a.ExchangeRateDate)
+        .Enum("exchangeRateDate", a => a.ExchangeRateDate)
         .Code("fixedCurrency", a => a.FixedCurrency)
         .Date("fixedFirstDueDate", a => a.FixedFirstDueDate)
         .Date("fixedReferenceEnd", a => a.FixedReferenceEnd)
@@ -1101,11 +1101,19 @@ internal sealed partial class BillingArrangementService(
             problems.AddRange(ValidateFixedFee(terms));
 
             // The index is one of the Tenant's Correction Indexes (Indicators), or the one the record already holds (a migrated code).
+            // One indexed read, only when the index changes.
             if (terms.Correction == FixedFeeCorrection.Index && !string.IsNullOrWhiteSpace(terms.CorrectionIndex)
-                && !string.Equals(terms.CorrectionIndex.Trim(), current?.FixedCorrectionIndex, StringComparison.Ordinal)
-                && await correctionIndexes.SeriesAsync(terms.CorrectionIndex.Trim(), clock.Today, clock.Today, ct) is null)
+                && !string.Equals(terms.CorrectionIndex.Trim(), current?.FixedCorrectionIndex, StringComparison.Ordinal))
             {
-                problems.Add(new("fixedFee.correctionIndex", "correction-index-unknown", "Choose one of the firm's correction indexes."));
+                var index = await correctionIndexes.FindAsync(terms.CorrectionIndex.Trim(), ct);
+                if (index is null)
+                {
+                    problems.Add(new("fixedFee.correctionIndex", "correction-index-unknown", "Choose one of the firm's correction indexes."));
+                }
+                else if (!index.Active)
+                {
+                    problems.Add(new("fixedFee.correctionIndex", "correction-index-inactive", "This correction index is inactive and can't be chosen."));
+                }
             }
 
             if (terms.Correction == FixedFeeCorrection.ConversionTable)
@@ -1748,7 +1756,7 @@ internal sealed partial class BillingArrangementService(
             ["notes"] = a.Notes ?? "",
             ["fixedFee"] = FixedFeeText(a.FixedFee),
             ["instalmentsNeedApproval"] = a.InstalmentsNeedApproval ? "yes" : "no",
-            ["exchangeRateDate"] = a.ExchangeRateDate,
+            ["exchangeRateDate"] = a.ExchangeRateDate.ToString(),
             ["excess"] = a.Excess.IsEmpty ? "" : $"every {a.ExcessFrequencyMonths} months, allowance {a.ExcessAllowanceKind} {(a.ExcessAllowanceKind == AllowanceKind.Hours ? a.ExcessAllowanceHours : a.ExcessAllowanceValue)}",
             ["minimum"] = a.MinimumVariant is null ? "" : $"{a.MinimumVariant} {a.MinimumDiscountPercent?.ToString("0.00", CultureInfo.InvariantCulture)}{a.MinimumAllowanceHours?.ToString("0.##", CultureInfo.InvariantCulture)}".Trim(),
             ["caps"] = a.CapOverallAmount is null && a.CapInvoiceAmount is null ? ""
@@ -1852,8 +1860,8 @@ public sealed record ArrangementView(
     /// <summary>The same for the caps' currency.</summary>
     public CurrencyCheck CapCurrencyCheck { get; init; }
 
-    /// <summary>"Data do câmbio" (prebill-review §3.10): <c>prebill-date</c> or <c>issue-date</c>.</summary>
-    public string ExchangeRateDate { get; init; } = ExchangeRateDates.IssueDate;
+    /// <summary>"Data do câmbio" (prebill-review §3.10).</summary>
+    public ExchangeRateDate ExchangeRateDate { get; init; }
 
     public MinimumPendingView? MinimumPending { get; init; }
 }

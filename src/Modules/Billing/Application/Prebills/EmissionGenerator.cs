@@ -779,7 +779,7 @@ internal sealed partial class EmissionGenerator(
             number = i.Number,
             reference = $"{i.ReferenceStart:yyyy-MM-dd}/{i.ReferenceEnd:yyyy-MM-dd}",
             baseValue = i.BaseValue,
-            correctedValue = correction.Corrected,
+            correctedValue = i.CorrectedValue, // what the instalment held before this Pre-bill (a migrated value, or none): given back on cancel
             description = i.Description,
             correction,
         }, PeriodAdjustments.TraceOptions);

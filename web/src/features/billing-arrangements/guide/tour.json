@@ -139,9 +139,9 @@
           "target": "[data-tour='arrangement-exchange-rate-date']",
           "title": { "pt-BR": "Data do câmbio", "en": "Exchange rate date", "es": "Fecha del tipo de cambio" },
           "body": {
-            "pt-BR": "Para valores em outra moeda: a cotação de que data a emissão da fatura propõe, a da emissão ou a da pré-fatura.",
-            "en": "For amounts in another currency: whose day's rate issuing the invoice proposes, the issue date's or the pre-bill's.",
-            "es": "Para importes en otra moneda: de qué fecha es el tipo que propone la emisión de la factura, la de emisión o la de la prefactura."
+            "pt-BR": "A data do câmbio registrada na regra: a da emissão da fatura ou a da pré-fatura. Por enquanto não muda nenhum valor.",
+            "en": "The exchange rate date recorded on the arrangement: the invoice issue date or the pre-bill date. For now it changes no amount.",
+            "es": "La fecha del tipo de cambio registrada en el acuerdo: la de emisión de la factura o la de la prefactura. Por ahora no cambia ningún importe."
           },
           "optional": true
         },

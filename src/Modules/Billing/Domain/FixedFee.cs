@@ -266,15 +266,16 @@ public sealed class FixedFeeInstalment : IVersioned
         Touch(user, now);
     }
 
-    /// <param name="clearCorrection">The arrangement corrects its fixed amounts: the corrected value the Pre-bill wrote is cleared.</param>
-    public void Release(string user, DateTimeOffset now, bool clearCorrection = false)
+    /// <param name="restore">The Pre-bill wrote a corrected value (its line has the trace): the value the instalment held before it is
+    /// given back, a migrated one included; null leaves the stored value as it is.</param>
+    public void Release(string user, DateTimeOffset now, (decimal? Before, bool Wrote)? restore = null)
     {
         if (Status == InstalmentStatus.OnPrebill)
         {
             Status = InstalmentStatus.Pending;
-            if (clearCorrection)
+            if (restore is { Wrote: true } r)
             {
-                CorrectedValue = null;
+                CorrectedValue = r.Before;
             }
 
             Touch(user, now);

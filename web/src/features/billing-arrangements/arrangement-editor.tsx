@@ -63,7 +63,7 @@ type Settings = {
   currency: string;
   invoiceLanguage: string;
   coverLetterLanguage: string;
-  exchangeRateDate: "prebill-date" | "issue-date";
+  exchangeRateDate: "IssueDate" | "PrebillDate";
   narrative: string;
   notes: string;
 };
@@ -74,7 +74,7 @@ const settingsOf = (a: Arrangement): Settings => ({
   currency: a.currency,
   invoiceLanguage: a.invoiceLanguage,
   coverLetterLanguage: a.coverLetterLanguage ?? "",
-  exchangeRateDate: a.exchangeRateDate ?? "issue-date",
+  exchangeRateDate: a.exchangeRateDate ?? "IssueDate",
   narrative: a.narrative ?? "",
   notes: a.notes ?? "",
 });
@@ -158,7 +158,7 @@ export function ArrangementEditor() {
     currency: "BRL",
     invoiceLanguage: "pt-BR",
     coverLetterLanguage: "",
-    exchangeRateDate: "issue-date",
+    exchangeRateDate: "IssueDate",
     narrative: "",
     notes: "",
   });
@@ -623,8 +623,8 @@ export function ArrangementEditor() {
                 setSettings({ ...settings, exchangeRateDate: e.target.value as Settings["exchangeRateDate"] })
               }
             >
-              <option value="issue-date">{m["exchangeRateDate.issue-date"]}</option>
-              <option value="prebill-date">{m["exchangeRateDate.prebill-date"]}</option>
+              <option value="IssueDate">{m["exchangeRateDate.IssueDate"]}</option>
+              <option value="PrebillDate">{m["exchangeRateDate.PrebillDate"]}</option>
             </Select>
           </Field>
           <Field id="arrangement-narrative" label={m.narrative} help={m.narrativeHelp} error={errors.narrative}>

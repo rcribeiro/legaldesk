@@ -8,7 +8,13 @@ public interface ICorrectionIndexes
     /// kinds need it) to <paramref name="toMonth"/>; null when no such index exists.
     /// </summary>
     Task<IndexSeries?> SeriesAsync(string code, DateOnly fromMonth, DateOnly toMonth, CancellationToken cancellationToken);
+
+    /// <summary>The index <paramref name="code"/> without its values (one indexed read), or null when the Tenant has none.</summary>
+    Task<CorrectionIndexRef?> FindAsync(string code, CancellationToken cancellationToken);
 }
+
+/// <summary>A Correction Index by its code: whether it can be chosen now (active).</summary>
+public sealed record CorrectionIndexRef(Guid Id, string Code, string Name, bool Active);
 
 /// <summary>
 /// How an index's stored values give a month's rate (replacing SISJURI's hard-coded codes <c>SELIC</c> and <c>TJ</c>,

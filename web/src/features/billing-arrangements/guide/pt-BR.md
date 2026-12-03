@@ -19,7 +19,7 @@ A **moeda** da regra, a moeda própria de um pagador, a do honorário fixo e a d
 
 Uma regra que já está numa moeda inativada depois continua salvando com ela; só não dá para escolhê-la de novo. Nas regras trazidas do sistema anterior, a moeda vem pelo cadastro de moedas migrado (o "R" do SISJURI vira BRL). Uma moeda antiga sem código ISO não é trocada por outra: a carga guarda a moeda padrão do escritório só para não perder a regra, a regra recebe uma pendência de cadastro com o código antigo, e a virada espera. Enquanto isso a regra **não é faturada** (pendência de faturamento "Moeda trazida sem código ISO a confirmar"). Para liberar, escolha a moeda certa ou, se a moeda mostrada estiver certa, marque **Confirmar moeda** e salve; salvar outra coisa na regra não confirma a moeda. A moeda dos limites é confirmada à parte, do mesmo jeito (**Confirmar moeda dos limites**): mudar uma das moedas não confirma a outra. Também resolve informar o código ISO dessa moeda em Cotações e índices e rodar a carga de novo.
 
-**Data do câmbio.** Quando algo da pré-fatura está em outra moeda (horas de uma tabela em dólar, um fixo em euro, um pagador que recebe em dólar), a pré-fatura converte pela cotação do dia anterior à geração e guarda essa taxa. A **Data do câmbio** diz qual cotação a emissão da fatura vai propor: a da **data da emissão da fatura** (o padrão) ou a da **data da pré-fatura** (a taxa que a pré-fatura guardou).
+**Data do câmbio.** Quando algo da pré-fatura está em outra moeda, a pré-fatura sempre converte pela cotação do dia anterior à geração e mostra a taxa usada. A **Data do câmbio** fica registrada na regra: a da **data da emissão da fatura** (o padrão) ou a da **data da pré-fatura**. Por enquanto ela não muda nenhum valor.
 
 ## Pagadores
 

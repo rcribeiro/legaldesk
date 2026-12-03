@@ -69,7 +69,12 @@ export function ArrangementsPage() {
     { key: "currency", label: m.currency, type: "code" },
     { key: "active", label: m.active, type: "boolean" },
     { key: "instalmentsNeedApproval", label: m.instalmentsNeedApproval, type: "boolean" },
-    { key: "exchangeRateDate", label: m.exchangeRateDate, type: "code" },
+    {
+      key: "exchangeRateDate",
+      label: m.exchangeRateDate,
+      type: "enum",
+      options: (["IssueDate", "PrebillDate"] as const).map((v) => ({ value: v, label: m[`exchangeRateDateValue.${v}`] })),
+    },
     { key: "billingStopped", label: m.billingStopped, type: "boolean" },
     { key: "fixedCurrency", label: m.fixedCurrencyLabel, type: "code", nullable: true },
     { key: "fixedFirstDueDate", label: m.fixedFirstDueDate, type: "date", nullable: true },

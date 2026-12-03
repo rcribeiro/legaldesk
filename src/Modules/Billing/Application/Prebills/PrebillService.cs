@@ -340,6 +340,19 @@ internal sealed partial class PrebillService(
         PrebillLineState State, bool Edited, int? OriginalMinutes, decimal? OriginalValue);
 
     /// <summary>
+    /// <summary>Whether an instalment line's text says this Pre-bill corrected it, and the corrected value the instalment held before.</summary>
+    private static (decimal? Before, bool Wrote)? CorrectionWritten(string? detail)
+    {
+        if (string.IsNullOrEmpty(detail))
+        {
+            return null;
+        }
+
+        var node = JsonNode.Parse(detail);
+        return node?["correction"] is null ? null : (node["correctedValue"]?.GetValue<decimal?>(), true);
+    }
+
+    /// <summary>
     /// The Exchange Rates the Pre-bill used (billing-methods-m3b.md §3.4, §3.9 "Câmbio da pré-fatura"): one row per pair, a handful; none
     /// in one currency. Rates are not amounts (§3.9): every User who sees the Pre-bill sees them. One query (a second only when none).
     /// </summary>
@@ -509,16 +522,16 @@ internal sealed partial class PrebillService(
             await CapLedgerWrites.ApplyAsync(db, prebill.ArrangementId, CapLedgerWrites.Reversal(id, moved, actor.Login, now), ct);
             // Its Fixed-fee Instalments go back to pending (spec §3.2), 500 per query.
             var instalments = await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == id && l.Kind == PrebillLineKind.Instalment)
-                .Select(l => l.SourceId).ToListAsync(ct);
-            // An arrangement that corrects its fixed amounts gets back instalments without the value this Pre-bill wrote (billing-methods-m3b.md §3.3).
-            var clearCorrection = instalments.Count > 0
-                && await db.Arrangements.AsNoTracking().IgnoreAutoIncludes().Where(a => a.Id == prebill.ArrangementId).Select(a => a.FixedCorrection).FirstAsync(ct) != FixedFeeCorrection.None;
-            foreach (var chunk in instalments.Chunk(500))
+                .Select(l => new { l.SourceId, l.Instalment }).ToListAsync(ct);
+            // One this Pre-bill corrected (its line carries the trace, billing-methods-m3b.md §3.3) gets back the corrected value it held
+            // before, a migrated one included; the others keep theirs.
+            var written = instalments.ToDictionary(l => l.SourceId, l => CorrectionWritten(l.Instalment));
+            foreach (var chunk in written.Keys.Chunk(500))
             {
                 var ids = chunk.ToList();
                 foreach (var instalment in await db.Instalments.Where(i => ids.Contains(i.Id)).ToListAsync(ct))
                 {
-                    instalment.Release(actor.Login, now, clearCorrection);
+                    instalment.Release(actor.Login, now, written[instalment.Id]);
                 }
             }
 

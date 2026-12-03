@@ -16,7 +16,7 @@ import { formatDecimalInput, parseDecimalInput } from "./decimal-input";
 import type { CorrectionIndex } from "@/features/indicators/indicators";
 import { useApi } from "@/useApi";
 
-import { correctionUnderAYear, type FixedFeeRow } from "./fixed-fee-rows";
+import { correctionNever, correctionUnderAYear, type FixedFeeRow } from "./fixed-fee-rows";
 import { billingMessages } from "./messages";
 
 /**
@@ -176,7 +176,7 @@ export function FixedFeeTermsEditor({
               disabled={disabled}
             />,
           )}
-        {value.correction !== "None" &&
+        {value.correction === "Index" &&
           field(
             "correctionPeriodicityMonths",
             m.fixedCorrectionPeriodicity,
@@ -191,6 +191,11 @@ export function FixedFeeTermsEditor({
         {value.correction !== "None" && (
           <p className="text-xs text-muted-foreground md:col-span-4" data-testid="fixed-correction-help">
             {value.correction === "Index" ? m.fixedCorrectionIndexHelp : m.fixedCorrectionRateHelp}
+          </p>
+        )}
+        {correctionNever(value) && (
+          <p role="status" className="text-xs text-muted-foreground md:col-span-4" data-testid="fixed-correction-never">
+            {m.fixedCorrectionNever}
           </p>
         )}
         {correctionUnderAYear(value) && (
