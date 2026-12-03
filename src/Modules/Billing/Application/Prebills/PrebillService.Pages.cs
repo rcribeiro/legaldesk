@@ -286,13 +286,24 @@ internal sealed partial class PrebillService
             return InvalidCursor<PrebillProfessionalPage>();
         }
 
-        var groups = await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == id && l.BilledAsId != null)
-            .GroupBy(l => new { l.BilledAsId, l.Rate, l.RateCurrency, l.Factor })
-            .Select(g => new { g.Key.BilledAsId, g.Key.Rate, g.Key.RateCurrency, g.Key.Factor, Lines = g.Count(), Minutes = g.Sum(l => l.Minutes ?? 0), Value = g.Sum(l => l.Value) })
-            .ToListAsync(ct);
-        if (groups.Count == 0 && !await db.Prebills.AnyAsync(p => p.Id == id, ct))
+        // The stored groups by (prebill_id, billed_as_id) (spec §4: ≈ 25,000 rows at the target, never the 1,000,000 lines); they hold the
+        // billed time only (non-billable lines are in no group) and follow every review edit by difference.
+        var groups = (await db.PrebillGroups.AsNoTracking().Where(g => g.PrebillId == id)
+            .GroupBy(g => new { g.BilledAsId, g.Rate, g.RateCurrency, g.Factor })
+            .Select(g => new { BilledAsId = (Guid?)g.Key.BilledAsId, Rate = (decimal?)g.Key.Rate, RateCurrency = (string?)g.Key.RateCurrency, g.Key.Factor, Lines = g.Sum(x => x.Lines), Minutes = g.Sum(x => x.Minutes), Value = g.Sum(x => x.ValueSum) })
+            .ToListAsync(ct)).Where(g => g.Lines > 0).ToList();
+        if (groups.Count == 0)
         {
-            return Outcome<PrebillProfessionalPage>.Missing();
+            if (!await db.Prebills.AnyAsync(p => p.Id == id, ct))
+            {
+                return Outcome<PrebillProfessionalPage>.Missing();
+            }
+
+            // A Pre-bill generated before groups were stored, until the nightly layer check backfills them: its lines, as before.
+            groups = await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == id && l.BilledAsId != null)
+                .GroupBy(l => new { l.BilledAsId, l.Rate, l.RateCurrency, l.Factor })
+                .Select(g => new { g.Key.BilledAsId, g.Key.Rate, g.Key.RateCurrency, g.Key.Factor, Lines = g.Count(), Minutes = g.Sum(l => l.Minutes ?? 0), Value = g.Sum(l => l.Value) })
+                .ToListAsync(ct);
         }
 
         var ids = groups.Select(g => g.BilledAsId!.Value).Distinct().ToList();
