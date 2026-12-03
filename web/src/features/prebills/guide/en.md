@@ -76,13 +76,30 @@ Each matter on the pre-bill shows its gross fees, the **discounts** on separate 
 - **Why does my prebill show the same discount twice?** When the prebill covers more than one month and the discounts in force change between those months (a discount that starts or ends mid-period, or a matter discount that changes), each month gets its own: September's time gets September's discount, and October's time gets October's; a fixed-fee installment counts in its reference month. Each line then shows the month it is for, for example "time and installments of 09/2026", and that month's base. A fixed-amount discount is given once per prebill and shared among the months it is in force. A payor's own discount applies in every month, including months in which the arrangement has no discount, with one line per month. When the discounts are the same in every month, there is a single line per discount.
 - Discounts never exceed the amount they apply to: if they would, the arrangement gets the billing issue **Discounts exceed the amount**.
 
-When the arrangement has more than one **payor**, each matter shows each payor's part, by share. A payor with its own discount has it computed on its part, instead of the arrangement's percentage discounts. The **Payors** panel shows the share, discount, currency and invoice language (marked **from the arrangement** or **this payor's own**) and the primary contact.
+When the arrangement has more than one **payor**, each matter has a part for each one, by share. A payor with its own discount has it computed on its part, instead of the arrangement's percentage discounts.
+
+- At the top of the pre-bill, **Top payors** shows the payors with the largest net amounts.
+- The **Payors** tab lists all of them, with share, own discount and totals, and sorts by net amount. **Show matters and terms** opens the payor's currency and invoice language (marked **from the arrangement** or **this payor's own**), the primary contact and its part of each matter.
+- On a matter's page, **Show each payor's part** shows how much falls to each payor on that matter.
+
+Each payor's part of each matter is computed by the same rule that generated the pre-bill, every time you open it, so it always adds up to the matter's and the payor's totals.
 
 **The leftover cent.** When an amount is split, each part is rounded to the cent and the parts always add up to the exact total. The cent left over (or short) goes to the largest part; on a tie, to the arrangement's first payor, or to the matter with the lowest number. For example, R$ 100.01 split evenly gives R$ 50.00 to the first payor and R$ 50.01 to the second, in the arrangement's order.
 
+## Matters, timekeepers and history
+
+The pre-bill opens with its summary: totals, how many matters, entries and hours it has, and the top payors. Below are the tabs:
+
+- **Matters**: the pre-bill's matters, 50 at a time, with **Previous** and **Next**. Sort by matter, hours or net amount by clicking the column heading. **Open** goes to the matter's page.
+- **Timekeepers**: each timekeeper's hours and amount, by rate.
+- **Payors**: see above.
+- **History**: what happened to the pre-bill, newest first; **Load more** brings the earlier events.
+
+The page fetches one page of each tab at a time, so it stays fast even on a pre-bill with hundreds of matters and payors.
+
 ## View the entries
 
-Click **Show entries** on a matter to see its time and installments, 50 at a time, with **Previous** and **Next**. Opening another matter closes the one before, so the page stays fast even on a pre-bill with thousands of entries. Each entry shows the date, the activity type and narrative, the timekeeper, the billable hours, the rate, the amount and its approval and matter review status when the pre-bill was generated.
+A matter's page shows the matter's totals and discounts and, under **Entries**, its time and installments. Scroll the list to see more: the page fetches entries 100 at a time as you scroll and keeps only those near what you see, so it stays fast even on a matter with tens of thousands of entries. Each entry shows the date, the activity type and narrative, the timekeeper, the billable hours, the rate, the amount and its approval and matter review status when the pre-bill was generated.
 
 ## Export
 

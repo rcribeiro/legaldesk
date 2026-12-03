@@ -9,10 +9,10 @@ import {
   instalmentOf,
   isBatchActive,
   monthText,
-  payorAmountsOf,
+  pageQuery,
+  pagesToKeep,
   previousMonth,
   reviewStates,
-  type PrebillPayorAmount,
 } from "./api.ts";
 
 test("a batch is polled only while it is preparing or running", () => {
@@ -72,16 +72,17 @@ test("an instalment line reads its number, reference and description, and ignore
   assert.equal(instalmentOf(null), null);
 });
 
-test("a section's Payor amounts come in the Payors' order, never summed", () => {
-  const amounts: PrebillPayorAmount[] = [
-    { payorId: "b", payorPosition: 2, matterId: "m1", itemKind: "Fees", gross: 50.01, discounts: 0, net: 50.01 },
-    { payorId: "a", payorPosition: 1, matterId: "m1", itemKind: "Fees", gross: 50, discounts: 0, net: 50 },
-    { payorId: "a", payorPosition: 1, matterId: "m2", itemKind: "Fees", gross: 10, discounts: 0, net: 10 },
-  ];
-  assert.deepEqual(
-    payorAmountsOf(amounts, "m1").map((a) => a.payorId),
-    ["a", "b"],
-  );
+test("the lines grid keeps the five pages nearest the one in view", () => {
+  assert.deepEqual(pagesToKeep([0, 1, 2, 3, 4, 5, 6], 6), [2, 3, 4, 5, 6]);
+  assert.deepEqual(pagesToKeep([0, 1, 2, 3, 4, 5, 6], 3), [1, 2, 3, 4, 5]);
+  assert.deepEqual(pagesToKeep([9, 0], 0), [0, 9]);
+});
+
+test("a line page is asked by its cursor when known, else by its place in the section", () => {
+  const cursors = new Map([[1, "c/1"]]);
+  assert.equal(pageQuery(0, cursors), "");
+  assert.equal(pageQuery(1, cursors), "&after=c%2F1");
+  assert.equal(pageQuery(7, cursors), "&at=700");
 });
 
 test("a new batch defaults to last month", () => {
