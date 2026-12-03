@@ -2,7 +2,7 @@ using LegalDesk.Platform.Tenancy.Contracts;
 
 namespace LegalDesk.Modules.Billing.Domain;
 
-/// <summary>How a fixed amount is corrected (spec billing-arrangements.md §4.1; SISJURI <c>TIPOCORRECAO</c> N/I/T). The correction itself is milestone 3.</summary>
+/// <summary>How a fixed amount is corrected (spec billing-arrangements.md §4.1, billing-methods-m3b.md §3.3; SISJURI <c>TIPOCORRECAO</c> N/I/T).</summary>
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<FixedFeeCorrection>))]
 public enum FixedFeeCorrection
 {
@@ -42,10 +42,49 @@ public sealed record FixedFeeTerms
 
     public FixedFeeCorrection Correction { get; init; }
 
-    /// <summary>The correction index's code, until Correction Indexes exist (milestone 3).</summary>
+    /// <summary>The Correction Index's code (Indicators, <c>ICorrectionIndexes</c>), for <see cref="FixedFeeCorrection.Index"/>.</summary>
     public string? CorrectionIndex { get; init; }
 
+    /// <summary>Months between corrections: the amount changes only in the base month plus a multiple of it (SISJURI <c>PERCORRECAO</c>).</summary>
     public int? CorrectionPeriodicityMonths { get; init; }
+
+    /// <summary>
+    /// For <see cref="FixedFeeCorrection.ConversionTable"/>: the Exchange Rate pair whose ratio corrects the amount, "1 from = rate to"
+    /// (SISJURI <c>TABELACONV</c>'s <c>CODIGO2</c> → <c>CODIGO</c>; billing-methods-m3b.md §3.3).
+    /// </summary>
+    public string? CorrectionRateFrom { get; init; }
+
+    public string? CorrectionRateTo { get; init; }
+
+    /// <summary>
+    /// What a correction needs and is missing, as field names (billing-methods-m3b.md §3.3): the base date, and the index or the rate
+    /// pair; a periodicity of none or 0 never corrects (it is not missing).
+    /// </summary>
+    public IReadOnlyList<string> MissingForCorrection()
+    {
+        var missing = new List<string>();
+        if (Correction == FixedFeeCorrection.None)
+        {
+            return missing;
+        }
+
+        if (BaseDate is null)
+        {
+            missing.Add("baseDate");
+        }
+
+        if (Correction == FixedFeeCorrection.Index && string.IsNullOrWhiteSpace(CorrectionIndex))
+        {
+            missing.Add("correctionIndex");
+        }
+
+        if (Correction == FixedFeeCorrection.ConversionTable && (string.IsNullOrWhiteSpace(CorrectionRateFrom) || string.IsNullOrWhiteSpace(CorrectionRateTo)))
+        {
+            missing.Add("correctionRate");
+        }
+
+        return missing;
+    }
 
     /// <summary>Open-ended: the next instalment is created after each one is billed (SISJURI <c>PARCELAFIXA</c>).</summary>
     public bool OpenEnded { get; init; }
@@ -214,17 +253,30 @@ public sealed class FixedFeeInstalment : IVersioned
     }
 
     /// <summary>Put on a Pre-bill by emission (prebill-emission.md §3.4 step 9); <see cref="Release"/> when that Pre-bill is canceled.</summary>
-    public void MarkOnPrebill(string user, DateTimeOffset now)
+    /// <param name="corrected">What the Pre-bill billed when the arrangement corrects its fixed amounts (billing-methods-m3b.md §3.3):
+    /// kept as the corrected value, so the instalment list shows it; null leaves the stored value as it is.</param>
+    public void MarkOnPrebill(string user, DateTimeOffset now, decimal? corrected = null)
     {
         Status = InstalmentStatus.OnPrebill;
+        if (corrected is { } value)
+        {
+            CorrectedValue = value;
+        }
+
         Touch(user, now);
     }
 
-    public void Release(string user, DateTimeOffset now)
+    /// <param name="clearCorrection">The arrangement corrects its fixed amounts: the corrected value the Pre-bill wrote is cleared.</param>
+    public void Release(string user, DateTimeOffset now, bool clearCorrection = false)
     {
         if (Status == InstalmentStatus.OnPrebill)
         {
             Status = InstalmentStatus.Pending;
+            if (clearCorrection)
+            {
+                CorrectedValue = null;
+            }
+
             Touch(user, now);
         }
     }

@@ -208,7 +208,7 @@ internal sealed class PrebillUnitRunner(
 
             foreach (var instalment in instalments)
             {
-                instalment.MarkOnPrebill(batch.RequestedBy, now);
+                instalment.MarkOnPrebill(batch.RequestedBy, now, draft.CorrectedInstalments?.GetValueOrDefault(instalment.Id) is { } c && c > 0m ? c : null);
             }
         }
         var number = await db.NextAsync(PrebillService.NumberKey, ct);

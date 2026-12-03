@@ -136,6 +136,26 @@
           "optional": true
         },
         {
+          "target": "[data-tour='arrangement-exchange-rate-date']",
+          "title": { "pt-BR": "Data do câmbio", "en": "Exchange rate date", "es": "Fecha del tipo de cambio" },
+          "body": {
+            "pt-BR": "Para valores em outra moeda: a cotação de que data a emissão da fatura propõe, a da emissão ou a da pré-fatura.",
+            "en": "For amounts in another currency: whose day's rate issuing the invoice proposes, the issue date's or the pre-bill's.",
+            "es": "Para importes en otra moneda: de qué fecha es el tipo que propone la emisión de la factura, la de emisión o la de la prefactura."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='arrangement-correction-index']",
+          "title": { "pt-BR": "Índice de correção", "en": "Adjustment index", "es": "Índice de reajuste" },
+          "body": {
+            "pt-BR": "Com correção por índice, escolha o índice, a data-base e a periodicidade: a pré-fatura corrige sozinha as parcelas, o mínimo e a franquia nos meses de aniversário.",
+            "en": "With adjustment by index, choose the index, the base date and the frequency: the pre-bill adjusts installments, the minimum and the allowance on its own in anniversary months.",
+            "es": "Con actualización por índice, elige el índice, la fecha base y la periodicidad: la prefactura actualiza sola las cuotas, el mínimo y la franquicia en los meses de aniversario."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='arrangement-fixed-fee']",
           "title": { "pt-BR": "Honorário fixo", "en": "Flat fee", "es": "Honorario fijo" },
           "body": {

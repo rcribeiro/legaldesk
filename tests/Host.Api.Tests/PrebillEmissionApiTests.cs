@@ -426,8 +426,8 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         await using var _ = s;
         var ct = TestContext.Current.CancellationToken;
 
-        // M1: CF's time, generated. M2: ES's time, whose Category has no rate (example 9). M3: a minimum fee corrected by an index, which
-        // emission doesn't bill yet (example 10; Misto, the example's first method, bills since M3 step 4, caps since step 5).
+        // M1: CF's time, generated. M2: ES's time, whose Category has no rate (example 9). M3: a minimum fee corrected by an index with no
+        // base date to correct from (fixed-fee-incomplete; corrections bill since billing-methods-m3b.md step 5).
         await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 60);
         await s.EntryAsync(s.M2, s.Es, "2026-10-05", 30);
         await s.EntryAsync(s.M2, s.Es, "2026-10-06", 30);
@@ -459,7 +459,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         var batch = await s.BatchAsync(new { clientIds = new[] { s.Client }, feesTo = "2026-10-31" });
         var issues = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?batchId={batch}", ct))!["items"]!.AsArray();
         Assert.Contains(issues, i => (string)i!["code"]! == "missing-rate" && (string)i["matter"]!["id"]! == s.M2 && (int)i["items"]! == 2);
-        Assert.Contains(issues, i => (string)i!["code"]! == "billing-method-not-available" && (string)i["matter"]!["id"]! == s.M3);
+        Assert.Contains(issues, i => (string)i!["code"]! == "fixed-fee-incomplete" && (string)i["matter"]!["id"]! == s.M3);
         Assert.Contains(issues, i => (string)i!["code"]! == "missing-exchange-rate" && (string)i["matter"]!["id"]! == s.M3);
         var outcomes = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}", ct))!["outcomes"]!;
         Assert.Equal((1, 2), ((int)outcomes["Generated"]!, (int)outcomes["BillingIssues"]!));

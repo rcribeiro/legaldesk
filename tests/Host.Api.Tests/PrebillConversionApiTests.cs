@@ -17,7 +17,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace LegalDesk.Host.Api.Tests;
 
 /// <summary>
-/// Currency conversion in emission (docs/specs/billing-methods-m3b.md §3.4, §5 examples 5, 7, 8 and 9), on both emission paths: the
+/// Currency conversion and Monetary Correction in emission (docs/specs/billing-methods-m3b.md §3.3, §3.4, §5 examples 1, 3, 5, 7, 8, 9
+/// and 10), on both emission paths: the
 /// set-based Item Stage path and the item-by-item one must write the same Pre-bill. The day is fixed (Wednesday 10/03/2027, so the rate
 /// is Tuesday's); a typed USD → BRL rate of 5,1234. Synthetic data only.
 /// </summary>
@@ -93,7 +94,54 @@ public sealed class PrebillConversionApiTests(DatabaseFixture database)
         }
     }
 
-    /// <summary>A firm with a USD Rate Table and three BRL arrangements (hourly with a USD Payor, a USD minimum, a USD cap).</summary>
+    /// <summary>
+    /// Examples 1, 3 and 10 together: a fixed fee of USD 10.000,00 a month on a BRL arrangement, corrected quarterly by the IPCA from a
+    /// base date in October 2026. December's instalment is before the first anniversary (USD 10.000,00); January's is at it: 10.000,00 ×
+    /// 1,005 × 1,004 × 1,003 = USD 10.120,47, then × 5,1234 = R$ 51.851,02. Without December's value: missing-correction-index naming
+    /// the month; once typed, the same Pre-bill on both paths, its lines with the trace and the instalment with what it billed.
+    /// </summary>
+    [Fact(Timeout = 600_000)]
+    public async Task Fixed_fees_are_corrected_by_the_index_then_converted_on_both_paths()
+    {
+        await using var w = await World.CreateAsync(database, "pe_corr");
+        var ct = TestContext.Current.CancellationToken;
+        await w.Api.PutAsJsonAsync("/api/exchange-rates", new { from = "USD", to = "BRL", date = "2027-03-09", rate = Rate }, ct).OkAsync(ct);
+        var ipca = (string)(await w.Api.GetFromJsonAsync<JsonArray>("/api/correction-indexes", ct))!.Single(i => (string)i!["code"]! == "IPCA")!["id"]!;
+        foreach (var (month, value) in new[] { ("2026-10-01", 0.5m), ("2026-11-01", 0.4m) })
+        {
+            await w.Api.PutAsJsonAsync($"/api/correction-indexes/{ipca}/values", new { month, value }, ct).OkAsync(ct);
+        }
+
+        foreach (var itemByItem in new[] { false, true })
+        {
+            var issues = await w.IssuesAsync(w.Fixed, itemByItem);
+            var missing = Assert.Single(issues, i => i.Code == EmissionGenerator.MissingCorrectionIndex);
+            Assert.Equal("{\"index\":\"IPCA\",\"months\":[\"2026-12\"]}", missing.Detail);
+        }
+
+        await w.Api.PutAsJsonAsync($"/api/correction-indexes/{ipca}/values", new { month = "2026-12-01", value = 0.3m }, ct).OkAsync(ct);
+        var setBased = await w.ProbeAsync(w.Fixed, itemByItem: false);
+        Assert.Equal(setBased, await w.ProbeAsync(w.Fixed, itemByItem: true));
+        Assert.Equal("generated", setBased[0]);
+
+        var prebills = await w.CommitAsync([w.Fixed]);
+        var prebill = await w.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebills[w.Fixed]}", ct);
+        Assert.Equal(PrebillConversion.Convert(10000m, Rate) + PrebillConversion.Convert(10120.47m, Rate), (decimal)prebill!["totals"]!["feesGross"]!);
+        var lines = (await w.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebills[w.Fixed]}/lines?kind=Instalment", ct))!["items"]!.AsArray();
+        var january = Assert.Single(lines, l => (decimal)l!["value"]! == 10120.47m)!;
+        var trace = JsonNode.Parse((string)january["instalment"]!)!["correction"]!;
+        Assert.Equal(("IPCA", 10000m, 1.01204706m, 3), ((string)trace["index"]!, (decimal)trace["base"]!, (decimal)trace["factor"]!, trace["months"]!.AsArray().Count));
+        Assert.Equal((Rate, "USD"), ((decimal)january["factor"]! / 1.0000000000000000000000000000m, (string)january["rateCurrency"]!));
+        Assert.Contains(lines, l => (decimal)l!["value"]! == 10000m && JsonNode.Parse((string)l["instalment"]!)!["correction"]!["months"]!.AsArray().Count == 0);
+
+        await using var scope = w.Factory.Services.CreateTenantScope(w.Tenant);
+        var arrangement = Guid.Parse(w.Fixed);
+        var corrected = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Instalments.AsNoTracking()
+            .Where(i => i.ArrangementId == arrangement).OrderBy(i => i.Number).Select(i => i.CorrectedValue).ToListAsync(ct);
+        Assert.Equal([10000m, 10120.47m], corrected);
+    }
+
+    /// <summary>A firm with a USD Rate Table and four BRL arrangements (hourly with a USD Payor, a USD minimum, a USD cap, a corrected USD fixed fee).</summary>
     private sealed class World : IAsyncDisposable
     {
         private readonly ApiFactory baseFactory;
@@ -117,6 +165,7 @@ public sealed class PrebillConversionApiTests(DatabaseFixture database)
         public string Hourly { get; private set; } = "";
         public string Minimum { get; private set; } = "";
         public string Capped { get; private set; } = "";
+        public string Fixed { get; private set; } = "";
 
         public static async Task<World> CreateAsync(DatabaseFixture database, string tenant)
         {
@@ -171,7 +220,7 @@ public sealed class PrebillConversionApiTests(DatabaseFixture database)
             }, Ct));
             await Api.PutAsJsonAsync($"/api/clients/{client}/rate-default", new { version = 0, rateTableId = pad }, Ct).OkAsync(Ct);
             var matters = new List<string>();
-            for (var i = 1; i <= 3; i++)
+            for (var i = 1; i <= 4; i++)
             {
                 matters.Add(await Id(Api.PostAsJsonAsync("/api/matters", new { clientId = client, title = $"Caso Fictício {i}", openedOn = "2026-01-05" }, Ct)));
             }
@@ -202,6 +251,19 @@ public sealed class PrebillConversionApiTests(DatabaseFixture database)
 
             // M3: an overall cap of USD 3.000,00 with USD 2.000,00 consumed before.
             Capped = await PutAsync(matters[2], Type("HORA-LG"), b => b["caps"] = new JsonObject { ["currency"] = "USD", ["overallAmount"] = 3000m, ["openingConsumed"] = 2000m });
+
+            // M4: USD 10.000,00 a month due on the 5th from January 2027, corrected quarterly by the IPCA from 15/10/2026.
+            Fixed = await PutAsync(matters[3], Type("FIXO"), b =>
+            {
+                b["fixedFee"] = new JsonObject
+                {
+                    ["currency"] = "USD", ["baseValue"] = 10000m, ["baseDate"] = "2026-10-15", ["periodicityMonths"] = 1, ["referenceStart"] = "2026-12-01",
+                    ["referenceEnd"] = "2027-02-28", ["firstDueDate"] = "2027-01-05", ["correction"] = "Index", ["correctionIndex"] = "IPCA", ["correctionPeriodicityMonths"] = 3,
+                };
+                b["instalmentsNeedApproval"] = false;
+            });
+            var fixedArrangement = (await Api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{Fixed}", Ct))!;
+            await Api.PostAsJsonAsync($"/api/billing-arrangements/{Fixed}/instalments/generate", new { version = (int)fixedArrangement["version"]! }, Ct).OkAsync(Ct);
 
             // February's time: 10 h on M1 (USD 4.000,00); 22,5 h on M2 (R$ 9.000,00); 20 h on M3 (R$ 8.000,00).
             async Task EntriesAsync(string matter, int minutes)

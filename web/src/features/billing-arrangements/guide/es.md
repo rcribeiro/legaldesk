@@ -19,6 +19,8 @@ La **moneda** del acuerdo, la moneda propia de un pagador, la del honorario fijo
 
 Un acuerdo que ya está en una moneda desactivada después se sigue guardando con ella; solo no se puede volver a elegir. En los acuerdos traídos del sistema anterior, la moneda llega por las monedas migradas (la "R" de SISJURI pasa a BRL). Una moneda antigua sin código ISO nunca se cambia por otra: la carga guarda la moneda predeterminada del estudio solo para no perder el acuerdo, el acuerdo recibe un pendiente de registro con el código antiguo, y la puesta en marcha espera. Mientras tanto el acuerdo **no se factura** (pendiente de facturación "Moneda migrada sin código ISO por confirmar"). Para liberarlo, elige la moneda correcta o, si la mostrada es correcta, marca **Confirmar moneda** y guarda; guardar otra cosa no confirma la moneda. La moneda de los topes se confirma aparte, de la misma forma (**Confirmar moneda de los topes**): cambiar una de las monedas no confirma la otra. También lo resuelve informar el código ISO de esa moneda en Tipos de cambio e índices y volver a ejecutar la carga.
 
+**Fecha del tipo de cambio.** Cuando algo de la prefactura está en otra moneda (horas de una tabla en dólares, un fijo en euros, un pagador facturado en dólares), la prefactura convierte al tipo del día anterior a su generación y lo guarda. La **Fecha del tipo de cambio** indica qué tipo propondrá la emisión de la factura: el de la **fecha de emisión de la factura** (por defecto) o el de la **fecha de la prefactura** (el que guardó la prefactura).
+
 ## Pagadores
 
 Los **pagadores** son de cada acuerdo: quién paga sus facturas y en qué porcentaje. Cada pagador es una persona con CPF o CNPJ (o extranjera), aparece una vez y tiene una **dirección de facturación**, que debe ser suya: **la factura y la NFS-e van a esa dirección**. Sin dirección elegida, vale la dirección principal.
@@ -60,8 +62,20 @@ En un acuerdo cuyo tipo de honorario es **fijo en cuotas**, completa las **condi
 - Una cuota **pendiente** puede cambiarse (vencimiento, monto) o eliminarse.
 - Con **Cuotas requieren aprobación**, cada cuota se aprueba en la lista de cuotas.
 - Mientras haya cuotas pendientes, no se puede cambiar el tipo de honorario del acuerdo.
-- La actualización por índice y las cuotas fijas que se renuevan solas quedan registradas en el acuerdo; la actualización todavía no se calcula.
+- Las cuotas fijas que se renuevan solas quedan registradas en el acuerdo; todavía no se renuevan solas.
 - La cuota entra en la prefactura cuando su vencimiento está dentro de la **anticipación** de Configuración › Honorario fijo (en reales o en moneda extranjera). Un cliente puede tener anticipación propia, en la ficha del cliente; en blanco rige la del estudio.
+
+### Actualización del importe
+
+Con **Actualización** por índice o por tipo de cambio, la prefactura actualiza sola los importes fijos: cada cuota, el valor mínimo y la franquicia en valor del mixto. Nadie digita el importe actualizado, y las condiciones del acuerdo nunca cambian.
+
+- **Por índice**: elige el **índice de reajuste** (IPCA, IGP-M o uno del estudio, con sus valores mes a mes en Tipos de cambio e índices), la **fecha base** y la **periodicidad de la actualización**. El importe cambia solo en los meses de aniversario: la fecha base más la periodicidad (anual: 12 meses). Cada mes multiplica por el índice del mes anterior (1 + índice ÷ 100), y el resultado se redondea al centavo una vez. Un índice negativo reduce el importe. Ejemplo: R$ 10.000,00 con fecha base en enero de 2026 e IPCA de 0,40% al mes, actualización anual: la cuota de diciembre de 2026 sale R$ 10.000,00; la de enero de 2027, R$ 10.490,70.
+- **Por tipo de cambio**: elige las dos monedas; el importe se multiplica por la cotización del fin del período de referencia y se divide por la de la fecha base (cada una la del día anterior). Un período que termina después del día en que se genera la prefactura todavía no se actualiza.
+- **¿Qué mes vale?** Una cuota se actualiza hasta el último mes de su período de referencia; el valor mínimo y la franquicia, hasta el último mes del período facturado.
+- **Falta el índice de un mes**: el acuerdo queda con la pendiente **Índice de reajuste sin valor**, con el índice y los meses. El índice de un mes sale el mes siguiente; cuando se ingrese (o importe), vuelve a generar la prefactura. LegalDesk nunca cuenta un mes sin valor como 0%.
+- **Actualización en menos de 12 meses**: el acuerdo avisa y se puede guardar. La Ley brasileña 10.192/2001, art. 2, § 1, declara nula la actualización monetaria con periodicidad inferior a un año en contratos en Brasil; revisa el contrato.
+- La prefactura muestra en cada línea actualizada el importe base, el factor y los meses usados, y la cuota queda con el importe que la prefactura facturó. Cancelar la prefactura devuelve la cuota sin ese importe.
+- Sin actualización, vale el importe actualizado de la cuota cuando lo tiene (por ejemplo, uno traído del sistema anterior); si no, el importe base.
 
 ### Cuotas traídas de SISJURI
 

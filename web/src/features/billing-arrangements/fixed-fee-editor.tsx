@@ -13,7 +13,10 @@ import { CurrencyPicker } from "@/components/currency/currency-picker";
 
 import type { Arrangement, Instalment, InstalmentPage, InstalmentPreview } from "./api";
 import { formatDecimalInput, parseDecimalInput } from "./decimal-input";
-import type { FixedFeeRow } from "./fixed-fee-rows";
+import type { CorrectionIndex } from "@/features/indicators/indicators";
+import { useApi } from "@/useApi";
+
+import { correctionUnderAYear, type FixedFeeRow } from "./fixed-fee-rows";
 import { billingMessages } from "./messages";
 
 /**
@@ -40,6 +43,10 @@ export function FixedFeeTermsEditor({
 }) {
   const { m } = useI18n(billingMessages);
   const set = (patch: Partial<FixedFeeRow>) => onChange({ ...value, ...patch });
+  // The firm's Correction Indexes (Indicators): the active ones, and the one the arrangement already holds.
+  const indexes = useApi<CorrectionIndex[]>(value.correction === "Index" ? "/api/correction-indexes" : null);
+  const indexOptions =
+    indexes.status === "ok" ? indexes.data.filter((i) => i.active || i.code === value.correctionIndex) : [];
   const field = (key: keyof FixedFeeRow, label: string, input: ReactNode) => (
     <label className="flex flex-col gap-1 text-xs">
       {label}
@@ -125,14 +132,48 @@ export function FixedFeeTermsEditor({
             <option value="ConversionTable">{m["fixedCorrection.ConversionTable"]}</option>
           </Select>,
         )}
-        {value.correction !== "None" &&
+        {value.correction === "Index" &&
           field(
             "correctionIndex",
             m.fixedCorrectionIndex,
-            <Input
-              maxLength={20}
+            <Select
               value={value.correctionIndex}
+              data-tour="arrangement-correction-index"
               onChange={(e) => set({ correctionIndex: e.target.value })}
+            >
+              <option value="">{m.fixedCorrectionIndexChoose}</option>
+              {value.correctionIndex && !indexOptions.some((i) => i.code === value.correctionIndex) && (
+                <option value={value.correctionIndex}>{value.correctionIndex}</option>
+              )}
+              {indexOptions.map((i) => (
+                <option key={i.id} value={i.code}>
+                  {i.code} — {i.name}
+                </option>
+              ))}
+            </Select>,
+          )}
+        {value.correction === "ConversionTable" &&
+          field(
+            "correctionRateFrom",
+            m.fixedCorrectionRateFrom,
+            <CurrencyPicker
+              optional
+              aria-label={m.fixedCorrectionRateFrom}
+              value={value.correctionRateFrom}
+              onChange={(correctionRateFrom) => set({ correctionRateFrom })}
+              disabled={disabled}
+            />,
+          )}
+        {value.correction === "ConversionTable" &&
+          field(
+            "correctionRateTo",
+            m.fixedCorrectionRateTo,
+            <CurrencyPicker
+              optional
+              aria-label={m.fixedCorrectionRateTo}
+              value={value.correctionRateTo}
+              onChange={(correctionRateTo) => set({ correctionRateTo })}
+              disabled={disabled}
             />,
           )}
         {value.correction !== "None" &&
@@ -147,6 +188,16 @@ export function FixedFeeTermsEditor({
               onChange={(e) => set({ correctionPeriodicityMonths: e.target.value })}
             />,
           )}
+        {value.correction !== "None" && (
+          <p className="text-xs text-muted-foreground md:col-span-4" data-testid="fixed-correction-help">
+            {value.correction === "Index" ? m.fixedCorrectionIndexHelp : m.fixedCorrectionRateHelp}
+          </p>
+        )}
+        {correctionUnderAYear(value) && (
+          <p role="status" className="flex items-start gap-1 text-xs text-warning md:col-span-4" data-testid="fixed-correction-under-a-year">
+            <Icon name="warning" size="sm" /> {m.fixedCorrectionUnderAYear}
+          </p>
+        )}
         <div className="md:col-span-2">
           {field(
             "description",

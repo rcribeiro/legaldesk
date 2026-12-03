@@ -171,9 +171,23 @@ export const billingMessages = defineMessages({
     fixedCorrection: "Correção",
     "fixedCorrection.None": "Sem correção",
     "fixedCorrection.Index": "Por índice",
-    "fixedCorrection.ConversionTable": "Por tabela de conversão",
-    fixedCorrectionIndex: "Índice ou tabela",
+    "fixedCorrection.ConversionTable": "Por câmbio",
+    fixedCorrectionIndex: "Índice de correção",
     fixedCorrectionPeriodicity: "Periodicidade da correção (meses)",
+    fixedCorrectionIndexChoose: "Escolha o índice",
+    exchangeRateDate: "Data do câmbio",
+    exchangeRateDateHelp:
+      "Quando a pré-fatura tem valores em outra moeda: a cotação de que data a emissão da fatura propõe. A pré-fatura sempre usa a cotação do dia anterior à geração.",
+    "exchangeRateDate.issue-date": "Data da emissão da fatura",
+    "exchangeRateDate.prebill-date": "Data da pré-fatura",
+    fixedCorrectionRateFrom: "Câmbio: de",
+    fixedCorrectionRateTo: "Câmbio: para",
+    fixedCorrectionIndexHelp:
+      "O valor é corrigido automaticamente na pré-fatura, a partir da data-base, nos meses de aniversário (a data-base mais a periodicidade), pelos valores mensais do índice em Cotações e índices.",
+    fixedCorrectionRateHelp:
+      "O valor é corrigido automaticamente na pré-fatura pela variação da cotação entre a data-base e o fim do período de referência (valor × cotação final ÷ cotação da data-base).",
+    fixedCorrectionUnderAYear:
+      "Correção com periodicidade menor que 12 meses: a Lei 10.192/2001, art. 2º, § 1º, considera nula a correção monetária com periodicidade inferior a um ano em contratos no Brasil. A regra pode ser salva assim; confira o contrato.",
     fixedDescription: "Descrição da parcela na fatura",
     fixedOpenEnded: "Parcelas fixas (a próxima é criada quando uma é faturada)",
     fixedBillAtMatterEnd: "Cobrar no final do caso",
@@ -543,9 +557,23 @@ export const billingMessages = defineMessages({
     fixedCorrection: "Adjustment",
     "fixedCorrection.None": "No adjustment",
     "fixedCorrection.Index": "By index",
-    "fixedCorrection.ConversionTable": "By conversion table",
-    fixedCorrectionIndex: "Index or table",
+    "fixedCorrection.ConversionTable": "By exchange rate",
+    fixedCorrectionIndex: "Adjustment index",
     fixedCorrectionPeriodicity: "Adjustment frequency (months)",
+    fixedCorrectionIndexChoose: "Choose the index",
+    exchangeRateDate: "Exchange rate date",
+    exchangeRateDateHelp:
+      "When the pre-bill has amounts in another currency: whose day's rate issuing the invoice proposes. The pre-bill always uses the rate of the day before it is generated.",
+    "exchangeRateDate.issue-date": "Invoice issue date",
+    "exchangeRateDate.prebill-date": "Pre-bill date",
+    fixedCorrectionRateFrom: "Exchange rate: from",
+    fixedCorrectionRateTo: "Exchange rate: to",
+    fixedCorrectionIndexHelp:
+      "The amount is adjusted automatically on the pre-bill, from the base date, in each anniversary month (the base date plus the frequency), by the index's monthly values in Exchange rates and indexes.",
+    fixedCorrectionRateHelp:
+      "The amount is adjusted automatically on the pre-bill by how the exchange rate moved between the base date and the end of the reference period (amount × final rate ÷ base-date rate).",
+    fixedCorrectionUnderAYear:
+      "Adjustment more often than every 12 months: Brazilian Law 10.192/2001, art. 2, § 1, voids inflation adjustments more frequent than once a year in contracts in Brazil. The arrangement can be saved this way; check the contract.",
     fixedDescription: "Installment description on invoice",
     fixedOpenEnded: "Recurring installments (the next one is created when one is billed)",
     fixedBillAtMatterEnd: "Bill at the end of the matter",
@@ -917,9 +945,23 @@ export const billingMessages = defineMessages({
     fixedCorrection: "Actualización",
     "fixedCorrection.None": "Sin actualización",
     "fixedCorrection.Index": "Por índice",
-    "fixedCorrection.ConversionTable": "Por tabla de conversión",
-    fixedCorrectionIndex: "Índice o tabla",
+    "fixedCorrection.ConversionTable": "Por tipo de cambio",
+    fixedCorrectionIndex: "Índice de reajuste",
     fixedCorrectionPeriodicity: "Periodicidad de la actualización (meses)",
+    fixedCorrectionIndexChoose: "Elige el índice",
+    exchangeRateDate: "Fecha del tipo de cambio",
+    exchangeRateDateHelp:
+      "Cuando la prefactura tiene importes en otra moneda: de qué fecha es el tipo que propone la emisión de la factura. La prefactura siempre usa el tipo del día anterior a su generación.",
+    "exchangeRateDate.issue-date": "Fecha de emisión de la factura",
+    "exchangeRateDate.prebill-date": "Fecha de la prefactura",
+    fixedCorrectionRateFrom: "Tipo de cambio: de",
+    fixedCorrectionRateTo: "Tipo de cambio: a",
+    fixedCorrectionIndexHelp:
+      "El importe se actualiza automáticamente en la prefactura, desde la fecha base, en cada mes de aniversario (la fecha base más la periodicidad), con los valores mensuales del índice en Tipos de cambio e índices.",
+    fixedCorrectionRateHelp:
+      "El importe se actualiza automáticamente en la prefactura según la variación del tipo de cambio entre la fecha base y el fin del período de referencia (importe × tipo final ÷ tipo de la fecha base).",
+    fixedCorrectionUnderAYear:
+      "Actualización con periodicidad menor de 12 meses: la Ley brasileña 10.192/2001, art. 2, § 1, declara nula la actualización monetaria con periodicidad inferior a un año en contratos en Brasil. El acuerdo se puede guardar así; revisa el contrato.",
     fixedDescription: "Descripción de la cuota en la factura",
     fixedOpenEnded: "Cuotas fijas (la siguiente se crea cuando una se factura)",
     fixedBillAtMatterEnd: "Cobrar al final del asunto",

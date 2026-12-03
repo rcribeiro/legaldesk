@@ -622,6 +622,41 @@ export function instalmentOf(
   }
 }
 
+/**
+ * How a fixed amount was corrected ("Memória da correção", billing-methods-m3b.md §3.3), from an instalment's or a minimum/allowance
+ * line's JSON: the index (or rate pair), the base, the factor, the corrected amount and the months used with their values.
+ */
+export type CorrectionTrace = {
+  kind: "index" | "conversionTable";
+  index: string | null;
+  base: number;
+  factor: number;
+  corrected: number;
+  months: { month: string; rate: number }[];
+  rateAtBase: number | null;
+  rateAtTarget: number | null;
+};
+
+export function correctionOf(value: string | null): CorrectionTrace | null {
+  if (!value) return null;
+  try {
+    const c = (JSON.parse(value) as { correction?: Partial<CorrectionTrace> | null }).correction;
+    if (!c || typeof c.base !== "number" || typeof c.factor !== "number" || typeof c.corrected !== "number") return null;
+    return {
+      kind: c.kind === "conversionTable" ? "conversionTable" : "index",
+      index: typeof c.index === "string" ? c.index : null,
+      base: c.base,
+      factor: c.factor,
+      corrected: c.corrected,
+      months: Array.isArray(c.months) ? c.months : [],
+      rateAtBase: typeof c.rateAtBase === "number" ? c.rateAtBase : null,
+      rateAtTarget: typeof c.rateAtTarget === "number" ? c.rateAtTarget : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** The lines grid asks pages of 100 and keeps at most 5 in memory (docs/specs/prebill-review.md §3.15, §4 Browser). */
 export const LINES_PAGE = 100;
 

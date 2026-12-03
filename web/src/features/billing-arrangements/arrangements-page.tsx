@@ -69,10 +69,14 @@ export function ArrangementsPage() {
     { key: "currency", label: m.currency, type: "code" },
     { key: "active", label: m.active, type: "boolean" },
     { key: "instalmentsNeedApproval", label: m.instalmentsNeedApproval, type: "boolean" },
+    { key: "exchangeRateDate", label: m.exchangeRateDate, type: "code" },
     { key: "billingStopped", label: m.billingStopped, type: "boolean" },
     { key: "fixedCurrency", label: m.fixedCurrencyLabel, type: "code", nullable: true },
     { key: "fixedFirstDueDate", label: m.fixedFirstDueDate, type: "date", nullable: true },
     { key: "fixedReferenceEnd", label: m.fixedReferenceEnd, type: "date", nullable: true },
+    { key: "fixedCorrectionIndex", label: m.fixedCorrectionIndex, type: "code", nullable: true },
+    { key: "fixedCorrectionRateFrom", label: m.fixedCorrectionRateFrom, type: "code", nullable: true },
+    { key: "fixedCorrectionRateTo", label: m.fixedCorrectionRateTo, type: "code", nullable: true },
     { key: "capCurrency", label: m.capCurrency, type: "code", nullable: true },
     // Amounts: filtering by them needs billing.view-amounts (the server refuses otherwise).
     ...(can("billing.view-amounts")

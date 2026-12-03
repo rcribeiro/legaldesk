@@ -510,12 +510,15 @@ internal sealed partial class PrebillService(
             // Its Fixed-fee Instalments go back to pending (spec §3.2), 500 per query.
             var instalments = await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == id && l.Kind == PrebillLineKind.Instalment)
                 .Select(l => l.SourceId).ToListAsync(ct);
+            // An arrangement that corrects its fixed amounts gets back instalments without the value this Pre-bill wrote (billing-methods-m3b.md §3.3).
+            var clearCorrection = instalments.Count > 0
+                && await db.Arrangements.AsNoTracking().IgnoreAutoIncludes().Where(a => a.Id == prebill.ArrangementId).Select(a => a.FixedCorrection).FirstAsync(ct) != FixedFeeCorrection.None;
             foreach (var chunk in instalments.Chunk(500))
             {
                 var ids = chunk.ToList();
                 foreach (var instalment in await db.Instalments.Where(i => ids.Contains(i.Id)).ToListAsync(ct))
                 {
-                    instalment.Release(actor.Login, now);
+                    instalment.Release(actor.Login, now, clearCorrection);
                 }
             }
 

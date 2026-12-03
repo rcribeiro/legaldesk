@@ -109,6 +109,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
             t.HasAllowedValues<InvoicePresentation>(this, "presentation");
             t.HasAllowedValues<AllowanceKind>(this, "excess_allowance_kind");
             t.HasAllowedValues<MinimumVariant>(this, "minimum_variant");
+            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_EXCHANGE_RATE_DATE", (this.IsOracle() ? "EXCHANGE_RATE_DATE" : "exchange_rate_date") + " IN ('prebill-date', 'issue-date')");
             t.HasRange(this, "minimum_discount_percent", 0.01m, 100m);
         });
         arrangement.Property(a => a.Id).ValueGeneratedNever();
@@ -185,6 +186,9 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
         arrangement.Property(a => a.FixedBaseValue).HasPrecision(18, 2);
         arrangement.Property(a => a.FixedCorrection).HasConversion<string>().HasMaxLength(20);
         arrangement.Property(a => a.FixedCorrectionIndex).HasMaxLength(20);
+        arrangement.Property(a => a.FixedCorrectionRateFrom).HasMaxLength(10);
+        arrangement.Property(a => a.ExchangeRateDate).HasMaxLength(20).HasDefaultValue(ExchangeRateDates.IssueDate);
+        arrangement.Property(a => a.FixedCorrectionRateTo).HasMaxLength(10);
         arrangement.Property(a => a.FixedDescription).HasMaxLength(FixedFeeTerms.DescriptionMaxLength);
 
         // Misto, Valor mínimo and caps (billing-methods-m3.md §3.6), columns prefixed excess_, minimum_ and cap_.

@@ -152,6 +152,15 @@ The unit loads the rates and index values it needs **once per batch** (ADR-0047 
 - `missing-exchange-rate`'s detail gains `date`, the day wanted (the day before the unit ran).
 - **Open question (owner / Domain Expert): late Minimum Periods in another currency.** A period billed before and billed again for late entries (billing-arrangements §4.2) is recomputed with today's rate, against what its earlier Pre-bills billed at their own rates: the late adjustment then also absorbs the change of the exchange rate between the two Pre-bills, not only the late hours. Options: (a) keep it so (the period is billed at the rate of the Pre-bill that bills the difference); (b) recompute the period at the earlier Pre-bills' frozen rates and convert only the difference at today's. Built as (a), unchanged until answered.
 
+**As built (step 5, correction in emission, 2026-12-03).** Both emission paths correct alike (`Correction`, `tests/conformance/correction.json`).
+- **The index stays a code.** `fixed_correction_index` keeps the Correction Index's code, checked on save against the Tenant's indexes (Problem `correction-index-unknown`; a migrated code the record already holds is kept). A foreign key is not added: the index is read by code through `ICorrectionIndexes`, and the Pre-load of correction terms (below) will map codes. The rate pair is `fixed_correction_rate_from` / `_to`, ISO currencies of the Tenant.
+- **Incomplete terms** (no base date, no index or no pair) → `fixed-fee-incomplete` naming them; a periodicity of none or 0 never corrects.
+- **A target after the day the unit runs**, by exchange rate, is not corrected yet (SISJURI corrects only to today or before): the line keeps the base with factor 1 in its trace.
+- **The trace** goes into the line's existing text column (`instalment`, JSON `correction`), not a new `correction` column: instalment lines and minimum/allowance lines already carry their detail there. Periods keep their corrected base on the terms (`PeriodTerm.Base`), so the review's recompute bills the same minimum.
+- **`corrected_value`** is written to each corrected instalment by the unit and cleared when its Pre-bill is cancelled; without correction it is never touched.
+- **`billing-method-not-available` is no longer raised**; an arrangement without a Fee Type raises `arrangement-not-ready`. The code stays known for issues raised before.
+- **Not built yet:** the Pre-load of `RCR.PASTA`'s correction terms (§6.1; the fixed-fee terms of `RCR.PASTA` themselves are not mapped yet), so `correction-periodicity-under-a-year` and `correction-stale-legacy` wait for it. The arrangement form warns under 12 months (§3.3.1).
+
 ### 3.7 Stored state
 
 | Table (both migrations) | Rows | Columns (main) |

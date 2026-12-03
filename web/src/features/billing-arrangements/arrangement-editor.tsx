@@ -63,6 +63,7 @@ type Settings = {
   currency: string;
   invoiceLanguage: string;
   coverLetterLanguage: string;
+  exchangeRateDate: "prebill-date" | "issue-date";
   narrative: string;
   notes: string;
 };
@@ -73,6 +74,7 @@ const settingsOf = (a: Arrangement): Settings => ({
   currency: a.currency,
   invoiceLanguage: a.invoiceLanguage,
   coverLetterLanguage: a.coverLetterLanguage ?? "",
+  exchangeRateDate: a.exchangeRateDate ?? "issue-date",
   narrative: a.narrative ?? "",
   notes: a.notes ?? "",
 });
@@ -156,6 +158,7 @@ export function ArrangementEditor() {
     currency: "BRL",
     invoiceLanguage: "pt-BR",
     coverLetterLanguage: "",
+    exchangeRateDate: "issue-date",
     narrative: "",
     notes: "",
   });
@@ -314,6 +317,7 @@ export function ArrangementEditor() {
       ...(loaded?.capCurrencyCheck === "Unconfirmed" && confirmCapCurrency ? { confirmCapCurrency: true } : {}),
       invoiceLanguage: settings.invoiceLanguage,
       coverLetterLanguage: settings.coverLetterLanguage || null,
+      exchangeRateDate: settings.exchangeRateDate,
       narrative: settings.narrative || null,
       notes: settings.notes || null,
       payors: payors.map((p) => ({
@@ -604,6 +608,21 @@ export function ArrangementEditor() {
                   {m[`language.${l}`]}
                 </option>
               ))}
+            </Select>
+          </Field>
+          <Field
+            id="arrangement-exchange-rate-date"
+            label={m.exchangeRateDate}
+            help={m.exchangeRateDateHelp}
+            error={errors.exchangeRateDate}
+          >
+            <Select
+              value={settings.exchangeRateDate}
+              data-tour="arrangement-exchange-rate-date"
+              onChange={(e) => setSettings({ ...settings, exchangeRateDate: e.target.value as Settings["exchangeRateDate"] })}
+            >
+              <option value="issue-date">{m["exchangeRateDate.issue-date"]}</option>
+              <option value="prebill-date">{m["exchangeRateDate.prebill-date"]}</option>
             </Select>
           </Field>
           <Field id="arrangement-narrative" label={m.narrative} help={m.narrativeHelp} error={errors.narrative}>

@@ -185,9 +185,12 @@ internal record ArrangementRequest(string? Name, Guid? FeeTypeId, string? Curren
     /// <summary>Billing Stopped per Item Kind (BA §4.4): each kind's reason, null to bill it; left out keeps what the arrangement has.</summary>
     public BillingStop? BillingStopped { get; init; }
 
+    /// <summary>"Data do câmbio": <c>prebill-date</c> or <c>issue-date</c>; left out keeps what the arrangement has.</summary>
+    public string? ExchangeRateDate { get; init; }
+
     public ArrangementData ToData() => new(Name ?? "", FeeTypeId, Currency ?? BillingArrangement.DefaultCurrency, InvoiceLanguage ?? BillingArrangement.DefaultLanguage,
         string.IsNullOrWhiteSpace(CoverLetterLanguage) ? null : CoverLetterLanguage, Narrative, Notes, FixedFee, InstalmentsNeedApproval, Discounts, Presentation,
-        Excess, Minimum, Caps, BillingStopped);
+        Excess, Minimum, Caps, BillingStopped) { ExchangeRateDate = ExchangeRateDate };
 }
 
 /// <summary><see cref="Payors"/> empty or missing: the Client's Person pays 100% at its main address.</summary>

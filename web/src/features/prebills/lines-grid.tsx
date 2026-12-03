@@ -19,6 +19,7 @@ import { useI18n } from "@/i18n/i18n";
 
 import {
   convertedValue,
+  correctionOf,
   instalmentOf,
   LINES_PAGE,
   minimumOf,
@@ -782,6 +783,7 @@ function LineCells({
             minutes: line.originalMinutes === null ? e.followsWorked : hours(line.originalMinutes),
           })
       : undefined;
+  const correction = amounts ? correctionOf(line.instalment) : null;
   return (
     <>
       <span role="cell" className={`tabular-nums ${struck}`}>
@@ -819,6 +821,22 @@ function LineCells({
               {line.narrative}
             </span>
           )
+        )}
+        {correction && (
+          <span
+            className="block truncate text-xs text-muted-foreground"
+            data-testid="prebill-line-correction"
+            title={format(m.correctionMonths, {
+              months: correction.months.map((x) => `${x.month.slice(5, 7)}/${x.month.slice(0, 4)} ${number(x.rate, 4)}%`).join(", ") || "—",
+            })}
+          >
+            {format(m.correctionLine, {
+              index: correction.index ?? "",
+              base: money(correction.base, lineCurrency),
+              factor: number(correction.factor, 10),
+              corrected: money(correction.corrected, lineCurrency),
+            })}
+          </span>
         )}
       </span>
       <span role="cell" className={`truncate ${struck}`}>

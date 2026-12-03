@@ -50,6 +50,9 @@ public sealed record PrebillDraft(
 
     /// <summary>The Payors whose invoices are in another currency: that currency and the frozen rate from the Pre-bill's (§3.4).</summary>
     public IReadOnlyDictionary<Guid, (string Currency, decimal Rate)>? PayorCurrencies { get; init; }
+
+    /// <summary>The instalments' corrected amounts (billing-methods-m3b.md §3.3), written to each as what the Pre-bill billed.</summary>
+    public IReadOnlyDictionary<Guid, decimal>? CorrectedInstalments { get; init; }
 }
 
 /// <summary>

@@ -34,7 +34,7 @@ internal sealed partial class EmissionGenerator(
     /// <summary>How long the drain waits for valuation changes another worker holds before the unit gives up (<c>valuation-pending</c>).</summary>
     public static readonly TimeSpan ReadinessTimeout = TimeSpan.FromSeconds(30);
 
-    public const string BillingMethodNotAvailable = "billing-method-not-available";
+    public const string MissingCorrectionIndex = "missing-correction-index";
     public const string MinimumManyPeriods = "minimum-many-periods";
     public const string CapConsumptionUnknown = "cap-consumption-unknown";
     public const string ArrangementNotReady = "arrangement-not-ready";
@@ -86,10 +86,10 @@ internal sealed partial class EmissionGenerator(
         // 1. Gates (spec §3.4 step 1).
         var method = input.FeeType?.Method;
         if (method is not (BillingMethod.Hourly or BillingMethod.HourlyOverallCap or BillingMethod.HourlyInvoiceCap or BillingMethod.FixedInstalments
-                or BillingMethod.MinimumValue or BillingMethod.Mixed or BillingMethod.NoCharge)
-            || (method is BillingMethod.FixedInstalments or BillingMethod.MinimumValue or BillingMethod.Mixed && arrangement.FixedCorrection != FixedFeeCorrection.None)) // correction: its own Spec
+                or BillingMethod.MinimumValue or BillingMethod.Mixed or BillingMethod.NoCharge))
         {
-            issues.Add(new(BillingMethodNotAvailable, firstMatter, month, 0, Json(new { method = method?.ToString() })));
+            // No Fee Type (a migrated arrangement still incomplete): never billed by a guess at its method.
+            issues.Add(new(ArrangementNotReady, firstMatter, month, 0, Json(new { method = method?.ToString() })));
         }
 
         if (arrangement.Status != ArrangementStatus.Ready)
@@ -130,12 +130,11 @@ internal sealed partial class EmissionGenerator(
         }
 
         var values = await settings.GetAsync(ct);
-        var noCorrection = arrangement.FixedCorrection == FixedFeeCorrection.None;
         // Instalments: fixed by instalments and Misto's fixed part. Only the former's instalments take the time of their period.
-        var fixedFee = method == BillingMethod.FixedInstalments && noCorrection;
-        var instalmentsDue = method is BillingMethod.FixedInstalments or BillingMethod.Mixed && noCorrection;
+        var fixedFee = method == BillingMethod.FixedInstalments;
+        var instalmentsDue = method is BillingMethod.FixedInstalments or BillingMethod.Mixed;
         // Periods: Valor mínimo's Minimum Periods, Misto's Excess Periods (billing-methods-m3.md §3.2-3.3).
-        var minimum = method is BillingMethod.MinimumValue or BillingMethod.Mixed && noCorrection;
+        var minimum = method is BillingMethod.MinimumValue or BillingMethod.Mixed;
         var mixed = method == BillingMethod.Mixed;
         var periodKind = mixed ? BillingPeriodKind.Excess : BillingPeriodKind.Minimum;
         var adjustmentKind = mixed ? PrebillLineKind.ExcessAllowance : PrebillLineKind.MinimumAdjustment;
@@ -479,6 +478,30 @@ internal sealed partial class EmissionGenerator(
             await NeedAsync(arrangement.Currency, firstMatter, 0, currency); // the Pre-bill's → the Payor's (its invoices' net)
         }
 
+        // 5e. Monetary Correction of the fixed amounts (billing-methods-m3b.md §3.3): automatic, never typed. Each instalment to its
+        //     reference end; each Minimum Period's minimum, or Misto allowance given as a value, to its period's last month. In the fixed
+        //     fee's currency, before the conversion (§3.2). The index's values are read once (one query), from the base month.
+        var corrections = new Dictionary<Guid, CorrectionTrace>();
+        decimal AmountOf(FixedFeeInstalment i) => corrections.TryGetValue(i.Id, out var trace) ? trace.Corrected : Amount(i);
+        if (arrangement.FixedCorrection != FixedFeeCorrection.None && (instalments.Count > 0 || minimumPeriods.Count > 0))
+        {
+            if (arrangement.FixedFee.MissingForCorrection() is { Count: > 0 } incomplete)
+            {
+                issues.Add(new(FixedFeeIncomplete, firstMatter, month, 0, Json(new { missing = incomplete })));
+            }
+            else
+            {
+                var targets = instalments.Select(i => (i.Id, i.BaseValue, Target: i.ReferenceEnd)).ToList();
+                var periodBase = mixed ? (arrangement.Excess.AllowanceKind == AllowanceKind.Value ? arrangement.Excess.AllowanceValue : null) : arrangement.FixedBaseValue;
+                if (periodBase is { } value)
+                {
+                    targets.AddRange(minimumPeriods.Select(p => (p.Id, value, Target: p.Period.To)));
+                }
+
+                await CorrectAsync(arrangement, targets, corrections, issues, firstMatter, month, ct);
+            }
+        }
+
         if (issues.Count > 0)
         {
             return new PrebillIssuesFound(issues);
@@ -523,7 +546,8 @@ internal sealed partial class EmissionGenerator(
             foreach (var (period, id, _, late) in minimumPeriods)
             {
                 var before = late ? await BilledForPeriodAsync(arrangement.Id, period, adjustmentKind, ct) : default;
-                terms.Add(new PeriodTerm(id, period.From, period.To, late, before.Hours, before.Minutes, before.Billed));
+                var corrected = corrections.GetValueOrDefault(id);
+                terms.Add(new PeriodTerm(id, period.From, period.To, late, before.Hours, before.Minutes, before.Billed, corrected?.Corrected, corrected));
             }
 
             periodTerms = new PeriodTerms(mixed, mixed ? null : arrangement.Minimum, mixed ? 0m : arrangement.FixedBaseValue ?? 0m, mixed ? arrangement.Excess : null, leadMatter, terms,
@@ -578,7 +602,7 @@ internal sealed partial class EmissionGenerator(
         var inForce = PrebillInputBuilder.Discounts(arrangement, timeMonths);
         var discounts = inForce.Terms;
         var mathInput = PrebillInputBuilder.Build(arrangement, inForce, PrebillInputBuilder.MatterDiscounts(arrangement, monthsByMatter), matterCodes, mathLines,
-            instalments.Select(i => new InstalmentAmount(i.MatterId, PrebillConversion.Convert(Amount(i), rates.Factor(i.Currency)), Months.Start(i.ReferenceStart))).ToList(), lineMatters, adjustments) with
+            instalments.Select(i => new InstalmentAmount(i.MatterId, PrebillConversion.Convert(AmountOf(i), rates.Factor(i.Currency)), Months.Start(i.ReferenceStart))).ToList(), lineMatters, adjustments) with
         { Cap = cap };
         var ordered = mathInput.Matters.Select(m => m.MatterId).ToList();
         var payors = arrangement.PayorsInOrder();
@@ -611,8 +635,8 @@ internal sealed partial class EmissionGenerator(
         var sections = result.Matters.Select(m => new PrebillDraftSection(m.MatterId, position[m.MatterId], m.Gross, m.Discounts)).ToList();
         // An instalment in another currency keeps its amount in that currency with the rate as its factor (as time lines do); the
         // section bills Round(amount × rate) (§3.4).
-        draftLines.AddRange(instalments.Select(i => new PrebillDraftLine(PrebillLineKind.Instalment, i.Id, i.MatterId, i.DueDate, Amount(i), rates.Factor(i.Currency),
-            RateCurrency: rates.Factor(i.Currency) == 1m ? null : i.Currency, Instalment: Json(new { number = i.Number, reference = $"{i.ReferenceStart:yyyy-MM-dd}/{i.ReferenceEnd:yyyy-MM-dd}", baseValue = i.BaseValue, correctedValue = i.CorrectedValue, description = i.Description }))));
+        draftLines.AddRange(instalments.Select(i => new PrebillDraftLine(PrebillLineKind.Instalment, i.Id, i.MatterId, i.DueDate, AmountOf(i), rates.Factor(i.Currency),
+            RateCurrency: rates.Factor(i.Currency) == 1m ? null : i.Currency, Instalment: InstalmentDetail(i, corrections.GetValueOrDefault(i.Id)))));
         var labels = PrebillDiscountRows.Labels(mathTerms);
         var draftDiscounts = result.Discounts.Select(d => PrebillDiscountRows.Draft(d, labels)).ToList();
         // The caps' lines (billing-methods-m3.md §3.4-3.5): one per kind and Matter, dated the batch's "to", its source derived from a
@@ -672,6 +696,7 @@ internal sealed partial class EmissionGenerator(
             PayorSumsByMatter: result.Payors.Count == 0 ? null : matterSums)
         {
             ExchangeRates = rates.Frozen,
+            CorrectedInstalments = instalments.Where(i => corrections.ContainsKey(i.Id)).ToDictionary(i => i.Id, i => corrections[i.Id].Corrected),
             PayorCurrencies = arrangement.Payors.Where(p => p.CurrencyOverride is { } c && c != arrangement.Currency)
                 .ToDictionary(p => p.Id, p => (p.CurrencyOverride!, rates.Factor(arrangement.Currency, p.CurrencyOverride!))),
         });
@@ -744,6 +769,99 @@ internal sealed partial class EmissionGenerator(
         periodId.TryWriteBytes(bytes[..16]);
         matterId.TryWriteBytes(bytes[16..]);
         return new Guid(System.Security.Cryptography.SHA256.HashData(bytes)[..16]);
+    }
+
+    /// <summary>An instalment line's text (JSON): its number, reference period, base and corrected values, and how it was corrected.</summary>
+    private static string InstalmentDetail(FixedFeeInstalment i, CorrectionTrace? correction) => correction is null
+        ? Json(new { number = i.Number, reference = $"{i.ReferenceStart:yyyy-MM-dd}/{i.ReferenceEnd:yyyy-MM-dd}", baseValue = i.BaseValue, correctedValue = i.CorrectedValue, description = i.Description })
+        : JsonSerializer.Serialize(new
+        {
+            number = i.Number, reference = $"{i.ReferenceStart:yyyy-MM-dd}/{i.ReferenceEnd:yyyy-MM-dd}", baseValue = i.BaseValue, correctedValue = correction.Corrected,
+            description = i.Description, correction,
+        }, PeriodAdjustments.TraceOptions);
+
+    /// <summary>
+    /// Corrects each target (an instalment or a period, by id) from the arrangement's base date (billing-methods-m3b.md §3.3): by its
+    /// Correction Index (one read of its values), or by its Exchange Rate pair (the base date's rate and each target day's). What it can't
+    /// correct is a Billing Issue: <c>missing-correction-index</c> naming the index and months, or <c>missing-exchange-rate</c>.
+    /// </summary>
+    private async Task CorrectAsync(BillingArrangement a, List<(Guid Id, decimal Base, DateOnly Target)> targets, Dictionary<Guid, CorrectionTrace> into,
+        List<EmissionIssue> issues, Guid matter, DateOnly month, CancellationToken ct)
+    {
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        var baseDate = a.FixedBaseDate!.Value;
+        if (a.FixedCorrection == FixedFeeCorrection.Index)
+        {
+            var code = a.FixedCorrectionIndex!;
+            var series = await services.GetRequiredService<ICorrectionIndexes>().SeriesAsync(code, IndexSeries.Month(baseDate), IndexSeries.Month(targets.Max(t => t.Target)), ct);
+            if (series is null)
+            {
+                issues.Add(new(MissingCorrectionIndex, matter, month, 0, Json(new { index = code, months = Array.Empty<string>() })));
+                return;
+            }
+
+            var missing = new SortedSet<DateOnly>();
+            foreach (var t in targets)
+            {
+                var result = Correction.Apply(t.Base, baseDate, t.Target, a.FixedCorrectionPeriodicityMonths, series);
+                if (result.Trace is { } trace)
+                {
+                    into[t.Id] = trace;
+                }
+                else
+                {
+                    missing.UnionWith(result.MissingMonths);
+                }
+            }
+
+            if (missing.Count > 0)
+            {
+                issues.Add(new(MissingCorrectionIndex, matter, month, 0, Json(new { index = series.Code, months = missing.Select(m => m.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture)) })));
+            }
+
+            return;
+        }
+
+        // By an Exchange Rate pair (SISJURI FAT_CORRECAOTABCONV): base × rate(target) / rate(base), each the rate of the day before (with
+        // the look-back), exact days; a target after the day the unit runs isn't corrected yet (SISJURI corrects only to today or before).
+        var (from, to) = (a.FixedCorrectionRateFrom!, a.FixedCorrectionRateTo!);
+        var pair = $"{from}/{to}";
+        var exchangeRates = services.GetRequiredService<IExchangeRates>();
+        var atBase = await exchangeRates.RateForAsync(from, to, baseDate, ct);
+        if (atBase.Found is not { } baseRate)
+        {
+            issues.Add(new(MissingExchangeRate, matter, month, 0, Json(new { from, to, date = atBase.WantedDate })));
+            return;
+        }
+
+        var today = clock.Today;
+        var atTargets = new Dictionary<DateOnly, RateLookup>();
+        foreach (var t in targets)
+        {
+            if (t.Target > today)
+            {
+                into[t.Id] = Correction.ApplyRate(t.Base, baseDate, t.Target, pair, baseRate.Rate, baseRate.Rate);
+                continue;
+            }
+
+            if (!atTargets.TryGetValue(t.Target, out var lookup))
+            {
+                atTargets[t.Target] = lookup = await exchangeRates.RateForAsync(from, to, t.Target, ct);
+                if (lookup.Found is null)
+                {
+                    issues.Add(new(MissingExchangeRate, matter, month, 0, Json(new { from, to, date = lookup.WantedDate })));
+                }
+            }
+
+            if (lookup.Found is { } targetRate)
+            {
+                into[t.Id] = Correction.ApplyRate(t.Base, baseDate, t.Target, pair, baseRate.Rate, targetRate.Rate);
+            }
+        }
     }
 
     private static decimal Amount(FixedFeeInstalment instalment) => Money.Round(instalment.CorrectedValue is > 0m ? instalment.CorrectedValue.Value : instalment.BaseValue);
