@@ -76,13 +76,30 @@ Cada asunto de la prefactura muestra sus honorarios brutos, los **descuentos** e
 - **¿Por qué mi prefactura muestra el mismo descuento dos veces?** Cuando la prefactura abarca más de un mes y los descuentos vigentes cambian entre esos meses (un descuento que empieza o termina a mitad del período, o un descuento del asunto que cambia), cada mes recibe los suyos: las horas de septiembre llevan el descuento de septiembre, y las de octubre, el de octubre; una cuota de honorario fijo cuenta en su mes de referencia. Cada línea muestra entonces el mes al que corresponde, por ejemplo "horas y cuotas de 09/2026", y la base de ese mes. Un descuento de monto fijo se da una vez por prefactura y se reparte entre los meses en que está vigente. El descuento propio de un pagador vale en todos los meses, también en aquellos en que el acuerdo no tiene descuento, con una línea por mes. Cuando los descuentos son los mismos en todos los meses, hay una sola línea por descuento.
 - Los descuentos nunca superan el importe al que se aplican: si lo superaran, el acuerdo queda con el pendiente **Descuentos mayores que el importe**.
 
-Cuando el acuerdo tiene más de un **pagador**, cada asunto muestra la parte de cada uno, según su participación. Un pagador con descuento propio lo tiene calculado sobre su parte, en lugar de los descuentos porcentuales del acuerdo. El cuadro **Pagadores** muestra la participación, el descuento, la moneda, el idioma de la factura (con la indicación **del acuerdo** o **propio de este pagador**) y el contacto principal.
+Cuando el acuerdo tiene más de un **pagador**, cada asunto tiene una parte para cada uno, según su participación. Un pagador con descuento propio lo tiene calculado sobre su parte, en lugar de los descuentos porcentuales del acuerdo.
+
+- Arriba en la prefactura, **Principales pagadores** muestra los pagadores con los mayores importes netos.
+- La pestaña **Pagadores** los lista a todos, con participación, descuento propio y totales, y ordena por importe neto. **Ver asuntos y condiciones** abre la moneda y el idioma de la factura del pagador (con la indicación **del acuerdo** o **propio de este pagador**), el contacto principal y su parte en cada asunto.
+- En la página de un asunto, **Ver la parte de cada pagador** muestra cuánto corresponde a cada pagador en ese asunto.
+
+La parte de cada pagador en cada asunto se calcula con la misma regla que generó la prefactura, cada vez que la abres, por eso siempre cuadra con los totales del asunto y del pagador.
 
 **El centavo que sobra.** Al dividir un importe, cada parte se redondea al centavo y las partes siempre suman exactamente el total. El centavo que sobra (o falta) va a la parte mayor; en caso de empate, al primer pagador del acuerdo, o al asunto de menor número. Por ejemplo, R$ 100,01 dividido en partes iguales queda R$ 50,00 para el primer pagador y R$ 50,01 para el segundo, según el orden del acuerdo.
 
+## Asuntos, profesionales e historial
+
+La prefactura abre por el resumen: totales, cuántos asuntos, registros y horas tiene y los principales pagadores. Abajo, las pestañas:
+
+- **Asuntos**: los asuntos de la prefactura, 50 por vez, con **Anteriores** y **Siguientes**. Ordena por asunto, horas o importe neto haciendo clic en el título de la columna. **Abrir** lleva a la página del asunto.
+- **Profesionales**: las horas y el importe de cada profesional, por tarifa.
+- **Pagadores**: mira arriba.
+- **Historial**: lo que pasó con la prefactura, del más reciente al más antiguo; **Cargar más** trae los anteriores.
+
+La pantalla trae una página por vez de cada pestaña, para seguir rápida aun en una prefactura con cientos de asuntos y pagadores.
+
 ## Ver los registros
 
-Haz clic en **Ver registros** en un asunto para ver sus horas y cuotas, 50 por vez, con **Anteriores** y **Siguientes**. Abrir otro asunto cierra el anterior, para que la pantalla siga rápida incluso en una prefactura con miles de registros. Cada registro muestra la fecha, el tipo de actividad y la descripción, el profesional, las horas facturables, la tarifa, el importe y el estado de la aprobación y de la revisión por asunto al momento de la generación.
+La página de un asunto muestra los totales y los descuentos del asunto y, en **Registros**, sus horas y cuotas. Desplaza la lista para ver más: la pantalla busca los registros 100 por vez mientras desplazas y mantiene solo los que están cerca de lo que ves, por eso sigue rápida aun en un asunto con decenas de miles de registros. Cada registro muestra la fecha, el tipo de actividad y la descripción, el profesional, las horas facturables, la tarifa, el importe y el estado de la aprobación y de la revisión por asunto al momento de la generación.
 
 ## Exportar
 

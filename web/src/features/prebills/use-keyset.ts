@@ -1,0 +1,67 @@
+import { useState } from "react";
+
+import { useApiClient } from "@/api/http";
+
+import { cursorStack, type CursorStack, type Page } from "./api";
+import { useGet } from "./use-get";
+
+/**
+ * One keyset page of `path` at a time (docs/specs/prebill-review.md §4: never OFFSET), with *Anteriores* / *Próximas* as a stack of
+ * cursors. `path` already carries its query; a new `path` (another sort, another Payor) starts again at the first page. `path`
+ * null fetches nothing (a tab not shown, a panel closed).
+ */
+export function useKeyset<T>(path: string | null, version: unknown = 0) {
+  const [cursors, setCursors] = useState<CursorStack>([]);
+  const [base, setBase] = useState(path);
+  if (base !== path) {
+    setBase(path);
+    setCursors([]);
+  }
+
+  const after = cursorStack.current(cursors);
+  const separator = path?.includes("?") ? "&" : "?";
+  const page = useGet<Page<T>>(
+    path === null ? null : after ? `${path}${separator}after=${encodeURIComponent(after)}` : path,
+    version,
+  );
+  return {
+    page,
+    hasPrevious: cursorStack.hasPrevious(cursors),
+    hasNext: page.status === "ok" && page.data.next !== null,
+    previous: () => setCursors((c) => cursorStack.previous(c)),
+    next: () => {
+      if (page.status === "ok") setCursors((c) => cursorStack.next(c, page.data.next));
+    },
+  };
+}
+
+/**
+ * Pages of `path` appended as the User asks for more (*Carregar mais*): the history, a section's or a Payor's next 50. Bounded by
+ * the User's clicks, each page by the server. `first`, when given, is the first page already fetched with something else.
+ */
+export function useAppendPages<T>(path: string | null, first?: Page<T>) {
+  const api = useApiClient();
+  const initial = useGet<Page<T>>(first || path === null ? null : path);
+  const [more, setMore] = useState<Page<T>[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const head = first ?? (initial.status === "ok" ? initial.data : null);
+  const pages = head ? [head, ...more] : [];
+  const last = pages.at(-1);
+  return {
+    items: pages.flatMap((p) => p.items),
+    loading: busy || (!head && path !== null && initial.status === "loading"),
+    error: failed || initial.status === "error",
+    hasMore: last?.next != null,
+    more: () => {
+      const after = last?.next;
+      if (!after || busy || path === null) return;
+      setBusy(true);
+      void api.get<Page<T>>(`${path}${path.includes("?") ? "&" : "?"}after=${encodeURIComponent(after)}`).then((r) => {
+        setBusy(false);
+        if (r.ok) setMore((m) => [...m, r.data]);
+        else setFailed(true);
+      });
+    },
+  };
+}

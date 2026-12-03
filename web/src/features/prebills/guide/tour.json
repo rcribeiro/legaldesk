@@ -1,6 +1,12 @@
 {
   "feature": "prebills",
-  "pages": ["/prebills", "/prebills/:id", "/prebill-batches", "/prebill-batches/:id"],
+  "pages": [
+    "/prebills",
+    "/prebills/:id",
+    "/prebills/:id/matters/:matterId",
+    "/prebill-batches",
+    "/prebill-batches/:id"
+  ],
   "tours": [
     {
       "id": "list",
@@ -119,30 +125,43 @@
           "optional": true
         },
         {
-          "target": "[data-tour='prebill-payors']",
+          "target": "[data-tour='prebill-top-payors']",
           "title": {
-            "pt-BR": "Pagadores",
-            "en": "Payors",
-            "es": "Pagadores"
+            "pt-BR": "Maiores pagadores",
+            "en": "Top payors",
+            "es": "Principales pagadores"
           },
           "body": {
-            "pt-BR": "A participação de cada pagador e os valores dele, indicando se vêm da regra ou do próprio pagador.",
-            "en": "Each payor's share and terms, marked as from the arrangement or the payor's own.",
-            "es": "La participación de cada pagador y sus condiciones, indicando si vienen del acuerdo o del propio pagador."
+            "pt-BR": "Os pagadores com os maiores valores líquidos. Todos estão na aba Pagadores.",
+            "en": "The payors with the largest net amounts. All of them are on the Payors tab.",
+            "es": "Los pagadores con los mayores importes netos. Todos están en la pestaña Pagadores."
           },
           "optional": true
         },
         {
-          "target": "[data-tour='prebill-sections']",
+          "target": "[data-tour='prebill-tabs']",
           "title": {
-            "pt-BR": "Casos e lançamentos",
-            "en": "Matters and entries",
-            "es": "Asuntos y registros"
+            "pt-BR": "Casos, profissionais, pagadores e histórico",
+            "en": "Matters, timekeepers, payors and history",
+            "es": "Asuntos, profesionales, pagadores e historial"
           },
           "body": {
-            "pt-BR": "Cada caso com seus descontos e a parte de cada pagador. Em Ver lançamentos, as horas e parcelas, 50 por vez.",
-            "en": "Each matter with its discounts and each payor's part. Show entries lists its time and installments, 50 at a time.",
-            "es": "Cada asunto con sus descuentos y la parte de cada pagador. En Ver registros, las horas y cuotas, 50 por vez."
+            "pt-BR": "Cada aba mostra uma parte da pré-fatura, uma página por vez, mesmo numa pré-fatura com milhares de casos.",
+            "en": "Each tab shows one part of the pre-bill, a page at a time, even on a pre-bill with thousands of matters.",
+            "es": "Cada pestaña muestra una parte de la prefactura, una página por vez, aun en una prefactura con miles de asuntos."
+          }
+        },
+        {
+          "target": "[data-tour='prebill-sections']",
+          "title": {
+            "pt-BR": "Casos",
+            "en": "Matters",
+            "es": "Asuntos"
+          },
+          "body": {
+            "pt-BR": "Ordene por caso, horas ou valor líquido. Abra um caso para ver seus descontos, a parte de cada pagador e os lançamentos.",
+            "en": "Sort by matter, hours or net amount. Open a matter to see its discounts, each payor's part and its entries.",
+            "es": "Ordena por asunto, horas o importe neto. Abre un asunto para ver sus descuentos, la parte de cada pagador y sus registros."
           }
         },
         {
@@ -169,6 +188,66 @@
             "pt-BR": "Cancela com um motivo: os lançamentos voltam a ficar disponíveis para a próxima geração.",
             "en": "Cancels with a reason: the time entries become available for the next generation.",
             "es": "Cancela con un motivo: los registros quedan disponibles para la próxima generación."
+          }
+        }
+      ]
+    },
+    {
+      "id": "prebill-section",
+      "routes": ["/prebills/:id/matters/:matterId"],
+      "steps": [
+        {
+          "target": "[data-tour='section-header']",
+          "title": {
+            "pt-BR": "O caso na pré-fatura",
+            "en": "The matter on the pre-bill",
+            "es": "El asunto en la prefactura"
+          },
+          "body": {
+            "pt-BR": "O caso, a situação da pré-fatura e quantos lançamentos e horas ele tem. O link acima volta para a pré-fatura.",
+            "en": "The matter, the pre-bill's status and how many entries and hours it has. The link above goes back to the pre-bill.",
+            "es": "El asunto, la situación de la prefactura y cuántos registros y horas tiene. El enlace de arriba vuelve a la prefactura."
+          }
+        },
+        {
+          "target": "[data-tour='section-totals']",
+          "title": {
+            "pt-BR": "Totais do caso",
+            "en": "Matter totals",
+            "es": "Totales del asunto"
+          },
+          "body": {
+            "pt-BR": "Honorários brutos, descontos e líquidos deste caso.",
+            "en": "This matter's gross fees, discounts and net fees.",
+            "es": "Honorarios brutos, descuentos y netos de este asunto."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='section-payors']",
+          "title": {
+            "pt-BR": "A parte de cada pagador",
+            "en": "Each payor's part",
+            "es": "La parte de cada pagador"
+          },
+          "body": {
+            "pt-BR": "Abra para ver quanto cabe a cada pagador neste caso, pela participação de cada um, 50 por vez.",
+            "en": "Open it to see how much falls to each payor on this matter, by each one's share, 50 at a time.",
+            "es": "Ábrelo para ver cuánto corresponde a cada pagador en este asunto, según su participación, 50 por vez."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='section-lines']",
+          "title": {
+            "pt-BR": "Lançamentos",
+            "en": "Entries",
+            "es": "Registros"
+          },
+          "body": {
+            "pt-BR": "Role a lista: a tela busca os lançamentos 100 por vez enquanto você rola, mesmo num caso com dezenas de milhares.",
+            "en": "Scroll the list: the page fetches entries 100 at a time as you scroll, even on a matter with tens of thousands.",
+            "es": "Desplaza la lista: la pantalla busca los registros 100 por vez mientras desplazas, aun en un asunto con decenas de miles."
           }
         }
       ]
