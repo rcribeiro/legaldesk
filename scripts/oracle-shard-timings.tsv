@@ -135,6 +135,7 @@ S3FileStoreTests	0
 ScheduledVacationTeamTests	117
 SharedConnectionPoolTests	4
 SharedEntryApiTests	173
+SisjuriFixedTermsTests	0
 TaxIdMaskingTests	103
 TeamReviewPermissionsTests	178
 TenantProvisioningTests	256

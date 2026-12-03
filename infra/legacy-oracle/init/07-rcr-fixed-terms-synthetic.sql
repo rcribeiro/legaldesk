@@ -9,4 +9,4 @@ ALTER SESSION SET CONTAINER = FREEPDB1;
 ALTER TABLE rcr.pasta ADD (
   percobfixo NUMBER(3), datarefini DATE, datareffim DATE, data_venc DATE, data_base DATE, dataatualizacao DATE,
   tipocorrecao VARCHAR2(1) DEFAULT 'N', indiceconv VARCHAR2(10), tabelaconv NUMBER(5), percorrecao NUMBER(3),
-  parcelafixa VARCHAR2(1) DEFAULT 'N', finalcaso VARCHAR2(1) DEFAULT 'N', descricaorelat VARCHAR2(200));
+  parcelafixa VARCHAR2(1) DEFAULT 'N', finalcaso VARCHAR2(1) DEFAULT 'N', descricaorelat VARCHAR2(2000));

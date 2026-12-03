@@ -81,7 +81,7 @@ public static class MatterPayorIssues
         [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate, CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated,
             PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied, MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid,
             GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule, MethodTermsInvalid,
-            CorrectionTermsIncomplete, CorrectionPeriodicityUnderAYear];
+            CorrectionTermsIncomplete, CorrectionPeriodicityUnderAYear, FixedTermsInvalid];
 
     /// <summary>
     /// The Matter was in two LegalDesk 12 billing rules: it went to the most recently created one (raised by Billing's Pre-load,
@@ -178,9 +178,16 @@ public static class MatterPayorIssues
     /// </summary>
     public const string CorrectionPeriodicityUnderAYear = "correction-periodicity-under-a-year";
 
+    /// <summary>
+    /// A SISJURI fixed-fee term the platform can't keep as it is: a billing periodicity (<c>PERCOBFIXO</c>) outside 1-120 months or a base
+    /// value (<c>VALORBASE</c>) not above zero (left blank), or an invoice description (<c>DESCRICAORELAT</c>, up to 2000 characters) longer
+    /// than the arrangement's 200 (the first 200 kept). Raised by Billing's Pre-load, billing-methods-m3b.md §6.1; the value lists the columns.
+    /// </summary>
+    public const string FixedTermsInvalid = "fixed-terms-invalid";
+
     /// <summary>The Matter issues Billing's Pre-load step raises and owns: Legal's step never resolves them.</summary>
     public static IReadOnlyList<string> RaisedByBillingPreload { get; } =
         [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated, PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied,
          MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid, GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule, MethodTermsInvalid,
-            CorrectionTermsIncomplete, CorrectionPeriodicityUnderAYear];
+            CorrectionTermsIncomplete, CorrectionPeriodicityUnderAYear, FixedTermsInvalid];
 }

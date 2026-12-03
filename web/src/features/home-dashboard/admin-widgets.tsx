@@ -141,7 +141,9 @@ const both = <K extends keyof AdminMessages>(key: K) => ({
 });
 
 /** The Data Issues Widget's bars, named with the Data Issues screen's messages: loaded with the Widget, not with the board. */
-export const DataIssueBars = lazy(() => import("./data-issue-bars"));
+// A component in a file with no exports: fast refresh doesn't apply here (the board imports this file only for its registrations).
+// eslint-disable-next-line react-refresh/only-export-components
+const DataIssueBars = lazy(() => import("./data-issue-bars"));
 
 registerWidgets({
   "time.unbilled": {
@@ -169,7 +171,7 @@ registerWidgets({
     render: (args) => {
       const m = admin[args.locale];
       return (
-        <Suspense fallback={<WidgetSkeleton visual="kpi" />}>
+        <Suspense fallback={<WidgetSkeleton visual="kpi-bars" />}>
           <DataIssueBars
             args={args}
             caption={m.issuesCaption}

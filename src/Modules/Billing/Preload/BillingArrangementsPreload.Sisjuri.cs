@@ -318,6 +318,12 @@ internal sealed partial class BillingArrangementsPreload
                 {
                     report.Problem(LegacyCurrencies.NotIso, group.Mother.Key); // as the Pre-load will (the scan predicts Indicators' mapping)
                 }
+
+                // The fixed-fee terms' Data Issues, as the Pre-load will raise them (indexes: the codes the Indicators Pre-load will bring).
+                foreach (var (issue, value) in FixedTermsFor(group.Mother, FeeTypeFor(group.Mother)).Issues)
+                {
+                    Find(group.Mother.Key, issue, value);
+                }
             }
 
             ReportFindings(report, findings);
