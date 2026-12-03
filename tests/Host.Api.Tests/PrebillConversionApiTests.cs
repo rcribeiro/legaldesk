@@ -8,7 +8,6 @@ using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Platform.Jobs.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
-using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.TestSupport;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -212,7 +211,13 @@ public sealed class PrebillConversionApiTests(DatabaseFixture database)
                     var today = Math.Min(minutes, 300);
                     await Api.PostAsJsonAsync("/api/time-entries", new
                     {
-                        professionalId = cf, matterId = matter, activityTypeId = activity, workedOn = $"2027-02-{day:00}", minutes = today, narrative = "Pesquisa fictícia", billable = true,
+                        professionalId = cf,
+                        matterId = matter,
+                        activityTypeId = activity,
+                        workedOn = $"2027-02-{day:00}",
+                        minutes = today,
+                        narrative = "Pesquisa fictícia",
+                        billable = true,
                     }, Ct).OkAsync(Ct, HttpStatusCode.Created);
                     minutes -= today;
                 }
