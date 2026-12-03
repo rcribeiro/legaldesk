@@ -28,6 +28,32 @@ internal sealed partial class PrebillService(
     /// <summary>The Payors the summary shows (prebill-review §3.14).</summary>
     public const int TopPayors = 10;
 
+    /// <summary>The list's tab <i>Minhas revisões</i> (prebill-review §3.14).</summary>
+    public const string MineToReview = "mine-to-review";
+
+    /// <summary>The list's tab <i>Revisadas</i>: both roll-up states.</summary>
+    public const string ReviewedTab = "reviewed";
+
+    /// <summary>
+    /// Sees every Pre-bill: <c>prebills.view</c>, or a review Permission ("view follows edit", access-by-permission §3.5). Others see
+    /// only the Pre-bills where they are, or were, a Section Reviewer (prebill-review §3.2 "Visibility").
+    /// </summary>
+    public static bool MaySeeAll(Actor actor) =>
+        actor.Can(LegalDesk.Platform.Identity.Contracts.Permissions.PrebillsView) || actor.Can(LegalDesk.Platform.Identity.Contracts.Permissions.PrebillsReviewEdit)
+        || actor.Can(LegalDesk.Platform.Identity.Contracts.Permissions.PrebillsDelegate) || actor.Can(LegalDesk.Platform.Identity.Contracts.Permissions.PrebillsRecall);
+
+    /// <summary>Whether the User may read this Pre-bill (<see cref="MaySeeAll"/>, or a reviewer of one of its sections): 2 queries at most.</summary>
+    public async Task<bool> MaySeeAsync(Guid prebillId, Actor actor, CancellationToken ct)
+    {
+        if (MaySeeAll(actor))
+        {
+            return true;
+        }
+
+        var me = await professionals.OfLoginAsync(actor.Login, ct);
+        return me is { } m && await db.PrebillReviewers.AnyAsync(r => r.ProfessionalId == m && r.PrebillId == prebillId, ct);
+    }
+
     public async Task<PrebillPage> ListAsync(PrebillQuery q, Actor actor, CancellationToken ct)
     {
         var pageSize = Math.Clamp(q.PageSize, 25, 100);
@@ -58,6 +84,17 @@ internal sealed partial class PrebillService(
         }
 
         var after = Cursor.Parse(q.After);
+        // "Minhas revisões" (prebill-review §3.2): Pre-bills with a section of mine not concluded, by the (reviewer, state) index.
+        var me = await professionals.OfLoginAsync(actor.Login, ct);
+        var mine = me is { } m
+            ? filtered.Where(p => db.PrebillMatters.Any(s => s.PrebillId == p.Id && s.ReviewerProfessionalId == m
+                && (s.State == PrebillSectionState.Pending || s.State == PrebillSectionState.InReview || s.State == PrebillSectionState.Returned)))
+            : filtered.Where(p => false);
+        if (!MaySeeAll(actor))
+        {
+            filtered = mine; // a Section Reviewer without prebills.view sees only the Pre-bills they review
+        }
+
         PrebillCounts? counts = null;
         if (after is null)
         {
@@ -65,10 +102,14 @@ internal sealed partial class PrebillService(
             counts = new PrebillCounts(
                 byState.Where(s => s.Key == PrebillState.InReview).Sum(s => s.Count),
                 byState.Where(s => s.Key == PrebillState.Canceled).Sum(s => s.Count),
-                byState.Sum(s => s.Count));
+                byState.Sum(s => s.Count),
+                byState.Where(s => s.Key == PrebillState.Reviewed || s.Key == PrebillState.ReviewedWithRestrictions).Sum(s => s.Count),
+                me is null ? 0 : await mine.CountAsync(ct));
         }
 
-        var query = q.State is { } state ? filtered.Where(p => p.State == state) : filtered;
+        var query = q.Tab == MineToReview ? mine
+            : q.Tab == ReviewedTab ? filtered.Where(p => p.State == PrebillState.Reviewed || p.State == PrebillState.ReviewedWithRestrictions)
+            : q.State is { } state ? filtered.Where(p => p.State == state) : filtered;
         if (after is { } c)
         {
             query = query.Where(p => p.GeneratedAt <= c.At && (p.GeneratedAt < c.At || (p.GeneratedAt == c.At && p.Id.CompareTo(c.Id) < 0)));
@@ -151,6 +192,21 @@ internal sealed partial class PrebillService(
         }
 
         (List<PrebillSectionView> Sections, bool Truncated, List<PrebillPayorAmountView> PayorAmounts)? legacy = sections ? await LegacySectionsAsync(id, amounts, ct) : null;
+        // Sections per state, without a reviewer and mine still open (the summary's cards, §3.15): one grouped query on (prebill_id, state).
+        var me = await professionals.OfLoginAsync(actor.Login, ct);
+        var byState = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id)
+            .GroupBy(s => new { s.State, None = s.ReviewerProfessionalId == null, Mine = me != null && s.ReviewerProfessionalId == me })
+            .Select(g => new { g.Key.State, g.Key.None, g.Key.Mine, Count = g.Count() }).ToListAsync(ct);
+        static bool Open(PrebillSectionState st) => st is PrebillSectionState.Pending or PrebillSectionState.InReview or PrebillSectionState.Returned;
+        var sectionStates = new PrebillSectionCounts(
+            byState.Where(x => x.State == PrebillSectionState.Pending).Sum(x => x.Count),
+            byState.Where(x => x.State == PrebillSectionState.InReview).Sum(x => x.Count),
+            byState.Where(x => x.State == PrebillSectionState.Returned).Sum(x => x.Count),
+            byState.Where(x => x.State == PrebillSectionState.Concluded).Sum(x => x.Count),
+            byState.Where(x => x.State == PrebillSectionState.ConcludedWithRestrictions).Sum(x => x.Count),
+            byState.Where(x => x.None).Sum(x => x.Count),
+            byState.Where(x => x.Mine && Open(x.State)).Sum(x => x.Count),
+            byState.Where(x => x.Mine).Sum(x => x.Count));
         return new PrebillView(
             prebill.Id, prebill.Number, prebill.State, Client(prebill.ClientId, clientNames), arrangement, prebill.FeesFrom, prebill.FeesTo, prebill.ItemKinds.Split(','),
             prebill.Currency, prebill.BillingAttorneyId, prebill.BillingOfficeId,
@@ -158,7 +214,7 @@ internal sealed partial class PrebillService(
             prebill.MatterCount, prebill.LineCount, prebill.Minutes, payorCount, prebill.ValuesChanged, amounts ? prebill.ValuesChangedBy : null,
             snapshot, prebill.EngineVersion, top.Select(t => PayorView(t, names, amounts)).ToList(),
             legacy?.Sections, legacy?.Truncated ?? false, legacy?.PayorAmounts,
-            issues, prebill.BatchId, prebill.GeneratedBy, prebill.GeneratedAt, prebill.CanceledBy, prebill.CanceledAt, prebill.CancelReason, prebill.Version);
+            issues, prebill.BatchId, prebill.GeneratedBy, prebill.GeneratedAt, prebill.CanceledBy, prebill.CanceledAt, prebill.CancelReason, prebill.Version, sectionStates);
     }
 
     /// <summary>
@@ -308,7 +364,7 @@ internal sealed partial class PrebillService(
     /// </summary>
     public static readonly IReadOnlySet<string> EventDetailWithoutAmounts = new HashSet<string>(StringComparer.Ordinal)
     {
-        "batch", "matters", "lines", "minutes", "released", "instalments", "before", "after",
+        "batch", "matters", "lines", "minutes", "released", "instalments", "before", "after", "matterId", "position", "marked", "from", "to", "how",
     };
 
     /// <summary>
@@ -398,13 +454,14 @@ internal sealed partial class PrebillService(
             await PrebillLocks.ArrangementAsync(db, arrangementId.Value, ct);
             await PrebillLocks.GuardAsync(() => db.Prebills.Where(p => p.Id == id).ExecuteUpdateAsync(u => u.SetProperty(p => p.Version, p => p.Version), ct));
             var prebill = await db.Prebills.FirstAsync(p => p.Id == id, ct);
-            if (prebill.Version != version || prebill.State != PrebillState.InReview)
+            if (prebill.Version != version || !PrebillStates.IsOpen(prebill.State))
             {
                 return Outcome<PrebillView>.Conflict();
             }
 
             await PrebillLocks.SectionsAsync(db, id, await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id).Select(s => s.Position).ToListAsync(ct), ct);
             var now = clock.Now;
+            var stateBefore = prebill.State;
             prebill.Cancel(reason, actor.Login, now);
             var entries = await db.PrebillLines.AsNoTracking()
                 .Where(l => l.PrebillId == id && (l.Kind == PrebillLineKind.Time || l.Kind == PrebillLineKind.TimeInFixedFee))
@@ -442,7 +499,7 @@ internal sealed partial class PrebillService(
             }
 
             db.PrebillEvents.Add(PrebillEvent.Record(prebill.Id, PrebillEventKind.Canceled, actor.Login, now, prebill.Version, reason,
-                JsonSerializer.Serialize(new { before = nameof(PrebillState.InReview), after = nameof(PrebillState.Canceled), released = entries.Count, instalments = instalments.Count })));
+                JsonSerializer.Serialize(new { before = stateBefore.ToString(), after = nameof(PrebillState.Canceled), released = entries.Count, instalments = instalments.Count })));
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
@@ -511,9 +568,16 @@ internal sealed partial class PrebillService(
     }
 }
 
-public sealed record PrebillQuery(PrebillState? State, Guid? ClientId, Guid? ArrangementId, Guid? BatchId, Guid? BillingAttorneyId, DateOnly? FeesTo, string? After, int PageSize);
+public sealed record PrebillQuery(PrebillState? State, Guid? ClientId, Guid? ArrangementId, Guid? BatchId, Guid? BillingAttorneyId, DateOnly? FeesTo, string? After, int PageSize, string? Tab = null);
 
-public sealed record PrebillCounts(int InReview, int Canceled, int All);
+/// <summary>Counts per tab: <paramref name="Reviewed"/> both roll-up states; <paramref name="MineToReview"/> the <i>Minhas revisões</i> tab.</summary>
+public sealed record PrebillCounts(int InReview, int Canceled, int All, int Reviewed = 0, int MineToReview = 0);
+
+/// <summary>
+/// The sections of a Pre-bill per state (prebill-review §3.15 cards): <paramref name="WithoutReviewer"/> <i>Sem revisor</i>,
+/// <paramref name="MineOpen"/> the User's sections not concluded, <paramref name="Mine"/> all of the User's.
+/// </summary>
+public sealed record PrebillSectionCounts(int Pending, int InReview, int Returned, int Concluded, int ConcludedWithRestrictions, int WithoutReviewer, int MineOpen, int Mine);
 
 public sealed record PrebillClient(Guid Id, string Code, string Name);
 
@@ -546,7 +610,7 @@ public sealed record PrebillView(
     decimal? ValuesChangedBy, JsonNode? Snapshot, string EngineVersion, IReadOnlyList<PrebillPayorView> TopPayors,
     IReadOnlyList<PrebillSectionView>? Sections, bool SectionsTruncated, IReadOnlyList<PrebillPayorAmountView>? PayorAmounts,
     IReadOnlyList<Guid> BillingIssueIds, Guid? BatchId, string GeneratedBy, DateTimeOffset GeneratedAt, string? CanceledBy, DateTimeOffset? CanceledAt,
-    string? CancelReason, int Version);
+    string? CancelReason, int Version, PrebillSectionCounts? SectionStates = null);
 
 public sealed record PrebillLineView(
     Guid Id, PrebillLineKind Kind, Guid SourceId, Guid MatterId, int MatterPosition, DateOnly Day, Guid? BilledAsId, string? BilledAs, string? Narrative, string? ActivityType,

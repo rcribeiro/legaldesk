@@ -15,6 +15,8 @@
     "GET /api/prebills/{id}/payors/{position}/matters": 5,
     "GET /api/prebills/{id}/professionals": 3,
     "GET /api/prebills/{id}/history": 2,
+    "POST /api/prebills/{id}/sections/{matterId}/conclude": 40,
+    "POST /api/prebills/{id}/sections/{matterId}/delegate": 40,
     "GET /api/billing-arrangements/{id}/cap-ledger": 3,
     "POST /api/time-entries/transfer (500 entries)": 21,
     "POST /api/time-entries/{id}/repeat (62 days)": 330,

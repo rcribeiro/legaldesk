@@ -112,6 +112,7 @@ PrebillMathTests	2
 PrebillParityTests	0
 PrebillReadScaleTests	79
 PrebillRecomputeApiTests	120
+PrebillSectionReviewApiTests	60
 PrebillSnapshotJsonTests	0
 ProductiveTimeApiTests	415
 ProfessionalApiTests	254

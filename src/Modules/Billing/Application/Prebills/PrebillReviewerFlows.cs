@@ -1,0 +1,38 @@
+using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Modules.TimeExpense.Contracts;
+
+namespace LegalDesk.Modules.Billing.Application.Prebills;
+
+/// <summary>
+/// Each section's ordered reviewer flow, copied at generation (docs/specs/prebill-review.md §3.2; LegalDesk 12
+/// <c>FAT_PREFATURA_REVISORES</c> with <c>ORDEM</c>): the Matter's Responsible Partner, then its Matter Reviewer, then its Other
+/// Reviewers in their stored order (owner decision 2026-12-02), each once, only Professionals with a User. The first is the Section
+/// Reviewer; a section whose flow is empty has none and shows under <i>Sem revisor</i>. Two queries for the Matters' routes (per 500
+/// Matters) and one per 500 Professionals, whatever the number of lines.
+/// </summary>
+internal sealed class PrebillReviewerFlows(BillingDbContext db, IMatterDirectory matters, IProfessionalDirectory professionals)
+{
+    /// <summary>Sets every section's flow and adds the visibility rows (<see cref="PrebillReviewer"/>) to the context, unsaved.</summary>
+    public async Task AssignAsync(Guid prebillId, IReadOnlyList<PrebillMatter> sections, DateOnly on, CancellationToken ct)
+    {
+        if (sections.Count == 0)
+        {
+            return;
+        }
+
+        var routes = await matters.ReviewersAsync(sections.Select(s => s.MatterId).Distinct().ToList(), ct);
+        var people = routes.Values.SelectMany(r => r.Route().Select(x => x.ProfessionalId)).Distinct().ToList();
+        var withUser = people.Count == 0 ? new HashSet<Guid>()
+            : (await professionals.GetAsync(people, on, ct)).Values.Where(p => p.Login is not null).Select(p => p.Id).ToHashSet();
+        foreach (var section in sections)
+        {
+            var flow = routes.TryGetValue(section.MatterId, out var route)
+                ? route.Route().Select(x => x.ProfessionalId).Where(withUser.Contains).Take(PrebillMatter.MaxFlow).ToList()
+                : [];
+            section.AssignFlow(flow);
+            db.PrebillReviewers.AddRange(flow.Select(p => PrebillReviewer.Of(prebillId, section.Position, p)));
+        }
+    }
+}

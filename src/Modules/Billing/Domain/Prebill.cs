@@ -2,7 +2,7 @@ using LegalDesk.Platform.Tenancy.Contracts;
 
 namespace LegalDesk.Modules.Billing.Domain;
 
-/// <summary>Where a Pre-bill stands (docs/specs/prebill-emission.md §3.2). Milestone 2 has two; review and invoicing add the rest.</summary>
+/// <summary>Where a Pre-bill stands (docs/specs/prebill-emission.md §3.2, prebill-review.md §3.3). Forwarding and invoicing add the rest.</summary>
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PrebillState>))]
 public enum PrebillState
 {
@@ -11,6 +11,51 @@ public enum PrebillState
 
     /// <summary><i>Cancelada</i>: its items were released; it never comes back.</summary>
     Canceled,
+
+    /// <summary><i>Revisada</i>: every section concluded, none with restrictions (rolled up in the last conclusion's transaction).</summary>
+    Reviewed,
+
+    /// <summary><i>Revisada com restrições</i>: every section concluded, at least one with restrictions.</summary>
+    ReviewedWithRestrictions,
+}
+
+/// <summary>Groups of <see cref="PrebillState"/> the write paths and jobs ask about.</summary>
+public static class PrebillStates
+{
+    /// <summary>
+    /// Still under review: generated and not forwarded, canceled or issued. A rolled-up Pre-bill (<i>Revisada</i>) is still one: a
+    /// section reopened or returned takes it back to <i>Em revisão</i>, and its amounts may still be recomputed (prebill-review §3.3).
+    /// </summary>
+    public static readonly PrebillState[] Open = [PrebillState.InReview, PrebillState.Reviewed, PrebillState.ReviewedWithRestrictions];
+
+    public static bool IsOpen(PrebillState state) => state is PrebillState.InReview or PrebillState.Reviewed or PrebillState.ReviewedWithRestrictions;
+
+    /// <summary>
+    /// The roll-up of an open Pre-bill from its sections (prebill-review §3.3): <i>Revisada</i> when no section is open, with
+    /// restrictions when at least one was concluded with them; otherwise <i>Em revisão</i>.
+    /// </summary>
+    public static PrebillState RollUp(int openSections, int restrictedSections) =>
+        openSections > 0 ? PrebillState.InReview : restrictedSections > 0 ? PrebillState.ReviewedWithRestrictions : PrebillState.Reviewed;
+}
+
+/// <summary>Where one Matter section of a Pre-bill stands in its review (docs/specs/prebill-review.md §3.2; LegalDesk 12 <c>FAT_PREFATURA_CASO</c>).</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PrebillSectionState>))]
+public enum PrebillSectionState
+{
+    /// <summary><i>Pendente</i>: nobody has edited it yet.</summary>
+    Pending,
+
+    /// <summary><i>Em revisão</i>: edited since generation or reopened.</summary>
+    InReview,
+
+    /// <summary><i>Devolvida</i>: returned to its reviewer with an instruction after it was concluded.</summary>
+    Returned,
+
+    /// <summary><i>Concluída</i>.</summary>
+    Concluded,
+
+    /// <summary><i>Concluída com restrições</i>: concluded with a text the billing team reads.</summary>
+    ConcludedWithRestrictions,
 }
 
 /// <summary>
@@ -144,7 +189,22 @@ public sealed class Prebill : IVersioned
         return true;
     }
 
-    /// <summary><i>Em revisão</i> → <i>Cancelada</i> with a reason (spec §3.2). The caller releases the items in the same transaction.</summary>
+    /// <summary>
+    /// The roll-up of its sections (prebill-review §3.3): <i>Em revisão</i> ⇄ <i>Revisada</i> (±), in the transaction of the section act
+    /// that changed it, which holds the header's lock. True when the state changed.
+    /// </summary>
+    internal bool RollUp(PrebillState state)
+    {
+        if (!PrebillStates.IsOpen(State) || !PrebillStates.IsOpen(state) || State == state)
+        {
+            return false;
+        }
+
+        State = state;
+        return true;
+    }
+
+    /// <summary>An open Pre-bill (<see cref="PrebillStates.Open"/>) → <i>Cancelada</i> with a reason (spec §3.2). The caller releases the items in the same transaction.</summary>
     internal void Cancel(string reason, string user, DateTimeOffset now)
     {
         State = PrebillState.Canceled;
@@ -191,6 +251,141 @@ public sealed class PrebillMatter
     /// show "recalculando". Its lines, minutes and groups are current.
     /// </summary>
     public bool SpreadPending { get; private set; }
+
+    /// <summary>Its Section Reviewer: the Professional at <see cref="ReviewerStep"/> of its flow, or one it was delegated to; null when nobody.</summary>
+    public Guid? ReviewerProfessionalId { get; private set; }
+
+    /// <summary>
+    /// The ordered reviewer flow (prebill-review §3.2; LegalDesk 12 <c>FAT_PREFATURA_REVISORES.ORDEM</c>): Professionals' ids ("N"
+    /// format), comma-separated, copied at generation from the Matter's route (Responsible Partner, Matter Reviewer, Other Reviewers in
+    /// their order), only those with a User. Delegating replaces the current step's reviewer, as LegalDesk 12 does.
+    /// </summary>
+    public string? ReviewerFlow { get; private set; }
+
+    /// <summary>The flow's current step (from 0); meaningless when the flow is empty.</summary>
+    public int ReviewerStep { get; private set; }
+
+    public PrebillSectionState State { get; private set; }
+    public string? ConcludedBy { get; private set; }
+    public DateTimeOffset? ConcludedAt { get; private set; }
+
+    /// <summary>What <i>Concluída com restrições</i> says to the billing team (≤ 2,000).</summary>
+    public string? Restriction { get; private set; }
+
+    /// <summary>The instruction it was returned with (≤ 2,000), shown as a banner until it is concluded again.</summary>
+    public string? ReturnInstruction { get; private set; }
+
+    public string? ReturnedBy { get; private set; }
+    public DateTimeOffset? ReturnedAt { get; private set; }
+
+    /// <summary>Open: not concluded (counted by <see cref="PrebillTotalsRow.OpenSections"/>).</summary>
+    public bool IsOpen => State is PrebillSectionState.Pending or PrebillSectionState.InReview or PrebillSectionState.Returned;
+
+    /// <summary>The flow as ids, in order.</summary>
+    public IReadOnlyList<Guid> Flow() => ParseFlow(ReviewerFlow);
+
+    /// <summary>The flow's text for <paramref name="ids"/> (each once, in order); at most <see cref="MaxFlow"/> steps.</summary>
+    public static string? FlowText(IEnumerable<Guid> ids)
+    {
+        var text = string.Join(",", ids.Distinct().Take(MaxFlow).Select(i => i.ToString("N")));
+        return text.Length == 0 ? null : text;
+    }
+
+    public static IReadOnlyList<Guid> ParseFlow(string? text) =>
+        string.IsNullOrEmpty(text) ? [] : text.Split(',').Select(t => Guid.ParseExact(t, "N")).ToList();
+
+    /// <summary>The longest flow kept: 40 steps of 32 characters and a comma fit the column (1,400).</summary>
+    public const int MaxFlow = 40;
+
+    public const int FlowMaxLength = 1400;
+
+    public const int TextMaxLength = 2000;
+
+    /// <summary>Generation: the flow, its first step as Section Reviewer.</summary>
+    internal void AssignFlow(IReadOnlyList<Guid> flow)
+    {
+        ReviewerFlow = FlowText(flow);
+        ReviewerStep = 0;
+        ReviewerProfessionalId = flow.Count == 0 ? null : flow[0];
+    }
+
+    /// <summary><b>Concluir</b> (with a restriction: <i>com restrições</i>): only an open section.</summary>
+    internal void Conclude(string? restriction, string user, DateTimeOffset now)
+    {
+        State = string.IsNullOrEmpty(restriction) ? PrebillSectionState.Concluded : PrebillSectionState.ConcludedWithRestrictions;
+        Restriction = string.IsNullOrEmpty(restriction) ? null : restriction;
+        ReturnInstruction = null;
+        ConcludedBy = user;
+        ConcludedAt = now;
+        ContentVersion++;
+    }
+
+    /// <summary><b>Reabrir</b>: a concluded section back to <i>Em revisão</i>.</summary>
+    internal void Reopen()
+    {
+        State = PrebillSectionState.InReview;
+        Restriction = null;
+        ConcludedBy = null;
+        ConcludedAt = null;
+        ContentVersion++;
+    }
+
+    /// <summary><b>Devolver ao revisor</b>: a concluded section to <i>Devolvida</i>, with the instruction its reviewer sees.</summary>
+    internal void Return(string instruction, string user, DateTimeOffset now)
+    {
+        State = PrebillSectionState.Returned;
+        Restriction = null;
+        ConcludedBy = null;
+        ConcludedAt = null;
+        ReturnInstruction = instruction;
+        ReturnedBy = user;
+        ReturnedAt = now;
+        ContentVersion++;
+    }
+
+    /// <summary>
+    /// A new Section Reviewer (<i>Delegar</i>, <i>Assumir</i>; LegalDesk 12 <c>AtualizarFluxoRevisores</c>): when <paramref name="to"/>
+    /// is already a step of the flow, the section moves to that step; otherwise <paramref name="to"/> replaces the current step's
+    /// reviewer (or becomes the flow when it was empty). The state stays.
+    /// </summary>
+    internal void Delegate(Guid to)
+    {
+        var flow = Flow().ToList();
+        var at = flow.IndexOf(to);
+        if (at >= 0)
+        {
+            ReviewerStep = at;
+        }
+        else if (flow.Count == 0)
+        {
+            flow.Add(to);
+            ReviewerStep = 0;
+        }
+        else
+        {
+            flow[Math.Clamp(ReviewerStep, 0, flow.Count - 1)] = to;
+        }
+
+        ReviewerFlow = FlowText(flow);
+        ReviewerProfessionalId = to;
+        ContentVersion++;
+    }
+
+    /// <summary><i>Passar ao próximo revisor</i> (+1) or <i>Devolver ao revisor anterior</i> (−1). False when there is no such step.</summary>
+    internal bool Move(int by)
+    {
+        var flow = Flow();
+        var to = ReviewerStep + by;
+        if (to < 0 || to >= flow.Count)
+        {
+            return false;
+        }
+
+        ReviewerStep = to;
+        ReviewerProfessionalId = flow[to];
+        ContentVersion++;
+        return true;
+    }
 
     /// <summary>The re-spread's result for this section (prebill-review §3.8.4): its amounts, lines added or taken, and a new amounts version.</summary>
     internal void Respread(decimal gross, decimal discounts, int linesAdded)
@@ -517,6 +712,25 @@ public sealed class PrebillPayorTotal
         });
 }
 
+/// <summary>
+/// Who may see a Pre-bill without <c>prebills.view</c> (docs/specs/prebill-review.md §3.2 "Visibility"): every Professional who was ever
+/// in a section's reviewer flow or its Section Reviewer, one row per section, kept until the Pre-bill is forwarded. Written at
+/// generation and when a section is delegated or taken over, under that section's lock, so two writers never race on a row.
+/// </summary>
+public sealed class PrebillReviewer
+{
+    private PrebillReviewer()
+    {
+    }
+
+    public Guid PrebillId { get; private set; }
+    public int MatterPosition { get; private set; }
+    public Guid ProfessionalId { get; private set; }
+
+    internal static PrebillReviewer Of(Guid prebillId, int matterPosition, Guid professionalId) =>
+        new() { PrebillId = prebillId, MatterPosition = matterPosition, ProfessionalId = professionalId };
+}
+
 /// <summary>What happened to a Pre-bill (spec §3.1 History); review adds its own kinds later.</summary>
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PrebillEventKind>))]
 public enum PrebillEventKind
@@ -524,6 +738,21 @@ public enum PrebillEventKind
     Generated,
     ValuesChanged,
     Canceled,
+
+    /// <summary>A section concluded (with or without restrictions); detail: the Matter, before and after, entries marked Reviewed.</summary>
+    SectionConcluded,
+
+    /// <summary>A concluded section reopened by its reviewer.</summary>
+    SectionReopened,
+
+    /// <summary>A concluded section returned to its reviewer; the reason is the instruction.</summary>
+    SectionReturned,
+
+    /// <summary>A section's reviewer changed: delegated, taken over (<i>Assumir</i>), or moved along its flow; detail: from, to, how.</summary>
+    ReviewerChanged,
+
+    /// <summary>The Pre-bill rolled up to <i>Revisada</i> (±) or back to <i>Em revisão</i>; detail: before and after.</summary>
+    RolledUp,
 }
 
 /// <summary>

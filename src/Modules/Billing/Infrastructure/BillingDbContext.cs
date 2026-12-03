@@ -55,6 +55,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
     public DbSet<PrebillPayorTotal> PrebillPayorTotals => Set<PrebillPayorTotal>();
     public DbSet<PrebillGroup> PrebillGroups => Set<PrebillGroup>();
     public DbSet<PrebillTotalsRow> PrebillTotals => Set<PrebillTotalsRow>();
+    public DbSet<PrebillReviewer> PrebillReviewers => Set<PrebillReviewer>();
     public DbSet<PrebillReviewRequest> PrebillReviewRequests => Set<PrebillReviewRequest>();
     public DbSet<PrebillEvent> PrebillEvents => Set<PrebillEvent>();
     public DbSet<PrebillBatch> PrebillBatches => Set<PrebillBatch>();

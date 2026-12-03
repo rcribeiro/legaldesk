@@ -80,7 +80,7 @@ internal sealed class PrebillRecompute(BillingDbContext db, IJobQueue jobs, Bill
         // The header's state, re-read without a lock (READ COMMITTED): a state change that ends editing locks every section first, so
         // holding ours it is either committed (we see it and refuse) or waits for this act (§3.8.8).
         var header = await db.Prebills.AsNoTracking().Where(p => p.Id == prebillId).Select(p => new { p.State, p.MathTerms }).FirstAsync(ct);
-        if (header.State != PrebillState.InReview)
+        if (!PrebillStates.IsOpen(header.State))
         {
             return new RecomputeRefused(NotInReview);
         }

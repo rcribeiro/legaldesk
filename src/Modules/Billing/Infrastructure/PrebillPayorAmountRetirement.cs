@@ -45,7 +45,7 @@ internal static class PrebillPayorAmountRetirement
         }
 
         var open = await db.Prebills.AsNoTracking()
-            .Where(p => p.State == PrebillState.InReview && db.PrebillPayorTotals.Any(t => t.PrebillId == p.Id && t.SplitStored))
+            .Where(p => PrebillStates.Open.Contains(p.State) && db.PrebillPayorTotals.Any(t => t.PrebillId == p.Id && t.SplitStored))
             .Select(p => new { p.Id, p.Number, p.ArrangementId, p.ClientId }).ToListAsync(ct);
         foreach (var prebill in open)
         {

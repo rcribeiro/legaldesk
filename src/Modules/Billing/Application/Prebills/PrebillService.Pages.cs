@@ -23,7 +23,8 @@ internal sealed partial class PrebillService
     /// range of (prebill_id, position), at most a few hundred rows, sorted by the database (prebill-review §4). Sorting by net needs
     /// <c>billing.view-amounts</c>: the order would tell amounts. 2 queries (3 when the page is empty).
     /// </summary>
-    public async Task<Outcome<PrebillSectionPage>> SectionsAsync(Guid id, string? sort, string? dir, string? after, int pageSize, Actor actor, CancellationToken ct)
+    public async Task<Outcome<PrebillSectionPage>> SectionsAsync(Guid id, string? sort, string? dir, string? after, int pageSize, Actor actor, CancellationToken ct,
+        string? state = null, string? reviewer = null)
     {
         pageSize = Math.Clamp(pageSize, 25, 100);
         var amounts = actor.Can(ViewAmounts);
@@ -44,7 +45,13 @@ internal sealed partial class PrebillService
             return InvalidCursor<PrebillSectionPage>();
         }
 
-        var query = db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id);
+        var me = await professionals.OfLoginAsync(actor.Login, ct);
+        var filtered = await SectionFilterAsync(id, state, reviewer, me, ct);
+        if (filtered.Value is not { } query)
+        {
+            return Outcome<PrebillSectionPage>.Invalid(filtered.Problems);
+        }
+
         if (cursor is { } c)
         {
             query = (sort, descending) switch
@@ -75,6 +82,7 @@ internal sealed partial class PrebillService
 
         var page = rows.Take(pageSize).ToList();
         var info = page.Count == 0 ? new Dictionary<Guid, Legal.Contracts.MatterSummary>() : await matters.GetAsync(page.Select(s => s.MatterId).ToList(), ct);
+        var reviewers = await ReviewerNamesAsync(page.Select(s => s.ReviewerProfessionalId), ct);
         string? next = null;
         if (rows.Count > pageSize)
         {
@@ -82,7 +90,7 @@ internal sealed partial class PrebillService
             next = new KeyCursor(sort switch { "net" => last.FeesNet, "minutes" => last.Minutes, _ => last.Position }, last.Position).ToString();
         }
 
-        return Outcome<PrebillSectionPage>.Ok(new PrebillSectionPage(page.Select(s => SectionRow(s, info, amounts)).ToList(), next, pageSize));
+        return Outcome<PrebillSectionPage>.Ok(new PrebillSectionPage(page.Select(s => SectionRow(s, info, amounts, reviewers, me)).ToList(), next, pageSize));
     }
 
     /// <summary>
@@ -100,8 +108,13 @@ internal sealed partial class PrebillService
         var amounts = actor.Can(ViewAmounts);
         var (payors, lines) = await SectionPayorsCoreAsync(id, section, null, amounts, ct);
         var info = await matters.GetAsync([matterId], ct);
-        return new PrebillSectionDetail(SectionRow(section, info, amounts),
-            lines.Where(l => l.PayorId is null).Select(l => DiscountView(l, amounts)).ToList(), payors);
+        var flow = PrebillMatter.ParseFlow(section.ReviewerFlow);
+        var reviewers = await ReviewerNamesAsync(flow.Append(section.ReviewerProfessionalId ?? Guid.Empty).Where(g => g != Guid.Empty), ct);
+        var me = await professionals.OfLoginAsync(actor.Login, ct);
+        return new PrebillSectionDetail(SectionRow(section, info, amounts, reviewers, me),
+            lines.Where(l => l.PayorId is null).Select(l => DiscountView(l, amounts)).ToList(), payors,
+            flow.Select((p, i) => new PrebillFlowStep(i, p, reviewers.GetValueOrDefault(p)?.Initials, reviewers.GetValueOrDefault(p)?.Name, i == section.ReviewerStep)).ToList(),
+            section.ConcludedBy, section.ConcludedAt, section.ReturnedBy, section.ReturnedAt);
     }
 
     /// <summary>A section's Payors after the first page, by keyset on position, 50 a page. 4 queries.</summary>
@@ -353,7 +366,78 @@ internal sealed partial class PrebillService
     }
 
     private static readonly System.Linq.Expressions.Expression<Func<PrebillMatter, SectionData>> SectionColumns =
-        s => new SectionData(s.MatterId, s.Position, s.Lines, s.Minutes, s.FeesGross, s.Discounts, s.FeesNet);
+        s => new SectionData(s.MatterId, s.Position, s.Lines, s.Minutes, s.FeesGross, s.Discounts, s.FeesNet,
+            s.State, s.ReviewerProfessionalId, s.ReviewerFlow, s.ReviewerStep, s.Restriction, s.ReturnInstruction, s.ContentVersion, s.ConcludedBy, s.ConcludedAt, s.ReturnedBy, s.ReturnedAt);
+
+    /// <summary>
+    /// The Casos tab's filter (prebill-review §3.14): <paramref name="state"/> a section state, or <c>open</c> (not concluded);
+    /// <paramref name="reviewer"/> <c>me</c>, <c>none</c> or a Professional's id. A query over the (prebill_id, state) or the reviewer index.
+    /// </summary>
+    internal Task<Outcome<IQueryable<PrebillMatter>>> SectionFilterAsync(Guid id, string? state, string? reviewer, Guid? me, CancellationToken ct) =>
+        Task.FromResult(SectionFilter(id, state, reviewer, me));
+
+    private Outcome<IQueryable<PrebillMatter>> SectionFilter(Guid id, string? state, string? reviewer, Guid? me)
+    {
+        var query = db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id);
+        if (!string.IsNullOrEmpty(state))
+        {
+            if (state == "open")
+            {
+                query = query.Where(s => s.State == PrebillSectionState.Pending || s.State == PrebillSectionState.InReview || s.State == PrebillSectionState.Returned);
+            }
+            else if (Enum.TryParse<PrebillSectionState>(state, ignoreCase: false, out var parsed) && Enum.IsDefined(parsed))
+            {
+                query = query.Where(s => s.State == parsed);
+            }
+            else
+            {
+                return Outcome<IQueryable<PrebillMatter>>.Invalid("state", "invalid-state-filter", "Filter by a section state or 'open'.");
+            }
+        }
+
+        switch (reviewer)
+        {
+            case null or "":
+                break;
+            case "none":
+                query = query.Where(s => s.ReviewerProfessionalId == null);
+                break;
+            case "me":
+                query = me is { } mine ? query.Where(s => s.ReviewerProfessionalId == mine) : query.Where(s => false);
+                break;
+            default:
+                if (!Guid.TryParse(reviewer, out var who))
+                {
+                    return Outcome<IQueryable<PrebillMatter>>.Invalid("reviewer", "invalid-reviewer-filter", "Filter by 'me', 'none' or a Professional's id.");
+                }
+
+                query = query.Where(s => s.ReviewerProfessionalId == who);
+                break;
+        }
+
+        return Outcome<IQueryable<PrebillMatter>>.Ok(query);
+    }
+
+    /// <summary>The reviewers' initials and names, one directory call for a page (none when nobody).</summary>
+    private async Task<IReadOnlyDictionary<Guid, LegalDesk.Modules.TimeExpense.Contracts.ProfessionalSummary>> ReviewerNamesAsync(IEnumerable<Guid?> ids, CancellationToken ct) =>
+        await ReviewerNamesAsync(ids.Where(i => i is not null).Select(i => i!.Value), ct);
+
+    private async Task<IReadOnlyDictionary<Guid, LegalDesk.Modules.TimeExpense.Contracts.ProfessionalSummary>> ReviewerNamesAsync(IEnumerable<Guid> ids, CancellationToken ct)
+    {
+        var distinct = ids.Distinct().ToList();
+        return distinct.Count == 0 ? new Dictionary<Guid, LegalDesk.Modules.TimeExpense.Contracts.ProfessionalSummary>() : await professionals.GetAsync(distinct, clock.Today, ct);
+    }
+
+    /// <summary>A section's review as the screens show it (prebill-review §3.15): state, reviewer, mine, restriction, instruction, version.</summary>
+    internal static PrebillSectionReviewView ReviewView(
+        PrebillSectionState state, Guid? reviewerId, string? restriction, string? instruction, int contentVersion, int step, string? flow,
+        IReadOnlyDictionary<Guid, LegalDesk.Modules.TimeExpense.Contracts.ProfessionalSummary> names, Guid? me)
+    {
+        var steps = PrebillMatter.ParseFlow(flow).Count;
+        var who = reviewerId is { } r ? names.GetValueOrDefault(r) : null;
+        return new PrebillSectionReviewView(state, reviewerId, who?.Initials, who?.Name, me is not null && reviewerId == me, restriction, instruction, contentVersion,
+            steps == 0 ? null : step, steps, steps > 0 && step > 0, steps > 0 && step < steps - 1);
+    }
 
     private async Task<(PrebillSectionPayorPage Payors, List<PrebillDiscount> Lines)> SectionPayorsCoreAsync(
         Guid id, SectionData section, int? after, bool amounts, CancellationToken ct)
@@ -403,11 +487,15 @@ internal sealed partial class PrebillService
     private static PrebillDiscountView DiscountView(PrebillDiscount d, bool amounts) =>
         new(d.PayorId, d.Source, d.Label, d.Percent, amounts ? d.Base : null, amounts ? d.Amount : null, d.Itemised, d.Position, d.Month);
 
-    private static PrebillSectionRow SectionRow(SectionData s, IReadOnlyDictionary<Guid, Legal.Contracts.MatterSummary> info, bool amounts)
+    private static PrebillSectionRow SectionRow(
+        SectionData s, IReadOnlyDictionary<Guid, Legal.Contracts.MatterSummary> info, bool amounts,
+        IReadOnlyDictionary<Guid, LegalDesk.Modules.TimeExpense.Contracts.ProfessionalSummary>? reviewers = null, Guid? me = null)
     {
         var m = info.GetValueOrDefault(s.MatterId);
         return new PrebillSectionRow(s.MatterId, m?.Code ?? "", m?.Title ?? "", s.Position, s.Lines, s.Minutes,
-            amounts ? s.FeesGross : null, amounts ? s.Discounts : null, amounts ? s.FeesNet : null);
+            amounts ? s.FeesGross : null, amounts ? s.Discounts : null, amounts ? s.FeesNet : null,
+            reviewers is null ? null
+                : ReviewView(s.State, s.ReviewerProfessionalId, s.Restriction, s.ReturnInstruction, s.ContentVersion, s.ReviewerStep, s.ReviewerFlow, reviewers, me));
     }
 
     private static PrebillPayorView PayorView(PrebillPayorTotal t, IReadOnlyDictionary<Guid, string> names, bool amounts) => new(
@@ -421,7 +509,10 @@ internal sealed partial class PrebillService
         return distinct.Count == 0 ? new Dictionary<Guid, string>() : (await persons.GetAsync(distinct, ct)).ToDictionary(p => p.Key, p => p.Value.Name);
     }
 
-    private sealed record SectionData(Guid MatterId, int Position, int Lines, int Minutes, decimal FeesGross, decimal Discounts, decimal FeesNet);
+    private sealed record SectionData(
+        Guid MatterId, int Position, int Lines, int Minutes, decimal FeesGross, decimal Discounts, decimal FeesNet, PrebillSectionState State, Guid? ReviewerProfessionalId,
+        string? ReviewerFlow, int ReviewerStep, string? Restriction, string? ReturnInstruction, int ContentVersion, string? ConcludedBy, DateTimeOffset? ConcludedAt,
+        string? ReturnedBy, DateTimeOffset? ReturnedAt);
 
     /// <summary>A page link the server did not write, or one that names no row any more: 400, never a silent restart.</summary>
     internal static Outcome<T> InvalidCursor<T>() =>
@@ -501,7 +592,19 @@ internal sealed partial class PrebillService
 }
 
 public sealed record PrebillSectionRow(
-    Guid MatterId, string MatterCode, string MatterTitle, int Position, int Lines, int Minutes, decimal? FeesGross, decimal? Discounts, decimal? FeesNet);
+    Guid MatterId, string MatterCode, string MatterTitle, int Position, int Lines, int Minutes, decimal? FeesGross, decimal? Discounts, decimal? FeesNet,
+    PrebillSectionReviewView? Review = null);
+
+/// <summary>
+/// A section's review (prebill-review §3.2): its state, its Section Reviewer (null: <i>Sem revisor</i>), whether it is the signed-in
+/// User's, the restriction or return instruction, the version an act sends back, and where it stands in its flow.
+/// </summary>
+public sealed record PrebillSectionReviewView(
+    PrebillSectionState State, Guid? ReviewerId, string? ReviewerInitials, string? ReviewerName, bool Mine, string? Restriction, string? ReturnInstruction,
+    int ContentVersion, int? Step, int Steps, bool HasPrevious, bool HasNext);
+
+/// <summary>One step of a section's reviewer flow, in order; <paramref name="Current"/> is the step the section is at.</summary>
+public sealed record PrebillFlowStep(int Step, Guid ProfessionalId, string? Initials, string? Name, bool Current);
 
 public sealed record PrebillSectionPage(IReadOnlyList<PrebillSectionRow> Items, string? Next, int PageSize);
 
@@ -517,7 +620,9 @@ public sealed record PrebillSectionPayorRow(
 
 public sealed record PrebillSectionPayorPage(IReadOnlyList<PrebillSectionPayorRow> Items, string? Next, int PageSize);
 
-public sealed record PrebillSectionDetail(PrebillSectionRow Section, IReadOnlyList<PrebillDiscountView> DiscountLines, PrebillSectionPayorPage Payors);
+public sealed record PrebillSectionDetail(
+    PrebillSectionRow Section, IReadOnlyList<PrebillDiscountView> DiscountLines, PrebillSectionPayorPage Payors, IReadOnlyList<PrebillFlowStep> Flow,
+    string? ConcludedBy, DateTimeOffset? ConcludedAt, string? ReturnedBy, DateTimeOffset? ReturnedAt);
 
 public sealed record PrebillContactView(Guid ContactId, Guid PersonId, string? Name, bool Primary);
 

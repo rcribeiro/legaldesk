@@ -104,7 +104,7 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
         }
 
         var header = await db.Prebills.AsNoTracking().Where(p => p.Id == prebillId).Select(p => new { p.State, p.MathTerms, p.ArrangementId }).FirstAsync(ct);
-        if (header.State == PrebillState.InReview && header.MathTerms is not null)
+        if (PrebillStates.IsOpen(header.State) && header.MathTerms is not null)
         {
             var result = await WriteAsync(prebillId, header.ArrangementId, PrebillMathTerms.FromJson(header.MathTerms), true, user, now, ct, generation);
             return result.Retry || result.Dirty;
@@ -310,7 +310,7 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
             }
 
             // Canceled meanwhile: its cancellation gave the cap back under the arrangement's lock; nothing to re-reserve.
-            if (capped && await db.Prebills.AsNoTracking().Where(p => p.Id == prebillId).Select(p => p.State).FirstAsync(ct) == PrebillState.InReview)
+            if (capped && await db.Prebills.AsNoTracking().Where(p => p.Id == prebillId).Select(p => p.State).FirstAsync(ct) is PrebillState.InReview or PrebillState.Reviewed or PrebillState.ReviewedWithRestrictions)
             {
                 var moves = await CapMovesAsync(prebillId, terms, math, ct);
                 await CapLedgerWrites.ApplyAsync(db, arrangementId, [.. moves.Select(m => CapLedgerEntry.Create(arrangementId, prebillId, m.Kind, m.Amount, m.Currency, user, now))], ct);

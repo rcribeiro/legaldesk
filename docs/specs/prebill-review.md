@@ -191,7 +191,7 @@ They serve "Voltar ao original" and the "valor original" hint (LegalDesk 12 keep
 
 **Section Reviewer and the reviewer flow** (LegalDesk 12 `FAT_PREFATURA_REVISORES` with `ORDEM` and `REVISANDO`, `LD/Model/Models/PreFaturaRevisores.cs:16, 64, 97`).
 
-Generation copies an **ordered reviewer flow** for each section: the Matter's **Matter Reviewer** (or its **Responsible Partner** when it has none), then the Matter's **Other Reviewers** in their stored order. Each must be a Professional with a User. The first in the flow is the Section Reviewer. How LegalDesk 12 builds the order is §7 O2. A section with nobody in its flow has no reviewer. Only `prebills.review-edit` holders act on it, and the Pre-bill page shows it in the filter *Sem revisor*. The Other Reviewers of the Matter (`TR` §3.1) see the section under "Meus casos" but edit only if it is delegated to them or they hold `prebills.review-edit`. LegalDesk 12 also lets only the current reviewer edit (`REVJS:1794-1799`), and BackOffice does the same (`BKO/10-estados-e-regras.md:50-64`).
+Generation copies an **ordered reviewer flow** for each section: the Matter's **Responsible Partner**, then its **Matter Reviewer**, then its **Other Reviewers** in their stored order, each once (*Owner decision 2026-12-02*, settling §7 O2). Each must be a Professional with a User; the others are left out. The first in the flow is the Section Reviewer. A section with nobody in its flow has no reviewer. Only `prebills.review-edit` holders act on it, and the Pre-bill page shows it in the filter *Sem revisor*. The Other Reviewers of the Matter (`TR` §3.1) see the section under "Meus casos" but edit only if it is delegated to them or they hold `prebills.review-edit`. LegalDesk 12 also lets only the current reviewer edit (`REVJS:1794-1799`), and BackOffice does the same (`BKO/10-estados-e-regras.md:50-64`).
 
 **Who may act on a section's lines:**
 
@@ -889,6 +889,8 @@ Together these answer "who changed what, from what, on which Pre-bill" without c
 
 **Queries and indexes** (both migrations; new ones marked *new*):
 
+- *Sections and reviewers* (plan step 7): a section act is O(its section's lines) and touches one section; the summary adds the signed-in User's Professional and one grouped count over `prebill_matter (prebill_id, state)` (≤ 500 rows); the sections page adds the User's Professional and the page's reviewers' names (2 queries), so its budget rises from 3 to 6 and the section's from 6 to 9. Concluding a section of 30,000 lines marks its entries in 60 statements of 500 plus their history rows: a few seconds, synchronous; bulk conclude of a whole 1,000,000-line Pre-bill belongs to the background bulk of step 11.
+
 - *Summary* (`GET /api/prebills/{id}`, 5 queries):
   - header by key;
   - section counts per state over `prebill_matter (prebill_id, state)` *new* (≤ 500 rows);
@@ -1194,6 +1196,15 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
    - the sections list's `q` (search by code and title, with `matter_code` copied at generation and its index), `state`, `reviewer` and `attention` filters, deferred from step 3.
    
    Examples 9, 12.
+
+   *As built (2026-12-03):*
+   - **Owner decisions 2026-12-02:** the flow order above; concluding marks the section's Pending entries Reviewed (`IPrebillItems.MarkReviewedAsync`, history `mark-reviewed` with source `prebill-conclude:<number>`); the Section Reviewer acts without a `prebills.*` grant. The grants migration (`PrebillSectionReview`, both providers) gives `review-edit`, `delegate` and `recall` to the Faturista and the Administrador de faturamento; the Sócio revisor gets none of them. The time-entry review grants of §3.13 ship with step 8, which needs them.
+   - **Storage.** `prebill_matter` gains `state`, `reviewer_professional_id`, `reviewer_flow` (ids, comma-separated, ≤ 40 steps), `reviewer_step`, `concluded_by/at`, `restriction`, `return_instruction`, `returned_by/at`, with indexes `(prebill_id, state)` and `(reviewer_professional_id, state, prebill_id)`. `prebill_reviewer (prebill_id, matter_position, professional_id)` records everyone who was in a flow or reviewed a section, for visibility (index `(professional_id, prebill_id)`); written under the section's lock, so writers never race. `prebill_totals` gains `open_sections` and `restricted_sections`.
+   - **Roll-up and locks.** Each act locks its section (level 3) and changes the two counters on `prebill_totals` by difference, last (level 8). The counters are the one row every act meets, so exactly one of two concurrent last conclusions sees 0 open sections. The header (level 2) is locked first only when the act changes the roll-up: an unlocked pre-read predicts it, and an act that finds out at level 8 rolls back and runs again with the header. Pre-bills generated before this step have no flows: their sections show *Sem revisor* until a `prebills.delegate` holder assigns them.
+   - **Delegation** (LegalDesk 12 `AtualizarFluxoRevisores`): to a Professional already in the flow, the section moves to that step; otherwise the new reviewer replaces the current step. The section keeps its state; a concluded section must be reopened first. *Assumir* needs `prebills.delegate` and a Professional with a User. Moving along the flow needs no grant for the current reviewer.
+   - **Visibility.** Reads under `/api/prebills/{id}` and section acts need `prebills.view` or a review Permission, or a `prebill_reviewer` row of the User's Professional. The list without those shows only *Minhas revisões*.
+   - **API.** `POST /api/prebills/{id}/sections/{matterId}/{conclude|reopen|return|delegate|next-reviewer|previous-reviewer|assume}` (`contentVersion`, `restriction`, `instruction`, `professionalId`, `reason`; `Idempotency-Key`), and bulk `POST /api/prebills/{id}/sections/{conclude|reopen|return|delegate}` with `matterIds` (≤ 500) or `state` / `reviewer` filter and `expectedCount`. `GET …/matters` takes `state` (a state or `open`) and `reviewer` (`me`, `none`, an id) and each row carries `review`; the section adds `flow`; the summary adds `sectionStates`; the list takes `tab=mine-to-review` and counts `reviewed` and `mineToReview`.
+   - **Not yet:** the *Pendente → Em revisão* move on the first edit comes with step 8's edits; the `prebill-sections` export, and `q` on the sections list, come with the web page's search.
 8. **Edits written to the entry** *(breaking: ADR-0053 §4/§7 change)*:
    - `IPrebillItems.ReviewEditAsync`, with the lock exception for the Pre-bill's reviewers;
    - synchronous revaluation;

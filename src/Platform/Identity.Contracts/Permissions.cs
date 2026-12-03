@@ -76,6 +76,18 @@ public static class Permissions
     public const string PrebillsCancel = "prebills.cancel";
 
     /// <summary>
+    /// Review any Pre-bill (docs/specs/prebill-review.md §3.13): act on every section's lines and states (conclude, reopen), with the
+    /// per-action Permission; a section's own Section Reviewer needs no grant. Implies <see cref="PrebillsView"/>.
+    /// </summary>
+    public const string PrebillsReviewEdit = "prebills.review-edit";
+
+    /// <summary>Delegate sections reviewed by someone else, and take a section over (<i>Assumir</i>); one's own section needs nothing.</summary>
+    public const string PrebillsDelegate = "prebills.delegate";
+
+    /// <summary>Return a concluded section to its reviewer with an instruction (§3.2); later also recall and <i>Solicitar ajuste</i>.</summary>
+    public const string PrebillsRecall = "prebills.recall";
+
+    /// <summary>
     /// Change the Tenant's currencies, Exchange Rates and Correction Indexes, and import them now (docs/specs/billing-methods-m3b.md §3.5);
     /// reading them needs no Permission. Faturista, Administrador de faturamento and Administrador financeiro.
     /// </summary>
@@ -200,6 +212,9 @@ public static class Permissions
         new(BillingViewAmounts, PermissionArea.Billing),
         new(PrebillsView, PermissionArea.Billing),
         new(PrebillsCancel, PermissionArea.Billing),
+        new(PrebillsReviewEdit, PermissionArea.Billing),
+        new(PrebillsDelegate, PermissionArea.Billing),
+        new(PrebillsRecall, PermissionArea.Billing),
         new(PrebillBatchesRun, PermissionArea.Billing),
         new(PrebillBatchesViewAll, PermissionArea.Billing),
         new(IndicatorsManage, PermissionArea.Billing),

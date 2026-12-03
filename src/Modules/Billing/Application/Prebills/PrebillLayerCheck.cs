@@ -59,7 +59,7 @@ internal sealed partial class PrebillLayerCheck(
         Guid? after = null;
         while (true)
         {
-            var page = await db.Prebills.AsNoTracking().Where(p => p.State == PrebillState.InReview && (after == null || p.Id.CompareTo(after.Value) > 0))
+            var page = await db.Prebills.AsNoTracking().Where(p => PrebillStates.Open.Contains(p.State) && (after == null || p.Id.CompareTo(after.Value) > 0))
                 .OrderBy(p => p.Id).Select(p => new { p.Id, p.ArrangementId, p.MathTerms }).Take(100).ToListAsync(ct);
             if (page.Count == 0)
             {
