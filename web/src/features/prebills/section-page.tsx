@@ -1,16 +1,17 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 
-import { useAccess } from "@/auth/access";
 import { EmptyState, SkeletonRows } from "@/components/list/list-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Table } from "@/components/ui/table";
+import { useMyProfessional } from "@/features/time-entries/api";
 import { formatDecimalHours } from "@/features/time-entries/duration";
 import { useI18n } from "@/i18n/i18n";
 
 import {
+  isOpenSection,
   monthText,
   payorLabel,
   type Prebill,
@@ -21,6 +22,9 @@ import {
 import { InstructionsPanel } from "./instructions";
 import { LinesGrid } from "./lines-grid";
 import { prebillMessages, type PrebillMessages } from "./messages";
+import { reviewMessages } from "./review-messages";
+import { reviewedLabel } from "./review";
+import { SectionReviewPanel, SectionStateBadge } from "./section-review";
 import { useGet } from "./use-get";
 import { useAppendPages } from "./use-keyset";
 
@@ -31,14 +35,16 @@ import { useAppendPages } from "./use-keyset";
  */
 export function PrebillSectionPage() {
   const { id = "", matterId = "" } = useParams();
-  const { can } = useAccess();
   const { m, format, money, number, locale } = useI18n(prebillMessages);
-  const allowed = can("prebills.view");
-  const summary = useGet<Prebill>(allowed ? `/api/prebills/${id}` : null);
-  const detail = useGet<PrebillSectionDetail>(allowed ? `/api/prebills/${id}/matters/${matterId}` : null);
+  const { m: r } = useI18n(reviewMessages);
+  // A Section Reviewer without prebills.view still opens the Pre-bills they review (prebill-review §3.2): the server decides (403).
+  const [version, setVersion] = useState(0);
+  const myProfessional = useMyProfessional();
+  const summary = useGet<Prebill>(`/api/prebills/${id}`, version);
+  const detail = useGet<PrebillSectionDetail>(`/api/prebills/${id}/matters/${matterId}`, version);
   const [payorsOpen, setPayorsOpen] = useState(false);
 
-  if (!allowed) return <EmptyState icon="lock" title={m.noAccess} />;
+  if (summary.status === "error" && summary.httpStatus === 403) return <EmptyState icon="lock" title={m.noAccess} />;
   if (summary.status === "error") return <EmptyState icon="search_off" title={m.notFound} />;
   if (detail.status === "error") return <EmptyState icon="search_off" title={m.sectionNotFound} />;
   if (summary.status !== "ok" || detail.status !== "ok") {
@@ -52,7 +58,7 @@ export function PrebillSectionPage() {
   }
 
   const prebill = summary.data;
-  const { section, discountLines, payors } = detail.data;
+  const { section, discountLines, payors, flow, returnedBy } = detail.data;
   const amounts = prebill.totals !== null;
   const amount = (value: number | null) => (value === null ? m.hidden : money(value, prebill.currency));
   const hours = (minutes: number) => formatDecimalHours(minutes, locale);
@@ -65,14 +71,29 @@ export function PrebillSectionPage() {
         </Link>
         <h1 id="section-heading" className="flex items-center gap-3 text-xl font-semibold">
           {title}
-          <Badge tone={prebill.state === "InReview" ? "warning" : "neutral"}>
-            {prebill.state === "InReview" ? m.stateInReview : m.stateCanceled}
+          <Badge tone={prebill.state === "Canceled" ? "neutral" : prebill.state === "InReview" ? "warning" : "success"}>
+            {reviewedLabel(r, prebill.state) ?? (prebill.state === "InReview" ? m.stateInReview : m.stateCanceled)}
           </Badge>
+          {section.review && <SectionStateBadge state={section.review.state} />}
         </h1>
         <p className="text-sm text-muted-foreground">
           {format(m.sectionSummary, { lines: String(section.lines), hours: hours(section.minutes) })}
         </p>
       </div>
+
+      {section.review && (
+        <SectionReviewPanel
+          prebillId={prebill.id}
+          prebillState={prebill.state}
+          matterId={section.matterId}
+          code={section.matterCode}
+          review={section.review}
+          flow={flow}
+          returnedBy={returnedBy}
+          me={myProfessional?.id ?? null}
+          onDone={() => setVersion((v) => v + 1)}
+        />
+      )}
 
       {!amounts && <p className="text-xs text-muted-foreground">{m.amountsHidden}</p>}
       {amounts && (
@@ -130,7 +151,18 @@ export function PrebillSectionPage() {
         </section>
       )}
 
-      <InstructionsPanel prebillId={prebill.id} inReview={prebill.state === "InReview"} matterId={section.matterId} />
+      <InstructionsPanel
+        prebillId={prebill.id}
+        inReview={prebill.state === "InReview"}
+        matterId={section.matterId}
+        sectionReviewer={
+          !!section.review &&
+          isOpenSection(section.review.state) &&
+          myProfessional !== undefined &&
+          myProfessional !== null &&
+          section.review.reviewerId === myProfessional.id
+        }
+      />
 
       <section aria-labelledby="section-lines" className="flex flex-col gap-2" data-tour="section-lines">
         <h2 id="section-lines" className="text-base font-semibold">

@@ -18,11 +18,13 @@ import { useApi } from "@/useApi";
 
 import { useGet } from "./use-get";
 
-import { cursorStack, type CursorStack, type PrebillPage, type PrebillRow } from "./api";
+import { cursorStack, isOpenPrebill, type CursorStack, type PrebillPage, type PrebillRow } from "./api";
 import { CancelPrebillDialog } from "./cancel-dialog";
 import { GenerateDialog } from "./generate-dialog";
 import { prebillMessages } from "./messages";
 import { pickers } from "./pickers";
+import { reviewMessages } from "./review-messages";
+import { reviewedLabel } from "./review";
 import { SearchPicker } from "./search-picker";
 
 /** Filters kept in the URL (docs/ux/reference-patterns.md): state tab, Client, arrangement, batch, period end. */
@@ -45,8 +47,11 @@ export function PrebillsPage() {
     (typeof FILTER_KEYS)[number],
     string
   >;
-  const tab = values.state || "InReview";
-  const canView = can("prebills.view");
+  const { m: r } = useI18n(reviewMessages);
+  // A Section Reviewer without prebills.view (or a review Permission) sees only *Minhas revisões* (prebill-review §3.2).
+  const canView =
+    can("prebills.view") || can("prebills.review-edit") || can("prebills.delegate") || can("prebills.recall");
+  const tab = canView ? values.state || "InReview" : "Mine";
   const canCancel = can("prebills.cancel");
   const canRun = can("prebill-batches.run");
   const amounts = can("billing.view-amounts");
@@ -71,9 +76,11 @@ export function PrebillsPage() {
   }
   const [reload, setReload] = useState(0);
   const after = cursorStack.current(cursors);
+  const tabQuery = (t: string) =>
+    t === "Mine" ? { tab: "mine-to-review" } : t === "Reviewed" ? { tab: "reviewed" } : { state: t === "All" ? "" : t };
   const query = new URLSearchParams(
     Object.entries({
-      state: tab === "All" ? "" : tab,
+      ...tabQuery(tab),
       clientId: values.clientId,
       arrangementId: values.arrangementId,
       batchId: values.batchId,
@@ -82,11 +89,12 @@ export function PrebillsPage() {
       after: after ?? "",
     }).filter(([, v]) => v),
   ).toString();
-  const result = useGet<PrebillPage>(canView ? `/api/prebills?${query}` : null, reload);
+  const result = useGet<PrebillPage>(`/api/prebills?${query}`, reload);
   // The Export takes the list's filters (ADR-0048): the same rows, every page, in the worker when large.
   const exportQuery = new URLSearchParams(
     Object.entries({
-      state: tab === "All" ? "" : tab,
+      state: tab === "InReview" || tab === "Canceled" ? tab : "",
+      tab: tab === "Reviewed" ? "reviewed" : "",
       clientId: values.clientId,
       arrangementId: values.arrangementId,
       batchId: values.batchId,
@@ -116,16 +124,8 @@ export function PrebillsPage() {
   const [canceling, setCanceling] = useState<PrebillRow | null>(null);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
-  if (!canView) {
-    return (
-      <section className="flex flex-col gap-4">
-        <h1 className="text-xl font-semibold">{m.title}</h1>
-        <EmptyState icon="lock" title={m.noAccess} />
-      </section>
-    );
-  }
-
-  const stateLabel = (s: PrebillRow["state"]) => (s === "InReview" ? m.stateInReview : m.stateCanceled);
+  const stateLabel = (s: PrebillRow["state"]) =>
+    reviewedLabel(r, s) ?? (s === "InReview" ? m.stateInReview : m.stateCanceled);
   const period = (row: { feesFrom: string | null; feesTo: string }) =>
     row.feesFrom
       ? format(m.periodFromTo, { from: date(row.feesFrom), to: date(row.feesTo) })
@@ -160,21 +160,26 @@ export function PrebillsPage() {
           </h1>
           <p className="max-w-3xl text-sm text-muted-foreground">{m.intro}</p>
         </div>
-        <span data-tour="prebills-export">
-          <ExportButton
-            list="prebills"
-            query={exportQuery}
-            count={
-              shownCounts
-                ? tab === "InReview"
-                  ? shownCounts.inReview
-                  : tab === "Canceled"
-                    ? shownCounts.canceled
-                    : shownCounts.all
-                : null
-            }
-          />
-        </span>
+        {/* Minhas revisões is the User's own working list, not a firm-wide report: no Export there. */}
+        {tab !== "Mine" && canView && (
+          <span data-tour="prebills-export">
+            <ExportButton
+              list="prebills"
+              query={exportQuery}
+              count={
+                shownCounts
+                  ? tab === "InReview"
+                    ? shownCounts.inReview
+                    : tab === "Canceled"
+                      ? shownCounts.canceled
+                      : tab === "Reviewed"
+                        ? shownCounts.reviewed
+                        : shownCounts.all
+                  : null
+              }
+            />
+          </span>
+        )}
         <span data-tour="prebills-generate" title={canRun ? undefined : m.noRunPermission}>
           <Button
             disabled={!canRun}
@@ -258,11 +263,17 @@ export function PrebillsPage() {
       <StatusTabs
         value={tab}
         onChange={(s) => go({ state: s === "InReview" ? "" : s })}
-        tabs={[
-          { value: "InReview", label: m.tabInReview, count: shownCounts?.inReview },
-          { value: "Canceled", label: m.tabCanceled, count: shownCounts?.canceled, tone: "neutral" },
-          { value: "All", label: m.tabAll, count: shownCounts?.all },
-        ]}
+        tabs={
+          canView
+            ? [
+                { value: "Mine", label: r.tabMine, count: shownCounts?.mineToReview },
+                { value: "InReview", label: m.tabInReview, count: shownCounts?.inReview },
+                { value: "Reviewed", label: r.tabReviewed, count: shownCounts?.reviewed },
+                { value: "Canceled", label: m.tabCanceled, count: shownCounts?.canceled, tone: "neutral" },
+                { value: "All", label: m.tabAll, count: shownCounts?.all },
+              ]
+            : [{ value: "Mine", label: r.tabMine, count: shownCounts?.mineToReview }]
+        }
       />
 
       {result.status === "error" && (
@@ -271,6 +282,8 @@ export function PrebillsPage() {
       {result.status === "ok" && result.data.items.length === 0 ? (
         filtered ? (
           <EmptyState icon="search_off" title={m.emptyFiltered} />
+        ) : tab === "Mine" ? (
+          <EmptyState icon="task_alt" title={r.mineEmpty} body={r.mineEmptyBody} />
         ) : (
           <EmptyState icon="receipt_long" title={m.emptyTitle} body={m.emptyBody} />
         )
@@ -326,7 +339,11 @@ export function PrebillsPage() {
                     {amounts && <Td className="text-right tabular-nums">{amount(row.feesNet, row.currency)}</Td>}
                     {amounts && <Td className="text-right tabular-nums">{amount(row.total, row.currency)}</Td>}
                     <Td>
-                      <Badge tone={row.state === "InReview" ? "warning" : "neutral"}>{stateLabel(row.state)}</Badge>
+                      <Badge
+                        tone={row.state === "InReview" ? "warning" : row.state === "Canceled" ? "neutral" : "success"}
+                      >
+                        {stateLabel(row.state)}
+                      </Badge>
                     </Td>
                     <Td className="text-sm">
                       <span className="tabular-nums">{dateTime(row.generatedAt)}</span>
@@ -340,7 +357,7 @@ export function PrebillsPage() {
                             <Icon name="open_in_new" size="sm" /> {m.actionOpen}
                           </DropdownMenuItem>
                           <DropdownMenuItem
-                            disabled={!canCancel || row.state !== "InReview"}
+                            disabled={!canCancel || !isOpenPrebill(row.state)}
                             reason={canCancel ? m.alreadyCanceled : m.noCancelPermission}
                             onSelect={() => {
                               setBanner(null);

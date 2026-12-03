@@ -32,6 +32,8 @@ export const PERMISSIONS = [
   "prebills.view",
   "prebills.cancel",
   "prebills.review-edit",
+  "prebills.delegate",
+  "prebills.recall",
   "prebill-batches.run",
   "prebill-batches.view-all",
   "indicators.manage",

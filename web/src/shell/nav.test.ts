@@ -40,6 +40,8 @@ test("an empty search shows every item the User may see", () => {
     "professionals",
     "indicators", // every signed-in User reads exchange rates and indexes (billing-methods-m3b.md §3.5)
   ]); // no "arrangements": billing data needs billing-arrangements.view (docs/specs/access-by-permission.md §3.3)
+  // A lawyer who is a Professional also reaches Pré-faturas (Minhas revisões): the page shows only what they review.
+  assert.ok(names(filterNav(NAV_GROUPS, "", labelOf, lawyer, true)).includes("prebills"));
 });
 
 test("the search matches translated labels without accents, and group names", () => {
