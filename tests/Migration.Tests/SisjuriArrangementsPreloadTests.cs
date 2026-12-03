@@ -184,6 +184,81 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
             await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         }
 
+        // The mother's fixed-fee terms with a correction (billing-methods-m3b.md §6.1): IGP-M monthly from 15/01/2025. The platform corrects
+        // the amount itself, so the base and the Misto allowance are VALORBASE (30.000,00), not SISJURI's stored 31.500,50. SISJURI corrected
+        // it to the latest reference end of 103/1's pending instalments (December 2026), whose months have no IGP-M value here: nothing to
+        // compare, so no correction-stale-legacy (SisjuriFixedTermsTests checks the comparison). A monthly correction is under a year: Data
+        // Issue on each member (DE answer 1a). A second run writes nothing. Then a correction by a table SISJURI doesn't name: none, with
+        // correction-terms-incomplete, and the stored value billed again; a billing periodicity of 150 months and a 250-character
+        // description: fixed-terms-invalid. Restored afterwards.
+        await LegacyAsync("""
+            UPDATE rcr.pasta SET percobfixo = 1, datarefini = DATE '2025-01-01', datareffim = DATE '2025-12-31', data_venc = DATE '2025-02-05',
+              data_base = DATE '2025-01-15', dataatualizacao = DATE '2025-03-10', tipocorrecao = 'I', indiceconv = 'IGP-M', percorrecao = 1,
+              descricaorelat = 'Honorário mensal fictício'
+            WHERE cod_cliente = 103 AND pasta = 1
+            """, ct);
+        try
+        {
+            var corrected = await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+            Assert.DoesNotContain(corrected.For("billing-group").Warnings, w => w.Code == "correction-stale-legacy");
+            await using (var after = services.CreateTenantScope("sg_preload"))
+            {
+                var mixed = await after.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking().SingleAsync(a => a.LegacySource == "ssjr.pasta", ct);
+                Assert.Equal(new FixedFeeTerms
+                {
+                    Currency = "BRL",
+                    BaseValue = 30000m,
+                    BaseDate = new DateOnly(2025, 1, 15),
+                    PeriodicityMonths = 1,
+                    ReferenceStart = new DateOnly(2025, 1, 1),
+                    ReferenceEnd = new DateOnly(2025, 12, 31),
+                    FirstDueDate = new DateOnly(2025, 2, 5),
+                    Correction = FixedFeeCorrection.Index,
+                    CorrectionIndex = "IGPM",
+                    CorrectionPeriodicityMonths = 1,
+                    Description = "Honorário mensal fictício",
+                }, mixed.FixedFee);
+                Assert.Equal(30000m, mixed.Excess.AllowanceValue);
+                var under = await after.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
+                    .Where(i => i.Code == "correction-periodicity-under-a-year" && i.Status == LegalDesk.Platform.DataIssues.Contracts.DataIssueStatus.Open).ToListAsync(ct);
+                Assert.Equal(["m-12:PERCORRECAO=1", "m-20:PERCORRECAO=1", "m-21:PERCORRECAO=1"], under.Select(i => $"{i.LegacyId}:{i.LegacyValue}").Order(StringComparer.Ordinal));
+            }
+
+            var beforeAgain = await VersionsAsync();
+            var unchanged = (await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct)).For("billing-group");
+            Assert.Equal((0L, 0L), (unchanged.Created, unchanged.Updated));
+            Assert.Equal(beforeAgain, await VersionsAsync());
+
+            await LegacyAsync("""
+                UPDATE rcr.pasta SET tipocorrecao = 'T', tabelaconv = NULL, percobfixo = 150, descricaorelat = RPAD('Honorario ficticio ', 250, 'x')
+                WHERE cod_cliente = 103 AND pasta = 1
+                """, ct);
+            await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+            await using (var after = services.CreateTenantScope("sg_preload"))
+            {
+                var mixed = await after.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking().SingleAsync(a => a.LegacySource == "ssjr.pasta", ct);
+                Assert.Equal((FixedFeeCorrection.None, 31500.50m, 31500.50m), (mixed.FixedCorrection, mixed.FixedBaseValue, mixed.Excess.AllowanceValue));
+                var incomplete = await after.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
+                    .Where(i => i.Code == "correction-terms-incomplete" && i.Status == LegalDesk.Platform.DataIssues.Contracts.DataIssueStatus.Open).ToListAsync(ct);
+                Assert.Equal(["m-12:TIPOCORRECAO=T; TABELACONV=", "m-20:TIPOCORRECAO=T; TABELACONV=", "m-21:TIPOCORRECAO=T; TABELACONV="],
+                    incomplete.Select(i => $"{i.LegacyId}:{i.LegacyValue}").Order(StringComparer.Ordinal));
+                var invalid = await after.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
+                    .Where(i => i.Code == "fixed-terms-invalid" && i.Status == LegalDesk.Platform.DataIssues.Contracts.DataIssueStatus.Open).ToListAsync(ct);
+                Assert.Equal(["m-12", "m-20", "m-21"], invalid.Select(i => i.LegacyId).Order(StringComparer.Ordinal));
+                Assert.All(invalid, i => Assert.Equal("PERCOBFIXO=150; DESCRICAORELAT: 250 > 200", i.LegacyValue));
+                Assert.Equal((null, 200), (mixed.FixedFee!.PeriodicityMonths, mixed.FixedFee.Description!.Length));
+            }
+        }
+        finally
+        {
+            await LegacyAsync("""
+                UPDATE rcr.pasta SET percobfixo = NULL, datarefini = NULL, datareffim = NULL, data_venc = NULL, data_base = NULL, dataatualizacao = NULL,
+                  tipocorrecao = 'N', indiceconv = NULL, tabelaconv = NULL, percorrecao = NULL, descricaorelat = NULL
+                WHERE cod_cliente = 103 AND pasta = 1
+                """, ct);
+            await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        }
+
         // A Caso with only a per-invoice cap (VALORLIMITEFAT, no VALORLIMITEHORA) is "Hora – limite por fatura" (HORA-LF), its balance kept
         // (billing-methods-m3.md §8 step 5). Restored afterwards.
         await LegacyAsync("UPDATE rcr.pasta SET valorlimitehora = NULL WHERE cod_cliente = 102 AND pasta = 1", ct);

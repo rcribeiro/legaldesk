@@ -4,11 +4,13 @@
  * docs/terminology.md (Unbilled = "Não faturado" / "Unbilled" / "No facturado"; Data Issue = "Pendência de cadastro" /
  * "Data issue" / "Pendiente de registro"; Readiness Scan = "Varredura de prontidão"; Pre-load = "Pré-carga").
  */
+import { lazy, Suspense } from "react";
+
 import { type BarData } from "@/components/charts/chart-data";
-import { defineMessages, interpolate, type Locale } from "@/i18n/locale";
+import { WidgetSkeleton } from "@/components/charts/visuals-skeleton";
+import { defineMessages, interpolate } from "@/i18n/locale";
 
 import { billingIssueMessages, describeCode } from "@/features/billing-issues/messages";
-import { dataIssueMessages, describeIssue, entityLabel, issueKey } from "@/features/data-issues/messages";
 
 import { KpiAndBars, MigrationStatus, type MigrationRun } from "./admin-widget-views";
 import { registerWidgets } from "./widget-registry";
@@ -138,26 +140,10 @@ const both = <K extends keyof AdminMessages>(key: K) => ({
   es: admin.es[key],
 });
 
-/**
- * The server's bars are per record type and wording (codes that share one, like the "truncated-*" codes, are already one bar
- * with one link); the browser names them as the Data Issues screen does, and joins any that still share a wording.
- */
-function issueBars(data: BarData, locale: Locale): BarData {
-  const m = dataIssueMessages[locale];
-  const joined = new Map<string, BarData["categories"][number]>();
-  for (const c of data.categories) {
-    if (c.key === "__others__") {
-      joined.set(c.key, c);
-      continue;
-    }
-    const [entity = "", code = ""] = c.key.split(":");
-    const key = `${entity}:${issueKey(code)}`;
-    const label = `${entityLabel(m, entity)} · ${describeIssue(m, code).label}`;
-    const seen = joined.get(key);
-    joined.set(key, seen ? { ...seen, value: seen.value + c.value } : { ...c, key, label });
-  }
-  return { ...data, categories: [...joined.values()] };
-}
+/** The Data Issues Widget's bars, named with the Data Issues screen's messages: loaded with the Widget, not with the board. */
+// A component in a file with no exports: fast refresh doesn't apply here (the board imports this file only for its registrations).
+// eslint-disable-next-line react-refresh/only-export-components
+const DataIssueBars = lazy(() => import("./data-issue-bars"));
 
 registerWidgets({
   "time.unbilled": {
@@ -185,12 +171,14 @@ registerWidgets({
     render: (args) => {
       const m = admin[args.locale];
       return (
-        <KpiAndBars
-          args={{ ...args, data: issueBars(args.data as BarData, args.locale) }}
-          caption={m.issuesCaption}
-          header={m.issuesHeader}
-          countLabel={(n) => interpolate(m.issuesCount, { count: args.count(n) })}
-        />
+        <Suspense fallback={<WidgetSkeleton visual="kpi-bars" />}>
+          <DataIssueBars
+            args={args}
+            caption={m.issuesCaption}
+            header={m.issuesHeader}
+            countLabel={(n) => interpolate(m.issuesCount, { count: args.count(n) })}
+          />
+        </Suspense>
       );
     },
     empty: ({ data, locale }) => ((data as BarData).total === 0 ? { message: admin[locale].issuesNone } : null),

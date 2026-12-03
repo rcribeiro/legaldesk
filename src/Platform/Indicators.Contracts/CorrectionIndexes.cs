@@ -11,6 +11,19 @@ public interface ICorrectionIndexes
 
     /// <summary>The index <paramref name="code"/> without its values (one indexed read), or null when the Tenant has none.</summary>
     Task<CorrectionIndexRef?> FindAsync(string code, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The indexes the Pre-load brought from <paramref name="legacySource"/> (<see cref="CorrectionIndexLegacy.Sisjuri"/>), by their legacy code
+    /// (SISJURI's <c>IGP-M</c> may be the Tenant's <c>IGPM</c>). Tens of rows, one query.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, CorrectionIndexRef>> ByLegacyCodeAsync(string legacySource, CancellationToken cancellationToken);
+}
+
+/// <summary>Where a Correction Index came from in the legacy systems.</summary>
+public static class CorrectionIndexLegacy
+{
+    /// <summary>SISJURI's <c>RCR.TABIND</c>: the legacy id is its <c>CODIGO</c>.</summary>
+    public const string Sisjuri = "rcr.tabind";
 }
 
 /// <summary>A Correction Index by its code: whether it can be chosen now (active).</summary>

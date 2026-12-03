@@ -80,7 +80,8 @@ public static class MatterPayorIssues
     public static IReadOnlyList<string> Codes { get; } =
         [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate, CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated,
             PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied, MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid,
-            GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule, MethodTermsInvalid];
+            GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule, MethodTermsInvalid,
+            CorrectionTermsIncomplete, CorrectionPeriodicityUnderAYear, FixedTermsInvalid];
 
     /// <summary>
     /// The Matter was in two LegalDesk 12 billing rules: it went to the most recently created one (raised by Billing's Pre-load,
@@ -164,8 +165,29 @@ public static class MatterPayorIssues
     /// </summary>
     public const string CoverageLeftOnRule = "coverage-left-on-rule";
 
+    /// <summary>
+    /// The SISJURI Caso corrects its fixed fee (<c>TIPOCORRECAO</c> I or T) but the terms can't be computed: no index or conversion table
+    /// (or one not brought over), no correction periodicity, or no base date. Brought over without correction (raised by Billing's
+    /// Pre-load, billing-methods-m3b.md §6.1). The value lists the legacy columns.
+    /// </summary>
+    public const string CorrectionTermsIncomplete = "correction-terms-incomplete";
+
+    /// <summary>
+    /// The SISJURI Caso corrects its fixed fee more often than every 12 months (<c>PERCORRECAO</c> 1-11): kept, but Law 10.192/2001 art. 2
+    /// §1 voids it in Brazilian contracts, so the firm checks the contract (raised by Billing's Pre-load, billing-methods-m3b.md §3.3.1).
+    /// </summary>
+    public const string CorrectionPeriodicityUnderAYear = "correction-periodicity-under-a-year";
+
+    /// <summary>
+    /// A SISJURI fixed-fee term the platform can't keep as it is: a billing periodicity (<c>PERCOBFIXO</c>) outside 1-120 months or a base
+    /// value (<c>VALORBASE</c>) not above zero (left blank), or an invoice description (<c>DESCRICAORELAT</c>, up to 2000 characters) longer
+    /// than the arrangement's 200 (the first 200 kept). Raised by Billing's Pre-load, billing-methods-m3b.md §6.1; the value lists the columns.
+    /// </summary>
+    public const string FixedTermsInvalid = "fixed-terms-invalid";
+
     /// <summary>The Matter issues Billing's Pre-load step raises and owns: Legal's step never resolves them.</summary>
     public static IReadOnlyList<string> RaisedByBillingPreload { get; } =
         [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated, PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied,
-         MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid, GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule, MethodTermsInvalid];
+         MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid, GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule, MethodTermsInvalid,
+            CorrectionTermsIncomplete, CorrectionPeriodicityUnderAYear, FixedTermsInvalid];
 }
