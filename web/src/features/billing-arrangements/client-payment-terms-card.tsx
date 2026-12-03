@@ -57,7 +57,8 @@ function Terms({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
     national: data.daysNational === null ? "" : String(data.daysNational),
     foreign: data.daysForeign === null ? "" : String(data.daysForeign),
   };
-  const dayValue = (text: string) => (text.trim() === "" ? null : /^\d{1,3}$/.test(text.trim()) ? Number(text.trim()) : NaN);
+  const dayValue = (text: string) =>
+    text.trim() === "" ? null : /^\d{1,3}$/.test(text.trim()) ? Number(text.trim()) : NaN;
 
   async function put(
     body: { terms: PaymentTerms | null; daysNational: number | null; daysForeign: number | null },
@@ -130,11 +131,7 @@ function Terms({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
         </p>
       ) : (
         <>
-          <PaymentTermsEditor
-            id="client-payment-terms"
-            value={editing}
-            onChange={setEditing}
-          />
+          <PaymentTermsEditor id="client-payment-terms" value={editing} onChange={setEditing} />
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => void save(editing)} disabled={busy}>
               <Icon name="save" /> {m.save}

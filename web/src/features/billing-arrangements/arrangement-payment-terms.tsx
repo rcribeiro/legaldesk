@@ -35,9 +35,7 @@ export function ArrangementPaymentTerms({
     daysForeign: number | null;
     tenantDays: number;
     tenantDaysForeign: number;
-  }>(
-    clientId ? `/api/clients/${clientId}/payment-terms` : null,
-  );
+  }>(clientId ? `/api/clients/${clientId}/payment-terms` : null);
   // Without terms, the Client's own days, else the firm's, by the invoice's currency (invoices.md §3.5).
   const firmDays = client.status === "ok" ? (client.data.daysNational ?? client.data.tenantDays) : 30;
   const foreignDays = client.status === "ok" ? (client.data.daysForeign ?? client.data.tenantDaysForeign) : 30;
