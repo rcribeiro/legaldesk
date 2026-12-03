@@ -54,6 +54,15 @@ public interface IPrebillItems
     /// retries, ADR-0047 §5).
     /// </summary>
     Task LinkStagedAsync(int expected, DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Marks the Billing Review of these entries Reviewed because their Pre-bill section was concluded (docs/specs/prebill-review.md
+    /// §3.1 "Conclusion"; LegalDesk 12 writes the reviewed flag back at conclusion): only those on a Pre-bill, still Pending and not
+    /// Rejected; the others are left as they are. Each one gets a billing history row <c>mark-reviewed</c> whose change names
+    /// <paramref name="source"/> (<c>prebill-conclude:&lt;number&gt;</c>). In the caller's transaction, 500 ids per statement, in id
+    /// order (lock level 4 of §3.8.8). Returns how many were marked.
+    /// </summary>
+    Task<int> MarkReviewedAsync(IReadOnlyCollection<Guid> ids, string source, string user, DateTimeOffset now, DbTransaction transaction, CancellationToken cancellationToken);
 }
 
 /// <summary>A time line's text on a Pre-bill page: its entry's Narrative and Activity Type.</summary>

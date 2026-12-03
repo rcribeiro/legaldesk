@@ -205,6 +205,40 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
     private static string Selectable(Func<string, string> n, Func<object, string> p) =>
         $"{n("e.billable")} = {p(true)} AND {n("e.billing_status")} = {p(nameof(BillingStatus.Unbilled))} AND {n("e.on_pre_bill")} = {p(false)} AND {n("e.reviewed")} = {p(false)}";
 
+    public async Task<int> MarkReviewedAsync(IReadOnlyCollection<Guid> ids, string source, string user, DateTimeOffset now, DbTransaction transaction, CancellationToken ct)
+    {
+        await using var context = await EnlistAsync(transaction, ct);
+        var marked = 0;
+        foreach (var chunk in ids.Distinct().Order().Chunk(QueryableIn.ChunkSize))
+        {
+            var list = chunk.ToList();
+            var pending = context.TimeEntries.Where(e => list.Contains(e.Id) && e.OnPreBill && e.BillingReviewStatus == BillingReviewStatus.Pending
+                && e.ApprovalStatus != ApprovalStatus.Rejected);
+            // Which ones, then the update with the same filter: the caller holds the section's lock, and every path that changes an
+            // entry on a Pre-bill takes that lock first (§3.8.8), so the two statements see the same rows.
+            var rows = await pending.AsNoTracking().OrderBy(e => e.Id).Select(e => new { e.Id, e.ApprovalStatus }).ToListAsync(ct);
+            if (rows.Count == 0)
+            {
+                continue;
+            }
+
+            await pending.ExecuteUpdateAsync(s => s
+                .SetProperty(e => e.BillingReviewStatus, BillingReviewStatus.Reviewed)
+                .SetProperty(e => e.BillingReviewedBy, user)
+                .SetProperty(e => e.BillingReviewedAt, now)
+                .SetProperty(e => e.UpdatedBy, user)
+                .SetProperty(e => e.UpdatedAt, now)
+                .SetProperty(e => e.Version, e => e.Version + 1), ct);
+            var changes = new[] { new FieldChange("billingReviewStatus", nameof(BillingReviewStatus.Pending), nameof(BillingReviewStatus.Reviewed)), new FieldChange("source", null, source) };
+            context.Context.TimeEntryApprovalChanges.AddRange(rows.Select(r => TimeEntryApprovalChange.OfBilling(r.Id, "mark-reviewed", r.ApprovalStatus, changes, null, user, now)));
+            await context.Context.SaveChangesAsync(ct);
+            context.Context.ChangeTracker.Clear();
+            marked += rows.Count;
+        }
+
+        return marked;
+    }
+
     /// <summary>Billable, Unbilled, not on a Pre-bill and not locked by the fixed-fee review (spec §3.4 step 3).</summary>
     private static IQueryable<TimeEntry> Selectable(TimeExpenseDbContext context) =>
         context.TimeEntries.AsNoTracking().Where(e => e.Billable && e.BillingStatus == BillingStatus.Unbilled && !e.OnPreBill && !e.FixedFeeReviewed);

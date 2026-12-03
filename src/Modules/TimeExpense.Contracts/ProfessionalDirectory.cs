@@ -15,13 +15,17 @@ public interface IProfessionalDirectory
 
     /// <summary>Pre-load: the Professionals migrated from these legacy rows (source <c>ldesk.cad_profissional</c>), by legacy ID.</summary>
     Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken cancellationToken);
+
+    /// <summary>The Professional whose User signs in as <paramref name="login"/> (case-insensitive), or null: one query by the unique index on login.</summary>
+    Task<Guid?> OfLoginAsync(string login, CancellationToken cancellationToken);
 }
 
 /// <summary>
 /// A Professional as other modules see it on a day. <paramref name="Name"/> is the display name, or the Person's name;
-/// <paramref name="Active"/> means it works for the Tenant that day (status active and no exit date before it).
+/// <paramref name="Active"/> means it works for the Tenant that day (status active and no exit date before it). <paramref name="Login"/>
+/// is its User's sign-in name (lower case), null when it has no User.
 /// </summary>
-public sealed record ProfessionalSummary(Guid Id, string Initials, string Name, bool Active, bool Partner, bool Reviewer)
+public sealed record ProfessionalSummary(Guid Id, string Initials, string Name, bool Active, bool Partner, bool Reviewer, string? Login = null)
 {
     /// <summary>
     /// May be a Client's or Matter's Responsible Partner, or a Matter Reviewer (ADR-0051 §4): active, and a partner that month

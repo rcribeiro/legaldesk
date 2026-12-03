@@ -69,8 +69,8 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
         await EntryAsync(s, m2.MatterId, "2026-10-10", 90, ct);
         var nextMonth = await EntryAsync(s, m1.MatterId, "2026-11-02", 30, ct);
 
-        // Permissions (spec §3.12): Bruno neither lists Pre-bills nor starts batches.
-        Assert.Equal(HttpStatusCode.Forbidden, (await s.Lawyer.GetAsync("/api/prebills", ct)).StatusCode);
+        // Permissions (spec §3.12): Bruno lists only the Pre-bills he reviews (none: prebill-review §3.2) and starts no batches.
+        Assert.Empty((await s.Lawyer.GetFromJsonAsync<JsonObject>("/api/prebills", ct))!["items"]!.AsArray());
         Assert.Equal(HttpStatusCode.Forbidden, (await s.Lawyer.PostAsJsonAsync("/api/prebill-batches", new { all = true, feesTo = "2026-10-31" }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await s.Fabio.PostAsJsonAsync("/api/prebill-batches", new { feesTo = "2026-10-31" }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await s.Fabio.PostAsJsonAsync("/api/prebill-batches", new { all = true, feesTo = "2026-10-31", itemKinds = new[] { "Expenses" } }, ct)).StatusCode);

@@ -20,7 +20,7 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// </summary>
 internal sealed class PrebillUnitRunner(
     BillingDbContext db, IPrebillGenerator generator, IPrebillItems items, BillingClock clock, PrebillBatchProgress progress, PrebillValuesChanged valuesChanged,
-    EmissionOptions options) : IJobHandler
+    EmissionOptions options, PrebillReviewerFlows reviewerFlows) : IJobHandler
 {
     public const string Kind = "prebill-unit";
 
@@ -229,6 +229,8 @@ internal sealed class PrebillUnitRunner(
             return PrebillMatter.Create(prebill.Id, s.MatterId, s.Position, s.FeesGross, s.Discounts, s.Expenses, own.Lines, own.Minutes, now);
         }).ToList();
         prebill.Totals(sections, perMatter.Values.Sum(m => m.Lines), perMatter.Values.Sum(m => m.Minutes));
+        // Who reviews each section (prebill-review §3.2): the Matters' routes as they are now, copied.
+        await reviewerFlows.AssignAsync(prebill.Id, sections, clock.Today, ct);
         db.Prebills.Add(prebill);
         db.PrebillMatters.AddRange(sections);
         // Discount lines: the first batch with the header, the rest in batches below (25,000 at the target, with Payors' own discounts).
