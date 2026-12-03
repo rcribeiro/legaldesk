@@ -201,7 +201,7 @@ export function TimerButton({ enabled }: { enabled: boolean }) {
         <Popover.Trigger asChild>
           <Button
             variant="header"
-            className="h-[50px] gap-1 px-3"
+            className="h-[50px] gap-1 px-2 sm:px-3"
             aria-label={label}
             title={label}
             data-tour="timer-button"

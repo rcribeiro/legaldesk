@@ -32,6 +32,7 @@ export const instructionMessages = defineMessages({
       "Quando alguém da equipe de faturamento deixar uma instrução ou um texto da fatura, ele aparece aqui.",
     sectionIntro:
       "As instruções e os textos deste caso. As da pré-fatura inteira ficam na aba Instruções da pré-fatura.",
+    writeFirst: "Escreva o texto primeiro.",
     textCount: "{n} de 4.000",
     add: "Adicionar",
     save: "Salvar",
@@ -97,6 +98,7 @@ export const instructionMessages = defineMessages({
     emptyReadOnly: "When someone on the billing team leaves an instruction or an invoice text, it shows here.",
     sectionIntro:
       "The instructions and texts of this matter. Those for the whole pre-bill are on the pre-bill's Instructions tab.",
+    writeFirst: "Write the text first.",
     textCount: "{n} of 4,000",
     add: "Add",
     save: "Save",
@@ -163,6 +165,7 @@ export const instructionMessages = defineMessages({
       "Cuando alguien del equipo de facturación deje una instrucción o un texto de la factura, aparecerá aquí.",
     sectionIntro:
       "Las instrucciones y los textos de este asunto. Los de toda la prefactura están en la pestaña Instrucciones de la prefactura.",
+    writeFirst: "Escribe el texto primero.",
     textCount: "{n} de 4.000",
     add: "Agregar",
     save: "Guardar",

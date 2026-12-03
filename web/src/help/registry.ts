@@ -3,7 +3,7 @@ import type { Locale } from "@/i18n/locale";
 import { bestRoute } from "./routes";
 import { PAGES } from "@/routes";
 
-import type { FeatureTours, Tour } from "./types";
+import type { FeatureTours, Localized, Tour } from "./types";
 
 /**
  * Every Feature Guide, read from `features/<feature>/guide/` at build time: the docs come from the code's own folder,
@@ -19,6 +19,8 @@ export type FeatureGuide = {
   pages: string[];
   /** The guide's Guided Tours, loaded on demand. */
   loadTours: () => Promise<Tour[]>;
+  /** The guide section about each page (tour.json "sections"), loaded with the tours. */
+  loadSections: () => Promise<NonNullable<FeatureTours["sections"]>>;
   docs: Partial<Record<Locale, () => Promise<string>>>;
 };
 
@@ -32,6 +34,7 @@ export const FEATURE_GUIDES: FeatureGuide[] = [...new Set(Object.values(PAGES).m
       .filter(([, module]) => featureOf(module) === feature)
       .map(([page]) => page),
     loadTours: async () => (load ? (await load()).tours : []),
+    loadSections: async () => (load ? ((await load()).sections ?? {}) : {}),
     docs: Object.fromEntries(
       Object.entries(docFiles)
         .filter(([doc]) => doc.includes(`/features/${feature}/guide/`))
@@ -53,4 +56,9 @@ export function guideFor(pathname: string): { guide: FeatureGuide; page: string 
 /** The tours of a guide's page. */
 export async function toursFor(guide: FeatureGuide, page: string): Promise<Tour[]> {
   return (await guide.loadTours()).filter((t) => t.routes.includes(page));
+}
+
+/** The heading anchors, by language, of the guide section about a page (none: the panel shows the whole guide). */
+export async function sectionFor(guide: FeatureGuide, page: string): Promise<Localized | undefined> {
+  return (await guide.loadSections())[page];
 }

@@ -6,6 +6,7 @@ import { problemMessages } from "@/api/problem-messages";
 import { useCurrentUser } from "@/auth/current-user";
 import { useAccess } from "@/auth/access";
 import { accessMessages } from "@/auth/access-messages";
+import { RecordUnavailable } from "@/components/record-unavailable";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
@@ -173,14 +174,14 @@ export function ClientEditor() {
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [statusAction, setStatusAction] = useState<"close" | "reopen" | null>(null);
   const [reason, setReason] = useState("");
-  const [notFound, setNotFound] = useState(false);
+  const [failure, setFailure] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [duplicate, setDuplicate] = useState(false);
 
   useEffect(() => {
     if (isNew) return;
     void api.get<ClientResponse>(`/api/clients/${id}`).then((r) => {
-      if (!r.ok) return setNotFound(true);
+      if (!r.ok) return setFailure(r.status);
       setLoaded(r.data);
       setValues(toValues(r.data));
       setPicked(pickedOf(r.data, locale));
@@ -462,7 +463,16 @@ export function ClientEditor() {
     setBanner({ kind: "ok", text: m.saved });
   }
 
-  if (notFound) return <p role="alert">{m.notFound}</p>;
+  if (failure !== null)
+    return (
+      <RecordUnavailable
+        status={failure}
+        forbiddenReason={m.forbiddenReason}
+        notFound={m.notFound}
+        backTo="/clients"
+        backLabel={m.backToList}
+      />
+    );
   if (!isNew && !loaded) return <p className="text-muted-foreground">{m.loading}</p>;
 
   const addressField = (key: keyof Address, label: string, className?: string) => (

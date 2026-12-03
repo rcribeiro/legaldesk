@@ -93,7 +93,7 @@ Click a run to open the migration report.
 
 ## Help
 
-The first time you open a page, a **guided tour** shows what's on it. Skip it whenever you like; it won't show again. The **Help** (?) button at the top replays the tour and shows the page's guide and each field's help. **Show the tours again** makes every page show its tour on your next visit.
+The first time you open a page, a **guided tour** shows what's on it. Skip it whenever you like; it won't show again. The **Help** (?) button at the top replays the tour and shows the page's guide and each field's help. In a long guide, help opens at **About this page**; **Show the full guide** shows the rest. **Show the tours again** makes every page show its tour on your next visit.
 
 ## Sign in
 

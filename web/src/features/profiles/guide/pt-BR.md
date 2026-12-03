@@ -4,7 +4,7 @@ Um **perfil** reúne **permissões**: o que um usuário pode fazer no LegalDesk.
 
 ## Trocar de perfil
 
-1. Clique no nome do seu perfil, no canto superior direito.
+1. Clique no nome do seu perfil, no canto superior direito. No celular ou numa tela estreita, ele fica no menu da sua conta (o ícone de pessoa).
 2. Escolha outro perfil da lista. O LegalDesk confirma ("Agora você atua como Faturista") e volta ao Início com as novas permissões.
 
 A troca fica gravada no histórico e vale também nas suas outras abas e dispositivos.

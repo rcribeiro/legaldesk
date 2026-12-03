@@ -250,8 +250,8 @@ function RatesTab({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <Field id="rates-from" label={m.from} className="w-40">
+      <div className="flex flex-wrap items-start gap-3">
+        <Field id="rates-from" label={m.from} help={m.fromHelp} className="w-44">
           <Select
             value={from}
             onChange={(e) => {
@@ -288,7 +288,7 @@ function RatesTab({
           />
         </Field>
         <Button
-          className="ml-auto"
+          className="mt-5 ml-auto"
           onClick={() => {
             setErrors({});
             setEditing({ from: from || "USD", to: to || "BRL", date: firmToday(), rate: "", note: "" });
@@ -526,7 +526,7 @@ function IndexesTab({
           </p>
         )}
         <Button
-          className="ml-auto"
+          className="mt-5 ml-auto"
           onClick={() => {
             setErrors({});
             setCreating({ code: "", name: "", kind: "MonthlyPercent" });
@@ -745,7 +745,7 @@ function CurrenciesTab({
     <div className="flex flex-col gap-4">
       <div className="flex">
         <Button
-          className="ml-auto"
+          className="mt-5 ml-auto"
           onClick={() => {
             setErrors({});
             setEditing({ code: "", isoCode: "", name: "", symbol: "", decimals: "2" });

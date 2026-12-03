@@ -214,13 +214,15 @@ function Header({
       </Button>
       <Link
         to="/"
-        className="flex items-center px-2 text-base font-semibold tracking-[0.2em] uppercase outline-none focus-visible:ring-[3px] focus-visible:ring-header-foreground focus-visible:ring-inset"
+        className="flex items-center px-2 text-base font-semibold tracking-[0.2em] uppercase outline-none focus-visible:ring-[3px] focus-visible:ring-header-foreground focus-visible:ring-inset max-sm:hidden"
       >
         {m.productName}
       </Link>
 
-      <div className="ml-auto flex items-stretch">
-        <div className="flex items-center px-2">
+      {/* On a phone (390 px) every action stays on screen: the brand gives way, the icon buttons narrow, and the profile
+          switcher moves into the account menu, so the header never scrolls sideways. */}
+      <div className="ml-auto flex min-w-0 items-stretch">
+        <div className="flex items-center px-1 sm:px-2">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -257,9 +259,11 @@ function Header({
         </div>
 
         {/* The Active Profile and the switch to another (ADR-0036; DS "menu-perfil", LegalDesk 12's Perfil combo). */}
-        <div data-slot="profile-switcher" className="flex items-center px-2 empty:hidden">
-          <ProfileSwitcher />
-        </div>
+        {wide && (
+          <div data-slot="profile-switcher" className="flex items-center px-2 empty:hidden">
+            <ProfileSwitcher />
+          </div>
+        )}
 
         {/* Timers (docs/specs/timesheet-productivity.md §3.1): for Users who record their own time. */}
         {can("time-entries.record") && (
@@ -273,7 +277,7 @@ function Header({
 
         <Button
           variant="header"
-          className="h-[50px] w-[50px] p-0"
+          className="h-[50px] w-11 p-0 sm:w-[50px]"
           aria-label={hm.help}
           aria-haspopup="dialog"
           title={hm.help}
@@ -285,7 +289,15 @@ function Header({
 
         <Popover.Root>
           <Popover.Trigger asChild>
-            <Button variant="header" className="h-[50px] gap-1 px-3" aria-label={m.account} title={m.account}>
+            <Button
+              variant="header"
+              className="h-[50px] gap-1 px-2 sm:px-3"
+              aria-label={m.account}
+              title={m.account}
+              data-testid="account-menu"
+              // Below md the profile switcher is inside this menu: the profiles tour points here instead.
+              data-tour={wide ? undefined : "profile-switcher-phone"}
+            >
               <Icon name="account_circle" size="lg" />
               <span className="max-w-40 truncate text-sm font-normal max-lg:hidden">{user.login}</span>
             </Button>
@@ -300,6 +312,12 @@ function Header({
                 <Icon name="account_circle" size="lg" className="text-[var(--ds-foreground-brand)]" />
                 <span className="truncate font-semibold">{user.login}</span>
               </div>
+              {/* Below the md breakpoint the Active Profile is chosen here (there is no room for it in the header). */}
+              {!wide && (
+                <div data-slot="profile-switcher" className="flex items-center empty:hidden">
+                  <ProfileSwitcher />
+                </div>
+              )}
               <LanguageSelect className="self-start" />
               <Link
                 to="/exports"

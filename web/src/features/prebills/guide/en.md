@@ -16,6 +16,8 @@ LegalDesk creates a **pre-bill batch** and generates one pre-bill per arrangemen
 
 An arrangement already in a running batch isn't taken by another one at the same time: the second batch shows it as **In another batch**, with a link to it.
 
+To find a pre-bill in the list, filter by client, by arrangement or by **Period through**: the date the pre-bill's fee period ends.
+
 ## Follow the batch
 
 The batch page refreshes itself every 5 seconds while the batch is running. It shows how many arrangements ended with each outcome; click an outcome to see only those arrangements:

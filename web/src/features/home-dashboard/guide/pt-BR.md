@@ -93,7 +93,7 @@ Clique numa execução para abrir o relatório de migração.
 
 ## Ajuda
 
-Na primeira vez que você abre uma página, um **tour guiado** mostra o que ela tem. Pule o tour quando quiser; ele não aparece de novo. O botão **Ajuda** (?) no alto revê o tour, mostra o guia da página e a ajuda de cada campo. Em **Mostrar os tours de novo**, todas as páginas voltam a mostrar o tour na próxima visita.
+Na primeira vez que você abre uma página, um **tour guiado** mostra o que ela tem. Pule o tour quando quiser; ele não aparece de novo. O botão **Ajuda** (?) no alto revê o tour, mostra o guia da página e a ajuda de cada campo. Num guia longo, a ajuda abre na parte **Sobre esta página**; **Ver o guia completo** mostra o resto. Em **Mostrar os tours de novo**, todas as páginas voltam a mostrar o tour na próxima visita.
 
 ## Entrar
 
