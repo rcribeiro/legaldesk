@@ -823,13 +823,20 @@ internal sealed partial class PrebillParityPreload(
 
     /// <summary>
     /// The explained outcome of an instalment SISJURI billed at <paramref name="legacyValue"/> (billing-methods-m3b.md §6.3): only when it
-    /// billed the base or the stored corrected value, the amounts nobody corrected. Equal, any other amount, or an instalment without a
-    /// correction: null (equal, or prebill-differs).
+    /// billed the base or the stored corrected value, the amounts nobody corrected. A correction lacking an index month is reported even when
+    /// the stored value matches, since emission won't bill that instalment until the month is entered. Equal, any other amount, or an
+    /// instalment without a correction: null (equal, or prebill-differs).
     /// </summary>
-    internal static string? InstalmentOutcome(decimal legacyValue, OurInstalment mine) =>
-        mine.Amount == legacyValue || !(mine.Corrected || mine.MissingMonth) || (legacyValue != mine.Base && legacyValue != mine.Stored) ? null
-        : mine.MissingMonth ? PrebillParityOutcome.CorrectionMissingMonth
-        : PrebillParityOutcome.CorrectionNotApplied;
+    internal static string? InstalmentOutcome(decimal legacyValue, OurInstalment mine)
+    {
+        var billedUncorrected = legacyValue == mine.Base || legacyValue == mine.Stored;
+        if (mine.MissingMonth)
+        {
+            return billedUncorrected ? PrebillParityOutcome.CorrectionMissingMonth : null;
+        }
+
+        return mine.Corrected && mine.Amount != legacyValue && billedUncorrected ? PrebillParityOutcome.CorrectionNotApplied : null;
+    }
 
     private readonly Dictionary<(string From, string To, DateOnly Day), ExchangeRateFound?> _migratedRates = [];
 

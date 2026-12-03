@@ -290,6 +290,7 @@ public sealed class PrebillParityTests
 
         var missing = corrected with { Amount = 1050m, Corrected = false, MissingMonth = true };
         Assert.Equal(PrebillParityOutcome.CorrectionMissingMonth, PrebillParityPreload.InstalmentOutcome(1000m, missing));
+        Assert.Equal(PrebillParityOutcome.CorrectionMissingMonth, PrebillParityPreload.InstalmentOutcome(1050m, missing)); // equal amounts still name the missing month
         Assert.Null(PrebillParityPreload.InstalmentOutcome(1066.66m, missing));
 
         var uncorrected = new PrebillParityPreload.OurInstalment(Guid.Empty, M1, 1000m, 1000m, 1000m);
