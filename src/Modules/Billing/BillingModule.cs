@@ -100,6 +100,7 @@ public static class BillingModule
         services.AddScoped<Application.Prebills.PrebillReviewRequests>();
         services.AddScoped<Application.Prebills.PrebillReviewerFlows>();
         services.AddScoped<Application.Prebills.PrebillSectionReview>();
+        services.TryAddSingleton(new Application.Prebills.PrebillReviewOptions());
         services.AddJobHandler<Application.Prebills.PrebillRespread>();
         services.AddScoped<LegalDesk.Platform.Jobs.Contracts.IPeriodicJob, Application.Prebills.PrebillLayerCheck>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.BillingArrangementsPreload>(); // billing-arrangements §8
