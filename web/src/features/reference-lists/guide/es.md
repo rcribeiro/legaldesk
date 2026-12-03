@@ -30,7 +30,7 @@ Los elementos no se eliminan, porque clientes, asuntos y profesionales apuntan a
 
 ## Buscar y filtrar
 
-Busca por nombre o sigla, filtra por estado (activo o inactivo) y, en las subáreas, por área. El **Filtro avanzado** combina condiciones sobre la sigla, los nombres y el estado. Haz clic en el título de una columna para ordenar. **Exportar** descarga la lista con los filtros actuales en CSV.
+Busca por nombre o sigla, filtra por estado (activo o inactivo) y, en las subáreas, por área. El **Filtro avanzado** combina condiciones sobre la sigla, los nombres y el estado. Haz clic en el título de una columna para ordenar. **Exportar** descarga la lista con los filtros actuales en CSV. Recorre una lista larga con **Anterior** y **Siguiente**, en el pie; la posición ("26–50 de 80") muestra dónde estás.
 
 ## Quién puede
 

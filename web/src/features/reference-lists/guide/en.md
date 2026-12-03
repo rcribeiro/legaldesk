@@ -30,7 +30,7 @@ Entries are never deleted, because clients, matters and professionals point at t
 
 ## Search and filter
 
-Search by name or code, filter by status (active or inactive) and, for sub-areas, by area. **Advanced filter** combines conditions on the code, the names and the status. Click a column header to sort. **Export** downloads the list with the current filters as CSV.
+Search by name or code, filter by status (active or inactive) and, for sub-areas, by area. **Advanced filter** combines conditions on the code, the names and the status. Click a column header to sort. **Export** downloads the list with the current filters as CSV. Move through a long list with **Previous** and **Next** at the bottom; the position ("26–50 of 80") shows where you are.
 
 ## Who can
 

@@ -20,10 +20,10 @@ internal static class ReferenceListEndpoints
         var admin = endpoints.MapGroup("/api/reference-lists/{list}").RequirePermission(Permissions.ConfigurationManage).WithTags("Reference Lists");
 
         // ids: the entries with these ids (the labels of chosen filter values), at most 100.
-        read.MapGet("/", (string list, string? search, bool? active, Guid? practiceAreaId, Guid[]? ids, int? page, int? pageSize, string? sort, string[]? f,
+        read.MapGet("/", (string list, string? search, bool? active, Guid? practiceAreaId, Guid[]? ids, string? after, int? pageSize, string? sort, string[]? f,
             ReferenceListService service, CancellationToken ct) =>
         {
-            var query = new ReferenceEntryQuery(search, active, practiceAreaId, page ?? 1, pageSize ?? 25, ids?.Take(100).ToList());
+            var query = new ReferenceEntryQuery(search, active, practiceAreaId, after, pageSize ?? 25, ids?.Take(100).ToList());
             return Dispatch(list, new ListVisitor(service, query, sort, f, ct));
         });
 
@@ -58,6 +58,7 @@ internal static class ReferenceListEndpoints
     {
         public async Task<IResult> RunAsync<T>() where T : ReferenceListEntry, new() =>
             ReferenceListFields<T>.Fields.TryParse(sort, f, out var criteria, out var problems)
+                && (problems = criteria.CursorProblems(query.After)).Count == 0
                 ? Results.Ok(await service.ListAsync(query, criteria, ct))
                 : ListResults.Problems(problems);
     }

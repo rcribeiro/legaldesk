@@ -8,7 +8,7 @@ import {
   EmptyState,
   FilterBar,
   ListError,
-  Pagination,
+  KeysetPager,
   ResultCount,
   RowActionsTrigger,
   SkeletonRows,
@@ -16,7 +16,7 @@ import {
 import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
 import { ExportButton, SortableTh } from "@/components/list/sort-filter";
-import { useListUrl } from "@/components/list/use-list-url";
+import { useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
 import { PlaceFields, type Place } from "@/components/address/place-fields";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -93,10 +93,11 @@ export function ReferenceListsPage() {
   const search = params.get("search") ?? "";
   const active = params.get("active") ?? "";
   const areaFilter = params.get("practiceAreaId") ?? "";
-  const page = Number(params.get("page") ?? "1") || 1;
+  const keyset = useKeysetUrl();
   const pageSize = Number(params.get("pageSize") ?? "25") || 25;
   const [refresh, setRefresh] = useState(0);
-  const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize), r: String(refresh) });
+  const query = new URLSearchParams({ pageSize: String(pageSize), r: String(refresh) });
+  if (keyset.after) query.set("after", keyset.after);
   if (search) query.set("search", search);
   if (active) query.set("active", active);
   if (list === "practice-subareas" && areaFilter) query.set("practiceAreaId", areaFilter);
@@ -489,7 +490,20 @@ export function ReferenceListsPage() {
         </Table>
       )}
       {entries.status === "ok" && entries.data.total > 0 && (
-        <Pagination page={page} pageSize={pageSize} total={entries.data.total} onChange={go} />
+        <KeysetPager
+          from={keyset.from}
+          shown={entries.data.items.length}
+          total={entries.data.total}
+          hasPrevious={keyset.hasPrevious}
+          hasNext={entries.data.next !== null}
+          onPrevious={() => keyset.previous(pageSize)}
+          onNext={() => {
+            if (entries.data.next) keyset.next(entries.data.next, entries.data.items.length);
+          }}
+          label={lm.pages}
+          pageSize={pageSize}
+          onPageSize={(size) => go({ pageSize: String(size), page: "" })}
+        />
       )}
     </section>
   );
