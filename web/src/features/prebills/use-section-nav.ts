@@ -29,7 +29,7 @@ export type SectionNavState = {
 
 /**
  * The navigator's data (docs/specs/prebill-review-ux-v2.md §2.1, §11). The first `GET …/sections/nav` brings every section of a
- * Pre-bill of up to 500, and the screen then counts, sorts and searches in the browser. A larger Pre-bill answers with its first
+ * Pre-bill of up to 400, and the screen then counts, sorts and searches in the browser. A larger Pre-bill answers with its first
  * page, a `next` position and the whole Pre-bill's counts: then each segment and search is asked of the server, and the list grows
  * one keyset page at a time as the User scrolls (never OFFSET, ADR-0048), so the browser holds only what was shown.
  * `version` reads everything again (after an act that the answer alone cannot describe).

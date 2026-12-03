@@ -21,7 +21,7 @@ import { workspaceMessages } from "./workspace-messages";
 
 /**
  * The workspace's navigator (docs/specs/prebill-review-ux-v2.md §2.1): the Matters of the Pre-bill with the segments
- * Meus / A revisar / Concluídos / Todos and their counts, the User's progress, the sort and the search. Up to 500 sections all of
+ * Meus / A revisar / Concluídos / Todos and their counts, the User's progress, the sort and the search. Up to 400 sections all of
  * it runs in the browser over one list; above that (`partial`) the server filters, the list grows as the User scrolls to its end,
  * and it keeps the Pre-bill's order (sorting would need every section). Only its list scrolls. Each row says its state, its
  * reviewer ("você" when it is the User), its lines and hours and, with amounts, its net.

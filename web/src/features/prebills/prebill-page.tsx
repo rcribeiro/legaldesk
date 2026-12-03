@@ -74,7 +74,7 @@ type Message = { text: string; error: boolean; undo?: { matterId: string; code: 
 /**
  * The Pre-bill review workspace (docs/specs/prebill-review-ux-v2.md §2, §5), at `/prebills/:id` and
  * `/prebills/:id/matters/:matterId`: one viewport-filling page that never scrolls. A header line with the Pre-bill's KPIs and
- * views; the navigator of its Matters on the left (read once up to 500, page by page above, `useSectionNav`); in the centre either one section (the pinned section bar
+ * views; the navigator of its Matters on the left (read once up to 400, page by page above, `useSectionNav`); in the centre either one section (the pinned section bar
  * with its reviewer flow and acts, its banners, and its lines) or "Todos os casos" (the summary and the bulk acts over sections).
  * A reviewer lands straight on their first open section; after Concluir, Passar, Devolver or Delegar their next one opens by
  * itself (a User Preference turns that off). Every amount is the server's; amounts only with `billing.view-amounts`.
@@ -139,13 +139,13 @@ export function PrebillPage() {
   if (nav && navState.counts && firstSegment === null) {
     setFirstSegment(navState.counts.mine > 0 ? "mine" : reviewAny ? "open" : "all"); // once, from the first answer
   }
-  // Up to 500 sections the browser filters, searches and sorts; above that the rows are the server's, in position order.
+  // Up to 400 sections the browser filters, searches and sorts; above that the rows are the server's, in position order.
   const list = useMemo<NavRow[] | null>(
     () => (partial ? navState.serverRows : nav ? navList(nav.items, segment, query, sort) : null),
     [partial, navState.serverRows, nav, segment, query, sort],
   );
   const rows = list ?? [];
-  /** Every row the browser holds: the whole Pre-bill up to 500 sections, the rows read so far above. */
+  /** Every row the browser holds: the whole Pre-bill up to 400 sections, the rows read so far above. */
   const held = partial ? rows : (nav?.items ?? []);
 
   /** The navigator's state (segment, sort, search) stays in the address, so a link reproduces the view. */

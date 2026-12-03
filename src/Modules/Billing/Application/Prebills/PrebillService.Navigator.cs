@@ -10,13 +10,13 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// one page, and then the screen counts, sorts and searches in the browser. A larger one (an arrangement over thousands of Matters)
 /// comes page by page: the first page carries the counts of the whole Pre-bill, read in one streamed pass that keeps only the page
 /// (constant memory, the same number of queries as a small Pre-bill); later pages are one seek on (prebill_id, position) each with
-/// the segment's predicates; a search reads the Matters' names 500 sections at a time and stops after <see cref="NavSearchScan"/>
-/// sections, saying where to go on. ≈ 120 bytes a section, ≤ 60 KB an answer; no cache, since every review act changes it.
+/// the segment's predicates; a search reads the Matters' names 400 sections at a time and stops after <see cref="NavSearchScan"/>
+/// sections, saying where to go on. ≈ 190 bytes a section before the names (≈ 250 with them), ≤ 100 KB an answer; no cache, since every review act changes it.
 /// </summary>
 internal sealed partial class PrebillService
 {
     /// <summary>The most sections in one answer of the navigator.</summary>
-    public const int NavPage = 500;
+    public const int NavPage = 400;
 
     /// <summary>The most sections one search request reads (ten pages of names) before it answers with where to go on.</summary>
     public const int NavSearchScan = 5_000;
@@ -111,7 +111,7 @@ internal sealed partial class PrebillService
     }
 
     /// <summary>
-    /// A search over a large Pre-bill: the segment's sections after <paramref name="after"/>, 500 at a time with their Matters' names,
+    /// A search over a large Pre-bill: the segment's sections after <paramref name="after"/>, 400 at a time with their Matters' names,
     /// until a page of matches is full or <see cref="NavSearchScan"/> sections were read; then <c>next</c> says where to go on.
     /// </summary>
     private async Task<(List<NavData> Rows, int? Next, IReadOnlyDictionary<Guid, Legal.Contracts.MatterSummary> Info)> NavSearchAsync(

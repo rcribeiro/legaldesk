@@ -45,7 +45,7 @@ internal static class PrebillEndpoints
         prebills.MapGet("/{id:guid}/matters", async (Guid id, string? sort, string? dir, string? after, int? pageSize, string? state, string? reviewer, PrebillService service, HttpContext http, CancellationToken ct) =>
             Read(await service.SectionsAsync(id, sort, dir, after, pageSize ?? PrebillService.SectionsPage, await ActorAsync(http), ct, state, reviewer)))
             .RequireAuthorization().AddEndpointFilter(Visible);
-        // The review workspace's navigator (prebill-review-ux-v2 §2.1, §11): keyset pages of ≤ 500 sections, compact; the first
+        // The review workspace's navigator (prebill-review-ux-v2 §2.1, §11): keyset pages of ≤ 400 sections, compact; the first
         // carries the whole Pre-bill's counts. segment = mine | open | done | all; q searches code, title and Client.
         prebills.MapGet("/{id:guid}/sections/nav", async (Guid id, int? after, string? segment, string? q, PrebillService service, HttpContext http, CancellationToken ct) =>
             await service.NavigatorAsync(id, await ActorAsync(http), ct, after, segment, q) is { } nav ? Results.Ok(nav) : Results.NotFound())

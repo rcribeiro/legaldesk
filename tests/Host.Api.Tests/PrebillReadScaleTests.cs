@@ -38,7 +38,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         ["payor-matters"] = 15_000,
         ["professionals"] = 15_000,
         ["history"] = 30_000,
-        ["nav"] = 60_000, // every section at once (prebill-review-ux-v2 §11: ≈ 120 B a section, ≤ 500 sections ≤ 100 KB)
+        ["nav"] = 100_000, // one page of ≤ 400 sections (prebill-review-ux-v2 §11: ≈ 190 B a section before the names, ≤ 100 KB)
     };
 
     [Fact(Timeout = 300_000)]
@@ -174,12 +174,12 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
 
     /// <summary>
     /// The navigator of a Pre-bill larger than one page (prebill-review-ux-v2 §11; an arrangement over thousands of Matters):
-    /// 1,200 sections come in keyset pages of 500 by position, each within the same query budget and size budget as a small
+    /// 1,200 sections come in keyset pages of 400 by position, each within the same query budget and size budget as a small
     /// Pre-bill; the first page counts the whole Pre-bill; a segment and a search are answered by the server, page by page.
     /// </summary>
     [Fact(Timeout = 300_000)]
     [QueryBudget("GET /api/prebills/{id}/sections/nav")]
-    public async Task The_navigator_of_a_Pre_bill_over_500_sections_comes_in_keyset_pages()
+    public async Task The_navigator_of_a_Pre_bill_over_400_sections_comes_in_keyset_pages()
     {
         const int Many = 1_200;
         var ct = TestContext.Current.CancellationToken;
@@ -243,13 +243,13 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         var open = await MeasureAsync(admin, key, "nav", $"/api/prebills/{id}/sections/nav?segment=open&after=1000", ct);
         Assert.Equal(Enumerable.Range(1001, 200), open["items"]!.AsArray().Select(s => (int)s!["position"]!));
 
-        // A search reads the Matters' names 500 sections at a time and answers with one page at most (no Matter here matches).
+        // A search reads the Matters' names 400 sections at a time and answers with one page at most (no Matter here matches).
         var searched = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/sections/nav?q=inexistente", ct))!;
         Assert.Empty(searched["items"]!.AsArray());
         Assert.Null((int?)searched["next"]);
     }
 
-    private const int PrebillNavPage = 500;
+    private const int PrebillNavPage = 400;
 
     /// <summary>
     /// A scrollbar jump into one section of 100,000 lines (a single-Matter Pre-bill, prebill-review §3.15): one seek on

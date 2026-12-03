@@ -710,7 +710,7 @@ export function monthText(isoMonth: string): string {
 /** The User's part in a section (docs/specs/prebill-review-ux-v2.md §2.1): theirs now, done by them, theirs later, or none. */
 export type NavPart = "current" | "done" | "later";
 
-/** One section in the review workspace's navigator, in position order (pages of ≤ 500, `NAV_PAGE`). */
+/** One section in the review workspace's navigator, in position order (pages of ≤ 400, `NAV_PAGE`). */
 export type NavRow = {
   matterId: string;
   code: string;
@@ -741,7 +741,7 @@ export type SectionNav = {
 export type NavCounts = { all: number; mine: number; open: number; done: number; myDone: number; myTotal: number };
 
 /** The most sections in one answer of `GET …/sections/nav`; a larger Pre-bill is listed page by page, filtered on the server. */
-export const NAV_PAGE = 500;
+export const NAV_PAGE = 400;
 
 export type NavSegment = "mine" | "open" | "done" | "all";
 export type NavSort = "code" | "net" | "lines";

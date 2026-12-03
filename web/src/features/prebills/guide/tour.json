@@ -173,9 +173,9 @@
             "es": "Los asuntos"
           },
           "body": {
-            "pt-BR": "Todos os casos da pré-fatura, de uma vez. Clique num caso para revisá-lo no centro; Alt+↓ e Alt+↑ passam ao próximo e ao anterior. Com o cursor na lista ou nos lançamentos, a tecla [ esconde e mostra a lista (os atalhos de uma tecla podem ser desligados na Ajuda). Com mais de 500 casos, a lista carrega 500 por vez ao rolar.",
-            "en": "Every matter on the pre-bill, all at once. Click one to review it in the center; Alt+↓ and Alt+↑ go to the next and previous. With the cursor in the list or the entries, the [ key hides and shows the list (one-key shortcuts can be turned off in Help). With more than 500 matters, the list loads 500 at a time as you scroll.",
-            "es": "Todos los asuntos de la prefactura, a la vez. Haz clic en uno para revisarlo en el centro; Alt+↓ y Alt+↑ pasan al siguiente y al anterior. Con el cursor en la lista o en los registros, la tecla [ oculta y muestra la lista (los atajos de una tecla se pueden desactivar en Ayuda). Con más de 500 asuntos, la lista carga 500 por vez al desplazarte."
+            "pt-BR": "Todos os casos da pré-fatura, de uma vez. Clique num caso para revisá-lo no centro; Alt+↓ e Alt+↑ passam ao próximo e ao anterior. Com o cursor na lista ou nos lançamentos, a tecla [ esconde e mostra a lista (os atalhos de uma tecla podem ser desligados na Ajuda). Com mais de 400 casos, a lista carrega 400 por vez ao rolar.",
+            "en": "Every matter on the pre-bill, all at once. Click one to review it in the center; Alt+↓ and Alt+↑ go to the next and previous. With the cursor in the list or the entries, the [ key hides and shows the list (one-key shortcuts can be turned off in Help). With more than 400 matters, the list loads 400 at a time as you scroll.",
+            "es": "Todos los asuntos de la prefactura, a la vez. Haz clic en uno para revisarlo en el centro; Alt+↓ y Alt+↑ pasan al siguiente y al anterior. Con el cursor en la lista o en los registros, la tecla [ oculta y muestra la lista (los atajos de una tecla se pueden desactivar en Ayuda). Con más de 400 asuntos, la lista carga 400 por vez al desplazarte."
           }
         },
         {
@@ -367,9 +367,9 @@
             "es": "Los asuntos"
           },
           "body": {
-            "pt-BR": "Todos os casos da pré-fatura, de uma vez. Clique num caso para revisá-lo no centro; Alt+↓ e Alt+↑ passam ao próximo e ao anterior. Com o cursor na lista ou nos lançamentos, a tecla [ esconde e mostra a lista (os atalhos de uma tecla podem ser desligados na Ajuda). Com mais de 500 casos, a lista carrega 500 por vez ao rolar.",
-            "en": "Every matter on the pre-bill, all at once. Click one to review it in the center; Alt+↓ and Alt+↑ go to the next and previous. With the cursor in the list or the entries, the [ key hides and shows the list (one-key shortcuts can be turned off in Help). With more than 500 matters, the list loads 500 at a time as you scroll.",
-            "es": "Todos los asuntos de la prefactura, a la vez. Haz clic en uno para revisarlo en el centro; Alt+↓ y Alt+↑ pasan al siguiente y al anterior. Con el cursor en la lista o en los registros, la tecla [ oculta y muestra la lista (los atajos de una tecla se pueden desactivar en Ayuda). Con más de 500 asuntos, la lista carga 500 por vez al desplazarte."
+            "pt-BR": "Todos os casos da pré-fatura, de uma vez. Clique num caso para revisá-lo no centro; Alt+↓ e Alt+↑ passam ao próximo e ao anterior. Com o cursor na lista ou nos lançamentos, a tecla [ esconde e mostra a lista (os atalhos de uma tecla podem ser desligados na Ajuda). Com mais de 400 casos, a lista carrega 400 por vez ao rolar.",
+            "en": "Every matter on the pre-bill, all at once. Click one to review it in the center; Alt+↓ and Alt+↑ go to the next and previous. With the cursor in the list or the entries, the [ key hides and shows the list (one-key shortcuts can be turned off in Help). With more than 400 matters, the list loads 400 at a time as you scroll.",
+            "es": "Todos los asuntos de la prefactura, a la vez. Haz clic en uno para revisarlo en el centro; Alt+↓ y Alt+↑ pasan al siguiente y al anterior. Con el cursor en la lista o en los registros, la tecla [ oculta y muestra la lista (los atajos de una tecla se pueden desactivar en Ayuda). Con más de 400 asuntos, la lista carga 400 por vez al desplazarte."
           }
         },
         {
