@@ -64,7 +64,7 @@ export function InstructionsPanel({
 }) {
   const api = useApiClient();
   const { can } = useAccess();
-  const { m, format, dateTime } = useI18n(instructionMessages);
+  const { m, format, dateTime, count } = useI18n(instructionMessages);
   const { confirm, dialog } = useConfirm();
   const [version, setVersion] = useState(0);
   const [banner, setBanner] = useState<{ error: boolean; text: string } | null>(null);
@@ -141,7 +141,7 @@ export function InstructionsPanel({
           ? m.composedEmpty
           : source === "Arrangement"
             ? m.composedArrangement
-            : format(r.data.truncated ? m.composedTruncated : m.composed, { n: String(r.data.lines) }),
+            : format(r.data.truncated ? m.composedTruncated : m.composed, { n: count(r.data.lines) }),
     });
   }
 
@@ -160,9 +160,9 @@ export function InstructionsPanel({
     setBanner({
       error: false,
       text: format(m.replicated, {
-        created: String(r.data.created),
-        replaced: String(r.data.replaced),
-        kept: String(r.data.kept),
+        created: count(r.data.created),
+        replaced: count(r.data.replaced),
+        kept: count(r.data.kept),
       }),
     });
     reload();
@@ -239,7 +239,7 @@ export function InstructionsPanel({
         <Field
           id={`instruction-text-${matterId ?? "prebill"}`}
           label={m.text}
-          help={`${m.textHelp} ${format(m.textCount, { n: String(trimmed.length) })}`}
+          help={`${m.textHelp} ${format(m.textCount, { n: count(trimmed.length) })}`}
         >
           <Textarea
             value={text}
@@ -252,10 +252,22 @@ export function InstructionsPanel({
           />
         </Field>
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" size="sm" disabled={!writable || busy || trimmed.length === 0} title={reason}>
-            {m.add}
-          </Button>
+          <span title={reason ?? (trimmed.length === 0 ? m.writeFirst : undefined)}>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={!writable || busy || trimmed.length === 0}
+              aria-describedby={writable && trimmed.length === 0 ? "instruction-add-why" : undefined}
+            >
+              {m.add}
+            </Button>
+          </span>
           {!writable && reason && <span className="text-xs text-muted-foreground">{reason}</span>}
+          {writable && trimmed.length === 0 && (
+            <span id="instruction-add-why" className="text-xs text-muted-foreground">
+              {m.writeFirst}
+            </span>
+          )}
         </div>
       </form>
 
@@ -338,17 +350,19 @@ export function InstructionsPanel({
                     onChange={(e) => setEditing({ id: item.id, text: e.target.value })}
                   />
                   <p id={`instruction-edit-count-${item.id}`} className="text-xs text-muted-foreground">
-                    {format(m.textCount, { n: String(editing.text.trim().length) })}
+                    {format(m.textCount, { n: count(editing.text.trim().length) })}
                   </p>
                   <div className="flex gap-2">
-                    <Button
-                      type="submit"
-                      size="sm"
-                      disabled={saving || editing.text.trim().length === 0}
-                      aria-busy={saving}
-                    >
-                      {m.save}
-                    </Button>
+                    <span title={editing.text.trim().length === 0 ? m.writeFirst : undefined}>
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={saving || editing.text.trim().length === 0}
+                        aria-busy={saving}
+                      >
+                        {m.save}
+                      </Button>
+                    </span>
                     <Button type="button" variant="outline" size="sm" onClick={() => setEditing(null)}>
                       {m.cancel}
                     </Button>

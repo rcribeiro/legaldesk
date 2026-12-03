@@ -7,6 +7,7 @@ import { defineMessages } from "@/i18n/locale";
 export const indicatorMessages = defineMessages({
   "pt-BR": {
     toNeedsFrom: "Escolha antes a moeda de origem.",
+    fromHelp: "A moeda de origem das cotações. Em branco, mostra todas.",
     until: "Até",
     untilHelp: "Mostra as cotações até esta data.",
     failedPtax: "{code}: o Banco Central não respondeu; nenhuma cotação nova.",
@@ -108,6 +109,7 @@ export const indicatorMessages = defineMessages({
   },
   en: {
     toNeedsFrom: "Choose the source currency first.",
+    fromHelp: "The source currency of the rates. Left blank, shows them all.",
     until: "Up to",
     untilHelp: "Shows the rates up to this date.",
     failedPtax: "{code}: the Central Bank didn't answer; no new rates.",
@@ -209,6 +211,7 @@ export const indicatorMessages = defineMessages({
   },
   es: {
     toNeedsFrom: "Elige antes la moneda de origen.",
+    fromHelp: "La moneda de origen de los tipos de cambio. En blanco, muestra todas.",
     until: "Hasta",
     untilHelp: "Muestra los tipos de cambio hasta esta fecha.",
     failedPtax: "{code}: el Banco Central no respondió; ningún tipo de cambio nuevo.",

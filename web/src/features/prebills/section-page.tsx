@@ -36,7 +36,7 @@ import { useAppendPages } from "./use-keyset";
  */
 export function PrebillSectionPage() {
   const { id = "", matterId = "" } = useParams();
-  const { m, format, money, number, locale } = useI18n(prebillMessages);
+  const { m, format, money, number, locale, count } = useI18n(prebillMessages);
   const { m: r } = useI18n(reviewMessages);
   // A Section Reviewer without prebills.view still opens the Pre-bills they review (prebill-review §3.2): the server decides (403).
   const [version, setVersion] = useState(0);
@@ -79,7 +79,7 @@ export function PrebillSectionPage() {
           {section.review && <SectionStateBadge state={section.review.state} />}
         </h1>
         <p className="text-sm text-muted-foreground">
-          {format(m.sectionSummary, { lines: String(section.lines), hours: hours(section.minutes) })}
+          {format(m.sectionSummary, { lines: count(section.lines), hours: hours(section.minutes) })}
         </p>
       </div>
 
@@ -138,7 +138,7 @@ export function PrebillSectionPage() {
             onClick={() => setPayorsOpen((o) => !o)}
           >
             <Icon name={payorsOpen ? "expand_less" : "expand_more"} size="sm" />{" "}
-            {payorsOpen ? m.hideSectionPayors : format(m.showSectionPayors, { n: String(prebill.payors) })}
+            {payorsOpen ? m.hideSectionPayors : format(m.showSectionPayors, { n: count(prebill.payors) })}
           </Button>
           {payorsOpen && (
             <div id="section-payors-panel">
@@ -170,7 +170,7 @@ export function PrebillSectionPage() {
         <h2 id="section-lines" className="text-base font-semibold">
           {m.linesTitle}{" "}
           <span className="text-sm font-normal text-muted-foreground">
-            {format(m.linesCount, { count: String(section.lines) })}
+            {format(m.linesCount, { count: count(section.lines) })}
           </span>
         </h2>
         <LinesGrid

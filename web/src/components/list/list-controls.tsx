@@ -259,6 +259,7 @@ export function StatusTabs({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const { count } = useI18n(listMessages);
   return (
     <div
       role="tablist"
@@ -287,7 +288,7 @@ export function StatusTabs({
                 t.tone === "success" ? "text-success" : "text-[var(--ds-foreground-brand)]",
               )}
             >
-              {t.count}
+              {count(t.count)}
               {t.atLeast && "+"}
             </span>
           )}
@@ -327,13 +328,30 @@ export function Pagination({
           ))}
         </Select>
       </label>
-      <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onChange({ page: String(page - 1) })}>
-        {m.previous}
-      </Button>
+      {/* A disabled button gets no pointer events: the wrapper carries why (disabled actions say why). */}
+      <span title={page <= 1 ? m.onFirstPage : undefined}>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={page <= 1}
+          aria-description={page <= 1 ? m.onFirstPage : undefined}
+          onClick={() => onChange({ page: String(page - 1) })}
+        >
+          {m.previous}
+        </Button>
+      </span>
       <span>{format(m.page, { page, pages })}</span>
-      <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => onChange({ page: String(page + 1) })}>
-        {m.next}
-      </Button>
+      <span title={page >= pages ? m.onLastPage : undefined}>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={page >= pages}
+          aria-description={page >= pages ? m.onLastPage : undefined}
+          onClick={() => onChange({ page: String(page + 1) })}
+        >
+          {m.next}
+        </Button>
+      </span>
     </nav>
   );
 }
