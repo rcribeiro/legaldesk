@@ -93,6 +93,7 @@ A pré-fatura abre pelo resumo: totais, quantos casos, lançamentos e horas ela 
 - **Casos**: os casos da pré-fatura, 50 por vez, com **Anteriores** e **Próximas**. Ordene por caso, horas ou valor líquido clicando no título da coluna. **Abrir** leva à página do caso.
 - **Profissionais**: as horas e o valor de cada profissional, por valor-hora.
 - **Pagadores**: veja acima.
+- **Instruções**: as instruções ao faturamento e os textos da fatura (veja abaixo).
 - **Histórico**: o que aconteceu com a pré-fatura, do mais recente ao mais antigo; **Carregar mais** traz os anteriores.
 
 A tela traz uma página por vez de cada aba, para continuar rápida mesmo numa pré-fatura com centenas de casos e pagadores.
@@ -100,6 +101,22 @@ A tela traz uma página por vez de cada aba, para continuar rápida mesmo numa p
 ## Ver os lançamentos
 
 A página de um caso mostra os totais e os descontos do caso e, em **Lançamentos**, as horas e parcelas dele. Role a lista para ver mais: a tela busca os lançamentos 100 por vez enquanto você rola e mantém só os que estão perto do que você vê, por isso continua rápida mesmo num caso com dezenas de milhares de lançamentos. Cada lançamento mostra a data, o tipo de atividade e a descrição, o profissional, as horas faturáveis, o valor-hora, o valor e a situação da aprovação e da revisão por caso no momento da geração.
+
+## Instruções e textos da fatura
+
+Na aba **Instruções** da pré-fatura e na página de cada caso você deixa três tipos de texto:
+
+- **Instrução ao faturamento**: um recado interno para a equipe de faturamento ("faturar só em janeiro", "conferir o pedido de compra"). Não sai na fatura. Pode haver várias, na pré-fatura ou num caso.
+- **Texto da fatura**: a redação impressa na fatura, um para a pré-fatura e um para cada caso.
+- **Frase de serviço**: a frase que descreve o serviço na nota fiscal de serviço, uma para a pré-fatura e uma para cada caso.
+
+**Quem vê e onde aparece.** Quem pode abrir a pré-fatura vê todas as instruções e textos dela; só quem tem a permissão **Revisar qualquer pré-fatura** escreve, edita e exclui. A aba **Instruções** da pré-fatura mostra tudo, cada um com a indicação de onde vale: a pré-fatura inteira ou um caso. A página de um caso mostra só as instruções e os textos daquele caso. Você escreve na aba **Instruções** o que vale para a pré-fatura inteira, e na página do caso o que vale para ele. As instruções ao faturamento nunca saem na fatura; o texto da fatura e a frase de serviço são os que serão impressos quando a fatura for emitida.
+
+**Compor a partir das descrições** monta o texto da fatura do caso com as descrições dos lançamentos, na ordem das datas, separadas por ponto; **Usar a redação da regra** traz o texto de redação cadastrado na regra de faturamento. Nos dois casos o texto aparece na caixa para você revisar e só é gravado quando você clica em **Adicionar**. O texto tem até 4.000 caracteres; se as descrições passarem disso, a composição para no limite e avisa.
+
+**Replicar para os casos** copia o texto da fatura da pré-fatura para os casos. Quem já tem texto próprio fica com ele, a menos que você marque **Substituir também o texto dos casos que já têm um**.
+
+Cada instrução mostra quem a escreveu e quando. Editar ou excluir fica registrado no **Histórico** da pré-fatura, com o trecho do texto antes e depois. Só é possível escrever enquanto a pré-fatura está em revisão.
 
 ## Exportar
 
@@ -116,6 +133,7 @@ Se o valor-hora de algum lançamento muda depois que a pré-fatura foi gerada (p
 ## Quem pode
 
 - **Ver pré-faturas**: abrir a lista e as pré-faturas.
+- **Revisar qualquer pré-fatura**: escrever, editar e excluir as instruções e os textos da fatura de qualquer pré-fatura em revisão e de qualquer caso dela, e replicar o texto da fatura para os casos.
 - **Gerar pré-faturas**: iniciar lotes, acompanhá-los, reprocessá-los e cancelá-los. Cada lote é visto por quem o iniciou.
 - **Ver os lotes de pré-faturas de todos**: ver também os lotes iniciados por outras pessoas. Sem ela, **Ver lote** fica indisponível nos lotes dos outros e diz por quê.
 - **Cancelar pré-faturas**: separado da revisão, como no LegalDesk 12.

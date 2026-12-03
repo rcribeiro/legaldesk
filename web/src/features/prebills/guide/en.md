@@ -93,6 +93,7 @@ The pre-bill opens with its summary: totals, how many matters, entries and hours
 - **Matters**: the pre-bill's matters, 50 at a time, with **Previous** and **Next**. Sort by matter, hours or net amount by clicking the column heading. **Open** goes to the matter's page.
 - **Timekeepers**: each timekeeper's hours and amount, by rate.
 - **Payors**: see above.
+- **Instructions**: billing instructions and invoice texts (see below).
 - **History**: what happened to the pre-bill, newest first; **Load more** brings the earlier events.
 
 The page fetches one page of each tab at a time, so it stays fast even on a pre-bill with hundreds of matters and payors.
@@ -100,6 +101,22 @@ The page fetches one page of each tab at a time, so it stays fast even on a pre-
 ## View the entries
 
 A matter's page shows the matter's totals and discounts and, under **Entries**, its time and installments. Scroll the list to see more: the page fetches entries 100 at a time as you scroll and keeps only those near what you see, so it stays fast even on a matter with tens of thousands of entries. Each entry shows the date, the activity type and narrative, the timekeeper, the billable hours, the rate, the amount and its approval and matter review status when the pre-bill was generated.
+
+## Instructions and invoice texts
+
+On the pre-bill's **Instructions** tab and on each matter's page you can leave three kinds of text:
+
+- **Billing instruction**: an internal note for the billing team ("bill only in January", "check the purchase order"). It never prints on the invoice. There can be several, on the pre-bill or on a matter.
+- **Invoice text**: the narrative printed on the invoice, one for the pre-bill and one for each matter.
+- **Service phrase**: the phrase that describes the service on the service tax invoice, one for the pre-bill and one for each matter.
+
+**Who sees them and where they show.** Anyone who can open the pre-bill sees all its instructions and texts; only users with the **Review any prebill** permission write, edit and delete them. The pre-bill's **Instructions** tab shows everything, each labeled with where it applies: the whole pre-bill or a matter. A matter's page shows only that matter's instructions and texts. Write what applies to the whole pre-bill on the **Instructions** tab, and what applies to a matter on that matter's page. Billing instructions never print on the invoice; the invoice text and the service phrase are the ones that will print when the invoice is issued.
+
+**Compose from the narratives** builds the matter's invoice text from its time entries' narratives, in date order, separated by periods; **Use the arrangement's invoice narrative** brings the narrative saved on the billing arrangement. Either way the text appears in the box for you to review, and it is saved only when you click **Add**. A text holds up to 4,000 characters; if the narratives run longer, composing stops at the limit and says so.
+
+**Copy to matters** copies the pre-bill's invoice text to its matters. A matter that already has its own text keeps it, unless you tick **Also replace the text of matters that already have one**.
+
+Each instruction shows who wrote it and when. Edits and deletions are recorded in the pre-bill's **History**, with an excerpt of the text before and after. You can write only while the pre-bill is in review.
 
 ## Export
 
@@ -116,6 +133,7 @@ If an entry's rate changes after the pre-bill was generated (for example, a corr
 ## Who can
 
 - **View pre-bills**: open the list and the pre-bills.
+- **Review any prebill**: write, edit and delete the instructions and invoice texts of any pre-bill in review and of any of its matters, and copy the invoice text to the matters.
 - **Generate pre-bills**: start batches, follow them, re-run and cancel them. Each batch is seen by whoever started it.
 - **View everyone's pre-bill batches**: also see batches started by other people. Without it, **View batch** is unavailable on other people's batches and says why.
 - **Cancel pre-bills**: kept apart from review, as in LegalDesk 12.
