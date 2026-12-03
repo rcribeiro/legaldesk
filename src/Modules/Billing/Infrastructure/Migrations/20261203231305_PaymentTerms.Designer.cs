@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 {
     [DbContext(typeof(BillingDbContext))]
-    [Migration("20261203184807_PaymentTerms")]
+    [Migration("20261203231305_PaymentTerms")]
     partial class PaymentTerms
     {
         /// <inheritdoc />
@@ -281,6 +281,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("excess_frequency_months");
 
+                    b.Property<string>("ExchangeRateDate")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("IssueDate")
+                        .HasColumnName("exchange_rate_date");
+
                     b.Property<Guid?>("FeeTypeId")
                         .HasColumnType("uuid")
                         .HasColumnName("fee_type_id");
@@ -312,6 +320,16 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.Property<int?>("FixedCorrectionPeriodicityMonths")
                         .HasColumnType("integer")
                         .HasColumnName("fixed_correction_periodicity_months");
+
+                    b.Property<string>("FixedCorrectionRateFrom")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("fixed_correction_rate_from");
+
+                    b.Property<string>("FixedCorrectionRateTo")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("fixed_correction_rate_to");
 
                     b.Property<string>("FixedCurrency")
                         .HasMaxLength(3)
@@ -539,6 +557,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_CURRENCY_CHECK", "currency_check IN ('None', 'Unconfirmed', 'Confirmed')");
 
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_EXCESS_ALLOWANCE_KIND", "excess_allowance_kind IN ('Value', 'Hours')");
+
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_EXCHANGE_RATE_DATE", "exchange_rate_date IN ('IssueDate', 'PrebillDate')");
 
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_FIXED_CORRECTION", "fixed_correction IN ('None', 'Index', 'ConversionTable')");
 
@@ -995,13 +1015,20 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("client_id");
 
+                    b.Property<int?>("DaysForeign")
+                        .HasColumnType("integer")
+                        .HasColumnName("days_foreign");
+
+                    b.Property<int?>("DaysNational")
+                        .HasColumnType("integer")
+                        .HasColumnName("days_national");
+
                     b.Property<string>("LegacySource")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
                         .HasColumnName("legacy_source");
 
                     b.Property<string>("TermsJson")
-                        .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("terms");
 
@@ -1023,7 +1050,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.HasKey("ClientId")
                         .HasName("pk_client_payment_terms");
 
-                    b.ToTable("client_payment_terms", (string)null);
+                    b.ToTable("client_payment_terms", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CLIENT_PAYMENT_TERMS_DAYS_FOREIGN", "days_foreign BETWEEN 0 AND 365");
+
+                            t.HasCheckConstraint("CK_CLIENT_PAYMENT_TERMS_DAYS_NATIONAL", "days_national BETWEEN 0 AND 365");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ClientRateDefault", b =>
@@ -1452,6 +1484,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.Property<long?>("LastNumber")
                         .HasColumnType("bigint")
                         .HasColumnName("last_number");
+
+                    b.Property<bool>("LastNumberSetByUser")
+                        .HasColumnType("boolean")
+                        .HasColumnName("last_number_set_by_user");
 
                     b.Property<string>("LegacyKey")
                         .HasMaxLength(100)

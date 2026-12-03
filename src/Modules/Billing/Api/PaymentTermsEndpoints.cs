@@ -28,7 +28,8 @@ internal static class PaymentTermsEndpoints
                     var outcome => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
                 })
             .RequirePermission(Permissions.BillingArrangementsEdit).WithTags("Billing arrangements");
-        endpoints.MapGet("/api/payment-terms/rules", async (ClientPaymentTermsService service, CancellationToken ct) => Results.Ok(await service.RulesAsync(ct)))
+        endpoints.MapGet("/api/payment-terms/rules", async (Guid? arrangementId, ClientPaymentTermsService service, CancellationToken ct) =>
+                Results.Ok(await service.RulesAsync(arrangementId, ct)))
             .RequirePermission(BillingArrangementEndpoints.ReadPermissions).WithTags("Billing arrangements");
     }
 }

@@ -56,6 +56,7 @@ import { DiscountsEditor, PresentationEditor } from "./discounts-editor";
 import { PayorsEditor, type PayorRow } from "./payors-editor";
 import { firmMonth } from "./firm-month";
 import { ArrangementPaymentTerms } from "./arrangement-payment-terms";
+import { PaymentTermsArrangement } from "./payment-terms-calendar";
 import type { PaymentTerms } from "./payment-terms";
 import { paymentTermsMessages } from "./payment-terms-messages";
 
@@ -687,6 +688,7 @@ export function ArrangementEditor() {
         </fieldset>
 
         <ArrangementPaymentTerms
+          arrangementId={id ?? null}
           clientId={client?.id ?? null}
           isNew={isNew}
           value={paymentTerms}
@@ -699,20 +701,22 @@ export function ArrangementEditor() {
         />
 
         <div data-tour="arrangement-payors-section">
-          {(loaded || payors.length > 0) && (
-            <PayorsEditor
-              rows={payors}
-              onChange={setPayors}
-              errors={errors}
-              disabled={!canEdit}
-              terms={{
-                currency: settings.currency.trim().toUpperCase(),
-                invoiceLanguage: settings.invoiceLanguage,
-                coverLetterLanguage: settings.coverLetterLanguage,
-                ...percentageDiscountsOf(discounts, loaded, locale),
-              }}
-            />
-          )}
+          <PaymentTermsArrangement.Provider value={id ?? null}>
+            {(loaded || payors.length > 0) && (
+              <PayorsEditor
+                rows={payors}
+                onChange={setPayors}
+                errors={errors}
+                disabled={!canEdit}
+                terms={{
+                  currency: settings.currency.trim().toUpperCase(),
+                  invoiceLanguage: settings.invoiceLanguage,
+                  coverLetterLanguage: settings.coverLetterLanguage,
+                  ...percentageDiscountsOf(discounts, loaded, locale),
+                }}
+              />
+            )}
+          </PaymentTermsArrangement.Provider>
         </div>
 
         {usesFixedFee && (

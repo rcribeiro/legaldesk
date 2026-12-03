@@ -82,7 +82,7 @@ Next to each one, the screen shows the **effective value** and where it comes fr
 
 A due date found by a day of the month or a weekday that falls on a Saturday, Sunday or holiday of the billing office moves to the **next business day**, unless the firm turned that option off under Settings › Invoices.
 
-Example: 10 days after the invoice date, then the 15th or the 30th. An invoice dated 01/05 has the reference date 01/15 and is due on 01/15; one dated 01/21 has the reference date 01/31, past the 30th, and is due on 02/15. The editor shows when an invoice issued today would be due.
+Example: 10 days after the invoice date, then the 15th or the 30th. An invoice dated 01/05 has the reference date 01/15 and is due on 01/15; one dated 01/21 has the reference date 01/31, past the 30th, and is due on 02/15. The editor shows when an invoice issued today would be due, with the holidays of the office of the matter the arrangement bills (the matter it is presented as, otherwise the first one added); for a client's default terms and a new arrangement, with the firm-wide and national holidays.
 
 An arrangement takes the **client's** terms when it is created (on the client's page, **Payment terms**); changing the client's later doesn't change the arrangement. Each **payor** can have its own, under **Own values**: without them, the arrangement's apply. With no terms on the arrangement or the payor, the invoice is due that many calendar days after the invoice date, on the next business day: the **client's days** (on the client's page, **Days until due without terms**) or, without them, the **firm's default due date** (Settings › Invoices). The invoice's currency picks which: in reais, the days in reais; in another currency, the foreign-currency days.
 

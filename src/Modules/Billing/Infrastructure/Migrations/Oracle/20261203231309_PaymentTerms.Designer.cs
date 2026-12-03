@@ -12,8 +12,8 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleBillingDbContext))]
-    [Migration("20261203223451_ClientDueDays")]
-    partial class ClientDueDays
+    [Migration("20261203231309_PaymentTerms")]
+    partial class PaymentTerms
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1504,6 +1504,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.Property<long?>("LastNumber")
                         .HasColumnType("NUMBER(19)")
                         .HasColumnName("LAST_NUMBER");
+
+                    b.Property<bool>("LastNumberSetByUser")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("LAST_NUMBER_SET_BY_USER");
 
                     b.Property<string>("LegacyKey")
                         .HasMaxLength(100)

@@ -1502,6 +1502,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(19)")
                         .HasColumnName("LAST_NUMBER");
 
+                    b.Property<bool>("LastNumberSetByUser")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("LAST_NUMBER_SET_BY_USER");
+
                     b.Property<string>("LegacyKey")
                         .HasMaxLength(100)
                         .HasColumnType("NVARCHAR2(100)")

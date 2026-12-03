@@ -5,6 +5,7 @@ import { useApi } from "@/useApi";
 
 import { EMPTY_TERMS, type PaymentTerms } from "./payment-terms";
 import { PaymentTermsEditor } from "./payment-terms-editor";
+import { PaymentTermsArrangement } from "./payment-terms-calendar";
 import { usePaymentTermsSummary } from "./payment-terms-summary";
 import { paymentTermsMessages } from "./payment-terms-messages";
 
@@ -13,6 +14,7 @@ import { paymentTermsMessages } from "./payment-terms-messages";
  * without terms takes the Client's default when saved; without terms at all, the firm's default days apply.
  */
 export function ArrangementPaymentTerms({
+  arrangementId,
   clientId,
   isNew,
   value,
@@ -20,6 +22,8 @@ export function ArrangementPaymentTerms({
   error,
   onChange,
 }: {
+  /** The arrangement being edited (null when new): its billing office's calendar counts the example's business days. */
+  arrangementId: string | null;
   clientId: string | null;
   isNew: boolean;
   value: PaymentTerms | null;
@@ -65,7 +69,9 @@ export function ArrangementPaymentTerms({
         </div>
       ) : (
         <>
-          <PaymentTermsEditor id="arrangement-payment-terms" value={value} onChange={onChange} />
+          <PaymentTermsArrangement.Provider value={arrangementId}>
+            <PaymentTermsEditor id="arrangement-payment-terms" value={value} onChange={onChange} />
+          </PaymentTermsArrangement.Provider>
           {!disabled && (
             <div>
               <Button type="button" variant="ghost" size="sm" onClick={() => onChange(null)}>

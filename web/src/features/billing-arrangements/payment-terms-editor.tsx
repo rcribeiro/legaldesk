@@ -15,24 +15,33 @@ import {
   type Weekday,
 } from "./payment-terms";
 import { firmToday } from "./firm-month";
+import { usePaymentTermsArrangement } from "./payment-terms-calendar";
 import { paymentTermsMessages } from "./payment-terms-messages";
 
 type Mode = "none" | "monthDays" | "weekdays";
 const modeOf = (t: PaymentTerms): Mode => (t.monthDays.length ? "monthDays" : t.weekdays.length ? "weekdays" : "none");
 
 /**
- * Today in Brasília as yyyy-MM-dd (the firm's day), the business days of the next four months, and whether a due date found on a
- * non-business day moves (Tenant Setting billing.dueDateNextBusinessDay), for the example.
+ * Today in Brasília as yyyy-MM-dd (the firm's day), the business days of the next four months on the billing office's calendar of the
+ * arrangement being edited (the firm's calendar without one), and whether a due date found on a non-business day moves (Tenant
+ * Setting billing.dueDateNextBusinessDay), for the example.
  */
 function useExampleCalendar() {
+  const arrangementId = usePaymentTermsArrangement();
   const today = useMemo(() => firmToday(), []);
   const until = useMemo(() => addIsoDays(today, 120), [today]);
-  const days = useApi<{ holidays: { date: string }[] }>(`/api/business-days?from=${today}&to=${until}`);
-  const rules = useApi<{ moveToBusinessDay: boolean }>("/api/payment-terms/rules");
+  const rules = useApi<{ moveToBusinessDay: boolean; officeId: string | null }>(
+    `/api/payment-terms/rules${arrangementId ? `?arrangementId=${arrangementId}` : ""}`,
+  );
+  const officeId = rules.status === "ok" ? rules.data.officeId : undefined;
+  const days = useApi<{ holidays: { date: string }[] }>(
+    officeId === undefined
+      ? null
+      : `/api/business-days?from=${today}&to=${until}${officeId ? `&officeId=${officeId}` : ""}`,
+  );
   return {
     today,
-    isBusinessDay:
-      days.status === "ok" && rules.status === "ok" ? calendarOf(days.data.holidays.map((h) => h.date)) : null,
+    isBusinessDay: days.status === "ok" ? calendarOf(days.data.holidays.map((h) => h.date)) : null,
     move: rules.status === "ok" ? rules.data.moveToBusinessDay : true,
   };
 }
@@ -40,7 +49,7 @@ function useExampleCalendar() {
 /**
  * Edits Payment Terms (docs/specs/invoices.md §3.5): days after the invoice date (calendar or business), then days of the month or
  * weekdays, with a live example of the due date of an invoice issued today, computed by the same rule as the server
- * (payment-terms.ts, tests/conformance/due-dates.json) on the firm's calendar.
+ * (payment-terms.ts, tests/conformance/due-dates.json) on the billing office's calendar.
  */
 export function PaymentTermsEditor({
   id,

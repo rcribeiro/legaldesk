@@ -1482,6 +1482,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("last_number");
 
+                    b.Property<bool>("LastNumberSetByUser")
+                        .HasColumnType("boolean")
+                        .HasColumnName("last_number_set_by_user");
+
                     b.Property<string>("LegacyKey")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")

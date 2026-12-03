@@ -1,3 +1,4 @@
+using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
@@ -16,9 +17,10 @@ public sealed record ClientPaymentTermsView(
 
 /// <summary>
 /// What the browser needs to show a due date example (invoices.md §3.5): the Tenant's default days and whether a found due date moves
-/// to the next business day (Tenant Settings <c>billing.defaultDueDays.*</c>, <c>billing.dueDateNextBusinessDay</c>).
+/// to the next business day (Tenant Settings <c>billing.defaultDueDays.*</c>, <c>billing.dueDateNextBusinessDay</c>), and the billing
+/// office whose calendar counts the business days (null: the firm's calendar, whole-firm and national holidays).
 /// </summary>
-public sealed record PaymentTermsRulesView(int TenantDays, int TenantDaysForeign, bool MoveToBusinessDay);
+public sealed record PaymentTermsRulesView(int TenantDays, int TenantDaysForeign, bool MoveToBusinessDay, Guid? OfficeId = null);
 
 /// <summary>
 /// A Client's default Payment Terms and own due days (docs/specs/invoices.md §3.5, §7 D5): read and changed on the Client's page; the
@@ -26,16 +28,37 @@ public sealed record PaymentTermsRulesView(int TenantDays, int TenantDaysForeign
 /// its own copy); the days replace the Tenant's by the Invoice's currency when a Payor has no terms. Removing everything leaves the
 /// firm's default days.
 /// </summary>
-internal sealed class ClientPaymentTermsService(BillingDbContext db, BillingClock clock, IClientDirectory clients, ITenantSettings settings, IDataIssues dataIssues)
+internal sealed class ClientPaymentTermsService(
+    BillingDbContext db, BillingClock clock, IClientDirectory clients, IMatterDirectory matters, ITenantSettings settings, IDataIssues dataIssues)
 {
     public static async Task<PaymentTerms?> DefaultOfAsync(BillingDbContext db, Guid clientId, CancellationToken ct) =>
         PaymentTermsCodec.Read(await db.ClientPaymentTerms.AsNoTracking().Where(t => t.ClientId == clientId).Select(t => t.TermsJson).FirstOrDefaultAsync(ct));
 
-    public async Task<PaymentTermsRulesView> RulesAsync(CancellationToken ct)
+    /// <summary>The rules for a due date example; with <paramref name="arrangementId"/>, on that arrangement's billing office's calendar.</summary>
+    public async Task<PaymentTermsRulesView> RulesAsync(Guid? arrangementId, CancellationToken ct)
     {
         var values = await settings.GetAsync(ct);
         return new((int)values.Integer(InvoiceSettings.DefaultDueDays), (int)values.Integer(InvoiceSettings.DefaultDueDaysForeign),
-            values.Boolean(InvoiceSettings.DueDateNextBusinessDay));
+            values.Boolean(InvoiceSettings.DueDateNextBusinessDay), arrangementId is { } id ? await BillingOfficeAsync(db, matters, id, clock.Today, ct) : null);
+    }
+
+    /// <summary>
+    /// The billing office whose calendar (<c>IBusinessDays.GetAsync(officeId)</c>) counts an arrangement's due dates (invoices.md §3.5).
+    /// Until the arrangement has its own billing office (billing-arrangements.md §1, copied from the Client, a later slice), the Office
+    /// of the Matter it bills fees for in <paramref name="today"/>'s month: the Matter it is presented as, else its oldest fees row's
+    /// Matter, as LegalDesk 12 (<c>CAD_CASO.ID_ESCRITORIO</c>) and SISJURI (<c>PASTA.ORGNCODIG</c>) take the Caso's office. Null when
+    /// there is none: the firm's calendar. Two short queries.
+    /// </summary>
+    internal static async Task<Guid?> BillingOfficeAsync(BillingDbContext db, IMatterDirectory matters, Guid arrangementId, DateOnly today, CancellationToken ct)
+    {
+        var month = Months.Start(today);
+        var fees = db.Coverage.AsNoTracking()
+            .Where(c => c.ArrangementId == arrangementId && c.ItemKind == ItemKind.Fees && c.FromMonth <= month && (c.ToMonth == null || c.ToMonth >= month));
+        var presented = await db.Arrangements.AsNoTracking().Where(a => a.Id == arrangementId).Select(a => a.PresentedAsMatterId).FirstOrDefaultAsync(ct);
+        var matterId = presented is { } p && await fees.AnyAsync(c => c.MatterId == p, ct)
+            ? p
+            : await fees.OrderBy(c => c.CreatedAt).ThenBy(c => c.Id).Select(c => (Guid?)c.MatterId).FirstOrDefaultAsync(ct);
+        return matterId is { } id && (await matters.GetAsync([id], ct)).TryGetValue(id, out var matter) ? matter.OfficeId : null;
     }
 
     public async Task<ClientPaymentTermsView?> GetAsync(Guid clientId, CancellationToken ct)

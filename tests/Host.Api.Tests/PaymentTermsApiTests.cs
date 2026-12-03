@@ -91,6 +91,15 @@ public sealed class PaymentTermsApiTests(DatabaseFixture database) : BillingArra
         Assert.Equal((string)own["id"]!, (string)Assert.Single(with)!["id"]!);
         var without = (await api.GetFromJsonAsync<JsonObject>("/api/billing-arrangements?f=hasPaymentTerms:eq:false", ct))!["items"]!.AsArray();
         Assert.Contains(without, a => (string)a!["id"]! == (string)created["id"]!);
+
+        // The editor's example counts on the billing office's calendar: the Office of the Matter the arrangement bills fees for this
+        // month; an arrangement without one shows the firm's calendar (§3.5).
+        var officeId = await StaffReferences.OfficeAsync(api);
+        var inOffice = await api.PostAsJsonAsync("/api/matters", new { clientId, title = "Contencioso Fictício", officeId }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var inOfficeOwn = await api.OwnArrangementAsync((string)inOffice["id"]!, ct);
+        var officeRules = (await api.GetFromJsonAsync<JsonObject>($"/api/payment-terms/rules?arrangementId={inOfficeOwn["id"]}", ct))!;
+        Assert.Equal(officeId, (string?)officeRules["officeId"]);
+        Assert.Null((await api.GetFromJsonAsync<JsonObject>($"/api/payment-terms/rules?arrangementId={created["id"]}", ct))!["officeId"]);
     }
 
     private static object Terms(int days, bool businessDays = false, int[]? monthDays = null, string[]? weekdays = null, bool last = false) =>
