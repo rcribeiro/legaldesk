@@ -204,7 +204,7 @@ public sealed class PrebillConversionApiTests(DatabaseFixture database)
 
     /// <summary>
     /// The arrangement's correction and "Data do câmbio" fields as the API takes them (billing-methods-m3b.md §3.3; prebill-review §3.10):
-    /// an unknown index, the pair kind without its pair, the same currency twice; the date saved and read back.
+    /// an unknown index, an inactive one, the pair kind without its pair, the same currency twice; the date saved and read back.
     /// </summary>
     [Fact(Timeout = 300_000)]
     public async Task Correction_terms_and_the_exchange_rate_date_are_checked_and_kept()
@@ -238,6 +238,11 @@ public sealed class PrebillConversionApiTests(DatabaseFixture database)
         Assert.Equal("fixedFee.correctionIndex:correction-index-unknown", await ProblemAsync(Terms(t => { t["correction"] = "Index"; t["correctionIndex"] = "XYZ"; t["correctionPeriodicityMonths"] = 12; })));
         Assert.Equal("fixedFee.correctionRateFrom:required", await ProblemAsync(Terms(t => { t["correction"] = "ConversionTable"; t["correctionRateFrom"] = "USD"; })));
         Assert.Equal("fixedFee.correctionRateTo:same-currency", await ProblemAsync(Terms(t => { t["correction"] = "ConversionTable"; t["correctionRateFrom"] = "USD"; t["correctionRateTo"] = "USD"; })));
+
+        // An inactive index can't be chosen (one the arrangement already holds stays).
+        var inpc = (await w.Api.GetFromJsonAsync<JsonArray>("/api/correction-indexes", ct))!.Single(i => (string)i!["code"]! == "INPC")!;
+        await w.Api.PutAsJsonAsync($"/api/correction-indexes/{inpc["id"]}", new { version = (int)inpc["version"]!, name = (string)inpc["name"]!, kind = (string)inpc["kind"]!, active = false }, ct).OkAsync(ct);
+        Assert.Equal("fixedFee.correctionIndex:correction-index-inactive", await ProblemAsync(Terms(t => { t["correction"] = "Index"; t["correctionIndex"] = "INPC"; t["correctionPeriodicityMonths"] = 12; })));
 
         var before = (await w.Api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{w.Capped}", ct))!;
         Assert.Equal("IssueDate", (string)before["exchangeRateDate"]!);

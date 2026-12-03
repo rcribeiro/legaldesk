@@ -1,5 +1,7 @@
 using LegalDesk.Modules.Billing.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Modules.Billing.Infrastructure;
 
@@ -21,7 +23,9 @@ internal static class RetiredIssueCodes
             return;
         }
 
-        var now = DateTimeOffset.UtcNow;
+        // The application's clock (tests fix it), through the context's application services; the system clock only without one.
+        var time = db.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()?.ApplicationServiceProvider?.GetService<TimeProvider>() ?? TimeProvider.System;
+        var now = time.GetUtcNow();
         foreach (var issue in open)
         {
             issue.Resolve("system", now);

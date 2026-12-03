@@ -410,7 +410,11 @@ export type PrebillLine = {
   factor: number;
   /** "Approval/BillingReview", e.g. "Approved/Reviewed". */
   reviewState: string | null;
-  /** JSON: number, reference ("yyyy-MM-dd/yyyy-MM-dd"), baseValue, correctedValue, description. */
+  /**
+   * JSON. Instalment lines: number, reference ("yyyy-MM-dd/yyyy-MM-dd"), baseValue, description, and correctedValue: the corrected value
+   * the instalment held before this Pre-bill (a migrated one, or none), given back if it is cancelled. A corrected line (instalment,
+   * minimum or allowance) also has `correction`, the trace ({@link correctionOf}). Minimum, allowance and cap lines: their period and terms.
+   */
   instalment: string | null;
   /** In the totals, or kept visible out of them (non-billable on this Pre-bill, struck through). */
   state: "Billable" | "NonBillable";

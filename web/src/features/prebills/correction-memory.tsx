@@ -23,7 +23,7 @@ export function CorrectionMemory({ correction, currency }: { correction: Correct
     <>
       <button
         type="button"
-        className="block max-w-full truncate text-left text-xs text-[var(--ds-foreground-brand)] hover:underline"
+        className="block max-w-full truncate text-left text-xs text-secondary-foreground hover:underline"
         data-testid="prebill-line-correction"
         data-tour="prebill-line-correction"
         aria-haspopup="dialog"
