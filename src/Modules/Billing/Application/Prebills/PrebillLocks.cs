@@ -1,0 +1,94 @@
+using System.Data.Common;
+using System.Globalization;
+using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Platform.Tenancy.Contracts;
+using Microsoft.EntityFrameworkCore;
+
+namespace LegalDesk.Modules.Billing.Application.Prebills;
+
+/// <summary>
+/// The row locks of a Pre-bill's write paths, in the one global order of docs/specs/prebill-review.md §3.8.8: (1) the Billing Arrangement,
+/// (2) the header, (3) sections in position order, (4) Time Entries in id order, (5) rows owned by the locked sections, (6) Payor totals
+/// in Payor-position order, (7) this Pre-bill's Cap Ledger rows, (8) the totals row. Each path takes an increasing sequence of levels,
+/// so the wait-for graph has no cycle. A lock that waits longer than <see cref="Timeout"/> answers <see cref="PrebillBusyException"/>
+/// (409 <c>busy</c>), and nothing is saved.
+/// </summary>
+internal static class PrebillLocks
+{
+    /// <summary>The safety net for long jobs (§3.8.8 "Timeouts"); not part of the design.</summary>
+    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Level 3: the sections at <paramref name="positions"/>, in position order, with <c>FOR UPDATE</c>. On PostgreSQL the rows are
+    /// locked as they come out of the ORDER BY (the lock step runs above the sort) and the transaction's <c>lock_timeout</c> is 5 s; on
+    /// Oracle each statement waits at most 5 s (<c>WAIT 5</c>). Positions are integers, written into the statement.
+    /// </summary>
+    public static async Task SectionsAsync(BillingDbContext db, Guid prebillId, IEnumerable<int> positions, CancellationToken ct)
+    {
+        var list = positions.Distinct().Order().ToList();
+        if (list.Count == 0)
+        {
+            return;
+        }
+
+        await LockTimeoutAsync(db, ct);
+        foreach (var chunk in list.Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+        {
+            var inList = string.Join(",", chunk.Select(p => p.ToString(CultureInfo.InvariantCulture)));
+            var sql = db.IsOracle()
+                ? $"SELECT ID FROM PREBILL_MATTER WHERE PREBILL_ID = {{0}} AND POSITION IN ({inList}) ORDER BY POSITION FOR UPDATE WAIT 5"
+                : $"SELECT id FROM prebill_matter WHERE prebill_id = {{0}} AND position IN ({inList}) ORDER BY position FOR UPDATE";
+            await GuardAsync(() => db.Database.ExecuteSqlRawAsync(sql, [prebillId], ct));
+        }
+    }
+
+    /// <summary>Level 1: the arrangement's row, by a no-op update (portable; the same lock emission and the valuation writer take).</summary>
+    public static Task ArrangementAsync(BillingDbContext db, Guid arrangementId, CancellationToken ct) =>
+        GuardAsync(async () =>
+        {
+            await LockTimeoutAsync(db, ct);
+            return await db.Arrangements.Where(a => a.Id == arrangementId).ExecuteUpdateAsync(u => u.SetProperty(a => a.UpdatedAt, a => a.UpdatedAt), ct);
+        });
+
+    /// <summary>PostgreSQL: this transaction waits at most 5 s for any row lock (Oracle says it per statement).</summary>
+    public static async Task LockTimeoutAsync(BillingDbContext db, CancellationToken ct)
+    {
+        if (!db.IsOracle())
+        {
+            await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '5s'", ct);
+        }
+    }
+
+    /// <summary>Runs a statement that takes locks: a lock wait that timed out becomes <see cref="PrebillBusyException"/>.</summary>
+    public static async Task<T> GuardAsync<T>(Func<Task<T>> statement)
+    {
+        try
+        {
+            return await statement();
+        }
+        catch (Exception e) when (IsLockTimeout(e))
+        {
+            throw new PrebillBusyException(e);
+        }
+    }
+
+    /// <summary>PostgreSQL 55P03 <c>lock_not_available</c>; Oracle ORA-30006 (WAIT timed out) or ORA-00054 (NOWAIT).</summary>
+    public static bool IsLockTimeout(Exception e)
+    {
+        for (var x = e; x is not null; x = x.InnerException)
+        {
+            if (x is DbException db && (db.SqlState == "55P03" || db.Message.Contains("ORA-30006", StringComparison.Ordinal) || db.Message.Contains("ORA-00054", StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
+
+/// <summary>Another write held a lock this one needed for longer than 5 s (409 <c>busy</c>: "outro revisor está salvando; tente de novo").</summary>
+internal sealed class PrebillBusyException(Exception inner) : Exception("A Pre-bill row stayed locked for longer than the lock timeout.", inner)
+{
+    public const string Code = "busy";
+}

@@ -67,6 +67,12 @@ public sealed class Prebill : IVersioned
     /// <summary>The version of the money function that computed it (spec §3.6).</summary>
     public string EngineVersion { get; private set; }
 
+    /// <summary>
+    /// The money function's input but the time, as emission built it (<see cref="PrebillMathTerms"/>, JSON; prebill-review §3.8). Never
+    /// changed. Null on Pre-bills generated before it was kept: those are not recomputed (cancel and generate again).
+    /// </summary>
+    public string? MathTerms { get; private set; }
+
     /// <summary>A line's Time Entry was revalued while the Pre-bill is in review (ADR-0041 §5); the line keeps its value.</summary>
     public bool ValuesChanged { get; private set; }
 
@@ -86,8 +92,9 @@ public sealed class Prebill : IVersioned
 
     internal static Prebill Generate(
         long number, Guid arrangementId, Guid clientId, DateOnly? feesFrom, DateOnly feesTo, string itemKinds, string currency, Guid? billingAttorneyId,
-        Guid? billingOfficeId, string snapshot, string engineVersion, Guid? batchId, Guid? batchUnitId, string user, DateTimeOffset now) => new()
+        Guid? billingOfficeId, string snapshot, string engineVersion, Guid? batchId, Guid? batchUnitId, string user, DateTimeOffset now, string? mathTerms = null) => new()
         {
+            MathTerms = mathTerms,
             Id = Guid.CreateVersion7(now),
             Number = number,
             ArrangementId = arrangementId,
@@ -169,6 +176,32 @@ public sealed class PrebillMatter
     public decimal Expenses { get; private set; }
     public int Lines { get; private set; }
     public int Minutes { get; private set; }
+
+    /// <summary>
+    /// What reviewers edit (its lines, its reviewer discounts, instructions, state): edits send it and are refused <c>stale</c> when it
+    /// moved (prebill-review §3.8.2). Only acts that change those bump it.
+    /// </summary>
+    public int ContentVersion { get; private set; } = 1;
+
+    /// <summary>Its derived amounts: bumped by every recompute that changes them, never checked by edits (§3.8.2).</summary>
+    public int AmountsVersion { get; private set; } = 1;
+
+    /// <summary>
+    /// An edit changed its amounts and the Pre-bill's terms span its Matters: its spread amounts wait for the re-spread job (§3.8.4) and
+    /// show "recalculando". Its lines, minutes and groups are current.
+    /// </summary>
+    public bool SpreadPending { get; private set; }
+
+    /// <summary>The re-spread's result for this section (prebill-review §3.8.4): its amounts, lines added or taken, and a new amounts version.</summary>
+    internal void Respread(decimal gross, decimal discounts, int linesAdded)
+    {
+        FeesGross = gross;
+        Discounts = discounts;
+        FeesNet = gross - discounts;
+        Lines += linesAdded;
+        SpreadPending = false;
+        AmountsVersion++;
+    }
 
     internal static PrebillMatter Create(Guid prebillId, Guid matterId, int position, decimal feesGross, decimal discounts, decimal expenses, int lines, int minutes, DateTimeOffset now) => new()
     {
@@ -448,6 +481,14 @@ public sealed class PrebillPayorTotal
         PersonId = payor?.PersonId;
         Share = payor?.Share;
         OwnDiscountPercent = payor?.OwnDiscountPercent;
+    }
+
+    /// <summary>The Payor's sums as the re-spread computed them (prebill-review §3.8.4).</summary>
+    internal void Set(decimal gross, decimal discounts)
+    {
+        Gross = gross;
+        Discounts = discounts;
+        Net = gross - discounts;
     }
 
     /// <summary>The Payor as <see cref="PrebillMath.SplitSection"/> takes it.</summary>

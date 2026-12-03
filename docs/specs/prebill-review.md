@@ -548,12 +548,12 @@ Some steps of `PrebillMath` work on the whole Pre-bill and then spread the resul
 - It re-reserves the cap in its final transaction: this Pre-bill's Cap Ledger reservation row is updated under the arrangement's lock (`M3` §3.6), in the order of §3.8.8.
 - It bumps `amounts_version`, never `content_version`.
 
-**Where it runs: always in the background, never inline.** An edit only bumps `prebill_totals.respread_generation` (§3.8.2 step 8). A single-flight job, `prebill-respread`, one per Pre-bill, coalescing, works as follows:
+**Where it runs: always in the background, never inline.** An edit only bumps `prebill_totals.respread_generation` (§3.8.2 step 8). A single-flight job, `prebill-respread`, one per Pre-bill (a lease on its `prebill_totals` row; a second job finds it held and leaves, and the holder looks at the generation again after releasing it), coalescing, works as follows:
 
 1. Read `respread_generation` *g*, without locking.
 2. Read every section's groups and instalments (≈ 25,000 group rows) and run `PrebillMath` over the whole Pre-bill in memory.
-3. In **one transaction**, lock the sections whose rows changed, in position order, and write their arrangement-level lines and amounts (≤ 500 section rows and their lines). Then, last, write the changed `prebill_payor_total` rows and the `prebill_totals` row, and commit.
-4. In a final transaction, lock the arrangement row (when it has a cap), then this Pre-bill's Cap Ledger row, then the `prebill_totals` row. Write the reservation and set `clean_generation = g`, and commit.
+3. In **one fenced transaction**, in the order of §3.8.8: lock the arrangement row (when the terms have a cap or Minimum/Excess Periods), then **every** section, in position order (≤ 500 rows, `FOR UPDATE`). If any section's `content_version` or the dirty generation moved since step 2 read them, roll back and go back to step 1. Otherwise write the changed sections' arrangement-level lines and amounts, the changed `prebill_payor_total` rows, this Pre-bill's Cap Ledger reservation (the ledger read again under the arrangement's lock), the periods' billed amounts, and last the `prebill_totals` row with `clean_generation = g`; commit. `spread_pending` is cleared only on the sections this pass computed. The locks are held for the write only: ≈ 0.5 s at 500 sections × 500 Payors (measured 2026-12-02, laptop, PostgreSQL); an edit that arrives meanwhile waits at most that long.
+4. A lease on the `prebill_totals` row, with a token, keeps one job per Pre-bill: renewed between passes, released only by its holder.
 5. If `respread_generation` > *g*, go back to step 1. The job never takes the Pre-bill header.
 
 **What the screens show while it is behind.**
@@ -623,8 +623,7 @@ The header (level 2) holds state, version and people. Its amounts live in the se
 |---|---|
 | Single edit | 3 (its own sections only), then **re-reads the header state without locking it** and refuses with `prebill-not-in-review` if it changed; 4, 5, 6 (only without arrangement-level steps), 8 |
 | Bulk batch (§3.9) | 3 (the batch's sections), then the same header re-read (`prebill-not-in-review` ends the job; batches already committed stay), 4, 5, 6 (as above), 8; one transaction per batch |
-| Background re-spread, per batch (§3.8.4) | 3 (≤ 50 sections), 5, 6, 8 |
-| Background re-spread, final transaction | 1 (only with a cap), 7, 8 |
+| Background re-spread (§3.8.4), one transaction | 1 (only with a cap or Minimum/Excess Periods), 3 (every section, position order), 5, 6, 7, 8 (the clean generation in the same transaction) |
 | Conclude, reopen, return a section; delegate | 2, 3 (that section). The roll-up, when it is the last section, is refused with `recalculating` while the generation is dirty |
 | Forward, recall, *Solicitar ajuste* (state changes that end or pause editing) | 2, then 3 for **all** sections in position order (≤ 500 rows, `FOR UPDATE`). Forward refuses with `recalculating` while dirty |
 | *Retornar à revisão* (opens editing) | 2, then 3 for the sections whose state changes, in position order |
@@ -1175,6 +1174,14 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
    - the nightly layer check.
    
    No UI.
+
+   *As built (2026-12-02):*
+   - **The terms are kept.** `prebill.math_terms` (JSON, written once at generation) holds the money function's input but the time: discounts in force per month, Matter discounts, Payors, the cap as the unit found it, instalments, and for Valor mínimo / Misto the periods with their terms and, for a late period, what earlier Pre-bills billed. The recompute never reads the arrangement. Pre-bills generated before it have no terms: their groups are backfilled by the nightly check, and they are never recomputed (`prebill-terms-missing`; cancel and generate again).
+   - **One money path.** Emission itself now runs `PrebillMath` on the groups (`PrebillLayers.Compute`); a property test shows groups compute exactly as lines. The Valor mínimo and Misto adjustments are computed by one function (`PeriodAdjustments`) for emission and recompute, so a change of hours moves the top-up or the allowance as a new emission would.
+   - **Groups are kept per month** even when the Pre-bill isn't split by month (a group is summed over its months before it is rounded); `prebill_group.amount` is the row's part of its group's rounded amount, for display. The group key includes the Minimum Period.
+   - **`prebill_totals` also keeps the live line count and minutes** (the header keeps them as generated: only state changes lock it).
+   - **`prebill_line.line_value` and `rate` are `numeric(24,10)`**, as the valuation keeps them (a raw value has up to 10 decimals), so the lines add up to their groups exactly.
+   - **Cancel follows §3.8.8**: arrangement, header, every section in position order, then entries and Cap Ledger. The re-spread's final transaction re-reads the state under the arrangement's lock and skips a canceled Pre-bill.
 6. **Set-based emission and the 1,000,000-line performance case** *(internal)*. Item Stage (Platform; both providers), `IPrebillItems.StageAsync` / `LinkStagedAsync`, the aggregate and `INSERT … SELECT` path, the set-based = item-by-item property test, the emission budget per unit, and the weekly suite.
 7. **Sections and reviewers** *(feature)*:
    - section reviewer, state and restriction;

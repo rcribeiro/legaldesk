@@ -194,7 +194,7 @@ internal sealed class PrebillUnitRunner(
         var number = await db.NextAsync(PrebillService.NumberKey, ct);
         var prebill = Prebill.Generate(
             number, arrangement.Id, arrangement.ClientId, batch.FeesFrom, batch.FeesTo, batch.ItemKinds, draft.Currency, draft.BillingAttorneyId,
-            draft.BillingOfficeId, draft.Snapshot, draft.EngineVersion, batch.Id, unit.Id, batch.RequestedBy, now);
+            draft.BillingOfficeId, draft.Snapshot, draft.EngineVersion, batch.Id, unit.Id, batch.RequestedBy, now, draft.Terms?.ToJson());
         var positions = draft.Sections.ToDictionary(s => s.MatterId, s => s.Position);
         var perMatter = draft.Lines.GroupBy(l => l.MatterId).ToDictionary(g => g.Key, g => (Lines: g.Count(), Minutes: g.Sum(l => l.Minutes ?? 0)));
         var sections = draft.Sections.Select(s =>
@@ -209,6 +209,11 @@ internal sealed class PrebillUnitRunner(
         // One row per Payor with its sums (prebill-review §3.1). Payor × Matter amounts are not stored while the Pre-bill is in review:
         // pages compute them on read with the same split (§3.8.9); the Draft Invoice and Invoice materialise them at issue (M5).
         db.PrebillPayorTotals.AddRange(PrebillPayorTotal.Of(prebill.Id, draft.PayorAmounts, PrebillSnapshot.Payors(draft.Snapshot), now));
+        db.PrebillTotals.Add(PrebillTotalsRow.Of(prebill));
+        // Its rounding groups (prebill-review §3.1): the review's recompute runs the money function on them, never on the lines.
+        var groups = draft.Groups ?? [];
+        var amounts = PrebillGroups.Amounts(groups);
+        db.PrebillGroups.AddRange(groups.Select(g => PrebillGroup.Create(prebill.Id, positions[g.Key.MatterId], g, amounts[g.Key], now)));
 
         // Its Minimum Periods (billing-methods-m3.md §3.6) go on the Pre-bill: a reopened one must still be open, a new one is unique
         // per arrangement, kind and first month (another unit writing it first fails this one, which retries).

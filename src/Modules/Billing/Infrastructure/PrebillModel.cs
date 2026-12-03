@@ -24,6 +24,7 @@ internal static class PrebillModel
         prebill.Property(p => p.ItemKinds).HasMaxLength(100);
         prebill.Property(p => p.Currency).HasMaxLength(3);
         prebill.JsonColumn(p => p.Snapshot, context, "snapshot");
+        prebill.JsonColumn(p => p.MathTerms, context, "math_terms");
         Money(prebill.Property(p => p.FeesGross));
         Money(prebill.Property(p => p.Discounts));
         Money(prebill.Property(p => p.FeesNet));
@@ -54,6 +55,46 @@ internal static class PrebillModel
         Money(section.Property(s => s.FeesNet));
         Money(section.Property(s => s.Expenses));
 
+        // The stored layers (prebill-review §3.1, §3.8.1): rounding groups, and the Pre-bill's totals apart from its header.
+        var group = modelBuilder.Entity<PrebillGroup>();
+        group.ToTable(context.PortableTable("prebill_group"));
+        group.Property(g => g.Id).ValueGeneratedNever();
+        group.HasOne<Prebill>().WithMany().HasForeignKey(g => g.PrebillId).OnDelete(DeleteBehavior.Cascade);
+        group.Ignore(g => g.Key);
+        group.HasIndex(g => new { g.PrebillId, g.MatterPosition, g.GroupKey }).IsUnique(); // a local edit finds its groups by key (§4)
+        group.HasIndex(g => new { g.PrebillId, g.BilledAsId }); // the per-Professional card and tab (§4)
+        group.Property(g => g.Rate).HasPrecision(24, 10);
+        group.Property(g => g.RateCurrency).HasMaxLength(3);
+        group.Property(g => g.Factor).HasPrecision(18, 10);
+        group.Property(g => g.Month).HasPortableName(context, "group_month"); // MONTH is a keyword on Oracle
+        group.Property(g => g.GroupKey).HasMaxLength(64);
+        group.Property(g => g.Lines).HasPortableName(context, "line_count");
+        group.Property(g => g.ValueSum).HasPrecision(38, 10); // exact: never rounded (§3.1)
+        Money(group.Property(g => g.Amount));
+
+        var totals = modelBuilder.Entity<PrebillTotalsRow>();
+        totals.ToTable(context.PortableTable("prebill_totals"));
+        totals.HasKey(t => t.PrebillId);
+        totals.Property(t => t.PrebillId).ValueGeneratedNever();
+        totals.HasOne<Prebill>().WithOne().HasForeignKey<PrebillTotalsRow>(t => t.PrebillId).OnDelete(DeleteBehavior.Cascade);
+        totals.Ignore(t => t.Recalculating);
+        Money(totals.Property(t => t.FeesGross));
+        Money(totals.Property(t => t.Discounts));
+        Money(totals.Property(t => t.FeesNet));
+        Money(totals.Property(t => t.Expenses));
+        Money(totals.Property(t => t.Total));
+
+        var request = modelBuilder.Entity<PrebillReviewRequest>();
+        request.ToTable(context.PortableTable("prebill_review_request"));
+        request.Property(r => r.Id).ValueGeneratedNever();
+        request.HasOne<Prebill>().WithMany().HasForeignKey(r => r.PrebillId).OnDelete(DeleteBehavior.Cascade);
+        request.Property(r => r.IdempotencyKey).HasMaxLength(PrebillReviewRequest.KeyMaxLength);
+        request.HasIndex(r => new { r.PrebillId, r.IdempotencyKey }).IsUnique(); // §3.8.3
+        request.HasIndex(r => r.CreatedAt); // the nightly purge
+        request.Property(r => r.BodyHash).HasMaxLength(64);
+        request.Property(r => r.Status).HasPortableName(context, "http_status");
+        request.JsonColumn(r => r.Outcome, context, "outcome");
+
         var line = modelBuilder.Entity<PrebillLine>();
         line.ToTable(context.PortableTable("prebill_line"), t => t.HasAllowedValues<PrebillLineKind>(context, "kind"));
         line.Property(l => l.Id).ValueGeneratedNever();
@@ -64,9 +105,10 @@ internal static class PrebillModel
         line.HasIndex(l => new { l.PrebillId, l.MatterPosition, l.LineOrdinal }).IsUnique();
         line.HasIndex(l => new { l.PrebillId, l.SourceId }).IsUnique();
         line.HasIndex(l => l.SourceId); // which Pre-bills hold an item (ids are unique across Time Entries and instalments)
-        line.Property(l => l.Rate).HasPrecision(18, 6);
+        line.Property(l => l.Rate).HasPrecision(24, 10); // the valuation's rate, exact (it decides the line's group)
         line.Property(l => l.RateCurrency).HasMaxLength(3);
-        line.Property(l => l.Value).HasPrecision(18, 6).HasPortableName(context, "line_value"); // VALUE is reserved on Oracle
+        // As the valuation keeps it (24,10: a raw value has up to 10 decimals, Money.RawScale): the lines add up to their groups exactly.
+        line.Property(l => l.Value).HasPrecision(24, 10).HasPortableName(context, "line_value"); // VALUE is reserved on Oracle
         line.Property(l => l.Factor).HasPrecision(18, 10);
         line.Property(l => l.Fingerprint).HasMaxLength(64);
         line.Property(l => l.ReviewState).HasMaxLength(60);

@@ -380,28 +380,35 @@ internal sealed partial class PrebillService(
 
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
-            var prebill = await db.Prebills.FirstOrDefaultAsync(p => p.Id == id, ct);
-            if (prebill is null)
+            var arrangementId = await db.Prebills.AsNoTracking().Where(p => p.Id == id).Select(p => (Guid?)p.ArrangementId).FirstOrDefaultAsync(ct);
+            if (arrangementId is null)
             {
                 return Outcome<PrebillView>.Missing();
             }
 
+            // The lock order of every Pre-bill write path (prebill-review §3.8.8): the arrangement (1), the header (2), every section in
+            // position order (3), then the entries (4), the Cap Ledger (7). Holding the sections, no review edit commits after the state
+            // changed, and the background re-spread re-reads the state under the arrangement's lock before it re-reserves the cap.
+            await PrebillLocks.ArrangementAsync(db, arrangementId.Value, ct);
+            await PrebillLocks.GuardAsync(() => db.Prebills.Where(p => p.Id == id).ExecuteUpdateAsync(u => u.SetProperty(p => p.Version, p => p.Version), ct));
+            var prebill = await db.Prebills.FirstAsync(p => p.Id == id, ct);
             if (prebill.Version != version || prebill.State != PrebillState.InReview)
             {
                 return Outcome<PrebillView>.Conflict();
             }
 
+            await PrebillLocks.SectionsAsync(db, id, await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id).Select(s => s.Position).ToListAsync(ct), ct);
             var now = clock.Now;
             prebill.Cancel(reason, actor.Login, now);
-
-            // What it moved of its arrangement's caps is given back first (billing-methods-m3.md §3.4-3.5), taking the arrangement's row
-            // before the entries' as a unit does: reversing Cap Ledger rows and the running sums, by the ledger's index on prebill_id.
-            var moved = await db.CapLedger.AsNoTracking().Where(e => e.PrebillId == id).ToListAsync(ct);
-            await CapLedgerWrites.ApplyAsync(db, prebill.ArrangementId, CapLedgerWrites.Reversal(id, moved, actor.Login, now), ct);
             var entries = await db.PrebillLines.AsNoTracking()
                 .Where(l => l.PrebillId == id && (l.Kind == PrebillLineKind.Time || l.Kind == PrebillLineKind.TimeInFixedFee))
                 .Select(l => l.SourceId).ToListAsync(ct);
             await items.UnlinkAsync(entries, transaction.GetDbTransaction(), ct);
+
+            // What it moved of its arrangement's caps is given back (billing-methods-m3.md §3.4-3.5), read under the arrangement's lock:
+            // reversing Cap Ledger rows and the running sums, by the ledger's index on prebill_id.
+            var moved = await db.CapLedger.AsNoTracking().Where(e => e.PrebillId == id).ToListAsync(ct);
+            await CapLedgerWrites.ApplyAsync(db, prebill.ArrangementId, CapLedgerWrites.Reversal(id, moved, actor.Login, now), ct);
             // Its Fixed-fee Instalments go back to pending (spec §3.2), 500 per query.
             var instalments = await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == id && l.Kind == PrebillLineKind.Instalment)
                 .Select(l => l.SourceId).ToListAsync(ct);
