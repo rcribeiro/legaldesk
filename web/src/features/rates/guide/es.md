@@ -8,7 +8,7 @@ Las tarifas horarias son información reservada del estudio. Solo ve los tarifar
 
 ## Crear un tarifario
 
-Ingresa la **sigla** (hasta 10 caracteres, única en el estudio), el **nombre**, la **moneda** (su código de tres letras, como BRL o USD) y el mes desde el que valen las tarifas. **La moneda no cambia después**: todas las tarifas del tarifario y las excepciones sobre él están en esa moneda. Para facturar en otra moneda, crea otro tarifario.
+Ingresa la **sigla** (hasta 10 caracteres, única en el estudio), el **nombre**, la **moneda** (elegida entre las monedas activas del estudio por código ISO o nombre, como USD o dólar; quien administra Tipos de cambio e índices activa otras) y el mes desde el que valen las tarifas. **La moneda no cambia después**: todas las tarifas del tarifario y las excepciones sobre él están en esa moneda. Para facturar en otra moneda, crea otro tarifario. En un tarifario traído de SISJURI, la moneda llega por las monedas migradas (la "R" pasa a BRL); una moneda antigua sin código ISO nunca se cambia por otra: la carga guarda la moneda predeterminada del estudio solo para no perder el tarifario, con un pendiente de registro, y los asuntos que usan el tarifario no se facturan. En el tarifario, elige la moneda correcta (o mantén la mostrada) y haz clic en **Confirmar moneda**: es la única vez que cambia la moneda de un tarifario. Informar el código ISO de esa moneda en Tipos de cambio e índices y volver a ejecutar la carga también lo resuelve.
 
 Un tarifario **inactivo** no se puede elegir para asuntos nuevos ni como predeterminado de un cliente; los asuntos que ya lo usan lo mantienen.
 

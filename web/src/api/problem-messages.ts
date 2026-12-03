@@ -177,6 +177,8 @@ export const problemMessages = defineMessages({
     "arrangement-inactive": "Esta regra de faturamento está inativa.",
     "already-covered": "Esta regra já fatura este tipo de lançamento a partir desse mês.",
     "invalid-currency": "Use o código da moeda com três letras, por exemplo BRL ou USD.",
+    "currency-unknown":
+      "{code} não é uma moeda ativa do escritório. Escolha uma da lista; quem administra Cotações e índices ativa outras.",
     "invalid-language": "Escolha português, inglês ou espanhol.",
     "fee-type-inactive": "Este tipo de honorário está inativo e não pode ser escolhido.",
     "invalid-item-kind": "Escolha honorários, tabelado, despesas ou êxito.",
@@ -368,6 +370,8 @@ export const problemMessages = defineMessages({
     "arrangement-inactive": "This billing arrangement is inactive.",
     "already-covered": "This arrangement already bills this kind of item from that month.",
     "invalid-currency": "Use the currency's three-letter code, for example BRL or USD.",
+    "currency-unknown":
+      "{code} isn't one of the firm's active currencies. Choose one from the list; whoever manages Exchange rates and indexes activates others.",
     "invalid-language": "Choose Portuguese, English or Spanish.",
     "fee-type-inactive": "This fee type is inactive and can't be chosen.",
     "invalid-item-kind": "Choose fees, flat-fee services, expenses or success fees.",
@@ -562,6 +566,8 @@ export const problemMessages = defineMessages({
     "arrangement-inactive": "Este acuerdo de facturación está inactivo.",
     "already-covered": "Este acuerdo ya factura este tipo de registro desde ese mes.",
     "invalid-currency": "Usa el código de la moneda de tres letras, por ejemplo BRL o USD.",
+    "currency-unknown":
+      "{code} no es una moneda activa del estudio. Elige una de la lista; quien administra Tipos de cambio e índices activa otras.",
     "invalid-language": "Elige portugués, inglés o español.",
     "fee-type-inactive": "Este tipo de honorario está inactivo y no se puede elegir.",
     "invalid-item-kind": "Elige honorarios, servicios tarifados, gastos u honorarios de éxito.",

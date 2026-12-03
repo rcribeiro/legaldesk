@@ -11,6 +11,7 @@ import { firmMonth } from "@/features/billing-arrangements/firm-month";
 import { ProfessionalPicker } from "@/features/professionals/professional-picker";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
+import { CurrencyPicker } from "@/components/currency/currency-picker";
 
 import {
   monthOf,
@@ -307,11 +308,7 @@ export function RuleEditor({
       )}
       {(draft.adjustment === "Fixed" || draft.adjustment === "AddAmount") && (
         <Field id="rule-currency" label={m.currency} help={m.currencyHelp} error={errors.currency}>
-          <Input
-            value={draft.currency}
-            maxLength={3}
-            onChange={(e) => set({ currency: e.target.value.toUpperCase() })}
-          />
+          <CurrencyPicker optional value={draft.currency} onChange={(currency) => set({ currency })} />
         </Field>
       )}
       {relative && (

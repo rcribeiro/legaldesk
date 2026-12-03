@@ -345,7 +345,7 @@ internal sealed partial class BillingArrangementsPreload
             }
 
             var currency = currencyOf[arrangementId];
-            if (currencies.TryGetValue(row.CasoKey, out var casoCurrency) && !string.Equals(casoCurrency, currency, StringComparison.OrdinalIgnoreCase))
+            if (currencies.TryGetValue(row.CasoKey, out var casoCurrency) && !string.Equals(_sisjuriCurrencies.IsoFor(casoCurrency) ?? casoCurrency, currency, StringComparison.OrdinalIgnoreCase))
             {
                 found.Add((BillingDataIssues.InstalmentCurrencyDiffers, $"MOEDACOND={casoCurrency}"));
             }

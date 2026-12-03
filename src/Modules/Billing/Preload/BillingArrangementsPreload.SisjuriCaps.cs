@@ -369,6 +369,12 @@ internal sealed partial class BillingArrangementsPreload
 
                 foreach (var (key, amount, currency) in balanceBy.GetValueOrDefault(id) ?? [])
                 {
+                    if (arrangement.CapCurrency is null)
+                    {
+                        // A balance in a legacy currency with no ISO code is never taken as the arrangement's: the arrangement is flagged.
+                        CheckCurrencies(report, arrangement, key, _sisjuriCurrencies, settle: false, ("MOEDALIMITEHORA", currency, ArrangementCurrencyField.CapCurrency));
+                    }
+
                     if (arrangement.CapInvoiceAmount is null)
                     {
                         report.Warning("invoice-cap-balance-orphaned", key);
@@ -381,7 +387,7 @@ internal sealed partial class BillingArrangementsPreload
                         continue; // nothing changed since the last run
                     }
 
-                    var entry = CapLedgerEntry.Create(id, null, CapLedgerKind.Carry, amount - sum, arrangement.CapCurrency ?? currency, Actor, now,
+                    var entry = CapLedgerEntry.Create(id, null, CapLedgerKind.Carry, amount - sum, arrangement.CapCurrency ?? _sisjuriCurrencies.IsoFor(currency) ?? arrangement.Currency, Actor, now,
                         (CarrySource, count == 0 ? key : $"{key}#{count + 1}"));
                     db.CapLedger.Add(entry);
                     arrangement.Apply(entry);

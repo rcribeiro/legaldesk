@@ -180,6 +180,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(3)")
                         .HasColumnName("CAP_CURRENCY");
 
+                    b.Property<string>("CapCurrencyCheck")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasDefaultValue("None")
+                        .HasColumnName("CAP_CURRENCY_CHECK");
+
                     b.Property<decimal?>("CapInvoiceAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("DECIMAL(18,2)")
@@ -244,6 +252,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasMaxLength(3)
                         .HasColumnType("NVARCHAR2(3)")
                         .HasColumnName("CURRENCY");
+
+                    b.Property<string>("CurrencyCheck")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasDefaultValue("None")
+                        .HasColumnName("CURRENCY_CHECK");
 
                     b.Property<decimal?>("ExcessAllowanceHours")
                         .HasPrecision(9, 2)
@@ -511,6 +527,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.ToTable("BILLING_ARRANGEMENT", null, t =>
                         {
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_CAP_CURRENCY_CHECK", "CAP_CURRENCY_CHECK IN ('None', 'Unconfirmed', 'Confirmed')");
+
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_CURRENCY_CHECK", "CURRENCY_CHECK IN ('None', 'Unconfirmed', 'Confirmed')");
+
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_EXCESS_ALLOWANCE_KIND", "EXCESS_ALLOWANCE_KIND IN ('Value', 'Hours')");
 
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_FIXED_CORRECTION", "FIXED_CORRECTION IN ('None', 'Index', 'ConversionTable')");
@@ -2436,6 +2456,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(3)")
                         .HasColumnName("CURRENCY");
 
+                    b.Property<string>("CurrencyCheck")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasDefaultValue("None")
+                        .HasColumnName("CURRENCY_CHECK");
+
                     b.Property<string>("LatestVersionFrom")
                         .IsRequired()
                         .HasColumnType("NVARCHAR2(10)")
@@ -2492,7 +2520,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasDatabaseName("IX_RATE_TABLE_LEGACY_SOURCE_LEGACY_ID")
                         .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
 
-                    b.ToTable("RATE_TABLE", (string)null);
+                    b.ToTable("RATE_TABLE", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RATE_TABLE_CURRENCY_CHECK", "CURRENCY_CHECK IN ('None', 'Unconfirmed', 'Confirmed')");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateTableVersion", b =>

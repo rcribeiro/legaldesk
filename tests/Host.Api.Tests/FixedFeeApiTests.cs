@@ -244,6 +244,109 @@ public sealed class FixedFeeApiTests(DatabaseFixture database)
         Assert.Equal((0, 0, true), ((int)settings["billing.instalmentLeadDays"]!, (int)settings["billing.instalmentLeadDaysForeign"]!, (bool)settings["billing.fixedFeeConsumesTime"]!));
     }
 
+    [Fact]
+    public async Task Billing_currencies_are_the_Tenants_active_ISO_currencies_and_a_record_keeps_the_one_it_has()
+    {
+        var (factory, api, ct) = await ApiAsync("ff_currency");
+        await using var _ = factory;
+        var client = await api.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2026-09-01" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
+        var fixo = (string)(await api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "FIXO")!["id"]!;
+
+        // Three letters are not enough: XYZ is no Tenant currency, GBP is seeded inactive, R$ is a symbol (problem currency-unknown).
+        foreach (var refused in new[] { "XYZ", "GBP" })
+        {
+            arrangement["currency"] = refused;
+            Assert.Equal("currency:currency-unknown", await ProblemOfAsync(PutAsync(api, arrangement, fixo, null, null, ct), ct));
+        }
+
+        arrangement["currency"] = "usd";
+        Assert.Equal("fixedFee.currency:currency-unknown", await ProblemOfAsync(PutAsync(api, arrangement, fixo, new { currency = "R$" }, null, ct), ct));
+        arrangement = await PutAsync(api, arrangement, fixo, new { currency = "EUR" }, null, ct).OkAsync(ct);
+        Assert.Equal(("USD", "EUR"), ((string)arrangement["currency"]!, (string)arrangement["fixedFee"]!["currency"]!));
+
+        // USD deactivated in Indicators: the arrangement still saves with the USD it holds, but can't choose it again once it changes.
+        await api.PutAsJsonAsync("/api/currencies/USD", new { version = 0, isoCode = "USD", name = "Dólar americano", active = false }, ct).OkAsync(ct);
+        arrangement["name"] = "Consultoria Fictícia (USD)";
+        arrangement = await PutAsync(api, arrangement, fixo, new { currency = "EUR" }, null, ct).OkAsync(ct);
+        arrangement["currency"] = "BRL";
+        arrangement = await PutAsync(api, arrangement, fixo, new { currency = "EUR" }, null, ct).OkAsync(ct);
+        arrangement["currency"] = "USD";
+        Assert.Equal("currency:currency-unknown", await ProblemOfAsync(PutAsync(api, arrangement, fixo, new { currency = "EUR" }, null, ct), ct));
+    }
+
+    [Fact]
+    public async Task Each_placeholder_currency_is_confirmed_only_by_a_choice_in_its_own_field()
+    {
+        var (factory, api, ct) = await ApiAsync("ff_currency_fields");
+        await using var _ = factory;
+        var client = await api.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var capped = (string)(await api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "HORA-LG")!["id"]!;
+
+        // Two migrated arrangements whose currency and cap currency are both placeholders (the Pre-load's flags).
+        async Task<JsonObject> FlaggedAsync(string title)
+        {
+            var matter = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title, openedOn = "2026-09-01" }, ct).OkAsync(ct, HttpStatusCode.Created);
+            var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
+            arrangement = await SaveAsync(arrangement, "BRL", "USD", null, null).OkAsync(ct);
+            await using (var scope = factory.Services.CreateTenantScope("ff_currency_fields"))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+                var stored = await db.Arrangements.SingleAsync(a => a.Id == Guid.Parse((string)arrangement["id"]!), ct);
+                stored.MarkCurrencyUnconfirmed(ArrangementCurrencyField.Currency);
+                stored.MarkCurrencyUnconfirmed(ArrangementCurrencyField.CapCurrency);
+                await db.SaveChangesAsync(ct);
+            }
+
+            return (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}", ct))!;
+        }
+
+        Task<HttpResponseMessage> SaveAsync(JsonObject a, string currency, string capCurrency, bool? confirm, bool? confirmCap) =>
+            api.PutAsJsonAsync($"/api/billing-arrangements/{a["id"]}", new
+            {
+                version = (int)a["version"]!,
+                name = (string)a["name"]!,
+                feeTypeId = capped,
+                currency,
+                invoiceLanguage = (string)a["invoiceLanguage"]!,
+                payors = a["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+                caps = new { currency = capCurrency, overallAmount = 1000m },
+                confirmCurrency = confirm,
+                confirmCapCurrency = confirmCap,
+            }, ct);
+
+        static (string, string) Checks(JsonObject a) => ((string)a["currencyCheck"]!, (string)a["capCurrencyCheck"]!);
+
+        // Choosing another cap currency confirms the cap currency only: the arrangement's BRL nobody chose stays a placeholder.
+        var first = await FlaggedAsync("Consultoria Fictícia");
+        first = await SaveAsync(first, "BRL", "EUR", null, null).OkAsync(ct);
+        Assert.Equal(("Unconfirmed", "Confirmed"), Checks(first));
+        first = await SaveAsync(first, "BRL", "EUR", true, null).OkAsync(ct); // "Confirmar moeda": now both
+        Assert.Equal(("Confirmed", "Confirmed"), Checks(first));
+
+        // And the other way: another currency confirms the currency only; "Confirmar moeda dos limites" the cap currency.
+        var second = await FlaggedAsync("Parecer Fictício");
+        second = await SaveAsync(second, "EUR", "USD", null, null).OkAsync(ct);
+        Assert.Equal(("Confirmed", "Unconfirmed"), Checks(second));
+        second = await SaveAsync(second, "EUR", "USD", null, true).OkAsync(ct);
+        Assert.Equal(("Confirmed", "Confirmed"), Checks(second));
+    }
+
+    private static async Task<string> ProblemOfAsync(Task<HttpResponseMessage> call, CancellationToken ct)
+    {
+        var response = await call;
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var problem = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!["problems"]![0]!;
+        return $"{problem["path"]}:{problem["code"]}";
+    }
+
     private static Task<HttpResponseMessage> PutAsync(HttpClient api, JsonObject arrangement, string feeTypeId, object? fixedFee, bool? needApproval, CancellationToken ct) =>
         api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", new
         {

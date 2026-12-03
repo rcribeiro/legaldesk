@@ -84,6 +84,65 @@ public sealed class BillingArrangement : IVersioned
     /// </summary>
     public bool PayorsSetByBillingPreload { get; private set; }
 
+    /// <summary>
+    /// <see cref="Currency"/> came from a legacy currency with no ISO code (<see cref="Domain.CurrencyCheck"/>): the Pre-load sets it,
+    /// emission refuses the arrangement while it is <see cref="CurrencyCheck.Unconfirmed"/>, a User's explicit choice of this field confirms it.
+    /// </summary>
+    public CurrencyCheck CurrencyCheck { get; private set; }
+
+    /// <summary>The same for <see cref="CapCurrency"/> (the caps' currency, or the legacy currency of a migrated cap balance).</summary>
+    public CurrencyCheck CapCurrencyCheck { get; private set; }
+
+    /// <summary>Some currency of the arrangement is still a placeholder: never billed.</summary>
+    public bool CurrencyUnconfirmed => CurrencyCheck == CurrencyCheck.Unconfirmed || CapCurrencyCheck == CurrencyCheck.Unconfirmed;
+
+    public CurrencyCheck CheckOf(ArrangementCurrencyField field) => field == ArrangementCurrencyField.Currency ? CurrencyCheck : CapCurrencyCheck;
+
+    private void SetCheck(ArrangementCurrencyField field, CurrencyCheck check)
+    {
+        if (field == ArrangementCurrencyField.Currency)
+        {
+            CurrencyCheck = check;
+        }
+        else
+        {
+            CapCurrencyCheck = check;
+        }
+    }
+
+    /// <summary>The Pre-load found a legacy currency with no ISO code for this field; one a User already confirmed stays confirmed.</summary>
+    internal bool MarkCurrencyUnconfirmed(ArrangementCurrencyField field = ArrangementCurrencyField.Currency)
+    {
+        if (CheckOf(field) != CurrencyCheck.None)
+        {
+            return false;
+        }
+
+        SetCheck(field, CurrencyCheck.Unconfirmed);
+        return true;
+    }
+
+    /// <summary>A Pre-load re-run found the field's ISO code: nothing left to confirm there.</summary>
+    internal void CurrencyMapped(ArrangementCurrencyField field)
+    {
+        if (CheckOf(field) == CurrencyCheck.Unconfirmed)
+        {
+            SetCheck(field, CurrencyCheck.None);
+        }
+    }
+
+    /// <summary>A User picked or confirmed this field's currency in the editor; the other field stays as it is.</summary>
+    internal bool ConfirmCurrency(ArrangementCurrencyField field)
+    {
+        if (CheckOf(field) != CurrencyCheck.Unconfirmed)
+        {
+            return false;
+        }
+
+        SetCheck(field, CurrencyCheck.Confirmed);
+        return true;
+    }
+
     /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.cad_caso</c> for a migrated Matter's own arrangement.</summary>
     public string? LegacySource { get; private set; }
 

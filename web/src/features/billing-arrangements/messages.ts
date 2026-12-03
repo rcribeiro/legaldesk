@@ -23,6 +23,15 @@ export const billingMessages = defineMessages({
     client: "Cliente",
     feeType: "Tipo de honorário",
     currency: "Moeda",
+    currencyHelp: "As moedas ativas do escritório, pelo código ISO (BRL, USD). Digite o código ou o nome para buscar.",
+    currencyUnconfirmed:
+      "A moeda desta regra veio do sistema anterior sem código ISO; a carga guardou {currency} só para não perder o registro. A regra não é faturada até você escolher a moeda ou confirmar esta.",
+    confirmCurrency: "Confirmar moeda",
+    currencyConfirmed: "Moeda confirmada",
+    capCurrencyUnconfirmed:
+      "A moeda dos limites desta regra veio do sistema anterior sem código ISO; a carga guardou {currency} só para não perder o registro. A regra não é faturada até você escolher a moeda dos limites ou confirmar esta.",
+    confirmCapCurrency: "Confirmar moeda dos limites",
+    capCurrencyConfirmed: "Moeda dos limites confirmada",
     invoiceLanguage: "Idioma do relatório",
     coverLetterLanguage: "Idioma da carta",
     sameAsInvoice: "O mesmo do relatório",
@@ -386,6 +395,15 @@ export const billingMessages = defineMessages({
     client: "Client",
     feeType: "Fee type",
     currency: "Billing currency",
+    currencyHelp: "The firm's active currencies, by ISO code (USD, BRL). Type the code or the name to search.",
+    currencyUnconfirmed:
+      "This arrangement's currency came from the previous system with no ISO code; the pre-load kept {currency} only so the record wasn't lost. The arrangement isn't billed until you choose the currency or confirm this one.",
+    confirmCurrency: "Confirm currency",
+    currencyConfirmed: "Currency confirmed",
+    capCurrencyUnconfirmed:
+      "This arrangement's cap currency came from the previous system with no ISO code; the pre-load kept {currency} only so the record wasn't lost. The arrangement isn't billed until you choose the cap currency or confirm this one.",
+    confirmCapCurrency: "Confirm cap currency",
+    capCurrencyConfirmed: "Cap currency confirmed",
     invoiceLanguage: "Invoice language",
     coverLetterLanguage: "Cover letter language",
     sameAsInvoice: "Same as the invoice",
@@ -749,6 +767,16 @@ export const billingMessages = defineMessages({
     client: "Cliente",
     feeType: "Tipo de honorario",
     currency: "Moneda de facturación",
+    currencyHelp:
+      "Las monedas activas del estudio, por código ISO (USD, BRL). Escribe el código o el nombre para buscar.",
+    currencyUnconfirmed:
+      "La moneda de este acuerdo vino del sistema anterior sin código ISO; la carga guardó {currency} solo para no perder el registro. El acuerdo no se factura hasta que elijas la moneda o confirmes esta.",
+    confirmCurrency: "Confirmar moneda",
+    currencyConfirmed: "Moneda confirmada",
+    capCurrencyUnconfirmed:
+      "La moneda de los topes de este acuerdo vino del sistema anterior sin código ISO; la carga guardó {currency} solo para no perder el registro. El acuerdo no se factura hasta que elijas la moneda de los topes o confirmes esta.",
+    confirmCapCurrency: "Confirmar moneda de los topes",
+    capCurrencyConfirmed: "Moneda de los topes confirmada",
     invoiceLanguage: "Idioma de la factura",
     coverLetterLanguage: "Idioma de la carta",
     sameAsInvoice: "El mismo de la factura",

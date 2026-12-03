@@ -14,7 +14,8 @@ export const ratesMessages = defineMessages({
     code: "Sigla",
     name: "Nome",
     currency: "Moeda",
-    currencyHelp: "Código de três letras, por exemplo BRL ou USD. Não muda depois de criada a tabela.",
+    currencyHelp:
+      "Escolha entre as moedas ativas do escritório, pelo código ou pelo nome (BRL, dólar). Não muda depois de criada a tabela.",
     firstMonth: "Valores a partir de",
     latestVersion: "Última vigência",
     status: "Situação",
@@ -26,6 +27,10 @@ export const ratesMessages = defineMessages({
     edit: "Alterar",
     save: "Salvar",
     cancel: "Cancelar",
+    currencyUnconfirmed:
+      "A moeda desta tabela veio do sistema anterior sem código ISO; a carga guardou {currency} só para não perder o registro. Os casos que usam a tabela não são faturados até você confirmar a moeda (esta ou outra).",
+    confirmCurrency: "Confirmar moeda",
+    currencyConfirmedBanner: "Moeda da tabela confirmada.",
     rateTableSaved: "Tabela salva.",
     rateTableCreated: "Tabela criada. Informe agora os valores por categoria.",
     rateTableActivated: "Tabela ativada.",
@@ -106,7 +111,8 @@ export const ratesMessages = defineMessages({
     code: "Code",
     name: "Name",
     currency: "Currency",
-    currencyHelp: "Three-letter code, for example BRL or USD. It can't change once the table exists.",
+    currencyHelp:
+      "Choose one of the firm's active currencies, by code or name (USD, dollar). It can't change once the table exists.",
     firstMonth: "Rates from",
     latestVersion: "Latest effective month",
     status: "Status",
@@ -118,6 +124,10 @@ export const ratesMessages = defineMessages({
     edit: "Edit",
     save: "Save",
     cancel: "Cancel",
+    currencyUnconfirmed:
+      "This table's currency came from the previous system with no ISO code; the pre-load kept {currency} only so the record wasn't lost. Matters that use the table aren't billed until you confirm the currency (this one or another).",
+    confirmCurrency: "Confirm currency",
+    currencyConfirmedBanner: "Table currency confirmed.",
     rateTableSaved: "Rate table saved.",
     rateTableCreated: "Rate table created. Now enter the rate for each classification.",
     rateTableActivated: "Rate table activated.",
@@ -196,7 +206,8 @@ export const ratesMessages = defineMessages({
     code: "Sigla",
     name: "Nombre",
     currency: "Moneda",
-    currencyHelp: "Código de tres letras, por ejemplo BRL o USD. No cambia después de creado el tarifario.",
+    currencyHelp:
+      "Elige una de las monedas activas del estudio, por código o nombre (USD, dólar). No cambia después de creado el tarifario.",
     firstMonth: "Tarifas desde",
     latestVersion: "Última vigencia",
     status: "Estado",
@@ -208,6 +219,10 @@ export const ratesMessages = defineMessages({
     edit: "Editar",
     save: "Guardar",
     cancel: "Cancelar",
+    currencyUnconfirmed:
+      "La moneda de este tarifario vino del sistema anterior sin código ISO; la carga guardó {currency} solo para no perder el registro. Los asuntos que usan el tarifario no se facturan hasta que confirmes la moneda (esta u otra).",
+    confirmCurrency: "Confirmar moneda",
+    currencyConfirmedBanner: "Moneda del tarifario confirmada.",
     rateTableSaved: "Tarifario guardado.",
     rateTableCreated: "Tarifario creado. Ahora ingresa la tarifa de cada categoría.",
     rateTableActivated: "Tarifario activado.",

@@ -783,6 +783,8 @@ UPDATE ldesk.fat_timesheet SET codigo = '200900', valor_hora = 100, id_moedatabh
 INSERT INTO rcr.time_sheet (numero, cod_cliente, pasta, cod_advg, ano_mes, tempo_fatu, valor, moeda_tabh, situacao)
   VALUES (200900, '102', '0001', 'MFS', '2023-06', 4.55, 75.8333333333, 'USD', 'W');
 GRANT SELECT ON rcr.tabhonor TO ldesk;
+-- BillingCurrenciesPreloadTests gives a table a currency with no ISO code (PX) and puts it back (as the tests that update rcr.pasta)
+GRANT UPDATE ON rcr.tabhonor TO ldesk;
 GRANT SELECT ON rcr.honorario_anomes TO ldesk;
 GRANT SELECT ON rcr.dethonor_anomes TO ldesk;
 GRANT SELECT ON rcr.pasta_anomes TO ldesk;

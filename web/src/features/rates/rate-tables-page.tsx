@@ -27,6 +27,7 @@ import { MonthInput } from "@/components/ui/month-input";
 import { firmMonth } from "@/features/billing-arrangements/firm-month";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
+import { CurrencyPicker } from "@/components/currency/currency-picker";
 
 import { monthLabel, type RateTable, type RateTableSummary } from "./api";
 import { ratesMessages } from "./messages";
@@ -71,7 +72,7 @@ export function RateTablesPage() {
     const missing: Record<string, string> = {};
     if (!draft.code.trim()) missing.code = pm.required;
     if (!draft.name.trim()) missing.name = pm.required;
-    if (!/^[A-Za-z]{3}$/.test(draft.currency.trim())) missing.currency = m.currencyHelp;
+    if (!draft.currency.trim()) missing.currency = pm.required;
     if (!draft.month) missing.effectiveFrom = pm.required;
     if (Object.keys(missing).length) return setErrors(missing);
     setBusy(true);
@@ -133,11 +134,7 @@ export function RateTablesPage() {
         />
       </Field>
       <Field id="rate-table-currency" label={m.currency} required error={errors.currency} help={m.currencyHelp}>
-        <Input
-          value={creating.currency}
-          maxLength={3}
-          onChange={(e) => setCreating({ ...creating, currency: e.target.value.toUpperCase() })}
-        />
+        <CurrencyPicker value={creating.currency} onChange={(currency) => setCreating({ ...creating, currency })} />
       </Field>
       <Field id="rate-table-month" label={m.firstMonth} required error={errors.effectiveFrom}>
         <MonthInput value={creating.month} onChange={(e) => setCreating({ ...creating, month: e.target.value })} />

@@ -5,6 +5,7 @@ using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Indicators.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,8 +30,12 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// codes and legacy IDs only (ADR-0025).
 /// </summary>
 internal sealed partial class BillingArrangementsPreload(
-    BillingDbContext db, BillingClock clock, IDataIssues dataIssues, IMatterDirectory matters, IClientDirectory clients, IPersonDirectory persons) : IPreloadStep
+    BillingDbContext db, BillingClock clock, IDataIssues dataIssues, IMatterDirectory matters, IClientDirectory clients, IPersonDirectory persons,
+    ICurrencies tenantCurrencies) : IPreloadStep
 {
+    /// <summary>Legacy currency codes as ISO codes (Indicators' Pre-load ran first): LegalDesk 12's rules and SISJURI's Casos.</summary>
+    private LegacyCurrencies _ld12Currencies = null!, _sisjuriCurrencies = null!;
+
     public const string RuleSource = "ldesk.cad_regra_faturamento";
     public const string CoverageConflict = MatterPayorIssues.CoverageConflict;
     public const string ArrangementCreated = MatterPayorIssues.ArrangementCreated;
@@ -117,6 +122,8 @@ internal sealed partial class BillingArrangementsPreload(
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
         var s = context.Source.Schema;
+        _ld12Currencies = await LegacyCurrencies.LoadAsync(tenantCurrencies, CurrencyLegacySources.LegalDesk12, context, ct);
+        _sisjuriCurrencies = await LegacyCurrencies.LoadAsync(tenantCurrencies, CurrencyLegacySources.Sisjuri, context, ct);
         var tables = await TablesAsync(context, s, ct);
         await PrebillsAsync(context, s, tables, ct);
         RulesOutcome? rules = null;
@@ -148,6 +155,59 @@ internal sealed partial class BillingArrangementsPreload(
 
         // SISJURI's cap consumption and carried balances, on the arrangements whose caps the groups set (billing-methods-m3.md §6).
         await SisjuriCapsAsync(context, ct);
+
+        // Currencies with no ISO code (on the arrangements themselves, ADR-0028): raised for the ones flagged now, settled for the others.
+        if (!context.DryRun)
+        {
+            var issues = _currencyIssues.Select(i => new DataIssueInput(BillingDataIssues.Arrangement, i.Key, LegacyCurrencies.NotIso, i.Value.Key, i.Value.Value)).ToList();
+            foreach (var chunk in _currencyRecords.Chunk(1000))
+            {
+                var ids = chunk.ToHashSet();
+                await dataIssues.SyncMigrationIssuesAsync(BillingDataIssues.Arrangement, ids, issues.Where(i => ids.Contains(i.RecordId)).ToList(), ct,
+                    c => c == LegacyCurrencies.NotIso);
+            }
+        }
+    }
+
+    /// <summary>The arrangements whose legacy currencies this run checked, and the ones with no ISO code (legacy key, columns and codes).</summary>
+    private readonly HashSet<Guid> _currencyRecords = [];
+    private readonly Dictionary<Guid, KeyValuePair<string, string>> _currencyIssues = [];
+
+    /// <summary>
+    /// Checks the legacy currencies an arrangement takes (billing-methods-m3b.md §6.1): with an ISO code each, nothing is left to confirm;
+    /// one without keeps the placeholder, flags the arrangement (emission refuses it) and reports a Problem and a Data Issue, unless a
+    /// User already confirmed its currency. <paramref name="settle"/> false only adds findings (the caps' invoice currencies).
+    /// </summary>
+    private void CheckCurrencies(EntityReport report, BillingArrangement arrangement, string legacyKey, LegacyCurrencies map, bool settle,
+        params (string Column, string? Legacy, ArrangementCurrencyField Field)[] values)
+    {
+        _currencyRecords.Add(arrangement.Id);
+        var unmapped = new List<string>();
+        foreach (var field in values.Select(v => v.Field).Distinct())
+        {
+            var columns = values.Where(v => v.Field == field && map.Unmapped(v.Legacy)).Select(v => $"{v.Column}={v.Legacy}").ToList();
+            if (columns.Count == 0)
+            {
+                if (settle)
+                {
+                    arrangement.CurrencyMapped(field);
+                }
+            }
+            else if (arrangement.CheckOf(field) != CurrencyCheck.Confirmed) // a User confirmed it: theirs (ADR-0017)
+            {
+                arrangement.MarkCurrencyUnconfirmed(field);
+                unmapped.AddRange(columns);
+            }
+        }
+
+        if (unmapped.Count == 0)
+        {
+            return;
+        }
+
+        report.Problem(LegacyCurrencies.NotIso, legacyKey);
+        var value = _currencyIssues.TryGetValue(arrangement.Id, out var before) ? $"{before.Value}; {string.Join("; ", unmapped)}" : string.Join("; ", unmapped);
+        _currencyIssues[arrangement.Id] = new(legacyKey, value);
     }
 
     private const string ChildReason = "Caso filho faturado pelas regras do caso principal";
@@ -392,9 +452,13 @@ internal sealed partial class BillingArrangementsPreload(
             }
 
             report.Totals["rulesToCreate"] = rules.Count;
-            foreach (var _ in rules)
+            foreach (var rule in rules)
             {
                 report.CountCreated();
+                if (_ld12Currencies.Unmapped(rule.Currency))
+                {
+                    report.Problem(LegacyCurrencies.NotIso, rule.Id); // as the Pre-load will (the scan predicts Indicators' mapping)
+                }
             }
 
             return new(inRule, null, []);
@@ -571,7 +635,10 @@ internal sealed partial class BillingArrangementsPreload(
                 continue;
             }
 
-            var currency = rule.Currency is { Length: 3 } iso && iso.All(char.IsAsciiLetterUpper) ? iso : BillingArrangement.DefaultCurrency;
+            // The rule's currency through Indicators' legacy currencies; one with no ISO code is never replaced by a guess: the arrangement
+            // keeps the one it has (a new one the firm's default, as a placeholder), its Matters get a Data Issue and the Cutover waits.
+            var currency = _ld12Currencies.IsoFor(rule.Currency)
+                ?? (existing.TryGetValue(rule.Id, out var held) ? held.Currency : BillingArrangement.DefaultCurrency);
             var shares = Shares(rule, payors[rule.Id].ToList(), clientIds, clientPersons, client, findings, currency);
             var data = new ArrangementData(
                 ArrangementName(rule), rule.FeeTypeCode is { } code && FeeTypeCodes.TryGetValue(code, out var seeded) && feeTypes.TryGetValue(seeded, out var type) ? type : null,
@@ -590,6 +657,7 @@ internal sealed partial class BillingArrangementsPreload(
             }
 
             arrangement.StopFromPreload(rule.Stop); // until a User changes it (BA §4.4)
+            CheckCurrencies(report, arrangement, rule.Id, _ld12Currencies, settle: true, ("ID_MOEDA", rule.Currency, ArrangementCurrencyField.Currency));
             if (!rule.Active && arrangement.Active)
             {
                 arrangement.Deactivate(InactiveInLegacy, Actor, now);

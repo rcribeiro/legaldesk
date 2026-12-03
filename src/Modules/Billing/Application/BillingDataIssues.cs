@@ -7,6 +7,15 @@ namespace LegalDesk.Modules.Billing.Application;
 /// <summary>The Data Issues Billing's Pre-load raises on its own records (ADR-0028; docs/specs/prebill-emission.md §6.1).</summary>
 public static class BillingDataIssues
 {
+    /// <summary>A Billing Arrangement itself (its currencies, billing-methods-m3b.md §6.1).</summary>
+    public const string Arrangement = "billing-arrangement";
+
+    /// <summary>
+    /// A legacy currency of the arrangement or Rate Table has no ISO 4217 code: the record kept a placeholder and is flagged
+    /// (<c>CurrencyCheck.Unconfirmed</c>) until a User picks or confirms the currency, or a Pre-load re-run finds an ISO code.
+    /// </summary>
+    public const string CurrencyNotIso = "currency-not-iso";
+
     /// <summary>A Fixed-fee Instalment migrated from LegalDesk 12 (<c>CAD_REGRA_FATURAMENTO_PARCELA</c>) or SISJURI (<c>SSJR.FAT_CONDVENCIMENTOS</c>).</summary>
     public const string Instalment = "fixed-fee-instalment";
 
@@ -69,11 +78,24 @@ public static class BillingDataIssues
 /// <summary>Names a migrated Fixed-fee Instalment in the Data Issues list: "Parcela 3 · 0016", linking to its arrangement.</summary>
 internal sealed class InstalmentDataIssueRecords(BillingDbContext db) : IDataIssueRecords
 {
-    public IReadOnlyCollection<string> Entities { get; } = [BillingDataIssues.Instalment];
+    public IReadOnlyCollection<string> Entities { get; } = [BillingDataIssues.Instalment, BillingDataIssues.Arrangement];
 
     public async Task<IReadOnlyDictionary<Guid, DataIssueRecord>> DescribeAsync(string entity, IReadOnlyCollection<Guid> recordIds, CancellationToken ct)
     {
         var result = new Dictionary<Guid, DataIssueRecord>();
+        if (entity == BillingDataIssues.Arrangement)
+        {
+            foreach (var chunk in recordIds.Chunk(500))
+            {
+                foreach (var a in await db.Arrangements.AsNoTracking().Where(a => chunk.Contains(a.Id)).Select(a => new { a.Id, a.Code, a.Name }).ToListAsync(ct))
+                {
+                    result[a.Id] = new DataIssueRecord($"{a.Code} · {a.Name}", $"/billing-arrangements/{a.Id}");
+                }
+            }
+
+            return result;
+        }
+
         foreach (var chunk in recordIds.Chunk(500))
         {
             var ids = chunk.ToList();

@@ -39,6 +39,9 @@ internal sealed class EmissionGenerator(
     public const string InstalmentNotApproved = "instalment-not-approved";
     public const string MissingExchangeRate = "missing-exchange-rate";
     public const string RateTableCurrency = "rate-table-currency";
+
+    /// <summary>The arrangement, or a Rate Table its Matters use, keeps a currency the Pre-load could only keep as a placeholder (<see cref="CurrencyCheck"/>).</summary>
+    public const string CurrencyNotIso = BillingDataIssues.CurrencyNotIso;
     public const string ValuationPending = "valuation-pending";
 
     public async Task<PrebillUnitResult?> PrepareAsync(PrebillBatch batch, BillingArrangement arrangement, IReadOnlyList<MatterDays> feesRanges, CancellationToken ct)
@@ -94,6 +97,32 @@ internal sealed class EmissionGenerator(
         }
 
         var matterIds = ranges.Select(r => r.MatterId).Distinct().ToList();
+
+        // A migrated currency with no ISO code (billing-methods-m3b.md §6.1) is never billed until a User confirms it: the arrangement's own,
+        // or a Rate Table's that its Matters or Client use. One small query (no flagged table: nothing more).
+        if (arrangement.CurrencyUnconfirmed)
+        {
+            issues.Add(new(CurrencyNotIso, firstMatter, month, 0, Json(new
+            {
+                arrangement = arrangement.Code,
+                currency = arrangement.CurrencyCheck == CurrencyCheck.Unconfirmed ? arrangement.Currency : null,
+                capCurrency = arrangement.CapCurrencyCheck == CurrencyCheck.Unconfirmed ? arrangement.CapCurrency ?? arrangement.Currency : null,
+            })));
+        }
+
+        var flagged = await db.RateTables.AsNoTracking().Where(t => t.CurrencyCheck == CurrencyCheck.Unconfirmed).Select(t => new { t.Id, t.Code }).ToListAsync(ct);
+        if (flagged.Count > 0)
+        {
+            var flaggedIds = flagged.Select(t => t.Id).ToList();
+            var used = await db.MatterRateTerms.AsNoTracking().Where(t => matterIds.Contains(t.MatterId) && flaggedIds.Contains(t.RateTableId)).Select(t => t.RateTableId)
+                .Concat(db.ClientRateDefaults.AsNoTracking().Where(d => d.ClientId == arrangement.ClientId && flaggedIds.Contains(d.RateTableId)).Select(d => d.RateTableId))
+                .Distinct().ToListAsync(ct);
+            if (used.Count > 0)
+            {
+                issues.Add(new(CurrencyNotIso, firstMatter, month, 0, Json(new { rateTables = flagged.Where(t => used.Contains(t.Id)).Select(t => t.Code).Order(StringComparer.Ordinal).ToList() })));
+            }
+        }
+
         var values = await settings.GetAsync(ct);
         var noCorrection = arrangement.FixedCorrection == FixedFeeCorrection.None;
         // Instalments: fixed by instalments and Misto's fixed part. Only the former's instalments take the time of their period.

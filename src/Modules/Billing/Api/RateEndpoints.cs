@@ -42,6 +42,10 @@ internal static class RateEndpoints
         edit.MapPut("/{id:guid}", async (Guid id, UpdateRateTableRequest request, RateTableService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.UpdateAsync(id, request.Version ?? 0, request.ToData(), FeeTypeEndpoints.ActorOf(http), ct)));
 
+        // A migrated table whose legacy currency has no ISO code: the User confirms the currency (the one shown or another), once.
+        edit.MapPost("/{id:guid}/confirm-currency", async (Guid id, ConfirmCurrencyRequest request, RateTableService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.ConfirmCurrencyAsync(id, request.Version ?? 0, request.Currency, FeeTypeEndpoints.ActorOf(http), ct)));
+
         edit.MapPut("/{id:guid}/versions/{month}", async (Guid id, string month, RateVersionRequest request, RateTableService service, HttpContext http, CancellationToken ct) =>
             ParseMonth(month) is { } m
                 ? ToHttp(await service.SetVersionAsync(id, request.Version ?? 0, m, request.Rates ?? [], FeeTypeEndpoints.ActorOf(http), ct))
@@ -147,20 +151,25 @@ internal sealed record MatterRateTermsRequest(IReadOnlyList<MatterRateTermsInput
 
 internal sealed record ClientRateDefaultRequest(int? Version, Guid? RateTableId);
 
-internal sealed record RateTableSummaryResponse(Guid Id, int Version, string Code, string Name, string Currency, bool Active, DateOnly LatestVersion, string? LegacyId)
+internal sealed record RateTableSummaryResponse(
+    Guid Id, int Version, string Code, string Name, string Currency, bool Active, DateOnly LatestVersion, string? LegacyId, CurrencyCheck CurrencyCheck)
 {
-    public static RateTableSummaryResponse From(RateTable t) => new(t.Id, t.Version, t.Code, t.Name, t.Currency, t.Active, t.LatestVersionFrom, t.LegacyId);
+    public static RateTableSummaryResponse From(RateTable t) => new(t.Id, t.Version, t.Code, t.Name, t.Currency, t.Active, t.LatestVersionFrom, t.LegacyId, t.CurrencyCheck);
 }
+
+internal sealed record ConfirmCurrencyRequest(int? Version, string? Currency);
 
 internal sealed record RateVersionResponse(DateOnly EffectiveFrom, IReadOnlyList<CategoryRateResponse> Rates);
 
 internal sealed record CategoryRateResponse(Guid CategoryId, decimal Rate);
 
 internal sealed record RateTableResponse(
-    Guid Id, int Version, string Code, string Name, string Currency, bool Active, DateOnly LatestVersion, string? LegacyId, IReadOnlyList<RateVersionResponse> Versions)
+    Guid Id, int Version, string Code, string Name, string Currency, bool Active, DateOnly LatestVersion, string? LegacyId, IReadOnlyList<RateVersionResponse> Versions,
+    CurrencyCheck CurrencyCheck)
 {
     public static RateTableResponse From(RateTable t) => new(t.Id, t.Version, t.Code, t.Name, t.Currency, t.Active, t.LatestVersionFrom, t.LegacyId,
-        [.. t.Versions.OrderByDescending(v => v.EffectiveFrom).Select(v => new RateVersionResponse(v.EffectiveFrom, [.. v.Rates.Select(r => new CategoryRateResponse(r.CategoryId, r.Rate))]))]);
+        [.. t.Versions.OrderByDescending(v => v.EffectiveFrom).Select(v => new RateVersionResponse(v.EffectiveFrom, [.. v.Rates.Select(r => new CategoryRateResponse(r.CategoryId, r.Rate))]))],
+        t.CurrencyCheck);
 }
 
 internal sealed record RateChangeResponse(Guid Id, RateChangeKind Kind, DateOnly? Month, string? Detail, string ChangedBy, DateTimeOffset ChangedAt)

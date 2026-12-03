@@ -29,6 +29,7 @@ export const BILLING_ISSUE_CODES = [
   "cap-exhausted",
   "cap-consumption-unknown",
   "cap-ledger-mismatch",
+  "currency-not-iso",
 ] as const;
 
 export type BillingIssueCode = (typeof BILLING_ISSUE_CODES)[number];
@@ -82,6 +83,7 @@ export function fixLink(issue: Pick<BillingIssue, "code" | "matter" | "arrangeme
     case "arrangement-not-ready":
     case "fixed-fee-incomplete":
     case "instalment-not-approved":
+    case "currency-not-iso":
       return issue.arrangement ? `/billing-arrangements/${issue.arrangement.id}` : null;
     case "time-not-reviewed":
       return issue.matter ? `/time-entries/matter-review/${issue.matter.id}` : null;
@@ -235,6 +237,10 @@ export const billingIssueMessages = defineMessages({
     "help.cap-ledger-mismatch":
       "A conferência de toda noite somou os movimentos do limite desta regra e o resultado não bate com o consumido ou com o saldo a faturar que a regra mostra. Nada foi corrigido sozinho, e as pré-faturas seguem usando os valores da regra. Avise o suporte, com o número da regra.",
     "fix.cap-ledger-mismatch": "Fale com o suporte",
+    "code.currency-not-iso": "Moeda trazida sem código ISO a confirmar",
+    "help.currency-not-iso":
+      "A moeda desta regra, ou de uma tabela de honorários que os casos dela usam, veio do sistema anterior sem código ISO 4217, e a carga guardou a moeda padrão do escritório só para não perder o registro. Até alguém confirmar a moeda, a regra não é faturada. Na regra, escolha a moeda ou marque Confirmar moeda e salve; na tabela, use Confirmar moeda.",
+    "fix.currency-not-iso": "A moeda da regra ou da tabela de honorários",
     "code.prebill-not-reconciled": "Pré-fatura não conferiu",
     "help.prebill-not-reconciled":
       "Antes de gravar a pré-fatura, a conferência dos totais (lançamentos, casos, descontos e pagadores) não fechou, e nada foi gravado.",
@@ -385,6 +391,10 @@ export const billingIssueMessages = defineMessages({
     "help.cap-ledger-mismatch":
       "The nightly check added up this arrangement's fee cap movements and the result doesn't match the amount used or the carried-over amount the arrangement shows. Nothing was corrected on its own, and prebills keep using the arrangement's amounts. Tell support, with the arrangement's number.",
     "fix.cap-ledger-mismatch": "Contact support",
+    "code.currency-not-iso": "Migrated currency with no ISO code to confirm",
+    "help.currency-not-iso":
+      "This arrangement's currency, or that of a rate table its matters use, came from the previous system with no ISO 4217 code, and the pre-load kept the firm's default currency only so the record wasn't lost. Until someone confirms the currency, the arrangement isn't billed. On the arrangement, choose the currency or check Confirm currency and save; on the table, use Confirm currency.",
+    "fix.currency-not-iso": "The arrangement's or rate table's currency",
     "code.prebill-not-reconciled": "Prebill didn't reconcile",
     "help.prebill-not-reconciled":
       "Before saving the prebill, the check of its totals (entries, matters, discounts and payors) didn't add up, so nothing was saved.",
@@ -535,6 +545,10 @@ export const billingIssueMessages = defineMessages({
     "help.cap-ledger-mismatch":
       "La revisión de cada noche sumó los movimientos del tope de este acuerdo y el resultado no coincide con lo consumido o con el saldo a facturar que muestra el acuerdo. No se corrigió nada solo, y las prefacturas siguen usando los montos del acuerdo. Avisa a soporte, con el número del acuerdo.",
     "fix.cap-ledger-mismatch": "Contacta a soporte",
+    "code.currency-not-iso": "Moneda migrada sin código ISO por confirmar",
+    "help.currency-not-iso":
+      "La moneda de este acuerdo, o la de un tarifario que usan sus asuntos, vino del sistema anterior sin código ISO 4217, y la carga guardó la moneda predeterminada del estudio solo para no perder el registro. Hasta que alguien confirme la moneda, el acuerdo no se factura. En el acuerdo, elige la moneda o marca Confirmar moneda y guarda; en el tarifario, usa Confirmar moneda.",
+    "fix.currency-not-iso": "La moneda del acuerdo o del tarifario",
     "code.prebill-not-reconciled": "La prefactura no cuadró",
     "help.prebill-not-reconciled":
       "Antes de guardar la prefactura, la revisión de sus totales (registros, asuntos, descuentos y pagadores) no cuadró, y no se guardó nada.",

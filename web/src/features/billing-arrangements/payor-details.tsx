@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
+import { CurrencyPicker } from "@/components/currency/currency-picker";
 
 import { parseDecimalInput } from "./decimal-input.ts";
 import { billingMessages } from "./messages";
@@ -151,12 +152,13 @@ export function PayorDetails({
         <div className="grid gap-3 md:grid-cols-4">
           <label className="flex flex-col gap-1 text-xs">
             {m.currency}
-            <Input
-              maxLength={3}
+            <CurrencyPicker
+              optional
+              aria-label={`${m.currency}: ${payorName}`}
               placeholder={terms.currency}
               aria-invalid={!!errors[`payors[${index}].overrides.currency`]}
               value={overrides.currency}
-              onChange={(e) => onOverrides({ ...overrides, currency: e.target.value.toUpperCase() })}
+              onChange={(currency) => onOverrides({ ...overrides, currency })}
             />
             <span className="text-muted-foreground" data-testid={`effective-currency-${index}`}>
               {effective(overrides.currency.trim(), terms.currency, (v) => v)}

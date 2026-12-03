@@ -97,7 +97,7 @@ public sealed class InvoiceContactsApiTests(DatabaseFixture database)
         var arrangement = await api.OwnArrangementAsync((string)(await MatterAsync(api, client, "Consultoria Fictícia", ct))["id"]!, ct);
         string a = (string)client["person"]!["id"]!, b = (string)holding["person"]!["id"]!;
 
-        Assert.Equal("payors[1].overrides.currency:invalid-currency", Path(await ProblemAsync(await api.PutPayorsAsync(arrangement,
+        Assert.Equal("payors[1].overrides.currency:currency-unknown", Path(await ProblemAsync(await api.PutPayorsAsync(arrangement,
             [new { personId = a, share = 60m }, new { personId = b, share = 40m, overrides = new { currency = "US" } }], ct), ct)));
         var saved = await api.PutPayorsAsync(arrangement,
             [new { personId = a, share = 60m }, new { personId = b, share = 40m, overrides = new { currency = "usd" } }], ct).OkAsync(ct);

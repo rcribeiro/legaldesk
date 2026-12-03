@@ -306,6 +306,10 @@ internal sealed partial class BillingArrangementsPreload
             foreach (var group in groups)
             {
                 report.Count(group.Members.Count > 1 ? "groupsToCreate" : "casosAlone");
+                if (_sisjuriCurrencies.Unmapped(group.Mother.Currency) || _sisjuriCurrencies.Unmapped(group.Mother.CapCurrency))
+                {
+                    report.Problem(LegacyCurrencies.NotIso, group.Mother.Key); // as the Pre-load will (the scan predicts Indicators' mapping)
+                }
             }
 
             ReportFindings(report, findings);
@@ -409,8 +413,10 @@ internal sealed partial class BillingArrangementsPreload
             }
 
             var feeType = FeeTypeFor(mother) is { } code && feeTypes.TryGetValue(code, out var type) ? type : (Guid?)null;
-            var currency = mother.Currency is { Length: 3 } iso && iso.All(char.IsAsciiLetterUpper) ? iso : null;
-            var terms = MethodTermsFor(mother, FeeTypeFor(mother));
+            // The Caso's currency through Indicators' legacy currencies (R → BRL); none with an ISO code: kept as it is (a new group the
+            // firm's default, as a placeholder), with a Data Issue on its Matters and a Problem, never a guess.
+            var currency = _sisjuriCurrencies.IsoFor(mother.Currency);
+            var terms = MethodTermsFor(mother with { CapCurrency = _sisjuriCurrencies.IsoFor(mother.CapCurrency) }, FeeTypeFor(mother));
             if (terms.Invalid is { } invalidTerms)
             {
                 Find(mother.Key, MatterPayorIssues.MethodTermsInvalid, invalidTerms);
@@ -471,6 +477,14 @@ internal sealed partial class BillingArrangementsPreload
             else
             {
                 continue; // no own arrangement: Legal's step reported the Matter
+            }
+
+            var currencyChecks = (arrangement.CurrencyCheck, arrangement.CapCurrencyCheck);
+            CheckCurrencies(report, arrangement, mother.Key, _sisjuriCurrencies, settle: true,
+                ("MOEDA", mother.Currency, ArrangementCurrencyField.Currency), ("MOEDALIMITEHORA", mother.CapCurrency, ArrangementCurrencyField.CapCurrency));
+            if ((arrangement.CurrencyCheck, arrangement.CapCurrencyCheck) != currencyChecks)
+            {
+                touched.Add(arrangement.Id);
             }
 
             // Billing Stopped from the Caso whose settings the arrangement takes (BA §4.4), until a User changes it.
@@ -867,7 +881,7 @@ internal sealed partial class BillingArrangementsPreload
         {
             caps = new CapTerms
             {
-                Currency = c.CapCurrency is { Length: 3 } iso && iso.All(char.IsAsciiLetterUpper) ? iso : null,
+                Currency = c.CapCurrency, // already an ISO code, or null (the arrangement's)
                 OverallAmount = c.HourCap is > 0m ? Round(c.HourCap) : null,
                 OpeningConsumed = c.HourCap is > 0m ? Math.Max(decimal.Round(c.CapOpening ?? 0m, 2), 0m) : null,
                 InvoiceAmount = c.InvoiceCap is > 0m ? Round(c.InvoiceCap) : null,

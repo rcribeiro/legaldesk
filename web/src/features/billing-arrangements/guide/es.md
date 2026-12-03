@@ -13,6 +13,12 @@ La mayoría de los asuntos se queda solo con su acuerdo. Crea otros cuando el es
 
 Los valores de un acuerdo nuevo se **copian** del cliente al crearlo. Cambiar el cliente después no cambia los acuerdos existentes.
 
+## Moneda
+
+La **moneda** del acuerdo, la moneda propia de un pagador, la del honorario fijo y la de los topes se eligen de una lista: escribe el código (USD, BRL) o parte del nombre (dólar) y elige. La lista tiene las **monedas activas del estudio**, por código ISO 4217, con el nombre en el idioma del sistema ("BRL — real brasileño"). Una moneda que no está en la lista no se puede elegir; quien administra **Tipos de cambio e índices** activa otras en la pestaña Monedas (el enlace aparece al final de la lista para quien tiene ese acceso).
+
+Un acuerdo que ya está en una moneda desactivada después se sigue guardando con ella; solo no se puede volver a elegir. En los acuerdos traídos del sistema anterior, la moneda llega por las monedas migradas (la "R" de SISJURI pasa a BRL). Una moneda antigua sin código ISO nunca se cambia por otra: la carga guarda la moneda predeterminada del estudio solo para no perder el acuerdo, el acuerdo recibe un pendiente de registro con el código antiguo, y la puesta en marcha espera. Mientras tanto el acuerdo **no se factura** (pendiente de facturación "Moneda migrada sin código ISO por confirmar"). Para liberarlo, elige la moneda correcta o, si la mostrada es correcta, marca **Confirmar moneda** y guarda; guardar otra cosa no confirma la moneda. La moneda de los topes se confirma aparte, de la misma forma (**Confirmar moneda de los topes**): cambiar una de las monedas no confirma la otra. También lo resuelve informar el código ISO de esa moneda en Tipos de cambio e índices y volver a ejecutar la carga.
+
 ## Pagadores
 
 Los **pagadores** son de cada acuerdo: quién paga sus facturas y en qué porcentaje. Cada pagador es una persona con CPF o CNPJ (o extranjera), aparece una vez y tiene una **dirección de facturación**, que debe ser suya: **la factura y la NFS-e van a esa dirección**. Sin dirección elegida, vale la dirección principal.

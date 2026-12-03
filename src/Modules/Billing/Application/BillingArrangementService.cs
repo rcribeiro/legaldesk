@@ -18,7 +18,8 @@ namespace LegalDesk.Modules.Billing.Application;
 /// </summary>
 internal sealed partial class BillingArrangementService(
     BillingDbContext db, BillingClock clock, IPersonDirectory persons, IClientDirectory clients, IMatterDirectory matters, IDataIssues dataIssues,
-    IUnbilledWork work, CoverageCheck coverageCheck, ChildCoverage children, Microsoft.Extensions.Logging.ILogger<BillingArrangementService> logger)
+    IUnbilledWork work, CoverageCheck coverageCheck, ChildCoverage children, BillingCurrencies currencies,
+    Microsoft.Extensions.Logging.ILogger<BillingArrangementService> logger)
 {
     /// <summary>The export's amount columns: left out without <c>billing.view-amounts</c> (billing-methods-m3.md §3.8).</summary>
     private static readonly HashSet<string> AmountColumns =
@@ -255,7 +256,10 @@ internal sealed partial class BillingArrangementService(
     }
 
     /// <param name="amounts">Whether the editor sees amounts (<c>billing.view-amounts</c>): without it, the amounts sent are ignored and kept.</param>
-    public async Task<Outcome<ArrangementView>> UpdateAsync(Guid id, int version, ArrangementData data, IReadOnlyList<PayorData> payors, Actor actor, CancellationToken ct, bool amounts = true)
+    /// <param name="confirmCurrency">The User explicitly confirms a currency the Pre-load could only keep as a placeholder (<see cref="CurrencyCheck"/>).</param>
+    public async Task<Outcome<ArrangementView>> UpdateAsync(
+        Guid id, int version, ArrangementData data, IReadOnlyList<PayorData> payors, Actor actor, CancellationToken ct, bool amounts = true, bool confirmCurrency = false,
+        bool confirmCapCurrency = false)
     {
         var arrangement = await db.Arrangements.Include(a => a.Coverage).FirstOrDefaultAsync(a => a.Id == id, ct);
         if (arrangement is null)
@@ -276,7 +280,7 @@ internal sealed partial class BillingArrangementService(
         payors = await WithMainAddressesAsync(payors, ct);
         (payors, var warnings) = await DropArchivedChoicesAsync(payors, ct);
         warnings.AddRange(await PayorsWithoutTaxIdAsync(payors, ct));
-        var problems = await ValidateAsync(arrangement.ClientId, arrangement.Id, data, payors, ct, arrangement.Coverage.Select(c => c.MatterId).ToHashSet());
+        var problems = await ValidateAsync(arrangement.ClientId, arrangement.Id, data, payors, ct, arrangement.Coverage.Select(c => c.MatterId).ToHashSet(), arrangement);
         if (problems.Count > 0)
         {
             return Outcome<ArrangementView>.Invalid(problems);
@@ -304,7 +308,28 @@ internal sealed partial class BillingArrangementService(
 
         var payorsBefore = PayorsKey(arrangement.Payors);
         var before = await DescribeAsync(arrangement, ct);
+        var currenciesBefore = (arrangement.Currency, arrangement.CapCurrency);
         arrangement.Update(data, payors, actor.Login, clock.Now);
+        // A placeholder currency from the Pre-load is settled only by the User's explicit choice of that field: picking another value
+        // there or confirming the one shown ("Confirmar moeda"). An unrelated save, or a change to the other field, keeps it flagged.
+        var confirmedLines = new List<JsonObject>();
+        if ((confirmCurrency || currenciesBefore.Currency != arrangement.Currency) && arrangement.ConfirmCurrency(ArrangementCurrencyField.Currency))
+        {
+            confirmedLines.Add(HistoryDetail.Field("currencyConfirmed", "", arrangement.Currency));
+        }
+
+        if ((confirmCapCurrency || currenciesBefore.CapCurrency != arrangement.CapCurrency) && arrangement.ConfirmCurrency(ArrangementCurrencyField.CapCurrency))
+        {
+            confirmedLines.Add(HistoryDetail.Field("capCurrencyConfirmed", "", arrangement.CapCurrency ?? arrangement.Currency));
+        }
+
+        var currencyConfirmed = confirmedLines.Count > 0 && !arrangement.CurrencyUnconfirmed;
+        if (confirmedLines.Count > 0)
+        {
+            db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.Updated, null,
+                HistoryDetail.Serialize(confirmedLines, BillingArrangement.TextMaxLength), actor.Login, clock.Now));
+        }
+
         if (PayorsKey(arrangement.Payors) != payorsBefore)
         {
             arrangement.MarkPayorsChangedByUser(); // the Pre-load no longer replaces them (ADR-0017)
@@ -331,6 +356,11 @@ internal sealed partial class BillingArrangementService(
         foreach (var matterId in arrangement.Coverage.Where(c => c.ItemKind == ItemKind.Fees).Select(c => c.MatterId).Distinct())
         {
             await dataIssues.ResolveAsync(MatterPayorIssues.Entity, matterId, MatterPayorIssues.Codes, actor.Login, ct);
+        }
+
+        if (currencyConfirmed)
+        {
+            await dataIssues.ResolveAsync(BillingDataIssues.Arrangement, arrangement.Id, [BillingDataIssues.CurrencyNotIso], actor.Login, ct);
         }
 
         await ResolveRepairedAsync(arrangement.Id, actor.Login, ct);
@@ -985,7 +1015,8 @@ internal sealed partial class BillingArrangementService(
         (notes.TryGetValue(arrangementId, out var list) ? list : notes[arrangementId] = []).Add(line);
 
     private async Task<List<FieldProblem>> ValidateAsync(
-        Guid clientId, Guid? arrangementId, ArrangementData data, IReadOnlyList<PayorData> payors, CancellationToken ct, IReadOnlySet<Guid>? coveredMatters = null)
+        Guid clientId, Guid? arrangementId, ArrangementData data, IReadOnlyList<PayorData> payors, CancellationToken ct, IReadOnlySet<Guid>? coveredMatters = null,
+        BillingArrangement? current = null)
     {
         coveredMatters ??= new HashSet<Guid>();
         var problems = new List<FieldProblem>();
@@ -1020,10 +1051,22 @@ internal sealed partial class BillingArrangementService(
             problems.Add(new("feeTypeId", "fee-type-inactive", "This Fee Type is inactive and can't be chosen."));
         }
 
-        var currency = data.Currency?.Trim() ?? "";
-        if (currency.Length != 3 || !currency.All(char.IsAsciiLetter))
+        if (string.IsNullOrWhiteSpace(data.Currency))
         {
-            problems.Add(new("currency", "invalid-currency", "Use the currency's three-letter code, for example BRL or USD."));
+            problems.Add(new("currency", "required", "Choose the currency."));
+        }
+
+        // Every currency the arrangement names is an active ISO currency of the Tenant, or the one the record already holds.
+        var kept = current?.Payors.GroupBy(p => p.PersonId).ToDictionary(g => g.Key, g => g.Select(p => p.CurrencyOverride).FirstOrDefault(c => c is not null))
+            ?? new Dictionary<Guid, string?>();
+        foreach (var (path, value, before) in new[] { ("currency", data.Currency, current?.Currency), ("fixedFee.currency", data.FixedFee?.Currency, current?.FixedFee.Currency),
+            ("caps.currency", data.Caps?.Currency, current?.CapCurrency) }
+            .Concat(payors.Select((p, i) => ($"payors[{i}].overrides.currency", p.Overrides?.Currency, kept.GetValueOrDefault(p.PersonId)))))
+        {
+            if (await currencies.CheckAsync(path, value, before, ct) is { } problem)
+            {
+                problems.Add(problem);
+            }
         }
 
         if (!BillingArrangement.Languages.Contains(data.InvoiceLanguage))
@@ -1072,11 +1115,6 @@ internal sealed partial class BillingArrangementService(
     /// <summary>Spec §4.1: each value that is there is valid; what is missing only keeps the arrangement incomplete.</summary>
     private static IEnumerable<FieldProblem> ValidateFixedFee(FixedFeeTerms t)
     {
-        if (t.Currency is { } c && !string.IsNullOrWhiteSpace(c) && (c.Trim().Length != 3 || !c.Trim().All(char.IsAsciiLetter)))
-        {
-            yield return new("fixedFee.currency", "invalid-currency", "Use the currency's three-letter code, for example BRL or USD.");
-        }
-
         if (t.BaseValue is { } v && (v <= 0 || decimal.Round(v, 2) != v || v > 999_999_999_999m))
         {
             yield return new("fixedFee.baseValue", "invalid-value", "More than zero, with up to two decimals.");
@@ -1273,11 +1311,6 @@ internal sealed partial class BillingArrangementService(
 
             if (payor.Overrides is { } o)
             {
-                if (o.Currency is { } currency && (currency.Length != 3 || !currency.All(char.IsAsciiLetter)))
-                {
-                    problems.Add(new($"payors[{i}].overrides.currency", "invalid-currency", "Use the currency's three-letter code, for example BRL or USD."));
-                }
-
                 if (o.Discount is { } discount && (discount < -99.99m || discount > 100m || discount == 0m || decimal.Round(discount, 2) != discount))
                 {
                     problems.Add(new($"payors[{i}].overrides.discount", "invalid-value", "A percentage from -99.99 (a surcharge) to 100.00, not zero, with up to two decimals."));
@@ -1605,6 +1638,8 @@ internal sealed partial class BillingArrangementService(
             a.Excess, a.Minimum, a.Caps, CapStateView.Of(a.CapOverallAmount, a.CapOpeningConsumed, a.CapLegacyConsumed, a.CapsFromPreload, a.CapReserved, a.CarriedBalance),
             a.Stopped, a.StoppedFromPreload)
         {
+            CurrencyCheck = a.CurrencyCheck,
+            CapCurrencyCheck = a.CapCurrencyCheck,
             MinimumPending = await MinimumPendingAsync(a, feeType, ct),
         };
     }
@@ -1773,6 +1808,12 @@ public sealed record ArrangementView(
     public bool AmountsHidden { get; init; }
 
     /// <summary>A minimum-value arrangement's ended periods not billed yet; null for another method.</summary>
+    /// <summary>Unconfirmed: the Pre-load kept a placeholder currency; emission refuses the arrangement until a User confirms it.</summary>
+    public CurrencyCheck CurrencyCheck { get; init; }
+
+    /// <summary>The same for the caps' currency.</summary>
+    public CurrencyCheck CapCurrencyCheck { get; init; }
+
     public MinimumPendingView? MinimumPending { get; init; }
 }
 

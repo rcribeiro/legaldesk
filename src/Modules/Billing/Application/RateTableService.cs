@@ -2,6 +2,7 @@ using System.Globalization;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Contracts;
+using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,7 +12,7 @@ namespace LegalDesk.Modules.Billing.Application;
 /// Rate Tables and their versions by month (ADR-0039; docs/specs/rates-and-valuation.md, "Rate Table"). Read with <c>rates.view</c>,
 /// changed with <c>rates.edit</c>. Every change is a <see cref="RateChange"/> row.
 /// </summary>
-internal sealed class RateTableService(BillingDbContext db, BillingClock clock, ICategoryDirectory categories)
+internal sealed class RateTableService(BillingDbContext db, BillingClock clock, ICategoryDirectory categories, BillingCurrencies currencies, IDataIssues dataIssues)
 {
     /// <summary>The largest rate a table accepts: numeric(18,4) leaves 14 integer digits.</summary>
     public const decimal MaxRate = 99_999_999_999_999m;
@@ -70,10 +71,14 @@ internal sealed class RateTableService(BillingDbContext db, BillingClock clock, 
     public async Task<Outcome<RateTable>> CreateAsync(RateTableData data, string? currency, DateOnly? firstMonth, Actor actor, CancellationToken ct)
     {
         var problems = await ValidateAsync(data, null, ct);
-        var code = currency?.Trim() ?? "";
-        if (code.Length != 3 || !code.All(char.IsAsciiLetter))
+        var code = currency?.Trim().ToUpperInvariant() ?? "";
+        if (code.Length == 0)
         {
-            problems.Add(new("currency", "invalid-currency", "Use the currency's three-letter code, for example BRL or USD."));
+            problems.Add(new("currency", "required", "Choose the table's currency."));
+        }
+        else if (await currencies.CheckAsync("currency", code, null, ct) is { } unknown)
+        {
+            problems.Add(unknown);
         }
 
         if (firstMonth is null)
@@ -91,6 +96,51 @@ internal sealed class RateTableService(BillingDbContext db, BillingClock clock, 
         db.RateChanges.Add(RateChange.Record(RateSubject.RateTable, table.Id, RateChangeKind.Created, Months.Start(firstMonth.Value),
             $"code: → {table.Code}\nname: → {table.Name}\ncurrency: → {table.Currency}", actor.Login, clock.Now));
         return await SaveAsync(table, ct);
+    }
+
+    /// <summary>
+    /// "Confirmar moeda" on a table the Pre-load flagged (its legacy currency had no ISO code): the currency shown or another active ISO one.
+    /// The flag and its Data Issue are settled only here (or by a Pre-load re-run that finds the ISO code), never by another save.
+    /// </summary>
+    public async Task<Outcome<RateTable>> ConfirmCurrencyAsync(Guid id, int version, string? currency, Actor actor, CancellationToken ct)
+    {
+        var table = await db.RateTables.Include(t => t.Versions).ThenInclude(v => v.Rates).AsSplitQuery().FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (table is null)
+        {
+            return Outcome<RateTable>.Missing();
+        }
+
+        if (table.Version != version)
+        {
+            return Outcome<RateTable>.Conflict();
+        }
+
+        if (table.CurrencyCheck != CurrencyCheck.Unconfirmed)
+        {
+            return Outcome<RateTable>.Invalid("currency", "currency-already-confirmed", "This table's currency needs no confirmation.");
+        }
+
+        var code = currency?.Trim().ToUpperInvariant() ?? "";
+        if (code.Length == 0)
+        {
+            return Outcome<RateTable>.Invalid("currency", "required", "Choose the table's currency.");
+        }
+
+        if (await currencies.CheckAsync("currency", code, null, ct) is { } unknown)
+        {
+            return Outcome<RateTable>.Invalid([unknown]);
+        }
+
+        var before = table.Currency;
+        table.ConfirmCurrency(code, actor.Login, clock.Now);
+        db.RateChanges.Add(RateChange.Record(RateSubject.RateTable, table.Id, RateChangeKind.Updated, null, $"currency: {before} → {code} (confirmed)", actor.Login, clock.Now));
+        var saved = await SaveAsync(table, ct);
+        if (saved.Value is not null)
+        {
+            await dataIssues.ResolveAsync(Preload.RatesPreload.TableEntity, table.Id, [BillingDataIssues.CurrencyNotIso], actor.Login, ct);
+        }
+
+        return saved;
     }
 
     public async Task<Outcome<RateTable>> UpdateAsync(Guid id, int version, RateTableData data, Actor actor, CancellationToken ct)

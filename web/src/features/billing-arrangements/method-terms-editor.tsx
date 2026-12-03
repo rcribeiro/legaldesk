@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/form";
 import { useI18n } from "@/i18n/i18n";
+import { CurrencyPicker } from "@/components/currency/currency-picker";
 
 import type { BillingMethod, CapState, ExcessTerms, MinimumPending, MinimumTerms } from "./api";
 import { CAP_METHODS, type MethodTermsRow } from "./method-terms-rows";
@@ -184,11 +185,13 @@ export function MethodTermsEditor({
         {field(
           "caps.currency",
           m.currency,
-          <Input
-            maxLength={3}
+          <CurrencyPicker
+            optional
+            aria-label={m.currency}
             value={value.capCurrency}
             placeholder={currency}
-            onChange={(e) => set({ capCurrency: e.target.value.toUpperCase() })}
+            onChange={(capCurrency) => set({ capCurrency })}
+            disabled={disabled}
           />,
         )}
         {field(

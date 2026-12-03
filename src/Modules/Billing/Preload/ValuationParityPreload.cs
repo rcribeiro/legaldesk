@@ -5,6 +5,7 @@ using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Indicators.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,7 +19,7 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// </summary>
 internal sealed class ValuationParityPreload(
     BillingDbContext db, BillingClock clock, ITimeEntryFacts entries, RateContextLoader loader, IProfessionalPeriods periods, ITenantSettings settings,
-    IDataIssues dataIssues, ICategoryDirectory categories, IProfessionalDirectory professionals) : IPreloadStep
+    IDataIssues dataIssues, ICategoryDirectory categories, IProfessionalDirectory professionals, ICurrencies tenantCurrencies) : IPreloadStep
 {
     private const string EntrySource = "ldesk.fat_timesheet";
 
@@ -47,6 +48,8 @@ internal sealed class ValuationParityPreload(
         var s = context.Source.Schema;
         var sisjuri = await ReadableAsync(context, "SELECT numero FROM rcr.time_sheet WHERE 1 = 0", ct);
         var currencies = await CurrencyCodesAsync(context, s, ct);
+        // Legacy currency codes compared as ISO codes, as the rates step stored them (SISJURI's R is BRL).
+        var legacyCurrencies = await LegacyCurrencies.LoadAsync(tenantCurrencies, sisjuri ? CurrencyLegacySources.Sisjuri : CurrencyLegacySources.LegalDesk12, context, ct);
 
         // A Readiness Scan values as the Pre-load will: SISJURI Tenants start with raw values (the rates step sets it).
         var rounding = sisjuri && context.DryRun ? ValuationRounding.Raw : BillingSettings.Of(await settings.GetAsync(ct));
@@ -85,7 +88,7 @@ internal sealed class ValuationParityPreload(
                 var ours = ValuationEngine.Evaluate(new(e.BilledAsProfessionalId, category, e.MatterId, e.WorkedOn, e.BillableMinutes, e.Billable), rate, rounding);
                 var old = legacy.GetValueOrDefault(e.LegacyId ?? "");
                 var table = rate.TermsFor(e.MatterId, month)?.RateTableId;
-                var outcome = Classify(e, ours, old, table is { } t && mismatches.Contains((e.BilledAsProfessionalId, month, t)));
+                var outcome = Classify(e, ours, old is { Currency: { } legacyCurrency } ? old with { Currency = legacyCurrencies.IsoFor(legacyCurrency) ?? legacyCurrency } : old, table is { } t && mismatches.Contains((e.BilledAsProfessionalId, month, t)));
                 var legacyId = e.LegacyId ?? e.Id.ToString();
 
                 // Literal codes, so the catalogue test sees each one (IntentionalDivergenceCatalogueTests).

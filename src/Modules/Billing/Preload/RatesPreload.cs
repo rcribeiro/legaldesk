@@ -7,6 +7,7 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Indicators.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,7 +22,7 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// </summary>
 internal sealed class RatesPreload(
     BillingDbContext db, BillingClock clock, IDataIssues dataIssues, IMatterDirectory matters, IProfessionalDirectory professionals,
-    ICategoryDirectory categories, IProfessionalPeriods periods, ITenantSettings settings) : IPreloadStep
+    ICategoryDirectory categories, IProfessionalPeriods periods, ITenantSettings settings, ICurrencies tenantCurrencies) : IPreloadStep
 {
     internal const string TableSource = "rcr.tabhonor";
     internal const string TermsSource = "rcr.pasta_anomes";
@@ -227,20 +228,36 @@ internal sealed class RatesPreload(
                 .AsSplitQuery().ToDictionaryAsync(t => t.LegacyId!, StringComparer.Ordinal, ct);
         var result = new Dictionary<string, RateTable>(StringComparer.Ordinal);
         _firstRun = existing.Count == 0;
+        var legacyCurrencies = await LegacyCurrencies.LoadAsync(tenantCurrencies, CurrencyLegacySources.Sisjuri, context, ct);
         await foreach (var r in context.Source.QueryAsync("SELECT tabela, moeda, observacao, status FROM rcr.tabhonor ORDER BY tabela", ct))
         {
             report.CountRead();
             var code = Text(r, "TABELA")!.Trim();
             var name = Text(r, "OBSERVACAO") is { Length: > 0 } o ? o[..Math.Min(o.Length, RateTable.NameMaxLength)] : code;
             var data = new RateTableData(code[..Math.Min(code.Length, RateTable.CodeMaxLength)], name, Text(r, "STATUS") is not ("I" or "N"));
+            // The table's currency through Indicators' legacy currencies (R → BRL). None with an ISO code: a Problem (the Cutover waits
+            // for the firm to give it one in Indicators) and a Data Issue with the legacy code; the table keeps the currency it had (a new
+            // one the firm's default, as a placeholder until the re-run), never a guess.
+            var legacyCurrency = Text(r, "MOEDA");
+            var iso = legacyCurrencies.IsoFor(legacyCurrency);
+            if (legacyCurrencies.Unmapped(legacyCurrency) && !(existing.TryGetValue(code, out var confirmed) && confirmed.CurrencyCheck == CurrencyCheck.Confirmed))
+            {
+                report.Problem(LegacyCurrencies.NotIso, code);
+            }
+
             if (existing.TryGetValue(code, out var table))
             {
                 table.Update(data, Actor, clock.Now);
+                if (iso is not null && table.CurrencyCheck != CurrencyCheck.Confirmed)
+                {
+                    table.CurrencyFromPreload(iso); // a table an earlier run created with the legacy code gets its ISO code
+                }
+
                 report.CountUpdated();
             }
             else
             {
-                table = RateTable.Create(data, Text(r, "MOEDA") ?? BillingArrangement.DefaultCurrency, new DateOnly(1900, 1, 1), Actor, clock.Now);
+                table = RateTable.Create(data, iso ?? BillingArrangement.DefaultCurrency, new DateOnly(1900, 1, 1), Actor, clock.Now);
                 table.SetLegacyKey(TableSource, code);
                 if (!context.DryRun)
                 {
@@ -251,6 +268,11 @@ internal sealed class RatesPreload(
             }
 
             result[code] = table;
+            if (legacyCurrencies.Unmapped(legacyCurrency) && table.CurrencyCheck != CurrencyCheck.Confirmed)
+            {
+                table.MarkCurrencyUnconfirmed(); // emission refuses the arrangements valued with it until a User confirms the currency
+                _issues.Add(new(TableEntity, table.Id, LegacyCurrencies.NotIso, code, $"MOEDA={legacyCurrency}"));
+            }
         }
 
         if (!context.DryRun)
