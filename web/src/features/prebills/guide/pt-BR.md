@@ -76,13 +76,30 @@ Cada caso da pré-fatura mostra seus honorários brutos, os **descontos** em lin
 - **Por que a pré-fatura mostra o mesmo desconto duas vezes?** Quando a pré-fatura cobre mais de um mês e os descontos em vigor mudam entre esses meses (um desconto que começa ou termina no meio do período, ou um desconto do caso que muda), cada mês recebe os seus: as horas de setembro têm o desconto de setembro, e as de outubro, o de outubro; uma parcela de honorário fixo conta no seu mês de referência. Cada linha mostra então o mês a que se refere, por exemplo "horas e parcelas de 09/2026", e a base daquele mês. Um desconto de valor fixo é dado uma vez na pré-fatura e repartido entre os meses em que vale. O desconto próprio de um pagador vale em todos os meses, também naqueles em que a regra não tem desconto, e aparece em uma linha por mês. Quando os descontos são os mesmos em todos os meses, há uma linha só por desconto.
 - Os descontos nunca passam do valor a que se aplicam: se passariam, a regra fica com a pendência **Descontos maiores que o valor**.
 
-Quando a regra tem mais de um **pagador**, cada caso mostra a parte de cada um, pela participação. Um pagador com desconto próprio tem o desconto calculado sobre a parte dele, no lugar dos descontos percentuais da regra. O quadro **Pagadores** mostra a participação, o desconto, a moeda, o idioma da fatura (com a indicação **da regra** ou **deste pagador**) e o contato principal.
+Quando a regra tem mais de um **pagador**, cada caso tem uma parte para cada um, pela participação. Um pagador com desconto próprio tem o desconto calculado sobre a parte dele, no lugar dos descontos percentuais da regra.
+
+- No topo da pré-fatura, **Maiores pagadores** mostra os pagadores com os maiores valores líquidos.
+- A aba **Pagadores** lista todos, com participação, desconto próprio e totais, e ordena por valor líquido. **Ver casos e condições** abre a moeda e o idioma da fatura do pagador (com a indicação **da regra** ou **deste pagador**), o contato principal e a parte dele em cada caso.
+- Na página de um caso, **Ver a parte de cada pagador** mostra quanto cabe a cada pagador naquele caso.
+
+A parte de cada pagador em cada caso é calculada pela mesma regra que gerou a pré-fatura, sempre que você a abre, e por isso sempre fecha com os totais do caso e do pagador.
 
 **O centavo que sobra.** Ao dividir um valor, cada parte é arredondada em centavos e as partes sempre somam exatamente o total. O centavo que sobra (ou falta) vai para a parte maior; em caso de empate, para o primeiro pagador da regra, ou para o caso de menor número. Por exemplo, R$ 100,01 dividido meio a meio fica R$ 50,00 para o primeiro pagador e R$ 50,01 para o segundo, pela ordem da regra.
 
+## Casos, profissionais e histórico
+
+A pré-fatura abre pelo resumo: totais, quantos casos, lançamentos e horas ela tem e os maiores pagadores. Embaixo, as abas:
+
+- **Casos**: os casos da pré-fatura, 50 por vez, com **Anteriores** e **Próximas**. Ordene por caso, horas ou valor líquido clicando no título da coluna. **Abrir** leva à página do caso.
+- **Profissionais**: as horas e o valor de cada profissional, por valor-hora.
+- **Pagadores**: veja acima.
+- **Histórico**: o que aconteceu com a pré-fatura, do mais recente ao mais antigo; **Carregar mais** traz os anteriores.
+
+A tela traz uma página por vez de cada aba, para continuar rápida mesmo numa pré-fatura com centenas de casos e pagadores.
+
 ## Ver os lançamentos
 
-Clique em **Ver lançamentos** num caso para ver as horas e parcelas dele, 50 por vez, com **Anteriores** e **Próximas**. Abrir outro caso fecha o anterior, para a tela continuar rápida mesmo numa pré-fatura com milhares de lançamentos. Cada lançamento mostra a data, o tipo de atividade e a descrição, o profissional, as horas faturáveis, o valor-hora, o valor e a situação da aprovação e da revisão por caso no momento da geração.
+A página de um caso mostra os totais e os descontos do caso e, em **Lançamentos**, as horas e parcelas dele. Role a lista para ver mais: a tela busca os lançamentos 100 por vez enquanto você rola e mantém só os que estão perto do que você vê, por isso continua rápida mesmo num caso com dezenas de milhares de lançamentos. Cada lançamento mostra a data, o tipo de atividade e a descrição, o profissional, as horas faturáveis, o valor-hora, o valor e a situação da aprovação e da revisão por caso no momento da geração.
 
 ## Exportar
 

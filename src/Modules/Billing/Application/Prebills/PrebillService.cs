@@ -155,11 +155,7 @@ internal sealed partial class PrebillService(
     /// per-Payor and per-Matter arrays. Never Payors × Matters: sections, Payors and lines have their own paged endpoints, so the
     /// summary's size does not grow with the Pre-bill (§4: ≤ 50 KB).
     /// </summary>
-    /// <param name="sections">
-    /// Deprecated, for the page of milestone 2 until the summary-first page ships (§8 step 4): also the first 500 sections with their
-    /// discount lines and their Payor amounts, computed on read (§3.8.9). Never asked by default.
-    /// </param>
-    public async Task<PrebillView?> GetAsync(Guid id, Actor actor, CancellationToken ct, bool sections = false)
+    public async Task<PrebillView?> GetAsync(Guid id, Actor actor, CancellationToken ct)
     {
         // The header with its arrangement's name in one query (the arrangement is a required foreign key).
         var read = await (from p in db.Prebills.AsNoTracking()
@@ -184,14 +180,13 @@ internal sealed partial class PrebillService(
             : [];
         var snapshot = SnapshotFor(prebill.Snapshot, amounts);
         var payorCount = snapshot?["payors"] is JsonArray all ? all.Count : top.Count;
-        if (snapshot is JsonObject o && !sections)
+        if (snapshot is JsonObject o)
         {
             // Hundreds of Payors with their contacts, hundreds of covered Matters: read on the Payors tab, one Payor at a time.
             o.Remove("payors");
             o.Remove("coverage");
         }
 
-        (List<PrebillSectionView> Sections, bool Truncated, List<PrebillPayorAmountView> PayorAmounts)? legacy = sections ? await LegacySectionsAsync(id, amounts, ct) : null;
         // Sections per state, without a reviewer and mine still open (the summary's cards, §3.15): one grouped query on (prebill_id, state).
         var me = await professionals.OfLoginAsync(actor.Login, ct);
         var byState = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id)
@@ -213,7 +208,6 @@ internal sealed partial class PrebillService(
             amounts ? new PrebillTotals(prebill.FeesGross, prebill.Discounts, prebill.FeesNet, prebill.Expenses, prebill.Total) : null,
             prebill.MatterCount, prebill.LineCount, prebill.Minutes, payorCount, prebill.ValuesChanged, amounts ? prebill.ValuesChangedBy : null,
             snapshot, prebill.EngineVersion, top.Select(t => PayorView(t, names, amounts)).ToList(),
-            legacy?.Sections, legacy?.Truncated ?? false, legacy?.PayorAmounts,
             issues, prebill.BatchId, prebill.GeneratedBy, prebill.GeneratedAt, prebill.CanceledBy, prebill.CanceledAt, prebill.CancelReason, prebill.Version, sectionStates);
     }
 
@@ -592,23 +586,14 @@ public sealed record PrebillTotals(decimal FeesGross, decimal Discounts, decimal
 /// <param name="Month">The month whose fees the line discounts (first day), when the Pre-bill is split by month; null otherwise.</param>
 public sealed record PrebillDiscountView(Guid? PayorId, string Source, string Label, decimal? Percent, decimal? Base, decimal? Amount, bool Itemised, int Position, DateOnly? Month);
 
-public sealed record PrebillSectionView(
-    Guid MatterId, string MatterCode, string MatterTitle, int Position, int Lines, int Minutes, decimal? FeesGross, decimal? Discounts, decimal? FeesNet,
-    IReadOnlyList<PrebillDiscountView> DiscountLines);
-
-public sealed record PrebillPayorAmountView(Guid PayorId, int PayorPosition, Guid MatterId, string ItemKind, decimal? Gross, decimal? Discounts, decimal? Net);
-
 /// <summary>
 /// The summary (prebill-review §3.14). <paramref name="Payors"/> counts the snapshot's Payors; <paramref name="TopPayors"/> are the
 /// first 10 by net (by position without amounts). The snapshot comes without <c>payors</c> and <c>coverage</c>.
-/// <paramref name="Sections"/>, <paramref name="SectionsTruncated"/> and <paramref name="PayorAmounts"/> are deprecated: null unless
-/// asked with <c>include=sections</c>; the paged section and Payor endpoints replace them, and plan step 4 removes them.
 /// </summary>
 public sealed record PrebillView(
     Guid Id, long Number, PrebillState State, PrebillClient? Client, ArrangementRef? Arrangement, DateOnly? FeesFrom, DateOnly FeesTo, IReadOnlyList<string> ItemKinds,
     string Currency, Guid? BillingAttorneyId, Guid? BillingOfficeId, PrebillTotals? Totals, int Matters, int Lines, int Minutes, int Payors, bool ValuesChanged,
     decimal? ValuesChangedBy, JsonNode? Snapshot, string EngineVersion, IReadOnlyList<PrebillPayorView> TopPayors,
-    IReadOnlyList<PrebillSectionView>? Sections, bool SectionsTruncated, IReadOnlyList<PrebillPayorAmountView>? PayorAmounts,
     IReadOnlyList<Guid> BillingIssueIds, Guid? BatchId, string GeneratedBy, DateTimeOffset GeneratedAt, string? CanceledBy, DateTimeOffset? CanceledAt,
     string? CancelReason, int Version, PrebillSectionCounts? SectionStates = null);
 
