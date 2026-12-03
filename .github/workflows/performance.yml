@@ -72,3 +72,26 @@ jobs:
 
       - name: Matter search performance (synthetic data only)
         run: make test-performance SIZE=${{ github.event.inputs.size || 'limit' }} DB=${{ matrix.database }}
+
+  prebill:
+    # docs/specs/prebill-review.md §4 "Weekly performance suite": a synthetic Pre-bill of 1,000,000 lines, 500 Matters and 500 Payors,
+    # emitted through the Item Stage (≤ 5 min, worker heap ≤ 100 MB) and re-spread at 500 × 500 (< 1 s). Sundays on PostgreSQL, and on demand.
+    name: Pre-bill at 1,000,000 lines
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * 0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build LegalDesk.sln
+
+      - name: Pre-bill performance case (synthetic data only)
+        run: dotnet test --project tests/Host.Api.Tests -- --filter-class "*PrebillEmissionPerformanceTests"
+        env:
+          LEGALDESK_PERF: "1"
+          LEGALDESK_PERF_PREBILL_LINES: ${{ github.event.inputs.rows || '1000000' }}

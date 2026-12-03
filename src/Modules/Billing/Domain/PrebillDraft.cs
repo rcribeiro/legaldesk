@@ -41,7 +41,15 @@ public sealed record PrebillDraft(
     IReadOnlyList<PrebillDraftPeriod>? Periods = null,
     IReadOnlyList<PrebillDraftCapMove>? CapMoves = null,
     PrebillMathTerms? Terms = null,
-    IReadOnlyList<StoredGroup>? Groups = null);
+    IReadOnlyList<StoredGroup>? Groups = null,
+    PrebillDraftStaged? Staged = null,
+    IReadOnlyDictionary<Guid, (decimal Gross, decimal Discounts)>? PayorSumsByMatter = null);
+
+/// <summary>
+/// The time lines left in the Item Stage (prebill-review §4 "Set-based emission"): the writer inserts them with one <c>INSERT … SELECT</c>
+/// and links the staged entries, so no line enters memory. Per Matter: its lines, minutes and exact value (the reconciliation's sums).
+/// </summary>
+public sealed record PrebillDraftStaged(PrebillLineKind Kind, int Count, IReadOnlyDictionary<Guid, (int Lines, int Minutes, decimal Value)> PerMatter);
 
 /// <summary>
 /// What the Pre-bill moves of its arrangement's caps (billing-methods-m3.md §3.4-3.6): the unit writes each as a Cap Ledger row and adds it
@@ -80,6 +88,7 @@ public sealed record PrebillDraftDiscount(
     Guid MatterId, Guid? PayorId, string Source, Guid? SourceId, string Label, decimal? Percent, decimal Base, decimal Amount, bool Itemised, int Position,
     DateOnly? Month = null);
 
+/// <summary>A Payor's amounts: per Matter, or (emission, <paramref name="MatterId"/> empty) its sums over the Pre-bill.</summary>
 public sealed record PrebillDraftPayorAmount(Guid PayorId, int PayorPosition, Guid MatterId, string ItemKind, decimal Gross, decimal Discounts);
 
 /// <summary>

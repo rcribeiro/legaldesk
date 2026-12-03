@@ -106,12 +106,14 @@ PilotFieldsApiTests	222
 PrebillAmountGateTests	0
 PrebillCoreApiTests	160
 PrebillEmissionApiTests	508
+PrebillEmissionPerformanceTests	1
 PrebillHoldTests	63
 PrebillLayersTests	2
 PrebillMathTests	2
 PrebillParityTests	0
 PrebillReadScaleTests	79
 PrebillRecomputeApiTests	120
+PrebillSetBasedTests	90
 PrebillSnapshotJsonTests	0
 ProductiveTimeApiTests	415
 ProfessionalApiTests	254

@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
@@ -18,6 +19,9 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
 {
     public const int MattersPerQuery = 100;
     public const int MaxPageSize = 5_000;
+
+    /// <summary>The set-based statements of a whole unit (a million entries at the target) run in the worker, under the job's timeout.</summary>
+    public static readonly TimeSpan StagedStatementTimeout = TimeSpan.FromMinutes(5);
 
     public async Task<IReadOnlyList<PrebillTimeItem>> PageTimeAsync(
         IReadOnlyList<MatterDays> ranges, PrebillTimeCursor? after, int pageSize, DbTransaction? transaction, CancellationToken ct)
@@ -113,6 +117,85 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
         }
     }
 
+    public async Task<int> StageAsync(IReadOnlyList<MatterDays> ranges, IReadOnlyList<MatterDays> deferred, DateOnly deferredBy, DbTransaction transaction, CancellationToken ct)
+    {
+        await using var context = await EnlistAsync(transaction, ct);
+        TimeExpenseDbContext c = context;
+        c.Database.SetCommandTimeout(StagedStatementTimeout);
+        await ItemStage.BeginAsync(c, ct);
+        var staged = 0;
+        var oracle = c.IsOracle();
+        string N(string name) => oracle ? name.ToUpperInvariant() : name;
+        foreach (var chunk in ranges.GroupBy(r => r.MatterId).Select(g => g.ToList()).Chunk(MattersPerQuery))
+        {
+            var all = chunk.SelectMany(g => g).ToList();
+
+            // 1. The ranges, by the (matter_id, worked_on) index: billable, Unbilled, free, not locked, any deferral ended by the range's end.
+            var parameters = new List<object>();
+            string P(object value)
+            {
+                parameters.Add(value);
+                return $"{{{parameters.Count - 1}}}";
+            }
+
+            var terms = all.Select(r => $"({N("e.matter_id")} = {P(r.MatterId)} AND {N("e.worked_on")} <= {P(r.To)}"
+                + (r.From is { } from ? $" AND {N("e.worked_on")} >= {P(from)}" : "")
+                + $" AND ({N("e.deferred_until")} IS NULL OR {N("e.deferred_until")} <= {P(r.To)}))");
+            var selectable = Selectable(N, P);
+            var sql = $"INSERT INTO {N("item_stage")} ({N(ItemStage.Columns)}) {Select(c, N)} WHERE ({string.Join(" OR ", terms)}) AND {selectable}";
+            staged += await c.Database.ExecuteSqlRawAsync(sql, parameters, ct); // identifiers only; every value is a parameter
+        }
+
+        // 2. The deferred entries before the ranges whose deferral ended by the batch's end (prebill-review §3.6), within the months this
+        //    arrangement covers (the caller's deferred ranges), by the (matter_id, deferred_until) index; one already staged is left out
+        //    (the stage's key would refuse it: a bug, never a double bill).
+        foreach (var chunk in deferred.GroupBy(r => r.MatterId).Select(g => g.ToList()).Chunk(MattersPerQuery))
+        {
+            var parameters = new List<object>();
+            string P(object value)
+            {
+                parameters.Add(value);
+                return $"{{{parameters.Count - 1}}}";
+            }
+
+            var terms = chunk.SelectMany(g => g).Select(r => $"({N("e.matter_id")} = {P(r.MatterId)} AND {N("e.worked_on")} <= {P(r.To)}"
+                + (r.From is { } from ? $" AND {N("e.worked_on")} >= {P(from)}" : "") + ")");
+            var selectable = Selectable(N, P);
+            var sql = $"INSERT INTO {N("item_stage")} ({N(ItemStage.Columns)}) {Select(c, N)} WHERE ({string.Join(" OR ", terms)}) AND {N("e.deferred_until")} IS NOT NULL"
+                + $" AND {N("e.deferred_until")} <= {P(deferredBy)} AND {selectable} AND NOT EXISTS (SELECT 1 FROM {N("item_stage")} s WHERE {N("s.id")} = {N("e.id")})";
+            staged += await c.Database.ExecuteSqlRawAsync(sql, parameters, ct); // identifiers only; every value is a parameter
+        }
+
+        await ItemStage.AnalyzeAsync(c, ct);
+        return staged;
+    }
+
+    public async Task LinkStagedAsync(int expected, DbTransaction transaction, CancellationToken ct)
+    {
+        await using var context = await EnlistAsync(transaction, ct);
+        TimeExpenseDbContext c = context;
+        c.Database.SetCommandTimeout(StagedStatementTimeout);
+        string N(string name) => c.IsOracle() ? name.ToUpperInvariant() : name;
+        // Only entries still free and at the staged version: each row's lock is taken by the update (spec §4 step 6).
+        var sql = $"UPDATE {N("time_entry")} SET {N("on_pre_bill")} = {{0}}, {N("version")} = {N("version")} + 1 WHERE {N("id")} IN "
+            + $"(SELECT {N("s.id")} FROM {N("item_stage")} s WHERE {N("s.item_version")} = {N("time_entry.version")}) "
+            + $"AND {N("on_pre_bill")} = {{1}} AND {N("billing_status")} = {{2}} AND {N("reviewed")} = {{1}}";
+        var linked = await c.Database.ExecuteSqlRawAsync(sql, [true, false, nameof(BillingStatus.Unbilled)], ct);
+        if (linked != expected)
+        {
+            throw new PrebillItemsChangedException(expected, linked);
+        }
+    }
+
+    /// <summary>The staged columns, from <c>time_entry e</c>.</summary>
+    private static string Select(TimeExpenseDbContext c, Func<string, string> n) =>
+        $"SELECT {n("e.id")}, {n("e.version")}, {n("e.matter_id")}, {n("e.worked_on")}, {ItemStage.MonthOf(c, n("e.worked_on"))}, {n("e.professional_id")}, {n("e.billed_as_professional_id")}, "
+        + $"COALESCE({n("e.billable_minutes")}, {n("e.duration_minutes")}), {n("e.approval_status")}, {n("e.billing_review_status")} FROM {n("time_entry")} e";
+
+    /// <summary>The same predicate as <see cref="Selectable(TimeExpenseDbContext)"/>, in SQL with parameters.</summary>
+    private static string Selectable(Func<string, string> n, Func<object, string> p) =>
+        $"{n("e.billable")} = {p(true)} AND {n("e.billing_status")} = {p(nameof(BillingStatus.Unbilled))} AND {n("e.on_pre_bill")} = {p(false)} AND {n("e.reviewed")} = {p(false)}";
+
     /// <summary>Billable, Unbilled, not on a Pre-bill and not locked by the fixed-fee review (spec §3.4 step 3).</summary>
     private static IQueryable<TimeEntry> Selectable(TimeExpenseDbContext context) =>
         context.TimeEntries.AsNoTracking().Where(e => e.Billable && e.BillingStatus == BillingStatus.Unbilled && !e.OnPreBill && !e.FixedFeeReviewed);
@@ -126,9 +209,15 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
         Expression? body = null;
         foreach (var range in ranges)
         {
+            // An entry deferred to a later Pre-bill waits until its deferral ends (prebill-review §3.6), as StageAsync does.
+            var deferred = Expression.Property(e, nameof(TimeEntry.DeferredUntil));
             Expression test = Expression.AndAlso(
-                Expression.Equal(matter, Parameter(range.MatterId)),
-                Expression.LessThanOrEqual(day, Parameter(range.To)));
+                Expression.AndAlso(
+                    Expression.Equal(matter, Parameter(range.MatterId)),
+                    Expression.LessThanOrEqual(day, Parameter(range.To))),
+                Expression.OrElse(
+                    Expression.Equal(deferred, Expression.Constant(null, typeof(DateOnly?))),
+                    Expression.LessThanOrEqual(deferred, Expression.Convert(Parameter(range.To), typeof(DateOnly?)))));
             if (range.From is { } from)
             {
                 test = Expression.AndAlso(test, Expression.GreaterThanOrEqual(day, Parameter(from)));

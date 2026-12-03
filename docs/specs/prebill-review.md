@@ -981,7 +981,7 @@ Locks and sizes for the target emission:
 | `POST …/review` (500 lines, one section) | 18 |
 | `POST …/sections/{m}/conclude` | 5 |
 | `POST …/edit-total` (one section) | 16 |
-| `Pre-bill emission, per unit` | 32, **replaces** the per-2,000-lines budget |
+| `Pre-bill emission, per unit` | 40, **replaces** the per-2,000-lines budget. Measured at 40 when built (2026-12-02): the ≈ 30 statements of the set-based path above plus the arrangement read twice, before and inside the unit's transaction, each in 5 split queries (Coverage, discounts, Payors, contacts) |
 
 Response size budgets are asserted alongside (the bytes above).
 
@@ -1183,6 +1183,13 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
    - **`prebill_line.line_value` and `rate` are `numeric(24,10)`**, as the valuation keeps them (a raw value has up to 10 decimals), so the lines add up to their groups exactly.
    - **Cancel follows §3.8.8**: arrangement, header, every section in position order, then entries and Cap Ledger. The re-spread's final transaction re-reads the state under the arrangement's lock and skips a canceled Pre-bill.
 6. **Set-based emission and the 1,000,000-line performance case** *(internal)*. Item Stage (Platform; both providers), `IPrebillItems.StageAsync` / `LinkStagedAsync`, the aggregate and `INSERT … SELECT` path, the set-based = item-by-item property test, the emission budget per unit, and the weekly suite.
+
+   *As built (2026-12-02):*
+   - The Item Stage is `item_stage`: a temporary table created in the unit's transaction on PostgreSQL, a global temporary table from Time & Expense's Oracle migration. It carries the entry's month (`worked_month`) and, for Valor mínimo and Misto, the period it is rounded in, so the groups are one `GROUP BY` and the lines one `INSERT … SELECT` that reads its section's position from the section just written.
+   - The deferred entries before the period are staged only within the months the arrangement covers for that Matter (its Fees coverage rows before the range), so an entry of a month another arrangement billed is never picked up here.
+   - The item-by-item path stays, behind `EmissionOptions.ItemByItem` (tests only), for the set-based = item-by-item test; its page query also waits for a deferral to end. The money function is the same on both (`PrebillLayers.Compute` on the groups).
+   - The performance case seeds its entries and valuations set-based from a template entry valued by the engine (PostgreSQL only for now: `generate_series`); Oracle monthly is left for when the seed is portable.
+   - First measurement (2026-12-02, a laptop under load, PostgreSQL in Docker): emission of 1,000,000 lines, 500 Matters, 500 Payors in 157 s with the worker's live heap +51 MB; a local edit 88 ms; the re-spread at 500 × 500 end to end 1.11 s (read 25,000 groups 0.30 s, compute with 250,000 Payor parts 0.28 s, writes ≈ 0.5 s): above the 1 s target, which the weekly suite keeps asserting.
 7. **Sections and reviewers** *(feature)*:
    - section reviewer, state and restriction;
    - the reviewer flow: next and previous reviewer, *Assumir*;

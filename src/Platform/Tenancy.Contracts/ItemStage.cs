@@ -1,0 +1,65 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace LegalDesk.Platform.Tenancy.Contracts;
+
+/// <summary>
+/// The Item Stage (glossary; ADR-0057 §7, docs/specs/prebill-review.md §4 "Set-based emission"): a transaction-scoped table of item ids
+/// and routing columns, through which one module hands a set of its records to another without either reading the other's tables. Time
+/// &amp; Expense fills it with the entries a Pre-bill unit bills (<c>IPrebillItems.StageAsync</c>), Billing aggregates and inserts its lines
+/// from it and Time &amp; Expense links the staged entries (<c>LinkStagedAsync</c>), all in the unit's transaction and set-based, so no
+/// line ever enters the worker's memory. The id is the primary key: an entry staged twice fails the unit at once, never bills twice.
+/// <para>
+/// PostgreSQL: <c>CREATE TEMP TABLE … ON COMMIT DROP</c> at the start of the transaction (<see cref="BeginAsync"/>), private to the
+/// session. Oracle: a global temporary table <c>ON COMMIT DELETE ROWS</c>, created in each Tenant schema by Time &amp; Expense's Oracle
+/// migration (<see cref="OracleDdl"/>); its rows are private to the transaction. Statistics: <see cref="AnalyzeAsync"/> on PostgreSQL;
+/// Oracle samples dynamically.
+/// </para>
+/// </summary>
+public static class ItemStage
+{
+    /// <summary>The columns, in the order <c>INSERT INTO item_stage (…)</c> lists them.</summary>
+    public const string Columns = "id, item_version, matter_id, worked_on, worked_month, professional_id, billed_as_id, billable_minutes, approval_status, review_status";
+
+    private const string PostgreSqlDdl =
+        "CREATE TEMP TABLE IF NOT EXISTS item_stage (id uuid PRIMARY KEY, item_version integer NOT NULL, matter_id uuid NOT NULL, worked_on date NOT NULL, worked_month date NOT NULL, "
+        + "professional_id uuid NOT NULL, billed_as_id uuid NOT NULL, billable_minutes integer NOT NULL, approval_status varchar(10) NOT NULL, "
+        + "review_status varchar(10) NOT NULL, rounding_period date NULL) ON COMMIT DROP";
+
+    /// <summary>The Oracle global temporary table, created once per Tenant schema by a migration.</summary>
+    public const string OracleDdl =
+        "CREATE GLOBAL TEMPORARY TABLE ITEM_STAGE (ID RAW(16) NOT NULL, ITEM_VERSION NUMBER(10) NOT NULL, MATTER_ID RAW(16) NOT NULL, WORKED_ON DATE NOT NULL, WORKED_MONTH DATE NOT NULL, "
+        + "PROFESSIONAL_ID RAW(16) NOT NULL, BILLED_AS_ID RAW(16) NOT NULL, BILLABLE_MINUTES NUMBER(10) NOT NULL, APPROVAL_STATUS VARCHAR2(10) NOT NULL, "
+        + "REVIEW_STATUS VARCHAR2(10) NOT NULL, ROUNDING_PERIOD DATE NULL, CONSTRAINT PK_ITEM_STAGE PRIMARY KEY (ID)) ON COMMIT DELETE ROWS";
+
+    /// <summary>
+    /// An empty stage for this transaction: created on PostgreSQL (dropped at commit or rollback, so it is new in every transaction); on
+    /// Oracle the table exists and is emptied, in case an earlier unit of the same transaction left rows (one unit per transaction in practice).
+    /// </summary>
+    public static async Task BeginAsync(DbContext context, CancellationToken ct)
+    {
+        if (context.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("The Item Stage lives in a transaction.");
+        }
+
+        if (context.IsOracle())
+        {
+            await context.Database.ExecuteSqlRawAsync("DELETE FROM ITEM_STAGE", ct);
+        }
+        else
+        {
+            await context.Database.ExecuteSqlRawAsync(PostgreSqlDdl, ct); // new and empty: dropped at the end of every transaction
+        }
+    }
+
+    /// <summary>PostgreSQL plans with real counts once the stage is filled (a temp table has no statistics until analysed).</summary>
+    public static Task AnalyzeAsync(DbContext context, CancellationToken ct) =>
+        context.IsOracle() ? Task.CompletedTask : context.Database.ExecuteSqlRawAsync("ANALYZE item_stage", ct);
+
+    /// <summary>The first day of the month of a date column, in the provider's SQL.</summary>
+    public static string MonthOf(DbContext context, string column) =>
+        context.IsOracle() ? $"TRUNC({column}, 'MM')" : $"CAST(date_trunc('month', {column}) AS date)";
+
+    /// <summary>A new id for an inserted row, in the provider's SQL (PostgreSQL <c>gen_random_uuid()</c>, Oracle <c>SYS_GUID()</c>).</summary>
+    public static string NewId(DbContext context) => context.IsOracle() ? "SYS_GUID()" : "gen_random_uuid()";
+}

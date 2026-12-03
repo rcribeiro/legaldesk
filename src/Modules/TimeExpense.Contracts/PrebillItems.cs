@@ -34,6 +34,23 @@ public interface IPrebillItems
 
     /// <summary>Releases these entries from a canceled Pre-bill: Unbilled and editable again.</summary>
     Task UnlinkAsync(IReadOnlyCollection<Guid> ids, DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Fills the Item Stage (<c>Tenancy.Contracts.ItemStage</c>) with the entries a unit bills, set-based, in the caller's transaction
+    /// (docs/specs/prebill-review.md §4 "Set-based emission"; ADR-0057 §7): the selectable entries of <paramref name="ranges"/> whose
+    /// deferral, if any, ended by the range's end; then the deferred entries of <paramref name="deferred"/> (the months before the ranges
+    /// that the arrangement covers) whose deferral ended by <paramref name="deferredBy"/> (§3.6: picked up whatever the batch's "from").
+    /// One <c>INSERT … SELECT</c> per 100 Matters each; the stage's key refuses an entry twice. Returns how many entries were staged. The
+    /// caller narrows the stage (periods, fixed-fee consumption) and links what is left with <see cref="LinkStagedAsync"/>.
+    /// </summary>
+    Task<int> StageAsync(IReadOnlyList<MatterDays> ranges, IReadOnlyList<MatterDays> deferred, DateOnly deferredBy, DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Links every staged entry at the version it was staged with: one <c>UPDATE … WHERE id IN (SELECT … FROM item_stage …)</c>. Fewer
+    /// than <paramref name="expected"/> throws <see cref="PrebillItemsChangedException"/> (an entry changed or was taken since; the unit
+    /// retries, ADR-0047 §5).
+    /// </summary>
+    Task LinkStagedAsync(int expected, DbTransaction transaction, CancellationToken cancellationToken);
 }
 
 /// <summary>A time line's text on a Pre-bill page: its entry's Narrative and Activity Type.</summary>
