@@ -164,8 +164,9 @@ public sealed class PrebillEmissionPerformanceTests(DatabaseFixture database)
             var group = await db.PrebillGroups.AsNoTracking().FirstAsync(g => g.PrebillId == prebill && g.MatterPosition == 1, ct);
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var edit = Stopwatch.StartNew();
-            var outcome = await scope.ServiceProvider.GetRequiredService<PrebillRecompute>().ApplyAsync(prebill, [new SectionEdit(1, section.ContentVersion)],
-                [(null, new GroupedLine(group.Key, 60, 400m))], ct);
+            var recompute = scope.ServiceProvider.GetRequiredService<PrebillRecompute>();
+            Assert.Null(await recompute.LockAsync(prebill, [new SectionEdit(1, section.ContentVersion)], ct));
+            var outcome = await recompute.ApplyAsync(prebill, [(null, new GroupedLine(group.Key, 60, 400m))], ct);
             await transaction.CommitAsync(ct);
             output?.WriteLine($"Local edit (spanning terms): {edit.ElapsedMilliseconds} ms");
             Assert.True(Assert.IsType<RecomputeDone>(outcome).RespreadNeeded);
