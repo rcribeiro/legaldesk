@@ -177,7 +177,9 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         {
             await JsonAsync(await api.PostAsJsonAsync("/api/reference-lists/client-groups", new
             {
-                code = i % 2 == 0 ? $"{i % 3}0{i}" : null, name = $"Grupo {i}", nameEn = i % 3 == 0 ? "Group" : null,
+                code = i % 2 == 0 ? $"{i % 3}0{i}" : null,
+                name = $"Grupo {i}",
+                nameEn = i % 3 == 0 ? "Group" : null,
             }, ct), ct, HttpStatusCode.Created);
         }
 
