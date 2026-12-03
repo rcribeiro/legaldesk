@@ -100,7 +100,7 @@ La pantalla trae una página por vez de cada pestaña, para seguir rápida aun e
 
 ## Revisar los asuntos
 
-Cada asunto de la prefactura tiene su **revisor del asunto**. Al generar la prefactura, la plataforma copia el **flujo de revisión** del asunto: primero el socio responsable, luego el revisor del asunto y luego los otros revisores, en el orden en que están en el asunto. Solo entran profesionales con usuario. El primero del flujo es el revisor; un asunto sin nadie en su flujo aparece como **Sin revisor**, y solo quien puede revisar cualquier prefactura actúa en él.
+Cada asunto de la prefactura tiene su **revisor del asunto**. Al generar la prefactura, la plataforma copia el **flujo de revisión** del asunto: primero el socio responsable, luego el revisor del asunto y luego los otros revisores, en el orden en que están en el asunto. Solo entran profesionales activos con usuario. El primero del flujo es el revisor; un asunto sin nadie en su flujo aparece como **Sin revisor**, y solo quien puede revisar cualquier prefactura actúa en él.
 
 Ves la prefactura aunque no tengas permiso para ver prefacturas cuando revisas uno de sus asuntos: la lista muestra la pestaña **Mis revisiones**, con las prefacturas en que revisas o revisaste algún asunto, incluso después de concluirlo. El menú **Prefacturas** aparece para todo profesional de la firma, para que el revisor llegue allí. En el resumen, **Asuntos por estado** muestra cuántos asuntos hay en cada estado y cuántos son tuyos; haz clic en uno para filtrar la pestaña **Asuntos**.
 
@@ -128,7 +128,7 @@ En la pestaña **Instrucciones** de la prefactura y en la página de cada asunto
 - **Texto de la factura**: la redacción impresa en la factura, uno para la prefactura y uno para cada asunto.
 - **Frase de servicio**: la frase que describe el servicio en la factura de servicios, una para la prefactura y una para cada asunto.
 
-**Quién los ve y dónde aparecen.** Quien puede abrir la prefactura ve todas sus instrucciones y textos; solo quien tiene el permiso **Revisar cualquier prefactura** los escribe, edita y elimina. La pestaña **Instrucciones** de la prefactura muestra todo, cada uno con la indicación de dónde vale: toda la prefactura o un asunto. La página de un asunto muestra solo las instrucciones y los textos de ese asunto. Escribe en la pestaña **Instrucciones** lo que vale para toda la prefactura, y en la página del asunto lo que vale para él. Las instrucciones a facturación nunca se imprimen en la factura; el texto de la factura y la frase de servicio son los que se imprimirán cuando se emita la factura.
+**Quién los ve y dónde aparecen.** Quien puede abrir la prefactura ve todas sus instrucciones y textos; quien tiene el permiso **Revisar cualquier prefactura** los escribe, edita y elimina, y también el revisor de un asunto, en las instrucciones y textos de ese asunto mientras está abierto. La pestaña **Instrucciones** de la prefactura muestra todo, cada uno con la indicación de dónde vale: toda la prefactura o un asunto. La página de un asunto muestra solo las instrucciones y los textos de ese asunto. Escribe en la pestaña **Instrucciones** lo que vale para toda la prefactura, y en la página del asunto lo que vale para él. Las instrucciones a facturación nunca se imprimen en la factura; el texto de la factura y la frase de servicio son los que se imprimirán cuando se emita la factura.
 
 **Componer a partir de las descripciones** arma el texto de la factura del asunto con las descripciones de sus registros, en orden de fecha, separadas por punto; **Usar la redacción del acuerdo** trae la redacción guardada en el acuerdo de facturación. En ambos casos el texto aparece en el cuadro para que lo revises, y solo se guarda cuando haces clic en **Agregar**. Un texto tiene hasta 4.000 caracteres; si las descripciones pasan de eso, la composición se detiene en el límite y lo avisa.
 
@@ -151,10 +151,9 @@ Si la tarifa de algún registro cambia después de generar la prefactura (por ej
 ## Quién puede
 
 - **Ver prefacturas**: abrir la lista y las prefacturas.
-- **Revisar cualquier prefactura**: escribir, editar y eliminar las instrucciones y los textos de la factura de cualquier prefactura en revisión y de cualquiera de sus asuntos, y replicar el texto de la factura a los asuntos.
 - **Generar prefacturas**: iniciar lotes, seguirlos, reprocesarlos y cancelarlos. Cada lote lo ve quien lo inició.
 - **Ver los lotes de prefacturas de todos**: ver también los lotes que iniciaron otras personas. Sin ese permiso, **Ver lote** no está disponible en los lotes de otros y dice por qué.
-- **Revisar cualquier prefactura**: concluir y reabrir cualquier asunto, no solo los tuyos. El revisor del asunto no necesita permiso para concluir, reabrir, pasar o delegar su propio asunto.
+- **Revisar cualquier prefactura**: concluir y reabrir cualquier asunto, no solo los tuyos; escribir, editar y eliminar las instrucciones y los textos de la factura de cualquier prefactura en revisión y de cualquiera de sus asuntos, y replicar el texto de la factura a los asuntos. El revisor del asunto no necesita permiso para concluir, reabrir, pasar o delegar su propio asunto, ni para escribir sus instrucciones y textos mientras está abierto.
 - **Delegar revisiones de otros**: delegar asuntos de otros revisores y **Asumir**.
 - **Retirar y devolver prefacturas**: **Devolver al revisor** un asunto concluido, con una instrucción.
 - **Cancelar prefacturas**: separado de la revisión, como en LegalDesk 12.

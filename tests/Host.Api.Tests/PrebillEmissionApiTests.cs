@@ -1240,7 +1240,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     }
 
     [Fact(Timeout = 900_000)]
-    [QueryBudget("Pre-bill emission, per 2,000 lines")]
+    [QueryBudget("Pre-bill emission, per unit")]
     public async Task Emission_of_fifty_thousand_valued_lines_stays_within_the_memory_cap()
     {
         var s = await SetupAsync("pe_volume");
@@ -1306,7 +1306,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
             .OkAsync(ct, HttpStatusCode.Accepted))["id"]!;
         await s.RunHandlerAsync("prebill-batch", Guid.Parse(batch));
         var unit = (string)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}/units", ct))!["items"]![0]!["id"]!;
-        await QueryBudgets.MeasuredWorkAsync("Pre-bill emission, per 2,000 lines", () => s.RunHandlerAsync("prebill-unit", Guid.Parse(unit)), Lines / 2000);
+        await QueryBudgets.MeasuredWorkAsync("Pre-bill emission, per unit", () => s.RunHandlerAsync("prebill-unit", Guid.Parse(unit)));
         clock.Stop();
         await sampling.CancelAsync();
         await sampler;

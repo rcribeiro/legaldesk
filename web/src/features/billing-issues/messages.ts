@@ -26,6 +26,7 @@ export const BILLING_ISSUE_CODES = [
   "instalment-not-approved",
   "billing-method-not-available",
   "minimum-many-periods",
+  "deferred-outside-period",
   "cap-exhausted",
   "cap-consumption-unknown",
   "cap-ledger-mismatch",
@@ -226,6 +227,10 @@ export const billingIssueMessages = defineMessages({
     "help.minimum-many-periods":
       "Mais de três períodos de valor mínimo terminaram e não foram cobrados, provavelmente porque a referência inicial do fixo está no passado. Nada é cobrado até você confirmar a cobrança de todos ou mudar a referência inicial.",
     "fix.minimum-many-periods": "Regra de faturamento: Cobrar os períodos, ou mude a referência inicial",
+    "code.deferred-outside-period": "Lançamento acumulado fora dos períodos de valor mínimo",
+    "help.deferred-outside-period":
+      "Um lançamento acumulado para esta pré-fatura é de um mês anterior ao primeiro período de valor mínimo (ou de excedente) da regra, e nenhum período pode cobrá-lo. Nada é cobrado até você decidir: mude a referência inicial da regra para incluir o mês, ou tire o acúmulo do lançamento.",
+    "fix.deferred-outside-period": "Regra de faturamento: referência inicial; ou o lançamento acumulado",
     "code.cap-exhausted": "Limite do contrato esgotado",
     "help.cap-exhausted":
       "Já foi faturado (ou está em pré-faturas abertas) todo o limite geral desta regra, e o escritório não emite pré-fatura com o limite esgotado. As horas continuam a faturar. Aumente o limite na regra, cancele uma pré-fatura que reservou parte dele, ou ligue em Configurações a emissão com limite esgotado (a pré-fatura sai zerada).",
@@ -384,6 +389,10 @@ export const billingIssueMessages = defineMessages({
     "help.minimum-many-periods":
       "More than three minimum fee periods have ended without being billed, probably because the flat fee's reference start is in the past. Nothing is billed until you confirm billing them all or change the reference start.",
     "fix.minimum-many-periods": "Billing arrangement: Bill the periods, or change the reference start",
+    "code.deferred-outside-period": "Held entry outside the minimum fee periods",
+    "help.deferred-outside-period":
+      "An entry held for this prebill is from a month before the arrangement's first minimum fee (or excess) period, so no period can bill it. Nothing is billed until you decide: move the arrangement's reference start to include that month, or release the hold on the entry.",
+    "fix.deferred-outside-period": "Billing arrangement: reference start; or the held entry",
     "code.cap-exhausted": "Fee cap used up",
     "help.cap-exhausted":
       "This arrangement's overall fee cap has been fully billed (or is held by open prebills), and the firm doesn't generate prebills once a cap is used up. The time stays unbilled. Raise the cap on the arrangement, cancel a prebill that holds part of it, or turn on billing at a used-up cap in Settings (the prebill comes out at zero).",
@@ -542,6 +551,10 @@ export const billingIssueMessages = defineMessages({
     "help.minimum-many-periods":
       "Más de tres períodos de valor mínimo terminaron sin cobrarse, probablemente porque la referencia inicial del fijo está en el pasado. No se cobra nada hasta que confirmes el cobro de todos o cambies la referencia inicial.",
     "fix.minimum-many-periods": "Acuerdo de facturación: Cobrar los períodos, o cambia la referencia inicial",
+    "code.deferred-outside-period": "Registro diferido fuera de los períodos de valor mínimo",
+    "help.deferred-outside-period":
+      "Un registro diferido para esta prefactura es de un mes anterior al primer período de valor mínimo (o de excedente) del acuerdo, y ningún período puede cobrarlo. No se cobra nada hasta que decidas: cambia la referencia inicial del acuerdo para incluir ese mes, o quita el diferimiento del registro.",
+    "fix.deferred-outside-period": "Acuerdo de facturación: referencia inicial; o el registro diferido",
     "code.cap-exhausted": "Tope del contrato agotado",
     "help.cap-exhausted":
       "Ya se facturó (o está en prefacturas abiertas) todo el tope general de este acuerdo, y el estudio no emite prefacturas con el tope agotado. Las horas siguen por facturar. Aumenta el tope en el acuerdo, anula una prefactura que reservó parte de él o activa en Configuración la emisión con tope agotado (la prefactura sale en cero).",

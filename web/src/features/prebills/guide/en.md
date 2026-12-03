@@ -100,7 +100,7 @@ The page fetches one page of each tab at a time, so it stays fast even on a pre-
 
 ## Review the matters
 
-Each matter on a pre-bill has its own **matter reviewer**. When the pre-bill is generated, the platform copies the matter's **review flow**: first the responsible partner, then the matter reviewer, then the other reviewers, in the order they are on the matter. Only timekeepers with a user are included. The first one in the flow is the reviewer; a matter with nobody in its flow shows as **No reviewer**, and only someone who may review any prebill can act on it.
+Each matter on a pre-bill has its own **matter reviewer**. When the pre-bill is generated, the platform copies the matter's **review flow**: first the responsible partner, then the matter reviewer, then the other reviewers, in the order they are on the matter. Only active timekeepers with a user are included. The first one in the flow is the reviewer; a matter with nobody in its flow shows as **No reviewer**, and only someone who may review any prebill can act on it.
 
 You see the pre-bill even without permission to view pre-bills when you review one of its matters: the list shows the **My reviews** tab, with the pre-bills where you review or reviewed a matter, even after marking it done. The **Pre-bills** menu shows for every timekeeper of the firm, so reviewers can get there. On the summary, **Matters by status** shows how many matters are in each status and how many are yours; click one to filter the **Matters** tab.
 
@@ -128,7 +128,7 @@ On the pre-bill's **Instructions** tab and on each matter's page you can leave t
 - **Invoice text**: the narrative printed on the invoice, one for the pre-bill and one for each matter.
 - **Service phrase**: the phrase that describes the service on the service tax invoice, one for the pre-bill and one for each matter.
 
-**Who sees them and where they show.** Anyone who can open the pre-bill sees all its instructions and texts; only users with the **Review any prebill** permission write, edit and delete them. The pre-bill's **Instructions** tab shows everything, each labeled with where it applies: the whole pre-bill or a matter. A matter's page shows only that matter's instructions and texts. Write what applies to the whole pre-bill on the **Instructions** tab, and what applies to a matter on that matter's page. Billing instructions never print on the invoice; the invoice text and the service phrase are the ones that will print when the invoice is issued.
+**Who sees them and where they show.** Anyone who can open the pre-bill sees all its instructions and texts; users with the **Review any prebill** permission write, edit and delete them, and so does a matter's reviewer for that matter's instructions and texts while it is open. The pre-bill's **Instructions** tab shows everything, each labeled with where it applies: the whole pre-bill or a matter. A matter's page shows only that matter's instructions and texts. Write what applies to the whole pre-bill on the **Instructions** tab, and what applies to a matter on that matter's page. Billing instructions never print on the invoice; the invoice text and the service phrase are the ones that will print when the invoice is issued.
 
 **Compose from the narratives** builds the matter's invoice text from its time entries' narratives, in date order, separated by periods; **Use the arrangement's invoice narrative** brings the narrative saved on the billing arrangement. Either way the text appears in the box for you to review, and it is saved only when you click **Add**. A text holds up to 4,000 characters; if the narratives run longer, composing stops at the limit and says so.
 
@@ -151,10 +151,9 @@ If an entry's rate changes after the pre-bill was generated (for example, a corr
 ## Who can
 
 - **View pre-bills**: open the list and the pre-bills.
-- **Review any prebill**: write, edit and delete the instructions and invoice texts of any pre-bill in review and of any of its matters, and copy the invoice text to the matters.
 - **Generate pre-bills**: start batches, follow them, re-run and cancel them. Each batch is seen by whoever started it.
 - **View everyone's pre-bill batches**: also see batches started by other people. Without it, **View batch** is unavailable on other people's batches and says why.
-- **Review any prebill**: mark done and reopen any matter, not only your own. A matter's reviewer needs no permission to mark done, reopen, pass on or reassign their own matter.
+- **Review any prebill**: mark done and reopen any matter, not only your own; write, edit and delete the instructions and invoice texts of any pre-bill in review and of any of its matters, and copy the invoice text to the matters. A matter's reviewer needs no permission to mark done, reopen, pass on or reassign their own matter, or to write its instructions and texts while it is open.
 - **Reassign reviews**: reassign other reviewers' matters, and **Take over**.
 - **Recall and return prebills**: **Return to reviewer** a matter marked done, with an instruction.
 - **Cancel pre-bills**: kept apart from review, as in LegalDesk 12.
