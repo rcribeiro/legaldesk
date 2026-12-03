@@ -630,7 +630,7 @@ The header (level 2) holds state, version and people. Its amounts live in the se
 | *Retornar à revisão* (opens editing) | 2, then 3 for the sections whose state changes, in position order |
 | Issue, with or without an exchange-rate update (§3.10) | 1, 2 (refuses with `recalculating` while dirty), 3 (all, position order), 5, 6, 7, 8 (the rate update, `docs/specs/invoices.md` §3.4 step 2) |
 | Issue start (`invoices.md` §3.4 step 1: state *Emitindo*) | 2, 3 (all, position order) |
-| Issue commit (`invoices.md` §3.4 step 6: numbers, states, Cap Ledger `Consume`) | 1 (only with a cap or periods), 2, 3 (all), 7, 8, 9 (≤ 3 series rows, held ≤ 1 s). The new Draft Invoice or Invoice rows are inserted, not locked |
+| Issue commit (`invoices.md` §3.4 step 6: numbers, states, Cap Ledger `Consume`) | 1 (only with a cap or periods), 2, 2a (when issuing from Draft Invoices: those Drafts, number order, re-checked *Aprovada* under the lock, else `draft-not-approved`), 3 (all), 7, 8, 9 (≤ 3 series rows, held ≤ 1 s). The new Invoice rows are inserted, not locked |
 | Reemitir (`invoices.md` §3.7.1) | 2, 2a (the Invoice), 9 |
 | Cancelar e corrigir / Cancelar e liberar lançamentos (`invoices.md` §3.7.2-§3.7.3) | 1, 2, 2a (all the Pre-bill's Invoices, number order), 3 (all), 7, 8. The item status changes after commit, one generation at a time (`invoices.md` §3.4.1); no level 4 in the transaction |
 | Cancel the Draft Invoices and recall (`invoices.md` §3.1) | 2, 2a (all its Drafts), 3 (all) |
@@ -647,6 +647,8 @@ The two cases the review found are now impossible:
 - **Edit against forward or conclude.** Forward and conclude take level 2 before level 3, and an edit takes level 3 then level 8. They meet at the sections, which both lock in position order.
 
 The invoice paths added on 2026-12-03 keep the argument: each row above is an increasing sequence of levels (2 < 2a < 3 < … < 9), the Draft Invoices and Invoices are taken in number order and the series rows in (office, document, kind) order. Two issue commits of different Pre-bills on the same office meet only at level 9, which both take last and in the same order, so one waits for the other's commit (≤ 1 s) and neither holds anything the other needs next. A Reemitir and an issue commit of the same office meet at 9 the same way; a Reemitir and a cancel of the same Pre-bill meet at 2 first. A document-only path (2a alone) never takes a lower level afterwards.
+
+**Approval against issue.** An issue from Draft Invoices locks those Drafts at 2a and re-reads their state before it writes anything; *Desfazer aprovação* locks the same Draft at 2a. Whichever locks first commits first: if the undo commits first, the issue's re-read sees *Aguardando aprovação* and refuses with `draft-not-approved` (nothing issued, no number taken, the Pre-bill back to *Minuta emitida*); if the issue commits first, the undo's re-read sees *Faturada* and refuses with `invalid-state`. So no Invoice is ever issued from a Draft that was not *Aprovada* at its commit. No cycle: the issue takes 2 before 2a and the undo takes 2a alone.
 
 **No edit commits on a Pre-bill that has left review.** Edits never lock the header, so the state check works as follows:
 
