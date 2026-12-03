@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { randomCnpj, signIn } from "./sign-in";
 
 // Payment Terms (docs/specs/invoices.md §3.5): Ana (Administrador) sets a new client's default terms, sees the
-// example due date, and finds them copied to the arrangement of the client's first matter. Synthetic data only.
+// example due date, sets its own foreign-currency days, and finds them copied to the arrangement of the client's first matter. Synthetic data only.
 test("an administrator sets a client's payment terms and its new arrangement copies them", async ({ page }) => {
   await signIn(page, "ana.admin");
   const name = `Empresa Prazo E2E ${Date.now()}`;
@@ -24,9 +24,15 @@ test("an administrator sets a client's payment terms and its new arrangement cop
   await card.getByLabel("Depois, vence").selectOption("monthDays");
   await card.getByLabel("Dias do mês").fill("15, 30");
   await expect(card.getByText(/Exemplo: uma fatura emitida hoje/)).toBeVisible();
-  await card.getByRole("button", { name: "Salvar" }).click();
+  await card.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(card.getByRole("status")).toContainText("Condição de vencimento salva.");
   await expect(card).toContainText("10 dias após a emissão; dia 15, 30 do mês");
+
+  // The client's own days for invoices without terms, in reais and in a foreign currency.
+  await card.getByLabel("Em moeda estrangeira (dias)").fill("60");
+  await card.getByRole("button", { name: "Salvar dias" }).click();
+  await expect(card.getByRole("status")).toContainText("Dias para vencer salvos.");
+  await expect(card.getByLabel("Em moeda estrangeira (dias)")).toHaveValue("60");
 
   // A new matter's own arrangement copies the client's terms.
   await page.getByRole("link", { name: "Novo caso" }).click();

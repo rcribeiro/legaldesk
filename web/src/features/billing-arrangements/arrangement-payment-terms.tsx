@@ -29,10 +29,18 @@ export function ArrangementPaymentTerms({
 }) {
   const { m, format } = useI18n(paymentTermsMessages);
   const summary = usePaymentTermsSummary();
-  const client = useApi<{ terms: PaymentTerms | null; tenantDays: number }>(
+  const client = useApi<{
+    terms: PaymentTerms | null;
+    daysNational: number | null;
+    daysForeign: number | null;
+    tenantDays: number;
+    tenantDaysForeign: number;
+  }>(
     clientId ? `/api/clients/${clientId}/payment-terms` : null,
   );
-  const firmDays = client.status === "ok" ? client.data.tenantDays : 30;
+  // Without terms, the Client's own days, else the firm's, by the invoice's currency (invoices.md §3.5).
+  const firmDays = client.status === "ok" ? (client.data.daysNational ?? client.data.tenantDays) : 30;
+  const foreignDays = client.status === "ok" ? (client.data.daysForeign ?? client.data.tenantDaysForeign) : 30;
   const clientTerms = client.status === "ok" ? client.data.terms : null;
 
   return (
@@ -44,7 +52,7 @@ export function ArrangementPaymentTerms({
           <p className="mr-auto text-sm">
             {isNew && clientTerms
               ? format(m.fromClient, { terms: summary(clientTerms, firmDays) })
-              : format(m.none, { days: firmDays })}
+              : format(m.none, { days: firmDays, foreign: foreignDays })}
           </p>
           {!disabled && (
             <Button
@@ -59,7 +67,7 @@ export function ArrangementPaymentTerms({
         </div>
       ) : (
         <>
-          <PaymentTermsEditor id="arrangement-payment-terms" value={value} onChange={onChange} firmDays={firmDays} />
+          <PaymentTermsEditor id="arrangement-payment-terms" value={value} onChange={onChange} />
           {!disabled && (
             <div>
               <Button type="button" variant="ghost" size="sm" onClick={() => onChange(null)}>

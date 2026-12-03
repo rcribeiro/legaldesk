@@ -4,6 +4,8 @@ import { useApiClient } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess } from "@/auth/access";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
@@ -18,6 +20,8 @@ interface ClientPaymentTerms {
   clientId: string;
   version: number;
   terms: PaymentTerms | null;
+  daysNational: number | null;
+  daysForeign: number | null;
   tenantDays: number;
   tenantDaysForeign: number;
   migrated: boolean;
@@ -25,7 +29,8 @@ interface ClientPaymentTerms {
 
 /**
  * A Client's default Payment Terms (docs/specs/invoices.md §3.5), on the Client's page: copied to each new billing arrangement of
- * the Client. Shown with the arrangements' read permissions; changed with `billing-arrangements.edit`.
+ * the Client; and its own days until due for invoices without terms, in reais and in a foreign currency (§7 D5). Shown with the
+ * arrangements' read permissions; changed with `billing-arrangements.edit`.
  */
 export function ClientPaymentTermsCard({ clientId }: { clientId: string }) {
   const { can } = useAccess();
@@ -44,20 +49,51 @@ function Terms({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
   const [editing, setEditing] = useState<PaymentTerms | null>(null);
   const [banner, setBanner] = useState<{ error: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [days, setDays] = useState<{ national: string; foreign: string } | null>(null);
+  const { confirm, dialog } = useConfirm();
   if (current.status !== "ok") return null;
   const data = current.data;
+  const shownDays = days ?? {
+    national: data.daysNational === null ? "" : String(data.daysNational),
+    foreign: data.daysForeign === null ? "" : String(data.daysForeign),
+  };
+  const dayValue = (text: string) => (text.trim() === "" ? null : /^\d{1,3}$/.test(text.trim()) ? Number(text.trim()) : NaN);
 
-  async function save(terms: PaymentTerms | null) {
-    if (terms && !validTerms(terms)) return setBanner({ error: true, text: m.invalid });
+  async function put(
+    body: { terms: PaymentTerms | null; daysNational: number | null; daysForeign: number | null },
+    done: string,
+  ) {
     setBusy(true);
     const result = await api
-      .put<ClientPaymentTerms>(`/api/clients/${clientId}/payment-terms`, { version: data.version, terms })
+      .put<ClientPaymentTerms>(`/api/clients/${clientId}/payment-terms`, { version: data.version, ...body })
       .finally(() => setBusy(false));
     if (!result.ok) return setBanner({ error: true, text: result.status === 409 ? pm.conflict : m.invalid });
     setEditing(null);
-    setBanner({ error: false, text: terms ? m.saved : m.removed });
+    setDays(null);
+    setBanner({ error: false, text: done });
     setRefresh((r) => r + 1);
   }
+
+  async function save(terms: PaymentTerms | null) {
+    if (terms && !validTerms(terms)) return setBanner({ error: true, text: m.invalid });
+    if (
+      !terms &&
+      !(await confirm({ title: m.removeTitle, description: m.removeBody, confirmLabel: m.remove, destructive: true }))
+    )
+      return;
+    await put({ terms, daysNational: data.daysNational, daysForeign: data.daysForeign }, terms ? m.saved : m.removed);
+  }
+
+  async function saveDays() {
+    const [national, foreign] = [dayValue(shownDays.national), dayValue(shownDays.foreign)];
+    if (Number.isNaN(national) || Number.isNaN(foreign) || (national ?? 0) > 365 || (foreign ?? 0) > 365)
+      return setBanner({ error: true, text: m.invalid });
+    await put({ terms: data.terms, daysNational: national, daysForeign: foreign }, m.daysSaved);
+  }
+
+  const firm = { days: data.tenantDays, foreign: data.tenantDaysForeign };
+  const national = data.daysNational ?? data.tenantDays;
+  const foreign = data.daysForeign ?? data.tenantDaysForeign;
 
   return (
     <section
@@ -90,7 +126,7 @@ function Terms({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
       )}
       {editing === null ? (
         <p className="text-sm">
-          {data.terms ? summary(data.terms, data.tenantDays) : format(m.none, { days: data.tenantDays })}
+          {data.terms ? summary(data.terms, national) : format(m.none, { days: national, foreign })}
         </p>
       ) : (
         <>
@@ -98,7 +134,6 @@ function Terms({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
             id="client-payment-terms"
             value={editing}
             onChange={setEditing}
-            firmDays={data.tenantDays}
           />
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => void save(editing)} disabled={busy}>
@@ -115,7 +150,47 @@ function Terms({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
           </div>
         </>
       )}
+      <form
+        noValidate
+        className="flex flex-col gap-2 border-t pt-3"
+        data-tour="client-due-days"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void saveDays();
+        }}
+      >
+        <h3 className="text-sm font-semibold">{m.clientDays}</h3>
+        <p id="client-due-days-help" className="text-xs text-muted-foreground">
+          {format(m.clientDaysHelp, firm)}
+        </p>
+        <div className="flex flex-wrap items-end gap-3">
+          <Field id="client-days-national" label={m.daysNational} className="w-40">
+            <Input
+              inputMode="numeric"
+              placeholder={String(data.tenantDays)}
+              disabled={!canEdit || busy}
+              value={shownDays.national}
+              onChange={(e) => setDays({ ...shownDays, national: e.target.value })}
+            />
+          </Field>
+          <Field id="client-days-foreign" label={m.daysForeign} className="w-48">
+            <Input
+              inputMode="numeric"
+              placeholder={String(data.tenantDaysForeign)}
+              disabled={!canEdit || busy}
+              value={shownDays.foreign}
+              onChange={(e) => setDays({ ...shownDays, foreign: e.target.value })}
+            />
+          </Field>
+          {canEdit && (
+            <Button type="submit" variant="outline" size="sm" disabled={busy || days === null}>
+              <Icon name="save" /> {m.saveDays}
+            </Button>
+          )}
+        </div>
+      </form>
       {data.migrated && <p className="text-xs text-muted-foreground">{m.migrated}</p>}
+      {dialog}
     </section>
   );
 }

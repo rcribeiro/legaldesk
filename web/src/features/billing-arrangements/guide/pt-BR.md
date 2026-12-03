@@ -78,11 +78,15 @@ A **condição de vencimento** diz como a data de vencimento de cada fatura é c
 2. Depois, a fatura vence:
    - **no próximo dia útil** da data calculada; ou
    - **em dias do mês** (por exemplo 15 e 30): no primeiro desses dias a partir da data calculada; se não sobrar nenhum no mês, no menor dia do mês seguinte. Um dia que o mês não tem vira o último dia do mês (dia 30 em fevereiro vira 28 ou 29). Marque **usar o próximo dia útil do mês** para que um dia que cair num fim de semana ou feriado passe para o próximo dia útil, ou para o dia útil anterior se o próximo já for no mês seguinte; ou
-   - **em dias da semana** (por exemplo, sexta-feira): no primeiro desses dias a partir da data calculada; com **só na última semana do mês**, no último desses dias do mês.
+   - **em dias da semana** (por exemplo, sexta-feira): no primeiro desses dias a partir da data calculada; com **só na última semana do mês**, no último desses dias do mês; se ele já tiver passado da data calculada, no último do mês seguinte (nunca antes da data calculada).
+
+Um vencimento achado por um dia do mês ou da semana que cair num sábado, domingo ou feriado do escritório faturador passa para o **próximo dia útil**, a menos que o escritório tenha desmarcado essa opção em Configurações › Faturas.
 
 Exemplo: 10 dias após a emissão, depois dia 15 ou 30. Uma fatura emitida em 05/01 tem como referência 15/01 e vence em 15/01; uma emitida em 21/01 tem como referência 31/01, que já passou do dia 30, e vence em 15/02. O editor mostra quando venceria uma fatura emitida hoje.
 
-A regra recebe a condição do **cliente** quando é criada (na ficha do cliente, **Condição de vencimento**); depois, mudar a do cliente não muda a regra. Cada **pagador** pode ter a sua, em **Valores próprios**: sem ela, vale a da regra. Sem condição na regra nem no pagador, vale o **vencimento padrão do escritório** (Configurações › Faturas): tantos dias corridos depois da emissão, no próximo dia útil.
+A regra recebe a condição do **cliente** quando é criada (na ficha do cliente, **Condição de vencimento**); depois, mudar a do cliente não muda a regra. Cada **pagador** pode ter a sua, em **Valores próprios**: sem ela, vale a da regra. Sem condição na regra nem no pagador, a fatura vence tantos dias corridos depois da emissão, no próximo dia útil: os **dias do cliente** (na ficha do cliente, **Dias para vencer sem condição**) ou, sem eles, o **vencimento padrão do escritório** (Configurações › Faturas). A moeda da fatura escolhe: em reais, os dias em reais; em outra moeda, os dias em moeda estrangeira.
+
+Na migração do SISJURI, uma regra que fatura vários casos de um agrupamento ficou com a condição do **caso principal** do agrupamento (sem condição própria, a do cliente).
 
 ## Honorário fixo e parcelas
 

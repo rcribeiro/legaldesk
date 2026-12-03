@@ -95,4 +95,6 @@ En un estudio que usaba SISJURI, ambos vinieron de las preferencias de SISJURI (
 
 ## Facturas
 
-**Vencimiento estándar** (en reales y en moneda extranjera, 30 días por defecto): para un pagador sin condiciones de pago propias, del acuerdo o del cliente, la factura vence esa cantidad de días corridos después de la emisión, el siguiente día hábil. En un estudio que usaba SISJURI, viene de la preferencia de vencimiento sugerido.
+**Vencimiento estándar** (en reales y en moneda extranjera, 30 días por defecto): para un pagador sin condiciones de pago propias, del acuerdo o del cliente, la factura vence esa cantidad de días corridos después de la emisión, el siguiente día hábil. Un cliente puede tener sus propios días, en reales y en moneda extranjera, en la tarjeta **Condiciones de pago**; la moneda de la factura elige cuál vale. En un estudio que usaba SISJURI, ambos vienen de las preferencias de vencimiento sugerido, del estudio y de cada cliente.
+
+**Pasar el vencimiento que cae en fin de semana o feriado al siguiente día hábil** (marcado por defecto): cuando las condiciones de pago hallan un día del mes o de la semana que es sábado, domingo o feriado de la oficina de facturación, la factura vence el siguiente día hábil. Desmárcalo para mantener la fecha hallada, como hacía SISJURI.

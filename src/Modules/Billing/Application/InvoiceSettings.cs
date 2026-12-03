@@ -14,11 +14,18 @@ internal sealed class InvoiceSettings : ITenantSettingsProvider
     public const string DefaultDueDaysForeign = "billing.defaultDueDays.foreign";
     public const string DraftApprovalRequired = "billing.draftApprovalRequired";
 
+    /// <summary>
+    /// A due date found by a day of the month or a weekday that falls on a weekend or a Firm Holiday of the billing office moves to the
+    /// next business day (owner decision 2026-12-03, invoices.md §7 D3; default on). Off: kept, as SISJURI did (ATU:10444-10448).
+    /// </summary>
+    public const string DueDateNextBusinessDay = "billing.dueDateNextBusinessDay";
+
     public IReadOnlyList<TenantSettingDefinition> Definitions { get; } =
     [
         new(DefaultDueDays, TenantSettingType.Integer, Default: 30L, Min: 0, Max: PaymentTermsMax),
         new(DefaultDueDaysForeign, TenantSettingType.Integer, Default: 30L, Min: 0, Max: PaymentTermsMax),
         new(DraftApprovalRequired, TenantSettingType.Boolean, Default: true),
+        new(DueDateNextBusinessDay, TenantSettingType.Boolean, Default: true),
     ];
 
     private const int PaymentTermsMax = Domain.PaymentTerms.MaxDays;

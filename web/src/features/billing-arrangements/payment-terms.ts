@@ -31,12 +31,17 @@ const add = (d: Date, days: number) => new Date(d.getTime() + days * 86_400_000)
 const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
 const weekday = (d: Date) => WEEKDAYS[d.getUTCDay()]!;
 
-/** The due date of an Invoice issued on `issue`; `terms` null is the old rule (`defaultDays`, then the next business day). */
+/**
+ * The due date of an Invoice issued on `issue`; `terms` null is the old rule (`defaultDays`, then the next business day). A date
+ * found by a month day or weekday moves to the next business day when `moveToBusinessDay` (Tenant Setting
+ * billing.dueDateNextBusinessDay).
+ */
 export function dueDate(
   issue: string,
   terms: PaymentTerms | null,
   defaultDays: number,
   isBusinessDay: (iso: string) => boolean,
+  moveToBusinessDay: boolean,
 ): string {
   const business = (d: Date) => isBusinessDay(iso(d));
   const nextBusiness = (d: Date) => {
@@ -101,7 +106,21 @@ export function dueDate(
     }
   }
 
-  return iso(found ? result : nextBusiness(result));
+  return iso(found && !moveToBusinessDay ? result : nextBusiness(result));
+}
+
+/**
+ * The days after issue when there are no Payment Terms (SISJURI's old rule): the Client's national or foreign-currency days by the
+ * Invoice's currency, else the Tenant's. The same rule as the server's PaymentTerms.DefaultDays.
+ */
+export function defaultDays(
+  foreignCurrency: boolean,
+  clientNational: number | null,
+  clientForeign: number | null,
+  tenantNational: number,
+  tenantForeign: number,
+): number {
+  return foreignCurrency ? (clientForeign ?? tenantForeign) : (clientNational ?? tenantNational);
 }
 
 /** Weekends and the given holidays: the calendar the editor's example uses (the Tenant's, from /api/business-days). */

@@ -2,6 +2,7 @@ using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Platform.Configuration.Contracts;
+using LegalDesk.Platform.DataIssues.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Billing.Application;
@@ -10,17 +11,32 @@ namespace LegalDesk.Modules.Billing.Application;
 /// A Client's default Payment Terms as the API shows them, with the firm's default days that apply when the Client has none
 /// (Tenant Settings <c>billing.defaultDueDays.*</c>).
 /// </summary>
-public sealed record ClientPaymentTermsView(Guid ClientId, int Version, PaymentTerms? Terms, int TenantDays, int TenantDaysForeign, bool Migrated);
+public sealed record ClientPaymentTermsView(
+    Guid ClientId, int Version, PaymentTerms? Terms, int? DaysNational, int? DaysForeign, int TenantDays, int TenantDaysForeign, bool Migrated);
 
 /// <summary>
-/// A Client's default Payment Terms (docs/specs/invoices.md §3.5): read and changed on the Client's page; copied to each Billing
-/// Arrangement created for the Client. Removing them leaves the firm's default days. Changing them never changes an existing
-/// arrangement (each has its own copy).
+/// What the browser needs to show a due date example (invoices.md §3.5): the Tenant's default days and whether a found due date moves
+/// to the next business day (Tenant Settings <c>billing.defaultDueDays.*</c>, <c>billing.dueDateNextBusinessDay</c>).
 /// </summary>
-internal sealed class ClientPaymentTermsService(BillingDbContext db, BillingClock clock, IClientDirectory clients, ITenantSettings settings)
+public sealed record PaymentTermsRulesView(int TenantDays, int TenantDaysForeign, bool MoveToBusinessDay);
+
+/// <summary>
+/// A Client's default Payment Terms and own due days (docs/specs/invoices.md §3.5, §7 D5): read and changed on the Client's page; the
+/// terms are copied to each Billing Arrangement created for the Client (changing them never changes an existing arrangement, each has
+/// its own copy); the days replace the Tenant's by the Invoice's currency when a Payor has no terms. Removing everything leaves the
+/// firm's default days.
+/// </summary>
+internal sealed class ClientPaymentTermsService(BillingDbContext db, BillingClock clock, IClientDirectory clients, ITenantSettings settings, IDataIssues dataIssues)
 {
     public static async Task<PaymentTerms?> DefaultOfAsync(BillingDbContext db, Guid clientId, CancellationToken ct) =>
         PaymentTermsCodec.Read(await db.ClientPaymentTerms.AsNoTracking().Where(t => t.ClientId == clientId).Select(t => t.TermsJson).FirstOrDefaultAsync(ct));
+
+    public async Task<PaymentTermsRulesView> RulesAsync(CancellationToken ct)
+    {
+        var values = await settings.GetAsync(ct);
+        return new((int)values.Integer(InvoiceSettings.DefaultDueDays), (int)values.Integer(InvoiceSettings.DefaultDueDaysForeign),
+            values.Boolean(InvoiceSettings.DueDateNextBusinessDay));
+    }
 
     public async Task<ClientPaymentTermsView?> GetAsync(Guid clientId, CancellationToken ct)
     {
@@ -31,18 +47,30 @@ internal sealed class ClientPaymentTermsService(BillingDbContext db, BillingCloc
 
         var row = await db.ClientPaymentTerms.AsNoTracking().FirstOrDefaultAsync(t => t.ClientId == clientId, ct);
         var values = await settings.GetAsync(ct);
-        return new(clientId, row?.Version ?? 0, row?.Terms, (int)values.Integer(InvoiceSettings.DefaultDueDays), (int)values.Integer(InvoiceSettings.DefaultDueDaysForeign),
-            row?.LegacySource is not null);
+        return new(clientId, row?.Version ?? 0, row?.Terms, row?.DaysNational, row?.DaysForeign, (int)values.Integer(InvoiceSettings.DefaultDueDays),
+            (int)values.Integer(InvoiceSettings.DefaultDueDaysForeign), row?.LegacySource is not null);
     }
 
-    public async Task<Outcome<ClientPaymentTermsView>> SaveAsync(Guid clientId, int version, PaymentTerms? terms, Actor actor, CancellationToken ct)
+    public async Task<Outcome<ClientPaymentTermsView>> SaveAsync(
+        Guid clientId, int version, PaymentTerms? terms, int? daysNational, int? daysForeign, Actor actor, CancellationToken ct)
     {
         if (!(await clients.GetAsync([clientId], ct)).ContainsKey(clientId))
         {
             return Outcome<ClientPaymentTermsView>.Missing();
         }
 
-        if (terms?.Problems("terms") is { Count: > 0 } problems)
+        var problems = (terms?.Problems("terms") ?? []).ToList();
+        if (daysNational is < 0 or > PaymentTerms.MaxDays)
+        {
+            problems.Add(("daysNational", "out-of-range"));
+        }
+
+        if (daysForeign is < 0 or > PaymentTerms.MaxDays)
+        {
+            problems.Add(("daysForeign", "out-of-range"));
+        }
+
+        if (problems.Count > 0)
         {
             return Outcome<ClientPaymentTermsView>.Invalid(problems.Select(p => new FieldProblem(p.Path, p.Code, BillingArrangementService.PaymentTermsMessage(p.Code))).ToList());
         }
@@ -53,20 +81,21 @@ internal sealed class ClientPaymentTermsService(BillingDbContext db, BillingCloc
             return Outcome<ClientPaymentTermsView>.Conflict();
         }
 
-        if (terms is null)
+        if (row is null)
         {
-            if (row is not null)
+            var created = ClientPaymentTerms.Create(clientId, terms, daysNational, daysForeign, actor.Login, clock.Now);
+            if (!created.Empty)
             {
-                db.ClientPaymentTerms.Remove(row);
+                db.ClientPaymentTerms.Add(created);
             }
-        }
-        else if (row is null)
-        {
-            db.ClientPaymentTerms.Add(ClientPaymentTerms.Create(clientId, terms, actor.Login, clock.Now));
         }
         else
         {
-            row.Change(terms, actor.Login, clock.Now);
+            row.Change(terms, daysNational, daysForeign, actor.Login, clock.Now);
+            if (row.Empty)
+            {
+                db.ClientPaymentTerms.Remove(row);
+            }
         }
 
         try
@@ -78,6 +107,8 @@ internal sealed class ClientPaymentTermsService(BillingDbContext db, BillingCloc
             return Outcome<ClientPaymentTermsView>.Conflict(); // another save of the same Client got there first
         }
 
+        // The User set (or removed) the Client's terms: the legacy terms that couldn't be read are settled (ADR-0028).
+        await dataIssues.ResolveAsync(BillingDataIssues.Client, clientId, [BillingDataIssues.PaymentTermsInvalid], actor.Login, ct);
         return Outcome<ClientPaymentTermsView>.Ok((await GetAsync(clientId, ct))!);
     }
 }

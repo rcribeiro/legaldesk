@@ -20,7 +20,7 @@ internal static class PaymentTermsEndpoints
                 await service.GetAsync(clientId, ct) is { } view ? Results.Ok(view) : Results.NotFound())
             .RequirePermission(BillingArrangementEndpoints.ReadPermissions).WithTags("Billing arrangements");
         endpoints.MapPut("/api/clients/{clientId:guid}/payment-terms", async (Guid clientId, ClientPaymentTermsRequest request, ClientPaymentTermsService service, HttpContext http, CancellationToken ct) =>
-                (await service.SaveAsync(clientId, request.Version ?? 0, request.Terms, FeeTypeEndpoints.ActorOf(http), ct)) switch
+                (await service.SaveAsync(clientId, request.Version ?? 0, request.Terms, request.DaysNational, request.DaysForeign, FeeTypeEndpoints.ActorOf(http), ct)) switch
                 {
                     { NotFound: true } => Results.NotFound(),
                     { Stale: true } => Results.Conflict(new { message = "These payment terms changed since you loaded them. Reload and try again." }),
@@ -28,8 +28,13 @@ internal static class PaymentTermsEndpoints
                     var outcome => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
                 })
             .RequirePermission(Permissions.BillingArrangementsEdit).WithTags("Billing arrangements");
+        endpoints.MapGet("/api/payment-terms/rules", async (ClientPaymentTermsService service, CancellationToken ct) => Results.Ok(await service.RulesAsync(ct)))
+            .RequirePermission(BillingArrangementEndpoints.ReadPermissions).WithTags("Billing arrangements");
     }
 }
 
-/// <summary>A Client's default Payment Terms as sent; null <see cref="Terms"/> removes them (the firm's default days apply).</summary>
-internal sealed record ClientPaymentTermsRequest(int? Version, PaymentTerms? Terms);
+/// <summary>
+/// A Client's default Payment Terms and own due days as sent; null <see cref="Terms"/> removes the terms, a null day the Client's own
+/// days (the firm's default days apply).
+/// </summary>
+internal sealed record ClientPaymentTermsRequest(int? Version, PaymentTerms? Terms, int? DaysNational = null, int? DaysForeign = null);

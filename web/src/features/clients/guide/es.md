@@ -67,6 +67,8 @@ En la ficha de un cliente ya guardado, **Anticipación de las cuotas del fijo** 
 
 En **Condiciones de pago**, define cómo se calcula el vencimiento de las facturas del cliente: días después de la emisión y, si quieres, días del mes o de la semana. Se copian a cada nuevo acuerdo de facturación del cliente; cambiarlas aquí no cambia los acuerdos existentes. Sin condiciones, vale el vencimiento estándar del estudio. Consulta la guía de Acuerdos de facturación para los detalles.
 
+En **Días para vencer sin condiciones**, indica, si el cliente los tiene, cuántos días después de la emisión vencen sus facturas sin condiciones de pago: **en reales** y **en moneda extranjera**; la moneda de la factura elige cuál vale. En blanco, vale el estándar del estudio (Configuración › Facturas). En un estudio que usaba SISJURI, vinieron de los vencimientos sugeridos propios del cliente.
+
 ## Ordenar, filtrar y exportar
 
 - **Ordenar:** haz clic en el título de una columna para ordenar de forma ascendente; vuelve a hacer clic para descendente y una vez más para volver al orden predeterminado. Con **Shift+clic**, la columna se suma como siguiente criterio (hasta tres) y un número junto a la flecha muestra el orden. Con el teclado: Tab hasta el título y Enter (Shift+Enter para sumar).

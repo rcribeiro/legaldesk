@@ -141,6 +141,20 @@
           "optional": true
         },
         {
+          "target": "[data-tour='settings-due-business-day']",
+          "title": {
+            "pt-BR": "Vencimento em dia útil",
+            "en": "Due date on a business day",
+            "es": "Vencimiento en día hábil"
+          },
+          "body": {
+            "pt-BR": "Marcado, o vencimento achado por um dia do mês ou da semana que cair em fim de semana ou feriado passa para o próximo dia útil.",
+            "en": "When checked, a due date found by a day of the month or week that falls on a weekend or holiday moves to the next business day.",
+            "es": "Marcado, el vencimiento hallado por un día del mes o de la semana que cae en fin de semana o feriado pasa al siguiente día hábil."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='settings-numbering']",
           "title": {
             "pt-BR": "Numeração",

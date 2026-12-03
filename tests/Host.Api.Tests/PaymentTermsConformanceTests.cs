@@ -22,8 +22,20 @@ public sealed class PaymentTermsConformanceTests
         var c = File["cases"]!.AsArray().Single(x => (string)x!["name"]! == name)!;
         var terms = c["terms"] is { } t ? t.Deserialize<PaymentTerms>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) : null;
         var calendar = new BusinessCalendar(c["holidays"]!.AsArray().Select(h => new FirmHolidayDay(DateOnly.Parse((string)h!, System.Globalization.CultureInfo.InvariantCulture), false, "Feriado fictício")));
-        var due = PaymentTerms.DueDate(DateOnly.Parse((string)c["issue"]!, System.Globalization.CultureInfo.InvariantCulture), terms, (int)c["defaultDays"]!, calendar);
+        var move = c["moveToBusinessDay"] is { } m && (bool)m; // absent: SISJURI's behaviour (the setting off)
+        var due = PaymentTerms.DueDate(DateOnly.Parse((string)c["issue"]!, System.Globalization.CultureInfo.InvariantCulture), terms, (int)c["defaultDays"]!, calendar, move);
         Assert.Equal((string)c["expected"]!, due.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    public static TheoryData<string> DefaultDaysCases() => [.. File["defaultDays"]!.AsArray().Select(c => (string)c!["name"]!)];
+
+    [Theory]
+    [MemberData(nameof(DefaultDaysCases))]
+    public void Default_days(string name)
+    {
+        var c = File["defaultDays"]!.AsArray().Single(x => (string)x!["name"]! == name)!;
+        Assert.Equal((int)c["expected"]!, PaymentTerms.DefaultDays(
+            (bool)c["foreignCurrency"]!, (int?)c["clientNational"], (int?)c["clientForeign"], (int)c["tenantNational"]!, (int)c["tenantForeign"]!));
     }
 
     [Fact]

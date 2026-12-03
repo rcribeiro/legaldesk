@@ -20,12 +20,21 @@ import { paymentTermsMessages } from "./payment-terms-messages";
 type Mode = "none" | "monthDays" | "weekdays";
 const modeOf = (t: PaymentTerms): Mode => (t.monthDays.length ? "monthDays" : t.weekdays.length ? "weekdays" : "none");
 
-/** Today in Brasília as yyyy-MM-dd (the firm's day), and the business days of the next four months for the example. */
+/**
+ * Today in Brasília as yyyy-MM-dd (the firm's day), the business days of the next four months, and whether a due date found on a
+ * non-business day moves (Tenant Setting billing.dueDateNextBusinessDay), for the example.
+ */
 function useExampleCalendar() {
   const today = useMemo(() => firmToday(), []);
   const until = useMemo(() => addIsoDays(today, 120), [today]);
   const days = useApi<{ holidays: { date: string }[] }>(`/api/business-days?from=${today}&to=${until}`);
-  return { today, isBusinessDay: days.status === "ok" ? calendarOf(days.data.holidays.map((h) => h.date)) : null };
+  const rules = useApi<{ moveToBusinessDay: boolean }>("/api/payment-terms/rules");
+  return {
+    today,
+    isBusinessDay:
+      days.status === "ok" && rules.status === "ok" ? calendarOf(days.data.holidays.map((h) => h.date)) : null,
+    move: rules.status === "ok" ? rules.data.moveToBusinessDay : true,
+  };
 }
 
 /**
@@ -37,18 +46,16 @@ export function PaymentTermsEditor({
   id,
   value,
   onChange,
-  firmDays,
 }: {
   id: string;
   value: PaymentTerms;
   onChange: (terms: PaymentTerms) => void;
-  firmDays: number;
 }) {
   const { m, format, date } = useI18n(paymentTermsMessages);
   const [mode, setMode] = useState<Mode>(modeOf(value));
   const [daysText, setDaysText] = useState(value.monthDays.join(", "));
-  const { today, isBusinessDay } = useExampleCalendar();
-  const example = isBusinessDay && validTerms(value) ? dueDate(today, value, firmDays, isBusinessDay) : null;
+  const { today, isBusinessDay, move } = useExampleCalendar();
+  const example = isBusinessDay && validTerms(value) ? dueDate(today, value, 0, isBusinessDay, move) : null;
 
   const toggleWeekday = (w: Weekday) => {
     const next = value.weekdays.includes(w) ? value.weekdays.filter((x) => x !== w) : [...value.weekdays, w];

@@ -239,13 +239,12 @@ public sealed class BillingArrangement : IVersioned
     /// <summary>Sets the Payment Terms (null: none); true when they changed.</summary>
     public bool SetPaymentTerms(PaymentTerms? terms)
     {
-        var json = PaymentTermsCodec.Write(terms);
-        if (json == PaymentTermsJson)
+        if (PaymentTermsCodec.Same(PaymentTermsJson, terms))
         {
             return false;
         }
 
-        PaymentTermsJson = json;
+        PaymentTermsJson = PaymentTermsCodec.Write(terms);
         return true;
     }
 
@@ -766,7 +765,10 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
             DiscountOverride = o.Discount;
             InvoiceLanguageOverride = o.InvoiceLanguage;
             CoverLetterLanguageOverride = o.CoverLetterLanguage;
-            PaymentTermsOverrideJson = PaymentTermsCodec.Write(o.PaymentTerms);
+            if (!PaymentTermsCodec.Same(PaymentTermsOverrideJson, o.PaymentTerms))
+            {
+                PaymentTermsOverrideJson = PaymentTermsCodec.Write(o.PaymentTerms); // values, not text: jsonb returns its own form
+            }
         }
 
         if (data.Contacts is { } contacts)

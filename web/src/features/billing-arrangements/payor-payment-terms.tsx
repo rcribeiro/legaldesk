@@ -25,7 +25,7 @@ export function PayorPaymentTerms({
       {value === null ? (
         <p className="text-xs text-muted-foreground">{m.payorHelp}</p>
       ) : (
-        <PaymentTermsEditor id={`payor-${index}-payment-terms`} value={value} onChange={onChange} firmDays={30} />
+        <PaymentTermsEditor id={`payor-${index}-payment-terms`} value={value} onChange={onChange} />
       )}
     </div>
   );

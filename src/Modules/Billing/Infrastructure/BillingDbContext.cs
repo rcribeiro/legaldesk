@@ -471,7 +471,11 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
 
         // A Client's default Payment Terms (invoices.md §3.5); client_id references Legal's client (raw SQL in the migration, ADR-0031).
         var clientTerms = modelBuilder.Entity<ClientPaymentTerms>();
-        clientTerms.ToTable(this.PortableTable("client_payment_terms"));
+        clientTerms.ToTable(this.PortableTable("client_payment_terms"), t =>
+        {
+            t.HasRange(this, "days_national", 0, Domain.PaymentTerms.MaxDays);
+            t.HasRange(this, "days_foreign", 0, Domain.PaymentTerms.MaxDays);
+        });
         clientTerms.HasKey(t => t.ClientId);
         clientTerms.Property(t => t.ClientId).ValueGeneratedNever();
         clientTerms.JsonColumn(t => t.TermsJson, this, "terms");
@@ -479,6 +483,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
         clientTerms.Property(t => t.UpdatedBy).HasMaxLength(200);
         clientTerms.Property(t => t.Version).IsConcurrencyToken();
         clientTerms.Ignore(t => t.Terms);
+        clientTerms.Ignore(t => t.Empty);
 
         // Invoice Numbering Series (docs/specs/invoices.md §3.3). office_id references Legal's office (raw SQL in the migration, ADR-0031).
         var series = modelBuilder.Entity<InvoiceNumberingSeries>();

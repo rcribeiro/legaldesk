@@ -67,13 +67,16 @@ public sealed record PaymentTerms(
     /// The due date of an Invoice issued on <paramref name="issueDate"/> (invoices.md §3.5), in the billing office's
     /// <paramref name="calendar"/>. Null <paramref name="terms"/> is SISJURI's old rule: <paramref name="defaultDays"/> calendar days
     /// (Tenant Setting <c>billing.defaultDueDays.national</c> or <c>.foreign</c>), then the next business day (ATU:10437-10441).
+    /// A date found by a month day or a weekday moves to the next business day when <paramref name="moveToBusinessDay"/> (Tenant Setting
+    /// <c>billing.dueDateNextBusinessDay</c>, default on; owner decision 2026-12-03, §7 D3); off keeps it as SISJURI did. "Last of the
+    /// month" never gives a date before the reference date (owner decision 2026-12-03, §7 D2).
     /// Conformance cases: <c>tests/conformance/due-dates.json</c> (both suites; the browser's copy is <c>payment-terms.ts</c>).
     /// </summary>
-    public static DateOnly DueDate(DateOnly issueDate, PaymentTerms? terms, int defaultDays, BusinessCalendar calendar) =>
-        DueDate(issueDate, terms, defaultDays, calendar.IsBusinessDay);
+    public static DateOnly DueDate(DateOnly issueDate, PaymentTerms? terms, int defaultDays, BusinessCalendar calendar, bool moveToBusinessDay) =>
+        DueDate(issueDate, terms, defaultDays, calendar.IsBusinessDay, moveToBusinessDay);
 
-    /// <summary>As <see cref="DueDate(DateOnly, PaymentTerms?, int, BusinessCalendar)"/>, with the business-day test given.</summary>
-    public static DateOnly DueDate(DateOnly issueDate, PaymentTerms? terms, int defaultDays, Func<DateOnly, bool> isBusinessDay)
+    /// <summary>As <see cref="DueDate(DateOnly, PaymentTerms?, int, BusinessCalendar, bool)"/>, with the business-day test given.</summary>
+    public static DateOnly DueDate(DateOnly issueDate, PaymentTerms? terms, int defaultDays, Func<DateOnly, bool> isBusinessDay, bool moveToBusinessDay)
     {
         if (terms is null)
         {
@@ -116,9 +119,17 @@ public sealed record PaymentTerms(
             result = reference;
         }
 
-        // Not set by a month day or weekday: the next business day of the office (ATU:10444-10448).
-        return found ? result : NextBusinessDay(result, isBusinessDay);
+        // Not set by a month day or weekday: the next business day of the office (ATU:10444-10448). A found date too, when the Tenant says so.
+        return found && !moveToBusinessDay ? result : NextBusinessDay(result, isBusinessDay);
     }
+
+    /// <summary>
+    /// The days after issue when the Invoice's Payor has no Payment Terms (SISJURI's old rule, ATU:10437-10441; owner decision
+    /// 2026-12-03, §7 D5): in the Functional Currency the Client's national days, else the Tenant's; in another currency the Client's
+    /// foreign-currency days, else the Tenant's. Conformance: the <c>defaultDays</c> cases of <c>tests/conformance/due-dates.json</c>.
+    /// </summary>
+    public static int DefaultDays(bool foreignCurrency, int? clientNational, int? clientForeign, int tenantNational, int tenantForeign) =>
+        foreignCurrency ? clientForeign ?? tenantForeign : clientNational ?? tenantNational;
 
     /// <summary>
     /// The listed day in a month: beyond the month's end, its last day; with business days, the next business day, or the previous
@@ -229,6 +240,12 @@ public static class PaymentTermsCodec
 
     public static PaymentTerms? Read(string? json) =>
         string.IsNullOrEmpty(json) ? null : System.Text.Json.JsonSerializer.Deserialize<PaymentTerms>(json, Options);
+
+    /// <summary>
+    /// Whether stored JSON holds <paramref name="terms"/>, compared as values: PostgreSQL's jsonb hands back its own canonical text
+    /// (keys reordered, spaces added), never the text it was given, so comparing text would always differ (ADR-0017 re-runs).
+    /// </summary>
+    public static bool Same(string? json, PaymentTerms? terms) => Equals(Read(json), terms?.Normalized());
 
     /// <summary>A short summary for lists and exports ("10 dias; dia 15, 30"), in a neutral notation: numbers and weekday names.</summary>
     public static string? Summary(PaymentTerms? t)

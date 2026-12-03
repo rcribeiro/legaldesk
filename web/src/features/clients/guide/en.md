@@ -67,6 +67,8 @@ On a saved client's page, **Flat fee installment lead time** says how many days 
 
 Under **Payment terms**, set how the due dates of the client's invoices are computed: days after the invoice date and, if you like, days of the month or weekdays. They are copied to each new billing arrangement of the client; changing them here doesn't change existing arrangements. Without terms, the firm's default due date applies. See the Billing arrangements guide for the details.
 
+Under **Days until due without terms**, enter, if the client has them, how many days after the invoice date its invoices without payment terms are due: **in reais** and **in a foreign currency**; the invoice's currency picks which. Blank uses the firm default (Settings › Invoices). In a firm that used SISJURI, they came from the client's own suggested due dates.
+
 ## Sort, filter and export
 
 - **Sort:** click a column heading to sort ascending; click again for descending, and once more to go back to the default order. **Shift+click** adds the column as the next sort key (up to three), and a number next to the arrow shows the order. With the keyboard: Tab to the heading and press Enter (Shift+Enter to add).

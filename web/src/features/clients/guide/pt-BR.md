@@ -67,6 +67,8 @@ Na tela de um cliente já salvo, **Antecedência das parcelas do fixo** diz quan
 
 Em **Condição de vencimento**, defina como o vencimento das faturas do cliente é calculado: dias após a emissão e, se quiser, dias do mês ou da semana. Ela é copiada para cada nova regra de faturamento do cliente; mudar aqui não muda as regras que já existem. Sem condição, vale o vencimento padrão do escritório. Veja o guia de Regras de faturamento para os detalhes.
 
+Em **Dias para vencer sem condição**, informe, se o cliente tiver, quantos dias depois da emissão vencem as suas faturas sem condição de vencimento: **em reais** e **em moeda estrangeira**; a moeda da fatura escolhe qual vale. Em branco, vale o padrão do escritório (Configurações › Faturas). No escritório que usava o SISJURI, eles vieram das sugestões de vencimento próprias do cliente.
+
 ## Ordenar, filtrar e exportar
 
 - **Ordenar:** clique no título de uma coluna para ordenar em ordem crescente; clique de novo para decrescente e mais uma vez para voltar à ordem padrão. Com **Shift+clique**, a coluna entra como critério seguinte (até três), e um número ao lado da seta mostra a ordem. Pelo teclado: Tab até o título e Enter (Shift+Enter para somar).

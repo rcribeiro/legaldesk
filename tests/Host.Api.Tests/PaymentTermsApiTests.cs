@@ -31,6 +31,16 @@ public sealed class PaymentTermsApiTests(DatabaseFixture database) : BillingArra
         Assert.Equal([15, 30], saved["terms"]!["monthDays"]!.AsArray().Select(d => (int)d!));
         Assert.Equal(HttpStatusCode.Conflict, (await api.PutAsJsonAsync($"/api/clients/{clientId}/payment-terms", new { version = (int)saved["version"]! + 1, terms = Terms(1) }, ct)).StatusCode);
 
+        // The Client's own days without terms, by the Invoice's currency (§7 D5): 0 to 365, blank = the firm's.
+        var tooMany = await api.PutAsJsonAsync($"/api/clients/{clientId}/payment-terms",
+            new { version = (int)saved["version"]!, terms = Terms(10, monthDays: [15, 30]), daysNational = 400 }, ct);
+        Assert.Equal("daysNational:out-of-range", Path(await ProblemAsync(tooMany, ct)));
+        saved = await api.PutAsJsonAsync($"/api/clients/{clientId}/payment-terms",
+            new { version = (int)saved["version"]!, terms = Terms(10, monthDays: [15, 30]), daysNational = 10, daysForeign = 60 }, ct).OkAsync(ct);
+        Assert.Equal((10, 60), ((int)saved["daysNational"]!, (int)saved["daysForeign"]!));
+        var rules = (await api.GetFromJsonAsync<JsonObject>("/api/payment-terms/rules", ct))!;
+        Assert.Equal((30, 30, true), ((int)rules["tenantDays"]!, (int)rules["tenantDaysForeign"]!, (bool)rules["moveToBusinessDay"]!));
+
         // A new Matter's own arrangement, and a new arrangement of the Client, copy the default.
         var matter = await MatterAsync(api, client, "Consultoria Fictícia", ct);
         var own = await api.OwnArrangementAsync((string)matter["id"]!, ct);
@@ -58,7 +68,9 @@ public sealed class PaymentTermsApiTests(DatabaseFixture database) : BillingArra
             (string)changed["paymentTerms"]!["weekdays"]![0]!, (bool)changed["paymentTerms"]!["lastWeekOfMonth"]!));
         Assert.Equal(45, (int)changed["payors"]![0]!["overrides"]!["paymentTerms"]!["daysAfterIssue"]!);
 
-        await api.PutAsJsonAsync($"/api/clients/{clientId}/payment-terms", new { version = (int)saved["version"]!, terms = (object?)null }, ct).OkAsync(ct);
+        var daysOnly = await api.PutAsJsonAsync($"/api/clients/{clientId}/payment-terms",
+            new { version = (int)saved["version"]!, terms = (object?)null, daysNational = 10, daysForeign = 60 }, ct).OkAsync(ct);
+        Assert.Equal((true, 10), (daysOnly["terms"] is null, (int)daysOnly["daysNational"]!)); // the days stay without terms
         var again = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{own["id"]}", ct))!;
         Assert.Equal(5, (int)again["paymentTerms"]!["daysAfterIssue"]!);
 

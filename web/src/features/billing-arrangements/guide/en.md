@@ -78,11 +78,15 @@ Next to each one, the screen shows the **effective value** and where it comes fr
 2. Then the invoice is due:
    - **on the next business day** after the computed date; or
    - **on days of the month** (for example the 15th and the 30th): on the first of these days on or after the computed date; if none is left that month, on the smallest day of the next month. A day the month doesn't have becomes its last day (the 30th in February becomes the 28th or 29th). Tick **use the next business day in the month** so a day that falls on a weekend or holiday moves to the next business day, or to the previous one when the next is already in the following month; or
-   - **on weekdays** (for example, Friday): on the first of these days on or after the computed date; with **only in the last week of the month**, on the last of these days in the month.
+   - **on weekdays** (for example, Friday): on the first of these days on or after the computed date; with **only in the last week of the month**, on the last of these days in the month; if it is already before the computed date, on the last one of the next month (never before the computed date).
+
+A due date found by a day of the month or a weekday that falls on a Saturday, Sunday or holiday of the billing office moves to the **next business day**, unless the firm turned that option off under Settings › Invoices.
 
 Example: 10 days after the invoice date, then the 15th or the 30th. An invoice dated 01/05 has the reference date 01/15 and is due on 01/15; one dated 01/21 has the reference date 01/31, past the 30th, and is due on 02/15. The editor shows when an invoice issued today would be due.
 
-An arrangement takes the **client's** terms when it is created (on the client's page, **Payment terms**); changing the client's later doesn't change the arrangement. Each **payor** can have its own, under **Own values**: without them, the arrangement's apply. With no terms on the arrangement or the payor, the **firm's default due date** applies (Settings › Invoices): that many calendar days after the invoice date, on the next business day.
+An arrangement takes the **client's** terms when it is created (on the client's page, **Payment terms**); changing the client's later doesn't change the arrangement. Each **payor** can have its own, under **Own values**: without them, the arrangement's apply. With no terms on the arrangement or the payor, the invoice is due that many calendar days after the invoice date, on the next business day: the **client's days** (on the client's page, **Days until due without terms**) or, without them, the **firm's default due date** (Settings › Invoices). The invoice's currency picks which: in reais, the days in reais; in another currency, the foreign-currency days.
+
+When migrating from SISJURI, an arrangement that bills several matters of a group took the terms of the group's **lead matter** (with none of its own, the client's).
 
 ## Flat fee and installments
 

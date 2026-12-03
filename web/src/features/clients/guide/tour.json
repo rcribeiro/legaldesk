@@ -209,6 +209,20 @@
             "es": "Cómo se calcula el vencimiento de las facturas del cliente. Se copian a cada nuevo acuerdo de facturación del cliente."
           },
           "optional": true
+        },
+        {
+          "target": "[data-tour='client-due-days']",
+          "title": {
+            "pt-BR": "Dias para vencer sem condição",
+            "en": "Days until due without terms",
+            "es": "Días para vencer sin condiciones"
+          },
+          "body": {
+            "pt-BR": "Os dias do cliente, em reais e em moeda estrangeira, para as faturas sem condição de vencimento. Em branco, vale o padrão do escritório.",
+            "en": "The client's days, in reais and in a foreign currency, for invoices without payment terms. Blank uses the firm default.",
+            "es": "Los días del cliente, en reales y en moneda extranjera, para las facturas sin condiciones de pago. En blanco, vale el estándar del estudio."
+          },
+          "optional": true
         }
       ]
     }

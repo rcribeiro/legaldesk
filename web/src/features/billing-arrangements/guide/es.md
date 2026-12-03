@@ -78,11 +78,15 @@ Las **condiciones de pago** dicen cómo se calcula la fecha de vencimiento de ca
 2. Después, la factura vence:
    - **el siguiente día hábil** de la fecha calculada; o
    - **en días del mes** (por ejemplo 15 y 30): el primero de esos días desde la fecha calculada; si no queda ninguno en el mes, el menor día del mes siguiente. Un día que el mes no tiene pasa a ser su último día (el 30 en febrero pasa a ser 28 o 29). Marca **usar el siguiente día hábil del mes** para que un día que cae en fin de semana o feriado pase al siguiente día hábil, o al anterior si el siguiente ya es del mes siguiente; o
-   - **en días de la semana** (por ejemplo, viernes): el primero de esos días desde la fecha calculada; con **solo en la última semana del mes**, el último de esos días del mes.
+   - **en días de la semana** (por ejemplo, viernes): el primero de esos días desde la fecha calculada; con **solo en la última semana del mes**, el último de esos días del mes; si ya quedó antes de la fecha calculada, el último del mes siguiente (nunca antes de la fecha calculada).
+
+Un vencimiento hallado por un día del mes o de la semana que cae en sábado, domingo o feriado de la oficina de facturación pasa al **siguiente día hábil**, salvo que el estudio haya desmarcado esa opción en Configuración › Facturas.
 
 Ejemplo: 10 días después de la emisión, luego día 15 o 30. Una factura emitida el 05/01 tiene como referencia el 15/01 y vence el 15/01; una emitida el 21/01 tiene como referencia el 31/01, que ya pasó el día 30, y vence el 15/02. El editor muestra cuándo vencería una factura emitida hoy.
 
-El acuerdo recibe las condiciones del **cliente** al crearse (en la ficha del cliente, **Condiciones de pago**); después, cambiar las del cliente no cambia el acuerdo. Cada **pagador** puede tener las suyas, en **Valores propios**: sin ellas, valen las del acuerdo. Sin condiciones en el acuerdo ni en el pagador, vale el **vencimiento estándar del estudio** (Configuración › Facturas): esa cantidad de días corridos después de la emisión, el siguiente día hábil.
+El acuerdo recibe las condiciones del **cliente** al crearse (en la ficha del cliente, **Condiciones de pago**); después, cambiar las del cliente no cambia el acuerdo. Cada **pagador** puede tener las suyas, en **Valores propios**: sin ellas, valen las del acuerdo. Sin condiciones en el acuerdo ni en el pagador, la factura vence esa cantidad de días corridos después de la emisión, el siguiente día hábil: los **días del cliente** (en la ficha del cliente, **Días para vencer sin condiciones**) o, sin ellos, el **vencimiento estándar del estudio** (Configuración › Facturas). La moneda de la factura elige: en reales, los días en reales; en otra moneda, los días en moneda extranjera.
+
+En la migración desde SISJURI, un acuerdo que factura varios asuntos de un grupo quedó con las condiciones del **asunto principal** del grupo (sin condiciones propias, las del cliente).
 
 ## Honorario fijo y cuotas
 

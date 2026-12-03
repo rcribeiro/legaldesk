@@ -380,6 +380,12 @@ internal sealed partial class BillingArrangementService(
             await dataIssues.ResolveAsync(BillingDataIssues.Arrangement, arrangement.Id, [BillingDataIssues.CurrencyNotIso], actor.Login, ct);
         }
 
+        if (data.PaymentTerms is not null)
+        {
+            // The User set the Payment Terms (or removed them): the legacy terms that couldn't be read are settled (ADR-0028).
+            await dataIssues.ResolveAsync(BillingDataIssues.Arrangement, arrangement.Id, [BillingDataIssues.PaymentTermsInvalid], actor.Login, ct);
+        }
+
         await ResolveRepairedAsync(arrangement.Id, actor.Login, ct);
         return Outcome<ArrangementView>.Ok(await ViewAsync(arrangement, ct, warnings));
     }
