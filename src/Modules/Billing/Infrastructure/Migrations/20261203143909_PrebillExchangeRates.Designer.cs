@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 {
     [DbContext(typeof(BillingDbContext))]
-    [Migration("20261203131819_PrebillExchangeRates")]
+    [Migration("20261203143909_PrebillExchangeRates")]
     partial class PrebillExchangeRates
     {
         /// <inheritdoc />
@@ -2759,6 +2759,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("RespreadLeaseUntil")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("respread_lease_until");
+
+                    b.Property<int>("RespreadRequeues")
+                        .HasColumnType("integer")
+                        .HasColumnName("respread_requeues");
 
                     b.Property<int>("RestrictedSections")
                         .HasColumnType("integer")

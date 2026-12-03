@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleBillingDbContext))]
-    [Migration("20261203131823_PrebillExchangeRates")]
+    [Migration("20261203143913_PrebillExchangeRates")]
     partial class PrebillExchangeRates
     {
         /// <inheritdoc />
@@ -2796,6 +2796,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.Property<DateTimeOffset?>("RespreadLeaseUntil")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("RESPREAD_LEASE_UNTIL");
+
+                    b.Property<int>("RespreadRequeues")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("RESPREAD_REQUEUES");
 
                     b.Property<int>("RestrictedSections")
                         .HasColumnType("NUMBER(10)")
