@@ -7,6 +7,7 @@ using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Indicators.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Modules.Billing.Application.Prebills;
 
@@ -25,7 +26,7 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// </summary>
 internal sealed partial class EmissionGenerator(
     BillingDbContext db, IPrebillItems items, IValuationReader valuationReader, IValuationReadiness readiness, PrebillHold hold, ITenantSettings settings, IMatterDirectory matters,
-    EmissionOptions options, IExchangeRates exchangeRates, BillingClock clock)
+    EmissionOptions options, IServiceProvider services, BillingClock clock)
     : IPrebillGenerator
 {
     public const int PageSize = 2000;
@@ -434,7 +435,8 @@ internal sealed partial class EmissionGenerator(
         // 5d. Exchange Rates (billing-methods-m3b.md §3.4): every pair this Pre-bill meets, looked up once for the day the unit runs (the
         //     rate of the day before, or of the look-back), frozen on the Pre-bill. A pair without a rate is missing-exchange-rate, naming
         //     the pair and the day wanted; never 0, 1 or a last known rate (owner decision 37). One lookup per pair, none in one currency.
-        var rates = new ExchangeRateCache(exchangeRates, clock.Today, arrangement.Currency);
+        // Indicators is resolved only when a pair needs a rate: a unit in one currency never opens its context.
+        var rates = new ExchangeRateCache(() => services.GetRequiredService<IExchangeRates>(), clock.Today, arrangement.Currency);
         async Task NeedAsync(string? from, Guid matterId, int items, string? to = null)
         {
             if (await rates.LookupAsync(from ?? arrangement.Currency, to ?? arrangement.Currency, ct) is { Found: null } missing)

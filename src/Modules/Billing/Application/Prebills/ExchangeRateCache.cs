@@ -8,7 +8,7 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// and frozen; the factors of its lines and amounts come from here only. A unit meets at most a handful of pairs (Rate Table, fixed fee,
 /// cap and Payor currencies), so memory is a few records and the statements are one per pair (none in one currency).
 /// </summary>
-internal sealed class ExchangeRateCache(IExchangeRates rates, DateOnly referenceDate, string prebillCurrency)
+internal sealed class ExchangeRateCache(Func<IExchangeRates> rates, DateOnly referenceDate, string prebillCurrency)
 {
     private readonly Dictionary<(string From, string To), RateLookup> lookups = [];
     private readonly List<FrozenRate> frozen = [];
@@ -33,7 +33,7 @@ internal sealed class ExchangeRateCache(IExchangeRates rates, DateOnly reference
 
         if (!lookups.TryGetValue((from, to), out var lookup))
         {
-            lookups[(from, to)] = lookup = await rates.RateForAsync(from, to, referenceDate, ct);
+            lookups[(from, to)] = lookup = await rates().RateForAsync(from, to, referenceDate, ct);
             if (lookup.Found is not null)
             {
                 frozen.Add(FrozenRate.Of(lookup));

@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleBillingDbContext))]
-    [Migration("20261203143913_PrebillExchangeRates")]
+    [Migration("20261203151806_PrebillExchangeRates")]
     partial class PrebillExchangeRates
     {
         /// <inheritdoc />
@@ -2005,7 +2005,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.ToTable("PREBILL_EVENT", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PREBILL_EVENT_KIND", "KIND IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction', 'SectionConcluded', 'SectionReopened', 'SectionReturned', 'ReviewerChanged', 'RolledUp')");
+                            t.HasCheckConstraint("CK_PREBILL_EVENT_KIND", "KIND IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction', 'SectionConcluded', 'SectionReopened', 'SectionReturned', 'ReviewerChanged', 'RolledUp', 'Edited')");
                         });
                 });
 
@@ -2303,6 +2303,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(10)")
                         .HasColumnName("DAY");
 
+                    b.Property<bool>("Edited")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("NUMBER(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("EDITED");
+
                     b.Property<decimal>("Factor")
                         .HasPrecision(18, 10)
                         .HasColumnType("DECIMAL(18,10)")
@@ -2344,22 +2350,30 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("MINUTES");
 
-                    b.Property<bool?>("OverrideBillable")
-                        .HasColumnType("NUMBER(1)")
-                        .HasColumnName("OVERRIDE_BILLABLE");
-
-                    b.Property<Guid?>("OverrideBilledAsId")
+                    b.Property<Guid?>("OriginalActivityTypeId")
                         .HasColumnType("RAW(16)")
-                        .HasColumnName("OVERRIDE_BILLED_AS_ID");
+                        .HasColumnName("ORIGINAL_ACTIVITY_TYPE_ID");
 
-                    b.Property<int?>("OverrideMinutes")
+                    b.Property<bool?>("OriginalBillable")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("ORIGINAL_BILLABLE");
+
+                    b.Property<Guid?>("OriginalBilledAsId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ORIGINAL_BILLED_AS_ID");
+
+                    b.Property<string>("OriginalDay")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("ORIGINAL_DAY");
+
+                    b.Property<int?>("OriginalMinutes")
                         .HasColumnType("NUMBER(10)")
-                        .HasColumnName("OVERRIDE_MINUTES");
+                        .HasColumnName("ORIGINAL_MINUTES");
 
-                    b.Property<string>("OverrideNarrative")
-                        .HasMaxLength(4000)
-                        .HasColumnType("NCLOB")
-                        .HasColumnName("OVERRIDE_NARRATIVE");
+                    b.Property<decimal?>("OriginalValue")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("DECIMAL(24,10)")
+                        .HasColumnName("ORIGINAL_VALUE");
 
                     b.Property<Guid>("PrebillId")
                         .HasColumnType("RAW(16)")
@@ -2383,6 +2397,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.Property<Guid>("SourceId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("SOURCE_ID");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasDefaultValue("Billable")
+                        .HasColumnName("STATE");
 
                     b.Property<Guid?>("ValuationId")
                         .HasColumnType("RAW(16)")
@@ -2413,6 +2435,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.ToTable("PREBILL_LINE", null, t =>
                         {
                             t.HasCheckConstraint("CK_PREBILL_LINE_KIND", "KIND IN ('Time', 'Instalment', 'TimeInFixedFee', 'MinimumAdjustment', 'ExcessAllowance', 'InvoiceCapExcess', 'CarriedBalanceDraw', 'OverallCapExcess')");
+
+                            t.HasCheckConstraint("CK_PREBILL_LINE_STATE", "STATE IN ('Billable', 'NonBillable')");
                         });
                 });
 

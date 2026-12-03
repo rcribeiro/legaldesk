@@ -338,13 +338,13 @@ internal sealed class PrebillReviewEdits(
         if (Valued.Contains(action) && done.Count > 0)
         {
             var valued = await ValueAsync(done.Select(d => (d.Line.SourceId, d.After)).ToList(), ct);
-            var problems = done.Where(d => Problem(valued[d.Line.SourceId].Result, d.Line) is not null).ToList();
+            var problems = done.Where(d => Problem(valued[d.Line.SourceId].Result, d.Line, header.Currency) is not null).ToList();
             if (problems.Count > 0)
             {
                 // Nothing of a line with an unrated valuation is saved (§3.1): roll the act back and run it again without them.
                 foreach (var p in problems)
                 {
-                    refused[p.Line.Id] = Problem(valued[p.Line.SourceId].Result, p.Line)!.Value;
+                    refused[p.Line.Id] = Problem(valued[p.Line.SourceId].Result, p.Line, header.Currency)!.Value;
                 }
 
                 await transaction.RollbackAsync(ct);
@@ -509,12 +509,14 @@ internal sealed class PrebillReviewEdits(
     }
 
     /// <summary>A valuation the line can't take, as a Billing Issue code (§3.1): no rate, no Professional Period, another currency.</summary>
-    private static (string Code, string Message)? Problem(ValuationResult result, PrebillLine line) => result switch
+    /// <remarks>A line keeps the Exchange Rate frozen for its currency as its factor (billing-methods-m3b.md §3.4): a change of currency,
+    /// a stated one or the Pre-bill's (no currency), is refused, so no line is ever billed at another currency's factor.</remarks>
+    private static (string Code, string Message)? Problem(ValuationResult result, PrebillLine line, string prebillCurrency) => result switch
     {
         { Problem: "no-category" } => ("missing-professional-period", "The Professional has no Category for that month, so the time can't be valued."),
         { Problem: "no-rate-terms" } => ("missing-rate-table", "The Matter has no rate table, so the time can't be valued."),
         { Problem: not null } => ("missing-rate", "No rate applies to this Professional on this Matter, so the time can't be valued."),
-        _ when line.RateCurrency is { } was && result.Currency is { } now && was != now =>
+        _ when (line.RateCurrency ?? prebillCurrency) != (result.Currency ?? prebillCurrency) =>
             ("rate-currency-changed", "This change would bill the line in another currency: generate the prebill again instead."),
         _ => null,
     };
