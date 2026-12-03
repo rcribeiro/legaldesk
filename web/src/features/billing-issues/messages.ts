@@ -87,6 +87,8 @@ export function fixLink(issue: Pick<BillingIssue, "code" | "matter" | "arrangeme
     case "instalment-not-approved":
     case "currency-not-iso":
       return issue.arrangement ? `/billing-arrangements/${issue.arrangement.id}` : null;
+    case "missing-exchange-rate":
+      return "/indicators";
     case "time-not-reviewed":
       return issue.matter ? `/time-entries/matter-review/${issue.matter.id}` : null;
     default:

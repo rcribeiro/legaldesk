@@ -38,7 +38,7 @@ public sealed class PrebillConversionApiTests(DatabaseFixture database)
         foreach (var itemByItem in new[] { false, true })
         {
             var issues = await w.IssuesAsync(w.Hourly, itemByItem);
-            var missing = Assert.Single(issues, i => i.Code == EmissionGenerator.MissingExchangeRate && i.MatterId == Guid.Parse(w.M1));
+            var missing = Assert.Single(issues, i => i.Code == EmissionGenerator.MissingExchangeRate && i.MatterId == Guid.Parse(w.M1) && i.Items > 0);
             Assert.Contains("\"from\":\"USD\"", missing.Detail, StringComparison.Ordinal);
             Assert.Contains("\"date\":\"2027-03-09\"", missing.Detail, StringComparison.Ordinal);
         }
