@@ -1,0 +1,554 @@
+using System.Text.Json;
+using LegalDesk.Modules.Billing.Contracts;
+using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Modules.TimeExpense.Contracts;
+using LegalDesk.Platform.Configuration.Contracts;
+using LegalDesk.Platform.Identity.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace LegalDesk.Modules.Billing.Application.Prebills;
+
+/// <summary>
+/// A review edit as sent: the action, the lines (≤ 500), each line's section <c>content_version</c> as read (by Matter), the action's
+/// value, an optional justification, and optionally each line's entry version to check too.
+/// </summary>
+public sealed record ReviewEditRequest(
+    string? Action, IReadOnlyList<Guid>? LineIds, IReadOnlyDictionary<Guid, int>? SectionVersions, int? Minutes = null, bool? Billable = null,
+    string? Narrative = null, Guid? ProfessionalId = null, DateOnly? Day = null, Guid? ActivityTypeId = null, string? Justification = null,
+    IReadOnlyDictionary<Guid, int>? EntryVersions = null);
+
+/// <summary>One line's answer: done, or refused with a code (prebill-review §3.4: each line is answered on its own).</summary>
+public sealed record ReviewLineOutcome(Guid LineId, bool Ok, string? Code, string? Message);
+
+/// <summary>A section after the act: both versions, state, lines and minutes; its amounts only with <c>billing.view-amounts</c>.</summary>
+public sealed record ReviewSectionView(
+    Guid MatterId, int Position, int ContentVersion, int AmountsVersion, PrebillSectionState State, int Lines, int Minutes, decimal? FeesGross, decimal? Discounts,
+    decimal? FeesNet, bool SpreadPending);
+
+/// <summary>The Pre-bill's totals after the act (amounts only with <c>billing.view-amounts</c>).</summary>
+public sealed record ReviewTotalsView(decimal? FeesGross, decimal? Discounts, decimal? FeesNet, decimal? Total, int Lines, int Minutes, bool Recalculating);
+
+/// <summary>
+/// The act's answer (prebill-review §3.8.2 step 9): per-line outcomes, the lines as they are now, the touched sections, the header totals
+/// and the Payor totals that changed. Never another section.
+/// </summary>
+public sealed record ReviewEditResult(
+    IReadOnlyList<ReviewLineOutcome> Results, int Done, IReadOnlyList<PrebillLineView> Lines, IReadOnlyList<ReviewSectionView> Sections, ReviewTotalsView? Totals,
+    IReadOnlyList<PayorTotalChange> Payors);
+
+public enum ReviewEditStatus
+{
+    Ok,
+    NotFound,
+    Forbidden,
+    Conflict,
+    Invalid,
+}
+
+/// <summary>How an act ended: its result, or a code (409 <c>stale</c> names the section and its version now).</summary>
+public sealed record ReviewEditOutcome(ReviewEditStatus Status, ReviewEditResult? Result = null, string? Code = null, string? Message = null, string? Path = null,
+    Guid? MatterId = null, int? ContentVersion = null);
+
+/// <summary>
+/// Review edits written to the Time Entry (docs/specs/prebill-review.md §3.1, §3.4, §3.8.2; ADR-0057 §1-§3; plan step 8): Billable Time
+/// (0 = <i>Zerar</i>), Productive Time, Narrative, billed-as, day, Activity Type, the billable flag, mark reviewed and its undo, and back
+/// to original, on up to 500 lines of one Pre-bill. The bulk by filter, preview and undo are plan step 11.
+/// <para>
+/// One request, one transaction, in the global lock order (§3.8.8): the lines' sections (level 3, each <c>content_version</c> compared),
+/// the header's state re-read without a lock, the entries through Time &amp; Expense (level 4), the valuations and lines, groups and
+/// section rows (5), Payor totals (6, only without arrangement-level steps) and the totals row (8) by <see cref="PrebillRecompute"/>.
+/// Never the header, never another section. The edited entries are valued synchronously by the valuation engine (the code the
+/// revaluation worker runs); a line whose new valuation has a problem is refused with its Billing Issue code and nothing of it is saved
+/// (the act runs once more without it). Who: the section's reviewer while it is open, or <c>prebills.review-edit</c>, each with the
+/// action's <c>time-entries.*</c> Permission.
+/// </para>
+/// </summary>
+internal sealed class PrebillReviewEdits(
+    BillingDbContext db, IPrebillItems items, IProfessionalDirectory professionals, IMatterDirectory matters, PrebillRecompute recompute, PrebillReviewRequests requests,
+    PrebillService reads, RateContextLoader loader, IProfessionalPeriods periods, ITenantSettings settings, BillingClock clock)
+{
+    public const int MaxLines = 500;
+    public const int JustificationMaxLength = 2000;
+    public const string Cause = "prebill-review";
+
+    /// <summary>The <c>time-entries.*</c> Permission each action needs (prebill-review §3.13), on the Pre-bill as on <i>Revisão por caso</i>.</summary>
+    public static readonly IReadOnlyDictionary<string, string> PermissionOf = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [PrebillEditActions.MarkReviewed] = Permissions.TimeEntriesBillingReview,
+        [PrebillEditActions.UndoReview] = Permissions.TimeEntriesBillingReview,
+        [PrebillEditActions.SetBillableTime] = Permissions.TimeEntriesEditBillableTime,
+        [PrebillEditActions.SetProductiveTime] = Permissions.TimeEntriesEditProductiveTime,
+        [PrebillEditActions.EditNarrative] = Permissions.TimeEntriesEditNarrative,
+        [PrebillEditActions.SetBilledAs] = Permissions.TimeEntriesChangeBilledAs,
+        [PrebillEditActions.SetDay] = Permissions.TimeEntriesEditDay,
+        [PrebillEditActions.SetActivityType] = Permissions.TimeEntriesChangeActivityType,
+        [PrebillEditActions.SetBillable] = Permissions.TimeEntriesSetBillable,
+        [PrebillEditActions.RestoreOriginal] = Permissions.TimeEntriesEditBillableTime,
+    };
+
+    /// <summary>The actions that may change an amount: the entries are valued again and the layers recomputed.</summary>
+    private static readonly HashSet<string> Valued =
+    [
+        PrebillEditActions.SetBillableTime, PrebillEditActions.SetBilledAs, PrebillEditActions.SetDay, PrebillEditActions.SetActivityType,
+        PrebillEditActions.SetBillable, PrebillEditActions.RestoreOriginal,
+    ];
+
+    public async Task<ReviewEditOutcome> EditAsync(Guid prebillId, ReviewEditRequest request, Actor actor, string? idempotencyKey, CancellationToken ct)
+    {
+        if (Validate(request) is { } invalid)
+        {
+            return invalid;
+        }
+
+        var action = request.Action!;
+        var lineIds = request.LineIds!.Distinct().ToList();
+        var hash = PrebillReviewRequests.Hash(JsonSerializer.Serialize(request, Json));
+        if (!string.IsNullOrEmpty(idempotencyKey) && await requests.SeenAsync(prebillId, idempotencyKey, hash, ct) is { } seen)
+        {
+            return await ReplayAsync(prebillId, seen, actor, ct);
+        }
+
+        if (!actor.Can(PermissionOf[action]))
+        {
+            return new(ReviewEditStatus.Forbidden, Code: "review-edit-not-permitted",
+                Message: "Your profile doesn't allow this review action. Ask a Tenant Admin for a profile that does.");
+        }
+
+        // Which sections the lines are in (read without a lock: a line never changes section in these acts; it is read again under the lock).
+        var placed = await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == prebillId && lineIds.Contains(l.Id))
+            .Select(l => new { l.Id, l.MatterId, l.MatterPosition, l.Kind }).ToListAsync(ct);
+        if (placed.Count == 0 && !await db.Prebills.AsNoTracking().AnyAsync(p => p.Id == prebillId, ct))
+        {
+            return new(ReviewEditStatus.NotFound);
+        }
+
+        var refused = new Dictionary<Guid, (string Code, string Message)>();
+        foreach (var id in lineIds.Where(id => placed.All(p => p.Id != id)))
+        {
+            refused[id] = ("not-found", "This line isn't on this prebill.");
+        }
+
+        foreach (var line in placed.Where(l => l.Kind != PrebillLineKind.Time))
+        {
+            refused[line.Id] = ("not-a-time-line", "Only time lines are edited this way.");
+        }
+
+        var versions = request.SectionVersions ?? new Dictionary<Guid, int>();
+        var missing = placed.Where(l => !refused.ContainsKey(l.Id)).Select(l => l.MatterId).Distinct().Where(m => !versions.ContainsKey(m)).ToList();
+        if (missing.Count > 0)
+        {
+            return Problem("sectionVersions", "section-version-required", "Send the version of every section you edit, as you read it.");
+        }
+
+        var me = await professionals.OfLoginAsync(actor.Login, ct);
+        for (var attempt = 0; ; attempt++)
+        {
+            db.ChangeTracker.Clear();
+            try
+            {
+                var outcome = await AttemptAsync(prebillId, action, request, lineIds, placed.Where(l => !refused.ContainsKey(l.Id)).Select(l => (l.Id, l.MatterId, l.MatterPosition)).ToList(),
+                    refused, versions, actor, me, idempotencyKey, hash, ct);
+                if (outcome is not null)
+                {
+                    return outcome;
+                }
+            }
+            catch (PrebillBusyException)
+            {
+                db.ChangeTracker.Clear();
+                return new(ReviewEditStatus.Conflict, Code: PrebillBusyException.Code, Message: "Another reviewer is saving; try again.");
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // A valuation written by the revaluation worker at the same moment: nothing was saved.
+                db.ChangeTracker.Clear();
+                return new(ReviewEditStatus.Conflict, Code: PrebillBusyException.Code, Message: "Another reviewer is saving; try again.");
+            }
+            catch (DbUpdateException e) when (PrebillReviewRequests.IsDuplicate(e) && !string.IsNullOrEmpty(idempotencyKey))
+            {
+                db.ChangeTracker.Clear(); // a retry of the same request committed first: answer what it answered
+                if (await requests.SeenAsync(prebillId, idempotencyKey, hash, ct) is { } replay)
+                {
+                    return await ReplayAsync(prebillId, replay, actor, ct);
+                }
+
+                throw;
+            }
+
+            if (attempt > 0)
+            {
+                throw new InvalidOperationException("A review edit refused a valuation twice.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// One try in one transaction; null when lines were refused for their valuation after the entries were written, which rolls the
+    /// try back: the next try runs without them (they are in <paramref name="refused"/>).
+    /// </summary>
+    private async Task<ReviewEditOutcome?> AttemptAsync(
+        Guid prebillId, string action, ReviewEditRequest request, IReadOnlyList<Guid> lineIds, IReadOnlyList<(Guid Id, Guid MatterId, int Position)> wanted,
+        Dictionary<Guid, (string Code, string Message)> refused, IReadOnlyDictionary<Guid, int> versions, Actor actor, Guid? me, string? key, string? hash, CancellationToken ct)
+    {
+        var amounts = actor.Can(Permissions.BillingViewAmounts);
+        if (wanted.Count == 0)
+        {
+            return Done(lineIds, refused, [], [], null, [], amounts);
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        // Level 3 and the header's state (§3.8.8): stale, not in review.
+        var edits = wanted.Select(w => w.Position).Distinct().Select(p => new SectionEdit(p, versions[wanted.First(w => w.Position == p).MatterId])).ToList();
+        switch (await recompute.LockAsync(prebillId, edits, ct))
+        {
+            case RecomputeStale stale:
+                var matterId = wanted.First(w => w.Position == stale.Position).MatterId;
+                return new(ReviewEditStatus.Conflict, Code: "stale", Message: "This section changed since you opened it. Reload it.", MatterId: matterId,
+                    ContentVersion: stale.ContentVersion);
+            case RecomputeRefused r:
+                return new(ReviewEditStatus.Conflict, Code: r.Code, Message: r.Code == PrebillRecompute.NotInReview
+                    ? "This prebill is no longer in review." : "This prebill's terms are missing: generate it again.");
+        }
+
+        // Who may act on each section (§3.2): its reviewer while it is open, or prebills.review-edit.
+        var sections = recompute.Sections.ToDictionary(s => s.Position);
+        var reviewAny = actor.Can(Permissions.PrebillsReviewEdit);
+        var allowed = new List<(Guid Id, Guid MatterId, int Position)>();
+        foreach (var w in wanted)
+        {
+            var section = sections[w.Position];
+            if (!section.IsOpen)
+            {
+                refused[w.Id] = ("section-concluded", "This Matter's review is concluded: reopen it to change its lines.");
+            }
+            else if (!reviewAny && (me is null || section.ReviewerProfessionalId != me))
+            {
+                refused[w.Id] = ("not-section-reviewer", "Only this Matter's reviewer, or a User who may review any prebill, can change its lines.");
+            }
+            else
+            {
+                allowed.Add(w);
+            }
+        }
+
+        var header = recompute.Header!;
+        var ids = allowed.Select(a => a.Id).ToList();
+        var lines = await db.PrebillLines.Where(l => l.PrebillId == prebillId && ids.Contains(l.Id)).ToDictionaryAsync(l => l.Id, ct);
+        if (action == PrebillEditActions.SetDay)
+        {
+            await DayRefusalsAsync(header.ArrangementId, header.FeesFrom, header.FeesTo, request.Day!.Value, lines.Values, refused, actor, ct);
+        }
+
+        if (action == PrebillEditActions.SetBillable && request.Billable == false && lines.Count > 0
+            && !await db.PrebillLines.AsNoTracking().AnyAsync(l => l.PrebillId == prebillId && l.State == PrebillLineState.Billable
+                && (l.Kind == PrebillLineKind.Time || l.Kind == PrebillLineKind.Instalment) && !ids.Contains(l.Id), ct))
+        {
+            // At least one billable line stays (LegalDesk 12 TSCTRL:786-799): the whole act is refused, as there.
+            foreach (var id in lines.Keys)
+            {
+                refused[id] = ("last-billable-line", "This would leave the prebill with nothing to bill: cancel the prebill instead.");
+            }
+        }
+
+        if (action == PrebillEditActions.RestoreOriginal)
+        {
+            foreach (var line in lines.Values.Where(l => !l.Edited))
+            {
+                refused[line.Id] = ("already-original", "This line already has its original values.");
+            }
+        }
+
+        var editable = lines.Values.Where(l => !refused.ContainsKey(l.Id)).OrderBy(l => l.SourceId).ToList();
+        if (editable.Count == 0)
+        {
+            await transaction.RollbackAsync(ct);
+            return Done(lineIds, refused, [], [], null, [], amounts);
+        }
+
+        // Level 4: the entries, through Time & Expense, in its transaction.
+        var ownMatters = me is { } self ? allowed.Where(a => sections[a.Position].ReviewerProfessionalId == self).Select(a => a.MatterId).ToHashSet() : [];
+        var now = clock.Now;
+        var edit = new PrebillEdit(action,
+            [.. editable.Select(l => new PrebillEditItem(l.SourceId, request.EntryVersions?.GetValueOrDefault(l.Id) is { } v and > 0 ? v : null,
+                l.Edited ? new PrebillEntryOriginal(l.OriginalMinutes, l.OriginalBillable ?? true, l.OriginalBilledAsId ?? l.BilledAsId!.Value, l.OriginalDay ?? l.Day,
+                    l.OriginalActivityTypeId ?? Guid.Empty, header.GeneratedAt) : null))],
+            header.Number, key ?? Guid.NewGuid().ToString(), actor.Login, now, me, ownMatters, Clean(request.Justification), request.Minutes, request.Billable,
+            request.Narrative, request.ProfessionalId, request.Day, request.ActivityTypeId);
+        var answers = (await items.ReviewEditAsync(edit, transaction.GetDbTransaction(), ct)).ToDictionary(a => a.EntryId);
+        var done = new List<(PrebillLine Line, PrebillEntryFacts Before, PrebillEntryFacts After)>();
+        foreach (var line in editable)
+        {
+            var answer = answers[line.SourceId];
+            if (answer.Ok)
+            {
+                done.Add((line, answer.Before!, answer.After!));
+            }
+            else
+            {
+                refused[line.Id] = (answer.Code!, answer.Message!);
+            }
+        }
+
+        // Levels 5-8: the valuations, the lines, and the layers.
+        var terms = PrebillMathTerms.FromJson(header.MathTerms!);
+        var changes = new List<(GroupedLine? Before, GroupedLine? After)>();
+        if (Valued.Contains(action) && done.Count > 0)
+        {
+            var valued = await ValueAsync(done.Select(d => (d.Line.SourceId, d.After)).ToList(), ct);
+            var problems = done.Where(d => Problem(valued[d.Line.SourceId].Result, d.Line) is not null).ToList();
+            if (problems.Count > 0)
+            {
+                // Nothing of a line with an unrated valuation is saved (§3.1): roll the act back and run it again without them.
+                foreach (var p in problems)
+                {
+                    refused[p.Line.Id] = Problem(valued[p.Line.SourceId].Result, p.Line)!.Value;
+                }
+
+                await transaction.RollbackAsync(ct);
+                return null;
+            }
+
+            await SaveValuationsAsync(valued, now, ct);
+            foreach (var (line, before, after) in done)
+            {
+                var result = valued[line.SourceId].Result;
+                var currency = result.Currency ?? line.RateCurrency ?? header.Currency;
+                var old = line.State == PrebillLineState.Billable
+                    ? new GroupedLine(PrebillRecompute.KeyOf(terms, line.MatterId, line.BilledAsId ?? Guid.Empty, line.Rate ?? 0m, line.InvoiceCategoryId, line.RateCurrency ?? header.Currency, line.Factor, line.Day), line.Minutes ?? 0, line.Value)
+                    : null;
+                line.Revise(Original(line, before), after.BillableMinutes, after.Billable, after.BilledAsProfessionalId, after.Day, result.CategoryId, result.InvoiceCategoryId,
+                    result.Rate, currency, result.Value, result.Fingerprint, after.ReviewState);
+                var @new = line.State == PrebillLineState.Billable
+                    ? new GroupedLine(PrebillRecompute.KeyOf(terms, line.MatterId, line.BilledAsId!.Value, line.Rate!.Value, line.InvoiceCategoryId, currency, line.Factor, line.Day), line.Minutes ?? 0, line.Value)
+                    : null;
+                if (old != @new)
+                {
+                    changes.Add((old, @new));
+                }
+            }
+        }
+        else
+        {
+            foreach (var (line, before, after) in done)
+            {
+                line.Touch(Original(line, before), after.ReviewState);
+            }
+        }
+
+        if (done.Count == 0)
+        {
+            await transaction.RollbackAsync(ct);
+            return Done(lineIds, refused, [], [], null, [], amounts);
+        }
+
+        var befores = sections.Values.ToDictionary(s => s.MatterId, s => new { s.FeesGross, s.Discounts, s.FeesNet });
+        await db.SaveChangesAsync(ct);
+        var applied = changes.Count > 0 ? await recompute.ApplyAsync(prebillId, changes, ct) : await recompute.TouchAsync(prebillId, ct);
+        if (applied is not RecomputeDone recomputed)
+        {
+            throw new InvalidOperationException("The recompute refused after the lock.");
+        }
+
+        // The first edit starts the section's review (§3.2: Pendente → Em revisão, as LegalDesk 12 RevisaoIniciada).
+        var touched = done.Select(d => d.Line.MatterPosition).Distinct().ToList();
+        await db.PrebillMatters.Where(s => s.PrebillId == prebillId && touched.Contains(s.Position) && s.State == PrebillSectionState.Pending)
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.State, PrebillSectionState.InReview), ct);
+        var states = sections.Values.ToDictionary(s => s.Position, s => s.State == PrebillSectionState.Pending && touched.Contains(s.Position) ? PrebillSectionState.InReview : s.State);
+
+        // Step 7: the act's event (the counts, and each touched section's totals before → after) and the request's answer.
+        db.PrebillEvents.Add(PrebillEvent.Record(prebillId, PrebillEventKind.Edited, actor.Login, now, header.Version, Clean(request.Justification),
+            JsonSerializer.Serialize(new
+            {
+                action,
+                lines = done.Count,
+                refused = refused.Count,
+                matters = recomputed.Sections.Count,
+                requestKey = key,
+                sections = recomputed.Sections.Select(s => new
+                {
+                    s.MatterId,
+                    before = befores.GetValueOrDefault(s.MatterId),
+                    after = s.SpreadPending ? null : new { s.FeesGross, s.Discounts, s.FeesNet },
+                }),
+            }, Json)));
+        var lineIdsDone = done.Select(d => d.Line.Id).ToList();
+        var sectionViews = recomputed.Sections.Select(s => new ReviewSectionView(s.MatterId, s.Position, s.ContentVersion, s.AmountsVersion, states[s.Position], s.Lines, s.Minutes,
+            amounts ? s.FeesGross : null, amounts ? s.Discounts : null, amounts ? s.FeesNet : null, s.SpreadPending)).ToList();
+        var totals = recomputed.Totals;
+        var totalsView = new ReviewTotalsView(amounts ? totals.FeesGross : null, amounts ? totals.Discounts : null, amounts ? totals.FeesNet : null, amounts ? totals.Total : null,
+            totals.Lines, totals.Minutes, totals.Recalculating);
+        var payors = amounts ? recomputed.Payors : [];
+        if (key is not null && hash is not null)
+        {
+            // The replay answers the outcomes and amounts as they were; the lines are read again when it is replayed.
+            requests.Record(prebillId, key, hash, 200, JsonSerializer.Serialize(new Recorded(Outcomes(lineIds, refused), lineIdsDone, sectionViews, totalsView, [.. payors]), Json));
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await recompute.AfterCommitAsync(prebillId, recomputed, actor.Login, CancellationToken.None);
+        var views = await reads.LinesByIdAsync(prebillId, lineIdsDone, actor, CancellationToken.None);
+        return Done(lineIds, refused, views, sectionViews, totalsView, payors, amounts);
+    }
+
+    /// <summary>The day's guards (§3.4 "Day"): inside the Pre-bill's fees period, a month this arrangement covers for the Matter, and the Matter's close date.</summary>
+    private async Task DayRefusalsAsync(Guid arrangementId, DateOnly? from, DateOnly to, DateOnly day, IEnumerable<PrebillLine> lines, Dictionary<Guid, (string, string)> refused, Actor actor, CancellationToken ct)
+    {
+        var list = lines.ToList();
+        var notInPeriod = ("not-in-period", "Choose a day inside this prebill's period, in a month its billing arrangement covers for the Matter.");
+        if (day > to || (from is { } f && day < f))
+        {
+            foreach (var line in list)
+            {
+                refused[line.Id] = notInPeriod;
+            }
+
+            return;
+        }
+
+        var month = Months.Start(day);
+        var matterIds = list.Select(l => l.MatterId).Distinct().ToList();
+        var covered = await db.Coverage.AsNoTracking()
+            .Where(c => c.ArrangementId == arrangementId && matterIds.Contains(c.MatterId) && c.ItemKind == ItemKind.Fees && c.FromMonth <= month && (c.ToMonth == null || c.ToMonth >= month))
+            .Select(c => c.MatterId).Distinct().ToListAsync(ct);
+        var summaries = await matters.GetAsync(matterIds, ct);
+        foreach (var line in list)
+        {
+            if (!covered.Contains(line.MatterId))
+            {
+                refused[line.Id] = notInPeriod;
+            }
+            else if (summaries.GetValueOrDefault(line.MatterId) is { Closed: true, ClosedOn: { } closedOn } && day > closedOn && !actor.Can(Permissions.TimeEntriesClosedMatter))
+            {
+                refused[line.Id] = ("matter-closed", "This Matter is closed: it accepts time only up to its close date.");
+            }
+        }
+    }
+
+    /// <summary>Values the edited entries with the engine, from their facts after the edit (the inputs the worker reads), in memory.</summary>
+    private async Task<Dictionary<Guid, (ValuationResult Result, bool Billable)>> ValueAsync(IReadOnlyList<(Guid EntryId, PrebillEntryFacts Facts)> entries, CancellationToken ct)
+    {
+        var rounding = BillingSettings.Of(await settings.GetAsync(ct));
+        var context = await loader.LoadAsync([.. entries.Select(e => e.Facts.MatterId).Distinct()], ct);
+        var history = await periods.CategoriesAsync([.. entries.Select(e => e.Facts.BilledAsProfessionalId).Distinct()], ct);
+        var valued = new Dictionary<Guid, (ValuationResult, bool)>(entries.Count);
+        foreach (var (id, f) in entries)
+        {
+            var category = history.TryGetValue(f.BilledAsProfessionalId, out var ps) ? PeriodCategory.For(ps, f.Day) : null;
+            valued[id] = (ValuationEngine.Evaluate(new(f.BilledAsProfessionalId, category, f.MatterId, f.Day, f.BillableMinutes, f.Billable), context, rounding), f.Billable);
+        }
+
+        return valued;
+    }
+
+    /// <summary>
+    /// The new current valuations and their history rows (ADR-0041 §2), in the act's transaction. Unlike the revaluation worker this takes
+    /// no arrangement lock (level 1, below the sections this act holds): these entries are on this Pre-bill, so no unit can be building
+    /// them, and the Pre-bill's "values changed" is not raised for its own edit. The worker's message for the entry change then finds the
+    /// fingerprint unchanged and does nothing.
+    /// </summary>
+    private async Task SaveValuationsAsync(Dictionary<Guid, (ValuationResult Result, bool Billable)> valued, DateTimeOffset now, CancellationToken ct)
+    {
+        var ids = valued.Keys.ToList();
+        var stored = await db.Valuations.Where(v => ids.Contains(v.TimeEntryId)).ToDictionaryAsync(v => v.TimeEntryId, ct);
+        foreach (var (id, (result, _)) in valued)
+        {
+            if (!stored.TryGetValue(id, out var current))
+            {
+                db.Valuations.Add(TimeEntryValuation.From(id, result, ValuationState.Current, Cause, now));
+            }
+            else if (current.Fingerprint != result.Fingerprint)
+            {
+                db.ValuationChanges.Add(TimeEntryValuationChange.Of(current, Cause, now));
+                current.Apply(result, ValuationState.Current, Cause, now);
+            }
+        }
+    }
+
+    /// <summary>A valuation the line can't take, as a Billing Issue code (§3.1): no rate, no Professional Period, another currency.</summary>
+    private static (string Code, string Message)? Problem(ValuationResult result, PrebillLine line) => result switch
+    {
+        { Problem: "no-category" } => ("missing-professional-period", "The Professional has no Category for that month, so the time can't be valued."),
+        { Problem: "no-rate-terms" } => ("missing-rate-table", "The Matter has no rate table, so the time can't be valued."),
+        { Problem: not null } => ("missing-rate", "No rate applies to this Professional on this Matter, so the time can't be valued."),
+        _ when line.RateCurrency is { } was && result.Currency is { } now && was != now =>
+            ("rate-currency-changed", "This change would bill the line in another currency: generate the prebill again instead."),
+        _ => null,
+    };
+
+    /// <summary>The entry's values before this edit, kept as the line's originals at its first edit (§3.1).</summary>
+    private static (int? Minutes, bool Billable, Guid BilledAsId, DateOnly Day, Guid ActivityTypeId)? Original(PrebillLine line, PrebillEntryFacts before) =>
+        line.Edited ? null : (before.BillableMinutesSet, before.Billable, before.BilledAsProfessionalId, before.Day, before.ActivityTypeId);
+
+    private static ReviewEditOutcome? Validate(ReviewEditRequest request)
+    {
+        if (request.Action is not { } action || !PermissionOf.ContainsKey(action))
+        {
+            return Problem("action", "invalid-action", $"Choose one of: {string.Join(", ", PrebillEditActions.All)}.");
+        }
+
+        if (request.LineIds is not { Count: > 0 } ids)
+        {
+            return Problem("lineIds", "required", "Choose the lines.");
+        }
+
+        if (ids.Distinct().Count() > MaxLines)
+        {
+            return Problem("lineIds", "too-many", $"At most {MaxLines} lines at once.");
+        }
+
+        if (request.Justification?.Trim().Length > JustificationMaxLength)
+        {
+            return Problem("justification", "too-long", $"At most {JustificationMaxLength} characters.");
+        }
+
+        return action switch
+        {
+            PrebillEditActions.EditNarrative when request.Narrative is null => Problem("narrative", "required", "Describe the work done."),
+            PrebillEditActions.SetBilledAs when request.ProfessionalId is null => Problem("professionalId", "required", "Choose the Professional the time is billed as."),
+            PrebillEditActions.SetDay when request.Day is null => Problem("day", "required", "Choose the day."),
+            PrebillEditActions.SetActivityType when request.ActivityTypeId is null => Problem("activityTypeId", "required", "Choose the activity type."),
+            PrebillEditActions.SetBillable when request.Billable is null => Problem("billable", "required", "Say whether the time is billable."),
+            PrebillEditActions.SetBillableTime or PrebillEditActions.SetProductiveTime when request.Minutes is < 0 or > Durations.MinutesPerDay =>
+                Problem("minutes", "out-of-range", $"From 0 to {Durations.MinutesPerDay} minutes."),
+            _ => null,
+        };
+    }
+
+    /// <summary>A retried request (§3.8.3): the outcomes and amounts it answered, and its lines as they are now.</summary>
+    private async Task<ReviewEditOutcome> ReplayAsync(Guid prebillId, ReviewRequestSeen seen, Actor actor, CancellationToken ct)
+    {
+        if (seen is not ReviewRequestReplay replay)
+        {
+            return Problem("Idempotency-Key", ReviewRequestKeyReused.Code, "This Idempotency-Key was used for another request.");
+        }
+
+        var recorded = JsonSerializer.Deserialize<Recorded>(replay.Outcome, Json)!;
+        var lines = await reads.LinesByIdAsync(prebillId, recorded.Done, actor, ct);
+        return new(ReviewEditStatus.Ok, new ReviewEditResult(recorded.Results, recorded.Done.Count, lines, recorded.Sections, recorded.Totals, recorded.Payors));
+    }
+
+    private static ReviewEditOutcome Done(
+        IReadOnlyList<Guid> lineIds, IReadOnlyDictionary<Guid, (string Code, string Message)> refused, IReadOnlyList<PrebillLineView> lines, IReadOnlyList<ReviewSectionView> sections,
+        ReviewTotalsView? totals, IReadOnlyList<PayorTotalChange> payors, bool amounts)
+    {
+        var outcomes = Outcomes(lineIds, refused);
+        return new(ReviewEditStatus.Ok, new ReviewEditResult(outcomes, outcomes.Count(o => o.Ok), lines, sections, totals, amounts ? payors : []));
+    }
+
+    private static List<ReviewLineOutcome> Outcomes(IReadOnlyList<Guid> lineIds, IReadOnlyDictionary<Guid, (string Code, string Message)> refused) =>
+        [.. lineIds.Select(id => refused.TryGetValue(id, out var r) ? new ReviewLineOutcome(id, false, r.Code, r.Message) : new ReviewLineOutcome(id, true, null, null))];
+
+    private static ReviewEditOutcome Problem(string path, string code, string message) => new(ReviewEditStatus.Invalid, Code: code, Message: message, Path: path);
+
+    private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    private sealed record Recorded(
+        IReadOnlyList<ReviewLineOutcome> Results, IReadOnlyList<Guid> Done, IReadOnlyList<ReviewSectionView> Sections, ReviewTotalsView Totals, IReadOnlyList<PayorTotalChange> Payors);
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
+}

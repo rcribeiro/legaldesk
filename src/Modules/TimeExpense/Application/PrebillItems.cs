@@ -14,7 +14,7 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// Reads and writes are set-based: pages by keyset over <c>(matter_id, worked_on, id)</c>, served by the <c>(matter_id, worked_on)</c>
 /// index, Matters OR-ed 100 at a time; links and unlinks in IN lists of 500 (Oracle's limit is 1,000).
 /// </summary>
-internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
+internal sealed class PrebillItems(TimeExpenseDbContext db, LegalDesk.Platform.Configuration.Contracts.ITenantSettings settings) : IPrebillItems
 {
     public const int MattersPerQuery = 100;
     public const int MaxPageSize = 5_000;
@@ -92,10 +92,30 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
         foreach (var chunk in ids.Distinct().Chunk(500))
         {
             foreach (var r in await db.TimeEntries.AsNoTracking().Where(e => chunk.Contains(e.Id))
-                .Join(db.ActivityTypes, e => e.ActivityTypeId, a => a.Id, (e, a) => new { e.Id, e.Narrative, Activity = a.Name })
+                .Join(db.ActivityTypes, e => e.ActivityTypeId, a => a.Id, (e, a) => new
+                {
+                    e.Id,
+                    e.Narrative,
+                    Activity = a.Name,
+                    a.ZeroesBillableTime,
+                    e.MatterId,
+                    e.ProfessionalId,
+                    e.BilledAsProfessionalId,
+                    e.WorkedOn,
+                    e.ActivityTypeId,
+                    e.WorkedMinutes,
+                    e.BillableMinutesSet,
+                    e.ProductiveMinutesSet,
+                    e.Billable,
+                    e.ApprovalStatus,
+                    e.BillingReviewStatus,
+                    e.Version,
+                })
                 .ToListAsync(ct))
             {
-                texts[r.Id] = new PrebillTimeText(r.Narrative, r.Activity);
+                texts[r.Id] = new PrebillTimeText(r.Narrative, r.Activity, new PrebillEntryFacts(
+                    r.MatterId, r.ProfessionalId, r.BilledAsProfessionalId, r.WorkedOn, r.ActivityTypeId, r.WorkedMinutes, r.BillableMinutesSet, r.ProductiveMinutesSet,
+                    r.Billable, r.Narrative, r.ApprovalStatus.ToString(), r.BillingReviewStatus.ToString(), r.Version), r.ZeroesBillableTime);
             }
         }
 
@@ -145,6 +165,14 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
         }
 
         return marked;
+    }
+
+    public async Task<IReadOnlyList<PrebillEditResult>> ReviewEditAsync(PrebillEdit edit, DbTransaction transaction, CancellationToken ct)
+    {
+        var increment = (await TimeEntryPolicy.ReadAsync(settings, ct)).IncrementMinutes;
+        var justifyCuts = (await settings.GetAsync(ct)).Boolean(TimeExpenseSettings.JustifyBillableCuts);
+        await using var context = await EnlistAsync(transaction, ct);
+        return await PrebillEntryEdits.ApplyAsync(context.Context, edit, increment, justifyCuts, ct);
     }
 
     /// <summary>Billable, Unbilled, not on a Pre-bill and not locked by the fixed-fee review (spec §3.4 step 3).</summary>

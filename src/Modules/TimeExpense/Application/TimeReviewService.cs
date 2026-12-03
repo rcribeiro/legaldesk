@@ -30,8 +30,8 @@ internal sealed class TimeReviewService(
     public const int JustificationMaxLength = TimeEntryApprovalChange.TextMaxLength;
 
     /// <summary>
-    /// The interim billed-as action on entries (owner, 2026-12-01): on until the Pre-bill review ships, when plan step 9 turns
-    /// it off and the action answers <c>billed-as-on-prebill</c> (ADR-0053 §7). The one switch.
+    /// The billed-as action on entries: on for good, since billed-as stays on the entry (ADR-0057 §3 supersedes the "target" half of
+    /// ADR-0053 §7; <c>time-review-by-matter.md</c> plan step 9 is cancelled). The Pre-bill review changes it through the same entry field.
     /// </summary>
     public const bool BilledAsOnEntries = true;
 

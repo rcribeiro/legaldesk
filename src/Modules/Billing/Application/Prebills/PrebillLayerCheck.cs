@@ -151,7 +151,7 @@ internal sealed partial class PrebillLayerCheck(
     /// <summary>The groups of the Pre-bill's time lines, streamed in section order (the lines are never held).</summary>
     private async Task<List<StoredGroup>> GroupsFromLinesAsync(Guid prebillId, PrebillMathTerms? terms, CancellationToken ct)
     {
-        var lines = db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == prebillId && l.Kind == PrebillLineKind.Time)
+        var lines = db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == prebillId && l.Kind == PrebillLineKind.Time && l.State == PrebillLineState.Billable)
             .OrderBy(l => l.MatterPosition).ThenBy(l => l.Day).ThenBy(l => l.Id)
             .Select(l => new { l.MatterId, l.BilledAsId, l.Rate, l.InvoiceCategoryId, l.RateCurrency, l.Factor, l.Day, l.Minutes, l.Value })
             .AsAsyncEnumerable();

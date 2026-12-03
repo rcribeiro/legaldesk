@@ -909,6 +909,8 @@ Together these answer "who changed what, from what, on which Pre-bill" without c
 
 - *Sections and reviewers* (plan step 7): a section act is O(its section's lines) and touches one section; the summary adds one grouped count over `prebill_matter (prebill_id, state)` (≤ 500 rows; "Meus casos" counts the Professional the screen passes, which it read once from `GET /api/professionals/me`); the sections page and the section add their reviewers' names (2 queries; the User's Professional only for `reviewer=me`), so the summary's budget rises from 6 to 7, the sections page's from 3 to 5 and the section's from 6 to 8. A conclusion runs 22 commands, a delegation 15. Each section row carries its review (about 200 bytes), so a page of 100 sections may reach 45 KB uncompressed; the restriction and return instruction come only with the section. Concluding a section of 30,000 lines marks its entries in 60 statements of 500 plus their history rows: a few seconds, synchronous; bulk conclude marks at most 30,000 lines in one request (422 `too-many-lines`, "conclude fewer sections"); more belongs to the background bulk of step 11.
 
+- *Review edits* (plan step 8, `POST /api/prebills/{id}/review`, ≤ 500 lines): constant in the number of lines, never reading another section's lines. Measured at 41 commands for one line or many: the idempotency check and the lines' sections (2), the signed-in User's Professional (1), the sections' locks with the header re-read (4), the lines under the lock (1), the entries, their Activity Types and Professionals, and their save with the history rows and the revaluation outbox (≈ 6), the synchronous valuation (the rate context of the Matters, the Professionals' periods, the stored valuations and their save, ≈ 10), the incremental recompute of §3.8.2 (≈ 10), the section's state, the event and the request (2), and the edited lines as the grid shows them (3). The 14 first estimated left out the synchronous valuation and the lines read back; the budget is 41. The line's originals are copied at its **first edit** (the entry can't change while on the Pre-bill except through it, so they are still the line's and the entry's), so emission writes nothing more per line. An edit never reads or changes `valuesChangedBy`, which lives on the header that edits never lock (§3.8.8): *Atualizar valores* (plan step 14) counts it again. A line marked non-billable stays on the grid out of the totals, so the section's page adds one index-only count of its lines over `(prebill_id, matter_position, line_ordinal)` for the grid's length: its budget rises from 8 to 9.
+
 - *Summary* (`GET /api/prebills/{id}`, 5 queries):
   - header by key;
   - section counts per state over `prebill_matter (prebill_id, state)` *new* (≤ 500 rows);
@@ -997,8 +999,7 @@ Locks and sizes for the target emission:
 | `GET /api/prebills/{id}/lines` | 4 |
 | `GET /api/prebills/{id}/payors` | 2 |
 | `GET /api/prebills/{id}/history` | 2 |
-| `POST …/review` (1 line) | 14 |
-| `POST …/review` (500 lines, one section) | 18 |
+| `POST …/review` (1 line or ≤ 500, valued synchronously; see *Review edits* above) | 41 |
 | `POST …/sections/{m}/conclude` | 5 |
 | `POST …/edit-total` (one section) | 16 |
 | `Pre-bill emission, per unit` | 32, **replaces** the per-2,000-lines budget |
@@ -1237,6 +1238,8 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
    - *Revisão por caso* keeps `set-billed-as` (`TR` step 9 cancelled).
    
    Examples 6 (first part), 8, 11, 12.
+
+   As built: also *Marcar como revisado* and its undo on the Pre-bill, so a Reviewed line can be unmarked and edited (§3.1); the line's state holds `billable` / `non-billable` (written off, deferred and removed come with step 9); the originals are copied at the line's first edit (§4 *Review edits*); `prebill_line.activity_type_id` and `entry_version` wait for the step that reads them (the lines grid reads the Activity Type from the entry, and no filter by it ships yet); the built-in grants of `time-entries.change-activity-type` (Sócio revisor, Faturista, Administrador de faturamento) and, for Faturista and Administrador de faturamento, the six time-entry review actions of §3.13 (mark reviewed, Billable Time, Narrative, transfer, day, record on review), ship as the `GrantPrebillReviewEdits` migration (write-off with step 9).
 9. **Remove, defer, write-off, transfer, add** *(feature)*:
    - `write_off` and `time-entries.write-off` on both screens;
    - Defer with split and `deferred_until` in the unit's item query;

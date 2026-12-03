@@ -94,6 +94,12 @@ internal static class PrebillEndpoints
                 }).RequireAuthorization().AddEndpointFilter(Visible);
         }
 
+        // Review edits of lines, written to their Time Entries (prebill-review §3.1, §3.14): who may act is decided per section, the
+        // action's time-entries.* Permission per request.
+        prebills.MapPost("/{id:guid}/review", async (Guid id, ReviewEditRequest request, PrebillReviewEdits edits, HttpContext http, CancellationToken ct) =>
+            ReviewHttp(await edits.EditAsync(id, request, await ActorAsync(http), http.Request.Headers["Idempotency-Key"].FirstOrDefault(), ct)))
+            .RequireAuthorization().AddEndpointFilter(Visible);
+
         var batches = endpoints.MapGroup("/api/prebill-batches").WithTags("Pre-bill batches");
         batches.MapPost("/", async (StartBatch request, PrebillBatchService service, HttpContext http, CancellationToken ct) =>
         {
@@ -184,6 +190,16 @@ internal static class PrebillEndpoints
         SectionActStatus.Forbidden => Results.Json(new { message = r.Message, code = r.Code }, statusCode: StatusCodes.Status403Forbidden),
         SectionActStatus.Conflict => Results.Conflict(new { message = r.Message, code = r.Code, contentVersion = r.ContentVersion, prebillState = r.PrebillState }),
         _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = new[] { new { path = PathOf(r.Code), code = r.Code, message = r.Message } } }),
+    };
+
+    /// <summary>A review edit's answer: 200 with per-line outcomes, 403, 404, 409 (<c>stale</c> with the section's version, <c>busy</c>, not in review) or 422.</summary>
+    private static IResult ReviewHttp(ReviewEditOutcome r) => r.Status switch
+    {
+        ReviewEditStatus.Ok => Results.Ok(r.Result),
+        ReviewEditStatus.NotFound => Results.NotFound(),
+        ReviewEditStatus.Forbidden => Results.Json(new { message = r.Message, code = r.Code }, statusCode: StatusCodes.Status403Forbidden),
+        ReviewEditStatus.Conflict => Results.Conflict(new { message = r.Message, code = r.Code, matterId = r.MatterId, contentVersion = r.ContentVersion }),
+        _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = new[] { new { path = r.Path, code = r.Code, message = r.Message } } }),
     };
 
     private static string PathOf(string? code) => code switch

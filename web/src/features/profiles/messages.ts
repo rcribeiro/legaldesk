@@ -108,6 +108,7 @@ export const profileMessages = defineMessages({
     "permission.time-entries.edit-day": "Editar data na revisão",
     "permission.time-entries.record-on-review": "Lançar horas na revisão por caso",
     "permission.time-entries.edit-productive-time": "Editar tempo produtivo",
+    "permission.time-entries.change-activity-type": "Alterar tipo de atividade na revisão",
     "permission.time-entries.approve": "Aprovar horas da equipe (e desfazer a revisão)",
     "permission.time-entries.reject": "Recusar horas da equipe",
     "permission.time-entries.edit-team":
@@ -276,6 +277,7 @@ export const profileMessages = defineMessages({
     "permission.time-entries.edit-day": "Edit the date in review",
     "permission.time-entries.record-on-review": "Record time from matter review",
     "permission.time-entries.edit-productive-time": "Edit productive time",
+    "permission.time-entries.change-activity-type": "Change activity type in review",
     "permission.time-entries.approve": "Approve the team's time (and undo the review)",
     "permission.time-entries.reject": "Reject the team's time",
     "permission.time-entries.edit-team": "Record and edit the team's time (as the work group's rights allow)",
@@ -441,6 +443,7 @@ export const profileMessages = defineMessages({
     "permission.time-entries.edit-day": "Editar la fecha en la revisión",
     "permission.time-entries.record-on-review": "Registrar horas en la revisión por asunto",
     "permission.time-entries.edit-productive-time": "Editar tiempo productivo",
+    "permission.time-entries.change-activity-type": "Cambiar tipo de actividad en la revisión",
     "permission.time-entries.approve": "Aprobar las horas del equipo (y deshacer la revisión)",
     "permission.time-entries.reject": "Rechazar las horas del equipo",
     "permission.time-entries.edit-team":

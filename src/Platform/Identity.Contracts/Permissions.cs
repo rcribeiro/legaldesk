@@ -176,6 +176,12 @@ public static class Permissions
     public const string TimeEntriesEditProductiveTime = "time-entries.edit-productive-time";
 
     /// <summary>
+    /// Change an entry's Activity Type on the Pre-bill review (LegalDesk 12 queue action TV, BackOffice <c>TROCAR_TIPO_ATIVIDADE</c>;
+    /// docs/specs/prebill-review.md §3.4, §3.13). Sócio revisor, Faturista, Administrador de faturamento.
+    /// </summary>
+    public const string TimeEntriesChangeActivityType = "time-entries.change-activity-type";
+
+    /// <summary>
     /// See how time is billed on the entries the User sees: Billable Time, the billed-as Professional, the billing status, on a
     /// Pre-bill, fixed-fee reviewed; filter, sort, export and chart by them (ADR-0036 §11, docs/specs/access-by-permission.md §3.3).
     /// The plain billable flag is shown to everyone who sees the entry.
@@ -242,6 +248,7 @@ public static class Permissions
         new(TimeEntriesEditDay, PermissionArea.Time),
         new(TimeEntriesRecordOnReview, PermissionArea.Time),
         new(TimeEntriesEditProductiveTime, PermissionArea.Time),
+        new(TimeEntriesChangeActivityType, PermissionArea.Time),
         new(TimeEntriesClosedMatter, PermissionArea.TimeExemptions),
         new(TimeEntriesClosedPeriod, PermissionArea.TimeExemptions),
         new(TimeEntriesOverDailyCap, PermissionArea.TimeExemptions),

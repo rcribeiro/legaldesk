@@ -98,6 +98,7 @@ public static class BillingModule
         services.AddScoped<Application.Prebills.PrebillRecompute>();
         services.AddScoped<Application.Prebills.PrebillLayerWriter>();
         services.AddScoped<Application.Prebills.PrebillReviewRequests>();
+        services.AddScoped<Application.Prebills.PrebillReviewEdits>(); // review edits written to the Time Entry (prebill-review §3.1, plan step 8)
         services.AddScoped<Application.Prebills.PrebillReviewerFlows>();
         services.AddScoped<Application.Prebills.PrebillSectionReview>();
         services.AddJobHandler<Application.Prebills.PrebillRespread>();
