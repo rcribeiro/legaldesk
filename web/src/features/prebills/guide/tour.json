@@ -232,6 +232,75 @@
           }
         },
         {
+          "target": "[data-tour='prebill-all-view']",
+          "title": {
+            "pt-BR": "Lançamentos ou casos",
+            "en": "Entries or matters",
+            "es": "Registros o asuntos"
+          },
+          "body": {
+            "pt-BR": "Em Todos os casos, Lançamentos mostra todos os lançamentos dos casos da lista à esquerda, agrupados por caso. Casos mostra os casos com seus totais, revisores e ações em lote, os principais pagadores e o câmbio.",
+            "en": "In All matters, Entries shows every entry of the matters listed on the left, grouped by matter. Matters shows the matters with their totals, reviewers and bulk actions, the top payors and the exchange rates.",
+            "es": "En Todos los asuntos, Registros muestra todos los registros de los asuntos de la lista de la izquierda, agrupados por asunto. Asuntos muestra los asuntos con sus totales, revisores y acciones en lote, los principales pagadores y el tipo de cambio."
+          }
+        },
+        {
+          "target": "[data-tour='all-lines']",
+          "title": {
+            "pt-BR": "Todos os lançamentos",
+            "en": "Every entry",
+            "es": "Todos los registros"
+          },
+          "body": {
+            "pt-BR": "Cada caso começa com uma linha de título (clique no código para abri-lo). A linha de totais, no pé da lista, soma os casos da lista. Para alterar lançamentos, abra o caso.",
+            "en": "Each matter starts with a title row (click its number to open it). The totals row at the bottom adds up the listed matters. To change entries, open the matter.",
+            "es": "Cada asunto empieza con una fila de título (haz clic en el código para abrirlo). La fila de totales, al pie de la lista, suma los asuntos de la lista. Para cambiar registros, abre el asunto."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='lines-density']",
+          "title": {
+            "pt-BR": "Densidade das linhas",
+            "en": "Row density",
+            "es": "Densidad de las filas"
+          },
+          "body": {
+            "pt-BR": "Escolha linhas compactas (mais lançamentos na tela), normais ou confortáveis (a descrição em duas linhas). A escolha fica guardada para você.",
+            "en": "Choose compact rows (more entries on screen), normal or comfortable (the narrative on two lines). Your choice is remembered.",
+            "es": "Elige filas compactas (más registros en pantalla), normales o cómodas (la descripción en dos líneas). Tu elección queda guardada."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='lines-columns']",
+          "title": {
+            "pt-BR": "Colunas opcionais",
+            "en": "Optional columns",
+            "es": "Columnas opcionales"
+          },
+          "body": {
+            "pt-BR": "Mostre colunas a mais, como Caso, Profissional que trabalhou, Aprovação ou Valor original. A escolha fica guardada para você.",
+            "en": "Show more columns, such as Matter, Worked by, Approval or Original amount. Your choice is remembered.",
+            "es": "Muestra más columnas, como Asunto, Profesional que trabajó, Aprobación o Valor original. Tu elección queda guardada."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='lines-pager']",
+          "title": {
+            "pt-BR": "Onde você está",
+            "en": "Where you are",
+            "es": "Dónde estás"
+          },
+          "body": {
+            "pt-BR": "Sempre visível: quais lançamentos estão na tela, a página (de 100 em 100) e os botões para a primeira, anterior, próxima e última. Em Ir para a linha, digite o número e tecle Enter.",
+            "en": "Always on screen: which entries are in view, the page (100 at a time) and buttons for the first, previous, next and last. In Go to line, type the number and press Enter.",
+            "es": "Siempre visible: qué registros están en pantalla, la página (de 100 en 100) y los botones a la primera, anterior, siguiente y última. En Ir a la línea, escribe el número y pulsa Enter."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='prebill-top-payors']",
           "title": {
             "pt-BR": "Maiores pagadores",
@@ -312,7 +381,8 @@
             "pt-BR": "Todos os casos: a lista com filtros por situação e revisor. Marque vários para concluí-los ou delegá-los de uma vez.",
             "en": "All matters: the list with filters by status and reviewer. Check several to mark them done or reassign them at once.",
             "es": "Todos los asuntos: la lista con filtros por estado y revisor. Marca varios para concluirlos o delegarlos de una vez."
-          }
+          },
+          "optional": true
         },
         {
           "target": "[data-tour='prebill-export']",
@@ -514,9 +584,61 @@
             "es": "Registros"
           },
           "body": {
-            "pt-BR": "Role a lista: a tela busca os lançamentos 100 por vez enquanto você rola, mesmo num caso com dezenas de milhares. Clique no tempo ou na descrição de um lançamento para alterá-los.",
-            "en": "Scroll the list: the page fetches entries 100 at a time as you scroll, even on a matter with tens of thousands. Click an entry's time or narrative to change it.",
-            "es": "Desplaza la lista: la pantalla busca los registros 100 por vez mientras desplazas, aun en un asunto con decenas de miles. Haz clic en el tiempo o la descripción de un registro para cambiarlos."
+            "pt-BR": "Todos os campos do lançamento numa linha: data, cobrar como, categoria, tipo de atividade, descrição, tempos trabalhado, revisado e produtivo, taxa, valor e situação. Clique numa célula ou use as setas, Home/End e PgUp/PgDn para andar como numa planilha; a tela busca os lançamentos 100 por vez. Clique no tempo revisado ou na descrição para alterá-los.",
+            "en": "Every field of an entry on one row: date, bill as, category, activity type, narrative, worked, billable and productive time, rate, amount and status. Click a cell or use the arrows, Home/End and PgUp/PgDn to move as in a spreadsheet; the page fetches entries 100 at a time. Click the billable time or the narrative to change them.",
+            "es": "Todos los campos del registro en una fila: fecha, facturar como, categoría, tipo de actividad, descripción, tiempos trabajado, facturable y productivo, tarifa, valor y situación. Haz clic en una celda o usa las flechas, Home/End y PgUp/PgDn para moverte como en una planilla; la pantalla busca los registros de 100 en 100. Haz clic en el tiempo facturable o la descripción para cambiarlos."
+          }
+        },
+        {
+          "target": "[data-tour='lines-totals']",
+          "title": {
+            "pt-BR": "Totais",
+            "en": "Totals",
+            "es": "Totales"
+          },
+          "body": {
+            "pt-BR": "A linha de totais fica sempre no pé da lista: quantos lançamentos o caso tem e a soma do tempo revisado e do valor dos lançamentos cobráveis.",
+            "en": "The totals row stays at the bottom of the list: how many entries the matter has, and the sum of the billable time and amount of the billable entries.",
+            "es": "La fila de totales queda siempre al pie de la lista: cuántos registros tiene el asunto y la suma del tiempo facturable y del valor de los registros facturables."
+          }
+        },
+        {
+          "target": "[data-tour='lines-density']",
+          "title": {
+            "pt-BR": "Densidade das linhas",
+            "en": "Row density",
+            "es": "Densidad de las filas"
+          },
+          "body": {
+            "pt-BR": "Escolha linhas compactas (mais lançamentos na tela), normais ou confortáveis (a descrição em duas linhas). A escolha fica guardada para você.",
+            "en": "Choose compact rows (more entries on screen), normal or comfortable (the narrative on two lines). Your choice is remembered.",
+            "es": "Elige filas compactas (más registros en pantalla), normales o cómodas (la descripción en dos líneas). Tu elección queda guardada."
+          }
+        },
+        {
+          "target": "[data-tour='lines-columns']",
+          "title": {
+            "pt-BR": "Colunas opcionais",
+            "en": "Optional columns",
+            "es": "Columnas opcionales"
+          },
+          "body": {
+            "pt-BR": "Mostre colunas a mais, como Caso, Profissional que trabalhou, Aprovação ou Valor original. A escolha fica guardada para você.",
+            "en": "Show more columns, such as Matter, Worked by, Approval or Original amount. Your choice is remembered.",
+            "es": "Muestra más columnas, como Asunto, Profesional que trabajó, Aprobación o Valor original. Tu elección queda guardada."
+          }
+        },
+        {
+          "target": "[data-tour='lines-pager']",
+          "title": {
+            "pt-BR": "Onde você está",
+            "en": "Where you are",
+            "es": "Dónde estás"
+          },
+          "body": {
+            "pt-BR": "Sempre visível: quais lançamentos estão na tela, a página (de 100 em 100) e os botões para a primeira, anterior, próxima e última. Em Ir para a linha, digite o número e tecle Enter.",
+            "en": "Always on screen: which entries are in view, the page (100 at a time) and buttons for the first, previous, next and last. In Go to line, type the number and press Enter.",
+            "es": "Siempre visible: qué registros están en pantalla, la página (de 100 en 100) y los botones a la primera, anterior, siguiente y última. En Ir a la línea, escribe el número y pulsa Enter."
           }
         },
         {
@@ -568,9 +690,9 @@
             "es": "Atajos del teclado"
           },
           "body": {
-            "pt-BR": "Na lista: ↑/↓ andam, Espaço marca, Enter altera o tempo, Shift + Enter a descrição, R marca como revisado, N como não cobrável. Tecle ? para ver todos.",
-            "en": "In the list: ↑/↓ move, Space checks, Enter changes the time, Shift + Enter the narrative, R marks reviewed, N non-billable. Press ? to see them all.",
-            "es": "En la lista: ↑/↓ recorren, Espacio marca, Enter cambia el tiempo, Shift + Enter la descripción, R marca como revisado, N como no facturable. Pulsa ? para verlos todos."
+            "pt-BR": "Na lista: ↑/↓ andam pelos lançamentos, ←/→ pelas células, Espaço marca, Enter altera o tempo (ou a descrição, na coluna Descrição), Shift + Enter a descrição, R marca como revisado, N como não cobrável. Tecle ? para ver todos.",
+            "en": "In the list: ↑/↓ move between entries, ←/→ between cells, Space checks, Enter changes the time (or the narrative, in the Narrative column), Shift + Enter the narrative, R marks reviewed, N non-billable. Press ? to see them all.",
+            "es": "En la lista: ↑/↓ recorren los registros, ←/→ las celdas, Espacio marca, Enter cambia el tiempo (o la descripción, en la columna Descripción), Shift + Enter la descripción, R marca como revisado, N como no facturable. Pulsa ? para verlos todos."
           },
           "optional": true
         }

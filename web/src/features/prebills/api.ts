@@ -432,6 +432,8 @@ export type PrebillLine = {
   activityTypeId: string | null;
   /** Who did the work (the billed-as Professional may differ). */
   professionalId: string | null;
+  /** Who did the work, "initials · name" (the grid shows "por …" when it isn't the billed-as Professional). */
+  workedBy: string | null;
   /** The entry's version, sent back with an edit. */
   entryVersion: number | null;
   /** The entry's Activity Type bills no time: time edits are refused. */
@@ -439,6 +441,25 @@ export type PrebillLine = {
 };
 
 export type PrebillLinePage = { items: PrebillLine[]; next: string | null; pageSize: number };
+
+/**
+ * The lines grid's totals row with no filter (prebill-review-ux-v2 §2.5): `rows` counts every line shown (non-billable ones too);
+ * `lines`, `minutes` and `value` (null without amounts) are the stored totals of the lines in the totals; `sections` gives each
+ * section's rows, so Todos os casos places its header rows.
+ */
+export type LinesSummary = {
+  rows: number;
+  lines: number;
+  minutes: number;
+  value: number | null;
+  sections: { position: number; rows: number }[];
+};
+
+/** The summary of these sections ("1,2,3"), or of every section with none. */
+export function summaryPath(prebillId: string, positions: readonly number[] | null): string {
+  const base = `/api/prebills/${prebillId}/lines/summary`;
+  return positions === null ? base : `${base}?positions=${positions.join(",")}`;
+}
 
 export type PrebillEvent = {
   kind:

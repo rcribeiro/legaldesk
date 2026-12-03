@@ -1,26 +1,38 @@
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Link } from "react-router";
 
 import { useApiClient } from "@/api/http";
-import { useDataRegion } from "@/components/list/data-page-context";
+import {
+  DataGrid,
+  type DataGridHandle,
+  type FocusChange,
+  type GridColumn,
+  type GridSlot,
+} from "@/components/grid/data-grid";
+import { GroupLayout, type CellFocus } from "@/components/grid/grid-model";
+import { GridPager } from "@/components/grid/grid-pager";
+import { ColumnsMenu, DensityMenu } from "@/components/grid/grid-view";
+import { useGridView } from "@/components/grid/use-grid-view";
+import { gridMessages } from "@/components/grid/messages";
 import { DataFooter } from "@/components/list/data-page";
-import { listMessages } from "@/components/list/messages";
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Checkbox, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { formatDuration } from "@/features/time-entries/duration";
 import { SINGLE_KEY_PREFERENCE } from "@/help/types";
 import { useI18n } from "@/i18n/i18n";
 import { usePreferences } from "@/shell/preferences-context";
+import { intlLocaleFor } from "@/i18n/locale";
+import { cn } from "@/lib/utils";
 
 import {
   convertedValue,
@@ -29,18 +41,21 @@ import {
   LINES_PAGE,
   minimumOf,
   pageQuery,
-  pagesToKeep,
   reviewStates,
+  summaryPath,
+  type LinesSummary,
+  type NavRow,
   type PrebillLine,
   type PrebillLinePage,
 } from "./api";
 import { editMessages, type EditMessages } from "./edit-messages";
+import { gridLineMessages, type GridLineMessages } from "./grid-messages";
 import { LineEditDialog, type DialogAction } from "./line-edit-dialog";
 import {
   billingReview,
-  parseMinutes,
   keptFields,
   MAX_SELECTION,
+  parseMinutes,
   refusals,
   replaceLines,
   reviewBody,
@@ -52,12 +67,10 @@ import {
   type ReviewEditResult,
   type WhyNot,
 } from "./line-edits";
+import { pagesInView, pagesToKeepNear, pageKey } from "./line-pages";
 import { CorrectionMemory } from "./correction-memory";
 import { prebillMessages, type PrebillMessages } from "./messages";
-
-const ROW_HEIGHT = 56;
-/** The column header row's height, sticky on top of the rows when the page's region scrolls them. */
-const HEADER_HEIGHT = 34;
+import { useGet } from "./use-get";
 
 /** What the grid needs to edit lines (docs/specs/prebill-review.md §3.4, §3.15); without it the grid is read-only. */
 export type GridEditing = {
@@ -67,6 +80,7 @@ export type GridEditing = {
   ctx: EditContext;
   /** The section's gross before a save, for the confirmation ("caso: 12.340,00 → 12.100,00"). */
   feesGross: number | null;
+  /** After a save: the page reads the section and the Pre-bill again. */
   /**
    * After a save: the page reads the section and the Pre-bill again, and patches the navigator with the touched sections' totals
    * and states from the answer (none after a stale refusal: then it reads the navigator again).
@@ -75,49 +89,109 @@ export type GridEditing = {
 };
 
 /**
- * One section's lines, virtualized (docs/specs/prebill-review.md §3.15): about 40 rows in the DOM, keyset pages of 100 fetched
- * as the User scrolls, at most 5 pages kept (the ones nearest the view; the others are fetched again on return). A page's
- * cursor is the page before it's `next`; a jump down the scrollbar asks for the page in view by its place in the section (the
- * server seeks the line ordinal, never OFFSET).
+ * Which lines the grid shows: one section (its position and its rows, non-billable ones included), or Todos os casos — every line
+ * of the navigator's listed sections, a header row before each (§2.1). `everything`: the list is every section of the Pre-bill.
+ */
+export type GridScope =
+  | { kind: "section"; position: number; rows: number; code: string }
+  | {
+      kind: "all";
+      sections: readonly NavRow[];
+      everything: boolean;
+      reviewerName: (id: string | null) => string | null;
+      stateLabel: (row: NavRow) => string;
+      hrefOf: (matterId: string) => string;
+    };
+
+/** The grid's kind for the User's preferences (density, optional columns). */
+const GRID_KIND = "prebill-lines";
+const OPTIONAL = ["matter", "worker", "invoiceCategory", "approval", "billingReview", "originalValue", "id"] as const;
+
+type Category = { id: string; code: string; name: string };
+
+/**
+ * The Pre-bill review grid v2 (docs/specs/prebill-review-ux-v2.md §3, §2.5, build step 3): 14 columns at 24 px rows (compact,
+ * normal or comfortable, the User's choice) plus optional columns, the marks column, the column header and the totals row stuck to
+ * the grid, and the pager always on screen. Rows are virtualized and read in keyset pages of 100 per section (at most 5 kept, or as
+ * many as are in view); a jump reads the page in view by its place in the section, never OFFSET. The focused cell moves as in a
+ * spreadsheet (←→↑↓, Home/End, PgUp/PgDn, Ctrl+Home/End), "Ir para a linha" jumps.
  * <p>
- * With `editing`, the lines are reviewed in place (§3.4, plan step 8): a checkbox per row and the loaded page, a toolbar acting on the
- * checked lines (or the focused one), the Billable Time and the Narrative edited in their cells, a dialog for the other fields, and
- * the keyboard (↑/↓, Space, Enter, Shift+Enter, R, N, Esc, ?). Every save sends the section's version and an `Idempotency-Key`,
- * replaces the saved lines in place, and confirms or explains each refusal; a section changed by someone else (409 `stale`) reloads.
+ * With `editing` (one section the User may review), the lines are also reviewed in place as before: a checkbox per row, the toolbar
+ * acting on the checked lines (or the focused one), the Billable Time and the Narrative edited in their cells, a dialog for the
+ * other fields, and the keys Space, Enter, Shift+Enter, R, N, Esc and ?. Every save sends the section's version and an
+ * `Idempotency-Key`, replaces the saved lines in place, and confirms or explains each refusal.
  */
 export function LinesGrid({
   prebillId,
-  position,
-  total,
+  scope,
   currency,
   amounts,
   label,
   hours,
+  categories,
+  version,
   editing,
 }: {
   prebillId: string;
-  /** The section's position: its lines are one range of the index. */
-  position: number;
-  /** Every line of the section, non-billable ones included. */
-  total: number;
+  scope: GridScope;
   currency: string;
   amounts: boolean;
   label: string;
   hours: (minutes: number) => string;
+  /** The Tenant's Categories (a short list, read once by the workspace): the Cat. column's code and name. */
+  categories: ReadonlyMap<string, Category>;
+  /** Changes after an edit: the totals row is read again. */
+  version: unknown;
   editing?: GridEditing;
 }) {
   const api = useApiClient();
   const preferences = usePreferences();
-  const { m, format, date, money, rate } = useI18n(prebillMessages);
+  const singleKeys = preferences.values[SINGLE_KEY_PREFERENCE] !== "off";
+  const { m, format, date, money, number, count, locale } = useI18n(prebillMessages);
   const { m: e } = useI18n(editMessages);
-  const { count } = useI18n(listMessages);
-  const scroller = useRef<HTMLDivElement>(null);
-  const [pages, setPages] = useState<ReadonlyMap<number, PrebillLine[]>>(new Map());
-  const [cursors, setCursors] = useState<ReadonlyMap<number, string>>(new Map());
+  const { m: g } = useI18n(gridLineMessages);
+  const { m: gm } = useI18n(gridMessages);
+  const grid = useRef<DataGridHandle>(null);
+  const view = useGridView(GRID_KIND, OPTIONAL);
+  const shortDate = useMemo(() => {
+    const f = new Intl.DateTimeFormat(intlLocaleFor(locale, navigator.languages ?? [navigator.language]), {
+      day: "2-digit",
+      month: "2-digit",
+      year: "2-digit",
+      timeZone: "UTC",
+    });
+    return (iso: string) => f.format(new Date(`${iso}T00:00:00Z`));
+  }, [locale]);
+
+  // The sections in the grid, in the list's order, and the totals row's answer (which also counts each section's rows).
+  const grouped = scope.kind === "all";
+  const sections = useMemo(
+    () => (scope.kind === "all" ? scope.sections.map((s) => s.position) : [scope.position]),
+    [scope],
+  );
+  const summary = useGet<LinesSummary>(
+    scope.kind === "all" && scope.sections.length === 0
+      ? null
+      : summaryPath(prebillId, scope.kind === "all" && scope.everything ? null : sections),
+    version,
+  );
+  const rowsOf = useMemo(() => {
+    const map = new Map<number, number>();
+    if (summary.status === "ok") for (const s of summary.data.sections) map.set(s.position, s.rows);
+    return map;
+  }, [summary]);
+  const sizesKey = scope.kind === "section" ? String(scope.rows) : sections.map((p) => rowsOf.get(p) ?? 0).join(",");
+  const layout = useMemo(() => new GroupLayout(sizesKey.split(",").map(Number), grouped), [sizesKey, grouped]);
+  const groupOfPosition = useMemo(() => new Map(sections.map((p, i) => [p, i])), [sections]);
+
+  const [pages, setPages] = useState<ReadonlyMap<string, PrebillLine[]>>(new Map());
+  const [cursors, setCursors] = useState<ReadonlyMap<string, ReadonlyMap<number, string>>>(new Map());
   const [error, setError] = useState(false);
-  const loading = useRef(new Set<number>());
+  const loading = useRef(new Set<string>());
+  const [range, setRange] = useState({ first: 0, last: -1 });
+  const [viewRows, setViewRows] = useState({ top: 0, bottom: 0 });
   const [selected, setSelected] = useState<ReadonlyMap<string, PrebillLine>>(new Map());
-  const [focus, setFocus] = useState(0);
+  const [focus, setFocus] = useState<CellFocus>({ row: grouped ? 1 : 0, col: 0 });
   const [anchor, setAnchor] = useState<number | null>(null);
   const [cell, setCell] = useState<{ id: string; field: "minutes" | "narrative"; text: string } | null>(null);
   const [dialog, setDialog] = useState<DialogAction | null>(null);
@@ -125,106 +199,65 @@ export function LinesGrid({
   const [busy, setBusy] = useState(false);
   const [help, setHelp] = useState(false);
   const { confirm, dialog: confirmDialog } = useConfirm();
-  const [version, setVersion] = useState(editing?.contentVersion ?? 0);
+  const [contentVersion, setContentVersion] = useState(editing?.contentVersion ?? 0);
   const [readVersion, setReadVersion] = useState(editing?.contentVersion ?? 0);
   if (editing && editing.contentVersion !== readVersion) {
     // The page read the section again: its version is the one to send from now on.
     setReadVersion(editing.contentVersion);
-    setVersion(editing.contentVersion);
+    setContentVersion(editing.contentVersion);
   }
 
-  // On a data page the page's region scrolls the grid with what is above it (one scroll level): the rows start `margin` px into it,
-  // and the sticky header covers the first HEADER_HEIGHT px of the view. Elsewhere the rows scroll in their own box.
-  const region = useDataRegion();
-  const [margin, setMargin] = useState(0);
-  // The bulk-action toolbar sticks on top of the region with the column header under it, so the actions stay at hand while the
-  // lines scroll (owner review, 2026-12-03); its height moves the header down and keeps a focused line from hiding under them.
-  const toolbar = useRef<HTMLDivElement>(null);
-  const [toolbarHeight, setToolbarHeight] = useState(0);
-  const editable = editing !== undefined;
-  useLayoutEffect(() => {
-    const element = toolbar.current;
-    if (!region || !element) return;
-    const measure = () => setToolbarHeight((h) => (Math.abs(h - element.offsetHeight) < 1 ? h : element.offsetHeight));
-    const resize = new ResizeObserver(measure);
-    resize.observe(element);
-    measure();
-    return () => resize.disconnect();
-  }, [region, editable]);
-  useLayoutEffect(() => {
-    if (!region) return;
-    const measure = () => {
-      const rows = scroller.current;
-      if (!rows) return;
-      const top = rows.getBoundingClientRect().top - region.getBoundingClientRect().top + region.scrollTop;
-      setMargin((m) => (Math.abs(m - top) < 1 ? m : top));
-    };
-    // What is above the rows (the review panel, the totals, a message) can change height: measure again when it does.
-    const resize = new ResizeObserver(measure);
-    const watch = () => {
-      resize.disconnect();
-      for (const child of Array.from(region.children)) resize.observe(child);
-      measure();
-    };
-    const children = new MutationObserver(watch);
-    children.observe(region, { childList: true });
-    watch();
-    return () => {
-      resize.disconnect();
-      children.disconnect();
-    };
-  }, [region]);
-  // The grid is never memoized, so the virtualizer's unstable functions are fine here (React Compiler's warning is about memoizing).
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const virtualizer = useVirtualizer({
-    count: total,
-    getScrollElement: () => region ?? scroller.current,
-    estimateSize: () => ROW_HEIGHT,
-    overscan: 10,
-    scrollMargin: region ? margin : 0,
-    scrollPaddingStart: region ? toolbarHeight + HEADER_HEIGHT : 0,
-  });
-  const offset = region ? margin : 0;
-  // Until the page is scrolled down to the rows, the footer gives the section's count, not a position.
-  // Read from the region itself (each scroll renders the grid again): the virtualizer's own size lags on a short section.
-  const rowsInView = !region || region.scrollTop + region.clientHeight > offset + HEADER_HEIGHT;
-  const items = virtualizer.getVirtualItems();
-  const first = Math.floor((items[0]?.index ?? 0) / LINES_PAGE);
-  const last = Math.floor((items.at(-1)?.index ?? 0) / LINES_PAGE);
-
+  // Fetch the pages in view, one request at a time (the next render asks for what is still missing); drop the far ones. It runs
+  // after every render, which is cheap: it only looks at the few pages in view.
+  const wanted = pagesInView(layout, sections, range.first, range.last);
   useEffect(() => {
-    if (error || total === 0) return;
-    for (let target = first; target <= last; target++) {
-      if (pages.has(target)) continue;
-      // The page in view, straight away: by its cursor when the page before was read, else by its place in the section (a jump
-      // down the scrollbar never walks the pages in between).
-      const page = target;
-      if (loading.current.has(page)) return;
-      loading.current.add(page);
-      void api
-        .get<PrebillLinePage>(
-          `/api/prebills/${prebillId}/lines?matterPosition=${position}&pageSize=${LINES_PAGE}${pageQuery(page, cursors)}`,
-        )
-        .then((r) => {
-          loading.current.delete(page);
-          if (!r.ok) {
-            setError(true);
-            return;
-          }
-          if (r.data.next) setCursors((c) => new Map(c).set(page + 1, r.data.next!));
-          setPages((p) => {
-            const keep = pagesToKeep([...p.keys(), page], first);
-            return new Map(keep.map((k) => [k, k === page ? r.data.items : p.get(k)!]));
-          });
+    if (error || loading.current.size > 0) return;
+    const missing = wanted.find((p) => !pages.has(p.key));
+    if (!missing) return;
+    loading.current.add(missing.key);
+    const sectionCursors = cursors.get(String(missing.position)) ?? new Map<number, string>();
+    void api
+      .get<PrebillLinePage>(
+        `/api/prebills/${prebillId}/lines?matterPosition=${missing.position}&pageSize=${LINES_PAGE}${pageQuery(missing.page, sectionCursors)}`,
+      )
+      .then((r) => {
+        loading.current.delete(missing.key);
+        if (!r.ok) {
+          setError(true);
+          return;
+        }
+        if (r.data.next) {
+          const key = String(missing.position);
+          setCursors((c) => new Map(c).set(key, new Map(c.get(key) ?? []).set(missing.page + 1, r.data.next!)));
+        }
+        setPages((p) => {
+          const next = new Map(p).set(missing.key, r.data.items);
+          const startOf = (key: string) => {
+            const [position, page] = key.split(":").map(Number);
+            const group = groupOfPosition.get(position!) ?? 0;
+            return layout.startOf(group) + (grouped ? 1 : 0) + page! * LINES_PAGE;
+          };
+          const keep = pagesToKeepNear(
+            [...next.keys()].map((key) => ({ key, start: startOf(key) })),
+            new Set(wanted.map((w) => w.key)),
+            range.first,
+          );
+          return new Map([...next].filter(([k]) => keep.has(k)));
         });
-      return; // one request at a time: the next effect run asks for what is still missing
-    }
-  }, [api, prebillId, position, total, first, last, pages, cursors, error]);
+      });
+  });
 
-  const lineAt = (index: number) => pages.get(Math.floor(index / LINES_PAGE))?.[index % LINES_PAGE];
-  const focused = lineAt(focus);
+  const slotAt = (index: number) => layout.at(index);
+  const lineAt = (index: number): PrebillLine | undefined => {
+    const slot = slotAt(index);
+    if (slot?.kind !== "row") return undefined;
+    const position = sections[slot.group]!;
+    return pages.get(pageKey(position, Math.floor(slot.offset / LINES_PAGE)))?.[slot.offset % LINES_PAGE];
+  };
+  const focused = lineAt(focus.row);
   const targets = selected.size > 0 ? [...selected.values()] : focused ? [focused] : [];
   const sectionWhy = editing ? sectionWhyNot(editing.ctx) : null;
+  const canEdit = editing !== undefined && !sectionWhy;
 
   function reasonOf(why: WhyNot | null): string | undefined {
     return why ? e[`why.${why}`] : undefined;
@@ -252,17 +285,12 @@ export function LinesGrid({
   }
 
   /** Sends one act; true when the dialog that asked for it may close. */
-  async function act(
-    action: LineEditAction,
-    lines: readonly PrebillLine[],
-    value: EditValue,
-    label: string,
-  ): Promise<boolean> {
+  async function act(action: LineEditAction, lines: readonly PrebillLine[], value: EditValue, actionLabel: string) {
     if (!editing || busy || lines.length === 0) return false;
     setBusy(true);
     const r = await api.post<ReviewEditResult>(
       `/api/prebills/${prebillId}/review`,
-      reviewBody(action, lines, editing.matterId, version, value),
+      reviewBody(action, lines, editing.matterId, contentVersion, value),
       { "Idempotency-Key": crypto.randomUUID() },
     );
     setBusy(false);
@@ -292,19 +320,19 @@ export function LinesGrid({
       s.size === 0 ? s : new Map([...s].map(([id, l]) => [id, result.lines.find((x) => x.id === id) ?? l])),
     );
     const section = result.sections[0];
-    if (section) setVersion(section.contentVersion);
+    if (section) setContentVersion(section.contentVersion);
     const parts: string[] = [];
     if (result.done > 0) {
       const after = section?.feesGross ?? null;
       parts.push(
         amounts && editing.feesGross !== null && after !== null && after !== editing.feesGross
           ? format(e.savedAmount, {
-              action: label,
+              action: actionLabel,
               n: String(result.done),
               before: money(editing.feesGross, currency),
               after: money(after, currency),
             })
-          : format(e.saved, { action: label, n: String(result.done) }),
+          : format(e.saved, { action: actionLabel, n: String(result.done) }),
       );
       if (section?.spreadPending) parts.push(e.recalculating);
     }
@@ -326,23 +354,28 @@ export function LinesGrid({
 
   const labelOf = (action: LineEditAction) => e[`action.${action}` as keyof EditMessages];
 
-  function run(action: LineEditAction, lines: readonly PrebillLine[], value: EditValue = {}, label = labelOf(action)) {
+  function run(
+    action: LineEditAction,
+    lines: readonly PrebillLine[],
+    value: EditValue = {},
+    actionLabel = labelOf(action),
+  ) {
     if (!editing) return;
     const why = whyNot(action, lines, editing.ctx);
     if (why) {
       setMessage({ text: e[`why.${why}`], error: true });
       return;
     }
-    void act(action, lines, value, label);
+    void act(action, lines, value, actionLabel);
   }
 
   /** A keyboard act on more than this many lines asks first, with the count (R and N act at once on fewer). */
   const CONFIRM_ABOVE = 50;
 
-  async function confirmed(lines: readonly PrebillLine[], label: string): Promise<boolean> {
+  async function confirmed(lines: readonly PrebillLine[], actionLabel: string): Promise<boolean> {
     if (lines.length <= CONFIRM_ABOVE) return true;
     return confirm({
-      title: format(e.confirmManyTitle, { action: label, n: String(lines.length) }),
+      title: format(e.confirmManyTitle, { action: actionLabel, n: String(lines.length) }),
       description: e.confirmManyBody,
       confirmLabel: e.confirm,
     });
@@ -356,8 +389,8 @@ export function LinesGrid({
 
   async function toggleBillable(lines: readonly PrebillLine[]) {
     const off = lines.length > 0 && lines.every((l) => l.state === "NonBillable");
-    const label = e[off ? "action.set-billable.true" : "action.set-billable.false"];
-    if (await confirmed(lines, label)) run("set-billable", lines, { billable: off }, label);
+    const actionLabel = e[off ? "action.set-billable.true" : "action.set-billable.false"];
+    if (await confirmed(lines, actionLabel)) run("set-billable", lines, { billable: off }, actionLabel);
   }
 
   function openDialog(action: DialogAction) {
@@ -382,6 +415,11 @@ export function LinesGrid({
       field,
       text: field === "minutes" ? formatDuration(line.minutes ?? 0) : (line.narrative ?? ""),
     });
+  }
+
+  function endCell() {
+    setCell(null);
+    grid.current?.focus();
   }
 
   async function saveCell(line: PrebillLine) {
@@ -409,24 +447,7 @@ export function LinesGrid({
       )
         return;
     }
-    setCell(null);
-    scroller.current?.focus();
-  }
-
-  function moveFocus(to: number, extend: boolean) {
-    const next = Math.max(0, Math.min(total - 1, to));
-    setFocus(next);
-    virtualizer.scrollToIndex(next);
-    if (extend) {
-      const from = anchor ?? focus;
-      setAnchor(from);
-      const range = new Map<string, PrebillLine>();
-      for (let i = Math.min(from, next); i <= Math.max(from, next); i++) {
-        const l = lineAt(i);
-        if (l) range.set(l.id, l);
-      }
-      choose(range);
-    } else setAnchor(null);
+    endCell();
   }
 
   /** The selection, at most MAX_SELECTION lines (the API's limit per act); beyond it, the User is told why. */
@@ -446,39 +467,185 @@ export function LinesGrid({
     choose(copy);
   }
 
-  const singleKeys = preferences.values[SINGLE_KEY_PREFERENCE] !== "off";
+  function selectRange(from: number, to: number) {
+    const lines = new Map<string, PrebillLine>();
+    for (let i = Math.min(from, to); i <= Math.max(from, to); i++) {
+      const l = lineAt(i);
+      if (l && l.kind === "Time") lines.set(l.id, l);
+    }
+    choose(lines);
+  }
+
+  function onFocusChange(next: CellFocus, how: FocusChange) {
+    setFocus(next);
+    if (!canEdit) return;
+    if (how.shift && next.row !== focus.row) {
+      const from = anchor ?? focus.row;
+      setAnchor(from);
+      selectRange(from, next.row);
+    } else if (how.pointer && how.ctrl) {
+      const line = lineAt(next.row);
+      if (line && line.kind === "Time") toggleSelected(line);
+      setAnchor(next.row);
+    } else if (next.row !== focus.row) {
+      setAnchor(null);
+    }
+  }
+
+  function goToLine(line: number) {
+    const row = layout.indexOfLine(line);
+    setFocus((f) => ({ row, col: f.col }));
+    grid.current?.scrollToRow(row);
+    grid.current?.focus();
+  }
+
+  // The columns: the 14 of §3 (Taxa and Valor only with amounts; the checkbox only where the User may act), then the optional ones
+  // the User turned on.
+  const columns = buildColumns({
+    g,
+    m,
+    e,
+    format,
+    date: shortDate,
+    longDate: date,
+    money,
+    number,
+    hours,
+    amounts,
+    currency,
+    categories,
+    shown: view.shown,
+    selectable: canEdit,
+    matterCode: (position) =>
+      scope.kind === "all" ? (scope.sections.find((s) => s.position === position)?.code ?? "") : scope.code,
+    offsetOf: (index) => {
+      const slot = slotAt(index);
+      return slot?.kind === "row" ? slot.offset : 0;
+    },
+    selection: {
+      has: (id) => selected.has(id),
+      toggle: toggleSelected,
+      disabled: !canEdit,
+    },
+    editable: (line) => canEdit && line.kind === "Time",
+    cell,
+    onStart: startCell,
+    onCellText: (text) => setCell((c) => (c ? { ...c, text } : c)),
+    onSave: (line) => void saveCell(line),
+    onCancel: endCell,
+  });
+  const col = Math.min(focus.col, columns.length - 1);
+  const focusOn = { row: focus.row, col };
+  const columnId = columns[col]?.id;
+
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (cell || dialog || event.target !== scroller.current) return; // a cell or a dialog takes its own keys
-    // Ctrl/Alt/Meta chords belong to the workspace (Ctrl+Enter concludes, Alt+↓ opens the next Matter), never to the grid.
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (cell || dialog) return;
     const key = event.key;
-    if (key === "ArrowDown" || key === "ArrowUp") {
+    if (key === "?" && singleKeys) {
       event.preventDefault();
-      moveFocus(focus + (key === "ArrowDown" ? 1 : -1), event.shiftKey);
-    } else if (key === "?" && singleKeys) {
       setHelp((h) => !h);
     } else if (key === "Escape") {
       setSelected(new Map());
       setHelp(false);
-    } else if (!editing || !focused) {
+    } else if (!canEdit || !focused || event.ctrlKey || event.metaKey || event.altKey) {
       return;
     } else if (key === " ") {
       event.preventDefault();
-      toggleSelected(focused);
-    } else if (key === "Enter") {
+      if (focused.kind === "Time") toggleSelected(focused);
+    } else if (key === "Enter" || key === "F2") {
       event.preventDefault();
-      startCell(focused, event.shiftKey ? "narrative" : "minutes");
+      startCell(focused, event.shiftKey || columnId === "narrative" ? "narrative" : "minutes");
     } else if (!singleKeys) {
       return; // one-key shortcuts off (the User Preference, §13.1): the buttons still do it
     } else if (key === "r" || key === "R") {
+      event.preventDefault();
       void toggleReviewed(targets);
     } else if (key === "n" || key === "N") {
+      event.preventDefault();
       void toggleBillable(targets);
     }
   }
 
-  if (total === 0) return <p className="text-sm text-muted-foreground">{m.linesEmpty}</p>;
-  if (error) {
+  const rowAt = (index: number): GridSlot<PrebillLine> => {
+    const slot = slotAt(index);
+    if (!slot) return undefined;
+    if (slot.kind === "group") {
+      return { kind: "group", key: `group-${sections[slot.group]}`, content: groupHeader(slot.group) };
+    }
+    const line = lineAt(index);
+    return line ? { kind: "row", key: line.id, value: line } : undefined;
+  };
+
+  function groupHeader(group: number): ReactNode {
+    if (scope.kind !== "all") return null;
+    const row = scope.sections[group]!;
+    const reviewer = scope.reviewerName(row.reviewerId);
+    return (
+      <span className="flex min-w-0 items-center gap-2">
+        <Link
+          to={scope.hrefOf(row.matterId)}
+          className="text-[var(--ds-foreground-brand)] hover:underline"
+          title={format(g.groupOpen, { code: row.code })}
+          onMouseDown={(ev) => ev.stopPropagation()}
+          data-testid="grid-group-open"
+        >
+          {row.code}
+        </Link>
+        <span className="truncate">{row.title}</span>
+        <span className="shrink-0 font-normal text-muted-foreground">
+          {" · "}
+          {format(g.groupLines, { n: count(rowsOf.get(row.position) ?? 0) })}
+          {amounts && row.net !== null && <> · {money(row.net, currency)}</>}
+          {reviewer && <> · {format(g.groupReviewer, { name: reviewer })}</>}
+          {" · "}
+          {scope.stateLabel(row)}
+        </span>
+      </span>
+    );
+  }
+
+  const handleRange = useCallback((first: number, last: number) => {
+    setRange((r) => (r.first === first && r.last === last ? r : { first, last }));
+  }, []);
+  const handleView = useCallback((top: number, bottom: number) => {
+    setViewRows((v) => (v.top === top && v.bottom === bottom ? v : { top, bottom }));
+  }, []);
+
+  const summaryData = summary.status === "ok" ? summary.data : null;
+  const totals: Partial<Record<string, ReactNode>> = summaryData
+    ? {
+        billedAs: (
+          <span data-testid="grid-totals-lines">
+            {grouped
+              ? format(g.totalsLinesInMatters, { n: count(summaryData.rows), k: count(sections.length) })
+              : format(g.totalsLines, { n: count(summaryData.rows) })}
+          </span>
+        ),
+        narrative: (
+          <span className="w-full text-right font-normal text-muted-foreground" title={g.totalsHint}>
+            {g.totalsHint}
+          </span>
+        ),
+        billable: <span data-testid="grid-totals-billable">{hours(summaryData.minutes)}</span>,
+        value: summaryData.value !== null && (
+          <span data-testid="grid-totals-value">{number(summaryData.value, 2)}</span>
+        ),
+      }
+    : {
+        billedAs: (
+          <span className="font-normal text-muted-foreground">
+            {summary.status === "error" ? g.totalsUnavailable : g.totalsLoading}
+          </span>
+        ),
+      };
+
+  const loadingRows = grouped && summary.status !== "ok";
+  if (scope.kind === "all" && scope.sections.length === 0) {
+    return <p className="text-sm text-muted-foreground">{g.allLinesEmpty}</p>;
+  }
+  if (scope.kind === "section" && scope.rows === 0)
+    return <p className="text-sm text-muted-foreground">{m.linesEmpty}</p>;
+  if (error || (grouped && summary.status === "error")) {
     return (
       <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
         {m.linesError}
@@ -496,303 +663,209 @@ export function LinesGrid({
     );
   }
 
-  const columns = [
-    editing ? "2rem" : null,
-    "6rem",
-    "minmax(12rem,2fr)",
-    "minmax(8rem,1fr)",
-    "6rem",
-    amounts ? "7rem" : null,
-    amounts ? "7rem" : null,
-    "minmax(8rem,1fr)",
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const template = { gridTemplateColumns: columns };
-  const loaded = [...pages.values()].flat();
-  const allChecked = loaded.length > 0 && loaded.every((l) => selected.has(l.id));
-  const toolbarAction = (action: LineEditAction, label: string, icon: string, onClick: () => void, testId: string) => {
-    const why = editing ? (busy ? undefined : reasonOf(whyNot(action, targets, editing.ctx))) : undefined;
-    return (
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={busy || why !== undefined}
-        title={why}
-        aria-description={why}
-        onClick={onClick}
-        data-testid={testId}
-      >
-        <Icon name={icon} size="sm" /> {label}
-      </Button>
-    );
-  };
+  const whyOf = (action: LineEditAction) =>
+    editing ? (busy ? undefined : reasonOf(whyNot(action, targets, editing.ctx))) : undefined;
+  const focusedSlot = slotAt(focus.row);
+  const shortcuts = canEdit
+    ? (["move", "cells", "select", "time", "narrative", "reviewed", "billable", "cancel", "help"] as const)
+    : (["move", "cells", "help"] as const);
+
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5">
       {confirmDialog}
-      {editing && (
-        <div
-          ref={toolbar}
-          className={`flex flex-col gap-2 ${region ? "sticky top-0 z-20 bg-background pb-2" : ""}`}
-          data-tour="lines-toolbar"
-        >
-          {sectionWhy ? (
-            <p className="text-xs text-muted-foreground" data-testid="lines-read-only">
-              {format(e.readOnly, { why: e[`why.${sectionWhy}`] })}
-            </p>
-          ) : (
-            <div role="toolbar" aria-label={e.toolbar} className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-muted-foreground" data-testid="lines-selected">
-                {selected.size > 0 ? format(e.selected, { n: String(selected.size) }) : e.focusedLine}
-              </span>
-              {toolbarAction(
-                "mark-reviewed",
-                e["action.mark-reviewed"],
-                "task_alt",
-                () => void toggleReviewed(targets),
-                "line-mark-reviewed",
-              )}
-              {toolbarAction(
-                "set-billable-time",
-                e["action.zero"],
-                "timer_off",
-                () => run("set-billable-time", targets, { minutes: 0 }, e["action.zero"]),
-                "line-zero",
-              )}
-              {toolbarAction(
-                "set-billable",
+      <div className="flex shrink-0 flex-wrap items-center gap-2" data-tour="lines-toolbar">
+        {editing && sectionWhy && (
+          <p className="text-xs text-muted-foreground" data-testid="lines-read-only">
+            {format(e.readOnly, { why: e[`why.${sectionWhy}`] })}
+          </p>
+        )}
+        {!editing && (
+          <p className="text-xs text-muted-foreground" data-testid="lines-read-only">
+            {g.allLinesReadOnly}
+          </p>
+        )}
+        {canEdit && editing && (
+          <div role="toolbar" aria-label={e.toolbar} className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-muted-foreground" data-testid="lines-selected">
+              {selected.size > 0 ? format(e.selected, { n: String(selected.size) }) : e.focusedLine}
+            </span>
+            <ActButton
+              text={e["action.mark-reviewed"]}
+              icon="task_alt"
+              busy={busy}
+              why={whyOf("mark-reviewed")}
+              onClick={() => void toggleReviewed(targets)}
+              testId="line-mark-reviewed"
+            />
+            <ActButton
+              text={e["action.zero"]}
+              icon="timer_off"
+              busy={busy}
+              why={whyOf("set-billable-time")}
+              onClick={() => run("set-billable-time", targets, { minutes: 0 }, e["action.zero"])}
+              testId="line-zero"
+            />
+            <ActButton
+              text={
                 targets.length > 0 && targets.every((l) => l.state === "NonBillable")
                   ? e["action.set-billable.true"]
-                  : e["action.set-billable.false"],
-                "money_off",
-                () => void toggleBillable(targets),
-                "line-billable",
-              )}
-              <span data-tour="lines-more">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="sm" disabled={busy} data-testid="line-more">
-                      <Icon name="more_horiz" size="sm" /> {e.more}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent>
-                    {(
-                      [
-                        "set-billable-time",
-                        "edit-narrative",
-                        "set-productive-time",
-                        "set-day",
-                        "set-activity-type",
-                        "set-billed-as",
-                      ] as const
-                    ).map((action) => {
-                      const why = reasonOf(whyNot(action, targets, editing.ctx));
-                      return (
-                        <DropdownMenuItem
-                          key={action}
-                          disabled={why !== undefined}
-                          reason={why}
-                          onSelect={() => openDialog(action)}
-                          data-testid={`line-${action}`}
-                        >
-                          {labelOf(action)}
-                        </DropdownMenuItem>
-                      );
-                    })}
-                    <DropdownMenuItem
-                      disabled={whyNot("undo-review", targets, editing.ctx) !== null}
-                      reason={reasonOf(whyNot("undo-review", targets, editing.ctx))}
-                      onSelect={() => run("undo-review", targets)}
-                      data-testid="line-undo-review"
-                    >
-                      {labelOf("undo-review")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      disabled={whyNot("restore-original", targets, editing.ctx) !== null}
-                      reason={reasonOf(whyNot("restore-original", targets, editing.ctx))}
-                      onSelect={() => run("restore-original", targets)}
-                      data-testid="line-restore-original"
-                    >
-                      {labelOf("restore-original")}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </span>
-              {selected.size > 0 && (
-                <Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>
-                  {e.clearSelection}
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-expanded={help}
-                aria-controls="lines-shortcuts"
-                onClick={() => setHelp((h) => !h)}
-                data-tour="lines-shortcuts"
-              >
-                <Icon name="keyboard" size="sm" /> {e.shortcuts}
-              </Button>
-            </div>
-          )}
-          {message && (
-            <div role="status" data-testid="lines-message">
-              <Banner error={message.error}>{message.text}</Banner>
-            </div>
-          )}
-          {help && (
-            <ul
-              id="lines-shortcuts"
-              className="list-disc pl-6 text-xs text-muted-foreground"
-              data-testid="lines-shortcuts"
-            >
-              {(["move", "select", "time", "narrative", "reviewed", "billable", "cancel", "help"] as const).map((k) => (
-                <li key={k}>{e[`shortcut.${k}`]}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-      <p className="text-xs text-muted-foreground">{editing && !sectionWhy ? e.editHint : m.gridHelp}</p>
-      <div
-        role="table"
-        aria-label={label}
-        aria-rowcount={total + 1}
-        className="rounded-sm border text-sm"
-        data-testid="prebill-lines"
-      >
-        <div
-          role="rowgroup"
-          className={region ? "sticky z-10" : undefined}
-          style={region ? { top: toolbarHeight } : undefined}
-        >
-          <div
-            role="row"
-            aria-rowindex={1}
-            className="grid gap-2 border-b bg-muted px-3 py-2 text-xs font-semibold"
-            style={template}
-          >
-            {editing && (
-              <span role="columnheader">
-                <Checkbox
-                  aria-label={e.selectPage}
-                  checked={allChecked}
-                  disabled={!!sectionWhy}
-                  onChange={() =>
-                    choose(
-                      allChecked ? new Map() : new Map(loaded.filter((l) => l.kind === "Time").map((l) => [l.id, l])),
-                    )
-                  }
-                />
-              </span>
-            )}
-            <span role="columnheader">{m.lineDay}</span>
-            <span role="columnheader">{m.lineItem}</span>
-            <span role="columnheader">{m.lineProfessional}</span>
-            <span role="columnheader" className="text-right">
-              {m.lineTime}
+                  : e["action.set-billable.false"]
+              }
+              icon="money_off"
+              busy={busy}
+              why={whyOf("set-billable")}
+              onClick={() => void toggleBillable(targets)}
+              testId="line-billable"
+            />
+            <span data-tour="lines-more">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" disabled={busy} data-testid="line-more">
+                    <Icon name="more_horiz" size="sm" /> {e.more}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  {(
+                    [
+                      "set-billable-time",
+                      "edit-narrative",
+                      "set-productive-time",
+                      "set-day",
+                      "set-activity-type",
+                      "set-billed-as",
+                    ] as const
+                  ).map((action) => {
+                    const why = reasonOf(whyNot(action, targets, editing.ctx));
+                    return (
+                      <DropdownMenuItem
+                        key={action}
+                        disabled={why !== undefined}
+                        reason={why}
+                        onSelect={() => openDialog(action)}
+                        data-testid={`line-${action}`}
+                      >
+                        {labelOf(action)}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                  <DropdownMenuItem
+                    disabled={whyNot("undo-review", targets, editing.ctx) !== null}
+                    reason={reasonOf(whyNot("undo-review", targets, editing.ctx))}
+                    onSelect={() => run("undo-review", targets)}
+                    data-testid="line-undo-review"
+                  >
+                    {labelOf("undo-review")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={whyNot("restore-original", targets, editing.ctx) !== null}
+                    reason={reasonOf(whyNot("restore-original", targets, editing.ctx))}
+                    onSelect={() => run("restore-original", targets)}
+                    data-testid="line-restore-original"
+                  >
+                    {labelOf("restore-original")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </span>
-            {amounts && (
-              <span role="columnheader" className="text-right">
-                {m.lineRate}
-              </span>
+            {selected.size > 0 && (
+              <Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>
+                {e.clearSelection}
+              </Button>
             )}
-            {amounts && (
-              <span role="columnheader" className="text-right">
-                {m.lineValue}
-              </span>
-            )}
-            <span role="columnheader">{m.lineReview}</span>
           </div>
-        </div>
-        <div
-          ref={scroller}
-          role="rowgroup"
-          className={`${region ? "" : "h-[60vh] min-h-64 overflow-auto"} focus-visible:outline-2 focus-visible:outline-ring`}
-          tabIndex={0}
-          onKeyDown={onKeyDown}
-          aria-activedescendant={focused ? `line-${focused.id}` : undefined}
-          data-tour="lines-keyboard"
-        >
-          <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
-            {items.map((item) => {
-              const line = lineAt(item.index);
-              const isFocused = editing !== undefined && item.index === focus;
-              return (
-                <div
-                  key={item.key}
-                  id={line ? `line-${line.id}` : undefined}
-                  role="row"
-                  aria-rowindex={item.index + 2}
-                  aria-selected={line && editing ? selected.has(line.id) : undefined}
-                  data-testid={line ? "prebill-line" : undefined}
-                  data-state={line?.state}
-                  onClick={() => editing && setFocus(item.index)}
-                  className={`absolute left-0 grid w-full items-start gap-2 border-b px-3 py-1.5 ${isFocused ? "bg-secondary" : ""} ${line?.state === "NonBillable" ? "text-muted-foreground" : ""}`}
-                  style={{ ...template, height: ROW_HEIGHT, transform: `translateY(${item.start - offset}px)` }}
-                >
-                  {line ? (
-                    <>
-                      {editing && (
-                        <span role="cell">
-                          <Checkbox
-                            aria-label={format(e.selectLine, { day: date(line.day) })}
-                            checked={selected.has(line.id)}
-                            disabled={!!sectionWhy || line.kind !== "Time"}
-                            onChange={() => toggleSelected(line)}
-                            data-testid="line-select"
-                          />
-                        </span>
-                      )}
-                      <LineCells
-                        line={line}
-                        m={m}
-                        e={e}
-                        format={format}
-                        date={date}
-                        money={money}
-                        rate={rate}
-                        hours={hours}
-                        amounts={amounts}
-                        currency={currency}
-                        editable={editing !== undefined && !sectionWhy && line.kind === "Time"}
-                        cell={cell?.id === line.id ? cell : null}
-                        onStart={(field) => startCell(line, field)}
-                        onChange={(text) => setCell((c) => (c ? { ...c, text } : c))}
-                        onSave={() => void saveCell(line)}
-                        onCancel={() => {
-                          setCell(null);
-                          scroller.current?.focus();
-                        }}
-                      />
-                    </>
-                  ) : (
-                    <span
-                      role="cell"
-                      aria-busy="true"
-                      className="col-span-full mt-2 block h-3 animate-pulse rounded-xs bg-muted"
-                    >
-                      <span className="sr-only">{m.loadingLines}</span>
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+        )}
+        <div className="ml-auto flex items-center gap-1">
+          <DensityMenu density={view.density} onChange={view.setDensity} tour="lines-density" />
+          <ColumnsMenu
+            columns={OPTIONAL.filter((c) => amounts || c !== "originalValue").map((c) => ({
+              id: c,
+              label: g[`col.${c}`],
+            }))}
+            shown={view.shown}
+            onToggle={view.toggle}
+            tour="lines-columns"
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={help}
+            aria-controls="lines-shortcuts"
+            onClick={() => setHelp((h) => !h)}
+            data-tour="lines-shortcuts"
+          >
+            <Icon name="keyboard" size="sm" /> <span className="hidden xl:inline">{e.shortcuts}</span>
+          </Button>
         </div>
       </div>
-      {/* Where the view is in the section, always on screen in the page's footer. */}
-      {total > 0 && (
+      {message && (
+        <div role="status" className="shrink-0" data-testid="lines-message">
+          <Banner error={message.error}>{message.text}</Banner>
+        </div>
+      )}
+      {help && (
+        <ul
+          id="lines-shortcuts"
+          className="shrink-0 list-disc pl-6 text-xs text-muted-foreground"
+          data-testid="lines-shortcuts"
+        >
+          {shortcuts.map((k) => (
+            <li key={k}>{e[`shortcut.${k}`]}</li>
+          ))}
+        </ul>
+      )}
+      {loadingRows ? (
+        <p className="text-sm text-muted-foreground" aria-busy>
+          {gm.loadingRow}
+        </p>
+      ) : (
+        <DataGrid
+          id={`lines-${prebillId}`}
+          label={label}
+          columns={columns}
+          rowCount={layout.count}
+          rowAt={rowAt}
+          density={view.density}
+          focus={focusOn}
+          onFocusChange={onFocusChange}
+          onKeyDown={onKeyDown}
+          onRange={handleRange}
+          onView={handleView}
+          rowProps={(line) => ({
+            "data-testid": "prebill-line",
+            "data-state": line.state,
+            "aria-selected": canEdit ? selected.has(line.id) : undefined,
+            className: cn(
+              line.edited && "border-l-[3px] border-l-[var(--ds-foreground-warning)]",
+              selected.has(line.id) && "bg-secondary",
+              editing && sectionWhy && "text-muted-foreground",
+            ),
+          })}
+          onRowDoubleClick={(line, _index, at) => {
+            if (columns[at]?.id === "narrative") startCell(line, "narrative");
+            else if (columns[at]?.id === "billable") startCell(line, "minutes");
+          }}
+          totals={totals}
+          totalsTour="lines-totals"
+          multiselectable={canEdit}
+          loadingLabel={m.loadingLines}
+          handle={grid}
+          data-testid="prebill-lines"
+          data-tour="lines-grid"
+        />
+      )}
+      <p className="shrink-0 text-xs text-muted-foreground">{canEdit ? e.editHint : m.gridHelp}</p>
+      {/* Where the view is, always on screen in the page's footer. */}
+      {layout.totalLines > 0 && (
         <DataFooter>
-          <p className="text-xs text-muted-foreground tabular-nums" data-testid="pager-position" aria-live="off">
-            {rowsInView
-              ? format(m.linesRange, {
-                  from: count(Math.min(total, (virtualizer.range?.startIndex ?? 0) + 1)),
-                  to: count(Math.min(total, (virtualizer.range?.endIndex ?? 0) + 1)),
-                  total: count(total),
-                })
-              : format(m.linesCount, { count: count(total) })}
-          </p>
+          <GridPager
+            total={layout.totalLines}
+            top={layout.lineAt(viewRows.top)}
+            bottom={layout.lineAt(viewRows.bottom)}
+            focusedLine={focusedSlot?.kind === "row" ? focusedSlot.line : null}
+            rangeText={(from, to, total) => format(g.range, { from, to, total })}
+            onGo={goToLine}
+            tour="lines-pager"
+          />
         </DataFooter>
       )}
       {dialog && editing && (
@@ -812,177 +885,421 @@ export function LinesGrid({
   );
 }
 
-function LineCells({
-  line,
-  m,
-  e,
-  format,
-  date,
-  money,
-  rate,
-  hours,
-  amounts,
-  currency,
-  editable,
-  cell,
-  onStart,
-  onChange,
-  onSave,
-  onCancel,
+/** A toolbar act; disabled, it says why (as a tooltip and to screen readers). */
+function ActButton({
+  text,
+  icon,
+  busy,
+  why,
+  onClick,
+  testId,
 }: {
-  line: PrebillLine;
+  text: string;
+  icon: string;
+  busy: boolean;
+  why: string | undefined;
+  onClick: () => void;
+  testId: string;
+}) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={busy || why !== undefined}
+      title={why}
+      aria-description={why}
+      onClick={onClick}
+      data-testid={testId}
+    >
+      <Icon name={icon} size="sm" /> {text}
+    </Button>
+  );
+}
+
+type ColumnContext = {
+  g: GridLineMessages;
   m: PrebillMessages;
   e: EditMessages;
   format: (text: string, values: Record<string, string>) => string;
   date: (iso: string) => string;
+  longDate: (iso: string) => string;
   money: (value: number, currency: string) => string;
-  rate: (value: number) => string;
+  number: (value: number, digits?: number) => string;
   hours: (minutes: number) => string;
   amounts: boolean;
   currency: string;
-  editable: boolean;
-  cell: { field: "minutes" | "narrative"; text: string } | null;
-  onStart: (field: "minutes" | "narrative") => void;
-  onChange: (text: string) => void;
-  onSave: () => void;
+  categories: ReadonlyMap<string, Category>;
+  shown: ReadonlySet<string>;
+  selectable: boolean;
+  matterCode: (position: number) => string;
+  offsetOf: (index: number) => number;
+  selection: { has: (id: string) => boolean; toggle: (line: PrebillLine) => void; disabled: boolean };
+  editable: (line: PrebillLine) => boolean;
+  cell: { id: string; field: "minutes" | "narrative"; text: string } | null;
+  onStart: (line: PrebillLine, field: "minutes" | "narrative") => void;
+  onCellText: (text: string) => void;
+  onSave: (line: PrebillLine) => void;
   onCancel: () => void;
-}) {
-  const review = reviewStates(line.reviewState);
-  const lineCurrency = line.rateCurrency ?? currency;
-  const struck = line.state === "NonBillable" ? "line-through" : "";
-  const keys = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      onSave();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      onCancel();
-    }
-  };
-  const original =
+};
+
+const struck = (line: PrebillLine) => (line.state === "NonBillable" ? "line-through text-muted-foreground" : undefined);
+
+/** The grid's columns in the order of §3, with the optional ones the User turned on. */
+function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
+  const { g, m, e, format, hours, money, number } = c;
+  const lineCurrency = (line: PrebillLine) => line.rateCurrency ?? c.currency;
+  const original = (line: PrebillLine) =>
     line.edited && line.originalMinutes !== undefined
-      ? line.originalValue !== null && amounts
+      ? line.originalValue !== null && c.amounts
         ? format(e.originalHint, {
             minutes: line.originalMinutes === null ? e.followsWorked : hours(line.originalMinutes),
-            value: money(line.originalValue, lineCurrency),
+            value: money(line.originalValue, lineCurrency(line)),
           })
         : format(e.originalHintNoValue, {
             minutes: line.originalMinutes === null ? e.followsWorked : hours(line.originalMinutes),
           })
       : undefined;
-  const correction = amounts ? correctionOf(line.instalment) : null;
-  return (
-    <>
-      <span role="cell" className={`tabular-nums ${struck}`}>
-        {date(line.day)}
-      </span>
-      <span role="cell" className="min-w-0">
-        <span className={`block truncate ${struck}`}>
-          {kindLabel(line, m, format, date)}
-          {line.activityType && <span className="text-xs text-muted-foreground"> · {line.activityType}</span>}
+  const editorKeys = (line: PrebillLine) => (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      c.onSave(line);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      c.onCancel();
+    }
+  };
+  const time = (minutes: number | null) => (minutes === null ? "" : hours(minutes));
+
+  const columns: (GridColumn<PrebillLine> | false)[] = [
+    c.selectable && {
+      id: "sel",
+      header: <span className="sr-only">{g["col.sel"]}</span>,
+      title: g["col.sel"],
+      width: 26,
+      align: "center",
+      cell: (line) => (
+        <Checkbox
+          aria-label={format(e.selectLine, { day: c.longDate(line.day) })}
+          checked={c.selection.has(line.id)}
+          disabled={c.selection.disabled || line.kind !== "Time"}
+          onChange={() => c.selection.toggle(line)}
+          className="size-3.5"
+          data-testid="line-select"
+        />
+      ),
+    },
+    {
+      id: "ord",
+      header: g["col.ord"],
+      title: g["col.ord.title"],
+      width: 44,
+      align: "end",
+      cell: (_line, index) => <span className="text-muted-foreground">{c.offsetOf(index) + 1}</span>,
+    },
+    {
+      id: "marks",
+      header: <span aria-hidden>●</span>,
+      title: g["col.marks.title"],
+      width: 34,
+      align: "center",
+      cell: (line) => (
+        <span className="flex gap-0.5">
+          {line.edited && (
+            <span
+              className="text-[var(--ds-foreground-warning)]"
+              title={[g.markEdited, original(line)].filter(Boolean).join(" · ")}
+              data-testid="line-edited"
+            >
+              <span aria-hidden>●</span>
+              <span className="sr-only">{g.markEdited}</span>
+            </span>
+          )}
+          {reviewStates(line.reviewState).billingReview === "Reviewed" && (
+            <span className="font-bold text-success" title={g.markReviewed} data-testid="line-reviewed">
+              <span aria-hidden>✓</span>
+              <span className="sr-only">{g.markReviewed}</span>
+            </span>
+          )}
         </span>
-        {cell?.field === "narrative" ? (
-          <Input
-            aria-label={format(e.editNarrativeLabel, { day: date(line.day) })}
-            className="h-7 text-xs"
-            value={cell.text}
-            maxLength={4000}
-            autoFocus
-            onChange={(ev) => onChange(ev.target.value)}
-            onKeyDown={keys}
-            onBlur={onCancel}
-          />
-        ) : editable ? (
+      ),
+    },
+    c.shown.has("matter") && {
+      id: "matter",
+      header: g["col.matter"],
+      width: 90,
+      cell: (line) => <span className="truncate">{c.matterCode(line.matterPosition)}</span>,
+    },
+    {
+      id: "day",
+      header: g["col.day"],
+      width: 62,
+      cell: (line) => c.date(line.day),
+      cellTitle: (line) => c.longDate(line.day),
+    },
+    {
+      id: "billedAs",
+      header: g["col.billedAs"],
+      title: g["col.billedAs.title"],
+      width: 118,
+      flex: 1,
+      cell: (line) => {
+        if (!line.billedAs) return "";
+        const [initials, ...rest] = line.billedAs.split(" · ");
+        const other = line.workedBy && line.professionalId && line.professionalId !== line.billedAsId;
+        return (
+          <span className="truncate">
+            <b>{initials}</b> {rest.join(" · ")}
+            {other && (
+              <span className="ml-1 text-[10px] text-muted-foreground" data-testid="line-worked-by">
+                {format(g.workedBy, { initials: line.workedBy!.split(" · ")[0]! })}
+              </span>
+            )}
+          </span>
+        );
+      },
+      cellTitle: (line) =>
+        line.billedAs && line.workedBy && line.professionalId !== line.billedAsId
+          ? format(g.workedByTitle, { billedAs: line.billedAs, worker: line.workedBy })
+          : (line.billedAs ?? undefined),
+    },
+    {
+      id: "cat",
+      header: g["col.cat"],
+      title: g["col.cat.title"],
+      width: 50,
+      cell: (line) => (line.categoryId ? (c.categories.get(line.categoryId)?.code ?? "") : ""),
+      cellTitle: (line) => (line.categoryId ? c.categories.get(line.categoryId)?.name : undefined),
+    },
+    {
+      id: "activity",
+      header: g["col.activity"],
+      width: 118,
+      flex: 1,
+      cell: (line) => <span className="truncate">{line.activityType ?? ""}</span>,
+      cellTitle: (line) => line.activityType ?? undefined,
+    },
+    {
+      id: "narrative",
+      header: g["col.narrative"],
+      width: 170,
+      flex: 2,
+      wrap: true,
+      cellClassName: struck,
+      cell: (line) => {
+        const text = line.kind === "Time" ? (line.narrative ?? "") : kindLabel(line, m, format, c.longDate);
+        const correction = c.amounts ? correctionOf(line.instalment) : null;
+        if (c.cell?.id === line.id && c.cell.field === "narrative") {
+          return (
+            <Input
+              aria-label={format(e.editNarrativeLabel, { day: c.longDate(line.day) })}
+              className="h-full rounded-none px-1 text-xs"
+              value={c.cell.text}
+              maxLength={4000}
+              autoFocus
+              onChange={(ev) => c.onCellText(ev.target.value)}
+              onKeyDown={editorKeys(line)}
+              onBlur={c.onCancel}
+            />
+          );
+        }
+        return c.editable(line) ? (
           <button
             type="button"
-            className={`block w-full truncate text-left text-xs text-muted-foreground hover:underline ${struck}`}
-            title={line.narrative ?? undefined}
-            onClick={() => onStart("narrative")}
+            className="w-full min-w-0 text-left hover:underline"
+            onClick={() => c.onStart(line, "narrative")}
             data-testid="line-narrative"
           >
-            {line.narrative || "—"}
+            <span data-wrap className="block truncate">
+              {text || "—"}
+            </span>
           </button>
         ) : (
-          line.narrative && (
-            <span className={`block truncate text-xs text-muted-foreground ${struck}`} title={line.narrative}>
-              {line.narrative}
+          <span className="flex min-w-0 items-center gap-1">
+            <span data-wrap className="block min-w-0 truncate">
+              {text}
             </span>
-          )
-        )}
-        {correction && <CorrectionMemory correction={correction} currency={correction.currency ?? lineCurrency} />}
-      </span>
-      <span role="cell" className={`truncate ${struck}`}>
-        {line.billedAs ?? "—"}
-      </span>
-      <span role="cell" className="text-right tabular-nums">
-        {cell?.field === "minutes" ? (
-          <Input
-            aria-label={format(e.editMinutesLabel, { day: date(line.day) })}
-            className="h-7 text-right text-xs"
-            value={cell.text}
-            autoFocus
-            inputMode="decimal"
-            onChange={(ev) => onChange(ev.target.value)}
-            onKeyDown={keys}
-            onBlur={onCancel}
-          />
-        ) : editable ? (
+            {correction && (
+              <CorrectionMemory correction={correction} currency={correction.currency ?? lineCurrency(line)} />
+            )}
+          </span>
+        );
+      },
+      cellTitle: (line) => (line.kind === "Time" ? (line.narrative ?? undefined) : undefined),
+    },
+    {
+      id: "worked",
+      header: g["col.worked"],
+      title: g["col.worked.title"],
+      width: 50,
+      align: "end",
+      cell: (line) => time(line.workedMinutes),
+    },
+    {
+      id: "billable",
+      header: g["col.billable"],
+      title: g["col.billable.title"],
+      width: 58,
+      align: "end",
+      cellClassName: struck,
+      cell: (line) => {
+        if (c.cell?.id === line.id && c.cell.field === "minutes") {
+          return (
+            <Input
+              aria-label={format(e.editMinutesLabel, { day: c.longDate(line.day) })}
+              className="h-full rounded-none px-1 text-right text-xs"
+              value={c.cell.text}
+              autoFocus
+              inputMode="decimal"
+              onChange={(ev) => c.onCellText(ev.target.value)}
+              onKeyDown={editorKeys(line)}
+              onBlur={c.onCancel}
+            />
+          );
+        }
+        const above = line.minutes !== null && line.workedMinutes !== null && line.minutes > line.workedMinutes;
+        const shown = (
+          <>
+            {above && (
+              <span aria-hidden className="text-destructive">
+                ▲
+              </span>
+            )}
+            {line.minutes === null ? "—" : hours(line.minutes)}
+          </>
+        );
+        return c.editable(line) ? (
           <button
             type="button"
-            className={`w-full text-right hover:underline ${struck}`}
-            onClick={() => onStart("minutes")}
-            title={original}
+            className={cn("w-full text-right hover:underline", above && "font-semibold text-destructive")}
+            onClick={() => c.onStart(line, "minutes")}
             data-testid="line-minutes"
           >
             {line.minutes === null ? "—" : hours(line.minutes)}
           </button>
         ) : (
-          <span className={struck}>{line.minutes === null ? "—" : hours(line.minutes)}</span>
-        )}
-        {line.workedMinutes !== null && line.workedMinutes !== line.minutes && (
-          <span className="block text-xs text-muted-foreground">
-            {format(e.worked, { time: hours(line.workedMinutes) })}
-          </span>
-        )}
-      </span>
-      {amounts && (
-        <span role="cell" className={`text-right tabular-nums ${struck}`}>
-          {line.rate === null ? "—" : money(line.rate, lineCurrency)}
-        </span>
-      )}
-      {amounts && (
-        <span role="cell" className={`text-right tabular-nums ${struck}`} title={original}>
-          {line.value === null ? "—" : money(line.value, lineCurrency)}
-          {line.value !== null && line.factor !== 1 && lineCurrency !== currency && (
-            <span className="block text-xs text-muted-foreground" data-testid="prebill-line-converted">
-              {format(m.lineConverted, {
-                rate: rate(line.factor),
-                amount: money(convertedValue(line.value, line.factor), currency),
-              })}
-            </span>
-          )}
-        </span>
-      )}
-      <span role="cell" className="flex flex-wrap gap-1">
-        {review.approval && (
-          <Badge tone={review.approval === "Approved" ? "success" : "warning"}>
-            {reviewLabel(m, "approval", review.approval)}
+          <span className={cn(above && "font-semibold text-destructive")}>{shown}</span>
+        );
+      },
+      cellTitle: (line) =>
+        [
+          line.minutes !== null && line.workedMinutes !== null && line.minutes > line.workedMinutes
+            ? format(g.aboveWorked, { worked: hours(line.workedMinutes) })
+            : null,
+          original(line),
+        ]
+          .filter(Boolean)
+          .join(" · ") || undefined,
+    },
+    {
+      id: "productive",
+      header: g["col.productive"],
+      title: g["col.productive.title"],
+      width: 50,
+      align: "end",
+      cell: (line) => time(line.productiveMinutes),
+    },
+    c.amounts && {
+      id: "rate",
+      header: g["col.rate"],
+      title: g["col.rate.title"],
+      width: 62,
+      align: "end",
+      cell: (line) => (line.rate === null ? "" : number(line.rate, 2)),
+      cellTitle: (line) => (line.rate === null ? undefined : money(line.rate, lineCurrency(line))),
+    },
+    c.amounts && {
+      id: "value",
+      header: g["col.value"],
+      width: 80,
+      align: "end",
+      cellClassName: struck,
+      cell: (line) =>
+        line.value === null
+          ? ""
+          : lineCurrency(line) !== c.currency
+            ? money(line.value, lineCurrency(line))
+            : number(line.value, 2),
+      cellTitle: (line) => {
+        if (line.value === null) return undefined;
+        const parts = [money(line.value, lineCurrency(line))];
+        if (line.factor !== 1 && lineCurrency(line) !== c.currency)
+          parts.push(
+            format(m.lineConverted, {
+              rate: String(line.factor),
+              amount: money(convertedValue(line.value, line.factor), c.currency),
+            }),
+          );
+        const o = original(line);
+        if (o) parts.push(o);
+        return parts.join(" · ");
+      },
+    },
+    {
+      id: "situation",
+      header: g["col.situation"],
+      width: 72,
+      cell: (line) =>
+        line.state === "NonBillable" ? (
+          <Badge tone="neutral" className="px-1.5 py-0 text-[10px]" title={g.nonBillable}>
+            <span aria-hidden>{g.nonBillableShort}</span>
+            <span className="sr-only">{g.nonBillable}</span>
           </Badge>
-        )}
-        {review.billingReview && (
-          <Badge tone={review.billingReview === "Reviewed" ? "success" : "warning"}>
-            {reviewLabel(m, "billingReview", review.billingReview)}
-          </Badge>
-        )}
-        {line.state === "NonBillable" && <Badge tone="neutral">{e.nonBillable}</Badge>}
-        {line.edited && (
-          <Badge tone="neutral" title={original} data-testid="line-edited">
-            {e.edited}
-          </Badge>
-        )}
-      </span>
-    </>
-  );
+        ) : (
+          <span className="text-muted-foreground">{g.billable}</span>
+        ),
+    },
+    c.shown.has("worker") && {
+      id: "worker",
+      header: g["col.worker"],
+      width: 140,
+      cell: (line) => <span className="truncate">{line.workedBy ?? ""}</span>,
+      cellTitle: (line) => line.workedBy ?? undefined,
+    },
+    c.shown.has("invoiceCategory") && {
+      id: "invoiceCategory",
+      header: g["col.invoiceCategory"],
+      width: 110,
+      cell: (line) => (line.invoiceCategoryId ? (c.categories.get(line.invoiceCategoryId)?.code ?? "") : ""),
+      cellTitle: (line) => (line.invoiceCategoryId ? c.categories.get(line.invoiceCategoryId)?.name : undefined),
+    },
+    c.shown.has("approval") && {
+      id: "approval",
+      header: g["col.approval"],
+      width: 90,
+      cell: (line) => {
+        const value = reviewStates(line.reviewState).approval;
+        return value ? reviewLabel(m, "approval", value) : "";
+      },
+    },
+    c.shown.has("billingReview") && {
+      id: "billingReview",
+      header: g["col.billingReview"],
+      width: 120,
+      cell: (line) => {
+        const value = reviewStates(line.reviewState).billingReview;
+        return value ? reviewLabel(m, "billingReview", value) : "";
+      },
+    },
+    c.amounts &&
+      c.shown.has("originalValue") && {
+        id: "originalValue",
+        header: g["col.originalValue"],
+        width: 90,
+        align: "end",
+        cell: (line) => {
+          const value = line.edited && line.originalValue !== null ? line.originalValue : line.value;
+          return value === null ? "" : number(value, 2);
+        },
+      },
+    c.shown.has("id") && {
+      id: "id",
+      header: g["col.id"],
+      width: 80,
+      cell: (line) => <span className="truncate font-mono text-[10px]">{line.id.slice(0, 8)}</span>,
+      cellTitle: (line) => line.id,
+    },
+  ];
+  return columns.filter((x): x is GridColumn<PrebillLine> => x !== false);
 }
 
 /** What a line bills, in words: time, an instalment, a minimum-fee or cap line with its period. */
@@ -1008,7 +1325,7 @@ function kindLabel(
     const a = minimumOf(line.instalment);
     // Late entries of a billed period: what they add to it. Without amounts the sign isn't known: a plain minimum only ever
     // tops up; the other calculations say "adjustment".
-    const label = a?.late
+    const text = a?.late
       ? m.kindMinimumLate
       : line.value !== null && line.value < 0
         ? a?.variant === "MinimumDiscount"
@@ -1017,7 +1334,7 @@ function kindLabel(
         : line.value !== null || a?.variant === "Plain"
           ? m.kindMinimumComplement
           : m.kindMinimumAdjustment;
-    return format(label, { period: period(a?.period ?? null) });
+    return format(text, { period: period(a?.period ?? null) });
   }
   if (line.kind === "Instalment") {
     const i = instalmentOf(line.instalment);

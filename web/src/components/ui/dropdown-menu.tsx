@@ -1,6 +1,7 @@
 import { DropdownMenu as Menu } from "radix-ui";
 import * as React from "react";
 
+import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 
 /** Accessible menu (Radix): keyboard navigation, focus management and typeahead built in. */
@@ -44,4 +45,47 @@ function DropdownMenuItem({
   );
 }
 
-export { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger };
+const itemClass =
+  "flex cursor-pointer items-center gap-2 rounded-xs py-1.5 pr-2 pl-7 relative outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-secondary data-[highlighted]:text-secondary-foreground";
+
+/** A menu item that is on or off (e.g. an optional column), with a check mark when on; the menu stays open. */
+function DropdownMenuCheckboxItem({ className, children, ...props }: React.ComponentProps<typeof Menu.CheckboxItem>) {
+  return (
+    <Menu.CheckboxItem className={cn(itemClass, className)} onSelect={(e) => e.preventDefault()} {...props}>
+      <Menu.ItemIndicator className="absolute left-2 inline-flex">
+        <Icon name="check" />
+      </Menu.ItemIndicator>
+      {children}
+    </Menu.CheckboxItem>
+  );
+}
+
+/** One choice among a few (e.g. the row density), with a dot on the current one. */
+const DropdownMenuRadioGroup = Menu.RadioGroup;
+
+function DropdownMenuRadioItem({ className, children, ...props }: React.ComponentProps<typeof Menu.RadioItem>) {
+  return (
+    <Menu.RadioItem className={cn(itemClass, className)} {...props}>
+      <Menu.ItemIndicator className="absolute left-2 inline-flex">
+        <span aria-hidden className="size-2 rounded-full bg-current" />
+      </Menu.ItemIndicator>
+      {children}
+    </Menu.RadioItem>
+  );
+}
+
+/** A heading inside a menu (not selectable). */
+function DropdownMenuLabel({ className, ...props }: React.ComponentProps<typeof Menu.Label>) {
+  return <Menu.Label className={cn("px-2 py-1 text-xs font-semibold text-muted-foreground", className)} {...props} />;
+}
+
+export {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+};

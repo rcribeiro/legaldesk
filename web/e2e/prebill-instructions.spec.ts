@@ -45,6 +45,7 @@ test("the Faturista writes instructions and invoice texts; a reviewing partner o
 
   // The Matter's page shows its own text, edited in place.
   await page.getByRole("tab", { name: "Revisão" }).click();
+  await page.getByTestId("all-view-matters").click();
   await page.getByTestId("prebill-section").getByRole("link").first().click(); // the Matter's name (also Ações › Abrir)
   await page.getByTestId("section-details-toggle").click(); // Totais, pagadores e instruções
   const section = page.locator("[data-tour='instructions']");

@@ -320,7 +320,9 @@ internal sealed partial class PrebillService(
         var amounts = actor.Can(ViewAmounts);
         var sources = page.Where(l => l.Kind != PrebillLineKind.Instalment).Select(l => l.SourceId).ToList();
         var texts = sources.Count == 0 ? new Dictionary<Guid, PrebillTimeText>() : await items.TextsAsync(sources, ct);
-        var billedAs = page.Where(l => l.BilledAsId is not null).Select(l => l.BilledAsId!.Value).Distinct().ToList();
+        // The billed-as and the worked-by Professionals named in one call (the grid's "por …" when they differ, ux-v2 §3).
+        var billedAs = page.Where(l => l.BilledAsId is not null).Select(l => l.BilledAsId!.Value)
+            .Concat(texts.Values.Where(t => t.Facts is not null).Select(t => t.Facts!.ProfessionalId)).Distinct().ToList();
         var names = billedAs.Count == 0 ? new Dictionary<Guid, ProfessionalSummary>() : await professionals.GetAsync(billedAs, clock.Today, ct);
         return [.. page.Select(l =>
         {
@@ -342,6 +344,7 @@ internal sealed partial class PrebillService(
                 Billable = facts?.Billable,
                 ActivityTypeId = facts?.ActivityTypeId,
                 ProfessionalId = facts?.ProfessionalId,
+                WorkedBy = facts?.ProfessionalId is { } worker && names.GetValueOrDefault(worker) is { } w ? $"{w.Initials} · {w.Name}" : null,
                 EntryVersion = facts?.Version,
                 ActivityZeroesTime = text?.ActivityZeroesTime ?? false,
             };
@@ -702,6 +705,9 @@ public sealed record PrebillLineView(
 
     /// <summary>Who did the work (the billed-as Professional may differ).</summary>
     public Guid? ProfessionalId { get; init; }
+
+    /// <summary>Who did the work, "initials · name" (the grid shows "por …" when it isn't the billed-as Professional).</summary>
+    public string? WorkedBy { get; init; }
 
     /// <summary>The entry's version, sent back with an edit when the User wants it checked.</summary>
     public int? EntryVersion { get; init; }

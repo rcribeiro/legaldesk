@@ -38,6 +38,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         ["payor-matters"] = 15_000,
         ["professionals"] = 15_000,
         ["history"] = 30_000,
+        ["lines-summary"] = 20_000, // a row count per section (≈ 30 B each, ≤ 500 sections)
         ["nav"] = 100_000, // one page of ≤ 400 sections (prebill-review-ux-v2 §11: ≈ 190 B a section before the names, ≤ 100 KB)
     };
 
@@ -52,6 +53,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
     [QueryBudget("GET /api/prebills/{id}/professionals")]
     [QueryBudget("GET /api/prebills/{id}/history")]
     [QueryBudget("GET /api/prebills/{id}/sections/nav")]
+    [QueryBudget("GET /api/prebills/{id}/lines/summary")]
     public async Task Every_read_of_a_large_Pre_bill_is_one_bounded_page()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -94,6 +96,17 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.NotNull(nav["items"]![0]!["net"]);
         Assert.Null((int?)nav["next"]);
         Assert.Equal((Sections, Sections, 0), ((int)nav["counts"]!["all"]!, (int)nav["counts"]!["open"]!, (int)nav["counts"]!["done"]!));
+
+        // The lines grid's totals row with no filter: the stored totals and each section's rows, two queries for 300 sections or a few.
+        var all = await MeasureAsync(admin, "GET /api/prebills/{id}/lines/summary", "lines-summary", $"/api/prebills/{id}/lines/summary", ct);
+        Assert.Equal((Sections * LinesPerSection, Sections * LinesPerSection, Sections * LinesPerSection * 60), ((int)all["rows"]!, (int)all["lines"]!, (int)all["minutes"]!));
+        Assert.Equal(Enumerable.Range(1, Sections), all["sections"]!.AsArray().Select(s => (int)s!["position"]!));
+        Assert.All(all["sections"]!.AsArray(), s => Assert.Equal(LinesPerSection, (int)s!["rows"]!));
+        Assert.NotNull(all["value"]);
+        var some = await MeasureAsync(admin, "GET /api/prebills/{id}/lines/summary", "lines-summary", $"/api/prebills/{id}/lines/summary?positions=3,1,{Sections}", ct);
+        Assert.Equal(new[] { 1, 3, Sections }, some["sections"]!.AsArray().Select(s => (int)s!["position"]!));
+        Assert.Equal(3 * LinesPerSection, (int)some["rows"]!);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.GetAsync($"/api/prebills/{id}/lines/summary?positions=1,x", ct)).StatusCode);
 
         // The last section, its Payors split on read, page by page.
         var matterId = (string)last["matterId"]!;

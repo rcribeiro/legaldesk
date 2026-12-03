@@ -85,6 +85,8 @@ export const editMessages = defineMessages({
     productiveShort: "Produtivo {time}",
     shortcuts: "Atalhos do teclado",
     "shortcut.move": "↑ / ↓: lançamento anterior / próximo",
+    "shortcut.cells":
+      "← / →: célula anterior / próxima; Home / End: início / fim da linha; PgUp / PgDn: uma tela; Ctrl + Home / End: primeiro / último lançamento",
     "shortcut.select": "Espaço: marcar ou desmarcar; Shift + ↑ / ↓ estende a seleção",
     "shortcut.time": "Enter: alterar o tempo revisado",
     "shortcut.narrative": "Shift + Enter: editar a descrição",
@@ -219,6 +221,8 @@ export const editMessages = defineMessages({
     productiveShort: "Productive {time}",
     shortcuts: "Keyboard shortcuts",
     "shortcut.move": "↑ / ↓: previous / next entry",
+    "shortcut.cells":
+      "← / →: previous / next cell; Home / End: start / end of the row; PgUp / PgDn: one screen; Ctrl + Home / End: first / last entry",
     "shortcut.select": "Space: check or uncheck; Shift + ↑ / ↓ extends the selection",
     "shortcut.time": "Enter: change the billable time",
     "shortcut.narrative": "Shift + Enter: edit the narrative",
@@ -353,6 +357,8 @@ export const editMessages = defineMessages({
     productiveShort: "Productivo {time}",
     shortcuts: "Atajos del teclado",
     "shortcut.move": "↑ / ↓: registro anterior / siguiente",
+    "shortcut.cells":
+      "← / →: celda anterior / siguiente; Home / End: inicio / fin de la fila; PgUp / PgDn: una pantalla; Ctrl + Home / End: primer / último registro",
     "shortcut.select": "Espacio: marcar o desmarcar; Shift + ↑ / ↓ extiende la selección",
     "shortcut.time": "Enter: cambiar el tiempo facturable",
     "shortcut.narrative": "Shift + Enter: editar la descripción",
