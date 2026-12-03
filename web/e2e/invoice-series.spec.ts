@@ -12,6 +12,8 @@ test("a billing administrator creates a series, reserves a range and reads its h
   const drafts = page.getByRole("row").filter({ hasText: "Minutas" });
   if ((await drafts.count()) === 0) {
     await page.getByRole("button", { name: "Nova série" }).first().click();
+    // The form starts with first number 1 (and the office, when the firm has one): emptied, Salvar names the missing field.
+    await page.locator("#series-first").fill("");
     await page.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByText("Preenchimento obrigatório.").first()).toBeVisible();
     await page.locator("#series-office").selectOption({ index: 1 });
