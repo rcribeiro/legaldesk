@@ -173,6 +173,16 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
         {
             Assert.False(await scope.ServiceProvider.GetRequiredService<BillingDbContext>().PrebillReviewRequests.AnyAsync(s.Ct));
         }
+
+        // A raw value and rate keep their 10 decimals on the line (Money.RawScale; they were cut to 6), on both databases.
+        await using (var scope = s.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var lineId = await db.PrebillLines.Where(l => l.PrebillId == prebill && l.Kind == PrebillLineKind.Time).OrderBy(l => l.Id).Select(l => l.Id).FirstAsync(s.Ct);
+            await db.PrebillLines.Where(l => l.Id == lineId).ExecuteUpdateAsync(u => u.SetProperty(l => l.Value, 123.4567891234m).SetProperty(l => l.Rate, 400.1234567891m), s.Ct);
+            var stored = await db.PrebillLines.AsNoTracking().Where(l => l.Id == lineId).Select(l => new { l.Value, l.Rate }).FirstAsync(s.Ct);
+            Assert.Equal((123.4567891234m, (decimal?)400.1234567891m), (stored.Value, stored.Rate));
+        }
     }
 
     /// <summary>
