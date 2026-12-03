@@ -55,17 +55,20 @@ export function RecordUnavailable({
         ? ["search_off", m.notFoundTitle, notFound]
         : ["error_outline", m.failedTitle, m.failedBody];
   return (
-    <div className="flex flex-col gap-4" role="alert" data-testid="record-unavailable" data-status={status}>
+    <div className="flex flex-col gap-4" data-testid="record-unavailable" data-status={status}>
       <h1 className="text-xl font-semibold">{title}</h1>
-      <EmptyState
-        icon={icon}
-        title={body}
-        action={
-          <Link to={backTo} className="text-primary underline-offset-2 hover:underline">
-            <Icon name="arrow_back" size="sm" /> {backLabel}
-          </Link>
-        }
-      />
+      {/* Only the reason is announced; the heading is what the shell focuses on a new page. */}
+      <div role="status">
+        <EmptyState
+          icon={icon}
+          title={body}
+          action={
+            <Link to={backTo} className="text-primary underline-offset-2 hover:underline">
+              <Icon name="arrow_back" size="sm" /> {backLabel}
+            </Link>
+          }
+        />
+      </div>
     </div>
   );
 }

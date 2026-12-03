@@ -38,7 +38,8 @@ export const billingMessages = defineMessages({
     nameHelp:
       "Como a regra aparece nas listas e nas pré-faturas; use um nome que a distinga das outras regras do cliente.",
     invoiceLanguageHelp: "O idioma da fatura e do relatório que o cliente recebe. Um pagador pode ter o seu próprio.",
-    coverLetterLanguageHelp: "O idioma da carta de cobrança. Em branco, a carta sai no idioma do relatório.",
+    coverLetterLanguageHelp:
+      "O idioma da carta de cobrança. Com “O mesmo do relatório”, ela sai no idioma do relatório.",
     sameAsInvoice: "O mesmo do relatório",
     narrative: "Redação",
     narrativeHelp: "Texto impresso nas faturas desta regra.",
@@ -418,7 +419,8 @@ export const billingMessages = defineMessages({
     nameHelp:
       "How the arrangement shows in lists and on pre-bills; pick a name that sets it apart from the client's other arrangements.",
     invoiceLanguageHelp: "The language of the invoice and report the client receives. A payor can have its own.",
-    coverLetterLanguageHelp: "The language of the cover letter. Left blank, the letter uses the invoice language.",
+    coverLetterLanguageHelp:
+      "The language of the cover letter. With “Same as the invoice”, it uses the invoice language.",
     sameAsInvoice: "Same as the invoice",
     narrative: "Invoice narrative",
     narrativeHelp: "Printed on this arrangement's invoices.",
@@ -798,7 +800,8 @@ export const billingMessages = defineMessages({
     nameHelp:
       "Cómo aparece la regla en las listas y en las prefacturas; usa un nombre que la distinga de las otras reglas del cliente.",
     invoiceLanguageHelp: "El idioma de la factura y del informe que recibe el cliente. Un pagador puede tener el suyo.",
-    coverLetterLanguageHelp: "El idioma de la carta de cobro. En blanco, la carta sale en el idioma de la factura.",
+    coverLetterLanguageHelp:
+      "El idioma de la carta de cobro. Con “El mismo de la factura”, sale en el idioma de la factura.",
     sameAsInvoice: "El mismo de la factura",
     narrative: "Redacción de la factura",
     narrativeHelp: "Se imprime en las facturas de este acuerdo.",

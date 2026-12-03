@@ -338,19 +338,20 @@ export async function loadMatter(api: ReturnType<typeof useApiClient>, id: strin
 /** The signed-in User's Professional: undefined while loading, null when the User has none (404). */
 export function useMyProfessional(): MyProfessional | null | undefined {
   const api = useApiClient();
-  const { login } = useCurrentUser().user;
+  const { user, tenant } = useCurrentUser();
+  const { login } = user;
   const [me, setMe] = useState<MyProfessional | null | undefined>(undefined);
   useEffect(() => {
     if (!login) return;
     let current = true;
     // Shared with the menu and the other pages: asked once per app load (a 404 means "no Professional").
-    void loadMyProfessional<MyProfessional>(api.get, login).then((found) => {
+    void loadMyProfessional<MyProfessional>(api.get, tenant, login).then((found) => {
       if (current) setMe(found);
     });
     return () => {
       current = false;
     };
-  }, [api, login]);
+  }, [api, tenant, login]);
   return me;
 }
 

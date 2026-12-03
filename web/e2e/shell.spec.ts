@@ -97,6 +97,7 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     for (const action of [
       page.getByRole("button", { name: "Abrir menu" }),
+      page.locator("[data-tour='timer-button']"),
       page.locator("[data-tour='notification-bell']"),
       page.getByRole("button", { name: "Ajuda" }),
       page.getByTestId("account-menu"),

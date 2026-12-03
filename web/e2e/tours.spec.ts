@@ -233,9 +233,24 @@ test("the help panel opens a long guide at the page's own section", async ({ pag
   await page.getByRole("button", { name: "Ajuda" }).click();
   const panel = page.getByTestId("help-panel");
   const section = panel.getByTestId("help-page-section");
-  await expect(section.getByRole("heading", { name: "Sobre esta página" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Sobre esta página" })).toBeVisible();
   await expect(section.getByRole("heading", { name: "Lotes de pré-faturas" })).toBeVisible();
   await expect(section.getByRole("heading", { name: "Gerar pré-faturas" })).toHaveCount(0);
   await panel.getByText("Ver o guia completo").click();
   await expect(panel.getByTestId("help-whole-guide").getByRole("heading", { name: "Gerar pré-faturas" })).toBeVisible();
+});
+
+// Below md the profile switcher is inside the account menu: the profiles tour points at that menu instead.
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 800 } });
+
+  test("the profiles tour shows where the active role is", async ({ page }) => {
+    await signIn(page, "ana.admin");
+    await page.goto("/profiles");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.getByRole("button", { name: "Ajuda" }).click();
+    await page.getByTestId("help-panel").getByRole("button", { name: "Ver o tour" }).click();
+    const shown = await playToTheEnd(page);
+    expect(shown).toContain("profile-switcher-phone");
+  });
 });

@@ -359,6 +359,9 @@ export function InstructionsPanel({
                         size="sm"
                         disabled={saving || editing.text.trim().length === 0}
                         aria-busy={saving}
+                        aria-describedby={
+                          editing.text.trim().length === 0 ? `instruction-edit-why-${item.id}` : undefined
+                        }
                       >
                         {m.save}
                       </Button>
@@ -366,6 +369,14 @@ export function InstructionsPanel({
                     <Button type="button" variant="outline" size="sm" onClick={() => setEditing(null)}>
                       {m.cancel}
                     </Button>
+                    {editing.text.trim().length === 0 && (
+                      <span
+                        id={`instruction-edit-why-${item.id}`}
+                        className="self-center text-xs text-muted-foreground"
+                      >
+                        {m.writeFirst}
+                      </span>
+                    )}
                   </div>
                 </form>
               ) : (

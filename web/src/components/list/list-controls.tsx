@@ -311,6 +311,7 @@ export function Pagination({
   onChange: (changes: Record<string, string>) => void;
 }) {
   const { m, format } = useI18n(listMessages);
+  const id = useId();
   const pages = Math.max(1, Math.ceil(total / pageSize));
   return (
     <nav className="flex flex-wrap items-center justify-end gap-2 text-sm" aria-label={format(m.page, { page, pages })}>
@@ -328,13 +329,13 @@ export function Pagination({
           ))}
         </Select>
       </label>
-      {/* A disabled button gets no pointer events: the wrapper carries why (disabled actions say why). */}
+      {/* A disabled button gets no pointer events: the wrapper's title shows why, a hidden text tells screen readers. */}
       <span title={page <= 1 ? m.onFirstPage : undefined}>
         <Button
           variant="outline"
           size="sm"
           disabled={page <= 1}
-          aria-description={page <= 1 ? m.onFirstPage : undefined}
+          aria-describedby={page <= 1 ? `${id}-first` : undefined}
           onClick={() => onChange({ page: String(page - 1) })}
         >
           {m.previous}
@@ -346,11 +347,17 @@ export function Pagination({
           variant="outline"
           size="sm"
           disabled={page >= pages}
-          aria-description={page >= pages ? m.onLastPage : undefined}
+          aria-describedby={page >= pages ? `${id}-last` : undefined}
           onClick={() => onChange({ page: String(page + 1) })}
         >
           {m.next}
         </Button>
+      </span>
+      <span id={`${id}-first`} className="sr-only">
+        {m.onFirstPage}
+      </span>
+      <span id={`${id}-last`} className="sr-only">
+        {m.onLastPage}
       </span>
     </nav>
   );

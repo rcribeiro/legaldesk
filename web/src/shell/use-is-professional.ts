@@ -12,17 +12,18 @@ import { loadMyProfessional } from "./my-professional";
  */
 export function useIsProfessional(): boolean {
   const api = useApiClient();
-  const { login } = useCurrentUser().user;
+  const { user, tenant } = useCurrentUser();
+  const { login } = user;
   const [is, setIs] = useState(false);
   useEffect(() => {
     if (!login) return;
     let current = true;
-    void loadMyProfessional<{ id: string }>(api.get, login).then((me) => {
+    void loadMyProfessional<{ id: string }>(api.get, tenant, login).then((me) => {
       if (current) setIs(me !== null);
     });
     return () => {
       current = false;
     };
-  }, [api, login]);
+  }, [api, tenant, login]);
   return is;
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { useApiClient } from "@/api/http";
@@ -55,6 +55,7 @@ function Pager({
   keyset: { hasPrevious: boolean; hasNext: boolean; previous: () => void; next: () => void };
 }) {
   const { m: lm } = useI18n(listMessages);
+  const id = useId();
   if (!keyset.hasPrevious && !keyset.hasNext) return null;
   return (
     <nav className="flex items-center justify-end gap-2 text-sm" aria-label={m.pages}>
@@ -63,7 +64,7 @@ function Pager({
           variant="outline"
           size="sm"
           disabled={!keyset.hasPrevious}
-          aria-description={keyset.hasPrevious ? undefined : lm.onFirstPage}
+          aria-describedby={keyset.hasPrevious ? undefined : `${id}-first`}
           onClick={keyset.previous}
         >
           {m.newer}
@@ -74,11 +75,17 @@ function Pager({
           variant="outline"
           size="sm"
           disabled={!keyset.hasNext}
-          aria-description={keyset.hasNext ? undefined : lm.onLastPage}
+          aria-describedby={keyset.hasNext ? undefined : `${id}-last`}
           onClick={keyset.next}
         >
           {m.older}
         </Button>
+      </span>
+      <span id={`${id}-first`} className="sr-only">
+        {lm.onFirstPage}
+      </span>
+      <span id={`${id}-last`} className="sr-only">
+        {lm.onLastPage}
       </span>
     </nav>
   );

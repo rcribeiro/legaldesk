@@ -145,12 +145,13 @@ export function HelpPanel() {
                       aria-labelledby="help-page-section"
                       data-testid="help-page-section"
                     >
-                      <h3
+                      {/* A label, not a heading: the section's own heading follows it. */}
+                      <p
                         id="help-page-section"
                         className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
                       >
                         {m.onThisPage}
-                      </h3>
+                      </p>
                       {renderBlocks(pageSection, close, false)}
                     </section>
                     <details className="border-t pt-3" data-testid="help-whole-guide">

@@ -295,6 +295,8 @@ function Header({
               aria-label={m.account}
               title={m.account}
               data-testid="account-menu"
+              // Below md the profile switcher is inside this menu: the profiles tour points here instead.
+              data-tour={wide ? undefined : "profile-switcher-phone"}
             >
               <Icon name="account_circle" size="lg" />
               <span className="max-w-40 truncate text-sm font-normal max-lg:hidden">{user.login}</span>
