@@ -208,91 +208,91 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
         //    their lines, the Payor totals that changed, and the totals row last.
         if (drift.Sections.Count > 0 || drift.PayorTotals > 0 || drift.Totals)
         {
-        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
-        {
-            await PrebillLocks.SectionsAsync(db, prebillId, sections.Select(s => s.Position), ct);
-            var current = await db.PrebillMatters.AsNoTracking().Where(x => x.PrebillId == prebillId).Select(x => new { x.Position, x.ContentVersion }).ToListAsync(ct);
-            var read = sections.ToDictionary(x => x.Position, x => x.ContentVersion);
-            var moved = current.Count != read.Count || current.Any(x => !read.TryGetValue(x.Position, out var v) || v != x.ContentVersion)
-                || (generation is { } g && await db.PrebillTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).Select(t => t.RespreadGeneration).FirstAsync(ct) != g);
-            if (moved)
+            await using (var transaction = await db.Database.BeginTransactionAsync(ct))
             {
-                await transaction.RollbackAsync(ct);
-                return drift with { Retry = true };
-            }
-
-            var matterIds = changed.Select(s => s.MatterId).ToList();
-            var positions = sections.ToDictionary(s => s.MatterId, s => s.Position);
-            var lineCounts = new Dictionary<Guid, int>();
-            foreach (var chunk in matterIds.Chunk(500))
-            {
-                var ids = chunk.ToList();
-                await db.PrebillDiscounts.Where(d => d.PrebillId == prebillId && ids.Contains(d.MatterId)).ExecuteDeleteAsync(ct);
-            }
-
-            foreach (var s in changed)
-            {
-                db.PrebillDiscounts.AddRange(wantedDiscounts[s.MatterId].Select(d => PrebillDiscount.Create(prebillId, d, now)));
-                var have = lines[s.MatterId].ToList();
-                var want = wantedLines[s.MatterId].ToList();
-                var gone = have.Where(h => !want.Any(w => w.Kind == h.Kind && w.SourceId == h.SourceId)).Select(h => h.Id).ToList();
-                if (gone.Count > 0)
+                await PrebillLocks.SectionsAsync(db, prebillId, sections.Select(s => s.Position), ct);
+                var current = await db.PrebillMatters.AsNoTracking().Where(x => x.PrebillId == prebillId).Select(x => new { x.Position, x.ContentVersion }).ToListAsync(ct);
+                var read = sections.ToDictionary(x => x.Position, x => x.ContentVersion);
+                var moved = current.Count != read.Count || current.Any(x => !read.TryGetValue(x.Position, out var v) || v != x.ContentVersion)
+                    || (generation is { } g && await db.PrebillTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).Select(t => t.RespreadGeneration).FirstAsync(ct) != g);
+                if (moved)
                 {
-                    await db.PrebillLines.Where(l => gone.Contains(l.Id)).ExecuteDeleteAsync(ct);
+                    await transaction.RollbackAsync(ct);
+                    return drift with { Retry = true };
                 }
 
-                int? nextOrdinal = null;
-                foreach (var w in want)
+                var matterIds = changed.Select(s => s.MatterId).ToList();
+                var positions = sections.ToDictionary(s => s.MatterId, s => s.Position);
+                var lineCounts = new Dictionary<Guid, int>();
+                foreach (var chunk in matterIds.Chunk(500))
                 {
-                    if (have.FirstOrDefault(h => h.Kind == w.Kind && h.SourceId == w.SourceId) is { } h)
+                    var ids = chunk.ToList();
+                    await db.PrebillDiscounts.Where(d => d.PrebillId == prebillId && ids.Contains(d.MatterId)).ExecuteDeleteAsync(ct);
+                }
+
+                foreach (var s in changed)
+                {
+                    db.PrebillDiscounts.AddRange(wantedDiscounts[s.MatterId].Select(d => PrebillDiscount.Create(prebillId, d, now)));
+                    var have = lines[s.MatterId].ToList();
+                    var want = wantedLines[s.MatterId].ToList();
+                    var gone = have.Where(h => !want.Any(w => w.Kind == h.Kind && w.SourceId == h.SourceId)).Select(h => h.Id).ToList();
+                    if (gone.Count > 0)
                     {
-                        if (h.Value != w.Value || h.Instalment != w.Instalment || h.Day != w.Day)
+                        await db.PrebillLines.Where(l => gone.Contains(l.Id)).ExecuteDeleteAsync(ct);
+                    }
+
+                    int? nextOrdinal = null;
+                    foreach (var w in want)
+                    {
+                        if (have.FirstOrDefault(h => h.Kind == w.Kind && h.SourceId == w.SourceId) is { } h)
                         {
-                            await db.PrebillLines.Where(l => l.Id == h.Id).ExecuteUpdateAsync(u => u
-                                .SetProperty(l => l.Value, w.Value).SetProperty(l => l.Instalment, w.Instalment).SetProperty(l => l.Day, w.Day), ct);
+                            if (h.Value != w.Value || h.Instalment != w.Instalment || h.Day != w.Day)
+                            {
+                                await db.PrebillLines.Where(l => l.Id == h.Id).ExecuteUpdateAsync(u => u
+                                    .SetProperty(l => l.Value, w.Value).SetProperty(l => l.Instalment, w.Instalment).SetProperty(l => l.Day, w.Day), ct);
+                            }
+                        }
+                        else
+                        {
+                            // A new arrangement-level line goes after the section's last (its line ordinal is unique in the section).
+                            var position = positions[s.MatterId];
+                            nextOrdinal ??= (await db.PrebillLines.Where(l => l.PrebillId == prebillId && l.MatterPosition == position)
+                                .MaxAsync(l => (int?)l.LineOrdinal, ct) ?? 0) + 1;
+                            db.PrebillLines.Add(PrebillLine.Create(prebillId, position, nextOrdinal.Value, new PrebillDraftLine(w.Kind, w.SourceId, w.MatterId, w.Day, w.Value, Instalment: w.Instalment), now));
+                            nextOrdinal++;
                         }
                     }
-                    else
-                    {
-                        // A new arrangement-level line goes after the section's last (its line ordinal is unique in the section).
-                        var position = positions[s.MatterId];
-                        nextOrdinal ??= (await db.PrebillLines.Where(l => l.PrebillId == prebillId && l.MatterPosition == position)
-                            .MaxAsync(l => (int?)l.LineOrdinal, ct) ?? 0) + 1;
-                        db.PrebillLines.Add(PrebillLine.Create(prebillId, position, nextOrdinal.Value, new PrebillDraftLine(w.Kind, w.SourceId, w.MatterId, w.Day, w.Value, Instalment: w.Instalment), now));
-                        nextOrdinal++;
-                    }
+
+                    lineCounts[s.MatterId] = want.Count(w => !have.Any(h => h.Kind == w.Kind && h.SourceId == w.SourceId)) - gone.Count;
                 }
 
-                lineCounts[s.MatterId] = want.Count(w => !have.Any(h => h.Kind == w.Kind && h.SourceId == w.SourceId)) - gone.Count;
+                // Sections and Payor totals through the change tracker: EF batches the UPDATEs (a few round trips for 500 rows).
+                var changedIds = changed.Select(x => x.Id).ToList();
+                foreach (var row in await db.PrebillMatters.Where(x => x.PrebillId == prebillId && changedIds.Contains(x.Id)).ToListAsync(ct))
+                {
+                    var m = amounts.GetValueOrDefault(row.MatterId);
+                    row.Respread(m?.Gross ?? 0m, m?.Discounts ?? 0m, lineCounts[row.MatterId]);
+                }
+
+                var positionsChanged = payorsChanged.Select(p => p.Position).ToList();
+                var wanted = payorsChanged.ToDictionary(p => p.Position);
+                foreach (var row in await db.PrebillPayorTotals.Where(t => t.PrebillId == prebillId && positionsChanged.Contains(t.PayorPosition)).ToListAsync(ct))
+                {
+                    row.Set(wanted[row.PayorPosition].Gross, wanted[row.PayorPosition].Discounts);
+                }
+
+                await PrebillLocks.GuardAsync(async () => await db.SaveChangesAsync(ct));
+                db.ChangeTracker.Clear();
+
+                var addedLines = lineCounts.Values.Sum();
+                await PrebillLocks.GuardAsync(() => db.PrebillTotals.Where(t => t.PrebillId == prebillId).ExecuteUpdateAsync(u => u
+                    .SetProperty(t => t.FeesGross, math.Totals.Gross)
+                    .SetProperty(t => t.Discounts, math.Totals.Discounts)
+                    .SetProperty(t => t.FeesNet, math.Totals.Net)
+                    .SetProperty(t => t.Total, t => math.Totals.Net + t.Expenses)
+                    .SetProperty(t => t.LineCount, t => t.LineCount + addedLines), ct));
+                await transaction.CommitAsync(ct);
             }
-
-            // Sections and Payor totals through the change tracker: EF batches the UPDATEs (a few round trips for 500 rows).
-            var changedIds = changed.Select(x => x.Id).ToList();
-            foreach (var row in await db.PrebillMatters.Where(x => x.PrebillId == prebillId && changedIds.Contains(x.Id)).ToListAsync(ct))
-            {
-                var m = amounts.GetValueOrDefault(row.MatterId);
-                row.Respread(m?.Gross ?? 0m, m?.Discounts ?? 0m, lineCounts[row.MatterId]);
-            }
-
-            var positionsChanged = payorsChanged.Select(p => p.Position).ToList();
-            var wanted = payorsChanged.ToDictionary(p => p.Position);
-            foreach (var row in await db.PrebillPayorTotals.Where(t => t.PrebillId == prebillId && positionsChanged.Contains(t.PayorPosition)).ToListAsync(ct))
-            {
-                row.Set(wanted[row.PayorPosition].Gross, wanted[row.PayorPosition].Discounts);
-            }
-
-            await PrebillLocks.GuardAsync(async () => await db.SaveChangesAsync(ct));
-            db.ChangeTracker.Clear();
-
-            var addedLines = lineCounts.Values.Sum();
-            await PrebillLocks.GuardAsync(() => db.PrebillTotals.Where(t => t.PrebillId == prebillId).ExecuteUpdateAsync(u => u
-                .SetProperty(t => t.FeesGross, math.Totals.Gross)
-                .SetProperty(t => t.Discounts, math.Totals.Discounts)
-                .SetProperty(t => t.FeesNet, math.Totals.Net)
-                .SetProperty(t => t.Total, t => math.Totals.Net + t.Expenses)
-                .SetProperty(t => t.LineCount, t => t.LineCount + addedLines), ct));
-            await transaction.CommitAsync(ct);
-        }
         }
 
         // 4. One final transaction (levels 1, 7, 8): the arrangement's lock when the terms have a cap or periods; the Cap Ledger and the
