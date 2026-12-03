@@ -280,9 +280,12 @@ public sealed class ReviewEditsApiTests(DatabaseFixture database)
         {
             var db = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
             var now = DateTimeOffset.UtcNow;
+            // Twenty days back, kept in the month of `day`: the budget counts Billing's coverage once per (Matter, month), so entries
+            // that straddled a month boundary (any run on the 1st to the 21st) would measure two months, not the one the budget is for.
+            DateOnly Within(int back) => day.AddDays(-back) is var d && d.Month == day.Month ? d : new DateOnly(day.Year, day.Month, 1);
             foreach (var (worker, i) in Enumerable.Range(0, 500).Select(i => (i % 2 == 0 ? team.Bruno : team.Eva, i)))
             {
-                var entry = TimeEntry.Create(new TimeEntryData(Guid.Parse(worker), Guid.Parse(team.Matter), Guid.Parse(team.ActivityType), day.AddDays(-(i % 20)), 10,
+                var entry = TimeEntry.Create(new TimeEntryData(Guid.Parse(worker), Guid.Parse(team.Matter), Guid.Parse(team.ActivityType), Within(i % 20), 10,
                     $"Entrada sintética {i}", null, true), "test", now);
                 db.TimeEntries.Add(entry);
                 ids.Add(entry.Id);
