@@ -5,6 +5,7 @@ using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Platform.Indicators.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
 using Microsoft.EntityFrameworkCore;
 using static LegalDesk.Modules.Billing.Preload.RatesPreload;
@@ -17,8 +18,13 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// Matter, Payor and unit. Lines take their values from this Pre-load's valuation Parity Run (order 410), whose outcome explains
 /// each line that differs. Streams the units 500 at a time; stores codes, legacy keys and amounts only (ADR-0025).
 /// </summary>
-internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingClock clock, IMatterDirectory matters, IValuationReader valuations) : IPreloadStep
+internal sealed partial class PrebillParityPreload(
+    BillingDbContext db, BillingClock clock, IMatterDirectory matters, IValuationReader valuations, ICurrencies tenantCurrencies, IExchangeRates exchangeRates,
+    ICorrectionIndexes correctionIndexes) : IPreloadStep
 {
+    /// <summary>SISJURI's currency codes as ISO codes (Indicators' Pre-load ran first): the invoices' frozen rates are matched on them.</summary>
+    private LegacyCurrencies _currencies = null!;
+
     private const int PageSize = 500;
     private const string CasoSource = "ldesk.cad_caso";
 
@@ -40,7 +46,16 @@ internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingC
         new(PrebillParityOutcome.TermsChanged, "adr-0055"),
         new(PrebillParityOutcome.ValuationExplained, "adr-0041"),
         new(PrebillParityOutcome.CapPerCaso, "spec:billing-methods-m3"),
+        new(RateTypedOnInvoice, "spec:billing-methods-m3b"),
+        new(PrebillParityOutcome.CorrectionNotApplied, "spec:billing-methods-m3b"),
+        new(PrebillParityOutcome.CorrectionMissingMonth, "spec:billing-methods-m3b"),
     ];
+
+    /// <summary>
+    /// An invoice's frozen rate (<c>SSJR.FAT_CAMBIOFATURA</c>) isn't the migrated rate of the day before the pre-bill's issue: SISJURI lets
+    /// the operator change the print queue's rate (billing-methods-m3b.md §6.3). The unit is still compared, at the invoice's rate.
+    /// </summary>
+    internal const string RateTypedOnInvoice = "prebill-rate-typed-on-invoice";
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
@@ -67,6 +82,7 @@ internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingC
         await db.PrebillParityAmounts.Where(a => a.RunId == runId).ExecuteDeleteAsync(ct);
         await db.PrebillParityUnits.Where(u => u.RunId == runId).ExecuteDeleteAsync(ct);
 
+        _currencies = await LegacyCurrencies.LoadAsync(tenantCurrencies, CurrencyLegacySources.Sisjuri, context, ct);
         var units = await UnitsAsync(context, ct);
         var optional = new Optional(
             await ReadableAsync(context, "SELECT cod_endereco FROM ssjr.cad_multipayer_pasta WHERE 1 = 0", ct),
@@ -76,7 +92,10 @@ internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingC
                 && await ReadableAsync(context, "SELECT fixo FROM rcr.fatura WHERE 1 = 0", ct),
             await ReadableAsync(context, "SELECT parcela, valor_base FROM rcr.condicoescasosfatura WHERE 1 = 0", ct),
             await ReadableAsync(context, "SELECT saldofatproxfat, valorutilfat FROM rcr.pre_fatpasta WHERE 1 = 0", ct),
-            await ReadableAsync(context, "SELECT multipayer, grupolimite FROM rcr.pre_fatura WHERE 1 = 0", ct));
+            await ReadableAsync(context, "SELECT multipayer, grupolimite FROM rcr.pre_fatura WHERE 1 = 0", ct))
+        {
+            Rates = await ReadableAsync(context, "SELECT f.valor FROM ssjr.fat_cambiofatura f JOIN rcr.tabconv t ON t.cod_conv = f.cod_conv WHERE 1 = 0", ct),
+        };
         var codes = new LegacyCodes(context.Source); // one per run: each Client read once
         var caps = await CapTermsAsync(context, ct); // the capped Casos' terms, once (a few thousand at most)
         foreach (var page in units.Chunk(PageSize))
@@ -157,6 +176,41 @@ internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingC
                     report.Count($"outcome:{result.Outcome}");
                     report.Issue(result.Outcome, key);
                     break;
+            }
+
+            // Corrections SISJURI didn't apply or couldn't (billing-methods-m3b.md §6.3): explained, one warning per unit and kind.
+            foreach (var code in result.Lines.Select(l => l.Outcome).Distinct().Order(StringComparer.Ordinal))
+            {
+                switch (code)
+                {
+                    case PrebillParityOutcome.CorrectionNotApplied:
+                        report.Count("line:prebill-correction-not-applied");
+                        report.Warning("prebill-correction-not-applied", key);
+                        break;
+                    case PrebillParityOutcome.CorrectionMissingMonth:
+                        report.Count("line:prebill-correction-missing-month");
+                        report.Warning("prebill-correction-missing-month", key);
+                        break;
+                }
+            }
+
+            // The invoices' frozen rates against the migrated rate of the day before the pre-bill's issue (billing-methods-m3b.md §6.3):
+            // SISJURI lets the operator change the print queue's rate. One lookup per pair and unit (a handful).
+            if (kind == ParityUnitKind.Invoiced && legacy.Rates.TryGetValue(number, out var frozen) && header.Issued is { } issued)
+            {
+                foreach (var (from, to, rate) in frozen)
+                {
+                    var found = (await exchangeRates.RateForAsync(from, to, DateOnly.FromDateTime(issued), ct)).Found;
+                    if (found is null)
+                    {
+                        report.Count("check:rate-not-migrated");
+                    }
+                    else if (PrebillConversion.Factor(found.Rate) != PrebillConversion.Factor(rate))
+                    {
+                        report.Count("check:rate-typed-on-invoice");
+                        report.Warning(RateTypedOnInvoice, key);
+                    }
+                }
             }
 
             if (unit.TermsDiffer == true)
@@ -378,7 +432,11 @@ internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingC
     /// <param name="Billed">SISJURI's billed value of each instalment per invoice (<c>RCR.CONDICOESCASOSFATURA.VALOR_BASE</c>) is readable.</param>
     /// <param name="InvoiceCap">The pre-bill's Casos carry the per-invoice cap's cut and draw (<c>PRE_FATPASTA.SALDOFATPROXFAT</c>, <c>VALORUTILFAT</c>, OBJ:9409-9416).</param>
     /// <param name="CapGroup">The pre-bill says whether it is multi-payer and its cap group (<c>PRE_FATURA.MULTIPAYER</c>, <c>GRUPOLIMITE</c>, OBJ:9372-9379).</param>
-    private sealed record Optional(bool Multipayer, bool Pasta, bool Mirror, bool Instalments, bool Billed, bool InvoiceCap = false, bool CapGroup = false);
+    private sealed record Optional(bool Multipayer, bool Pasta, bool Mirror, bool Instalments, bool Billed, bool InvoiceCap = false, bool CapGroup = false)
+    {
+        /// <summary>The invoices' frozen rates are readable (<c>SSJR.FAT_CAMBIOFATURA</c> with <c>RCR.TABCONV</c>, OBJ:11507).</summary>
+        public bool Rates { get; init; }
+    }
 
     /// <param name="Fixed">The pre-bill bills a fixed fee (<c>TPCOBFIXO = 'S'</c>); with <paramref name="Hourly"/> too it is a Misto or Valor
     /// mínimo, which milestone 3 brings in scope.</param>
@@ -442,6 +500,9 @@ internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingC
 
         /// <summary>The unit keys that aren't a pre-bill's (fixed invoice groups, <c>rcr.fatura:&lt;orgncodig&gt;/&lt;numero&gt;</c>).</summary>
         public Dictionary<long, string> Keys { get; } = [];
+
+        /// <summary>An invoiced unit's frozen rates: "1 <c>From</c> = <c>Rate</c> <c>To</c>" as ISO codes (<c>TABCONV.CODIGO2</c> → <c>CODIGO</c>).</summary>
+        public Dictionary<long, List<(string From, string To, decimal Rate)>> Rates { get; } = [];
     }
 
     private static string List(IEnumerable<long> numbers) => string.Join(", ", numbers.Select(n => n.ToString(CultureInfo.InvariantCulture)));
@@ -457,7 +518,7 @@ internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingC
     /// </summary>
     private static string Key(IReadOnlyDictionary<string, object?> r, string column) => LegacyCodes.Code(Text(r, column));
 
-    private static async Task<LegacyPage> LegacyPageAsync(PreloadContext context, LegacyCodes codes, (long Number, ParityUnitKind Kind)[] page, Optional optional, CancellationToken ct)
+    private async Task<LegacyPage> LegacyPageAsync(PreloadContext context, LegacyCodes codes, (long Number, ParityUnitKind Kind)[] page, Optional optional, CancellationToken ct)
     {
         var result = new LegacyPage();
         var numbers = List(page.Select(p => p.Number));
@@ -517,6 +578,27 @@ internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingC
                     Decimal(r, "VALOR_FAT_H_ORIG"), Text(r, "MOEDA")?.Trim());
                 invoices[(invoice.Org, invoice.Number)] = invoice;
                 Add(result.Invoices, invoice.Prebill, invoice);
+            }
+
+            // The rates SISJURI froze on each Payor invoice (billing-methods-m3b.md §6.3): the unit is replayed with them.
+            if (optional.Rates && invoices.Count > 0)
+            {
+                foreach (var chunk in invoices.Keys.Select(k => k.Item2).Distinct().Chunk(PageSize))
+                {
+                    await foreach (var r in context.Source.QueryAsync(
+                        $"SELECT {Num("f.orgncodig", "orgncodig")}, {Num("f.fatura", "fatura")}, t.codigo, t.codigo2, f.valor FROM ssjr.fat_cambiofatura f JOIN rcr.tabconv t ON t.cod_conv = f.cod_conv WHERE f.fatura IN ({List(chunk)})", ct))
+                    {
+                        if (invoices.TryGetValue((Long(r, "ORGNCODIG"), Long(r, "FATURA")), out var invoice) && Decimal(r, "VALOR") is > 0m and var rate
+                            && _currencies.IsoFor(Text(r, "CODIGO2")) is { } from && _currencies.IsoFor(Text(r, "CODIGO")) is { } to)
+                        {
+                            var list = result.Rates.TryGetValue(invoice.Prebill, out var l) ? l : result.Rates[invoice.Prebill] = [];
+                            if (!list.Any(x => x.From == from && x.To == to))
+                            {
+                                list.Add((from, to, rate));
+                            }
+                        }
+                    }
+                }
             }
 
             if (invoices.Count > 0)
@@ -725,11 +807,27 @@ internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingC
     private sealed record OurPage(
         IReadOnlyDictionary<string, ValuationParityRow> Entries, IReadOnlyDictionary<Guid, ValuedEntry> Valuations, IReadOnlyDictionary<string, Guid> Matters,
         IReadOnlyList<BillingCoverage> Coverage, IReadOnlyDictionary<Guid, BillingArrangement> Arrangements,
-        IReadOnlyDictionary<string, (Guid Id, Guid MatterId, decimal Amount)> Instalments)
+        IReadOnlyDictionary<string, OurInstalment> Instalments)
     {
         /// <summary>The same rows by Time Entry, built once per page (the first row when two legacy ids name one entry).</summary>
         public IReadOnlyDictionary<Guid, ValuationParityRow> ByEntry { get; } =
             Entries.Values.GroupBy(e => e.TimeEntryId).ToDictionary(g => g.Key, g => g.First());
+    }
+
+    /// <summary>A migrated instalment as emission bills it: its amount, its base, and whether a correction computed it or lacked a month.</summary>
+    private sealed record OurInstalment(Guid Id, Guid MatterId, decimal Amount, decimal Base, bool Corrected = false, bool MissingMonth = false);
+
+    private readonly Dictionary<string, IndexSeries?> _series = new(StringComparer.Ordinal);
+
+    /// <summary>An index's values, read once per run (tens of indexes, hundreds of months).</summary>
+    private async Task<IndexSeries?> SeriesAsync(string code, CancellationToken ct)
+    {
+        if (!_series.TryGetValue(code, out var series))
+        {
+            _series[code] = series = await correctionIndexes.SeriesAsync(code, new DateOnly(1980, 1, 1), clock.Today, ct);
+        }
+
+        return series;
     }
 
     private async Task<OurPage> OurPageAsync(PreloadContext context, LegacyPage legacy, CancellationToken ct)
@@ -764,16 +862,30 @@ internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingC
             }
         }
 
-        // The migrated instalments the fixed units billed, by legacy key, with the amount emission bills (corrected above zero, else base).
-        var instalments = new Dictionary<string, (Guid Id, Guid MatterId, decimal Amount)>(StringComparer.Ordinal);
+        // The migrated instalments the fixed units billed, by legacy key, with the amount emission bills: on an arrangement that corrects
+        // by an index, the instalment corrected to its reference end (billing-methods-m3b.md §3.3, §6.3); else corrected above zero, else base.
+        var instalments = new Dictionary<string, OurInstalment>(StringComparer.Ordinal);
         foreach (var chunk in legacy.Links.Values.SelectMany(l => l).Select(l => l.Key).Distinct(StringComparer.Ordinal).Chunk(PageSize))
         {
             var keys = chunk.ToList();
-            foreach (var i in await db.Instalments.AsNoTracking()
+            var rows = await db.Instalments.AsNoTracking()
                 .Where(i => i.LegacySource == BillingArrangementsPreload.SisjuriInstalmentSource && keys.Contains(i.LegacyId!))
-                .Select(i => new { i.Id, i.MatterId, i.LegacyId, i.BaseValue, i.CorrectedValue }).ToListAsync(ct))
+                .Select(i => new { i.Id, i.MatterId, i.ArrangementId, i.LegacyId, i.BaseValue, i.CorrectedValue, i.ReferenceEnd }).ToListAsync(ct);
+            var ids = rows.Select(r => r.ArrangementId).Distinct().ToList();
+            var terms = await db.Arrangements.AsNoTracking().IgnoreAutoIncludes().Where(a => ids.Contains(a.Id) && a.FixedCorrection == FixedFeeCorrection.Index)
+                .Select(a => new { a.Id, a.FixedCorrectionIndex, a.FixedCorrectionPeriodicityMonths, a.FixedBaseDate }).ToDictionaryAsync(a => a.Id, ct);
+            foreach (var i in rows)
             {
-                instalments[i.LegacyId!] = (i.Id, i.MatterId, Money.Round(i.CorrectedValue is > 0m ? i.CorrectedValue.Value : i.BaseValue));
+                var stored = Money.Round(i.CorrectedValue is > 0m ? i.CorrectedValue.Value : i.BaseValue);
+                var mine = new OurInstalment(i.Id, i.MatterId, stored, Money.Round(i.BaseValue));
+                if (terms.TryGetValue(i.ArrangementId, out var t) && t.FixedBaseDate is { } baseDate && t.FixedCorrectionIndex is { } code
+                    && await SeriesAsync(code, ct) is { } series)
+                {
+                    var result = Correction.Apply(i.BaseValue, baseDate, i.ReferenceEnd, t.FixedCorrectionPeriodicityMonths, series);
+                    mine = result.Trace is { } trace ? mine with { Amount = trace.Corrected, Corrected = true } : mine with { MissingMonth = true };
+                }
+
+                instalments[i.LegacyId!] = mine;
             }
         }
 
@@ -781,9 +893,16 @@ internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingC
         return new(entries, valued, matterIds, coverage, arrangements, instalments);
     }
 
+    /// <param name="Factors">Conversion (billing-methods-m3b.md §6.3): each item currency's (ISO) rate to the unit's, from its invoices' frozen
+    /// rates; empty in one currency. <paramref name="LineCurrencies"/> is each time line's legacy currency (ISO), by legacy id.</param>
     private sealed record UnitParts(
         ParityUnit Unit, IReadOnlyList<(Guid MatterId, string Code, string Client, string Caso)> Matters, bool? TermsDiffer, bool? GroupingDiffers,
-        IReadOnlyList<(Guid MatterId, decimal Legacy, decimal? Ours)> Instalments, MathCap? Cap = null);
+        IReadOnlyList<(Guid MatterId, decimal Legacy, decimal? Ours)> Instalments, MathCap? Cap = null)
+    {
+        public IReadOnlyDictionary<string, decimal> Factors { get; init; } = new Dictionary<string, decimal>();
+        public IReadOnlyDictionary<string, string> LineCurrencies { get; init; } = new Dictionary<string, string>();
+        public string Currency { get; init; } = "";
+    }
 
     /// <summary>
     /// The caps a capped hourly unit is replayed with (billing-methods-m3.md §6, Parity Run): the state SISJURI's amounts imply, since the
@@ -827,13 +946,46 @@ internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingC
             items = [];
         }
 
+        // Conversion (billing-methods-m3b.md §6.3): an invoiced unit whose time is in another currency is replayed at the rates its invoices
+        // froze (each item currency's to the unit's, the direct pair or 1 / the reverse); an open one, or a rate the invoices don't hold,
+        // stays out of scope ("conversion"). Codes compared as ISO codes (SISJURI's R is BRL).
+        var unitCurrency = _currencies.IsoFor(header.Currency) ?? header.Currency;
+        var factors = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        var lineCurrencies = new Dictionary<string, string>(StringComparer.Ordinal);
+        var convertible = true;
+        foreach (var item in items)
+        {
+            var currency = item.Currency is { } c ? _currencies.IsoFor(c) ?? c : unitCurrency;
+            lineCurrencies[item.Number.ToString(CultureInfo.InvariantCulture)] = currency;
+            if (currency == unitCurrency || factors.ContainsKey(currency))
+            {
+                continue;
+            }
+
+            var rates = legacy.Rates.GetValueOrDefault(number) ?? [];
+            var direct = rates.FirstOrDefault(r => r.From == currency && r.To == unitCurrency);
+            var reverse = rates.FirstOrDefault(r => r.From == unitCurrency && r.To == currency);
+            if (kind == ParityUnitKind.Invoiced && direct.Rate > 0m)
+            {
+                factors[currency] = PrebillConversion.Factor(direct.Rate);
+            }
+            else if (kind == ParityUnitKind.Invoiced && reverse.Rate > 0m)
+            {
+                factors[currency] = PrebillConversion.Factor(1m / reverse.Rate);
+            }
+            else
+            {
+                convertible = false;
+            }
+        }
+
         // The methods and parts the run doesn't compute (§7): counted, never compared.
         string? outOfScope = header.Fixed && header.Hourly ? "mixed"
             : fixedUnit && kind == ParityUnitKind.Open ? "fixed-open-prebill"
             : fixedUnit && links.Any(l => !legacy.AmbiguousCasos.Contains((l.Client, l.Caso)) && MatterOf(legacy, ours, l.Client, l.Caso) is null) ? "matter-not-migrated"
             : pastas.Any(p => p.FlatFee != 0m) ? "flat-fee-services"
             : fixedUnit && pastas.Any(p => p.CapExcess != 0m) ? "cap"
-            : items.Any(i => i.Currency is { } c && c != header.Currency) || invoices.Any(i => i.Currency is { } c && c != header.Currency) ? "conversion"
+            : !convertible || invoices.Any(i => i.Currency is { } c && c != header.Currency) ? "conversion"
             : items.Count == 0 && links.Count == 0 && !(fixedUnit && invoices.Count > 0) ? "no-fees"
             : pastas.Select(p => (p.Client, p.Caso)).Concat(items.Select(i => (i.Client, i.Caso))).Concat(links.Select(l => (l.Client, l.Caso)))
                 .Any(legacy.AmbiguousCasos.Contains) ? "caso-ambiguous"
@@ -891,7 +1043,13 @@ internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingC
                 var legacyId = $"{BillingArrangementsPreload.SisjuriInstalmentSource}:{link.Key}";
                 if (ours.Instalments.TryGetValue(link.Key, out var mine))
                 {
-                    lines.Add(new(legacyId, mine.Id, mine.MatterId, link.Value, mine.Amount, null));
+                    // A correction SISJURI didn't apply (it billed the base, or a stale value nobody updated) or couldn't (a month without a
+                    // value counted as 0 %): explained, listed with both amounts (billing-methods-m3b.md §6.3).
+                    var outcome = mine.Amount == link.Value ? null
+                        : mine.MissingMonth ? PrebillParityOutcome.CorrectionMissingMonth
+                        : mine.Corrected ? PrebillParityOutcome.CorrectionNotApplied
+                        : null;
+                    lines.Add(new(legacyId, mine.Id, mine.MatterId, link.Value, mine.Amount, outcome));
                     instalments.Add((mine.MatterId, link.Value, mine.Amount));
                     MatterFor(link.Client, link.Caso);
                 }
@@ -959,7 +1117,12 @@ internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingC
 
         var unit = new ParityUnit(key, kind, parityMatters, lines, payors, standard, header.FeesBilled - header.StandardDiscount - spread, typed,
             ImpliedStandardPercentDiffers: termsChanged, ReviewEditNotSynced: reviewEdit, OutOfScope: outOfScope);
-        return new(unit, unitMatters, termsDiffer, groupingDiffers, instalments, fixedUnit ? null : CapFor(pastas));
+        return new(unit, unitMatters, termsDiffer, groupingDiffers, instalments, fixedUnit ? null : CapFor(pastas))
+        {
+            Factors = factors,
+            LineCurrencies = lineCurrencies,
+            Currency = unitCurrency,
+        };
     }
 
     /// <summary>
@@ -979,9 +1142,14 @@ internal sealed partial class PrebillParityPreload(BillingDbContext db, BillingC
             }
 
             var ourLine = ours.Valuations.TryGetValue(entry.TimeEntryId, out var valued)
-                ? valued.ToMathLine(entry.ProfessionalId, header.Currency)
-                : new MathTimeLine(entry.ProfessionalId, entry.Rate, null, header.Currency, 1m, line.OurValue ?? 0m);
-            var mathLine = useLegacyValues ? ourLine with { Rate = entry.LegacyRate ?? ourLine.Rate, Value = line.LegacyValue } : ourLine;
+                ? valued.ToMathLine(entry.ProfessionalId, parts.Currency)
+                : new MathTimeLine(entry.ProfessionalId, entry.Rate, null, parts.Currency, 1m, line.OurValue ?? 0m);
+            // Each side in its own currency at the invoices' frozen rate (billing-methods-m3b.md §6.3): ours as valued, the legacy as SISJURI's item.
+            ourLine = ourLine with { Factor = parts.Factors.GetValueOrDefault(ourLine.RateCurrency, 1m) };
+            var legacyCurrency = parts.LineCurrencies.GetValueOrDefault(line.LegacyId, parts.Currency);
+            var mathLine = useLegacyValues
+                ? ourLine with { Rate = entry.LegacyRate ?? ourLine.Rate, Value = line.LegacyValue, RateCurrency = legacyCurrency, Factor = parts.Factors.GetValueOrDefault(legacyCurrency, 1m) }
+                : ourLine;
             (time.TryGetValue(line.MatterId, out var list) ? list : time[line.MatterId] = []).Add(mathLine);
         }
 

@@ -298,6 +298,15 @@ public static class PrebillParityOutcome
     public const string CapPerCaso = "prebill-cap-per-caso";
     public const string Differs = "prebill-differs";
 
+    /// <summary>
+    /// An instalment on an arrangement that corrects by an index: SISJURI billed another amount (the base, or a stored value nobody
+    /// updated), ours is the terms' (billing-methods-m3b.md §6.3, Intentional Divergence <c>correction-automatic</c>).
+    /// </summary>
+    public const string CorrectionNotApplied = "prebill-correction-not-applied";
+
+    /// <summary>A month the correction needs has no value: SISJURI counted it as 0 %, emission raises missing-correction-index.</summary>
+    public const string CorrectionMissingMonth = "prebill-correction-missing-month";
+
     /// <summary>Differences nobody explained: listed for the Tenant to review before accepting the Pre-load.</summary>
     public static readonly IReadOnlySet<string> Flagged = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -308,5 +317,6 @@ public static class PrebillParityOutcome
     public static readonly IReadOnlySet<string> ExplainedValuation = new HashSet<string>(StringComparer.Ordinal)
     {
         "valuation-rounding", "valuation-legacy-zero", "valuation-personal-rate-category", "valuation-billed-kept",
+        CorrectionNotApplied, CorrectionMissingMonth,
     };
 }
