@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 import type { Condition, FilterField } from "./list-query";
 import { DataFooter } from "./data-page";
+import { useScrollDataToTop } from "./data-page-context";
 import { listMessages } from "./messages";
 import { AdvancedFilterPanel } from "./sort-filter";
 import { useConditionText } from "./use-list-url";
@@ -316,6 +317,7 @@ export function Pagination({
 }) {
   const { m, format, count } = useI18n(listMessages);
   const id = useId();
+  const toTop = useScrollDataToTop();
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
@@ -335,7 +337,10 @@ export function Pagination({
           <Select
             className="h-7 w-20"
             value={String(pageSize)}
-            onChange={(e) => onChange({ pageSize: e.target.value, page: "1" })}
+            onChange={(e) => {
+              onChange({ pageSize: e.target.value, page: "1" });
+              toTop();
+            }}
           >
             {[10, 25, 50, 100].map((n) => (
               <option key={n} value={n}>
@@ -351,7 +356,10 @@ export function Pagination({
             size="sm"
             disabled={page <= 1}
             aria-describedby={page <= 1 ? `${id}-first` : undefined}
-            onClick={() => onChange({ page: String(page - 1) })}
+            onClick={() => {
+              onChange({ page: String(page - 1) });
+              toTop();
+            }}
           >
             {m.previous}
           </Button>
@@ -363,7 +371,10 @@ export function Pagination({
             size="sm"
             disabled={page >= pages}
             aria-describedby={page >= pages ? `${id}-last` : undefined}
-            onClick={() => onChange({ page: String(page + 1) })}
+            onClick={() => {
+              onChange({ page: String(page + 1) });
+              toTop();
+            }}
           >
             {m.next}
           </Button>
@@ -409,6 +420,7 @@ export function KeysetPager({
 }) {
   const { m, format, count } = useI18n(listMessages);
   const id = useId();
+  const toTop = useScrollDataToTop();
   const to = from + Math.max(0, shown) - 1;
   if (shown === 0 && !hasPrevious && !hasNext) return null; // an empty list: its empty state says what to do
   const position =
@@ -429,7 +441,10 @@ export function KeysetPager({
             size="sm"
             disabled={!hasPrevious}
             aria-describedby={hasPrevious ? undefined : `${id}-first`}
-            onClick={onPrevious}
+            onClick={() => {
+              onPrevious();
+              toTop();
+            }}
           >
             {previousLabel ?? m.previous}
           </Button>
@@ -440,7 +455,10 @@ export function KeysetPager({
             size="sm"
             disabled={!hasNext}
             aria-describedby={hasNext ? undefined : `${id}-last`}
-            onClick={onNext}
+            onClick={() => {
+              onNext();
+              toTop();
+            }}
           >
             {nextLabel ?? m.next}
           </Button>

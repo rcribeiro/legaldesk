@@ -57,3 +57,22 @@ export function useRestoredScroll(element: HTMLElement | null) {
     };
   }, [element, key, navigationType]);
 }
+
+/**
+ * Scrolls the data page's list back to its first row: a new page of the list starts at its top. A self-scrolling list goes to its
+ * top; in a region with panels above the list (a Pre-bill's summary, the Timesheet's week), only as far up as the list's top, and
+ * only when the User had scrolled past it. Outside a data page it does nothing (the shell's <main> scrolls those).
+ */
+export function useScrollDataToTop(): () => void {
+  const footer = useContext(DataPageContextValue)?.footer ?? null;
+  return () => {
+    const page = footer?.closest("[data-page='data']");
+    if (!page) return;
+    for (const element of Array.from(page.querySelectorAll<HTMLElement>("[data-scroll='self']"))) element.scrollTop = 0;
+    const region = page.querySelector<HTMLElement>("[data-testid='data-region']");
+    if (!region) return;
+    const list = region.querySelector<HTMLElement>("[data-scroll='page']");
+    const above = list ? list.getBoundingClientRect().top - region.getBoundingClientRect().top : -region.scrollTop;
+    if (above < 0) region.scrollTop += above;
+  };
+}
