@@ -76,6 +76,13 @@ public static class Permissions
     public const string PrebillsCancel = "prebills.cancel";
 
     /// <summary>
+    /// Review any Pre-bill (docs/specs/prebill-review.md §3.13): act on every section, and write Pre-bill-level and Payor-level
+    /// instructions and invoice texts (§3.7). A section's own reviewer needs nothing for its section. Implies <see cref="PrebillsView"/>.
+    /// Faturista and Administrador de faturamento.
+    /// </summary>
+    public const string PrebillsReviewEdit = "prebills.review-edit";
+
+    /// <summary>
     /// Change the Tenant's currencies, Exchange Rates and Correction Indexes, and import them now (docs/specs/billing-methods-m3b.md §3.5);
     /// reading them needs no Permission. Faturista, Administrador de faturamento and Administrador financeiro.
     /// </summary>
@@ -200,6 +207,7 @@ public static class Permissions
         new(BillingViewAmounts, PermissionArea.Billing),
         new(PrebillsView, PermissionArea.Billing),
         new(PrebillsCancel, PermissionArea.Billing),
+        new(PrebillsReviewEdit, PermissionArea.Billing),
         new(PrebillBatchesRun, PermissionArea.Billing),
         new(PrebillBatchesViewAll, PermissionArea.Billing),
         new(IndicatorsManage, PermissionArea.Billing),

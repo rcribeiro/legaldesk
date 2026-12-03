@@ -524,6 +524,9 @@ public enum PrebillEventKind
     Generated,
     ValuesChanged,
     Canceled,
+
+    /// <summary>An instruction or invoice text added, edited or deleted (prebill-review.md §3.7); its detail names the level and kind.</summary>
+    Instruction,
 }
 
 /// <summary>

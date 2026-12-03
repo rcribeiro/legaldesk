@@ -480,6 +480,18 @@ Two forms:
 
 Anyone who may edit the section writes at Matter and line level. Pre-bill level needs `prebills.review-edit`. Each change is a Pre-bill event. Open instructions count in the section's `attention`. They are carried by "Cancelar e gerar de novo" (§3.3).
 
+**Details (plan step 13, first half, 2026-12-03):**
+
+- **Where each kind goes.** An `instruction` may sit at any level, any number per target. A text that prints (`invoice-text`, `service-phrase`) sits at Pre-bill or Matter level only, **one per target**: a unique `text_key` (Pre-bill, kind, Matter) enforces it on both databases, and a second one is 409 `text-exists` with the existing id, so the screen edits that one.
+- **Foreign keys.** `prebill_id`, the section (`prebill_matter.id`) and the line (`prebill_line.id`), each `ON DELETE CASCADE`; the line's `source_id` is copied so "Cancelar e gerar de novo" finds the entry again. A Payor is its snapshot position.
+- **Who.** Pre-bill and Payor level need `prebills.review-edit`. Matter, line and instalment level need "may edit the section", which is `prebills.review-edit` until the Section Reviewer arrives (plan step 7) and joins the same check. Reads follow `prebills.view`.
+- **Limits.** Text trimmed, 1–4,000 characters; ≤ 500 lines per request (one row per line, one event); ≤ 5,000 rows per Pre-bill (`too-many-instructions`). Writes only while the Pre-bill is *Em revisão* (409 `invalid-state`).
+- **Compose** has two sources: the section's Narratives in day order joined by ". " (SISJURI `OperacoesPreFatRedacaoF.pas:85-104`), read 200 lines at a time and stopped at 4,000 characters (`truncated`); or the arrangement's *Redação* (LegalDesk 12 `ComporRedacaoFromCaso`, `PreFaturaCasoViewsController.cs:246-268`; SISJURI "da pasta"). Never saved. "Copiar da última fatura" waits for M5.
+- **Replicate** copies the Pre-bill's text of a kind to the chosen sections (≤ 500) or to all, 500 sections at a time; a section with its own text keeps it unless `overwrite`. "Salvar no caso" waits: the per-Matter *Redação* now lives on the arrangement, and saving it there is an arrangement change (`billing-arrangements.edit`, its own history), not a review act (§7 O10).
+- **Events.** One `Instruction` event per request: action (`added`, `edited`, `deleted`, `replicated`), level, kind, counts and a 300-character excerpt before and after. No amounts.
+- **Idempotency.** A POST's `Idempotency-Key` is stored on the rows it creates (unique); a retry answers them. PUT with the same text answers the row; DELETE of a deleted row is 204.
+- **Not yet:** the `attention` count and the `content_version` bump (with plan step 5's columns), the lines filter `hasInstruction` (with plan step 3's lines endpoint; the `(line_id)` index serves it), and carrying on "Cancelar e gerar de novo" (second half of plan step 13).
+
 ### 3.8 Recompute: layers, concurrency, idempotency
 
 #### 3.8.1 Layers
@@ -1098,7 +1110,7 @@ Synthetic data. Billing Increment 6 minutes, raw rounding mode, BRL unless said.
 
 ## 6. Pre-load
 
-There are no review records to migrate: open legacy pre-bills are not migrated (ADR-0055 §6), and their entries arrive Unbilled with their revised time (`TR` §6). The Pre-load does the following:
+There are no review records to migrate: open legacy pre-bills are not migrated (ADR-0055 §6), and their entries arrive Unbilled with their revised time (`TR` §6). Instructions and invoice texts (`FAT_PREFATURA_INSTRUCAO`, `PRE_FATPASTA` redação) belong to those pre-bills, so none are migrated; the per-Matter *Redação* (`CAD_CASO.REDACAO`, SISJURI `PASTA.REDACAO`) is already migrated to the arrangement's *Redação* (`billing-arrangements` Pre-load), where *Compor* reads it. The Pre-load does the following:
 
 - **Activity Types:** `protectedFromTotalEdit` from LegalDesk 12's client-participation flag (`ParticipacaoCliente`, read by `CALC:3595`). The Pre-load step locates the column in the legacy Activity Type, `CAD_TIPO_ATIVIDADE` or its LegalDesk 12 copy, through the Readiness Scan's dictionary read. If the column is absent, the flag defaults to off and the step warns `activity-type-protection-unknown`.
 - **Preferences** (Readiness Scan reports, mapped where a setting exists):
@@ -1131,6 +1143,7 @@ Product owner (each a default above; former O3 and O6 were settled by the owner'
 - **O7.** A write-off stands after the Pre-bill is canceled. BackOffice keeps "não cobrável" on cancel (`BKO/10-estados-e-regras.md:77-82`) but has no write-off release yet (`BKO/09-wo.md:9-27`).
 - **O8.** Transfer out of the Pre-bill is allowed by default (LegalDesk 12 makes it a preference, `I04:7282`).
 - **O9.** Recall after a Draft Invoice is issued: SISJURI cancels the open drafts (`OPF:744-773`). Deferred to the Draft Invoice Spec. Taken up in `docs/specs/invoices.md` §3.1 and §7 O2 (default: cancel the Draft Invoices and put the Pre-bill *Em ajuste*).
+- **O10.** "Salvar no caso" (LegalDesk 12 `ReplicarRedacaoCaso`): should a section's invoice text be saved as the arrangement's *Redação* (one per arrangement, shared by its Matters), or does the platform need a per-Matter default text? Default: not offered until decided; *Compor* reads the arrangement's.
 
 Domain Expert (researched; why the code does not settle it):
 
