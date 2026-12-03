@@ -10,6 +10,9 @@ public interface IJobQueue
     /// <summary>Queues a job; the worker picks it up within seconds. Returns the job's id.</summary>
     Task<Guid> EnqueueAsync(string kind, Guid subjectId, string requestedBy, CancellationToken cancellationToken);
 
+    /// <summary>Queues a job that no worker claims before <paramref name="notBefore"/> (a backoff). Returns the job's id.</summary>
+    Task<Guid> EnqueueAsync(string kind, Guid subjectId, string requestedBy, DateTimeOffset notBefore, CancellationToken cancellationToken);
+
     /// <summary>
     /// Cancels a job: a queued one at once (<see cref="JobCancel.Canceled"/>), a running one when its handler next checks its
     /// cancellation token (<see cref="JobCancel.Requested"/>; the handler's <see cref="IJobHandler.EndedAsync"/> then runs).

@@ -2,6 +2,7 @@ using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Platform.Jobs.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace LegalDesk.Modules.Billing.Application.Prebills;
 
@@ -13,8 +14,11 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// Periods under the arrangement's lock and sets the clean generation to <i>g</i>; while edits moved the generation past <i>g</i>, it goes
 /// again. It never takes the Pre-bill header (§3.8.8). Idempotent: running it twice, or after a crash, writes nothing new.
 /// </summary>
-internal sealed class PrebillRespread(PrebillLayerWriter writer, BillingClock clock, IJobQueue jobs) : IJobHandler
+internal sealed partial class PrebillRespread(PrebillLayerWriter writer, BillingClock clock, IJobQueue jobs, ILogger<PrebillRespread> logger) : IJobHandler
 {
+    /// <summary>Jobs in a row that may queue the next one while the Pre-bill stays dirty; then the nightly check takes over.</summary>
+    public const int MaxRequeues = 10;
+
     public const string Kind = "prebill-respread";
 
     /// <summary>Passes before it gives up and leaves the rest to the next job or the nightly check (edits never stop for it).</summary>
@@ -62,10 +66,20 @@ internal sealed class PrebillRespread(PrebillLayerWriter writer, BillingClock cl
             }
         }
 
-        // Still dirty after every round (edits kept arriving, or passes kept finding a section moved): the next job carries on at
-        // once, so forwarding the Pre-bill never waits for the nightly check (§3.8.4).
-        await jobs.EnqueueAsync(Kind, run.SubjectId, run.RequestedBy, ct);
+        // Still dirty after every round (edits kept arriving, or passes kept finding a section moved): the next job carries on after a
+        // short backoff (2 s, 4 s, … at most 60 s), so forwarding never waits for the nightly check (§3.8.4). At most MaxRequeues in a
+        // row without reaching clean: then the chain stops, logged, and the nightly check queues it again.
+        if (await writer.CountRequeueAsync(run.SubjectId, MaxRequeues, ct) is not { } requeues)
+        {
+            LogRequeueCap(run.SubjectId, MaxRequeues);
+            return;
+        }
+
+        await jobs.EnqueueAsync(Kind, run.SubjectId, run.RequestedBy, clock.Now + TimeSpan.FromSeconds(Math.Min(60, 1 << Math.Min(requeues, 6))), ct);
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Pre-bill {PrebillId}: still dirty after {Requeues} re-spread jobs in a row; left to the nightly check")]
+    private partial void LogRequeueCap(Guid prebillId, int requeues);
 
     public Task EndedAsync(JobEnd end, CancellationToken ct) => Task.CompletedTask; // the generation stays dirty: the nightly check queues it again
 }
@@ -120,11 +134,14 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
             return result.Retry || result.Dirty;
         }
 
-        // Left review (canceled): nothing to spread; the generation is clean.
+        // Left review (canceled): nothing to spread. Its sections' marks go (level 3) and the generation is clean (level 8), so nothing
+        // counts it dirty again and no job queues another.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await PrebillLocks.LockTimeoutAsync(db, ct);
+        await PrebillLocks.GuardAsync(() => db.PrebillMatters.Where(s => s.PrebillId == prebillId && s.SpreadPending)
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.SpreadPending, false), ct));
         await PrebillLocks.GuardAsync(() => db.PrebillTotals.Where(t => t.PrebillId == prebillId && t.CleanGeneration < generation)
-            .ExecuteUpdateAsync(u => u.SetProperty(t => t.CleanGeneration, generation), ct));
+            .ExecuteUpdateAsync(u => u.SetProperty(t => t.CleanGeneration, generation).SetProperty(t => t.RespreadRequeues, 0), ct));
         await transaction.CommitAsync(ct);
         return false;
     }
@@ -150,10 +167,27 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
         db.PrebillTotals.Where(t => t.PrebillId == prebillId && t.RespreadLeaseToken == token)
             .ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadLeaseUntil, (DateTimeOffset?)null).SetProperty(t => t.RespreadLeaseToken, (Guid?)null), ct);
 
-    /// <summary>Whether a re-spread is still owed: the generation is ahead, or a section waits for its spread amounts.</summary>
-    public async Task<bool> DirtyAsync(Guid prebillId, CancellationToken ct) =>
-        await db.PrebillTotals.AnyAsync(t => t.PrebillId == prebillId && t.RespreadGeneration != t.CleanGeneration, ct)
-        || await db.PrebillMatters.AnyAsync(s => s.PrebillId == prebillId && s.SpreadPending, ct);
+    /// <summary>Whether a re-spread is still owed: the Pre-bill is in review and its generation is ahead, or a section waits for its spread amounts.</summary>
+    public Task<bool> DirtyAsync(Guid prebillId, CancellationToken ct) =>
+        db.Prebills.Where(p => p.Id == prebillId && p.State == PrebillState.InReview)
+            .Select(p => db.PrebillTotals.Any(t => t.PrebillId == p.Id && t.RespreadGeneration != t.CleanGeneration)
+                || db.PrebillMatters.Any(s => s.PrebillId == p.Id && s.SpreadPending))
+            .FirstOrDefaultAsync(ct); // one statement; a Pre-bill out of review is never dirty
+
+    /// <summary>
+    /// Counts one more job queued in a row for this Pre-bill: the new count, or null when <paramref name="max"/> is reached (the
+    /// chain stops).
+    /// </summary>
+    public async Task<int?> CountRequeueAsync(Guid prebillId, int max, CancellationToken ct)
+    {
+        if (await db.PrebillTotals.Where(t => t.PrebillId == prebillId && t.RespreadRequeues < max)
+            .ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadRequeues, t => t.RespreadRequeues + 1), ct) == 0)
+        {
+            return null;
+        }
+
+        return await db.PrebillTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).Select(t => t.RespreadRequeues).FirstAsync(ct);
+    }
 
     /// <summary>
     /// Computes the whole Pre-bill from its groups and, with <paramref name="write"/>, writes what differs from the stored layers. Returns
@@ -347,7 +381,8 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
                 .SetProperty(t => t.FeesNet, math.Totals.Net)
                 .SetProperty(t => t.Total, t => math.Totals.Net + t.Expenses)
                 .SetProperty(t => t.LineCount, t => t.LineCount + addedLines)
-                .SetProperty(t => t.CleanGeneration, t => t.CleanGeneration < g ? g : t.CleanGeneration), ct));
+                .SetProperty(t => t.CleanGeneration, t => t.CleanGeneration < g ? g : t.CleanGeneration)
+                .SetProperty(t => t.RespreadRequeues, t => generation == null ? t.RespreadRequeues : 0), ct));
             var dirty = generation is not null
                 && await db.PrebillTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).Select(t => t.RespreadGeneration).FirstAsync(ct) > g;
             await transaction.CommitAsync(ct);

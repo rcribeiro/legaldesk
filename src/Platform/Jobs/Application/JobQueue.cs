@@ -7,9 +7,12 @@ namespace LegalDesk.Platform.Jobs.Application;
 
 internal sealed class JobQueue(JobsDbContext db) : IJobQueue
 {
-    public async Task<Guid> EnqueueAsync(string kind, Guid subjectId, string requestedBy, CancellationToken cancellationToken)
+    public Task<Guid> EnqueueAsync(string kind, Guid subjectId, string requestedBy, CancellationToken cancellationToken) =>
+        EnqueueAsync(kind, subjectId, requestedBy, DateTimeOffset.MinValue, cancellationToken);
+
+    public async Task<Guid> EnqueueAsync(string kind, Guid subjectId, string requestedBy, DateTimeOffset notBefore, CancellationToken cancellationToken)
     {
-        var job = Job.Queue(kind, subjectId, requestedBy, await DatabaseTime.NowAsync(db, cancellationToken));
+        var job = Job.Queue(kind, subjectId, requestedBy, await DatabaseTime.NowAsync(db, cancellationToken), notBefore);
         db.Jobs.Add(job);
         await db.SaveChangesAsync(cancellationToken);
         return job.Id;
