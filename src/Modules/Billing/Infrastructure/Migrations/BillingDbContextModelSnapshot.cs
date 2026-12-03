@@ -1974,7 +1974,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.ToTable("prebill_event", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PREBILL_EVENT_KIND", "kind IN ('Generated', 'ValuesChanged', 'Canceled')");
+                            t.HasCheckConstraint("CK_PREBILL_EVENT_KIND", "kind IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction')");
                         });
                 });
 
@@ -2063,6 +2063,116 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasDatabaseName("ix_prebill_group_prebill_id_matter_position_group_key");
 
                     b.ToTable("prebill_group", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillInstruction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("EditedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_at");
+
+                    b.Property<string>("EditedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("edited_by");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("instruction_level");
+
+                    b.Property<Guid?>("LineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("line_id");
+
+                    b.Property<Guid?>("MatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matter_id");
+
+                    b.Property<int?>("PayorPosition")
+                        .HasColumnType("integer")
+                        .HasColumnName("payor_position");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("prebill_id");
+
+                    b.Property<string>("RequestKey")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("request_key");
+
+                    b.Property<Guid?>("SectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("section_id");
+
+                    b.Property<Guid?>("SourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("instruction_text");
+
+                    b.Property<string>("TextKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("text_key");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prebill_instruction");
+
+                    b.HasIndex("LineId")
+                        .HasDatabaseName("ix_prebill_instruction_line_id");
+
+                    b.HasIndex("RequestKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_prebill_instruction_request_key");
+
+                    b.HasIndex("TextKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_prebill_instruction_text_key");
+
+                    b.HasIndex("PrebillId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_prebill_instruction_prebill_id_created_at_id");
+
+                    b.HasIndex("SectionId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_prebill_instruction_section_id_created_at_id");
+
+                    b.ToTable("prebill_instruction", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PREBILL_INSTRUCTION_INSTRUCTION_LEVEL", "instruction_level IN ('Prebill', 'Matter', 'Line', 'Payor', 'Instalment')");
+
+                            t.HasCheckConstraint("CK_PREBILL_INSTRUCTION_KIND", "kind IN ('Instruction', 'InvoiceText', 'ServicePhrase')");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillLine", b =>
@@ -2469,17 +2579,17 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("minutes");
 
-                    b.Property<DateTimeOffset?>("RespreadLeaseUntil")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("respread_lease_until");
+                    b.Property<long>("RespreadGeneration")
+                        .HasColumnType("bigint")
+                        .HasColumnName("respread_generation");
 
                     b.Property<Guid?>("RespreadLeaseToken")
                         .HasColumnType("uuid")
                         .HasColumnName("respread_lease_token");
 
-                    b.Property<long>("RespreadGeneration")
-                        .HasColumnType("bigint")
-                        .HasColumnName("respread_generation");
+                    b.Property<DateTimeOffset?>("RespreadLeaseUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("respread_lease_until");
 
                     b.Property<decimal>("Total")
                         .HasPrecision(18, 2)
@@ -3772,6 +3882,28 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_prebill_group_prebill_prebill_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillInstruction", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.PrebillLine", null)
+                        .WithMany()
+                        .HasForeignKey("LineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_prebill_instruction_prebill_line_line_id");
+
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_prebill_instruction_prebill_prebill_id");
+
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.PrebillMatter", null)
+                        .WithMany()
+                        .HasForeignKey("SectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_prebill_instruction_prebill_matter_section_id");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillLine", b =>

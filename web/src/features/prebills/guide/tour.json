@@ -141,14 +141,14 @@
         {
           "target": "[data-tour='prebill-tabs']",
           "title": {
-            "pt-BR": "Casos, profissionais, pagadores e histórico",
-            "en": "Matters, timekeepers, payors and history",
-            "es": "Asuntos, profesionales, pagadores e historial"
+            "pt-BR": "Casos, profissionais, pagadores, instruções e histórico",
+            "en": "Matters, timekeepers, payors, instructions and history",
+            "es": "Asuntos, profesionales, pagadores, instrucciones e historial"
           },
           "body": {
-            "pt-BR": "Cada aba mostra uma parte da pré-fatura, uma página por vez, mesmo numa pré-fatura com milhares de casos.",
-            "en": "Each tab shows one part of the pre-bill, a page at a time, even on a pre-bill with thousands of matters.",
-            "es": "Cada pestaña muestra una parte de la prefactura, una página por vez, aun en una prefactura con miles de asuntos."
+            "pt-BR": "Cada aba mostra uma parte da pré-fatura, uma página por vez, mesmo numa pré-fatura com milhares de casos. Em Instruções ficam as instruções ao faturamento e os textos da fatura.",
+            "en": "Each tab shows one part of the pre-bill, a page at a time, even on a pre-bill with thousands of matters. Instructions holds the billing instructions and invoice texts.",
+            "es": "Cada pestaña muestra una parte de la prefactura, una página por vez, aun en una prefactura con miles de asuntos. En Instrucciones están las instrucciones a facturación y los textos de la factura."
           }
         },
         {
@@ -163,6 +163,76 @@
             "en": "Sort by matter, hours or net amount. Open a matter to see its discounts, each payor's part and its entries.",
             "es": "Ordena por asunto, horas o importe neto. Abre un asunto para ver sus descuentos, la parte de cada pagador y sus registros."
           }
+        },
+        {
+          "target": "[data-tour='instructions']",
+          "title": {
+            "pt-BR": "Instruções e textos da fatura",
+            "en": "Instructions and invoice texts",
+            "es": "Instrucciones y textos de la factura"
+          },
+          "body": {
+            "pt-BR": "Aqui ficam todas as instruções e textos da pré-fatura e dos casos. Os da pré-fatura inteira você escreve aqui; os de um caso, na página dele.",
+            "en": "Every instruction and text of the pre-bill and its matters is here. Write those for the whole pre-bill here; those for a matter, on its page.",
+            "es": "Aquí están todas las instrucciones y textos de la prefactura y de sus asuntos. Los de toda la prefactura los escribes aquí; los de un asunto, en su página."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='instructions-kind']",
+          "title": {
+            "pt-BR": "Tipo de texto",
+            "en": "Kind of text",
+            "es": "Tipo de texto"
+          },
+          "body": {
+            "pt-BR": "Instrução ao faturamento é um recado interno, que não sai na fatura. Texto da fatura e frase de serviço vão impressos na fatura e na nota fiscal de serviço.",
+            "en": "A billing instruction is an internal note that never prints. The invoice text and the service phrase print on the invoice and on the service tax invoice.",
+            "es": "La instrucción a facturación es una nota interna que no se imprime. El texto de la factura y la frase de servicio se imprimen en la factura y en la factura de servicios."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='instructions-text']",
+          "title": {
+            "pt-BR": "O texto",
+            "en": "The text",
+            "es": "El texto"
+          },
+          "body": {
+            "pt-BR": "Escreva até 4.000 caracteres e clique em Adicionar. Cada texto guarda quem o escreveu e quando.",
+            "en": "Write up to 4,000 characters and click Add. Each text keeps who wrote it and when.",
+            "es": "Escribe hasta 4.000 caracteres y haz clic en Agregar. Cada texto guarda quién lo escribió y cuándo."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='instructions-replicate']",
+          "title": {
+            "pt-BR": "Replicar para os casos",
+            "en": "Copy to matters",
+            "es": "Replicar a los asuntos"
+          },
+          "body": {
+            "pt-BR": "Copia o texto da fatura da pré-fatura para os casos. Quem já tem texto próprio fica com ele, a menos que você marque a opção de substituir.",
+            "en": "Copies the pre-bill's invoice text to its matters. A matter with its own text keeps it unless you tick the option to replace it.",
+            "es": "Copia el texto de la factura de la prefactura a sus asuntos. El asunto con texto propio lo conserva, salvo que marques la opción de reemplazar."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='instructions-list']",
+          "title": {
+            "pt-BR": "Instruções escritas",
+            "en": "Written instructions",
+            "es": "Instrucciones escritas"
+          },
+          "body": {
+            "pt-BR": "Cada instrução mostra o tipo, onde vale (a pré-fatura ou um caso), quem a escreveu e quando. Edite ou exclua pelos botões ao lado.",
+            "en": "Each instruction shows its kind, where it applies (the pre-bill or a matter), who wrote it and when. Edit or delete it with the buttons beside it.",
+            "es": "Cada instrucción muestra el tipo, dónde vale (la prefactura o un asunto), quién la escribió y cuándo. Edítala o elimínala con los botones de al lado."
+          },
+          "optional": true
         },
         {
           "target": "[data-tour='prebill-export']",
@@ -234,6 +304,72 @@
             "pt-BR": "Abra para ver quanto cabe a cada pagador neste caso, pela participação de cada um, 50 por vez.",
             "en": "Open it to see how much falls to each payor on this matter, by each one's share, 50 at a time.",
             "es": "Ábrelo para ver cuánto corresponde a cada pagador en este asunto, según su participación, 50 por vez."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='instructions']",
+          "title": {
+            "pt-BR": "Instruções e texto da fatura",
+            "en": "Instructions and invoice text",
+            "es": "Instrucciones y texto de la factura"
+          },
+          "body": {
+            "pt-BR": "Deixe instruções ao faturamento sobre este caso, ou escreva o texto que vai impresso na fatura e a frase de serviço.",
+            "en": "Leave billing instructions about this matter, or write the text that prints on the invoice and the service phrase.",
+            "es": "Deja instrucciones a facturación sobre este asunto, o escribe el texto que se imprime en la factura y la frase de servicio."
+          }
+        },
+        {
+          "target": "[data-tour='instructions-kind']",
+          "title": {
+            "pt-BR": "Tipo de texto",
+            "en": "Kind of text",
+            "es": "Tipo de texto"
+          },
+          "body": {
+            "pt-BR": "Instrução ao faturamento é um recado interno, que não sai na fatura. Texto da fatura e frase de serviço vão impressos na fatura e na nota fiscal de serviço.",
+            "en": "A billing instruction is an internal note that never prints. The invoice text and the service phrase print on the invoice and on the service tax invoice.",
+            "es": "La instrucción a facturación es una nota interna que no se imprime. El texto de la factura y la frase de servicio se imprimen en la factura y en la factura de servicios."
+          }
+        },
+        {
+          "target": "[data-tour='instructions-text']",
+          "title": {
+            "pt-BR": "O texto",
+            "en": "The text",
+            "es": "El texto"
+          },
+          "body": {
+            "pt-BR": "Escreva até 4.000 caracteres e clique em Adicionar. Cada texto guarda quem o escreveu e quando.",
+            "en": "Write up to 4,000 characters and click Add. Each text keeps who wrote it and when.",
+            "es": "Escribe hasta 4.000 caracteres y haz clic en Agregar. Cada texto guarda quién lo escribió y cuándo."
+          }
+        },
+        {
+          "target": "[data-tour='instructions-compose']",
+          "title": {
+            "pt-BR": "Compor o texto",
+            "en": "Compose the text",
+            "es": "Componer el texto"
+          },
+          "body": {
+            "pt-BR": "Monte o texto da fatura a partir das descrições dos lançamentos, na ordem das datas, ou da redação da regra. Revise antes de salvar.",
+            "en": "Build the invoice text from the time entries' narratives, in date order, or from the arrangement's invoice narrative. Review it before saving.",
+            "es": "Arma el texto de la factura a partir de las descripciones de los registros, en orden de fecha, o de la redacción del acuerdo. Revísalo antes de guardar."
+          }
+        },
+        {
+          "target": "[data-tour='instructions-list']",
+          "title": {
+            "pt-BR": "Instruções escritas",
+            "en": "Written instructions",
+            "es": "Instrucciones escritas"
+          },
+          "body": {
+            "pt-BR": "Cada instrução mostra o tipo, onde vale (a pré-fatura ou um caso), quem a escreveu e quando. Edite ou exclua pelos botões ao lado.",
+            "en": "Each instruction shows its kind, where it applies (the pre-bill or a matter), who wrote it and when. Edit or delete it with the buttons beside it.",
+            "es": "Cada instrucción muestra el tipo, dónde vale (la prefactura o un asunto), quién la escribió y cuándo. Edítala o elimínala con los botones de al lado."
           },
           "optional": true
         },

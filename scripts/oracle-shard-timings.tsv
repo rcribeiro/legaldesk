@@ -108,6 +108,7 @@ PrebillCoreApiTests	175
 PrebillEmissionApiTests	531
 PrebillEmissionPerformanceTests	0
 PrebillHoldTests	92
+PrebillInstructionsApiTests	60
 PrebillLayersTests	3
 PrebillMathTests	2
 PrebillParityTests	0

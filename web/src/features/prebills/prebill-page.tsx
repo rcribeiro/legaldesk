@@ -18,10 +18,12 @@ import { useGet } from "./use-get";
 import { payorLabel, type Prebill, type PrebillBatch } from "./api";
 import { CancelPrebillDialog } from "./cancel-dialog";
 import { GenerateDialog } from "./generate-dialog";
+import { instructionMessages } from "./instruction-messages";
+import { InstructionsPanel } from "./instructions";
 import { prebillMessages } from "./messages";
 import { HistoryTab, PayorsTab, ProfessionalsTab, SectionsTab } from "./prebill-tabs";
 
-const TABS = ["matters", "professionals", "payors", "history"] as const;
+const TABS = ["matters", "professionals", "payors", "instructions", "history"] as const;
 type Tab = (typeof TABS)[number];
 
 /**
@@ -36,6 +38,7 @@ export function PrebillPage() {
   const navigate = useNavigate();
   const { can, access } = useAccess();
   const { m, format, date, dateTime, money, locale } = useI18n(prebillMessages);
+  const { m: im } = useI18n(instructionMessages);
   const [reload, setReload] = useState(0);
   // The deprecated sections and Payor amounts until the summary-first page (docs/specs/prebill-review.md §8 step 4).
   const result = useGet<Prebill>(can("prebills.view") ? `/api/prebills/${id}` : null, reload, true);
@@ -73,6 +76,7 @@ export function PrebillPage() {
     matters: m.tabMatters,
     professionals: m.tabProfessionals,
     payors: m.tabPayors,
+    instructions: im.tab,
     history: m.tabHistory,
   };
   const cancelDisabledReason = !canCancel ? m.noCancelPermission : !inReview ? m.alreadyCanceled : undefined;
@@ -371,6 +375,7 @@ export function PrebillPage() {
           {tab === "matters" && <SectionsTab {...shared} />}
           {tab === "professionals" && <ProfessionalsTab {...shared} />}
           {tab === "payors" && <PayorsTab {...shared} />}
+          {tab === "instructions" && <InstructionsPanel prebillId={prebill.id} inReview={inReview} />}
           {tab === "history" && <HistoryTab prebill={prebill} version={reload} />}
         </div>
       </section>
