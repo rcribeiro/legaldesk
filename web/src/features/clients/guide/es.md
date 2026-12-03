@@ -63,6 +63,10 @@ En la pantalla de un cliente ya guardado, la sección **Facturación electrónic
 
 En la ficha de un cliente ya guardado, **Anticipación de las cuotas del fijo** indica cuántos días antes del vencimiento las cuotas de honorario fijo del cliente entran en la prefactura, en reales y en moneda extranjera. En blanco rige la anticipación del estudio, de Configuración › Honorario fijo. Quien cambia los acuerdos de facturación la cambia; los valores propios de cada cliente en SISJURI se trajeron.
 
+## Condiciones de pago
+
+En **Condiciones de pago**, define cómo se calcula el vencimiento de las facturas del cliente: días después de la emisión y, si quieres, días del mes o de la semana. Se copian a cada nuevo acuerdo de facturación del cliente; cambiarlas aquí no cambia los acuerdos existentes. Sin condiciones, vale el vencimiento estándar del estudio. Consulta la guía de Acuerdos de facturación para los detalles.
+
 ## Ordenar, filtrar y exportar
 
 - **Ordenar:** haz clic en el título de una columna para ordenar de forma ascendente; vuelve a hacer clic para descendente y una vez más para volver al orden predeterminado. Con **Shift+clic**, la columna se suma como siguiente criterio (hasta tres) y un número junto a la flecha muestra el orden. Con el teclado: Tab hasta el título y Enter (Shift+Enter para sumar).

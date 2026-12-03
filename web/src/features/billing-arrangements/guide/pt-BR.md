@@ -70,6 +70,20 @@ Cada pagador recebe a sua própria fatura, pela sua parte. Alguns valores podem 
 
 Ao lado de cada um, a tela mostra o **valor efetivo** e de onde ele vem: "da regra" ou "deste pagador". Por exemplo, numa regra em reais, o pagador "Fictícia Holding Inc." com moeda USD fatura a sua parte em dólares ("USD (deste pagador)") e continua em português ("Português (da regra)"). Apagar a moeda dele volta a "BRL (da regra)". Quando algum pagador tem valores próprios, a seção de pagadores avisa quantos.
 
+## Condição de vencimento
+
+A **condição de vencimento** diz como a data de vencimento de cada fatura é calculada a partir da data de emissão:
+
+1. **Dias após a emissão**, corridos ou só **dias úteis** do escritório (sem sábados, domingos e feriados do escritório).
+2. Depois, a fatura vence:
+   - **no próximo dia útil** da data calculada; ou
+   - **em dias do mês** (por exemplo 15 e 30): no primeiro desses dias a partir da data calculada; se não sobrar nenhum no mês, no menor dia do mês seguinte. Um dia que o mês não tem vira o último dia do mês (dia 30 em fevereiro vira 28 ou 29). Marque **usar o próximo dia útil do mês** para que um dia que cair num fim de semana ou feriado passe para o próximo dia útil, ou para o dia útil anterior se o próximo já for no mês seguinte; ou
+   - **em dias da semana** (por exemplo, sexta-feira): no primeiro desses dias a partir da data calculada; com **só na última semana do mês**, no último desses dias do mês.
+
+Exemplo: 10 dias após a emissão, depois dia 15 ou 30. Uma fatura emitida em 05/01 tem como referência 15/01 e vence em 15/01; uma emitida em 21/01 tem como referência 31/01, que já passou do dia 30, e vence em 15/02. O editor mostra quando venceria uma fatura emitida hoje.
+
+A regra recebe a condição do **cliente** quando é criada (na ficha do cliente, **Condição de vencimento**); depois, mudar a do cliente não muda a regra. Cada **pagador** pode ter a sua, em **Valores próprios**: sem ela, vale a da regra. Sem condição na regra nem no pagador, vale o **vencimento padrão do escritório** (Configurações › Faturas): tantos dias corridos depois da emissão, no próximo dia útil.
+
 ## Honorário fixo e parcelas
 
 Numa regra cujo tipo de honorário é **fixo – parcelado**, preencha as **condições do fixo**: a moeda, o **valor base** de cada parcela, a **periodicidade** (de quantos em quantos meses), a **referência inicial e final** e o **primeiro vencimento**. Sem elas, a regra fica incompleta.

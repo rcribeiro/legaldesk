@@ -92,3 +92,7 @@ Num escritório que usava o SISJURI, os dois vieram das preferências do SISJURI
 ## Limites
 
 **Emitir pré-fatura com o limite esgotado** (desligado por padrão): numa regra por hora com limite geral que já foi todo faturado (ou está reservado em pré-faturas abertas), ligado, a pré-fatura sai zerada, com a linha **Excedente do limite do contrato** tirando os honorários, e as horas ficam faturadas; desligado, a regra fica com a pendência **Limite do contrato esgotado** e as horas continuam a faturar. Num escritório que usava o SISJURI, vem da preferência de emitir pré-fatura com o limite total excedido.
+
+## Faturas
+
+**Vencimento padrão** (em reais e em moeda estrangeira, padrão 30 dias): para um pagador sem condição de vencimento própria, da regra ou do cliente, a fatura vence tantos dias corridos depois da emissão, no próximo dia útil. No escritório que usava o SISJURI, ele vem da preferência de sugestão de vencimento.

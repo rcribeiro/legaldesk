@@ -87,6 +87,16 @@ export const migrationReportMessages = defineMessages({
     "entity:billing-group": "Agrupamentos de casos do SISJURI",
     "entity:fixed-fee-setting": "Preferências de honorário fixo do SISJURI",
     "entity:invoice-series": "Séries de faturas (numeração do SISJURI)",
+    "entity:payment-terms": "Condições de vencimento do SISJURI",
+    "divergence:payment-terms-member-differs": "Casos da mesma regra com condições de vencimento diferentes",
+    "divergence:payment-terms-member-differs.help":
+      "A regra (ao lado) fatura casos que tinham condições de vencimento diferentes no SISJURI. Ela ficou com a do caso de menor código; confira a condição de vencimento na regra.",
+    "divergence:payment-terms-weekdays-ignored": "Dias da semana ignorados na condição de vencimento",
+    "divergence:payment-terms-weekdays-ignored.help":
+      "O cliente ou caso (ao lado) tinha dias do mês e dias da semana. O SISJURI só usava os dias do mês, e só eles foram trazidos.",
+    "divergence:payment-terms-not-migrated": "Condição de vencimento não trazida",
+    "divergence:payment-terms-not-migrated.help":
+      "O cliente ou caso (ao lado) não foi trazido, ou a condição tinha um valor fora do permitido. Vale a condição do cliente ou o vencimento padrão do escritório; preencha-a na regra se precisar.",
     "problem:invoice-office-not-migrated":
       "Escritório com faturas no SISJURI que não foi trazido: traga-o em Tabelas de apoio e rode de novo",
     "problem:numbering-bands-invalid":
@@ -590,6 +600,16 @@ export const migrationReportMessages = defineMessages({
     "entity:billing-group": "SISJURI matter groups",
     "entity:fixed-fee-setting": "SISJURI flat fee preferences",
     "entity:invoice-series": "Invoice number series (SISJURI numbering)",
+    "entity:payment-terms": "SISJURI payment terms",
+    "divergence:payment-terms-member-differs": "Matters of one arrangement with different payment terms",
+    "divergence:payment-terms-member-differs.help":
+      "The arrangement (beside) bills matters that had different payment terms in SISJURI. It kept those of the matter with the lowest code; check the arrangement's payment terms.",
+    "divergence:payment-terms-weekdays-ignored": "Weekdays ignored in payment terms",
+    "divergence:payment-terms-weekdays-ignored.help":
+      "The client or matter (beside) had days of the month and weekdays. SISJURI used only the days of the month, and only they were brought over.",
+    "divergence:payment-terms-not-migrated": "Payment terms not brought over",
+    "divergence:payment-terms-not-migrated.help":
+      "The client or matter (beside) wasn't brought over, or the terms had a value out of range. The client's terms or the firm's default due date apply; set them on the arrangement if needed.",
     "problem:invoice-office-not-migrated":
       "An office with invoices in SISJURI wasn't brought over: bring it over in Reference lists and run again",
     "problem:numbering-bands-invalid":
@@ -1097,6 +1117,16 @@ export const migrationReportMessages = defineMessages({
     "entity:billing-group": "Agrupaciones de asuntos de SISJURI",
     "entity:fixed-fee-setting": "Preferencias de honorario fijo de SISJURI",
     "entity:invoice-series": "Series de facturas (numeración de SISJURI)",
+    "entity:payment-terms": "Condiciones de pago de SISJURI",
+    "divergence:payment-terms-member-differs": "Asuntos de un mismo acuerdo con condiciones de pago distintas",
+    "divergence:payment-terms-member-differs.help":
+      "El acuerdo (al lado) factura asuntos que tenían condiciones de pago distintas en SISJURI. Quedó con las del asunto de menor código; revisa las condiciones de pago del acuerdo.",
+    "divergence:payment-terms-weekdays-ignored": "Días de la semana ignorados en las condiciones de pago",
+    "divergence:payment-terms-weekdays-ignored.help":
+      "El cliente o asunto (al lado) tenía días del mes y días de la semana. SISJURI usaba solo los días del mes, y solo ellos se trajeron.",
+    "divergence:payment-terms-not-migrated": "Condiciones de pago no traídas",
+    "divergence:payment-terms-not-migrated.help":
+      "El cliente o asunto (al lado) no se trajo, o las condiciones tenían un valor fuera de rango. Valen las condiciones del cliente o el vencimiento estándar del estudio; defínelas en el acuerdo si hace falta.",
     "problem:invoice-office-not-migrated":
       "Una oficina con facturas en SISJURI no fue traída: tráela en Listas de referencia y ejecuta de nuevo",
     "problem:numbering-bands-invalid":

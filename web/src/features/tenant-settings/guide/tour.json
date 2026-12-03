@@ -127,6 +127,20 @@
           "optional": true
         },
         {
+          "target": "[data-tour='settings-invoices']",
+          "title": {
+            "pt-BR": "Faturas",
+            "en": "Invoices",
+            "es": "Facturas"
+          },
+          "body": {
+            "pt-BR": "O vencimento padrão das faturas de um pagador sem condição de vencimento própria.",
+            "en": "The default due date of invoices for a payor with no payment terms of its own.",
+            "es": "El vencimiento estándar de las facturas de un pagador sin condiciones de pago propias."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='settings-numbering']",
           "title": {
             "pt-BR": "Numeração",

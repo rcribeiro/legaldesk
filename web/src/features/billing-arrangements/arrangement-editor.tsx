@@ -55,6 +55,9 @@ import {
 import { DiscountsEditor, PresentationEditor } from "./discounts-editor";
 import { PayorsEditor, type PayorRow } from "./payors-editor";
 import { firmMonth } from "./firm-month";
+import { ArrangementPaymentTerms } from "./arrangement-payment-terms";
+import type { PaymentTerms } from "./payment-terms";
+import { paymentTermsMessages } from "./payment-terms-messages";
 
 const LANGUAGES = ["pt-BR", "en", "es"] as const;
 
@@ -106,6 +109,7 @@ const payorsOf = (a: Arrangement, locale: Locale): PayorRow[] =>
       invoiceLanguage: p.overrides.invoiceLanguage ?? "",
       coverLetterLanguage: p.overrides.coverLetterLanguage ?? "",
       discount: formatDecimalInput(p.overrides.discount, locale),
+      paymentTerms: p.overrides.paymentTerms ?? null,
     },
   }));
 
@@ -142,6 +146,7 @@ export function ArrangementEditor() {
   const { can } = useAccess();
   const { m: am } = useI18n(accessMessages);
   const { m, locale, date, dateTime, format, number } = useI18n(billingMessages);
+  const { m: ptm } = useI18n(paymentTermsMessages);
   const { m: pm } = useI18n(problemMessages);
   const canEdit = can("billing-arrangements.edit");
   // "Gerar pré-fatura" for this arrangement (docs/specs/prebill-emission.md §3.10).
@@ -166,6 +171,9 @@ export function ArrangementEditor() {
   const [payors, setPayors] = useState<PayorRow[]>([]);
   const [fixedFee, setFixedFee] = useState<FixedFeeRow>(() => fixedFeeOf(null, "pt-BR"));
   const [needApproval, setNeedApproval] = useState(false);
+  // Payment Terms (invoices.md §3.5): sent only when the User changed them, so saving other fields never marks them as the User's.
+  const [paymentTerms, setPaymentTerms] = useState<PaymentTerms | null>(null);
+  const [termsDirty, setTermsDirty] = useState(false);
   // "Confirmar moeda": keeps a currency the pre-load could only keep as a placeholder (sent once, with the next save).
   const [confirmCurrency, setConfirmCurrency] = useState(false);
   const [confirmCapCurrency, setConfirmCapCurrency] = useState(false);
@@ -202,6 +210,7 @@ export function ArrangementEditor() {
       notes: m.notes,
       fixedFee: m.fixedFee,
       instalmentsNeedApproval: m.instalmentsNeedApproval,
+      paymentTerms: ptm.title,
       excess: m.excessTerms,
       minimum: m.minimumTerms,
       caps: m.caps,
@@ -236,6 +245,8 @@ export function ArrangementEditor() {
     setPayors(payorsOf(a, locale));
     setFixedFee(fixedFeeOf(a.fixedFee, locale));
     setNeedApproval(a.instalmentsNeedApproval);
+    setPaymentTerms(a.paymentTerms ?? null);
+    setTermsDirty(false);
     setMethodTerms(methodTermsOf(a.excess, a.minimum, a.caps, locale));
     setDiscounts(discountRowsOf(a, locale));
     setPresentation(presentationOf(a));
@@ -333,6 +344,7 @@ export function ArrangementEditor() {
           invoiceLanguage: p.overrides.invoiceLanguage || null,
           coverLetterLanguage: p.overrides.coverLetterLanguage || null,
           discount: parseDecimalInput(p.overrides.discount, locale),
+          paymentTerms: p.overrides.paymentTerms,
         },
         contacts: p.contacts.map((c) => ({
           personId: c.personId,
@@ -344,6 +356,7 @@ export function ArrangementEditor() {
       })),
       fixedFee: usesFixedFee ? fixedFeeBody(fixedFee, locale) : null,
       instalmentsNeedApproval: needApproval,
+      ...(termsDirty ? (paymentTerms ? { paymentTerms } : { clearPaymentTerms: true }) : {}),
       ...methodTermsBody(methodTerms, chosenMethod, locale),
       discounts: discountsBody(discounts, locale),
       presentation: presentationBody(presentation),
@@ -672,6 +685,18 @@ export function ArrangementEditor() {
             />
           </Field>
         </fieldset>
+
+        <ArrangementPaymentTerms
+          clientId={client?.id ?? null}
+          isNew={isNew}
+          value={paymentTerms}
+          disabled={!canEdit}
+          error={Object.entries(errors).find(([k]) => k.startsWith("paymentTerms"))?.[1]}
+          onChange={(terms) => {
+            setPaymentTerms(terms);
+            setTermsDirty(true);
+          }}
+        />
 
         <div data-tour="arrangement-payors-section">
           {(loaded || payors.length > 0) && (

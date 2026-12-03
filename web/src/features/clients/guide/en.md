@@ -63,6 +63,10 @@ On a saved client's page, the **E-billing** section turns on the client's LEDES 
 
 On a saved client's page, **Flat fee installment lead time** says how many days before the due date the client's flat fee installments go on a prebill, in reais and in a foreign currency. Blank uses the firm's lead time, from Settings › Flat fee. Whoever changes billing arrangements changes it; each client's own values in SISJURI were brought over.
 
+## Payment terms
+
+Under **Payment terms**, set how the due dates of the client's invoices are computed: days after the invoice date and, if you like, days of the month or weekdays. They are copied to each new billing arrangement of the client; changing them here doesn't change existing arrangements. Without terms, the firm's default due date applies. See the Billing arrangements guide for the details.
+
 ## Sort, filter and export
 
 - **Sort:** click a column heading to sort ascending; click again for descending, and once more to go back to the default order. **Shift+click** adds the column as the next sort key (up to three), and a number next to the arrow shows the order. With the keyboard: Tab to the heading and press Enter (Shift+Enter to add).

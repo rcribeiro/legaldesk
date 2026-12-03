@@ -188,9 +188,16 @@ internal record ArrangementRequest(string? Name, Guid? FeeTypeId, string? Curren
     /// <summary>"Data do câmbio": <c>IssueDate</c> or <c>PrebillDate</c>; left out keeps what the arrangement has.</summary>
     public ExchangeRateDate? ExchangeRateDate { get; init; }
 
+    /// <summary>Payment Terms (invoices.md §3.5): left out keeps them; sent with <see cref="ClearPaymentTerms"/> false sets them.</summary>
+    public PaymentTerms? PaymentTerms { get; init; }
+
+    /// <summary>True removes the Payment Terms (the Tenant's default days apply).</summary>
+    public bool? ClearPaymentTerms { get; init; }
+
     public ArrangementData ToData() => new(Name ?? "", FeeTypeId, Currency ?? BillingArrangement.DefaultCurrency, InvoiceLanguage ?? BillingArrangement.DefaultLanguage,
         string.IsNullOrWhiteSpace(CoverLetterLanguage) ? null : CoverLetterLanguage, Narrative, Notes, FixedFee, InstalmentsNeedApproval, Discounts, Presentation,
-        Excess, Minimum, Caps, BillingStopped)
+        Excess, Minimum, Caps, BillingStopped,
+        ClearPaymentTerms == true ? new PaymentTermsChange(null) : PaymentTerms is { } terms ? new PaymentTermsChange(terms) : null)
     { ExchangeRateDate = ExchangeRateDate };
 }
 

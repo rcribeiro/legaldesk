@@ -1,4 +1,5 @@
 import type { ContactPoint, PayorCandidate } from "./api";
+import type { PaymentTerms } from "./payment-terms";
 
 /** An Invoice Contact as the screen edits it ("" = blank: the main e-mail/phone, the Payor's billing address). */
 export type ContactRow = {
@@ -15,7 +16,14 @@ export type ContactRow = {
 };
 
 /** A Payor's own values as typed ("" = the arrangement's). */
-export type OverrideRow = { currency: string; invoiceLanguage: string; coverLetterLanguage: string; discount: string };
+export type OverrideRow = {
+  currency: string;
+  invoiceLanguage: string;
+  coverLetterLanguage: string;
+  discount: string;
+  /** The Payor's own Payment Terms; null: the arrangement's. */
+  paymentTerms: PaymentTerms | null;
+};
 
 /** The arrangement's values the overrides fall back to. */
 export type ArrangementTerms = {
@@ -29,7 +37,7 @@ export type ArrangementTerms = {
 };
 
 export const hasOverrides = (o: OverrideRow) =>
-  !!(o.currency.trim() || o.invoiceLanguage || o.coverLetterLanguage || o.discount.trim());
+  !!(o.currency.trim() || o.invoiceLanguage || o.coverLetterLanguage || o.discount.trim() || o.paymentTerms);
 
 export function contactFrom(person: PayorCandidate, primary: boolean): ContactRow {
   return {

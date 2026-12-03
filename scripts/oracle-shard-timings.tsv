@@ -81,6 +81,7 @@ Migration.Tests/LegacyStructureTests	0
 Migration.Tests/MigrationRunTests	67
 Migration.Tests/NarrativeShortcutsPreloadTests	114
 Migration.Tests/NumberingPreloadTests	48
+Migration.Tests/PaymentTermsPreloadTests	60
 Migration.Tests/PrebillParityPreloadTests	66
 Migration.Tests/ProfessionalReferencesPreloadTests	166
 Migration.Tests/ProfessionalsPreloadTests	256
@@ -104,6 +105,8 @@ NarrativeSuggestionTeamTests	52
 NotificationApiTests	177
 OfficeCalendarApiTests	80
 OtherReviewersApiTests	73
+PaymentTermsApiTests	20
+PaymentTermsConformanceTests	1
 PayorDiscountApiTests	106
 PersonMergeApiTests	104
 PilotFieldsApiTests	107

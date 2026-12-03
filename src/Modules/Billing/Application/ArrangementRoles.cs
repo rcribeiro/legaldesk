@@ -142,6 +142,7 @@ internal sealed class MatterBillingSetup(
         var code = (await db.NextAsync(BillingArrangementService.CodeCounter, ct)).ToString(CultureInfo.InvariantCulture);
         var now = clock.Now;
         var arrangement = BillingArrangement.Create(matter.ClientId, code, data, [new PayorData(matter.ClientPersonId, matter.ClientMainAddressId, 100m)], user, now);
+        arrangement.SetPaymentTerms(await ClientPaymentTermsService.DefaultOfAsync(db, matter.ClientId, ct)); // the Client's default (invoices.md §3.5)
         foreach (var kind in Enum.GetValues<ItemKind>())
         {
             var row = BillingCoverage.Create(arrangement.Id, matter.MatterId, kind, matter.OpenedOn, null, user, now);

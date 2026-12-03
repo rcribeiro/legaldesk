@@ -16,6 +16,7 @@ import { useApi } from "@/useApi";
 import { ExportSettings } from "./export-settings";
 import { CapSettings } from "./cap-settings";
 import { FixedFeeSettings } from "./fixed-fee-settings";
+import { InvoiceSettings } from "./invoice-settings";
 import { HolidaySettings } from "./holiday-settings";
 import { IndicatorSettings } from "./indicator-settings";
 import { ReminderSettings } from "./reminder-settings";
@@ -288,6 +289,7 @@ export function SettingsPage() {
       <IndicatorSettings settings={loaded} onSaved={apply} />
       <FixedFeeSettings settings={loaded} onSaved={apply} />
       <CapSettings settings={loaded} onSaved={apply} />
+      <InvoiceSettings settings={loaded} onSaved={apply} />
       <NumberingSettings settings={loaded} onSaved={apply} />
       <ValuationSettings settings={loaded} onSaved={apply} />
     </section>

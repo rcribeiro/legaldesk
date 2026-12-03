@@ -429,6 +429,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("character varying(4000)")
                         .HasColumnName("notes");
 
+                    b.Property<string>("PaymentTermsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payment_terms");
+
+                    b.Property<bool>("PaymentTermsSetByUser")
+                        .HasColumnType("boolean")
+                        .HasColumnName("payment_terms_set_by_user");
+
                     b.Property<bool>("PayorsChangedByUser")
                         .HasColumnType("boolean")
                         .HasColumnName("payors_changed_by_user");
@@ -996,6 +1004,43 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_CLIENT_INSTALMENT_LEAD_DAYS_LEAD_DAYS_FOREIGN", "lead_days_foreign BETWEEN 0 AND 365");
                         });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ClientPaymentTerms", b =>
+                {
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.Property<string>("TermsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("terms");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("ClientId")
+                        .HasName("pk_client_payment_terms");
+
+                    b.ToTable("client_payment_terms", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ClientRateDefault", b =>
@@ -4040,6 +4085,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                                 .HasMaxLength(5)
                                 .HasColumnType("character varying(5)")
                                 .HasColumnName("invoice_language_override");
+
+                            b1.Property<string>("PaymentTermsOverrideJson")
+                                .HasColumnType("jsonb")
+                                .HasColumnName("payment_terms_override");
 
                             b1.Property<Guid>("PersonId")
                                 .HasColumnType("uuid")

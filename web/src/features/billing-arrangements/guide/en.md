@@ -70,6 +70,20 @@ Each payor receives its own invoice for its share. Some values can be different 
 
 Next to each one, the screen shows the **effective value** and where it comes from: "from the arrangement" or "this payor's". For example, in an arrangement billed in reais, the payor "Fictícia Holding Inc." with currency USD is billed its share in dollars ("USD (this payor's)") and stays in Portuguese ("Portuguese (from the arrangement)"). Clearing its currency goes back to "BRL (from the arrangement)". When any payor has its own values, the payors section says how many.
 
+## Payment terms
+
+**Payment terms** say how each invoice's due date is computed from its invoice date:
+
+1. **Days after the invoice date**, calendar days or **business days** of the office only (no Saturdays, Sundays or the office's holidays).
+2. Then the invoice is due:
+   - **on the next business day** after the computed date; or
+   - **on days of the month** (for example the 15th and the 30th): on the first of these days on or after the computed date; if none is left that month, on the smallest day of the next month. A day the month doesn't have becomes its last day (the 30th in February becomes the 28th or 29th). Tick **use the next business day in the month** so a day that falls on a weekend or holiday moves to the next business day, or to the previous one when the next is already in the following month; or
+   - **on weekdays** (for example, Friday): on the first of these days on or after the computed date; with **only in the last week of the month**, on the last of these days in the month.
+
+Example: 10 days after the invoice date, then the 15th or the 30th. An invoice dated 01/05 has the reference date 01/15 and is due on 01/15; one dated 01/21 has the reference date 01/31, past the 30th, and is due on 02/15. The editor shows when an invoice issued today would be due.
+
+An arrangement takes the **client's** terms when it is created (on the client's page, **Payment terms**); changing the client's later doesn't change the arrangement. Each **payor** can have its own, under **Own values**: without them, the arrangement's apply. With no terms on the arrangement or the payor, the **firm's default due date** applies (Settings › Invoices): that many calendar days after the invoice date, on the next business day.
+
 ## Flat fee and installments
 
 On an arrangement whose fee type is **flat fee in installments**, fill in the **flat fee terms**: the currency, the **base amount** of each installment, the **frequency** (every how many months), the **reference start and end** and the **first due date**. Without them, the arrangement is incomplete.

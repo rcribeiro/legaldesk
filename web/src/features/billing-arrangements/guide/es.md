@@ -70,6 +70,20 @@ Cada pagador recibe su propia factura, por su parte. Algunos valores pueden ser 
 
 Junto a cada uno, la pantalla muestra el **valor efectivo** y de dónde viene: "del acuerdo" o "de este pagador". Por ejemplo, en un acuerdo en reales, el pagador "Fictícia Holding Inc." con moneda USD factura su parte en dólares ("USD (de este pagador)") y sigue en portugués ("Portugués (del acuerdo)"). Borrar su moneda vuelve a "BRL (del acuerdo)". Cuando algún pagador tiene valores propios, la sección de pagadores avisa cuántos.
 
+## Condiciones de pago
+
+Las **condiciones de pago** dicen cómo se calcula la fecha de vencimiento de cada factura a partir de su fecha de emisión:
+
+1. **Días después de la emisión**, corridos o solo **días hábiles** de la oficina (sin sábados, domingos ni feriados de la oficina).
+2. Después, la factura vence:
+   - **el siguiente día hábil** de la fecha calculada; o
+   - **en días del mes** (por ejemplo 15 y 30): el primero de esos días desde la fecha calculada; si no queda ninguno en el mes, el menor día del mes siguiente. Un día que el mes no tiene pasa a ser su último día (el 30 en febrero pasa a ser 28 o 29). Marca **usar el siguiente día hábil del mes** para que un día que cae en fin de semana o feriado pase al siguiente día hábil, o al anterior si el siguiente ya es del mes siguiente; o
+   - **en días de la semana** (por ejemplo, viernes): el primero de esos días desde la fecha calculada; con **solo en la última semana del mes**, el último de esos días del mes.
+
+Ejemplo: 10 días después de la emisión, luego día 15 o 30. Una factura emitida el 05/01 tiene como referencia el 15/01 y vence el 15/01; una emitida el 21/01 tiene como referencia el 31/01, que ya pasó el día 30, y vence el 15/02. El editor muestra cuándo vencería una factura emitida hoy.
+
+El acuerdo recibe las condiciones del **cliente** al crearse (en la ficha del cliente, **Condiciones de pago**); después, cambiar las del cliente no cambia el acuerdo. Cada **pagador** puede tener las suyas, en **Valores propios**: sin ellas, valen las del acuerdo. Sin condiciones en el acuerdo ni en el pagador, vale el **vencimiento estándar del estudio** (Configuración › Facturas): esa cantidad de días corridos después de la emisión, el siguiente día hábil.
+
 ## Honorario fijo y cuotas
 
 En un acuerdo cuyo tipo de honorario es **fijo en cuotas**, completa las **condiciones del fijo**: la moneda, el **monto base** de cada cuota, la **periodicidad** (cada cuántos meses), la **referencia inicial y final** y el **primer vencimiento**. Sin ellas, el acuerdo queda incompleto.

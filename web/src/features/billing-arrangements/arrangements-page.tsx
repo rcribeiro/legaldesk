@@ -31,6 +31,7 @@ import { ClientPicker } from "@/features/matters/client-picker";
 
 import { feeTypeName, type ArrangementPage, type ArrangementStatus, type FeeType } from "./api";
 import { billingMessages } from "./messages";
+import { paymentTermsMessages } from "./payment-terms-messages";
 
 const FILTER_KEYS = ["search", "status", "clientId", "feeTypeId"] as const;
 
@@ -45,6 +46,7 @@ export function ArrangementsPage() {
   const { can } = useAccess();
   const { m: am } = useI18n(accessMessages);
   const { m, locale, count } = useI18n(billingMessages);
+  const { m: tm } = useI18n(paymentTermsMessages);
   const { m: lm } = useI18n(listMessages);
   const navigate = useNavigate();
   const { params, sort, conditions, go, setSort, isDefaultSort, clearAll, api } = useListUrl("name,code");
@@ -80,6 +82,7 @@ export function ArrangementsPage() {
         label: m[`exchangeRateDateValue.${v}`],
       })),
     },
+    { key: "hasPaymentTerms", label: tm.hasPaymentTerms, type: "boolean" },
     { key: "billingStopped", label: m.billingStopped, type: "boolean" },
     { key: "fixedCurrency", label: m.fixedCurrencyLabel, type: "code", nullable: true },
     { key: "fixedFirstDueDate", label: m.fixedFirstDueDate, type: "date", nullable: true },

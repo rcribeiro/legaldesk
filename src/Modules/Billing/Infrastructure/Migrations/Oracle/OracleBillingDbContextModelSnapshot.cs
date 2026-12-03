@@ -431,6 +431,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NCLOB")
                         .HasColumnName("NOTES");
 
+                    b.Property<string>("PaymentTermsJson")
+                        .HasColumnType("CLOB")
+                        .HasColumnName("PAYMENT_TERMS");
+
+                    b.Property<bool>("PaymentTermsSetByUser")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("PAYMENT_TERMS_SET_BY_USER");
+
                     b.Property<bool>("PayorsChangedByUser")
                         .HasColumnType("NUMBER(1)")
                         .HasColumnName("PAYORS_CHANGED_BY_USER");
@@ -558,6 +566,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_MINIMUM_DISCOUNT_PERCENT", "MINIMUM_DISCOUNT_PERCENT BETWEEN 0.01 AND 100");
 
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_MINIMUM_VARIANT", "MINIMUM_VARIANT IN ('Plain', 'MinimumDiscount', 'HourAllowance')");
+
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_PAYMENT_TERMS", "PAYMENT_TERMS IS JSON");
 
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_PRESENTATION", "PRESENTATION IN ('EachMatter', 'AsOneMatter')");
 
@@ -1006,6 +1016,46 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                             t.HasCheckConstraint("CK_CLIENT_INSTALMENT_LEAD_DAYS_LEAD_DAYS", "LEAD_DAYS BETWEEN 0 AND 365");
 
                             t.HasCheckConstraint("CK_CLIENT_INSTALMENT_LEAD_DAYS_LEAD_DAYS_FOREIGN", "LEAD_DAYS_FOREIGN BETWEEN 0 AND 365");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ClientPaymentTerms", b =>
+                {
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CLIENT_ID");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("LEGACY_SOURCE");
+
+                    b.Property<string>("TermsJson")
+                        .IsRequired()
+                        .HasColumnType("CLOB")
+                        .HasColumnName("TERMS");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("UPDATED_AT");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("UPDATED_BY");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION");
+
+                    b.HasKey("ClientId")
+                        .HasName("PK_CLIENT_PAYMENT_TERMS");
+
+                    b.ToTable("CLIENT_PAYMENT_TERMS", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CLIENT_PAYMENT_TERMS_TERMS", "TERMS IS JSON");
                         });
                 });
 
@@ -4087,6 +4137,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                                 .HasColumnType("NVARCHAR2(5)")
                                 .HasColumnName("INVOICE_LANGUAGE_OVERRIDE");
 
+                            b1.Property<string>("PaymentTermsOverrideJson")
+                                .HasColumnType("CLOB")
+                                .HasColumnName("PAYMENT_TERMS_OVERRIDE");
+
                             b1.Property<Guid>("PersonId")
                                 .HasColumnType("RAW(16)")
                                 .HasColumnName("PERSON_ID");
@@ -4116,6 +4170,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                             b1.ToTable("BILLING_ARRANGEMENT_PAYOR", null, t =>
                                 {
                                     t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_PAYOR_DISCOUNT_OVERRIDE_PERCENT", "DISCOUNT_OVERRIDE_PERCENT BETWEEN -99.99 AND 100");
+
+                                    t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_PAYOR_PAYMENT_TERMS_OVERRIDE", "PAYMENT_TERMS_OVERRIDE IS JSON");
 
                                     t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_PAYOR_SHARE_PERCENT", "SHARE_PERCENT BETWEEN 0.01 AND 100");
                                 });

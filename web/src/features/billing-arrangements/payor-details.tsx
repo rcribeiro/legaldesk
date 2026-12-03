@@ -9,6 +9,7 @@ import { CurrencyPicker } from "@/components/currency/currency-picker";
 import { parseDecimalInput } from "./decimal-input.ts";
 import { billingMessages } from "./messages";
 import type { ArrangementTerms, ContactRow, OverrideRow } from "./payor-rows";
+import { PayorPaymentTerms } from "./payor-payment-terms";
 
 /**
  * A Payor's Invoice Contacts (ADR-0035 §7) and its own values (spec §1.2), each shown with its effective value and where it
@@ -211,6 +212,11 @@ export function PayorDetails({
             </span>
           </label>
         </div>
+        <PayorPaymentTerms
+          index={index}
+          value={overrides.paymentTerms}
+          onChange={(paymentTerms) => onOverrides({ ...overrides, paymentTerms })}
+        />
         {[errors[`payors[${index}].overrides.currency`], errors[`payors[${index}].overrides.discount`]]
           .filter(Boolean)
           .map((error) => (

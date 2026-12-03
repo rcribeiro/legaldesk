@@ -190,7 +190,11 @@
         },
         {
           "target": "[data-tour='arrangement-discounts']",
-          "title": { "pt-BR": "Descontos", "en": "Discounts", "es": "Descuentos" },
+          "title": {
+            "pt-BR": "Descontos",
+            "en": "Discounts",
+            "es": "Descuentos"
+          },
           "body": {
             "pt-BR": "Os descontos da regra, em ordem. O primeiro em vigor, quando é um percentual sobre honorários de todos os casos, é o desconto padrão.",
             "en": "The arrangement's discounts, in order. The first one in force, when it is a percentage on fees for every matter, is the standard discount.",
@@ -220,7 +224,11 @@
         },
         {
           "target": "[data-tour='arrangement-fixed-fee']",
-          "title": { "pt-BR": "Honorário fixo", "en": "Flat fee", "es": "Honorario fijo" },
+          "title": {
+            "pt-BR": "Honorário fixo",
+            "en": "Flat fee",
+            "es": "Honorario fijo"
+          },
           "body": {
             "pt-BR": "Nas regras de honorário fixo: moeda, valor de cada parcela, periodicidade, período de referência e primeiro vencimento.",
             "en": "On flat-fee arrangements: currency, amount of each installment, frequency, reference period and first due date.",
@@ -312,6 +320,33 @@
           },
           "optional": true,
           "only": ["/billing-arrangements/:id"]
+        },
+        {
+          "target": "[data-tour='arrangement-payment-terms']",
+          "title": {
+            "pt-BR": "Condição de vencimento",
+            "en": "Payment terms",
+            "es": "Condiciones de pago"
+          },
+          "body": {
+            "pt-BR": "Como o vencimento das faturas desta regra é calculado: dias após a emissão e, se quiser, dias do mês ou da semana. Veio do cliente; o exemplo mostra quando venceria uma fatura emitida hoje.",
+            "en": "How this arrangement's invoice due dates are computed: days after the invoice date and, if you like, days of the month or weekdays. Copied from the client; the example shows when an invoice issued today would be due.",
+            "es": "Cómo se calcula el vencimiento de las facturas de este acuerdo: días después de la emisión y, si quieres, días del mes o de la semana. Vino del cliente; el ejemplo muestra cuándo vencería una factura emitida hoy."
+          }
+        },
+        {
+          "target": "[data-tour='payor-payment-terms']",
+          "title": {
+            "pt-BR": "Condição de um pagador",
+            "en": "A payor's payment terms",
+            "es": "Condiciones de un pagador"
+          },
+          "body": {
+            "pt-BR": "Marque para que este pagador tenha a sua condição de vencimento; desmarcado, vale a da regra.",
+            "en": "Tick to give this payor its own payment terms; unticked, the arrangement's apply.",
+            "es": "Marca para que este pagador tenga sus condiciones de pago; sin marcar, valen las del acuerdo."
+          },
+          "optional": true
         }
       ]
     },

@@ -92,3 +92,7 @@ En un estudio que usaba SISJURI, ambos vinieron de las preferencias de SISJURI (
 ## Topes
 
 **Emitir prefacturas con el tope agotado** (desactivado por defecto): en un acuerdo por hora con tope general ya facturado por completo (o reservado en prefacturas abiertas), activado, la prefactura sale en cero, con la línea **Excedente del tope del contrato** quitando los honorarios, y las horas quedan facturadas; desactivado, el acuerdo queda con la pendiente **Tope del contrato agotado** y las horas siguen por facturar. En un estudio que usaba SISJURI, viene de la preferencia de emitir prefacturas con el tope total excedido.
+
+## Facturas
+
+**Vencimiento estándar** (en reales y en moneda extranjera, 30 días por defecto): para un pagador sin condiciones de pago propias, del acuerdo o del cliente, la factura vence esa cantidad de días corridos después de la emisión, el siguiente día hábil. En un estudio que usaba SISJURI, viene de la preferencia de vencimiento sugerido.
