@@ -37,7 +37,7 @@ internal sealed class IndicatorsPreload(IndicatorsDbContext db, TimeProvider clo
     public const string Ld12CurrencySource = CurrencyLegacySources.LegalDesk12;
     public const string SisjuriRateSource = "rcr.tabval_d";
     public const string Ld12RateSource = "ldesk.cad_valorcotacao";
-    public const string IndexLegacySource = "rcr.tabind";
+    public const string IndexLegacySource = CorrectionIndexLegacy.Sisjuri;
 
     private const string Actor = "migration";
 

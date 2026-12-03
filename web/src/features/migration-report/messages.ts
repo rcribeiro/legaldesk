@@ -281,6 +281,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:client-lead-days-conflict.help":
       "Um cliente do LegalDesk corresponde a dois códigos de cliente do SISJURI (ao lado) com antecedências próprias diferentes. Nenhuma foi escolhida: o cliente usa a antecedência do escritório até alguém preenchê-la na ficha do cliente.",
     "entity:billing-cap": "Limites do SISJURI (consumido e saldo)",
+    "divergence:correction-stale-legacy": "Valor corrigido do SISJURI diferente do calculado",
+    "divergence:correction-stale-legacy.help":
+      "O caso ao lado tinha um valor corrigido gravado no SISJURI diferente do que a correção do fixo dá na data em que foi gravado (alguém não atualizou, ou digitou). O LegalDesk calcula a correção sozinho a cada pré-fatura; confira os índices e o contrato antes da virada.",
     "divergence:cap-consumed-rate-missing": "Fatura sem câmbio próprio fora do consumido",
     "divergence:cap-consumed-rate-missing.help":
       "Uma fatura em outra moeda que a do limite não tinha câmbio próprio (fatura e escritório ao lado). Ela ficou fora do valor já consumido do limite; confira o restante do limite na regra de faturamento.",
@@ -752,6 +755,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:client-lead-days-conflict.help":
       "A LegalDesk client matches two SISJURI client codes (shown) with different lead times of their own. Neither was chosen: the client uses the firm's lead time until someone fills it in on the client's page.",
     "entity:billing-cap": "SISJURI caps (consumed and balance)",
+    "divergence:correction-stale-legacy": "SISJURI's adjusted amount differs from the computed one",
+    "divergence:correction-stale-legacy.help":
+      "The matter shown had an adjusted amount stored in SISJURI that differs from what the flat fee adjustment gives on the day it was stored (not updated, or typed). LegalDesk computes the adjustment itself on each pre-bill; check the indexes and the contract before go-live.",
     "divergence:cap-consumed-rate-missing": "Invoice without its own rate left out of the consumed amount",
     "divergence:cap-consumed-rate-missing.help":
       "An invoice in a currency other than the cap's had no rate of its own (office and invoice shown). It was left out of the cap's consumed amount; check the remaining cap on the billing arrangement.",
@@ -1228,6 +1234,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:client-lead-days-conflict.help":
       "Un cliente de LegalDesk corresponde a dos códigos de cliente de SISJURI (al lado) con anticipaciones propias distintas. No se eligió ninguna: el cliente usa la anticipación del estudio hasta que alguien la complete en la ficha del cliente.",
     "entity:billing-cap": "Topes de SISJURI (consumido y saldo)",
+    "divergence:correction-stale-legacy": "Importe actualizado de SISJURI distinto del calculado",
+    "divergence:correction-stale-legacy.help":
+      "El asunto indicado tenía un importe actualizado guardado en SISJURI distinto del que da la actualización del fijo en la fecha en que se guardó (no se actualizó, o se digitó). LegalDesk calcula la actualización solo en cada prefactura; revisa los índices y el contrato antes de la migración final.",
     "divergence:cap-consumed-rate-missing": "Factura sin tipo de cambio propio fuera del consumido",
     "divergence:cap-consumed-rate-missing.help":
       "Una factura en otra moneda que la del tope no tenía tipo de cambio propio (oficina y factura al lado). Quedó fuera del monto consumido del tope; revisa el saldo del tope en el acuerdo de facturación.",

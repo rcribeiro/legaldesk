@@ -62,7 +62,16 @@ internal sealed partial class BillingArrangementsPreload
         .. Columns("SSJR.CONDVENCIMENTOS_FATURA", "COD_CLIENTE", "PASTA", "SEQUENCIA", "FATURA", "ORGNCODIG", "VALIDA"),
         .. Columns("SSJR.CONDVENCIMENTOS_MINUTA", "COD_CLIENTE", "PASTA", "SEQUENCIA", "MINUTA", "ORGNCODIG", "VALIDA"),
         "RCR.PASTA.MOEDACOND",
+        // The mother's fixed-fee terms and their correction (billing-methods-m3b.md §6.1); VALORATUALIZADO and DATAATUALIZACAO are compared, not mapped.
+        .. Columns("RCR.PASTA", "PERCOBFIXO", "DATAREFINI", "DATAREFFIM", "DATA_VENC", "DATA_BASE", "TIPOCORRECAO", "INDICECONV", "TABELACONV", "PERCORRECAO",
+            "PARCELAFIXA", "FINALCASO", "DESCRICAORELAT"),
     ];
+
+    /// <summary>
+    /// SISJURI's stored corrected value of a corrected Caso differs from what its terms give at its update date (billing-methods-m3b.md
+    /// §6.1): the platform computes the amount itself, so the firm sees both before the Cutover.
+    /// </summary>
+    internal const string CorrectionStaleLegacy = "correction-stale-legacy";
 
     /// <summary>The Matter codes this part raises and syncs on the Matters it takes (every Billing Pre-load code but the rules' coverage ones).</summary>
     private static bool GroupOwns(string code) => code is not (CoverageConflict or ArrangementCreated or LegacyRuleNotApplied or CoverageLeftOnRule) && MatterPayorIssues.RaisedByBillingPreload.Contains(code);
@@ -79,6 +88,7 @@ internal sealed partial class BillingArrangementsPreload
 
         var report = context.Report.For(GroupEntity);
         report.RowForRow = false; // arrangements are groups of Casos
+        await LoadCorrectionReferencesAsync(context, ct);
         var codes = new LegacyCodes(context.Source); // one per run: each Client read once
         var feeTypes = context.DryRun ? [] : await db.FeeTypes.AsNoTracking().ToDictionaryAsync(t => t.Code, t => t.Id, StringComparer.OrdinalIgnoreCase, ct);
 
@@ -109,7 +119,11 @@ internal sealed partial class BillingArrangementsPreload
                 SELECT p.cod_cliente, p.pasta, p.pastamaefilho, p.contrato, p.pastabelado, p.pastadespesa, p.cobrartabelado, p.despesas, p.descpadrao,
                        p.cod_endereco, p.moeda, p.idioma, p.idioma_carta_cob, p.titulo, p.tpcobhora, p.tpcobfixo, p.tpcobncobrar, p.tipocobexce,
                        p.excedentefixo, p.valorlimitehora, p.percobexcedente, p.limhoradesc, p.valorbase, p.valoratualizado, p.moedalimitehora,
-                       p.saldoinicialhora, p.valorlimitefat, p.enc_honor, p.enc_desp
+                       p.saldoinicialhora, p.valorlimitefat, p.enc_honor, p.enc_desp, p.moedacond, p.percobfixo,
+                       TO_CHAR(p.datarefini, 'YYYY-MM-DD') AS datarefini, TO_CHAR(p.datareffim, 'YYYY-MM-DD') AS datareffim,
+                       TO_CHAR(p.data_venc, 'YYYY-MM-DD') AS data_venc, TO_CHAR(p.data_base, 'YYYY-MM-DD') AS data_base,
+                       TO_CHAR(p.dataatualizacao, 'YYYY-MM-DD') AS dataatualizacao, p.tipocorrecao, p.indiceconv, p.tabelaconv, p.percorrecao,
+                       p.parcelafixa, p.finalcaso, p.descricaorelat
                 FROM rcr.pasta p
                 WHERE p.cod_cliente IN ({InList(clients)})
                 ORDER BY p.cod_cliente, p.pasta
@@ -416,7 +430,22 @@ internal sealed partial class BillingArrangementsPreload
             // The Caso's currency through Indicators' legacy currencies (R → BRL); none with an ISO code: kept as it is (a new group the
             // firm's default, as a placeholder), with a Data Issue on its Matters and a Problem, never a guess.
             var currency = _sisjuriCurrencies.IsoFor(mother.Currency);
-            var terms = MethodTermsFor(mother with { CapCurrency = _sisjuriCurrencies.IsoFor(mother.CapCurrency) }, FeeTypeFor(mother));
+            // Fixed-fee terms with their correction (billing-methods-m3b.md §6.1): with the correction mapped the base is VALORBASE (the
+            // platform corrects it), so a Misto allowance takes it too instead of SISJURI's stored VALORATUALIZADO.
+            var fixedTerms = FixedTermsFor(mother, FeeTypeFor(mother));
+            foreach (var (issue, value) in fixedTerms.Issues)
+            {
+                Find(mother.Key, issue, value);
+            }
+
+            if (fixedTerms.Stale is { } stale)
+            {
+                report.Warning(CorrectionStaleLegacy, mother.Key);
+                context.Progress($"billing.arrangements: {CorrectionStaleLegacy} {mother.Key}: {stale}");
+            }
+
+            var terms = MethodTermsFor(mother with { CapCurrency = _sisjuriCurrencies.IsoFor(mother.CapCurrency), UpdatedBase = fixedTerms.Corrected ? null : mother.UpdatedBase },
+                FeeTypeFor(mother)) with { FixedFee = fixedTerms.Terms };
             if (terms.Invalid is { } invalidTerms)
             {
                 Find(mother.Key, MatterPayorIssues.MethodTermsInvalid, invalidTerms);
@@ -434,7 +463,7 @@ internal sealed partial class BillingArrangementsPreload
                         ?? [new PayorData(client.PersonId, null, 100m)];
                     arrangement = BillingArrangement.Create(motherMatter.ClientId, (nextCode++).ToString("D4", CultureInfo.InvariantCulture),
                         new ArrangementData(GroupName(mother), feeType, currency ?? BillingArrangement.DefaultCurrency, BillingArrangement.DefaultLanguage, null, null, null,
-                            Presentation: presentation, Excess: terms.Excess, Minimum: terms.Minimum, Caps: terms.Caps), initial, Actor, now);
+                            FixedFee: terms.FixedFee, Presentation: presentation, Excess: terms.Excess, Minimum: terms.Minimum, Caps: terms.Caps), initial, Actor, now);
                     arrangement.SetLegacyKey(GroupSource, group.LegacyKey);
                     arrangement.MarkCapsFromPreload(terms.CapsFromPreload);
                     if (shares is not null)
@@ -569,13 +598,14 @@ internal sealed partial class BillingArrangementsPreload
         }
 
         var data = new ArrangementData(name, feeType ?? arrangement.FeeTypeId, currency ?? arrangement.Currency, arrangement.InvoiceLanguage, arrangement.CoverLetterLanguage,
-            arrangement.Narrative, arrangement.Notes, Presentation: presentation, Excess: terms.Excess, Minimum: terms.Minimum, Caps: terms.Caps);
+            arrangement.Narrative, arrangement.Notes, FixedFee: terms.FixedFee, Presentation: presentation, Excess: terms.Excess, Minimum: terms.Minimum, Caps: terms.Caps);
         // Compared as sets (Person and share, sorted): the database returns owned rows in no particular order.
         var samePayors = payors is null || (payors.Select(p => (p.PersonId, p.Share)).Order().SequenceEqual(arrangement.Payors.Select(p => (p.PersonId, p.Share)).Order())
             && payors.All(p => p.Contacts is null || arrangement.Payors.First(a => a.PersonId == p.PersonId).Contacts.Select(c => c.PersonId).Order().SequenceEqual(p.Contacts.Select(c => c.PersonId).Order())));
         var same = BillingArrangement.Normalize(name) == arrangement.Name && data.FeeTypeId == arrangement.FeeTypeId && data.Currency == arrangement.Currency
             && (presentation is null || (presentation.Mode == arrangement.Presentation && presentation.PresentedAsMatterId == arrangement.PresentedAsMatterId))
             && terms.Excess == arrangement.Excess && terms.Minimum == arrangement.Minimum && terms.Caps == arrangement.Caps
+            && (terms.FixedFee is null || terms.FixedFee == arrangement.FixedFee)
             && terms.CapsFromPreload == arrangement.CapsFromPreload;
         // From now on the Payors are Billing's to keep (Legal's step stops restoring the Matter's legacy Payor): set once, first run only.
         var owned = payors is not null && !arrangement.PayorsSetByBillingPreload;
@@ -897,6 +927,9 @@ internal sealed partial class BillingArrangementsPreload
     /// <param name="Invalid">The legacy value of an out-of-range <c>LIMHORADESC</c>, for the Data Issue.</param>
     private sealed record MethodTermsSet(ExcessTerms Excess, MinimumTerms Minimum, CapTerms Caps, string? Invalid)
     {
+        /// <summary>The mother's fixed-fee terms for the fixed, mixed and minimum-value Fee Types; null keeps the arrangement's.</summary>
+        public FixedFeeTerms? FixedFee { get; init; }
+
         /// <summary>The overall cap came from SISJURI: its consumption there is still to be brought over by the cap slice.</summary>
         public bool CapsFromPreload => Caps.OverallAmount is not null;
     }
@@ -951,6 +984,24 @@ internal sealed partial class BillingArrangementsPreload
         decimal? Base = null, decimal? UpdatedBase = null, string? CapCurrency = null, decimal? CapOpening = null, decimal? InvoiceCap = null,
         bool FeesStopped = false, bool ExpensesStopped = false)
     {
+        /// <summary>The fixed-fee terms (<c>CasoCondicoesTipoFatFA.dfm</c>): currency, billing periodicity, reference period, first due date, base date.</summary>
+        public string? FixedCurrency { get; init; }
+        public decimal? FixedMonths { get; init; }
+        public DateOnly? ReferenceStart { get; init; }
+        public DateOnly? ReferenceEnd { get; init; }
+        public DateOnly? FirstDue { get; init; }
+        public DateOnly? BaseDate { get; init; }
+
+        /// <summary>The correction: <c>TIPOCORRECAO</c> (N/I/T), <c>INDICECONV</c>, <c>TABELACONV</c>, <c>PERCORRECAO</c> (months), and <c>DATAATUALIZACAO</c>.</summary>
+        public string? CorrectionType { get; init; }
+        public string? CorrectionIndex { get; init; }
+        public string? CorrectionTable { get; init; }
+        public decimal? CorrectionMonths { get; init; }
+        public DateOnly? UpdatedOn { get; init; }
+        public bool OpenEnded { get; init; }
+        public bool AtMatterEnd { get; init; }
+        public string? FixedDescription { get; init; }
+
         /// <summary>
         /// Billing Stopped as SISJURI flags it (BA §4.4): <c>ENC_HONOR</c> stops fees; <c>ENC_DESP</c> stops expenses and flat-fee services, as
         /// SISJURI's own sync maps it to LegalDesk 12 (<c>CContratos_SSJR</c>, S05:35028-35087). Success fees have no flag.
@@ -974,7 +1025,25 @@ internal sealed partial class BillingArrangementsPreload
                 Text(values, "IDIOMA"), Text(values, "IDIOMA_CARTA_COB"), Text(values, "TITULO"), Text(values, "TPCOBHORA") == "S", Text(values, "TPCOBFIXO") == "S",
                 Text(values, "TPCOBNCOBRAR") == "S", Text(values, "TIPOCOBEXCE"), Text(values, "EXCEDENTEFIXO") == "S", Number("VALORLIMITEHORA"),
                 Number("PERCOBEXCEDENTE"), Number("LIMHORADESC"), Number("VALORBASE"), Number("VALORATUALIZADO"), Text(values, "MOEDALIMITEHORA")?.Trim().ToUpperInvariant(),
-                Number("SALDOINICIALHORA"), Number("VALORLIMITEFAT"), Text(values, "ENC_HONOR")?.Trim() == "S", Text(values, "ENC_DESP")?.Trim() == "S");
+                Number("SALDOINICIALHORA"), Number("VALORLIMITEFAT"), Text(values, "ENC_HONOR")?.Trim() == "S", Text(values, "ENC_DESP")?.Trim() == "S")
+            {
+                FixedCurrency = Text(values, "MOEDACOND")?.Trim(),
+                FixedMonths = Number("PERCOBFIXO"),
+                ReferenceStart = Day("DATAREFINI"),
+                ReferenceEnd = Day("DATAREFFIM"),
+                FirstDue = Day("DATA_VENC"),
+                BaseDate = Day("DATA_BASE"),
+                UpdatedOn = Day("DATAATUALIZACAO"),
+                CorrectionType = Text(values, "TIPOCORRECAO"),
+                CorrectionIndex = Text(values, "INDICECONV"),
+                CorrectionTable = Text(values, "TABELACONV"),
+                CorrectionMonths = Number("PERCORRECAO"),
+                OpenEnded = Text(values, "PARCELAFIXA")?.Trim() == "S",
+                AtMatterEnd = Text(values, "FINALCASO")?.Trim() == "S",
+                FixedDescription = Text(values, "DESCRICAORELAT"),
+            };
+
+            DateOnly? Day(string column) => Text(values, column) is { } t ? DateOnly.ParseExact(t.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
         }
     }
 }

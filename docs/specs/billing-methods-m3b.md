@@ -161,7 +161,15 @@ The unit loads the rates and index values it needs **once per batch** (ADR-0047 
 - **`billing-method-not-available` is no longer raised**; an arrangement without a Fee Type raises `arrangement-not-ready`. Open issues of that code are resolved after the Tenant's migrations (`RetiredIssueCodes`); the code stays known, and explained in the guide, for those raised before.
 - **`missing-exchange-rate`**: one issue per Matter and month; when a unit misses several pairs there, every pair is listed under `pairs`.
 - **"Data do câmbio"** is `exchange_rate_date` (`IssueDate` default, `PrebillDate`; an enum list field). Recorded only: nothing reads it before milestone 5, and the guide says so.
-- **Not built yet:** the Pre-load of `RCR.PASTA`'s correction terms (§6.1; the fixed-fee terms of `RCR.PASTA` themselves are not mapped yet), so `correction-periodicity-under-a-year` and `correction-stale-legacy` wait for it. The arrangement form warns under 12 months (§3.3.1).
+- The arrangement form warns under 12 months (§3.3.1).
+
+**As built (Pre-load of the fixed-fee terms, 2026-12-03).** Step `billing.arrangements`, SISJURI side: the mother Caso's fixed-fee terms now go on the group's arrangement (and a Caso alone's own) for the fixed, mixed and minimum-value Fee Types: currency (`MOEDACOND`, else `MOEDA`), base value, base date (`DATA_BASE`), billing periodicity (`PERCOBFIXO`), reference period (`DATAREFINI`, `DATAREFFIM`), first due date (`DATA_VENC`), open-ended (`PARCELAFIXA`), at the end of the Matter (`FINALCASO`), description (`DESCRICAORELAT`) and the correction:
+- `TIPOCORRECAO` `I` → *Index*, `INDICECONV` matched to the Tenant's index the Indicators Pre-load brought (`ICorrectionIndexes.ByLegacyCodeAsync`, so SISJURI's `IGP-M` is the seeded `IGPM`), periodicity `PERCORRECAO`; `T` → *ConversionTable*, `TABELACONV`'s `RCR.TABCONV` row giving the pair (`CODIGO2` → `CODIGO`, as ISO codes). Anything missing (index or table not found, periodicity null or 0 for an index, no base date) → *None* with Data Issue `correction-terms-incomplete` listing the legacy columns, on each member Matter.
+- An index correction every 1-11 months is kept, with Data Issue `correction-periodicity-under-a-year` (DE answer 1a).
+- **The base.** With the correction mapped, the base value and a Misto value allowance are `VALORBASE` (the platform corrects them); without it they stay `nvl(VALORATUALIZADO, VALORBASE)`, the value SISJURI bills. With an index correction, a stored `VALORATUALIZADO` that differs from `Correction.Apply` at its `DATAATUALIZACAO` gives the warning `correction-stale-legacy` (Intentional Divergence; the step's progress log shows both values). Not compared when a month it needs has no value.
+- Pending instalments keep their `VALORATUALIZADO` as their corrected value (PE §6.1); with the correction mapped emission recomputes it, so their stale check is not repeated.
+- A re-run writes nothing when the terms didn't change. The synthetic `RCR.PASTA` gains these columns (`07-rcr-fixed-terms-synthetic.sql`); `SisjuriArrangementsPreloadTests` sets them on group 103/1.
+- **Not yet:** LegalDesk 12's `_FX` correction terms (`LD_BACKOFFICE = L`), and the Readiness Scan counts per `TIPOCORRECAO`.
 
 ### 3.7 Stored state
 

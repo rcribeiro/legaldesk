@@ -359,6 +359,12 @@ export const dataIssueMessages = defineMessages({
     "method-terms-invalid": "Condição do misto ou do valor mínimo inválida",
     "method-terms-invalid.help":
       "O valor do SISJURI ao lado (horas ou percentual do excedente) está fora do permitido, então a franquia do misto ou o cálculo do valor mínimo ficou em branco. Preencha na regra de faturamento e salve.",
+    "correction-terms-incomplete": "Correção do fixo incompleta",
+    "correction-terms-incomplete.help":
+      "No SISJURI o honorário fixo era corrigido, mas falta o índice ou a tabela de conversão (ou ela não veio), a periodicidade da correção ou a data-base. A regra veio sem correção. Preencha a correção na regra de faturamento e salve.",
+    "correction-periodicity-under-a-year": "Correção do fixo em menos de 12 meses",
+    "correction-periodicity-under-a-year.help":
+      "A correção do honorário fixo veio do SISJURI com periodicidade menor que 12 meses. A Lei 10.192/2001, art. 2º, § 1º, considera nula a correção com periodicidade inferior a um ano em contratos no Brasil. A regra foi mantida assim: confira o contrato e salve a regra.",
     "matter-discount-invalid": "Desconto do caso fora do limite",
     "matter-discount-invalid.help":
       "O desconto do caso no SISJURI (ao lado) fica fora de −99,99% a 100%: o caso ficou sem desconto. Informe o desconto certo na regra de faturamento e salve.",
@@ -774,6 +780,12 @@ export const dataIssueMessages = defineMessages({
     "method-terms-invalid": "Invalid mixed or minimum fee term",
     "method-terms-invalid.help":
       "The previous system's value shown (hours or excess percentage) is out of range, so the mixed fee allowance or the minimum fee calculation was left blank. Fill it in on the billing arrangement and save.",
+    "correction-terms-incomplete": "Incomplete flat fee adjustment",
+    "correction-terms-incomplete.help":
+      "In SISJURI the flat fee was adjusted, but the index or conversion table (or it wasn't brought over), the adjustment frequency or the base date is missing. The arrangement came without adjustment. Fill in the adjustment on the billing arrangement and save.",
+    "correction-periodicity-under-a-year": "Flat fee adjusted more often than every 12 months",
+    "correction-periodicity-under-a-year.help":
+      "The flat fee adjustment came from SISJURI with a frequency under 12 months. Brazilian Law 10.192/2001, art. 2, § 1, voids adjustments more frequent than once a year in contracts in Brazil. The arrangement was kept as it was: check the contract and save the arrangement.",
     "matter-discount-invalid": "Matter discount out of range",
     "matter-discount-invalid.help":
       "The matter's discount in SISJURI (shown) is outside −99.99% to 100%: the matter came over without a discount. Enter the right discount on the billing arrangement and save it.",
@@ -1192,6 +1204,12 @@ export const dataIssueMessages = defineMessages({
     "method-terms-invalid": "Condición del mixto o del valor mínimo inválida",
     "method-terms-invalid.help":
       "El valor del sistema anterior que se muestra (horas o porcentaje del excedente) está fuera de rango, así que la franquicia del mixto o el cálculo del valor mínimo quedó en blanco. Complétalo en el acuerdo de facturación y guarda.",
+    "correction-terms-incomplete": "Actualización del fijo incompleta",
+    "correction-terms-incomplete.help":
+      "En SISJURI el honorario fijo se actualizaba, pero falta el índice o la tabla de conversión (o no se trajo), la periodicidad de la actualización o la fecha base. El acuerdo vino sin actualización. Completa la actualización en el acuerdo de facturación y guarda.",
+    "correction-periodicity-under-a-year": "Actualización del fijo en menos de 12 meses",
+    "correction-periodicity-under-a-year.help":
+      "La actualización del honorario fijo vino de SISJURI con periodicidad menor de 12 meses. La Ley brasileña 10.192/2001, art. 2, § 1, declara nula la actualización con periodicidad inferior a un año en contratos en Brasil. El acuerdo se mantuvo así: revisa el contrato y guarda el acuerdo.",
     "matter-discount-invalid": "Descuento del asunto fuera de rango",
     "matter-discount-invalid.help":
       "El descuento del asunto en SISJURI (al lado) está fuera de −99,99% a 100%: el asunto llegó sin descuento. Ingresa el descuento correcto en el acuerdo de facturación y guárdalo.",

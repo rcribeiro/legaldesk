@@ -12,6 +12,11 @@ internal sealed class CorrectionIndexService(IndicatorsDbContext db, TimeProvide
     public Task<CorrectionIndexRef?> FindAsync(string code, CancellationToken cancellationToken) =>
         db.CorrectionIndexes.AsNoTracking().Where(i => i.Code == code).Select(i => new CorrectionIndexRef(i.Id, i.Code, i.Name, i.Active)).SingleOrDefaultAsync(cancellationToken)!;
 
+    public async Task<IReadOnlyDictionary<string, CorrectionIndexRef>> ByLegacyCodeAsync(string legacySource, CancellationToken cancellationToken) =>
+        (await db.CorrectionIndexes.AsNoTracking().Where(i => i.LegacySource == legacySource && i.LegacyId != null)
+            .Select(i => new { i.LegacyId, Ref = new CorrectionIndexRef(i.Id, i.Code, i.Name, i.Active) }).ToListAsync(cancellationToken))
+        .ToDictionary(x => x.LegacyId!, x => x.Ref, StringComparer.Ordinal);
+
     public async Task<IndexSeries?> SeriesAsync(string code, DateOnly fromMonth, DateOnly toMonth, CancellationToken cancellationToken)
     {
         var index = await db.CorrectionIndexes.AsNoTracking().Where(i => i.Code == code)
