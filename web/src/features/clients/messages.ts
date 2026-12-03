@@ -88,7 +88,7 @@ export const clientMessages = defineMessages({
     lookupCnpjOnly: "A busca de dados só funciona com CNPJ: não existe consulta pública de CPF.",
     duplicateHint:
       "Este CNPJ/CPF já pertence a uma pessoa cadastrada. Você pode cadastrar este cliente como filial dela.",
-    codeHelp: "Dado pelo sistema ao salvar; não muda depois.",
+    codeHelp: "O código do cliente; não muda depois de salvo.",
     kindHelp: "Pessoa jurídica pede CNPJ e pessoa física, CPF. Estrangeira não pede documento brasileiro.",
     nameHelp: "Como consta no documento: a razão social da empresa ou o nome completo da pessoa.",
     tradeNameHelp: "O nome pelo qual a empresa é conhecida. A busca de clientes também o encontra.",
@@ -193,7 +193,7 @@ export const clientMessages = defineMessages({
     lookupCnpjOnly: "Look up works with a CNPJ only: there's no public CPF lookup.",
     duplicateHint:
       "This CNPJ/CPF already belongs to a registered person. You can add this client as one of its branches.",
-    codeHelp: "Assigned when the client is saved; it never changes.",
+    codeHelp: "The client's code; it never changes once saved.",
     kindHelp: "A company needs a CNPJ and an individual a CPF. A foreign entity needs no Brazilian tax ID.",
     nameHelp: "As on the official records: the company's legal name or the person's full name.",
     tradeNameHelp: "The name the company does business as. Client search finds it too.",
@@ -301,7 +301,7 @@ export const clientMessages = defineMessages({
     lookupCnpjOnly: "La búsqueda solo funciona con CNPJ: no existe una consulta pública de CPF.",
     duplicateHint:
       "Este CNPJ/CPF ya pertenece a una persona registrada. Puedes registrar este cliente como una de sus sucursales.",
-    codeHelp: "Lo asigna el sistema al guardar; no cambia después.",
+    codeHelp: "El código del cliente; no cambia después de guardarlo.",
     kindHelp: "Persona jurídica pide CNPJ y persona física, CPF. Extranjera no pide documento brasileño.",
     nameHelp: "Como figura en el documento: la razón social de la empresa o el nombre completo de la persona.",
     tradeNameHelp: "El nombre con el que se conoce a la empresa. La búsqueda de clientes también lo encuentra.",
