@@ -192,6 +192,17 @@ public sealed class PrebillMatter
     /// </summary>
     public bool SpreadPending { get; private set; }
 
+    /// <summary>The re-spread's result for this section (prebill-review §3.8.4): its amounts, lines added or taken, and a new amounts version.</summary>
+    internal void Respread(decimal gross, decimal discounts, int linesAdded)
+    {
+        FeesGross = gross;
+        Discounts = discounts;
+        FeesNet = gross - discounts;
+        Lines += linesAdded;
+        SpreadPending = false;
+        AmountsVersion++;
+    }
+
     internal static PrebillMatter Create(Guid prebillId, Guid matterId, int position, decimal feesGross, decimal discounts, decimal expenses, int lines, int minutes, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(now),
@@ -470,6 +481,14 @@ public sealed class PrebillPayorTotal
         PersonId = payor?.PersonId;
         Share = payor?.Share;
         OwnDiscountPercent = payor?.OwnDiscountPercent;
+    }
+
+    /// <summary>The Payor's sums as the re-spread computed them (prebill-review §3.8.4).</summary>
+    internal void Set(decimal gross, decimal discounts)
+    {
+        Gross = gross;
+        Discounts = discounts;
+        Net = gross - discounts;
     }
 
     /// <summary>The Payor as <see cref="PrebillMath.SplitSection"/> takes it.</summary>

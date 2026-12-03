@@ -1,4 +1,3 @@
-using System.Text.Json;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Platform.Jobs.Contracts;
@@ -133,9 +132,17 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
             }
         }
 
-        var wantedPayors = terms.Payors.Select((p, n) => (Position: n + 1, Gross: math.Payors.Where(x => x.PayorId == p.PayorId).Sum(x => x.Gross),
-            Discounts: math.Payors.Where(x => x.PayorId == p.PayorId).Sum(x => x.Discounts))).ToList();
-        var payorsChanged = wantedPayors.Where(w => payorTotals.FirstOrDefault(t => t.PayorPosition == w.Position) is not { } t || t.Gross != w.Gross || t.Discounts != w.Discounts || t.Net != w.Gross - w.Discounts).ToList();
+        // Each Payor's sums in one pass over the Payor × Matter parts (250,000 at 500 × 500), never one pass per Payor.
+        var sums = new Dictionary<Guid, (decimal Gross, decimal Discounts)>(terms.Payors.Count);
+        foreach (var part in math.Payors)
+        {
+            var acc = sums.GetValueOrDefault(part.PayorId);
+            sums[part.PayorId] = (acc.Gross + part.Gross, acc.Discounts + part.Discounts);
+        }
+
+        var storedPayors = payorTotals.ToDictionary(t => t.PayorPosition);
+        var wantedPayors = terms.Payors.Select((p, n) => (Position: n + 1, sums.GetValueOrDefault(p.PayorId).Gross, sums.GetValueOrDefault(p.PayorId).Discounts)).ToList();
+        var payorsChanged = wantedPayors.Where(w => storedPayors.GetValueOrDefault(w.Position) is not { } t || t.Gross != w.Gross || t.Discounts != w.Discounts || t.Net != w.Gross - w.Discounts).ToList();
         var storedTotals = await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebillId, ct);
         var totalsChanged = storedTotals.FeesGross != math.Totals.Gross || storedTotals.Discounts != math.Totals.Discounts || storedTotals.FeesNet != math.Totals.Net;
         var capMoves = await CapMovesAsync(prebillId, terms, math, ct);
@@ -189,27 +196,23 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
                 lineCounts[s.MatterId] = want.Count(w => !have.Any(h => h.Kind == w.Kind && h.SourceId == w.SourceId)) - gone.Count;
             }
 
-            await db.SaveChangesAsync(ct);
-            db.ChangeTracker.Clear();
-            foreach (var s in changed)
+            // Sections and Payor totals through the change tracker: EF batches the UPDATEs (a few round trips for 500 rows).
+            var changedIds = changed.Select(x => x.Id).ToList();
+            foreach (var row in await db.PrebillMatters.Where(x => x.PrebillId == prebillId && changedIds.Contains(x.Id)).ToListAsync(ct))
             {
-                var m = amounts.GetValueOrDefault(s.MatterId);
-                var (gross, disc) = (m?.Gross ?? 0m, m?.Discounts ?? 0m);
-                var added = lineCounts[s.MatterId];
-                await db.PrebillMatters.Where(x => x.Id == s.Id).ExecuteUpdateAsync(u => u
-                    .SetProperty(x => x.FeesGross, gross)
-                    .SetProperty(x => x.Discounts, disc)
-                    .SetProperty(x => x.FeesNet, gross - disc)
-                    .SetProperty(x => x.Lines, x => x.Lines + added)
-                    .SetProperty(x => x.SpreadPending, false)
-                    .SetProperty(x => x.AmountsVersion, x => x.AmountsVersion + 1), ct);
+                var m = amounts.GetValueOrDefault(row.MatterId);
+                row.Respread(m?.Gross ?? 0m, m?.Discounts ?? 0m, lineCounts[row.MatterId]);
             }
 
-            foreach (var p in payorsChanged)
+            var positionsChanged = payorsChanged.Select(p => p.Position).ToList();
+            var wanted = payorsChanged.ToDictionary(p => p.Position);
+            foreach (var row in await db.PrebillPayorTotals.Where(t => t.PrebillId == prebillId && positionsChanged.Contains(t.PayorPosition)).ToListAsync(ct))
             {
-                await PrebillLocks.GuardAsync(() => db.PrebillPayorTotals.Where(t => t.PrebillId == prebillId && t.PayorPosition == p.Position).ExecuteUpdateAsync(u => u
-                    .SetProperty(t => t.Gross, p.Gross).SetProperty(t => t.Discounts, p.Discounts).SetProperty(t => t.Net, p.Gross - p.Discounts), ct));
+                row.Set(wanted[row.PayorPosition].Gross, wanted[row.PayorPosition].Discounts);
             }
+
+            await PrebillLocks.GuardAsync(async () => await db.SaveChangesAsync(ct));
+            db.ChangeTracker.Clear();
 
             var addedLines = lineCounts.Values.Sum();
             await PrebillLocks.GuardAsync(() => db.PrebillTotals.Where(t => t.PrebillId == prebillId).ExecuteUpdateAsync(u => u
@@ -334,11 +337,26 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
 
     private static bool SameDiscounts(IEnumerable<PrebillDiscount> stored, IEnumerable<PrebillDraftDiscount> wanted)
     {
-        static string Key(Guid? payor, string source, Guid? sourceId, decimal? percent, decimal @base, decimal amount, int position, DateOnly? month) =>
-            JsonSerializer.Serialize(new object?[] { payor, source, sourceId, percent / 1.0000m, @base / 1.00m, amount / 1.00m, position, month });
-        var a = stored.Select(d => Key(d.PayorId, d.Source, d.SourceId, d.Percent, d.Base, d.Amount, d.Position, d.Month)).Order(StringComparer.Ordinal).ToList();
-        var b = wanted.Select(d => Key(d.PayorId, d.Source, d.SourceId, d.Percent, d.Base, d.Amount, d.Position, d.Month)).Order(StringComparer.Ordinal).ToList();
-        return a.SequenceEqual(b, StringComparer.Ordinal);
+        // Decimals compare by value (2.50 == 2.5), so a stored row equals the computed one whatever its scale.
+        var a = stored.Select(d => (d.PayorId, d.Source, d.SourceId, d.Percent, d.Base, d.Amount, d.Position, d.Month)).ToList();
+        var b = wanted.Select(d => (d.PayorId, d.Source, d.SourceId, d.Percent, d.Base, d.Amount, d.Position, d.Month)).ToList();
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+
+        var left = a.GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
+        foreach (var x in b)
+        {
+            if (!left.TryGetValue(x, out var n) || n == 0)
+            {
+                return false;
+            }
+
+            left[x] = n - 1;
+        }
+
+        return true;
     }
 
     private static bool SameLines(IEnumerable<StoredArrangementLine> stored, IEnumerable<StoredArrangementLine> wanted)
