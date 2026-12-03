@@ -412,6 +412,8 @@ export function KeysetPager({
   previousLabel,
   nextLabel,
   label,
+  pageSize,
+  onPageSize,
 }: {
   /** The first row's place (1-based); `shown` rows from there. */
   from: number;
@@ -424,6 +426,9 @@ export function KeysetPager({
   previousLabel?: string;
   nextLabel?: string;
   label: string;
+  /** With `onPageSize`: the "Por página" choice, as on `Pagination` (a new size starts again at the first page). */
+  pageSize?: number;
+  onPageSize?: (size: number) => void;
 }) {
   const { m, format, count } = useI18n(listMessages);
   const id = useId();
@@ -442,6 +447,25 @@ export function KeysetPager({
         <span className="mr-auto text-xs text-muted-foreground tabular-nums" data-testid="pager-position">
           {position}
         </span>
+        {pageSize !== undefined && onPageSize && (
+          <label className="flex items-center gap-1 text-xs text-muted-foreground">
+            {m.perPage}
+            <Select
+              className="h-7 w-20"
+              value={String(pageSize)}
+              onChange={(e) => {
+                onPageSize(Number(e.target.value));
+                toTop();
+              }}
+            >
+              {[10, 25, 50, 100].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
         <span title={hasPrevious ? undefined : m.onFirstPage}>
           <Button
             variant="outline"

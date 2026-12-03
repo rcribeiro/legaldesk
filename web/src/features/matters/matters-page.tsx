@@ -7,7 +7,7 @@ import {
   FilterBar,
   ListError,
   ResultCount,
-  Pagination,
+  KeysetPager,
   RowActionsTrigger,
   SkeletonRows,
   StatusTabs,
@@ -17,7 +17,7 @@ import { accessMessages } from "@/auth/access-messages";
 import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
 import { ExportButton, SortableTh } from "@/components/list/sort-filter";
-import { useListUrl } from "@/components/list/use-list-url";
+import { useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -70,6 +70,8 @@ type MatterPage = {
     billingArrangements?: { id: string; code: string; name: string; active: boolean; kinds: ItemKind[] }[] | null;
   }[];
   total: number;
+  /** The cursor of the next page (after=), null on the last one: keyset pages, never OFFSET (ADR-0048). */
+  next: string | null;
   pageSize: number;
   counts: { open: number; closed: number; all: number };
 };
@@ -107,11 +109,11 @@ export function MattersPage() {
   };
   const parentFilter = { ...useMatterFilter("parentMatterId", m.parentMatter, conditions), nullable: true };
   const arrangementFilter = useArrangementFilter("billingArrangementId", m.billingArrangements, conditions);
-  const page = Number(params.get("page") ?? "1");
+  const keyset = useKeysetUrl();
   const pageSize = Number(params.get("pageSize") ?? "25");
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
   const filters = new URLSearchParams(Object.fromEntries(Object.entries(values).filter(([, v]) => v))).toString();
-  const result = useApi<MatterPage>(`/api/matters?page=${page}&pageSize=${pageSize}&${filters}${api}`);
+  const result = useApi<MatterPage>(`/api/matters?pageSize=${pageSize}&${filters}${api}${keyset.api}`);
   const partial = result.status === "ok" && result.data.partial === true;
   const clientId = values.clientId ?? "";
   const filtered = FILTER_KEYS.some((k) => k !== "status" && k !== "clientId" && values[k]) || conditions.length > 0;
@@ -183,7 +185,7 @@ export function MattersPage() {
 
       <StatusTabs
         value={values.status ?? ""}
-        onChange={(status) => go({ status, page: "1" })}
+        onChange={(status) => go({ status, page: "" })}
         tabs={[
           {
             value: "Open",
@@ -355,7 +357,20 @@ export function MattersPage() {
             </tbody>
           </DataTable>
           {result.status === "ok" && (
-            <Pagination page={page} pageSize={pageSize} total={result.data.total} onChange={go} />
+            <KeysetPager
+              from={keyset.from}
+              shown={result.data.items.length}
+              total={result.data.total}
+              hasPrevious={keyset.hasPrevious}
+              hasNext={result.data.next !== null}
+              onPrevious={() => keyset.previous(pageSize)}
+              onNext={() => {
+                if (result.data.next) keyset.next(result.data.next, result.data.items.length);
+              }}
+              label={lm.pages}
+              pageSize={pageSize}
+              onPageSize={(size) => go({ pageSize: String(size), page: "" })}
+            />
           )}
         </>
       )}

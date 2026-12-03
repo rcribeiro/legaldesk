@@ -7,7 +7,7 @@ import {
   FilterBar,
   ListError,
   ResultCount,
-  Pagination,
+  KeysetPager,
   RowActionsTrigger,
   SkeletonRows,
   StatusTabs,
@@ -17,7 +17,7 @@ import { accessMessages } from "@/auth/access-messages";
 import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
 import { ExportButton, SortableTh } from "@/components/list/sort-filter";
-import { useListUrl } from "@/components/list/use-list-url";
+import { useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -52,7 +52,8 @@ type ClientPage = {
     clientGroup: EntryRef | null;
   }[];
   total: number;
-  page: number;
+  /** The cursor of the next page (after=), null on the last one: keyset pages, never OFFSET (ADR-0048). */
+  next: string | null;
   pageSize: number;
   counts: { open: number; closed: number; all: number };
 };
@@ -71,11 +72,11 @@ export function ClientsPage() {
   const { params, sort, conditions, go, setSort, isDefaultSort, clearAll, api } = useListUrl("name,code");
   const partnerFilter = useProfessionalFilter("responsiblePartnerId", m.responsiblePartner, conditions);
   const groupFilter = useEntryFilter("client-groups", "clientGroupId", m.clientGroup, conditions);
-  const page = Number(params.get("page") ?? "1");
+  const keyset = useKeysetUrl();
   const pageSize = Number(params.get("pageSize") ?? "25");
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
   const filters = new URLSearchParams(Object.fromEntries(Object.entries(values).filter(([, v]) => v))).toString();
-  const result = useApi<ClientPage>(`/api/clients?page=${page}&pageSize=${pageSize}&${filters}${api}`);
+  const result = useApi<ClientPage>(`/api/clients?pageSize=${pageSize}&${filters}${api}${keyset.api}`);
   const filtered = FILTER_KEYS.some((k) => k !== "status" && values[k]) || conditions.length > 0;
   const stageLabel = (s: string) => ({ Lead: m.stageLead, Prospect: m.stageProspect, Active: m.stageActive })[s] ?? s;
   const kinds = [
@@ -142,7 +143,7 @@ export function ClientsPage() {
 
       <StatusTabs
         value={values.status ?? ""}
-        onChange={(status) => go({ status, page: "1" })}
+        onChange={(status) => go({ status, page: "" })}
         tabs={[
           {
             value: "Open",
@@ -252,7 +253,20 @@ export function ClientsPage() {
             </tbody>
           </DataTable>
           {result.status === "ok" && (
-            <Pagination page={page} pageSize={pageSize} total={result.data.total} onChange={go} />
+            <KeysetPager
+              from={keyset.from}
+              shown={result.data.items.length}
+              total={result.data.total}
+              hasPrevious={keyset.hasPrevious}
+              hasNext={result.data.next !== null}
+              onPrevious={() => keyset.previous(pageSize)}
+              onNext={() => {
+                if (result.data.next) keyset.next(result.data.next, result.data.items.length);
+              }}
+              label={lm.pages}
+              pageSize={pageSize}
+              onPageSize={(size) => go({ pageSize: String(size), page: "" })}
+            />
           )}
         </>
       )}

@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 
 import { useI18n } from "@/i18n/i18n";
 
@@ -32,11 +32,20 @@ export function useListUrl(defaultSort = "") {
     /** The list shows its default order (no sort in the URL). */
     isDefaultSort: explicit.length === 0,
     conditions,
-    go: (changes: Record<string, string>, next?: Condition[]) => setParams(withChanges(params, changes, next)),
+    /** Any change but a page turn takes a keyset list back to its first page (the cursor belongs to the old filters). */
+    go: (changes: Record<string, string>, next?: Condition[]) =>
+      setParams(withChanges(params, "after" in changes ? changes : { ...changes, after: "", at: "" }, next)),
     /** Sorts by the keys (none, or the default's: the list's default) and goes back to the first page. */
     setSort: (keys: SortKey[]) => {
       const text = formatSort(keys);
-      setParams(withChanges(params, { sort: text === formatSort(parseSort(defaultSort)) ? "" : text, page: "" }));
+      setParams(
+        withChanges(params, {
+          sort: text === formatSort(parseSort(defaultSort)) ? "" : text,
+          page: "",
+          after: "",
+          at: "",
+        }),
+      );
     },
     /** Leaves only the page itself: no filters, sort, search or paging (for a link the API refuses). */
     clearAll: () => setParams(new URLSearchParams()),
@@ -98,4 +107,40 @@ export function useConditionText(fields: FilterField[]) {
     return `${field.label} ${opLabel(field, c.op)}${value ? ` ${value}` : ""}`;
   };
   return { text, opLabel };
+}
+
+/**
+ * Keyset pages of a list kept in the URL (ADR-0048: never OFFSET): `after` is the cursor the API gave for this page and `at` the
+ * place of its first row, so a link, a reload and Back from a record show the same rows. The cursors of the pages before are
+ * kept in the history entry's state for *Anteriores*; a page opened from a link without them goes back to the first page.
+ * Filters, sort and page size changed through `useListUrl` start again at the first page.
+ */
+export function useKeysetUrl() {
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const after = params.get("after") ?? "";
+  const at = Number(params.get("at") ?? "1");
+  const from = after && Number.isInteger(at) && at > 1 ? at : 1;
+  const state = location.state as { cursors?: unknown } | null;
+  const cursors = Array.isArray(state?.cursors) ? state.cursors.filter((c): c is string => typeof c === "string") : [];
+  return {
+    /** "&after=…" for the API call, or nothing on the first page. */
+    api: after ? `&after=${encodeURIComponent(after)}` : "",
+    /** The first row's place (1-based). */
+    from,
+    hasPrevious: after !== "",
+    /** To the page after this one, which starts `shown` rows later. */
+    next: (cursor: string, shown: number) =>
+      setParams(withChanges(params, { after: cursor, at: String(from + shown) }), {
+        state: { cursors: [...cursors, after] },
+      }),
+    /** To the page before (`pageSize` rows earlier), or the first page when its cursor isn't known. */
+    previous: (pageSize: number) => {
+      const before = cursors.at(-1);
+      const back = before === undefined ? "" : before;
+      setParams(withChanges(params, { after: back, at: back ? String(Math.max(1, from - pageSize)) : "" }), {
+        state: { cursors: cursors.slice(0, -1) },
+      });
+    },
+  };
 }

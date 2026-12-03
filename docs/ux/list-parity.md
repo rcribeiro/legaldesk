@@ -53,6 +53,7 @@ LegalDesk 12 has two grid stacks, both on Telerik Kendo:
 - Enums sort by their declared lifecycle order, never by the stored English name: stage is Lead → Prospect → Active, status is Open → Closed, billing status is Unbilled → Billed → Written off. The same order applies in memory.
 - Empty values come last when ascending and first when descending, as both databases and the in-memory lists do.
 - Every sort ends with a unique key (the id), so pages never overlap or skip rows.
+- Pages are keyset pages, never `OFFSET` (ADR-0048): the API answers `next`, a cursor of the last row's sort keys, and the next request sends it as `after` (`ListCriteria.PageAsync`). A cursor read in another order is refused with 400 `invalid-cursor`.
 - The list's default order shows on its header (arrow and `aria-sort`) when the URL names none.
 
 **Export.**
