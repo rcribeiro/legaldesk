@@ -641,7 +641,8 @@ export function correctionOf(value: string | null): CorrectionTrace | null {
   if (!value) return null;
   try {
     const c = (JSON.parse(value) as { correction?: Partial<CorrectionTrace> | null }).correction;
-    if (!c || typeof c.base !== "number" || typeof c.factor !== "number" || typeof c.corrected !== "number") return null;
+    if (!c || typeof c.base !== "number" || typeof c.factor !== "number" || typeof c.corrected !== "number")
+      return null;
     return {
       kind: c.kind === "conversionTable" ? "conversionTable" : "index",
       index: typeof c.index === "string" ? c.index : null,

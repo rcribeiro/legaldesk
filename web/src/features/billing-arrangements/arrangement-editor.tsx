@@ -619,7 +619,9 @@ export function ArrangementEditor() {
             <Select
               value={settings.exchangeRateDate}
               data-tour="arrangement-exchange-rate-date"
-              onChange={(e) => setSettings({ ...settings, exchangeRateDate: e.target.value as Settings["exchangeRateDate"] })}
+              onChange={(e) =>
+                setSettings({ ...settings, exchangeRateDate: e.target.value as Settings["exchangeRateDate"] })
+              }
             >
               <option value="issue-date">{m["exchangeRateDate.issue-date"]}</option>
               <option value="prebill-date">{m["exchangeRateDate.prebill-date"]}</option>

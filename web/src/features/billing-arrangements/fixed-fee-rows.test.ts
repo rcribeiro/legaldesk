@@ -28,7 +28,10 @@ test("a correction under 12 months warns (Law 10.192/2001 art. 2 §1); the pair 
   const byIndex = fixedFeeBody({ ...row, correctionRateFrom: "USD", correctionRateTo: "BRL" }, "pt-BR");
   assert.equal(byIndex.correctionIndex, "IPCA");
   assert.equal(byIndex.correctionRateFrom, null);
-  const byRate = fixedFeeBody({ ...row, correction: "ConversionTable", correctionRateFrom: "USD", correctionRateTo: "BRL" }, "pt-BR");
+  const byRate = fixedFeeBody(
+    { ...row, correction: "ConversionTable", correctionRateFrom: "USD", correctionRateTo: "BRL" },
+    "pt-BR",
+  );
   assert.equal(byRate.correctionIndex, null);
   assert.deepEqual([byRate.correctionRateFrom, byRate.correctionRateTo], ["USD", "BRL"]);
 });

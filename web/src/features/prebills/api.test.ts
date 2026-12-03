@@ -142,7 +142,17 @@ test("a converted line's amount and the day a rate is asked for (billing-methods
 
 test("a corrected line's trace is read from its text (billing-methods-m3b.md §3.3)", () => {
   const trace = correctionOf(
-    JSON.stringify({ number: 2, correction: { kind: "index", index: "IPCA", base: 10000, factor: 1.01204706, corrected: 10120.47, months: [{ month: "2026-10-01", rate: 0.5 }] } }),
+    JSON.stringify({
+      number: 2,
+      correction: {
+        kind: "index",
+        index: "IPCA",
+        base: 10000,
+        factor: 1.01204706,
+        corrected: 10120.47,
+        months: [{ month: "2026-10-01", rate: 0.5 }],
+      },
+    }),
   );
   assert.equal(trace?.corrected, 10120.47);
   assert.equal(trace?.months.length, 1);

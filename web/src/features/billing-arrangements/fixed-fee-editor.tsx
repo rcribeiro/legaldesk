@@ -194,7 +194,11 @@ export function FixedFeeTermsEditor({
           </p>
         )}
         {correctionUnderAYear(value) && (
-          <p role="status" className="flex items-start gap-1 text-xs text-warning md:col-span-4" data-testid="fixed-correction-under-a-year">
+          <p
+            role="status"
+            className="flex items-start gap-1 text-xs text-warning md:col-span-4"
+            data-testid="fixed-correction-under-a-year"
+          >
             <Icon name="warning" size="sm" /> {m.fixedCorrectionUnderAYear}
           </p>
         )}
