@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Table } from "@/components/ui/table";
+import { useAccess } from "@/auth/access";
 import { useMyProfessional } from "@/features/time-entries/api";
 import { formatDecimalHours } from "@/features/time-entries/duration";
 import { useI18n } from "@/i18n/i18n";
@@ -43,6 +44,7 @@ export function PrebillSectionPage() {
   const summary = useGet<Prebill>(`/api/prebills/${id}`, version);
   const detail = useGet<PrebillSectionDetail>(`/api/prebills/${id}/matters/${matterId}`, version);
   const [payorsOpen, setPayorsOpen] = useState(false);
+  const { can } = useAccess();
 
   if (summary.status === "error" && summary.httpStatus === 403) return <EmptyState icon="lock" title={m.noAccess} />;
   if (summary.status === "error") return <EmptyState icon="search_off" title={m.notFound} />;
@@ -175,11 +177,24 @@ export function PrebillSectionPage() {
           key={`${prebill.id}-${section.position}`}
           prebillId={prebill.id}
           position={section.position}
-          total={section.lines}
+          total={detail.data.lineRows}
           currency={prebill.currency}
           amounts={amounts}
           label={format(m.gridLabel, { code: section.matterCode })}
           hours={hours}
+          editing={{
+            matterId: section.matterId,
+            contentVersion: section.review?.contentVersion ?? 0,
+            ctx: {
+              prebillState: prebill.state,
+              review: section.review,
+              me: myProfessional?.id ?? null,
+              reviewAny: can("prebills.review-edit"),
+              can,
+            },
+            feesGross: section.feesGross,
+            onEdited: () => setVersion((v) => v + 1),
+          }}
         />
       </section>
     </section>

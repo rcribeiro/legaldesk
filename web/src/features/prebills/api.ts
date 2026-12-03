@@ -226,6 +226,8 @@ export type PrebillSectionDetail = {
   concludedAt: string | null;
   returnedBy: string | null;
   returnedAt: string | null;
+  /** Every line of the section, non-billable ones included: the lines grid's length. */
+  lineRows: number;
 };
 
 /** The sections per state on the summary (prebill-review §3.15 cards). */
@@ -377,6 +379,24 @@ export type PrebillLine = {
   reviewState: string | null;
   /** JSON: number, reference ("yyyy-MM-dd/yyyy-MM-dd"), baseValue, correctedValue, description. */
   instalment: string | null;
+  /** In the totals, or kept visible out of them (non-billable on this Pre-bill, struck through). */
+  state: "Billable" | "NonBillable";
+  /** Changed by a reviewer since it joined: the originals are set. */
+  edited: boolean;
+  /** The Billable Time stored on the entry when the line joined (null: it followed the Worked Time); only when edited. */
+  originalMinutes: number | null;
+  /** The line's value when it joined; only when edited, with amounts. */
+  originalValue: number | null;
+  workedMinutes: number | null;
+  productiveMinutes: number | null;
+  billable: boolean | null;
+  activityTypeId: string | null;
+  /** Who did the work (the billed-as Professional may differ). */
+  professionalId: string | null;
+  /** The entry's version, sent back with an edit. */
+  entryVersion: number | null;
+  /** The entry's Activity Type bills no time: time edits are refused. */
+  activityZeroesTime: boolean;
 };
 
 export type PrebillLinePage = { items: PrebillLine[]; next: string | null; pageSize: number };
@@ -391,7 +411,8 @@ export type PrebillEvent = {
     | "SectionReopened"
     | "SectionReturned"
     | "ReviewerChanged"
-    | "RolledUp";
+    | "RolledUp"
+    | "Edited";
   at: string;
   by: string;
   version: number;

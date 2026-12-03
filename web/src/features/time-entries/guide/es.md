@@ -208,7 +208,7 @@ Cuando el asunto es de un cliente que **usa facturación electrónica LEDES**, *
 
 ## Tipos de actividad (administradores)
 
-En [Administración › Tipos de actividad](/time-entries/activity-types), agrega los tipos que clasifican cada registro (por ejemplo, Consultoría, Audiencia, Reunión). Edita el nombre en la misma lista. Un tipo **inactivo** ya no puede elegirse, pero los registros que ya lo usan lo conservan. No se eliminan. Sin ningún tipo activo, nadie puede registrar horas. Un tipo puede tener una **descripción predeterminada**, que completa la descripción vacía de un registro nuevo cuando se elige el tipo.
+En [Administración › Tipos de actividad](/time-entries/activity-types), agrega los tipos que clasifican cada registro (por ejemplo, Consultoría, Audiencia, Reunión). Edita el nombre en la misma lista. Un tipo **inactivo** ya no puede elegirse, pero los registros que ya lo usan lo conservan. No se eliminan. Sin ningún tipo activo, nadie puede registrar horas. Un tipo puede tener una **descripción predeterminada**, que completa la descripción vacía de un registro nuevo cuando se elige el tipo. Marca **No factura tiempo** en un tipo que nunca se cobra (cortesía, tiempo interno): cuando un revisor le da ese tipo a un registro en la prefactura, su tiempo facturable pasa a 0 y el registro no factura nada, como en LegalDesk 12. El tiempo trabajado no cambia, y el tiempo facturable de ese registro solo se vuelve a cambiar después de cambiar el tipo.
 
 ## Vacaciones
 

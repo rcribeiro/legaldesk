@@ -208,7 +208,7 @@ When the matter belongs to a client that **uses e-billing**, **Record time** sho
 
 ## Activity types (administrators)
 
-In [Administration › Activity types](/time-entries/activity-types), add the types that classify each entry (for example, Advice, Hearing, Meeting). Edit a name right in the list. An **inactive** type can no longer be chosen, but entries that already use it keep it. Nothing is deleted. With no active type, nobody can record time. A type may have a **default narrative**, which fills a new entry's empty narrative when the type is chosen.
+In [Administration › Activity types](/time-entries/activity-types), add the types that classify each entry (for example, Advice, Hearing, Meeting). Edit a name right in the list. An **inactive** type can no longer be chosen, but entries that already use it keep it. Nothing is deleted. With no active type, nobody can record time. A type may have a **default narrative**, which fills a new entry's empty narrative when the type is chosen. Check **Bills no time** on a type that is never charged (courtesy, internal time): when a reviewer gives an entry that type on a prebill, its billable time becomes 0 and the entry bills nothing, as in LegalDesk 12. The time worked stays, and that entry's billable time can be changed again only after its type is changed.
 
 ## Vacations
 

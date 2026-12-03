@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-import { accessToken, randomCnpj } from "./sign-in";
+import { accessToken, randomCnpj, randomCpf } from "./sign-in";
 
 /**
  * A synthetic fixed-fee Billing Arrangement with one instalment due in February 2025, set up through the API with the page's
@@ -97,12 +97,118 @@ export async function fixedFeeArrangement(page: Page, options: { responsiblePart
   return { clientId: String(client.id), clientName, arrangementId, arrangementCode: arrangement.code };
 }
 
-/** Generates the arrangement's Pre-bill for February 2025 through the API and waits for the batch; returns the Pre-bill's id. */
-export async function generatedPrebill(page: Page, arrangementId: string): Promise<string> {
+/**
+ * A synthetic hourly arrangement with two 1-hour entries in March 2025, set up through the API with an administrator's session (e.g.
+ * ana.admin): a Category with a rate of R$ 400,00 an hour from 2025 in a new rate table, a Professional (no User) in it, a new Client
+ * whose default rate table it is, a Matter on its own (hourly) arrangement, an Activity Type and the entries; then its Pre-bill for
+ * March 2025. A past month, so no other spec's current figures move. Synthetic data only.
+ */
+export async function hourlyPrebill(page: Page) {
+  const headers = { Authorization: `Bearer ${await accessToken(page)}` };
+  const json = async (response: Awaited<ReturnType<Page["request"]["get"]>>, what: string) => {
+    expect(response.ok(), `${what}: HTTP ${response.status()} ${await response.text()}`).toBe(true);
+    return (await response.json()) as Record<string, unknown>;
+  };
+  const post = (path: string, data: unknown) => page.request.post(path, { headers, data });
+  const stamp = String(Date.now() % 100_000_000);
+  const code = `H${stamp}`.slice(0, 10);
+  const category = await json(
+    await post("/api/professional-categories", { code, name: `Categoria ${code}` }),
+    "category",
+  );
+  const table = await json(
+    await post("/api/rate-tables", { code, name: `Tabela ${code}`, currency: "BRL", effectiveFrom: "2025-01-01" }),
+    "rate table",
+  );
+  const created = await json(
+    await page.request.get(`/api/rate-tables/${String(table.id)}`, { headers }),
+    "rate table read",
+  );
+  await json(
+    await page.request.put(`/api/rate-tables/${String(table.id)}/versions/2025-01`, {
+      headers,
+      data: { version: created.version, rates: [{ categoryId: category.id, rate: 400 }] },
+    }),
+    "rates",
+  );
+  const reference = async (path: string) =>
+    ((await json(await page.request.get(path, { headers }), path)) as { items: { id: string }[] }).items[0]!.id;
+  const person = await json(
+    await post("/api/persons", { kind: "Individual", name: `Advogada Horas ${code}`, taxId: randomCpf() }),
+    "person",
+  );
+  const professional = await json(
+    await post("/api/professionals", {
+      personId: person.id,
+      initials: code,
+      startedOn: "2024-01-02",
+      period: {
+        categoryId: category.id,
+        partner: false,
+        dailyHours: 8,
+        officeId: await reference("/api/reference-lists/offices?search=SP-DEMO"),
+        practiceGroupId: await reference("/api/reference-lists/practice-groups?search=CONT"),
+      },
+    }),
+    "professional",
+  );
+  const clientName = `Cliente Horas ${stamp}`;
+  const client = await json(
+    await post("/api/clients", {
+      person: {
+        kind: "Company",
+        name: clientName,
+        taxId: randomCnpj(),
+        addresses: [{ street: "Rua Exemplo", municipalityCode: "3550308", main: true }],
+      },
+    }),
+    "client",
+  );
+  await json(
+    await page.request.put(`/api/clients/${String(client.id)}/rate-default`, {
+      headers,
+      data: { version: 0, rateTableId: table.id },
+    }),
+    "client rate table",
+  );
+  const matter = await json(
+    await post("/api/matters", { clientId: client.id, title: `Consultoria por hora ${stamp}`, openedOn: "2024-01-02" }),
+    "matter",
+  );
+  const coverage = (await json(
+    await page.request.get(`/api/matters/${String(matter.id)}/billing-coverage`, { headers }),
+    "coverage",
+  )) as { kinds: { itemKind: string; arrangement: { id: string } | null }[] };
+  const arrangementId = coverage.kinds.find((k) => k.itemKind === "Fees")!.arrangement!.id;
+  const type = await json(await post("/api/activity-types", { name: `Pesquisa ${code}` }), "activity type");
+  for (const day of ["2025-03-10", "2025-03-11"]) {
+    await json(
+      await post("/api/time-entries", {
+        professionalId: professional.id,
+        matterId: matter.id,
+        activityTypeId: type.id,
+        workedOn: day,
+        minutes: 60,
+        narrative: "Pesquisa fictícia",
+        billable: true,
+      }),
+      "time entry",
+    );
+  }
+  const prebillId = await generatedPrebill(page, arrangementId, { feesFrom: "2025-03-01", feesTo: "2025-03-31" });
+  return { prebillId, matterId: String(matter.id) };
+}
+
+/** Generates the arrangement's Pre-bill (February 2025 by default) through the API and waits for the batch; returns its id. */
+export async function generatedPrebill(
+  page: Page,
+  arrangementId: string,
+  period: { feesFrom: string; feesTo: string } = { feesFrom: "2025-01-01", feesTo: "2025-02-28" },
+): Promise<string> {
   const headers = { Authorization: `Bearer ${await accessToken(page)}` };
   const started = await page.request.post("/api/prebill-batches", {
     headers,
-    data: { arrangementIds: [arrangementId], feesFrom: "2025-01-01", feesTo: "2025-02-28", itemKinds: ["Fees"] },
+    data: { arrangementIds: [arrangementId], ...period, itemKinds: ["Fees"] },
   });
   expect(started.status(), await started.text()).toBe(202);
   const batchId = ((await started.json()) as { id: string }).id;

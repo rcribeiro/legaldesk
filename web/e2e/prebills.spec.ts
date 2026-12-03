@@ -6,7 +6,7 @@ import { accessToken, signIn } from "./sign-in";
 /**
  * Pre-bill screens (docs/specs/prebill-emission.md §3.13, example 18): the Faturista generates a fixed-fee arrangement's
  * Pre-bill from "Gerar pré-faturas", follows the batch, opens the Pre-bill (summary, tabs, its Matter's own page with the
- * virtualized lines) and cancels it with a reason;
+ * virtualized lines, whose review toolbar explains why an instalment line is not edited) and cancels it with a reason;
  * a lawyer has no menu and no access, a Sócio revisor sees the Pre-bill with "Cancelar" disabled and why. Set up through the
  * API with an administrator's session, on the shared demo Tenant, with unique names. Synthetic data only.
  */
@@ -65,6 +65,14 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
   await expect(page).toHaveURL(/\/prebills\/[^/]+\/matters\//);
   await expect(page.getByTestId("prebill-line")).toHaveCount(1);
   await expect(page.getByTestId("prebill-line")).toContainText("Parcela 1");
+  // Review edits (prebill-review §3.4): the toolbar acts on the focused line; an instalment isn't a time entry, so the actions say
+  // why they're unavailable; "?" in the grid lists the keyboard shortcuts.
+  await expect(page.getByRole("toolbar", { name: "Ações nos lançamentos" })).toBeVisible();
+  await expect(page.getByTestId("line-zero")).toBeDisabled();
+  await expect(page.getByTestId("line-zero")).toHaveAttribute("title", "Só lançamentos de horas são alterados aqui.");
+  await page.getByRole("table").getByRole("rowgroup").nth(1).focus();
+  await page.keyboard.press("?");
+  await expect(page.getByTestId("lines-shortcuts")).toContainText("Enter: alterar o tempo revisado");
   await page.getByRole("link", { name: /Pré-fatura \d+/ }).click();
 
   // Cancel with a reason (a DS dialog, never the browser's prompt): confirmed by a banner and the new state.

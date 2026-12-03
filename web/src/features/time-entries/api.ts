@@ -177,7 +177,11 @@ export type ApprovalItemResult = {
 };
 
 export type ApprovalChange = {
-  action: "approve" | "reject" | "undo" | "resubmit";
+  /** Quality: approve, reject, undo, resubmit; billing and Pre-bill review actions otherwise (e.g. "set-day", "restore-original"). */
+  action: string;
+  kind?: "Quality" | "Billing" | "Prebill";
+  /** The fields changed, `[{ field, before, after }]`; a Pre-bill review row names the Pre-bill (`field: "prebill"`). */
+  changes?: { field: string; before: unknown; after: unknown }[] | null;
   status: ApprovalStatus;
   reasons: string | null;
   text: string | null;
@@ -239,6 +243,8 @@ export type ActivityType = {
   legacyId: string | null;
   /** The Default Narrative (docs/specs/timesheet-productivity.md §3.5). */
   defaultNarrative?: string | null;
+  /** Time of this type bills nothing once a Pre-bill reviewer gives it to an entry (LegalDesk 12 ZERA_TEMPO_REVISADO). */
+  zeroesBillableTime?: boolean;
 };
 
 export type MyProfessional = { id: string; initials: string; displayName: string | null; person: { name: string } };

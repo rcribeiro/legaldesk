@@ -118,7 +118,27 @@ El revisor también puede **Pasar al siguiente revisor** o **Devolver al revisor
 
 ## Ver los registros
 
-La página de un asunto muestra los totales y los descuentos del asunto y, en **Registros**, sus horas y cuotas. Desplaza la lista para ver más: la pantalla busca los registros 100 por vez mientras desplazas y mantiene solo los que están cerca de lo que ves, por eso sigue rápida aun en un asunto con decenas de miles de registros. Cada registro muestra la fecha, el tipo de actividad y la descripción, el profesional, las horas facturables, la tarifa, el importe y el estado de la aprobación y de la revisión por asunto al momento de la generación.
+La página de un asunto muestra los totales y los descuentos del asunto y, en **Registros**, sus horas y cuotas. Desplaza la lista para ver más: la pantalla busca los registros 100 por vez mientras desplazas y mantiene solo los que están cerca de lo que ves, por eso sigue rápida aun en un asunto con decenas de miles de registros. Cada registro muestra la fecha, el tipo de actividad y la descripción, el profesional, las horas facturables, la tarifa, el importe y el estado de la aprobación y de la revisión por asunto. Un registro **no facturable** aparece tachado, fuera de los totales; un registro cambiado muestra **Cambiado**, y su tiempo e importe originales aparecen al pasar el mouse.
+
+## Cambiar los registros
+
+En la página del asunto, el revisor del asunto (o quien revisa cualquier prefactura) cambia los registros allí mismo, como en la prefactura de LegalDesk 12. **El cambio va al propio registro de horas**: si la prefactura se cancela y se genera de nuevo, los cambios se mantienen. Cada cambio queda en el historial del registro, con el antes y el después y el número de la prefactura, y en la pestaña **Historial** de la prefactura.
+
+- **Tiempo facturable**: haz clic en el tiempo (o enfoca el registro y pulsa Enter) y escribe h:mm u horas (1,5). Se redondea hacia arriba al incremento de facturación de la firma y puede superar el trabajado. **Sin cargo** factura 0. Si tu firma lo exige, facturar menos que lo trabajado pide una justificación.
+- **Descripción**: haz clic en la descripción (o Shift + Enter). Es el texto que el cliente lee en la factura.
+- En **Más acciones**: **Tiempo productivo** (lo que cuentan los informes de productividad; nunca más que lo trabajado y no cambia importes), **Fecha** (dentro del período de la prefactura, en un mes que el contrato cubre para el asunto), **Tipo de actividad**, **Facturado como** (el profesional a cuyo nombre se facturan las horas), **Deshacer revisión** y **Volver al original**. Volver al original deshace solo lo que tu perfil permite cambiar (la fecha solo con **Editar la fecha en la revisión**, por ejemplo); lo demás queda como está, y el aviso dice qué quedó.
+- **Marcar como no facturable**: el registro queda en la prefactura, tachado y fuera de los totales, y vuelve con **Marcar como facturable**. La prefactura debe mantener al menos un registro facturable; sin ninguno, cancélala.
+- **Marcar como revisado**: un registro revisado no cambia en la prefactura hasta que deshagas la revisión.
+
+**Por qué cambió el importe.** El importe de un registro siempre viene de la tarifa del profesional facturado en el asunto, en el mes del registro: al cambiar el tiempo, la fecha, el tipo de actividad o el profesional, la plataforma recalcula al instante el registro, el asunto, los pagadores y la prefactura. Las tarifas no se escriben aquí. Si no hay tarifa para el nuevo profesional o mes, el cambio se rechaza y nada cambia. Un registro cambiado pasa a usar las tarifas actuales. En un contrato con franquicia, valor mínimo, límite o descuento fijo, la parte que se reparte entre los asuntos aparece como **recalculando** por unos segundos.
+
+**Fechas y aprobación.** En la prefactura, el revisor puede cambiar la fecha y el tipo de actividad aun de un registro aprobado, sin el cierre del timesheet, porque el mes ya está cerrado y ajustar lo que se facturará es trabajo de facturación. La aprobación se mantiene. Fuera de la prefactura, el registro sigue bloqueado para todos.
+
+**Tus propias horas.** Decides la facturación de tus propias horas solo en los asuntos que revisas, y nunca cambias a nombre de quién se facturan.
+
+**Varios a la vez.** Marca registros (o todos los cargados, en la casilla del título) y usa la barra de acciones: cada registro se trata por separado, y el aviso dice cuántos cambiaron y por qué los otros no. Si otro revisor cambió el asunto mientras lo veías, la pantalla lo avisa, recarga los registros y no guarda nada; revísalos y repite.
+
+**Teclado.** ↑ y ↓ recorren los registros; Espacio marca; Shift + ↑ / ↓ extiende la selección; Enter cambia el tiempo; Shift + Enter, la descripción; R marca como revisado; N, como no facturable; Esc cancela; ? muestra los atajos.
 
 ## Instrucciones y textos de la factura
 
@@ -154,6 +174,7 @@ Si la tarifa de algún registro cambia después de generar la prefactura (por ej
 - **Generar prefacturas**: iniciar lotes, seguirlos, reprocesarlos y cancelarlos. Cada lote lo ve quien lo inició.
 - **Ver los lotes de prefacturas de todos**: ver también los lotes que iniciaron otras personas. Sin ese permiso, **Ver lote** no está disponible en los lotes de otros y dice por qué.
 - **Revisar cualquier prefactura**: concluir y reabrir cualquier asunto, no solo los tuyos; escribir, editar y eliminar las instrucciones y los textos de la factura de cualquier prefactura en revisión y de cualquiera de sus asuntos, y replicar el texto de la factura a los asuntos. El revisor del asunto no necesita permiso para concluir, reabrir, pasar o delegar su propio asunto, ni para escribir sus instrucciones y textos mientras está abierto.
+- **Revisar horas por asunto**, **Editar tiempo facturable**, **Editar la descripción en la revisión**, **Editar la fecha en la revisión**, **Cambiar tipo de actividad en la revisión**, **Editar tiempo productivo**, **Cambiar el profesional facturado** y **Definir si las horas son facturables**: cada cambio de un registro en la prefactura pide el suyo, en los asuntos que revisas (o en todos, con **Revisar cualquier prefactura**). El Sócio revisor y el Faturista ya los traen todos; el Administrador de faturamento, todos menos **Cambiar el profesional facturado**; una acción sin su permiso queda no disponible y dice por qué.
 - **Delegar revisiones de otros**: delegar asuntos de otros revisores y **Asumir**.
 - **Retirar y devolver prefacturas**: **Devolver al revisor** un asunto concluido, con una instrucción.
 - **Cancelar prefacturas**: separado de la revisión, como en LegalDesk 12.
