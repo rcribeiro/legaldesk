@@ -3179,6 +3179,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("BILLED_AS_ID");
 
+                    b.Property<bool>("Deferred")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("DEFERRED");
+
                     b.Property<int>("ItemVersion")
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("ITEM_VERSION");

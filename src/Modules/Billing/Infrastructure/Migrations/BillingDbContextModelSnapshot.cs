@@ -3139,6 +3139,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("billed_as_id");
 
+                    b.Property<bool>("Deferred")
+                        .HasColumnType("boolean")
+                        .HasColumnName("deferred");
+
                     b.Property<int>("ItemVersion")
                         .HasColumnType("integer")
                         .HasColumnName("item_version");
