@@ -7,7 +7,7 @@ export type ApiStateProblem = { path: string; code: string; message: string; par
 
 type State<T> =
   | { status: "loading" }
-  | { status: "ok"; data: T }
+  | { status: "ok"; data: T; path: string }
   | { status: "error"; message: string; problems?: ApiStateProblem[] };
 
 class HttpError extends Error {
@@ -45,7 +45,7 @@ export function useApi<T>(path: string | null): State<T> {
           }
           throw new HttpError(`HTTP ${response.status}`, problems);
         }
-        setState({ status: "ok", data: (await response.json()) as T });
+        setState({ status: "ok", data: (await response.json()) as T, path });
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted)

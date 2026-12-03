@@ -16,7 +16,7 @@ import { formatDecimalHours } from "@/features/time-entries/duration";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
-import { useGet } from "./use-get";
+import { answerFor, useGet } from "./use-get";
 
 import { cursorStack, isOpenPrebill, type CursorStack, type PrebillPage, type PrebillRow } from "./api";
 import { CancelPrebillDialog } from "./cancel-dialog";
@@ -89,7 +89,8 @@ export function PrebillsPage() {
       after: after ?? "",
     }).filter(([, v]) => v),
   ).toString();
-  const result = useGet<PrebillPage>(`/api/prebills?${query}`, reload);
+  const path = `/api/prebills?${query}`;
+  const result = useGet<PrebillPage>(path, reload);
   // The Export takes the list's filters (ADR-0048): the same rows, every page, in the worker when large.
   const exportQuery = new URLSearchParams(
     Object.entries({
@@ -115,8 +116,10 @@ export function PrebillsPage() {
   // The counts don't depend on the tab: they stay while the User switches tabs or pages.
   const countsFor = `${values.clientId}|${values.arrangementId}|${values.batchId}|${values.feesTo}`;
   const countsKey = `${countsFor}|${reload}`;
-  if (result.status === "ok" && result.data.counts && counts?.key !== countsKey) {
-    setCounts({ key: countsKey, value: result.data.counts });
+  // Only the answer to this request: the previous one stays on screen while this one loads, and its counts are another filter's.
+  const fresh = answerFor(result, path, reload);
+  if (fresh?.counts && counts?.key !== countsKey) {
+    setCounts({ key: countsKey, value: fresh.counts });
   }
   const shownCounts = counts?.key.startsWith(`${countsFor}|`) ? counts.value : null;
 
