@@ -317,6 +317,7 @@ export const migrationReportMessages = defineMessages({
       "O caso (ao lado) tem limite por fatura e faz parte de um grupo de limite com vários pagadores. O SISJURI só usava o saldo de faturas anteriores em faturas de um pagador; aqui ele é usado em toda pré-fatura e dividido entre os pagadores.",
     "decision:spec:billing-methods-m3": "especificação de misto, valor mínimo e limites",
     "decision:spec:prebill-emission": "especificação de emissão de pré-faturas",
+    "decision:spec:invoices": "especificação de minutas e faturas",
     "divergence:billing-increment-not-mapped": "Unidade de tempo não trazida",
     "divergence:billing-increment-not-mapped.help":
       "A preferência de minutos da UT não era um número inteiro de 1 a 60. Vale a unidade padrão, 10 minutos; o administrador pode ajustá-la em Configurações.",
@@ -804,6 +805,7 @@ export const migrationReportMessages = defineMessages({
       "The matter (shown) has a per-invoice cap and belongs to a multi-payor cap group. SISJURI used the balance from earlier invoices only on single-payor invoices; here it is used on every prebill and split among the payors.",
     "decision:spec:billing-methods-m3": "mixed, minimum fee and caps spec",
     "decision:spec:prebill-emission": "prebill generation spec",
+    "decision:spec:invoices": "draft invoices and invoices spec",
     "divergence:billing-increment-not-mapped": "Billing increment not brought over",
     "divergence:billing-increment-not-mapped.help":
       "The UT minutes preference wasn't a whole number from 1 to 60. The default increment, 10 minutes, applies; an administrator can change it under Settings.",
@@ -1296,6 +1298,7 @@ export const migrationReportMessages = defineMessages({
       "El asunto (al lado) tiene tope por factura y es parte de un grupo de tope con varios pagadores. SISJURI usaba el saldo de facturas anteriores solo en facturas de un pagador; aquí se usa en cada prefactura y se divide entre los pagadores.",
     "decision:spec:billing-methods-m3": "especificación de mixto, valor mínimo y topes",
     "decision:spec:prebill-emission": "especificación de emisión de prefacturas",
+    "decision:spec:invoices": "especificación de borradores y facturas",
     "divergence:billing-increment-not-mapped": "Unidad de tiempo no traída",
     "divergence:billing-increment-not-mapped.help":
       "La preferencia de minutos de la UT no era un número entero de 1 a 60. Vale la unidad predeterminada, 10 minutos; el administrador puede cambiarla en Configuración.",
