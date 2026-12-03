@@ -88,10 +88,12 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         var last = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/matters?dir=desc&pageSize=25", ct))!["items"]![0]!;
         Assert.Equal(Sections, (int)last["position"]!);
 
-        // The navigator: all 300 sections in one answer, in position order, a fixed number of queries.
+        // The navigator: all 300 sections in one answer (one page: no next), in position order, with the counts, a fixed number of queries.
         var nav = await MeasureAsync(admin, "GET /api/prebills/{id}/sections/nav", "nav", $"/api/prebills/{id}/sections/nav", ct);
         Assert.Equal(Enumerable.Range(1, Sections), nav["items"]!.AsArray().Select(s => (int)s!["position"]!));
         Assert.NotNull(nav["items"]![0]!["net"]);
+        Assert.Null((int?)nav["next"]);
+        Assert.Equal((Sections, Sections, 0), ((int)nav["counts"]!["all"]!, (int)nav["counts"]!["open"]!, (int)nav["counts"]!["done"]!));
 
         // The last section, its Payors split on read, page by page.
         var matterId = (string)last["matterId"]!;
@@ -169,6 +171,85 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         TestContext.Current.TestOutputHelper?.WriteLine($"sections page of 100: {plain:N0} B, {brotli:N0} B with Brotli");
         Assert.True(brotli * 2 < plain, $"{brotli} B compressed vs {plain} B");
     }
+
+    /// <summary>
+    /// The navigator of a Pre-bill larger than one page (prebill-review-ux-v2 §11; an arrangement over thousands of Matters):
+    /// 1,200 sections come in keyset pages of 500 by position, each within the same query budget and size budget as a small
+    /// Pre-bill; the first page counts the whole Pre-bill; a segment and a search are answered by the server, page by page.
+    /// </summary>
+    [Fact(Timeout = 300_000)]
+    [QueryBudget("GET /api/prebills/{id}/sections/nav")]
+    public async Task The_navigator_of_a_Pre_bill_over_500_sections_comes_in_keyset_pages()
+    {
+        const int Many = 1_200;
+        var ct = TestContext.Current.CancellationToken;
+        const string tenant = "pb_scale_nav";
+        await using var api = new ApiFactory(database);
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, ct);
+        }
+
+        var admin = api.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        var client = await admin.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Empresa Fictícia de Massa", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await admin.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Contencioso de Massa Fictício", openedOn = "2026-01-05" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var arrangement = await admin.OwnArrangementAsync((string)matter["id"]!, ct);
+        var now = DateTimeOffset.UtcNow;
+        Guid id;
+        await using (var scope = api.Services.CreateTenantScope(tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var prebill = Prebill.Generate(990003, Guid.Parse((string)arrangement["id"]!), Guid.Parse((string)client["id"]!), null, new DateOnly(2026, 10, 31), "Fees", "BRL",
+                null, null, "{}", "prebill-math/2", null, null, "ana.admin", now);
+            var sections = Enumerable.Range(1, Many).Select(n => PrebillMatter.Create(prebill.Id, Guid.NewGuid(), n, 1000m + n, 0m, 0m, 1, 60, now)).ToList();
+            prebill.Totals(sections, Many, Many * 60);
+            db.Prebills.Add(prebill);
+            db.PrebillMatters.AddRange(sections);
+            await db.SaveChangesAsync(ct);
+            id = prebill.Id;
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/me/access", ct)).StatusCode);
+        const string key = "GET /api/prebills/{id}/sections/nav";
+        var positions = new List<int>();
+        var first = await MeasureAsync(admin, key, "nav", $"/api/prebills/{id}/sections/nav", ct);
+        Assert.Equal((Many, Many, 0, 0), ((int)first["counts"]!["all"]!, (int)first["counts"]!["open"]!, (int)first["counts"]!["done"]!, (int)first["counts"]!["mine"]!));
+        var page = first;
+        while (true)
+        {
+            var items = page["items"]!.AsArray();
+            Assert.InRange(items.Count, 1, PrebillNavPage);
+            positions.AddRange(items.Select(s => (int)s!["position"]!));
+            if ((int?)page["next"] is not { } next)
+            {
+                break;
+            }
+
+            Assert.Equal(positions[^1], next);
+            page = await MeasureAsync(admin, key, "nav", $"/api/prebills/{id}/sections/nav?after={next}", ct);
+            Assert.Null(page["counts"]); // only the first page counts
+        }
+
+        Assert.Equal(Enumerable.Range(1, Many), positions);
+        Assert.Equal(PrebillNavPage, first["items"]!.AsArray().Count);
+
+        // A segment the server filters: nothing concluded yet; the open ones page the same way.
+        var done = await MeasureAsync(admin, key, "nav", $"/api/prebills/{id}/sections/nav?segment=done", ct);
+        Assert.Empty(done["items"]!.AsArray());
+        Assert.Null((int?)done["next"]);
+        var open = await MeasureAsync(admin, key, "nav", $"/api/prebills/{id}/sections/nav?segment=open&after=1000", ct);
+        Assert.Equal(Enumerable.Range(1001, 200), open["items"]!.AsArray().Select(s => (int)s!["position"]!));
+
+        // A search reads the Matters' names 500 sections at a time and answers with one page at most (no Matter here matches).
+        var searched = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/sections/nav?q=inexistente", ct))!;
+        Assert.Empty(searched["items"]!.AsArray());
+        Assert.Null((int?)searched["next"]);
+    }
+
+    private const int PrebillNavPage = 500;
 
     /// <summary>
     /// A scrollbar jump into one section of 100,000 lines (a single-Matter Pre-bill, prebill-review §3.15): one seek on

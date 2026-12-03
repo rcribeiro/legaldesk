@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { fixedFeeArrangement, generatedPrebill } from "./prebill-fixture";
+import { fixedFeeArrangement, generatedPrebill, hourlyPrebill } from "./prebill-fixture";
 import { accessToken, signIn } from "./sign-in";
 
 /**
@@ -37,6 +37,36 @@ async function prebillReviewedByBruno(browser: Browser) {
   expect(delegated.ok(), await delegated.text()).toBe(true);
   await admin.close();
   return { prebillId, matterId, clientName: setup.clientName };
+}
+
+/** A fresh Pre-bill of two Matters, both delegated to bruno.lawyer, in position order. */
+async function twoMattersReviewedByBruno(browser: Browser) {
+  const lawyer = await browser.newPage();
+  await signIn(lawyer, "bruno.lawyer");
+  const me = await lawyer.request.get("/api/professionals/me", {
+    headers: { Authorization: `Bearer ${await accessToken(lawyer)}` },
+  });
+  expect(me.ok(), await me.text()).toBe(true);
+  const brunoId = String(((await me.json()) as { id: string }).id);
+  await lawyer.close();
+
+  const admin = await browser.newPage();
+  await signIn(admin, "ana.admin");
+  const { prebillId } = await hourlyPrebill(admin, { matters: 2 });
+  const headers = { Authorization: `Bearer ${await accessToken(admin)}` };
+  const sections = (await (await admin.request.get(`/api/prebills/${prebillId}/matters`, { headers })).json()) as {
+    items: { matterId: string }[];
+  };
+  expect(sections.items).toHaveLength(2);
+  for (const { matterId } of sections.items) {
+    const delegated = await admin.request.post(`/api/prebills/${prebillId}/sections/${matterId}/delegate`, {
+      headers,
+      data: { professionalId: brunoId, reason: "Teste de tela" },
+    });
+    expect(delegated.ok(), await delegated.text()).toBe(true);
+  }
+  await admin.close();
+  return { prebillId, first: sections.items[0]!.matterId, second: sections.items[1]!.matterId };
 }
 
 /** One scroll level: the shell's <main> never scrolls, and nothing scrolls the page sideways. */
@@ -118,6 +148,80 @@ test.describe("at 1366×768", () => {
   });
 });
 
+test.describe("auto-advance and one-key shortcuts, at 1366×768", () => {
+  test.use({ viewport: { width: 1366, height: 768 } });
+
+  test("Bruno concludes with auto-advance off and stays; with it on his second Matter opens by itself; [ works only in the workspace and not when one-key shortcuts are off", async ({
+    browser,
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    const { prebillId, first, second } = await twoMattersReviewedByBruno(browser);
+
+    // bruno.lawyer: the Pre-bill opens on his first Matter, with focus in its lines and 0 of 2 done.
+    await signIn(page, "bruno.lawyer");
+    const headers = { Authorization: `Bearer ${await accessToken(page)}` };
+    await page.goto(`/prebills/${prebillId}`);
+    await expect(page).toHaveURL(new RegExp(`/matters/${first}`));
+    await expect(page.getByTestId("nav-progress")).toContainText("0 de 2 feitas");
+    await expect(page.getByTestId("workspace-your-turn")).toContainText("2 caso(s)");
+    const grid = page.locator('#prebill-tab-panel [data-tour="lines-keyboard"]');
+    await expect(grid).toBeFocused();
+
+    // [ hides and shows the navigator while focus is in the workspace; typed in the search it is just text.
+    await grid.press("[");
+    await expect(page.getByTestId("workspace-nav")).toBeHidden();
+    await grid.press("[");
+    await expect(page.getByTestId("workspace-nav")).toBeVisible();
+    await page.locator("#nav-search").press("[");
+    await expect(page.getByTestId("workspace-nav")).toBeVisible();
+    await page.locator("#nav-search").fill("");
+
+    // Auto-advance off (Mais › Abrir o próximo caso ao concluir): concluding keeps him on the same Matter.
+    await page.getByTestId("section-more").click();
+    await page.getByTestId("section-auto-advance").click();
+    await grid.focus();
+    await grid.press("Control+Enter");
+    await page
+      .getByRole("dialog", { name: /Concluir/ })
+      .getByTestId("section-dialog-confirm")
+      .click();
+    await expect(page.getByTestId("section-concluded")).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/matters/${first}`));
+    await expect(page.getByTestId("nav-progress")).toContainText("1 de 2 feitas");
+
+    // Desfazer reopens it; with auto-advance back on, concluding opens his second Matter by itself.
+    await page.getByTestId("workspace-undo").click();
+    await expect(page.getByTestId("section-conclude")).toBeEnabled();
+    await page.getByTestId("section-more").click();
+    await page.getByTestId("section-auto-advance").click();
+    await page.getByTestId("section-conclude").click();
+    await page
+      .getByRole("dialog", { name: /Concluir/ })
+      .getByTestId("section-dialog-confirm")
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/matters/${second}`));
+    await expect(page.getByTestId("workspace-message")).toContainText("Abrindo");
+    await expect(page.getByTestId("nav-progress")).toContainText("1 de 2 feitas");
+    await expect(page.getByTestId("section-conclude")).toBeEnabled();
+
+    // One-key shortcuts off (the Help panel's preference): [ does nothing; the button still hides the list.
+    const off = await page.request.put("/api/me/preferences/shortcuts.single-key", { headers, data: { value: "off" } });
+    expect(off.ok(), await off.text()).toBe(true);
+    try {
+      await page.reload();
+      await expect(page.getByTestId("workspace-nav")).toBeVisible();
+      await grid.focus();
+      await grid.press("[");
+      await expect(page.getByTestId("workspace-nav")).toBeVisible();
+      await page.getByTestId("nav-toggle").click();
+      await expect(page.getByTestId("workspace-nav")).toBeHidden();
+    } finally {
+      await page.request.delete("/api/me/preferences/shortcuts.single-key", { headers });
+    }
+  });
+});
+
 test.describe("at 390 px (a phone)", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -145,6 +249,12 @@ test.describe("at 390 px (a phone)", () => {
     await expect(drawer).toBeHidden();
     await expect(page.getByTestId("prebill-section")).toHaveCount(1);
     await noPageScroll(page);
+
+    // bruno.lawyer: Escape closes the drawer and focus goes back to the Casos button.
+    await page.getByTestId("nav-open").click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Casos da pré-fatura" })).toBeHidden();
+    await expect(page.getByTestId("nav-open")).toBeFocused();
 
     // bruno.lawyer: back to his Matter from the drawer.
     await page.getByTestId("nav-open").click();

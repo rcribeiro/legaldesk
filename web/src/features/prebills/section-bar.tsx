@@ -33,7 +33,8 @@ import { workspaceMessages } from "./workspace-messages";
 /**
  * The pinned section bar (docs/specs/prebill-review-ux-v2.md §2.2): the Matter, its reviewer flow (past steps struck through, the
  * current one marked), and the reviewer's acts, always on screen above the grid: Concluir (Ctrl+Enter), Passar a {next}, Delegar,
- * Mais (with restrictions, send back, take over, the auto-advance preference) and Próximo (Alt+↓). When the User can't act, one line
+ * Mais (with restrictions, send back, take over, the auto-advance preference) and Próximo (Alt+↓). Concluir and Passar ask first.
+ * When the User can't act, one line
  * under the bar says why. Every act sends the version the screen read and an Idempotency-Key; the workspace then confirms it and
  * opens the next section.
  */
@@ -123,11 +124,23 @@ export function SectionBar({
       }))
     )
       return;
+    // Passar hands the Matter to someone else, and the User can't take it back (only the next reviewer can send it back):
+    // confirm it, naming who gets it, whether it came from the button or Ctrl+Shift+Enter (§2.2).
+    if (
+      action === "next-reviewer" &&
+      !(await confirm({
+        title: format(w.passTitle, { code, name: nextStep?.name ?? r.noReviewer }),
+        description: format(w.passBody, { name: nextStep?.name ?? r.noReviewer }),
+        confirmLabel: label,
+      }))
+    )
+      return;
     await act(action, {}, label);
   }
 
   const passLabel = nextStep?.name ? format(w.passTo, { name: firstName(nextStep.name) }) : w.passNone;
-  // Ctrl+Enter concludes and Ctrl+Shift+Enter passes on (§4.4), except while typing in a field or with a dialog open.
+  // Ctrl+Enter concludes and Ctrl+Shift+Enter passes on (§4.4), each after its confirmation, except while typing in a field or
+  // with a dialog open.
   // Subscribed again on every render, so the handler always sees this section's state.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {

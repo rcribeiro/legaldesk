@@ -143,9 +143,23 @@ internal sealed partial class PrebillService(
         var arrangementIds = page.Select(p => p.ArrangementId).Distinct().ToList();
         var arrangements = await db.Arrangements.AsNoTracking().Where(a => arrangementIds.Contains(a.Id))
             .Select(a => new ArrangementRef(a.Id, a.Code, a.Name, a.Active)).ToDictionaryAsync(a => a.Id, ct);
+        // Minhas revisões: how many sections of each Pre-bill on the page are the User's to review now ("Revisar meus N casos ›",
+        // prebill-review-ux-v2 §5.1), one grouped count over the page's ≤ 100 Pre-bills.
+        Dictionary<Guid, int>? mineOpen = null;
+        if (q.Tab == MineToReview && me is { } reviewer && page.Count > 0)
+        {
+            var ids = page.Select(p => p.Id).ToList();
+            mineOpen = await db.PrebillMatters.AsNoTracking()
+                .Where(s => ids.Contains(s.PrebillId) && s.ReviewerProfessionalId == reviewer
+                    && (s.State == PrebillSectionState.Pending || s.State == PrebillSectionState.InReview || s.State == PrebillSectionState.Returned))
+                .GroupBy(s => s.PrebillId).Select(g => new { g.Key, Count = g.Count() })
+                .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        }
+
         var list = page.Select(p => new PrebillRow(
             p.Id, p.Number, p.State, Client(p.ClientId, clientNames), arrangements.GetValueOrDefault(p.ArrangementId), p.FeesFrom, p.FeesTo, p.Currency,
-            p.MatterCount, p.LineCount, p.Minutes, amounts ? p.FeesNet : null, amounts ? p.Total : null, p.BatchId, p.GeneratedAt, p.GeneratedBy, p.Version)).ToList();
+            p.MatterCount, p.LineCount, p.Minutes, amounts ? p.FeesNet : null, amounts ? p.Total : null, p.BatchId, p.GeneratedAt, p.GeneratedBy, p.Version,
+            mineOpen is null ? null : mineOpen.GetValueOrDefault(p.Id))).ToList();
         var next = rows.Count > pageSize ? new Cursor(page[^1].GeneratedAt, page[^1].Id).ToString() : null;
         return new PrebillPage(list, next, pageSize, counts);
     }
@@ -640,9 +654,11 @@ public sealed record PrebillSectionCounts(int Pending, int InReview, int Returne
 
 public sealed record PrebillClient(Guid Id, string Code, string Name);
 
+/// <param name="MineOpen">On the Minhas revisões tab only: the sections the User reviews now (not concluded); null elsewhere.</param>
 public sealed record PrebillRow(
     Guid Id, long Number, PrebillState State, PrebillClient? Client, ArrangementRef? Arrangement, DateOnly? FeesFrom, DateOnly FeesTo, string Currency,
-    int Matters, int Lines, int Minutes, decimal? FeesNet, decimal? Total, Guid? BatchId, DateTimeOffset GeneratedAt, string GeneratedBy, int Version);
+    int Matters, int Lines, int Minutes, decimal? FeesNet, decimal? Total, Guid? BatchId, DateTimeOffset GeneratedAt, string GeneratedBy, int Version,
+    int? MineOpen = null);
 
 public sealed record PrebillPage(IReadOnlyList<PrebillRow> Items, string? Next, int PageSize, PrebillCounts? Counts);
 

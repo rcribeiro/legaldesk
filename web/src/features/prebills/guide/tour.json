@@ -95,14 +95,14 @@
           "target": "[data-tour='prebills-review-mine']",
           "optional": true,
           "title": {
-            "pt-BR": "Revisar meus casos",
-            "en": "Review my matters",
-            "es": "Revisar mis asuntos"
+            "pt-BR": "Revisar meus N casos",
+            "en": "Review my N matters",
+            "es": "Revisar mis N asuntos"
           },
           "body": {
-            "pt-BR": "Em Minhas revisões, abre a pré-fatura direto no primeiro caso seu ainda por revisar.",
-            "en": "Under My reviews, opens the pre-bill straight on the first of your matters still to review.",
-            "es": "En Mis revisiones, abre la prefactura directo en el primero de tus asuntos aún por revisar."
+            "pt-BR": "Em Minhas revisões, diz quantos casos seus faltam e abre a pré-fatura direto no primeiro deles. Some quando não há mais nada seu a revisar.",
+            "en": "Under My reviews, says how many of your matters are left and opens the pre-bill straight on the first. It disappears when nothing is left for you.",
+            "es": "En Mis revisiones, dice cuántos asuntos tuyos faltan y abre la prefactura directo en el primero. Desaparece cuando no te queda nada por revisar."
           }
         },
         {
@@ -173,9 +173,9 @@
             "es": "Los asuntos"
           },
           "body": {
-            "pt-BR": "Todos os casos da pré-fatura, de uma vez. Clique num caso para revisá-lo no centro; Alt+↓ e Alt+↑ passam ao próximo e ao anterior. A tecla [ esconde e mostra a lista.",
-            "en": "Every matter on the pre-bill, all at once. Click one to review it in the center; Alt+↓ and Alt+↑ go to the next and previous. The [ key hides and shows the list.",
-            "es": "Todos los asuntos de la prefactura, a la vez. Haz clic en uno para revisarlo en el centro; Alt+↓ y Alt+↑ pasan al siguiente y al anterior. La tecla [ oculta y muestra la lista."
+            "pt-BR": "Todos os casos da pré-fatura, de uma vez. Clique num caso para revisá-lo no centro; Alt+↓ e Alt+↑ passam ao próximo e ao anterior. Com o cursor na lista ou nos lançamentos, a tecla [ esconde e mostra a lista (os atalhos de uma tecla podem ser desligados na Ajuda). Com mais de 500 casos, a lista carrega 500 por vez ao rolar.",
+            "en": "Every matter on the pre-bill, all at once. Click one to review it in the center; Alt+↓ and Alt+↑ go to the next and previous. With the cursor in the list or the entries, the [ key hides and shows the list (one-key shortcuts can be turned off in Help). With more than 500 matters, the list loads 500 at a time as you scroll.",
+            "es": "Todos los asuntos de la prefactura, a la vez. Haz clic en uno para revisarlo en el centro; Alt+↓ y Alt+↑ pasan al siguiente y al anterior. Con el cursor en la lista o en los registros, la tecla [ oculta y muestra la lista (los atajos de una tecla se pueden desactivar en Ayuda). Con más de 500 asuntos, la lista carga 500 por vez al desplazarte."
           }
         },
         {
@@ -367,9 +367,9 @@
             "es": "Los asuntos"
           },
           "body": {
-            "pt-BR": "Todos os casos da pré-fatura, de uma vez. Clique num caso para revisá-lo no centro; Alt+↓ e Alt+↑ passam ao próximo e ao anterior. A tecla [ esconde e mostra a lista.",
-            "en": "Every matter on the pre-bill, all at once. Click one to review it in the center; Alt+↓ and Alt+↑ go to the next and previous. The [ key hides and shows the list.",
-            "es": "Todos los asuntos de la prefactura, a la vez. Haz clic en uno para revisarlo en el centro; Alt+↓ y Alt+↑ pasan al siguiente y al anterior. La tecla [ oculta y muestra la lista."
+            "pt-BR": "Todos os casos da pré-fatura, de uma vez. Clique num caso para revisá-lo no centro; Alt+↓ e Alt+↑ passam ao próximo e ao anterior. Com o cursor na lista ou nos lançamentos, a tecla [ esconde e mostra a lista (os atalhos de uma tecla podem ser desligados na Ajuda). Com mais de 500 casos, a lista carrega 500 por vez ao rolar.",
+            "en": "Every matter on the pre-bill, all at once. Click one to review it in the center; Alt+↓ and Alt+↑ go to the next and previous. With the cursor in the list or the entries, the [ key hides and shows the list (one-key shortcuts can be turned off in Help). With more than 500 matters, the list loads 500 at a time as you scroll.",
+            "es": "Todos los asuntos de la prefactura, a la vez. Haz clic en uno para revisarlo en el centro; Alt+↓ y Alt+↑ pasan al siguiente y al anterior. Con el cursor en la lista o en los registros, la tecla [ oculta y muestra la lista (los atajos de una tecla se pueden desactivar en Ayuda). Con más de 500 asuntos, la lista carga 500 por vez al desplazarte."
           }
         },
         {
@@ -447,9 +447,9 @@
             "es": "Pasar al siguiente"
           },
           "body": {
-            "pt-BR": "Passa o caso ao próximo revisor do fluxo (Ctrl+Shift+Enter).",
-            "en": "Passes the matter to the next reviewer on the route (Ctrl+Shift+Enter).",
-            "es": "Pasa el asunto al siguiente revisor del flujo (Ctrl+Shift+Enter)."
+            "pt-BR": "Passa o caso ao próximo revisor do fluxo (Ctrl+Shift+Enter), depois de confirmar para quem ele vai.",
+            "en": "Passes the matter to the next reviewer on the route (Ctrl+Shift+Enter), after you confirm who gets it.",
+            "es": "Pasa el asunto al siguiente revisor del flujo (Ctrl+Shift+Enter), después de confirmar a quién va."
           },
           "optional": true
         },

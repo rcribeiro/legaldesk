@@ -18,6 +18,9 @@ export const helpMessages = defineMessages({
     resetTours: "Mostrar os tours de novo",
     resetToursDone: "Pronto: os tours voltam a aparecer, a começar por esta página.",
     autoTours: "Não iniciar tours automaticamente",
+    singleKeys: "Atalhos de uma tecla (ex.: [ para a lista de casos)",
+    singleKeysHelp:
+      "Ligados, teclas sem Ctrl ou Alt agem só enquanto o foco está na área de trabalho (grade ou lista), nunca ao digitar. Desligue se usa leitor de tela ou comandos de voz.",
     close: "Fechar",
     next: "Próximo",
     back: "Voltar",
@@ -41,6 +44,9 @@ export const helpMessages = defineMessages({
     resetTours: "Show the tours again",
     resetToursDone: "Done: the tours will show again, starting with this page.",
     autoTours: "Don't start tours automatically",
+    singleKeys: "One-key shortcuts (e.g. [ for the matter list)",
+    singleKeysHelp:
+      "When on, keys without Ctrl or Alt act only while focus is in the workspace (grid or list), never while typing. Turn them off if you use a screen reader or voice commands.",
     close: "Close",
     next: "Next",
     back: "Back",
@@ -64,6 +70,9 @@ export const helpMessages = defineMessages({
     resetTours: "Mostrar los recorridos de nuevo",
     resetToursDone: "Listo: los recorridos vuelven a aparecer, empezando por esta página.",
     autoTours: "No iniciar recorridos automáticamente",
+    singleKeys: "Atajos de una tecla (p. ej.: [ para la lista de asuntos)",
+    singleKeysHelp:
+      "Activados, las teclas sin Ctrl ni Alt actúan solo con el foco en el área de trabajo (grilla o lista), nunca al escribir. Desactívalos si usas lector de pantalla o comandos de voz.",
     close: "Cerrar",
     next: "Siguiente",
     back: "Atrás",

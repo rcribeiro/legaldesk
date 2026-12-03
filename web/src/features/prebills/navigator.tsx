@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 
 import { Input, Select } from "@/components/ui/form";
@@ -5,11 +6,12 @@ import { formatDecimalHours } from "@/features/time-entries/duration";
 import { useI18n } from "@/i18n/i18n";
 import { cn } from "@/lib/utils";
 
+import { Button } from "@/components/ui/button";
+
 import {
-  inSegment,
   isOpenSection,
-  navProgress,
   SEGMENTS,
+  type NavCounts,
   type NavRow,
   type NavSegment,
   type NavSort,
@@ -18,14 +20,21 @@ import {
 import { workspaceMessages } from "./workspace-messages";
 
 /**
- * The workspace's navigator (docs/specs/prebill-review-ux-v2.md §2.1): every Matter of the Pre-bill, read once, with the segments
- * Meus / A revisar / Concluídos / Todos and their counts, the User's progress, the sort and the search, all in the browser over that
- * one list. Only its list scrolls. Each row says its state, its reviewer ("você" when it is the User), its lines and hours and,
- * with amounts, its net.
+ * The workspace's navigator (docs/specs/prebill-review-ux-v2.md §2.1): the Matters of the Pre-bill with the segments
+ * Meus / A revisar / Concluídos / Todos and their counts, the User's progress, the sort and the search. Up to 500 sections all of
+ * it runs in the browser over one list; above that (`partial`) the server filters, the list grows as the User scrolls to its end,
+ * and it keeps the Pre-bill's order (sorting would need every section). Only its list scrolls. Each row says its state, its
+ * reviewer ("você" when it is the User), its lines and hours and, with amounts, its net.
  */
 export function Navigator({
   nav,
   list,
+  counts,
+  reviewers: named,
+  partial,
+  more,
+  loadingMore,
+  onMore,
   current,
   segment,
   sort,
@@ -39,8 +48,16 @@ export function Navigator({
   onPick,
 }: {
   nav: SectionNav;
-  /** The rows to show: the segment, the search and the sort applied. */
-  list: readonly NavRow[];
+  /** The rows to show: the segment, the search and the sort applied; null while the server answers. */
+  list: readonly NavRow[] | null;
+  /** The whole Pre-bill's counts and the User's progress. */
+  counts: NavCounts;
+  reviewers: SectionNav["reviewers"];
+  /** More sections than one page: the list is the server's, in the Pre-bill's order, and grows on scroll. */
+  partial: boolean;
+  more: boolean;
+  loadingMore: boolean;
+  onMore: () => void;
   /** The open section's Matter, or null on "Todos os casos". */
   current: string | null;
   segment: NavSegment;
@@ -57,11 +74,25 @@ export function Navigator({
 }) {
   const { m, format, count, money, locale } = useI18n(workspaceMessages);
   const amounts = nav.items.some((r) => r.net !== null);
-  const progress = navProgress(nav.items);
-  const reviewers = new Map(nav.reviewers.map((r) => [r.id, r]));
-  const counts = Object.fromEntries(
-    SEGMENTS.map((s) => [s, nav.items.filter((r) => inSegment(r, s)).length]),
-  ) as Record<NavSegment, number>;
+  const progress = { done: counts.myDone, total: counts.myTotal };
+  const reviewers = new Map(named.map((r) => [r.id, r]));
+  const segmentCount: Record<NavSegment, number> = {
+    mine: counts.mine,
+    open: counts.open,
+    done: counts.done,
+    all: counts.all,
+  };
+  // The end of a long list in view: the next page (a large Pre-bill), never OFFSET.
+  const end = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    const at = end.current;
+    if (!at || !more || typeof IntersectionObserver === "undefined") return;
+    const seen = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) onMore();
+    });
+    seen.observe(at);
+    return () => seen.disconnect();
+  }, [more, onMore]);
   const emptyText =
     search.trim() !== ""
       ? format(m.navEmptySearch, { q: search.trim() })
@@ -107,7 +138,7 @@ export function Navigator({
               )}
             >
               <span>{m[`seg.${s}`]}</span>
-              <span className="tabular-nums">{count(counts[s])}</span>
+              <span className="tabular-nums">{count(segmentCount[s])}</span>
             </button>
           ))}
         </div>
@@ -137,7 +168,9 @@ export function Navigator({
           </label>
           <Select
             id="nav-sort"
-            value={sort}
+            value={partial ? "code" : sort}
+            disabled={partial}
+            title={partial ? m.sortPartial : undefined}
             onChange={(e) => onSort(e.target.value as NavSort)}
             className="h-7 flex-1 text-xs"
           >
@@ -146,9 +179,14 @@ export function Navigator({
             <option value="lines">{m["sort.lines"]}</option>
           </Select>
         </div>
+        {partial && (
+          <p className="text-[11px] text-muted-foreground" data-testid="nav-partial">
+            {format(m.navPartial, { n: count(counts.all) })}
+          </p>
+        )}
       </div>
 
-      <ul className="min-h-0 flex-1 overflow-auto border-t" data-testid="nav-list">
+      <ul className="min-h-0 flex-1 overflow-auto border-t" data-testid="nav-list" aria-busy={list === null}>
         <li>
           <Link
             to={allHref}
@@ -164,7 +202,7 @@ export function Navigator({
             <span className="text-muted-foreground">{m.allSectionsHint}</span>
           </Link>
         </li>
-        {list.map((r) => {
+        {(list ?? []).map((r) => {
           const who = r.reviewerId ? reviewers.get(r.reviewerId) : undefined;
           const mineNow = r.mine === "current";
           return (
@@ -204,9 +242,24 @@ export function Navigator({
             </li>
           );
         })}
-        {list.length === 0 && (
+        {list === null && <li className="m-2 h-8 animate-pulse rounded-sm bg-muted" />}
+        {list !== null && list.length === 0 && !more && (
           <li className="px-3 py-3 text-xs text-muted-foreground" data-testid="nav-empty">
             {emptyText}
+          </li>
+        )}
+        {more && (
+          <li ref={end} className="px-3 py-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full"
+              onClick={onMore}
+              disabled={loadingMore}
+              data-testid="nav-more"
+            >
+              {loadingMore ? m.navLoadingMore : m.navMore}
+            </Button>
           </li>
         )}
       </ul>

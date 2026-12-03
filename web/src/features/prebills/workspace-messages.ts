@@ -85,8 +85,19 @@ export const workspaceMessages = defineMessages({
     allIntro:
       "Escolha um caso à esquerda para revisar os lançamentos dele, ou marque casos na lista abaixo para concluir ou delegar de uma vez.",
     sectionLoading: "Abrindo o caso…",
-    reviewMine: "Revisar meus casos",
+    reviewMine: "Revisar meus {n} casos",
+    reviewMineOne: "Revisar meu caso",
     reviewMineHelp: "Abre a pré-fatura no primeiro caso seu ainda por revisar",
+    toggleNavShow: "Mostrar a lista de casos ([)",
+    toggleNavHide: "Ocultar a lista de casos ([)",
+    sortPartial: "Com mais de 500 casos, a lista segue a ordem da pré-fatura. Use a busca ou os filtros acima.",
+    navPartial: "{n} casos: a lista carrega 500 por vez ao rolar; a busca procura em todos.",
+    navMore: "Carregar mais casos",
+    navLoadingMore: "Carregando…",
+    passTitle: "Passar o caso {code} a {name}?",
+    passBody:
+      "O caso sai da sua lista e passa para {name}, o próximo revisor do fluxo. Você não poderá mais editá-lo, a não ser que ele o devolva a você.",
+    yourTurnNextOwn: "Depois: {code}.",
   },
   en: {
     tabReview: "Review",
@@ -167,8 +178,20 @@ export const workspaceMessages = defineMessages({
     allIntro:
       "Pick a matter on the left to review its entries, or check matters in the list below to mark done or reassign many at once.",
     sectionLoading: "Opening the matter…",
-    reviewMine: "Review my matters",
+    reviewMine: "Review my {n} matters",
+    reviewMineOne: "Review my matter",
     reviewMineHelp: "Opens the pre-bill on the first of your matters still to review",
+    toggleNavShow: "Show the matter list ([)",
+    toggleNavHide: "Hide the matter list ([)",
+    sortPartial:
+      "With more than 500 matters, the list keeps the pre-bill's order. Use the search or the filters above.",
+    navPartial: "{n} matters: the list loads 500 at a time as you scroll; the search looks in all of them.",
+    navMore: "Load more matters",
+    navLoadingMore: "Loading…",
+    passTitle: "Pass matter {code} to {name}?",
+    passBody:
+      "The matter leaves your list and goes to {name}, the next reviewer on the route. You can no longer edit it unless they send it back to you.",
+    yourTurnNextOwn: "Next: {code}.",
   },
   es: {
     tabReview: "Revisión",
@@ -249,8 +272,20 @@ export const workspaceMessages = defineMessages({
     allIntro:
       "Elige un asunto a la izquierda para revisar sus registros, o marca asuntos en la lista de abajo para concluirlos o delegarlos de una vez.",
     sectionLoading: "Abriendo el asunto…",
-    reviewMine: "Revisar mis asuntos",
+    reviewMine: "Revisar mis {n} asuntos",
+    reviewMineOne: "Revisar mi asunto",
     reviewMineHelp: "Abre la prefactura en el primero de tus asuntos aún por revisar",
+    toggleNavShow: "Mostrar la lista de asuntos ([)",
+    toggleNavHide: "Ocultar la lista de asuntos ([)",
+    sortPartial:
+      "Con más de 500 asuntos, la lista sigue el orden de la prefactura. Usa la búsqueda o los filtros de arriba.",
+    navPartial: "{n} asuntos: la lista carga 500 por vez al desplazarte; la búsqueda busca en todos.",
+    navMore: "Cargar más asuntos",
+    navLoadingMore: "Cargando…",
+    passTitle: "¿Pasar el asunto {code} a {name}?",
+    passBody:
+      "El asunto sale de tu lista y pasa a {name}, el siguiente revisor del flujo. Ya no podrás editarlo, salvo que te lo devuelva.",
+    yourTurnNextOwn: "Después: {code}.",
   },
 });
 

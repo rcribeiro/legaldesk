@@ -58,7 +58,7 @@ export function PrebillsPage() {
     string
   >;
   const { m: r } = useI18n(reviewMessages);
-  const { m: wm } = useI18n(workspaceMessages);
+  const { m: wm, format: wmf, count: wcount } = useI18n(workspaceMessages);
   // A Section Reviewer without prebills.view (or a review Permission) sees only *Minhas revisões* (prebill-review §3.2).
   const canView =
     can("prebills.view") || can("prebills.review-edit") || can("prebills.delegate") || can("prebills.recall");
@@ -333,15 +333,16 @@ export function PrebillsPage() {
                       >
                         {row.number}
                       </Link>
-                      {tab === "Mine" && isOpenPrebill(row.state) && (
+                      {tab === "Mine" && isOpenPrebill(row.state) && (row.mineOpen ?? 0) > 0 && (
                         <Link
-                          to={`/prebills/${row.id}`}
+                          to={`/prebills/${row.id}?seg=mine`}
                           title={wm.reviewMineHelp}
                           className="block text-xs whitespace-nowrap text-[var(--ds-foreground-brand)] hover:underline"
                           data-testid="prebill-review-mine"
                           data-tour="prebills-review-mine"
                         >
-                          {wm.reviewMine} ›
+                          {row.mineOpen === 1 ? wm.reviewMineOne : wmf(wm.reviewMine, { n: wcount(row.mineOpen ?? 0) })}{" "}
+                          ›
                         </Link>
                       )}
                     </Td>

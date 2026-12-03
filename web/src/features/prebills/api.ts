@@ -170,6 +170,8 @@ export type PrebillRow = {
   generatedAt: string;
   generatedBy: string;
   version: number;
+  /** On the Minhas revisões tab only: the User's sections to review now in this Pre-bill. */
+  mineOpen?: number | null;
 };
 
 export type PrebillPage = {
@@ -708,7 +710,7 @@ export function monthText(isoMonth: string): string {
 /** The User's part in a section (docs/specs/prebill-review-ux-v2.md §2.1): theirs now, done by them, theirs later, or none. */
 export type NavPart = "current" | "done" | "later";
 
-/** One section in the review workspace's navigator: every section comes at once (≤ 500), in position order. */
+/** One section in the review workspace's navigator, in position order (pages of ≤ 500, `NAV_PAGE`). */
 export type NavRow = {
   matterId: string;
   code: string;
@@ -729,7 +731,17 @@ export type SectionNav = {
   reviewers: { id: string; initials: string | null; name: string | null }[];
   /** The User's Professional (null: none). */
   me: string | null;
+  /** The position to ask after (`?after=`) when more sections follow; null on the last page. */
+  next?: number | null;
+  /** The whole Pre-bill's counts, on the first page of a list (no `after`, no search). */
+  counts?: NavCounts | null;
 };
+
+/** The navigator's counts over the whole Pre-bill (the server's, for a Pre-bill larger than one page). */
+export type NavCounts = { all: number; mine: number; open: number; done: number; myDone: number; myTotal: number };
+
+/** The most sections in one answer of `GET …/sections/nav`; a larger Pre-bill is listed page by page, filtered on the server. */
+export const NAV_PAGE = 500;
 
 export type NavSegment = "mine" | "open" | "done" | "all";
 export type NavSort = "code" | "net" | "lines";
@@ -800,6 +812,40 @@ export function stepInList(list: readonly NavRow[], from: string | null, by: 1 |
   const at = from === null ? -1 : list.findIndex((r) => r.matterId === from);
   if (at < 0) return by === 1 ? list[0]! : list[list.length - 1]!;
   return list[at + by] ?? null;
+}
+
+/** Segment counts and progress computed over a complete list (a Pre-bill of one page). */
+export function navCounts(items: readonly NavRow[]): NavCounts {
+  const p = navProgress(items);
+  let open = 0;
+  for (const r of items) if (isOpenSection(r.state)) open++;
+  return { all: items.length, mine: p.open, open, done: items.length - open, myDone: p.done, myTotal: p.total };
+}
+
+/**
+ * A line edit's answer applied to the navigator (§11): each touched section's state, lines, time and net change in place, so the
+ * list is never read again for an edit. The net only where the row shows amounts.
+ */
+export function patchNavTotals(
+  nav: SectionNav,
+  sections: readonly { matterId: string; state: string; lines: number; minutes: number; feesNet: number | null }[],
+): SectionNav {
+  if (sections.length === 0) return nav;
+  const byMatter = new Map(sections.map((s) => [s.matterId, s]));
+  return {
+    ...nav,
+    items: nav.items.map((r) => {
+      const s = byMatter.get(r.matterId);
+      if (!s) return r;
+      return {
+        ...r,
+        state: s.state as SectionState,
+        lines: s.lines,
+        minutes: s.minutes,
+        net: r.net !== null && s.feesNet !== null ? s.feesNet : r.net,
+      };
+    }),
+  };
 }
 
 /** A section act's answer applied to the navigator's row, so its segment and counts change at once (§11 "patches those rows"). */

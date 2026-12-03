@@ -101,9 +101,10 @@ export async function fixedFeeArrangement(page: Page, options: { responsiblePart
  * A synthetic hourly arrangement with two 1-hour entries in March 2025, set up through the API with an administrator's session (e.g.
  * ana.admin): a Category with a rate of R$ 400,00 an hour from 2025 in a new rate table, a Professional (no User) in it, a new Client
  * whose default rate table it is, a Matter on its own (hourly) arrangement, an Activity Type and the entries; then its Pre-bill for
- * March 2025. A past month, so no other spec's current figures move. Synthetic data only.
+ * March 2025. With `matters: 2`, a second Matter of the same Client moves its Fees coverage onto the first one's arrangement and
+ * gets the same entries, so the Pre-bill has two sections. A past month, so no other spec's current figures move. Synthetic data only.
  */
-export async function hourlyPrebill(page: Page) {
+export async function hourlyPrebill(page: Page, options: { matters?: 1 | 2 } = {}) {
   const headers = { Authorization: `Bearer ${await accessToken(page)}` };
   const json = async (response: Awaited<ReturnType<Page["request"]["get"]>>, what: string) => {
     expect(response.ok(), `${what}: HTTP ${response.status()} ${await response.text()}`).toBe(true);
@@ -180,23 +181,67 @@ export async function hourlyPrebill(page: Page) {
     "coverage",
   )) as { kinds: { itemKind: string; arrangement: { id: string } | null }[] };
   const arrangementId = coverage.kinds.find((k) => k.itemKind === "Fees")!.arrangement!.id;
-  const type = await json(await post("/api/activity-types", { name: `Pesquisa ${code}` }), "activity type");
-  for (const day of ["2025-03-10", "2025-03-11"]) {
-    await json(
-      await post("/api/time-entries", {
-        professionalId: professional.id,
-        matterId: matter.id,
-        activityTypeId: type.id,
-        workedOn: day,
-        minutes: 60,
-        narrative: "Pesquisa fictícia",
-        billable: true,
-      }),
-      "time entry",
+  const matterIds = [String(matter.id)];
+  if (options.matters === 2) {
+    const second = await json(
+      await post("/api/matters", { clientId: client.id, title: `Parecer por hora ${stamp}`, openedOn: "2024-01-02" }),
+      "second matter",
     );
+    const own = (await json(
+      await page.request.get(`/api/matters/${String(second.id)}/billing-coverage`, { headers }),
+      "second coverage",
+    )) as { kinds: { itemKind: string; arrangement: { id: string } | null }[] };
+    type Coverage = { matterId: string; itemKind: string; fromMonth: string; toMonth?: string | null };
+    const coverageOf = async (id: string) =>
+      (await json(await page.request.get(`/api/billing-arrangements/${id}`, { headers }), "arrangement")) as {
+        version: number;
+        coverage: Coverage[];
+      };
+    const putCoverage = async (id: string, version: number, coverage: Coverage[]) =>
+      json(
+        await page.request.put(`/api/billing-arrangements/${id}/coverage`, {
+          headers,
+          data: {
+            version,
+            coverage: coverage.map((c) => ({ matterId: c.matterId, itemKind: c.itemKind, fromMonth: c.fromMonth })),
+          },
+        }),
+        "coverage",
+      );
+    // Its own arrangement lets go of its fees; the first Matter's arrangement takes them (coverage never overlaps).
+    const ownId = own.kinds.find((k) => k.itemKind === "Fees")!.arrangement!.id;
+    const released = await coverageOf(ownId);
+    await putCoverage(
+      ownId,
+      released.version,
+      released.coverage.filter((c) => c.itemKind !== "Fees"),
+    );
+    const taking = await coverageOf(arrangementId);
+    await putCoverage(arrangementId, taking.version, [
+      ...taking.coverage,
+      { matterId: String(second.id), itemKind: "Fees", fromMonth: "2024-01-01" },
+    ]);
+    matterIds.push(String(second.id));
+  }
+  const type = await json(await post("/api/activity-types", { name: `Pesquisa ${code}` }), "activity type");
+  for (const matterId of matterIds) {
+    for (const day of ["2025-03-10", "2025-03-11"]) {
+      await json(
+        await post("/api/time-entries", {
+          professionalId: professional.id,
+          matterId,
+          activityTypeId: type.id,
+          workedOn: day,
+          minutes: 60,
+          narrative: "Pesquisa fictícia",
+          billable: true,
+        }),
+        "time entry",
+      );
+    }
   }
   const prebillId = await generatedPrebill(page, arrangementId, { feesFrom: "2025-03-01", feesTo: "2025-03-31" });
-  return { prebillId, matterId: String(matter.id) };
+  return { prebillId, matterId: matterIds[0]!, matterIds, clientName };
 }
 
 /** Generates the arrangement's Pre-bill (February 2025 by default) through the API and waits for the batch; returns its id. */

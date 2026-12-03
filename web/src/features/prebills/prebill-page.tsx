@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { useApiClient } from "@/api/http";
@@ -17,6 +17,7 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { Table } from "@/components/ui/table";
 import { formatDecimalHours } from "@/features/time-entries/duration";
+import { SINGLE_KEY_PREFERENCE } from "@/help/types";
 import { useI18n } from "@/i18n/i18n";
 import { cn } from "@/lib/utils";
 import { usePreferences } from "@/shell/preferences-context";
@@ -27,8 +28,10 @@ import {
   navList,
   nextOwn,
   patchNav,
+  patchNavTotals,
   payorLabel,
   stepInList,
+  type NavRow,
   type NavSegment,
   type NavSort,
   type Prebill,
@@ -53,6 +56,7 @@ import { reviewedLabel, type ActDone } from "./review";
 import { SectionBar } from "./section-bar";
 import { SectionDetails } from "./section-details";
 import { useGet } from "./use-get";
+import { useSectionNav } from "./use-section-nav";
 import { workspaceMessages } from "./workspace-messages";
 
 const TABS = ["review", "professionals", "payors", "instructions", "history"] as const;
@@ -60,7 +64,7 @@ type Tab = (typeof TABS)[number];
 const SORTS: readonly NavSort[] = ["code", "net", "lines"];
 
 /** The User Preference that turns the auto-advance off (docs/specs/prebill-review-ux-v2.md §13.3: on unless "off"). */
-export const AUTO_ADVANCE_PREFERENCE = "prebills.autoAdvance";
+export const AUTO_ADVANCE_PREFERENCE = "prebills.auto-advance";
 
 /** The acts after which the workspace opens the User's next section by itself (§5.3). */
 const ADVANCING: readonly SectionAction[] = ["conclude", "next-reviewer", "previous-reviewer", "delegate"];
@@ -70,7 +74,7 @@ type Message = { text: string; error: boolean; undo?: { matterId: string; code: 
 /**
  * The Pre-bill review workspace (docs/specs/prebill-review-ux-v2.md §2, §5), at `/prebills/:id` and
  * `/prebills/:id/matters/:matterId`: one viewport-filling page that never scrolls. A header line with the Pre-bill's KPIs and
- * views; the navigator of its Matters on the left (read once, ≤ 500); in the centre either one section (the pinned section bar
+ * views; the navigator of its Matters on the left (read once up to 500, page by page above, `useSectionNav`); in the centre either one section (the pinned section bar
  * with its reviewer flow and acts, its banners, and its lines) or "Todos os casos" (the summary and the bulk acts over sections).
  * A reviewer lands straight on their first open section; after Concluir, Passar, Devolver or Delegar their next one opens by
  * itself (a User Preference turns that off). Every amount is the server's; amounts only with `billing.view-amounts`.
@@ -89,11 +93,6 @@ export function PrebillPage() {
   const [navVersion, setNavVersion] = useState(0);
   const [sectionVersion, setSectionVersion] = useState(0);
   const result = useGet<Prebill>(`/api/prebills/${id}`, reload, true);
-  const navResult = useGet<SectionNav>(`/api/prebills/${id}/sections/nav`, navVersion, true);
-  // A section act's answer patches the navigator at once; the next read from the server replaces the patch.
-  const navRead = navResult.status === "ok" ? navResult.data : null;
-  const [navPatch, setNavPatch] = useState<{ base: SectionNav; patched: SectionNav } | null>(null);
-  const nav = navPatch && navPatch.base === navRead ? navPatch.patched : navRead;
   const detailResult = useGet<PrebillSectionDetail>(
     matterId ? `/api/prebills/${id}/matters/${matterId}` : null,
     sectionVersion,
@@ -109,6 +108,7 @@ export function PrebillPage() {
   const [search, setSearch] = useSearchParams();
   const tab: Tab = TABS.find((t) => t === search.get("tab")) ?? "review";
   const [query, setQuery] = useState(search.get("q") ?? "");
+  const segParam = SEGMENTS.find((s) => s === search.get("seg")) ?? null;
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
   // "Você terminou" belongs to the section it was said on; opening another one hides it.
@@ -123,12 +123,30 @@ export function PrebillPage() {
   const [detailsFor, setDetailsFor] = useState<string | null>(null);
   const detailsOpen = detailsFor !== null && detailsFor === matterId;
   const autoAdvance = preferences.values[AUTO_ADVANCE_PREFERENCE] !== "off";
+  const singleKeys = preferences.values[SINGLE_KEY_PREFERENCE] !== "off";
+  const drawerOpener = useRef<HTMLButtonElement>(null);
+  const drawer = useRef<HTMLDivElement>(null);
+  // Focus goes into the grid when a section opens by landing or by auto-advance (§5.1), so the keys work at once.
+  const focusGrid = useRef(false);
 
-  const hasOwn = nav?.items.some((row) => row.mine === "current") ?? false;
-  const segment: NavSegment =
-    SEGMENTS.find((s) => s === search.get("seg")) ?? (hasOwn ? "mine" : reviewAny ? "open" : "all");
+  // The segment waits for the first answer when the address doesn't name one (Meus for a reviewer, A revisar for review-edit).
+  const [firstSegment, setFirstSegment] = useState<NavSegment | null>(null);
+  const segment: NavSegment = segParam ?? firstSegment ?? "all";
   const sort: NavSort = SORTS.find((s) => s === search.get("sort")) ?? "code";
-  const list = useMemo(() => (nav ? navList(nav.items, segment, query, sort) : []), [nav, segment, query, sort]);
+  const navState = useSectionNav(id, navVersion, segment, query);
+  const nav = navState.nav;
+  const partial = navState.partial;
+  if (nav && navState.counts && firstSegment === null) {
+    setFirstSegment(navState.counts.mine > 0 ? "mine" : reviewAny ? "open" : "all"); // once, from the first answer
+  }
+  // Up to 500 sections the browser filters, searches and sorts; above that the rows are the server's, in position order.
+  const list = useMemo<NavRow[] | null>(
+    () => (partial ? navState.serverRows : nav ? navList(nav.items, segment, query, sort) : null),
+    [partial, navState.serverRows, nav, segment, query, sort],
+  );
+  const rows = list ?? [];
+  /** Every row the browser holds: the whole Pre-bill up to 500 sections, the rows read so far above. */
+  const held = partial ? rows : (nav?.items ?? []);
 
   /** The navigator's state (segment, sort, search) stays in the address, so a link reproduces the view. */
   const keep = useMemo(() => {
@@ -154,37 +172,89 @@ export function PrebillPage() {
   // view=all so it stays.
   const landed = useRef(false);
   useEffect(() => {
-    if (landed.current || matterId || !nav || tab !== "review" || search.get("view") === "all") return;
+    if (landed.current || matterId || !nav || list === null || tab !== "review" || search.get("view") === "all") return;
+    if ((segParam ?? firstSegment) === null) return; // the default segment comes with the first answer
     landed.current = true;
-    const first = nav.items.find((row) => row.mine === "current");
-    if (first) navigate(hrefOf(first.matterId), { replace: true });
+    const first = held.find((row) => row.mine === "current");
+    if (first) {
+      focusGrid.current = true;
+      navigate(hrefOf(first.matterId), { replace: true });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the navigator first arrives
-  }, [nav, matterId, tab]);
+  }, [nav, list, matterId, tab, firstSegment]);
 
-  // Alt+↓ / Alt+↑ move through the navigator's list (§2.1); `[` shows or hides it. Never while typing. On the window, in the
-  // capture phase, so the lines grid (which moves its own focus with ↑/↓) never sees these keys. Subscribed again on every
-  // render, so the handler always sees the current list.
+  // Alt+↓ / Alt+↑ move through the navigator's list (§2.1); `[` shows or hides it. Never while typing, and never in a native
+  // list or combobox, where Alt+↓ opens the options. On the window, in the capture phase, so the lines grid (which moves its own
+  // focus with ↑/↓) never sees these keys. `[` is a one-key shortcut (§13.1, WCAG 2.1.4): it acts only while focus is in the
+  // workspace (the grid, the navigator, the section bar) and not at all when the User turned one-key shortcuts off in Help.
+  // Subscribed again on every render, so the handler always sees the current list.
   useEffect(() => {
     function onKeys(e: globalThis.KeyboardEvent) {
       const target = e.target as HTMLElement | null;
       if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-        if (target?.closest("textarea, [role=dialog]") || tab !== "review") return;
+        if (target?.closest("textarea, select, [role=combobox], [role=listbox], [role=dialog]") || tab !== "review")
+          return;
         e.preventDefault();
         e.stopPropagation();
-        const to = stepInList(list, matterId, e.key === "ArrowDown" ? 1 : -1);
+        const to = stepInList(rows, matterId, e.key === "ArrowDown" ? 1 : -1);
         if (to) navigate(hrefOf(to.matterId));
         return;
       }
-      if (e.key === "[" && !e.ctrlKey && !e.altKey && !e.metaKey) {
-        if (target?.closest("input, textarea, select, [contenteditable=true], [role=dialog]")) return;
+      if (e.key === "[" && !e.ctrlKey && !e.altKey && !e.metaKey && singleKeys) {
+        if (!target?.closest("[data-workspace]")) return;
+        if (target.closest("input, textarea, select, [contenteditable=true], [role=combobox]")) return;
+        if (target.closest("[role=dialog]") && !target.closest("#workspace-nav-drawer")) return;
         e.preventDefault();
-        if (window.matchMedia?.("(min-width: 1024px)").matches === false) setNavDrawer((o) => !o);
+        if (window.matchMedia?.("(min-width: 1024px)").matches === false) toggleDrawer(!navDrawer);
         else setNavHidden((h) => !h);
       }
     }
     window.addEventListener("keydown", onKeys, true);
     return () => window.removeEventListener("keydown", onKeys, true);
   });
+
+  // The phone's drawer is a modal dialog: Tab stays inside it, and closing it returns focus to the "Casos" button.
+  function toggleDrawer(open: boolean) {
+    setNavDrawer(open);
+    if (!open) requestAnimationFrame(() => drawerOpener.current?.focus());
+  }
+  function trapDrawer(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      toggleDrawer(false);
+      return;
+    }
+    if (e.key !== "Tab" || !drawer.current) return;
+    const focusable = [
+      ...drawer.current.querySelectorAll<HTMLElement>(
+        "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])",
+      ),
+    ];
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (!first || !last) return;
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  // A section opened by landing or auto-advance gets focus in its grid once its lines are on screen.
+  const openedMatter = matterId && detailResult.status === "ok" ? detailResult.data.section.matterId : null;
+  useEffect(() => {
+    if (!focusGrid.current || !openedMatter || openedMatter !== matterId) return;
+    const t = setTimeout(() => {
+      const grid = document.querySelector<HTMLElement>('#prebill-tab-panel [data-tour="lines-keyboard"]');
+      if (grid) {
+        focusGrid.current = false;
+        grid.focus();
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, [openedMatter, matterId]);
 
   if (result.status === "error" && result.httpStatus === 403) return <EmptyState icon="lock" title={m.noAccess} />;
   if (result.status === "error") return <EmptyState icon="search_off" title={m.notFound} />;
@@ -227,37 +297,57 @@ export function PrebillPage() {
           ? m.regenerateNoArrangement
           : undefined;
   const seesBatch = prebill.generatedBy === access?.login || can("prebill-batches.view-all");
-  const concluded = nav ? nav.items.filter((row) => !isOpenSection(row.state)).length : null;
-  const nextInList = matterId ? stepInList(list, matterId, 1) : (list[0] ?? null);
-  const ownLeft = nav ? nav.items.filter((row) => row.mine === "current").length : 0;
-  const nextOwnRow = nav && matterId ? nextOwn(list, nav.items, matterId) : null;
+  const counts = navState.counts;
+  const concluded = counts ? counts.done : null;
+  const nextInList = matterId ? stepInList(rows, matterId, 1) : (rows[0] ?? null);
+  const ownLeft = counts ? counts.mine : 0;
+  const nextOwnRow = nav && matterId ? nextOwn(rows, held, matterId) : null;
 
   function go(matter: string | null) {
     navigate(matter ? hrefOf(matter) : allHref);
   }
 
-  /** A section act came back: patch the navigator, then open the User's next section (§5.3) or say what happened. */
-  function acted(action: SectionAction, done: ActDone, label: string) {
+  /**
+   * A section act came back: patch the navigator's row from the answer (§11), then open the User's next section (§5.3) or say
+   * what happened. The navigator is read again only when the answer can't say it all: a large Pre-bill (its counts are the
+   * server's) or a reviewer the navigator doesn't name yet.
+   */
+  async function acted(action: SectionAction, done: ActDone, label: string) {
     if (!nav || !detail || !prebill) return;
     const code = detail.section.matterCode;
-    const patched = patchNav(nav, detail.section.matterId, done.review, action);
-    if (navRead) setNavPatch({ base: navRead, patched });
-    setNavVersion((v) => v + 1);
+    const from = detail.section.matterId;
+    const patch = (n: SectionNav) => patchNav(n, from, done.review, action);
+    navState.patch(patch);
+    const unknownReviewer =
+      done.review.reviewerId !== null && !navState.reviewers.some((x) => x.id === done.review.reviewerId);
+    if (partial || unknownReviewer) setNavVersion((v) => v + 1);
     if (done.prebillState !== prebill.state) setReload((v) => v + 1);
     const rolled = done.prebillState !== prebill.state ? reviewedLabel(r, done.prebillState) : null;
     const undo =
       action === "conclude"
         ? { matterId: detail.section.matterId, code, contentVersion: done.review.contentVersion }
         : undefined;
-    const stillMine = patched.items.some((row) => row.matterId === detail.section.matterId && row.mine === "current");
+    const shown = patch({ ...nav, items: rows }).items;
+    const all = partial ? shown : patch(nav).items;
+    const stillMine = all.some((row) => row.matterId === from && row.mine === "current");
     if (autoAdvance && ADVANCING.includes(action) && !stillMine) {
-      const target = nextOwn(navList(patched.items, segment, query, sort), patched.items, detail.section.matterId);
+      let target: { matterId: string; code: string } | null = nextOwn(
+        partial ? shown : navList(all, segment, query, sort),
+        all,
+        from,
+      );
+      if (!target && partial && counts && counts.mine > 1) {
+        // A large Pre-bill: the User's next section may not be among the rows read; ask for the first of Meus.
+        const res = await api.get<SectionNav>(`/api/prebills/${id}/sections/nav?segment=mine`);
+        target = res.ok ? (res.data.items.find((row) => row.matterId !== from) ?? null) : null;
+      }
       if (target) {
         setMessage({ text: format(w.opening, { action: label, code, next: target.code }), error: false, undo });
+        focusGrid.current = true;
         go(target.matterId);
         return;
       }
-      if (patched.items.some((row) => row.mine !== null)) setFinishedOn(detail.section.matterId);
+      if (all.some((row) => row.mine !== null) || (counts?.myTotal ?? 0) > 0) setFinishedOn(from);
     }
     setMessage({
       text: rolled ? format(r.rolledUp, { state: rolled }) : format(r.saved, { action: label, code }),
@@ -286,9 +376,12 @@ export function PrebillPage() {
     else go(target.matterId);
   }
 
+  /** The next Pre-bill on Minhas revisões that still has sections for the User to review (mineOpen > 0), skipping finished ones. */
   async function nextPrebill() {
-    const res = await api.get<PrebillListPage>("/api/prebills?tab=mine-to-review&pageSize=25");
-    const other = res.ok ? res.data.items.find((p) => p.id !== id && isOpenPrebill(p.state)) : undefined;
+    const res = await api.get<PrebillListPage>("/api/prebills?tab=mine-to-review&pageSize=100");
+    const other = res.ok
+      ? res.data.items.find((p) => p.id !== id && isOpenPrebill(p.state) && (p.mineOpen ?? 0) > 0)
+      : undefined;
     if (!other) {
       setMessage({ text: w.noNextPrebill, error: false });
       return;
@@ -333,32 +426,39 @@ export function PrebillPage() {
     });
   }
 
-  const navigator = nav ? (
-    <Navigator
-      nav={nav}
-      list={list}
-      current={matterId}
-      segment={segment}
-      sort={sort}
-      search={query}
-      currency={prebill.currency}
-      hrefOf={hrefOf}
-      allHref={allHref}
-      onSegment={(s) => setParam("seg", s)}
-      onSort={(s) => setParam("sort", s === "code" ? null : s)}
-      onSearch={(text) => {
-        setQuery(text);
-        setParam("q", text.trim() || null);
-      }}
-      onPick={() => setNavDrawer(false)}
-    />
-  ) : (
-    <ul className="flex flex-col gap-2 p-3" aria-busy>
-      {[0, 1, 2, 3, 4].map((i) => (
-        <li key={i} className="h-8 animate-pulse rounded-sm bg-muted" />
-      ))}
-    </ul>
-  );
+  const navigator =
+    nav && counts ? (
+      <Navigator
+        nav={nav}
+        list={list}
+        counts={counts}
+        reviewers={navState.reviewers}
+        partial={partial}
+        more={navState.more}
+        loadingMore={navState.loadingMore}
+        onMore={navState.loadMore}
+        current={matterId}
+        segment={segment}
+        sort={sort}
+        search={query}
+        currency={prebill.currency}
+        hrefOf={hrefOf}
+        allHref={allHref}
+        onSegment={(s) => setParam("seg", s)}
+        onSort={(s) => setParam("sort", s === "code" ? null : s)}
+        onSearch={(text) => {
+          setQuery(text);
+          setParam("q", text.trim() || null);
+        }}
+        onPick={() => navDrawer && toggleDrawer(false)}
+      />
+    ) : (
+      <ul className="flex flex-col gap-2 p-3" aria-busy>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <li key={i} className="h-8 animate-pulse rounded-sm bg-muted" />
+        ))}
+      </ul>
+    );
 
   const kpis: [string, ReactNode, string?][] = [
     ...(prebill.totals
@@ -439,10 +539,11 @@ export function PrebillPage() {
         </div>
         <div className="flex flex-wrap items-end gap-2 border-b" data-tour="prebill-tabs">
           <Button
+            ref={drawerOpener}
             variant="outline"
             size="sm"
             className="mb-1 lg:hidden"
-            onClick={() => setNavDrawer(true)}
+            onClick={() => toggleDrawer(true)}
             aria-expanded={navDrawer}
             aria-controls="workspace-nav-drawer"
             data-testid="nav-open"
@@ -455,11 +556,12 @@ export function PrebillPage() {
             className="mb-1 hidden lg:inline-flex"
             onClick={() => setNavHidden((h) => !h)}
             aria-pressed={!navHidden}
-            title={w.toggleNav}
-            aria-label={w.toggleNav}
-            aria-keyshortcuts="["
+            title={navHidden ? w.toggleNavShow : w.toggleNavHide}
+            aria-label={navHidden ? w.toggleNavShow : w.toggleNavHide}
+            aria-keyshortcuts={singleKeys ? "[" : undefined}
+            data-testid="nav-toggle"
           >
-            <Icon name={navHidden ? "menu_open" : "menu_open"} size="sm" />
+            <Icon name={navHidden ? "menu" : "menu_open"} size="sm" />
           </Button>
           <div role="tablist" aria-label={m.tabsLabel} className="mr-auto flex flex-wrap">
             {TABS.map((t) => (
@@ -596,7 +698,7 @@ export function PrebillPage() {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1" data-workspace>
         {!navHidden && (
           <aside className="hidden min-h-0 w-64 shrink-0 flex-col border-r lg:flex" data-testid="workspace-nav">
             {navigator}
@@ -608,12 +710,13 @@ export function PrebillPage() {
             role="dialog"
             aria-modal="true"
             aria-label={w.navLabel}
+            ref={drawer}
             className="fixed inset-0 z-40 flex flex-col bg-background lg:hidden"
-            onKeyDown={(e) => e.key === "Escape" && setNavDrawer(false)}
+            onKeyDown={trapDrawer}
           >
             <div className="flex shrink-0 items-center justify-between border-b px-3 py-2">
               <span className="text-sm font-semibold">{w.navLabel}</span>
-              <Button variant="ghost" size="sm" onClick={() => setNavDrawer(false)} aria-label={w.closeNav} autoFocus>
+              <Button variant="ghost" size="sm" onClick={() => toggleDrawer(false)} aria-label={w.closeNav} autoFocus>
                 <Icon name="close" size="sm" />
               </Button>
             </div>
@@ -685,7 +788,7 @@ export function PrebillPage() {
                 autoAdvance={autoAdvance}
                 onAutoAdvance={(on) => preferences.set(AUTO_ADVANCE_PREFERENCE, on ? null : "off")}
                 onNext={() => nextInList && go(nextInList.matterId)}
-                onActed={acted}
+                onActed={(action, done, label) => void acted(action, done, label)}
                 onStale={() => {
                   setSectionVersion((v) => v + 1);
                   setNavVersion((v) => v + 1);
@@ -702,7 +805,14 @@ export function PrebillPage() {
                     data-tour="workspace-your-turn"
                   >
                     {format(w.yourTurn, { n: count(ownLeft) })}
-                    {nextOwnRow && <> {format(w.yourTurnNext, { code: nextOwnRow.code })}</>}
+                    {nextOwnRow && (
+                      <>
+                        {" "}
+                        {format(nextOwnRow.matterId === nextInList?.matterId ? w.yourTurnNext : w.yourTurnNextOwn, {
+                          code: nextOwnRow.code,
+                        })}
+                      </>
+                    )}
                     {autoAdvance && <> {w.yourTurnAuto}</>}
                   </p>
                 )}
@@ -767,10 +877,12 @@ export function PrebillPage() {
                       contentVersion: detail.section.review.contentVersion,
                       ctx: { prebillState: prebill.state, review: detail.section.review, me, reviewAny, can },
                       feesGross: detail.section.feesGross,
-                      onEdited: () => {
+                      onEdited: (sections) => {
                         setSectionVersion((v) => v + 1);
-                        setNavVersion((v) => v + 1);
                         setReload((v) => v + 1);
+                        // The answer carries the touched sections' totals and states: patch those rows, never re-read the list (§11).
+                        if (sections) navState.patch((n) => patchNavTotals(n, sections));
+                        else setNavVersion((v) => v + 1);
                       },
                     }}
                   />
