@@ -32,6 +32,7 @@ import { ClientPicker } from "@/features/matters/client-picker";
 import { useMatterFilter } from "@/features/time-entries/matter-filter";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
+import { answerFor } from "@/api/answer";
 
 import {
   billingIssueMessages,
@@ -85,9 +86,8 @@ export function BillingIssuesPage() {
     Object.entries({ ...values, state }).filter(([k, v]) => v && k !== "page") as [string, string][],
   ).toString();
   const query = `${filters}${listParams.replace(/&sort=[^&]*/, "")}`;
-  const result = useApi<BillingIssuePage>(
-    `/api/billing-issues?pageSize=${pageSize}${after ? `&after=${after}` : ""}&${query}&r=${reload}`,
-  );
+  const path = `/api/billing-issues?pageSize=${pageSize}${after ? `&after=${after}` : ""}&${query}&r=${reload}`;
+  const result = useApi<BillingIssuePage>(path);
   const clientName = useApi<{ code: string; person: { name: string } }>(
     values.clientId ? `/api/clients/${values.clientId}` : null,
   );
@@ -188,12 +188,14 @@ export function BillingIssuesPage() {
     total: number;
   } | null>(null);
   const summaryKey = `${filterKey}|${reload}`;
-  if (result.status === "ok" && result.data.counts && result.data.codes && summary?.key !== summaryKey) {
+  // Only the answer to this request: the previous one stays on screen while this one loads, and its counts are another filter's.
+  const fresh = answerFor(result, path);
+  if (fresh?.counts && fresh.codes && summary?.key !== summaryKey) {
     setSummary({
       key: summaryKey,
-      counts: result.data.counts,
-      codes: result.data.codes,
-      total: result.data.total ?? 0,
+      counts: fresh.counts,
+      codes: fresh.codes,
+      total: fresh.total ?? 0,
     });
   }
   const shown = summary && summary.key.startsWith(`${filterKey}|`) ? summary : null;

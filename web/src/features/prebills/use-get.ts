@@ -5,7 +5,7 @@ import { useApiClient } from "@/api/http";
 import type { GetState } from "./get-state";
 
 export type { GetState } from "./get-state";
-export { answerFor } from "./get-state";
+export { answerFor } from "@/api/answer";
 
 /**
  * GET `path` again whenever `path` or `version` changes, without a cache-busting parameter in the URL. `keep` keeps the last

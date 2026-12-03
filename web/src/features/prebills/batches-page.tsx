@@ -47,14 +47,17 @@ export function BatchesPage() {
   const path = allowed
     ? `/api/prebill-batches?pageSize=${PAGE_SIZE}&tab=${tab}${everyone ? "&everyone=true" : ""}${after ? `&after=${after}` : ""}`
     : null;
-  const result = useGet<PrebillBatchPage>(path);
+  // Read again when the generate dialog closes: a batch it started changes the tabs' counts.
+  const [reload, setReload] = useState(0);
+  const result = useGet<PrebillBatchPage>(path, reload);
   const [counts, setCounts] = useState<{ key: string; value: NonNullable<PrebillBatchPage["counts"]> } | null>(null);
   // Only the answer to this request (the previous one stays on screen while it loads, with the other scope's counts).
-  const fresh = answerFor(result, path);
-  if (fresh?.counts && counts?.key !== String(everyone)) {
-    setCounts({ key: String(everyone), value: fresh.counts });
+  const fresh = answerFor(result, path, reload);
+  const countsKey = `${everyone}|${reload}`;
+  if (fresh?.counts && counts?.key !== countsKey) {
+    setCounts({ key: countsKey, value: fresh.counts });
   }
-  const shownCounts = counts?.key === String(everyone) ? counts.value : null;
+  const shownCounts = counts?.key.startsWith(`${everyone}|`) ? counts.value : null;
   const [generating, setGenerating] = useState(false);
 
   function go(changes: Record<string, string>) {
@@ -227,7 +230,15 @@ export function BatchesPage() {
           </Button>
         </nav>
       )}
-      {generating && <GenerateDialog open onOpenChange={setGenerating} />}
+      {generating && (
+        <GenerateDialog
+          open
+          onOpenChange={(open) => {
+            setGenerating(open);
+            if (!open) setReload((n) => n + 1);
+          }}
+        />
+      )}
     </section>
   );
 }
