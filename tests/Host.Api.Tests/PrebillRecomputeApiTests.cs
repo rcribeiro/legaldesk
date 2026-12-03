@@ -368,6 +368,67 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
         }
     }
 
+    /// <summary>
+    /// A chain that stopped at its cap (or whose job failed) starts again: by the next edit of the dirty Pre-bill, and by an act refused
+    /// with recalculating; either way the Pre-bill reaches clean.
+    /// </summary>
+    [Fact(Timeout = 180_000)]
+    public async Task A_stopped_respread_chain_starts_again_on_the_next_edit_or_a_recalculating_refusal()
+    {
+        var s = await SetupAsync("pr_kick");
+        await using var _ = s;
+        Assert.Equal(TestContext.Current.CancellationToken, s.Ct);
+        var prebill = await GenerateAsync(s, [new { label = "Desconto fixo", kind = "FixedAmount", value = 100m }], owner => [new { personId = owner, share = 100m }]);
+        var (m1, _) = await SectionsAsync(s, prebill);
+
+        async Task<int> QueuedAsync()
+        {
+            await using var scope = s.Scope();
+            return await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Jobs.Infrastructure.JobsDbContext>().Jobs
+                .CountAsync(j => j.Kind == PrebillRespread.Kind && j.SubjectId == prebill && j.State == LegalDesk.Platform.Jobs.Domain.JobState.Queued, s.Ct);
+        }
+
+        // Dirty, its chain stopped at the cap: the counter at MaxRequeues and no job left.
+        async Task StopTheChainAsync()
+        {
+            await using var scope = s.Scope();
+            await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Jobs.Infrastructure.JobsDbContext>().Jobs
+                .Where(j => j.Kind == PrebillRespread.Kind && j.SubjectId == prebill).ExecuteDeleteAsync(s.Ct);
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().PrebillTotals.Where(t => t.PrebillId == prebill)
+                .ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadRequeues, PrebillRespread.MaxRequeues), s.Ct);
+            Assert.Equal(0, await QueuedAsync());
+        }
+
+        async Task SettledAsync()
+        {
+            Assert.Equal(1, await QueuedAsync());
+            await using (var scope = s.Scope())
+            {
+                Assert.Equal(0, (await scope.ServiceProvider.GetRequiredService<BillingDbContext>().PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, s.Ct)).RespreadRequeues);
+            }
+
+            await s.RunHandlerAsync(PrebillRespread.Kind, prebill);
+            await using var after = s.Scope();
+            Assert.False(await after.ServiceProvider.GetRequiredService<PrebillLayerWriter>().DirtyAsync(prebill, s.Ct));
+            Assert.False((await DriftAsync(s, prebill)).Any);
+        }
+
+        // The next edit: already dirty, so not the clean-to-dirty enqueue; the kick starts a new chain.
+        Assert.True(Assert.IsType<RecomputeDone>(await EditAsync(s, prebill, m1.MatterId, 60, 1234.56m)).RespreadNeeded);
+        await StopTheChainAsync();
+        var again = Assert.IsType<RecomputeDone>(await EditAsync(s, prebill, m1.MatterId, 66, 1300.00m));
+        Assert.Equal((false, true), (again.RespreadNeeded, again.Spanning));
+        await SettledAsync();
+
+        // A conclusion refused with recalculating (its section waits for its spread amounts) starts one too.
+        Assert.True(Assert.IsType<RecomputeDone>(await EditAsync(s, prebill, m1.MatterId, 72, 1400.00m)).RespreadNeeded);
+        await StopTheChainAsync();
+        var refused = await s.Api.PostAsJsonAsync($"/api/prebills/{prebill}/sections/{m1.MatterId}/conclude", new { }, s.Ct);
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Contains("recalculating", await refused.Content.ReadAsStringAsync(s.Ct), StringComparison.Ordinal);
+        await SettledAsync();
+    }
+
     /// <summary>Query budgets (spec §4): a local edit of one line, and one re-spread pass, whatever the Pre-bill's size.</summary>
     [Fact(Timeout = 180_000)]
     [QueryBudget("Pre-bill edit, one line")]

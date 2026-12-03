@@ -8,11 +8,12 @@ namespace LegalDesk.Platform.Jobs.Application;
 internal sealed class JobQueue(JobsDbContext db) : IJobQueue
 {
     public Task<Guid> EnqueueAsync(string kind, Guid subjectId, string requestedBy, CancellationToken cancellationToken) =>
-        EnqueueAsync(kind, subjectId, requestedBy, DateTimeOffset.MinValue, cancellationToken);
+        EnqueueAsync(kind, subjectId, requestedBy, TimeSpan.Zero, cancellationToken);
 
-    public async Task<Guid> EnqueueAsync(string kind, Guid subjectId, string requestedBy, DateTimeOffset notBefore, CancellationToken cancellationToken)
+    public async Task<Guid> EnqueueAsync(string kind, Guid subjectId, string requestedBy, TimeSpan delay, CancellationToken cancellationToken)
     {
-        var job = Job.Queue(kind, subjectId, requestedBy, await DatabaseTime.NowAsync(db, cancellationToken), notBefore);
+        var now = await DatabaseTime.NowAsync(db, cancellationToken);
+        var job = Job.Queue(kind, subjectId, requestedBy, now, now + delay);
         db.Jobs.Add(job);
         await db.SaveChangesAsync(cancellationToken);
         return job.Id;
@@ -35,6 +36,9 @@ internal sealed class JobQueue(JobsDbContext db) : IJobQueue
             ? JobCancel.Requested
             : JobCancel.Ended;
     }
+
+    public Task<bool> ActiveForSubjectAsync(string kind, Guid subjectId, CancellationToken cancellationToken) =>
+        db.Jobs.AnyAsync(j => j.Kind == kind && j.SubjectId == subjectId && (j.State == JobState.Queued || j.State == JobState.Running), cancellationToken);
 
     public Task<int> ActiveCountAsync(string kind, string requestedBy, CancellationToken cancellationToken) =>
         db.Jobs.CountAsync(j => j.Kind == kind && j.RequestedBy == requestedBy && (j.State == JobState.Queued || j.State == JobState.Running), cancellationToken);

@@ -75,13 +75,33 @@ internal sealed partial class PrebillRespread(PrebillLayerWriter writer, Billing
             return;
         }
 
-        await jobs.EnqueueAsync(Kind, run.SubjectId, run.RequestedBy, clock.Now + TimeSpan.FromSeconds(Math.Min(60, 1 << Math.Min(requeues, 6))), ct);
+        await jobs.EnqueueAsync(Kind, run.SubjectId, run.RequestedBy, TimeSpan.FromSeconds(Math.Min(60, 1 << Math.Min(requeues, 6))), ct);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Pre-bill {PrebillId}: still dirty after {Requeues} re-spread jobs in a row; left to the nightly check")]
     private partial void LogRequeueCap(Guid prebillId, int requeues);
 
     public Task EndedAsync(JobEnd end, CancellationToken ct) => Task.CompletedTask; // the generation stays dirty: the nightly check queues it again
+}
+
+/// <summary>
+/// Starts a re-spread chain again when the Pre-bill is behind and no job is queued or running for it: one that stopped at its cap
+/// (<see cref="PrebillRespread.MaxRequeues"/>), or whose last job failed. Called when an edit leaves a spanning Pre-bill dirty and when
+/// an act is refused with <c>recalculating</c>, so "recalculando" never stays until the nightly check (§3.8.4).
+/// </summary>
+internal sealed class PrebillRespreadKick(BillingDbContext db, IJobQueue jobs)
+{
+    public async Task<bool> KickAsync(Guid prebillId, string requestedBy, CancellationToken ct)
+    {
+        if (await jobs.ActiveForSubjectAsync(PrebillRespread.Kind, prebillId, ct))
+        {
+            return false; // that job carries on (a second one would only find the lease held)
+        }
+
+        await db.PrebillTotals.Where(t => t.PrebillId == prebillId && t.RespreadRequeues > 0).ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadRequeues, 0), ct);
+        await jobs.EnqueueAsync(PrebillRespread.Kind, prebillId, requestedBy, ct);
+        return true;
+    }
 }
 
 /// <summary>What a pass found against the stored layers; empty when they already equal a full run.</summary>
