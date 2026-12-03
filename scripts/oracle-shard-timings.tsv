@@ -37,6 +37,7 @@ DashboardApiTests	382
 DataIssueApiTests	176
 DatasetScopeParityCoverageTests	0
 DemoSeedTests	285
+DemoVolumeTests	5
 DurationConformanceTests	0
 EbillingApiTests	342
 ExcessFeeTests	0
