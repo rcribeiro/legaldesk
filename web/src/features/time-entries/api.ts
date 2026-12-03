@@ -62,6 +62,14 @@ export type TimeEntry = {
    */
   billableMinutes: number | null;
   billableMinutesSet: boolean | null;
+  /**
+   * Productive Time: what productivity reports count; equals `minutes` while it follows the worked time (`productiveMinutesSet`
+   * false), never above it when set here. Null for Users who don't see Billable Time. Shown only with `showProductiveTime`.
+   */
+  productiveMinutes?: number | null;
+  productiveMinutesSet?: boolean | null;
+  /** Held for a later Pre-bill until this day (Pre-bill review "Acumular"); null without `time-entries.view-billing`. */
+  deferredUntil?: string | null;
   /** Null only on migrated entries that had none (they carry a Data Issue); saving requires one. */
   narrative: string | null;
   note: string | null;
@@ -143,6 +151,8 @@ export type TimeEntrySettings = {
   vacationMatterId?: string | null;
   /** The Grace Window of Rejected entries, in business days (ADR-0042 §4). */
   rejectedGraceDays?: number;
+  /** Productive Time is shown on the Timesheet, Revisão por caso and the Pre-bill (`timeExpense.showProductiveTime`). */
+  showProductiveTime?: boolean;
 };
 
 /** A Rejection Reason (Administração › Motivos de recusa). */

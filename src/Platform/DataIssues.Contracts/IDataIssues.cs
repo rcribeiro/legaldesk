@@ -28,6 +28,12 @@ public interface IDataIssues
     /// <summary>Resolves the record's open issues with these codes (all of them when <paramref name="codes"/> is null).</summary>
     Task ResolveAsync(string entity, Guid recordId, IReadOnlyCollection<string>? codes, string resolvedBy, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Resolves the open issues with these <paramref name="codes"/> of many records at once (a bulk action's batch): one read per
+    /// 500 records, one save, one notification.
+    /// </summary>
+    Task ResolveAsync(string entity, IReadOnlyCollection<Guid> recordIds, IReadOnlyCollection<string> codes, string resolvedBy, CancellationToken cancellationToken);
+
     /// <summary>The record's issues, open first.</summary>
     Task<IReadOnlyList<DataIssueView>> ForRecordAsync(string entity, Guid recordId, CancellationToken cancellationToken);
 }

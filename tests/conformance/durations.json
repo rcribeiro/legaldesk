@@ -1,5 +1,5 @@
 {
-  "$comment": "Conformance cases for time arithmetic (ADR-0044): rounding up to the Billing Increment (an increment below 1 is an error on both sides), Billable Time typed by a reviewer (rounded up like Worked Time; 0 kept; null when negative or over 1,440 minutes after rounding; ADR-0053 §1), Decimal Hours from minutes (two decimals, halves away from zero) and minutes from decimal hours (whole minutes, halves away from zero). Run by the .NET tests (tests/Host.Api.Tests/DurationConformanceTests.cs, against Durations in TimeExpense.Contracts) and the web tests (web/src/features/time-entries/duration.test.ts). Hours are canonical strings with a point and two decimals.",
+  "$comment": "Conformance cases for time arithmetic (ADR-0044): rounding up to the Billing Increment (an increment below 1 is an error on both sides), Billable Time typed by a reviewer (rounded up like Worked Time; 0 kept; null when negative or over 1,440 minutes after rounding; ADR-0053 §1), Productive Time typed by a reviewer (rounded up; 0 kept; never above the worked time, capped at it when the rounding alone passes it; null when negative or above it; prebill-review.md §3.11), Decimal Hours from minutes (two decimals, halves away from zero) and minutes from decimal hours (whole minutes, halves away from zero). Run by the .NET tests (tests/Host.Api.Tests/DurationConformanceTests.cs, against Durations in TimeExpense.Contracts) and the web tests (web/src/features/time-entries/duration.test.ts). Hours are canonical strings with a point and two decimals.",
   "roundUp": [
     { "minutes": 65, "increment": 10, "expected": 70 },
     { "minutes": 60, "increment": 10, "expected": 60 },
@@ -28,6 +28,17 @@
     { "minutes": 1441, "increment": 1, "expected": null },
     { "minutes": 1450, "increment": 10, "expected": null },
     { "minutes": -10, "increment": 10, "expected": null }
+  ],
+  "productiveMinutes": [
+    { "minutes": 45, "increment": 10, "worked": 60, "expected": 50 },
+    { "minutes": 60, "increment": 10, "worked": 60, "expected": 60 },
+    { "minutes": 0, "increment": 10, "worked": 60, "expected": 0 },
+    { "minutes": 7, "increment": 6, "worked": 30, "expected": 12 },
+    { "minutes": 61, "increment": 10, "worked": 65, "expected": 65 },
+    { "minutes": 65, "increment": 10, "worked": 65, "expected": 65 },
+    { "minutes": 70, "increment": 10, "worked": 60, "expected": null },
+    { "minutes": 61, "increment": 10, "worked": 60, "expected": null },
+    { "minutes": -10, "increment": 10, "worked": 60, "expected": null }
   ],
   "toDecimalHours": [
     { "minutes": 0, "expected": "0.00" },

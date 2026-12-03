@@ -525,6 +525,20 @@
             "en": "Click the billable time to cut or raise it; the timekeeper's worked time doesn't change.",
             "es": "Haz clic en el tiempo facturable para recortarlo o aumentarlo; el tiempo trabajado del profesional no cambia."
           }
+        },
+        {
+          "target": "[data-tour='matter-review-productive']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Tempo produtivo",
+            "en": "Productive time",
+            "es": "Tiempo productivo"
+          },
+          "body": {
+            "pt-BR": "Clique no tempo produtivo para ajustá-lo: vai até o tempo trabalhado e não muda o valor cobrado.",
+            "en": "Click productive time to adjust it: it goes up to the time worked and never changes the amount billed.",
+            "es": "Haz clic en el tiempo productivo para ajustarlo: llega hasta el tiempo trabajado y no cambia el importe facturado."
+          }
         }
       ]
     },

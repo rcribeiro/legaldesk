@@ -33,9 +33,10 @@ import {
   type MatterReviewPageData,
   type MatterReviewRole,
   type TimeEntry,
+  type TimeEntrySettings,
 } from "./api";
 import { ApprovalBadge } from "./approval-badge";
-import { formatDuration, parseDuration } from "./duration";
+import { formatDuration, parseDuration, productiveMinutes } from "./duration";
 import { matterReviewMessages } from "./matter-review-messages";
 import { NO_CODES, type EntryCodeValues } from "@/features/ebilling/api";
 
@@ -348,6 +349,11 @@ export function MatterReviewEntriesPage() {
   } | null>(null);
   const types = useApi<ActivityType[]>(recording ? "/api/activity-types?active=true" : null);
   const [cut, setCut] = useState<{ entry: TimeEntry; text: string; justification: string } | null>(null);
+  // Productive Time (prebill-review.md §3.11): shown only with the Tenant Setting on; edited with edit-productive-time.
+  const [productive, setProductive] = useState<{ entry: TimeEntry; text: string } | null>(null);
+  const timeSettings = useApi<TimeEntrySettings>("/api/time-entries/settings");
+  const showProductive = timeSettings.status === "ok" && !!timeSettings.data.showProductiveTime;
+  const increment = timeSettings.status === "ok" ? timeSettings.data.incrementMinutes : 1;
   const [rejecting, setRejecting] = useState<{ entries: TimeEntry[]; reasonIds: string[]; note: string } | null>(null);
   const [billedAs, setBilledAs] = useState<{ entry: TimeEntry; who: ProfessionalOption | null } | null>(null);
   const reasons = useApi<RejectionReason[]>(rejecting ? "/api/rejection-reasons?active=true" : null);
@@ -494,6 +500,14 @@ export function MatterReviewEntriesPage() {
   const mayCut = can("time-entries.edit-billable-time");
   const mayBillable = can("time-entries.set-billable");
   const mayNarrative = can("time-entries.edit-narrative");
+  const mayProductive = can("time-entries.edit-productive-time");
+  // What the typed time saves as: rounded up to the Billing Increment, never above the worked time (Durations.ProductiveMinutes).
+  const productiveTyped = productive
+    ? (() => {
+        const typed = parseDuration(productive.text);
+        return typed === null ? null : productiveMinutes(typed, increment, productive.entry.minutes);
+      })()
+    : null;
   const allOnPage = !!items?.length && items.every((e) => selected.has(e.id));
   const reviewed = (e: TimeEntry) => e.billingReview?.status === "Reviewed";
   const why = (e: TimeEntry) => (e.locked ? m.locked : reviewed(e) ? m.reviewedReason : null);
@@ -660,6 +674,11 @@ export function MatterReviewEntriesPage() {
                 <Th>{m.narrative}</Th>
                 <Th className="text-right">{m.worked}</Th>
                 <Th className="text-right">{m.billable}</Th>
+                {showProductive && (
+                  <Th className="text-right" data-tour="matter-review-productive">
+                    {m.productive}
+                  </Th>
+                )}
                 <Th>{m.billableFlag}</Th>
                 <Th>{m.quality}</Th>
                 <Th>{m.review}</Th>
@@ -670,7 +689,7 @@ export function MatterReviewEntriesPage() {
             </thead>
             <tbody>
               {items === null ? (
-                <SkeletonRows columns={11} />
+                <SkeletonRows columns={showProductive ? 12 : 11} />
               ) : (
                 items.map((x) => (
                   <tr key={x.id} className="hover:bg-muted">
@@ -727,6 +746,25 @@ export function MatterReviewEntriesPage() {
                         <span className="block text-xs text-muted-foreground">{m.aboveWorked}</span>
                       )}
                     </Td>
+                    {showProductive && (
+                      <Td className="text-right tabular-nums">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={!mayProductive || !!why(x)}
+                          title={why(x) ?? (mayProductive ? undefined : m.notPermitted)}
+                          aria-label={format(m.productiveTimeLabel, {
+                            date: date(x.workedOn),
+                            who: x.professional.initials,
+                          })}
+                          onClick={() =>
+                            setProductive({ entry: x, text: formatDuration(x.productiveMinutes ?? x.minutes) })
+                          }
+                        >
+                          {formatDuration(x.productiveMinutes ?? x.minutes)}
+                        </Button>
+                      </Td>
+                    )}
                     <Td>
                       {x.billable ? (
                         <Icon name="check" label={m.billableFlag} />
@@ -846,6 +884,61 @@ export function MatterReviewEntriesPage() {
               />
             </Field>
           </div>
+        )}
+      </Dialog>
+      <Dialog
+        open={!!productive}
+        onOpenChange={(open) => !open && setProductive(null)}
+        title={
+          productive
+            ? format(m.productiveTimeLabel, {
+                date: date(productive.entry.workedOn),
+                who: productive.entry.professional.initials,
+              })
+            : ""
+        }
+        closeLabel={m.cancel}
+        footer={
+          productive && (
+            <>
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() =>
+                  void act("set-productive-time", [productive.entry], () => ({ productiveMinutes: null })).then(
+                    (ok) => ok && setProductive(null),
+                  )
+                }
+              >
+                {m.follow}
+              </Button>
+              <Button
+                disabled={busy || productiveTyped === null}
+                onClick={() =>
+                  void act("set-productive-time", [productive.entry], () => ({
+                    productiveMinutes: productiveTyped,
+                  })).then((ok) => ok && setProductive(null))
+                }
+              >
+                {m.save}
+              </Button>
+            </>
+          )
+        }
+      >
+        {productive && (
+          <Field
+            id="matter-review-productive"
+            label={m.productive}
+            help={m.productiveHelp}
+            error={
+              parseDuration(productive.text) !== null && productiveTyped === null
+                ? m["code.productive-above-worked"]
+                : undefined
+            }
+          >
+            <Input value={productive.text} onChange={(e) => setProductive({ ...productive, text: e.target.value })} />
+          </Field>
         )}
       </Dialog>
       <Dialog

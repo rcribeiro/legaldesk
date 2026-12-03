@@ -232,6 +232,8 @@ En [Administración › Motivos de rechazo](/time-entries/rejection-reasons), qu
 
 Por ejemplo, los registros facturables de la semana de más de dos horas: _Facturable es igual a Sí_ y _Tiempo trabajado (minutos) es mayor que 120_. Los totales de la semana siguen los filtros. La lista de tipos de actividad también ordena y filtra así.
 
+Quien ve cómo se facturan las horas también filtra, ordena y exporta por el **tiempo productivo** (cuando el estudio lo muestra) y por **Diferido hasta**: la fecha desde la que un registro dejado para una prefactura siguiente se vuelve a facturar.
+
 En el filtro **Asunto**, escribe el código, el CNPJ del cliente o palabras del título o del cliente, como en el campo Asunto del formulario, y marca los asuntos que quieres ver.
 
 ## Revisión por asunto
@@ -254,7 +256,9 @@ En los registros de un asunto también **apruebas**, **rechazas** (con los motiv
 
 También en los registros de un asunto, si tu perfil lo permite: **Transferir a otro asunto** lleva los seleccionados a otro asunto (que acepte registros; el tiempo facturable vuelve a seguir el tiempo trabajado y los revisados vuelven a por revisar); **Editar la fecha** cambia el día de un registro; y **Registrar horas en este asunto** registra horas de cualquier profesional activo en este asunto. Los registros aprobados no cambian de asunto ni de fecha (deshaz antes la aprobación), y ambos cambios siguen el cierre de la hoja de tiempo: en un período cerrado, la transferencia pasa con un desbloqueo o una ventana de reclasificación que cubra el registro, y el cambio de fecha solo con un desbloqueo (la ventana no mueve registros de día).
 
-Las acciones dependen de los permisos de tu perfil (**Revisar horas por asunto**, **Editar tiempo facturable**, **Editar la descripción en la revisión**, **Definir si las horas son facturables**); las que no permite aparecen deshabilitadas, con el motivo.
+**Tiempo productivo.** Si el estudio activa **Mostrar el tiempo productivo** (Administración › Configuración), la lista muestra también el **tiempo productivo**, el que cuentan los informes de productividad. Sigue el tiempo trabajado hasta que un revisor lo cambia: haz clic en él, escribe el tiempo (redondeado hacia arriba en la unidad de tiempo del estudio) y guarda, o usa **Volver a seguir el tiempo trabajado**. Va de cero hasta el tiempo trabajado, nunca más, como en LegalDesk 12; y no cambia el importe facturado, que sale del tiempo facturable. Si después el profesional baja el tiempo trabajado por debajo del tiempo productivo definido, el tiempo productivo vuelve a seguir el trabajado. Como el tiempo facturable, queda bloqueado en un registro revisado.
+
+Las acciones dependen de los permisos de tu perfil (**Revisar horas por asunto**, **Editar tiempo facturable**, **Editar tiempo productivo**, **Editar la descripción en la revisión**, **Definir si las horas son facturables**); las que no permite aparecen deshabilitadas, con el motivo.
 
 ## Registros compartidos
 

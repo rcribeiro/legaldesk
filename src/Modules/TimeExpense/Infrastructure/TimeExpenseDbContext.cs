@@ -165,6 +165,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
             t.HasAllowedValues<BillingReviewStatus>(this, "billing_review_status");
             t.HasRange(this, "duration_minutes", 0m, TimeEntryRules.MinutesPerDay);
             t.HasRange(this, "billable_minutes", 0m, TimeEntryRules.MinutesPerDay); // null follows the Worked Time (ADR-0053 §1)
+            t.HasRange(this, "productive_minutes", 0m, TimeEntryRules.MinutesPerDay); // null follows the Worked Time (prebill-review.md §3.11)
         });
         entry.Property(e => e.Id).ValueGeneratedNever();
         entry.HasOne<Professional>().WithMany().HasForeignKey(e => e.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
@@ -198,6 +199,18 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         entry.Property(e => e.WorkedMinutes).HasPortableName(this, "duration_minutes"); // released name; Worked Time
         entry.Property(e => e.BillableMinutesSet).HasPortableName(this, "billable_minutes");
         entry.Ignore(e => e.BillableMinutes);
+        entry.Property(e => e.ProductiveMinutesSet).HasPortableName(this, "productive_minutes");
+        entry.Ignore(e => e.ProductiveMinutes);
+        entry.Property(e => e.DeferredUntil).HasPortableName(this, "deferred_until"); // prebill-review.md §3.6; nullable, no backfill
+        // The deferred entries of a unit's Matters before the batch period (prebill-review.md §4, set-based emission), as small as the
+        // deferred entries: partial on PostgreSQL. On Oracle (no partial indexes) the ProductiveTimeAndDeferral migration creates
+        // IX_TIME_ENTRY_DEFERRED as a function-based index on (CASE WHEN DEFERRED_UNTIL IS NOT NULL THEN MATTER_ID END,
+        // DEFERRED_UNTIL): both keys are null on every other row, so Oracle leaves them out. The emission query must filter by that
+        // same CASE expression to use it.
+        if (!this.IsOracle())
+        {
+            entry.HasIndex(e => new { e.MatterId, e.DeferredUntil }).HasFilter("deferred_until IS NOT NULL");
+        }
         entry.Property(e => e.Narrative).HasMaxLength(TimeEntry.NarrativeMaxLength);
         entry.Property(e => e.NarrativeSearch).HasMaxLength(TimeEntry.NarrativeMaxLength); // search key (ListText.SearchKey)
         entry.Property(e => e.Note).HasMaxLength(TimeEntry.NoteMaxLength);

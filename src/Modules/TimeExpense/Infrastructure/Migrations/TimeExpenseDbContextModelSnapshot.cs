@@ -1201,6 +1201,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("created_by");
 
+                    b.Property<DateOnly?>("DeferredUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("deferred_until");
+
                     b.Property<string>("EbillingActivity")
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
@@ -1265,6 +1269,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                     b.Property<int>("OpenDataIssues")
                         .HasColumnType("integer")
                         .HasColumnName("open_data_issues");
+
+                    b.Property<int?>("ProductiveMinutesSet")
+                        .HasColumnType("integer")
+                        .HasColumnName("productive_minutes");
 
                     b.Property<Guid>("ProfessionalId")
                         .HasColumnType("uuid")
@@ -1334,6 +1342,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_time_entry_legacy_source_legacy_id");
 
+                    b.HasIndex("MatterId", "DeferredUntil")
+                        .HasDatabaseName("ix_time_entry_matter_id_deferred_until")
+                        .HasFilter("deferred_until IS NOT NULL");
+
                     b.HasIndex("MatterId", "WorkedOn")
                         .HasDatabaseName("ix_time_entry_matter_id_worked_on");
 
@@ -1366,6 +1378,8 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_TIME_ENTRY_BILLING_STATUS", "billing_status IN ('Unbilled', 'Billed', 'WrittenOff')");
 
                             t.HasCheckConstraint("CK_TIME_ENTRY_DURATION_MINUTES", "duration_minutes BETWEEN 0 AND 1440");
+
+                            t.HasCheckConstraint("CK_TIME_ENTRY_PRODUCTIVE_MINUTES", "productive_minutes BETWEEN 0 AND 1440");
                         });
                 });
 

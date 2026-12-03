@@ -297,6 +297,15 @@ export const dataIssueMessages = defineMessages({
     "billable-minutes-out-of-range": "Tempo revisado fora do limite",
     "billable-minutes-out-of-range.help":
       "O tempo revisado (o que é cobrado do cliente) era negativo ou passava de 24 horas e foi limitado a esse intervalo. Confira o valor no lançamento.",
+    "fractional-productive-minutes": "Tempo produtivo com fração de minuto",
+    "fractional-productive-minutes.help":
+      "O tempo produtivo (o que conta nos relatórios de produtividade) tinha fração de minuto e foi arredondado para cima. Confira o valor na revisão por caso.",
+    "productive-minutes-out-of-range": "Tempo produtivo fora do limite",
+    "productive-minutes-out-of-range.help":
+      "O tempo produtivo era negativo ou passava de 24 horas e foi limitado a esse intervalo. Confira o valor na revisão por caso.",
+    "productive-above-worked": "Tempo produtivo maior que o trabalhado",
+    "productive-above-worked.help":
+      "No sistema anterior o tempo produtivo deste lançamento passava do tempo trabalhado, e foi mantido assim. Aqui ele só pode ir até o tempo trabalhado: ajuste-o na revisão por caso.",
     "zero-duration": "Tempo zerado",
     "zero-duration.help": "O lançamento não tinha tempo trabalhado. Informe o tempo e salve, ou exclua o lançamento.",
     "duration-over-24h": "Mais de 24 horas",
@@ -700,6 +709,15 @@ export const dataIssueMessages = defineMessages({
     "billable-minutes-out-of-range": "Billable time out of range",
     "billable-minutes-out-of-range.help":
       "The billable time (what the client is billed) was negative or over 24 hours and was kept within that range. Check the value on the entry.",
+    "fractional-productive-minutes": "Productive time with a fraction of a minute",
+    "fractional-productive-minutes.help":
+      "The productive time (what productivity reports count) had a fraction of a minute and was rounded up. Check the value in matter review.",
+    "productive-minutes-out-of-range": "Productive time out of range",
+    "productive-minutes-out-of-range.help":
+      "The productive time was negative or over 24 hours and was kept within that range. Check the value in matter review.",
+    "productive-above-worked": "Productive time above time worked",
+    "productive-above-worked.help":
+      "In the previous system this entry's productive time was more than its time worked, and it was kept that way. Here it can be at most the time worked: adjust it in matter review.",
     "zero-duration": "No time worked",
     "zero-duration.help": "The entry had no time worked. Enter the time and save, or delete the entry.",
     "duration-over-24h": "More than 24 hours",
@@ -1105,6 +1123,15 @@ export const dataIssueMessages = defineMessages({
     "billable-minutes-out-of-range": "Tiempo facturable fuera de rango",
     "billable-minutes-out-of-range.help":
       "El tiempo facturable (lo que se cobra al cliente) era negativo o pasaba de 24 horas y se limitó a ese rango. Revisa el valor en el registro.",
+    "fractional-productive-minutes": "Tiempo productivo con fracción de minuto",
+    "fractional-productive-minutes.help":
+      "El tiempo productivo (lo que cuentan los informes de productividad) tenía una fracción de minuto y se redondeó hacia arriba. Revisa el valor en la revisión por asunto.",
+    "productive-minutes-out-of-range": "Tiempo productivo fuera de rango",
+    "productive-minutes-out-of-range.help":
+      "El tiempo productivo era negativo o pasaba de 24 horas y se limitó a ese rango. Revisa el valor en la revisión por asunto.",
+    "productive-above-worked": "Tiempo productivo mayor que el trabajado",
+    "productive-above-worked.help":
+      "En el sistema anterior el tiempo productivo de este registro pasaba del tiempo trabajado, y se mantuvo así. Aquí solo puede llegar al tiempo trabajado: ajústalo en la revisión por asunto.",
     "zero-duration": "Sin tiempo",
     "zero-duration.help": "El registro no tenía tiempo trabajado. Ingresa el tiempo y guarda, o elimina el registro.",
     "duration-over-24h": "Más de 24 horas",

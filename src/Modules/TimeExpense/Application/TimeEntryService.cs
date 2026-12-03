@@ -176,6 +176,10 @@ internal sealed partial class TimeEntryService(
         .Number("minutes", e => e.WorkedMinutes) // Worked Time
                                                  // Billable Time (ADR-0053 §1): COALESCE(billable_minutes, duration_minutes); filtered inside the list's date range.
         .Number("billableMinutes", TimeEntryRules.EffectiveBillableMinutes)
+        // Productive Time (prebill-review.md §3.11): COALESCE(productive_minutes, duration_minutes); filtered inside the date range.
+        .Number("productiveMinutes", TimeEntryRules.EffectiveProductiveMinutes)
+        // Held for a later Pre-bill (prebill-review.md §3.6): a date filter and sort, no index (the list is narrowed by period first).
+        .Date("deferredUntil", e => e.DeferredUntil)
         .LongText("narrative", e => e.Narrative, key: e => e.NarrativeSearch)
         .Boolean("billable", e => e.Billable)
         .Enum("billingStatus", e => e.BillingStatus)
@@ -235,7 +239,11 @@ internal sealed partial class TimeEntryService(
         var billableColumn = seesBillable ? new (string, Func<TimeEntryView, object?>)[] { ("billable_minutes", r => r.BillableMinutes) } : [];
         // How time is billed goes in the file only for those who see it (time-entries.view-billing): the file never shows more than the screen.
         var billingColumns = seesBillable
-            ? new (string, Func<TimeEntryView, object?>)[] { ("billing_status", r => r.BillingStatus), ("reviewed", r => r.Reviewed) }
+            ? new (string, Func<TimeEntryView, object?>)[]
+            {
+                ("billing_status", r => r.BillingStatus), ("reviewed", r => r.Reviewed), ("productive_minutes", r => r.ProductiveMinutes),
+                ("deferred_until", r => r.DeferredUntil),
+            }
             : [];
         return ListExport.Of(query is null ? 0 : await query.CountAsync(ct), () => query is null ? ListCsv.From<TimeEntryView>([]) : StreamAsync(q, criteria, actor, ct), [
             ("worked_on", r => r.WorkedOn), ("professional", r => r.Professional.Initials), ("professional_name", r => r.Professional.Name),
@@ -744,7 +752,14 @@ internal sealed partial class TimeEntryService(
 
         var rejected = entry.ApprovalStatus == ApprovalStatus.Rejected;
         var recordBefore = RecordOf(entry);
-        entry.Update(data!, actor.Login, clock.Now);
+        var clearedProductive = entry.Update(data!, actor.Login, clock.Now);
+        if (clearedProductive is not null)
+        {
+            // The Worked Time went below a set Productive Time, which follows it again (prebill-review.md §3.11): a history row.
+            db.TimeEntryApprovalChanges.Add(TimeEntryApprovalChange.OfBilling(entry.Id, "productive-time", entry.ApprovalStatus,
+                [new FieldChange("productiveMinutes", clearedProductive, null)], null, actor.Login, clock.Now));
+        }
+
         if (RecordOf(entry) != recordBefore && entry.ResetBillingReview())
         {
             // The record changed (anything but the internal note): the billing reviewer saw other facts (ADR-0053 §4).
@@ -770,7 +785,9 @@ internal sealed partial class TimeEntryService(
         }
 
         // A valid save settles the migration issues about the entry's own values (the User has seen and confirmed them).
-        await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id, TimeExpenseDataIssues.TimeEntryRecordCodes, actor.Login, ct);
+        await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id,
+            clearedProductive is null ? TimeExpenseDataIssues.TimeEntryRecordCodes : [.. TimeExpenseDataIssues.TimeEntryRecordCodes, .. TimeExpenseDataIssues.TimeEntryProductiveCodes],
+            actor.Login, ct);
         await ChangedAsync(h => h.UpdatedAsync(entry, before.WorkedOn, ct), entry.Id); // Shared Entries follow their source (spec §3.10)
 
         return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct, before), await BillingVisibilityAsync(actor, ct)));
@@ -1490,13 +1507,16 @@ internal sealed partial class TimeEntryService(
     }
 
     /// <summary>The list fields that are billing details (<c>time-entries.view-billing</c>); the plain billable flag isn't one.</summary>
-    private static readonly HashSet<string> BillingFields = ["billableMinutes", "billingStatus", "reviewed", "onPreBill"];
+    private static readonly HashSet<string> BillingFields = ["billableMinutes", "billingStatus", "reviewed", "onPreBill", "productiveMinutes", "deferredUntil"];
 
     private static TimeEntryView Shown(TimeEntryView view, BillingVisibility visibility) =>
         visibility.All ? view : view with
         {
             BillableMinutes = visibility.SeesBillableTimeOf(view.Professional.Id) ? view.BillableMinutes : null,
             BillableMinutesSet = visibility.SeesBillableTimeOf(view.Professional.Id) ? view.BillableMinutesSet : null,
+            ProductiveMinutes = visibility.SeesBillableTimeOf(view.Professional.Id) ? view.ProductiveMinutes : null,
+            ProductiveMinutesSet = visibility.SeesBillableTimeOf(view.Professional.Id) ? view.ProductiveMinutesSet : null,
+            DeferredUntil = null,
             BilledAs = null,
             BillingStatus = null,
             Reviewed = null,
@@ -1552,7 +1572,8 @@ internal sealed partial class TimeEntryService(
                 new ActivityTypeRef(e.ActivityTypeId, types.GetValueOrDefault(e.ActivityTypeId)?.Name ?? ""),
                 e.WorkedOn, e.WorkedMinutes, e.BillableMinutes, e.BillableMinutesSet is not null, e.Narrative, e.Note, e.Billable, e.BillingStatus, e.FixedFeeReviewed, e.OnPreBill, e.Locked, e.OpenDataIssues,
                 e.CreatedBy, e.CreatedAt, e.UpdatedBy, e.UpdatedAt, Approval(e), Ebilling: e.Ebilling,
-                BillingReview: new BillingReviewView(e.BillingReviewStatus, e.BillingReviewedBy, e.BillingReviewedAt), Copied: e.CopiedFromId is not null);
+                BillingReview: new BillingReviewView(e.BillingReviewStatus, e.BillingReviewedBy, e.BillingReviewedAt), Copied: e.CopiedFromId is not null,
+                ProductiveMinutes: e.ProductiveMinutes, ProductiveMinutesSet: e.ProductiveMinutesSet is not null, DeferredUntil: e.DeferredUntil);
         }).ToList();
     }
 }
@@ -1598,7 +1619,7 @@ public sealed record TimeEntryView(
     Guid Id, int Version, ProfessionalRef Professional, ProfessionalRef? BilledAs, MatterRef Matter, ActivityTypeRef ActivityType, DateOnly WorkedOn,
     int Minutes, int? BillableMinutes, bool? BillableMinutesSet, string? Narrative, string? Note, bool Billable, BillingStatus? BillingStatus, bool? Reviewed, bool? OnPreBill, bool Locked, int OpenIssues,
     string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt, ApprovalView Approval, IReadOnlyList<string>? Warnings = null, EbillingCodes? Ebilling = null,
-    BillingReviewView? BillingReview = null, bool Copied = false);
+    BillingReviewView? BillingReview = null, bool Copied = false, int? ProductiveMinutes = null, bool? ProductiveMinutesSet = null, DateOnly? DeferredUntil = null);
 
 /// <summary>An entry's Billing Review (ADR-0053 §2): Pending or Reviewed, and who marked it and when (a migrated one: "migration", no instant).</summary>
 public sealed record BillingReviewView(BillingReviewStatus Status, string? ReviewedBy, DateTimeOffset? ReviewedAt);

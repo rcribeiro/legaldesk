@@ -72,8 +72,9 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
         Assert.Equal(2L, settings.Integer("timeExpense.rejectedGraceDays")); // CORTE_FLUXO_REVISAO
         // The time entry settings and the Cut-off preferences; each step publishes once (with Legal's numbering and the
         // rates step's first-run rounding, four versions), a rerun nothing.
-        Assert.Equal((10L, 10L), (first.For("tenant-setting").Read, first.For("tenant-setting").Updated));
-        Assert.Equal((10L, 10L), (second.For("tenant-setting").Read, second.For("tenant-setting").Updated));
+        Assert.Equal((11L, 11L), (first.For("tenant-setting").Read, first.For("tenant-setting").Updated));
+        Assert.Equal((11L, 11L), (second.For("tenant-setting").Read, second.For("tenant-setting").Updated));
+        Assert.True(settings.Boolean("timeExpense.showProductiveTime")); // EXIBIR_TEMPO_PRODUTIVO_PREFAT = S
         Assert.Equal(4, await tenant.ServiceProvider.GetRequiredService<ConfigurationDbContext>().Versions.CountAsync(ct));
         // The Grace Window now applies with the monthly close too (LegalDesk 12 skipped it there).
         // LegalDesk 12 showed revised time to every timekeeper: a Permission per Profile now (access-by-permission §7).

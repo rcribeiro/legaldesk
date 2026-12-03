@@ -92,6 +92,34 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         }
     }
 
+    public async Task ResolveAsync(string entity, IReadOnlyCollection<Guid> recordIds, IReadOnlyCollection<string> codes, string resolvedBy, CancellationToken ct)
+    {
+        if (recordIds.Count == 0 || codes.Count == 0)
+        {
+            return;
+        }
+
+        var now = clock.GetUtcNow();
+        var codeList = codes.ToList();
+        var touched = new HashSet<Guid>();
+        foreach (var chunk in recordIds.Distinct().Chunk(500))
+        {
+            var ids = chunk.ToList();
+            foreach (var issue in await db.Issues.Where(i => i.Entity == entity && ids.Contains(i.RecordId) && i.Status == DataIssueStatus.Open
+                && codeList.Contains(i.Code)).ToListAsync(ct))
+            {
+                issue.Resolve(resolvedBy, "Fixed in LegalDesk.", now);
+                touched.Add(issue.RecordId);
+            }
+        }
+
+        if (touched.Count > 0)
+        {
+            await db.SaveChangesAsync(ct);
+            await NotifyAsync(entity, touched, ct);
+        }
+    }
+
     /// <summary>The entities whose issues need a Permission the User lacks (<see cref="IDataIssueRecords.ReadPermission"/>).</summary>
     public IReadOnlyCollection<string> HiddenFor(Func<string, bool> has) =>
         [.. records.SelectMany(r => r.Entities.Select(e => (Entity: e, Permission: r.ReadPermission(e))))

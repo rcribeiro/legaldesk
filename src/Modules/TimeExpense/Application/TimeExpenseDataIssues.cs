@@ -57,6 +57,18 @@ internal static class TimeExpenseDataIssues
     /// <summary>A legacy revised time (Billable Time) below zero or over 24 hours: kept within 0 to 24 hours.</summary>
     public const string BillableMinutesOutOfRange = "billable-minutes-out-of-range";
 
+    /// <summary>A legacy productive time (<c>HORA_PRODUTIVA</c>) with a fraction of a minute: rounded up to the whole minute.</summary>
+    public const string FractionalProductiveMinutes = "fractional-productive-minutes";
+
+    /// <summary>A legacy productive time below zero or over 24 hours: kept within 0 to 24 hours.</summary>
+    public const string ProductiveMinutesOutOfRange = "productive-minutes-out-of-range";
+
+    /// <summary>
+    /// A legacy productive time above the time worked (LegalDesk 12 allowed it with <c>VALIDA_TEMPO_PRODUTIVO</c> = N): kept as it was;
+    /// here a reviewer can only set it within the Worked Time (docs/specs/prebill-review.md §3.11).
+    /// </summary>
+    public const string ProductiveAboveWorked = "productive-above-worked";
+
     /// <summary>A legacy narrative longer than 4,000 characters: cut to 4,000.</summary>
     public const string NarrativeTooLong = "narrative-too-long";
 
@@ -94,6 +106,9 @@ internal static class TimeExpenseDataIssues
 
     /// <summary>The Billable Time issues, settled by the billing action that sets it (plan step 5).</summary>
     public static readonly IReadOnlyCollection<string> TimeEntryBillableCodes = [FractionalBillableMinutes, BillableMinutesOutOfRange];
+
+    /// <summary>The Productive Time issues, settled by the review action that sets it (<c>set-productive-time</c>).</summary>
+    public static readonly IReadOnlyCollection<string> TimeEntryProductiveCodes = [FractionalProductiveMinutes, ProductiveMinutesOutOfRange, ProductiveAboveWorked];
 
     /// <summary>Another Professional has the same Person (two legacy rows for one person, or a Person merge).</summary>
     public const string SharedPerson = "shared-person";

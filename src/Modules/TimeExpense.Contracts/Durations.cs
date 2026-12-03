@@ -35,6 +35,22 @@ public static class Durations
     }
 
     /// <summary>
+    /// Productive Time (glossary) from the minutes a reviewer typed, on an entry of <paramref name="workedMinutes"/>: rounded up to
+    /// the Billing Increment, 0 kept, and never above the Worked Time (docs/specs/prebill-review.md §3.11; LegalDesk 12
+    /// <c>ValidaHoraProdutiva</c>). A typed time within the Worked Time that rounds above it is the Worked Time (a migrated entry's
+    /// Worked Time may not be a multiple of the increment). Null when negative or above the Worked Time.
+    /// </summary>
+    public static int? ProductiveMinutes(int minutes, int incrementMinutes, int workedMinutes)
+    {
+        if (minutes < 0 || minutes > workedMinutes)
+        {
+            return null;
+        }
+
+        return Math.Min(RoundUp(minutes, incrementMinutes), workedMinutes);
+    }
+
+    /// <summary>
     /// Decimal Hours (glossary) of a number of minutes: minutes / 60, rounded to two decimal places, halves away from zero
     /// (Oracle <c>ROUND(x, 2)</c>; LegalDesk 12 reports compute <c>ROUND(SUM(minutes) / 60, 2)</c>). 10 minutes are 0.17 h,
     /// 90 are 1.50 h. Convert a <b>total</b> of minutes: summing converted values adds rounding errors (6 × 0.17 ≠ 1.00).
