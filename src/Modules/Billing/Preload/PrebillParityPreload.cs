@@ -138,8 +138,8 @@ internal sealed partial class PrebillParityPreload(
 
             report.CountRead();
             var unit = Unit(number, kind, header, legacy, ours);
-            var (replayed, mine) = (PrebillMath.Compute(Input(unit, legacy, ours, header, useLegacyValues: true)),
-                PrebillMath.Compute(Input(unit, legacy, ours, header, useLegacyValues: false)));
+            var (replayed, mine) = (PrebillMath.Compute(Input(unit, legacy, ours, useLegacyValues: true)),
+                PrebillMath.Compute(Input(unit, legacy, ours, useLegacyValues: false)));
             var result = PrebillParity.Classify(unit.Unit, replayed, mine);
             var key = unit.Unit.Key;
 
@@ -1130,7 +1130,7 @@ internal sealed partial class PrebillParityPreload(
     /// replayed lines (the stored valuations, or the same lines at the legacy values), each Caso's standard discount as its Matter
     /// discount, the legacy Payor shares, and the spread invoice discount replayed in replace mode.
     /// </summary>
-    private static PrebillMathInput Input(UnitParts parts, LegacyPage legacy, OurPage ours, Header header, bool useLegacyValues)
+    private static PrebillMathInput Input(UnitParts parts, LegacyPage legacy, OurPage ours, bool useLegacyValues)
     {
         var entries = ours.ByEntry;
         var time = new Dictionary<Guid, List<MathTimeLine>>();
