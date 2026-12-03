@@ -95,7 +95,7 @@ export function LinesGrid({
   editing?: GridEditing;
 }) {
   const api = useApiClient();
-  const { m, format, date, money, number } = useI18n(prebillMessages);
+  const { m, format, date, money, rate } = useI18n(prebillMessages);
   const { m: e } = useI18n(editMessages);
   const scroller = useRef<HTMLDivElement>(null);
   const [pages, setPages] = useState<ReadonlyMap<number, PrebillLine[]>>(new Map());
@@ -677,7 +677,7 @@ export function LinesGrid({
                         format={format}
                         date={date}
                         money={money}
-                        number={number}
+                        rate={rate}
                         hours={hours}
                         amounts={amounts}
                         currency={currency}
@@ -731,7 +731,7 @@ function LineCells({
   format,
   date,
   money,
-  number,
+  rate,
   hours,
   amounts,
   currency,
@@ -748,7 +748,7 @@ function LineCells({
   format: (text: string, values: Record<string, string>) => string;
   date: (iso: string) => string;
   money: (value: number, currency: string) => string;
-  number: (value: number, digits?: number) => string;
+  rate: (value: number) => string;
   hours: (minutes: number) => string;
   amounts: boolean;
   currency: string;
@@ -866,7 +866,7 @@ function LineCells({
           {line.value !== null && line.factor !== 1 && lineCurrency !== currency && (
             <span className="block text-xs text-muted-foreground" data-testid="prebill-line-converted">
               {format(m.lineConverted, {
-                rate: number(line.factor, 4),
+                rate: rate(line.factor),
                 amount: money(convertedValue(line.value, line.factor), currency),
               })}
             </span>

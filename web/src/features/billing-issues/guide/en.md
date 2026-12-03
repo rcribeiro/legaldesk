@@ -12,7 +12,7 @@ Prebill generation also records here whatever stops an arrangement's prebill. Th
 
 - **No rate on the table**, **no timekeeper period** or **matter with no rate table**: some entry has no hourly rate. The issue says how many entries and timekeepers.
 - **Different currencies**: a matter's time is on rate tables in different currencies; use one table per matter.
-- **Missing exchange rate**: the pre-bill must convert an amount (hours on a table in another currency, an instalment, a minimum fee, a cap or a payor in another currency) and the pair has no rate on the day before it was generated nor on the business days before that. The issue names the pair and the day; enter the rate in Exchange rates and indexes and generate again.
+- **Missing exchange rate**: the pre-bill must convert an amount (hours on a table in another currency, an installment, a minimum fee, a cap or a payor in another currency) and the pair has no rate on the day before it was generated nor on the business days before that. The issue names the pair and the day; enter the rate in Exchange rates and indexes and generate again.
 - **Discounts above the amount**: the arrangement's discounts would exceed the fees.
 - **Arrangement not ready**, **flat fee incomplete** or **installment not approved**: something is missing on the arrangement, or it requires installments to be approved and one due in the period isn't yet.
 - **Time waiting for matter review**: the firm turned on **Hold prebills until matter review** (in Settings) and some entry of the period isn't reviewed yet.

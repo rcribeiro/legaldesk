@@ -88,6 +88,7 @@ public sealed class PrebillSetBasedPropertyTests(DatabaseFixture database)
         // The seeds reached every kind of result (a generator that only ever raised Issues would prove nothing).
         Assert.True(compared.GetValueOrDefault("generated") >= Seeds / 3, string.Join(", ", compared));
         Assert.True(compared.GetValueOrDefault("issues") > 0, string.Join(", ", compared));
+        Assert.True(compared.GetValueOrDefault("converted") > 0, string.Join(", ", compared)); // conversion was compared, not only skipped
     }
 
     /// <summary>
@@ -514,6 +515,10 @@ public sealed class PrebillSetBasedPropertyTests(DatabaseFixture database)
                         $"{label}, unit {unit}: set-based and item-by-item differ.\nset-based only:\n{string.Join("\n", setBased.Except(itemByItem).Take(20))}\nitem-by-item only:\n{string.Join("\n", itemByItem.Except(setBased).Take(20))}");
                     var kind = setBased[0].Split(' ')[0];
                     outcomes[kind] = outcomes.GetValueOrDefault(kind) + 1;
+                    if (setBased.Any(r => r.StartsWith("rate USD BRL ", StringComparison.Ordinal)))
+                    {
+                        outcomes["converted"] = outcomes.GetValueOrDefault("converted") + 1; // a Pre-bill that froze the USD → BRL rate
+                    }
                 }
 
                 return true;

@@ -462,9 +462,11 @@ internal sealed partial class EmissionGenerator(
             await NeedAsync(arrangement.CapCurrency, firstMatter, 0);
         }
 
-        if (minimumPeriods.Count > 0)
+        // A Valor mínimo's minimum, or a Misto allowance given as a value, is an amount in the fixed fee's currency; an allowance in
+        // hours converts nothing.
+        if (minimumPeriods.Count > 0 && (!mixed || arrangement.Excess.AllowanceKind == AllowanceKind.Value))
         {
-            await NeedAsync(arrangement.FixedCurrency, firstMatter, 0); // the minimum and a Misto allowance given as a value
+            await NeedAsync(arrangement.FixedCurrency, firstMatter, 0);
         }
 
         foreach (var currency in instalments.Select(i => i.Currency).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
@@ -525,7 +527,7 @@ internal sealed partial class EmissionGenerator(
             }
 
             periodTerms = new PeriodTerms(mixed, mixed ? null : arrangement.Minimum, mixed ? 0m : arrangement.FixedBaseValue ?? 0m, mixed ? arrangement.Excess : null, leadMatter, terms,
-                rates.Factor(arrangement.FixedCurrency));
+                mixed && arrangement.Excess.AllowanceKind != AllowanceKind.Value ? 1m : rates.Factor(arrangement.FixedCurrency));
             var codeOrder = rangeMatters.OrderBy(m => periodCodes.GetValueOrDefault(m) ?? "", StringComparer.Ordinal).ThenBy(m => m).ToList();
             var exists = minimumPeriods.ToDictionary(p => p.Id, p => p.Exists);
             foreach (var outcome in PeriodAdjustments.Compute(periodTerms, codeOrder, groups))

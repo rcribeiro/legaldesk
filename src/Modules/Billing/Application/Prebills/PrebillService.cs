@@ -340,10 +340,6 @@ internal sealed partial class PrebillService(
         PrebillLineState State, bool Edited, int? OriginalMinutes, decimal? OriginalValue);
 
     /// <summary>
-    /// The Pre-bill's events, newest first, by keyset on (at, id), 50 a page (prebill-review §3.14: review adds one per act). Without
-    /// <c>billing.view-amounts</c> each detail keeps only <see cref="EventDetailWithoutAmounts"/>.
-    /// </summary>
-    /// <summary>
     /// The Exchange Rates the Pre-bill used (billing-methods-m3b.md §3.4, §3.9 "Câmbio da pré-fatura"): one row per pair, a handful; none
     /// in one currency. Rates are not amounts (§3.9): every User who sees the Pre-bill sees them. One query (a second only when none).
     /// </summary>
@@ -355,6 +351,10 @@ internal sealed partial class PrebillService(
         return rows.Count == 0 && !await db.Prebills.AnyAsync(p => p.Id == id, ct) ? null : rows;
     }
 
+    /// <summary>
+    /// The Pre-bill's events, newest first, by keyset on (at, id), 50 a page (prebill-review §3.14: review adds one per act). Without
+    /// <c>billing.view-amounts</c> each detail keeps only <see cref="EventDetailWithoutAmounts"/>.
+    /// </summary>
     public async Task<Outcome<PrebillEventPage>> HistoryAsync(Guid id, string? after, int pageSize, Actor actor, CancellationToken ct)
     {
         pageSize = Math.Clamp(pageSize, 1, 100);

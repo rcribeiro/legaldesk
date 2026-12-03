@@ -182,6 +182,52 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         Assert.False((await DriftAsync(s, prebill)).Any);
     }
 
+    /// <summary>
+    /// A line keeps the Exchange Rate frozen for its currency as its factor (billing-methods-m3b.md §3.4): an edit whose new valuation is
+    /// in another currency is refused (rate-currency-changed), whether the line states its currency or has none (the Pre-bill's).
+    /// </summary>
+    [Fact(Timeout = 180_000)]
+    public async Task An_edit_that_would_bill_a_line_in_another_currency_is_refused()
+    {
+        var s = await SetupAsync("pr_edits_currency");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var prebill = await GenerateAsync(s);
+
+        // From October, M1 is valued on a USD table: its lines on the Pre-bill were valued in BRL before.
+        var sr = (string)(await s.Admin.GetFromJsonAsync<JsonArray>("/api/professional-categories", ct))!.Single(c => (string)c!["code"]! == "SR")!["id"]!;
+        var usd = await Id(s.Admin.PostAsJsonAsync("/api/rate-tables", new { code = "USD", name = "Dólar", currency = "USD", effectiveFrom = "2026-01-01" }, ct), ct);
+        var table = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/rate-tables/{usd}", ct))!;
+        await s.Admin.PutAsJsonAsync($"/api/rate-tables/{usd}/versions/2026-01", new { version = (int)table["version"]!, rates = new[] { new { categoryId = sr, rate = 100m } } }, ct).OkAsync(ct);
+        var term = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/matters/{s.M1}/rate-terms", ct))!["terms"]!.AsArray().Single()!;
+        var tables = await s.Admin.GetFromJsonAsync<JsonNode>("/api/rate-tables", ct);
+        var pad = (string)(tables is JsonArray list ? list : tables!["items"]!.AsArray()).Single(t => (string)t!["code"]! == "PAD")!["id"]!;
+        await s.Admin.PutAsJsonAsync($"/api/matters/{s.M1}/rate-terms", new
+        {
+            terms = new object[]
+            {
+                new { id = (string)term["id"]!, version = (int)term["version"]!, effectiveFrom = (string)term["effectiveFrom"]!, rateTableId = pad, inheritParentRules = true },
+                new { effectiveFrom = "2026-10-01", rateTableId = usd },
+            },
+        }, ct).OkAsync(ct);
+
+        var (first, second) = await TwoLinesAsync(s.Admin, prebill, s.M1);
+        var diego = s.As("diego.billing");
+        var stated = await ReviewAsync(diego, prebill, new { action = "set-day", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), day = "2026-10-07" }, HttpStatusCode.OK);
+        Assert.Equal("rate-currency-changed", (string)stated["results"]![0]!["code"]!);
+
+        // A line with no currency of its own (the Pre-bill's) is refused the same way.
+        await using (var scope = s.Scope())
+        {
+            var id = Guid.Parse(second);
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().PrebillLines.Where(l => l.Id == id).ExecuteUpdateAsync(u => u.SetProperty(l => l.RateCurrency, (string?)null), ct);
+        }
+
+        var none = await ReviewAsync(diego, prebill, new { action = "set-day", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), day = "2026-10-08" }, HttpStatusCode.OK);
+        Assert.Equal("rate-currency-changed", (string)none["results"]![0]!["code"]!);
+        Assert.Equal(1m, (await LineAsync(s, second)).Factor);
+    }
+
     [Fact(Timeout = 300_000)]
     [QueryBudget(ManyBudget)]
     public async Task An_act_on_many_lines_of_one_section_costs_what_one_line_costs()

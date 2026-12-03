@@ -42,7 +42,7 @@ A time entry is on the pre-bill when it's billable, not yet billed, on a matter 
 - it was marked **non-billable**;
 - **it's already on another pre-bill in review**: an entry is never on two pre-bills at once, and a new batch never replaces a pre-bill in review;
 - the firm turned on **Hold prebills until matter review** and the entry is still **waiting for matter review**: the arrangement then gets a billing issue and no pre-bill until the review;
-- the arrangement is a **fixed fee**: time on its matters is included only when it falls in the reference period of a billed installment, as **Included in the fixed fee**, at zero (if the firm uses that option in Settings);
+- the arrangement is a **flat fee**: time on its matters is included only when it falls in the reference period of a billed installment, as **Included in the fixed fee**, at zero (if the firm uses that option in Settings);
 - the arrangement is a **minimum fee** and the entry is in a period that hasn't ended yet (it's included once the period ends) (an entry of a period already billed goes on the next pre-bill, see below).
 
 ### Minimum fee
@@ -93,7 +93,7 @@ A pre-bill is always in the arrangement's currency. When something on it is in a
 - **Which rate is used?** The rate of the day before the pre-bill was generated. With no rate that day (a weekend, a holiday), the rate of the last business day that has one, within the business days set (5, out of the box); the panel says "no rate on ...". A rate entered by the firm wins over the PTAX rate of the same day, unless the firm set otherwise.
 - **No rate** in that window: the arrangement gets the billing issue **Missing exchange rate**, naming the pair and the day; enter the rate in [Administration › Exchange rates and indexes](/indicators) and generate the pre-bill again.
 - **Hours** valued on a rate table in another currency: each line shows the amount in the table's currency and "× rate = converted amount". Rounding happens once per group (matter, timekeeper, rate and exchange rate), so the matter's cents can differ from adding up each converted line.
-- **Instalments** of a fixed fee in another currency: each instalment is converted and rounded to the cent.
+- **Installments** of a flat fee in another currency: each installment is converted and rounded to the cent.
 - **Minimum fee** and a mixed fee's **value allowance** in another currency: the amount is converted once and rounded before it is compared with the hours.
 - **Caps** in another currency: the per-invoice cap, the carried balance and what is left of the overall cap are converted to the pre-bill's currency. What the pre-bill reserves or carries goes back in the cap's currency; when the pre-bill uses all that is left, the reservation is exactly what was left, with no cent of difference.
 - **A payor** invoiced in another currency: the **Payors** tab shows the amount in that currency below the net.

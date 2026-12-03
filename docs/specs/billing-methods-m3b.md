@@ -150,6 +150,7 @@ The unit loads the rates and index values it needs **once per batch** (ADR-0047 
 - **Caps.** The terms keep the caps as found in the cap currency (`capInCapCurrency`) and the rate (`capRate`); emission and the re-spread convert what is reserved, carried and drawn back with the same function (`PrebillConversion.CapMoves`).
 - **API.** `GET /api/prebills/{id}/exchange-rates` (budget 2): the frozen rates for the "Câmbio da pré-fatura" panel. The Pre-bill's line grid shows "× rate = converted amount" under a converted line.
 - `missing-exchange-rate`'s detail gains `date`, the day wanted (the day before the unit ran).
+- **Open question (owner / Domain Expert): late Minimum Periods in another currency.** A period billed before and billed again for late entries (billing-arrangements §4.2) is recomputed with today's rate, against what its earlier Pre-bills billed at their own rates: the late adjustment then also absorbs the change of the exchange rate between the two Pre-bills, not only the late hours. Options: (a) keep it so (the period is billed at the rate of the Pre-bill that bills the difference); (b) recompute the period at the earlier Pre-bills' frozen rates and convert only the difference at today's. Built as (a), unchanged until answered.
 
 ### 3.7 Stored state
 

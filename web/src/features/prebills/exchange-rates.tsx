@@ -9,10 +9,9 @@ import { useGet } from "./use-get";
  * their day and source. Nothing when the Pre-bill is in one currency. Rates are not amounts: every User who sees the Pre-bill sees them.
  */
 export function ExchangeRatesPanel({ prebillId }: { prebillId: string }) {
-  const { m, format, date } = useI18n(prebillMessages);
+  const { m, format, date, rate } = useI18n(prebillMessages);
   const result = useGet<PrebillExchangeRate[]>(`/api/prebills/${prebillId}/exchange-rates`);
   if (result.status !== "ok" || result.data.length === 0) return null;
-  const rate = (value: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 10 }).format(value);
   return (
     <section
       aria-labelledby="prebill-exchange-rates"
