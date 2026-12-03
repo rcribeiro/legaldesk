@@ -49,6 +49,14 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
             var totals = await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, ct);
             Assert.Equal((header.FeesGross, header.Discounts, header.FeesNet, header.LineCount, 0L), (totals.FeesGross, totals.Discounts, totals.FeesNet, totals.LineCount, totals.RespreadGeneration));
             Assert.Equal(header.FeesGross, groups.Sum(g => g.Amount));
+
+            // The Professionals tab reads the groups; aggregating the lines gives the same page.
+            var service = scope.ServiceProvider.GetRequiredService<PrebillService>();
+            var actor = new LegalDesk.Modules.Billing.Application.Actor("ana.admin", LegalDesk.Platform.Identity.Contracts.Permissions.All.Select(p => p.Key).ToHashSet());
+            var fromGroups = (await service.ProfessionalsAsync(prebill, null, 100, actor, fromLines: false, ct)).Value!;
+            var fromLines = (await service.ProfessionalsAsync(prebill, null, 100, actor, fromLines: true, ct)).Value!;
+            Assert.NotEmpty(fromGroups.Items);
+            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(fromLines), System.Text.Json.JsonSerializer.Serialize(fromGroups));
         }
 
         Assert.Empty(await s.CheckAsync());

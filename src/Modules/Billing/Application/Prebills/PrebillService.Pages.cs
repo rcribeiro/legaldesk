@@ -272,13 +272,18 @@ internal sealed partial class PrebillService
     }
 
     /// <summary>
-    /// Per billed-as Professional (and, with <c>billing.view-amounts</c>, per rate): lines, minutes and value (Σ of the lines' values in
-    /// the Pre-bill's currency, rounded once per group), sorted by name, 25–100 a page. Without amounts one row per Professional, so
-    /// neither a row nor the cursor tells a rate. One aggregate over the Pre-bill's lines (plan step 5 reads it from
-    /// <c>prebill_group</c> instead), then the names: 2 queries (3 when there is nothing). The cursor is opaque: the last row's
-    /// Professional and its place among that Professional's rows; one that names no row is refused (400 <c>invalid-cursor</c>).
+    /// Per billed-as Professional (and, with <c>billing.view-amounts</c>, per rate): lines, minutes and value (Σ of the billed lines' values
+    /// in the Pre-bill's currency, rounded once per group), sorted by name, 25–100 a page. Without amounts one row per Professional, so
+    /// neither a row nor the cursor tells a rate. One aggregate over the Pre-bill's stored groups by <c>(prebill_id, billed_as_id)</c>
+    /// (spec §4: ≈ 25,000 rows at the target, never the lines), then the names: 2 queries. A Pre-bill without stored groups yet (until
+    /// the nightly layer check backfills them) aggregates its lines instead: 4 queries. The cursor is opaque: the last row's Professional
+    /// and its place among that Professional's rows; one that names no row is refused (400 <c>invalid-cursor</c>).
     /// </summary>
-    public async Task<Outcome<PrebillProfessionalPage>> ProfessionalsAsync(Guid id, string? after, int pageSize, Actor actor, CancellationToken ct)
+    public Task<Outcome<PrebillProfessionalPage>> ProfessionalsAsync(Guid id, string? after, int pageSize, Actor actor, CancellationToken ct) =>
+        ProfessionalsAsync(id, after, pageSize, actor, fromLines: false, ct);
+
+    /// <param name="fromLines">Tests only: aggregate the lines even when groups are stored, to show both paths give the same page.</param>
+    internal async Task<Outcome<PrebillProfessionalPage>> ProfessionalsAsync(Guid id, string? after, int pageSize, Actor actor, bool fromLines, CancellationToken ct)
     {
         pageSize = Math.Clamp(pageSize, 25, 100);
         if (!ProfessionalCursor.TryParse(after, out var cursor))
@@ -286,9 +291,9 @@ internal sealed partial class PrebillService
             return InvalidCursor<PrebillProfessionalPage>();
         }
 
-        // The stored groups by (prebill_id, billed_as_id) (spec §4: ≈ 25,000 rows at the target, never the 1,000,000 lines); they hold the
-        // billed time only (non-billable lines are in no group) and follow every review edit by difference.
-        var groups = (await db.PrebillGroups.AsNoTracking().Where(g => g.PrebillId == id)
+        // The stored groups: billed time only (non-billable lines are in no group), following every review edit by difference; a group with
+        // no Professional is left out, as lines without one are.
+        var groups = (await db.PrebillGroups.AsNoTracking().Where(g => !fromLines && g.PrebillId == id && g.BilledAsId != Guid.Empty)
             .GroupBy(g => new { g.BilledAsId, g.Rate, g.RateCurrency, g.Factor })
             .Select(g => new { BilledAsId = (Guid?)g.Key.BilledAsId, Rate = (decimal?)g.Key.Rate, RateCurrency = (string?)g.Key.RateCurrency, g.Key.Factor, Lines = g.Sum(x => x.Lines), Minutes = g.Sum(x => x.Minutes), Value = g.Sum(x => x.ValueSum) })
             .ToListAsync(ct)).Where(g => g.Lines > 0).ToList();
