@@ -93,6 +93,7 @@ La prefactura abre por el resumen: totales, cuántos asuntos, registros y horas 
 - **Asuntos**: los asuntos de la prefactura, 50 por vez, con **Anteriores** y **Siguientes**. Ordena por asunto, horas o importe neto haciendo clic en el título de la columna. **Abrir** lleva a la página del asunto.
 - **Profesionales**: las horas y el importe de cada profesional, por tarifa.
 - **Pagadores**: mira arriba.
+- **Instrucciones**: las instrucciones a facturación y los textos de la factura (ver abajo).
 - **Historial**: lo que pasó con la prefactura, del más reciente al más antiguo; **Cargar más** trae los anteriores.
 
 La pantalla trae una página por vez de cada pestaña, para seguir rápida aun en una prefactura con cientos de asuntos y pagadores.
@@ -100,6 +101,22 @@ La pantalla trae una página por vez de cada pestaña, para seguir rápida aun e
 ## Ver los registros
 
 La página de un asunto muestra los totales y los descuentos del asunto y, en **Registros**, sus horas y cuotas. Desplaza la lista para ver más: la pantalla busca los registros 100 por vez mientras desplazas y mantiene solo los que están cerca de lo que ves, por eso sigue rápida aun en un asunto con decenas de miles de registros. Cada registro muestra la fecha, el tipo de actividad y la descripción, el profesional, las horas facturables, la tarifa, el importe y el estado de la aprobación y de la revisión por asunto al momento de la generación.
+
+## Instrucciones y textos de la factura
+
+En la pestaña **Instrucciones** de la prefactura y en la página de cada asunto puedes dejar tres tipos de texto:
+
+- **Instrucción a facturación**: una nota interna para el equipo de facturación ("facturar recién en enero", "revisar la orden de compra"). No se imprime en la factura. Puede haber varias, en la prefactura, en un asunto, en un pagador o en un registro.
+- **Texto de la factura**: la redacción impresa en la factura, uno para la prefactura y uno para cada asunto.
+- **Frase de servicio**: la frase que describe el servicio en la factura de servicios, una para la prefactura y una para cada asunto.
+
+**Quién los ve y dónde aparecen.** Quien puede abrir la prefactura ve todas sus instrucciones y textos; solo quien tiene el permiso **Revisar cualquier prefactura** los escribe, edita y elimina. La pestaña **Instrucciones** de la prefactura muestra todo: lo que vale para toda la prefactura, para un pagador, para un asunto o para un registro, cada uno con la indicación de dónde vale. La página de un asunto muestra solo las instrucciones y los textos de ese asunto y de sus registros. Las instrucciones a facturación nunca se imprimen en la factura; el texto de la factura y la frase de servicio son los que se imprimirán cuando se emita la factura.
+
+**Componer a partir de las descripciones** arma el texto de la factura del asunto con las descripciones de sus registros, en orden de fecha, separadas por punto; **Usar la redacción del acuerdo** trae la redacción guardada en el acuerdo de facturación. En ambos casos el texto aparece en el cuadro para que lo revises, y solo se guarda cuando haces clic en **Agregar**. Un texto tiene hasta 4.000 caracteres; si las descripciones pasan de eso, la composición se detiene en el límite y lo avisa.
+
+**Replicar a los asuntos** copia el texto de la factura de la prefactura a sus asuntos. El asunto que ya tiene texto propio lo conserva, salvo que marques **Reemplazar también el texto de los asuntos que ya tienen uno**.
+
+Cada instrucción muestra quién la escribió y cuándo. Las ediciones y eliminaciones quedan en el **Historial** de la prefactura, con un extracto del texto antes y después. Solo puedes escribir mientras la prefactura está en revisión.
 
 ## Exportar
 
@@ -116,6 +133,7 @@ Si la tarifa de algún registro cambia después de generar la prefactura (por ej
 ## Quién puede
 
 - **Ver prefacturas**: abrir la lista y las prefacturas.
+- **Revisar cualquier prefactura**: escribir, editar y eliminar las instrucciones y los textos de la factura de cualquier prefactura en revisión y de cualquiera de sus asuntos, y replicar el texto de la factura a los asuntos.
 - **Generar prefacturas**: iniciar lotes, seguirlos, reprocesarlos y cancelarlos. Cada lote lo ve quien lo inició.
 - **Ver los lotes de prefacturas de todos**: ver también los lotes que iniciaron otras personas. Sin ese permiso, **Ver lote** no está disponible en los lotes de otros y dice por qué.
 - **Cancelar prefacturas**: separado de la revisión, como en LegalDesk 12.
