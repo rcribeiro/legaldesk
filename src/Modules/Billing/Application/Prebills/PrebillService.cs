@@ -339,7 +339,6 @@ internal sealed partial class PrebillService(
         Guid? InvoiceCategoryId, int? Minutes, decimal? Rate, string? RateCurrency, decimal Value, decimal Factor, string? ReviewState, string? Instalment,
         PrebillLineState State, bool Edited, int? OriginalMinutes, decimal? OriginalValue);
 
-    /// <summary>
     /// <summary>Whether an instalment line's text says this Pre-bill corrected it, and the corrected value the instalment held before.</summary>
     private static (decimal? Before, bool Wrote)? CorrectionWritten(string? detail)
     {

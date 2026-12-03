@@ -175,7 +175,8 @@ export const billingMessages = defineMessages({
     fixedCorrectionIndex: "Índice de correção",
     fixedCorrectionPeriodicity: "Periodicidade da correção (meses)",
     fixedCorrectionIndexChoose: "Escolha o índice",
-    fixedCorrectionNever: "Sem periodicidade, o valor nunca é corrigido. Informe de quantos em quantos meses a correção se aplica (anual: 12).",
+    fixedCorrectionNever:
+      "Sem periodicidade, o valor nunca é corrigido. Informe de quantos em quantos meses a correção se aplica (anual: 12).",
     "exchangeRateDateValue.IssueDate": "Emissão da fatura",
     "exchangeRateDateValue.PrebillDate": "Pré-fatura",
     exchangeRateDate: "Data do câmbio",
@@ -564,7 +565,8 @@ export const billingMessages = defineMessages({
     fixedCorrectionIndex: "Adjustment index",
     fixedCorrectionPeriodicity: "Adjustment frequency (months)",
     fixedCorrectionIndexChoose: "Choose the index",
-    fixedCorrectionNever: "With no frequency, the amount is never adjusted. Enter every how many months the adjustment applies (yearly: 12).",
+    fixedCorrectionNever:
+      "With no frequency, the amount is never adjusted. Enter every how many months the adjustment applies (yearly: 12).",
     "exchangeRateDateValue.IssueDate": "Invoice issue",
     "exchangeRateDateValue.PrebillDate": "Pre-bill",
     exchangeRateDate: "Exchange rate date",
@@ -955,7 +957,8 @@ export const billingMessages = defineMessages({
     fixedCorrectionIndex: "Índice de reajuste",
     fixedCorrectionPeriodicity: "Periodicidad de la actualización (meses)",
     fixedCorrectionIndexChoose: "Elige el índice",
-    fixedCorrectionNever: "Sin periodicidad, el importe nunca se actualiza. Indica cada cuántos meses se aplica la actualización (anual: 12).",
+    fixedCorrectionNever:
+      "Sin periodicidad, el importe nunca se actualiza. Indica cada cuántos meses se aplica la actualización (anual: 12).",
     "exchangeRateDateValue.IssueDate": "Emisión de la factura",
     "exchangeRateDateValue.PrebillDate": "Prefactura",
     exchangeRateDate: "Fecha del tipo de cambio",

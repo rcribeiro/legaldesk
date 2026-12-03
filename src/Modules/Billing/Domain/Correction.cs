@@ -8,11 +8,15 @@ public sealed record CorrectionMonth(DateOnly Month, decimal Rate);
 /// <summary>
 /// How a fixed amount was corrected (docs/specs/billing-methods-m3b.md §3.3), kept on the line that bills it ("Memória da correção"):
 /// the kind, the index or rate pair, the base and its month, the target month, the periodicity, the months used with their values, the
-/// factor (10 decimals) and the corrected amount (cents).
+/// factor (10 decimals) and the corrected amount (cents), both in <see cref="Currency"/>, the fixed fee's (before any conversion).
 /// </summary>
 public sealed record CorrectionTrace(
     string Kind, string? Index, decimal Base, DateOnly BaseMonth, DateOnly TargetMonth, int? PeriodicityMonths, IReadOnlyList<CorrectionMonth> Months,
-    decimal Factor, decimal Corrected, decimal? RateAtBase = null, decimal? RateAtTarget = null);
+    decimal Factor, decimal Corrected, decimal? RateAtBase = null, decimal? RateAtTarget = null)
+{
+    /// <summary>The currency of <see cref="Base"/> and <see cref="Corrected"/>: the fixed fee's.</summary>
+    public string? Currency { get; init; }
+}
 
 /// <summary>What a correction found: the trace, or the months whose value is missing (never 0 %, unlike SISJURI).</summary>
 public sealed record CorrectionResult(CorrectionTrace? Trace, IReadOnlyList<DateOnly> MissingMonths)

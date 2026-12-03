@@ -273,7 +273,23 @@ public static class PeriodAdjustments
     }
 
     /// <summary>The adjustment line's text (JSON, shown on the Pre-bill): the period, what it bills and the terms it was billed on.</summary>
-    public static string Detail(PeriodTerms terms, PeriodOutcome outcome)
+    /// <summary>
+    /// Each part's line text, in the order of <see cref="PeriodOutcome.Parts"/>: the correction trace only on the first part's line (the
+    /// period's, not each Matter's share), so it isn't repeated on every Matter of the period.
+    /// </summary>
+    public static IReadOnlyList<string> Details(PeriodTerms terms, PeriodOutcome outcome)
+    {
+        if (outcome.Parts.Count == 0)
+        {
+            return [];
+        }
+
+        var first = Detail(terms, outcome);
+        var rest = outcome.Period.Correction is null ? first : Detail(terms, outcome, withCorrection: false);
+        return [first, .. Enumerable.Repeat(rest, outcome.Parts.Count - 1)];
+    }
+
+    public static string Detail(PeriodTerms terms, PeriodOutcome outcome, bool withCorrection = true)
     {
         var period = outcome.Period;
         var computed = outcome.Computed;
@@ -300,7 +316,7 @@ public static class PeriodAdjustments
                 discountPercent = terms.Minimum?.DiscountPercent,
                 allowanceHours = terms.Minimum?.AllowanceHours,
             });
-        if (period.Correction is not { } correction)
+        if (!withCorrection || period.Correction is not { } correction)
         {
             return text;
         }

@@ -63,7 +63,8 @@ export const correctionUnderAYear = (r: Pick<FixedFeeRow, "correction" | "correc
 
 /** By index with no periodicity (blank or 0): the amount is never corrected (billing-methods-m3b.md §3.3), so the form says so. */
 export const correctionNever = (r: Pick<FixedFeeRow, "correction" | "correctionPeriodicityMonths">): boolean =>
-  r.correction === "Index" && (r.correctionPeriodicityMonths.trim() === "" || Number(r.correctionPeriodicityMonths) === 0);
+  r.correction === "Index" &&
+  (r.correctionPeriodicityMonths.trim() === "" || Number(r.correctionPeriodicityMonths) === 0);
 
 /** The fields that take whole numbers. */
 export const WHOLE_NUMBER_FIELDS = ["fixedFee.periodicityMonths", "fixedFee.correctionPeriodicityMonths"];

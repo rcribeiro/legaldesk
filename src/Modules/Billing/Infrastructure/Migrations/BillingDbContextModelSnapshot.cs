@@ -283,7 +283,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
-                        .HasDefaultValue("issue-date")
+                        .HasDefaultValue("IssueDate")
                         .HasColumnName("exchange_rate_date");
 
                     b.Property<Guid?>("FeeTypeId")
@@ -547,7 +547,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_EXCESS_ALLOWANCE_KIND", "excess_allowance_kind IN ('Value', 'Hours')");
 
-                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_EXCHANGE_RATE_DATE", "exchange_rate_date IN ('prebill-date', 'issue-date')");
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_EXCHANGE_RATE_DATE", "exchange_rate_date IN ('IssueDate', 'PrebillDate')");
 
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_FIXED_CORRECTION", "fixed_correction IN ('None', 'Index', 'ConversionTable')");
 

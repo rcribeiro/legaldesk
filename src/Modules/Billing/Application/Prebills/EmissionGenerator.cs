@@ -491,11 +491,11 @@ internal sealed partial class EmissionGenerator(
             }
             else
             {
-                var targets = instalments.Select(i => (i.Id, i.BaseValue, Target: i.ReferenceEnd)).ToList();
+                var targets = instalments.Select(i => (i.Id, i.BaseValue, Target: i.ReferenceEnd, i.Currency)).ToList();
                 var periodBase = mixed ? (arrangement.Excess.AllowanceKind == AllowanceKind.Value ? arrangement.Excess.AllowanceValue : null) : arrangement.FixedBaseValue;
                 if (periodBase is { } value)
                 {
-                    targets.AddRange(minimumPeriods.Select(p => (p.Id, value, Target: p.Period.To)));
+                    targets.AddRange(minimumPeriods.Select(p => (p.Id, value, Target: p.Period.To, arrangement.FixedCurrency ?? arrangement.Currency)));
                 }
 
                 await CorrectAsync(arrangement, targets, corrections, issues, firstMatter, month, ct);
@@ -504,7 +504,7 @@ internal sealed partial class EmissionGenerator(
 
         if (issues.Count > 0)
         {
-            return new PrebillIssuesFound(issues);
+            return new PrebillIssuesFound(MergeMissingRates(issues));
         }
 
         // No fees: nothing to bill, unless a per-invoice cap has a Carried Balance to draw (SISJURI offers such Casos without time,
@@ -562,9 +562,11 @@ internal sealed partial class EmissionGenerator(
                     draftPeriods.Add(new PrebillDraftPeriod(period.Id, exists[period.Id], periodKind, period.From, period.To, outcome.Computed.Billed));
                 }
 
-                var detail = outcome.Parts.Count > 0 ? PeriodAdjustments.Detail(periodTerms, outcome) : null;
-                foreach (var (matterId, part) in outcome.Parts)
+                var details = PeriodAdjustments.Details(periodTerms, outcome);
+                for (var n = 0; n < outcome.Parts.Count; n++)
                 {
+                    var (matterId, part) = outcome.Parts[n];
+                    var detail = details[n];
                     adjustments.Add(new InstalmentAmount(matterId, part, period.From));
                     BilledIn(monthsByMatter, matterId, period.From);
                     // One line per period and Matter: its source id is derived from both (a Pre-bill's line sources are unique).
@@ -703,6 +705,39 @@ internal sealed partial class EmissionGenerator(
     }
 
     /// <summary>
+    /// One <c>missing-exchange-rate</c> per Matter and month (a Billing Issue is kept per code, Matter and month): when a unit misses
+    /// several pairs there (the Rate Table's, the fixed fee's, a Payor's, a correction's days), their details go together, the first
+    /// pair as before and every pair under <c>pairs</c>, so none is lost.
+    /// </summary>
+    internal static IReadOnlyList<EmissionIssue> MergeMissingRates(IReadOnlyList<EmissionIssue> issues)
+    {
+        var merged = new List<EmissionIssue>(issues.Count);
+        foreach (var group in issues.GroupBy(i => i.Code == MissingExchangeRate ? (i.MatterId, i.Month, true) : (Guid.Empty, DateOnly.MinValue, false)))
+        {
+            if (!group.Key.Item3)
+            {
+                merged.AddRange(group);
+                continue;
+            }
+
+            var all = group.ToList();
+            if (all.Count == 1)
+            {
+                merged.Add(all[0]);
+                continue;
+            }
+
+            var pairs = all.Select(i => i.Detail is { } d ? System.Text.Json.Nodes.JsonNode.Parse(d) : null).OfType<System.Text.Json.Nodes.JsonNode>()
+                .DistinctBy(p => p.ToJsonString()).ToList();
+            var detail = pairs.Count > 0 ? pairs[0].DeepClone().AsObject() : [];
+            detail["pairs"] = new System.Text.Json.Nodes.JsonArray([.. pairs.Select(p => p.DeepClone())]);
+            merged.Add(all[0] with { Items = all.Sum(i => i.Items), Detail = detail.ToJsonString() });
+        }
+
+        return merged;
+    }
+
+    /// <summary>
     /// The staged lines' exact sums per Matter in the Pre-bill's currency (Σ value × factor of its groups), so the reconciliation compares
     /// them with the section's gross as it compares the item-by-item lines' value × factor.
     /// </summary>
@@ -789,7 +824,7 @@ internal sealed partial class EmissionGenerator(
     /// Correction Index (one read of its values), or by its Exchange Rate pair (the base date's rate and each target day's). What it can't
     /// correct is a Billing Issue: <c>missing-correction-index</c> naming the index and months, or <c>missing-exchange-rate</c>.
     /// </summary>
-    private async Task CorrectAsync(BillingArrangement a, List<(Guid Id, decimal Base, DateOnly Target)> targets, Dictionary<Guid, CorrectionTrace> into,
+    private async Task CorrectAsync(BillingArrangement a, List<(Guid Id, decimal Base, DateOnly Target, string Currency)> targets, Dictionary<Guid, CorrectionTrace> into,
         List<EmissionIssue> issues, Guid matter, DateOnly month, CancellationToken ct)
     {
         if (targets.Count == 0)
@@ -814,7 +849,7 @@ internal sealed partial class EmissionGenerator(
                 var result = Correction.Apply(t.Base, baseDate, t.Target, a.FixedCorrectionPeriodicityMonths, series);
                 if (result.Trace is { } trace)
                 {
-                    into[t.Id] = trace;
+                    into[t.Id] = trace with { Currency = t.Currency };
                 }
                 else
                 {
@@ -848,7 +883,7 @@ internal sealed partial class EmissionGenerator(
         {
             if (t.Target > today)
             {
-                into[t.Id] = Correction.ApplyRate(t.Base, baseDate, t.Target, pair, baseRate.Rate, baseRate.Rate);
+                into[t.Id] = Correction.ApplyRate(t.Base, baseDate, t.Target, pair, baseRate.Rate, baseRate.Rate) with { Currency = t.Currency };
                 continue;
             }
 
@@ -863,7 +898,7 @@ internal sealed partial class EmissionGenerator(
 
             if (lookup.Found is { } targetRate)
             {
-                into[t.Id] = Correction.ApplyRate(t.Base, baseDate, t.Target, pair, baseRate.Rate, targetRate.Rate);
+                into[t.Id] = Correction.ApplyRate(t.Base, baseDate, t.Target, pair, baseRate.Rate, targetRate.Rate) with { Currency = t.Currency };
             }
         }
     }

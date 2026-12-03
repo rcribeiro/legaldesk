@@ -16,7 +16,7 @@ public partial class FixedCorrectionAndExchangeRateDate : Migration
             type: "NVARCHAR2(20)",
             maxLength: 20,
             nullable: false,
-            defaultValue: "issue-date");
+            defaultValue: "IssueDate");
 
         migrationBuilder.AddColumn<string>(
             name: "FIXED_CORRECTION_RATE_FROM",
@@ -35,7 +35,7 @@ public partial class FixedCorrectionAndExchangeRateDate : Migration
         migrationBuilder.AddCheckConstraint(
             name: "CK_BILLING_ARRANGEMENT_EXCHANGE_RATE_DATE",
             table: "BILLING_ARRANGEMENT",
-            sql: "EXCHANGE_RATE_DATE IN ('prebill-date', 'issue-date')");
+            sql: "EXCHANGE_RATE_DATE IN ('IssueDate', 'PrebillDate')");
     }
 
     /// <inheritdoc />

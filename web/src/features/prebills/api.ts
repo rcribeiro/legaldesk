@@ -635,6 +635,8 @@ export type CorrectionTrace = {
   months: { month: string; rate: number }[];
   rateAtBase: number | null;
   rateAtTarget: number | null;
+  /** The fixed fee's currency, which base and corrected are in. */
+  currency: string | null;
 };
 
 export function correctionOf(value: string | null): CorrectionTrace | null {
@@ -652,6 +654,7 @@ export function correctionOf(value: string | null): CorrectionTrace | null {
       months: Array.isArray(c.months) ? c.months : [],
       rateAtBase: typeof c.rateAtBase === "number" ? c.rateAtBase : null,
       rateAtTarget: typeof c.rateAtTarget === "number" ? c.rateAtTarget : null,
+      currency: typeof c.currency === "string" ? c.currency : null,
     };
   } catch {
     return null;

@@ -16,7 +16,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 type: "character varying(20)",
                 maxLength: 20,
                 nullable: false,
-                defaultValue: "issue-date");
+                defaultValue: "IssueDate");
 
             migrationBuilder.AddColumn<string>(
                 name: "fixed_correction_rate_from",
@@ -35,7 +35,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
             migrationBuilder.AddCheckConstraint(
                 name: "CK_BILLING_ARRANGEMENT_EXCHANGE_RATE_DATE",
                 table: "billing_arrangement",
-                sql: "exchange_rate_date IN ('prebill-date', 'issue-date')");
+                sql: "exchange_rate_date IN ('IssueDate', 'PrebillDate')");
         }
 
         /// <inheritdoc />

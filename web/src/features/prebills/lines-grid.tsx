@@ -47,6 +47,7 @@ import {
   type ReviewEditResult,
   type WhyNot,
 } from "./line-edits";
+import { CorrectionMemory } from "./correction-memory";
 import { prebillMessages, type PrebillMessages } from "./messages";
 
 const ROW_HEIGHT = 56;
@@ -822,25 +823,7 @@ function LineCells({
             </span>
           )
         )}
-        {correction && (
-          <span
-            className="block truncate text-xs text-muted-foreground"
-            data-testid="prebill-line-correction"
-            title={format(m.correctionMonths, {
-              months:
-                correction.months
-                  .map((x) => `${x.month.slice(5, 7)}/${x.month.slice(0, 4)} ${number(x.rate, 4)}%`)
-                  .join(", ") || "—",
-            })}
-          >
-            {format(m.correctionLine, {
-              index: correction.index ?? "",
-              base: money(correction.base, lineCurrency),
-              factor: number(correction.factor, 10),
-              corrected: money(correction.corrected, lineCurrency),
-            })}
-          </span>
-        )}
+        {correction && <CorrectionMemory correction={correction} currency={correction.currency ?? lineCurrency} />}
       </span>
       <span role="cell" className={`truncate ${struck}`}>
         {line.billedAs ?? "—"}

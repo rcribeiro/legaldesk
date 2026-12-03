@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleBillingDbContext))]
-    [Migration("20261203153103_FixedCorrectionAndExchangeRateDate")]
+    [Migration("20261203170327_FixedCorrectionAndExchangeRateDate")]
     partial class FixedCorrectionAndExchangeRateDate
     {
         /// <inheritdoc />
@@ -288,7 +288,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(20)
                         .HasColumnType("NVARCHAR2(20)")
-                        .HasDefaultValue("issue-date")
+                        .HasDefaultValue("IssueDate")
                         .HasColumnName("EXCHANGE_RATE_DATE");
 
                     b.Property<Guid?>("FeeTypeId")
@@ -554,7 +554,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_EXCESS_ALLOWANCE_KIND", "EXCESS_ALLOWANCE_KIND IN ('Value', 'Hours')");
 
-                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_EXCHANGE_RATE_DATE", "EXCHANGE_RATE_DATE IN ('prebill-date', 'issue-date')");
+                            t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_EXCHANGE_RATE_DATE", "EXCHANGE_RATE_DATE IN ('IssueDate', 'PrebillDate')");
 
                             t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_FIXED_CORRECTION", "FIXED_CORRECTION IN ('None', 'Index', 'ConversionTable')");
 

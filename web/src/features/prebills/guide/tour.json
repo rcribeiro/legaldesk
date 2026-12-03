@@ -541,6 +541,20 @@
           }
         },
         {
+          "target": "[data-tour='prebill-line-correction']",
+          "title": {
+            "pt-BR": "Valor corrigido",
+            "en": "Adjusted amount",
+            "es": "Importe reajustado"
+          },
+          "body": {
+            "pt-BR": "Uma parcela, um valor mínimo ou uma franquia corrigida mostra o índice, o valor base, o fator e o valor corrigido. Clique para ver os meses e os índices usados.",
+            "en": "An adjusted installment, minimum fee or allowance shows the index, the base amount, the factor and the adjusted amount. Click to see the months and index values used.",
+            "es": "Una cuota, un valor mínimo o una franquicia reajustada muestra el índice, el importe base, el factor y el importe reajustado. Haz clic para ver los meses e índices usados."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='lines-toolbar']",
           "title": {
             "pt-BR": "Alterar os lançamentos",

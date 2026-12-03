@@ -423,10 +423,11 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
             var kind = periods.Mixed ? PrebillLineKind.ExcessAllowance : PrebillLineKind.MinimumAdjustment;
             foreach (var outcome in layers.Periods)
             {
-                var detail = outcome.Parts.Count > 0 ? PeriodAdjustments.Detail(periods, outcome) : null;
-                foreach (var (matterId, amount) in outcome.Parts)
+                var details = PeriodAdjustments.Details(periods, outcome);
+                for (var n = 0; n < outcome.Parts.Count; n++)
                 {
-                    wanted.Add(new StoredArrangementLine(Guid.Empty, kind, EmissionGenerator.LineSource(outcome.Period.Id, matterId), matterId, outcome.Period.To, amount, detail));
+                    var (matterId, amount) = outcome.Parts[n];
+                    wanted.Add(new StoredArrangementLine(Guid.Empty, kind, EmissionGenerator.LineSource(outcome.Period.Id, matterId), matterId, outcome.Period.To, amount, details[n]));
                 }
             }
         }
