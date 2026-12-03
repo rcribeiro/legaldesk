@@ -11,7 +11,7 @@ namespace LegalDesk.Platform.Tenancy.Contracts.Lists;
 /// query (portable on PostgreSQL and Oracle, ADR-0026: upper-case LIKE with an escape character, values sent as parameters) or to
 /// rows already in memory (text compared ignoring case and accents).
 /// </summary>
-public sealed class ListCriteria<T>
+public sealed partial class ListCriteria<T>
 {
     private static readonly CompareInfo Compare = CultureInfo.GetCultureInfo("pt-BR").CompareInfo;
     private const CompareOptions IgnoreCaseAndAccents = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;

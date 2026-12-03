@@ -47,7 +47,7 @@ internal sealed class ClientExportSource(ClientService service) : IListExportSou
         }
 
         var contacts = actor.Can(Platform.Identity.Contracts.Permissions.ClientsExportContacts); // ADR-0035; personal data (LGPD)
-        return new(await service.ExportAsync(new ClientQuery(search, status, stage, kind, 1, 1, withIssues, seesCpfs), criteria, full, cancellationToken, contacts), [], full, contacts);
+        return new(await service.ExportAsync(new ClientQuery(search, status, stage, kind, null, 1, withIssues, seesCpfs), criteria, full, cancellationToken, contacts), [], full, contacts);
     }
 }
 
@@ -79,7 +79,7 @@ internal sealed class MatterExportSource(MatterService service) : IListExportSou
             return ListExportPlan.Invalid(idProblems);
         }
 
-        var matterQuery = new MatterQuery(q.Id("clientId"), q.Text("search"), q.Enum<OpenStatus>("status"), q.Boolean("active"), 1, 1,
+        var matterQuery = new MatterQuery(q.Id("clientId"), q.Text("search"), q.Enum<OpenStatus>("status"), q.Boolean("active"), null, 1,
             q.Boolean("blocked"), q.Boolean("confidential"), q.Boolean("withIssues"), ids, reviewers,
             actor.Can(Platform.Identity.Contracts.Permissions.PersonsViewTaxIds));
         if (!MatterService.Fields.TryParse(q.Text("sort"), rest, out var criteria, out var problems) || q.Problems.Count > 0)

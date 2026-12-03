@@ -60,7 +60,6 @@ internal sealed class ClientService(
 
     public async Task<ClientPage> ListAsync(ClientQuery q, ListCriteria<Client> criteria, CancellationToken ct)
     {
-        var page = Math.Max(q.Page, 1);
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
         var query = Filtered(q, criteria);
 
@@ -71,10 +70,9 @@ internal sealed class ClientService(
             query = query.Where(c => c.Status == status);
         }
         var total = await query.CountAsync(ct);
-        var items = await criteria.Order(query, db.Database)
-            .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(ToListItem)
-            .ToListAsync(ct);
+        // Keyset pages in the order asked for, never OFFSET (ADR-0048): the rows after the previous page's last one.
+        var keyset = await criteria.PageAsync(query, db.Database, ToListItem, q.After, pageSize, ct);
+        var items = keyset.Items;
         // The Responsible Partners' names, one directory call per page (ADR-0051 §5).
         var people = await professionals.GetAsync(items.Select(i => i.ResponsiblePartnerId).OfType<Guid>().ToList(), clock.Today, ct);
         items = items.Select(i => i with
@@ -82,7 +80,7 @@ internal sealed class ClientService(
             ResponsiblePartner = ProfessionalRef.Of(i.ResponsiblePartnerId, people),
             TaxId = q.FullTaxIds ? i.TaxId : TaxId.MaskCpf(i.TaxId), // persons.view-tax-ids (LGPD); a CNPJ is never masked
         }).ToList();
-        return new ClientPage(items, total, page, pageSize, StatusCounts.From(counts));
+        return new ClientPage(items, total, keyset.Next, pageSize, StatusCounts.From(counts));
     }
 
     /// <summary>
@@ -519,10 +517,11 @@ public sealed record ProfessionalRef(Guid Id, string Initials, string Name)
 /// <summary>A row of the Clients export: the list's row and, with <c>clients.export-contacts</c>, the main contacts.</summary>
 public sealed record ClientExportRow(ClientListItem Item, string? Email, string? Phone, string? SocialProfile);
 
-public sealed record ClientPage(IReadOnlyList<ClientListItem> Items, int Total, int Page, int PageSize, StatusCounts Counts);
+/// <summary>A page of the Clients list: <paramref name="Next"/> is the cursor of the next page (<c>after=</c>), null on the last one.</summary>
+public sealed record ClientPage(IReadOnlyList<ClientListItem> Items, int Total, string? Next, int PageSize, StatusCounts Counts);
 
 /// <param name="FullTaxIds">The User sees full CPFs (<c>persons.view-tax-ids</c>): otherwise the list masks them and a search by CPF finds nothing.</param>
-public sealed record ClientQuery(string? Search, OpenStatus? Status, ClientStage? Stage, PersonKind? Kind, int Page, int PageSize, bool? WithIssues = null, bool FullTaxIds = false);
+public sealed record ClientQuery(string? Search, OpenStatus? Status, ClientStage? Stage, PersonKind? Kind, string? After, int PageSize, bool? WithIssues = null, bool FullTaxIds = false);
 
 /// <summary>How many rows each status tab holds, given the other filters.</summary>
 public sealed record StatusCounts(int Open, int Closed, int All)
