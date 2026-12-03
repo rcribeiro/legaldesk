@@ -27,8 +27,9 @@ internal static class PrebillEndpoints
             Results.Ok(await service.ListAsync(new PrebillQuery(state, clientId, arrangementId, batchId, billingAttorneyId, feesTo, after, pageSize ?? 25, tab), await ActorAsync(http), ct)))
             .RequireAuthorization();
         // The summary (prebill-review §3.14): never Payors × Matters.
-        prebills.MapGet("/{id:guid}", async (Guid id, PrebillService service, HttpContext http, CancellationToken ct) =>
-            await service.GetAsync(id, await ActorAsync(http), ct) is { } prebill ? Results.Ok(prebill) : Results.NotFound())
+        // reviewer: the User's own Professional (the screen knows it), for the "Meus casos" counts.
+        prebills.MapGet("/{id:guid}", async (Guid id, Guid? reviewer, PrebillService service, HttpContext http, CancellationToken ct) =>
+            await service.GetAsync(id, await ActorAsync(http), ct, reviewer) is { } prebill ? Results.Ok(prebill) : Results.NotFound())
             .RequireAuthorization().AddEndpointFilter(Visible);
         // Lines of one section by its position (or Matter id), keyset ≤ 200 (prebill-review §3.14).
         prebills.MapGet("/{id:guid}/lines", async (Guid id, Guid? matterId, int? matterPosition, PrebillLineKind? kind, string? after, int? at, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>

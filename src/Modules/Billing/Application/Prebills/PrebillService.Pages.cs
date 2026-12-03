@@ -45,7 +45,8 @@ internal sealed partial class PrebillService
             return InvalidCursor<PrebillSectionPage>();
         }
 
-        var me = await professionals.OfLoginAsync(actor.Login, ct);
+        // The User's Professional only for "reviewer=me"; screens compare reviewerId with their own (GET /api/professionals/me, once).
+        var me = reviewer == "me" ? await professionals.OfLoginAsync(actor.Login, ct) : null;
         var filtered = SectionFilter(id, state, reviewer, me);
         if (filtered.Value is not { } query)
         {
@@ -92,7 +93,7 @@ internal sealed partial class PrebillService
 
         // The restriction and the return instruction (≤ 2,000 each) come with the section, not with each row of the page (§4 Responses).
         return Outcome<PrebillSectionPage>.Ok(new PrebillSectionPage(
-            page.Select(s => SectionRow(s with { Restriction = null, ReturnInstruction = null }, info, amounts, reviewers, me)).ToList(), next, pageSize));
+            page.Select(s => SectionRow(s with { Restriction = null, ReturnInstruction = null }, info, amounts, reviewers)).ToList(), next, pageSize));
     }
 
     /// <summary>
@@ -112,8 +113,7 @@ internal sealed partial class PrebillService
         var info = await matters.GetAsync([matterId], ct);
         var flow = PrebillMatter.ParseFlow(section.ReviewerFlow);
         var reviewers = await ReviewerNamesAsync(flow.Append(section.ReviewerProfessionalId ?? Guid.Empty).Where(g => g != Guid.Empty), ct);
-        var me = await professionals.OfLoginAsync(actor.Login, ct);
-        return new PrebillSectionDetail(SectionRow(section, info, amounts, reviewers, me),
+        return new PrebillSectionDetail(SectionRow(section, info, amounts, reviewers),
             lines.Where(l => l.PayorId is null).Select(l => DiscountView(l, amounts)).ToList(), payors,
             flow.Select((p, i) => new PrebillFlowStep(i, p, reviewers.GetValueOrDefault(p)?.Initials, reviewers.GetValueOrDefault(p)?.Name, i == section.ReviewerStep)).ToList(),
             section.ConcludedBy, section.ConcludedAt, section.ReturnedBy, section.ReturnedAt);
@@ -391,14 +391,14 @@ internal sealed partial class PrebillService
         return distinct.Count == 0 ? new Dictionary<Guid, LegalDesk.Modules.TimeExpense.Contracts.ProfessionalSummary>() : await professionals.GetAsync(distinct, clock.Today, ct);
     }
 
-    /// <summary>A section's review as the screens show it (prebill-review §3.15): state, reviewer, mine, restriction, instruction, version.</summary>
+    /// <summary>A section's review as the screens show it (prebill-review §3.15): state, reviewer, restriction, instruction, version.</summary>
     internal static PrebillSectionReviewView ReviewView(
         PrebillSectionState state, Guid? reviewerId, string? restriction, string? instruction, int contentVersion, int step, string? flow,
-        IReadOnlyDictionary<Guid, LegalDesk.Modules.TimeExpense.Contracts.ProfessionalSummary> names, Guid? me)
+        IReadOnlyDictionary<Guid, LegalDesk.Modules.TimeExpense.Contracts.ProfessionalSummary> names)
     {
         var steps = PrebillMatter.ParseFlow(flow).Count;
         var who = reviewerId is { } r ? names.GetValueOrDefault(r) : null;
-        return new PrebillSectionReviewView(state, reviewerId, who?.Initials, who?.Name, me is not null && reviewerId == me, restriction, instruction, contentVersion,
+        return new PrebillSectionReviewView(state, reviewerId, who?.Initials, who?.Name, restriction, instruction, contentVersion,
             steps == 0 ? null : step, steps, steps > 0 && step > 0, steps > 0 && step < steps - 1);
     }
 
@@ -452,13 +452,13 @@ internal sealed partial class PrebillService
 
     private static PrebillSectionRow SectionRow(
         SectionData s, IReadOnlyDictionary<Guid, Legal.Contracts.MatterSummary> info, bool amounts,
-        IReadOnlyDictionary<Guid, LegalDesk.Modules.TimeExpense.Contracts.ProfessionalSummary>? reviewers = null, Guid? me = null)
+        IReadOnlyDictionary<Guid, LegalDesk.Modules.TimeExpense.Contracts.ProfessionalSummary>? reviewers = null)
     {
         var m = info.GetValueOrDefault(s.MatterId);
         return new PrebillSectionRow(s.MatterId, m?.Code ?? "", m?.Title ?? "", s.Position, s.Lines, s.Minutes,
             amounts ? s.FeesGross : null, amounts ? s.Discounts : null, amounts ? s.FeesNet : null,
             reviewers is null ? null
-                : ReviewView(s.State, s.ReviewerProfessionalId, s.Restriction, s.ReturnInstruction, s.ContentVersion, s.ReviewerStep, s.ReviewerFlow, reviewers, me));
+                : ReviewView(s.State, s.ReviewerProfessionalId, s.Restriction, s.ReturnInstruction, s.ContentVersion, s.ReviewerStep, s.ReviewerFlow, reviewers));
     }
 
     private static PrebillPayorView PayorView(PrebillPayorTotal t, IReadOnlyDictionary<Guid, string> names, bool amounts) => new(
@@ -559,11 +559,12 @@ public sealed record PrebillSectionRow(
     PrebillSectionReviewView? Review = null);
 
 /// <summary>
-/// A section's review (prebill-review §3.2): its state, its Section Reviewer (null: <i>Sem revisor</i>), whether it is the signed-in
-/// User's, the restriction or return instruction, the version an act sends back, and where it stands in its flow.
+/// A section's review (prebill-review §3.2): its state, its Section Reviewer (null: <i>Sem revisor</i>; a screen knows it is the
+/// User's by comparing with its own Professional), the restriction or return instruction, the version an act sends back, and where
+/// it stands in its flow.
 /// </summary>
 public sealed record PrebillSectionReviewView(
-    PrebillSectionState State, Guid? ReviewerId, string? ReviewerInitials, string? ReviewerName, bool Mine, string? Restriction, string? ReturnInstruction,
+    PrebillSectionState State, Guid? ReviewerId, string? ReviewerInitials, string? ReviewerName, string? Restriction, string? ReturnInstruction,
     int ContentVersion, int? Step, int Steps, bool HasPrevious, bool HasNext);
 
 /// <summary>One step of a section's reviewer flow, in order; <paramref name="Current"/> is the step the section is at.</summary>

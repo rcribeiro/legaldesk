@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using LegalDesk.Modules.Billing.Application.Prebills;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
@@ -84,7 +85,8 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
             "POST /api/prebills/{id}/sections/{matterId}/conclude");
         Assert.Equal(("ConcludedWithRestrictions", "ReviewedWithRestrictions"), ((string)last["review"]!["state"]!, (string)last["prebillState"]!));
         Assert.Equal("ReviewedWithRestrictions", (string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["state"]!);
-        Assert.Empty((await bruno.GetFromJsonAsync<JsonObject>("/api/prebills?tab=mine-to-review", ct))!["items"]!.AsArray());
+        // He still finds it under Minhas revisões: it lists the open Pre-bills he reviews or reviewed, concluded or not.
+        Assert.Single((await bruno.GetFromJsonAsync<JsonObject>("/api/prebills?tab=mine-to-review", ct))!["items"]!.AsArray());
 
         // Diego (Faturista: prebills.recall) returns M2 with an instruction: Devolvida, and the Pre-bill is back in review.
         Assert.Equal("instruction-required", (string)(await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M2}/return", new { }, (HttpStatusCode)422))["problems"]![0]!["code"]!);
@@ -103,7 +105,7 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         Assert.Equal(s.Marina, (string)(await PostAsync(bruno, $"/api/prebills/{prebill}/sections/{s.M3}/previous-reviewer", new { }, HttpStatusCode.OK))["review"]!["reviewerId"]!);
         Assert.Equal(s.Bruno, (string)(await PostAsync(marina, $"/api/prebills/{prebill}/sections/{s.M3}/next-reviewer", new { }, HttpStatusCode.OK))["review"]!["reviewerId"]!);
         var taken = await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M3}/assume", new { }, HttpStatusCode.OK);
-        Assert.True((bool)taken["review"]!["mine"]!);
+        Assert.Equal(s.Diego, (string)taken["review"]!["reviewerId"]!);
         var flow = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters/{s.M3}", ct))!["flow"]!.AsArray();
         Assert.Equal([s.Marina, s.Diego, s.Carla], flow.Select(f => (string)f!["professionalId"]!)); // LegalDesk 12: the current step's reviewer is replaced
         Assert.Equal("professional-without-user", (string)(await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M3}/delegate", new { professionalId = s.Xavier }, (HttpStatusCode)422))["problems"]![0]!["code"]!);
@@ -117,6 +119,17 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
             var a = await diego.SendAsync(first, ct).OkAsync(ct);
             var b = await diego.SendAsync(again, ct).OkAsync(ct);
             Assert.Equal(a.ToJsonString(), b.ToJsonString());
+        }
+
+        // Bulk conclude marks entries in the request: more lines than the limit are refused, telling the User to choose fewer sections.
+        PrebillSectionReview.MaxBulkConcludeLines = 3;
+        try
+        {
+            Assert.Equal("too-many-lines", (string)(await PostAsync(diego, $"/api/prebills/{prebill}/sections/conclude", new { state = "open", expectedCount = 2 }, (HttpStatusCode)422))["problems"]![0]!["code"]!);
+        }
+        finally
+        {
+            PrebillSectionReview.MaxBulkConcludeLines = 30_000;
         }
 
         // Bulk conclude by filter: the count the User saw must still hold; then every open section concludes and the Pre-bill rolls up.
@@ -142,21 +155,99 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
     {
         var s = await SetupAsync("pr_sections_race");
         await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
         var prebill = await GenerateAsync(s);
         var diego = s.As("diego.billing");
         await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M1}/conclude", new { }, HttpStatusCode.OK);
 
-        // M2 and M3 at once: neither sees the other's uncommitted conclusion, and they meet at the totals row's counter.
-        var both = await Task.WhenAll(
-            diego.PostAsJsonAsync($"/api/prebills/{prebill}/sections/{s.M2}/conclude", new { }, TestContext.Current.CancellationToken),
-            diego.PostAsJsonAsync($"/api/prebills/{prebill}/sections/{s.M3}/conclude", new { restriction = "Conferir horas" }, TestContext.Current.CancellationToken));
-        Assert.All(both, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
-        Assert.Equal("ReviewedWithRestrictions", (string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", s.Ct))!["state"]!);
+        // M2's conclusion holds its section's lock, paused before the totals row; M3's conclusion runs whole meanwhile. Neither saw the
+        // other at its start (2 open sections each), so neither locked the header: M2 finds out at the totals row that it closed the last
+        // section, rolls back and runs again with the header first.
+        var m2 = Guid.Parse(s.M2);
+        var attempts = await PausedAsync(m2, ct,
+            () => diego.PostAsJsonAsync($"/api/prebills/{prebill}/sections/{s.M2}/conclude", new { }, ct),
+            () => PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M3}/conclude", new { restriction = "Conferir horas" }, HttpStatusCode.OK));
+        Assert.Equal([false, true], attempts.Where(a => a.Matter == m2).Select(a => a.WithHeader));
+        Assert.Equal("ReviewedWithRestrictions", (string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["state"]!);
         await using var scope = s.Scope();
         var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
-        var totals = await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, s.Ct);
+        var totals = await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, ct);
         Assert.Equal((0, 1), (totals.OpenSections, totals.RestrictedSections));
-        Assert.Equal(1, await db.PrebillEvents.CountAsync(e => e.PrebillId == prebill && e.Kind == PrebillEventKind.RolledUp, s.Ct));
+        Assert.Equal(1, await db.PrebillEvents.CountAsync(e => e.PrebillId == prebill && e.Kind == PrebillEventKind.RolledUp, ct));
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task A_reopen_racing_the_last_conclusion_takes_the_Pre_bill_back_to_review()
+    {
+        var s = await SetupAsync("pr_sections_reopen");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var prebill = await GenerateAsync(s);
+        var diego = s.As("diego.billing");
+        await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M1}/conclude", new { }, HttpStatusCode.OK);
+        await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M2}/conclude", new { }, HttpStatusCode.OK);
+
+        // M1's reopen starts while the Pre-bill is in review (no header lock), and pauses before the totals row; the last conclusion
+        // (M3) rolls the Pre-bill up and commits meanwhile. The reopen then sees Revisada under the totals row's lock and runs again with
+        // the header: the Pre-bill is back in review, never left Revisada with an open section.
+        var m1 = Guid.Parse(s.M1);
+        var attempts = await PausedAsync(m1, ct,
+            () => diego.PostAsJsonAsync($"/api/prebills/{prebill}/sections/{s.M1}/reopen", new { }, ct),
+            async () =>
+            {
+                var last = await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M3}/conclude", new { }, HttpStatusCode.OK);
+                Assert.Equal("Reviewed", (string)last["prebillState"]!);
+            });
+        Assert.Equal([false, true], attempts.Where(a => a.Matter == m1).Select(a => a.WithHeader));
+        Assert.Equal("InReview", (string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["state"]!);
+        await using var scope = s.Scope();
+        var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        Assert.Equal(1, (await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, ct)).OpenSections);
+        Assert.Equal(2, await db.PrebillEvents.CountAsync(e => e.PrebillId == prebill && e.Kind == PrebillEventKind.RolledUp, ct));
+    }
+
+    /// <summary>
+    /// Starts <paramref name="paused"/>, holds it inside its transaction (its section locked, before the totals row) until
+    /// <paramref name="meanwhile"/> is done, then lets it finish; returns every attempt the section acts made, in order.
+    /// </summary>
+    private static async Task<List<(Guid Matter, bool WithHeader)>> PausedAsync(
+        Guid matter, CancellationToken ct, Func<Task<HttpResponseMessage>> paused, Func<Task> meanwhile)
+    {
+        var attempts = new List<(Guid Matter, bool WithHeader)>();
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        PrebillSectionReview.BeforeTotalsForTests = async (m, withHeader) =>
+        {
+            lock (attempts)
+            {
+                attempts.Add((m, withHeader));
+            }
+
+            if (m == matter && !withHeader)
+            {
+                reached.TrySetResult();
+                await release.Task;
+            }
+        };
+        try
+        {
+            var first = paused();
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
+            await meanwhile();
+            release.SetResult();
+            var response = await first;
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(ct));
+        }
+        finally
+        {
+            release.TrySetResult();
+            PrebillSectionReview.BeforeTotalsForTests = null;
+        }
+
+        lock (attempts)
+        {
+            return [.. attempts];
+        }
     }
 
     private static async Task<JsonObject> PostAsync(HttpClient client, string path, object body, HttpStatusCode expected, string? budget = null)

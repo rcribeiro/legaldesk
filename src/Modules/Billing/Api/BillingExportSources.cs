@@ -160,7 +160,7 @@ internal sealed class PrebillExportSource(PrebillExports exports) : IListExportS
     {
         var q = new ListQueryString(query);
         var prebills = new PrebillQuery(q.Enum<PrebillState>("state"), q.Id("clientId"), q.Id("arrangementId"), q.Id("batchId"), q.Id("billingAttorneyId"),
-            q.Date("feesTo"), null, 1);
+            q.Date("feesTo"), null, 1, Tab: q.Text("tab") == PrebillService.ReviewedTab ? PrebillService.ReviewedTab : null);
         if (q.Problems.Count > 0)
         {
             return ListExportPlan.Invalid(q.Problems);
