@@ -318,12 +318,21 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
                     new PrebillDraftDiscount(matterId, payorIds[p], "payor", null, "Payor", 20m, part, Math.Round(part * 0.2m, 2, MidpointRounding.AwayFromZero), false, 2), now));
             }
 
+            var groups = new Dictionary<PrebillGroupKey, (int Lines, decimal Value)>();
             for (var l = 0; l < LinesPerSection; l++)
             {
+                var rate = l % 2 == 0 ? 400m : 350m;
+                var billedAs = professionals[(m + l) % professionals.Count];
                 db.PrebillLines.Add(PrebillLine.Create(prebill.Id, m + 1, l + 1, new PrebillDraftLine(
-                    PrebillLineKind.Time, Guid.NewGuid(), matterId, new DateOnly(2026, 10, 1 + (l % 28)), l % 2 == 0 ? 400m : 350m, Minutes: 60, Rate: l % 2 == 0 ? 400m : 350m, RateCurrency: "BRL",
-                    BilledAsId: professionals[(m + l) % professionals.Count], ReviewState: "Approved/Pending"), now));
+                    PrebillLineKind.Time, Guid.NewGuid(), matterId, new DateOnly(2026, 10, 1 + (l % 28)), rate, Minutes: 60, Rate: rate, RateCurrency: "BRL",
+                    BilledAsId: billedAs, ReviewState: "Approved/Pending"), now));
+                var key = new PrebillGroupKey(matterId, billedAs, rate, null, "BRL", 1m, new DateOnly(2026, 10, 1), null);
+                var sum = groups.GetValueOrDefault(key);
+                groups[key] = (sum.Lines + 1, sum.Value + rate);
             }
+
+            // Its rounding groups, as emission stores them (the Professionals tab reads these, spec §4).
+            db.PrebillGroups.AddRange(groups.Select(g => PrebillGroup.Create(prebill.Id, m + 1, new StoredGroup(g.Key, g.Value.Lines, g.Value.Lines * 60, g.Value.Value), g.Value.Value, now)));
         }
 
         // One amount row per Payor: the totals are what matters here (each Matter's split is computed on read).
