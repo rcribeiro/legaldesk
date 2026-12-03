@@ -51,6 +51,12 @@ public sealed class DemoVolumeTests(DatabaseFixture database)
             Assert.Contains(prebills, p => p.Total == 80_000m); // the Valor mínimo tops the month up
             Assert.Contains(prebills, p => p.LineCount == 520); // 400 of the month and 120 deferred into it; 40 still deferred
 
+            // Section Reviewers from the Matters: Carla, Marina, Bruno and Lucas each review sections of the volume Pre-bill; one in ten has none.
+            var reviewers = await billing.PrebillMatters.AsNoTracking().Where(m => m.PrebillId == volume.Id).GroupBy(m => m.ReviewerProfessionalId)
+                .Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+            Assert.Equal(5, reviewers.Count);
+            Assert.Equal(profile.Matters / 10, reviewers.Single(r => r.Key == null).Count);
+
             // The seeded valuations are the engine's own: a full revaluation (the nightly check) changes none and flags no Pre-bill.
             var bulk = await time.TimeEntries.AsNoTracking().Where(e => e.CreatedBy == TimeExpenseDemoData.VolumeAuthor).Select(e => e.Id).ToListAsync(ct);
             Assert.Equal(bulk.Count, await billing.Valuations.AsNoTracking().CountAsync(v => bulk.Contains(v.TimeEntryId), ct));
