@@ -7,6 +7,8 @@
 - **The Exchange Rate at issue is settled** (§3.10).
 - **The volume target is confirmed:** about 1,000,000 lines, hundreds of Matters and hundreds of Payors in one Pre-bill, with no compromise on UI/UX or performance.
 
+**Screens: superseded by `docs/specs/prebill-review-ux-v2.md`** (owner approval, 2026-12-03). That Spec replaces §3.15 and amends `edited` in §3.1 (a line is edited when it differs from its originals now). Behaviour, rules, API and volumes stay here.
+
 ADR-0057 records the decisions that bind other Features. This Spec follows:
 
 - ADR-0055 (the snapshot and the one money function, amended by ADR-0057 §7);
@@ -175,7 +177,7 @@ They serve "Voltar ao original" and the "valor original" hint (LegalDesk 12 keep
 
 | Table | Change |
 |---|---|
-| `prebill_line` | Adds:<br>- the originals above;<br>- `activity_type_id`;<br>- `state` (`billable` / `non-billable` / `written-off`);<br>- `edited` (any change since joining);<br>- `entry_version` (for the set-based link, §4).<br>Drops `override_minutes`, `override_billable`, `override_billed_as_id`, `override_narrative`: always null, never exposed, audit §2.1 |
+| `prebill_line` | Adds:<br>- the originals above;<br>- `activity_type_id`;<br>- `state` (`billable` / `non-billable` / `written-off`);<br>- `edited` (any change since joining; **amended by `docs/specs/prebill-review-ux-v2.md` §8:** the line differs from its originals now, recomputed in every edit transaction, so restoring clears it);<br>- `entry_version` (for the set-based link, §4).<br>Drops `override_minutes`, `override_billable`, `override_billed_as_id`, `override_narrative`: always null, never exposed, audit §2.1 |
 | `prebill_group` (new) | One row per rounding group (PE §3.6 step 1) and month when split by month. Columns: Matter position, billed-as, rate, invoice Category, rate currency, exchange-rate row, month, `lines`, `minutes`, `value_sum` (exact, `numeric(38,10)`), `amount` (`Money.Round(value_sum × factor)`) |
 | `prebill_matter` | Adds:<br>- `reviewer_professional_id`;<br>- `state`;<br>- `concluded_by/at`, `restriction`;<br>- `minutes`, `lines`, `attention` (lines whose valuation changed since generation, lines above worked, open instructions);<br>- `recalculating`;<br>- `content_version` and `amounts_version` (§3.8.2);<br>- `spread_pending` (§3.8.4) |
 | `prebill_totals` (new) | One row per Pre-bill: gross, discounts, net, expenses, total, `respread_generation`, `clean_generation`. It is separate from the `prebill` header, so amounts and state never share a row lock (§3.8.8). The header's existing total columns move here (migration copies them) |
@@ -828,6 +830,8 @@ All under `prebills.view`, or Section Reviewer visibility (§3.2). Amounts need 
 Exports: `prebill-lines` adds the new line columns, and a new source `prebill-sections` (sections with reviewer and state).
 
 ### 3.15 Screens (web `features/prebills`, Feature Guide and Guided Tour per page)
+
+> **Superseded by `docs/specs/prebill-review-ux-v2.md`** (owner approval, 2026-12-03): one viewport-filling workspace per Pre-bill (navigator of sections, pinned section bar with the reviewer actions, a dense grid edited in its cells, a detail panel, an always-visible pager), at `/prebills/:id` and `/prebills/:id/matters/:matterId`. The summary cards, the Casos tab and the stacked section page below are replaced as that Spec's build steps land; the Feature Guide topics listed at the end of this section still apply. The text below is kept as the record of the first build.
 
 Per `docs/ux/reference-patterns.md`.
 

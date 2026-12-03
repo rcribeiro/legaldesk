@@ -61,6 +61,22 @@ The plan's goal 4 is "a modern experience (Conta Azul as reference) with the Leg
 | Spreadsheet import from a template, skipping existing documents | HC/40895995641485 | P2, together with the migration tooling |
 | (Ours; LegalDesk 12 had none) | ADR-0013 | **Assisted first use:** each page's Guided Tour starts by itself on the User's first visit (stored per User on the server, so it follows them across browsers); "Ajuda" replays it; "Mostrar os tours de novo" offers every tour again |
 
+### Dense data pages (owner rule, 2026-12-03)
+Decided with the Pre-bill review redesign (`docs/specs/prebill-review-ux-v2.md` §9) and binding on every list or grid page. The first two rules, **one scroll level** and **the pager always on screen**, are under "List pages" ("One scroll level"); these are the rest:
+
+1. **Totals over the filtered set** (money lists): a sticky totals row aligned with the columns, computed by the server for the whole filter, never for the rendered page.
+2. **Dense by default.** Work lists use compact rows (24–28 px, 12–13 px font); Normal and Confortável are a User Preference per list kind. Numbers are right-aligned and tabular. A long text is one line, with the full text in the tooltip or the side panel. Before calling a page done, compare what it shows at 1366×768 with LegalDesk 12's equivalent screen: equal or better.
+3. **Edit in place.** Frequent fields are edited in the cell (text, number, date, combobox); Tab saves and moves on, Esc cancels. Dialogs only for acts that need a preview, a reason or a target. Every save confirms visibly with its impact, and offers Desfazer where the act is reversible.
+4. **Keyboard.** ↑↓ rows, Enter edits, Space selects, Shift extends, Ctrl+A selects all in the filter, `/` search, `F` filter, `?` help. Single-letter keys act only while the list has focus, and a User Preference turns them off (WCAG 2.1.4). Every shortcut is also a button.
+5. **Selection.** The selection bar replaces the toolbar, with the count and totals; "Selecionar todas as N do filtro" acts by filter on the server.
+6. **Detail beside, not instead.** A row's details open in a side panel (a bottom sheet on a phone) that keeps the list's place, focus and selection. A separate page only for a record that is itself a workspace.
+7. **Tab counts never go blank.** Status-tab counts are requested again when the filter changes and come back at once when a filter is cleared.
+8. **A view sort is not a stored order.** Where a list has a meaningful stored order (an invoice's lines, instalments), header sorting says it is for the screen only, and changing the stored order is an explicit act with "Restaurar ordem original".
+9. **Phones:** rows become 2–3-line cards; still one scroll, with the pager sticky at the bottom.
+10. **"Editado" compares with the original**, never "was ever touched": restoring the original clears it.
+
+Pages to bring in line (one PR per 2–3 pages): Clientes, Casos, Profissionais, Lançamentos de horas, Revisão por caso, Pré-faturas, Lotes, Arranjos, Pendências, Relatório de migração.
+
 ## What users say about Conta Azul (2026-11-28)
 
 **Evidence quality:** readable review text came only from B2B Stack (18 reviews, mostly 2018–2023; ease of use 4.8/5). Reclame Aqui, Capterra and G2 refused automated access, so their themes come from search snippets and are treated as unverified. Ratings:

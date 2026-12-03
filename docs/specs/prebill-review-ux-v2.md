@@ -1,0 +1,692 @@
+# Spec: Pre-bill review, UX v2 (one workspace, LegalDesk 12 density or better)
+
+**Status:** Approved by the product owner on 2026-12-03, with every recommendation of §13. It supersedes `docs/specs/prebill-review.md` §3.15 (Screens) and amends the definition of `edited` in its §3.1 (§8 here). Behaviour of each act (rules, refusals, recompute, Permissions, API) stays as `docs/specs/prebill-review.md` defines it; this Spec decides where each act lives on the screen and how it is reached. The platform-wide list rules of §9 are in `docs/ux/reference-patterns.md`.
+**Mockup:** a self-contained HTML mockup with fictional data (persona switch for Bruno, Carla and Diego; `?` lists the shortcuts), shared with the owner on 2026-12-03. Where the mockup and this Spec differ, this Spec wins.
+**Inputs:**
+- the owner's test of Pre-bill 9 (90,000 lines, 2026-12-03);
+- the owner's UX rules of 2026-12-03 (one scroll level, pager always visible, LegalDesk 12 density, few clicks to edit);
+- LegalDesk 12's code (§1); legacy evidence is cited as `file:line` under `/mnt/e/Projetos/_trunk/LegalDesk` (ADR-0014);
+- the build of `web/src/features/prebills` as of 2026-12-03.
+
+"Spec §n" below means `docs/specs/prebill-review.md` §n.
+
+---
+
+## 0. What the owner found, and the answer to each
+
+| Owner's finding | Cause in our build | v2 answer |
+|---|---|---|
+| Two scroll levels (the page and the grid) | The section page stacks the header, review panel, totals cards, Payors, instructions and a `h-[60vh]` grid | **One viewport-filling workspace.** The page never scrolls. Only the grid (and the navigator list) scroll inside it (§2) |
+| The next-page button is at the bottom of a long page | The pager lives below the stacked content | **The pager bar is always visible** at the bottom of the grid, together with the totals row (§2.5) |
+| Much less information on screen than LegalDesk 12 | 8 columns; 32 px rows; summary cards take the first screen | **14 columns at 24 px rows.** At 1366×768, 19 entries are visible with every field. The navigator shows 30 Matters with their amounts. The Pre-bill totals sit in a single header line (§3) |
+| Too many clicks to change Activity Type, Productive Time or billed-as (dialogs) | `LineEditDialog` handles 6 fields | **Every editable field is edited in its cell.** A combobox opens in the cell, and Tab saves and moves on, as in a spreadsheet. Dialogs are left only for acts that need a preview or a reason (§4) |
+| No advanced filtering of entries | Only a fixed set of filters | **Filter builder:** field, operator and value, joined by E/OU. Filters can be saved, and quick "Situação" chips are offered. The same filter drives "selecionar todas do filtro" and the bulk acts (§6) |
+| No way to reorder entries or restore the original order | Not built | **Invoice order**, changed by drag or Alt+Shift+↑/↓, or by "use this sort as the invoice order", with **↺ Restaurar ordem original**. A column sort only changes the view and says so (§7) |
+| "Restore to original" still shows the line as edited | `edited` = "any change since joining" (§3.1) | **Edited means the line differs from its original now.** The marker shows per field, and restoring clears it (§8) |
+| Carla and Bruno could not find Concluir / Delegar / Passar ao próximo revisor | The actions were inside a review panel under the header, which scrolls away | **The section bar is pinned above the grid.** It shows the reviewer flow (Marina › **▶ Bruno** › Lucas), Concluir (primary, Ctrl+Enter), "Passar a Lucas ›", Delegar, Mais, and "↓ Próximo". A blue banner says "É a sua vez neste caso…". When a disabled button can't act, the bar says why in words (§5) |
+| The Minhas revisões count doesn't come back after clearing a filter | `prebills-page.tsx` keeps one counts object keyed by the filter. The answer for the cleared filter carries no `counts`, so `shownCounts` stays `null` | Counts are requested whenever the count key changes, and the counts of the last 5 keys are kept, so returning to an earlier filter shows its counts at once. This is a fix in plan step 1 (§10) |
+| He loved the keyboard shortcuts | — | Kept, and extended to a spreadsheet-like model: cell focus, type-to-edit, Tab, Ctrl+D fill, W/A/O, reorder, Ctrl+Enter conclude (§4.4) |
+
+---
+
+## 1. What LegalDesk 12 actually has (research summary)
+
+There are two LegalDesk 12 screens:
+
+- the **BackOffice Vue** review: `/mnt/e/Projetos/_trunk/LegalDesk/Web/Areas/BackOffice/Scripts/Vue/PreFatura/Detail.vue`
+- the older **Faturamento** review: `Web/Areas/Faturamento/Views/RevisaoPreFaturas/_Timesheets.cshtml` and `Scripts/RevisaoPreFaturas/revisao.js`
+
+The owner's users know both.
+
+**Layout (BackOffice):** three columns.
+
+- **Left drawer:** the Matter navigator. It is pinnable, and its state is remembered per User (`PREFAT_DRAWER_MODO`).
+  - "Informações da pré-fatura" (Período, Regra, Sócio responsável, N Instruções).
+  - A "Meus casos / Demais casos" radio, and a search box (at least 3 characters).
+  - A "Todos os casos" card, then one card per Matter. Each card shows its revisor and tags: N Instruções, Observações, Pendente/Revisado, Caso Mãe, Confidencial.
+  - The selected card expands to Timesheet / Tabelado / Fixo / Despesa hours and amounts.
+- **Centre:** tabs **Timesheets | Despesas | Fixo | Pagadores | Valores**, with a Kendo grid and a Kendo pager.
+- **Right bar:** "Filtros aplicados", as chips per field.
+
+**Density, measured from the code:**
+
+- The BackOffice timesheet row is **about 145 px per entry**: a 40 px grid row plus an always-open detail row. The detail row holds the description, clamped to 3 lines, the status tags, and a sticky totals card (Trabalhadas · Produtivas · Revisadas · Valor).
+- The columns are wide (Data 150, Profissional 300, then Categoria, Caso, Escritório, Grupo Jurídico, Tipo de Atividade and Caso Principal at 220 each), so the grid scrolls sideways.
+- What makes LegalDesk 12 feel information-rich is **everything about an entry being visible at once**: the whole description, every classification, the three times and the value. It is not row height.
+
+v2 keeps "everything visible at once" and drops the 145 px:
+
+- one 24 px row carries all 14 fields;
+- the description is a single line, with the full text in the tooltip and the side panel;
+- the Confortável density wraps the description to 2 lines, for those who want it.
+
+**Inline editing in LegalDesk 12:**
+
+- Revisadas and Produtivas use an HH:MM mask. ↑/↓ or the mouse wheel step by the time unit, and the field saves on blur.
+- Data is edited in its cell.
+- Tipo de atividade, the description, "cobrar como" and the value are **not** editable inline (the "Editar" menu item is a placeholder).
+
+**The edited marker in LegalDesk 12:**
+
+- The "Editado" tag shows when Profissional revisado ≠ trabalhado, or Revisado ≠ Trabalhado, or the entry was transferred. That is, a comparison with the original, so it clears on restore.
+- Restoring goes through "Histórico de edição" (Atual vs Original cards → "Sim, restaurar").
+
+**Filters in LegalDesk 12:**
+
+- Saved screen configurations.
+- "Filtrar pela descrição", with the match highlighted.
+- A **Situação** multi-select: Acumulado, Pendente, Indevido, Cobrável/Não, Revisado/Não, Transferido/Não, Zerado/Não, W.O. Options on one field are OR'd; different fields are AND'd. The default is Cobrável + Não Transferido + Não Zerado.
+- An advanced search: Profissional (several), Categoria, Caso, Escritório, Grupo Jurídico, Tipo de Atividade, Data between.
+- A filter row under each column header.
+
+**Ordering in LegalDesk 12:** multi-column sort by clicking headers. There is no manual reorder and no restore order in either screen (BackOffice docs list "reordenar" as out of scope).
+
+**Review workflow in LegalDesk 12:**
+
+- **Delegar** and **Enviar para o Faturamento** sit in the grid's pager row, at the bottom right. That explains why reviewers look for them at the bottom.
+- After sending, a dialog asks "Revisar a próxima pré-fatura / Ir para a lista", with "Lembrar da minha decisão" (`PREFAT_ACAO_CONCLUSAO`).
+- BackOffice has no per-Matter "concluir". The classic screen had `ConcluirRevisao` and `MarcarCasoRevisadoProximo`.
+
+**Bulk actions in LegalDesk 12:**
+
+- BackOffice Vue has selection but no bulk acts yet. Its row "⋮" menu has Editar / Copiar / Traduzir and the toggles Cobrado, Indevido, Transferido, Zerado and W.O.
+- The classic screen has a real bulk menu: Todos / Nenhum / Inverter seleção, and Incluir timesheet, Revisar todos, Indevido, Zerar, Transferir caso, Marcar W.O., Acumulável? S/N, Marcar como revisado? S/N, Cobrável? S/N.
+
+**Keyboard in LegalDesk 12:** Enter, Esc and Tab in cells only, and ↑/↓ steps a time value. There are no global shortcuts.
+
+**Totals in LegalDesk 12:** a totals bar above the pager for the whole filtered set (Trabalhadas · Produtivas · Revisadas · Valor), per-Matter totals in the drawer card, and a "Valores" tab with the Pre-bill total and a Professionals summary.
+
+**Conclusion.** LegalDesk 12's strengths are:
+
+- the Matter navigator with "Meus/Demais" and "Todos os casos";
+- every field of an entry visible at once;
+- the Situação multi-filter;
+- totals over the filtered set;
+- the reviewer actions next to the pager.
+
+Its weaknesses are:
+
+- 145 px rows;
+- sideways scrolling;
+- edits limited to times and day;
+- no bulk acts (BackOffice);
+- no reorder;
+- no keyboard model.
+
+v2 takes the strengths and fixes each weakness.
+
+---
+
+## 2. Layout: one workspace, no page scroll
+
+```
+┌ app bar 36 px: LegalDesk · Faturamento › Pré-faturas › Minhas revisões › Nº 9 ············ user ┐
+├ Pre-bill header ~44 px (one line, wraps at <1100 px): Pré-fatura 9 [Em revisão] Cliente · Período│
+│   · Honorários · Descontos · Linhas · Horas revis. · Casos concluídos 9/30 │ tabs │ [Encaminhar] │
+├──────────────┬─────────────────────────────────────────────────────────────┬────────────────────┤
+│ NAVIGATOR    │ SECTION BAR (pinned): ● 0412/0001 title [Em revisão]         │ DETAIL PANEL       │
+│ 264 px       │  Fluxo: Marina › ▶Bruno › Lucas   [✓ Concluir Ctrl+↵]        │ 320 px, toggle I   │
+│ search       │  [Passar a Lucas ›] [Delegar…] [Mais ▾] [↓ Próximo]          │ tabs: Lançamento | │
+│ Meus│A rev.│ │ banners: "É a sua vez…", Devolvida, client billing notes     │ Caso               │
+│ Concl.│Todos │ TOOLBAR: search · Filtro(n) · ★ Salvos · chips · Ordem da    │ originals per field│
+│ my progress  │  fatura: original [↺ Restaurar] · density · Detalhes · +Lanç. │ with ↺, narrative  │
+│ Todos os     │  (replaced by the SELECTION BAR when rows are selected)      │ editor, instruct., │
+│ casos        │ ┌ GRID: sticky header ───────────────────────────────────┐   │ line history;      │
+│ ● code  you  │ │ virtualized rows (24 px compact)                       │   │ Caso: totals,      │
+│ title        │ │ …                                                      │   │ Payors split,      │
+│ lines · R$   │ ├ sticky totals row: n linhas · Δ vs original · Σ times · Σ│   │ notes, flow,       │
+│ …            │ └────────────────────────────────────────────────────────┘   │ invoice text       │
+│ (scrolls)    │ PAGER (always visible): Linhas 1–19 de 214 ⏮ ‹ Página 1 de 3 › ⏭ Ir para linha │
+└──────────────┴─────────────────────────────────────────────────────────────┴────────────────────┘
+```
+
+**Rules:**
+
+- The workspace is `height: 100dvh` under the app shell. It is a CSS grid with `min-height: 0` all the way down, so **only the grid body and the navigator list scroll**.
+- The left app menu collapses to its icon rail on this route (remembered per User, as the shell already does).
+- **Widths:**
+  - The navigator is resizable (200–400 px) and collapses with `[`.
+  - The panel is 320 px. It is open by default at ≥ 1500 px wide and closed below, and remembered per User.
+  - With the panel open below 1500 px, the optional columns (Cat., Taxa) hide first, so the grid never scrolls sideways at 1366.
+- **The current tabs become workspace views.** "Revisão" is the default; Profissionais, Pagadores, Instruções and Histórico follow the same rule (one scroll, sticky pager).
+  - The old summary cards fold into the header line.
+  - Sections-by-state moves into the navigator segments.
+  - "Meus casos: 4 pendentes" moves into the navigator progress bar.
+- **Routes:** `/prebills/:id` opens the workspace on "Todos os casos", or on the first own open section for a reviewer. `/prebills/:id/matters/:matterId` opens the workspace on that section. Both keep the URL in sync (section, filter, sort) so a link reproduces the view.
+
+### 2.1 Navigator (left)
+
+- **Segments with live counts:**
+  - **Meus**: sections whose current reviewer is me and are not concluded;
+  - **A revisar**: not concluded;
+  - **Concluídos**;
+  - **Todos**.
+- The default is *Meus* for a reviewer, and *A revisar* for `prebills.review-edit` holders.
+- **My progress:** "Suas revisões nesta pré-fatura: 3 de 7 feitas", with a bar. "Feitas" counts sections I concluded or passed on.
+- **Sort:** Código, Valor, Linhas or Atenção. Search covers code, title and Client.
+- **A row** has 2 lines, about 38 px:
+  - the state dot, the code, and the current reviewer ("● você" in brand colour);
+  - the title, then `n lin. · k ed. · ⚑ attention`, and the amount right-aligned.
+- **"Todos os casos da lista"** is pinned at the top. It shows every line of the listed sections in one grid, grouped by section with header rows, which is LegalDesk 12's "Todos os casos". It is the place for Pre-bill-wide filters and bulk acts ("every Reunião over 3 h in the whole Pre-bill").
+- **Keyboard:** Alt+↓ / Alt+↑ moves to the next or previous section in the navigator's order. Concluding moves to the next own section by itself (§5).
+
+### 2.2 Section bar (pinned): reviewer actions always visible
+
+The bar has one line at 1366 px:
+
+- **The Matter:** state dot, code, title and state badge.
+- **The reviewer flow:** past reviewers struck through; the current one highlighted (▶ Bruno); the next ones plain. Hovering a name shows the name and Category.
+- **Concluir** (primary, `Ctrl+Enter`).
+- **Passar a {next} ›**. When there is no next reviewer it is disabled, with the tooltip "Você é o último revisor do fluxo".
+- **Delegar…**: to a Professional, with an optional reason, and the option "delegar também os meus outros N casos desta pré-fatura".
+- **Mais ▾:**
+  - Concluir com restrições…
+  - Devolver a {previous}
+  - Editar total do caso…
+  - Acumular acima de…
+  - Instrução ao faturamento…
+  - Voltar o caso ao original…
+  - Marcar todas como revisadas
+  - Compor texto da fatura
+- **↓ Próximo**, which is Alt+↓.
+
+**When the User cannot act**, the buttons are disabled and **one line under the bar says why**: "Somente leitura: o revisor atual é Carla Souza. Você pode ver tudo; editar só quando for a sua vez."
+
+**Concluded sections** show "✓ Concluída" and **Reabrir**.
+
+**Banners** sit under the bar, one line each, and never scroll away:
+
+- **"É a sua vez"**: "Você tem 7 casos para revisar nesta pré-fatura · depois: 0412/0002 (Alt+↓). Ao concluir, o próximo abre sozinho."
+- **Devolvida: {instrução}**, in red.
+- **The Client's and the Matter's billing notes** (`ObservacaoClienteCaso`).
+- **Recalculando 40%.**
+- **Valores mudaram**, with Atualizar / Manter. This one sits on the header, because it concerns the whole Pre-bill.
+
+### 2.3 Toolbar and selection bar
+
+**The toolbar** has:
+
+- quick search (`/`), over narrative, Professional and Activity Type, with the matches highlighted in the narrative as LegalDesk 12 does;
+- **⚲ Filtro (n)** (`F`), which opens the builder;
+- **★ Filtros salvos ▾**;
+- the active filter chips, joined by "e"/"ou", with "Limpar filtros";
+- **Situação ▾**, LegalDesk 12's multi-select, as a quick filter that adds chips: Cobrável, Não cobrável, W.O., Acumulado, Retirado, Revisado, Não revisado, Editado, Transferido, Zerado, Com instrução, Acima do trabalhado. Options on one field are OR'd and different fields AND'd, as in LegalDesk 12;
+- on the right: "Ordem da fatura: original | personalizada", **↺ Restaurar ordem original**, density, Colunas ▾, Detalhes (I), and **+ Lançamento** (pick Unbilled / new / copy).
+
+**When rows are selected, the selection bar replaces the toolbar** (brand background). It shows:
+
+- "12 selecionadas · 3,50 h · R$ 2.100,00";
+- **"Selecionar todas as 4.812 do filtro"**;
+- the acts: ✓ Revisado `R`, Não cobrável `N`, W.O.… `W`, Acumular `A`, Tipo de atividade ▾, Cobrar como ▾, Zerar, Transferir…, Voltar ao original `O`, and Mais ▾ (Data…, Produtivo = revisado, Editar total das selecionadas…, Instrução…, Retirar da pré-fatura, Copiar como novo lançamento);
+- ✕ (`Esc`).
+
+### 2.4 Detail panel (right, `I`)
+
+**Lançamento tab:**
+
+- Each field shows its current value, and **"era {original}" with a ↺ button per field** when it differs. The panel replaces LegalDesk 12's "Histórico de edição" modal.
+- The full Narrative, in a textarea (`Ctrl+Enter` saves), and "↺ Voltar a linha ao original".
+- Line instructions, with an add button.
+- The line's history, paged: who changed what, from and to, on which Pre-bill.
+- Approval state and Billing-Reviewed state.
+
+**Caso tab:**
+
+- the section totals (gross, discounts, net), the lines with their edited count, and the hours;
+- the Client's and Matter's billing notes;
+- the Payors split, computed on read and paged;
+- the section instructions and the invoice text;
+- the reviewer flow, with history;
+- the discount lines.
+
+### 2.5 Totals row and pager: always visible
+
+**The totals row** is sticky at the bottom of the grid, aligned with the columns. It covers **the whole filtered set**, not the rendered rows:
+
+- "214 linhas (de 31.512)";
+- "Valor original 283.052,00 · −3.039,00", the difference against the originals;
+- Σ Trab., Σ Revis., Σ Prod. and Σ Valor.
+
+**The pager bar** sits under the grid and is always visible:
+
+- "Linhas 1.201–1.219 de 31.512 (filtradas de …)";
+- ⏮ ‹ **Página 13 de 316** › ⏭, with pages of 100, which are the keyset pages (§11);
+- "Ir para a linha [#]";
+- "Linha focada: #1.207";
+- a `?` hint.
+
+PgUp/PgDn move by a screen, Ctrl+Home/End go to the first and last line, and ‹ › move by keyset page. Scrolling stays continuous (virtualized). The pager is a **position indicator and a jump control**, never the only way forward.
+
+### 2.6 Small screens
+
+- **Tablet (760–1100 px):** the navigator collapses to a drawer button (☰ Casos), the panel is closed, and the optional columns hide.
+- **Phone (< 760 px):**
+  - **Each line becomes a 3-line card:** day and value, then billed-as and Revisado, then the Narrative.
+  - The section bar keeps Concluir, Passar, Delegar and Mais.
+  - The pager stays at the bottom. There is still **one scroll**: the card list.
+  - The navigator opens full-screen from "☰ Casos".
+  - Editing opens the panel as a bottom sheet (tap a card).
+- The mockup shows the phone layout at 390 px.
+
+---
+
+## 3. Grid columns
+
+Compact density is 24 px rows at a 12 px font. The order and default widths are below; the total is about 1,010 px plus the description, which fits 1366 with the navigator.
+
+| # | Column (pt-BR header) | Width | Content | Edit | LegalDesk 12 |
+|---|---|---|---|---|---|
+| 1 | ☐ | 26 | selection | Space, Shift+↑/↓, click, Ctrl+click | ☐ |
+| 2 | **#** | 52 | the invoice position, with the drag handle ⠿ | drag, Alt+Shift+↑/↓ | — (new) |
+| 3 | marks | 34 | ● edited (amber) · ✓ Billing-Reviewed (green) · ✉ instruction (blue) · ⚑ attention | — | "Editado" tag, status tags |
+| 4 | **Data** | 62 | dd/mm/aa | type a day ("15") or a date; `not-in-period` refused | Data (inline) |
+| 5 | **Cobrar como** | flex ≥118 | `SIGLA Nome`, plus a small "por HTR" when the billed-as differs from the Professional who worked | **combobox in the cell** (search, ↑↓, Enter, Tab) | Profissional (read-only) |
+| 6 | **Cat.** | 50 | Category from the Professional Period of the month (abbreviated; full name in the tooltip) | — | Categoria |
+| 7 | **Tipo de atividade** | flex ≥118 | name. Hints in the combobox: "zera o revisado", "não cobrável" | **combobox in the cell** | Tipo de Atividade (read-only) |
+| 8 | **Descrição** | flex ≥170 | one line (Confortável: 2 lines). Search matches highlighted | Enter opens an inline editor; the panel holds the long form | detail row, 3 lines |
+| 9 | **Trab.** | 50 | Worked Time, in decimal hours or hh:mm (User Preference, `AlterarVisualizacaoTempo`) | — | Trabalhadas |
+| 10 | **Revis.** | 54 | Billable Time; ▲ in red when above worked | type: `1,5`, `1:30`, `90m`, `1h30`. Rounded **up** to the Billing Increment. ↑/↓ while editing steps by the increment (LegalDesk 12) | Revisadas |
+| 11 | **Prod.** | 50 | Productive Time (when the setting is on) | same; never above worked | Produtivas |
+| 12 | **Taxa** | 62 | the rate (read-only, ADR-0057 §8) | — | Valor/hora (Valores tab) |
+| 13 | **Valor** | 80 | the server's value. Struck through when out of the totals | — (Edit Total for a value) | Valor |
+| 14 | **Situação** | 70 | Cobrável (muted) or a badge: Não cobr., W.O., Acumulado, Retirado, Transferida | via shortcuts and the selection bar | status tags |
+
+**Optional columns** (Colunas ▾, remembered per User):
+
+- Caso (useful in "Todos os casos"), Escritório, Grupo jurídico, Caso principal;
+- Profissional que trabalhou, Categoria de fatura;
+- Aprovação, Revisão de faturamento;
+- Valor original, Lançado em, Lançado por, ID.
+
+These bring every column LegalDesk 12 shows, plus ours.
+
+**Row states:**
+
+- **Out of the totals:** non-billable, W.O., deferred or removed. The Descrição, Revis. and Valor cells are struck through, as BackOffice does.
+- **Read-only** (not my turn, or the section is concluded): muted text. Edit keys explain why in a toast.
+- **Billing-Reviewed:** the green ✓ mark. Edits are refused with "Desfazer revisão e editar" (§3.1 of the Spec).
+
+**Densities** are a User Preference, chosen with ☰ in the toolbar:
+
+| Density | Row | Font | Description | Rows visible at 1366×768 |
+|---|---|---|---|---|
+| **Compacta** (default) | 24 px | 12 px | 1 line | 19 |
+| Normal | 30 px | 13 px | 1 line | 15 |
+| Confortável | 44 px | 13 px | 2 lines | 10 |
+
+LegalDesk 12 BackOffice shows 3 to 4 entries at 145 px.
+
+---
+
+## 4. Inline editing of every editable field
+
+### 4.1 The model
+
+The grid works like a spreadsheet. **A focused cell** (a 2 px outline) lives inside **a focused row** (a 1 px brand outline).
+
+- **Enter** or **F2** edits the cell. On Tipo de atividade and Cobrar como it opens the combobox.
+- **Typing a digit** on Revis., Prod. or Data starts editing with that digit (type-to-edit). Letters are never type-to-edit, so single-letter shortcuts stay safe.
+- **Double-click** edits the cell.
+- **Tab** / **Shift+Tab** save and move to the next or previous editable cell (Data → Cobrar como → Tipo de atividade → Descrição → Revis. → Prod. → next row). Enter saves and moves down one row (Shift+Enter: up). Esc cancels.
+- **The combobox** filters by accent-insensitive "contains" and by code prefix. It shows the current option with ✓ and hints such as "zera o revisado", "não cobrável", and the Category and rate for billed-as. ↑↓ and Enter choose; Tab chooses and moves on.
+  - The options come from one cached load per Pre-bill: active Activity Types, and the Professionals allowed as billed-as. They are kept in a `BoundedCache` on the server and in memory in the browser.
+- **Ctrl+D (fill)** copies the focused cell's value to every selected row: Revis., Prod., Data, Activity Type, billed-as or Narrative. Above 20 rows it opens the **preview** first (§5.3).
+
+### 4.2 Saving
+
+**Each committed cell is one review request** (`POST /api/prebills/{id}/review`, one line, `Idempotency-Key`).
+
+- **Optimistic display:** the cell shows the typed value in italics with a small spinner. The server's answer replaces it with the recomputed line (value, Category, rate) and the section's and Pre-bill's new totals.
+- The confirmation toast says what changed and the money impact, and offers **Desfazer**: "Tempo revisado salvo · caso 0412/0001: R$ 280.997,00 → R$ 280.191,00 [Desfazer]".
+- **Refusals** are rolled back in the cell with the reason, using the Spec's codes in words:
+  - `productive-above-worked`: "produtivo acima do trabalhado (2,00 h)";
+  - `billed-as-own-time`;
+  - `activity-zeroes-time`;
+  - `not-in-period`;
+  - `missing-rate`: "Sem taxa para a categoria de X neste caso".
+- **Requests queue per line**, so fast Tab-typing never reorders writes. A commit while the previous one is in flight is sent after it, with the new `entryVersion`.
+- **`justification-required`** (`timeExpense.justifyBillableCuts`): a cut opens a one-line justification input under the cell instead of a dialog. Enter saves both.
+
+### 4.3 What stays a dialog, and why
+
+Only acts that need **a preview of the money impact, a reason, or a target**:
+
+| Act | Why it stays a dialog |
+|---|---|
+| W.O. | needs a reason, and previews the amount |
+| Editar total | target value, and a preview of the spread and the residue |
+| Acumular acima de | a preview of the lines kept, split and deferred |
+| Transferir | the target Matter, and whether the lines stay on this Pre-bill |
+| Concluir com restrições | the restriction text |
+| Delegar | the person and a reason |
+| Any bulk act over more than 20 lines | the preview |
+
+Every dialog is keyboard-complete: Enter applies, Esc cancels.
+
+### 4.4 Keyboard map
+
+Single-letter keys are active only while the grid has focus (never in inputs). This satisfies WCAG 2.1.4. The Help panel also offers "Atalhos de uma tecla: ligados/desligados" as a User Preference. Every shortcut is also a button.
+
+| Group | Keys | Action | New in v2? |
+|---|---|---|---|
+| Navigate | ↑ ↓ | row | — |
+| | ← → | cell | new |
+| | Home / End | first / last cell of the row | new |
+| | PgUp / PgDn | a screen | new |
+| | Ctrl+Home / Ctrl+End | first / last line | new |
+| | Alt+↓ / Alt+↑ | next / previous section (navigator order) | — |
+| | `/` | search | new |
+| | `F` | filter builder | new |
+| | `[` | navigator on/off | new |
+| | `I` | detail panel | new |
+| | `?` | shortcuts | — |
+| Edit | Enter / F2 / double-click | edit the cell (combobox on Activity Type and billed-as) | extended |
+| | 0–9 | type-to-edit times and day | new |
+| | Tab / Shift+Tab | save and move to the next / previous field | new |
+| | Enter / Shift+Enter (in the editor) | save and move down / up | new |
+| | Esc | cancel | — |
+| | ↑/↓ inside a time editor | step by the Billing Increment (LegalDesk 12) | new |
+| | Ctrl+D | fill the selected rows from the focused cell | new |
+| Select | Space | toggle the row | — |
+| | Shift+↑/↓, Shift+click | extend | — |
+| | Ctrl+click | add | new |
+| | Ctrl+A | all in the filter (server-side "all matching") | new |
+| | Esc | clear | — |
+| Act | `R` | Billing-Reviewed / undo | — |
+| | `N` | non-billable / billable | — |
+| | `W` | write-off (reason dialog) | Spec'd, now built |
+| | `A` | defer / undo | Spec'd, now built |
+| | `O` | back to original (the line, or the selection) | new |
+| | `Delete` | Zerar (Billable Time 0), with a toast and Desfazer | new |
+| | Alt+Shift+↑/↓ | move the row(s) in the invoice order | new |
+| | Ctrl+Z | undo the last act (also section acts: conclude, restore order) | Spec'd, now built |
+| Review | Ctrl+Enter | Concluir, and open my next section | new |
+| | Ctrl+Shift+Enter | Passar ao próximo revisor | new |
+
+---
+
+## 5. Reviewer flow: Minhas revisões straight to the work
+
+1. **From the Pre-bills list, Minhas revisões tab**, opening a Pre-bill lands in the workspace with the navigator on **Meus**, the **first own not-concluded section** open, and focus in the grid.
+   - The list row also offers "Revisar meus N casos ›", a deep link to the same place.
+   - Rows on this tab are sorted by "my pending sections, oldest Pre-bill first".
+2. **The banner "É a sua vez"** names how many sections are left and which comes next.
+3. **Concluir** (or Passar / Devolver / Delegar) confirms with a toast ("Caso 0412/0005 concluído. Abrindo 0412/0008.", with Desfazer) and **opens my next section by itself**.
+   - When none is left: "Você terminou suas revisões nesta pré-fatura", with the actions "Ir para a próxima pré-fatura com revisões minhas" and "Voltar a Minhas revisões".
+   - LegalDesk 12's "O que gostaria de fazer agora?" dialog becomes this banner, with no modal. The choice can be remembered (`PREFAT_ACAO_CONCLUSAO` equivalent, a User Preference).
+4. **Progress** shows in the navigator ("3 de 7 feitas") and in the list tab count. The count refreshes on return (§0 fix).
+5. **Read-only visitors** see the same workspace with the reason line, and can still filter, select and export.
+6. **The Faturista** (`prebills.review-edit`) lands on "A revisar". **Encaminhar** is in the header and stays disabled with "faltam N casos" until the roll-up. Holders of `review-edit` can forward early, after a confirmation that names the open sections (Spec §3.3).
+
+### 5.3 Preview and undo (every bulk act)
+
+**Any act over more than 20 lines**, or any W.O., Acumular, Transferir, Editar total or Voltar ao original over several lines, opens a **preview**:
+
+- the line count and the number of sections;
+- Valor antes → depois and the difference;
+- the sections touched (the first 4, then "e mais N");
+- the lines that will be refused, with their reasons;
+- the reason input, when required.
+
+The preview is the server's `?preview=true` (Spec §3.8.6). Applying it shows a toast with Desfazer. **Filter-wide acts** above 500 lines run in the background, with progress in the section bar (Spec §3.9).
+
+---
+
+## 6. Advanced filter of entries
+
+**The builder** (`F`, or ⚲ Filtro) is a dialog of rows: **[Onde / E / OU] [field] [operator] [value] [✕]**, then "+ Condição" and "★ Salvar como…". One level of E/OU is enough for review; nested groups are left out for now, since nobody asked for them and they hurt clarity.
+
+| Field | Type | Operators |
+|---|---|---|
+| Data | date | entre, =, antes de, depois de, dia da semana é |
+| Cobrar como, Profissional que trabalhou, Categoria, Tipo de atividade, Escritório, Grupo jurídico, Caso (Todos os casos) | enum (multi) | é um de, não é um de |
+| Descrição | text | contém, não contém, começa com, está vazia |
+| Tempo trabalhado / revisado / produtivo (h), Valor (R$) | number | >, ≥, <, ≤, =, ≠, entre |
+| Situação | enum (multi) | é um de, não é um de |
+| Editada (any field, or a given field), Marcada como revisada, Revisado acima do trabalhado, Com instrução, Transferida, Valores mudaram, Aprovação (pendente / aprovado / reprovado) | bool or enum | é |
+
+**Behaviour:**
+
+- **Saved filters** are per User (User Preferences), usable in any Pre-bill. Tenant Admins can publish shared ones later, which is P2. Three built-ins ship:
+  - "Revisado acima do trabalhado";
+  - "Não revisados";
+  - "Editadas".
+- **The URL keeps the filter.** Chips show each condition and remove it one by one.
+- **The scope is the open section, or "Todos os casos"** (every listed section). The navigator's segment also scopes "Todos os casos" (for example *Meus* → all my sections' lines).
+- **The filter drives every number on the screen:** the totals row, the pager count, "selecionar todas do filtro", and the bulk acts by filter (Spec §3.9). What you see is what the act touches.
+- **Server side:** one grammar `filter=[{f,op,v}]` with `join=and|or`, validated against a whitelist of line fields, and the same grammar as the platform's "Filtro avançado" for lists (`docs/ux/list-parity.md`). No SQL comes from the client.
+
+---
+
+## 7. Reorder and the invoice order
+
+There are two separate concepts, and the screen always says which one is in force:
+
+1. **The invoice order** (*Ordem da fatura*): the order in which lines print on the Pre-bill PDF, the Draft Invoice and the Invoice. It is the original order (day, then item, the `line_ordinal`) until a reviewer changes it.
+   - The toolbar shows "Ordem da fatura: **original** | **personalizada**".
+   - The # column shows the invoice position.
+2. **The view sort:** clicking a column header sorts the screen only.
+   - Shift+click adds a key; a third click removes it.
+   - A banner says so: "Ordenado por Valor só na tela. A fatura segue a ordem original. [Usar esta ordem na fatura] [Tirar ordenação]".
+
+**Ways to reorder:**
+
+- **Drag** the ⠿ handle. A selection drags together. A blue line shows the drop point. The grid auto-scrolls near its edges.
+- **Alt+Shift+↑/↓** moves the focused row, or the selection, one step.
+- **"Mover para…"** (row menu): to the top, to the bottom, or after line #N.
+- **"Usar esta ordem na fatura"**: apply the current view sort (for example by Professional, then day) as the invoice order. It runs in one act, in the background above 500 lines.
+- **↺ Restaurar ordem original**: one act, with undo.
+
+**Rules:**
+
+- Reordering is a review edit. It needs the section's edit right and sets the section to *Em revisão*.
+- Reordering is disabled while a view sort is active, with the reason "tire a ordenação por coluna".
+- Reordering is allowed under a filter. The moved lines land before the target line in the full order.
+- A line added later goes to the end.
+- A transferred line goes to the end of its target section.
+
+---
+
+## 8. The edited marker
+
+**Definition** (amends Spec §3.1 `edited`): **a line is edited when, now, any of its fields differs from the line's originals**:
+
+- Billable Time, Productive Time, billable / state, billed-as, day, Activity Type, Narrative;
+- or the line was transferred into this section.
+
+**Restoring every field to its original clears the marker.** Setting a field back by hand to its original value also clears it, as in LegalDesk 12, where the tag is a comparison.
+
+**Visual:**
+
+- **Row:** a 3 px amber bar on the left edge, and an amber ● in the marks column.
+- **Cell:** an amber tint and a corner triangle on each changed cell. The tooltip says "Original: 2,50 h".
+- **Valor:** the cell is tinted whenever the value differs from the original value, including revaluations that follow an edit.
+- **Panel:** "era …" with a per-field ↺.
+- **Navigator:** the edited count per section ("47 ed.").
+- **Totals row:** "Valor original X · −Δ".
+
+**Server:**
+
+- The line DTO carries `changedFields` (a bitmask computed by comparing the line with its originals; the Narrative compares with the original from history only when the narrative-changed flag is set) instead of a sticky `edited`.
+- `prebill_line.edited` stays a stored flag for filtering, but it is **recomputed in every edit transaction** as `changedFields != 0 || transferred`.
+- `prebill_matter.edited_lines` (a new counter) is maintained in the same transaction and feeds the navigator.
+- "Voltar ao original" sets the fields back and therefore clears both.
+
+---
+
+## 9. Platform rule set for list and data pages
+
+Owner decision, 2026-12-03. These rules are recorded for every screen in `docs/ux/reference-patterns.md` ("One scroll level" and "Dense data pages"); the list below is the source they were taken from:
+
+1. **One scroll level.**
+   - A data page fills the viewport under the app shell (`100dvh`, `min-height: 0` chain).
+   - The page itself never scrolls; only the list or grid body (and side lists such as a navigator) scroll.
+   - Page header, filter bar, column header, totals row and pager are outside the scroll, or sticky.
+   - A form page may scroll as a whole, but **never** contain a scrolling list inside a scrolling page.
+2. **The pager is always visible.** "Linhas a–b de N", ⏮ ‹ Página x de y › ⏭, "por página", and "Ir para" where the order allows a seek. Sticky at the bottom of the list, never after content.
+3. **Totals over the filtered set** (money lists): a sticky totals row aligned with the columns, computed by the server for the whole filter, not for the rendered page.
+4. **Dense by default.**
+   - Work lists use compact rows (24–28 px, 12–13 px font).
+   - Normal and Confortável are a User Preference, per list kind.
+   - Numbers are right-aligned and tabular.
+   - A long text is one line with the full text in the tooltip or the side panel.
+   - Before declaring a page done, compare its visible information at 1366×768 with LegalDesk 12's equivalent screen: equal or better.
+5. **Edit in place.**
+   - Frequent fields are edited in the cell: text, number, date, combobox.
+   - Tab saves and moves on; Esc cancels.
+   - Dialogs are only for acts that need a preview, a reason or a target.
+   - Every save confirms visibly with the impact, and offers Desfazer where the act is reversible.
+6. **Keyboard.**
+   - ↑↓ rows, Enter edit, Space select, Shift extends, Ctrl+A all in the filter, `/` search, `F` filter, `?` help.
+   - Single-letter keys are active only with list focus, and can be turned off.
+   - Every shortcut is also a button.
+7. **Selection:**
+   - The selection bar replaces the toolbar, with count and totals.
+   - "Selecionar todas as N do filtro" acts by filter on the server.
+8. **Detail beside, not instead.** Opening a row's details uses a side panel (or a bottom sheet on a phone) that keeps the list's place, focus and selection. A separate page is used only for a record that is itself a workspace.
+9. **Tab counts are independent of transient UI state.** Status-tab counts are recomputed when the filter key changes and restored when a filter is cleared. A count is never left blank after a state change.
+10. **View sort ≠ stored order.** Where a list has a meaningful stored order (an invoice, a list of instalments), header sorting says it is view-only, and changing the stored order is an explicit act with a "Restaurar ordem original".
+11. **Phones:** columns become cards (2–3 lines). There is still one scroll, and the pager stays sticky at the bottom.
+12. **The edited marker is a comparison with the original**, never "was ever touched". Restoring clears it.
+
+**Apply to** (audit and fix in plan step 11):
+
+- Clientes, Casos, Profissionais;
+- Lançamentos de horas / Timesheet, Revisão por caso;
+- Pré-faturas list, Lotes, Arranjos;
+- Pendências (Data Issues);
+- Relatório de migração.
+
+---
+
+## 10. Every LegalDesk 12 pré-fatura action mapped to v2
+
+The behaviour of each act is Spec §3.4.1. This table says **where it lives in v2** and how it is reached.
+
+| LegalDesk 12 (screen › control) | v2: where and how |
+|---|---|
+| BKO row ⋮ › Editar | the cell itself (inline), and the panel |
+| BKO row ⋮ › Copiar; classic `CopiarLancamento` | selection bar › Mais › Copiar como novo lançamento |
+| BKO row ⋮ › Traduzir; `TraduzirLancamento` | left out on purpose (Spec §3.4.1); edit the Narrative inline |
+| BKO ⋮ Cobrado S/N; classic "Cobrável? S/N"; `MarcarTimesheetNaoCobravel` | `N` toggle, or selection bar › Não cobrável |
+| BKO ⋮ Indevido; classic "Indevido" | Não cobrável with a reason (setting `billing.reasonForNonBillable`) |
+| BKO ⋮ Transferido; classic "Transferir caso"; `TranferirTimesheet` | selection bar › Transferir… (target picker shows whether lines stay, at what amount) |
+| BKO ⋮ Zerado S/N; classic "Zerar"; `ZerarLancamento` | `Delete`, or type `0` in Revis., or selection bar › Zerar. Undo restores the previous value |
+| BKO ⋮ W.O.; classic "Marcar W.O."; `WoTimesheetEmLote` | `W` (reason dialog with preview), or the selection bar; filter-wide via "selecionar todas do filtro" |
+| classic "Acumulável? S/N"; `MarcarTimesheetAcumulado` | `A` toggle, or the selection bar (with "adiar até") |
+| `TotalPreFaturaCasoAcumular` / `…Acumular` | section bar › Mais › Acumular acima de…; Pre-bill header › Mais › Acumular acima de… |
+| classic "Marcar como revisado? S/N", "Revisar todos os timesheets"; `MarcarRevisado` | `R` on the selection; section › Mais › Marcar todas como revisadas; Ctrl+A then `R` |
+| `MarcarCasoRevisadoProximo` / `Anterior` | Ctrl+Enter (Concluir and next) / Alt+↓ / Alt+↑ |
+| classic "Incluir timesheet"; BKO "Novos lançamentos"; drawer ⋮ "Adicionar timesheet" | toolbar **+ Lançamento** (pick Unbilled / new / copy) |
+| classic selection "Todos / Nenhum / Inverter" | Ctrl+A / Esc / selection bar › Mais › Inverter seleção |
+| BKO pager **Delegar** (modal with list of my pending Matters) | section bar **Delegar…**, with "também os meus outros N casos"; Pre-bill › Casos view bulk delegate |
+| BKO pager **Enviar para o Faturamento**; `ConcluirRevisao` | section bar **Concluir** (per section) and header **Encaminhar** (whole Pre-bill, Spec §3.3) |
+| "O que gostaria de fazer agora?" after sending | auto-open of my next section, and the "terminou" banner (§5) |
+| `DelegarProximoRevisor` / `DelegarRevisorAnterior` | section bar **Passar a {nome} ›** / Mais › Devolver a {nome} |
+| `Assumir` | section bar › Mais › Assumir (`prebills.delegate`) |
+| BKO "Histórico de edição" › Salvar (restaurar) | panel ↺ per field, "Voltar a linha ao original", `O` |
+| `VoltarValorOriginalCaso` / `…PreFatura` | section › Mais › Voltar o caso ao original… / header › Mais |
+| `EditarTotalCaso` / `…PreFatura` / `…Profissionais` | section › Mais › Editar total…; selection › Mais › Editar total das selecionadas; Profissionais view row |
+| drawer ⋮ Observação do Cliente/Caso; `ObservacaoClienteCaso` | banner under the section bar, and the panel's Caso tab |
+| drawer ⋮ Compor redação / Replicar redação; `ComporRedacao*`, `ReplicarRedacao*` | panel › Caso › Texto da fatura (Compor / Replicar para os casos) |
+| N Instruções tags and modal (all scopes) | ✉ mark in the row, the panel (line / Caso), the header tab Instruções (Pre-bill / Payor); selection › Mais › Instrução… |
+| `FraseServico` | panel › Caso › Texto da fatura (kind service phrase) |
+| Pagador tab; `Pagador` | header tab Pagadores (read-only shares) and panel › Caso › Pagadores |
+| Valores tab, `VisualizarResumoProfissionais` | header KPIs, and the Profissionais view (each row opens the grid filtered by that Professional) |
+| `Acompanhamento` | Histórico view, and the line history in the panel |
+| `ResumoPosicaoFinanceiraCaso` | panel › Caso link (with Receivables) |
+| `Report` / Gerar relatório; Recuperar documento | header › Mais › Imprimir pré-fatura (worker PDF); Recuperar documento in the same menu |
+| `AlterarVisualizacaoTempo` | Help/Preferences: hh:mm or decimal (User Preference) |
+| list ⋮ (Cancelar, Gerar, Acumular valores…) | header › Mais (Cancelar, Cancelar e gerar de novo, Solicitar ajuste, Recolher), per Spec §3.3 |
+| Tabs Despesas / Fixo / Tabelado | a view switch above the grid: **Horas · Parcelas · Despesas · Tabelados**, each with its own counts. Same grid, same rules; Despesas and Tabelados arrive with their Specs (§3.12) |
+
+---
+
+## 11. Volumes and performance
+
+The volumes are those of `docs/specs/prebill-review.md` §4: up to about 1,000,000 lines and 500 sections (Matters) in one Pre-bill, hundreds of Payors. Everything below stays inside that Spec's budgets. Additions are marked **new**.
+
+**Grid:**
+
+- `@tanstack/react-virtual` (already a dependency) renders about 40 to 60 rows in the DOM at any density.
+- Keyset pages of 100 lines (≤ 80 KB each); at most 5 pages are kept and the farthest are dropped.
+- **The pager's "Página x de y" is the keyset page:**
+  - in the default or invoice order, a jump seeks by position (`(prebill_id, matter_position, position) > (…)`, one index seek at any depth; never OFFSET, ADR-0048);
+  - in a view sort, ‹ › fetch the neighbouring keyset page, and a far jump fetches forward with a visible "carregando";
+  - "Ir para a linha #N" seeks by position in the invoice order.
+- **The navigator** reads all of a Pre-bill's sections at once (≤ 500) in a **new compact projection**: code, title, state, current reviewer id, lines, value, attention, edited lines. That is about 120 B per section, ≤ 60 KB, one query over `(prebill_id, position)`, plus names through the directories. It is refreshed incrementally: every edit answer already returns the touched sections' totals and states (Spec §3.8.2), and the navigator patches those rows.
+  - **Endpoint (new):** `GET /api/prebills/{id}/sections/nav`, the whole list at once (no paging: the Pre-bill caps sections at 500). The segments' counts, "my progress" and the sort and search run in the browser over that list. Budget: `[QueryBudget("prebill-sections-nav")]`, a fixed number of queries whatever the section count (the sections, then the reviewers' and Matters' names in one call each), tested on PostgreSQL and Oracle. Server memory per request ≤ 100 KB; no cache (it changes with every review act).
+- **Totals over a filter (new endpoint `GET …/lines/summary?filter=`):**
+  - With no filter: from the stored section and Pre-bill totals (free).
+  - With a filter on one section: one aggregate over the section's range with the predicates (≤ 100,000 rows, ≈ 50–100 ms).
+  - With a filter over "Todos os casos" (≤ 1,000,000 rows): ≈ 0.5–1.5 s. It runs asynchronously: the totals row shows "calculando…", and the answer is cached in a `BoundedCache` keyed by Tenant, Pre-bill, filter hash and `content_version`. A statement timeout of 5 s leads to "totais indisponíveis para este filtro; refine". Budget: a new `[QueryBudget("prebill-lines-summary")]` of 2 queries.
+- **Filtered paging over "Todos os casos":** keyset over `(matter_position, position)` with predicates. A very selective filter may scan far before filling a page. Pages are therefore capped by rows scanned (a "procurando… 300.000 linhas verificadas" indicator plus a 5 s timeout per page). Above 10,000 matches, the selection bar's filter-wide act goes to the background job (Spec §3.9).
+
+**Invoice order (new):**
+
+- `prebill_line.position numeric(20,10) not null`, set to `line_ordinal` at generation (no extra write: same insert).
+- Index `(prebill_id, matter_position, position)`, unique with the line id as a tiebreak. It replaces the `line_ordinal` keyset for the default view; `line_ordinal` stays as the original order.
+- A move sets the moved lines' positions between the target's neighbours (midpoint). When precision runs low (after about 30 nested halvings), it renumbers that section's moved range: ≤ 500 rows per request.
+- Restore runs `UPDATE … SET position = line_ordinal WHERE prebill_id = ? AND matter_position = ? AND position <> line_ordinal`, which touches only moved lines.
+- "Usar esta ordem" above 500 lines is a background job.
+- `prebill_matter.custom_order` (bool) drives the toolbar label.
+- Both migrations, PostgreSQL and Oracle (ADR-0026).
+- The PDF and issue read lines in `position` order.
+
+**Edits:**
+
+- One cell commit = one review request of 1 line. That is the existing 42-query budget, about 60 ms. Fast Tab-typing queues per line.
+- Ctrl+D and bulk acts use the same request with ≤ 500 lines; more goes by filter in the background.
+- `changedFields` costs nothing extra: the line and its originals are already read under the lock.
+- `prebill_matter.edited_lines` is maintained in the same transaction with no extra statement, since the section row is already updated.
+
+**Browser memory:**
+
+- ≤ 5 line pages (≈ 400 KB);
+- the navigator (≤ 60 KB);
+- the combobox options (Activity Types ≤ 200, billed-as Professionals ≤ 2,000, ≈ 150 KB, loaded once per Pre-bill and cached);
+- the panel's line history, paged at 20.
+
+No other section's lines are kept when switching sections.
+
+**Measured in the mockup:** a 31,512-line section scrolls and jumps instantly with plain DOM virtualization, including filtering in memory. The real build filters on the server.
+
+---
+
+## 12. Build plan (PR-sized steps)
+
+Each step ships with:
+
+- its Feature Guide updates (pt-BR / en / es);
+- tours (`tour.json` anchors);
+- e2e tests at 1366×768 and 390 px;
+- query budgets where an endpoint changes.
+
+The eyeball notes say **which demo User** performs each step: `bruno.lawyer` (reviewer), `carla.partner` (partner reviewer) or `diego.billing` (Faturista).
+
+| # | PR | Scope | Depends on |
+|---|---|---|---|
+| 1 | **`DataPage` primitives + rules** | `components/list`: `DataPage` (viewport-filling, `min-height:0` chain), `StickyPager` (position, ⏮‹›⏭, Ir para), `TotalsRow`, density preference (`/api/me/preferences`). Add §9 to `docs/ux/reference-patterns.md`. Fix the Minhas revisões counts (re-request on key change, keep the last 5 keys). Apply to the Pré-faturas list | — |
+| 2 | **Review workspace shell** | route `/prebills/:id(/matters/:matterId)` as one workspace: header line with KPIs and tabs, navigator (new compact sections projection, segments, progress, sort, search, Alt+↓/↑), pinned section bar with flow and actions (+ reason line), banners, "É a sua vez", auto-advance after Concluir / Passar / Devolver / Delegar, Minhas revisões deep link ("Revisar meus N casos ›"). Old stacked section page removed | 1 |
+| 3 | **Grid v2 (read)** | 14 columns + optional columns menu, compact/normal/comfortable, marks column, sticky header, totals row from `lines/summary` (no-filter path), always-visible pager mapped to keyset pages, "Ir para a linha", cell focus model (←→, Home/End, PgUp/PgDn, Ctrl+Home/End), "Todos os casos" grouped view | 2 |
+| 4 | **Inline editing** | cell editors (time with type-to-edit and ↑↓ steps, day, Narrative), combobox cells (Activity Type, billed-as; options endpoint cached per Pre-bill), Tab/Enter navigation, optimistic display with per-line queue, refusals in place, the justification inline, Ctrl+D fill. Remove `LineEditDialog` for single-line edits | 3 |
+| 5 | **Edited = differs from original** | server `changedFields` and recomputed `edited`, `prebill_matter.edited_lines`; per-cell markers, row bar, panel "era …" with per-field ↺, `O` shortcut, "Voltar ao original" clearing the mark. Amend Spec §3.1. Migration backfills `edited` by comparison | 3 (parallel to 4) |
+| 6 | **Detail panel** | Lançamento tab (fields + originals, Narrative editor, instructions, paged line history endpoint), Caso tab (totals, notes, Payors on read, instructions, invoice text, flow); `I` toggle; auto-hide optional columns under 1500 px | 3 |
+| 7 | **Selection bar and bulk acts** | selection bar replacing the toolbar, "todas do filtro", `W`/`A`/`Delete`/`N`/`R`, Tipo de atividade ▾ / Cobrar como ▾ in bulk, Transferir, Editar total of a selection, Mais menu, the shared preview dialog (> 20 lines) and undo toasts; Ctrl+Z for section acts | 4, 5 |
+| 8 | **Advanced filter** | filter grammar on the lines endpoints (whitelisted fields/operators, both databases), the builder dialog, Situação quick multi-select, chips, URL state, saved filters (User Preferences) with three built-ins, filtered `lines/summary` with `BoundedCache` and async totals, "Todos os casos" filtered paging with scan cap | 3 |
+| 9 | **Invoice order** | `position` column + index (both migrations), move API (≤ 500, midpoint + renormalize), restore, "usar esta ordem na fatura" (background > 500), drag handle + Alt+Shift+↑/↓ + "Mover para…", view-sort banner; PDF reads `position` | 3 |
+| 10 | **Phone and tablet** | cards at < 760 px, navigator drawer, bottom-sheet editing, sticky pager; tours for both sizes | 2–7 |
+| 11 | **Rules everywhere** | audit and fix the §9 list pages: Clients, Matters, Professionals, Timesheet, Revisão por caso, Batches, Arrangements, Data Issues, Migration Report (one PR per 2–3 pages) | 1 |
+
+**Order for the owner's next eyeball test:** 1 → 2 → 3 → 4 → 5 already answer most of the feedback (single scroll, pager, density, inline edits, finding Concluir, the edited mark). Then 7, 8, 9 and 6 in parallel lanes, and 10 and 11 after.
+
+---
+
+## 13. Decisions (owner, 2026-12-03)
+
+The owner approved every recommendation:
+
+1. **Single-letter shortcuts are on by default.** A User Preference ("Atalhos de uma tecla") turns them off. They act only while the grid has focus (WCAG 2.1.4).
+2. **Lines are reordered within a section only.** The order of sections on the invoice follows the arrangement's Matter order, as today.
+3. **Concluir opens my next section by itself.** A User Preference ("Abrir o próximo caso ao concluir") turns it off; the same rule applies after Passar, Devolver and Delegar.
+4. **A Billing-Reviewed (✓) line is read-only in the grid** (`docs/specs/prebill-review.md` §3.1, LegalDesk 12's rule), and the cell offers "Desfazer revisão e editar" in one step when the User may undo the review.
