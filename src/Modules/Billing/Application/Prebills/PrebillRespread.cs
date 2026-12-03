@@ -94,7 +94,9 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
     /// what differed. Sections, their lines, Payor totals and totals in one transaction (levels 3, 5, 6, 8); the cap and periods in a
     /// second (levels 1, 7).
     /// </summary>
-    public async Task<LayerDrift> WriteAsync(Guid prebillId, Guid arrangementId, PrebillMathTerms terms, bool write, string user, DateTimeOffset now, CancellationToken ct)
+    /// <param name="force">Sections to rewrite even when their amounts match (the nightly check's repair of drifted discount rows).</param>
+    public async Task<LayerDrift> WriteAsync(
+        Guid prebillId, Guid arrangementId, PrebillMathTerms terms, bool write, string user, DateTimeOffset now, CancellationToken ct, IReadOnlyCollection<int>? force = null)
     {
         // 2. Read the groups (projection, no tracking) and run the money function over the whole Pre-bill in memory.
         var groups = await db.PrebillGroups.AsNoTracking().Where(g => g.PrebillId == prebillId)
@@ -108,7 +110,11 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
 
         // What is stored: sections, discount lines, arrangement-level lines, Payor totals.
         var sections = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId).OrderBy(s => s.Position).ToListAsync(ct);
-        var discounts = (await db.PrebillDiscounts.AsNoTracking().Where(d => d.PrebillId == prebillId).ToListAsync(ct)).ToLookup(d => d.MatterId);
+        // The check (no write) compares every discount row too; the job doesn't read them: a section's lines follow from its amounts
+        // (gross, discounts, the cap and period lines), and a changed section has its lines rewritten whole.
+        var discounts = write
+            ? Enumerable.Empty<PrebillDiscount>().ToLookup(d => d.MatterId)
+            : (await db.PrebillDiscounts.AsNoTracking().Where(d => d.PrebillId == prebillId).ToListAsync(ct)).ToLookup(d => d.MatterId);
         var lines = (await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == prebillId && ArrangementKinds.Contains(l.Kind))
             .Select(l => new StoredArrangementLine(l.Id, l.Kind, l.SourceId, l.MatterId, l.Day, l.Value, l.Instalment)).ToListAsync(ct)).ToLookup(l => l.MatterId);
         var payorTotals = await db.PrebillPayorTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).OrderBy(t => t.PayorPosition).ToListAsync(ct);
@@ -124,8 +130,8 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
             var m = amounts.GetValueOrDefault(s.MatterId);
             var gross = m?.Gross ?? 0m;
             var disc = m?.Discounts ?? 0m;
-            if (s.SpreadPending || s.FeesGross != gross || s.Discounts != disc || s.FeesNet != gross - disc
-                || !SameDiscounts(discounts[s.MatterId], wantedDiscounts[s.MatterId])
+            if (s.SpreadPending || (force?.Contains(s.Position) ?? false) || s.FeesGross != gross || s.Discounts != disc || s.FeesNet != gross - disc
+                || (!write && !SameDiscounts(discounts[s.MatterId], wantedDiscounts[s.MatterId]))
                 || !SameLines(lines[s.MatterId], wantedLines[s.MatterId]))
             {
                 changed.Add(s);

@@ -109,12 +109,15 @@ internal sealed partial class PrebillLayerCheck(
         var drift = await writer.WriteAsync(prebillId, arrangementId, terms, write: false, RequestedBy, clock.Now, ct);
         var totals = await db.PrebillTotals.AsNoTracking().FirstOrDefaultAsync(t => t.PrebillId == prebillId, ct);
         var behind = totals is not null && totals.RespreadGeneration != totals.CleanGeneration;
-        if (drift.Any && !behind)
+        if (drift.Any && !behind && !groupsDrift)
         {
+            // Repaired at once, the drifted sections rewritten whole (their discount rows included).
             LogAmountsDrift(prebillId, drift.Sections.Count, drift.PayorTotals, drift.Totals, drift.CapOrPeriods);
+            await writer.WriteAsync(prebillId, arrangementId, terms, write: true, RequestedBy, clock.Now, ct, force: drift.Sections);
+            return true;
         }
 
-        if (groupsDrift || (drift.Any && !behind))
+        if (groupsDrift)
         {
             // Repair through the re-spread: the dirty generation, then the job (it rewrites only what differs).
             await db.PrebillTotals.Where(t => t.PrebillId == prebillId).ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadGeneration, t => t.RespreadGeneration + 1), ct);
