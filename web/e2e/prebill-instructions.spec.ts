@@ -45,7 +45,7 @@ test("the Faturista writes instructions and invoice texts; a reviewing partner o
 
   // The Matter's page shows its own text, edited in place.
   await page.getByRole("tab", { name: "Casos" }).click();
-  await page.getByTestId("prebill-section").getByRole("link", { name: "Abrir" }).click();
+  await page.getByTestId("prebill-section").getByRole("link").first().click(); // the Matter's name (also Ações › Abrir)
   const section = page.locator("[data-tour='instructions']");
   await expect(section.getByTestId("instructions-list")).toContainText("Honorários fixos do período");
   await section.getByRole("button", { name: "Editar: Texto da fatura" }).click();

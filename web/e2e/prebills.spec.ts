@@ -60,7 +60,8 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
 
   // Its Matter opens on its own page: instalment 1 in the virtualized lines grid, and back to the Pre-bill.
   await expect(page.getByTestId("prebill-section")).toHaveCount(1);
-  await page.getByTestId("prebill-section").getByRole("link", { name: "Abrir" }).click();
+  // The Matter's name opens it (also *Ações* › Abrir).
+  await page.getByTestId("prebill-section").getByRole("link").first().click();
   await expect(page).toHaveURL(/\/prebills\/[^/]+\/matters\//);
   await expect(page.getByTestId("prebill-line")).toHaveCount(1);
   await expect(page.getByTestId("prebill-line")).toContainText("Parcela 1");
@@ -101,7 +102,7 @@ test("a lawyer has no pre-bills; a reviewing partner sees one but can't cancel i
 
   const lawyer = await browser.newPage();
   await signIn(lawyer, "bruno.lawyer");
-  await expect(lawyer.getByRole("link", { name: "Pré-faturas", exact: true })).toHaveCount(0);
+  // As a Professional he has the menu (it leads to Minhas revisões), but not this Pre-bill.
   // A lawyer who reviews none of its Matters lists nothing (only *Minhas revisões*) and may not open it.
   const lawyerHeaders = { Authorization: `Bearer ${await accessToken(lawyer)}` };
   const listed = await lawyer.request.get("/api/prebills?tab=mine-to-review", { headers: lawyerHeaders });
@@ -115,4 +116,103 @@ test("a lawyer has no pre-bills; a reviewing partner sees one but can't cancel i
   await expect(page.getByRole("heading", { level: 1, name: /Pré-fatura \d+/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cancelar pré-fatura" })).toBeDisabled();
   await expect(page.getByText("Seu perfil não permite cancelar pré-faturas").first()).toBeVisible();
+});
+
+test("the Matter's partner concludes its section, the pre-bill is Reviewed, and the Faturista returns it with an instruction", async ({
+  browser,
+  page,
+}) => {
+  test.setTimeout(150_000);
+  // Carla (Sócio revisor) is the Matter's Responsible Partner, so the first step of its reviewer flow (prebill-review §3.2).
+  const carla = await browser.newPage();
+  await signIn(carla, "carla.partner");
+  const me = await carla.request.get("/api/professionals/me", {
+    headers: { Authorization: `Bearer ${await accessToken(carla)}` },
+  });
+  expect(me.ok(), await me.text()).toBe(true);
+  const carlaId = String(((await me.json()) as { id: string }).id);
+  const admin = await browser.newPage();
+  await signIn(admin, "ana.admin");
+  const setup = await fixedFeeArrangement(admin, { responsiblePartnerId: carlaId });
+  const prebillId = await generatedPrebill(admin, setup.arrangementId);
+  await admin.close();
+
+  // Her Pre-bill is under Minhas revisões; its summary counts her open Matter.
+  await carla.goto("/prebills?state=Mine");
+  await expect(carla.getByRole("tab", { name: /Minhas revisões/ })).toHaveAttribute("aria-selected", "true");
+  await carla.goto(`/prebills/${prebillId}`);
+  await expect(carla.getByTestId("prebill-mine")).toContainText("Meus casos: 1 em aberto");
+  await expect(carla.getByTestId("section-reviewer-cell")).toContainText("·");
+  await carla.getByTestId("prebill-section").getByRole("link").first().click();
+
+  // The section page: she is its reviewer; she concludes it with a restriction and the Pre-bill rolls up.
+  await expect(carla.getByTestId("section-state").first()).toHaveText("Pendente");
+  await expect(carla.getByTestId("section-return")).toBeDisabled();
+  await carla.getByTestId("section-conclude-restrictions").click();
+  const dialog = carla.getByRole("dialog", { name: /com restrições/ });
+  await dialog.getByLabel("Restrição").fill("Aguardar aprovação do cliente");
+  await dialog.getByTestId("section-dialog-confirm").click();
+  await expect(carla.getByTestId("section-review-message")).toContainText("Revisada com restrições");
+  await expect(carla.getByRole("heading", { level: 1 }).getByText("Revisada com restrições")).toBeVisible();
+  await expect(carla.getByText("Concluída com restrições: Aguardar aprovação do cliente")).toBeVisible();
+  await carla.close();
+
+  // The Faturista returns it with an instruction: the section is Devolvida and the Pre-bill back in review.
+  await signIn(page, "diego.billing");
+  await page.goto(`/prebills/${prebillId}`);
+  await page.getByTestId("prebill-section").getByRole("button", { name: "Ações" }).click();
+  await page.getByRole("menuitem", { name: "Devolver ao revisor" }).click();
+  const returned = page.getByRole("dialog", { name: /Devolver .* ao revisor/ });
+  await returned.getByLabel("Instrução ao revisor").fill("Rever a descrição da parcela");
+  await returned.getByTestId("section-dialog-confirm").click();
+  await expect(page.getByTestId("sections-banner")).toContainText("Devolver ao revisor");
+  await expect(page.getByTestId("prebill-section").getByTestId("section-state")).toHaveText("Devolvida");
+  await page.reload();
+  await expect(page.getByTestId("prebill-state")).toHaveText("Em revisão");
+});
+
+test("a lawyer reviewing a section without pre-bill permissions finds it from the menu under Minhas revisões", async ({
+  browser,
+  page,
+}) => {
+  test.setTimeout(150_000);
+  // Bruno (Advogado: no prebills.* Permission) is made the Section Reviewer of a fresh Pre-bill's only section.
+  const lawyer = await browser.newPage();
+  await signIn(lawyer, "bruno.lawyer");
+  const me = await lawyer.request.get("/api/professionals/me", {
+    headers: { Authorization: `Bearer ${await accessToken(lawyer)}` },
+  });
+  expect(me.ok(), await me.text()).toBe(true);
+  const brunoId = String(((await me.json()) as { id: string }).id);
+  await lawyer.close();
+
+  const admin = await browser.newPage();
+  await signIn(admin, "ana.admin");
+  const setup = await fixedFeeArrangement(admin);
+  const prebillId = await generatedPrebill(admin, setup.arrangementId);
+  const headers = { Authorization: `Bearer ${await accessToken(admin)}` };
+  const sections = (await (await admin.request.get(`/api/prebills/${prebillId}/matters`, { headers })).json()) as {
+    items: { matterId: string }[];
+  };
+  const delegated = await admin.request.post(
+    `/api/prebills/${prebillId}/sections/${sections.items[0]!.matterId}/delegate`,
+    {
+      headers,
+      data: { professionalId: brunoId, reason: "Teste de tela" },
+    },
+  );
+  expect(delegated.ok(), await delegated.text()).toBe(true);
+  await admin.close();
+
+  await signIn(page, "bruno.lawyer");
+  await page.getByRole("link", { name: "Pré-faturas", exact: true }).click();
+  await expect(page.getByRole("tab", { name: /Minhas revisões/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: /Canceladas/ })).toHaveCount(0);
+  const row = page.getByTestId("prebill-row").filter({ hasText: setup.clientName });
+  await row.getByRole("link").first().click();
+  await expect(page.getByRole("heading", { level: 1, name: /Pré-fatura \d+/ })).toBeVisible();
+  await expect(page.getByTestId("prebill-mine")).toContainText("Meus casos: 1 em aberto");
+  await page.getByTestId("prebill-section").getByRole("link").first().click();
+  await expect(page.getByTestId("section-conclude")).toBeEnabled();
+  await expect(page.getByTestId("section-return")).toBeDisabled();
 });
