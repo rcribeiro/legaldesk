@@ -1,6 +1,8 @@
 import { Link, useNavigate } from "react-router";
 
 import { useAccess } from "@/auth/access";
+import { DataPage } from "@/components/list/data-page";
+import { DataTable } from "@/components/list/data-table";
 import {
   EmptyState,
   FilterBar,
@@ -19,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
-import { Table, Td, Th } from "@/components/ui/table";
+import { Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
@@ -114,7 +116,7 @@ export function ProfessionalsPage() {
   );
 
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="professionals-heading">
+    <DataPage aria-labelledby="professionals-heading">
       <div className="flex flex-wrap items-center gap-3">
         <h1 id="professionals-heading" className="mr-auto text-xl font-semibold">
           {m.professionals}
@@ -193,7 +195,7 @@ export function ProfessionalsPage() {
         <EmptyState icon="search_off" title={lm.noResults} />
       ) : (
         <>
-          <Table>
+          <DataTable>
             <thead>
               <tr>
                 {th("initials", m.initials)}
@@ -259,12 +261,12 @@ export function ProfessionalsPage() {
                 ))
               )}
             </tbody>
-          </Table>
+          </DataTable>
           {result.status === "ok" && (
             <Pagination page={page} pageSize={pageSize} total={result.data.total} onChange={go} />
           )}
         </>
       )}
-    </section>
+    </DataPage>
   );
 }

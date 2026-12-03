@@ -144,7 +144,7 @@ El revisor también puede **Pasar al siguiente revisor** o **Devolver al revisor
 
 ## Ver los registros
 
-La página de un asunto muestra los totales y los descuentos del asunto y, en **Registros**, sus horas y cuotas. Desplaza la lista para ver más: la pantalla busca los registros 100 por vez mientras desplazas y mantiene solo los que están cerca de lo que ves, por eso sigue rápida aun en un asunto con decenas de miles de registros. Cada registro muestra la fecha, el tipo de actividad y la descripción, el profesional, las horas facturables, la tarifa, el importe y el estado de la aprobación y de la revisión por asunto. Un registro **no facturable** aparece tachado, fuera de los totales; un registro cambiado muestra **Cambiado**, y su tiempo e importe originales aparecen al pasar el mouse.
+La página de un asunto muestra los totales y los descuentos del asunto y, en **Registros**, sus horas y cuotas. Desplaza la lista para ver más: la pantalla busca los registros 100 por vez mientras desplazas y mantiene solo los que están cerca de lo que ves, por eso sigue rápida aun en un asunto con decenas de miles de registros. Toda la página se desplaza con la lista, y el título del asunto, los nombres de las columnas y, abajo, dónde estás ("Registros 201–212 de 20.000") quedan siempre a la vista. Cada registro muestra la fecha, el tipo de actividad y la descripción, el profesional, las horas facturables, la tarifa, el importe y el estado de la aprobación y de la revisión por asunto. Un registro **no facturable** aparece tachado, fuera de los totales; un registro cambiado muestra **Cambiado**, y su tiempo e importe originales aparecen al pasar el mouse.
 
 ## Cambiar los registros
 

@@ -228,6 +228,7 @@ export const prebillMessages = defineMessages({
     hideSectionPayors: "Ocultar a parte de cada pagador",
     linesTitle: "Lançamentos",
     linesCount: "{count} lançamentos",
+    linesRange: "Lançamentos {from}–{to} de {total}",
     gridLabel: "Lançamentos do caso {code}",
     gridHelp: "Role para ver mais: a tela busca 100 lançamentos por vez e mantém só os que estão perto do que você vê.",
     sectionSummary: "{lines} lançamentos · {hours} h",
@@ -532,6 +533,7 @@ export const prebillMessages = defineMessages({
     hideSectionPayors: "Hide each payor's part",
     linesTitle: "Entries",
     linesCount: "{count} entries",
+    linesRange: "Entries {from}–{to} of {total}",
     gridLabel: "Entries of matter {code}",
     gridHelp: "Scroll to see more: the page fetches 100 entries at a time and keeps only those near what you see.",
     sectionSummary: "{lines} entries · {hours} h",
@@ -836,6 +838,7 @@ export const prebillMessages = defineMessages({
     hideSectionPayors: "Ocultar la parte de cada pagador",
     linesTitle: "Registros",
     linesCount: "{count} registros",
+    linesRange: "Registros {from}–{to} de {total}",
     gridLabel: "Registros del asunto {code}",
     gridHelp:
       "Desplázate para ver más: la pantalla busca 100 registros por vez y mantiene solo los que están cerca de lo que ves.",

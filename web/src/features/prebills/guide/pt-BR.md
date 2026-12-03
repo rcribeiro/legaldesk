@@ -144,7 +144,7 @@ O revisor também pode **Passar ao próximo revisor** ou **Devolver ao revisor a
 
 ## Ver os lançamentos
 
-A página de um caso mostra os totais e os descontos do caso e, em **Lançamentos**, as horas e parcelas dele. Role a lista para ver mais: a tela busca os lançamentos 100 por vez enquanto você rola e mantém só os que estão perto do que você vê, por isso continua rápida mesmo num caso com dezenas de milhares de lançamentos. Cada lançamento mostra a data, o tipo de atividade e a descrição, o profissional, as horas faturáveis, o valor-hora, o valor e a situação da aprovação e da revisão por caso. Um lançamento **não cobrável** aparece riscado, fora dos totais; um lançamento alterado mostra **Alterado**, e o tempo e o valor originais aparecem ao passar o mouse.
+A página de um caso mostra os totais e os descontos do caso e, em **Lançamentos**, as horas e parcelas dele. Role a lista para ver mais: a tela busca os lançamentos 100 por vez enquanto você rola e mantém só os que estão perto do que você vê, por isso continua rápida mesmo num caso com dezenas de milhares de lançamentos. A página inteira rola junto com a lista, e o título do caso, os nomes das colunas e, no rodapé, a posição ("Lançamentos 201–212 de 20.000") ficam sempre à vista. Cada lançamento mostra a data, o tipo de atividade e a descrição, o profissional, as horas faturáveis, o valor-hora, o valor e a situação da aprovação e da revisão por caso. Um lançamento **não cobrável** aparece riscado, fora dos totais; um lançamento alterado mostra **Alterado**, e o tempo e o valor originais aparecem ao passar o mouse.
 
 ## Alterar os lançamentos
 

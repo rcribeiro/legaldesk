@@ -34,7 +34,19 @@ The plan's goal 4 is "a modern experience (Conta Azul as reference) with the Leg
 | Sortable column headers | HC/7659658873613 (screenshot) | **Sortable headers** (server-side; Shift+click for more keys; `aria-sort`), docs/ux/list-parity.md |
 | Skeleton rows while loading | HC/7659658873613 (screenshot) | **Skeleton rows** |
 | Empty Clients screen: illustration, message and actions (new, import) | HC/115007916448 (screenshot) | **Empty state** with the primary action (import: P2) |
-| Pagination with records per page; totals footer on money lists | HC/45769438451469 | **Pagination with "por página"**, kept in the URL |
+| Pagination with records per page; totals footer on money lists | HC/45769438451469 | **Pagination with "por página"** and the position ("1–25 de 70"), kept in the URL, always on screen in the page's footer (see "One scroll level") |
+
+### One scroll level (owner rule, 2026-12-03)
+LegalDesk 12 users compare density and navigation: a list or grid never scrolls inside a page that scrolls too, and the way to the next page is never at the bottom of a long page.
+
+- **A data page fills the space under the header** (the shell's content box is a column at least as tall as `<main>`) (`components/list/data-page.tsx`, `<DataPage>`). Its title, filters, chips and status tabs stay at the top; **one region scrolls**: the list itself (`<DataTable>`, `components/list/data-table.tsx`), or a `<DataRegion>` around a page's panels and its list or grid (`<Table scroll="page">`, the Pre-bill's summary and tabs, a Matter section's review panel and lines). The shell's `<main>` then never scrolls.
+- **The pager is always on screen**, in the page's footer, with the position: "1–25 de 70" (`Pagination`), "51–100 de 200" or "51–100" when the total is unknown (`KeysetPager`, keyset pages), "Lançamentos 3.553–3.563 de 20.000" on a virtualized grid. A component renders its pager anywhere inside the page; `<DataFooter>` puts it in the footer. An empty list shows its empty state, not a pager.
+- **Column headers stick** to the top of the scrolling region; a grid's bulk-action toolbar sticks above them, so its actions stay at hand while the lines scroll.
+- The scrolling region is focusable and named by the page's heading (keyboard scrolling, screen readers), and Back returns it to where the User was.
+- A virtualized grid on a data page virtualizes against the region (`useDataRegion`), never a box of its own.
+- At phone width the same layout holds, with a floor height so the list keeps room; nothing scrolls the page sideways (wide tables scroll inside their region).
+- Every list or grid page is a data page; forms and record pages scroll in `<main>` as before.
+- Tested by `e2e/single-scroll.spec.ts` at 1366×768 and 390×844.
 
 ### Forms
 | Conta Azul | Source | We do |

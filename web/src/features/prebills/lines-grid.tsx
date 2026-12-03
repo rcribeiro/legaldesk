@@ -1,7 +1,10 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { useApiClient } from "@/api/http";
+import { useDataRegion } from "@/components/list/data-page-context";
+import { DataFooter } from "@/components/list/data-page";
+import { listMessages } from "@/components/list/messages";
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
@@ -51,6 +54,8 @@ import { CorrectionMemory } from "./correction-memory";
 import { prebillMessages, type PrebillMessages } from "./messages";
 
 const ROW_HEIGHT = 56;
+/** The column header row's height, sticky on top of the rows when the page's region scrolls them. */
+const HEADER_HEIGHT = 34;
 
 /** What the grid needs to edit lines (docs/specs/prebill-review.md §3.4, §3.15); without it the grid is read-only. */
 export type GridEditing = {
@@ -99,6 +104,7 @@ export function LinesGrid({
   const api = useApiClient();
   const { m, format, date, money, rate } = useI18n(prebillMessages);
   const { m: e } = useI18n(editMessages);
+  const { count } = useI18n(listMessages);
   const scroller = useRef<HTMLDivElement>(null);
   const [pages, setPages] = useState<ReadonlyMap<number, PrebillLine[]>>(new Map());
   const [cursors, setCursors] = useState<ReadonlyMap<number, string>>(new Map());
@@ -121,14 +127,61 @@ export function LinesGrid({
     setVersion(editing.contentVersion);
   }
 
+  // On a data page the page's region scrolls the grid with what is above it (one scroll level): the rows start `margin` px into it,
+  // and the sticky header covers the first HEADER_HEIGHT px of the view. Elsewhere the rows scroll in their own box.
+  const region = useDataRegion();
+  const [margin, setMargin] = useState(0);
+  // The bulk-action toolbar sticks on top of the region with the column header under it, so the actions stay at hand while the
+  // lines scroll (owner review, 2026-12-03); its height moves the header down and keeps a focused line from hiding under them.
+  const toolbar = useRef<HTMLDivElement>(null);
+  const [toolbarHeight, setToolbarHeight] = useState(0);
+  const editable = editing !== undefined;
+  useLayoutEffect(() => {
+    const element = toolbar.current;
+    if (!region || !element) return;
+    const measure = () => setToolbarHeight((h) => (Math.abs(h - element.offsetHeight) < 1 ? h : element.offsetHeight));
+    const resize = new ResizeObserver(measure);
+    resize.observe(element);
+    measure();
+    return () => resize.disconnect();
+  }, [region, editable]);
+  useLayoutEffect(() => {
+    if (!region) return;
+    const measure = () => {
+      const rows = scroller.current;
+      if (!rows) return;
+      const top = rows.getBoundingClientRect().top - region.getBoundingClientRect().top + region.scrollTop;
+      setMargin((m) => (Math.abs(m - top) < 1 ? m : top));
+    };
+    // What is above the rows (the review panel, the totals, a message) can change height: measure again when it does.
+    const resize = new ResizeObserver(measure);
+    const watch = () => {
+      resize.disconnect();
+      for (const child of Array.from(region.children)) resize.observe(child);
+      measure();
+    };
+    const children = new MutationObserver(watch);
+    children.observe(region, { childList: true });
+    watch();
+    return () => {
+      resize.disconnect();
+      children.disconnect();
+    };
+  }, [region]);
   // The grid is never memoized, so the virtualizer's unstable functions are fine here (React Compiler's warning is about memoizing).
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: total,
-    getScrollElement: () => scroller.current,
+    getScrollElement: () => region ?? scroller.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 10,
+    scrollMargin: region ? margin : 0,
+    scrollPaddingStart: region ? toolbarHeight + HEADER_HEIGHT : 0,
   });
+  const offset = region ? margin : 0;
+  // Until the page is scrolled down to the rows, the footer gives the section's count, not a position.
+  // Read from the region itself (each scroll renders the grid again): the virtualizer's own size lags on a short section.
+  const rowsInView = !region || region.scrollTop + region.clientHeight > offset + HEADER_HEIGHT;
   const items = virtualizer.getVirtualItems();
   const first = Math.floor((items[0]?.index ?? 0) / LINES_PAGE);
   const last = Math.floor((items.at(-1)?.index ?? 0) / LINES_PAGE);
@@ -467,7 +520,11 @@ export function LinesGrid({
     <div className="flex flex-col gap-2">
       {confirmDialog}
       {editing && (
-        <div className="flex flex-col gap-2" data-tour="lines-toolbar">
+        <div
+          ref={toolbar}
+          className={`flex flex-col gap-2 ${region ? "sticky top-0 z-20 bg-background pb-2" : ""}`}
+          data-tour="lines-toolbar"
+        >
           {sectionWhy ? (
             <p className="text-xs text-muted-foreground" data-testid="lines-read-only">
               {format(e.readOnly, { why: e[`why.${sectionWhy}`] })}
@@ -593,7 +650,11 @@ export function LinesGrid({
         className="rounded-sm border text-sm"
         data-testid="prebill-lines"
       >
-        <div role="rowgroup">
+        <div
+          role="rowgroup"
+          className={region ? "sticky z-10" : undefined}
+          style={region ? { top: toolbarHeight } : undefined}
+        >
           <div
             role="row"
             aria-rowindex={1}
@@ -636,7 +697,7 @@ export function LinesGrid({
         <div
           ref={scroller}
           role="rowgroup"
-          className="h-[60vh] min-h-64 overflow-auto focus-visible:outline-2 focus-visible:outline-ring"
+          className={`${region ? "" : "h-[60vh] min-h-64 overflow-auto"} focus-visible:outline-2 focus-visible:outline-ring`}
           tabIndex={0}
           onKeyDown={onKeyDown}
           aria-activedescendant={focused ? `line-${focused.id}` : undefined}
@@ -657,7 +718,7 @@ export function LinesGrid({
                   data-state={line?.state}
                   onClick={() => editing && setFocus(item.index)}
                   className={`absolute left-0 grid w-full items-start gap-2 border-b px-3 py-1.5 ${isFocused ? "bg-secondary" : ""} ${line?.state === "NonBillable" ? "text-muted-foreground" : ""}`}
-                  style={{ ...template, height: ROW_HEIGHT, transform: `translateY(${item.start}px)` }}
+                  style={{ ...template, height: ROW_HEIGHT, transform: `translateY(${item.start - offset}px)` }}
                 >
                   {line ? (
                     <>
@@ -709,6 +770,20 @@ export function LinesGrid({
           </div>
         </div>
       </div>
+      {/* Where the view is in the section, always on screen in the page's footer. */}
+      {total > 0 && (
+        <DataFooter>
+          <p className="text-xs text-muted-foreground tabular-nums" data-testid="pager-position" aria-live="off">
+            {rowsInView
+              ? format(m.linesRange, {
+                  from: count(Math.min(total, (virtualizer.range?.startIndex ?? 0) + 1)),
+                  to: count(Math.min(total, (virtualizer.range?.endIndex ?? 0) + 1)),
+                  total: count(total),
+                })
+              : format(m.linesCount, { count: count(total) })}
+          </p>
+        </DataFooter>
+      )}
       {dialog && editing && (
         <LineEditDialog
           action={dialog}

@@ -4,6 +4,7 @@ import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { problemText } from "@/api/problem-text";
 import { useAccess } from "@/auth/access";
+import { DataFooter, DataPage, DataRegion } from "@/components/list/data-page";
 import { EmptyState, ListError, RowActionsTrigger, SkeletonRows, StatusTabs } from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
 import { Badge } from "@/components/ui/badge";
@@ -81,7 +82,7 @@ export function IndicatorsPage() {
   }
 
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="indicators-heading">
+    <DataPage aria-labelledby="indicators-heading">
       <div className="flex flex-wrap items-center gap-3">
         <h1 id="indicators-heading" className="mr-auto text-xl font-semibold">
           {m.title}
@@ -121,24 +122,27 @@ export function IndicatorsPage() {
           ]}
         />
       </div>
-      {tab === "rates" && (
-        <RatesTab
-          canEdit={canEdit}
-          currencies={currencies.status === "ok" ? currencies.data : []}
-          refresh={refresh}
-          onBanner={setBanner}
-        />
-      )}
-      {tab === "indexes" && <IndexesTab canEdit={canEdit} refresh={refresh} onBanner={setBanner} />}
-      {tab === "currencies" && (
-        <CurrenciesTab
-          canEdit={canEdit}
-          currencies={currencies}
-          onBanner={setBanner}
-          onChanged={() => setRefresh((x) => x + 1)}
-        />
-      )}
-    </section>
+      {/* The tab's filters and list scroll as one; the title and tabs stay (one scroll level). */}
+      <DataRegion className="flex flex-col gap-4">
+        {tab === "rates" && (
+          <RatesTab
+            canEdit={canEdit}
+            currencies={currencies.status === "ok" ? currencies.data : []}
+            refresh={refresh}
+            onBanner={setBanner}
+          />
+        )}
+        {tab === "indexes" && <IndexesTab canEdit={canEdit} refresh={refresh} onBanner={setBanner} />}
+        {tab === "currencies" && (
+          <CurrenciesTab
+            canEdit={canEdit}
+            currencies={currencies}
+            onBanner={setBanner}
+            onChanged={() => setRefresh((x) => x + 1)}
+          />
+        )}
+      </DataRegion>
+    </DataPage>
   );
 }
 
@@ -161,7 +165,7 @@ function RatesTab({
 }) {
   const api = useApiClient();
   const { m, date, format, locale } = useI18n(indicatorMessages);
-  const { m: lm } = useI18n(listMessages);
+  const { m: lm, count } = useI18n(listMessages);
   const { pm, text } = useProblemText();
   const { confirm, dialog } = useConfirm();
   const [from, setFrom] = useState("");
@@ -356,7 +360,7 @@ function RatesTab({
       ) : first.status === "ok" && rows.length === 0 ? (
         <EmptyState icon="currency_exchange" title={m.emptyRates} body={m.emptyRatesBody} />
       ) : (
-        <Table data-tour="exchange-rates-list">
+        <Table scroll="page" data-tour="exchange-rates-list">
           <thead>
             <tr>
               <Th>{m.date}</Th>
@@ -404,9 +408,16 @@ function RatesTab({
         </Table>
       )}
       {next && (
-        <Button variant="outline" className="self-center" onClick={() => void loadMore()}>
-          {m.loadMore}
-        </Button>
+        <DataFooter>
+          <div className="flex items-center justify-end gap-2 text-sm" data-testid="pager">
+            <span className="mr-auto text-xs text-muted-foreground tabular-nums" data-testid="pager-position">
+              {format(lm.rangeOpen, { from: count(1), to: count(rows.length) })}
+            </span>
+            <Button variant="outline" size="sm" onClick={() => void loadMore()}>
+              {m.loadMore}
+            </Button>
+          </div>
+        </DataFooter>
       )}
       {dialog}
     </div>
@@ -599,7 +610,7 @@ function IndexesTab({
               <Icon name="chevron_right" />
             </Button>
           </div>
-          <Table data-tour="index-values">
+          <Table scroll="page" data-tour="index-values">
             <thead>
               <tr>
                 <Th>{m.month}</Th>
@@ -817,7 +828,7 @@ function CurrenciesTab({
       ) : currencies.status === "ok" && currencies.data.length === 0 ? (
         <EmptyState icon="payments" title={m.emptyCurrencies} body={m.emptyCurrenciesBody} />
       ) : (
-        <Table data-tour="currencies-list">
+        <Table scroll="page" data-tour="currencies-list">
           <thead>
             <tr>
               <Th>{m.code}</Th>

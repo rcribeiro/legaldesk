@@ -16,6 +16,8 @@ import { useI18n } from "@/i18n/i18n";
 import { cn } from "@/lib/utils";
 
 import type { Condition, FilterField } from "./list-query";
+import { DataFooter } from "./data-page";
+import { useScrollDataToTop } from "./data-page-context";
 import { listMessages } from "./messages";
 import { AdvancedFilterPanel } from "./sort-filter";
 import { useConditionText } from "./use-list-url";
@@ -298,7 +300,10 @@ export function StatusTabs({
   );
 }
 
-/** "Por página" and previous/next, kept in the URL by the caller. */
+/**
+ * "Por página", the position ("1–50 de 90.000") and previous/next, kept in the URL by the caller. On a data page it sits in the
+ * footer, always on screen (docs/ux/reference-patterns.md, "One scroll level").
+ */
 export function Pagination({
   page,
   pageSize,
@@ -310,56 +315,162 @@ export function Pagination({
   total: number;
   onChange: (changes: Record<string, string>) => void;
 }) {
-  const { m, format } = useI18n(listMessages);
+  const { m, format, count } = useI18n(listMessages);
   const id = useId();
+  const toTop = useScrollDataToTop();
   const pages = Math.max(1, Math.ceil(total / pageSize));
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(page * pageSize, total);
+  if (total === 0) return null; // an empty list: its empty state says what to do
   return (
-    <nav className="flex flex-wrap items-center justify-end gap-2 text-sm" aria-label={format(m.page, { page, pages })}>
-      <label className="flex items-center gap-1 text-xs text-muted-foreground">
-        {m.perPage}
-        <Select
-          className="h-7 w-20"
-          value={String(pageSize)}
-          onChange={(e) => onChange({ pageSize: e.target.value, page: "1" })}
-        >
-          {[10, 25, 50, 100].map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </Select>
-      </label>
-      {/* A disabled button gets no pointer events: the wrapper's title shows why, a hidden text tells screen readers. */}
-      <span title={page <= 1 ? m.onFirstPage : undefined}>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={page <= 1}
-          aria-describedby={page <= 1 ? `${id}-first` : undefined}
-          onClick={() => onChange({ page: String(page - 1) })}
-        >
-          {m.previous}
-        </Button>
-      </span>
-      <span>{format(m.page, { page, pages })}</span>
-      <span title={page >= pages ? m.onLastPage : undefined}>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={page >= pages}
-          aria-describedby={page >= pages ? `${id}-last` : undefined}
-          onClick={() => onChange({ page: String(page + 1) })}
-        >
-          {m.next}
-        </Button>
-      </span>
-      <span id={`${id}-first`} className="sr-only">
-        {m.onFirstPage}
-      </span>
-      <span id={`${id}-last`} className="sr-only">
-        {m.onLastPage}
-      </span>
-    </nav>
+    <DataFooter>
+      <nav
+        className="flex flex-wrap items-center justify-end gap-2 text-sm"
+        aria-label={format(m.page, { page, pages })}
+        data-testid="pager"
+      >
+        <span className="mr-auto text-xs text-muted-foreground tabular-nums" data-testid="pager-position">
+          {format(m.range, { from: count(from), to: count(to), total: count(total) })}
+        </span>
+        <label className="flex items-center gap-1 text-xs text-muted-foreground">
+          {m.perPage}
+          <Select
+            className="h-7 w-20"
+            value={String(pageSize)}
+            onChange={(e) => {
+              onChange({ pageSize: e.target.value, page: "1" });
+              toTop();
+            }}
+          >
+            {[10, 25, 50, 100].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </Select>
+        </label>
+        {/* A disabled button gets no pointer events: the wrapper's title shows why, a hidden text tells screen readers. */}
+        <span title={page <= 1 ? m.onFirstPage : undefined}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            aria-describedby={page <= 1 ? `${id}-first` : undefined}
+            onClick={() => {
+              onChange({ page: String(page - 1) });
+              toTop();
+            }}
+          >
+            {m.previous}
+          </Button>
+        </span>
+        <span>{format(m.page, { page, pages })}</span>
+        <span title={page >= pages ? m.onLastPage : undefined}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= pages}
+            aria-describedby={page >= pages ? `${id}-last` : undefined}
+            onClick={() => {
+              onChange({ page: String(page + 1) });
+              toTop();
+            }}
+          >
+            {m.next}
+          </Button>
+        </span>
+        <span id={`${id}-first`} className="sr-only">
+          {m.onFirstPage}
+        </span>
+        <span id={`${id}-last`} className="sr-only">
+          {m.onLastPage}
+        </span>
+      </nav>
+    </DataFooter>
+  );
+}
+
+/**
+ * Previous/next over keyset pages (never OFFSET, ADR-0048) with the position: "51–100 de 90.000" when the total is known,
+ * "51–100" otherwise. On a data page it sits in the footer, always on screen.
+ */
+export function KeysetPager({
+  from,
+  shown,
+  total,
+  hasPrevious,
+  hasNext,
+  onPrevious,
+  onNext,
+  previousLabel,
+  nextLabel,
+  label,
+}: {
+  /** The first row's place (1-based); `shown` rows from there. */
+  from: number;
+  shown: number;
+  total?: number | null;
+  hasPrevious: boolean;
+  hasNext: boolean;
+  onPrevious: () => void;
+  onNext: () => void;
+  previousLabel?: string;
+  nextLabel?: string;
+  label: string;
+}) {
+  const { m, format, count } = useI18n(listMessages);
+  const id = useId();
+  const toTop = useScrollDataToTop();
+  const to = from + Math.max(0, shown) - 1;
+  if (shown === 0 && !hasPrevious && !hasNext) return null; // an empty list: its empty state says what to do
+  const position =
+    shown === 0
+      ? ""
+      : total !== undefined && total !== null
+        ? format(m.range, { from: count(from), to: count(to), total: count(total) })
+        : format(m.rangeOpen, { from: count(from), to: count(to) });
+  return (
+    <DataFooter>
+      <nav className="flex flex-wrap items-center justify-end gap-2 text-sm" aria-label={label} data-testid="pager">
+        <span className="mr-auto text-xs text-muted-foreground tabular-nums" data-testid="pager-position">
+          {position}
+        </span>
+        <span title={hasPrevious ? undefined : m.onFirstPage}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!hasPrevious}
+            aria-describedby={hasPrevious ? undefined : `${id}-first`}
+            onClick={() => {
+              onPrevious();
+              toTop();
+            }}
+          >
+            {previousLabel ?? m.previous}
+          </Button>
+        </span>
+        <span title={hasNext ? undefined : m.onLastPage}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!hasNext}
+            aria-describedby={hasNext ? undefined : `${id}-last`}
+            onClick={() => {
+              onNext();
+              toTop();
+            }}
+          >
+            {nextLabel ?? m.next}
+          </Button>
+        </span>
+        <span id={`${id}-first`} className="sr-only">
+          {m.onFirstPage}
+        </span>
+        <span id={`${id}-last`} className="sr-only">
+          {m.onLastPage}
+        </span>
+      </nav>
+    </DataFooter>
   );
 }
 

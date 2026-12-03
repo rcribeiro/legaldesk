@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 
+import { DataPage, DataRegion } from "@/components/list/data-page";
 import { EmptyState, SkeletonRows } from "@/components/list/list-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -66,8 +67,8 @@ export function PrebillSectionPage() {
   const hours = (minutes: number) => formatDecimalHours(minutes, locale);
   const title = `${section.matterCode} · ${section.matterTitle}`;
   return (
-    <section className="flex flex-col gap-5" aria-labelledby="section-heading">
-      <div className="flex flex-col gap-1" data-tour="section-header">
+    <DataPage aria-labelledby="section-heading">
+      <div className="flex shrink-0 flex-col gap-1" data-tour="section-header">
         <Link to={`/prebills/${prebill.id}`} className="text-sm text-[var(--ds-foreground-brand)] hover:underline">
           <Icon name="arrow_back" size="sm" /> {format(m.prebillTitle, { number: String(prebill.number) })}
         </Link>
@@ -83,121 +84,131 @@ export function PrebillSectionPage() {
         </p>
       </div>
 
-      {section.review && (
-        <SectionReviewPanel
+      {/* The review, totals, instructions and the lines scroll as one region; the grid virtualizes against it and its header
+          sticks at the top, its position in the footer (one scroll level). */}
+      <DataRegion className="flex flex-col gap-5">
+        {section.review && (
+          <SectionReviewPanel
+            prebillId={prebill.id}
+            prebillState={prebill.state}
+            matterId={section.matterId}
+            code={section.matterCode}
+            review={section.review}
+            flow={flow}
+            returnedBy={returnedBy}
+            me={myProfessional?.id ?? null}
+            onDone={() => setVersion((v) => v + 1)}
+          />
+        )}
+
+        {!amounts && <p className="text-xs text-muted-foreground">{m.amountsHidden}</p>}
+        {amounts && (
+          <dl className="grid grid-cols-3 gap-3" data-tour="section-totals">
+            {(
+              [
+                [m.feesGross, section.feesGross],
+                [m.discounts, section.discounts],
+                [m.feesNet, section.feesNet],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label} className="rounded-sm border p-3">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="text-lg font-semibold tabular-nums">{amount(value)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+
+        {discountLines.length > 0 && (
+          <section aria-labelledby="section-discounts">
+            <h2 id="section-discounts" className="text-xs font-semibold text-muted-foreground uppercase">
+              {m.discountLines}
+            </h2>
+            <DiscountList
+              lines={discountLines}
+              m={m}
+              format={format}
+              number={number}
+              amount={amounts ? amount : null}
+            />
+          </section>
+        )}
+
+        {payors.items.length > 0 && (
+          <section aria-labelledby="section-payors" className="flex flex-col gap-2" data-tour="section-payors">
+            <h2 id="section-payors" className="sr-only">
+              {m.payorAmounts}
+            </h2>
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start"
+              aria-expanded={payorsOpen}
+              aria-controls="section-payors-panel"
+              onClick={() => setPayorsOpen((o) => !o)}
+            >
+              <Icon name={payorsOpen ? "expand_less" : "expand_more"} size="sm" />{" "}
+              {payorsOpen ? m.hideSectionPayors : format(m.showSectionPayors, { n: count(prebill.payors) })}
+            </Button>
+            {payorsOpen && (
+              <div id="section-payors-panel">
+                <SectionPayors
+                  path={`/api/prebills/${prebill.id}/matters/${section.matterId}/payors`}
+                  first={payors}
+                  amounts={amounts}
+                  amount={amount}
+                />
+              </div>
+            )}
+          </section>
+        )}
+
+        <InstructionsPanel
           prebillId={prebill.id}
-          prebillState={prebill.state}
+          inReview={prebill.state === "InReview"}
           matterId={section.matterId}
-          code={section.matterCode}
-          review={section.review}
-          flow={flow}
-          returnedBy={returnedBy}
-          me={myProfessional?.id ?? null}
-          onDone={() => setVersion((v) => v + 1)}
+          sectionReviewer={
+            !!section.review &&
+            isOpenSection(section.review.state) &&
+            myProfessional !== undefined &&
+            myProfessional !== null &&
+            section.review.reviewerId === myProfessional.id
+          }
         />
-      )}
 
-      {!amounts && <p className="text-xs text-muted-foreground">{m.amountsHidden}</p>}
-      {amounts && (
-        <dl className="grid grid-cols-3 gap-3" data-tour="section-totals">
-          {(
-            [
-              [m.feesGross, section.feesGross],
-              [m.discounts, section.discounts],
-              [m.feesNet, section.feesNet],
-            ] as const
-          ).map(([label, value]) => (
-            <div key={label} className="rounded-sm border p-3">
-              <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="text-lg font-semibold tabular-nums">{amount(value)}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-
-      {discountLines.length > 0 && (
-        <section aria-labelledby="section-discounts">
-          <h2 id="section-discounts" className="text-xs font-semibold text-muted-foreground uppercase">
-            {m.discountLines}
+        <section aria-labelledby="section-lines" className="flex flex-col gap-2" data-tour="section-lines">
+          <h2 id="section-lines" className="text-base font-semibold">
+            {m.linesTitle}{" "}
+            <span className="text-sm font-normal text-muted-foreground">
+              {format(m.linesCount, { count: count(section.lines) })}
+            </span>
           </h2>
-          <DiscountList lines={discountLines} m={m} format={format} number={number} amount={amounts ? amount : null} />
+          <LinesGrid
+            key={`${prebill.id}-${section.position}`}
+            prebillId={prebill.id}
+            position={section.position}
+            total={detail.data.lineRows}
+            currency={prebill.currency}
+            amounts={amounts}
+            label={format(m.gridLabel, { code: section.matterCode })}
+            hours={hours}
+            editing={{
+              matterId: section.matterId,
+              contentVersion: section.review?.contentVersion ?? 0,
+              ctx: {
+                prebillState: prebill.state,
+                review: section.review,
+                me: myProfessional?.id ?? null,
+                reviewAny: can("prebills.review-edit"),
+                can,
+              },
+              feesGross: section.feesGross,
+              onEdited: () => setVersion((v) => v + 1),
+            }}
+          />
         </section>
-      )}
-
-      {payors.items.length > 0 && (
-        <section aria-labelledby="section-payors" className="flex flex-col gap-2" data-tour="section-payors">
-          <h2 id="section-payors" className="sr-only">
-            {m.payorAmounts}
-          </h2>
-          <Button
-            variant="outline"
-            size="sm"
-            className="self-start"
-            aria-expanded={payorsOpen}
-            aria-controls="section-payors-panel"
-            onClick={() => setPayorsOpen((o) => !o)}
-          >
-            <Icon name={payorsOpen ? "expand_less" : "expand_more"} size="sm" />{" "}
-            {payorsOpen ? m.hideSectionPayors : format(m.showSectionPayors, { n: count(prebill.payors) })}
-          </Button>
-          {payorsOpen && (
-            <div id="section-payors-panel">
-              <SectionPayors
-                path={`/api/prebills/${prebill.id}/matters/${section.matterId}/payors`}
-                first={payors}
-                amounts={amounts}
-                amount={amount}
-              />
-            </div>
-          )}
-        </section>
-      )}
-
-      <InstructionsPanel
-        prebillId={prebill.id}
-        inReview={prebill.state === "InReview"}
-        matterId={section.matterId}
-        sectionReviewer={
-          !!section.review &&
-          isOpenSection(section.review.state) &&
-          myProfessional !== undefined &&
-          myProfessional !== null &&
-          section.review.reviewerId === myProfessional.id
-        }
-      />
-
-      <section aria-labelledby="section-lines" className="flex flex-col gap-2" data-tour="section-lines">
-        <h2 id="section-lines" className="text-base font-semibold">
-          {m.linesTitle}{" "}
-          <span className="text-sm font-normal text-muted-foreground">
-            {format(m.linesCount, { count: count(section.lines) })}
-          </span>
-        </h2>
-        <LinesGrid
-          key={`${prebill.id}-${section.position}`}
-          prebillId={prebill.id}
-          position={section.position}
-          total={detail.data.lineRows}
-          currency={prebill.currency}
-          amounts={amounts}
-          label={format(m.gridLabel, { code: section.matterCode })}
-          hours={hours}
-          editing={{
-            matterId: section.matterId,
-            contentVersion: section.review?.contentVersion ?? 0,
-            ctx: {
-              prebillState: prebill.state,
-              review: section.review,
-              me: myProfessional?.id ?? null,
-              reviewAny: can("prebills.review-edit"),
-              can,
-            },
-            feesGross: section.feesGross,
-            onEdited: () => setVersion((v) => v + 1),
-          }}
-        />
-      </section>
-    </section>
+      </DataRegion>
+    </DataPage>
   );
 }
 

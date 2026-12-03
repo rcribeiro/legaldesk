@@ -144,7 +144,7 @@ The reviewer can also **Pass to next reviewer** or **Send back to previous revie
 
 ## View the entries
 
-A matter's page shows the matter's totals and discounts and, under **Entries**, its time and installments. Scroll the list to see more: the page fetches entries 100 at a time as you scroll and keeps only those near what you see, so it stays fast even on a matter with tens of thousands of entries. Each entry shows the date, the activity type and narrative, the timekeeper, the billable hours, the rate, the amount and its approval and matter review status. A **non-billable** entry shows struck through, out of the totals; a changed entry shows **Changed**, and its original time and amount appear on hover.
+A matter's page shows the matter's totals and discounts and, under **Entries**, its time and installments. Scroll the list to see more: the page fetches entries 100 at a time as you scroll and keeps only those near what you see, so it stays fast even on a matter with tens of thousands of entries. The whole page scrolls with the list, and the matter's title, the column names and, at the bottom, where you are ("Entries 201–212 of 20,000") always stay in view. Each entry shows the date, the activity type and narrative, the timekeeper, the billable hours, the rate, the amount and its approval and matter review status. A **non-billable** entry shows struck through, out of the totals; a changed entry shows **Changed**, and its original time and amount appear on hover.
 
 ## Change the entries
 
