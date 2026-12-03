@@ -18,9 +18,9 @@ export const invoiceSeriesMessages = defineMessages({
     "kind.Standard": "Padrão",
     "kind.ForeignCurrency": "Moeda estrangeira",
     "kind.ExpensesOnly": "Só despesas",
-    "kind.FeesOnly": "Só honorários",
+    "kind.FeesOnly": "Com honorários",
     kindHelp:
-      "Padrão numera todas as faturas. As outras são opcionais: faturas em moeda estrangeira, só de despesas ou só de honorários tomam a sua série quando o escritório a tem.",
+      "Padrão numera todas as faturas. As outras são opcionais: faturas em moeda estrangeira, só de despesas ou com honorários (também as que têm despesas) tomam a sua série quando o escritório a tem.",
     draftKindHelp: "Minutas têm uma série só por escritório.",
     firstNumber: "Primeiro número",
     firstNumberHelp: "O número da primeira fatura desta série.",
@@ -48,8 +48,7 @@ export const invoiceSeriesMessages = defineMessages({
     deactivate: "Desativar",
     seriesSaved: "Série salva.",
     seriesActivated: "Série ativada.",
-    seriesDeactivated:
-      "Série desativada: o escritório não emite estes documentos até você reativá-la ou criar outra.",
+    seriesDeactivated: "Série desativada: o escritório não emite estes documentos até você reativá-la ou criar outra.",
     seriesDeactivatedFallback: "Série desativada: as faturas deste tipo passam a usar a série padrão do escritório.",
     deactivateTitle: "Desativar a série?",
     deactivateBody:
@@ -106,9 +105,9 @@ export const invoiceSeriesMessages = defineMessages({
     "kind.Standard": "Standard",
     "kind.ForeignCurrency": "Foreign currency",
     "kind.ExpensesOnly": "Expenses only",
-    "kind.FeesOnly": "Fees only",
+    "kind.FeesOnly": "With fees",
     kindHelp:
-      "Standard numbers every invoice. The others are optional: invoices in a foreign currency, with expenses only or fees only take their own series when the office has it.",
+      "Standard numbers every invoice. The others are optional: invoices in a foreign currency, with expenses only, or with fees (expenses included) take their own series when the office has it.",
     draftKindHelp: "Draft invoices have a single series per office.",
     firstNumber: "First number",
     firstNumberHelp: "The number of this series' first invoice.",
@@ -195,9 +194,9 @@ export const invoiceSeriesMessages = defineMessages({
     "kind.Standard": "Estándar",
     "kind.ForeignCurrency": "Moneda extranjera",
     "kind.ExpensesOnly": "Solo gastos",
-    "kind.FeesOnly": "Solo honorarios",
+    "kind.FeesOnly": "Con honorarios",
     kindHelp:
-      "Estándar numera todas las facturas. Las demás son opcionales: las facturas en moneda extranjera, solo de gastos o solo de honorarios toman su serie cuando la oficina la tiene.",
+      "Estándar numera todas las facturas. Las demás son opcionales: las facturas en moneda extranjera, solo de gastos o con honorarios (también las que tienen gastos) toman su serie cuando la oficina la tiene.",
     draftKindHelp: "Los borradores tienen una sola serie por oficina.",
     firstNumber: "Primer número",
     firstNumberHelp: "El número de la primera factura de esta serie.",
@@ -225,9 +224,9 @@ export const invoiceSeriesMessages = defineMessages({
     deactivate: "Desactivar",
     seriesSaved: "Serie guardada.",
     seriesActivated: "Serie activada.",
-    seriesDeactivated:
-      "Serie desactivada: la oficina no emite estos documentos hasta que la reactives o crees otra.",
-    seriesDeactivatedFallback: "Serie desactivada: las facturas de este tipo pasan a usar la serie estándar de la oficina.",
+    seriesDeactivated: "Serie desactivada: la oficina no emite estos documentos hasta que la reactives o crees otra.",
+    seriesDeactivatedFallback:
+      "Serie desactivada: las facturas de este tipo pasan a usar la serie estándar de la oficina.",
     deactivateTitle: "¿Desactivar la serie?",
     deactivateBody:
       "Sin la serie estándar activa, la oficina no emite estos documentos hasta que la reactives o crees otra. Los números ya emitidos siguen valiendo.",

@@ -14,7 +14,7 @@ En Brasil, el estudio jurídico emite **factura** (_fatura_), nunca _duplicata_:
 2. Elige la **oficina de facturación** y si la serie numera **facturas** o **borradores**.
 3. Para facturas, elige el **tipo de serie**:
    - **Estándar:** numera todas las facturas de la oficina. Toda oficina que factura la necesita.
-   - **Moneda extranjera**, **solo gastos** y **solo honorarios** son opcionales: cuando la oficina tiene una, las facturas de ese tipo usan esa serie, y las demás siguen en la estándar. Por ejemplo, con una serie de moneda extranjera, una factura en dólares recibe el número de esa serie; una en reales, el de la estándar.
+   - **Moneda extranjera**, **solo gastos** y **con honorarios** son opcionales: cuando la oficina tiene una, las facturas de ese tipo usan esa serie, y las demás siguen en la estándar. **Con honorarios** numera toda factura que cobra honorarios, también las que cobran gastos junto, como el sistema anterior; **solo gastos**, las que cobran solo gastos. La moneda extranjera va primero: una factura en dólares usa la serie de moneda extranjera si la oficina la tiene. Por ejemplo, con una serie de moneda extranjera, una factura en dólares recibe el número de esa serie; una en reales, el de la estándar.
 4. Ingresa el **primer número**. Opcionalmente, el **último número permitido** (la serie no emite por encima de él, y la emisión se rechaza hasta que alguien suba el límite) y un **prefijo** de hasta 10 caracteres, como _SP-_, que sale en la factura y en el archivo LEDES antes del número.
 5. Haz clic en **Guardar**: la pantalla lo confirma y muestra la serie en la lista.
 
@@ -30,4 +30,4 @@ Un **rango reservado** es un intervalo de números que la serie salta, por ejemp
 
 ## Editar, desactivar e historial
 
-En **Acciones › Editar**, cambia el próximo número (solo hacia arriba), el último número permitido y el prefijo. **Desactivar** pide confirmación. Desactivar una serie de **Moneda extranjera**, **Solo gastos** o **Solo honorarios** hace que esas facturas usen la serie **Estándar** de la oficina hasta que la reactives. Solo sin una serie **Estándar** (o de borradores) activa la oficina deja de emitir esos documentos, hasta que la reactives o crees otra. **Historial** muestra cada cambio: quién, cuándo y qué cambió.
+En **Acciones › Editar**, cambia el próximo número (solo hacia arriba), el último número permitido y el prefijo. **Desactivar** pide confirmación. Desactivar una serie de **Moneda extranjera**, **Solo gastos** o **Con honorarios** hace que esas facturas usen la serie **Estándar** de la oficina hasta que la reactives. Solo sin una serie **Estándar** (o de borradores) activa la oficina deja de emitir esos documentos, hasta que la reactives o crees otra. **Historial** muestra cada cambio: quién, cuándo y qué cambió.

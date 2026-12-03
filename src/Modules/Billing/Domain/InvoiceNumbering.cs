@@ -20,6 +20,7 @@ public enum SeriesKind
     Standard,
     ForeignCurrency,
     ExpensesOnly,
+    /// <summary>Every Invoice with fees, expenses included (SISJURI's DIFNUMFATHON band); shown as "Com honorários".</summary>
     FeesOnly,
 }
 
@@ -301,8 +302,9 @@ public static class InvoiceSeries
     /// <summary>
     /// The Series Kind an Invoice takes in its billing office, or null when the office has no fitting active series (<c>no-series</c>):
     /// a Draft Invoice its office's draft series; an Invoice <see cref="SeriesKind.ForeignCurrency"/> when its currency is not the
-    /// Functional Currency and the office has that series; then <see cref="SeriesKind.ExpensesOnly"/> / <see cref="SeriesKind.FeesOnly"/>
-    /// when it bills only that kind and the office has that series; otherwise <see cref="SeriesKind.Standard"/>.
+    /// Functional Currency and the office has that series; then <see cref="SeriesKind.ExpensesOnly"/> when it bills only expenses, or
+    /// <see cref="SeriesKind.FeesOnly"/> when it bills fees (expenses included), and the office has that series; otherwise
+    /// <see cref="SeriesKind.Standard"/>.
     /// </summary>
     public static SeriesKind? Choose(SeriesChoiceInput input)
     {
@@ -322,7 +324,9 @@ public static class InvoiceSeries
             return SeriesKind.ExpensesOnly;
         }
 
-        if (input.HasFees && !input.HasExpenses && kinds.Contains(SeriesKind.FeesOnly))
+        // Every Invoice with fees, expenses included, takes the fees series (owner decision 2026-12-03, as SISJURI's DIFNUMFATHON band,
+        // ATU:10625-10640, 10668-10681).
+        if (input.HasFees && kinds.Contains(SeriesKind.FeesOnly))
         {
             return SeriesKind.FeesOnly;
         }

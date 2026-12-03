@@ -14,7 +14,7 @@ O escritório de advocacia emite **fatura**, nunca duplicata: o Código de Étic
 2. Escolha o **escritório faturador** e se a série numera **faturas** ou **minutas**.
 3. Para faturas, escolha o **tipo de série**:
    - **Padrão:** numera todas as faturas do escritório. Todo escritório que fatura precisa dela.
-   - **Moeda estrangeira**, **só despesas** e **só honorários** são opcionais: quando o escritório tem uma delas, as faturas daquele tipo usam essa série, e as outras continuam na padrão. Por exemplo, com uma série de moeda estrangeira, uma fatura em dólar recebe o número dessa série; uma fatura em reais, a da padrão.
+   - **Moeda estrangeira**, **só despesas** e **com honorários** são opcionais: quando o escritório tem uma delas, as faturas daquele tipo usam essa série, e as outras continuam na padrão. **Com honorários** numera toda fatura que cobra honorários, também as que cobram despesas junto, como no SISJURI; **só despesas**, as que cobram apenas despesas. A moeda estrangeira vem antes: uma fatura em dólar vai para a série de moeda estrangeira, se o escritório a tem. Por exemplo, com uma série de moeda estrangeira, uma fatura em dólar recebe o número dessa série; uma fatura em reais, a da padrão.
 4. Informe o **primeiro número**. Opcionalmente, o **último número permitido** (acima dele a série não emite, e a emissão é recusada até alguém aumentar o limite) e um **prefixo** de até 10 caracteres, como _SP-_, que sai na fatura e no arquivo LEDES antes do número.
 5. Clique em **Salvar**: a tela confirma e mostra a série na lista.
 
@@ -30,4 +30,4 @@ Uma **faixa reservada** é um intervalo de números que a série pula, por exemp
 
 ## Editar, desativar e histórico
 
-Em **Ações › Editar**, mude o próximo número (só para cima), o último número permitido e o prefixo. **Desativar** pede confirmação. Desativar uma série de **Moeda estrangeira**, **Só despesas** ou **Só honorários** faz essas faturas usarem a série **Padrão** do escritório até você reativá-la. Só sem uma série **Padrão** (ou de minutas) ativa o escritório deixa de emitir esses documentos, até você reativá-la ou criar outra. **Histórico** mostra cada alteração: quem, quando e o que mudou.
+Em **Ações › Editar**, mude o próximo número (só para cima), o último número permitido e o prefixo. **Desativar** pede confirmação. Desativar uma série de **Moeda estrangeira**, **Só despesas** ou **Com honorários** faz essas faturas usarem a série **Padrão** do escritório até você reativá-la. Só sem uma série **Padrão** (ou de minutas) ativa o escritório deixa de emitir esses documentos, até você reativá-la ou criar outra. **Histórico** mostra cada alteração: quem, quando e o que mudou.

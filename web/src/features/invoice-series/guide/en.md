@@ -14,7 +14,7 @@ A Brazilian law firm issues an **invoice** (_fatura_), never a _duplicata_: the 
 2. Choose the **billing office** and whether the series numbers **invoices** or **draft invoices**.
 3. For invoices, choose the **series type**:
    - **Standard:** numbers every invoice of the office. Every office that bills needs it.
-   - **Foreign currency**, **expenses only** and **fees only** are optional: when the office has one, invoices of that type take that series, and the others stay in the standard one. For example, with a foreign currency series, an invoice in US dollars gets that series' number; an invoice in reais, the standard one.
+   - **Foreign currency**, **expenses only** and **with fees** are optional: when the office has one, invoices of that type take that series, and the others stay in the standard one. **With fees** numbers every invoice that bills fees, including those that also bill expenses, as the previous system did; **expenses only**, those that bill only expenses. Foreign currency comes first: an invoice in US dollars takes the foreign currency series when the office has one. For example, with a foreign currency series, an invoice in US dollars gets that series' number; an invoice in reais, the standard one.
 4. Enter the **first number**. Optionally, the **last number allowed** (the series issues nothing above it, and issuing is refused until someone raises the limit) and a **prefix** of up to 10 characters, such as _SP-_, printed on the invoice and in the LEDES file before the number.
 5. Click **Save**: the page confirms and shows the series in the list.
 
@@ -30,4 +30,4 @@ A **reserved range** is a span of numbers the series skips, for example numbers 
 
 ## Edit, deactivate and history
 
-Under **Actions › Edit**, change the next number (only upward), the last number allowed and the prefix. **Deactivate** asks you to confirm. Deactivating a **Foreign currency**, **Expenses only** or **Fees only** series sends those invoices to the office's **Standard** series until you reactivate it. Only without an active **Standard** series (or draft series) does the office issue none of those documents, until you reactivate it or create another. **History** shows each change: who, when and what changed.
+Under **Actions › Edit**, change the next number (only upward), the last number allowed and the prefix. **Deactivate** asks you to confirm. Deactivating a **Foreign currency**, **Expenses only** or **With fees** series sends those invoices to the office's **Standard** series until you reactivate it. Only without an active **Standard** series (or draft series) does the office issue none of those documents, until you reactivate it or create another. **History** shows each change: who, when and what changed.
