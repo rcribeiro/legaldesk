@@ -253,8 +253,8 @@ public sealed record PrebillMathResult(
 /// </summary>
 public static class PrebillMath
 {
-    /// <summary>Stored on each Pre-bill (<c>engineVersion</c>): a change to the arithmetic is a new version. 2: dated discounts per month.</summary>
-    public const string Version = "prebill-math/2";
+    /// <summary>Stored on each Pre-bill (<c>engineVersion</c>): a change to the arithmetic is a new version. 2: dated discounts per month; 3: converted inputs (billing-methods-m3b.md §3.4).</summary>
+    public const string Version = "prebill-math/3";
 
     public const string DiscountsExceedAmount = "discounts-exceed-amount";
 

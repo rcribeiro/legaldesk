@@ -105,6 +105,7 @@ PayorDiscountApiTests	117
 PersonMergeApiTests	95
 PilotFieldsApiTests	158
 PrebillAmountGateTests	0
+PrebillConversionApiTests	60
 PrebillCoreApiTests	175
 PrebillEmissionApiTests	531
 PrebillEmissionPerformanceTests	0

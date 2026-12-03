@@ -17,7 +17,9 @@ internal static class StagedLines
 {
     /// <summary>The staged lines; each numbered in its section (day, then entry), above every other line's number in a section that has others.</summary>
     /// <param name="mixed">Sections that also have lines written from the draft (instalments, adjustments, caps): numbered again by <see cref="NumberAsync"/>.</param>
-    public static Task<int> InsertAsync(BillingDbContext db, Guid prebillId, PrebillLineKind kind, IReadOnlyCollection<int> mixed, CancellationToken ct)
+    /// <param name="factors">Time valued in another currency: each Rate Table currency's frozen rate, the line's factor (billing-methods-m3b.md §3.4).</param>
+    public static Task<int> InsertAsync(BillingDbContext db, Guid prebillId, PrebillLineKind kind, IReadOnlyCollection<int> mixed, CancellationToken ct,
+        IReadOnlyDictionary<string, decimal>? factors = null)
     {
         var oracle = db.IsOracle();
         string N(string name) => oracle ? name.ToUpperInvariant() : name;
@@ -25,15 +27,33 @@ internal static class StagedLines
         // A section with other lines takes temporary numbers far above theirs, so renumbering never meets a number still in use.
         var offset = mixed.Count == 0 ? "0"
             : $"CASE WHEN {N("pm.position")} IN ({string.Join(",", mixed.Select(p => p.ToString(CultureInfo.InvariantCulture)))}) THEN {TemporaryOffset} ELSE 0 END";
+        // The factor: 1, or the frozen rate of the valuation's currency (a handful of pairs, bound as parameters in the order they appear).
+        var parameters = new List<object> { prebillId, kind.ToString() };
+        var factor = "1";
+        if (time && factors is { Count: > 0 })
+        {
+            var cases = new System.Text.StringBuilder("CASE");
+            foreach (var (currency, rate) in factors.OrderBy(f => f.Key, StringComparer.Ordinal))
+            {
+                cases.Append(CultureInfo.InvariantCulture, $" WHEN {N("v.currency")} = {{{parameters.Count}}} THEN {{{parameters.Count + 1}}}");
+                parameters.Add(currency);
+                parameters.Add(rate);
+            }
+
+            factor = cases.Append(" ELSE 1 END").ToString();
+        }
+
+        var last = parameters.Count;
+        parameters.Add(prebillId);
         var sql =
             $"INSERT INTO {N("prebill_line")} ({N("id, prebill_id, kind, source_id, matter_id, matter_position, line_ordinal, day, billed_as_id, category_id, invoice_category_id, minutes, rate, rate_currency, line_value, factor, fingerprint, review_state")}) "
             + $"SELECT {ItemStage.NewId(db)}, {{0}}, {{1}}, {N("s.id, s.matter_id, pm.position")}, "
             + $"{offset} + ROW_NUMBER() OVER (PARTITION BY {N("s.matter_id")} ORDER BY {ItemStage.LineOrder(db, N("s.worked_on"), N("s.id"))}), "
             + $"{N("s.worked_on, s.billed_as_id, v.category_id, v.invoice_category_id, s.billable_minutes, v.rate_value, v.currency")}, "
-            + (time ? N("v.entry_value") : "0") + $", 1, {N("v.fingerprint")}, {N("s.approval_status")} || '/' || {N("s.review_status")} "
-            + $"FROM {N("item_stage")} s JOIN {N("prebill_matter")} pm ON {N("pm.prebill_id")} = {{2}} AND {N("pm.matter_id")} = {N("s.matter_id")} "
+            + (time ? N("v.entry_value") : "0") + $", {factor}, {N("v.fingerprint")}, {N("s.approval_status")} || '/' || {N("s.review_status")} "
+            + $"FROM {N("item_stage")} s JOIN {N("prebill_matter")} pm ON {N("pm.prebill_id")} = {{{last}}} AND {N("pm.matter_id")} = {N("s.matter_id")} "
             + (time ? "" : "LEFT ") + $"JOIN {N("time_entry_valuation")} v ON {N("v.time_entry_id")} = {N("s.id")}";
-        return db.Database.ExecuteSqlRawAsync(sql, [prebillId, kind.ToString(), prebillId], ct); // each placeholder once: Oracle binds by position
+        return db.Database.ExecuteSqlRawAsync(sql, parameters, ct); // each placeholder once: Oracle binds by position
     }
 
     /// <summary>

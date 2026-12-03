@@ -35,6 +35,10 @@ internal static class PrebillEndpoints
         prebills.MapGet("/{id:guid}/lines", async (Guid id, Guid? matterId, int? matterPosition, PrebillLineKind? kind, string? after, int? at, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
             Read(await service.LinesAsync(id, matterId, matterPosition, kind, after, pageSize ?? 50, await ActorAsync(http), ct, at)))
             .RequireAuthorization().AddEndpointFilter(Visible);
+        // The Exchange Rates frozen on the Pre-bill (billing-methods-m3b.md §3.4): "Câmbio da pré-fatura".
+        prebills.MapGet("/{id:guid}/exchange-rates", async (Guid id, PrebillService service, CancellationToken ct) =>
+            await service.ExchangeRatesAsync(id, ct) is { } rates ? Results.Ok(rates) : Results.NotFound())
+            .RequireAuthorization().AddEndpointFilter(Visible);
         prebills.MapGet("/{id:guid}/history", async (Guid id, string? after, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
             Read(await service.HistoryAsync(id, after, pageSize ?? 50, await ActorAsync(http), ct)))
             .RequireAuthorization().AddEndpointFilter(Visible);

@@ -143,6 +143,15 @@ A new platform module **`src/Platform/Indicators`** ("Indicadores econômicos"; 
 
 The unit loads the rates and index values it needs **once per batch** (ADR-0047 §8). They go into a per-batch read cache: a `BoundedCache` `billing.indicators`, 4 MB, keyed by Tenant schema, batch and the Indicators version stamp, which any change to a rate or value bumps in its own transaction. A unit therefore never mixes two versions of a rate.
 
+**As built (step 4, conversion in emission, 2026-12-03).** Both emission paths (item by item and the set-based Item Stage) convert alike; `PrebillSetBasedPropertyTests` runs USD time, a USD Misto, a USD per-invoice cap and a USD Payor on both.
+- **Rates per unit, not per batch.** The unit looks each pair up once (`ExchangeRateCache`, ≤ 1 statement per pair, none in one currency) for the day it runs (`BillingClock.Today`, Brasília). The per-batch `BoundedCache` of §3.6 is not built: a cache would still read the Indicators stamp once per unit to stay fresh, the same one statement. Revisit if a batch's units ever share many pairs.
+- **Lines keep their own currency.** A time line and an instalment line keep their value in their currency (`rate_currency`) and the rate as their `factor`; the section bills `Round(value × factor)` (per group for time). Minimum, allowance and cap lines are in the Pre-bill's currency (factor 1). So no `exchange_rate_id` column on the line: its currency and the Pre-bill's name the `prebill_exchange_rate` row (unique per Pre-bill and pair).
+- **Payor currency on `prebill_payor_total`.** The Payor × Matter rows are no longer stored (prebill-review §3.8.9), so the Payor's currency and frozen rate go on its total row (`payor_currency`, `payor_rate`) and the net in its currency is `Round(net × rate)` on read (`netInCurrency` in `GET /api/prebills/{id}/payors`): a review edit that moves the net needs no extra write.
+- **Caps.** The terms keep the caps as found in the cap currency (`capInCapCurrency`) and the rate (`capRate`); emission and the re-spread convert what is reserved, carried and drawn back with the same function (`PrebillConversion.CapMoves`).
+- **API.** `GET /api/prebills/{id}/exchange-rates` (budget 2): the frozen rates for the "Câmbio da pré-fatura" panel. The Pre-bill's line grid shows "× rate = converted amount" under a converted line.
+- `missing-exchange-rate`'s detail gains `date`, the day wanted (the day before the unit ran).
+- **Open question (owner / Domain Expert): late Minimum Periods in another currency.** A period billed before and billed again for late entries (billing-arrangements §4.2) is recomputed with today's rate, against what its earlier Pre-bills billed at their own rates: the late adjustment then also absorbs the change of the exchange rate between the two Pre-bills, not only the late hours. Options: (a) keep it so (the period is billed at the rate of the Pre-bill that bills the difference); (b) recompute the period at the earlier Pre-bills' frozen rates and convert only the difference at today's. Built as (a), unchanged until answered.
+
 ### 3.7 Stored state
 
 | Table (both migrations) | Rows | Columns (main) |

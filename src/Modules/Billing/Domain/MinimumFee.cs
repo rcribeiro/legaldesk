@@ -118,13 +118,14 @@ public static class ExcessFee
     /// the average first: Parity Run <c>misto-average-rounding</c>). <see cref="MinimumResult.Billed"/> is the excess,
     /// <see cref="MinimumResult.Minimum"/> the allowance in value (0 for an hours allowance).
     /// </summary>
-    public static MinimumResult Compute(ExcessTerms terms, decimal hours, int minutes)
+    public static MinimumResult Compute(ExcessTerms terms, decimal hours, int minutes, decimal index = 1m)
     {
         hours = Money.Round(hours);
         var (allowance, excess) = terms.AllowanceKind switch
         {
-            AllowanceKind.Value => (Money.Round(terms.AllowanceValue ?? throw new ArgumentException("No allowance.", nameof(terms))),
-                Math.Max(hours - Money.Round(terms.AllowanceValue.Value), 0m)),
+            // A value in the fixed fee's currency: Round(rate × value) (billing-methods-m3b.md §3.4; SISJURI OBJ:12764).
+            AllowanceKind.Value => (Money.Round(index * (terms.AllowanceValue ?? throw new ArgumentException("No allowance.", nameof(terms)))),
+                Math.Max(hours - Money.Round(index * terms.AllowanceValue.Value), 0m)),
             AllowanceKind.Hours => (0m, Above(hours, minutes, (int)Math.Round((terms.AllowanceHours ?? throw new ArgumentException("No allowance.", nameof(terms))) * 60m))),
             _ => throw new ArgumentException("The excess has no allowance.", nameof(terms)),
         };

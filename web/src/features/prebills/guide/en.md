@@ -44,7 +44,7 @@ A time entry is on the pre-bill when it's billable, not yet billed, on a matter 
 - it was marked **non-billable**;
 - **it's already on another pre-bill in review**: an entry is never on two pre-bills at once, and a new batch never replaces a pre-bill in review;
 - the firm turned on **Hold prebills until matter review** and the entry is still **waiting for matter review**: the arrangement then gets a billing issue and no pre-bill until the review;
-- the arrangement is a **fixed fee**: time on its matters is included only when it falls in the reference period of a billed installment, as **Included in the fixed fee**, at zero (if the firm uses that option in Settings);
+- the arrangement is a **flat fee**: time on its matters is included only when it falls in the reference period of a billed installment, as **Included in the fixed fee**, at zero (if the firm uses that option in Settings);
 - the arrangement is a **minimum fee** and the entry is in a period that hasn't ended yet (it's included once the period ends) (an entry of a period already billed goes on the next pre-bill, see below).
 
 ### Minimum fee
@@ -87,6 +87,20 @@ When the arrangement has more than one **payor**, each matter has a part for eac
 Each payor's part of each matter is computed by the same rule that generated the pre-bill, every time you open it, so it always adds up to the matter's and the payor's totals.
 
 **The leftover cent.** When an amount is split, each part is rounded to the cent and the parts always add up to the exact total. The cent left over (or short) goes to the largest part; on a tie, to the arrangement's first payor, or to the matter with the lowest number. For example, R$ 100.01 split evenly gives R$ 50.00 to the first payor and R$ 50.01 to the second, in the arrangement's order.
+
+## Another currency and exchange rates
+
+A pre-bill is always in the arrangement's currency. When something on it is in another currency, it converts at the exchange rate and shows the **Pre-bill exchange rates** panel with each rate used, its day and its source (PTAX closing rate, entered by the firm, or migrated from the previous system).
+
+- **Which rate is used?** The rate of the day before the pre-bill was generated. With no rate that day (a weekend, a holiday), the rate of the last business day that has one, within the business days set (5, out of the box); the panel says "no rate on ...". A rate entered by the firm wins over the PTAX rate of the same day, unless the firm set otherwise.
+- **No rate** in that window: the arrangement gets the billing issue **Missing exchange rate**, naming the pair and the day; enter the rate in [Administration › Exchange rates and indexes](/indicators) and generate the pre-bill again.
+- **Hours** valued on a rate table in another currency: each line shows the amount in the table's currency and "× rate = converted amount". Rounding happens once per group (matter, timekeeper, rate and exchange rate), so the matter's cents can differ from adding up each converted line.
+- **Installments** of a flat fee in another currency: each installment is converted and rounded to the cent.
+- **Minimum fee** and a mixed fee's **value allowance** in another currency: the amount is converted once and rounded before it is compared with the hours.
+- **Caps** in another currency: the per-invoice cap, the carried balance and what is left of the overall cap are converted to the pre-bill's currency. What the pre-bill reserves or carries goes back in the cap's currency; when the pre-bill uses all that is left, the reservation is exactly what was left, with no cent of difference.
+- **A payor** invoiced in another currency: the **Payors** tab shows the amount in that currency below the net.
+
+The rate is saved on the pre-bill: reviewing the pre-bill does not change it.
 
 ## Matters, timekeepers and history
 

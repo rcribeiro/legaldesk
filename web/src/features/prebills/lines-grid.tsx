@@ -18,6 +18,7 @@ import { formatDuration } from "@/features/time-entries/duration";
 import { useI18n } from "@/i18n/i18n";
 
 import {
+  convertedValue,
   instalmentOf,
   LINES_PAGE,
   minimumOf,
@@ -94,7 +95,7 @@ export function LinesGrid({
   editing?: GridEditing;
 }) {
   const api = useApiClient();
-  const { m, format, date, money } = useI18n(prebillMessages);
+  const { m, format, date, money, rate } = useI18n(prebillMessages);
   const { m: e } = useI18n(editMessages);
   const scroller = useRef<HTMLDivElement>(null);
   const [pages, setPages] = useState<ReadonlyMap<number, PrebillLine[]>>(new Map());
@@ -676,6 +677,7 @@ export function LinesGrid({
                         format={format}
                         date={date}
                         money={money}
+                        rate={rate}
                         hours={hours}
                         amounts={amounts}
                         currency={currency}
@@ -729,6 +731,7 @@ function LineCells({
   format,
   date,
   money,
+  rate,
   hours,
   amounts,
   currency,
@@ -745,6 +748,7 @@ function LineCells({
   format: (text: string, values: Record<string, string>) => string;
   date: (iso: string) => string;
   money: (value: number, currency: string) => string;
+  rate: (value: number) => string;
   hours: (minutes: number) => string;
   amounts: boolean;
   currency: string;
@@ -859,6 +863,14 @@ function LineCells({
       {amounts && (
         <span role="cell" className={`text-right tabular-nums ${struck}`} title={original}>
           {line.value === null ? "—" : money(line.value, lineCurrency)}
+          {line.value !== null && line.factor !== 1 && lineCurrency !== currency && (
+            <span className="block text-xs text-muted-foreground" data-testid="prebill-line-converted">
+              {format(m.lineConverted, {
+                rate: rate(line.factor),
+                amount: money(convertedValue(line.value, line.factor), currency),
+              })}
+            </span>
+          )}
         </span>
       )}
       <span role="cell" className="flex flex-wrap gap-1">

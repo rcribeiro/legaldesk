@@ -154,6 +154,20 @@
           "optional": true
         },
         {
+          "target": "[data-tour='prebill-exchange-rates']",
+          "title": {
+            "pt-BR": "Câmbio da pré-fatura",
+            "en": "Pre-bill exchange rates",
+            "es": "Tipo de cambio de la prefactura"
+          },
+          "body": {
+            "pt-BR": "Quando a pré-fatura tem valores em outra moeda, aqui estão as taxas usadas, com o dia e a origem de cada uma. As linhas convertidas mostram a taxa e o valor na moeda da pré-fatura.",
+            "en": "When the pre-bill has amounts in another currency, these are the rates used, with each one's day and source. Converted lines show the rate and the amount in the pre-bill's currency.",
+            "es": "Cuando la prefactura tiene importes en otra moneda, aquí están los tipos usados, con el día y el origen de cada uno. Las líneas convertidas muestran el tipo y el importe en la moneda de la prefactura."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='prebill-section-states']",
           "title": {
             "pt-BR": "Casos por situação",

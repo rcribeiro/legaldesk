@@ -717,6 +717,17 @@ public sealed class PrebillPayorTotal
     public decimal Net { get; private set; }
 
     /// <summary>
+    /// The currency of this Payor's invoices when it is not the Pre-bill's (its override, billing-arrangements §1.2), and the Exchange Rate
+    /// frozen from the Pre-bill's currency to it (billing-methods-m3b.md §3.4); null in one currency.
+    /// </summary>
+    public string? PayorCurrency { get; private set; }
+
+    public decimal? PayorRate { get; private set; }
+
+    /// <summary>The net in <see cref="PayorCurrency"/>: what this Payor's invoice will bill, <c>Round(net × rate)</c>; null in one currency.</summary>
+    public decimal? NetInPayorCurrency => PayorRate is { } rate ? PrebillConversion.PayorNet(Net, rate) : null;
+
+    /// <summary>
     /// The Pre-bill's Payor × Matter rows are still stored (<c>prebill_payor_amount</c>, written before 2026-12-02) and pages read them
     /// instead of splitting on read: until the migration's check retires them, and always for Pre-bills that left review. Never true
     /// for a Pre-bill generated since (prebill-review §3.8.9).
@@ -746,12 +757,15 @@ public sealed class PrebillPayorTotal
     public MathPayor AsMathPayor() => new(PayorId, Share ?? 0m, OwnDiscountPercent);
 
     /// <summary>One row per Payor of <paramref name="amounts"/>, in position order: the sums of its rows (spec §3.8.1).</summary>
-    internal static IEnumerable<PrebillPayorTotal> Of(Guid prebillId, IEnumerable<PrebillDraftPayorAmount> amounts, IReadOnlyDictionary<Guid, SnapshotPayor> payors, DateTimeOffset now) =>
+    internal static IEnumerable<PrebillPayorTotal> Of(
+        Guid prebillId, IEnumerable<PrebillDraftPayorAmount> amounts, IReadOnlyDictionary<Guid, SnapshotPayor> payors, DateTimeOffset now,
+        IReadOnlyDictionary<Guid, (string Currency, decimal Rate)>? currencies = null) =>
         amounts.GroupBy(a => (a.PayorId, a.PayorPosition)).OrderBy(g => g.Key.PayorPosition).Select(g =>
         {
             var gross = g.Sum(a => a.Gross);
             var discounts = g.Sum(a => a.Discounts);
             var payor = payors.GetValueOrDefault(g.Key.PayorId);
+            (string Currency, decimal Rate)? other = currencies is not null && currencies.TryGetValue(g.Key.PayorId, out var c) ? c : null;
             return new PrebillPayorTotal
             {
                 Id = Guid.CreateVersion7(now),
@@ -764,6 +778,8 @@ public sealed class PrebillPayorTotal
                 Gross = gross,
                 Discounts = discounts,
                 Net = gross - discounts,
+                PayorCurrency = other?.Currency,
+                PayorRate = other?.Rate,
             };
         });
 }

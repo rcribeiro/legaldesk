@@ -74,6 +74,8 @@ export function useI18n<T extends Record<string, string>>(messages: Record<Local
       count: (value: number) => new Intl.NumberFormat(intl, { maximumFractionDigits: 0 }).format(value),
       number: (value: number, digits = 2) =>
         new Intl.NumberFormat(intl, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value),
+      /** An exchange rate or factor: up to 10 decimal places, none forced (5,1234; 0,1951828864). */
+      rate: (value: number) => new Intl.NumberFormat(intl, { maximumFractionDigits: 10 }).format(value),
       money: (value: number, currency = "BRL") =>
         new Intl.NumberFormat(intl, { style: "currency", currency }).format(value),
     };

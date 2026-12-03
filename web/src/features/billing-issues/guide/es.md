@@ -11,7 +11,8 @@ Un **pendiente de facturación** es algo que impide al estudio facturar correcta
 La generación de prefacturas también registra aquí lo que impide la prefactura de un acuerdo. Ese **acuerdo queda sin prefactura**, y los demás del lote siguen normalmente. Reúne todas las causas que encuentra de una vez, para que las corrijas en una sola pasada:
 
 - **Sin tarifa en la tabla**, **sin período del profesional** o **asunto sin tabla de honorarios**: algún registro no tiene tarifa horaria. La pendiente dice cuántos registros y profesionales.
-- **Monedas distintas** o **sin tipo de cambio**: las horas de un asunto están en tablas de monedas distintas, o en una moneda distinta de la del acuerdo. Por ahora la prefactura sale solo en la moneda del acuerdo.
+- **Monedas distintas**: las horas de un asunto están en tablas de monedas distintas; usa una sola tabla por asunto.
+- **Falta el tipo de cambio**: la prefactura debe convertir un importe (horas de una tabla en otra moneda, una cuota, un valor mínimo, un tope o un pagador en otra moneda) y el par no tiene cotización el día anterior a la generación ni en los días hábiles previos. La pendiente indica el par y el día; ingresa la cotización en Tipos de cambio e índices y vuelve a generar.
 - **Descuentos mayores que el monto**: los descuentos del acuerdo superarían los honorarios.
 - **Acuerdo incompleto**, **honorario fijo incompleto** o **cuota sin aprobar**: falta algo en el acuerdo, o exige aprobar las cuotas y una que vence en el período aún no se aprobó.
 - **Horas esperando revisión por asunto**: el despacho activó **Retener prefacturas hasta la revisión por asunto** (en Configuración) y algún registro del período aún no se revisó.
