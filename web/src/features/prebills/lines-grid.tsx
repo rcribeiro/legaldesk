@@ -166,9 +166,8 @@ export function LinesGrid({
   });
   const offset = region ? margin : 0;
   // Until the page is scrolled down to the rows, the footer gives the section's count, not a position.
-  const rowsInView =
-    !region ||
-    (virtualizer.scrollOffset ?? 0) + (virtualizer.scrollRect?.height ?? 0) > offset + HEADER_HEIGHT + ROW_HEIGHT;
+  // Read from the region itself (each scroll renders the grid again): the virtualizer's own size lags on a short section.
+  const rowsInView = !region || region.scrollTop + region.clientHeight > offset + HEADER_HEIGHT;
   const items = virtualizer.getVirtualItems();
   const first = Math.floor((items[0]?.index ?? 0) / LINES_PAGE);
   const last = Math.floor((items.at(-1)?.index ?? 0) / LINES_PAGE);
