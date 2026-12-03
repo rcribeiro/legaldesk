@@ -204,9 +204,17 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
                 var mixed = await after.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking().SingleAsync(a => a.LegacySource == "ssjr.pasta", ct);
                 Assert.Equal(new FixedFeeTerms
                 {
-                    Currency = "BRL", BaseValue = 30000m, BaseDate = new DateOnly(2025, 1, 15), PeriodicityMonths = 1, ReferenceStart = new DateOnly(2025, 1, 1),
-                    ReferenceEnd = new DateOnly(2025, 12, 31), FirstDueDate = new DateOnly(2025, 2, 5), Correction = FixedFeeCorrection.Index, CorrectionIndex = "IGPM",
-                    CorrectionPeriodicityMonths = 1, Description = "Honorário mensal fictício",
+                    Currency = "BRL",
+                    BaseValue = 30000m,
+                    BaseDate = new DateOnly(2025, 1, 15),
+                    PeriodicityMonths = 1,
+                    ReferenceStart = new DateOnly(2025, 1, 1),
+                    ReferenceEnd = new DateOnly(2025, 12, 31),
+                    FirstDueDate = new DateOnly(2025, 2, 5),
+                    Correction = FixedFeeCorrection.Index,
+                    CorrectionIndex = "IGPM",
+                    CorrectionPeriodicityMonths = 1,
+                    Description = "Honorário mensal fictício",
                 }, mixed.FixedFee);
                 Assert.Equal(30000m, mixed.Excess.AllowanceValue);
                 var under = await after.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()

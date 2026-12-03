@@ -445,7 +445,8 @@ internal sealed partial class BillingArrangementsPreload
             }
 
             var terms = MethodTermsFor(mother with { CapCurrency = _sisjuriCurrencies.IsoFor(mother.CapCurrency), UpdatedBase = fixedTerms.Corrected ? null : mother.UpdatedBase },
-                FeeTypeFor(mother)) with { FixedFee = fixedTerms.Terms };
+                FeeTypeFor(mother)) with
+            { FixedFee = fixedTerms.Terms };
             if (terms.Invalid is { } invalidTerms)
             {
                 Find(mother.Key, MatterPayorIssues.MethodTermsInvalid, invalidTerms);
