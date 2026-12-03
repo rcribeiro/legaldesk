@@ -223,8 +223,13 @@ public sealed class PrebillConversionApiTests(DatabaseFixture database)
         {
             var t = new JsonObject
             {
-                ["currency"] = "BRL", ["baseValue"] = 1000m, ["baseDate"] = "2026-12-01", ["periodicityMonths"] = 1, ["referenceStart"] = "2027-01-01",
-                ["referenceEnd"] = "2027-04-30", ["firstDueDate"] = "2027-02-05",
+                ["currency"] = "BRL",
+                ["baseValue"] = 1000m,
+                ["baseDate"] = "2026-12-01",
+                ["periodicityMonths"] = 1,
+                ["referenceStart"] = "2027-01-01",
+                ["referenceEnd"] = "2027-04-30",
+                ["firstDueDate"] = "2027-02-05",
             };
             change(t);
             return t;
@@ -387,8 +392,16 @@ public sealed class PrebillConversionApiTests(DatabaseFixture database)
             // M5: Valor mínimo R$ 1.000,00 a month from February 2027, corrected quarterly by the IPCA from 15/10/2026.
             JsonObject Corrected(decimal value, string firstDue) => new()
             {
-                ["currency"] = "BRL", ["baseValue"] = value, ["baseDate"] = "2026-10-15", ["periodicityMonths"] = 1, ["referenceStart"] = "2027-02-01",
-                ["referenceEnd"] = "2027-12-31", ["firstDueDate"] = firstDue, ["correction"] = "Index", ["correctionIndex"] = "IPCA", ["correctionPeriodicityMonths"] = 3,
+                ["currency"] = "BRL",
+                ["baseValue"] = value,
+                ["baseDate"] = "2026-10-15",
+                ["periodicityMonths"] = 1,
+                ["referenceStart"] = "2027-02-01",
+                ["referenceEnd"] = "2027-12-31",
+                ["firstDueDate"] = firstDue,
+                ["correction"] = "Index",
+                ["correctionIndex"] = "IPCA",
+                ["correctionPeriodicityMonths"] = 3,
             };
             CorrectedMinimum = await PutAsync(matters[4], Type("MINIMO"), b => b["fixedFee"] = Corrected(1000m, "2027-03-05"));
 
@@ -405,8 +418,16 @@ public sealed class PrebillConversionApiTests(DatabaseFixture database)
             {
                 b["fixedFee"] = new JsonObject
                 {
-                    ["currency"] = "BRL", ["baseValue"] = 1000m, ["baseDate"] = "2026-12-01", ["periodicityMonths"] = 1, ["referenceStart"] = "2027-01-01",
-                    ["referenceEnd"] = "2027-04-30", ["firstDueDate"] = "2027-02-05", ["correction"] = "ConversionTable", ["correctionRateFrom"] = "USD", ["correctionRateTo"] = "BRL",
+                    ["currency"] = "BRL",
+                    ["baseValue"] = 1000m,
+                    ["baseDate"] = "2026-12-01",
+                    ["periodicityMonths"] = 1,
+                    ["referenceStart"] = "2027-01-01",
+                    ["referenceEnd"] = "2027-04-30",
+                    ["firstDueDate"] = "2027-02-05",
+                    ["correction"] = "ConversionTable",
+                    ["correctionRateFrom"] = "USD",
+                    ["correctionRateTo"] = "BRL",
                 };
                 b["instalmentsNeedApproval"] = false;
             });
