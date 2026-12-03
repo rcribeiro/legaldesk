@@ -2,6 +2,7 @@
 
 **Status:** Approved by the product owner on 2026-12-03, with every recommendation of §13. It supersedes `docs/specs/prebill-review.md` §3.15 (Screens) and amends the definition of `edited` in its §3.1 (§8 here). Behaviour of each act (rules, refusals, recompute, Permissions, API) stays as `docs/specs/prebill-review.md` defines it; this Spec decides where each act lives on the screen and how it is reached. The platform-wide list rules of §9 are in `docs/ux/reference-patterns.md`.
 **Mockup:** a self-contained HTML mockup with fictional data (persona switch for Bruno, Carla and Diego; `?` lists the shortcuts), shared with the owner on 2026-12-03. Where the mockup and this Spec differ, this Spec wins.
+**Companion:** `docs/specs/ux-v2-other-screens.md` applies this design to Revisão por caso, the Timesheet and the record forms, reusing the components built here.
 **Inputs:**
 - the owner's test of Pre-bill 9 (90,000 lines, 2026-12-03);
 - the owner's UX rules of 2026-12-03 (one scroll level, pager always visible, LegalDesk 12 density, few clicks to edit);
