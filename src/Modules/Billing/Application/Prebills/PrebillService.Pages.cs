@@ -316,42 +316,6 @@ internal sealed partial class PrebillService
         return Outcome<PrebillProfessionalPage>.Ok(new PrebillProfessionalPage(page, next, pageSize));
     }
 
-    /// <summary>
-    /// Deprecated, for the page of milestone 2 until the summary-first page ships (§8 step 4): the first 500 sections with every
-    /// discount line and every Payor's part, read from the stored rows while the Pre-bill has them, else computed on read.
-    /// </summary>
-    private async Task<(List<PrebillSectionView> Sections, bool Truncated, List<PrebillPayorAmountView> PayorAmounts)> LegacySectionsAsync(Guid id, bool amounts, CancellationToken ct)
-    {
-        const int Max = 500;
-        var sections = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id).OrderBy(s => s.Position).Take(Max + 1).Select(SectionColumns).ToListAsync(ct);
-        var truncated = sections.Count > Max;
-        sections = sections.Take(Max).ToList();
-        var shown = sections.Select(s => s.MatterId).ToList();
-        var lines = (await db.PrebillDiscounts.AsNoTracking().Where(d => d.PrebillId == id && shown.Contains(d.MatterId)).ToListAsync(ct)).ToLookup(d => d.MatterId);
-        var payors = await db.PrebillPayorTotals.AsNoTracking().Where(t => t.PrebillId == id).OrderBy(t => t.PayorPosition).ToListAsync(ct);
-        var stored = payors.Any(t => t.SplitStored)
-            ? (await db.PrebillPayorAmounts.AsNoTracking().Where(a => a.PrebillId == id && shown.Contains(a.MatterId)).ToListAsync(ct)).ToLookup(a => (a.MatterId, a.PayorPosition))
-            : null;
-        var positions = payors.ToDictionary(p => p.PayorId, p => p.PayorPosition);
-        var info = shown.Count == 0 ? new Dictionary<Guid, Legal.Contracts.MatterSummary>() : await matters.GetAsync(shown, ct);
-        var views = new List<PrebillSectionView>();
-        var parts = new List<PrebillPayorAmountView>();
-        foreach (var s in sections)
-        {
-            var own = lines[s.MatterId].ToList();
-            var row = SectionRow(s, info, amounts);
-            views.Add(new PrebillSectionView(row.MatterId, row.MatterCode, row.MatterTitle, row.Position, row.Lines, row.Minutes, row.FeesGross, row.Discounts, row.FeesNet,
-                own.OrderBy(d => d.Position).ThenBy(d => d.Month).ThenBy(d => d.PayorId is { } p ? positions.GetValueOrDefault(p) : 0).Select(d => DiscountView(d, amounts)).ToList()));
-            var split = stored is null
-                ? Split(s.FeesGross, own, payors)
-                : payors.Select(p => (stored[(s.MatterId, p.PayorPosition)].Sum(a => a.Gross), stored[(s.MatterId, p.PayorPosition)].Sum(a => a.Discounts))).ToArray();
-            parts.AddRange(payors.Select((p, i) => new PrebillPayorAmountView(p.PayorId, p.PayorPosition, s.MatterId, "Fees",
-                amounts ? split[i].Item1 : null, amounts ? split[i].Item2 : null, amounts ? split[i].Item1 - split[i].Item2 : null)));
-        }
-
-        return (views, truncated, parts);
-    }
-
     private static readonly System.Linq.Expressions.Expression<Func<PrebillMatter, SectionData>> SectionColumns =
         s => new SectionData(s.MatterId, s.Position, s.Lines, s.Minutes, s.FeesGross, s.Discounts, s.FeesNet);
 

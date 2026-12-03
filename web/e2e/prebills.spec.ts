@@ -5,7 +5,8 @@ import { accessToken, signIn } from "./sign-in";
 
 /**
  * Pre-bill screens (docs/specs/prebill-emission.md §3.13, example 18): the Faturista generates a fixed-fee arrangement's
- * Pre-bill from "Gerar pré-faturas", follows the batch, opens the Pre-bill, pages its lines and cancels it with a reason;
+ * Pre-bill from "Gerar pré-faturas", follows the batch, opens the Pre-bill (summary, tabs, its Matter's own page with the
+ * virtualized lines) and cancels it with a reason;
  * a lawyer has no menu and no access, a Sócio revisor sees the Pre-bill with "Cancelar" disabled and why. Set up through the
  * API with an administrator's session, on the shared demo Tenant, with unique names. Synthetic data only.
  */
@@ -43,15 +44,27 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
   await expect(unit).toContainText("Gerada");
   await unit.getByRole("link", { name: /Pré-fatura \d+/ }).click();
 
-  // The Pre-bill: header, the fixed fee's total, its Matter with instalment 1 on the first page of lines.
+  // The Pre-bill, summary first (prebill-review §3.15): header, the fixed fee's total, its one Payor, then the tabs.
   await expect(page.getByRole("heading", { level: 1, name: /Pré-fatura \d+/ })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 }).getByText("Em revisão")).toBeVisible();
-  await expect(page.getByTestId("prebill-section")).toHaveCount(1);
   await expect(page.locator("[data-tour='prebill-totals']")).toContainText("1.000,00");
-  await page.getByRole("button", { name: /Ver lançamentos/ }).click();
+  await expect(page.getByTestId("prebill-counts")).toContainText("Casos: 1");
+  await expect(page.getByTestId("prebill-top-payors").getByRole("listitem")).toHaveCount(1);
+  await page.getByRole("tab", { name: "Histórico" }).click();
+  await expect(page.getByTestId("prebill-history")).toContainText("Gerada");
+  await page.getByRole("tab", { name: "Pagadores" }).click();
+  await expect(page.getByTestId("prebill-payor")).toHaveCount(1);
+  await page.getByRole("button", { name: "Ver casos e condições" }).click();
+  await expect(page.getByTestId("prebill-payor-matters")).toContainText("1.000,00");
+  await page.getByRole("tab", { name: "Casos" }).click();
+
+  // Its Matter opens on its own page: instalment 1 in the virtualized lines grid, and back to the Pre-bill.
+  await expect(page.getByTestId("prebill-section")).toHaveCount(1);
+  await page.getByTestId("prebill-section").getByRole("link", { name: "Abrir" }).click();
+  await expect(page).toHaveURL(/\/prebills\/[^/]+\/matters\//);
   await expect(page.getByTestId("prebill-line")).toHaveCount(1);
   await expect(page.getByTestId("prebill-line")).toContainText("Parcela 1");
-  await expect(page.getByTestId("prebill-history")).toContainText("Gerada");
+  await page.getByRole("link", { name: /Pré-fatura \d+/ }).click();
 
   // Cancel with a reason (a DS dialog, never the browser's prompt): confirmed by a banner and the new state.
   await page.getByRole("button", { name: "Cancelar pré-fatura" }).click();
