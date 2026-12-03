@@ -31,7 +31,7 @@ test("normalize drops accents, case and extra spaces", () => {
 });
 
 test("an empty search shows every item the User may see", () => {
-  assert.equal(names(filterNav(NAV_GROUPS, "", labelOf, admin)).length, 30); // + Lotes de pré-faturas, Férias, Lançamentos vinculados, Termos de substituição, Cotações e índices
+  assert.equal(names(filterNav(NAV_GROUPS, "", labelOf, admin)).length, 31); // + Lotes de pré-faturas, Férias, Lançamentos vinculados, Termos de substituição, Cotações e índices, Séries de faturas
   assert.deepEqual(names(filterNav(NAV_GROUPS, "perfis", labelOf, (p) => p === "profiles.manage")), ["profiles"]);
   assert.deepEqual(names(filterNav(NAV_GROUPS, "", labelOf, lawyer)), [
     "clients",
