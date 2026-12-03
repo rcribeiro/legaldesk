@@ -106,11 +106,11 @@ A página de um caso mostra os totais e os descontos do caso e, em **Lançamento
 
 Na aba **Instruções** da pré-fatura e na página de cada caso você deixa três tipos de texto:
 
-- **Instrução ao faturamento**: um recado interno para a equipe de faturamento ("faturar só em janeiro", "conferir o pedido de compra"). Não sai na fatura. Pode haver várias, na pré-fatura, num caso, num pagador ou num lançamento.
+- **Instrução ao faturamento**: um recado interno para a equipe de faturamento ("faturar só em janeiro", "conferir o pedido de compra"). Não sai na fatura. Pode haver várias, na pré-fatura ou num caso.
 - **Texto da fatura**: a redação impressa na fatura, um para a pré-fatura e um para cada caso.
 - **Frase de serviço**: a frase que descreve o serviço na nota fiscal de serviço, uma para a pré-fatura e uma para cada caso.
 
-**Quem vê e onde aparece.** Quem pode abrir a pré-fatura vê todas as instruções e textos dela; só quem tem a permissão **Revisar qualquer pré-fatura** escreve, edita e exclui. A aba **Instruções** da pré-fatura mostra tudo: o que vale para a pré-fatura inteira, para um pagador, para um caso ou para um lançamento, cada um com a indicação de onde vale. A página de um caso mostra só as instruções e os textos daquele caso e dos lançamentos dele. As instruções ao faturamento nunca saem na fatura; o texto da fatura e a frase de serviço são os que serão impressos quando a fatura for emitida.
+**Quem vê e onde aparece.** Quem pode abrir a pré-fatura vê todas as instruções e textos dela; só quem tem a permissão **Revisar qualquer pré-fatura** escreve, edita e exclui. A aba **Instruções** da pré-fatura mostra tudo, cada um com a indicação de onde vale: a pré-fatura inteira ou um caso. A página de um caso mostra só as instruções e os textos daquele caso. Você escreve na aba **Instruções** o que vale para a pré-fatura inteira, e na página do caso o que vale para ele. As instruções ao faturamento nunca saem na fatura; o texto da fatura e a frase de serviço são os que serão impressos quando a fatura for emitida.
 
 **Compor a partir das descrições** monta o texto da fatura do caso com as descrições dos lançamentos, na ordem das datas, separadas por ponto; **Usar a redação da regra** traz o texto de redação cadastrado na regra de faturamento. Nos dois casos o texto aparece na caixa para você revisar e só é gravado quando você clica em **Adicionar**. O texto tem até 4.000 caracteres; se as descrições passarem disso, a composição para no limite e avisa.
 

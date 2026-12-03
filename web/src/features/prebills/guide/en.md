@@ -106,11 +106,11 @@ A matter's page shows the matter's totals and discounts and, under **Entries**, 
 
 On the pre-bill's **Instructions** tab and on each matter's page you can leave three kinds of text:
 
-- **Billing instruction**: an internal note for the billing team ("bill only in January", "check the purchase order"). It never prints on the invoice. There can be several, on the pre-bill, a matter, a payor or a time entry.
+- **Billing instruction**: an internal note for the billing team ("bill only in January", "check the purchase order"). It never prints on the invoice. There can be several, on the pre-bill or on a matter.
 - **Invoice text**: the narrative printed on the invoice, one for the pre-bill and one for each matter.
 - **Service phrase**: the phrase that describes the service on the service tax invoice, one for the pre-bill and one for each matter.
 
-**Who sees them and where they show.** Anyone who can open the pre-bill sees all its instructions and texts; only users with the **Review any prebill** permission write, edit and delete them. The pre-bill's **Instructions** tab shows everything: what applies to the whole pre-bill, to a payor, to a matter or to a time entry, each labeled with where it applies. A matter's page shows only the instructions and texts of that matter and its time entries. Billing instructions never print on the invoice; the invoice text and the service phrase are the ones that will print when the invoice is issued.
+**Who sees them and where they show.** Anyone who can open the pre-bill sees all its instructions and texts; only users with the **Review any prebill** permission write, edit and delete them. The pre-bill's **Instructions** tab shows everything, each labeled with where it applies: the whole pre-bill or a matter. A matter's page shows only that matter's instructions and texts. Write what applies to the whole pre-bill on the **Instructions** tab, and what applies to a matter on that matter's page. Billing instructions never print on the invoice; the invoice text and the service phrase are the ones that will print when the invoice is issued.
 
 **Compose from the narratives** builds the matter's invoice text from its time entries' narratives, in date order, separated by periods; **Use the arrangement's invoice narrative** brings the narrative saved on the billing arrangement. Either way the text appears in the box for you to review, and it is saved only when you click **Add**. A text holds up to 4,000 characters; if the narratives run longer, composing stops at the limit and says so.
 

@@ -106,11 +106,11 @@ La página de un asunto muestra los totales y los descuentos del asunto y, en **
 
 En la pestaña **Instrucciones** de la prefactura y en la página de cada asunto puedes dejar tres tipos de texto:
 
-- **Instrucción a facturación**: una nota interna para el equipo de facturación ("facturar recién en enero", "revisar la orden de compra"). No se imprime en la factura. Puede haber varias, en la prefactura, en un asunto, en un pagador o en un registro.
+- **Instrucción a facturación**: una nota interna para el equipo de facturación ("facturar recién en enero", "revisar la orden de compra"). No se imprime en la factura. Puede haber varias, en la prefactura o en un asunto.
 - **Texto de la factura**: la redacción impresa en la factura, uno para la prefactura y uno para cada asunto.
 - **Frase de servicio**: la frase que describe el servicio en la factura de servicios, una para la prefactura y una para cada asunto.
 
-**Quién los ve y dónde aparecen.** Quien puede abrir la prefactura ve todas sus instrucciones y textos; solo quien tiene el permiso **Revisar cualquier prefactura** los escribe, edita y elimina. La pestaña **Instrucciones** de la prefactura muestra todo: lo que vale para toda la prefactura, para un pagador, para un asunto o para un registro, cada uno con la indicación de dónde vale. La página de un asunto muestra solo las instrucciones y los textos de ese asunto y de sus registros. Las instrucciones a facturación nunca se imprimen en la factura; el texto de la factura y la frase de servicio son los que se imprimirán cuando se emita la factura.
+**Quién los ve y dónde aparecen.** Quien puede abrir la prefactura ve todas sus instrucciones y textos; solo quien tiene el permiso **Revisar cualquier prefactura** los escribe, edita y elimina. La pestaña **Instrucciones** de la prefactura muestra todo, cada uno con la indicación de dónde vale: toda la prefactura o un asunto. La página de un asunto muestra solo las instrucciones y los textos de ese asunto. Escribe en la pestaña **Instrucciones** lo que vale para toda la prefactura, y en la página del asunto lo que vale para él. Las instrucciones a facturación nunca se imprimen en la factura; el texto de la factura y la frase de servicio son los que se imprimirán cuando se emita la factura.
 
 **Componer a partir de las descripciones** arma el texto de la factura del asunto con las descripciones de sus registros, en orden de fecha, separadas por punto; **Usar la redacción del acuerdo** trae la redacción guardada en el acuerdo de facturación. En ambos casos el texto aparece en el cuadro para que lo revises, y solo se guarda cuando haces clic en **Agregar**. Un texto tiene hasta 4.000 caracteres; si las descripciones pasan de eso, la composición se detiene en el límite y lo avisa.
 

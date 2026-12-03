@@ -35,6 +35,10 @@ test("the Faturista writes instructions and invoice texts; a reviewing partner o
   await panel.getByTestId("instruction-text").fill("Honorários fixos do período");
   await panel.getByRole("button", { name: "Adicionar" }).click();
   await expect(panel.getByTestId("instructions-list")).toContainText("Honorários fixos do período");
+  // A second invoice text for the pre-bill is refused, and the banner says to edit the one there (409 text-exists).
+  await panel.getByTestId("instruction-text").fill("Outro texto da fatura");
+  await panel.getByRole("button", { name: "Adicionar" }).click();
+  await expect(panel.getByRole("alert").filter({ hasText: "A pré-fatura já tem esse texto." })).toBeVisible();
   await panel.getByRole("button", { name: /Replicar para os casos/ }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Replicar para os casos" }).click();
   await expect(panel.getByRole("status").filter({ hasText: /Texto replicado: 1 casos receberam/ })).toBeVisible();

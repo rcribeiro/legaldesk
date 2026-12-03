@@ -172,9 +172,9 @@
             "es": "Instrucciones y textos de la factura"
           },
           "body": {
-            "pt-BR": "Aqui ficam todas as instruções da pré-fatura, de qualquer caso, pagador ou lançamento, e o texto da fatura da pré-fatura inteira.",
-            "en": "Every instruction of the pre-bill is here, from any matter, payor or time entry, with the invoice text of the whole pre-bill.",
-            "es": "Aquí están todas las instrucciones de la prefactura, de cualquier asunto, pagador o registro, y el texto de la factura de toda la prefactura."
+            "pt-BR": "Aqui ficam todas as instruções e textos da pré-fatura e dos casos. Os da pré-fatura inteira você escreve aqui; os de um caso, na página dele.",
+            "en": "Every instruction and text of the pre-bill and its matters is here. Write those for the whole pre-bill here; those for a matter, on its page.",
+            "es": "Aquí están todas las instrucciones y textos de la prefactura y de sus asuntos. Los de toda la prefactura los escribes aquí; los de un asunto, en su página."
           },
           "optional": true
         },
@@ -228,9 +228,9 @@
             "es": "Instrucciones escritas"
           },
           "body": {
-            "pt-BR": "Cada instrução mostra o tipo, onde vale (pré-fatura, caso, pagador ou lançamento), quem a escreveu e quando. Edite ou exclua pelos botões ao lado.",
-            "en": "Each instruction shows its kind, where it applies (pre-bill, matter, payor or time entry), who wrote it and when. Edit or delete it with the buttons beside it.",
-            "es": "Cada instrucción muestra el tipo, dónde vale (prefactura, asunto, pagador o registro), quién la escribió y cuándo. Edítala o elimínala con los botones de al lado."
+            "pt-BR": "Cada instrução mostra o tipo, onde vale (a pré-fatura ou um caso), quem a escreveu e quando. Edite ou exclua pelos botões ao lado.",
+            "en": "Each instruction shows its kind, where it applies (the pre-bill or a matter), who wrote it and when. Edit or delete it with the buttons beside it.",
+            "es": "Cada instrucción muestra el tipo, dónde vale (la prefactura o un asunto), quién la escribió y cuándo. Edítala o elimínala con los botones de al lado."
           },
           "optional": true
         },
@@ -367,9 +367,9 @@
             "es": "Instrucciones escritas"
           },
           "body": {
-            "pt-BR": "Cada instrução mostra o tipo, onde vale (pré-fatura, caso, pagador ou lançamento), quem a escreveu e quando. Edite ou exclua pelos botões ao lado.",
-            "en": "Each instruction shows its kind, where it applies (pre-bill, matter, payor or time entry), who wrote it and when. Edit or delete it with the buttons beside it.",
-            "es": "Cada instrucción muestra el tipo, dónde vale (prefactura, asunto, pagador o registro), quién la escribió y cuándo. Edítala o elimínala con los botones de al lado."
+            "pt-BR": "Cada instrução mostra o tipo, onde vale (a pré-fatura ou um caso), quem a escreveu e quando. Edite ou exclua pelos botões ao lado.",
+            "en": "Each instruction shows its kind, where it applies (the pre-bill or a matter), who wrote it and when. Edit or delete it with the buttons beside it.",
+            "es": "Cada instrucción muestra el tipo, dónde vale (la prefactura o un asunto), quién la escribió y cuándo. Edítala o elimínala con los botones de al lado."
           },
           "optional": true
         },

@@ -14,6 +14,7 @@ import { useI18n } from "@/i18n/i18n";
 
 import type { Page } from "./api";
 import { instructionMessages, type InstructionMessages } from "./instruction-messages";
+import { instructionFailure } from "./instruction-outcome";
 import { useGet } from "./use-get";
 
 export type InstructionKind = "Instruction" | "InvoiceText" | "ServicePhrase";
@@ -29,6 +30,8 @@ export type PrebillInstruction = {
   lineId: string | null;
   sourceId: string | null;
   payorPosition: number | null;
+  /** An instalment line's number ("3/12"), for instalment-level rows. */
+  instalmentNumber: string | null;
   text: string;
   createdBy: string;
   createdAt: string;
@@ -70,23 +73,20 @@ export function InstructionsPanel({
   const [kind, setKind] = useState<InstructionKind>("Instruction");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [overwrite, setOverwrite] = useState(false);
   const reload = () => setVersion((v) => v + 1);
-  const hasPrebillText = list.items.some((i) => i.level === "Prebill" && i.kind === "InvoiceText");
+  // Whether the Pre-bill has its own invoice text, asked of the server (one row at most), not of the pages loaded so far.
+  const prebillText = useGet<Page<PrebillInstruction>>(
+    matterId ? null : `${base}?level=Prebill&kind=InvoiceText&pageSize=1`,
+    version,
+  );
+  const hasPrebillText = prebillText.status === "ok" && prebillText.data.items.length > 0;
 
-  function fail(status: number, code?: string) {
-    setBanner({
-      error: true,
-      text:
-        code === "text-exists"
-          ? m.exists
-          : code === "invalid-state"
-            ? m.notInReview
-            : status === 409
-              ? m.stale
-              : m.error,
-    });
+  function fail(r: { status: number; code?: string; problems: { code: string }[] }) {
+    const why = instructionFailure(r.status, r.code, r.problems, matterId !== undefined);
+    setBanner({ error: true, text: m[`failure.${why}`] });
     reload();
   }
 
@@ -95,15 +95,17 @@ export function InstructionsPanel({
     const body = matterId ? { level: "Matter", matterId, kind, text } : { level: "Prebill", kind, text };
     const r = await api.post<PrebillInstruction[]>(base, body, { "Idempotency-Key": crypto.randomUUID() });
     setBusy(false);
-    if (!r.ok) return fail(r.status, codeOf(r.message, r.problems));
+    if (!r.ok) return fail(r);
     setText("");
     setBanner({ error: false, text: m.saved });
     reload();
   }
 
   async function save(item: PrebillInstruction, value: string) {
+    setSaving(true);
     const r = await api.put<PrebillInstruction>(`${base}/${item.id}`, { version: item.version, text: value });
-    if (!r.ok) return fail(r.status, codeOf(r.message, r.problems));
+    setSaving(false);
+    if (!r.ok) return fail(r);
     setEditing(null);
     setBanner({ error: false, text: m.saved });
     reload();
@@ -115,7 +117,7 @@ export function InstructionsPanel({
     )
       return;
     const r = await api.del(`${base}/${item.id}?version=${item.version}`);
-    if (!r.ok) return fail(r.status, codeOf(r.message, r.problems));
+    if (!r.ok) return fail(r);
     setBanner({ error: false, text: m.removed });
     reload();
   }
@@ -125,7 +127,7 @@ export function InstructionsPanel({
       matterId,
       source,
     });
-    if (!r.ok) return fail(r.status);
+    if (!r.ok) return fail(r);
     setKind("InvoiceText");
     setText(r.data.text);
     setBanner({
@@ -150,7 +152,7 @@ export function InstructionsPanel({
       kind: "InvoiceText",
       overwrite,
     });
-    if (!r.ok) return fail(r.status, codeOf(r.message, r.problems));
+    if (!r.ok) return fail(r);
     setBanner({
       error: false,
       text: format(m.replicated, {
@@ -320,7 +322,7 @@ export function InstructionsPanel({
                   className="flex flex-col gap-2"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    if (editing.text.trim().length > 0) void save(item, editing.text);
+                    if (editing.text.trim().length > 0 && !saving) void save(item, editing.text);
                   }}
                 >
                   <Textarea
@@ -328,10 +330,19 @@ export function InstructionsPanel({
                     value={editing.text}
                     maxLength={MAX}
                     rows={4}
+                    aria-describedby={`instruction-edit-count-${item.id}`}
                     onChange={(e) => setEditing({ id: item.id, text: e.target.value })}
                   />
+                  <p id={`instruction-edit-count-${item.id}`} className="text-xs text-muted-foreground">
+                    {format(m.textCount, { n: String(editing.text.trim().length) })}
+                  </p>
                   <div className="flex gap-2">
-                    <Button type="submit" size="sm" disabled={editing.text.trim().length === 0}>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={saving || editing.text.trim().length === 0}
+                      aria-busy={saving}
+                    >
                       {m.save}
                     </Button>
                     <Button type="button" variant="outline" size="sm" onClick={() => setEditing(null)}>
@@ -376,15 +387,13 @@ function levelText(
       return item.matterCode
         ? `${format(m["level.Matter"], { code: item.matterCode })} · ${m["level.Line"]}`
         : m["level.Line"];
-    case "Instalment":
-      return m["level.Instalment"];
+    case "Instalment": {
+      const instalment = format(m["level.Instalment"], { n: item.instalmentNumber ?? "" }).trim();
+      return item.matterCode ? `${format(m["level.Matter"], { code: item.matterCode })} · ${instalment}` : instalment;
+    }
     default:
       return m["level.Prebill"];
   }
-}
-
-function codeOf(_message: string, problems: { code: string }[]): string | undefined {
-  return problems[0]?.code;
 }
 
 /**
