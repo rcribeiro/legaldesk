@@ -572,6 +572,16 @@ public sealed class PrebillLine
             (minutes, billedAsId, day, categoryId, invoiceCategoryId, rate, rateCurrency, value, fingerprint, reviewState);
     }
 
+    /// <summary>
+    /// <i>Voltar ao original</i> put every field back (§3.1): the line is no longer edited and drops its originals, which its next edit
+    /// copies again from the entry (the same values).
+    /// </summary>
+    internal void BackToOriginal()
+    {
+        Edited = false;
+        (OriginalMinutes, OriginalBillable, OriginalBilledAsId, OriginalDay, OriginalActivityTypeId, OriginalValue) = (null, null, null, null, null, null);
+    }
+
     /// <summary>An edit that changes no amount (Narrative, Productive Time, review state): only the review state shown and the originals.</summary>
     internal void Touch((int? Minutes, bool Billable, Guid BilledAsId, DateOnly Day, Guid ActivityTypeId)? original, string reviewState)
     {

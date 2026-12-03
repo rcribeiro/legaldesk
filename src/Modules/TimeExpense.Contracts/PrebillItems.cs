@@ -137,6 +137,12 @@ public sealed record PrebillEditResult(Guid EntryId, string? Code, string? Messa
     /// <summary>For <c>restore-original</c>: the fields that differ from the original but stayed, for want of their Permission.</summary>
     public IReadOnlyList<string>? Kept { get; init; }
 
+    /// <summary>
+    /// For <c>restore-original</c>: every field the line keeps an original of is back to it, and so are the Narrative and the Productive
+    /// Time if this Pre-bill changed them; the line is then no longer edited (docs/specs/prebill-review.md §3.1).
+    /// </summary>
+    public bool BackToOriginal { get; init; }
+
     public bool Ok => Code is null;
 }
 

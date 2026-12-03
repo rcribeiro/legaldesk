@@ -48,4 +48,9 @@ test("the Faturista edits a line's time in place, marks it non-billable from the
   await expect(message).toContainText("Voltar ao original salvo em 1 lançamento(s)");
   await expect(first).toHaveAttribute("data-state", "Billable");
   await expect(first.getByTestId("line-minutes")).toHaveText("1,00");
+  // Every field is back: the line no longer says it was changed, also after reading the section again.
+  await expect(first.getByTestId("line-edited")).toHaveCount(0);
+  await page.reload();
+  await expect(lines.first().getByTestId("line-minutes")).toHaveText("1,00");
+  await expect(page.getByTestId("line-edited")).toHaveCount(0);
 });
