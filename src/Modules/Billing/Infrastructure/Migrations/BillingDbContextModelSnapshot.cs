@@ -1012,13 +1012,20 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("client_id");
 
+                    b.Property<int?>("DaysForeign")
+                        .HasColumnType("integer")
+                        .HasColumnName("days_foreign");
+
+                    b.Property<int?>("DaysNational")
+                        .HasColumnType("integer")
+                        .HasColumnName("days_national");
+
                     b.Property<string>("LegacySource")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
                         .HasColumnName("legacy_source");
 
                     b.Property<string>("TermsJson")
-                        .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("terms");
 
@@ -1040,7 +1047,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.HasKey("ClientId")
                         .HasName("pk_client_payment_terms");
 
-                    b.ToTable("client_payment_terms", (string)null);
+                    b.ToTable("client_payment_terms", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CLIENT_PAYMENT_TERMS_DAYS_FOREIGN", "days_foreign BETWEEN 0 AND 365");
+
+                            t.HasCheckConstraint("CK_CLIENT_PAYMENT_TERMS_DAYS_NATIONAL", "days_national BETWEEN 0 AND 365");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ClientRateDefault", b =>

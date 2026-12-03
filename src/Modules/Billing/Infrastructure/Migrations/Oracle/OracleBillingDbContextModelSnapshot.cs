@@ -1025,13 +1025,20 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("CLIENT_ID");
 
+                    b.Property<int?>("DaysForeign")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("DAYS_FOREIGN");
+
+                    b.Property<int?>("DaysNational")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("DAYS_NATIONAL");
+
                     b.Property<string>("LegacySource")
                         .HasMaxLength(60)
                         .HasColumnType("NVARCHAR2(60)")
                         .HasColumnName("LEGACY_SOURCE");
 
                     b.Property<string>("TermsJson")
-                        .IsRequired()
                         .HasColumnType("CLOB")
                         .HasColumnName("TERMS");
 
@@ -1055,6 +1062,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.ToTable("CLIENT_PAYMENT_TERMS", null, t =>
                         {
+                            t.HasCheckConstraint("CK_CLIENT_PAYMENT_TERMS_DAYS_FOREIGN", "DAYS_FOREIGN BETWEEN 0 AND 365");
+
+                            t.HasCheckConstraint("CK_CLIENT_PAYMENT_TERMS_DAYS_NATIONAL", "DAYS_NATIONAL BETWEEN 0 AND 365");
+
                             t.HasCheckConstraint("CK_CLIENT_PAYMENT_TERMS_TERMS", "TERMS IS JSON");
                         });
                 });
