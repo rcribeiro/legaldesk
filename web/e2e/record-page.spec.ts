@@ -61,7 +61,7 @@ test("a record page keeps the save bar on screen, jumps to sections and fields, 
   await expect(status).toContainText("Tudo salvo às");
 
   // A change, then leaving: asked first; "Continuar editando" keeps the page.
-  await page.getByLabel("Descrição").fill("Perfil do teste de página de registro");
+  await page.getByRole("textbox", { name: "Descrição" }).fill("Perfil do teste de página de registro");
   await expect(status).toHaveText("1 alteração não salva");
   await page.getByRole("link", { name: "Voltar aos perfis" }).click();
   const leave = page.getByRole("alertdialog", { name: "Sair sem salvar?" });
@@ -73,7 +73,7 @@ test("a record page keeps the save bar on screen, jumps to sections and fields, 
   await bar.getByRole("button", { name: "Descartar" }).click();
   const discard = page.getByRole("alertdialog", { name: "Descartar 1 alteração?" });
   await discard.getByRole("button", { name: "Descartar" }).click();
-  await expect(page.getByLabel("Descrição")).toHaveValue("");
+  await expect(page.getByRole("textbox", { name: "Descrição" })).toHaveValue("");
   await expect(status).toContainText("Tudo salvo às");
   await page.getByRole("link", { name: "Voltar aos perfis" }).click();
   await expect(page).toHaveURL(/\/profiles$/);
