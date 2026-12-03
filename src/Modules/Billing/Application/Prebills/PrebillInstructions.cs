@@ -551,11 +551,16 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
     /// </summary>
     private static bool MayEditSection(Actor actor) => actor.Can(Permissions.PrebillsReviewEdit);
 
+    /// <summary>The rows a request with this key created, in the order it created them (its key, then its numbered children).</summary>
     private async Task<List<PrebillInstruction>> RetriedAsync(string key, CancellationToken ct)
     {
         var children = key + ":";
-        return await db.PrebillInstructions.AsNoTracking().Where(i => i.RequestKey == key || i.RequestKey!.StartsWith(children))
-            .OrderBy(i => i.CreatedAt).ThenBy(i => i.Id).Take(MaxLines).ToListAsync(ct);
+        var rows = await db.PrebillInstructions.AsNoTracking().Where(i => i.RequestKey == key || i.RequestKey!.StartsWith(children))
+            .Take(MaxLines).ToListAsync(ct);
+        // Another client's key may start with this one ("k:x"): only this key and its numbered children count.
+        int? Place(PrebillInstruction i) => i.RequestKey == key ? 0
+            : int.TryParse(i.RequestKey![children.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n + 1 : null;
+        return rows.Where(i => Place(i) is not null).OrderBy(Place).ToList();
     }
 
     private async Task<IReadOnlyList<PrebillInstructionView>> ViewsAsync(IReadOnlyCollection<PrebillInstruction> rows, CancellationToken ct)
