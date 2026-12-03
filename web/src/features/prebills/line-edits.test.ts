@@ -87,6 +87,14 @@ test("the body carries the section's version and each entry's; the answer replac
   assert.equal(after.get(0)![1]!.id, "l2");
 });
 
+test("a line put back to its originals replaces the edited one: no longer edited, nothing to restore", () => {
+  const pages = new Map([[0, [line({ edited: true, minutes: 30, originalMinutes: null, originalValue: 400 })]]]);
+  const after = replaceLines(pages, [line({ edited: false, minutes: 60 })]);
+  const restored = after.get(0)![0]!;
+  assert.equal(restored.edited, false);
+  assert.equal(whyNot("restore-original", [restored], ctx()), "not-edited");
+});
+
 test("refusals are grouped by code, the most frequent first", () => {
   const grouped = refusals([
     { lineId: "a", ok: false, code: "not-in-period", message: "x" },

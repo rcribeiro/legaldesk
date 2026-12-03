@@ -45,6 +45,7 @@ export const RESTORE_PERMISSIONS: readonly Permission[] = [
   "time-entries.edit-day",
   "time-entries.change-activity-type",
   "time-entries.edit-narrative",
+  "time-entries.edit-productive-time",
 ];
 
 /** At most this many lines per act (the API's limit); bulk by filter comes with plan step 11. */

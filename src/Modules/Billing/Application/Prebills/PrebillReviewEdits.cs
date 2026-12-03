@@ -88,6 +88,7 @@ internal sealed class PrebillReviewEdits(
         [PrebillRestoreFields.Day] = Permissions.TimeEntriesEditDay,
         [PrebillRestoreFields.ActivityType] = Permissions.TimeEntriesChangeActivityType,
         [PrebillRestoreFields.Narrative] = Permissions.TimeEntriesEditNarrative,
+        [PrebillRestoreFields.ProductiveMinutes] = Permissions.TimeEntriesEditProductiveTime,
     };
 
     /// <summary>The action's Permission; back to original needs any one of its fields' (each field is then checked on its own).</summary>
@@ -315,12 +316,18 @@ internal sealed class PrebillReviewEdits(
         };
         var answers = (await items.ReviewEditAsync(edit, transaction.GetDbTransaction(), ct)).ToDictionary(a => a.EntryId);
         var done = new List<(PrebillLine Line, PrebillEntryFacts Before, PrebillEntryFacts After)>();
+        var backToOriginal = new HashSet<Guid>();
         foreach (var line in editable)
         {
             var answer = answers[line.SourceId];
             if (answer.Ok)
             {
                 done.Add((line, answer.Before!, answer.After!));
+                if (answer.BackToOriginal)
+                {
+                    backToOriginal.Add(line.Id);
+                }
+
                 if (answer.Kept is { Count: > 0 } k)
                 {
                     kept[line.Id] = k;
@@ -361,6 +368,11 @@ internal sealed class PrebillReviewEdits(
                     : null;
                 line.Revise(Original(line, before), after.BillableMinutes, after.Billable, after.BilledAsProfessionalId, after.Day, result.CategoryId, result.InvoiceCategoryId,
                     result.Rate, currency, result.Value, result.Fingerprint, after.ReviewState);
+                if (backToOriginal.Contains(line.Id))
+                {
+                    line.BackToOriginal(); // every field back to its original: no longer edited (§3.1); a later edit copies the originals again
+                }
+
                 var @new = line.State == PrebillLineState.Billable
                     ? new GroupedLine(PrebillRecompute.KeyOf(terms, line.MatterId, line.BilledAsId!.Value, line.Rate!.Value, line.InvoiceCategoryId, currency, line.Factor, line.Day), line.Minutes ?? 0, line.Value)
                     : null;

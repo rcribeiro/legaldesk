@@ -48,7 +48,7 @@ internal static class PrebillEntryEdits
             .Concat(edit.Items.Select(i => i.Original?.BilledAsProfessionalId).OfType<Guid>()).Distinct().ToList();
         var statuses = professionalIds.Count == 0 ? new Dictionary<Guid, ProfessionalStatus>()
             : await db.Professionals.AsNoTracking().Where(x => professionalIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Status, ct);
-        var narratives = edit.Action == PrebillEditActions.RestoreOriginal ? await OriginalNarrativesAsync(db, edit, ct) : [];
+        var texts = edit.Action == PrebillEditActions.RestoreOriginal ? await OriginalTextsAsync(db, edit, ct) : OriginalTexts.None;
 
         var results = new List<PrebillEditResult>(edit.Items.Count);
         foreach (var item in edit.Items.DistinctBy(i => i.EntryId))
@@ -65,7 +65,8 @@ internal static class PrebillEntryEdits
                 ? ("stale", "This time entry changed since you loaded it. Reload and try again.")
                 : null);
             var kept = new List<string>();
-            refusal ??= Apply(db, edit, item, entry, types, statuses, narratives, increment, justifyCuts, kept);
+            var back = false;
+            refusal ??= Apply(db, edit, item, entry, types, statuses, texts, increment, justifyCuts, kept, ref back);
             if (refusal is { } r)
             {
                 if (db.Entry(entry).State == EntityState.Modified)
@@ -77,7 +78,7 @@ internal static class PrebillEntryEdits
                 continue;
             }
 
-            results.Add(new PrebillEditResult(entry.Id, null, null, before, null) { Kept = kept.Count > 0 ? kept : null });
+            results.Add(new PrebillEditResult(entry.Id, null, null, before, null) { Kept = kept.Count > 0 ? kept : null, BackToOriginal = back });
         }
 
         await db.SaveChangesAsync(ct);
@@ -117,7 +118,7 @@ internal static class PrebillEntryEdits
 
     private static (string Code, string Message)? Apply(
         TimeExpenseDbContext db, PrebillEdit edit, PrebillEditItem item, TimeEntry entry, IReadOnlyDictionary<Guid, (bool Active, bool Zeroes)> types,
-        IReadOnlyDictionary<Guid, ProfessionalStatus> statuses, IReadOnlyDictionary<Guid, string?> narratives, int increment, bool justifyCuts, List<string> kept)
+        IReadOnlyDictionary<Guid, ProfessionalStatus> statuses, OriginalTexts texts, int increment, bool justifyCuts, List<string> kept, ref bool back)
     {
         var (user, now) = (edit.User, edit.Now);
         var changes = new List<FieldChange>();
@@ -231,7 +232,7 @@ internal static class PrebillEntryEdits
                         return ("required", "This line has no original values to go back to.");
                     }
 
-                    return Restore(db, edit, entry, original, statuses, narratives, kept);
+                    return Restore(db, edit, entry, original, statuses, texts, kept, ref back);
                 default:
                     return ("invalid-action", "This action isn't known.");
             }
@@ -246,12 +247,12 @@ internal static class PrebillEntryEdits
     }
 
     /// <summary>
-    /// Back to the line's originals (Billable Time, billable, billed-as, day, Activity Type, Narrative), each only when the User may change
+    /// Back to the line's originals (Billable Time, billable, billed-as, day, Activity Type, Narrative, Productive Time), each only when the User may change
     /// it (<see cref="PrebillEdit.RestoreFields"/>): one history row with what changed; the fields left as they were go to <paramref name="kept"/>.
     /// </summary>
     private static (string Code, string Message)? Restore(
         TimeExpenseDbContext db, PrebillEdit edit, TimeEntry entry, PrebillEntryOriginal original, IReadOnlyDictionary<Guid, ProfessionalStatus> statuses,
-        IReadOnlyDictionary<Guid, string?> narratives, List<string> kept)
+        OriginalTexts texts, List<string> kept, ref bool back)
     {
         var (user, now) = (edit.User, edit.Now);
         bool May(string field) => edit.RestoreFields?.Contains(field) ?? true;
@@ -325,7 +326,7 @@ internal static class PrebillEntryEdits
             }
         }
 
-        if (narratives.TryGetValue(entry.Id, out var narrative) && narrative is not null && narrative != entry.Narrative)
+        if (texts.Narratives.TryGetValue(entry.Id, out var narrative) && narrative is not null && narrative != entry.Narrative)
         {
             if (!May(PrebillRestoreFields.Narrative))
             {
@@ -338,10 +339,32 @@ internal static class PrebillEntryEdits
             }
         }
 
+        // Productive Time back too (owner, 2026-12-03: back to original means every field), from the entry's history like the Narrative.
+        if (texts.ProductiveMinutes.TryGetValue(entry.Id, out var productive) && productive != entry.ProductiveMinutesSet)
+        {
+            if (!May(PrebillRestoreFields.ProductiveMinutes))
+            {
+                kept.Add(PrebillRestoreFields.ProductiveMinutes);
+            }
+            else
+            {
+                changes.Add(new(PrebillRestoreFields.ProductiveMinutes, entry.ProductiveMinutesSet, productive));
+                entry.SetProductiveMinutes(productive, 1, user, now, viaPrebill: true); // already a valid stored value
+            }
+        }
+
+        // Back to original when every field the line keeps an original of is (nothing kept), and so are the Narrative and the
+        // Productive Time when this Pre-bill changed them: the line is then no longer edited (§3.1).
+        back = kept.Count == 0
+            && entry.BilledAsProfessionalId == original.BilledAsProfessionalId && entry.WorkedOn == original.Day
+            && entry.ActivityTypeId == original.ActivityTypeId && entry.BillableMinutesSet == original.BillableMinutes && entry.Billable == original.Billable
+            && (!texts.Narratives.TryGetValue(entry.Id, out var n) || n == entry.Narrative)
+            && (!texts.ProductiveMinutes.TryGetValue(entry.Id, out var p) || p == entry.ProductiveMinutesSet);
         if (changes.Count == 0)
         {
-            return kept.Count > 0
-                ? ("restore-not-permitted", $"Your profile doesn't allow putting back what changed on this line: {string.Join(", ", kept)}.")
+            // Nothing to put back: the fields were edited back by hand. Done, with no history row, so the line drops its mark.
+            return back ? null
+                : kept.Count > 0 ? ("restore-not-permitted", $"Your profile doesn't allow putting back what changed on this line: {string.Join(", ", kept)}.")
                 : ("already-original", "This line already has its original values.");
         }
 
@@ -349,13 +372,19 @@ internal static class PrebillEntryEdits
         return null;
     }
 
-    /// <summary>
-    /// The Narrative each entry had when its line joined: the <c>before</c> of its first change of the Narrative on this Pre-bill since
-    /// then (§3.1: not copied onto the lines). One read of those rows, by entry and time.
-    /// </summary>
-    private static async Task<Dictionary<Guid, string?>> OriginalNarrativesAsync(TimeExpenseDbContext db, PrebillEdit edit, CancellationToken ct)
+    /// <summary>The Narrative and the stored Productive Time each entry had when its line joined, where this Pre-bill changed them.</summary>
+    private sealed record OriginalTexts(Dictionary<Guid, string?> Narratives, Dictionary<Guid, int?> ProductiveMinutes)
     {
-        var found = new Dictionary<Guid, string?>();
+        public static readonly OriginalTexts None = new([], []);
+    }
+
+    /// <summary>
+    /// The Narrative and the stored Productive Time each entry had when its line joined: the <c>before</c> of its first change of each on
+    /// this Pre-bill since then (§3.1: not copied onto the lines). One read of those rows, by entry and time.
+    /// </summary>
+    private static async Task<OriginalTexts> OriginalTextsAsync(TimeExpenseDbContext db, PrebillEdit edit, CancellationToken ct)
+    {
+        var found = new OriginalTexts([], []);
         var joined = edit.Items.Where(i => i.Original is not null).ToDictionary(i => i.EntryId, i => i.Original!.JoinedAt);
         if (joined.Count == 0)
         {
@@ -372,7 +401,8 @@ internal static class PrebillEntryEdits
                 .Select(c => new { c.TimeEntryId, c.ChangedAt, c.Changes }).ToListAsync(ct);
             foreach (var row in rows)
             {
-                if (found.ContainsKey(row.TimeEntryId) || row.ChangedAt < joined[row.TimeEntryId])
+                if (row.ChangedAt < joined[row.TimeEntryId]
+                    || (found.Narratives.ContainsKey(row.TimeEntryId) && found.ProductiveMinutes.ContainsKey(row.TimeEntryId)))
                 {
                     continue;
                 }
@@ -380,11 +410,23 @@ internal static class PrebillEntryEdits
                 using var json = JsonDocument.Parse(row.Changes!);
                 var fields = json.RootElement.EnumerateArray().ToList();
                 var ours = fields.Any(f => f.GetProperty("field").GetString() == "prebill" && f.GetProperty("after").ToString() == edit.PrebillNumber.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                if (!ours)
+                {
+                    continue;
+                }
+
                 var narrative = fields.FirstOrDefault(f => f.GetProperty("field").GetString() == "narrative");
-                if (ours && narrative.ValueKind == JsonValueKind.Object)
+                if (narrative.ValueKind == JsonValueKind.Object && !found.Narratives.ContainsKey(row.TimeEntryId))
                 {
                     var before = narrative.GetProperty("before");
-                    found[row.TimeEntryId] = before.ValueKind == JsonValueKind.String ? before.GetString() : null;
+                    found.Narratives[row.TimeEntryId] = before.ValueKind == JsonValueKind.String ? before.GetString() : null;
+                }
+
+                var productive = fields.FirstOrDefault(f => f.GetProperty("field").GetString() == "productiveMinutes");
+                if (productive.ValueKind == JsonValueKind.Object && !found.ProductiveMinutes.ContainsKey(row.TimeEntryId))
+                {
+                    var before = productive.GetProperty("before");
+                    found.ProductiveMinutes[row.TimeEntryId] = before.ValueKind == JsonValueKind.Number ? before.GetInt32() : null;
                 }
             }
         }
