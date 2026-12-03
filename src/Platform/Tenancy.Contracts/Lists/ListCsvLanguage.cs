@@ -311,6 +311,8 @@ public sealed class ListCsvLanguage
         ["LegalDesk.Modules.Billing.Domain.RateCombine.Replace"] = ["Substituir as exceções anteriores", "Replace earlier exceptions", "Reemplazar las excepciones anteriores"],
         ["LegalDesk.Modules.Billing.Domain.PrebillState.InReview"] = ["Em revisão", "In review", "En revisión"],
         ["LegalDesk.Modules.Billing.Domain.PrebillState.Canceled"] = ["Cancelada", "Canceled", "Cancelada"],
+        ["LegalDesk.Modules.Billing.Domain.PrebillState.Reviewed"] = ["Revisada", "Reviewed", "Revisada"],
+        ["LegalDesk.Modules.Billing.Domain.PrebillState.ReviewedWithRestrictions"] = ["Revisada com restrições", "Reviewed with exceptions", "Revisada con restricciones"],
         ["LegalDesk.Modules.Billing.Domain.PrebillLineKind.Time"] = ["Horas", "Time", "Horas"],
         ["LegalDesk.Modules.Billing.Domain.PrebillLineKind.Instalment"] = ["Parcela de honorário fixo", "Fixed-fee installment", "Cuota de honorario fijo"],
         ["LegalDesk.Modules.Billing.Domain.PrebillLineKind.TimeInFixedFee"] = ["Horas incluídas no honorário fixo", "Time included in the fixed fee", "Horas incluidas en el honorario fijo"],

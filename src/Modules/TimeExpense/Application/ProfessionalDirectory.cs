@@ -22,7 +22,7 @@ internal sealed class ProfessionalDirectory(TimeExpenseDbContext db, IPersonDire
         {
             var period = p.PeriodFor(on);
             var active = p.StartedOn <= on && (p.Status == ProfessionalStatus.Active || p.LeftOn >= on); // works for the Tenant that day
-            return new ProfessionalSummary(p.Id, p.Initials, p.DisplayName ?? people.GetValueOrDefault(p.PersonId)?.Name ?? p.Initials, active, period.Partner, p.Reviewer);
+            return new ProfessionalSummary(p.Id, p.Initials, p.DisplayName ?? people.GetValueOrDefault(p.PersonId)?.Name ?? p.Initials, active, period.Partner, p.Reviewer, p.Login);
         });
     }
 
@@ -40,4 +40,6 @@ internal sealed class ProfessionalDirectory(TimeExpenseDbContext db, IPersonDire
 
         return result;
     }
+
+    public Task<Guid?> OfLoginAsync(string login, CancellationToken cancellationToken) => TimeEntryScope.OwnProfessionalIdAsync(db, login, cancellationToken);
 }

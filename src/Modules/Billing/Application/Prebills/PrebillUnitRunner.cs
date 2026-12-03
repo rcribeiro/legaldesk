@@ -19,7 +19,8 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// outcome is final and the Pre-bill's <c>batch_unit_id</c> is unique.
 /// </summary>
 internal sealed class PrebillUnitRunner(
-    BillingDbContext db, IPrebillGenerator generator, IPrebillItems items, BillingClock clock, PrebillBatchProgress progress, PrebillValuesChanged valuesChanged) : IJobHandler
+    BillingDbContext db, IPrebillGenerator generator, IPrebillItems items, BillingClock clock, PrebillBatchProgress progress, PrebillValuesChanged valuesChanged,
+    PrebillReviewerFlows reviewerFlows) : IJobHandler
 {
     public const string Kind = "prebill-unit";
 
@@ -203,6 +204,8 @@ internal sealed class PrebillUnitRunner(
             return PrebillMatter.Create(prebill.Id, s.MatterId, s.Position, s.FeesGross, s.Discounts, s.Expenses, own.Lines, own.Minutes, now);
         }).ToList();
         prebill.Totals(sections, draft.Lines.Count, draft.Lines.Sum(l => l.Minutes ?? 0));
+        // Who reviews each section (prebill-review §3.2): the Matters' routes as they are now, copied.
+        await reviewerFlows.AssignAsync(prebill.Id, sections, clock.Today, ct);
         db.Prebills.Add(prebill);
         db.PrebillMatters.AddRange(sections);
         db.PrebillDiscounts.AddRange(draft.Discounts.Select(d => PrebillDiscount.Create(prebill.Id, d, now)));
