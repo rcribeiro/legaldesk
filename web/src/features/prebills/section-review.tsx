@@ -188,21 +188,25 @@ export function SectionReviewPanel({
         )}
         {button("reopen", m.reopen, () => void simple("reopen", m.reopen), "undo", "section-reopen")}
         {button("return", m.returnToReviewer, () => setOpen("return"), "reply", "section-return")}
-        {button("delegate", m.delegate, () => setOpen("delegate"), "forward", "section-delegate")}
-        {button(
-          "previous-reviewer",
-          m.previousReviewer,
-          () => void simple("previous-reviewer", m.previousReviewer),
-          "arrow_back",
-          "section-previous",
-        )}
-        {button(
-          "next-reviewer",
-          m.nextReviewer,
-          () => void simple("next-reviewer", m.nextReviewer),
-          "arrow_forward",
-          "section-next",
-        )}
+        <span data-tour="section-delegate">
+          {button("delegate", m.delegate, () => setOpen("delegate"), "forward", "section-delegate")}
+        </span>
+        <span className="flex flex-wrap gap-2" data-tour="section-flow-moves">
+          {button(
+            "previous-reviewer",
+            m.previousReviewer,
+            () => void simple("previous-reviewer", m.previousReviewer),
+            "arrow_back",
+            "section-previous",
+          )}
+          {button(
+            "next-reviewer",
+            m.nextReviewer,
+            () => void simple("next-reviewer", m.nextReviewer),
+            "arrow_forward",
+            "section-next",
+          )}
+        </span>
         {permissions.delegate &&
           button("assume", m.assume, () => void simple("assume", m.assume), "person_add", "section-assume")}
       </div>

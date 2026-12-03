@@ -153,6 +153,20 @@
           "optional": true
         },
         {
+          "target": "[data-tour='prebill-mine']",
+          "title": {
+            "pt-BR": "Meus casos",
+            "en": "My matters",
+            "es": "Mis asuntos"
+          },
+          "body": {
+            "pt-BR": "Os casos desta pré-fatura que você revisa e ainda não concluiu. Clique para vê-los.",
+            "en": "The matters on this pre-bill you review and haven't marked done. Click to see them.",
+            "es": "Los asuntos de esta prefactura que revisas y aún no concluiste. Haz clic para verlos."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='prebill-tabs']",
           "title": {
             "pt-BR": "Casos, profissionais, pagadores e histórico",
@@ -176,6 +190,34 @@
             "pt-BR": "Filtre por situação e revisor (Meus casos, Sem revisor). Marque casos para concluí-los ou delegá-los de uma vez.",
             "en": "Filter by status and reviewer (My matters, No reviewer). Select matters to mark them done or reassign them at once.",
             "es": "Filtra por estado y revisor (Mis asuntos, Sin revisor). Marca asuntos para concluirlos o delegarlos de una vez."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='prebill-sections-select']",
+          "title": {
+            "pt-BR": "Vários casos de uma vez",
+            "en": "Several matters at once",
+            "es": "Varios asuntos a la vez"
+          },
+          "body": {
+            "pt-BR": "Marque os casos aqui, ou a página toda, para concluí-los ou delegá-los juntos.",
+            "en": "Select matters here, or the whole page, to mark them done or reassign them together.",
+            "es": "Marca los asuntos aquí, o toda la página, para concluirlos o delegarlos juntos."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='prebill-sections-bulk']",
+          "title": {
+            "pt-BR": "Concluir ou delegar os marcados",
+            "en": "Mark done or reassign the selected",
+            "es": "Concluir o delegar los marcados"
+          },
+          "body": {
+            "pt-BR": "Cada caso é tratado separadamente; a tela diz quantos deram certo e quantos foram recusados.",
+            "en": "Each matter is handled on its own; the page says how many succeeded and how many were refused.",
+            "es": "Cada asunto se trata por separado; la pantalla dice cuántos salieron bien y cuántos se rechazaron."
           },
           "optional": true
         },
@@ -262,6 +304,34 @@
             "pt-BR": "Concluir marca os lançamentos pendentes como revisados. Os botões indisponíveis dizem por quê.",
             "en": "Mark done marks the pending time entries reviewed. Unavailable buttons say why.",
             "es": "Concluir marca los registros pendientes como revisados. Los botones no disponibles dicen por qué."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='section-delegate']",
+          "title": {
+            "pt-BR": "Delegar",
+            "en": "Reassign",
+            "es": "Delegar"
+          },
+          "body": {
+            "pt-BR": "Entregue o caso a outro profissional com usuário. Se ele já está no fluxo, o caso vai para a etapa dele.",
+            "en": "Hand the matter to another timekeeper with a user. If they are already in the flow, the matter moves to their step.",
+            "es": "Entrega el asunto a otro profesional con usuario. Si ya está en el flujo, el asunto pasa a su etapa."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='section-flow-moves']",
+          "title": {
+            "pt-BR": "Próximo e anterior revisor",
+            "en": "Next and previous reviewer",
+            "es": "Siguiente y anterior revisor"
+          },
+          "body": {
+            "pt-BR": "Passe o caso ao próximo revisor do fluxo quando terminar a sua parte, ou devolva-o ao anterior.",
+            "en": "Pass the matter to the next reviewer in the flow when your part is done, or send it back to the previous one.",
+            "es": "Pasa el asunto al siguiente revisor del flujo cuando termines tu parte, o devuélvelo al anterior."
           },
           "optional": true
         },

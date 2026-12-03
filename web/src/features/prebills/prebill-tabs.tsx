@@ -162,7 +162,7 @@ export function SectionsTab({ prebill, amount, hours }: Shared) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-end gap-3" data-tour="prebill-sections-filters">
-        <Field id="sections-state" label={r.filterState}>
+        <Field id="sections-state" label={r.filterState} help={r.filterStateHelp}>
           <Select
             value={stateFilter}
             onChange={(e) => filter("sectionState", e.target.value)}
@@ -177,7 +177,7 @@ export function SectionsTab({ prebill, amount, hours }: Shared) {
             ))}
           </Select>
         </Field>
-        <Field id="sections-reviewer" label={r.filterReviewer}>
+        <Field id="sections-reviewer" label={r.filterReviewer} help={r.filterReviewerHelp}>
           <Select
             value={reviewerFilter}
             onChange={(e) => filter("reviewer", e.target.value)}
@@ -192,6 +192,7 @@ export function SectionsTab({ prebill, amount, hours }: Shared) {
           <div
             className="flex flex-wrap items-center gap-2"
             role="group"
+            data-tour="prebill-sections-bulk"
             aria-label={format(r.selected, { n: String(chosen.length) })}
           >
             <span className="text-sm">{format(r.selected, { n: String(chosen.length) })}</span>
@@ -208,6 +209,7 @@ export function SectionsTab({ prebill, amount, hours }: Shared) {
               size="sm"
               variant="outline"
               disabled={!prebillOpen}
+              title={prebillOpen ? undefined : r.whyNotInReview}
               onClick={() => setDialog({ kind: "delegate", rows: chosen })}
               data-testid="sections-bulk-delegate"
             >
@@ -222,7 +224,11 @@ export function SectionsTab({ prebill, amount, hours }: Shared) {
         </div>
       )}
       {rows && rows.length === 0 && !keyset.hasPrevious ? (
-        <EmptyState icon="folder_off" title={m.sectionsEmpty} />
+        stateFilter || reviewerFilter ? (
+          <EmptyState icon="filter_alt_off" title={r.sectionsFilteredEmpty} body={r.sectionsFilteredEmptyBody} />
+        ) : (
+          <EmptyState icon="folder_off" title={m.sectionsEmpty} />
+        )
       ) : (
         <Table data-testid="prebill-sections">
           <thead>
@@ -230,6 +236,8 @@ export function SectionsTab({ prebill, amount, hours }: Shared) {
               <Th>
                 <input
                   type="checkbox"
+                  data-tour="prebill-sections-select"
+                  title={r.selectHelp}
                   aria-label={r.selectPage}
                   checked={!!rows && rows.length > 0 && rows.every((x) => selected.has(x.matterId))}
                   onChange={(e) =>

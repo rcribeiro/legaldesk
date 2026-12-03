@@ -277,7 +277,7 @@ export function PrebillsPage() {
         filtered ? (
           <EmptyState icon="search_off" title={m.emptyFiltered} />
         ) : tab === "Mine" ? (
-          <EmptyState icon="task_alt" title={r.mineEmpty} />
+          <EmptyState icon="task_alt" title={r.mineEmpty} body={r.mineEmptyBody} />
         ) : (
           <EmptyState icon="receipt_long" title={m.emptyTitle} body={m.emptyBody} />
         )

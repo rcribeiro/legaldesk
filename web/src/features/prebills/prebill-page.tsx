@@ -318,6 +318,7 @@ export function PrebillPage() {
                 type="button"
                 className="mt-1 block text-[var(--ds-foreground-brand)] hover:underline"
                 data-testid="prebill-mine"
+                data-tour="prebill-mine"
                 onClick={() => filterSections({ reviewer: "me", sectionState: "open" })}
               >
                 {format(r.cardMine, { n: String(counts.mineOpen) })}

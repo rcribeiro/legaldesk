@@ -8,6 +8,12 @@ import { defineMessages } from "@/i18n/locale";
  */
 export const reviewMessages = defineMessages({
   "pt-BR": {
+    mineEmptyBody: "Quando você for o revisor de um caso de uma pré-fatura, ela aparece aqui até você concluir o caso.",
+    sectionsFilteredEmpty: "Nenhum caso com estes filtros",
+    sectionsFilteredEmptyBody: "Escolha Todas em Situação e Todos em Revisor para ver todos os casos.",
+    filterStateHelp: "Em aberto: pendentes, em revisão e devolvidos.",
+    filterReviewerHelp: "Meus casos: os casos em que você é o revisor.",
+    selectHelp: "Marque casos para concluí-los ou delegá-los de uma vez.",
     "sectionState.Pending": "Pendente",
     "sectionState.InReview": "Em revisão",
     "sectionState.Returned": "Devolvida",
@@ -91,6 +97,13 @@ export const reviewMessages = defineMessages({
     "error.generic": "Não foi possível concluir a ação. Tente de novo.",
   },
   en: {
+    mineEmptyBody:
+      "When you are the reviewer of a matter on a prebill, the prebill shows here until you mark the matter done.",
+    sectionsFilteredEmpty: "No matters match these filters",
+    sectionsFilteredEmptyBody: "Choose All under Status and Anyone under Reviewer to see every matter.",
+    filterStateHelp: "Open: not started, in review and returned.",
+    filterReviewerHelp: "My matters: the matters you review.",
+    selectHelp: "Select matters to mark them done or reassign them at once.",
     "sectionState.Pending": "Not started",
     "sectionState.InReview": "In review",
     "sectionState.Returned": "Returned",
@@ -175,6 +188,13 @@ export const reviewMessages = defineMessages({
     "error.generic": "The action couldn't be completed. Try again.",
   },
   es: {
+    mineEmptyBody:
+      "Cuando seas el revisor de un asunto de una prefactura, aparecerá aquí hasta que concluyas el asunto.",
+    sectionsFilteredEmpty: "Ningún asunto con estos filtros",
+    sectionsFilteredEmptyBody: "Elige Todas en Estado y Todos en Revisor para ver todos los asuntos.",
+    filterStateHelp: "Abiertas: pendientes, en revisión y devueltas.",
+    filterReviewerHelp: "Mis asuntos: los asuntos que revisas.",
+    selectHelp: "Marca asuntos para concluirlos o delegarlos de una vez.",
     "sectionState.Pending": "Pendiente",
     "sectionState.InReview": "En revisión",
     "sectionState.Returned": "Devuelta",
