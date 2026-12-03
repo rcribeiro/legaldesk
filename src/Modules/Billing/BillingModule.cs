@@ -90,6 +90,7 @@ public static class BillingModule
         services.AddScoped<Application.Prebills.PrebillBatchService>();
         services.AddScoped<Application.Prebills.PrebillBatchProgress>();
         services.TryAddScoped<Application.Prebills.IPrebillGenerator, Application.Prebills.EmissionGenerator>();
+        services.TryAddSingleton<Application.Prebills.EmissionOptions>();
         services.AddScoped<Application.Prebills.PrebillValuesChanged>();
         services.AddScoped<Application.Prebills.IValuationReader, Application.Prebills.ValuationReader>();
         services.AddJobHandler<Application.Prebills.PrebillBatchExpansion>();

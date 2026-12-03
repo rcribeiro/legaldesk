@@ -3206,6 +3206,69 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.ToTable("billing_counter", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Infrastructure.StagedItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ApprovalStatus")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("approval_status");
+
+                    b.Property<int>("BillableMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("billable_minutes");
+
+                    b.Property<Guid>("BilledAsId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("billed_as_id");
+
+                    b.Property<bool>("Deferred")
+                        .HasColumnType("boolean")
+                        .HasColumnName("deferred");
+
+                    b.Property<int>("ItemVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("item_version");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matter_id");
+
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_id");
+
+                    b.Property<string>("ReviewStatus")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("review_status");
+
+                    b.Property<DateOnly?>("RoundingPeriod")
+                        .HasColumnType("date")
+                        .HasColumnName("rounding_period");
+
+                    b.Property<DateOnly>("WorkedMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("worked_month");
+
+                    b.Property<DateOnly>("WorkedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("worked_on");
+
+                    b.HasKey("Id")
+                        .HasName("pk_item_stage");
+
+                    b.ToTable("item_stage", null, t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Preload.PrebillParityAmountRow", b =>
                 {
                     b.Property<Guid>("Id")

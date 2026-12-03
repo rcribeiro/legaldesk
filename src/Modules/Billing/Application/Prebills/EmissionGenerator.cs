@@ -22,8 +22,9 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// instalments and Matters once.
 /// </para>
 /// </summary>
-internal sealed class EmissionGenerator(
-    BillingDbContext db, IPrebillItems items, IValuationReader valuationReader, IValuationReadiness readiness, PrebillHold hold, ITenantSettings settings, IMatterDirectory matters)
+internal sealed partial class EmissionGenerator(
+    BillingDbContext db, IPrebillItems items, IValuationReader valuationReader, IValuationReadiness readiness, PrebillHold hold, ITenantSettings settings, IMatterDirectory matters,
+    EmissionOptions options)
     : IPrebillGenerator
 {
     public const int PageSize = 2000;
@@ -43,6 +44,9 @@ internal sealed class EmissionGenerator(
     /// <summary>The arrangement, or a Rate Table its Matters use, keeps a currency the Pre-load could only keep as a placeholder (<see cref="CurrencyCheck"/>).</summary>
     public const string CurrencyNotIso = BillingDataIssues.CurrencyNotIso;
     public const string ValuationPending = "valuation-pending";
+
+    /// <summary>A deferred entry whose work month is before every Minimum or Excess Period the arrangement bills (billing-methods-m3.md §3.3).</summary>
+    public const string DeferredOutsidePeriod = "deferred-outside-period";
 
     public async Task<PrebillUnitResult?> PrepareAsync(PrebillBatch batch, BillingArrangement arrangement, IReadOnlyList<MatterDays> feesRanges, CancellationToken ct)
     {
@@ -291,10 +295,57 @@ internal sealed class EmissionGenerator(
         var causes = new Dictionary<(Guid MatterId, string Code), (int Entries, SortedSet<string> Problems, HashSet<Guid> Professionals)>();
         var currencies = new Dictionary<Guid, (SortedSet<string> Codes, int Entries)>();
         var monthsByMatter = new Dictionary<Guid, HashSet<DateOnly>>(); // the months billed, per Matter (discounts in force in each)
-        PrebillTimeCursor? after = null;
-        while (true)
+        // Set-based (prebill-review §4): Time & Expense stages the entries, Billing aggregates them; no line enters memory. The writer
+        // inserts the lines from the stage and links the staged entries. Item by item only for the property test (EmissionOptions).
+        StagedTime? staged = null;
+        var outsidePeriods = new Dictionary<Guid, int>(); // deferred entries no period can bill, per Matter (deferred-outside-period)
+        if (!options.ItemByItem)
         {
-            var page = await items.PageTimeAsync(readRanges, after, PageSize, input.Transaction, ct);
+            staged = await StageAsync(arrangement, batch, readRanges, input.Transaction ?? throw new InvalidOperationException("Emission runs in the unit's transaction."),
+                fixedFee, consumes, periods, minimum, [.. minimumPeriods.Select(p => p.Period)], !blocked, ct);
+            foreach (var (matterId, problem, billedAs, count) in staged.Causes)
+            {
+                var code = Cause(problem is null ? null : new ValuedEntry(Guid.Empty, 0m, null, 0m, null, null, "", problem))!;
+                if (!causes.TryGetValue((matterId, code), out var cause))
+                {
+                    cause = (0, new SortedSet<string>(StringComparer.Ordinal), []);
+                }
+
+                cause.Problems.Add(problem ?? "no-valuation");
+                cause.Professionals.Add(billedAs);
+                causes[(matterId, code)] = (cause.Entries + count, cause.Problems, cause.Professionals);
+            }
+
+            foreach (var (matterId, count) in staged.OutsidePeriods)
+            {
+                outsidePeriods[matterId] = count;
+            }
+
+            foreach (var (matterId, currency, count) in staged.Currencies)
+            {
+                var seen = currencies.TryGetValue(matterId, out var c) ? c : (new SortedSet<string>(StringComparer.Ordinal), 0);
+                seen.Item1.Add(currency);
+                currencies[matterId] = (seen.Item1, seen.Item2 + count);
+            }
+
+            if (staged.Kind == PrebillLineKind.TimeInFixedFee || (causes.Count == 0 && !blocked))
+            {
+                foreach (var (matterId, monthOf) in staged.Months)
+                {
+                    BilledIn(monthsByMatter, matterId, monthOf);
+                }
+            }
+
+            foreach (var g in staged.Groups)
+            {
+                groupSums[g.Key] = (g.Lines, g.Minutes, g.ValueSum);
+            }
+        }
+
+        PrebillTimeCursor? after = null;
+        while (staged is null)
+        {
+            var page = await items.PageTimeAsync(readRanges, after, PageSize, input.Transaction, ct, DeferredRanges(arrangement, batch.FeesFrom, readRanges), batch.FeesTo);
             if (page.Count == 0)
             {
                 break;
@@ -325,7 +376,15 @@ internal sealed class EmissionGenerator(
                 var period = minimum ? PeriodOf(item.WorkedOn) : -1;
                 if (minimum && period < 0)
                 {
-                    continue; // not in a period this Pre-bill bills: stays Unbilled
+                    // Not in a period this Pre-bill bills: stays Unbilled. A deferred entry outside every period the arrangement has
+                    // can never be billed: a Billing Issue (as StageAsync).
+                    if (item.DeferredUntil is not null && arrangement.FixedReferenceStart is { } refStart
+                        && (item.WorkedOn < refStart || item.WorkedOn > (arrangement.FixedReferenceEnd ?? DateOnly.MaxValue)))
+                    {
+                        outsidePeriods[item.MatterId] = outsidePeriods.GetValueOrDefault(item.MatterId) + 1;
+                    }
+
+                    continue;
                 }
 
                 var valued = valuations.GetValueOrDefault(item.Id);
@@ -374,6 +433,12 @@ internal sealed class EmissionGenerator(
             after = page[^1].Cursor;
         }
 
+        // 5a. Deferred entries no Minimum or Excess Period can bill (billing-methods-m3.md §3.3): never dropped silently.
+        foreach (var (matterId, count) in outsidePeriods)
+        {
+            issues.Add(new(DeferredOutsidePeriod, matterId, month, count, Json(new { entries = count })));
+        }
+
         // 5. Valuation causes (spec §3.4 step 4): one Billing Issue per cause and Matter, listing what is missing.
         foreach (var ((matterId, code), cause) in causes)
         {
@@ -406,7 +471,7 @@ internal sealed class EmissionGenerator(
 
         // No fees: nothing to bill, unless a per-invoice cap has a Carried Balance to draw (SISJURI offers such Casos without time,
         // ATU:4797-4854): then the Pre-bill draws it on the lead Matter.
-        var drawOnly = draftLines.Count == 0 && instalments.Count == 0 && !minimumPeriods.Any(p => !p.Late);
+        var drawOnly = draftLines.Count == 0 && (staged?.Count ?? 0) == 0 && instalments.Count == 0 && !minimumPeriods.Any(p => !p.Late);
         if (drawOnly && cap is not { InvoiceCap: not null, Carried: > 0m })
         {
             return new PrebillNothingToBill();
@@ -491,7 +556,7 @@ internal sealed class EmissionGenerator(
         var result = PrebillLayers.Compute(mathTerms, groups).Math;
         if (result.Issues.Count > 0)
         {
-            var billable = versions.Count;
+            var billable = staged?.Count ?? versions.Count;
             return new PrebillIssuesFound(result.Issues.Select(i => i.Code == PrebillMath.CapExhausted
                 ? new EmissionIssue(i.Code, firstMatter, month, billable, Json(new
                 {
@@ -542,11 +607,26 @@ internal sealed class EmissionGenerator(
         }
 
         var payorPosition = payors.Select((p, n) => (p.Id, n + 1)).ToDictionary(x => x.Id, x => x.Item2);
-        var payorAmounts = result.Payors.Select(p => new PrebillDraftPayorAmount(p.PayorId, payorPosition[p.PayorId], p.MatterId, nameof(ItemKind.Fees), p.Gross, p.Discounts)).ToList();
+        // Payor × Matter amounts are not kept (prebill-review §3.8.9): one row per Payor with its sums, and each Matter's Payor sums for
+        // the reconciliation. 500 Matters × 500 Payors would otherwise hold 250,000 rows twice (§4: the unit stays under 100 MB).
+        var payorSums = new Dictionary<Guid, (decimal Gross, decimal Discounts)>();
+        var matterSums = new Dictionary<Guid, (decimal Gross, decimal Discounts)>();
+        foreach (var p in result.Payors)
+        {
+            var bp = payorSums.GetValueOrDefault(p.PayorId);
+            payorSums[p.PayorId] = (bp.Gross + p.Gross, bp.Discounts + p.Discounts);
+            var bm = matterSums.GetValueOrDefault(p.MatterId);
+            matterSums[p.MatterId] = (bm.Gross + p.Gross, bm.Discounts + p.Discounts);
+        }
+
+        var payorAmounts = payorSums.Select(p => new PrebillDraftPayorAmount(p.Key, payorPosition[p.Key], Guid.Empty, nameof(ItemKind.Fees), p.Value.Gross, p.Value.Discounts))
+            .OrderBy(p => p.PayorPosition).ToList();
         return new PrebillGenerated(new PrebillDraft(
             arrangement.Currency, PrebillSnapshot.Of(arrangement, input.FeeType, discounts, batch.FeesFrom, batch.FeesTo), PrebillMath.Version, sections, draftLines, draftDiscounts, payorAmounts, versions,
             Instalments: [.. instalments.Select(i => new PrebillItemVersion(i.Id, i.Version))], Periods: draftPeriods, CapMoves: capMoves,
-            Terms: mathTerms, Groups: groups));
+            Terms: mathTerms, Groups: groups,
+            Staged: staged is null ? null : new PrebillDraftStaged(staged.Kind, staged.Count, staged.PerMatter),
+            PayorSumsByMatter: result.Payors.Count == 0 ? null : matterSums));
     }
 
     /// <summary>The valuation's problem as a Billing Issue code (billing-arrangements §13); null when it is valued.</summary>

@@ -14,6 +14,13 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure;
 /// </summary>
 public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
 {
+    /// <summary>
+    /// The first key of Oracle's IX_TIME_ENTRY_DEFERRED (ProductiveTimeAndDeferral migration): a query must filter by this same
+    /// expression for Oracle to use that function-based index (<c>PrebillItems.StageAsync</c>); a test reads the index's expression back
+    /// from the data dictionary and compares, so the two can't drift apart.
+    /// </summary>
+    internal static string OracleDeferredMatter(string alias = "") => $"CASE WHEN {alias}DEFERRED_UNTIL IS NOT NULL THEN {alias}MATTER_ID END";
+
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Professional> Professionals => Set<Professional>();
     public DbSet<StatusChange> StatusChanges => Set<StatusChange>();

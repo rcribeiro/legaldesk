@@ -31,7 +31,22 @@ public static class Reconciliation
             lines[line.MatterId] = (sum + (line.Value * line.Factor), count + 1);
         }
 
-        var payors = draft.PayorAmounts.GroupBy(p => p.MatterId).ToDictionary(g => g.Key, g => (Gross: g.Sum(p => p.Gross), Discounts: g.Sum(p => p.Discounts)));
+        // The lines still in the Item Stage (set-based emission): their exact sums per Matter, at factor 1.
+        foreach (var (matterId, own) in draft.Staged?.PerMatter ?? new Dictionary<Guid, (int Lines, int Minutes, decimal Value)>())
+        {
+            if (!sections.ContainsKey(matterId))
+            {
+                return Detail("line-without-section", matterId, 0m, 0m);
+            }
+
+            var (sum, count) = lines.GetValueOrDefault(matterId);
+            lines[matterId] = (sum + own.Value, count + own.Lines);
+        }
+
+        // Each Matter's Payor sums: given by emission (it keeps one row per Payor), else from the Payor × Matter rows.
+        var payors = draft.PayorSumsByMatter
+            ?? draft.PayorAmounts.GroupBy(p => p.MatterId).ToDictionary(g => g.Key, g => (Gross: g.Sum(p => p.Gross), Discounts: g.Sum(p => p.Discounts)));
+        var payorsGiven = draft.PayorSumsByMatter is { Count: > 0 } || draft.PayorAmounts.Count > 0;
         foreach (var section in draft.Sections)
         {
             if (!lines.TryGetValue(section.MatterId, out var own))
@@ -49,7 +64,7 @@ public static class Reconciliation
                 return Detail("discounts-exceed-gross", section.MatterId, section.FeesGross, section.Discounts);
             }
 
-            if (draft.PayorAmounts.Count > 0)
+            if (payorsGiven)
             {
                 var split = payors.GetValueOrDefault(section.MatterId);
                 if (split.Gross != section.FeesGross)
