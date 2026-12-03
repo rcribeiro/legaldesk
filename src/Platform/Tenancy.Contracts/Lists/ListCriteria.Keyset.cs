@@ -111,8 +111,8 @@ public sealed partial class ListCriteria<T>
     private List<Type> KeyTypes() => Keys(inMemory: false).Select(k => Lift(k.Key.Body).Type).ToList();
 
     /// <summary>
-    /// A key as a nullable value: a computed key can be NULL where its type says it can't (on Oracle an empty text is NULL, so a
-    /// code of zeros has a NULL length), and the page must read it rather than fail.
+    /// A key as a nullable value: a computed key can be NULL where its type says it can't (on Oracle an empty text is NULL, so the
+    /// length of an empty text is NULL), and the page must read it rather than fail.
     /// </summary>
     private static Expression Lift(Expression key) =>
         key.Type.IsValueType && Nullable.GetUnderlyingType(key.Type) is null
