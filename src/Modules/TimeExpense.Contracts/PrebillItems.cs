@@ -82,7 +82,25 @@ public static class PrebillEditActions
 public sealed record PrebillEdit(
     string Action, IReadOnlyList<PrebillEditItem> Items, long PrebillNumber, string RequestKey, string User, DateTimeOffset Now, Guid? OwnProfessionalId,
     IReadOnlySet<Guid> OwnTimeMatters, string? Justification = null, int? Minutes = null, bool? Billable = null, string? Narrative = null,
-    Guid? ProfessionalId = null, DateOnly? Day = null, Guid? ActivityTypeId = null);
+    Guid? ProfessionalId = null, DateOnly? Day = null, Guid? ActivityTypeId = null)
+{
+    /// <summary>
+    /// For <c>restore-original</c>: the fields (<see cref="PrebillRestoreFields"/>) the User may put back, each by its own Permission;
+    /// the others stay as they are and are named in <see cref="PrebillEditResult.Kept"/>. All of them when null.
+    /// </summary>
+    public IReadOnlySet<string>? RestoreFields { get; init; }
+}
+
+/// <summary>The fields <c>restore-original</c> puts back (docs/specs/prebill-review.md §3.4 "Back to original").</summary>
+public static class PrebillRestoreFields
+{
+    public const string BillableMinutes = "billableMinutes";
+    public const string Billable = "billable";
+    public const string BilledAs = "billedAsProfessionalId";
+    public const string Day = "workedOn";
+    public const string ActivityType = "activityTypeId";
+    public const string Narrative = "narrative";
+}
 
 /// <summary>An entry of the act, with the version the User read (null: not checked) and, for <c>restore-original</c>, its originals.</summary>
 public sealed record PrebillEditItem(Guid EntryId, int? Version = null, PrebillEntryOriginal? Original = null);
@@ -96,6 +114,9 @@ public sealed record PrebillEntryOriginal(int? BillableMinutes, bool Billable, G
 /// <summary>One entry's answer: done (<paramref name="Code"/> null, with its facts before and after) or refused with a code.</summary>
 public sealed record PrebillEditResult(Guid EntryId, string? Code, string? Message, PrebillEntryFacts? Before, PrebillEntryFacts? After)
 {
+    /// <summary>For <c>restore-original</c>: the fields that differ from the original but stayed, for want of their Permission.</summary>
+    public IReadOnlyList<string>? Kept { get; init; }
+
     public bool Ok => Code is null;
 }
 

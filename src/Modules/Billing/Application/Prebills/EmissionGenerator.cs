@@ -572,9 +572,10 @@ internal sealed class EmissionGenerator(
     private static DateOnly Max(DateOnly a, DateOnly b) => a > b ? a : b;
 
     /// <summary>
-    /// What the arrangement's Pre-bills that weren't cancelled billed for a Minimum Period: its time lines (dated in the period, summed
-    /// per Pre-bill and rounding group as the money function rounds them), their minutes, and with the period's adjustment lines (dated
-    /// its last day) the total. Read only when late entries exist: a few Pre-bills' lines, by index.
+    /// What the arrangement's Pre-bills that weren't cancelled billed for a Minimum Period: its billable time lines (dated in the period,
+    /// summed per Pre-bill and rounding group as the money function rounds them; a line marked non-billable on its Pre-bill is out of its
+    /// totals, prebill-review §3.4), their minutes, and with the period's adjustment lines (dated its last day) the total. Read only when
+    /// late entries exist: a few Pre-bills' lines, by index.
     /// </summary>
     private async Task<(decimal Hours, int Minutes, decimal Billed)> BilledForPeriodAsync(Guid arrangementId, MinimumPeriod period, PrebillLineKind adjustmentKind, CancellationToken ct)
     {
@@ -582,7 +583,7 @@ internal sealed class EmissionGenerator(
             from l in db.PrebillLines.AsNoTracking()
             join p in db.Prebills.AsNoTracking() on l.PrebillId equals p.Id
             where p.ArrangementId == arrangementId && p.State != PrebillState.Canceled
-                && ((l.Kind == PrebillLineKind.Time && l.Day >= period.From && l.Day <= period.To) || (l.Kind == adjustmentKind && l.Day == period.To))
+                && ((l.Kind == PrebillLineKind.Time && l.State == PrebillLineState.Billable && l.Day >= period.From && l.Day <= period.To) || (l.Kind == adjustmentKind && l.Day == period.To))
             select new { l.PrebillId, l.Kind, l.MatterId, l.BilledAsId, l.Rate, l.InvoiceCategoryId, l.RateCurrency, l.Factor, l.Value, l.Minutes })
             .ToListAsync(ct);
         var time = lines.Where(l => l.Kind == PrebillLineKind.Time).ToList();

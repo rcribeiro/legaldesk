@@ -21,7 +21,7 @@ public sealed record ReviewEditRequest(
     IReadOnlyDictionary<Guid, int>? EntryVersions = null);
 
 /// <summary>One line's answer: done, or refused with a code (prebill-review §3.4: each line is answered on its own).</summary>
-public sealed record ReviewLineOutcome(Guid LineId, bool Ok, string? Code, string? Message);
+public sealed record ReviewLineOutcome(Guid LineId, bool Ok, string? Code, string? Message, IReadOnlyList<string>? Kept = null);
 
 /// <summary>A section after the act: both versions, state, lines and minutes; its amounts only with <c>billing.view-amounts</c>.</summary>
 public sealed record ReviewSectionView(
@@ -73,6 +73,29 @@ internal sealed class PrebillReviewEdits(
     public const int MaxLines = 500;
     public const int JustificationMaxLength = 2000;
     public const string Cause = "prebill-review";
+    public const int IdempotencyKeyMaxLength = 100;
+    private const int MaxAttempts = 3;
+
+    /// <summary>
+    /// The fields <i>Voltar ao original</i> puts back, each only with the Permission that changes it (coordinator decision 2026-12-03):
+    /// the others stay as they are and the line's answer names them.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> RestorePermissionOf = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [PrebillRestoreFields.BillableMinutes] = Permissions.TimeEntriesEditBillableTime,
+        [PrebillRestoreFields.Billable] = Permissions.TimeEntriesSetBillable,
+        [PrebillRestoreFields.BilledAs] = Permissions.TimeEntriesChangeBilledAs,
+        [PrebillRestoreFields.Day] = Permissions.TimeEntriesEditDay,
+        [PrebillRestoreFields.ActivityType] = Permissions.TimeEntriesChangeActivityType,
+        [PrebillRestoreFields.Narrative] = Permissions.TimeEntriesEditNarrative,
+    };
+
+    /// <summary>The action's Permission; back to original needs any one of its fields' (each field is then checked on its own).</summary>
+    private static bool MayAct(string action, Actor actor) =>
+        action == PrebillEditActions.RestoreOriginal ? RestorePermissionOf.Values.Any(actor.Can) : actor.Can(PermissionOf[action]);
+
+    /// <summary>The stored request key: the User's login and their key, hashed to the column's 64 characters (§3.8.3, per User).</summary>
+    public static string UserKey(string login, string key) => PrebillReviewRequests.Hash($"{login}\n{key}");
 
     /// <summary>The <c>time-entries.*</c> Permission each action needs (prebill-review §3.13), on the Pre-bill as on <i>Revisão por caso</i>.</summary>
     public static readonly IReadOnlyDictionary<string, string> PermissionOf = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -103,18 +126,25 @@ internal sealed class PrebillReviewEdits(
             return invalid;
         }
 
-        var action = request.Action!;
-        var lineIds = request.LineIds!.Distinct().ToList();
-        var hash = PrebillReviewRequests.Hash(JsonSerializer.Serialize(request, Json));
-        if (!string.IsNullOrEmpty(idempotencyKey) && await requests.SeenAsync(prebillId, idempotencyKey, hash, ct) is { } seen)
+        // Every write carries an Idempotency-Key (§3.8.3), kept per User: another User's request with the same key is another act.
+        if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > IdempotencyKeyMaxLength)
         {
-            return await ReplayAsync(prebillId, seen, actor, ct);
+            return Problem("Idempotency-Key", "idempotency-key-required", $"Send an Idempotency-Key header of 1 to {IdempotencyKeyMaxLength} characters.");
         }
 
-        if (!actor.Can(PermissionOf[action]))
+        var action = request.Action!;
+        if (!MayAct(action, actor))
         {
             return new(ReviewEditStatus.Forbidden, Code: "review-edit-not-permitted",
                 Message: "Your profile doesn't allow this review action. Ask a Tenant Admin for a profile that does.");
+        }
+
+        var key = UserKey(actor.Login, idempotencyKey);
+        var lineIds = request.LineIds!.Distinct().ToList();
+        var hash = PrebillReviewRequests.Hash(JsonSerializer.Serialize(request, Json));
+        if (await requests.SeenAsync(prebillId, key, hash, ct) is { } seen)
+        {
+            return await ReplayAsync(prebillId, seen, actor, ct);
         }
 
         // Which sections the lines are in (read without a lock: a line never changes section in these acts; it is read again under the lock).
@@ -150,7 +180,7 @@ internal sealed class PrebillReviewEdits(
             try
             {
                 var outcome = await AttemptAsync(prebillId, action, request, lineIds, placed.Where(l => !refused.ContainsKey(l.Id)).Select(l => (l.Id, l.MatterId, l.MatterPosition)).ToList(),
-                    refused, versions, actor, me, idempotencyKey, hash, ct);
+                    refused, versions, actor, me, key, hash, ct);
                 if (outcome is not null)
                 {
                     return outcome;
@@ -167,10 +197,10 @@ internal sealed class PrebillReviewEdits(
                 db.ChangeTracker.Clear();
                 return new(ReviewEditStatus.Conflict, Code: PrebillBusyException.Code, Message: "Another reviewer is saving; try again.");
             }
-            catch (DbUpdateException e) when (PrebillReviewRequests.IsDuplicate(e) && !string.IsNullOrEmpty(idempotencyKey))
+            catch (DbUpdateException e) when (PrebillReviewRequests.IsDuplicate(e))
             {
                 db.ChangeTracker.Clear(); // a retry of the same request committed first: answer what it answered
-                if (await requests.SeenAsync(prebillId, idempotencyKey, hash, ct) is { } replay)
+                if (await requests.SeenAsync(prebillId, key, hash, ct) is { } replay)
                 {
                     return await ReplayAsync(prebillId, replay, actor, ct);
                 }
@@ -178,9 +208,10 @@ internal sealed class PrebillReviewEdits(
                 throw;
             }
 
-            if (attempt > 0)
+            if (attempt >= MaxAttempts - 1)
             {
-                throw new InvalidOperationException("A review edit refused a valuation twice.");
+                // Each try refused lines whose valuation the one before had passed: the rates are changing under this act.
+                return new(ReviewEditStatus.Conflict, Code: PrebillBusyException.Code, Message: "The rates changed while saving; try again.");
             }
         }
     }
@@ -194,6 +225,7 @@ internal sealed class PrebillReviewEdits(
         Dictionary<Guid, (string Code, string Message)> refused, IReadOnlyDictionary<Guid, int> versions, Actor actor, Guid? me, string? key, string? hash, CancellationToken ct)
     {
         var amounts = actor.Can(Permissions.BillingViewAmounts);
+        kept.Clear();
         if (wanted.Count == 0)
         {
             return Done(lineIds, refused, [], [], null, [], amounts);
@@ -277,7 +309,10 @@ internal sealed class PrebillReviewEdits(
                 l.Edited ? new PrebillEntryOriginal(l.OriginalMinutes, l.OriginalBillable ?? true, l.OriginalBilledAsId ?? l.BilledAsId!.Value, l.OriginalDay ?? l.Day,
                     l.OriginalActivityTypeId ?? Guid.Empty, header.GeneratedAt) : null))],
             header.Number, key ?? Guid.NewGuid().ToString(), actor.Login, now, me, ownMatters, Clean(request.Justification), request.Minutes, request.Billable,
-            request.Narrative, request.ProfessionalId, request.Day, request.ActivityTypeId);
+            request.Narrative, request.ProfessionalId, request.Day, request.ActivityTypeId)
+        {
+            RestoreFields = RestorePermissionOf.Where(p => actor.Can(p.Value)).Select(p => p.Key).ToHashSet(),
+        };
         var answers = (await items.ReviewEditAsync(edit, transaction.GetDbTransaction(), ct)).ToDictionary(a => a.EntryId);
         var done = new List<(PrebillLine Line, PrebillEntryFacts Before, PrebillEntryFacts After)>();
         foreach (var line in editable)
@@ -286,6 +321,10 @@ internal sealed class PrebillReviewEdits(
             if (answer.Ok)
             {
                 done.Add((line, answer.Before!, answer.After!));
+                if (answer.Kept is { Count: > 0 } k)
+                {
+                    kept[line.Id] = k;
+                }
             }
             else
             {
@@ -532,7 +571,7 @@ internal sealed class PrebillReviewEdits(
         return new(ReviewEditStatus.Ok, new ReviewEditResult(recorded.Results, recorded.Done.Count, lines, recorded.Sections, recorded.Totals, recorded.Payors));
     }
 
-    private static ReviewEditOutcome Done(
+    private ReviewEditOutcome Done(
         IReadOnlyList<Guid> lineIds, IReadOnlyDictionary<Guid, (string Code, string Message)> refused, IReadOnlyList<PrebillLineView> lines, IReadOnlyList<ReviewSectionView> sections,
         ReviewTotalsView? totals, IReadOnlyList<PayorTotalChange> payors, bool amounts)
     {
@@ -540,12 +579,16 @@ internal sealed class PrebillReviewEdits(
         return new(ReviewEditStatus.Ok, new ReviewEditResult(outcomes, outcomes.Count(o => o.Ok), lines, sections, totals, amounts ? payors : []));
     }
 
-    private static List<ReviewLineOutcome> Outcomes(IReadOnlyList<Guid> lineIds, IReadOnlyDictionary<Guid, (string Code, string Message)> refused) =>
-        [.. lineIds.Select(id => refused.TryGetValue(id, out var r) ? new ReviewLineOutcome(id, false, r.Code, r.Message) : new ReviewLineOutcome(id, true, null, null))];
+    private List<ReviewLineOutcome> Outcomes(IReadOnlyList<Guid> lineIds, IReadOnlyDictionary<Guid, (string Code, string Message)> refused) =>
+        [.. lineIds.Select(id => refused.TryGetValue(id, out var r) ? new ReviewLineOutcome(id, false, r.Code, r.Message)
+            : new ReviewLineOutcome(id, true, null, null, kept.GetValueOrDefault(id)))];
 
     private static ReviewEditOutcome Problem(string path, string code, string message) => new(ReviewEditStatus.Invalid, Code: code, Message: message, Path: path);
 
     private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    /// <summary>Per line, the fields <i>Voltar ao original</i> left as they were for want of a Permission (this act only).</summary>
+    private readonly Dictionary<Guid, IReadOnlyList<string>> kept = [];
 
     private sealed record Recorded(
         IReadOnlyList<ReviewLineOutcome> Results, IReadOnlyList<Guid> Done, IReadOnlyList<ReviewSectionView> Sections, ReviewTotalsView Totals, IReadOnlyList<PayorTotalChange> Payors);

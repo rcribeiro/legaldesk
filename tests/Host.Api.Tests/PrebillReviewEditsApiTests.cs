@@ -59,13 +59,23 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
             var entryId = (await LineAsync(s, first)).SourceId;
             Assert.Equal(30, (await te.TimeEntries.AsNoTracking().FirstAsync(e => e.Id == entryId, ct)).BillableMinutesSet);
             var rows = await te.TimeEntryApprovalChanges.AsNoTracking().Where(c => c.TimeEntryId == entryId && c.Kind == ReviewKind.Prebill).ToListAsync(ct);
-            Assert.Equal(("set-billable-time", "k-cut"), (Assert.Single(rows).Action, rows[0].RequestKey));
+            Assert.Equal(("set-billable-time", PrebillReviewEdits.UserKey("carla.partner", "k-cut")), (Assert.Single(rows).Action, rows[0].RequestKey));
             Assert.Contains("\"prebill\"", rows[0].Changes);
         }
 
         // A retry with the same key answers the same and acts once; the old version is stale now.
         var again = await ReviewAsync(carla, prebill, new { action = "set-billable-time", lineIds = new[] { first }, sectionVersions = Versions(s.M1, v1), minutes = 30 }, HttpStatusCode.OK, "k-cut");
         Assert.Equal(cut["results"]!.ToJsonString(), again["results"]!.ToJsonString());
+        using (var keyless = new HttpRequestMessage(HttpMethod.Post, $"/api/prebills/{prebill}/review")
+        {
+            Content = JsonContent.Create(new { action = "set-billable-time", lineIds = new[] { first }, sectionVersions = Versions(s.M1, v1 + 1), minutes = 45 }),
+        })
+        {
+            var refused = await carla.SendAsync(keyless, ct);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+            Assert.Contains("idempotency-key-required", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        }
+
         var stale = await ReviewAsync(carla, prebill, new { action = "edit-narrative", lineIds = new[] { second }, sectionVersions = Versions(s.M1, v1), narrative = "x" }, HttpStatusCode.Conflict);
         Assert.Equal(("stale", s.M1, v1 + 1), ((string)stale["code"]!, (string)stale["matterId"]!, (int)stale["contentVersion"]!));
 
@@ -86,6 +96,10 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         var off = await ReviewAsync(diego, prebill, new { action = "set-billable", lineIds = new[] { second }, sectionVersions = Versions(s.M1, v1 + 3), billable = false }, HttpStatusCode.OK, null, Budget);
         Assert.Equal(("NonBillable", 200m), ((string)off["lines"]![0]!["state"]!, (decimal)off["sections"]![0]!["feesGross"]!));
         Assert.Equal(1800m, await GrossAsync(s, prebill));
+        var csv = await s.Admin.ExportStringAsync("prebill-lines", $"prebillId={prebill}", ct);
+        Assert.Contains(ExportClient.Headers("line_state", "edited"), csv.Split('\n')[0], StringComparison.Ordinal);
+        Assert.Contains(ExportClient.V(PrebillLineState.NonBillable), csv, StringComparison.Ordinal);
+        Assert.False((await DriftAsync(s, prebill)).Any);
 
         // An Activity Type that zeroes Billable Time, then time edits on that line are refused.
         var courtesy = await ReviewAsync(carla, prebill, new { action = "set-activity-type", lineIds = new[] { first }, sectionVersions = Versions(s.M1, v1 + 4), activityTypeId = s.Courtesy }, HttpStatusCode.OK);
@@ -98,8 +112,22 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         Assert.Equal("missing-rate", (string)novice["results"]![0]!["code"]!);
         Assert.Equal(Guid.Parse(s.Worker), (await LineAsync(s, first)).BilledAsId);
 
+        // Back to original by a User who may change Billable Time only: the time goes back, the Activity Type stays and the answer says so.
+        var timeOnly = await Id(s.Admin.PostAsJsonAsync("/api/access/profiles", new
+        {
+            name = "Revisor de tempo",
+            permissions = new[] { Permissions.PrebillsView, Permissions.PrebillsReviewEdit, Permissions.TimeEntriesEditBillableTime },
+        }, ct), ct);
+        var gabi = s.As("gabi.paralegal");
+        Assert.Equal(HttpStatusCode.OK, (await gabi.GetAsync("/api/me/access", ct)).StatusCode);
+        await s.Admin.PutAsJsonAsync("/api/access/users/gabi.paralegal/profiles",
+            new { version = await WorkGroupTeam.VersionAsync(s.Admin, "gabi.paralegal", ct), profileIds = new[] { timeOnly } }, ct).OkAsync(ct);
+        var partly = await ReviewAsync(gabi, prebill, new { action = "restore-original", lineIds = new[] { first }, sectionVersions = Versions(s.M1, v1 + 5) }, HttpStatusCode.OK);
+        Assert.Equal(["activityTypeId"], partly["results"]![0]!["kept"]!.AsArray().Select(k => (string)k!));
+        Assert.True((bool)partly["lines"]![0]!["activityZeroesTime"]!);
+
         // Back to original: every field the review changed, the Narrative from the entry's history.
-        var restored = await ReviewAsync(diego, prebill, new { action = "restore-original", lineIds = new[] { first, second }, sectionVersions = Versions(s.M1, v1 + 5) }, HttpStatusCode.OK, null, Budget);
+        var restored = await ReviewAsync(diego, prebill, new { action = "restore-original", lineIds = new[] { first, second }, sectionVersions = Versions(s.M1, v1 + 6) }, HttpStatusCode.OK, null, Budget);
         Assert.All(restored["results"]!.AsArray(), r => Assert.True((bool)r!["ok"]!, r.ToJsonString()));
         Assert.Equal([(60, 400m, "Billable"), (60, 400m, "Billable")],
             restored["lines"]!.AsArray().Select(l => ((int)l!["minutes"]!, (decimal)l["value"]!, (string)l["state"]!)));
@@ -107,10 +135,10 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         Assert.Equal(2400m, await GrossAsync(s, prebill));
 
         // Mark reviewed: the line is read-only on the Pre-bill until the review is undone.
-        await ReviewAsync(carla, prebill, new { action = "mark-reviewed", lineIds = new[] { first }, sectionVersions = Versions(s.M1, v1 + 6) }, HttpStatusCode.OK);
+        await ReviewAsync(carla, prebill, new { action = "mark-reviewed", lineIds = new[] { first }, sectionVersions = Versions(s.M1, v1 + 7) }, HttpStatusCode.OK);
         Assert.Equal("entry-billing-reviewed", (string)(await ReviewAsync(carla, prebill,
-            new { action = "set-billable-time", lineIds = new[] { first }, sectionVersions = Versions(s.M1, v1 + 7), minutes = 45 }, HttpStatusCode.OK))["results"]![0]!["code"]!);
-        await ReviewAsync(carla, prebill, new { action = "undo-review", lineIds = new[] { first }, sectionVersions = Versions(s.M1, v1 + 7) }, HttpStatusCode.OK);
+            new { action = "set-billable-time", lineIds = new[] { first }, sectionVersions = Versions(s.M1, v1 + 8), minutes = 45 }, HttpStatusCode.OK))["results"]![0]!["code"]!);
+        await ReviewAsync(carla, prebill, new { action = "undo-review", lineIds = new[] { first }, sectionVersions = Versions(s.M1, v1 + 8) }, HttpStatusCode.OK);
 
         // On every other screen the entry stays locked (ADR-0057 §2).
         var entry = (await LineAsync(s, first)).SourceId;
@@ -153,6 +181,39 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         Assert.Equal("not-section-reviewer", (string)carla["results"]![0]!["code"]!);
         Assert.False((await DriftAsync(s, prebill)).Any);
     }
+
+    [Fact(Timeout = 300_000)]
+    [QueryBudget(ManyBudget)]
+    public async Task An_act_on_many_lines_of_one_section_costs_what_one_line_costs()
+    {
+        var s = await SetupAsync("pr_edits_many");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var prebill = await GenerateAsync(s, moreOnM1: 198);
+        var ids = new List<string>();
+        string? after = null;
+        do
+        {
+            var page = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/lines?matterId={s.M1}&kind=Time&pageSize=200{(after is null ? "" : $"&after={after}")}", ct))!;
+            ids.AddRange(page["items"]!.AsArray().Select(l => (string)l!["id"]!));
+            after = (string?)page["next"];
+        }
+        while (after is not null);
+        Assert.Equal(200, ids.Count);
+        var diego = s.As("diego.billing");
+
+        // 200 lines in one act: Billable Time (valued, every layer), then the Narrative (no amount), then back to original.
+        var v = await VersionAsync(s.Admin, prebill, s.M1);
+        var cut = await ReviewAsync(diego, prebill, new { action = "set-billable-time", lineIds = ids, sectionVersions = Versions(s.M1, v), minutes = 15 }, HttpStatusCode.OK, null, ManyBudget);
+        Assert.Equal(200, (int)cut["done"]!);
+        var text = await ReviewAsync(diego, prebill, new { action = "edit-narrative", lineIds = ids, sectionVersions = Versions(s.M1, v + 1), narrative = "Pesquisa revisada" }, HttpStatusCode.OK, null, ManyBudget);
+        Assert.Equal(200, (int)text["done"]!);
+        var back = await ReviewAsync(diego, prebill, new { action = "restore-original", lineIds = ids, sectionVersions = Versions(s.M1, v + 2) }, HttpStatusCode.OK, null, ManyBudget);
+        Assert.Equal(200, (int)back["done"]!);
+        Assert.False((await DriftAsync(s, prebill)).Any);
+    }
+
+    private const string ManyBudget = "POST /api/prebills/{id}/review (200 lines, one section)";
 
     private static Dictionary<string, int> Versions(string matter, int version) => new() { [matter] = version };
 
@@ -200,7 +261,7 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
     }
 
     /// <summary>One arrangement covering M1-M3, two entries on each, and its Pre-bill.</summary>
-    private static async Task<Guid> GenerateAsync(Setup s)
+    private static async Task<Guid> GenerateAsync(Setup s, int moreOnM1 = 0)
     {
         var ct = s.Ct;
         var arrangement = await s.Admin.OwnArrangementAsync(s.M1, ct);
@@ -219,6 +280,21 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
                     new { professionalId = s.Worker, matterId = matter, activityTypeId = s.Activity, workedOn = day, minutes = 60, narrative = "Pesquisa fictícia", billable = true }, ct)
                     .OkAsync(ct, HttpStatusCode.Created);
             }
+        }
+
+        // More 30-minute entries on M1, spread over October (at most 4 h a day): one section of many lines.
+        for (var n = 0; n < moreOnM1; n++)
+        {
+            await s.Admin.PostAsJsonAsync("/api/time-entries", new
+            {
+                professionalId = s.Worker,
+                matterId = s.M1,
+                activityTypeId = s.Activity,
+                workedOn = $"2026-10-{n % 28 + 1:00}",
+                minutes = 30,
+                narrative = "Pesquisa fictícia",
+                billable = true,
+            }, ct).OkAsync(ct, HttpStatusCode.Created);
         }
 
         var batch = (string)(await s.Admin.PostAsJsonAsync("/api/prebill-batches", new { arrangementIds = new[] { id }, feesTo = "2026-10-31" }, ct).OkAsync(ct, HttpStatusCode.Accepted))["id"]!;

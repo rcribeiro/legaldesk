@@ -64,7 +64,8 @@ internal static class PrebillEntryEdits
             var refusal = Who(edit, entry) ?? (item.Version is { } v && v != entry.Version
                 ? ("stale", "This time entry changed since you loaded it. Reload and try again.")
                 : null);
-            refusal ??= Apply(db, edit, item, entry, types, statuses, narratives, increment, justifyCuts);
+            var kept = new List<string>();
+            refusal ??= Apply(db, edit, item, entry, types, statuses, narratives, increment, justifyCuts, kept);
             if (refusal is { } r)
             {
                 if (db.Entry(entry).State == EntityState.Modified)
@@ -76,7 +77,7 @@ internal static class PrebillEntryEdits
                 continue;
             }
 
-            results.Add(new PrebillEditResult(entry.Id, null, null, before, null));
+            results.Add(new PrebillEditResult(entry.Id, null, null, before, null) { Kept = kept.Count > 0 ? kept : null });
         }
 
         await db.SaveChangesAsync(ct);
@@ -98,7 +99,7 @@ internal static class PrebillEntryEdits
 
         var billedAs = edit.Action == PrebillEditActions.SetBilledAs
             || (edit.Action == PrebillEditActions.RestoreOriginal && edit.Items.FirstOrDefault(i => i.EntryId == entry.Id)?.Original is { } o
-                && o.BilledAsProfessionalId != entry.BilledAsProfessionalId);
+                && o.BilledAsProfessionalId != entry.BilledAsProfessionalId && (edit.RestoreFields?.Contains(PrebillRestoreFields.BilledAs) ?? true));
         if (billedAs)
         {
             return ("billed-as-own-time", "You can't change who your own time is billed as. Ask another reviewer.");
@@ -116,7 +117,7 @@ internal static class PrebillEntryEdits
 
     private static (string Code, string Message)? Apply(
         TimeExpenseDbContext db, PrebillEdit edit, PrebillEditItem item, TimeEntry entry, IReadOnlyDictionary<Guid, (bool Active, bool Zeroes)> types,
-        IReadOnlyDictionary<Guid, ProfessionalStatus> statuses, IReadOnlyDictionary<Guid, string?> narratives, int increment, bool justifyCuts)
+        IReadOnlyDictionary<Guid, ProfessionalStatus> statuses, IReadOnlyDictionary<Guid, string?> narratives, int increment, bool justifyCuts, List<string> kept)
     {
         var (user, now) = (edit.User, edit.Now);
         var changes = new List<FieldChange>();
@@ -230,7 +231,7 @@ internal static class PrebillEntryEdits
                         return ("required", "This line has no original values to go back to.");
                     }
 
-                    return Restore(db, edit, entry, original, statuses, narratives);
+                    return Restore(db, edit, entry, original, statuses, narratives, kept);
                 default:
                     return ("invalid-action", "This action isn't known.");
             }
@@ -244,57 +245,104 @@ internal static class PrebillEntryEdits
         return null;
     }
 
-    /// <summary>Back to the line's originals (Billable Time, billable, billed-as, day, Activity Type, Narrative): one history row with what changed.</summary>
+    /// <summary>
+    /// Back to the line's originals (Billable Time, billable, billed-as, day, Activity Type, Narrative), each only when the User may change
+    /// it (<see cref="PrebillEdit.RestoreFields"/>): one history row with what changed; the fields left as they were go to <paramref name="kept"/>.
+    /// </summary>
     private static (string Code, string Message)? Restore(
         TimeExpenseDbContext db, PrebillEdit edit, TimeEntry entry, PrebillEntryOriginal original, IReadOnlyDictionary<Guid, ProfessionalStatus> statuses,
-        IReadOnlyDictionary<Guid, string?> narratives)
+        IReadOnlyDictionary<Guid, string?> narratives, List<string> kept)
     {
         var (user, now) = (edit.User, edit.Now);
+        bool May(string field) => edit.RestoreFields?.Contains(field) ?? true;
         var changes = new List<FieldChange>();
         if (entry.BilledAsProfessionalId != original.BilledAsProfessionalId)
         {
-            if (BilledAsRefusal(original.BilledAsProfessionalId, statuses) is { } bad)
+            if (!May(PrebillRestoreFields.BilledAs))
+            {
+                kept.Add(PrebillRestoreFields.BilledAs);
+            }
+            else if (BilledAsRefusal(original.BilledAsProfessionalId, statuses) is { } bad)
             {
                 return bad;
             }
-
-            changes.Add(new("billedAsProfessionalId", entry.BilledAsProfessionalId, original.BilledAsProfessionalId));
-            entry.SetBilledAs(original.BilledAsProfessionalId, user, now, viaPrebill: true);
+            else
+            {
+                changes.Add(new(PrebillRestoreFields.BilledAs, entry.BilledAsProfessionalId, original.BilledAsProfessionalId));
+                entry.SetBilledAs(original.BilledAsProfessionalId, user, now, viaPrebill: true);
+            }
         }
 
         if (entry.WorkedOn != original.Day)
         {
-            changes.Add(new("workedOn", entry.WorkedOn, original.Day));
-            entry.SetDayOnPrebill(original.Day, user, now);
+            if (!May(PrebillRestoreFields.Day))
+            {
+                kept.Add(PrebillRestoreFields.Day);
+            }
+            else
+            {
+                changes.Add(new(PrebillRestoreFields.Day, entry.WorkedOn, original.Day));
+                entry.SetDayOnPrebill(original.Day, user, now);
+            }
         }
 
         if (entry.ActivityTypeId != original.ActivityTypeId)
         {
-            changes.Add(new("activityTypeId", entry.ActivityTypeId, original.ActivityTypeId));
-            entry.SetActivityTypeOnPrebill(original.ActivityTypeId, zeroesBillableTime: false, user, now); // the original's minutes follow below
+            if (!May(PrebillRestoreFields.ActivityType))
+            {
+                kept.Add(PrebillRestoreFields.ActivityType);
+            }
+            else
+            {
+                changes.Add(new(PrebillRestoreFields.ActivityType, entry.ActivityTypeId, original.ActivityTypeId));
+                entry.SetActivityTypeOnPrebill(original.ActivityTypeId, zeroesBillableTime: false, user, now); // the original's minutes follow below
+            }
         }
 
         if (entry.BillableMinutesSet != original.BillableMinutes)
         {
-            changes.Add(new("billableMinutes", entry.BillableMinutesSet, original.BillableMinutes));
-            entry.SetBillableMinutes(original.BillableMinutes, 1, user, now, viaPrebill: true); // already a valid stored value
+            if (!May(PrebillRestoreFields.BillableMinutes))
+            {
+                kept.Add(PrebillRestoreFields.BillableMinutes);
+            }
+            else
+            {
+                changes.Add(new(PrebillRestoreFields.BillableMinutes, entry.BillableMinutesSet, original.BillableMinutes));
+                entry.SetBillableMinutes(original.BillableMinutes, 1, user, now, viaPrebill: true); // already a valid stored value
+            }
         }
 
         if (entry.Billable != original.Billable)
         {
-            changes.Add(new("billable", entry.Billable, original.Billable));
-            entry.SetBillable(original.Billable, user, now, viaPrebill: true);
+            if (!May(PrebillRestoreFields.Billable))
+            {
+                kept.Add(PrebillRestoreFields.Billable);
+            }
+            else
+            {
+                changes.Add(new(PrebillRestoreFields.Billable, entry.Billable, original.Billable));
+                entry.SetBillable(original.Billable, user, now, viaPrebill: true);
+            }
         }
 
         if (narratives.TryGetValue(entry.Id, out var narrative) && narrative is not null && narrative != entry.Narrative)
         {
-            changes.Add(new("narrative", entry.Narrative, narrative));
-            entry.EditNarrative(narrative, user, now, viaPrebill: true);
+            if (!May(PrebillRestoreFields.Narrative))
+            {
+                kept.Add(PrebillRestoreFields.Narrative);
+            }
+            else
+            {
+                changes.Add(new(PrebillRestoreFields.Narrative, entry.Narrative, narrative));
+                entry.EditNarrative(narrative, user, now, viaPrebill: true);
+            }
         }
 
         if (changes.Count == 0)
         {
-            return ("already-original", "This line already has its original values.");
+            return kept.Count > 0
+                ? ("restore-not-permitted", $"Your profile doesn't allow putting back what changed on this line: {string.Join(", ", kept)}.")
+                : ("already-original", "This line already has its original values.");
         }
 
         db.TimeEntryApprovalChanges.Add(TimeEntryApprovalChange.OfPrebill(entry.Id, PrebillEditActions.RestoreOriginal, entry.ApprovalStatus, changes, edit.PrebillNumber, edit.RequestKey, null, user, now));
