@@ -317,6 +317,15 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | Transfer entry | Transferir | Transferir | en: "Transfer to another matter". |
 | Write-off | W.O. / WO (baixa de lançamento) | Castigo (write-off) | en: *write-down* before billing and *write-off* after (Clio). LD12 WO is on unbilled entries, so en = "write-down" or "write-off (unbilled)". es: *castigo* is the accounting term in Chile and Colombia, and LatAm firms often keep *write-off*. Unverified in a South American product. |
 | Issue invoice | Emitir fatura | Emitir factura | |
+| Invoice number series | Série de numeração de faturas (SISJURI "Exceção de numeração de faturas" for reserved ranges) | Serie de numeración de facturas | Glossary **Invoice Numbering Series** (`docs/specs/invoices.md`). Per billing office. |
+| Payment terms | Condição de vencimento (SISJURI "Dias de vencimento") | Condiciones de pago | Glossary **Payment Terms**. en: *payment terms* (Net 30 style). es: *condiciones de pago* is the usual South American invoice wording. |
+| Invoice template | Modelo de fatura (LD12 "Tipo de relatório") | Modelo de factura | Glossary **Invoice Template**. |
+| Reissue / replaces / replaced by | Reemitir / Substitui a fatura N / Substituída pela fatura N | Reemitir / Reemplaza la factura N / Reemplazada por la factura N | Glossary **Reissue**. |
+| Cancel and correct / cancel and release entries | Cancelar e corrigir / Cancelar e liberar lançamentos | Anular y corregir / Anular y liberar registros | `docs/specs/invoices.md` §3.7. es *anular* for issued documents (invoices are annulled, not cancelled, in South American usage). |
+| Record approval (draft invoice) | Registrar aprovação / Desfazer aprovação (SISJURI "Aprovar / Desfazer aprovação") | Registrar aprobación / Deshacer aprobación | |
+| Draft invoice states | Aguardando aprovação / Aprovada / Faturada / Cancelada (SISJURI P/A/F/C) | Pendiente de aprobación / Aprobado / Facturado / Anulado | en: Awaiting approval / Approved / Billed / Canceled. |
+| Invoice states | Emitida / Cancelada | Emitida / Anulada | en: Issued / Canceled. Receivable states (Pendente, Parcialmente recebida, Recebida) come with Receivables (M7). |
+| Invoice date / due date | Data de emissão / Data de vencimento | Fecha de emisión / Fecha de vencimiento | en: *invoice date* (North American invoices), not "issue date". |
 | Fixed fee installment | Honorário Fixo; Parcela Fixa | Honorario fijo; cuota | en: Flat fee / fixed fee installment. LemonSuite: "Flat fee", "Hitos". |
 | Additional fee | Adicional | Adicional | |
 | Accounts receivable | Contas a Receber; Recebimento | Cuentas por cobrar; cobro recibido | en: A/R; Payment received. |
