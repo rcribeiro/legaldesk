@@ -142,7 +142,7 @@ internal sealed class PrebillSectionReview(
         }
         else
         {
-            var filtered = await reads.SectionFilterAsync(prebillId, selection.State, selection.Reviewer, me, ct);
+            var filtered = reads.SectionFilter(prebillId, selection.State, selection.Reviewer, me);
             if (filtered.Value is not { } query)
             {
                 return Outcome<SectionBulkResult>.Invalid(filtered.Problems);

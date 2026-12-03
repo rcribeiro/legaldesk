@@ -20,7 +20,7 @@ internal static class PrebillModel
         prebill.Property(p => p.Number).HasPortableName(context, "prebill_number"); // NUMBER is reserved on Oracle
         prebill.HasIndex(p => p.Number).IsUnique();
         prebill.HasOne<BillingArrangement>().WithMany().HasForeignKey(p => p.ArrangementId).OnDelete(DeleteBehavior.Restrict);
-        prebill.Property(p => p.State).HasConversion<string>().HasMaxLength(20);
+        prebill.Property(p => p.State).HasConversion<string>().HasMaxLength(30); // "ReviewedWithRestrictions"
         prebill.Property(p => p.ItemKinds).HasMaxLength(100);
         prebill.Property(p => p.Currency).HasMaxLength(3);
         prebill.JsonColumn(p => p.Snapshot, context, "snapshot");

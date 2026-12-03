@@ -19,6 +19,16 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 name: "CK_PREBILL_STATE",
                 table: "prebill");
 
+            migrationBuilder.AlterColumn<string>(
+                name: "state",
+                table: "prebill",
+                type: "character varying(30)",
+                maxLength: 30,
+                nullable: false,
+                oldClrType: typeof(string),
+                oldType: "character varying(20)",
+                oldMaxLength: 20);
+
             migrationBuilder.AddColumn<int>(
                 name: "open_sections",
                 table: "prebill_totals",
@@ -149,10 +159,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 name: "ix_prebill_reviewer_professional_id_prebill_id",
                 table: "prebill_reviewer",
                 columns: new[] { "professional_id", "prebill_id" });
-        
+
             // Every Pre-bill's open-section counter and the built-in grants (prebill-review §3.3, §3.13).
             PrebillReviewPermissionsSql.Up(migrationBuilder, oracle: false);
-}
+        }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
@@ -239,6 +249,16 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 name: "CK_PREBILL_STATE",
                 table: "prebill",
                 sql: "state IN ('InReview', 'Canceled')");
+
+            migrationBuilder.AlterColumn<string>(
+                name: "state",
+                table: "prebill",
+                type: "character varying(20)",
+                maxLength: 20,
+                nullable: false,
+                oldClrType: typeof(string),
+                oldType: "character varying(30)",
+                oldMaxLength: 30);
         }
     }
 }

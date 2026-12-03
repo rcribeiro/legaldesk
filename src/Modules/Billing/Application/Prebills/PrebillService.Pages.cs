@@ -46,7 +46,7 @@ internal sealed partial class PrebillService
         }
 
         var me = await professionals.OfLoginAsync(actor.Login, ct);
-        var filtered = await SectionFilterAsync(id, state, reviewer, me, ct);
+        var filtered = SectionFilter(id, state, reviewer, me);
         if (filtered.Value is not { } query)
         {
             return Outcome<PrebillSectionPage>.Invalid(filtered.Problems);
@@ -90,7 +90,9 @@ internal sealed partial class PrebillService
             next = new KeyCursor(sort switch { "net" => last.FeesNet, "minutes" => last.Minutes, _ => last.Position }, last.Position).ToString();
         }
 
-        return Outcome<PrebillSectionPage>.Ok(new PrebillSectionPage(page.Select(s => SectionRow(s, info, amounts, reviewers, me)).ToList(), next, pageSize));
+        // The restriction and the return instruction (≤ 2,000 each) come with the section, not with each row of the page (§4 Responses).
+        return Outcome<PrebillSectionPage>.Ok(new PrebillSectionPage(
+            page.Select(s => SectionRow(s with { Restriction = null, ReturnInstruction = null }, info, amounts, reviewers, me)).ToList(), next, pageSize));
     }
 
     /// <summary>
@@ -373,10 +375,7 @@ internal sealed partial class PrebillService
     /// The Casos tab's filter (prebill-review §3.14): <paramref name="state"/> a section state, or <c>open</c> (not concluded);
     /// <paramref name="reviewer"/> <c>me</c>, <c>none</c> or a Professional's id. A query over the (prebill_id, state) or the reviewer index.
     /// </summary>
-    internal Task<Outcome<IQueryable<PrebillMatter>>> SectionFilterAsync(Guid id, string? state, string? reviewer, Guid? me, CancellationToken ct) =>
-        Task.FromResult(SectionFilter(id, state, reviewer, me));
-
-    private Outcome<IQueryable<PrebillMatter>> SectionFilter(Guid id, string? state, string? reviewer, Guid? me)
+    internal Outcome<IQueryable<PrebillMatter>> SectionFilter(Guid id, string? state, string? reviewer, Guid? me)
     {
         var query = db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id);
         if (!string.IsNullOrEmpty(state))

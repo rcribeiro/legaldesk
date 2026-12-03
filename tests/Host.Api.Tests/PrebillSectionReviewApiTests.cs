@@ -33,7 +33,7 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
     {
         var s = await SetupAsync("pr_sections");
         await using var _ = s;
-        var ct = s.Ct;
+        var ct = TestContext.Current.CancellationToken;
         var prebill = await GenerateAsync(s);
         var carla = s.As("carla.partner");
         var bruno = s.As("bruno.lawyer");
@@ -114,8 +114,8 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         {
             first.Headers.Add("Idempotency-Key", "k-delegate-1");
             again.Headers.Add("Idempotency-Key", "k-delegate-1");
-            var a = await (await diego.SendAsync(first, ct)).OkAsync(ct);
-            var b = await (await diego.SendAsync(again, ct)).OkAsync(ct);
+            var a = await diego.SendAsync(first, ct).OkAsync(ct);
+            var b = await diego.SendAsync(again, ct).OkAsync(ct);
             Assert.Equal(a.ToJsonString(), b.ToJsonString());
         }
 
@@ -148,8 +148,8 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
 
         // M2 and M3 at once: neither sees the other's uncommitted conclusion, and they meet at the totals row's counter.
         var both = await Task.WhenAll(
-            diego.PostAsJsonAsync($"/api/prebills/{prebill}/sections/{s.M2}/conclude", new { }, s.Ct),
-            diego.PostAsJsonAsync($"/api/prebills/{prebill}/sections/{s.M3}/conclude", new { restriction = "Conferir horas" }, s.Ct));
+            diego.PostAsJsonAsync($"/api/prebills/{prebill}/sections/{s.M2}/conclude", new { }, TestContext.Current.CancellationToken),
+            diego.PostAsJsonAsync($"/api/prebills/{prebill}/sections/{s.M3}/conclude", new { restriction = "Conferir horas" }, TestContext.Current.CancellationToken));
         Assert.All(both, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
         Assert.Equal("ReviewedWithRestrictions", (string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", s.Ct))!["state"]!);
         await using var scope = s.Scope();
@@ -276,7 +276,12 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         var m2 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Contencioso Fictício", openedOn = "2026-01-05", responsiblePartnerId = bruno }, ct), ct);
         var m3 = await Id(api.PostAsJsonAsync("/api/matters", new
         {
-            clientId = client, title = "Tributário Fictício", openedOn = "2026-01-05", responsiblePartnerId = marina, reviewerProfessionalId = bruno, otherReviewerIds = new[] { xavier, carla },
+            clientId = client,
+            title = "Tributário Fictício",
+            openedOn = "2026-01-05",
+            responsiblePartnerId = marina,
+            reviewerProfessionalId = bruno,
+            otherReviewerIds = new[] { xavier, carla },
         }, ct), ct);
         var activity = await Id(api.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct), ct);
         return new Setup(baseFactory, factory, api, ct, tenant, m1, m2, m3, worker, carla, bruno, marina, xavier, diego, activity);

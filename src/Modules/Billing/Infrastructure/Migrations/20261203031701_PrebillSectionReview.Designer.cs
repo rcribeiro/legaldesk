@@ -1579,8 +1579,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.Property<string>("State")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
                         .HasColumnName("state");
 
                     b.Property<decimal>("Total")

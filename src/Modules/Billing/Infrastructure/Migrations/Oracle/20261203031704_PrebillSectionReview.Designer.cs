@@ -1598,8 +1598,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.Property<string>("State")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("NVARCHAR2(20)")
+                        .HasMaxLength(30)
+                        .HasColumnType("NVARCHAR2(30)")
                         .HasColumnName("STATE");
 
                     b.Property<decimal>("Total")

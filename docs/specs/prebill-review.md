@@ -889,7 +889,7 @@ Together these answer "who changed what, from what, on which Pre-bill" without c
 
 **Queries and indexes** (both migrations; new ones marked *new*):
 
-- *Sections and reviewers* (plan step 7): a section act is O(its section's lines) and touches one section; the summary adds the signed-in User's Professional and one grouped count over `prebill_matter (prebill_id, state)` (≤ 500 rows); the sections page adds the User's Professional and the page's reviewers' names (2 queries), so its budget rises from 3 to 6 and the section's from 6 to 9. Concluding a section of 30,000 lines marks its entries in 60 statements of 500 plus their history rows: a few seconds, synchronous; bulk conclude of a whole 1,000,000-line Pre-bill belongs to the background bulk of step 11.
+- *Sections and reviewers* (plan step 7): a section act is O(its section's lines) and touches one section; the summary adds the signed-in User's Professional and one grouped count over `prebill_matter (prebill_id, state)` (≤ 500 rows); the sections page adds the User's Professional and the page's reviewers' names (2 queries), so its budget rises from 3 to 6, the section's from 6 to 9 and the summary's from 6 to 8. Each section row carries its review (about 200 bytes), so a page of 100 sections may reach 45 KB uncompressed; the restriction and return instruction come only with the section. Concluding a section of 30,000 lines marks its entries in 60 statements of 500 plus their history rows: a few seconds, synchronous; bulk conclude of a whole 1,000,000-line Pre-bill belongs to the background bulk of step 11.
 
 - *Summary* (`GET /api/prebills/{id}`, 5 queries):
   - header by key;
