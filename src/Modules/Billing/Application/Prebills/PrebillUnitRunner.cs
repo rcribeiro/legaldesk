@@ -61,7 +61,9 @@ internal sealed class PrebillUnitRunner(
         }
 
         // Work that may wait runs before the transaction, holding no lock (the valuation drain, ADR-0041 §6).
-        var planned = await db.Arrangements.AsNoTracking().Include(a => a.Coverage).AsSplitQuery().FirstAsync(a => a.Id == unit.ArrangementId, ct);
+        // Only what the drain and an early Billing Issue need (its id, Client and Coverage), in one query: the whole arrangement is read
+        // once, under its lock, inside the transaction (prebill-review §4: one read per unit).
+        var planned = await db.Arrangements.AsNoTracking().IgnoreAutoIncludes().Include(a => a.Coverage).AsSingleQuery().FirstAsync(a => a.Id == unit.ArrangementId, ct);
         var prepared = await generator.PrepareAsync(batch, planned, PrebillRouting.Ranges(planned.Coverage, ItemKind.Fees, batch.FeesFrom, batch.FeesTo), ct);
 
         // The drain shares this scope's context and clears it after each batch it values: read the unit again, as it is now.

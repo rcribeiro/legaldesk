@@ -981,7 +981,7 @@ Locks and sizes for the target emission:
 | `POST …/review` (500 lines, one section) | 18 |
 | `POST …/sections/{m}/conclude` | 5 |
 | `POST …/edit-total` (one section) | 16 |
-| `Pre-bill emission, per unit` | 41, **replaces** the per-2,000-lines budget. Measured at 41 when built (2026-12-03): the ≈ 30 statements of the set-based path above plus the arrangement read twice, before and inside the unit's transaction, each in 5 split queries (Coverage, discounts, Payors, contacts) |
+| `Pre-bill emission, per unit` | 37 (Oracle 33, no temporary table or `ANALYZE`), **replaces** the per-2,000-lines budget. Measured when built (2026-12-03): the ≈ 30 statements of the set-based path above, the arrangement read once in full under its lock, and the unit's own bookkeeping |
 
 Response size budgets are asserted alongside (the bytes above).
 

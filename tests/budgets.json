@@ -25,7 +25,7 @@
     "GET /api/matters?search= (broad)": 8,
     "GET /api/shared-entries (20 offers)": 14,
     "POST /api/shared-entries/accept (20 offers)": 230,
-    "Pre-bill emission, per unit": 41,
+    "Pre-bill emission, per unit": 37,
     "Pre-bill edit, one line": 17,
     "Pre-bill re-spread, one pass": 25,
     "Missing time reminders, a run with nobody due": 5,
@@ -39,6 +39,6 @@
     "POST /api/time-entries/{id}/repeat (62 days)": 400,
     "POST /api/shared-entries/accept (20 offers)": 280,
     "POST /api/time-entries/{id}/copy-to-matters (10 matters)": 100,
-    "Pre-bill emission, per unit": 41
+    "Pre-bill emission, per unit": 33
   }
 }
