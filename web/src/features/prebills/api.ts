@@ -245,7 +245,7 @@ export type PrebillLine = {
 export type PrebillLinePage = { items: PrebillLine[]; next: string | null; pageSize: number };
 
 export type PrebillEvent = {
-  kind: "Generated" | "ValuesChanged" | "Canceled";
+  kind: "Generated" | "ValuesChanged" | "Canceled" | "Instruction";
   at: string;
   by: string;
   version: number;
