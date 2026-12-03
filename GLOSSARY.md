@@ -637,8 +637,28 @@ The draft of an **Invoice**, laid out with its number, due date, withheld taxes 
 _Avoid_: Pre-bill (reviewed inside the firm; the Draft Invoice is approved by the Client), pro-forma, prévia, rascunho
 
 **Invoice** (pt-BR: Fatura):
-The amount a **Tenant** bills a **Client**, issued from an approved **Pre-bill**, which becomes a receivable.
-_Avoid_: Bill, nota (a nota is the **Service Tax Invoice**)
+The amount a **Tenant** bills a **Client**, issued from an approved **Pre-bill** (or its approved **Draft Invoices**) as one Invoice per **Payor**, numbered in an **Invoice Numbering Series**, which becomes a receivable. Never deleted or renumbered; corrected by **Reissue** or by cancelling it (`docs/specs/invoices.md`).
+_Avoid_: Bill, nota (a nota is the **Service Tax Invoice**), duplicata (a law firm may not draw one on fees, OAB Code of Ethics art. 52)
+
+**Invoice Numbering Series** (pt-BR: Série de numeração de faturas; es: Serie de numeración de facturas; English UI: Invoice number series):
+The sequence an **Invoice**'s number is taken from: one per billing office and kind (standard, and optionally foreign-currency, expenses-only, fees-only), gapless, skipping reserved ranges, continuing the legacy numbers; **Draft Invoices** have their own series per office (SISJURI `FAT_FN_NUMERACAOFATURA`, `FAT_EXCESSAO_NUMFAT`; `docs/specs/invoices.md`).
+_Avoid_: Sequence (the database object), série (unqualified: the NFS-e has its own DPS series), numeração da NF
+
+**Payment Terms** (pt-BR: Condição de vencimento; es: Condiciones de pago):
+How an **Invoice**'s due date is computed from its issue date: days after issue (calendar or business), then allowed days of the month or week. Set on the **Billing Arrangement** (copied from the **Client**), overridable per **Payor** (SISJURI `FAT_FN_DATAVENC`, `CAD_CLI_DIASVENC`, `CAD_CAS_DIASVENC`).
+_Avoid_: Prazo (that is a **Deadline**), vencimento (the date, not the rule), condição de pagamento (the payment method)
+
+**Invoice Template** (pt-BR: Modelo de fatura; es: Modelo de factura):
+The layout an **Invoice** and its **Draft Invoice** are printed with: a Telerik Reporting report per language, with optional time detail and cover letter, bound only to the platform's print model, never to SQL. Chosen on the **Billing Arrangement**, overridable per **Payor** and per **Pre-bill Batch** (LegalDesk 12 "Tipo de relatório").
+_Avoid_: Layout (a screen arrangement), relatório (unqualified), report
+
+**Reissue** (pt-BR: Reemitir; es: Reemitir):
+Cancelling one **Invoice** and issuing a new one with a new number and the same amounts, to correct what doesn't change an amount (address, contacts, PO, texts, due date); the new Invoice names the one it replaces (SISJURI `RCR.FATURA_SUBSTITUIDA`).
+_Avoid_: Reprint (printing again changes no number), refaturar, substituir (unqualified)
+
+**Issuance** (internal; no UI name):
+One issue act of a **Pre-bill**: the Exchange Rates it used and its amounts per Payor, Matter and Item Kind, materialised once; its **Draft Invoices** or **Invoices** point to it, so an issued amount never depends on later code (`docs/specs/invoices.md`).
+_Avoid_: Billing Issue (a problem that stops a Pre-bill), emission (that is a Pre-bill's generation)
 
 **Service Tax Invoice** (pt-BR: NFS-e):
 The municipal tax document issued for an **Invoice**, as Brazilian law requires.

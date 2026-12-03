@@ -612,7 +612,10 @@ LegalDesk 12 has only "back to original", which drops every edit rather than one
 5. rows owned by the locked sections: lines, groups, discount lines and arrangement-level lines;
 6. `prebill_payor_total`, in Payor-position order;
 7. the Cap Ledger row of this Pre-bill;
-8. the `prebill_totals` row.
+8. the `prebill_totals` row;
+9. the Invoice Numbering Series rows (`invoice_series`), in (billing office, document, kind) order (*amended 2026-12-03 by `docs/specs/invoices.md` §3.3-§3.4*).
+
+Level **2a**, between 2 and 3: the Pre-bill's Draft Invoice and Invoice rows, in number order (amended the same day). A path that needs one of them after the header takes it at 2a; a path that starts at an Invoice (approve a Draft, send, regenerate a PDF) takes 2a alone or then 9, never 1 or 2 afterwards.
 
 The header (level 2) holds state, version and people. Its amounts live in the separate `prebill_totals` row (level 8), so no path needs "the header" twice. Each path takes an **increasing sequence** of these levels, skipping the levels it doesn't need. Within a transaction it never goes back to a lower level.
 
@@ -625,7 +628,14 @@ The header (level 2) holds state, version and people. Its amounts live in the se
 | Conclude, reopen, return a section; delegate | 2, 3 (that section). The roll-up, when it is the last section, is refused with `recalculating` while the generation is dirty |
 | Forward, recall, *Solicitar ajuste* (state changes that end or pause editing) | 2, then 3 for **all** sections in position order (≤ 500 rows, `FOR UPDATE`). Forward refuses with `recalculating` while dirty |
 | *Retornar à revisão* (opens editing) | 2, then 3 for the sections whose state changes, in position order |
-| Issue, with or without an exchange-rate update (§3.10) | 1, 2 (refuses with `recalculating` while dirty), 3 (all, position order), 5, 6, 7, 8 |
+| Issue, with or without an exchange-rate update (§3.10) | 1, 2 (refuses with `recalculating` while dirty), 3 (all, position order), 5, 6, 7, 8 (the rate update, `docs/specs/invoices.md` §3.4 step 2) |
+| Issue start (`invoices.md` §3.4 step 1: state *Emitindo*) | 2, 3 (all, position order) |
+| Issue commit (`invoices.md` §3.4 step 6: numbers, states, Cap Ledger `Consume`) | 1 (only with a cap or periods), 2, 2a (when issuing from Draft Invoices: those Drafts, number order, re-checked *Aprovada* under the lock, else `draft-not-approved`), 3 (all), 7, 8, 9 (≤ 3 series rows, held ≤ 1 s). The new Invoice rows are inserted, not locked |
+| Reemitir (`invoices.md` §3.7.1) | 2, 2a (the Invoice), 9 |
+| Cancelar e corrigir / Cancelar e liberar lançamentos (`invoices.md` §3.7.2-§3.7.3) | 1, 2, 2a (all the Pre-bill's Invoices, number order), 3 (all), 7, 8. The item status changes after commit, one generation at a time (`invoices.md` §3.4.1); no level 4 in the transaction |
+| Cancel the Draft Invoices and recall (`invoices.md` §3.1) | 2, 2a (all its Drafts), 3 (all) |
+| Approve / undo approval of a Draft; send; regenerate | 2a (that one document) |
+| Item-status acknowledgement (`invoices.md` §3.4.1) | 2 (header only) |
 | Cancel | 1, 2, 3 (all, position order), 4 (release, per 500 ids), 7, 8 |
 | Emission unit (new Pre-bill) | 1, then its own new rows; it touches no existing Pre-bill's rows |
 
@@ -635,6 +645,10 @@ The two cases the review found are now impossible:
 
 - **Re-spread against edit.** The re-spread job never takes level 2, and an edit never takes levels 1 or 2. Both reach level 8 last.
 - **Edit against forward or conclude.** Forward and conclude take level 2 before level 3, and an edit takes level 3 then level 8. They meet at the sections, which both lock in position order.
+
+The invoice paths added on 2026-12-03 keep the argument: each row above is an increasing sequence of levels (2 < 2a < 3 < … < 9), the Draft Invoices and Invoices are taken in number order and the series rows in (office, document, kind) order. Two issue commits of different Pre-bills on the same office meet only at level 9, which both take last and in the same order, so one waits for the other's commit (≤ 1 s) and neither holds anything the other needs next. A Reemitir and an issue commit of the same office meet at 9 the same way; a Reemitir and a cancel of the same Pre-bill meet at 2 first. A document-only path (2a alone) never takes a lower level afterwards.
+
+**Approval against issue.** An issue from Draft Invoices locks those Drafts at 2a and re-reads their state before it writes anything; *Desfazer aprovação* locks the same Draft at 2a. Whichever locks first commits first: if the undo commits first, the issue's re-read sees *Aguardando aprovação* and refuses with `draft-not-approved` (nothing issued, no number taken, the Pre-bill back to *Minuta emitida*); if the issue commits first, the undo's re-read sees *Faturada* and refuses with `invalid-state`. So no Invoice is ever issued from a Draft that was not *Aprovada* at its commit. No cycle: the issue takes 2 before 2a and the undo takes 2a alone.
 
 **No edit commits on a Pre-bill that has left review.** Edits never lock the header, so the state check works as follows:
 
@@ -1117,7 +1131,7 @@ Product owner (each a default above; former O3 and O6 were settled by the owner'
 - **O5.** The built-in grants of §3.13, notably Faturista with `review-edit`, `lower-total`, `forward` and the time-entry review actions.
 - **O7.** A write-off stands after the Pre-bill is canceled. BackOffice keeps "não cobrável" on cancel (`BKO/10-estados-e-regras.md:77-82`) but has no write-off release yet (`BKO/09-wo.md:9-27`).
 - **O8.** Transfer out of the Pre-bill is allowed by default (LegalDesk 12 makes it a preference, `I04:7282`).
-- **O9.** Recall after a Draft Invoice is issued: SISJURI cancels the open drafts (`OPF:744-773`). Deferred to the Draft Invoice Spec.
+- **O9.** Recall after a Draft Invoice is issued: SISJURI cancels the open drafts (`OPF:744-773`). Deferred to the Draft Invoice Spec. Taken up in `docs/specs/invoices.md` §3.1 and §7 O2 (default: cancel the Draft Invoices and put the Pre-bill *Em ajuste*).
 
 Domain Expert (researched; why the code does not settle it):
 
