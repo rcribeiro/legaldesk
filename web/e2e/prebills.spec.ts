@@ -224,3 +224,39 @@ test("a lawyer reviewing a section without pre-bill permissions finds it from th
   await expect(page.getByTestId("section-conclude")).toBeEnabled();
   await expect(page.getByTestId("section-return")).toBeDisabled();
 });
+
+test("Minhas revisões counts follow a Client filter and come back when it is cleared", async ({ browser, page }) => {
+  test.setTimeout(210_000);
+  // Carla (Sócio revisor) is the Responsible Partner of two fresh Pre-bills' Matters, for two different Clients.
+  await signIn(page, "carla.partner");
+  const headers = { Authorization: `Bearer ${await accessToken(page)}` };
+  const me = await page.request.get("/api/professionals/me", { headers });
+  expect(me.ok(), await me.text()).toBe(true);
+  const carlaId = String(((await me.json()) as { id: string }).id);
+  const admin = await browser.newPage();
+  await signIn(admin, "ana.admin");
+  const first = await fixedFeeArrangement(admin, { responsiblePartnerId: carlaId });
+  await generatedPrebill(admin, first.arrangementId);
+  const second = await fixedFeeArrangement(admin, { responsiblePartnerId: carlaId });
+  await generatedPrebill(admin, second.arrangementId);
+  await admin.close();
+
+  // The unfiltered count, as the API says it now (other specs may add Pre-bills for her meanwhile).
+  const mineCount = async () =>
+    (
+      (await (await page.request.get("/api/prebills?tab=mine-to-review&pageSize=1", { headers })).json()) as {
+        counts: { mineToReview: number };
+      }
+    ).counts.mineToReview;
+  const tab = page.getByRole("tab", { name: /Minhas revisões/ });
+  const shown = async () => Number(((await tab.textContent()) ?? "").replace(/\D/g, ""));
+
+  await page.goto(`/prebills?state=Mine&clientId=${first.clientId}`);
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect.poll(shown).toBe(1);
+
+  // Clearing the filter brings back the whole count, not the filtered one (the bug: it stayed at 1).
+  await page.getByRole("button", { name: /Remover filtro/ }).click();
+  await expect(page).not.toHaveURL(/clientId=/);
+  await expect.poll(async () => (await shown()) === (await mineCount()) && (await shown()) >= 2).toBe(true);
+});

@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 
 import { useApiClient } from "@/api/http";
 
-export type GetState<T> =
-  { status: "loading" } | { status: "ok"; data: T; stale?: boolean } | { status: "error"; httpStatus: number };
+import type { GetState } from "./get-state";
+
+export type { GetState } from "./get-state";
+export { answerFor } from "./get-state";
 
 /**
  * GET `path` again whenever `path` or `version` changes, without a cache-busting parameter in the URL. `keep` keeps the last
@@ -19,7 +21,7 @@ export function useGet<T>(path: string | null, version: unknown = 0, keep = fals
       if (controller.signal.aborted) return;
       setState((previous) =>
         r.ok
-          ? { status: "ok", data: r.data }
+          ? { status: "ok", data: r.data, path, version }
           : keep && previous.status === "ok"
             ? { ...previous, stale: true }
             : { status: "error", httpStatus: r.status },

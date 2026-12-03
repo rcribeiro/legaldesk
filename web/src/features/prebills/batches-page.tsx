@@ -15,7 +15,7 @@ import { useI18n } from "@/i18n/i18n";
 import { batchProgress, batchSummary, cursorStack, type CursorStack, type PrebillBatchPage } from "./api";
 import { GenerateDialog } from "./generate-dialog";
 import { prebillMessages } from "./messages";
-import { useGet } from "./use-get";
+import { answerFor, useGet } from "./use-get";
 
 const PAGE_SIZE = 25;
 
@@ -44,14 +44,15 @@ export function BatchesPage() {
     setCursors([]);
   }
   const after = cursorStack.current(cursors);
-  const result = useGet<PrebillBatchPage>(
-    allowed
-      ? `/api/prebill-batches?pageSize=${PAGE_SIZE}&tab=${tab}${everyone ? "&everyone=true" : ""}${after ? `&after=${after}` : ""}`
-      : null,
-  );
+  const path = allowed
+    ? `/api/prebill-batches?pageSize=${PAGE_SIZE}&tab=${tab}${everyone ? "&everyone=true" : ""}${after ? `&after=${after}` : ""}`
+    : null;
+  const result = useGet<PrebillBatchPage>(path);
   const [counts, setCounts] = useState<{ key: string; value: NonNullable<PrebillBatchPage["counts"]> } | null>(null);
-  if (result.status === "ok" && result.data.counts && counts?.key !== String(everyone)) {
-    setCounts({ key: String(everyone), value: result.data.counts });
+  // Only the answer to this request (the previous one stays on screen while it loads, with the other scope's counts).
+  const fresh = answerFor(result, path);
+  if (fresh?.counts && counts?.key !== String(everyone)) {
+    setCounts({ key: String(everyone), value: fresh.counts });
   }
   const shownCounts = counts?.key === String(everyone) ? counts.value : null;
   const [generating, setGenerating] = useState(false);
