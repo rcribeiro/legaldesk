@@ -1,13 +1,23 @@
 import { useMemo, type ReactNode } from "react";
 
+import { RecordSection } from "@/components/record/record-page";
 import { DateInput } from "@/components/ui/date-input";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { useI18n } from "@/i18n/i18n";
 import { defineMessages } from "@/i18n/locale";
 
 import { evaluateLayout } from "./layout-rules.ts";
+import { spansFull } from "./layout-sections.ts";
 import type { Values } from "./layout-values.ts";
-import type { ConfigurationDocument, CustomField, EntityField, ExpressionType, Layout, LayoutUser } from "./types.ts";
+import type {
+  ConfigurationDocument,
+  CustomField,
+  EntityField,
+  ExpressionType,
+  FieldState,
+  Layout,
+  LayoutUser,
+} from "./types.ts";
 
 /** How a standard field is edited. Custom Fields get theirs from configuration. */
 export type FieldKind = "text" | "longText" | "number" | "money" | "date" | "boolean" | "choice" | "reference";
@@ -40,8 +50,11 @@ export type StandardField = {
    * derived from a list (e.g. a Person's main e-mail, edited in its e-mail list, ADR-0035).
    */
   reference?: ReferenceControl;
-  /** Takes the section's full width (a list editor). */
-  wide?: boolean;
+  /**
+   * `full` takes both columns of the section (a list editor, a long note). Long text and a multiple choice already do, by
+   * kind.
+   */
+  span?: "full";
 };
 
 const messages = defineMessages({
@@ -77,6 +90,9 @@ export function LayoutForm({
   today,
   extraRecord,
   idPrefix,
+  compact = false,
+  changed,
+  states: given,
 }: {
   entity: string;
   layout: Layout;
@@ -90,6 +106,14 @@ export function LayoutForm({
   /** Extra variables for Conditions, e.g. the Matter's client record. */
   extraRecord?: Record<string, unknown>;
   idPrefix: string;
+  /**
+   * On a record page (`RecordPage`): each section is a `RecordSection` the section jump points at, in two compact columns.
+   */
+  compact?: boolean;
+  /** Fields whose value differs from what is saved (`status`, `custom.courtRegion`): an amber dot after their label. */
+  changed?: ReadonlySet<string>;
+  /** The field states, when the page already evaluated the Layout (to build its section jump with `layoutSections`). */
+  states?: Record<string, FieldState>;
 }) {
   const { m, text } = useI18n(messages);
   const byName = useMemo(() => new Map(standardFields.map((f) => [f.name, f])), [standardFields]);
@@ -101,71 +125,79 @@ export function LayoutForm({
     () => standardFields.map((f) => ({ name: f.name, type: expressionType[f.kind] })),
     [standardFields],
   );
-  const states = evaluateLayout({
-    configuration,
-    layout,
-    entity: { name: entity, standardFields: entityFields },
-    record: { ...values, ...extraRecord },
-    user,
-    today,
-  });
+  const states =
+    given ??
+    evaluateLayout({
+      configuration,
+      layout,
+      entity: { name: entity, standardFields: entityFields },
+      record: { ...values, ...extraRecord },
+      user,
+      today,
+    });
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className={compact ? "contents" : "flex flex-col gap-6"}>
       {layout.sections.map((section) => {
         const fields = section.fields.filter((f) => states[f.field]?.visible !== false);
         if (fields.length === 0) return null;
-        return (
+        const rendered = fields.map(({ field }) => {
+          const state = states[field];
+          const custom = customByKey.get(field);
+          const standard = byName.get(field);
+          if (!custom && !standard) return null;
+          const id = `${idPrefix}-${field.replace(".", "-")}`;
+          const value = custom ? values.custom?.[custom.key] : values[field];
+          const set = (v: unknown) => onChange(field, v);
+          const readOnly = (standard?.readOnly ?? false) || (state?.readOnly ?? false);
+          const required = (standard?.required ?? false) || (state?.required ?? false);
+          const label = custom ? text(custom.label) : standard!.label;
+          const help = custom?.help ? text(custom.help) : standard?.help;
+          const kind = custom ? kindOf(custom) : standard!.kind;
+          const options = custom
+            ? (custom.options ?? []).map((o) => ({ value: o.key, label: text(o.label) }))
+            : (standard?.options ?? []);
+          const wide = spansFull(kind, standard, custom?.type === "MultiChoice");
+          const input = (
+            <Field
+              key={field}
+              id={id}
+              label={label}
+              required={required}
+              help={help}
+              error={errors[field]}
+              changed={changed?.has(field)}
+              className={standard?.addon ? "flex-1" : wide ? "col-span-full" : undefined}
+            >
+              {standard?.reference ? (
+                <ReferenceField
+                  control={standard.reference}
+                  value={(value as string | null) ?? null}
+                  onChange={set}
+                  readOnly={readOnly}
+                />
+              ) : (
+                control(kind, value, set, readOnly, options, m, standard?.maxLength, custom?.type === "MultiChoice")
+              )}
+            </Field>
+          );
+          return standard?.addon ? (
+            <div key={field} className="flex items-start gap-2">
+              {input}
+              <div className="pt-5 in-data-[density=compact]:pt-4">{standard.addon}</div>
+            </div>
+          ) : (
+            input
+          );
+        });
+        return compact ? (
+          <RecordSection key={section.key} sectionKey={section.key} title={text(section.label)}>
+            {rendered}
+          </RecordSection>
+        ) : (
           <fieldset key={section.key} className="grid gap-4 sm:grid-cols-2" data-section={section.key}>
             <legend className="mb-2 text-sm font-semibold text-foreground">{text(section.label)}</legend>
-            {fields.map(({ field }) => {
-              const state = states[field];
-              const custom = customByKey.get(field);
-              const standard = byName.get(field);
-              if (!custom && !standard) return null;
-              const id = `${idPrefix}-${field.replace(".", "-")}`;
-              const value = custom ? values.custom?.[custom.key] : values[field];
-              const set = (v: unknown) => onChange(field, v);
-              const readOnly = (standard?.readOnly ?? false) || (state?.readOnly ?? false);
-              const required = (standard?.required ?? false) || (state?.required ?? false);
-              const label = custom ? text(custom.label) : standard!.label;
-              const help = custom?.help ? text(custom.help) : standard?.help;
-              const kind = custom ? kindOf(custom) : standard!.kind;
-              const options = custom
-                ? (custom.options ?? []).map((o) => ({ value: o.key, label: text(o.label) }))
-                : (standard?.options ?? []);
-              const wide = kind === "longText" || standard?.wide === true;
-              const input = (
-                <Field
-                  key={field}
-                  id={id}
-                  label={label}
-                  required={required}
-                  help={help}
-                  error={errors[field]}
-                  className={standard?.addon ? "flex-1" : wide ? "sm:col-span-2" : undefined}
-                >
-                  {standard?.reference ? (
-                    <ReferenceField
-                      control={standard.reference}
-                      value={(value as string | null) ?? null}
-                      onChange={set}
-                      readOnly={readOnly}
-                    />
-                  ) : (
-                    control(kind, value, set, readOnly, options, m, standard?.maxLength, custom?.type === "MultiChoice")
-                  )}
-                </Field>
-              );
-              return standard?.addon ? (
-                <div key={field} className="flex items-start gap-2">
-                  {input}
-                  <div className="pt-5">{standard.addon}</div>
-                </div>
-              ) : (
-                input
-              );
-            })}
+            {rendered}
           </fieldset>
         );
       })}
@@ -268,7 +300,7 @@ function control(
       return multiple ? (
         <Select
           multiple
-          className="h-24"
+          className="h-24 in-data-[density=compact]:h-24"
           value={(value as string[]) ?? []}
           disabled={readOnly}
           onChange={(e) => set(Array.from(e.target.selectedOptions, (o) => o.value))}

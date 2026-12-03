@@ -45,7 +45,7 @@ LegalDesk 12 users compare density and navigation: a list or grid never scrolls 
 - The scrolling region is focusable and named by the page's heading (keyboard scrolling, screen readers), and Back returns it to where the User was.
 - A virtualized grid on a data page virtualizes against the region (`useDataRegion`), never a box of its own.
 - At phone width the same layout holds, with a floor height so the list keeps room; nothing scrolls the page sideways (wide tables scroll inside their region).
-- Every list or grid page is a data page; forms and record pages scroll in `<main>` as before.
+- Every list or grid page is a data page; a record page (below) has one scroll too, its form. Other pages scroll in `<main>` as before.
 - Tested by `e2e/single-scroll.spec.ts` at 1366×768 and 390×844.
 
 ### Forms
@@ -88,6 +88,21 @@ Decided with the Pre-bill review redesign (`docs/specs/prebill-review-ux-v2.md` 
 10. **"Editado" compares with the original**, never "was ever touched": restoring the original clears it.
 
 Pages to bring in line (one PR per 2–3 pages): Clientes, Casos, Profissionais, Lançamentos de horas, Revisão por caso, Pré-faturas, Lotes, Arranjos, Pendências, Relatório de migração.
+
+### Record pages (owner rule, 2026-12-03)
+Decided with `docs/specs/ux-v2-other-screens.md` §3 and binding on every page that creates or edits one record (Client, Matter, Professional, Billing Arrangement, Profile…). Built from `components/record` (`RecordPage`, `RecordHeader`, `RecordSection`, `useRecordPage`); the Profile editor is the first one.
+
+1. **The header is fixed:** the way back, the record's identity, state badges and record acts (each disabled one says why). Acts that need a reason use an inline reason form under the header line.
+2. **Only the form scrolls.** Header, section jump and save bar stay on screen: one scroll level, as for lists (a floor height keeps a usable form on a short screen).
+3. **The save bar is always visible:** the count of unsaved changes, the fields to fix as links that jump to them ("Revise: Nome"), **Salvar** (`Ctrl+S`) and **Descartar** (`Esc`, confirmed with `useConfirm`). Clean: "✓ Tudo salvo às 10:42" (after a save on this page) or "Nenhuma alteração", with Salvar disabled. A read-only record says why in the bar. Saving stays on the record; a new record moves to its own address.
+4. **Leaving with changes asks first:** in-app links (watched in the capture phase; `useBlocker` would need the data router, ~17 kB gzip on the entry bundle) and `beforeunload` for closing or reloading the tab. The browser's Back button is not caught yet.
+5. **Section jump** (left, 190 px; a tab strip at the top under 768 px): the record's sections, from `layout.sections` for a configurable entity (ADR-0019; `layoutSections` leaves out hidden ones), with scroll-spy, a red error count or an amber changed dot per section, `Alt+1…9` and `Alt+↓/↑`. **Not a wizard:** every section is on one page, so Ctrl+F works and nothing hides behind "Próximo"; new records get the same page.
+6. **Two compact columns:** labels above (11 px, semibold), inputs 28 px high, 8 px between rows and 18 px between columns, one column under 768 px. Long text, multiple choices and list editors span both columns (`span: "full"` on a `StandardField`; `className="col-span-full"` on a `Field`). Field help stays visible under the field, in 11 px. The compact look comes from `data-density="compact"` on the form, so the same `Field`, `Input`, `Select` and `LayoutForm` (`compact`) serve both.
+7. **Changed fields** show an amber ● after the label (`Field changed`), with "alterado, não salvo" for screen readers. It compares with the saved value, so typing the old value back clears it (the same rule as "Editado").
+8. **Child lists are inline tables** saved with the record; rows with many fields open in the side panel, not a nested form.
+9. **Read-only fields** have a dashed border, with the reason in the help line.
+10. **Validation** on leaving a field and on Salvar (everything). A failed Salvar focuses the first field to fix and scrolls it into view; server refusals (422 with field paths) show as the same field messages and links.
+11. **Summary panel** (right, 260 px, from 1100 px wide): read-only facts that help decide, loaded after the form and hidden if they fail. Never inputs.
 
 ## What users say about Conta Azul (2026-11-28)
 

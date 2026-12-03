@@ -37,7 +37,10 @@ test("a Tenant Admin keeps Profiles and their Permissions, and every change show
   await page.getByRole("checkbox", { name: "Ver as horas de todos os profissionais" }).check();
   await page.getByRole("checkbox", { name: "Pode lançar em caso encerrado" }).check();
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByRole("status")).toContainText(`Perfil ${name} salvo.`);
+  // Saving stays on the record (docs/ux/reference-patterns.md, "Record pages").
+  await expect(page).toHaveURL(/\/profiles\/[0-9a-f-]{36}$/);
+  await expect(page.getByTestId("save-bar-status")).toContainText("Tudo salvo às");
+  await page.getByRole("link", { name: "Voltar aos perfis" }).click();
   const row = page.getByRole("row", { name: new RegExp(name) });
   await expect(row).toContainText("2");
 

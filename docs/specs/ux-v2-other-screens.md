@@ -440,7 +440,7 @@ RECORD HEADER (fixed): ← Casos de Horizonte… / 0412/0003 · title [Aberto] [
    - It shows the count of unsaved changes, and the missing or invalid fields as links that jump to them.
    - **Salvar** (`Ctrl+S`) and **Descartar** (confirmed, `Esc`).
    - Clean: "✓ Tudo salvo às 10:42" with Salvar disabled ("Nada para salvar").
-   - Leaving with changes asks first: the route's `useBlocker` plus `beforeunload`.
+   - Leaving with changes asks first: in-app links plus `beforeunload` (built in F1 without `useBlocker`, whose data router would cost ~17 kB gzip on the entry bundle; `docs/ux/reference-patterns.md`, "Record pages").
 4. **Section jump** (left, 190 px):
    - It lists the Layout's sections (ADR-0019: the Tenant's Layout decides them, so the rail is built from `layout.sections`, Custom Field sections included).
    - It shows scroll-spy, an error count (red) or a changed dot (amber) per section, and `Alt+1…9` and Alt+↓/↑.

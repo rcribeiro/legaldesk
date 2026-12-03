@@ -54,8 +54,17 @@ In **Administration › Roles**:
 1. Click **New role**, or **Actions › Edit role** on an existing one. **Duplicate** starts a new role with another role's permissions.
 2. Enter a **name** (unique) and, optionally, a **description**.
 3. Check **Default role** if it should apply to users who don't have a role yet. Only one role is the default.
-4. Check the **permissions**, grouped under Administration, Records, Time and **Exceptions to time entry rules**.
-5. Click **Save**.
+4. Check the **permissions**, grouped under Administration, Records, Billing, Time and **Exceptions to time entry rules**.
+5. Click **Save** in the bar at the bottom, or press **Ctrl+S**. You stay on the role, and the bar shows "All saved at" and the time.
+
+**How the role page works.** Every section is on one page that scrolls by itself; the header and the save bar stay where they are.
+
+- **Sections, on the left** (a strip at the top on a phone): click a section, or press **Alt+1**, **Alt+2**…, to go straight to it; **Alt+↓** and **Alt+↑** go to the next and previous one. The section you're in is highlighted. A **red number** says how many of its fields you need to check; an **amber dot**, that it has changes not saved yet.
+- **Unsaved changes:** an amber dot follows the name of each field or permission you changed. If you go back to the saved value, the dot goes away.
+- **Save bar, at the bottom:** says how many changes aren't saved and, under **Check:**, the fields with a problem; click a name to go to the field. **Discard** (or **Esc**) puts everything back to what is saved, after you confirm.
+- **Leaving without saving:** if you try to leave the page with unsaved changes, LegalDesk asks first. Closing or reloading the tab also asks, in the browser's own words.
+- **Summary, on the right** (on wide screens): how many users hold the role, how many permissions are checked and who changed it last.
+- The **Administrador** role is read-only: the bar says why it can't be changed.
 
 A role that any user holds can't be deleted: take it away from them first (the menu says how many hold it). The **default role** can't be deleted or stop being the default either: to change it, make another role the default. In the list, the default also shows how many users without a role act as it.
 
