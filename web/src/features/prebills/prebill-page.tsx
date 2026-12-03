@@ -41,7 +41,7 @@ export function PrebillPage() {
   const api = useApiClient();
   const navigate = useNavigate();
   const { can, access } = useAccess();
-  const { m, format, date, dateTime, money, locale } = useI18n(prebillMessages);
+  const { m, format, date, dateTime, money, locale, count } = useI18n(prebillMessages);
   const { m: r } = useI18n(reviewMessages);
   const { m: im } = useI18n(instructionMessages);
   const [reload, setReload] = useState(0);
@@ -293,7 +293,8 @@ export function PrebillPage() {
         </dl>
       )}
 
-      <div className="flex flex-wrap gap-3">
+      {/* Each card is as tall as its own content (items-start): a short card never stretches to the payors list's height. */}
+      <div className="flex flex-wrap items-start gap-3">
         {counts && (
           <section
             aria-labelledby="prebill-section-states"
@@ -322,7 +323,7 @@ export function PrebillPage() {
                       className="text-[var(--ds-foreground-brand)] hover:underline"
                       onClick={() => filterSections({ sectionState: state })}
                     >
-                      {r[`sectionState.${state}`]} {n}
+                      {r[`sectionState.${state}`]} {count(n)}
                     </button>
                   </li>
                 ))}
@@ -335,7 +336,7 @@ export function PrebillPage() {
                 data-tour="prebill-mine"
                 onClick={() => filterSections({ reviewer: "me", sectionState: "open" })}
               >
-                {format(r.cardMine, { n: String(counts.mineOpen) })}
+                {format(r.cardMine, { n: count(counts.mineOpen) })}
               </button>
             )}
             {counts.withoutReviewer > 0 && (
@@ -344,15 +345,15 @@ export function PrebillPage() {
                 className="mt-1 block text-[var(--ds-foreground-brand)] hover:underline"
                 onClick={() => filterSections({ reviewer: "none" })}
               >
-                {format(r.cardNone, { n: String(counts.withoutReviewer) })}
+                {format(r.cardNone, { n: count(counts.withoutReviewer) })}
               </button>
             )}
           </section>
         )}
         <p className="rounded-sm border p-3 text-sm" data-testid="prebill-counts">
           {format(m.summaryCounts, {
-            matters: String(prebill.matters),
-            lines: String(prebill.lines),
+            matters: count(prebill.matters),
+            lines: count(prebill.lines),
             hours: hours(prebill.minutes),
           })}
         </p>
@@ -379,7 +380,7 @@ export function PrebillPage() {
                 className="mt-1 text-xs text-[var(--ds-foreground-brand)] hover:underline"
                 onClick={() => setSearch({ tab: "payors" }, { replace: true })}
               >
-                {format(m.morePayors, { n: String(prebill.payors - prebill.topPayors.length) })}
+                {format(m.morePayors, { n: count(prebill.payors - prebill.topPayors.length) })}
               </button>
             )}
           </section>

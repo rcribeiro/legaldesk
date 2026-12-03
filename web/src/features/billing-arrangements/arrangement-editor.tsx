@@ -6,6 +6,7 @@ import { problemMessages } from "@/api/problem-messages";
 import { problemText } from "@/api/problem-text";
 import { useAccess } from "@/auth/access";
 import { accessMessages } from "@/auth/access-messages";
+import { RecordUnavailable } from "@/components/record-unavailable";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -183,7 +184,7 @@ export function ArrangementEditor() {
   const [coverageDirty, setCoverageDirty] = useState(false);
   const onCoverageDirty = useCallback((dirty: boolean) => setCoverageDirty(dirty), []);
   const [busy, setBusy] = useState(false);
-  const [notFound, setNotFound] = useState(false);
+  const [failure, setFailure] = useState<number | null>(null);
   const [deactivating, setDeactivating] = useState(params.get("deactivate") === "1");
   const [lastMonth, setLastMonth] = useState(firmMonth);
   const [reason, setReason] = useState("");
@@ -252,7 +253,9 @@ export function ArrangementEditor() {
           .then((r) => r.ok && setClient({ id: r.data.id, code: r.data.code, name: r.data.person.name }));
       return;
     }
-    void api.get<Arrangement>(`/api/billing-arrangements/${id}`).then((r) => (r.ok ? show(r.data) : setNotFound(true)));
+    void api
+      .get<Arrangement>(`/api/billing-arrangements/${id}`)
+      .then((r) => (r.ok ? show(r.data) : setFailure(r.status)));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per arrangement
   }, [api, id, isNew]);
 
@@ -407,7 +410,16 @@ export function ArrangementEditor() {
     ? [...new Set(loaded.warnings.filter((w) => w.code === "payor-without-address").map((w) => warningText(w, loaded)))]
     : [];
 
-  if (notFound) return <p role="alert">{m.notFound}</p>;
+  if (failure !== null)
+    return (
+      <RecordUnavailable
+        status={failure}
+        forbiddenReason={m.forbiddenReason}
+        notFound={m.notFound}
+        backTo="/billing-arrangements"
+        backLabel={m.backToList}
+      />
+    );
   if (!isNew && !loaded) return <p className="text-muted-foreground">{m.loading}</p>;
 
   const tones = { Ready: "success", Incomplete: "warning", Inactive: "neutral" } as const;
@@ -539,7 +551,7 @@ export function ArrangementEditor() {
       >
         <fieldset className="grid gap-4 sm:grid-cols-2" disabled={!canEdit}>
           <legend className="mb-1 text-sm font-semibold">{m.general}</legend>
-          <Field id="arrangement-client" label={m.client} required error={errors.clientId}>
+          <Field id="arrangement-client" label={m.client} required error={errors.clientId} help={m.clientHelp}>
             {client ? (
               <Input value={`${client.code} · ${client.name}`} readOnly />
             ) : (
@@ -550,7 +562,7 @@ export function ArrangementEditor() {
               />
             )}
           </Field>
-          <Field id="arrangement-name" label={m.name} required error={errors.name}>
+          <Field id="arrangement-name" label={m.name} required error={errors.name} help={m.nameHelp}>
             <Input
               value={settings.name}
               maxLength={200}
@@ -585,7 +597,13 @@ export function ArrangementEditor() {
               </label>
             </div>
           )}
-          <Field id="arrangement-invoice-language" label={m.invoiceLanguage} required error={errors.invoiceLanguage}>
+          <Field
+            id="arrangement-invoice-language"
+            label={m.invoiceLanguage}
+            required
+            error={errors.invoiceLanguage}
+            help={m.invoiceLanguageHelp}
+          >
             <Select
               value={settings.invoiceLanguage}
               onChange={(e) => setSettings({ ...settings, invoiceLanguage: e.target.value })}
@@ -597,7 +615,12 @@ export function ArrangementEditor() {
               ))}
             </Select>
           </Field>
-          <Field id="arrangement-letter-language" label={m.coverLetterLanguage} error={errors.coverLetterLanguage}>
+          <Field
+            id="arrangement-letter-language"
+            label={m.coverLetterLanguage}
+            error={errors.coverLetterLanguage}
+            help={m.coverLetterLanguageHelp}
+          >
             <Select
               value={settings.coverLetterLanguage}
               onChange={(e) => setSettings({ ...settings, coverLetterLanguage: e.target.value })}

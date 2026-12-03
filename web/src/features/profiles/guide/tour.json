@@ -20,6 +20,20 @@
           }
         },
         {
+          "target": "[data-tour='profile-switcher-phone']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Perfil ativo no celular",
+            "en": "Active role on a phone",
+            "es": "Perfil activo en el celular"
+          },
+          "body": {
+            "pt-BR": "Seu perfil fica no menu da sua conta: toque aqui para ver com qual perfil está atuando e trocar para outro.",
+            "en": "Your role is in your account menu: tap here to see which role you're acting as and switch to another.",
+            "es": "Tu perfil está en el menú de tu cuenta: toca aquí para ver con qué perfil actúas y cambiar a otro."
+          }
+        },
+        {
           "target": "[data-tour='profiles-tabs']",
           "title": {
             "pt-BR": "Perfis, usuários e histórico",

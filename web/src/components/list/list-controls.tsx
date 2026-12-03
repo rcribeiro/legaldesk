@@ -259,6 +259,7 @@ export function StatusTabs({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const { count } = useI18n(listMessages);
   return (
     <div
       role="tablist"
@@ -287,7 +288,7 @@ export function StatusTabs({
                 t.tone === "success" ? "text-success" : "text-[var(--ds-foreground-brand)]",
               )}
             >
-              {t.count}
+              {count(t.count)}
               {t.atLeast && "+"}
             </span>
           )}
@@ -310,6 +311,7 @@ export function Pagination({
   onChange: (changes: Record<string, string>) => void;
 }) {
   const { m, format } = useI18n(listMessages);
+  const id = useId();
   const pages = Math.max(1, Math.ceil(total / pageSize));
   return (
     <nav className="flex flex-wrap items-center justify-end gap-2 text-sm" aria-label={format(m.page, { page, pages })}>
@@ -327,13 +329,36 @@ export function Pagination({
           ))}
         </Select>
       </label>
-      <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onChange({ page: String(page - 1) })}>
-        {m.previous}
-      </Button>
+      {/* A disabled button gets no pointer events: the wrapper's title shows why, a hidden text tells screen readers. */}
+      <span title={page <= 1 ? m.onFirstPage : undefined}>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={page <= 1}
+          aria-describedby={page <= 1 ? `${id}-first` : undefined}
+          onClick={() => onChange({ page: String(page - 1) })}
+        >
+          {m.previous}
+        </Button>
+      </span>
       <span>{format(m.page, { page, pages })}</span>
-      <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => onChange({ page: String(page + 1) })}>
-        {m.next}
-      </Button>
+      <span title={page >= pages ? m.onLastPage : undefined}>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={page >= pages}
+          aria-describedby={page >= pages ? `${id}-last` : undefined}
+          onClick={() => onChange({ page: String(page + 1) })}
+        >
+          {m.next}
+        </Button>
+      </span>
+      <span id={`${id}-first`} className="sr-only">
+        {m.onFirstPage}
+      </span>
+      <span id={`${id}-last`} className="sr-only">
+        {m.onLastPage}
+      </span>
     </nav>
   );
 }

@@ -4,7 +4,7 @@ A **role** is a set of **permissions**: what a user may do in LegalDesk. Each us
 
 ## Switch roles
 
-1. Click your role's name at the top right.
+1. Click your role's name at the top right. On a phone or a narrow window, it is in your account menu (the person icon).
 2. Pick another role from the list. LegalDesk confirms ("You're now acting as Faturista") and goes back to Home with the new permissions.
 
 The switch is recorded in the history and also applies in your other tabs and devices.

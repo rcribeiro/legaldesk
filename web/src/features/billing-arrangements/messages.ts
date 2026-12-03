@@ -34,6 +34,12 @@ export const billingMessages = defineMessages({
     capCurrencyConfirmed: "Moeda dos limites confirmada",
     invoiceLanguage: "Idioma do relatório",
     coverLetterLanguage: "Idioma da carta",
+    clientHelp: "O cliente cujo trabalho a regra fatura. Depois de criada, a regra fica sempre com este cliente.",
+    nameHelp:
+      "Como a regra aparece nas listas e nas pré-faturas; use um nome que a distinga das outras regras do cliente.",
+    invoiceLanguageHelp: "O idioma da fatura e do relatório que o cliente recebe. Um pagador pode ter o seu próprio.",
+    coverLetterLanguageHelp:
+      "O idioma da carta de cobrança. Com “O mesmo do relatório”, ela sai no idioma do relatório.",
     sameAsInvoice: "O mesmo do relatório",
     narrative: "Redação",
     narrativeHelp: "Texto impresso nas faturas desta regra.",
@@ -52,6 +58,8 @@ export const billingMessages = defineMessages({
     back: "Regras de faturamento",
     loading: "Carregando…",
     notFound: "Regra de faturamento não encontrada.",
+    forbiddenReason: "Seu perfil não permite ver regras de faturamento.",
+    backToList: "Voltar para Regras de faturamento",
     arrangementsEmptyTitle: "Nenhuma regra de faturamento",
     arrangementsEmptyBody:
       "Cada caso novo já recebe a sua. Crie outras para faturar vários casos juntos ou as despesas à parte.",
@@ -424,6 +432,13 @@ export const billingMessages = defineMessages({
     capCurrencyConfirmed: "Cap currency confirmed",
     invoiceLanguage: "Invoice language",
     coverLetterLanguage: "Cover letter language",
+    clientHelp:
+      "The client whose work this arrangement bills. Once created, the arrangement always stays with this client.",
+    nameHelp:
+      "How the arrangement shows in lists and on pre-bills; pick a name that sets it apart from the client's other arrangements.",
+    invoiceLanguageHelp: "The language of the invoice and report the client receives. A payor can have its own.",
+    coverLetterLanguageHelp:
+      "The language of the cover letter. With “Same as the invoice”, it uses the invoice language.",
     sameAsInvoice: "Same as the invoice",
     narrative: "Invoice narrative",
     narrativeHelp: "Printed on this arrangement's invoices.",
@@ -442,6 +457,8 @@ export const billingMessages = defineMessages({
     back: "Billing arrangements",
     loading: "Loading…",
     notFound: "Billing arrangement not found.",
+    forbiddenReason: "Your role doesn't allow viewing billing arrangements.",
+    backToList: "Back to Billing arrangements",
     arrangementsEmptyTitle: "No billing arrangements",
     arrangementsEmptyBody:
       "Every new matter gets its own. Add others to bill several matters together, or expenses separately.",
@@ -815,6 +832,12 @@ export const billingMessages = defineMessages({
     capCurrencyConfirmed: "Moneda de los topes confirmada",
     invoiceLanguage: "Idioma de la factura",
     coverLetterLanguage: "Idioma de la carta",
+    clientHelp: "El cliente cuyo trabajo factura la regla. Una vez creada, la regla queda siempre con este cliente.",
+    nameHelp:
+      "Cómo aparece la regla en las listas y en las prefacturas; usa un nombre que la distinga de las otras reglas del cliente.",
+    invoiceLanguageHelp: "El idioma de la factura y del informe que recibe el cliente. Un pagador puede tener el suyo.",
+    coverLetterLanguageHelp:
+      "El idioma de la carta de cobro. Con “El mismo de la factura”, sale en el idioma de la factura.",
     sameAsInvoice: "El mismo de la factura",
     narrative: "Redacción de la factura",
     narrativeHelp: "Se imprime en las facturas de este acuerdo.",
@@ -833,6 +856,8 @@ export const billingMessages = defineMessages({
     back: "Acuerdos de facturación",
     loading: "Cargando…",
     notFound: "Acuerdo de facturación no encontrado.",
+    forbiddenReason: "Tu perfil no permite ver acuerdos de facturación.",
+    backToList: "Volver a Acuerdos de facturación",
     arrangementsEmptyTitle: "Ningún acuerdo de facturación",
     arrangementsEmptyBody:
       "Cada asunto nuevo ya recibe el suyo. Crea otros para facturar varios asuntos juntos o los gastos aparte.",

@@ -188,6 +188,23 @@ test("an Advogado opens a matter without its billing card or the arrangements me
   await expect(page.getByText("HTTP 403")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Exportar/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Limpar filtros" })).toHaveCount(0);
+
+  // Opening one arrangement by its address says why there is no access (403, not "not found") and leads back.
+  await page.goto("/billing-arrangements/00000000-0000-0000-0000-000000000001");
+  await expect(page.getByRole("heading", { level: 1, name: "Sem acesso" })).toBeVisible();
+  await expect(page.getByTestId("record-unavailable")).toContainText(
+    "Seu perfil não permite ver regras de faturamento.",
+  );
+  await expect(page.getByRole("link", { name: "Voltar para Regras de faturamento" })).toBeVisible();
+});
+
+test("an arrangement that doesn't exist says so, with the way back to the list", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  await page.goto("/billing-arrangements/00000000-0000-0000-0000-000000000001");
+  await expect(page.getByRole("heading", { level: 1, name: "Não encontrado" })).toBeVisible();
+  await expect(page.getByTestId("record-unavailable")).toContainText("Regra de faturamento não encontrada.");
+  await page.getByRole("link", { name: "Voltar para Regras de faturamento" }).click();
+  await expect(page).toHaveURL(/\/billing-arrangements$/);
 });
 
 // Flat fee terms and installments (docs/specs/billing-arrangements.md §4.1).

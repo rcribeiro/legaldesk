@@ -5,6 +5,7 @@ import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess } from "@/auth/access";
 import { useCurrentUser } from "@/auth/current-user";
+import { RecordUnavailable } from "@/components/record-unavailable";
 import { DateInput } from "@/components/ui/date-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import { LayoutForm } from "@/configuration/layout-form";
 import { layoutFor, setValue, type Values } from "@/configuration/layout-values";
 import type { PublishedConfiguration } from "@/configuration/types";
 import { useI18n } from "@/i18n/i18n";
+import { forgetMyProfessional } from "@/shell/my-professional";
 import { useApi } from "@/useApi";
 
 import { formatTaxId } from "@/features/clients/fields";
@@ -135,13 +137,13 @@ export function ProfessionalEditor() {
     group: PickerOption | null;
     reason: string;
   } | null>(null);
-  const [notFound, setNotFound] = useState(false);
+  const [failure, setFailure] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (isNew) return;
     void api.get<ProfessionalResponse>(`/api/professionals/${id}`).then((r) => {
-      if (!r.ok) return setNotFound(true);
+      if (!r.ok) return setFailure(r.status);
       setLoaded(r.data);
       setPerson(r.data.person);
       setValues(toValues(r.data));
@@ -242,6 +244,8 @@ export function ProfessionalEditor() {
       : await api.put<ProfessionalResponse>(`/api/professionals/${id}`, { version: loaded!.version, ...body });
     setBusy(false);
     if (result.ok) {
+      // It may be the signed-in User's own Professional: the menu and pages ask again.
+      forgetMyProfessional();
       setErrors({});
       setBanner({ kind: "ok", text: m.saved });
       if (isNew) navigate(`/professionals/${result.data.id}`, { replace: true });
@@ -313,7 +317,16 @@ export function ProfessionalEditor() {
     if (h.ok) setHistory(h.data);
   }
 
-  if (notFound) return <p role="alert">{m.notFound}</p>;
+  if (failure !== null)
+    return (
+      <RecordUnavailable
+        status={failure}
+        forbiddenReason={m.forbiddenReason}
+        notFound={m.notFound}
+        backTo="/professionals"
+        backLabel={m.backToList}
+      />
+    );
   if (!isNew && !loaded) return <p className="text-muted-foreground">{m.loading}</p>;
 
   const title = isNew ? m.newProfessional : `${loaded!.initials} · ${loaded!.displayName ?? person?.name ?? ""}`;

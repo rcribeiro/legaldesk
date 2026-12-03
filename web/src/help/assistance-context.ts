@@ -1,11 +1,11 @@
 import { createContext, useContext } from "react";
 
 import type { FeatureGuide, guideFor } from "./registry";
-import type { Tour } from "./types";
+import type { Localized, Tour } from "./types";
 
 export type Assistance = {
   /** The page's guide and its tours (empty until they load). */
-  current: (NonNullable<ReturnType<typeof guideFor>> & { tours: Tour[] }) | undefined;
+  current: (NonNullable<ReturnType<typeof guideFor>> & { tours: Tour[]; section?: Localized }) | undefined;
   helpOpen: boolean;
   setHelpOpen: (open: boolean) => void;
   playTour: (guide: FeatureGuide, tour: Tour) => void;

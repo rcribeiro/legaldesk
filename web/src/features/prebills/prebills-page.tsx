@@ -40,7 +40,7 @@ const PAGE_SIZE = 25;
 export function PrebillsPage() {
   const navigate = useNavigate();
   const { can, access } = useAccess();
-  const { m, format, date, dateTime, money, locale } = useI18n(prebillMessages);
+  const { m, format, date, dateTime, money, locale, count } = useI18n(prebillMessages);
   const { m: lm } = useI18n(listMessages);
   const [params, setParams] = useSearchParams();
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""])) as Record<
@@ -204,7 +204,7 @@ export function PrebillsPage() {
         </p>
       )}
 
-      <div className="flex flex-wrap items-end gap-3" data-tour="prebills-filters">
+      <div className="flex flex-wrap items-start gap-3" data-tour="prebills-filters">
         {!values.clientId && (
           <div className="w-64">
             <SearchPicker
@@ -225,7 +225,7 @@ export function PrebillsPage() {
             />
           </div>
         )}
-        <Field id="prebills-fees-to-filter" label={m.feesToFilter} className="w-44">
+        <Field id="prebills-fees-to-filter" label={m.feesToFilter} help={m.feesToFilterHelp} className="w-56">
           <DateInput value={values.feesTo} onChange={(e) => go({ feesTo: e.target.value })} />
         </Field>
       </div>
@@ -334,7 +334,7 @@ export function PrebillsPage() {
                       )}
                     </Td>
                     <Td className="text-sm">{period(row)}</Td>
-                    <Td className="text-right tabular-nums">{row.matters}</Td>
+                    <Td className="text-right tabular-nums">{count(row.matters)}</Td>
                     <Td className="text-right tabular-nums">{formatDecimalHours(row.minutes, locale)}</Td>
                     {amounts && <Td className="text-right tabular-nums">{amount(row.feesNet, row.currency)}</Td>}
                     {amounts && <Td className="text-right tabular-nums">{amount(row.total, row.currency)}</Td>}

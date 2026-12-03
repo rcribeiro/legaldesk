@@ -7,6 +7,21 @@
     "/prebill-batches",
     "/prebill-batches/:id"
   ],
+  "sections": {
+    "/prebills": { "pt-BR": "gerar-pre-faturas", "en": "generate-pre-bills", "es": "generar-prefacturas" },
+    "/prebills/:id": {
+      "pt-BR": "casos-profissionais-e-historico",
+      "en": "matters-timekeepers-and-history",
+      "es": "asuntos-profesionales-e-historial"
+    },
+    "/prebills/:id/matters/:matterId": {
+      "pt-BR": "revisar-os-casos",
+      "en": "review-the-matters",
+      "es": "revisar-los-asuntos"
+    },
+    "/prebill-batches": { "pt-BR": "lotes-de-pre-faturas", "en": "pre-bill-batches", "es": "lotes-de-prefacturas" },
+    "/prebill-batches/:id": { "pt-BR": "acompanhar-o-lote", "en": "follow-the-batch", "es": "seguir-el-lote" }
+  },
   "tours": [
     {
       "id": "list",

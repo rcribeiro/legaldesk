@@ -6,9 +6,9 @@ import { usePreferences } from "@/shell/preferences-context";
 import { AssistanceContext, type Assistance } from "./assistance-context";
 import { findTarget } from "./find-target";
 import { HelpPanel } from "./help-panel";
-import { guideFor, toursFor, type FeatureGuide } from "./registry";
+import { guideFor, sectionFor, toursFor, type FeatureGuide } from "./registry";
 import { TourRunner } from "./tour-runner";
-import { AUTO_TOURS_PREFERENCE, tourPreference, type Tour } from "./types";
+import { AUTO_TOURS_PREFERENCE, tourPreference, type Localized, type Tour } from "./types";
 
 /**
  * Assisted first use (ADR-0013, glossary "Guided Tour"): the first time a User opens a page, its Guided Tour starts by
@@ -26,17 +26,23 @@ export function AssistanceProvider({ children }: { children: ReactNode }) {
   const autoTours = preferences.values[AUTO_TOURS_PREFERENCE] !== "off";
   const found = useMemo(() => guideFor(pathname), [pathname]);
   // The page's tours load with it (they are kept out of the entry bundle).
-  const [loaded, setLoaded] = useState<{ page: string; tours: Tour[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ page: string; tours: Tour[]; section?: Localized } | null>(null);
   useEffect(() => {
     if (!found) return;
     let live = true;
-    void toursFor(found.guide, found.page).then((tours) => live && setLoaded({ page: found.page, tours }));
+    void Promise.all([toursFor(found.guide, found.page), sectionFor(found.guide, found.page)]).then(
+      ([tours, section]) => live && setLoaded({ page: found.page, tours, section }),
+    );
     return () => {
       live = false;
     };
   }, [found]);
   const current = useMemo(
-    () => found && { ...found, tours: loaded?.page === found.page ? loaded.tours : [] },
+    () =>
+      found &&
+      (loaded?.page === found.page
+        ? { ...found, tours: loaded.tours, section: loaded.section }
+        : { ...found, tours: [] }),
     [found, loaded],
   );
 

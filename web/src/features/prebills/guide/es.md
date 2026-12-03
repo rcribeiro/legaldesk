@@ -16,6 +16,8 @@ LegalDesk crea un **lote de prefacturas** y genera una prefactura por cada acuer
 
 Un acuerdo que ya está en un lote en curso no entra en otro al mismo tiempo: el segundo lote lo muestra como **En otro lote**, con el enlace a él.
 
+Para encontrar una prefactura en la lista, filtra por cliente, por acuerdo o por **Período hasta**: la fecha en que termina el período de honorarios de la prefactura.
+
 ## Seguir el lote
 
 La pantalla del lote se actualiza sola cada 5 segundos mientras el lote está en curso. Muestra cuántos acuerdos terminaron con cada resultado; haz clic en un resultado para ver solo esos acuerdos:

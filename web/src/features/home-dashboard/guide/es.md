@@ -93,7 +93,7 @@ Haz clic en una ejecución para abrir el informe de migración.
 
 ## Ayuda
 
-La primera vez que abres una página, un **recorrido guiado** muestra lo que tiene. Omítelo cuando quieras; no vuelve a aparecer. El botón **Ayuda** (?) de arriba repite el recorrido y muestra la guía de la página y la ayuda de cada campo. **Mostrar los recorridos de nuevo** hace que cada página vuelva a mostrar su recorrido en tu próxima visita.
+La primera vez que abres una página, un **recorrido guiado** muestra lo que tiene. Omítelo cuando quieras; no vuelve a aparecer. El botón **Ayuda** (?) de arriba repite el recorrido y muestra la guía de la página y la ayuda de cada campo. En una guía larga, la ayuda se abre en **Sobre esta página**; **Ver la guía completa** muestra el resto. **Mostrar los recorridos de nuevo** hace que cada página vuelva a mostrar su recorrido en tu próxima visita.
 
 ## Iniciar sesión
 

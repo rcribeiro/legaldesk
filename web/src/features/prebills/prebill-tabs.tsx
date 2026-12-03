@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { useApiClient } from "@/api/http";
 
 import { EmptyState, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
+import { listMessages } from "@/components/list/messages";
 import type { SortKey } from "@/components/list/list-query";
 import { SortableTh } from "@/components/list/sort-filter";
 import { Banner } from "@/components/ui/banner";
@@ -53,15 +54,39 @@ function Pager({
   m: PrebillMessages;
   keyset: { hasPrevious: boolean; hasNext: boolean; previous: () => void; next: () => void };
 }) {
+  const { m: lm } = useI18n(listMessages);
+  const id = useId();
   if (!keyset.hasPrevious && !keyset.hasNext) return null;
   return (
     <nav className="flex items-center justify-end gap-2 text-sm" aria-label={m.pages}>
-      <Button variant="outline" size="sm" disabled={!keyset.hasPrevious} onClick={keyset.previous}>
-        {m.newer}
-      </Button>
-      <Button variant="outline" size="sm" disabled={!keyset.hasNext} onClick={keyset.next}>
-        {m.older}
-      </Button>
+      <span title={keyset.hasPrevious ? undefined : lm.onFirstPage}>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!keyset.hasPrevious}
+          aria-describedby={keyset.hasPrevious ? undefined : `${id}-first`}
+          onClick={keyset.previous}
+        >
+          {m.newer}
+        </Button>
+      </span>
+      <span title={keyset.hasNext ? undefined : lm.onLastPage}>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!keyset.hasNext}
+          aria-describedby={keyset.hasNext ? undefined : `${id}-last`}
+          onClick={keyset.next}
+        >
+          {m.older}
+        </Button>
+      </span>
+      <span id={`${id}-first`} className="sr-only">
+        {lm.onFirstPage}
+      </span>
+      <span id={`${id}-last`} className="sr-only">
+        {lm.onLastPage}
+      </span>
     </nav>
   );
 }
@@ -73,7 +98,7 @@ function Pager({
  * (docs/specs/prebill-review.md §3.2, §3.15).
  */
 export function SectionsTab({ prebill, amount, hours, me = null }: Shared) {
-  const { m, format } = useI18n(prebillMessages);
+  const { m, format, count } = useI18n(prebillMessages);
   const { m: r } = useI18n(reviewMessages);
   const api = useApiClient();
   const navigate = useNavigate();
@@ -112,7 +137,7 @@ export function SectionsTab({ prebill, amount, hours, me = null }: Shared) {
   /** Concluding marks entries Reviewed, which reopening doesn't undo: always asked first, naming how many sections. */
   async function conclude(targets: PrebillSectionRow[]) {
     const ok = await confirm({
-      title: format(r.concludeConfirmTitle, { n: String(targets.length) }),
+      title: format(r.concludeConfirmTitle, { n: count(targets.length) }),
       description: r.concludeConfirmBody,
       confirmLabel: r.conclude,
     });
@@ -146,8 +171,8 @@ export function SectionsTab({ prebill, amount, hours, me = null }: Shared) {
         res.ok
           ? {
               text: format(action === "delegate" ? r.bulkDelegated : r.bulkDone, {
-                done: String(res.data.done),
-                refused: String(res.data.refused),
+                done: count(res.data.done),
+                refused: count(res.data.refused),
               }),
               error: res.data.refused > 0,
             }
@@ -208,9 +233,9 @@ export function SectionsTab({ prebill, amount, hours, me = null }: Shared) {
             className="flex flex-wrap items-center gap-2"
             role="group"
             data-tour="prebill-sections-bulk"
-            aria-label={format(r.selected, { n: String(chosen.length) })}
+            aria-label={format(r.selected, { n: count(chosen.length) })}
           >
-            <span className="text-sm">{format(r.selected, { n: String(chosen.length) })}</span>
+            <span className="text-sm">{format(r.selected, { n: count(chosen.length) })}</span>
             <Button
               size="sm"
               variant="outline"
@@ -324,7 +349,7 @@ export function SectionsTab({ prebill, amount, hours, me = null }: Shared) {
                       : r.noReviewer}
                   </Td>
                   <Td>{s.review && <SectionStateBadge state={s.review.state} />}</Td>
-                  <Td className="text-right tabular-nums">{s.lines}</Td>
+                  <Td className="text-right tabular-nums">{count(s.lines)}</Td>
                   <Td className="text-right tabular-nums">{hours(s.minutes)}</Td>
                   {amounts && <Td className="text-right tabular-nums">{amount(s.feesGross)}</Td>}
                   {amounts && <Td className="text-right tabular-nums">{amount(s.discounts)}</Td>}
@@ -373,7 +398,7 @@ export function SectionsTab({ prebill, amount, hours, me = null }: Shared) {
           title={
             dialog.rows.length === 1
               ? format(r.delegateTitle, { code: dialog.rows[0]!.matterCode })
-              : format(r.bulkDelegateTitle, { n: String(dialog.rows.length) })
+              : format(r.bulkDelegateTitle, { n: count(dialog.rows.length) })
           }
           onClose={() => setDialog(null)}
           onSubmit={(professionalId, reason) => bulk("delegate", dialog.rows, { professionalId, reason })}
@@ -396,7 +421,7 @@ export function SectionsTab({ prebill, amount, hours, me = null }: Shared) {
 
 /** *Profissionais*: per billed-as Professional and rate, by name, 50 a page. */
 export function ProfessionalsTab({ prebill, amount, hours }: Shared) {
-  const { m } = useI18n(prebillMessages);
+  const { m, count } = useI18n(prebillMessages);
   const amounts = prebill.totals !== null;
   const keyset = useKeyset<PrebillProfessional>(`/api/prebills/${prebill.id}/professionals?pageSize=50`);
   const rows = keyset.page.status === "ok" ? keyset.page.data.items : null;
@@ -424,7 +449,7 @@ export function ProfessionalsTab({ prebill, amount, hours }: Shared) {
               {amounts && (
                 <Td className="text-right tabular-nums">{amount(p.rate, p.rateCurrency ?? prebill.currency)}</Td>
               )}
-              <Td className="text-right tabular-nums">{p.lines}</Td>
+              <Td className="text-right tabular-nums">{count(p.lines)}</Td>
               <Td className="text-right tabular-nums">{hours(p.minutes)}</Td>
               {amounts && <Td className="text-right tabular-nums">{amount(p.value)}</Td>}
             </tr>

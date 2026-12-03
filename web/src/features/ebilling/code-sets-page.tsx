@@ -142,7 +142,9 @@ export function CodeSetsPage() {
                   {format(m.counts, { phases: seed.phases, tasks: seed.tasks, activities: seed.activities })} ·{" "}
                   {seed.version}
                 </p>
-                <p className="text-xs text-muted-foreground">{seed.notice}</p>
+                <p className="text-xs text-muted-foreground">
+                  {m.noticeLead} <span lang="en">{seed.notice}</span>
+                </p>
                 <div className="mt-auto flex flex-wrap items-center gap-2">
                   {seed.activated.length > 0 && (
                     <Badge tone="success">
@@ -166,7 +168,7 @@ export function CodeSetsPage() {
 
       {creating && (
         <form
-          className="flex flex-wrap items-end gap-2 rounded-lg border p-4"
+          className="flex flex-wrap items-start gap-2 rounded-lg border p-4"
           noValidate
           aria-label={m.newCodeSet}
           onSubmit={(e) => {
@@ -182,26 +184,42 @@ export function CodeSetsPage() {
               onChange={(e) => setCreating({ ...creating, key: e.target.value.toUpperCase() })}
             />
           </Field>
-          <Field id="code-set-name" label={m.name} required error={errors.name} className="min-w-64 flex-1">
+          <Field
+            id="code-set-name"
+            label={m.name}
+            required
+            help={m.nameHelp}
+            error={errors.name}
+            className="min-w-64 flex-1"
+          >
             <Input
               value={creating.name}
               maxLength={100}
               onChange={(e) => setCreating({ ...creating, name: e.target.value })}
             />
           </Field>
-          <Field id="code-set-description" label={m.description} error={errors.description} className="min-w-64 flex-1">
+          <Field
+            id="code-set-description"
+            label={m.description}
+            help={m.descriptionHelp}
+            error={errors.description}
+            className="min-w-64 flex-1"
+          >
             <Input
               value={creating.description}
               maxLength={1000}
               onChange={(e) => setCreating({ ...creating, description: e.target.value })}
             />
           </Field>
-          <Button type="submit" disabled={busy}>
-            <Icon name="save" /> {m.save}
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => setCreating(null)}>
-            {m.cancel}
-          </Button>
+          {/* Inputs line up at the top (each field's help may wrap to a different height); the buttons sit beside them. */}
+          <div className="flex gap-2 pt-5">
+            <Button type="submit" disabled={busy}>
+              <Icon name="save" /> {m.save}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setCreating(null)}>
+              {m.cancel}
+            </Button>
+          </div>
         </form>
       )}
 
@@ -395,7 +413,9 @@ function CodeSetPanel({
           <dt className="font-semibold">{m.version}</dt>
           <dd>{data.sourceVersion}</dd>
           <dt className="font-semibold">{m.notice}</dt>
-          <dd>{data.notice}</dd>
+          <dd>
+            {m.noticeLead} <span lang="en">{data.notice}</span>
+          </dd>
         </dl>
       )}
       {error && (

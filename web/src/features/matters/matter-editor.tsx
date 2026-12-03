@@ -6,6 +6,7 @@ import { problemMessages } from "@/api/problem-messages";
 import { useCurrentUser } from "@/auth/current-user";
 import { useAccess } from "@/auth/access";
 import { accessMessages } from "@/auth/access-messages";
+import { RecordUnavailable } from "@/components/record-unavailable";
 import { Badge } from "@/components/ui/badge";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -167,7 +168,7 @@ export function MatterEditor() {
   const [pending, setPending] = useState<{ action: Action; label: string } | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const [notFound, setNotFound] = useState(false);
+  const [failure, setFailure] = useState<number | null>(null);
 
   const loadClient = (clientId: string, fillDefaults = false) =>
     void api.get<ClientSummary>(`/api/clients/${clientId}`).then((r) => {
@@ -188,7 +189,7 @@ export function MatterEditor() {
       return;
     }
     void api.get<MatterResponse>(`/api/matters/${id}`).then((r) => {
-      if (!r.ok) return setNotFound(true);
+      if (!r.ok) return setFailure(r.status);
       setLoaded(r.data);
       setValues(toValues(r.data));
       setPicked(pickedOf(r.data, locale));
@@ -347,7 +348,16 @@ export function MatterEditor() {
     setBanner({ kind: "ok", text: m.saved });
   }
 
-  if (notFound) return <p role="alert">{m.notFound}</p>;
+  if (failure !== null)
+    return (
+      <RecordUnavailable
+        status={failure}
+        forbiddenReason={m.forbiddenReason}
+        notFound={m.notFound}
+        backTo="/matters"
+        backLabel={m.backToList}
+      />
+    );
   if (!isNew && !loaded) return <p className="text-muted-foreground">{m.loading}</p>;
 
   return (
