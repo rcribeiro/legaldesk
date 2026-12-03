@@ -560,16 +560,24 @@ function HistoryDialog({
   onClose: () => void;
   dateTime: (iso: string) => string;
 }) {
-  const { m } = useI18n(approvalMessages);
+  const { m, format } = useI18n(approvalMessages);
   const rows = useApi<ApprovalChange[]>(`/api/time-entries/${entry.id}/approval-history`);
-  const label = (a: ApprovalChange["action"]) =>
-    a === "approve"
-      ? m.action_approve
-      : a === "reject"
-        ? m.action_reject
-        : a === "undo"
-          ? m.action_undo
-          : m.action_resubmit;
+  const label = (h: ApprovalChange) => {
+    const quality: Record<string, string> = {
+      approve: m.action_approve,
+      reject: m.action_reject,
+      undo: m.action_undo,
+      resubmit: m.action_resubmit,
+    };
+    // A billing "undo" is the Billing Review's undo; the quality one keeps its own label.
+    const key =
+      `history.${h.kind !== "Quality" && h.action === "undo" ? "undo-review-billing" : h.action}` as keyof typeof m;
+    const text = h.kind !== "Quality" && key in m ? m[key] : (quality[h.action] ?? (key in m ? m[key] : h.action));
+    const prebill = h.kind === "Prebill" ? h.changes?.find((c) => c.field === "prebill")?.after : undefined;
+    return prebill === undefined || prebill === null
+      ? text
+      : `${text} ${format(m["history.onPrebill"], { number: String(prebill) })}`;
+  };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title={m.historyTitle} closeLabel={m.close}>
       {rows.status === "ok" && rows.data.length === 0 && <p className="text-sm">{m.historyEmpty}</p>}
@@ -577,7 +585,7 @@ function HistoryDialog({
         <ol className="flex flex-col gap-2 text-sm">
           {rows.data.map((h, i) => (
             <li key={i} className="border-b pb-2 last:border-b-0">
-              <span className="font-semibold">{label(h.action)}</span> · {h.changedBy} · {dateTime(h.changedAt)}
+              <span className="font-semibold">{label(h)}</span> · {h.changedBy} · {dateTime(h.changedAt)}
               {h.reasons && (
                 <span className="block">
                   {m.reasons}: {h.reasons}

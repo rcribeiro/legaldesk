@@ -11,6 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Checkbox, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { formatDuration } from "@/features/time-entries/duration";
@@ -31,6 +32,8 @@ import { LineEditDialog, type DialogAction } from "./line-edit-dialog";
 import {
   billingReview,
   parseMinutes,
+  keptFields,
+  MAX_SELECTION,
   refusals,
   replaceLines,
   reviewBody,
@@ -106,6 +109,7 @@ export function LinesGrid({
   const [message, setMessage] = useState<{ text: string; error: boolean; reload?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [help, setHelp] = useState(false);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [version, setVersion] = useState(editing?.contentVersion ?? 0);
   const [readVersion, setReadVersion] = useState(editing?.contentVersion ?? 0);
   if (editing && editing.contentVersion !== readVersion) {
@@ -242,6 +246,14 @@ export function LinesGrid({
       );
       if (section?.spreadPending) parts.push(e.recalculating);
     }
+    const kept = keptFields(result.results);
+    if (kept.lines > 0) {
+      const names = kept.fields.map((f) => {
+        const key = `field.${f}` as keyof EditMessages;
+        return key in e ? e[key] : f;
+      });
+      parts.push(format(e.kept, { n: String(kept.lines), fields: names.join(", ") }));
+    }
     for (const refused of refusals(result.results)) {
       parts.push(format(e.refused, { n: String(refused.count), reason: refusalText(refused.code, refused.message) }));
     }
@@ -262,14 +274,28 @@ export function LinesGrid({
     void act(action, lines, value, label);
   }
 
-  function toggleReviewed(lines: readonly PrebillLine[]) {
-    const reviewed = lines.length > 0 && lines.every((l) => billingReview(l) === "Reviewed");
-    run(reviewed ? "undo-review" : "mark-reviewed", lines);
+  /** A keyboard act on more than this many lines asks first, with the count (R and N act at once on fewer). */
+  const CONFIRM_ABOVE = 50;
+
+  async function confirmed(lines: readonly PrebillLine[], label: string): Promise<boolean> {
+    if (lines.length <= CONFIRM_ABOVE) return true;
+    return confirm({
+      title: format(e.confirmManyTitle, { action: label, n: String(lines.length) }),
+      description: e.confirmManyBody,
+      confirmLabel: e.confirm,
+    });
   }
 
-  function toggleBillable(lines: readonly PrebillLine[]) {
+  async function toggleReviewed(lines: readonly PrebillLine[]) {
+    const reviewed = lines.length > 0 && lines.every((l) => billingReview(l) === "Reviewed");
+    const action = reviewed ? "undo-review" : "mark-reviewed";
+    if (await confirmed(lines, labelOf(action))) run(action, lines);
+  }
+
+  async function toggleBillable(lines: readonly PrebillLine[]) {
     const off = lines.length > 0 && lines.every((l) => l.state === "NonBillable");
-    run("set-billable", lines, { billable: off }, e[off ? "action.set-billable.true" : "action.set-billable.false"]);
+    const label = e[off ? "action.set-billable.true" : "action.set-billable.false"];
+    if (await confirmed(lines, label)) run("set-billable", lines, { billable: off }, label);
   }
 
   function openDialog(action: DialogAction) {
@@ -337,17 +363,25 @@ export function LinesGrid({
         const l = lineAt(i);
         if (l) range.set(l.id, l);
       }
-      setSelected(range);
+      choose(range);
     } else setAnchor(null);
   }
 
+  /** The selection, at most MAX_SELECTION lines (the API's limit per act); beyond it, the User is told why. */
+  function choose(next: Map<string, PrebillLine>) {
+    if (next.size > MAX_SELECTION) {
+      setMessage({ text: e.selectionCap, error: true });
+      setSelected(new Map([...next].slice(0, MAX_SELECTION)));
+      return;
+    }
+    setSelected(next);
+  }
+
   function toggleSelected(line: PrebillLine) {
-    setSelected((s) => {
-      const copy = new Map(s);
-      if (copy.has(line.id)) copy.delete(line.id);
-      else copy.set(line.id, line);
-      return copy;
-    });
+    const copy = new Map(selected);
+    if (copy.has(line.id)) copy.delete(line.id);
+    else copy.set(line.id, line);
+    choose(copy);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -370,9 +404,9 @@ export function LinesGrid({
       event.preventDefault();
       startCell(focused, event.shiftKey ? "narrative" : "minutes");
     } else if (key === "r" || key === "R") {
-      toggleReviewed(targets);
+      void toggleReviewed(targets);
     } else if (key === "n" || key === "N") {
-      toggleBillable(targets);
+      void toggleBillable(targets);
     }
   }
 
@@ -428,6 +462,7 @@ export function LinesGrid({
   };
   return (
     <div className="flex flex-col gap-2">
+      {confirmDialog}
       {editing && (
         <div className="flex flex-col gap-2" data-tour="lines-toolbar">
           {sectionWhy ? (
@@ -443,7 +478,7 @@ export function LinesGrid({
                 "mark-reviewed",
                 e["action.mark-reviewed"],
                 "task_alt",
-                () => toggleReviewed(targets),
+                () => void toggleReviewed(targets),
                 "line-mark-reviewed",
               )}
               {toolbarAction(
@@ -459,7 +494,7 @@ export function LinesGrid({
                   ? e["action.set-billable.true"]
                   : e["action.set-billable.false"],
                 "money_off",
-                () => toggleBillable(targets),
+                () => void toggleBillable(targets),
                 "line-billable",
               )}
               <span data-tour="lines-more">
@@ -569,7 +604,7 @@ export function LinesGrid({
                   checked={allChecked}
                   disabled={!!sectionWhy}
                   onChange={() =>
-                    setSelected(
+                    choose(
                       allChecked ? new Map() : new Map(loaded.filter((l) => l.kind === "Time").map((l) => [l.id, l])),
                     )
                   }

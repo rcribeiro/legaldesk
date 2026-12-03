@@ -34,6 +34,22 @@ export const EDIT_PERMISSION: Record<LineEditAction, Permission> = {
   "restore-original": "time-entries.edit-billable-time",
 };
 
+/**
+ * *Voltar ao original* puts back only the fields the User may change, each by its Permission (§3.4, §3.13): it needs any one of them,
+ * and the server names the fields it kept.
+ */
+export const RESTORE_PERMISSIONS: readonly Permission[] = [
+  "time-entries.edit-billable-time",
+  "time-entries.set-billable",
+  "time-entries.change-billed-as",
+  "time-entries.edit-day",
+  "time-entries.change-activity-type",
+  "time-entries.edit-narrative",
+];
+
+/** At most this many lines per act (the API's limit); bulk by filter comes with plan step 11. */
+export const MAX_SELECTION = 500;
+
 /** Why an action can't be taken: the words are in `edit-messages.ts` (`why.<reason>`). */
 export type WhyNot =
   | "not-in-review"
@@ -71,7 +87,9 @@ export function sectionWhyNot(ctx: EditContext): WhyNot | null {
 export function whyNot(action: LineEditAction, lines: readonly PrebillLine[], ctx: EditContext): WhyNot | null {
   const section = sectionWhyNot(ctx);
   if (section) return section;
-  if (!ctx.can(EDIT_PERMISSION[action])) return "no-permission";
+  const allowed =
+    action === "restore-original" ? RESTORE_PERMISSIONS.some((p) => ctx.can(p)) : ctx.can(EDIT_PERMISSION[action]);
+  if (!allowed) return "no-permission";
   if (lines.length === 0) return "none-selected";
   for (const line of lines) {
     if (line.kind !== "Time") return "not-time";
@@ -142,8 +160,26 @@ export function replaceLines(
   return new Map([...pages].map(([k, lines]) => [k, lines.map((l) => byId.get(l.id) ?? l)]));
 }
 
-/** One line's answer to an act. */
-export type LineOutcome = { lineId: string; ok: boolean; code: string | null; message: string | null };
+/** One line's answer to an act; `kept`: the fields *Voltar ao original* left as they were for want of a Permission. */
+export type LineOutcome = {
+  lineId: string;
+  ok: boolean;
+  code: string | null;
+  message: string | null;
+  kept?: string[] | null;
+};
+
+/** The fields kept by *Voltar ao original* across the act's lines, and on how many lines. */
+export function keptFields(results: readonly LineOutcome[]): { fields: string[]; lines: number } {
+  const fields = new Set<string>();
+  let lines = 0;
+  for (const r of results) {
+    if (!r.ok || !r.kept?.length) continue;
+    lines++;
+    for (const f of r.kept) fields.add(f);
+  }
+  return { fields: [...fields], lines };
+}
 
 /** The act's answer (§3.8.2 step 9): outcomes, the lines now, the touched section and the totals. */
 export type ReviewEditResult = {

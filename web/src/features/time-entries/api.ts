@@ -177,7 +177,11 @@ export type ApprovalItemResult = {
 };
 
 export type ApprovalChange = {
-  action: "approve" | "reject" | "undo" | "resubmit";
+  /** Quality: approve, reject, undo, resubmit; billing and Pre-bill review actions otherwise (e.g. "set-day", "restore-original"). */
+  action: string;
+  kind?: "Quality" | "Billing" | "Prebill";
+  /** The fields changed, `[{ field, before, after }]`; a Pre-bill review row names the Pre-bill (`field: "prebill"`). */
+  changes?: { field: string; before: unknown; after: unknown }[] | null;
   status: ApprovalStatus;
   reasons: string | null;
   text: string | null;

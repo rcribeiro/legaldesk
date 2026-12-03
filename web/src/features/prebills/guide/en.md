@@ -126,7 +126,7 @@ On the matter's page, the matter's reviewer (or someone who reviews any prebill)
 
 - **Billable time**: click the time (or focus the entry and press Enter) and type h:mm or hours (1.5). It is rounded up to the firm's billing increment and may exceed the time worked. **No charge** bills 0. If your firm requires it, billing less than the time worked asks for a reason.
 - **Narrative**: click the narrative (or Shift + Enter). It is the text the client reads on the invoice.
-- Under **More actions**: **Productive time** (what productivity reports count; never more than the time worked, and it changes no amount), **Date** (inside the prebill's period, in a month the arrangement covers for the matter), **Activity type**, **Billed as** (the timekeeper the time is billed as), **Undo review** and **Restore original**.
+- Under **More actions**: **Productive time** (what productivity reports count; never more than the time worked, and it changes no amount), **Date** (inside the prebill's period, in a month the arrangement covers for the matter), **Activity type**, **Billed as** (the timekeeper the time is billed as), **Undo review** and **Restore original**. Restore original undoes only what your role may change (the date only with **Edit the date in review**, for example); the rest stays as it is, and the message says what stayed.
 - **Mark non-billable**: the entry stays on the prebill, struck through and out of the totals, and comes back with **Mark billable**. The prebill must keep at least one billable entry; with none, cancel it.
 - **Mark reviewed**: a reviewed entry doesn't change on the prebill until you undo the review.
 
@@ -175,7 +175,7 @@ If an entry's rate changes after the pre-bill was generated (for example, a corr
 - **Generate pre-bills**: start batches, follow them, re-run and cancel them. Each batch is seen by whoever started it.
 - **View everyone's pre-bill batches**: also see batches started by other people. Without it, **View batch** is unavailable on other people's batches and says why.
 - **Review any prebill**: mark done and reopen any matter, not only your own. A matter's reviewer needs no permission to mark done, reopen, pass on or reassign their own matter.
-- **Review time by matter**, **Edit billable time**, **Edit narratives in review**, **Edit the date in review**, **Change activity type in review**, **Edit productive time**, **Change the billed-as timekeeper** and **Mark time as billable or non-billable**: each change of an entry on a prebill needs its own, on the matters you review (or on all, with **Review any prebill**). Sócio revisor, Faturista and Administrador de faturamento come with them; an action without its permission is unavailable and says why.
+- **Review time by matter**, **Edit billable time**, **Edit narratives in review**, **Edit the date in review**, **Change activity type in review**, **Edit productive time**, **Change the billed-as timekeeper** and **Mark time as billable or non-billable**: each change of an entry on a prebill needs its own, on the matters you review (or on all, with **Review any prebill**). Sócio revisor and Faturista come with all of them; Administrador de faturamento with all but **Change the billed-as timekeeper**; an action without its permission is unavailable and says why.
 - **Reassign reviews**: reassign other reviewers' matters, and **Take over**.
 - **Recall and return prebills**: **Return to reviewer** a matter marked done, with an instruction.
 - **Cancel pre-bills**: kept apart from review, as in LegalDesk 12.

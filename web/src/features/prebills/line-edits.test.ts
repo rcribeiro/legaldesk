@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { PrebillLine } from "./api.ts";
-import { parseMinutes, refusals, replaceLines, reviewBody, whyNot, type EditContext } from "./line-edits.ts";
+import {
+  keptFields,
+  parseMinutes,
+  refusals,
+  replaceLines,
+  reviewBody,
+  whyNot,
+  type EditContext,
+} from "./line-edits.ts";
 
 const line = (over: Partial<PrebillLine> = {}): PrebillLine =>
   ({
@@ -92,5 +100,19 @@ test("refusals are grouped by code, the most frequent first", () => {
       ["not-in-period", 2],
       ["matter-closed", 1],
     ],
+  );
+});
+
+test("back to original needs any one field's Permission; the kept fields are gathered", () => {
+  const edited = line({ edited: true });
+  assert.equal(whyNot("restore-original", [edited], ctx({ can: (p) => p === "time-entries.edit-day" })), null);
+  assert.equal(whyNot("restore-original", [edited], ctx({ can: () => false })), "no-permission");
+  assert.deepEqual(
+    keptFields([
+      { lineId: "a", ok: true, code: null, message: null, kept: ["workedOn"] },
+      { lineId: "b", ok: true, code: null, message: null, kept: ["workedOn", "activityTypeId"] },
+      { lineId: "c", ok: true, code: null, message: null },
+    ]),
+    { fields: ["workedOn", "activityTypeId"], lines: 2 },
   );
 });
