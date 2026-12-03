@@ -19,7 +19,8 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// outcome is final and the Pre-bill's <c>batch_unit_id</c> is unique.
 /// </summary>
 internal sealed class PrebillUnitRunner(
-    BillingDbContext db, IPrebillGenerator generator, IPrebillItems items, BillingClock clock, PrebillBatchProgress progress, PrebillValuesChanged valuesChanged) : IJobHandler
+    BillingDbContext db, IPrebillGenerator generator, IPrebillItems items, BillingClock clock, PrebillBatchProgress progress, PrebillValuesChanged valuesChanged,
+    EmissionOptions options) : IJobHandler
 {
     public const string Kind = "prebill-unit";
 
@@ -111,6 +112,7 @@ internal sealed class PrebillUnitRunner(
             var input = new PrebillUnitInput(batch, unit, arrangement, feeType, ranges, transaction.GetDbTransaction());
             var result = await generator.GenerateAsync(input, ct);
             var now = clock.Now;
+            Guid? written = null;
             switch (result)
             {
                 case PrebillGenerated generated when Reconciliation.Check(generated.Draft) is { } broken:
@@ -129,6 +131,7 @@ internal sealed class PrebillUnitRunner(
 
                     await ResolveIssuesAsync(arrangement.Id, batch, now, ct);
                     unit.End(PrebillUnitOutcome.Generated, now, prebill.Id);
+                    written = prebill.Id;
                     break;
                 case PrebillIssuesFound { Issues.Count: 0 }:
                     throw new JobFailedException("generator-empty-issues", "The generator answered Billing Issues without any.");
@@ -142,6 +145,12 @@ internal sealed class PrebillUnitRunner(
                     break;
                 default:
                     throw new InvalidOperationException($"Unknown unit result {result.GetType().Name}.");
+            }
+
+            if (options.BeforeCommit is { } probe)
+            {
+                await db.SaveChangesAsync(ct);
+                await probe(db, result, written, ct);
             }
 
             await ReleaseClaimAsync(unit, ct);
@@ -288,32 +297,16 @@ internal sealed class PrebillUnitRunner(
             }
         }
 
-        // Each line's place in its section's default order (day, then item), from 1: computed once, an int per line.
-        // With staged lines (set-based), these lines get temporary negative ordinals and the database numbers every line of their
-        // sections once the staged ones are in (StagedLines.NumberAsync).
-        var ordinals = new int[draft.Lines.Count];
-        var counters = new Dictionary<int, int>();
-        foreach (var n in Enumerable.Range(0, draft.Lines.Count)
-            .OrderBy(i => positions[draft.Lines[i].MatterId]).ThenBy(i => draft.Lines[i].Day).ThenBy(i => draft.Lines[i].SourceId))
-        {
-            var position = positions[draft.Lines[n].MatterId];
-            ordinals[n] = counters[position] = counters.GetValueOrDefault(position) + 1;
-        }
-
-        if (draft.Staged is not null)
-        {
-            for (var n = 0; n < ordinals.Length; n++)
-            {
-                ordinals[n] = -(n + 1);
-            }
-        }
-
+        // Each line's place in its section's default order (#249's line ordinal): the database numbers every section once its lines
+        // are in, by one ORDER BY on both paths and providers (ItemStage.LineOrder: day, then the item's id as canonical text). The
+        // draft's lines go in with temporary negative numbers, so none is in use when they are numbered.
+        var mixed = draft.Lines.Select(l => positions[l.MatterId]).Distinct().ToList();
         // Lines 500 at a time, each batch detached once written: the change tracker never holds more than 500 lines (spec §4: a unit
         // stays within its memory budget however large the Pre-bill).
         var written = 0;
         foreach (var chunk in draft.Lines.Chunk(LineBatch))
         {
-            var rows = chunk.Select((l, i) => PrebillLine.Create(prebill.Id, positions[l.MatterId], ordinals[written + i], l, now)).ToList();
+            var rows = chunk.Select((l, i) => PrebillLine.Create(prebill.Id, positions[l.MatterId], -(written + i + 1), l, now)).ToList();
             written += chunk.Length;
             db.PrebillLines.AddRange(rows);
             await db.SaveChangesAsync(ct);
@@ -327,15 +320,17 @@ internal sealed class PrebillUnitRunner(
         // (prebill-review §4 steps 4 and 6): no line enters memory, ≈ 30 statements per unit whatever its size.
         if (draft.Staged is { } staged)
         {
-            var mixed = draft.Lines.Select(l => positions[l.MatterId]).Distinct().ToList();
             var inserted = await StagedLines.InsertAsync(db, prebill.Id, staged.Kind, mixed, ct);
             if (inserted != staged.Count)
             {
                 throw new InvalidOperationException($"{staged.Count} entries staged, {inserted} lines inserted: a staged entry without its section.");
             }
+        }
 
-            await StagedLines.NumberAsync(db, prebill.Id, mixed, ct);
-            await items.LinkStagedAsync(staged.Count, transaction.GetDbTransaction(), ct);
+        await StagedLines.NumberAsync(db, prebill.Id, mixed, ct);
+        if (draft.Staged is { } linked)
+        {
+            await items.LinkStagedAsync(linked.Count, transaction.GetDbTransaction(), ct);
         }
 
         var detail = JsonSerializer.Serialize(new { batch = batch.Number, matters = sections.Count, lines = prebill.LineCount, minutes = prebill.Minutes });

@@ -45,6 +45,9 @@ internal sealed partial class EmissionGenerator(
     public const string CurrencyNotIso = BillingDataIssues.CurrencyNotIso;
     public const string ValuationPending = "valuation-pending";
 
+    /// <summary>A deferred entry whose work month is before every Minimum or Excess Period the arrangement bills (billing-methods-m3.md §3.3).</summary>
+    public const string DeferredOutsidePeriod = "deferred-outside-period";
+
     public async Task<PrebillUnitResult?> PrepareAsync(PrebillBatch batch, BillingArrangement arrangement, IReadOnlyList<MatterDays> feesRanges, CancellationToken ct)
     {
         var matterIds = feesRanges.Select(r => r.MatterId).Distinct().ToList();
@@ -295,6 +298,7 @@ internal sealed partial class EmissionGenerator(
         // Set-based (prebill-review §4): Time & Expense stages the entries, Billing aggregates them; no line enters memory. The writer
         // inserts the lines from the stage and links the staged entries. Item by item only for the property test (EmissionOptions).
         StagedTime? staged = null;
+        var outsidePeriods = new Dictionary<Guid, int>(); // deferred entries no period can bill, per Matter (deferred-outside-period)
         if (!options.ItemByItem)
         {
             staged = await StageAsync(arrangement, batch, readRanges, input.Transaction ?? throw new InvalidOperationException("Emission runs in the unit's transaction."),
@@ -310,6 +314,11 @@ internal sealed partial class EmissionGenerator(
                 cause.Problems.Add(problem ?? "no-valuation");
                 cause.Professionals.Add(billedAs);
                 causes[(matterId, code)] = (cause.Entries + count, cause.Problems, cause.Professionals);
+            }
+
+            foreach (var (matterId, count) in staged.OutsidePeriods)
+            {
+                outsidePeriods[matterId] = count;
             }
 
             foreach (var (matterId, currency, count) in staged.Currencies)
@@ -336,7 +345,7 @@ internal sealed partial class EmissionGenerator(
         PrebillTimeCursor? after = null;
         while (staged is null)
         {
-            var page = await items.PageTimeAsync(readRanges, after, PageSize, input.Transaction, ct);
+            var page = await items.PageTimeAsync(readRanges, after, PageSize, input.Transaction, ct, DeferredRanges(arrangement, batch.FeesFrom, readRanges), batch.FeesTo);
             if (page.Count == 0)
             {
                 break;
@@ -367,7 +376,15 @@ internal sealed partial class EmissionGenerator(
                 var period = minimum ? PeriodOf(item.WorkedOn) : -1;
                 if (minimum && period < 0)
                 {
-                    continue; // not in a period this Pre-bill bills: stays Unbilled
+                    // Not in a period this Pre-bill bills: stays Unbilled. A deferred entry outside every period the arrangement has
+                    // can never be billed: a Billing Issue (as StageAsync).
+                    if (item.DeferredUntil is not null && arrangement.FixedReferenceStart is { } refStart
+                        && (item.WorkedOn < refStart || item.WorkedOn > (arrangement.FixedReferenceEnd ?? DateOnly.MaxValue)))
+                    {
+                        outsidePeriods[item.MatterId] = outsidePeriods.GetValueOrDefault(item.MatterId) + 1;
+                    }
+
+                    continue;
                 }
 
                 var valued = valuations.GetValueOrDefault(item.Id);
@@ -414,6 +431,12 @@ internal sealed partial class EmissionGenerator(
             }
 
             after = page[^1].Cursor;
+        }
+
+        // 5a. Deferred entries no Minimum or Excess Period can bill (billing-methods-m3.md §3.3): never dropped silently.
+        foreach (var (matterId, count) in outsidePeriods)
+        {
+            issues.Add(new(DeferredOutsidePeriod, matterId, month, count, Json(new { entries = count })));
         }
 
         // 5. Valuation causes (spec §3.4 step 4): one Billing Issue per cause and Matter, listing what is missing.

@@ -15,8 +15,11 @@ public interface IPrebillItems
     /// Pre-bill, not locked by the fixed-fee review. Ordered by Matter, day and id; <paramref name="after"/> is the last entry of the
     /// previous page (keyset, never OFFSET). At most <paramref name="pageSize"/> entries (1 to 5,000).
     /// </summary>
+    /// <param name="deferred">The months before the ranges that the arrangement covers: their deferred entries whose deferral ended by
+    /// <paramref name="deferredBy"/> are read too (prebill-review §3.6, as <see cref="StageAsync"/> stages them).</param>
     Task<IReadOnlyList<PrebillTimeItem>> PageTimeAsync(
-        IReadOnlyList<MatterDays> ranges, PrebillTimeCursor? after, int pageSize, DbTransaction? transaction, CancellationToken cancellationToken);
+        IReadOnlyList<MatterDays> ranges, PrebillTimeCursor? after, int pageSize, DbTransaction? transaction, CancellationToken cancellationToken,
+        IReadOnlyList<MatterDays>? deferred = null, DateOnly deferredBy = default);
 
     /// <summary>
     /// Marks these entries as on a Pre-bill, 500 at a time: each must still be Unbilled, not on a Pre-bill and at the version read.
@@ -65,7 +68,7 @@ public sealed record MatterDays(Guid MatterId, DateOnly? From, DateOnly To);
 /// </summary>
 public sealed record PrebillTimeItem(
     Guid Id, Guid MatterId, DateOnly WorkedOn, int BillableMinutes, Guid ProfessionalId, Guid BilledAsProfessionalId, string ApprovalStatus, int Version,
-    string BillingReviewStatus = "")
+    string BillingReviewStatus = "", DateOnly? DeferredUntil = null)
 {
     public PrebillTimeCursor Cursor => new(MatterId, WorkedOn, Id);
 }

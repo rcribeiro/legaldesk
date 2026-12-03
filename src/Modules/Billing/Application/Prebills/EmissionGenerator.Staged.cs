@@ -16,6 +16,12 @@ public sealed class EmissionOptions
     /// set-based path gives exactly the same lines and amounts (prebill-review §4 "How it is tested"). Never set in production.
     /// </summary>
     public bool ItemByItem { get; set; }
+
+    /// <summary>
+    /// Tests only: called in the unit's transaction once its result is written (the Pre-bill's id when one was), before the commit; the
+    /// property test reads what was written and throws to roll it back, then runs the same unit by the other path.
+    /// </summary>
+    internal Func<BillingDbContext, PrebillUnitResult, Guid?, CancellationToken, Task>? BeforeCommit { get; set; }
 }
 
 /// <summary>
@@ -30,7 +36,14 @@ internal sealed record StagedTime(
     IReadOnlyList<(Guid MatterId, string Currency, int Count)> Currencies,
     IReadOnlyList<StoredGroup> Groups,
     IReadOnlyList<(Guid MatterId, DateOnly Month)> Months,
-    IReadOnlyDictionary<Guid, (int Lines, int Minutes, decimal Value)> PerMatter);
+    IReadOnlyDictionary<Guid, (int Lines, int Minutes, decimal Value)> PerMatter)
+{
+    /// <summary>
+    /// Valor mínimo or Misto: deferred entries (picked up before the period) whose work month is before every period this Pre-bill can
+    /// bill, per Matter. They can't be billed by period, and are never dropped silently: Billing Issue <c>deferred-outside-period</c>.
+    /// </summary>
+    public IReadOnlyList<(Guid MatterId, int Count)> OutsidePeriods { get; init; } = [];
+}
 
 internal sealed partial class EmissionGenerator
 {
@@ -43,7 +56,8 @@ internal sealed partial class EmissionGenerator
         BillingArrangement arrangement, PrebillBatch batch, IReadOnlyList<MatterDays> readRanges, DbTransaction transaction, bool fixedFee, bool consumes,
         IReadOnlyList<(DateOnly ReferenceStart, DateOnly ReferenceEnd)> periods, bool minimum, IReadOnlyList<MinimumPeriod> minimumPeriods, bool valuesNeeded, CancellationToken ct)
     {
-        var staged = await items.StageAsync(readRanges, DeferredRanges(arrangement, readRanges), batch.FeesTo, transaction, ct);
+        IReadOnlyList<(Guid MatterId, int Count)> outside = [];
+        var staged = await items.StageAsync(readRanges, DeferredRanges(arrangement, batch.FeesFrom, readRanges), batch.FeesTo, transaction, ct);
 
         // Narrow: a fixed fee bills only the time its instalments consume (at 0,00); a minimum only its periods' time, each period's
         // time rounded apart (billing-methods-m3.md §3.3). What is taken out stays Unbilled (never linked).
@@ -60,6 +74,16 @@ internal sealed partial class EmissionGenerator
                 var from = period.From;
                 await db.StagedItems.Where(s => s.WorkedOn >= period.From && s.WorkedOn <= period.To)
                     .ExecuteUpdateAsync(u => u.SetProperty(s => s.RoundingPeriod, (DateOnly?)from), ct);
+            }
+
+            // An entry outside every period this Pre-bill bills stays Unbilled (a period not yet ended); a deferred one outside every
+            // period the arrangement has (before its reference start, after its end) can never be billed: a Billing Issue
+            // (deferred-outside-period, billing-methods-m3.md §3.3), never silently left behind. The same test as item by item.
+            if (arrangement.FixedReferenceStart is { } before)
+            {
+                var after = arrangement.FixedReferenceEnd ?? DateOnly.MaxValue;
+                outside = [.. (await db.StagedItems.Where(s => s.RoundingPeriod == null && s.Deferred && (s.WorkedOn < before || s.WorkedOn > after))
+                    .GroupBy(s => s.MatterId).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct)).Select(x => (x.Key, x.Count))];
             }
 
             staged -= await db.StagedItems.Where(s => s.RoundingPeriod == null).ExecuteDeleteAsync(ct);
@@ -116,27 +140,40 @@ internal sealed partial class EmissionGenerator
             currencies,
             groups,
             [.. groups.Select(g => (g.Key.MatterId, g.Key.Month)).Distinct()],
-            groups.GroupBy(g => g.Key.MatterId).ToDictionary(g => g.Key, g => (g.Sum(x => x.Lines), g.Sum(x => x.Minutes), g.Sum(x => x.ValueSum))));
+            groups.GroupBy(g => g.Key.MatterId).ToDictionary(g => g.Key, g => (g.Sum(x => x.Lines), g.Sum(x => x.Minutes), g.Sum(x => x.ValueSum))))
+        {
+            OutsidePeriods = outside,
+        };
     }
 
     /// <summary>
-    /// The months before each range that this arrangement covers for the Matter's fees (prebill-review §3.6): a deferred entry there is
-    /// picked up whatever the batch's "from"; an entry of a month another arrangement covered is that one's.
+    /// Where this unit picks up deferred entries whatever the batch's "from" (prebill-review §3.6): every month before the batch's "from"
+    /// that this arrangement covers for a Matter's fees, ended coverage included (an entry deferred from this arrangement's Pre-bill is
+    /// its pending work even after the Matter moved to another arrangement), up to the day before the first day the unit reads anyway;
+    /// an entry of a month another arrangement covered is that one's. None without a "from" (everything pending is read).
     /// </summary>
-    private static List<MatterDays> DeferredRanges(BillingArrangement arrangement, IReadOnlyList<MatterDays> ranges)
+    internal static List<MatterDays> DeferredRanges(BillingArrangement arrangement, DateOnly? feesFrom, IReadOnlyList<MatterDays> readRanges)
     {
         var deferred = new List<MatterDays>();
-        foreach (var range in ranges)
+        if (feesFrom is not { } from)
         {
-            if (range.From is not { } from)
+            return deferred;
+        }
+
+        foreach (var c in arrangement.Coverage.Where(c => c.ItemKind == ItemKind.Fees && c.FromMonth < from).OrderBy(c => c.MatterId).ThenBy(c => c.FromMonth))
+        {
+            var read = readRanges.Where(r => r.MatterId == c.MatterId).ToList();
+            if (read.Any(r => r.From is null))
             {
-                continue; // the range already starts at the first pending entry
+                continue; // the Matter is read from its first pending entry
             }
 
-            foreach (var c in arrangement.Coverage.Where(c => c.MatterId == range.MatterId && c.ItemKind == ItemKind.Fees && c.FromMonth < from))
+            var cut = read.Select(r => r.From!.Value).Append(from).Min();
+            var end = c.ToMonth is { } to ? to.AddMonths(1).AddDays(-1) : DateOnly.MaxValue;
+            end = end < cut ? end : cut.AddDays(-1);
+            if (c.FromMonth <= end)
             {
-                var end = c.ToMonth is { } to ? to.AddMonths(1).AddDays(-1) : DateOnly.MaxValue;
-                deferred.Add(new MatterDays(range.MatterId, c.FromMonth, end < from ? end : from.AddDays(-1)));
+                deferred.Add(new MatterDays(c.MatterId, c.FromMonth, end));
             }
         }
 

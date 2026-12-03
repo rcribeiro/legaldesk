@@ -24,11 +24,12 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
     public static readonly TimeSpan StagedStatementTimeout = TimeSpan.FromMinutes(5);
 
     public async Task<IReadOnlyList<PrebillTimeItem>> PageTimeAsync(
-        IReadOnlyList<MatterDays> ranges, PrebillTimeCursor? after, int pageSize, DbTransaction? transaction, CancellationToken ct)
+        IReadOnlyList<MatterDays> ranges, PrebillTimeCursor? after, int pageSize, DbTransaction? transaction, CancellationToken ct,
+        IReadOnlyList<MatterDays>? deferred = null, DateOnly deferredBy = default)
     {
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
         var page = new List<PrebillTimeItem>(Math.Min(pageSize, 500));
-        if (ranges.Count == 0)
+        if (ranges.Count == 0 && deferred is not { Count: > 0 })
         {
             return page;
         }
@@ -36,18 +37,19 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
         await using var context = await EnlistAsync(transaction, ct);
         // One entry per Matter (a Matter may have several ranges), in the caller's order, 100 Matters per query. Matters are compared
         // in the database's own order inside a query, so the keyset holds within the chunk the cursor is in.
-        var matters = ranges.GroupBy(r => r.MatterId).Select(g => g.ToList()).ToList();
+        var matters = ranges.Select(r => (Range: r, Deferred: false)).Concat((deferred ?? []).Select(r => (Range: r, Deferred: true)))
+            .GroupBy(r => r.Range.MatterId).Select(g => g.ToList()).ToList();
         var start = 0;
         if (after is not null)
         {
-            var index = matters.FindIndex(g => g[0].MatterId == after.MatterId);
+            var index = matters.FindIndex(g => g[0].Range.MatterId == after.MatterId);
             start = index < 0 ? matters.Count : index / MattersPerQuery * MattersPerQuery;
         }
 
         for (var chunkStart = start; chunkStart < matters.Count && page.Count < pageSize; chunkStart += MattersPerQuery)
         {
             var chunk = matters.Skip(chunkStart).Take(MattersPerQuery).SelectMany(g => g).ToList();
-            var query = Selectable(context).Where(InRanges(chunk));
+            var query = Selectable(context).Where(InRanges(chunk, deferredBy));
             if (after is { } c && chunkStart == start)
             {
                 query = query.Where(e => e.MatterId.CompareTo(c.MatterId) > 0
@@ -56,10 +58,10 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
 
             var rows = await query.OrderBy(e => e.MatterId).ThenBy(e => e.WorkedOn).ThenBy(e => e.Id)
                 .Take(pageSize - page.Count)
-                .Select(e => new { e.Id, e.MatterId, e.WorkedOn, e.WorkedMinutes, e.BillableMinutesSet, e.ProfessionalId, e.BilledAsProfessionalId, e.ApprovalStatus, e.Version, e.BillingReviewStatus })
+                .Select(e => new { e.Id, e.MatterId, e.WorkedOn, e.WorkedMinutes, e.BillableMinutesSet, e.ProfessionalId, e.BilledAsProfessionalId, e.ApprovalStatus, e.Version, e.BillingReviewStatus, e.DeferredUntil })
                 .ToListAsync(ct);
             page.AddRange(rows.Select(r => new PrebillTimeItem(
-                r.Id, r.MatterId, r.WorkedOn, r.BillableMinutesSet ?? r.WorkedMinutes, r.ProfessionalId, r.BilledAsProfessionalId, r.ApprovalStatus.ToString(), r.Version, r.BillingReviewStatus.ToString())));
+                r.Id, r.MatterId, r.WorkedOn, r.BillableMinutesSet ?? r.WorkedMinutes, r.ProfessionalId, r.BilledAsProfessionalId, r.ApprovalStatus.ToString(), r.Version, r.BillingReviewStatus.ToString(), r.DeferredUntil)));
         }
 
         return page;
@@ -160,7 +162,10 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
                 return $"{{{parameters.Count - 1}}}";
             }
 
-            var terms = chunk.SelectMany(g => g).Select(r => $"({N("e.matter_id")} = {P(r.MatterId)} AND {N("e.worked_on")} <= {P(Day(r.To))}"
+            // On Oracle the deferred index is function-based (IX_TIME_ENTRY_DEFERRED on CASE WHEN DEFERRED_UNTIL IS NOT NULL THEN MATTER_ID
+            // END, DEFERRED_UNTIL; ProductiveTimeAndDeferral migration): the filter uses that same expression, or the index is never used.
+            var deferredMatter = oracle ? TimeExpenseDbContext.OracleDeferredMatter("E.") : "e.matter_id";
+            var terms = chunk.SelectMany(g => g).Select(r => $"({deferredMatter} = {P(r.MatterId)} AND {N("e.worked_on")} <= {P(Day(r.To))}"
                 + (r.From is { } from ? $" AND {N("e.worked_on")} >= {P(Day(from))}" : "") + ")");
             var selectable = Selectable(N, P);
             var sql = $"INSERT INTO {N("item_stage")} ({N(ItemStage.Columns)}) {Select(c, N)} WHERE ({string.Join(" OR ", terms)}) AND {N("e.deferred_until")} IS NOT NULL"
@@ -193,7 +198,8 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
     /// <summary>The staged columns, from <c>time_entry e</c>.</summary>
     private static string Select(TimeExpenseDbContext c, Func<string, string> n) =>
         $"SELECT {n("e.id")}, {n("e.version")}, {n("e.matter_id")}, {n("e.worked_on")}, {ItemStage.MonthOf(c, n("e.worked_on"))}, {n("e.professional_id")}, {n("e.billed_as_professional_id")}, "
-        + $"COALESCE({n("e.billable_minutes")}, {n("e.duration_minutes")}), {n("e.approval_status")}, {n("e.billing_review_status")} FROM {n("time_entry")} e";
+        + $"COALESCE({n("e.billable_minutes")}, {n("e.duration_minutes")}), {n("e.approval_status")}, {n("e.billing_review_status")}, "
+        + $"CASE WHEN {n("e.deferred_until")} IS NULL THEN {(c.IsOracle() ? "0" : "false")} ELSE {(c.IsOracle() ? "1" : "true")} END FROM {n("time_entry")} e";
 
     /// <summary>The same predicate as <see cref="Selectable(TimeExpenseDbContext)"/>, in SQL with parameters.</summary>
     private static string Selectable(Func<string, string> n, Func<object, string> p) =>
@@ -203,24 +209,28 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
     private static IQueryable<TimeEntry> Selectable(TimeExpenseDbContext context) =>
         context.TimeEntries.AsNoTracking().Where(e => e.Billable && e.BillingStatus == BillingStatus.Unbilled && !e.OnPreBill && !e.FixedFeeReviewed);
 
-    /// <summary>(matter = m1 AND worked_on BETWEEN f1 AND t1) OR (matter = m2 ...), one term per Matter.</summary>
-    private static Expression<Func<TimeEntry, bool>> InRanges(IReadOnlyList<MatterDays> ranges)
+    /// <summary>
+    /// (matter = m1 AND worked_on BETWEEN f1 AND t1) OR (matter = m2 ...), one term per range; a deferred range's term takes only
+    /// deferred entries whose deferral ended by <paramref name="deferredBy"/> (as <see cref="StageAsync"/>'s second insert).
+    /// </summary>
+    private static Expression<Func<TimeEntry, bool>> InRanges(IReadOnlyList<(MatterDays Range, bool Deferred)> ranges, DateOnly deferredBy)
     {
         var e = Expression.Parameter(typeof(TimeEntry), "e");
         var matter = Expression.Property(e, nameof(TimeEntry.MatterId));
         var day = Expression.Property(e, nameof(TimeEntry.WorkedOn));
         Expression? body = null;
-        foreach (var range in ranges)
+        foreach (var (range, deferredOnly) in ranges)
         {
             // An entry deferred to a later Pre-bill waits until its deferral ends (prebill-review §3.6), as StageAsync does.
             var deferred = Expression.Property(e, nameof(TimeEntry.DeferredUntil));
+            var noDeferral = Expression.Equal(deferred, Expression.Constant(null, typeof(DateOnly?)));
             Expression test = Expression.AndAlso(
                 Expression.AndAlso(
                     Expression.Equal(matter, Parameter(range.MatterId)),
                     Expression.LessThanOrEqual(day, Parameter(range.To))),
-                Expression.OrElse(
-                    Expression.Equal(deferred, Expression.Constant(null, typeof(DateOnly?))),
-                    Expression.LessThanOrEqual(deferred, Expression.Convert(Parameter(range.To), typeof(DateOnly?)))));
+                deferredOnly
+                    ? Expression.AndAlso(Expression.Not(noDeferral), Expression.LessThanOrEqual(deferred, Expression.Convert(Parameter(deferredBy), typeof(DateOnly?))))
+                    : Expression.OrElse(noDeferral, Expression.LessThanOrEqual(deferred, Expression.Convert(Parameter(range.To), typeof(DateOnly?)))));
             if (range.From is { } from)
             {
                 test = Expression.AndAlso(test, Expression.GreaterThanOrEqual(day, Parameter(from)));

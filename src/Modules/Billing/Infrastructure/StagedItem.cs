@@ -24,6 +24,9 @@ internal sealed class StagedItem
     public string ApprovalStatus { get; private set; } = "";
     public string ReviewStatus { get; private set; } = "";
 
+    /// <summary>The entry was deferred (<c>deferred_until</c> set, prebill-review §3.6): pending work this arrangement must bill.</summary>
+    public bool Deferred { get; private set; }
+
     /// <summary>A Minimum or Excess Period's first day, set by the unit (billing-methods-m3.md §3.3); null otherwise.</summary>
     public DateOnly? RoundingPeriod { get; private set; }
 

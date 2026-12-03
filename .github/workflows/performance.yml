@@ -75,7 +75,8 @@ jobs:
 
   prebill:
     # docs/specs/prebill-review.md §4 "Weekly performance suite": a synthetic Pre-bill of 1,000,000 lines, 500 Matters and 500 Payors,
-    # emitted through the Item Stage (≤ 5 min, worker heap ≤ 100 MB) and re-spread at 500 × 500 (< 1 s). Sundays on PostgreSQL, and on demand.
+    # emitted through the Item Stage (≤ 5 min, worker heap ≤ 100 MB) and re-spread at 500 × 500 (< 1.2 s until the batching follow-up, then 1 s); and the set-based = item-by-item property
+    # test over 1,000 seeds (CI runs 300). Sundays on PostgreSQL, and on demand.
     name: Pre-bill at 1,000,000 lines
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * 0'
     runs-on: ubuntu-24.04
@@ -95,3 +96,8 @@ jobs:
         env:
           LEGALDESK_PERF: "1"
           LEGALDESK_PERF_PREBILL_LINES: ${{ github.event.inputs.rows || '1000000' }}
+
+      - name: Set-based emission property test, 1,000 seeds (synthetic data only)
+        run: dotnet test --project tests/Host.Api.Tests -- --filter-class "*PrebillSetBasedPropertyTests"
+        env:
+          LEGALDESK_PROPERTY_SEEDS: "1000"

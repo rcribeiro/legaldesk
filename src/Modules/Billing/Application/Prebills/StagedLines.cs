@@ -28,7 +28,7 @@ internal static class StagedLines
         var sql =
             $"INSERT INTO {N("prebill_line")} ({N("id, prebill_id, kind, source_id, matter_id, matter_position, line_ordinal, day, billed_as_id, category_id, invoice_category_id, minutes, rate, rate_currency, line_value, factor, fingerprint, review_state")}) "
             + $"SELECT {ItemStage.NewId(db)}, {{0}}, {{1}}, {N("s.id, s.matter_id, pm.position")}, "
-            + $"{offset} + ROW_NUMBER() OVER (PARTITION BY {N("s.matter_id")} ORDER BY {N("s.worked_on, s.id")}), "
+            + $"{offset} + ROW_NUMBER() OVER (PARTITION BY {N("s.matter_id")} ORDER BY {ItemStage.LineOrder(db, N("s.worked_on"), N("s.id"))}), "
             + $"{N("s.worked_on, s.billed_as_id, v.category_id, v.invoice_category_id, s.billable_minutes, v.rate_value, v.currency")}, "
             + (time ? N("v.entry_value") : "0") + $", 1, {N("v.fingerprint")}, {N("s.approval_status")} || '/' || {N("s.review_status")} "
             + $"FROM {N("item_stage")} s JOIN {N("prebill_matter")} pm ON {N("pm.prebill_id")} = {{2}} AND {N("pm.matter_id")} = {N("s.matter_id")} "
@@ -48,10 +48,11 @@ internal static class StagedLines
         }
 
         var positions = string.Join(",", mixed.Select(p => p.ToString(CultureInfo.InvariantCulture)));
+        var order = ItemStage.LineOrder(db, db.IsOracle() ? "DAY" : "day", db.IsOracle() ? "SOURCE_ID" : "source_id");
         var sql = db.IsOracle()
-            ? "MERGE INTO PREBILL_LINE l USING (SELECT ID, ROW_NUMBER() OVER (PARTITION BY MATTER_POSITION ORDER BY DAY, SOURCE_ID) N FROM PREBILL_LINE "
+            ? $"MERGE INTO PREBILL_LINE l USING (SELECT ID, ROW_NUMBER() OVER (PARTITION BY MATTER_POSITION ORDER BY {order}) N FROM PREBILL_LINE "
               + $"WHERE PREBILL_ID = {{0}} AND MATTER_POSITION IN ({positions})) r ON (l.ID = r.ID) WHEN MATCHED THEN UPDATE SET l.LINE_ORDINAL = r.N"
-            : "UPDATE prebill_line l SET line_ordinal = r.n FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY matter_position ORDER BY day, source_id) AS n "
+            : $"UPDATE prebill_line l SET line_ordinal = r.n FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY matter_position ORDER BY {order}) AS n "
               + $"FROM prebill_line WHERE prebill_id = {{0}} AND matter_position IN ({positions})) r WHERE l.id = r.id";
         return db.Database.ExecuteSqlRawAsync(sql, [prebillId], ct);
     }
