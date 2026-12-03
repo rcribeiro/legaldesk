@@ -1001,7 +1001,7 @@ Locks and sizes for the target emission:
 | `POST …/review` (500 lines, one section) | 18 |
 | `POST …/sections/{m}/conclude` | 5 |
 | `POST …/edit-total` (one section) | 16 |
-| `Pre-bill emission, per unit` | 37 (Oracle 33, no temporary table or `ANALYZE`), **replaces** the per-2,000-lines budget. Measured when built (2026-12-03): the ≈ 30 statements of the set-based path above, the arrangement read once in full under its lock, and the unit's own bookkeeping |
+| `Pre-bill emission, per unit` | 38 (Oracle 34, no temporary table or `ANALYZE`), **replaces** the per-2,000-lines budget. Raised by 1 on 2026-12-03 when step 7 merged: the unit copies each section's reviewer route (`PrebillReviewerFlows.AssignAsync`, §3.2), one statement. Measured when built (2026-12-03): the ≈ 30 statements of the set-based path above, the arrangement read once in full under its lock, and the unit's own bookkeeping |
 
 Response size budgets are asserted alongside (the bytes above).
 
