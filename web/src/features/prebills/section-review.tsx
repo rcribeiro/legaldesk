@@ -14,8 +14,7 @@ import { useI18n } from "@/i18n/i18n";
 
 import {
   isOpenPrebill,
-  isOpenSection,
-  sectionActions,
+  sectionWhyNot,
   type FlowStep,
   type PrebillState,
   type SectionAction,
@@ -23,7 +22,7 @@ import {
   type SectionState,
 } from "./api";
 import { reviewMessages, type ReviewMessages } from "./review-messages";
-import { actError, reviewedLabel, useReviewPermissions, type ActDone } from "./review";
+import { actError, reviewedLabel, useReviewPermissions, whyText, type ActDone } from "./review";
 
 /** The longest restriction or instruction the API takes (PrebillMatter.TextMaxLength). */
 export const TEXT_MAX = 2000;
@@ -57,6 +56,7 @@ export function SectionReviewPanel({
   review,
   flow,
   returnedBy,
+  me,
   onDone,
 }: {
   prebillId: string;
@@ -66,6 +66,8 @@ export function SectionReviewPanel({
   review: SectionReview;
   flow: FlowStep[];
   returnedBy: string | null;
+  /** The User's Professional (null: none): the section is theirs when they are its reviewer. */
+  me: string | null;
   onDone: (done: ActDone | null) => void;
 }) {
   const api = useApiClient();
@@ -75,22 +77,15 @@ export function SectionReviewPanel({
   const [open, setOpen] = useState<null | "conclude" | "restrictions" | "return" | "delegate">(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
   const prebillOpen = isOpenPrebill(prebillState);
-  const allowed = sectionActions(review, prebillOpen, permissions);
-  const sectionOpen = isOpenSection(review.state);
+  const mine = me !== null && review.reviewerId === me;
 
-  /** Why an act is disabled (WCAG: a disabled control says why). */
+  /** Why an act is disabled, by its real cause (WCAG: a disabled control says why); undefined when it is available. */
   function why(action: SectionAction): string | undefined {
-    if (allowed[action]) return undefined;
-    if (!prebillOpen) return m.whyNotInReview;
-    if (action === "conclude" || action === "delegate" || action === "assume" || action.endsWith("reviewer")) {
-      if (!sectionOpen) return m.whyConcluded;
-    } else if (sectionOpen) return m.whyOpen;
-    if (action === "next-reviewer" && !review.hasNext) return m.whyNoNext;
-    if (action === "previous-reviewer" && !review.hasPrevious) return m.whyNoPrevious;
-    if (action === "return") return m.whyNotRecall;
-    if (action === "delegate" || action === "assume" || action.endsWith("reviewer")) return m.whyNotDelegate;
-    return m.whyNotReviewer;
+    const reason = sectionWhyNot(action, review, prebillOpen, permissions, me);
+    return reason ? whyText(m, reason) : undefined;
   }
+
+  const allowed = (action: SectionAction) => why(action) === undefined;
 
   async function act(action: SectionAction, body: Record<string, unknown>, label: string): Promise<boolean> {
     const r = await api.post<ActDone>(
@@ -138,7 +133,7 @@ export function SectionReviewPanel({
     <Button
       variant="outline"
       size="sm"
-      disabled={!allowed[action]}
+      disabled={!allowed(action)}
       title={why(action)}
       aria-description={why(action)}
       onClick={onClick}
@@ -208,6 +203,7 @@ export function SectionReviewPanel({
           )}
         </span>
         {permissions.delegate &&
+          !mine &&
           button("assume", m.assume, () => void simple("assume", m.assume), "person_add", "section-assume")}
       </div>
       <details data-tour="section-flow">
@@ -229,7 +225,7 @@ export function SectionReviewPanel({
       {(open === "conclude" || open === "restrictions") && (
         <TextDialog
           title={format(open === "conclude" ? m.concludeTitle : m.restrictionsTitle, { code })}
-          description={m.concludeBody}
+          description={m.concludeConfirmBody}
           label={open === "restrictions" ? m.restriction : null}
           help={m.restrictionHelp}
           confirmLabel={open === "conclude" ? m.conclude : m.concludeWithRestrictions}
@@ -384,7 +380,7 @@ export function DelegateDialog({
             searchPath="/api/professionals?status=Active&withLogin=true&pageSize=8"
           />
         </Field>
-        <Field id="section-delegate-reason" label={m.delegateReason}>
+        <Field id="section-delegate-reason" label={m.delegateReason} help={m.delegateReasonHelp}>
           <Input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
         </Field>
       </form>

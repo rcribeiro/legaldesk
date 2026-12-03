@@ -8,7 +8,28 @@ import { defineMessages } from "@/i18n/locale";
  */
 export const reviewMessages = defineMessages({
   "pt-BR": {
-    mineEmptyBody: "Quando você for o revisor de um caso de uma pré-fatura, ela aparece aqui até você concluir o caso.",
+    whyAlreadyYours: "Você já é o revisor deste caso",
+    delegateReasonHelp: "Fica no histórico da pré-fatura, para quem quiser saber por que o caso mudou de revisor.",
+    concludeConfirmTitle: "Concluir {n} caso(s)?",
+    concludeConfirmBody:
+      "Os lançamentos ainda pendentes de revisão nesses casos ficam marcados como revisados. Reabrir um caso depois não desfaz essa marcação.",
+    "error.not-section-reviewer": "Só o revisor do caso, ou quem pode revisar qualquer pré-fatura, faz isto.",
+    "error.delegate-not-permitted": "Seu perfil não permite mudar o revisor de casos de outras pessoas.",
+    "error.recall-not-permitted": "Seu perfil não permite devolver casos ao revisor.",
+    "error.already-reviewer": "Esse profissional já é o revisor do caso.",
+    "error.no-next-reviewer": "Não há próximo revisor no fluxo deste caso.",
+    "error.no-previous-reviewer": "Não há revisor anterior no fluxo deste caso.",
+    "error.invalid-state": "A situação do caso mudou. Atualizamos a tela; confira e tente de novo.",
+    "error.professional-required": "Escolha quem vai revisar o caso.",
+    "error.professional-not-found": "Esse profissional não existe mais.",
+    "error.professional-inactive": "Esse profissional não trabalha mais no escritório.",
+    "error.professional-without-user": "Esse profissional não tem usuário, por isso não pode revisar.",
+    "error.not-a-professional": "Só quem é profissional do escritório pode assumir um caso.",
+    "error.instruction-required": "Diga o que o revisor deve rever.",
+    "error.too-many-lines":
+      "Esses casos têm lançamentos demais para concluir de uma vez (até 30.000). Escolha menos casos.",
+    mineEmptyBody:
+      "Quando você for o revisor de um caso de uma pré-fatura, ela aparece aqui, mesmo depois que você concluir o caso.",
     sectionsFilteredEmpty: "Nenhum caso com estes filtros",
     sectionsFilteredEmptyBody: "Escolha Todas em Situação e Todos em Revisor para ver todos os casos.",
     filterStateHelp: "Em aberto: pendentes, em revisão e devolvidos.",
@@ -97,8 +118,29 @@ export const reviewMessages = defineMessages({
     "error.generic": "Não foi possível concluir a ação. Tente de novo.",
   },
   en: {
+    whyAlreadyYours: "You already review this matter",
+    delegateReasonHelp:
+      "It stays in the prebill's history, for anyone who wants to know why the matter changed reviewer.",
+    concludeConfirmTitle: "Mark {n} matter(s) done?",
+    concludeConfirmBody:
+      "Time entries on these matters still pending review are marked reviewed. Reopening a matter later doesn't undo that.",
+    "error.not-section-reviewer": "Only the matter's reviewer, or someone who may review any prebill, can do this.",
+    "error.delegate-not-permitted": "Your profile doesn't allow changing the reviewer of other people's matters.",
+    "error.recall-not-permitted": "Your profile doesn't allow returning matters to their reviewer.",
+    "error.already-reviewer": "This timekeeper already reviews the matter.",
+    "error.no-next-reviewer": "There is no next reviewer in this matter's flow.",
+    "error.no-previous-reviewer": "There is no previous reviewer in this matter's flow.",
+    "error.invalid-state": "The matter's status changed. We refreshed the page; check and try again.",
+    "error.professional-required": "Choose who will review the matter.",
+    "error.professional-not-found": "This timekeeper no longer exists.",
+    "error.professional-inactive": "This timekeeper no longer works at the firm.",
+    "error.professional-without-user": "This timekeeper has no user, so they can't review.",
+    "error.not-a-professional": "Only a timekeeper of the firm can take over a matter.",
+    "error.instruction-required": "Say what the reviewer should look at again.",
+    "error.too-many-lines":
+      "These matters have too many time entries to mark done at once (up to 30,000). Choose fewer matters.",
     mineEmptyBody:
-      "When you are the reviewer of a matter on a prebill, the prebill shows here until you mark the matter done.",
+      "When you are the reviewer of a matter on a prebill, the prebill shows here, also after you mark the matter done.",
     sectionsFilteredEmpty: "No matters match these filters",
     sectionsFilteredEmptyBody: "Choose All under Status and Anyone under Reviewer to see every matter.",
     filterStateHelp: "Open: not started, in review and returned.",
@@ -188,8 +230,29 @@ export const reviewMessages = defineMessages({
     "error.generic": "The action couldn't be completed. Try again.",
   },
   es: {
+    whyAlreadyYours: "Ya eres el revisor de este asunto",
+    delegateReasonHelp:
+      "Queda en el historial de la prefactura, para quien quiera saber por qué el asunto cambió de revisor.",
+    concludeConfirmTitle: "¿Concluir {n} asunto(s)?",
+    concludeConfirmBody:
+      "Los registros de estos asuntos aún pendientes de revisión quedan marcados como revisados. Reabrir un asunto después no deshace esa marca.",
+    "error.not-section-reviewer": "Solo el revisor del asunto, o quien puede revisar cualquier prefactura, hace esto.",
+    "error.delegate-not-permitted": "Tu perfil no permite cambiar el revisor de asuntos de otras personas.",
+    "error.recall-not-permitted": "Tu perfil no permite devolver asuntos al revisor.",
+    "error.already-reviewer": "Ese profesional ya es el revisor del asunto.",
+    "error.no-next-reviewer": "No hay siguiente revisor en el flujo de este asunto.",
+    "error.no-previous-reviewer": "No hay revisor anterior en el flujo de este asunto.",
+    "error.invalid-state": "El estado del asunto cambió. Actualizamos la pantalla; revisa e inténtalo de nuevo.",
+    "error.professional-required": "Elige quién revisará el asunto.",
+    "error.professional-not-found": "Ese profesional ya no existe.",
+    "error.professional-inactive": "Ese profesional ya no trabaja en la firma.",
+    "error.professional-without-user": "Ese profesional no tiene usuario, por eso no puede revisar.",
+    "error.not-a-professional": "Solo un profesional de la firma puede asumir un asunto.",
+    "error.instruction-required": "Di lo que el revisor debe revisar de nuevo.",
+    "error.too-many-lines":
+      "Estos asuntos tienen demasiados registros para concluir de una vez (hasta 30.000). Elige menos asuntos.",
     mineEmptyBody:
-      "Cuando seas el revisor de un asunto de una prefactura, aparecerá aquí hasta que concluyas el asunto.",
+      "Cuando seas el revisor de un asunto de una prefactura, aparecerá aquí, también después de que concluyas el asunto.",
     sectionsFilteredEmpty: "Ningún asunto con estos filtros",
     sectionsFilteredEmptyBody: "Elige Todas en Estado y Todos en Revisor para ver todos los asuntos.",
     filterStateHelp: "Abiertas: pendientes, en revisión y devueltas.",

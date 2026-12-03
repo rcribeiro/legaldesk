@@ -11,6 +11,8 @@ export type NavItem = {
   tour: string;
   /** Only Users whose Active Profile has this Permission (or any of these) see it (ADR-0036). */
   permission?: Permission | readonly Permission[];
+  /** Also every User who is a Professional, whatever their Permissions (the page decides what they see). */
+  professionals?: boolean;
 };
 
 export type NavGroup = { id: string; label: string; icon: string; items: NavItem[] };
@@ -102,6 +104,8 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: "receipt_long",
         tour: "nav-prebills",
         permission: ["prebills.view", "prebills.review-edit", "prebills.delegate", "prebills.recall"],
+        // A Section Reviewer without prebills.* reaches *Minhas revisões* (docs/specs/prebill-review.md §3.2 "Visibility").
+        professionals: true,
       },
       {
         to: "/prebill-batches",
@@ -260,12 +264,16 @@ export function filterNav(
   query: string,
   labelOf: (key: string) => string,
   can: (permission: Permission) => boolean,
+  isProfessional = false,
 ): NavGroup[] {
   const words = normalize(query).split(" ").filter(Boolean);
   return groups
     .map((group) => {
       const visible = group.items.filter(
-        (item) => !item.permission || (Array.isArray(item.permission) ? item.permission : [item.permission]).some(can),
+        (item) =>
+          !item.permission ||
+          (item.professionals && isProfessional) ||
+          (Array.isArray(item.permission) ? item.permission : [item.permission]).some(can),
       );
       const items = words.length
         ? visible.filter((item) => {

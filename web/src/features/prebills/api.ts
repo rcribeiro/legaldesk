@@ -33,8 +33,6 @@ export type SectionReview = {
   reviewerId: string | null;
   reviewerInitials: string | null;
   reviewerName: string | null;
-  /** The signed-in User reviews it. */
-  mine: boolean;
   restriction: string | null;
   returnInstruction: string | null;
   /** Sent back with an act; a different one answers 409 `stale`. */
@@ -48,27 +46,72 @@ export type SectionReview = {
 export type SectionAction =
   "conclude" | "reopen" | "return" | "delegate" | "next-reviewer" | "previous-reviewer" | "assume";
 
+export type ReviewPermissions = { reviewEdit: boolean; delegate: boolean; recall: boolean };
+
+/** Why a section act is unavailable, by its real cause (disabled actions say why); null when it is available. */
+export type SectionWhyNot =
+  | "notInReview"
+  | "concluded"
+  | "notConcluded"
+  | "noNext"
+  | "noPrevious"
+  | "alreadyYours"
+  | "notRecall"
+  | "notDelegate"
+  | "notReviewer";
+
 /**
- * What the User may do on a section (prebill-review §3.2, §3.13), as the server decides it; the screen uses it to enable or explain.
- * `reviewEdit`, `delegate` and `recall` are the Permissions; the Pre-bill must still be in review.
+ * Why the User may not do `action` on a section (prebill-review §3.2, §3.13), as the server decides it, or null when they may.
+ * `me` is the User's Professional (null when none): a section is theirs when they are its reviewer. `can` holds the Permissions.
  */
+export function sectionWhyNot(
+  action: SectionAction,
+  review: SectionReview,
+  prebillOpen: boolean,
+  can: ReviewPermissions,
+  me: string | null,
+): SectionWhyNot | null {
+  if (!prebillOpen) return "notInReview";
+  const open = isOpenSection(review.state);
+  const own = me !== null && review.reviewerId === me;
+  switch (action) {
+    case "conclude":
+      return !open ? "concluded" : own || can.reviewEdit ? null : "notReviewer";
+    case "reopen":
+      return open ? "notConcluded" : own || can.reviewEdit ? null : "notReviewer";
+    case "return":
+      return open ? "notConcluded" : can.recall ? null : "notRecall";
+    case "delegate":
+      return !open ? "concluded" : own || can.delegate ? null : "notDelegate";
+    case "next-reviewer":
+      return !open ? "concluded" : !review.hasNext ? "noNext" : own || can.delegate ? null : "notDelegate";
+    case "previous-reviewer":
+      return !open ? "concluded" : !review.hasPrevious ? "noPrevious" : own || can.delegate ? null : "notDelegate";
+    case "assume":
+      return !open ? "concluded" : own ? "alreadyYours" : can.delegate ? null : "notDelegate";
+  }
+}
+
+const SECTION_ACTIONS: readonly SectionAction[] = [
+  "conclude",
+  "reopen",
+  "return",
+  "delegate",
+  "next-reviewer",
+  "previous-reviewer",
+  "assume",
+];
+
+/** What the User may do on a section: every act with no reason against it (see {@link sectionWhyNot}). */
 export function sectionActions(
   review: SectionReview,
   prebillOpen: boolean,
-  can: { reviewEdit: boolean; delegate: boolean; recall: boolean },
+  can: ReviewPermissions,
+  me: string | null,
 ): Record<SectionAction, boolean> {
-  const open = isOpenSection(review.state);
-  const own = review.mine;
-  const ok = (v: boolean) => prebillOpen && v;
-  return {
-    conclude: ok(open && (own || can.reviewEdit)),
-    reopen: ok(!open && (own || can.reviewEdit)),
-    return: ok(!open && can.recall),
-    delegate: ok(open && (own || can.delegate)),
-    "next-reviewer": ok(open && review.hasNext && (own || can.delegate)),
-    "previous-reviewer": ok(open && review.hasPrevious && (own || can.delegate)),
-    assume: ok(open && !own && can.delegate),
-  };
+  return Object.fromEntries(
+    SECTION_ACTIONS.map((a) => [a, sectionWhyNot(a, review, prebillOpen, can, me) === null]),
+  ) as Record<SectionAction, boolean>;
 }
 
 /** One step of a section's reviewer flow. */

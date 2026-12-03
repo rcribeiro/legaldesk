@@ -8,6 +8,7 @@ import type { SortKey } from "@/components/list/list-query";
 import { SortableTh } from "@/components/list/sort-filter";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Field, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
@@ -18,7 +19,7 @@ import {
   isOpenPrebill,
   payorLabel,
   SECTION_STATES,
-  sectionActions,
+  sectionWhyNot,
   type Prebill,
   type PrebillState,
   type PrebillEvent,
@@ -30,7 +31,7 @@ import {
 } from "./api";
 import { prebillMessages, type PrebillMessages } from "./messages";
 import { reviewMessages } from "./review-messages";
-import { actError, useReviewPermissions } from "./review";
+import { actError, useReviewPermissions, whyText } from "./review";
 import { DelegateDialog, SectionStateBadge, TextDialog } from "./section-review";
 import { useGet } from "./use-get";
 import { useAppendPages, useKeyset } from "./use-keyset";
@@ -39,6 +40,8 @@ type Shared = {
   prebill: Prebill;
   amount: (value: number | null, currency?: string) => string;
   hours: (minutes: number) => string;
+  /** The User's Professional (null: none). */
+  me?: string | null;
 };
 
 /** *Anteriores* / *Próximas* under a keyset table, shown only when there is somewhere to go. */
@@ -68,12 +71,13 @@ function Pager({
  * lines; the row's *Ações* conclude, delegate or return it; checkboxes conclude or delegate many at once, each answered on its own
  * (docs/specs/prebill-review.md §3.2, §3.15).
  */
-export function SectionsTab({ prebill, amount, hours }: Shared) {
+export function SectionsTab({ prebill, amount, hours, me = null }: Shared) {
   const { m, format } = useI18n(prebillMessages);
   const { m: r } = useI18n(reviewMessages);
   const api = useApiClient();
   const navigate = useNavigate();
   const permissions = useReviewPermissions();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const amounts = prebill.totals !== null;
   const [search, setSearch] = useSearchParams();
   const stateFilter = search.get("sectionState") ?? "";
@@ -102,6 +106,16 @@ export function SectionsTab({ prebill, amount, hours }: Shared) {
     else next.delete(name);
     setSearch(next, { replace: true });
     setSelected(new Set());
+  }
+
+  /** Concluding marks entries Reviewed, which reopening doesn't undo: always asked first, naming how many sections. */
+  async function conclude(targets: PrebillSectionRow[]) {
+    const ok = await confirm({
+      title: format(r.concludeConfirmTitle, { n: String(targets.length) }),
+      description: r.concludeConfirmBody,
+      confirmLabel: r.conclude,
+    });
+    if (ok) await bulk("conclude", targets);
   }
 
   async function bulk(
@@ -200,7 +214,7 @@ export function SectionsTab({ prebill, amount, hours }: Shared) {
               size="sm"
               variant="outline"
               disabled={!prebillOpen}
-              onClick={() => void bulk("conclude", chosen)}
+              onClick={() => void conclude(chosen)}
               data-testid="sections-bulk-conclude"
             >
               <Icon name="task_alt" size="sm" /> {r.bulkConclude}
@@ -281,9 +295,10 @@ export function SectionsTab({ prebill, amount, hours }: Shared) {
           <tbody>
             {!rows && <SkeletonRows columns={amounts ? 10 : 7} rows={5} />}
             {rows?.map((s) => {
-              const allowed = s.review
-                ? sectionActions(s.review, prebillOpen, permissions)
-                : { conclude: false, delegate: false, return: false };
+              const why = (action: "conclude" | "delegate" | "return") => {
+                const reason = s.review ? sectionWhyNot(action, s.review, prebillOpen, permissions, me) : "notInReview";
+                return reason ? whyText(r, reason) : undefined;
+              };
               return (
                 <tr key={s.matterId} data-testid="prebill-section">
                   <Td>
@@ -321,22 +336,22 @@ export function SectionsTab({ prebill, amount, hours }: Shared) {
                           <Icon name="open_in_new" size="sm" /> {m.actionOpen}
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          disabled={!allowed.conclude}
-                          reason={r.whyNotReviewer}
-                          onSelect={() => void bulk("conclude", [s])}
+                          disabled={!!why("conclude")}
+                          reason={why("conclude")}
+                          onSelect={() => void conclude([s])}
                         >
                           <Icon name="task_alt" size="sm" /> {r.conclude}
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          disabled={!allowed.delegate}
-                          reason={r.whyNotDelegate}
+                          disabled={!!why("delegate")}
+                          reason={why("delegate")}
                           onSelect={() => setDialog({ kind: "delegate", rows: [s] })}
                         >
                           <Icon name="forward" size="sm" /> {r.delegate}
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          disabled={!allowed.return}
-                          reason={r.whyNotRecall}
+                          disabled={!!why("return")}
+                          reason={why("return")}
                           onSelect={() => setDialog({ kind: "return", rows: [s] })}
                         >
                           <Icon name="reply" size="sm" /> {r.returnToReviewer}
@@ -351,6 +366,7 @@ export function SectionsTab({ prebill, amount, hours }: Shared) {
         </Table>
       )}
       <Pager m={m} keyset={keyset} />
+      {confirmDialog}
       {dialog?.kind === "delegate" && (
         <DelegateDialog
           title={

@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 
 import { activeItem, filterNav, HOME, isSearchShortcut, NAV_GROUPS, searchShortcut, type NavItem } from "./nav";
 import { usePreferences } from "./preferences-context";
+import { useIsProfessional } from "./use-is-professional";
 
 export const SIDEBAR_PREFERENCE = "shell.sidebar";
 const CLOSED_GROUPS_PREFERENCE = "shell.nav.closed";
@@ -59,9 +60,13 @@ export function Sidebar({
     () => new Set((preferences.values[CLOSED_GROUPS_PREFERENCE] ?? "").split(",").filter(Boolean)),
     [preferences.values],
   );
-  const groups = filterNav(NAV_GROUPS, query, label, can);
+  const professional = useIsProfessional();
+  const groups = filterNav(NAV_GROUPS, query, label, can, professional);
   const results = groups.flatMap((g) => g.items);
-  const active = activeItem(pathname, [HOME, ...filterNav(NAV_GROUPS, "", label, can).flatMap((g) => g.items)]);
+  const active = activeItem(pathname, [
+    HOME,
+    ...filterNav(NAV_GROUPS, "", label, can, professional).flatMap((g) => g.items),
+  ]);
   const shortcut = searchShortcut(typeof navigator === "undefined" ? "" : navigator.platform);
 
   // Ctrl+K (⌘K) / "/" focuses the search from anywhere: on the rail the menu opens while searching; on small screens

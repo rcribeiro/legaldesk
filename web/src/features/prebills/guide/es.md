@@ -101,7 +101,7 @@ La pantalla trae una página por vez de cada pestaña, para seguir rápida aun e
 
 Cada asunto de la prefactura tiene su **revisor del asunto**. Al generar la prefactura, la plataforma copia el **flujo de revisión** del asunto: primero el socio responsable, luego el revisor del asunto y luego los otros revisores, en el orden en que están en el asunto. Solo entran profesionales con usuario. El primero del flujo es el revisor; un asunto sin nadie en su flujo aparece como **Sin revisor**, y solo quien puede revisar cualquier prefactura actúa en él.
 
-Ves la prefactura aunque no tengas permiso para ver prefacturas cuando revisas uno de sus asuntos: la lista muestra la pestaña **Mis revisiones**, con las prefacturas que tienen un asunto tuyo aún abierto. En el resumen, **Asuntos por estado** muestra cuántos asuntos hay en cada estado y cuántos son tuyos; haz clic en uno para filtrar la pestaña **Asuntos**.
+Ves la prefactura aunque no tengas permiso para ver prefacturas cuando revisas uno de sus asuntos: la lista muestra la pestaña **Mis revisiones**, con las prefacturas en que revisas o revisaste algún asunto, incluso después de concluirlo. El menú **Prefacturas** aparece para todo profesional de la firma, para que el revisor llegue allí. En el resumen, **Asuntos por estado** muestra cuántos asuntos hay en cada estado y cuántos son tuyos; haz clic en uno para filtrar la pestaña **Asuntos**.
 
 Estados de un asunto:
 
@@ -111,9 +111,9 @@ Estados de un asunto:
 - **Concluida**: el revisor terminó.
 - **Concluida con restricciones**: el revisor terminó, pero dejó un aviso a facturación (por ejemplo, "esperar la aprobación del cliente para 2 horas").
 
-**Concluir revisión** marca como revisados los registros del asunto que aún estaban pendientes de revisión, como lo hacía LegalDesk 12. Concluir un asunto solo cambia ese asunto. Cuando se concluye el último asunto, la prefactura pasa a **Revisada**, o **Revisada con restricciones** si algún asunto se concluyó con restricciones. Si un asunto se reabre o se devuelve, vuelve a **En revisión**. Mientras se recalculan los importes que se reparten entre los asuntos, la conclusión del último asunto espera unos segundos.
+**Concluir revisión** marca como revisados los registros del asunto que aún estaban pendientes de revisión, como lo hacía LegalDesk 12. Reabrir o devolver el asunto después no deshace esa marca: para eso, deshaz la revisión de cada registro. Concluir un asunto solo cambia ese asunto. Cuando se concluye el último asunto, la prefactura pasa a **Revisada**, o **Revisada con restricciones** si algún asunto se concluyó con restricciones. Si un asunto se reabre o se devuelve, vuelve a **En revisión**. Mientras se recalculan los importes que se reparten entre los asuntos, la conclusión del último asunto espera unos segundos.
 
-El revisor también puede **Pasar al siguiente revisor** o **Devolver al revisor anterior** en el flujo, y **Delegar** el asunto a otro profesional con usuario. Si ese profesional ya está en el flujo, el asunto pasa a su etapa; si no, toma el lugar del revisor actual en el flujo. Quien delegó sigue viendo la prefactura. **Asumir** te hace revisor del asunto. En la pestaña **Asuntos** puedes marcar varios asuntos y concluirlos o delegarlos de una vez; cada asunto se trata por separado y la pantalla dice cuántos salieron bien.
+El revisor también puede **Pasar al siguiente revisor** o **Devolver al revisor anterior** en el flujo, y **Delegar** el asunto a otro profesional con usuario. Si ese profesional ya está en el flujo, el asunto pasa a su etapa; si no, toma el lugar del revisor actual en el flujo. El revisor anterior sigue viendo la prefactura. **Asumir** te hace revisor del asunto. En la pestaña **Asuntos** puedes marcar varios asuntos y concluirlos o delegarlos de una vez; cada asunto se trata por separado y la pantalla dice cuántos salieron bien. Para concluir de una vez, los asuntos elegidos pueden tener hasta 30.000 registros; por encima, concluye menos asuntos a la vez.
 
 ## Ver los registros
 

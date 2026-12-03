@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Table } from "@/components/ui/table";
+import { useMyProfessional } from "@/features/time-entries/api";
 import { formatDecimalHours } from "@/features/time-entries/duration";
 import { useI18n } from "@/i18n/i18n";
 
@@ -36,6 +37,7 @@ export function PrebillSectionPage() {
   const { m: r } = useI18n(reviewMessages);
   // A Section Reviewer without prebills.view still opens the Pre-bills they review (prebill-review §3.2): the server decides (403).
   const [version, setVersion] = useState(0);
+  const myProfessional = useMyProfessional();
   const summary = useGet<Prebill>(`/api/prebills/${id}`, version);
   const detail = useGet<PrebillSectionDetail>(`/api/prebills/${id}/matters/${matterId}`, version);
   const [payorsOpen, setPayorsOpen] = useState(false);
@@ -86,6 +88,7 @@ export function PrebillSectionPage() {
           review={section.review}
           flow={flow}
           returnedBy={returnedBy}
+          me={myProfessional?.id ?? null}
           onDone={() => setVersion((v) => v + 1)}
         />
       )}

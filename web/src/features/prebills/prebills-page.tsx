@@ -94,6 +94,7 @@ export function PrebillsPage() {
   const exportQuery = new URLSearchParams(
     Object.entries({
       state: tab === "InReview" || tab === "Canceled" ? tab : "",
+      tab: tab === "Reviewed" ? "reviewed" : "",
       clientId: values.clientId,
       arrangementId: values.arrangementId,
       batchId: values.batchId,
@@ -159,21 +160,26 @@ export function PrebillsPage() {
           </h1>
           <p className="max-w-3xl text-sm text-muted-foreground">{m.intro}</p>
         </div>
-        <span data-tour="prebills-export">
-          <ExportButton
-            list="prebills"
-            query={exportQuery}
-            count={
-              shownCounts
-                ? tab === "InReview"
-                  ? shownCounts.inReview
-                  : tab === "Canceled"
-                    ? shownCounts.canceled
-                    : shownCounts.all
-                : null
-            }
-          />
-        </span>
+        {/* Minhas revisões is the User's own working list, not a firm-wide report: no Export there. */}
+        {tab !== "Mine" && canView && (
+          <span data-tour="prebills-export">
+            <ExportButton
+              list="prebills"
+              query={exportQuery}
+              count={
+                shownCounts
+                  ? tab === "InReview"
+                    ? shownCounts.inReview
+                    : tab === "Canceled"
+                      ? shownCounts.canceled
+                      : tab === "Reviewed"
+                        ? shownCounts.reviewed
+                        : shownCounts.all
+                  : null
+              }
+            />
+          </span>
+        )}
         <span data-tour="prebills-generate" title={canRun ? undefined : m.noRunPermission}>
           <Button
             disabled={!canRun}

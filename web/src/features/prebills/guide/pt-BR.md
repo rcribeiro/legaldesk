@@ -101,7 +101,7 @@ A tela traz uma página por vez de cada aba, para continuar rápida mesmo numa p
 
 Cada caso da pré-fatura tem o seu **revisor do caso**. Ao gerar a pré-fatura, a plataforma copia o **fluxo de revisão** do caso: primeiro o sócio responsável, depois o revisor do caso e depois os outros revisores, na ordem em que estão no cadastro do caso. Só entram profissionais com usuário. O primeiro do fluxo é o revisor; um caso sem ninguém no fluxo aparece como **Sem revisor**, e só quem pode revisar qualquer pré-fatura age nele.
 
-Você vê a pré-fatura mesmo sem a permissão de ver pré-faturas quando é revisor de algum caso dela: a lista mostra a aba **Minhas revisões**, com as pré-faturas que têm um caso seu ainda em aberto. No resumo, **Casos por situação** mostra quantos casos estão em cada situação e quantos são seus; clique num deles para filtrar a aba **Casos**.
+Você vê a pré-fatura mesmo sem a permissão de ver pré-faturas quando é revisor de algum caso dela: a lista mostra a aba **Minhas revisões**, com as pré-faturas em que você revisa ou revisou algum caso, mesmo depois de concluí-lo. O menu **Pré-faturas** aparece para todo profissional do escritório, para que o revisor chegue lá. No resumo, **Casos por situação** mostra quantos casos estão em cada situação e quantos são seus; clique num deles para filtrar a aba **Casos**.
 
 Situações de um caso:
 
@@ -111,9 +111,9 @@ Situações de um caso:
 - **Concluída**: o revisor terminou.
 - **Concluída com restrições**: o revisor terminou, mas deixou um aviso ao faturamento (por exemplo, "aguardar aprovação do cliente para 2 horas").
 
-**Concluir revisão** marca como revisados os lançamentos do caso que ainda estavam pendentes de revisão, como o LegalDesk 12 fazia. Concluir um caso só muda esse caso. Quando o último caso é concluído, a pré-fatura passa a **Revisada**, ou **Revisada com restrições** se algum caso foi concluído com restrições. Se um caso é reaberto ou devolvido, ela volta a **Em revisão**. Enquanto os valores que se dividem entre os casos estão sendo recalculados, a conclusão do último caso espera alguns segundos.
+**Concluir revisão** marca como revisados os lançamentos do caso que ainda estavam pendentes de revisão, como o LegalDesk 12 fazia. Reabrir ou devolver o caso depois não desfaz essa marcação: para isso, desfaça a revisão de cada lançamento. Concluir um caso só muda esse caso. Quando o último caso é concluído, a pré-fatura passa a **Revisada**, ou **Revisada com restrições** se algum caso foi concluído com restrições. Se um caso é reaberto ou devolvido, ela volta a **Em revisão**. Enquanto os valores que se dividem entre os casos estão sendo recalculados, a conclusão do último caso espera alguns segundos.
 
-O revisor também pode **Passar ao próximo revisor** ou **Devolver ao revisor anterior** no fluxo, e **Delegar** o caso a outro profissional com usuário. Se esse profissional já está no fluxo, o caso vai para a etapa dele; se não, ele toma o lugar do revisor atual no fluxo. Quem delegou continua vendo a pré-fatura. **Assumir** faz de você o revisor do caso. Na aba **Casos** você pode marcar vários casos e concluí-los ou delegá-los de uma vez; cada caso é tratado separadamente e a tela diz quantos deram certo.
+O revisor também pode **Passar ao próximo revisor** ou **Devolver ao revisor anterior** no fluxo, e **Delegar** o caso a outro profissional com usuário. Se esse profissional já está no fluxo, o caso vai para a etapa dele; se não, ele toma o lugar do revisor atual no fluxo. O revisor anterior continua vendo a pré-fatura. **Assumir** faz de você o revisor do caso. Na aba **Casos** você pode marcar vários casos e concluí-los ou delegá-los de uma vez; cada caso é tratado separadamente e a tela diz quantos deram certo. Para concluir de uma vez, os casos escolhidos podem ter até 30.000 lançamentos; acima disso, conclua menos casos por vez.
 
 ## Ver os lançamentos
 

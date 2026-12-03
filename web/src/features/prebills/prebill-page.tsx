@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Table } from "@/components/ui/table";
+import { useMyProfessional } from "@/features/time-entries/api";
 import { formatDecimalHours } from "@/features/time-entries/duration";
 import { useI18n } from "@/i18n/i18n";
 import { cn } from "@/lib/utils";
@@ -41,7 +42,15 @@ export function PrebillPage() {
   const { m: r } = useI18n(reviewMessages);
   const [reload, setReload] = useState(0);
   // A Section Reviewer without prebills.view sees the Pre-bills they review (prebill-review §3.2): the server answers 403 otherwise.
-  const result = useGet<Prebill>(`/api/prebills/${id}`, reload, true);
+  // "Meus casos" counts the User's own sections: their Professional, read once, goes with the summary.
+  const myProfessional = useMyProfessional();
+  const result = useGet<Prebill>(
+    myProfessional === undefined
+      ? null
+      : `/api/prebills/${id}${myProfessional ? `?reviewer=${myProfessional.id}` : ""}`,
+    reload,
+    true,
+  );
   const prebill = result.status === "ok" ? result.data : null;
   const seesArrangements = can("billing-arrangements.view") || can("billing-arrangements.edit");
   const [search, setSearch] = useSearchParams();
@@ -76,7 +85,7 @@ export function PrebillPage() {
   const amount = (value: number | null, currency = prebill.currency) =>
     value === null ? m.hidden : money(value, currency);
   const hours = (minutes: number) => formatDecimalHours(minutes, locale);
-  const shared = { prebill, amount, hours };
+  const shared = { prebill, amount, hours, me: myProfessional?.id ?? null };
   const tabLabel: Record<Tab, string> = {
     matters: m.tabMatters,
     professionals: m.tabProfessionals,
