@@ -76,7 +76,7 @@ internal sealed partial class BillingArrangementsPreload(
         new("cap-threshold", "spec:billing-methods-m3"), // a remaining over 0,00 and up to 1,00: SISJURI's "exhausted", billed here (§7 question 10)
         new("invoice-cap-per-caso", "spec:billing-methods-m3"), // several Casos with a per-invoice cap on one arrangement: one cap per Pre-bill (§7 question 7)
         new("invoice-cap-multipayer-draw", "spec:billing-methods-m3"), // a balance of a multi-payer limit group: drawn on every Pre-bill (§7 question 7)
-        new(CorrectionStaleLegacy, "spec:billing-methods-m3b"), // SISJURI's stored corrected value differs from what the terms give: the platform computes it
+        new("correction-stale-legacy", "spec:billing-methods-m3b"), // SISJURI's stored corrected value differs from what the terms give: the platform computes it
     ];
 
     public IReadOnlyCollection<string> MappedColumns { get; } =

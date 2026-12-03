@@ -67,12 +67,6 @@ internal sealed partial class BillingArrangementsPreload
             "PARCELAFIXA", "FINALCASO", "DESCRICAORELAT"),
     ];
 
-    /// <summary>
-    /// SISJURI's stored corrected value of a corrected Caso differs from what its terms give at its update date (billing-methods-m3b.md
-    /// §6.1): the platform computes the amount itself, so the firm sees both before the Cutover.
-    /// </summary>
-    internal const string CorrectionStaleLegacy = "correction-stale-legacy";
-
     /// <summary>The Matter codes this part raises and syncs on the Matters it takes (every Billing Pre-load code but the rules' coverage ones).</summary>
     private static bool GroupOwns(string code) => code is not (CoverageConflict or ArrangementCreated or LegacyRuleNotApplied or CoverageLeftOnRule) && MatterPayorIssues.RaisedByBillingPreload.Contains(code);
 
@@ -440,8 +434,8 @@ internal sealed partial class BillingArrangementsPreload
 
             if (fixedTerms.Stale is { } stale)
             {
-                report.Warning(CorrectionStaleLegacy, mother.Key);
-                context.Progress($"billing.arrangements: {CorrectionStaleLegacy} {mother.Key}: {stale}");
+                report.Warning("correction-stale-legacy", mother.Key);
+                context.Progress($"billing.arrangements: correction-stale-legacy {mother.Key}: {stale}");
             }
 
             var terms = MethodTermsFor(mother with { CapCurrency = _sisjuriCurrencies.IsoFor(mother.CapCurrency), UpdatedBase = fixedTerms.Corrected ? null : mother.UpdatedBase },
