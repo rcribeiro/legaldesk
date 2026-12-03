@@ -22,6 +22,7 @@ public class ExportsDbContext(DbContextOptions options) : DbContext(options)
         export.Property(e => e.Id).ValueGeneratedNever();
         export.Property(e => e.ListKey).HasMaxLength(Export.ListKeyMaxLength);
         export.Property(e => e.Query).HasPortableName(this, "list_query").HasMaxLength(Export.QueryMaxLength);
+        export.Property(e => e.FilterLabels).HasMaxLength(Export.FilterLabelsMaxLength);
         export.Property(e => e.Format).HasMaxLength(10);
         export.Property(e => e.Language).HasMaxLength(Export.LanguageMaxLength);
         export.Property(e => e.Mode).HasPortableName(this, "export_mode").HasConversion<string>().HasMaxLength(20);

@@ -32,6 +32,20 @@ public sealed class Export : IVersioned
     /// </summary>
     public string? Query { get; private set; }
 
+    /// <summary>
+    /// The filters as the requester's screen showed them when they asked ("Situação é Ativo", "Busca: “silva”"), one per line, in
+    /// their language: what My Exports and Administração › Exportações show in Filtros. Descriptive only; <see cref="Query"/> is
+    /// what the file was made from. Null when the screen sent none (older Exports, the API).
+    /// </summary>
+    public string? FilterLabels { get; private set; }
+
+    public const int FilterLabelsMaxLength = 2000;
+
+    /// <summary>At most this many labels, each at most <see cref="FilterLabelMaxLength"/> characters.</summary>
+    public const int FilterLabelsMax = 20;
+
+    public const int FilterLabelMaxLength = 200;
+
     /// <summary><c>csv</c> (XLSX later).</summary>
     public string Format { get; private set; }
 
@@ -113,7 +127,7 @@ public sealed class Export : IVersioned
 
     public static Export Request(
         string listKey, string query, string format, string requestedBy, Guid profileId, bool signInAdministrator, bool fullTaxIds, int rows,
-        string fileName, bool inline, DateTimeOffset now, bool contacts = false, string? language = null) => new()
+        string fileName, bool inline, DateTimeOffset now, bool contacts = false, string? language = null, IEnumerable<string>? filterLabels = null) => new()
         {
             Id = Guid.CreateVersion7(now),
             ListKey = listKey,
@@ -126,11 +140,46 @@ public sealed class Export : IVersioned
             FullTaxIds = fullTaxIds,
             Contacts = contacts,
             Language = language,
+            FilterLabels = LabelsText(filterLabels),
             State = ExportState.Queued,
             RowsExpected = rows,
             FileName = fileName,
             RequestedAt = now,
         };
+
+    /// <summary>The labels as stored: trimmed, one line each, control characters out, bounded in count and length.</summary>
+    public static string? LabelsText(IEnumerable<string>? labels)
+    {
+        if (labels is null)
+        {
+            return null;
+        }
+
+        var kept = new List<string>();
+        var length = 0;
+        foreach (var raw in labels.Take(FilterLabelsMax))
+        {
+            var label = new string((raw ?? "").Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
+            if (label.Length == 0)
+            {
+                continue;
+            }
+
+            label = label.Length > FilterLabelMaxLength ? label[..(FilterLabelMaxLength - 1)] + "…" : label;
+            if (length + label.Length + 1 > FilterLabelsMaxLength)
+            {
+                break;
+            }
+
+            kept.Add(label);
+            length += label.Length + 1;
+        }
+
+        return kept.Count == 0 ? null : string.Join('\n', kept);
+    }
+
+    /// <summary>The stored labels as a list (empty when none).</summary>
+    public IReadOnlyList<string> Labels() => FilterLabels is { } text ? text.Split('\n') : [];
 
     public string FileKeyFor() => $"exports/{Id:N}/{FileName}";
 

@@ -31,21 +31,21 @@ export function TourRunner({
 }: {
   steps: TourStep[];
   autoStarted?: boolean;
-  onClose: (outcome: "done" | "skipped") => void;
+  onClose: (outcome: "done" | "skipped" | "unplayable") => void;
 }) {
   const { m, format, locale } = useI18n(helpMessages);
-  const [available] = useState(() => {
-    const present = steps.filter((s) => findTarget(s.target));
-    return present.length ? present : steps;
-  });
+  // Only the steps whose anchor is on screen. None (a page this User can't use) plays nothing: the help panel disables the
+  // tour and auto-start waits for an anchor (playableTour), so this is a last guard, never a tour of empty boxes.
+  const [available] = useState(() => steps.filter((s) => findTarget(s.target)));
   const [index, setIndex] = useState(0);
   const [measured, setMeasured] = useState<{ step: TourStep; rect: DOMRect } | null>(null);
   const card = useRef<HTMLDivElement>(null);
-  const step = available[index]!;
+  const step = available[index];
   const last = index === available.length - 1;
-  const rect = measured?.step === step ? measured.rect : null;
+  const rect = step && measured?.step === step ? measured.rect : null;
 
   useLayoutEffect(() => {
+    if (!step) return;
     const element = findTarget(step.target);
     if (!element) return;
     element.scrollIntoView({ block: "center", inline: "nearest" });
@@ -65,6 +65,11 @@ export function TourRunner({
   }, [index, autoStarted]);
 
   useEffect(() => {
+    // Nothing of the tour on screen: end it without recording it, so it is offered again where it can play.
+    if (available.length === 0) onClose("unplayable");
+  }, [available, onClose]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       // Only when the tour has the focus, or nothing does: an Escape that closes a menu or a dialog isn't a skip.
@@ -76,6 +81,7 @@ export function TourRunner({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  if (!step) return null;
   const width = Math.min(CARD_WIDTH, window.innerWidth - 32);
   let position: { top: number; left: number };
   if (rect) {

@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { useApiClient } from "@/api/http";
 import { RecordPicker } from "@/components/record-picker";
@@ -303,11 +303,33 @@ export function ExportButton({
   const [error, setError] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
   const limits = useExportLimits();
+  const anchor = useRef<HTMLSpanElement>(null);
+
+  /**
+   * The list's filters as its screen shows them (the status tab, the search and the chips of the FilterBar beside this button),
+   * so My Exports can say "Situação: Ativo" rather than the query string. Read from the page, like the help panel's field help.
+   */
+  function shownFilters(): string[] {
+    // The nearest section around the button that has a filter bar (a page may nest its list in an inner section).
+    let page: Element | null | undefined = anchor.current?.closest("section");
+    while (page && !page.querySelector("[data-filter-labels]")) page = page.parentElement?.closest("section");
+    page ??= document.querySelector("main");
+    const tab = page?.querySelector<HTMLElement>("[data-selected-tab]")?.dataset.selectedTab;
+    let chips: string[] = [];
+    try {
+      chips = JSON.parse(
+        page?.querySelector<HTMLElement>("[data-filter-labels]")?.dataset.filterLabels ?? "[]",
+      ) as string[];
+    } catch {
+      // no filter bar
+    }
+    return [...(tab ? [tab] : []), ...chips];
+  }
 
   async function start() {
     setState("busy");
     setError(null);
-    const started = await api.post<ExportView>("/api/exports", { list, query, format: "csv" });
+    const started = await api.post<ExportView>("/api/exports", { list, query, format: "csv", filters: shownFilters() });
     if (!started.ok) {
       const code = problemCode(started);
       setError(code && `error.${code}` in em ? em[`error.${code}` as keyof typeof em] : m.exportFailed);
@@ -346,7 +368,7 @@ export function ExportButton({
   }
 
   return (
-    <span className="inline-flex items-center gap-2" data-tour="list-export">
+    <span ref={anchor} className="inline-flex items-center gap-2" data-tour="list-export">
       {(state === "done" || state === "started") && (
         <span role="status" className="text-xs text-success">
           {state === "done" ? m.exported : em.started}

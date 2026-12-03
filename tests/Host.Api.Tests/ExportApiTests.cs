@@ -27,7 +27,10 @@ public sealed class ExportApiTests(DatabaseFixture database)
         var ct = TestContext.Current.CancellationToken;
         await s.ClientsAsync(3);
 
-        var created = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/exports", new { list = "clients", query = "sort=name" }, ct), ct, HttpStatusCode.Created);
+        // The filters as the screen showed them are kept for Filtros: trimmed, blank ones out, one line each.
+        var filters = new[] { "Situação é Ativo", "  ", "Busca:\n“silva”" };
+        var created = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/exports", new { list = "clients", query = "sort=name", filters }, ct), ct, HttpStatusCode.Created);
+        Assert.Equal(["Situação é Ativo", "Busca: “silva”"], created["filters"]!.AsArray().Select(f => (string)f!));
         Assert.Equal("Ready", (string)created["state"]!);
         Assert.Equal(3, (int)created["rowsWritten"]!);
         Assert.Matches(@"^clientes-\d{4}-\d{2}-\d{2}-\d{4}\.csv$", (string)created["fileName"]!);

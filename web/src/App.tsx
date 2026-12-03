@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/icon";
 import { HomePage } from "@/features/home-dashboard/home-dashboard-page";
 import { type PagePath } from "@/routes";
 import { AppShell } from "@/shell/app-shell";
+import { missingPermissions } from "@/shell/page-access";
 import { RouteErrorBoundary } from "@/shell/route-error-boundary";
 import { useI18n } from "@/i18n/i18n";
 import { LanguageSelect } from "@/i18n/language-select";
@@ -19,6 +20,10 @@ import { syncAccessToken } from "@/auth/token";
 
 // LOCAL DEVELOPMENT ONLY: the "sign in as" list of the synthetic demo Users. `import.meta.env.DEV` is false in every
 // production build, so the bundler drops this import and the module (scripts/check-bundle-budget.mjs fails the lint if not).
+const PageUnavailable = lazy(() =>
+  import("@/components/page-unavailable").then((m) => ({ default: m.PageUnavailable })),
+);
+
 const DemoUsersPanel = import.meta.env.DEV ? lazy(() => import("@/dev/demo-users-panel")) : null;
 
 // Each page loads with its route (efficiency audit §5.2): the entry chunk holds the shell, the Home page and shared code;
@@ -255,7 +260,7 @@ function AppRoutes() {
         >
           <Routes>
             {Object.entries(PAGE_ELEMENTS).map(([path, element]) => (
-              <Route key={path} path={path} element={element} />
+              <Route key={path} path={path} element={<PageGate path={path as PagePath}>{element}</PageGate>} />
             ))}
             <Route path="*" element={<HomePage />} />
           </Routes>
@@ -263,6 +268,23 @@ function AppRoutes() {
       </RouteErrorBoundary>
     </Fragment>
   );
+}
+
+/**
+ * A page the Active Profile can't open (shell/page-access.ts) shows "Sem acesso" with the Permissions it needs and what to
+ * do, instead of loading and failing with a 403; while access is still loading, nothing is decided yet.
+ */
+function PageGate({ path, children }: { path: PagePath; children: ReactNode }) {
+  const { status, can } = useAccess();
+  const { m } = useI18n(appMessages);
+  if (status === "loading" && missingPermissions(path, () => false))
+    return (
+      <p role="status" className="p-6 text-sm text-muted-foreground">
+        {m.loading}
+      </p>
+    );
+  const missing = status === "ok" ? missingPermissions(path, can) : null;
+  return missing ? <PageUnavailable reason="forbidden" permissions={missing} /> : children;
 }
 
 function Centered({ children }: { children: ReactNode }) {

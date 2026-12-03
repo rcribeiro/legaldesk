@@ -129,6 +129,7 @@ public sealed class ListCsvLanguage
         ["requested_by"] = ["Pedida por", "Requested by", "Solicitada por"],
         ["list"] = ["Lista", "List", "Lista"],
         ["filters"] = ["Filtros", "Filters", "Filtros"],
+        ["filter_labels"] = ["Filtros como na tela", "Filters as shown", "Filtros como en pantalla"],
         ["full_tax_ids"] = ["CPF completo", "Full CPF", "CPF completo"],
         ["contacts"] = ["Contatos", "Contacts", "Contactos"],
         ["state"] = ["Situação", "Status", "Estado"],

@@ -95,6 +95,8 @@ Clique numa execução para abrir o relatório de migração.
 
 Na primeira vez que você abre uma página, um **tour guiado** mostra o que ela tem. Pule o tour quando quiser; ele não aparece de novo. O botão **Ajuda** (?) no alto revê o tour, mostra o guia da página e a ajuda de cada campo. Num guia longo, a ajuda abre na parte **Sobre esta página**; **Ver o guia completo** mostra o resto. Em **Mostrar os tours de novo**, todas as páginas voltam a mostrar o tour na próxima visita.
 
+Uma página que o seu perfil ativo não abre mostra **Sem acesso**, com a permissão que falta e o que fazer: trocar para outro perfil seu, no canto superior direito, ou pedir a um administrador que a inclua num dos seus perfis. Uma página de horas próprias (Férias, Lançamentos vinculados) diz quando você ainda não tem cadastro de profissional. Nessas páginas o tour fica desativado em **Ajuda**: ele aponta o que está na tela, e ali não há nada para mostrar com o seu acesso.
+
 ## Entrar
 
 Entre no LegalDesk com seu **usuário** (ou e-mail) e sua **senha** e clique em **Entrar**. A página de entrada aparece no idioma escolhido no canto superior (ícone de globo) e segue o tema claro ou escuro do seu sistema.

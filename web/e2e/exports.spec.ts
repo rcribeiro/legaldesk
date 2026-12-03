@@ -37,7 +37,11 @@ test("a small export downloads at once and shows in My exports", async ({ page }
   await page.getByRole("button", { name: "Minha conta" }).click();
   await page.getByRole("link", { name: "Minhas exportações" }).click();
   await expect(page.getByRole("heading", { name: "Minhas exportações" })).toBeVisible();
-  await expect(page.getByRole("row", { name: new RegExp(prefix) }).first()).toBeVisible();
+  const row = page.getByRole("row", { name: new RegExp(prefix) }).first();
+  await expect(row).toBeVisible();
+  // Filtros shows the filters as the list showed them, not its query string.
+  await expect(row.getByRole("list", { name: "Filtros" })).toHaveText(`Pesquisar: “${prefix}”`);
+  await expect(row).not.toContainText("search=");
 });
 
 test("a large export runs in the background, shows progress, notifies and downloads from My exports", async ({

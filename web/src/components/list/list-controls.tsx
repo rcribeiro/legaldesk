@@ -75,8 +75,14 @@ export function FilterBar({
   const conditions = advanced?.conditions ?? [];
   const applied = filters.filter((f) => !f.asCondition && values[f.key]);
   const menu = filters.filter((f) => !f.chipOnly);
+  // The applied filters in words, as the chips say them: an Export keeps them for its Filtros column (ExportButton).
+  const labels = [
+    ...(search ? [`${m.search}: “${search}”`] : []),
+    ...applied.map((f) => `${f.label}: ${f.options.find((o) => o.value === values[f.key])?.label ?? values[f.key]}`),
+    ...conditions.map((c) => conditionText.text(c)),
+  ];
   return (
-    <div className="flex flex-col gap-2" data-tour={tour}>
+    <div className="flex flex-col gap-2" data-tour={tour} data-filter-labels={JSON.stringify(labels)}>
       <form
         role="search"
         className="flex flex-wrap items-center gap-2"
@@ -267,6 +273,7 @@ export function StatusTabs({
       role="tablist"
       className="grid auto-cols-fr grid-flow-col overflow-hidden rounded-sm border"
       data-tour="status-tabs"
+      data-selected-tab={value ? tabs.find((t) => t.value === value)?.label : undefined}
     >
       {tabs.map((t) => (
         <button

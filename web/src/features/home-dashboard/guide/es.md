@@ -95,6 +95,8 @@ Haz clic en una ejecución para abrir el informe de migración.
 
 La primera vez que abres una página, un **recorrido guiado** muestra lo que tiene. Omítelo cuando quieras; no vuelve a aparecer. El botón **Ayuda** (?) de arriba repite el recorrido y muestra la guía de la página y la ayuda de cada campo. En una guía larga, la ayuda se abre en **Sobre esta página**; **Ver la guía completa** muestra el resto. **Mostrar los recorridos de nuevo** hace que cada página vuelva a mostrar su recorrido en tu próxima visita.
 
+Una página que tu perfil activo no abre muestra **Sin acceso**, con el permiso que falta y qué hacer: cambiar a otro de tus perfiles arriba a la derecha, o pedir a un administrador que lo incluya en uno de tus perfiles. Una página de tus propias horas (Vacaciones, Registros compartidos) avisa cuando todavía no tienes registro de profesional. En esas páginas el recorrido queda desactivado en **Ayuda**: señala lo que está en pantalla, y ahí no hay nada que mostrar con tu acceso.
+
 ## Iniciar sesión
 
 Inicia sesión en LegalDesk con tu **usuario** (o correo electrónico) y tu **contraseña**, y haz clic en **Iniciar sesión**. La página de inicio de sesión aparece en el idioma elegido en la esquina superior (ícono de globo) y sigue el tema claro u oscuro de tu sistema.

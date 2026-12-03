@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 import { fixedFeeArrangement, generatedPrebill } from "./prebill-fixture";
-import { accessToken, randomCnpj, randomCpf, signIn } from "./sign-in";
+import { accessToken, ensureOwnProfessional, randomCnpj, randomCpf, signIn } from "./sign-in";
 
 /** Every Guided Tour, read from the Feature Guides (web/src/features/<feature>/guide/tour.json). */
 type Step = { target: string; title: Record<string, string>; optional?: boolean; only?: string[] };
@@ -166,6 +166,9 @@ for (const file of tourFiles) {
     for (const route of tour.routes) {
       test(`the ${file.feature} "${tour.id}" Guided Tour plays to the end on ${route}`, async ({ page }) => {
         await signIn(page, "ana.admin");
+        // Pages of one's own time say "you aren't a Professional" (and offer no tour) to a User who is none.
+        if (route === "/time-entries/shared" || route === "/time-entries/vacations")
+          await ensureOwnProfessional(page, Date.now() % 100_000_000, randomCpf());
         await page.goto(route.includes(":") ? await recordFor(page, route) : route);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await page.getByRole("button", { name: "Ajuda" }).click();

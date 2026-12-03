@@ -74,3 +74,60 @@ export async function accessToken(page: Page): Promise<string> {
   expect(token, "signed in").toBeTruthy();
   return token as string;
 }
+
+/**
+ * Makes sure the signed-in User (a Tenant Admin) is a Professional, through the API with the page's own token: the demo
+ * Tenant may have none linked to the admin's login. Idempotent, so the spec can run again on the same stack.
+ */
+export async function ensureOwnProfessional(page: Page, stamp: number, cpf: string) {
+  const outcome = await page.evaluate(
+    async ({ stamp, cpf }) => {
+      const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+      const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+      const call = (method: string, path: string, body?: unknown) =>
+        fetch(path, {
+          method,
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      if ((await call("GET", "/api/professionals/me")).ok) return "exists";
+      const category = await call("POST", "/api/professional-categories", {
+        code: `T${stamp}`.slice(0, 10),
+        name: `Categoria TE ${stamp}`,
+      });
+      const person = await call("POST", "/api/persons", {
+        kind: "Individual",
+        name: `Ana Admin E2E ${stamp}`,
+        taxId: cpf,
+      });
+      if (!category.ok || !person.ok) return `setup failed: ${category.status} ${person.status}`;
+      const professional = await call("POST", "/api/professionals", {
+        personId: ((await person.json()) as { id: string }).id,
+        initials: `A${stamp}`.slice(0, 10),
+        login: "ana.admin",
+        period: {
+          categoryId: ((await category.json()) as { id: string }).id,
+          partner: false,
+          dailyHours: 8,
+          // Every Professional Period has an Office and a Practice Group: the demo Tenant's (`make seed`).
+          officeId: (
+            (await (await call("GET", "/api/reference-lists/offices?search=SP-DEMO")).json()) as {
+              items: { id: string }[];
+            }
+          ).items[0].id,
+          practiceGroupId: (
+            (await (await call("GET", "/api/reference-lists/practice-groups?search=CONT")).json()) as {
+              items: { id: string }[];
+            }
+          ).items[0].id,
+        },
+      });
+      if (professional.ok) return "created";
+      // Another spec created it at the same moment (one Professional per login).
+      if ((await call("GET", "/api/professionals/me")).ok) return "exists";
+      return `professional failed: ${professional.status} ${await professional.text()}`;
+    },
+    { stamp, cpf },
+  );
+  expect(["exists", "created"]).toContain(outcome);
+}

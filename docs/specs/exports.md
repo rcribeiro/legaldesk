@@ -89,7 +89,7 @@
 
 "Exportar" on any list:
 
-1. `POST /api/exports` `{ list, query, format }` (`query` is the list's own query string: filters, search, status tab, sort). The API checks the list's Permission, parses the query with the list's rules (400 with the usual problems if invalid), and counts.
+1. `POST /api/exports` `{ list, query, format, filters? }` (`query` is the list's own query string: filters, search, status tab, sort). The API checks the list's Permission, parses the query with the list's rules (400 with the usual problems if invalid), and counts.
 2. **0 rows:** 422 `export-empty`; the button says "Nada para exportar com estes filtros."
 3. **Up to 10,000 rows:** the file is written within the request; 201 with the Export (Ready). The browser navigates to `/api/exports/{id}/download` and the file saves. Message: "Arquivo exportado."
 4. **More than 10,000 rows:** the browser first shows a dialog: "Esta lista tem 480.000 linhas. A exportação será gerada em segundo plano e avisaremos quando estiver pronta." [Exportar] [Cancelar]. The count comes from the list page already shown, so no extra call. On confirm, `POST` with `background: true`; 202 with the Export (Queued). A toast with a progress bar and "Ver em Minhas exportações" stays while it runs.
@@ -100,7 +100,7 @@ The rows are those that match when the worker starts (a snapshot), not when the 
 
 ### 4.2 My Exports (`Minhas exportações`, user menu)
 
-List per `docs/ux/reference-patterns.md`: status tabs with counts (Em andamento, Prontas, Todas), columns List, Filters (as chips text), Rows, Requested at, State with a progress bar while Running, Expires at. Row "Ações": **Baixar** (Ready), **Cancelar** (Queued or Running; confirm "Cancelar a exportação? O arquivo não será gerado."), **Excluir arquivo** (Ready; the record stays), **Exportar de novo** (any state; same list and filters, new snapshot). Empty state: "Você ainda não exportou nenhuma lista." A disabled **Baixar** says why ("O arquivo expirou em 06/12. Exporte de novo.").
+List per `docs/ux/reference-patterns.md`: status tabs with counts (Em andamento, Prontas, Todas), columns List, Filters (as chips: the labels the list's filter bar showed when the User exported, sent as `filters` with the request and kept in `export.filter_labels`, at most 20 labels of 200 characters, 2,000 in all, in the requester's language like the file; descriptive only, `list_query` stays what the file was made from; Exports without labels show their query read as chips, field keys and operators in words), Rows, Requested at, State with a progress bar while Running, Expires at. Row "Ações": **Baixar** (Ready), **Cancelar** (Queued or Running; confirm "Cancelar a exportação? O arquivo não será gerado."), **Excluir arquivo** (Ready; the record stays), **Exportar de novo** (any state; same list and filters, new snapshot). Empty state: "Você ainda não exportou nenhuma lista." A disabled **Baixar** says why ("O arquivo expirou em 06/12. Exporte de novo.").
 
 **Administração › Exportações** (Permission `exports.view-all`): the same list for every User, with a User column and filters by User, list, date and "CPF completo". No **Baixar**: the record only. It can itself be exported (it is a list).
 
@@ -167,7 +167,7 @@ Cost: one preference read per request to export and a dictionary lookup per head
 
 ## 7. Open items
 
-- **DPO:** review of the 5-year record retention (decided by the product owner on 2026-11-30) and whether the filters text (`export.list_query`, which can contain a searched name or CPF) may be kept that long, or should be cut to the filter names after the file expires.
+- **DPO:** review of the 5-year record retention (decided by the product owner on 2026-11-30) and whether the filters text (`export.list_query` and `export.filter_labels`, which can contain a searched name or CPF) may be kept that long, or should be cut to the filter names after the file expires.
 - **Operations (infrastructure code):** the bucket's lifecycle rule aborting incomplete multipart uploads after 1 day (§4.8) is to be added with the bucket's OpenTofu; the worker already aborts the uploads it stops.
 - **Operations:** read-replica connection for the worker; `UNDO_RETENTION` for Oracle installations exporting more than 1 million rows.
 

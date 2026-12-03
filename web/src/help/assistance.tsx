@@ -4,7 +4,7 @@ import { useLocation } from "react-router";
 import { usePreferences } from "@/shell/preferences-context";
 
 import { AssistanceContext, type Assistance } from "./assistance-context";
-import { findTarget } from "./find-target";
+import { playableTour } from "./find-target";
 import { HelpPanel } from "./help-panel";
 import { guideFor, sectionFor, toursFor, type FeatureGuide } from "./registry";
 import { TourRunner } from "./tour-runner";
@@ -61,7 +61,7 @@ export function AssistanceProvider({ children }: { children: ReactNode }) {
     let tries = 0;
     const timer = window.setInterval(() => {
       tries++;
-      if (unseen.steps.some((s) => findTarget(s.target))) {
+      if (playableTour(unseen.steps)) {
         window.clearInterval(timer);
         setActive({ guide: current.guide, tour: unseen, auto: true });
       } else if (tries > 40) {
@@ -72,8 +72,9 @@ export function AssistanceProvider({ children }: { children: ReactNode }) {
   }, [current, unseen, preferences.loaded, active, helpOpen, autoTours, setActive]);
 
   const finish = useCallback(
-    (outcome: "done" | "skipped") => {
-      if (active) preferences.set(tourPreference(active.guide.feature, active.tour.id), outcome);
+    (outcome: "done" | "skipped" | "unplayable") => {
+      if (active && outcome !== "unplayable")
+        preferences.set(tourPreference(active.guide.feature, active.tour.id), outcome);
       setActive(null);
     },
     [active, preferences, setActive],
@@ -86,8 +87,8 @@ export function AssistanceProvider({ children }: { children: ReactNode }) {
       setHelpOpen,
       playTour: (guide, tour) => {
         setHelpOpen(false);
-        // Let the panel close before measuring the page.
-        window.setTimeout(() => setActive({ guide, tour }), 50);
+        // Let the panel close before measuring the page; a tour with nothing on screen doesn't start (the panel says why).
+        window.setTimeout(() => playableTour(tour.steps) && setActive({ guide, tour }), 50);
       },
       autoTours,
       setAutoTours: (on) => preferences.set(AUTO_TOURS_PREFERENCE, on ? null : "off"),
