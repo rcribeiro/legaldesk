@@ -3,13 +3,15 @@ import { useEffect, useRef, useState } from "react";
 
 import { useApiClient } from "@/api/http";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 
 import {
   instalmentOf,
   LINES_PAGE,
   minimumOf,
-  nextPageToFetch,
+  pageQuery,
   pagesToKeep,
   reviewStates,
   type PrebillLine,
@@ -22,7 +24,8 @@ const ROW_HEIGHT = 56;
 /**
  * One section's lines, virtualized (docs/specs/prebill-review.md §3.15): about 40 rows in the DOM, keyset pages of 100 fetched
  * as the User scrolls, at most 5 pages kept (the ones nearest the view; the others are fetched again on return). A page's
- * cursor is the page before it's `next`, so a jump far down fetches the pages on the way, keeping only their cursors.
+ * cursor is the page before it's `next`; a jump down the scrollbar asks for the page in view by its place in the section (the
+ * server seeks the line ordinal, never OFFSET). Only the default order jumps; other sorts (with the review steps) load by keyset.
  */
 export function LinesGrid({
   prebillId,
@@ -67,13 +70,14 @@ export function LinesGrid({
     if (error || total === 0) return;
     for (let target = first; target <= last; target++) {
       if (pages.has(target)) continue;
-      const page = nextPageToFetch(target, cursors);
+      // The page in view, straight away: by its cursor when the page before was read, else by its place in the section (a jump
+      // down the scrollbar never walks the pages in between).
+      const page = target;
       if (loading.current.has(page)) return;
       loading.current.add(page);
-      const after = cursors.get(page);
       void api
         .get<PrebillLinePage>(
-          `/api/prebills/${prebillId}/lines?matterPosition=${position}&pageSize=${LINES_PAGE}${after ? `&after=${encodeURIComponent(after)}` : ""}`,
+          `/api/prebills/${prebillId}/lines?matterPosition=${position}&pageSize=${LINES_PAGE}${pageQuery(page, cursors)}`,
         )
         .then((r) => {
           loading.current.delete(page);
@@ -92,7 +96,23 @@ export function LinesGrid({
   }, [api, prebillId, position, total, first, last, pages, cursors, error]);
 
   if (total === 0) return <p className="text-sm text-muted-foreground">{m.linesEmpty}</p>;
-  if (error) return <p className="text-sm text-destructive">{m.linesError}</p>;
+  if (error) {
+    return (
+      <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+        {m.linesError}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            loading.current.clear();
+            setError(false);
+          }}
+        >
+          <Icon name="refresh" size="sm" /> {m.retry}
+        </Button>
+      </p>
+    );
+  }
 
   const columns = amounts
     ? "grid-cols-[6rem_minmax(12rem,2fr)_minmax(8rem,1fr)_5rem_7rem_7rem_minmax(8rem,1fr)]"
@@ -157,7 +177,13 @@ export function LinesGrid({
                       currency={currency}
                     />
                   ) : (
-                    <span role="cell" className="col-span-full mt-2 block h-3 animate-pulse rounded-xs bg-muted" />
+                    <span
+                      role="cell"
+                      aria-busy="true"
+                      className="col-span-full mt-2 block h-3 animate-pulse rounded-xs bg-muted"
+                    >
+                      <span className="sr-only">{m.loadingLines}</span>
+                    </span>
                   )}
                 </div>
               );

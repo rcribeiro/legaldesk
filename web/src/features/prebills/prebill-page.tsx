@@ -327,7 +327,26 @@ export function PrebillPage() {
                 id={`prebill-tab-${t}`}
                 aria-selected={tab === t}
                 aria-controls="prebill-tab-panel"
+                tabIndex={tab === t ? 0 : -1}
                 onClick={() => setSearch(t === "matters" ? {} : { tab: t }, { replace: true })}
+                onKeyDown={(e) => {
+                  // WAI-ARIA tabs: arrows, Home and End move to a tab and select it; only the selected tab is in the Tab order.
+                  const at = TABS.indexOf(t);
+                  const to =
+                    e.key === "ArrowRight"
+                      ? TABS[(at + 1) % TABS.length]
+                      : e.key === "ArrowLeft"
+                        ? TABS[(at + TABS.length - 1) % TABS.length]
+                        : e.key === "Home"
+                          ? TABS[0]
+                          : e.key === "End"
+                            ? TABS[TABS.length - 1]
+                            : undefined;
+                  if (!to) return;
+                  e.preventDefault();
+                  setSearch(to === "matters" ? {} : { tab: to }, { replace: true });
+                  document.getElementById(`prebill-tab-${to}`)?.focus();
+                }}
                 className={cn(
                   "-mb-px border-b-[3px] px-3 py-2 text-sm hover:bg-muted",
                   tab === t

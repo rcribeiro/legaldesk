@@ -436,14 +436,13 @@ export function pagesToKeep(loaded: readonly number[], visible: number, max = LI
 }
 
 /**
- * Which page to fetch on the way to `target`. Pages are keyset pages, so a page's cursor comes from the page before it: the
- * answer is the nearest page at or before `target` whose cursor is known (page 0 always is, with no cursor).
+ * How to ask for line page `page`: by the cursor the page before it gave, when it was read; else by its place in the section
+ * (`at`, a scrollbar jump), never walking the pages in between. Page 0 needs neither.
  */
-export function nextPageToFetch(target: number, cursors: ReadonlyMap<number, string>): number {
-  for (let p = target; p > 0; p--) {
-    if (cursors.has(p)) return p;
-  }
-  return 0;
+export function pageQuery(page: number, cursors: ReadonlyMap<number, string>): string {
+  if (page === 0) return "";
+  const after = cursors.get(page);
+  return after ? `&after=${encodeURIComponent(after)}` : `&at=${page * LINES_PAGE}`;
 }
 
 /** The first day of the month before `today` and its last day (yyyy-MM-dd): the default fees period of a new batch. */

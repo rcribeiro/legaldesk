@@ -155,8 +155,9 @@ export function ProfessionalsTab({ prebill, amount, hours }: Shared) {
         </thead>
         <tbody>
           {!rows && <SkeletonRows columns={amounts ? 5 : 3} rows={5} />}
-          {rows?.map((p) => (
-            <tr key={`${p.professionalId}-${p.rate ?? ""}-${p.rateCurrency ?? ""}`}>
+          {rows?.map((p, n) => (
+            // One row per Professional without amounts, per Professional and rate with them: the place on the page keeps keys unique.
+            <tr key={`${p.professionalId}:${n}`}>
               <Td>{p.name ? `${p.initials ?? ""} · ${p.name}` : "—"}</Td>
               {amounts && (
                 <Td className="text-right tabular-nums">{amount(p.rate, p.rateCurrency ?? prebill.currency)}</Td>

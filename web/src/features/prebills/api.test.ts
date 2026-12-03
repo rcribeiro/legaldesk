@@ -9,7 +9,7 @@ import {
   instalmentOf,
   isBatchActive,
   monthText,
-  nextPageToFetch,
+  pageQuery,
   pagesToKeep,
   previousMonth,
   reviewStates,
@@ -78,15 +78,11 @@ test("the lines grid keeps the five pages nearest the one in view", () => {
   assert.deepEqual(pagesToKeep([9, 0], 0), [0, 9]);
 });
 
-test("a keyset page is reached through the nearest page whose cursor is known", () => {
-  const cursors = new Map([
-    [1, "c1"],
-    [2, "c2"],
-  ]);
-  assert.equal(nextPageToFetch(2, cursors), 2);
-  assert.equal(nextPageToFetch(7, cursors), 2);
-  assert.equal(nextPageToFetch(0, cursors), 0);
-  assert.equal(nextPageToFetch(5, new Map()), 0);
+test("a line page is asked by its cursor when known, else by its place in the section", () => {
+  const cursors = new Map([[1, "c/1"]]);
+  assert.equal(pageQuery(0, cursors), "");
+  assert.equal(pageQuery(1, cursors), "&after=c%2F1");
+  assert.equal(pageQuery(7, cursors), "&at=700");
 });
 
 test("a new batch defaults to last month", () => {
