@@ -1,6 +1,6 @@
 # Spec: Draft Invoices and Invoices (billing milestone 5)
 
-**Status:** Proposed 2026-12-03 for milestone 5 of the billing baseline: "Minuta → Invoice (numbering continuity, Telerik document, cancel/reissue) + migration of invoice history + invoice-total parity". Research done; no code until the owner answers §7 O1-O5 (each has a default below, marked *Default, owner to confirm*). The Domain Expert questions (§7 D1-D4) block only the steps named in each. Wording follows `GLOSSARY.md` and `docs/terminology.md`; legacy evidence is cited as `file:line` (ADR-0014).
+**Status:** Proposed 2026-12-03 for milestone 5 of the billing baseline: "Minuta → Invoice (numbering continuity, Telerik document, cancel/reissue) + migration of invoice history + invoice-total parity". Research done; no code until the owner answers §7 O1-O7 (each has a default below, marked *Default, owner to confirm*). The Domain Expert questions (§7 D1-D4) block only the steps named in each. Wording follows `GLOSSARY.md` and `docs/terminology.md`; legacy evidence is cited as `file:line` (ADR-0014).
 
 **References.** **LegalDesk 12 is the UX reference** to improve on; **SISJURI v11 is the reference** for numbering, amounts, due dates, cancel effects, migration and parity (the same split as `prebill-review.md`). LegalDesk 12 has screens for *Minuta* and *Fatura* but no server behaviour behind most of their actions (§1, "What the legacy does"), so SISJURI decides most rules here.
 
@@ -27,7 +27,7 @@ Abbreviations:
 
 ## 1. Status and scope
 
-ADRs followed: ADR-0045 (arrangements, Payors, Invoice Contacts, presentation, e-billing at invoice level), ADR-0047 (batches; skip-review statuses), ADR-0055 (snapshot, one money function, Parity Run), ADR-0057 (Pre-bill layers, lock order, provisional Exchange Rate, Payor × Matter materialised at issue), ADR-0041 §5 (valuations freeze), ADR-0005 (Telerik Reporting), ADR-0012 (files in `IFileStore`), ADR-0048 (worker jobs, signed downloads, no OFFSET), ADR-0036 (Permissions), ADR-0026 (portable data), ADR-0028/0029/0030 (Data Issues, Legacy Archive), ADR-0017 (Pre-load history, migrate delta), ADR-0003 (no business logic in the database), ADR-0046 (guides). No new ADR is needed: §3.12 states the one cross-module contract (Billing → Time & Expense, Billing → NFS-e and Receivables), and it extends ADR-0057 §7's pattern. If the owner chooses option (b) of O1, an ADR is needed (it changes what cancel means for every later module).
+ADRs followed: ADR-0045 (arrangements, Payors, Invoice Contacts, presentation, e-billing at invoice level), ADR-0047 (batches; skip-review statuses), ADR-0055 (snapshot, one money function, Parity Run), ADR-0057 (Pre-bill layers, lock order, provisional Exchange Rate, Payor × Matter materialised at issue), ADR-0041 §5 (valuations freeze), ADR-0005 (Telerik Reporting), ADR-0012 (files in `IFileStore`), ADR-0048 (worker jobs, signed downloads, no OFFSET), ADR-0036 (Permissions), ADR-0026 (portable data), ADR-0028/0029/0030 (Data Issues, Legacy Archive), ADR-0017 (Pre-load history, migrate delta), ADR-0003 (no business logic in the database), ADR-0046 (guides). No new ADR is needed: §3.12 states the one cross-module contract (Billing → Time & Expense, Billing → NFS-e and Receivables), and it extends ADR-0057 §7's pattern. If the owner chooses option (b) of O1, an ADR is needed (it changes what cancel means for every later module). This Spec amends `PR` §3.8.8 (lock order) with level 2a (Draft Invoice and Invoice rows) and level 9 (series rows) and the paths that take them, keeping one global order.
 
 **In:**
 
@@ -52,7 +52,7 @@ ADRs followed: ADR-0045 (arrangements, Payors, Invoice Contacts, presentation, e
 
 **What the legacy does (summary; details cited in each section).**
 
-- **SISJURI** generates both documents with one engine. `pdGerarFatura` (UF:811) calls `SSJR.FAT_PD_EXECUTAFATURA` (ATU:8722), which runs `FAT_FATURAMENTO.pdGeraFatura` (ATU:17245) with a type: 4 = minuta of a pré-fatura, 5 = proof copy (*conferência*), 6 = invoice (package header ATU:14357-14367). One invoice per Payor (`FATURA_MULTIPAYER`, ATU:12372-12373). Numbers are `MAX + 1` per office (ATU:10539-10841). Cancelling an invoice releases its items (`PD_CANCELAFATURA`, CAD02:573-924). Reissue is cancel and issue again with a link (`RCR.FATURA_SUBSTITUIDA`, ATU:19191-19195). The PDF is a Crystal report stored as a BLOB (REL:140-168).
+- **SISJURI** generates both documents with one engine. `pdGerarFatura` (UF:811) calls `SSJR.FAT_PD_EXECUTAFATURA` (ATU:8722), which runs `FAT_FATURAMENTO.pdGeraFatura` (ATU:17245) with a type: 4 = minuta of a pré-fatura, 5 = proof copy (*conferência*), 6 = invoice (package header ATU:14357-14367). One invoice per Payor, grouped by `FATURA_MULTIPAYER` (ATU:456-458, 12372-12373). Numbers are `MAX + 1` per office (ATU:10539-10841). Cancelling an invoice releases its items (`PD_CANCELAFATURA`, CAD02:573-924). Reissue is cancel and issue again with a link (`RCR.FATURA_SUBSTITUIDA`, ATU:19191-19195). The PDF is a Crystal report stored as a BLOB (REL:140-168).
 - **LegalDesk 12** shows *Fatura* and *Minuta* lists on one table, `FAT_FATURA`, told apart by `TIPO` (`F`, `MF` minuta de fatura, `MP` minuta de pré-fatura; `LD/ViewModel/Cadastro/BackOffice/Basico/DefaultBackOfficeFaturaView.cs:56-60`; LDO1:11036-11077). The rows come from SISJURI or Protheus by sync (SYNC:31681, 31715-31721). Most actions are stubs: "Cancelar fatura" only closes its modal (`BOV/Fatura/Index.vue:110-114`), the minuta list's only action is a no-op (`BOV/Minuta/Index.vue:59-62`), and the pré-fatura actions "Emitir Minuta", "Enviar ao Cliente (Minuta)", "Cancelar Minuta" log to the console (`BOV/PreFatura/Index.vue:117-159`). What works: the "Carta de Cobrança" PDF rendered by Telerik in the worker into the document store (GED) (`LD/WebAPI/Controllers/OData/BackOfficeFaturaViewsController.cs:81-106`; `LD/Rule/Helpers/PCOHelper.cs:226-389`), and "Enviar ao cliente" by e-mail (`BackOfficeFaturaViewsController.cs:116-156`). BackOffice's engine stops at the pré-fatura: *ME* and *FT* can't be recalled or cancelled (`BKO/10-estados-e-regras.md:44-45, 81`), and replacing a minuta is refused (`BKO/receitas/01-emitir-pre.md:47`).
 
 **In plain words.** When a Pre-bill is ready, the billing team issues it. If the arrangement wants the Client to approve first, the platform issues a draft invoice (*minuta*) for each Payor, with its number, due date and PDF, and e-mails it to the Payor's billing contacts. When the Client approves, someone records it, and the invoice is issued from the draft with the approved amounts. Otherwise the invoice is issued straight from the Pre-bill. Either way, each Payor gets its own invoice, numbered in the billing office's series right after the last number the old system used, with no gaps. Its PDF is made in the background in the invoice's language and kept for good. If the Client asks for changes to a draft, cancelling it reopens the Pre-bill for adjustment, and nothing is lost. If an invoice is wrong, it can be reissued with a new number (for an address or text), reopened for correction, or cancelled with its work released for billing again. The old invoices come over with their numbers and amounts, and a parity run proves the platform computes the same totals the old system did.
@@ -104,7 +104,7 @@ The Pre-bill states *Minuta emitida* / *Faturada* (`draft-issued` / `invoiced`) 
 
 ### 3.1 States and transitions
 
-**One Pre-bill, many documents.** An issue act (an **Issuance**) turns one Pre-bill into one Draft Invoice or one Invoice **per Payor** of its snapshot (`PE` §3.3; `BA` §1.2: "Each Payor receives its own Invoice for its share"), and later, with expenses, one per Payor and kind when `separateExpenses` is on. SISJURI does the same (one `RCR.FATURA` row per Payor, `FATURA_MULTIPAYER`, ATU:12372-12373; `PE` §7.1).
+**One Pre-bill, many documents.** An issue act (an **Issuance**) turns one Pre-bill into one Draft Invoice or one Invoice **per Payor** of its snapshot (`PE` §3.3; `BA` §1.2: "Each Payor receives its own Invoice for its share"), and later, with expenses, one per Payor and kind when `separateExpenses` is on. SISJURI does the same (one `RCR.FATURA` row per Payor, grouped by `FATURA_MULTIPAYER`, ATU:456-458, 12372-12373; `PE` §7.1).
 
 *Default, owner to confirm (§7 O5):* **a Pre-bill's documents are issued, approved and cancelled together**, never one Payor at a time, except Reissue (§3.7.1), which replaces one Invoice without changing amounts.
 
@@ -127,7 +127,7 @@ The Pre-bill states *Minuta emitida* / *Faturada* (`draft-issued` / `invoiced`) 
 
 | From | Action | To | Who | Notes |
 |---|---|---|---|---|
-| — | issued (§3.4) | Aguardando aprovação | `draft-invoices.issue` | Number from the office's draft series; due date; approval deadline = issue date + the arrangement's `draftRequired` days (`BA` §1, LegalDesk 12 `PRAZO_APROVACAO_MINUTA`); PDF queued |
+| — | issued (§3.4) | Aguardando aprovação | `draft-invoices.issue` | Number from the office's draft series; due date; approval deadline = issue date + the arrangement's `draftRequired` days, counted as **business days of the billing office** with `IBusinessDays` (`BusinessCalendar.AddBusinessDays`), so it always ends on a business day: a deadline that would fall on a Sunday moves to Monday, or later after a holiday (`BA` §1, LegalDesk 12 `PRAZO_APROVACAO_MINUTA`); PDF queued |
 | Aguardando aprovação | **Enviar ao cliente** | (same) | `invoices.send` | §3.9. Sending is an event (who, when, to whom, which document version), never a state: SISJURI keeps only flags (`IMGENVIADA*`, `EMAILENVIADO`, `BF/Forms/OperacaoFaturaF.pas:137, 633-639`) |
 | Aguardando aprovação | **Registrar aprovação** | Aprovada | `draft-invoices.approve` | Who approved on the Client's side (free text ≤ 200, optional), when, and an optional attachment (the Client's e-mail, PDF ≤ 10 MB, `IFileStore`). SISJURI "Aprovar" P→A (`BF/Forms/OperacaoMinutaF.pas:751-775`) |
 | Aprovada | **Desfazer aprovação** | Aguardando aprovação | `draft-invoices.approve` | Reason required. SISJURI A→P (`OperacaoMinutaF.pas:776-807`; `BF/Frames/OperacaoMinutaDetalheFA.pas:161-182`) |
@@ -158,7 +158,14 @@ A cancelled Invoice keeps its number, amounts and documents for good (SISJURI ke
 
 Σ over Payors equals the Pre-bill's amounts exactly (leftover cent rule, ADR-0055, `PE` §3.6 step 6). **An issued amount never depends on a later code change:** the Invoice page, its PDF, LEDES and the NFS-e read the Issuance rows, never `PrebillMath`. This is the materialisation ADR-0057 §6 promised.
 
-**Lines.** The Pre-bill's lines are not copied: once a Pre-bill is *Minuta emitida* or *Faturada* they never change (every edit path refuses outside review, `PR` §3.8.8), so the document and LEDES read the lines from `prebill_line` by `prebill_id`, and each Payor's share of a line is computed on read with the same function the Issuance used (`Allocation.Spread` of the line's value by share, the leftover cent rule per line, `EB` "Discounts on e-billing lines"). A 1,000,000-line Pre-bill therefore writes ≤ 250,000 Issuance rows (500 Payors × 500 Matters), not 1,000,000 × Payors.
+**Lines.** The Pre-bill's lines are not copied: once a Pre-bill is *Minuta emitida* or *Faturada* they never change (every edit path refuses outside review, `PR` §3.8.8), so the document and LEDES read the lines from `prebill_line` by `prebill_id`, and a Payor's share of each line is derived on read **from the Issuance, never recomputed from the line**:
+
+- **Rule (`PayorLineShares`, Billing Domain).** For Payor *p* and Matter *m*, the Issuance holds the gross `g(p, m)` per Item Kind. It is spread over the Matter's lines of that kind (time lines and the arrangement-level lines `M3` adds: minimum adjustment, allowance, cap excess, draw) with **`Allocation.Spread`**, the one spread routine (`PE` §3.6: each part `Money.Round(g × value_i / Σ value)`, the remainder in cents whole to the line with the largest value, ties to the earliest line by day then id). So **Σ of a Payor's line shares of a Matter = `g(p, m)` exactly**, and Σ over the Payor's Matters = the Invoice's gross. Discount lines are not spread onto lines here: they print as discount lines (`BA` §3); a per-line LEDES discount uses the same routine over the same lines (`EB` "Discounts on e-billing lines").
+- **Why not the line's value × share:** the Matter's gross is a sum of *rounded groups* (`PE` §3.6 step 1) split by share with its own leftover cent, so per-line rounding of value × share would not add up to the Issuance, and the document, LEDES and the NFS-e would disagree by cents.
+- **Cost.** The remainder line of each Matter and kind depends only on the line values, not on the Payor, so the Issuance stores it per section (`issuance_section.remainder_line_id`, ≤ 500 rows) with Σ value. A reader then needs **one forward pass** per Payor and Matter: each line's share is `Money.Round(g × value_i / Σ value)`, and the remainder line's share is `g` minus the others (the reader keeps that line's id and adds it last; the share is held in a running sum, no list). This runs only where a Payor's lines are printed or exported (§3.8.1, §3.10).
+- **Conformance:** `tests/conformance/payor-line-shares.json` (both suites): cases with a tie on the largest line, a negative remainder (`g` = 50,01 over two equal lines: 25,01 + 25,01 = 50,02, remainder −0,01 to the earliest line → **25,00 / 25,01**), a Matter whose gross includes a minimum adjustment, and a property test that Σ shares = `g(p, m)` for random lines and shares.
+
+A 1,000,000-line Pre-bill therefore writes ≤ 250,000 Issuance rows (500 Payors × 500 Matters), not 1,000,000 × Payors.
 
 **Payor data, frozen at issue.** Each document copies from the snapshot (`PE` §3.3), never from the arrangement, into its own JSON column `addressee` (≤ 10 KB):
 
@@ -178,7 +185,7 @@ A change to the Person's address after issue never changes an issued document; *
 
 **Guards at issue** (each a 422 with code, listed per Pre-bill in the bulk result):
 
-- `net-not-positive`: a Payor's net ≤ 0 (SISJURI refuses a minuta whose net is not above zero, `TBI_MINUTA_VALIDA_VALORES`, ATU:11189-11280). *Exception:* a Pre-bill whose whole net is 0 because a cap or Misto took it there (`M3` §3.4, `M3` §7 question 2: "zero Pre-bill that bills the entries") issues a zero Invoice; the guard applies only to a negative net.
+- `net-not-positive`: a Payor's net ≤ 0 (SISJURI refuses a minuta whose net is not above zero, `TBI_MINUTA_VALIDA_VALORES`, ATU:11189-11280). *Exception:* a Pre-bill whose whole net is 0 because a cap or Misto took it there (`M3` §3.4, `M3` §7 question 2: "zero Pre-bill that bills the entries") issues a zero Invoice, numbered like any other; the guard applies only to a negative net. *Default, owner to confirm (§7 O7).*
 - `missing-exchange-rate`: an update was asked and no rate exists (`PR` §3.10 item 3); the issuer may issue with the frozen rate.
 - `payor-without-address`: the Payor's Person has no address (`BA` §1.2 readiness warning, now blocking).
 - `no-series`: the billing office has no Invoice Numbering Series for the kind needed (§3.3).
@@ -243,20 +250,36 @@ So the Invoice number is the firm's own control, used by Clients, e-billing vend
 3. **Materialise** (no locks on Pre-bill rows: the state is *Emitindo*, so nothing changes them): read the sections' stored amounts and arrangement-level lines (≤ 500 rows) and the snapshot; `SplitSection` per section in memory; write `issuance_amount`, `issuance_discount` and `issuance_exchange_rate` in multi-row inserts of 500, in transactions of ≤ 20,000 rows. A crash here leaves a `preparing` Issuance, which a retry deletes and rewrites (idempotent by Issuance id).
 4. **Due dates** per Payor: §3.5, with `IBusinessDays` of the billing office.
 5. **Documents' rows** (Draft Invoices or Invoices) with `number` null, the `addressee` JSON, the dates and totals (one per Payor; ≤ 500 rows).
-6. **Commit** (the only transaction that matters, ≤ 1 s): levels 1 (arrangement, when it has a cap or periods), 2 (header), 3 (sections, all), 7 (Cap Ledger), 8 (`prebill_totals`), then **9: the series rows, in (office, document, kind) order**. Re-check the state is still *Emitindo* and the generation is clean; take the numbers (§3.3); set the documents' numbers and state; Issuance `done`; Pre-bill *Minuta emitida* or *Faturada*; for an Invoice:
+6. **Commit** (the only transaction that matters, ≤ 1 s): levels 1 (arrangement, when it has a cap or periods), 2 (header), 3 (sections, all), 7 (Cap Ledger), 8 (`prebill_totals`), then **9: the series rows, in (office, document, kind) order** (`PR` §3.8.8 as amended). Refused with `items-still-marking` if the previous item-status generation isn't done (§3.4.1). Re-check the state is still *Emitindo* and the generation is clean; take the numbers (§3.3); set the documents' numbers and state; Issuance `done`; Pre-bill *Minuta emitida* or *Faturada*; for an Invoice:
    - Fixed-fee Instalments on it → *Billed* (`PE` §6.1 status; SISJURI `FAT_CONDVENCIMENTOS.SITUACAO = 'F'`, ATU:18765);
    - Minimum and Excess Periods on it → *Billed* (`M3` §3.3, §3.6 `billing_period`);
    - Cap Ledger: one `Consume` row per Pre-bill with an overall-cap reservation, turning it into consumption without changing the remaining (`M3` §7 question 4, decided (a)); Carry and Draw rows stay as they are;
    - the Draft Invoices it came from → *Faturada* with the link;
    - outbox messages `InvoicesIssued` (Messaging) for Time & Expense, NFS-e and Receivables (§3.11-§3.12).
    Commit. Then queue the document job (§3.8).
-7. **Time Entries → Billed** (after commit, worker, idempotent): Time & Expense consumes `InvoicesIssued` and sets its entries' `billing_status = 'Billed'` and the invoice reference through `IPrebillItems.MarkBilledAsync(prebillId)`, which pages the Pre-bill's line sources by keyset (Billing's `IPrebillLineSources`, `(prebill_id, id)`) in batches of 5,000 ids per transaction. Until it finishes, those entries are still "on a Pre-bill" and locked, so nothing a User can do differs. SISJURI sets `TIME_SHEET.SITUACAO = 'F'` in the issue transaction (ATU:18543); the platform moves it out of the critical transaction because the target Pre-bill has 1,000,000 entries.
+7. **Time Entries → Billed** (after commit, worker, idempotent): Time & Expense sets the entries' `billing_status = 'Billed'` and the invoice reference through `IPrebillItems.MarkBilledAsync`, in batches of 5,000 ids per transaction, under the **item-status generation** of §3.4.1. Until it finishes, those entries are still "on a Pre-bill" and locked, so nothing a User can do differs. SISJURI sets `TIME_SHEET.SITUACAO = 'F'` in the issue transaction (ATU:18543); the platform moves it out of the critical transaction because the target Pre-bill has 1,000,000 entries.
 
 A failed unit (any step before 6's commit) sets the Pre-bill back to its *Encaminhada* state (or *Minuta emitida* when issuing from Drafts), deletes its `preparing` Issuance, and keeps no number. A rate update already applied in step 2 stays (it is a recorded review event, `PR` §3.10 item 7).
 
 **Issue from approved Draft Invoices:** with the rate kept (default), the Invoices **reuse the Drafts' Issuance** (same amounts, same rates; no step 2, no step 3); with it updated, a new Issuance is made and the Drafts point to the Invoices that replaced them. SISJURI copies the minuta's rates into the invoice (`FAT_CAMBIOMINUTA` → `FAT_CAMBIOFATURA_TMP`, UF:673-683) and its discount and texts (`pdDadosMinutaPreFat`, UF:3389-3460).
 
 **One rate per issue** (`PR` §3.10 item 5): every document of one Issuance shares its rates. A bulk issue updates each Pre-bill's rate at that Pre-bill's reference date, which is the same date for all of them on an `issue-date` arrangement.
+
+#### 3.4.1 Item status after commit: one generation at a time
+
+Three acts change the status of a Pre-bill's Time Entries after their own commit: issue (*Billed*), *Cancelar e corrigir* (back to "on the Pre-bill") and *Cancelar e liberar* (*Unbilled*, off the Pre-bill). They run in the worker because the target Pre-bill has 1,000,000 entries, so they must never overlap or arrive out of order.
+
+- **The generation.** The Pre-bill header holds `item_status_generation` *g* and `item_status_done` *d* (both start at 0). Each of the three acts, in its own commit, checks *d* = *g* (else 409 **`items-still-marking`**), sets *g* + 1 and writes one outbox message `PrebillItemStatus { prebillId, generation: g + 1, target: billed | on-prebill | released, invoiceRef }`.
+- **The consumer** (Time & Expense, worker). It keeps, per Pre-bill, `prebill_item_sync (prebill_id, generation, target, after_entry_id)` in its own schema. A message with a generation **below** the stored one is stale and skipped; an equal one resumes from `after_entry_id`; a higher one replaces the row. It pages the Pre-bill's item ids by keyset through Billing's `IPrebillLineSources` (`(prebill_id, id)`, 5,000 at a time) and, per batch, in one transaction: sets the target status on the entries still linked to this Pre-bill (`UPDATE … WHERE id IN (…) AND prebill_link = ?`), writes their history rows, and moves `after_entry_id`. At the end it publishes `PrebillItemStatusDone { prebillId, generation }`, and Billing sets *d* = that generation when it equals *g* (header only, level 2).
+- **Refusals while *d* < *g*:** both cancels and Reemitir answer 409 `items-still-marking`, "Os lançamentos desta pré-fatura ainda estão sendo atualizados (62%); tente em alguns minutos". *Retornar à revisão* and every review edit on a Pre-bill back *Em ajuste* answer the same, and so does the start of a new issue. The screens show the progress (`GET /api/prebills/{id}` returns `itemStatus: { generation, done, progress }`) and retry by themselves every 5 s. The progress comes from the consumer's position over the line count.
+- **Why no entry ends *Billed* on a cancelled Invoice, and none is lost:**
+  1. At most one generation is in flight per Pre-bill, because no act starts generation *g* + 1 until *d* = *g*.
+  2. Messages are delivered at least once (outbox); a redelivered or late message has a generation below the stored one and is skipped, so an old "billed" can never land after a newer "released".
+  3. Each batch is idempotent: it sets a target, it doesn't toggle, and it touches only entries still linked to this Pre-bill.
+  4. The keyset covers every line source of the Pre-bill, and `after_entry_id` only moves forward with its batch's commit, so a crash resumes without skipping.
+  5. The entries are locked to the Pre-bill throughout (`TimeEntry.Locked`), so no User changes them in between.
+
+  So when *d* = *g*, every entry of the Pre-bill has exactly the status of generation *g*, which matches the Pre-bill's state. A property test interleaves issue, both cancels, redeliveries and crashes at random batch boundaries, on both databases, and checks this.
 
 ### 3.5 Payment Terms and the due date
 
@@ -283,6 +306,8 @@ Built exactly as `PR` §3.10 decided (owner decision 2026-12-02): the arrangemen
 
 Guards common to every cancel of an Invoice (each a 409 with its code):
 
+- `items-still-marking`: the item status of the last act is still being applied (§3.4.1).
+
 - `invoice-has-receipts`: Receivables (M7) registered `IInvoiceCancelGuard` and a payment is recorded. SISJURI refuses when the invoice was received (`OperacaoFaturaDetalheFA.pas:107-127`, also through Protheus at :90-96). Until M7 the guard does not exist and nothing refuses.
 - `invoice-has-service-tax-invoice`: the NFS-e module (M6) registered its guard and a valid NFS-e exists for the Invoice. SISJURI refuses with a valid NF (`OperacaoFaturaDetalheFA.pas:143-159`). The NFS-e is cancelled there first, under its own rules (M6).
 - `carried-balance-used`: a later Pre-bill drew from or consumed a Carried Balance this Invoice carried (`M3` §3.5). SISJURI only warns (`OperacaoFaturaDetalheFA.pas:171-201`); the platform refuses with the later Pre-bills named, because reversing this Invoice's Carry would leave the later Draw unbacked. Cancel the later one first.
@@ -292,10 +317,10 @@ Guards common to every cancel of an Invoice (each a 409 with its code):
 
 #### 3.7.1 Reemitir (one Invoice, same amounts)
 
-For an Invoice whose amounts are right but whose address, contacts, PO number, invoice texts or due date are wrong. One transaction, levels 2 (header) and 9 (series):
+For an Invoice whose amounts are right but whose address, contacts, PO number, invoice texts or due date are wrong. One transaction, levels 2 (header), 2a (the Invoice) and 9 (series) of `PR` §3.8.8:
 
 - the old Invoice → *Cancelada* (reason, `replaced_by`);
-- a new Invoice, same Issuance and Payor position (same amounts, rates, lines), new number from the same series, issue date today, the **current** Payor data (address, contacts, PO from the arrangement's current Payor, matched by Payor id; refused with `payor-removed` when the Payor is no longer on the arrangement), the texts and due date typed in the dialog, `replaces` = the old one;
+- a new Invoice, same Issuance and Payor position (same amounts, rates, lines), new number from the same series, issue date today, the **current** Payor data (address, contacts, PO from the arrangement's current Payor, matched by Payor id; refused with `payor-removed` when the Payor is no longer on the arrangement, and with **`payor-person-changed`** when that Payor is now another Person (another CNPJ or CPF): "O pagador mudou; use Cancelar e corrigir", because a different debtor is a different Invoice, with its own taxes and NFS-e), the texts and due date typed in the dialog, `replaces` = the old one;
 - nothing else changes: entries, instalments, periods, Cap Ledger, the Pre-bill (still *Faturada*);
 - the PDF of the new Invoice is queued; the old Invoice's documents stay.
 
@@ -303,11 +328,11 @@ SISJURI: the operator picks the cancelled invoice in the issue queue (`BF/Frames
 
 #### 3.7.2 Cancelar e corrigir (all of the Pre-bill's Invoices → Pre-bill *Em ajuste*)
 
-*Default, owner to confirm (§7 O1).* For amounts that are wrong. One transaction (levels 1, 2, 3 all, 7, 8):
+*Default, owner to confirm (§7 O1).* For amounts that are wrong. One transaction (levels 1, 2, 2a, 3 all, 7, 8 of `PR` §3.8.8):
 
 - every *Emitida* Invoice of the Pre-bill → *Cancelada*; numbers kept;
 - the Pre-bill → *Em ajuste* with the instruction, editable again (`PR` §3.3);
-- **items stay on the Pre-bill**: Time Entries go back from *Billed* to "on a Pre-bill" (`IPrebillItems.UnmarkBilledAsync`, after commit, batches of 5,000, as step 7 of §3.4), instalments and periods back to *OnPrebill*;
+- **items stay on the Pre-bill**: Time Entries go back from *Billed* to "on a Pre-bill" (`IPrebillItems.UnmarkBilledAsync`, after commit, a new item-status generation, §3.4.1), instalments and periods back to *OnPrebill*; the Pre-bill is editable once that generation is done;
 - Cap Ledger: a `Unconsume` row turns the consumption back into a reservation (remaining unchanged); Carry and Draw rows stay (the Pre-bill still exists);
 - the valuations stay frozen until review thaws them (`PR` §3.3).
 
@@ -315,11 +340,11 @@ When the Pre-bill is issued again, the new Invoices record `replaces` per Payor 
 
 #### 3.7.3 Cancelar e liberar lançamentos (all of the Pre-bill's Invoices → Pre-bill *Cancelada*)
 
-As SISJURI's cancel (`FAT_PK_ATUALZ_DADOS.PD_CANCELAFATURA`, CAD02:573-924). One transaction (levels 1, 2, 3 all, 7, 8), then the item release after commit:
+As SISJURI's cancel (`FAT_PK_ATUALZ_DADOS.PD_CANCELAFATURA`, CAD02:573-924). One transaction (levels 1, 2, 2a, 3 all, 7, 8 of `PR` §3.8.8), then the item release after commit (§3.4.1):
 
 | What | SISJURI | Platform |
 |---|---|---|
-| Time Entries | back to `SITUACAO = 'N'`, `FATURA` cleared (CAD02:665-671) | *Unbilled*, off the Pre-bill (`IPrebillItems.ReleaseBilledAsync`, batches of 5,000, history row kind `billing`, action `invoice-canceled`) |
+| Time Entries | back to `SITUACAO = 'N'`, `FATURA` cleared (CAD02:665-671) | *Unbilled*, off the Pre-bill (`IPrebillItems.ReleaseBilledAsync`, a new item-status generation, §3.4.1; history row kind `billing`, action `invoice-canceled`) |
 | Expenses, flat-fee services | same (CAD02:700-706, 735-741) | with their Spec; the same contract |
 | Fixed-fee Instalments | back to `'N'` (CAD02:770-776) | *Pending* (`PE` §6.1) |
 | Success fees, additional invoices | reset (CAD02:778-797) | with their Spec |
@@ -346,8 +371,9 @@ The Pre-bill → *Cancelada* (`PE` §3.2) with the reason and "faturas N, M canc
 
 | Document | When | Template part | Notes |
 |---|---|---|---|
-| Invoice PDF | every Invoice | invoice | header, addressee, Matters (or one heading, `BA` §5), totals, discounts in `BA` §3 order, rates, payment method and bank account, texts; the reserved "Retenções" block (M6) |
-| Time detail | when the template has it and the Invoice has time lines | time detail | per Matter (real Matter when "as one Matter" with "show each entry's matter"), day, Professional (billed-as) or Category per the template, Narrative, hours (`Durations`, ADR-0044 §3), rate, value. **Split in volumes of ≤ 20,000 lines** (§4) |
+| Invoice PDF | every Invoice | invoice | header, addressee, Matters (or one heading, `BA` §5) with **this Payor's share per Matter** (`issuance_amount`), totals, discounts in `BA` §3 order, rates, payment method and bank account, texts; the reserved "Retenções" block (M6); when the Pre-bill has a time-detail annex, a reference to it ("Detalhamento de horas: anexo da pré-fatura N, M lançamentos, volumes 1–k") |
+| Time-detail annex | **once per Pre-bill** (per Issuance), when the template has time detail and the Pre-bill has time lines | time detail | every line of the Pre-bill at **100%**: per Matter (real Matter when "as one Matter" with "show each entry's matter"), day, Professional (billed-as) or Category per the template, Narrative, worked and billed hours (`Durations`, ADR-0044 §3), rate, value; Matter subtotals; the Payors and their shares on its cover page. **Split in volumes of ≤ 20,000 lines** (§4). Attached to every Invoice of the Issuance (the same file, not a copy) |
+| Payor line detail | only when **that Payor's lines are ≤ N** (Tenant Setting `billing.payorLineDetailMax`, default 2,000; *Default, owner to confirm, §7 O6*) | time detail | the same columns with **this Payor's share of each line** (§3.2 `PayorLineShares`), adding up to its Invoice; replaces the annex reference for that Payor. With one Payor at 100%, it is simply the time detail, so the annex is not rendered at all |
 | Cover letter | when the template has it | cover letter | in the cover-letter language (`BA` §1 `coverLetterLanguage`) |
 | Draft Invoice PDF | every Draft Invoice | same parts | the word **MINUTA** across each page and "Minuta nº N – sujeita à aprovação" in the header |
 
@@ -384,7 +410,7 @@ Tenant Admins designing templates in the Telerik web report designer (ADR-0005),
 
 ### 3.10 E-billing (LEDES) hand-off
 
-An Invoice of an arrangement whose effective E-billing Profile is enabled (`BA` §6, ADR-0045 §7) offers *Exportar LEDES* (and the Invoices list a bulk export): the file is built by `EB` Part B ("Building the lines (from an issued Invoice)") from the **Issuance** (amounts, discount lines, rates) and the Pre-bill's lines (each Payor's share computed on read, §3.2), with the Payor's PO number and the invoice number including the series prefix. It runs as an Export (ADR-0048, worker, signed link), with the pre-export checks of `EB` (`total-mismatch` compares against the Issuance's Payor total). A Draft Invoice can export a LEDES **preview** marked as such in INVOICE_DESCRIPTION ("MINUTA"), for vendors that review drafts; *Default*. SISJURI computes per-line e-billing values on every issue (`EBILL_PD_VALORES_FATURA`, ATU:8970; `_MINUTA`, ATU:8794; called at ATU:19215-19216, 20101) but neither legacy system writes a LEDES file (`docs/legacy/ebilling-research.md:9`).
+An Invoice of an arrangement whose effective E-billing Profile is enabled (`BA` §6, ADR-0045 §7) offers *Exportar LEDES* (and the Invoices list a bulk export): the file is built by `EB` Part B ("Building the lines (from an issued Invoice)") from the **Issuance** (amounts, discount lines, rates) and the Pre-bill's lines with **this Payor's share of each line** (`PayorLineShares`, §3.2, one forward pass per Matter, so a 1,000,000-line file streams in ≈ 20 MB), with the Payor's PO number and the invoice number including the series prefix. It runs as an Export (ADR-0048, worker, signed link), with the pre-export checks of `EB`, and **`total-mismatch` checks, before the file is completed, that the Payor's line totals per Matter equal its Issuance amount `g(p, m)` and that their sum equals the Invoice total**; a mismatch aborts the file (it can only mean a defect: the shares are built to add up) and raises an alert, never a file that disagrees with the Invoice. A Draft Invoice can export a LEDES **preview** marked as such in INVOICE_DESCRIPTION ("MINUTA"), for vendors that review drafts; *Default*. SISJURI computes per-line e-billing values on every issue (`EBILL_PD_VALORES_FATURA`, ATU:8970; `_MINUTA`, ATU:8794; called at ATU:19215-19216, 20101) but neither legacy system writes a LEDES file (`docs/legacy/ebilling-research.md:9`).
 
 ### 3.11 NFS-e hand-off (M6)
 
@@ -397,11 +423,12 @@ An Invoice of an arrangement whose effective E-billing Profile is enabled (`BA` 
 
 | Contract (`*.Contracts`) | Owner | Used by | Purpose |
 |---|---|---|---|
-| `IPrebillItems.MarkBilledAsync`, `UnmarkBilledAsync`, `ReleaseBilledAsync` (new) | Time & Expense | Billing (worker) | §3.4 step 7, §3.7.2-§3.7.3; idempotent per Pre-bill, batches of 5,000 |
+| `IPrebillItems.MarkBilledAsync`, `UnmarkBilledAsync`, `ReleaseBilledAsync` (new) | Time & Expense | Billing (worker) | §3.4.1: each call carries the Pre-bill's item-status generation and target; stale generations are skipped; batches of 5,000 |
 | `IPrebillLineSources` (new) | Billing | Time & Expense | pages a Pre-bill's line sources `(prebill_id, id)` keyset 5,000 |
 | `IInvoiceDirectory` (new) | Billing | NFS-e, Receivables, Dashboard | read an Invoice (§3.11) |
 | `IInvoiceCancelGuard` (new) | NFS-e, Receivables | Billing | refuse a cancel with a code |
-| message `InvoicesIssued`, `InvoicesCanceled` (new) | Billing | Time & Expense, NFS-e, Receivables | outbox, at-least-once; consumers idempotent |
+| message `InvoicesIssued`, `InvoicesCanceled` (new) | Billing | NFS-e, Receivables | outbox, at-least-once; consumers idempotent |
+| message `PrebillItemStatus { prebillId, generation, target }` / `PrebillItemStatusDone` (new) | Billing / Time & Expense | Time & Expense / Billing | §3.4.1 |
 
 ### 3.13 Permissions
 
@@ -472,6 +499,17 @@ Menu Faturamento: *Pré-faturas*, **Minutas** (`/draft-invoices`), **Faturas** (
 - **Faturas list** (`/invoices`): tabs *Emitidas · Canceladas · Todas* (M7 adds receivable tabs); totals tabs per currency for the filtered set (Conta Azul money-list pattern, reference-patterns "totals tabs"); chips as above plus Série and número de–até; columns number (with prefix), Client, Payor, issue date, due date, currency, net, state, sent, PDF state; row *Ações*: *Abrir*, *Baixar PDF*, *Enviar ao cliente*, *Reemitir*, *Exportar LEDES* (when enabled), *Cancelar…*; bulk send and LEDES.
 - **Invoice page** (`/invoices/:id`): as the Draft page, plus "Substitui / Substituída por" links, and the cancel dialog that offers the three ways with what each does, in user words ("Os lançamentos continuam na pré-fatura, que volta para ajuste" / "Os lançamentos voltam a ficar disponíveis para a próxima pré-fatura").
 - **Séries de faturas** and **Modelos de fatura** (Administração): list pages with the standard patterns; series page shows next number, last issued, reserved ranges and history.
+- **Empty states** (reference-patterns "Empty state with the primary action"), each saying what fills the list and the next step:
+  - *Minutas:* "Nenhuma minuta ainda. Minutas são emitidas a partir de pré-faturas encaminhadas para minuta." with *Ver pré-faturas encaminhadas*;
+  - *Faturas:* "Nenhuma fatura emitida ainda. Emita a partir de uma pré-fatura encaminhada para faturar ou de minutas aprovadas." with *Ver pré-faturas encaminhadas*; with filters on, "Nenhuma fatura com estes filtros" and *Limpar filtros*;
+  - *Séries de faturas:* "Nenhuma série de numeração. Cada escritório faturador precisa de uma série antes da primeira fatura." with *Nova série*.
+- **First use: numbering not confirmed.** Until the Tenant Admin confirms the numbering (§6.6), the Faturas, Minutas and Pre-bill pages show a banner: "Antes da primeira fatura, confira a numeração: a próxima fatura do escritório São Paulo será 18.345." It has *Conferir numeração* for `invoice-series.manage`; for others it says "Peça ao administrador de faturamento para confirmar a numeração". The issue actions are disabled with the same reason, never a bare 409. A new Tenant with no legacy sees "Crie a série de numeração do escritório" instead.
+- **Tours** (`tour.json`, steps on `data-tour` anchors; `optional` / `only` for state-dependent ones):
+  - issue dialog: the rate switch and its default, the due date, the "first number" summary;
+  - Draft page: *Registrar aprovação*, the deadline badge, *Cancelar minuta e ajustar pré-fatura*;
+  - Invoice page: the three cancel ways, *Reemitir*, the annex reference, PDF versions;
+  - Séries: next number, reserved ranges, *Confirmar numeração* (`only` while unconfirmed);
+  - the lists: tabs, *Prazo vencido*, bulk issue.
 
 Screens never compute an amount; every amount is the server's.
 
@@ -483,7 +521,9 @@ Screens never compute an amount; every amount is the server's.
 - the exchange rate at issue (with `PR` §3.10's guide section, moved here);
 - how the due date is computed from the Payment Terms;
 - Reemitir vs Cancelar e corrigir vs Cancelar e liberar: what happens to the hours, instalments and caps;
-- why amounts on an issued invoice never change, and how to regenerate its PDF.
+- why amounts on an issued invoice never change, and how to regenerate its PDF;
+- why a Pre-bill with many Payors has one time-detail annex, and why each Payor's lines add up exactly to its invoice;
+- why a cancel can wait a few minutes ("lançamentos sendo atualizados").
 
 A Rule Note in the Help Reference (`web/src/help/reference/`, `rulesAsOf` 2026-12-03, sources) for "Fatura de advogado: sem duplicata, sem protesto" (art. 52), approved by the Domain Expert. Help Assistant golden cases for each section (`tests/help-assistant/golden/`).
 
@@ -508,7 +548,7 @@ A Rule Note in the Help Reference (`web/src/help/reference/`, `rulesAsOf` 2026-1
 | `issuance_amount` | ≈ 2 per Invoice (Payors × Matters × kinds) | 60,000 a month; **250,000 for one target Pre-bill** (500 × 500) | 4,000,000 + targets + migrated (≈ 6,000,000 from `FATPASTA`) |
 | `issuance_discount` | ≤ 2 per Matter and Payor | | 5,000,000 |
 | `invoice_document` | 1–3 per Invoice per version | 80,000 a month | 5,000,000 |
-| PDFs in `IFileStore` | 100 KB per Invoice | 3 GB a month; one target Pre-bill's time detail ≈ 50 volumes × 2 MB | 150 GB + migrated BLOBs (§7 O3) |
+| PDFs in `IFileStore` | 100 KB per Invoice | 3 GB a month; one target Pre-bill: annex 50 volumes × ≈ 2 MB = **100 MB once**, plus 500 invoice parts × ≈ 300 KB = 150 MB | 150 GB + migrated BLOBs (§7 O3) |
 | `invoice_event` | ≈ 4 per document | | 15,000,000 |
 | `invoice_series` | 1–3 per office | ≤ 200 | ≤ 200 |
 | Lines read by an issued document | 30 | **1,000,000** (target Pre-bill, `PR` §4) | — |
@@ -520,7 +560,7 @@ A Rule Note in the Help Reference (`web/src/help/reference/`, `rulesAsOf` 2026-1
 - *Mark billed* (Time & Expense): keyset over `prebill_line (prebill_id, id)` (new, or the existing `(prebill_id, matter_position, kind, day, id)` when the plan prefers it), 5,000 ids per transaction: `UPDATE time_entry SET billing_status = 'Billed', invoice_ref = ? , version = version + 1 WHERE id IN (…)` in chunks of 1,000 (Oracle IN limit). 1,000,000 entries = 200 transactions.
 - *Lists:* `invoice (state, issue_date desc, id)`, `(client_id, issue_date, id)`, `(arrangement_id, issue_date, id)`, `(office_id, issue_date, id)`, `(billing_attorney_id, issue_date, id)`, `(series_id, number)` unique, `(prebill_id)`, `(due_date, id)`, `(legacy_key)` unique where not null; `draft_invoice (state, approval_due, id)` for *Prazo vencido* and the same others. Counts per state: one grouped count over `(state, …)` with the filter, first page only. Text search `q` on number and Client name through the Client index (`ILegalDirectory` search, ≤ 200 Client ids, then IN).
 - *Invoice page:* header by key; Matters `issuance_amount (issuance_id, payor_position, matter_position)` keyset 50; lines `prebill_line (prebill_id, matter_position, kind, day, id)` keyset ≤ 200 with the Payor share computed per page.
-- *Document job:* Print Model built from the Issuance and the lines streamed by the same keyset in pages of 2,000, passed to Telerik as an `IEnumerable` that is read once.
+- *Document jobs:* the invoice part reads the Issuance only (≤ 500 Matters); the annex streams the Pre-bill's lines by the same keyset in pages of 2,000, one volume (≤ 20,000 lines) per render, passed to Telerik as an `IEnumerable` read once; a Payor line detail (≤ N lines) reads its Matters' lines and the stored remainder lines (§3.2).
 - *Numbering:* the series row by primary key; reserved ranges by `(series_id, from)` (≤ 100 rows).
 - **Whole-set scans:** none in a request. The Pre-load (§6) and the Parity Run (§6.5) stream whole legacy tables once, ordered, by design.
 
@@ -529,7 +569,9 @@ A Rule Note in the Help Reference (`web/src/help/reference/`, `rulesAsOf` 2026-1
 **Memory per request and job:**
 
 - *Issue unit:* the sections, arrangement lines and snapshot (≤ 5 MB at the target), the in-memory split of one section at a time (≤ 500 parts), insert buffers of 500 rows: **≤ 64 MB at the target, ≤ 8 MB typical**. CPU: `SplitSection` over 500 sections × 500 Payors ≈ 30 ms (`PR` §3.8.4).
-- *Document job:* Telerik holds a report's data in memory while it paginates, so a time-detail part is **cut into volumes of ≤ 20,000 lines** (≈ 400 pages, ≈ 2 MB of PDF): one volume ≈ 20,000 rows × ≈ 1 KB of model ≈ 20 MB of data plus the renderer's page objects, **budget ≤ 400 MB per render, hard cap 512 MB** (measured in the performance suite before the template ships; the volume size is a constant lowered if the measure exceeds it). Volumes are rendered one after another by the same job; the invoice part is ≤ 500 Matters. Two renders per worker at most (`JobLimits`), so ≤ 1 GB per worker for documents.
+- *Document jobs:* Telerik holds a report's data in memory while it paginates, so the annex is **cut into volumes of ≤ 20,000 lines** (≈ 400 pages, ≈ 2 MB of PDF): one volume ≈ 20,000 rows × ≈ 1 KB of model ≈ 20 MB of data plus the renderer's page objects, **budget ≤ 400 MB per render, hard cap 512 MB** (measured in the performance suite before the template ships; the volume size is a constant lowered if the measure exceeds it). An invoice part (≤ 500 Matters) and a Payor line detail (≤ N = 2,000 lines) are far below it (≤ 100 MB).
+  - **How the cap is enforced:** each render runs in a **child process** of `Host.Worker` (`Host.Worker render <job>`), started with `DOTNET_GCHeapHardLimit` = 512 MB, so a render that exceeds it fails alone with an out-of-memory error. The job records `render-memory-exceeded`, retries once with half the volume size, then marks the document `failed`. The worker's own heap and the other jobs are never at risk. The pod's memory limit (Helm) is the outer bound: 2 renders × 512 MB + the worker's 512 MB + headroom = **2 GB**. A pod limit alone was rejected, because exceeding it kills every job of the worker, not one render.
+  - Two renders per worker at most (`JobLimits`).
 - *API:* an Invoice page ≤ 100 KB; a lines page ≤ 200 rows (≈ 60 KB). The browser holds one page of each tab and the virtualized lines grid of `PR` §3.15 (≤ 5 pages of 100). PDFs never pass through the browser's memory (signed link).
 - *E-mail:* attachments only when ≤ 10 MB total, streamed from `IFileStore`.
 
@@ -542,7 +584,9 @@ A Rule Note in the Help Reference (`web/src/help/reference/`, `rulesAsOf` 2026-1
 | Commit transaction (numbers held) | ≤ 100 ms | ≤ 1 s | worker |
 | Mark billed | < 1 s | ≤ 4 min (200 × ≈ 1 s) | worker, after commit |
 | Invoice PDF (invoice part) | ≤ 3 s | ≤ 30 s | worker |
-| Time detail | ≤ 3 s | ≤ 50 volumes × ≤ 40 s ≈ 35 min, in parallel with other Tenants' work | worker |
+| Invoice parts | ≤ 3 s each | 500 × ≤ 3 s = 25 min of render time, ≈ 13 min at 2 renders in parallel | worker |
+| Time-detail annex | ≤ 3 s | **once**: 50 volumes × ≤ 40 s ≈ 35 min of render time, ≈ 17 min at 2 in parallel (was 500 × 35 min with per-Payor detail: the reason for O6) | worker |
+| Payor line detail | ≤ 3 s | not rendered (each Payor has 1,000,000 lines > N) | worker |
 | Bulk issue of 1,000 typical Pre-bills | ≤ 5 min at 2 units in parallel | — | worker |
 | List / page requests | p95 < 300 ms | same | request |
 | Reissue, cancel-and-correct, cancel-and-release (transaction) | < 500 ms | ≤ 2 s (+ item release after commit, ≤ 4 min) | request; item release in the worker |
@@ -556,16 +600,16 @@ Lock waits: `lock_timeout` 5 s (`PR` §3.8.8). The series row is held for ≤ 1 
 - Unit and conformance: `InvoiceSeries.Choose` and allocation with reserved ranges (`tests/conformance/invoice-series.json`); `PaymentTerms.DueDate` (`tests/conformance/due-dates.json`, cases from every branch of `FAT_FN_DATAVENC`, both suites); Issuance materialisation = `SplitSection` on read, to the cent (property test over `PR` §4's random act sequences, then issue).
 - Integration on PostgreSQL and Oracle (CI): issue (draft, invoice, from drafts, with and without rate update), concurrent issues of one office never produce a gap or duplicate (two workers, 200 Invoices, assert numbers = a contiguous range), crash between steps (no number kept), reissue, both cancels with every reversal of §3.7.3, guards, permissions and the amount gate, keyset lists without gaps or repeats.
 - Query budgets (`tests/budgets.json`, `[QueryBudget]`): `GET /api/invoices`, `GET /api/draft-invoices`, `GET /api/invoices/{id}`, `/matters`, `/lines`, `POST /api/prebills/{id}/issue` (the request), reissue and both cancels.
-- Performance suite (weekly): the target Pre-bill issued (budgets above, statements counted), mark billed of 1,000,000 entries, one 20,000-line time-detail volume (time and peak memory), bulk issue of 1,000 typical Pre-bills.
+- Performance suite (weekly): the target Pre-bill issued (budgets above, statements counted), mark billed of 1,000,000 entries, one 20,000-line annex volume (time and peak memory in the child process), one 2,000-line Payor line detail, the LEDES stream of a 1,000,000-line Payor file (≤ 32 MB), bulk issue of 1,000 typical Pre-bills.
 - e2e: issue dialog, draft approval and invoice from draft, send (Mailpit), reissue, cancel-and-correct, the tours.
 
 ## 5. Acceptance Examples
 
 All data synthetic. Amounts in BRL unless said; `PrebillMath` rounding (`PE` §3.6). Office SP is office 1; its series: standard next 18.345, reserved range 18.400–18.499; foreign-currency next 900.121; draft next 731.
 
-1. **Draft required, two Payors.** Arrangement A (`draftRequired`, 5 days), Payors Empresa Fictícia 60% and Fictícia Holding 40%. Pre-bill P1: fees 10.000,00, discount 10% → net 9.000,00, *Encaminhada para minuta*. *Emitir minuta* on 2027-01-05 → Draft Invoices **731** (5.400,00) and **732** (3.600,00), *Aguardando aprovação*, deadline 2027-01-10; P1 *Minuta emitida*. *Registrar aprovação* on both → *Aprovada*. *Emitir fatura* (rate kept by default) → Invoices **18.345** (5.400,00) and **18.346** (3.600,00), same Issuance; Drafts *Faturada*; P1 *Faturada*; series next 18.347.
+1. **Draft required, two Payors.** Arrangement A (`draftRequired`, 5 days), Payors Empresa Fictícia 60% and Fictícia Holding 40%. Pre-bill P1: fees 10.000,00, discount 10% → net 9.000,00, *Encaminhada para minuta*. *Emitir minuta* on 2027-01-05 → Draft Invoices **731** (5.400,00) and **732** (3.600,00), *Aguardando aprovação*, deadline 5 **business days** later by `IBusinessDays` of office SP: 2027-01-06, 07, 08, 11, 12 → **2027-01-12** (Tuesday; the weekend is skipped); P1 *Minuta emitida*. *Registrar aprovação* on both → *Aprovada*. *Emitir fatura* (rate kept by default) → Invoices **18.345** (5.400,00) and **18.346** (3.600,00), same Issuance; Drafts *Faturada*; P1 *Faturada*; series next 18.347.
 2. **Approval missing.** As 1, only 731 approved, `billing.draftApprovalRequired` on: *Emitir fatura* refused, "Aguardando aprovação de 1 de 2 minutas" (`drafts-not-approved`).
-3. **Payor cent.** Pre-bill net 1.000,01, Payors 50/50 → Invoices 500,01 (first Payor, the tie rule of ADR-0055) and 500,00; Σ = 1.000,01.
+3. **Payor cent.** Pre-bill net 1.000,01, Payors 50/50: each `Money.Round(500,005)` = 500,01, Σ 1.000,02, remainder −0,01 to the largest share, tied, so to the first Payor (`PE` §3.6 `Allocation.Spread`) → Invoices **500,00** and **500,01**; Σ = 1.000,01.
 4. **Rate updated at issue.** Arrangement in BRL, Rate Table in USD, "Data do câmbio" = issue date. Pre-bill P2 fees USD 10.000,00 at the frozen rate 5,0000 (of 2026-11-30) → 50.000,00; discount 10% → 45.000,00. Issued straight to Invoice on 2027-01-05 with *Atualizar câmbio* on; PTAX of 2027-01-04 = 5,2000 → fees 52.000,00, discount 5.200,00, net **46.800,00**; Payors 60/40 → **28.080,00** / **18.720,00**; `issuance_exchange_rate` USD→BRL 5,2000 of 2027-01-04. The Invoices are in BRL, the Functional Currency, so they take the **standard** series (18.347, 18.348), not the foreign-currency one.
 5. **Rate kept from an approved Draft.** As 4 but via Drafts issued on 2026-12-01 at 5,0000 (net 45.000,00, approved). Invoice issued on 2027-01-05 with the default (off): net **45.000,00**, the Drafts' Issuance reused. Turning it on shows "Os valores serão diferentes da minuta aprovada: 45.000,00 → 46.800,00" and asks again.
 6. **Foreign-currency series.** Arrangement in USD at office SP with `foreign-currency` series: its Invoice takes **900.121**, and the standard series doesn't move.
@@ -578,9 +622,9 @@ All data synthetic. Amounts in BRL unless said; `PrebillMath` rounding (`PE` §3
 13. **Recall after the draft.** Draft 733 sent; the Client asks to remove 3 hours from a Matter. *Cancelar minuta e ajustar pré-fatura* with instruction → Drafts 733 (and its sibling) *Cancelada*; the Pre-bill *Em ajuste*, banner with the instruction; after review and forward, the new Drafts are **735, 736** (734 was taken meanwhile by another Pre-bill).
 14. **Due date by Payment Terms.** Terms: 10 days after issue, then day 15 or 30. Issue 2027-01-05 → reference 2027-01-15 → day 15 → due **2027-01-15** (Friday, business day). Issue 2027-01-21 → reference 2027-01-31; day 30 (2027-01-30) is before it, so the smallest day of the next month, 15 → **2027-02-15** (Monday; next-business-day check keeps it).
 15. **Default due date.** No terms; `billing.defaultDueDays.national` = 30. Issue 2027-01-05 → 2027-02-04 (Thursday) → **2027-02-04**.
-16. **Zero Invoice.** Arrangement with a per-invoice cap of 0 left (exhausted, `billWhenCapExhausted` on): net 0,00 → Invoice issued at 0,00 so the entries are billed; a negative net is refused `net-not-positive`.
-17. **Document.** Invoice 18.345 in en (Payor override): template *Horas detalhadas* v3, parts invoice + time detail (40 lines, 1 volume); `invoice_document` v1 ready; *Gerar documento de novo* after template v4 → v2; the send event on 2027-01-06 names v1.
-18. **Target Pre-bill.** 1,000,000 lines, 500 Matters, 500 Payors: issue unit ≤ 20 s; 500 Invoices with consecutive numbers; 250,000 `issuance_amount` rows; entries marked billed ≤ 4 min; each Invoice's time detail cut into volumes of ≤ 20,000 of its lines.
+16. **Zero Invoice.** Arrangement whose overall cap is exhausted, with `billing.billWhenCapExhausted` on (the pilot's `EMIPREFATLIMTOTALEXCEDIDO = S`, `M3` §3.4): net 0,00 → Invoice **18.507** issued at 0,00 so the entries are billed (§7 O7); a negative net is refused `net-not-positive`.
+17. **Document.** Invoice 18.345 in en (Payor override): template *Horas detalhadas* v3. P1 has 40 lines and two Payors, so each Payor's lines (40) are ≤ N: parts invoice + Payor line detail with its 60% shares, adding up to 5.400,00 gross; no annex; `invoice_document` v1 ready; *Gerar documento de novo* after template v4 → v2; the send event on 2027-01-06 names v1.
+18. **Target Pre-bill.** 1,000,000 lines, 500 Matters, 500 Payors: issue unit ≤ 20 s; 500 Invoices with consecutive numbers; 250,000 `issuance_amount` rows; entries marked billed ≤ 4 min; one time-detail annex of 50 volumes (1,000,000 lines at 100%) shared by the 500 Invoices, each Invoice printing its share per Matter and the annex reference; no Payor line detail (1,000,000 > N).
 19. **LEDES.** Invoice 18.347 of an e-billing arrangement (1998B), Payor PO "PO-55": INVOICE_NUMBER "18347" (no prefix), INVOICE_TOTAL = the Payor's Issuance total 28.080,00; `total-mismatch` absent.
 20. **Pre-load continuity.** Legacy office 1: `RCR.FATURA` max national 18.344, reserved 18.400–18.499 in `FAT_EXCESSAO_NUMFAT`, `DIFNUMFATINTER = S`, `NUMINIFATINTER` 900.000, max foreign 900.120; `FATURAMINUTA` max (`CONFERENCIA = 'N'`) 730. Pre-load → series standard next **18.345**, foreign-currency next **900.121**, draft next **731**, reserved range copied (as this section's setup).
 21. **Parity.** Legacy invoice 18.200 (office 1, pre-bill 7001): `VALOR_FAT_H` 1.575,00, `DESCONTO` 157,50, `DATA_VENC` 2026-10-15; ours from the replay: 1.575,00, 157,50, due date from the migrated terms 2026-10-15 → `equal`.
@@ -626,7 +670,7 @@ Per office: series `standard` next = `MAX(NUMERO) + 1` over the national band (a
 
 ### 6.4 Documents (BLOBs)
 
-*Default, owner to confirm (§7 O3):* each `IMAGEM` BLOB of the invoice and minuta tables is streamed (one row at a time, `OracleDataReader` with `InitialLOBFetchSize = 0` and a stream read, never the whole LOB in memory) to `IFileStore` at `tenants/{slug}/invoices/legacy/{orgncodig}/{numero}/{part}.pdf`, recorded as `invoice_document` version 0 (`origin = legacy`, SHA-256). Resumable by legacy key; skips documents already stored with the same hash. The Readiness Scan reports count and total size per table first (`DBMS_LOB.GETLENGTH` sums, no content read).
+*Default, owner to confirm (§7 O3):* each `IMAGEM` BLOB of the invoice and minuta tables is streamed (one row at a time, `OracleDataReader` with `InitialLOBFetchSize = 0` and a stream read, never the whole LOB in memory) through `IFileStore.OpenWriteAsync`, the multipart upload of 8 MB parts (ADR-0048 §5), so memory stays at one part whatever the size, to `tenants/{slug}/invoices/legacy/{orgncodig}/{numero}/{part}.pdf`, recorded as `invoice_document` version 0 (`origin = legacy`, SHA-256). Resumable by legacy key; skips documents already stored with the same hash. **Size limit per file: 200 MB** (Tenant-overridable in the run's settings); a larger LOB is not copied: its archive row keeps the metadata and length, and a Data Issue `legacy-document-too-large` names the invoice, for the firm to export it by hand before the Cutover. An upload that fails mid-way is aborted (no partial file) and retried on the next run. The Readiness Scan reports count and total size per table first (`DBMS_LOB.GETLENGTH` sums, no content read).
 
 ### 6.5 Invoice-total Parity Run (extends `PE` §7.1, ADR-0055 §7)
 
@@ -660,6 +704,8 @@ Each cites what was checked and why it is not enough. Defaults stand until answe
 - **O3. Migrate the legacy invoice PDFs?** Checked: SISJURI keeps each document as a BLOB per invoice (`RCR.IMAGEM_REL` and six others, REL:140-168); LegalDesk 12 keeps them in its GED (`ImportarControleOrcamentario.cs:157-224`). Their size is unknown until the Readiness Scan. Options: **(a)** stream them to `IFileStore` and show them on the migrated Invoice (§6.4); (b) archive only (the archive row without the BLOB, so they are lost to users); (c) (a) for the last *N* years. **Recommendation (a)**, with the size reported first; reprinting an old invoice is a daily request and the legacy can't be kept running after the Cutover (ADR-0001).
 - **O4. Built-in grants** of §3.13, notably Faturista with reissue but not cancel, and the Sócio revisor seeing the Drafts of their Pre-bills.
 - **O5. Issue all Payors together** (default) **or one Payor at a time.** Checked: SISJURI's queue selects invoice rows per Payor and can bill a minuta only when `PERCENTUAL = 100` (`EmissaoFaturaSelecaoFA.pas:360-365`), so in practice per pré-fatura; the Cap Ledger, periods and the leftover cent are per Pre-bill (`M3`, ADR-0055). **Recommendation: together**; a single Payor's correction is *Reemitir*.
+- **O6. Time detail when a Pre-bill has many Payors.** Checked: SISJURI prints each Payor's invoice with its own report and its items at the Payor's percentage (`SSJR.TIME_SHEET_FATURA.PERCENTUAL`, ATU:12600-12617; `pdGeraRelatorioFaturamento`, UF:1880-1901); LegalDesk 12's report reads the pré-fatura's lines (`Faturamento TimeSheet.trdp`, parameter `PreFatura`, I04:20223-20235). Neither was built for 1,000,000 lines × 500 Payors: per-Payor detail would be 500 renders of 50 volumes each (≈ 290 render-hours, 50 GB). Options: (a) the full lines at 100% on every Payor's Invoice; (b) each Payor's own share of every line; (c) **a shared annex per Pre-bill with all lines at 100% (worked and billed), each Invoice with its share per Matter and a reference to the annex, and per-Payor line detail with its shares only when that Payor's lines are ≤ N** (Tenant Setting `billing.payorLineDetailMax`, default 2,000). **Recommendation (c)** (§3.8.1): a typical one- or two-Payor Pre-bill prints exactly as (b), and the target Pre-bill renders the detail once (≈ 17 min, 100 MB).
+- **O7. Zero-amount Invoices.** Checked: SISJURI refuses a minuta whose net is not positive (`TBI_MINUTA_VALIDA_VALORES`, ATU:11189-11280), but at the pilot `EMIPREFATLIMTOTALEXCEDIDO = S` bills Casos whose cap is exhausted, at 0,00, so their entries are billed (`M3` §3.4; owner decision in M3, `billing.billWhenCapExhausted`); a Misto period with no excess also gives a zero Pre-bill (`M3` §7 question 2). Options: **(a)** issue and number zero Invoices like any other (the Client sees the hours the cap covered, and the numbering shows every billing act); (b) a Tenant Setting `billing.numberZeroInvoices` (default on) which, off, closes a zero Pre-bill as *Faturada* with an unnumbered "Demonstrativo" document instead. **Recommendation (a)**, as at the pilot; (b) only if a firm asks.
 
 **Domain Expert** (researched; each says what the code doesn't settle):
 
@@ -675,8 +721,8 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
 1. **This Spec and the glossary entries** *(internal)*.
 2. **Invoice Numbering Series and Payment Terms** *(feature)*: `invoice_series`, reserved ranges, `InvoiceSeries.Choose` and allocation with conformance; Administração › Séries de faturas; Payment Terms on Client defaults, arrangement and Payor override (list fields), `PaymentTerms.DueDate` with conformance; Tenant Settings `billing.defaultDueDays.*`, `billing.draftApprovalRequired`; their Pre-load (§6.2 last rows, §6.3). Examples 6, 7, 14, 15, 20.
 3. **Issuance and Draft Invoices** *(feature)*: `issuance*` tables, the issue job (steps 1-6) for Drafts, Pre-bill states *Emitindo* / *Minuta emitida*, the rate at issue (`PR` step 15 folds in here), approve / undo, *Cancelar minuta e ajustar pré-fatura* (O2), Minutas list and page, permissions `invoices.view`, `draft-invoices.*`. Examples 1 (draft half), 2, 3, 4, 13.
-4. **Invoices** *(feature)*: issue from Pre-bill and from approved Drafts, *Faturada*, instalments, periods, Cap Ledger `Consume`, outbox `InvoicesIssued`, Time & Expense `MarkBilledAsync`, Faturas list and page, `invoices.issue`. Examples 1, 5, 8, 18 (issue part).
-5. **Documents** *(feature)*: Invoice Print Model v1, built-in templates (three languages), `invoice_template` and upload, the `invoice-document` job with volumes, PDF/A, `IFileStore`, signed downloads, regenerate, preview; performance case of a 20,000-line volume. Example 17.
+4. **Invoices** *(feature)*: issue from Pre-bill and from approved Drafts, *Faturada*, instalments, periods, Cap Ledger `Consume`, outbox `InvoicesIssued`, the item-status generation and `MarkBilledAsync` (§3.4.1, with its property test), `PayorLineShares` and its conformance file, the `PR` §3.8.8 lock levels 2a and 9 with a concurrency test per new path, Faturas list and page (empty states, the numbering banner), `invoices.issue`. Examples 1, 3, 5, 8, 16, 18 (issue part).
+5. **Documents** *(feature, after O6)*: Invoice Print Model v1, built-in templates (three languages), `invoice_template` and upload, the `invoice-document` job in a memory-capped child process, the time-detail annex in volumes and the Payor line detail under N, PDF/A, `IFileStore`, signed downloads, regenerate, preview; performance case of a 20,000-line volume. Example 17.
 6. **Send to the Client** *(feature)*: e-mail to Invoice Contacts, `invoices.send`, Tenant message template. 
 7. **Reissue and cancels** *(feature, after O1)*: §3.7.1-§3.7.3, guards and `IInvoiceCancelGuard`, Cap Ledger `Unconsume` / `Release`, `UnmarkBilledAsync` / `ReleaseBilledAsync`. Examples 9-12.
 8. **LEDES from Invoices** *(feature)*: `EB` Part B wired to the Issuance; Draft preview. Example 19.
@@ -686,4 +732,4 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
 12. **Cutover numbering confirmation** *(feature)*: §6.6.
 13. **Hand-off contracts for M6/M7** *(internal)*: `IInvoiceDirectory`, `InvoicesCanceled`, guard registration tests. (Can ship with step 4 if small.)
 
-Steps 2, 3 and 5 can run in parallel; 4 needs 2 and 3; 7 needs 4 and O1; 9-11 need 2 and 4.
+Steps 2, 3 and 5 can run in parallel; 4 needs 2 and 3; 7 needs 4 and O1; 9-11 need 2 and 4. The `PR` §3.8.8 amendment (levels 2a and 9) ships with step 3, the first path that takes them.
