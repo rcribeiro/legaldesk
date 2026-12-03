@@ -188,7 +188,7 @@ Na página do caso, o revisor do caso (ou quem pode revisar qualquer pré-fatura
 
 **Vários de uma vez.** Marque lançamentos (ou todos os carregados, na caixa do título) e use a barra de ações: cada lançamento é tratado separadamente, e o aviso diz quantos foram alterados e por que os outros não. Se outro revisor alterou o caso enquanto você o via, a tela avisa, recarrega os lançamentos e nada é salvo; confira e repita.
 
-**Teclado.** Clique numa célula ou use as setas para andar como numa planilha: ↑ e ↓ andam pelos lançamentos, ← e → pelas células; Home e End vão ao início e ao fim da linha; PgUp e PgDn andam uma tela; Ctrl + Home e Ctrl + End vão ao primeiro e ao último lançamento. Espaço marca; Shift + ↑ / ↓ estende a marcação; Enter altera o tempo (na coluna Descrição, a descrição); Shift + Enter, a descrição; R marca como revisado; N, como não cobrável; Esc cancela; ? mostra os atalhos.
+**Teclado.** Clique numa célula ou use as setas para andar como numa planilha: ↑ e ↓ andam pelos lançamentos, ← e → pelas células; Home e End vão ao início e ao fim da linha; PgUp e PgDn andam uma tela; Ctrl + Home e Ctrl + End vão ao primeiro e ao último lançamento. Espaço marca; Shift + ↑ / ↓ estende a marcação; Enter altera o tempo (na coluna Descrição, a descrição); Shift + Enter, a descrição; R marca como revisado; N, como não cobrável; Esc cancela; ? mostra os atalhos. R, N e ? são atalhos de uma tecla: com eles desligados na **Ajuda**, use os botões da barra.
 
 ## Instruções e textos da fatura
 

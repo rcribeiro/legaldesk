@@ -188,7 +188,7 @@ On the matter's page, the matter's reviewer (or someone who reviews any prebill)
 
 **Many at once.** Check entries (or all the loaded ones, in the header's box) and use the action bar: each entry is handled on its own, and the message says how many changed and why the others didn't. If another reviewer changed the matter while you were viewing it, the page says so, reloads the entries and saves nothing; check them and try again.
 
-**Keyboard.** Click a cell or use the arrows to move as in a spreadsheet: ↑ and ↓ move between entries, ← and → between cells; Home and End go to the start and end of the row; PgUp and PgDn move a screen; Ctrl + Home and Ctrl + End go to the first and last entry. Space checks; Shift + ↑ / ↓ extends the selection; Enter changes the time (in the Narrative column, the narrative); Shift + Enter, the narrative; R marks reviewed; N, non-billable; Esc cancels; ? shows the shortcuts.
+**Keyboard.** Click a cell or use the arrows to move as in a spreadsheet: ↑ and ↓ move between entries, ← and → between cells; Home and End go to the start and end of the row; PgUp and PgDn move a screen; Ctrl + Home and Ctrl + End go to the first and last entry. Space checks; Shift + ↑ / ↓ extends the selection; Enter changes the time (in the Narrative column, the narrative); Shift + Enter, the narrative; R marks reviewed; N, non-billable; Esc cancels; ? shows the shortcuts. R, N and ? are one-key shortcuts: with them turned off in **Help**, use the toolbar buttons.
 
 ## Instructions and invoice texts
 

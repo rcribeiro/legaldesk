@@ -188,7 +188,7 @@ En la página del asunto, el revisor del asunto (o quien revisa cualquier prefac
 
 **Varios a la vez.** Marca registros (o todos los cargados, en la casilla del título) y usa la barra de acciones: cada registro se trata por separado, y el aviso dice cuántos cambiaron y por qué los otros no. Si otro revisor cambió el asunto mientras lo veías, la pantalla lo avisa, recarga los registros y no guarda nada; revísalos y repite.
 
-**Teclado.** Haz clic en una celda o usa las flechas para moverte como en una planilla: ↑ y ↓ recorren los registros, ← y → las celdas; Home y End van al inicio y al fin de la fila; PgUp y PgDn avanzan una pantalla; Ctrl + Home y Ctrl + End van al primer y al último registro. Espacio marca; Shift + ↑ / ↓ extiende la selección; Enter cambia el tiempo (en la columna Descripción, la descripción); Shift + Enter, la descripción; R marca como revisado; N, como no facturable; Esc cancela; ? muestra los atajos.
+**Teclado.** Haz clic en una celda o usa las flechas para moverte como en una planilla: ↑ y ↓ recorren los registros, ← y → las celdas; Home y End van al inicio y al fin de la fila; PgUp y PgDn avanzan una pantalla; Ctrl + Home y Ctrl + End van al primer y al último registro. Espacio marca; Shift + ↑ / ↓ extiende la selección; Enter cambia el tiempo (en la columna Descripción, la descripción); Shift + Enter, la descripción; R marca como revisado; N, como no facturable; Esc cancela; ? muestra los atajos. R, N y ? son atajos de una tecla: si los desactivas en **Ayuda**, usa los botones de la barra.
 
 ## Instrucciones y textos de la factura
 
