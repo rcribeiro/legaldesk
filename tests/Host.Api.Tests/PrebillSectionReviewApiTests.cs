@@ -130,15 +130,9 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         }
 
         // Bulk conclude marks entries in the request: more lines than the limit are refused, telling the User to choose fewer sections.
-        PrebillSectionReview.MaxBulkConcludeLines = 3;
-        try
-        {
-            Assert.Equal("too-many-lines", (string)(await PostAsync(diego, $"/api/prebills/{prebill}/sections/conclude", new { state = "open", expectedCount = 2 }, (HttpStatusCode)422))["problems"]![0]!["code"]!);
-        }
-        finally
-        {
-            PrebillSectionReview.MaxBulkConcludeLines = 30_000;
-        }
+        s.Options.MaxBulkConcludeLines = 3;
+        Assert.Equal("too-many-lines", (string)(await PostAsync(diego, $"/api/prebills/{prebill}/sections/conclude", new { state = "open", expectedCount = 2 }, (HttpStatusCode)422))["problems"]![0]!["code"]!);
+        s.Options.MaxBulkConcludeLines = 30_000;
 
         // Bulk conclude by filter: the count the User saw must still hold; then every open section concludes and the Pre-bill rolls up.
         var refused = await diego.PostAsJsonAsync($"/api/prebills/{prebill}/sections/conclude", new { state = "open", expectedCount = 5 }, ct);
@@ -172,7 +166,7 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         // other at its start (2 open sections each), so neither locked the header: M2 finds out at the totals row that it closed the last
         // section, rolls back and runs again with the header first.
         var m2 = Guid.Parse(s.M2);
-        var attempts = await PausedAsync(m2, ct,
+        var attempts = await PausedAsync(s.Options, m2, ct,
             () => diego.PostAsJsonAsync($"/api/prebills/{prebill}/sections/{s.M2}/conclude", new { }, ct),
             () => PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M3}/conclude", new { restriction = "Conferir horas" }, HttpStatusCode.OK));
         Assert.Equal([false, true], attempts.Where(a => a.Matter == m2).Select(a => a.WithHeader));
@@ -199,7 +193,7 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         // (M3) rolls the Pre-bill up and commits meanwhile. The reopen then sees Revisada under the totals row's lock and runs again with
         // the header: the Pre-bill is back in review, never left Revisada with an open section.
         var m1 = Guid.Parse(s.M1);
-        var attempts = await PausedAsync(m1, ct,
+        var attempts = await PausedAsync(s.Options, m1, ct,
             () => diego.PostAsJsonAsync($"/api/prebills/{prebill}/sections/{s.M1}/reopen", new { }, ct),
             async () =>
             {
@@ -214,17 +208,53 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         Assert.Equal(2, await db.PrebillEvents.CountAsync(e => e.PrebillId == prebill && e.Kind == PrebillEventKind.RolledUp, ct));
     }
 
+    [Fact(Timeout = 180_000)]
+    public async Task A_reviewer_delegated_away_while_writing_an_instruction_is_refused_under_the_lock()
+    {
+        var s = await SetupAsync("pr_sections_instr");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var prebill = await GenerateAsync(s);
+        var bruno = s.As("bruno.lawyer");
+
+        // Bruno's instruction on his M2 passes the unlocked check and waits before the section's lock; meanwhile the admin delegates M2
+        // to Carla. Checked again under the lock, the write is refused and nothing is saved.
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        s.Options.BeforeInstructionLock = async _ =>
+        {
+            reached.TrySetResult();
+            await release.Task;
+        };
+        try
+        {
+            var write = bruno.PostAsJsonAsync($"/api/prebills/{prebill}/instructions", new { level = "Matter", kind = "Instruction", matterId = s.M2, text = "Conferir" }, ct);
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
+            s.Options.BeforeInstructionLock = null;
+            await PostAsync(s.Admin, $"/api/prebills/{prebill}/sections/{s.M2}/delegate", new { professionalId = s.Carla }, HttpStatusCode.OK);
+            release.SetResult();
+            Assert.Equal(HttpStatusCode.Forbidden, (await write).StatusCode);
+        }
+        finally
+        {
+            release.TrySetResult();
+            s.Options.BeforeInstructionLock = null;
+        }
+
+        Assert.Empty((await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/instructions?matterId={s.M2}", ct))!["items"]!.AsArray());
+    }
+
     /// <summary>
     /// Starts <paramref name="paused"/>, holds it inside its transaction (its section locked, before the totals row) until
     /// <paramref name="meanwhile"/> is done, then lets it finish; returns every attempt the section acts made, in order.
     /// </summary>
     private static async Task<List<(Guid Matter, bool WithHeader)>> PausedAsync(
-        Guid matter, CancellationToken ct, Func<Task<HttpResponseMessage>> paused, Func<Task> meanwhile)
+        PrebillReviewOptions options, Guid matter, CancellationToken ct, Func<Task<HttpResponseMessage>> paused, Func<Task> meanwhile)
     {
         var attempts = new List<(Guid Matter, bool WithHeader)>();
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        PrebillSectionReview.BeforeTotalsForTests = async (m, withHeader) =>
+        options.BeforeTotals = async (m, withHeader) =>
         {
             lock (attempts)
             {
@@ -249,7 +279,7 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         finally
         {
             release.TrySetResult();
-            PrebillSectionReview.BeforeTotalsForTests = null;
+            options.BeforeTotals = null;
         }
 
         lock (attempts)
@@ -328,7 +358,8 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
     {
         var ct = TestContext.Current.CancellationToken;
         var baseFactory = new ApiFactory(database);
-        var factory = baseFactory.WithWebHostBuilder(b => b.ConfigureTestServices(services => services.AddSingleton(TestJob.Options)));
+        var options = new PrebillReviewOptions();
+        var factory = baseFactory.WithWebHostBuilder(b => b.ConfigureTestServices(services => services.AddSingleton(TestJob.Options).AddSingleton(options)));
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, ct);
@@ -383,7 +414,7 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
             otherReviewerIds = new[] { xavier, carla },
         }, ct), ct);
         var activity = await Id(api.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct), ct);
-        return new Setup(baseFactory, factory, api, ct, tenant, m1, m2, m3, worker, carla, bruno, marina, xavier, diego, activity);
+        return new Setup(baseFactory, factory, api, ct, tenant, m1, m2, m3, worker, carla, bruno, marina, xavier, diego, activity, options);
     }
 
     private static string Cpf(int n)
@@ -401,7 +432,7 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
 
     private sealed record Setup(
         ApiFactory Base, WebApplicationFactory<Program> Factory, HttpClient Admin, CancellationToken Ct, string Tenant, string M1, string M2, string M3,
-        string Worker, string Carla, string Bruno, string Marina, string Xavier, string Diego, string Activity) : IAsyncDisposable
+        string Worker, string Carla, string Bruno, string Marina, string Xavier, string Diego, string Activity, PrebillReviewOptions Options) : IAsyncDisposable
     {
         public AsyncServiceScope Scope() => Factory.Services.CreateTenantScope(Tenant);
 

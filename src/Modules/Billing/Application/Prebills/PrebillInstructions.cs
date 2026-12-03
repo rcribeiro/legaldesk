@@ -21,7 +21,8 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// may edit the section. Until Section Reviewers arrive (plan step 7), that is a <c>prebills.review-edit</c> holder too.
 /// </para>
 /// </summary>
-internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory matters, IPrebillItems items, IProfessionalDirectory professionals, BillingClock clock)
+internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory matters, IPrebillItems items, IProfessionalDirectory professionals, BillingClock clock,
+    PrebillReviewOptions options)
 {
     public const int PageSizeMax = 50;
 
@@ -214,7 +215,7 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
                 db.PrebillEvents.Add(PrebillEvent.Record(id, PrebillEventKind.Instruction, actor.Login, now, version, detail: Json(detail)));
                 await db.SaveChangesAsync(ct);
                 return Outcome<bool>.Ok(true);
-            }, ct);
+            }, ct, SectionWriter(actor));
             return Succeeded(written) ? Outcome<IReadOnlyList<PrebillInstructionView>>.Ok(await ViewsAsync(created, ct)) : As<IReadOnlyList<PrebillInstructionView>>(written);
         }
         catch (DbUpdateException)
@@ -280,7 +281,7 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
             db.PrebillEvents.Add(PrebillEvent.Record(id, PrebillEventKind.Instruction, actor.Login, now, version, detail: Json(Detail(instruction, "edited", before, text))));
             await db.SaveChangesAsync(ct);
             return Outcome<bool>.Ok(true);
-        }, ct);
+        }, ct, SectionWriter(actor));
         return Succeeded(outcome) && edited is not null ? Outcome<PrebillInstructionView>.Ok((await ViewsAsync([edited], ct))[0]) : As<PrebillInstructionView>(outcome);
     }
 
@@ -320,7 +321,7 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
             db.PrebillEvents.Add(PrebillEvent.Record(id, PrebillEventKind.Instruction, actor.Login, clock.Now, prebillVersion, detail: Json(Detail(instruction, "deleted", instruction.Text, null))));
             await db.SaveChangesAsync(ct);
             return Outcome<bool>.Ok(true);
-        }, ct);
+        }, ct, SectionWriter(actor));
     }
 
     /// <summary>
@@ -524,8 +525,13 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
     /// re-reads what it checks (the count, the text, the row's version) and saves. Committed only when the body succeeds; a lock held
     /// longer than 5 s answers <c>busy</c>.
     /// </summary>
-    private async Task<Outcome<T>> WriteAsync<T>(Guid id, IReadOnlyCollection<int>? positions, Func<int, Task<Outcome<T>>> body, CancellationToken ct)
+    private async Task<Outcome<T>> WriteAsync<T>(Guid id, IReadOnlyCollection<int>? positions, Func<int, Task<Outcome<T>>> body, CancellationToken ct, Actor? sectionWriter = null)
     {
+        if (options.BeforeInstructionLock is { } hook)
+        {
+            await hook(id);
+        }
+
         db.ChangeTracker.Clear();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         try
@@ -536,6 +542,13 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
             if (header.State != PrebillState.InReview)
             {
                 return NotInReview<T>();
+            }
+
+            // A section's reviewer was checked without a lock: a conclusion or a delegation since then may have taken the section from
+            // them. Again under the sections' locks, which every such act takes too (§3.8.8).
+            if (sectionWriter is not null && positions is not null && !await MayEditSectionsAsync(id, positions, sectionWriter, ct))
+            {
+                return new(default, [], Forbidden: true);
             }
 
             var outcome = await PrebillLocks.GuardAsync(() => body(header.Version));
@@ -602,6 +615,9 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
         PrebillInstructionLevel.Payor => "payorPosition",
         _ => "text",
     };
+
+    /// <summary>The actor whose section rights a write checks again under its locks: null for a review-edit holder, who needs no check.</summary>
+    private static Actor? SectionWriter(Actor actor) => actor.Can(Permissions.PrebillsReviewEdit) ? null : actor;
 
     /// <summary>Who may change or delete an existing instruction (spec §3.7): by its level, and for a section's rows its sections.</summary>
     private Task<bool> MayWriteAsync(Guid id, WriteTarget target, Actor actor, CancellationToken ct) =>
