@@ -89,7 +89,7 @@ export function NotificationBell() {
       <Popover.Trigger asChild>
         <Button
           variant="header"
-          className="relative h-[50px] w-[50px] p-0"
+          className="relative h-[50px] w-11 p-0 sm:w-[50px]"
           aria-label={label}
           title={label}
           data-tour="notification-bell"

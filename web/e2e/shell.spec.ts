@@ -90,4 +90,27 @@ test.describe("on a phone", () => {
     await expect(page).toHaveURL(/\/clients$/);
     await expect(clients).toBeHidden();
   });
+
+  test("every header action stays on screen, with no sideways scroll", async ({ page }) => {
+    // A lawyer has the most header actions: New, Timer, notifications, help and the account menu.
+    await signIn(page, "bruno.lawyer");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    for (const action of [
+      page.getByRole("button", { name: "Abrir menu" }),
+      page.locator("[data-tour='notification-bell']"),
+      page.getByRole("button", { name: "Ajuda" }),
+      page.getByTestId("account-menu"),
+    ]) {
+      await expect(action).toBeInViewport({ ratio: 1 });
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    await page.getByRole("button", { name: "Ajuda" }).click();
+    await expect(page.getByTestId("help-panel")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // The Active Profile moves into the account menu.
+    await page.getByTestId("account-menu").click();
+    await expect(page.getByTestId("profile-switcher").getByRole("button")).toContainText("Advogado");
+  });
 });

@@ -1,0 +1,28 @@
+import type { ApiResult } from "@/api/http";
+
+type Get = <T>(path: string) => Promise<ApiResult<T>>;
+
+/** One answer per signed-in User and app load: the menu and every page that asks share it. */
+let cached: { login: string; answer: Promise<unknown> } | null = null;
+
+/**
+ * The signed-in User's Professional (`GET /api/professionals/me`), or null when the User is none: the API answers 404 then
+ * (a Faturista, a Tenant Admin without timekeeping), which is an answer, not an error, so it is kept like any other and never
+ * asked again on the next page. Another failure (network, 5xx) is not kept, so a later page asks again.
+ */
+export function loadMyProfessional<T>(get: Get, login: string): Promise<T | null> {
+  if (cached?.login !== login) {
+    const answer = get<T>("/api/professionals/me").then((r) => {
+      if (r.ok) return r.data;
+      if (r.status !== 404 && cached?.answer === answer) cached = null;
+      return null;
+    });
+    cached = { login, answer };
+  }
+  return cached.answer as Promise<T | null>;
+}
+
+/** After a Professional is created or changed, the next ask reads it again (it may be the signed-in User's own). */
+export function forgetMyProfessional() {
+  cached = null;
+}
