@@ -30,7 +30,8 @@ public sealed record PayorTotalChange(Guid PayorId, int PayorPosition, decimal G
 public sealed record PrebillTotalsNow(decimal FeesGross, decimal Discounts, decimal FeesNet, decimal Total, int Lines, int Minutes, bool Recalculating);
 
 /// <summary>The act was applied; <paramref name="RespreadNeeded"/>: call <see cref="PrebillRecompute.AfterCommitAsync"/> once committed.</summary>
-public sealed record RecomputeDone(IReadOnlyList<SectionAmounts> Sections, PrebillTotalsNow Totals, IReadOnlyList<PayorTotalChange> Payors, bool RespreadNeeded) : RecomputeOutcome;
+/// <param name="Spanning">The terms span Matters: the act left the Pre-bill dirty (a job runs, or <see cref="PrebillRespreadKick"/> starts one).</param>
+public sealed record RecomputeDone(IReadOnlyList<SectionAmounts> Sections, PrebillTotalsNow Totals, IReadOnlyList<PayorTotalChange> Payors, bool RespreadNeeded, bool Spanning = false) : RecomputeOutcome;
 
 /// <summary>
 /// The incremental recompute of a Pre-bill in review (docs/specs/prebill-review.md §3.8.2): an act's lines change their rounding groups by
@@ -40,7 +41,7 @@ public sealed record RecomputeDone(IReadOnlyList<SectionAmounts> Sections, Prebi
 /// Locks follow §3.8.8: its sections (3), a re-read of the header without a lock, its groups and lines (5), Payor totals (6), totals (8).
 /// O(edited lines + the touched sections' groups); never reads another section or any line.
 /// </summary>
-internal sealed class PrebillRecompute(BillingDbContext db, IJobQueue jobs, BillingClock clock)
+internal sealed class PrebillRecompute(BillingDbContext db, IJobQueue jobs, BillingClock clock, PrebillRespreadKick kick)
 {
     public const string NotInReview = "prebill-not-in-review";
     public const string TermsMissing = "prebill-terms-missing";
@@ -258,7 +259,7 @@ internal sealed class PrebillRecompute(BillingDbContext db, IJobQueue jobs, Bill
         // The first act that dirties a clean Pre-bill queues the job; a later one finds it queued or running, and it loops (§3.8.4).
         var respread = spans && totals.RespreadGeneration - 1 == totals.CleanGeneration;
         return new RecomputeDone(result, new PrebillTotalsNow(totals.FeesGross, totals.Discounts, totals.FeesNet, totals.Total, totals.LineCount, totals.Minutes, totals.Recalculating),
-            payorChanges, respread);
+            payorChanges, respread, spans);
     }
 
     /// <summary>After the act committed: queues the re-spread when it asked for one (never inside the act's transaction).</summary>
@@ -267,6 +268,11 @@ internal sealed class PrebillRecompute(BillingDbContext db, IJobQueue jobs, Bill
         if (outcome is RecomputeDone { RespreadNeeded: true })
         {
             await jobs.EnqueueAsync(PrebillRespread.Kind, prebillId, requestedBy, ct);
+        }
+        else if (outcome is RecomputeDone { Spanning: true })
+        {
+            // Already dirty before this act: its job is running, unless the chain stopped at its cap or failed; then a new one.
+            await kick.KickAsync(prebillId, requestedBy, ct);
         }
     }
 

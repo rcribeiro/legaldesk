@@ -229,9 +229,12 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
     private static void AssertNoAmount(string cursor)
     {
         var text = System.Text.Encoding.UTF8.GetString(Microsoft.AspNetCore.WebUtilities.Base64UrlTextEncoder.Decode(cursor));
-        Assert.DoesNotContain("400", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("350", text, StringComparison.Ordinal);
-        Assert.Matches("^[0-9a-f]{32}\\.[0-9]+$", text);
+        // An id and a position, nothing else; the amounts (rates 400 and 350) could only hide in the position part, never in the id's
+        // hex, which may contain any digits.
+        var match = System.Text.RegularExpressions.Regex.Match(text, "^[0-9a-f]{32}\\.([0-9]+)$");
+        Assert.True(match.Success, text);
+        Assert.DoesNotContain("400", match.Groups[1].Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("350", match.Groups[1].Value, StringComparison.Ordinal);
     }
 
     /// <summary>Bruno (Advogado) given prebills.view and nothing else: no billing.view-amounts (as PrebillCoreApiTests does).</summary>
