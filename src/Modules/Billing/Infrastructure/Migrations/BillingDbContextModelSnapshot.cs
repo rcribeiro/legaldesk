@@ -2469,6 +2469,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("minutes");
 
+                    b.Property<DateTimeOffset?>("RespreadLeaseUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("respread_lease_until");
+
                     b.Property<long>("RespreadGeneration")
                         .HasColumnType("bigint")
                         .HasColumnName("respread_generation");

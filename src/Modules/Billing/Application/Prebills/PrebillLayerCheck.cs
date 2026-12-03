@@ -93,12 +93,15 @@ internal sealed partial class PrebillLayerCheck(
             || fromLines.Any(g => !storedByKey.TryGetValue(g.Key, out var s) || s != (g.Lines, g.Minutes, g.ValueSum));
         if (groupsDrift)
         {
-            if (terms is not null || stored.Count > 0)
+            // Rebuilt under every section's lock (position order, §3.8.8), from the lines read again inside that transaction: an edit
+            // either committed before (its lines are read) or waits for the rebuild.
+            var rebuilt = await RebuildGroupsAsync(prebillId, terms, ct);
+            if (rebuilt && (terms is not null || stored.Count > 0))
             {
                 LogGroupsDrift(prebillId, stored.Count, fromLines.Count);
             }
 
-            await RebuildGroupsAsync(prebillId, fromLines, ct);
+            groupsDrift = rebuilt;
         }
 
         if (terms is null)
@@ -109,18 +112,30 @@ internal sealed partial class PrebillLayerCheck(
         var drift = await writer.WriteAsync(prebillId, arrangementId, terms, write: false, RequestedBy, clock.Now, ct);
         var totals = await db.PrebillTotals.AsNoTracking().FirstOrDefaultAsync(t => t.PrebillId == prebillId, ct);
         var behind = totals is not null && totals.RespreadGeneration != totals.CleanGeneration;
-        if (drift.Any && !behind && !groupsDrift)
+        var amountsDrift = drift.Any && !behind;
+        if (amountsDrift)
         {
-            // Repaired at once, the drifted sections rewritten whole (their discount rows included).
             LogAmountsDrift(prebillId, drift.Sections.Count, drift.PayorTotals, drift.Totals, drift.CapOrPeriods);
-            await writer.WriteAsync(prebillId, arrangementId, terms, write: true, RequestedBy, clock.Now, ct, force: drift.Sections);
-            return true;
         }
 
-        if (groupsDrift)
+        if (groupsDrift || amountsDrift)
         {
-            // Repair through the re-spread: the dirty generation, then the job (it rewrites only what differs).
-            await db.PrebillTotals.Where(t => t.PrebillId == prebillId).ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadGeneration, t => t.RespreadGeneration + 1), ct);
+            // Repair through the re-spread: the drifted sections marked (so it rewrites them whole, discount rows included) and the
+            // dirty generation, under their locks and the totals row's, then the job.
+            await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+            {
+                await PrebillLocks.SectionsAsync(db, prebillId, drift.Sections, ct);
+                var positions = drift.Sections.ToList();
+                if (positions.Count > 0)
+                {
+                    await db.PrebillMatters.Where(x => x.PrebillId == prebillId && positions.Contains(x.Position))
+                        .ExecuteUpdateAsync(u => u.SetProperty(x => x.SpreadPending, true), ct);
+                }
+
+                await db.PrebillTotals.Where(t => t.PrebillId == prebillId).ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadGeneration, t => t.RespreadGeneration + 1), ct);
+                await transaction.CommitAsync(ct);
+            }
+
             await jobs.EnqueueAsync(PrebillRespread.Kind, prebillId, RequestedBy, ct);
             return true;
         }
@@ -153,21 +168,37 @@ internal sealed partial class PrebillLayerCheck(
         return [.. sums.Select(s => new StoredGroup(s.Key, s.Value.Lines, s.Value.Minutes, s.Value.Value))];
     }
 
-    private async Task RebuildGroupsAsync(Guid prebillId, IReadOnlyList<StoredGroup> groups, CancellationToken ct)
+    /// <summary>
+    /// Replaces the Pre-bill's groups with those of its lines when they differ, every section locked first; true when it did.
+    /// </summary>
+    private async Task<bool> RebuildGroupsAsync(Guid prebillId, PrebillMathTerms? terms, CancellationToken ct)
     {
-        var positions = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId).ToDictionaryAsync(s => s.MatterId, s => s.Position, ct);
-        var amounts = PrebillGroups.Amounts(groups);
+        var sections = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId).ToDictionaryAsync(s => s.MatterId, s => s.Position, ct);
         var now = clock.Now;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await PrebillLocks.SectionsAsync(db, prebillId, sections.Values, ct);
+        var groups = await GroupsFromLinesAsync(prebillId, terms, ct);
+        var stored = await db.PrebillGroups.AsNoTracking().Where(g => g.PrebillId == prebillId)
+            .Select(g => new { g.MatterId, g.BilledAsId, g.Rate, g.InvoiceCategoryId, g.RateCurrency, g.Factor, g.Month, g.RoundingPeriod, g.Lines, g.Minutes, g.ValueSum })
+            .ToListAsync(ct);
+        var storedByKey = stored.ToDictionary(
+            g => new PrebillGroupKey(g.MatterId, g.BilledAsId, g.Rate, g.InvoiceCategoryId, g.RateCurrency, g.Factor, g.Month, g.RoundingPeriod), g => (g.Lines, g.Minutes, g.ValueSum));
+        if (storedByKey.Count == groups.Count && groups.All(g => storedByKey.TryGetValue(g.Key, out var x) && x == (g.Lines, g.Minutes, g.ValueSum)))
+        {
+            return false; // an edit settled it between the first read and the lock
+        }
+
+        var amounts = PrebillGroups.Amounts(groups);
         await db.PrebillGroups.Where(g => g.PrebillId == prebillId).ExecuteDeleteAsync(ct);
         foreach (var chunk in groups.Chunk(1000))
         {
-            db.PrebillGroups.AddRange(chunk.Select(g => PrebillGroup.Create(prebillId, positions[g.Key.MatterId], g, amounts[g.Key], now)));
+            db.PrebillGroups.AddRange(chunk.Select(g => PrebillGroup.Create(prebillId, sections[g.Key.MatterId], g, amounts[g.Key], now)));
             await db.SaveChangesAsync(ct);
             db.ChangeTracker.Clear();
         }
 
         await transaction.CommitAsync(ct);
+        return true;
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Pre-bill {PrebillId}: stored rounding groups differ from its lines ({Stored} stored, {FromLines} from the lines); rebuilt")]

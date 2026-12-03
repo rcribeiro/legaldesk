@@ -110,6 +110,12 @@ public sealed class PrebillTotalsRow
     /// <summary>The generation the last re-spread finished; equal to <see cref="RespreadGeneration"/> when nothing is pending.</summary>
     public long CleanGeneration { get; private set; }
 
+    /// <summary>
+    /// Until when a re-spread job holds this Pre-bill (single-flight, spec §3.8.4): another job finds it held and leaves; the holder
+    /// releases it and looks at the generation once more, so a change made meanwhile is never left without a job.
+    /// </summary>
+    public DateTimeOffset? RespreadLeaseUntil { get; private set; }
+
     /// <summary>The re-spread is behind: amounts that span Matters show "recalculando"; forward and issue answer <c>recalculating</c>.</summary>
     public bool Recalculating => RespreadGeneration != CleanGeneration;
 

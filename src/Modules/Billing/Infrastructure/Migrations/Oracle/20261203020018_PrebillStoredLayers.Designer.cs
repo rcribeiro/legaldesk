@@ -2479,6 +2479,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("MINUTES");
 
+                    b.Property<DateTimeOffset?>("RespreadLeaseUntil")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("RESPREAD_LEASE_UNTIL");
+
                     b.Property<long>("RespreadGeneration")
                         .HasColumnType("NUMBER(19)")
                         .HasColumnName("RESPREAD_GENERATION");

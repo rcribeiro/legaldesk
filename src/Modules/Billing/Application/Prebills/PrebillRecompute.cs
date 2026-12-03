@@ -53,18 +53,18 @@ internal sealed class PrebillRecompute(BillingDbContext db, IJobQueue jobs, Bill
         new(matterId, billedAs, rate, invoiceCategoryId, rateCurrency, factor, Months.Start(day), terms.Periods?.RoundingPeriodOf(day));
 
     /// <summary>
-    /// Applies an act's line changes (each line's facts before and after; null before: added, null after: taken off) to the stored layers,
-    /// in the caller's transaction (spec §3.8.2 steps 2, 4-6, 8). The caller has written the entries and the lines (steps 3, 4), and
-    /// writes the event and the request's outcome (step 7) before this. Every line's section, before and after, must be in <paramref name="sections"/>.
+    /// Step 2 of an act (spec §3.8.2, §3.8.8), first in its transaction: locks its sections in position order (level 3), compares each
+    /// <c>content_version</c> with what the client read (<c>stale</c>), and re-reads the header's state without locking it
+    /// (<c>prebill-not-in-review</c>). Only then does the caller read its lines and entries and write them (levels 4, 5), and call
+    /// <see cref="ApplyAsync"/> with what they were and are. Every line's section, before and after, must be among <paramref name="sections"/>.
     /// </summary>
-    public async Task<RecomputeOutcome> ApplyAsync(Guid prebillId, IReadOnlyList<SectionEdit> sections, IReadOnlyList<(GroupedLine? Before, GroupedLine? After)> lines, CancellationToken ct)
+    public async Task<RecomputeOutcome?> LockAsync(Guid prebillId, IReadOnlyList<SectionEdit> sections, CancellationToken ct)
     {
         if (db.Database.CurrentTransaction is null)
         {
             throw new InvalidOperationException("The recompute runs in the act's transaction.");
         }
 
-        // 2. Level 3: its own sections, in position order; then their versions, compared with what the client read.
         var positions = sections.Select(s => s.Position).Distinct().Order().ToList();
         await PrebillLocks.SectionsAsync(db, prebillId, positions, ct);
         var rows = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId && positions.Contains(s.Position)).OrderBy(s => s.Position).ToListAsync(ct);
@@ -90,6 +90,28 @@ internal sealed class PrebillRecompute(BillingDbContext db, IJobQueue jobs, Bill
             return new RecomputeRefused(TermsMissing);
         }
 
+        locked = (prebillId, positions, header.MathTerms);
+        return null;
+    }
+
+    private (Guid PrebillId, List<int> Positions, string Terms)? locked;
+
+    /// <summary>
+    /// Steps 4-6 and 8 of an act, after <see cref="LockAsync"/> and the caller's writes, in the same transaction: the act's line changes
+    /// (each line's facts before and after; null before: added, null after: taken off) to the stored layers. The caller writes the event
+    /// and the request's outcome (step 7).
+    /// </summary>
+    public async Task<RecomputeOutcome> ApplyAsync(Guid prebillId, IReadOnlyList<(GroupedLine? Before, GroupedLine? After)> lines, CancellationToken ct)
+    {
+        if (locked is not { } held || held.PrebillId != prebillId)
+        {
+            throw new InvalidOperationException("ApplyAsync runs after LockAsync, in the same transaction.");
+        }
+
+        locked = null;
+        var positions = held.Positions;
+        var rows = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId && positions.Contains(s.Position)).OrderBy(s => s.Position).ToListAsync(ct);
+        var header = new { MathTerms = held.Terms };
         var terms = PrebillMathTerms.FromJson(header.MathTerms);
         var byMatter = rows.ToDictionary(r => r.MatterId);
         var deltas = PrebillGroups.Deltas(lines);
@@ -188,11 +210,23 @@ internal sealed class PrebillRecompute(BillingDbContext db, IJobQueue jobs, Bill
 
             // 8a. Level 6: each Payor's difference, in one statement (≤ 500 Payors, in position order).
             var differences = new List<(int Position, Guid PayorId, decimal Gross, decimal Discounts)>();
+            var sums = new Dictionary<Guid, (decimal Gross, decimal Discounts)>();
+            foreach (var part in computed.Payors)
+            {
+                var acc = sums.GetValueOrDefault(part.PayorId);
+                sums[part.PayorId] = (acc.Gross + part.Gross, acc.Discounts + part.Discounts);
+            }
+
+            foreach (var part in old.Payors)
+            {
+                var acc = sums.GetValueOrDefault(part.PayorId);
+                sums[part.PayorId] = (acc.Gross - part.Gross, acc.Discounts - part.Discounts);
+            }
+
             for (var p = 0; p < terms.Payors.Count; p++)
             {
                 var id = terms.Payors[p].PayorId;
-                var g = computed.Payors.Where(x => x.PayorId == id).Sum(x => x.Gross) - old.Payors.Where(x => x.PayorId == id).Sum(x => x.Gross);
-                var d = computed.Payors.Where(x => x.PayorId == id).Sum(x => x.Discounts) - old.Payors.Where(x => x.PayorId == id).Sum(x => x.Discounts);
+                var (g, d) = sums.GetValueOrDefault(id);
                 if (g != 0m || d != 0m)
                 {
                     differences.Add((p + 1, id, g, d));

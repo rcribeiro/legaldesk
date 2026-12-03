@@ -131,7 +131,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     line_count = table.Column<int>(type: "integer", nullable: false),
                     minutes = table.Column<int>(type: "integer", nullable: false),
                     respread_generation = table.Column<long>(type: "bigint", nullable: false),
-                    clean_generation = table.Column<long>(type: "bigint", nullable: false)
+                    clean_generation = table.Column<long>(type: "bigint", nullable: false),
+                    respread_lease_until = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {

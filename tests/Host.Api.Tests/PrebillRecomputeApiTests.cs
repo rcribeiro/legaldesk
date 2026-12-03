@@ -175,6 +175,60 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
         }
     }
 
+    /// <summary>
+    /// Seeded random edits, two sections at a time in parallel, on a Pre-bill with a per-invoice cap (its excess carried, the Carried Balance
+    /// moving with every edit) and a percentage discount; after each round the re-spread job settles it, and the stored layers and the Cap
+    /// Ledger equal a full run of the money function over the current lines (spec §3.8.4 "Correctness rule").
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task Random_concurrent_edits_under_a_cap_settle_to_a_full_run()
+    {
+        var s = await SetupAsync("pr_random");
+        await using var _ = s;
+        Assert.Equal(TestContext.Current.CancellationToken, s.Ct);
+        var prebill = await GenerateAsync(s, [new { label = "Desconto contratual", kind = "Percentage", value = 10m }], owner => [new { personId = owner, share = 100m }],
+            "HORA-LF", new { invoiceAmount = 1000m });
+        var random = new Random(20261203);
+        for (var round = 0; round < 6; round++)
+        {
+            var (m1, m2) = await SectionsAsync(s, prebill);
+            var edits = await Task.WhenAll(
+                EditAsync(s, prebill, m1.MatterId, random.Next(1, 40) * 6, random.Next(1, 200_000) / 100m),
+                EditAsync(s, prebill, m2.MatterId, random.Next(1, 40) * 6, random.Next(1, 200_000) / 100m));
+            Assert.All(edits, e => Assert.IsType<RecomputeDone>(e));
+            await s.RunHandlerAsync(PrebillRespread.Kind, prebill);
+            Assert.False((await DriftAsync(s, prebill)).Any, $"round {round}");
+        }
+
+        await using var scope = s.Scope();
+        var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        var totals = await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, s.Ct);
+        Assert.Equal(totals.RespreadGeneration, totals.CleanGeneration);
+        Assert.Null(totals.RespreadLeaseUntil);
+        Assert.False(await db.PrebillMatters.AnyAsync(x => x.PrebillId == prebill && x.SpreadPending, s.Ct));
+    }
+
+    /// <summary>Query budgets (spec §4): a local edit of one line, and one re-spread pass, whatever the Pre-bill's size.</summary>
+    [Fact(Timeout = 180_000)]
+    [QueryBudget("Pre-bill edit, one line")]
+    [QueryBudget("Pre-bill re-spread, one pass")]
+    public async Task An_edit_and_a_respread_stay_within_their_query_budgets()
+    {
+        var s = await SetupAsync("pr_budget");
+        await using var _ = s;
+        Assert.Equal(TestContext.Current.CancellationToken, s.Ct);
+        var local = await GenerateAsync(s, [new { label = "Desconto contratual", kind = "Percentage", value = 10m }], owner => [new { personId = owner, share = 100m }]);
+        var (m1, _) = await SectionsAsync(s, local);
+        await QueryBudgets.MeasuredWorkAsync("Pre-bill edit, one line", async () => Assert.IsType<RecomputeDone>(await EditAsync(s, local, m1.MatterId, 90, 600m)));
+
+        var t = await SetupAsync("pr_budget_spread");
+        await using var __ = t;
+        var spanning = await GenerateAsync(t, [new { label = "Desconto fixo", kind = "FixedAmount", value = 100m }], owner => [new { personId = owner, share = 100m }]);
+        var (n1, _) = await SectionsAsync(t, spanning);
+        Assert.True(Assert.IsType<RecomputeDone>(await EditAsync(t, spanning, n1.MatterId, 180, 1200m)).RespreadNeeded);
+        await QueryBudgets.MeasuredWorkAsync("Pre-bill re-spread, one pass", () => t.RunHandlerAsync(PrebillRespread.Kind, spanning));
+    }
+
     /// <summary>An edit of the first line of a section: its minutes and value, through the recompute, as the review's edits will call it.</summary>
     private static async Task<RecomputeOutcome> EditAsync(Setup s, Guid prebillId, Guid matterId, int minutes, decimal value, int? contentVersion = null)
     {
@@ -187,21 +241,17 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
         await using var transaction = await db.Database.BeginTransactionAsync(s.Ct);
         try
         {
-            // The line as the act read it, after its section's lock (taken inside the recompute; here read first, as a client would).
-            var line = await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == prebillId && l.MatterId == matterId && l.Kind == PrebillLineKind.Time).OrderBy(l => l.Id).FirstAsync(s.Ct);
-            var key = PrebillRecompute.KeyOf(terms, line.MatterId, line.BilledAsId!.Value, line.Rate!.Value, line.InvoiceCategoryId, line.RateCurrency ?? header.Currency, line.Factor, line.Day);
-            var outcome = await recompute.ApplyAsync(prebillId, [new SectionEdit(section.Position, contentVersion ?? section.ContentVersion)],
-                [(new GroupedLine(key, line.Minutes ?? 0, line.Value), new GroupedLine(key, minutes, value))], s.Ct);
-            if (outcome is not RecomputeDone)
+            // Its section's lock first (§3.8.8), then the line read and written under it, then the layers.
+            if (await recompute.LockAsync(prebillId, [new SectionEdit(section.Position, contentVersion ?? section.ContentVersion)], s.Ct) is { } refused)
             {
                 await transaction.RollbackAsync(s.Ct);
-                return outcome;
+                return refused;
             }
 
-            // Re-read under the lock: a concurrent edit of this section committed first would have answered stale above.
-            var current = await db.PrebillLines.AsNoTracking().FirstAsync(l => l.Id == line.Id, s.Ct);
-            Assert.Equal((line.Minutes, line.Value), (current.Minutes, current.Value));
+            var line = await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == prebillId && l.MatterId == matterId && l.Kind == PrebillLineKind.Time).OrderBy(l => l.Id).FirstAsync(s.Ct);
+            var key = PrebillRecompute.KeyOf(terms, line.MatterId, line.BilledAsId!.Value, line.Rate!.Value, line.InvoiceCategoryId, line.RateCurrency ?? header.Currency, line.Factor, line.Day);
             await db.PrebillLines.Where(l => l.Id == line.Id).ExecuteUpdateAsync(u => u.SetProperty(l => l.Minutes, minutes).SetProperty(l => l.Value, value), s.Ct);
+            var outcome = await recompute.ApplyAsync(prebillId, [(new GroupedLine(key, line.Minutes ?? 0, line.Value), new GroupedLine(key, minutes, value))], s.Ct);
             await transaction.CommitAsync(s.Ct);
             await recompute.AfterCommitAsync(prebillId, outcome, "ana.admin", s.Ct);
             return outcome;
@@ -240,7 +290,7 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
     }
 
     /// <summary>M1's arrangement, covering M2's fees too, with these discounts and Payors; 3 entries on M1 and 2 on M2; its Pre-bill.</summary>
-    private static async Task<Guid> GenerateAsync(Setup s, object[] discounts, Func<string, object[]> payors)
+    private static async Task<Guid> GenerateAsync(Setup s, object[] discounts, Func<string, object[]> payors, string? feeType = null, object? caps = null)
     {
         var ct = s.Ct;
         var arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
@@ -253,10 +303,12 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
         {
             version = (int)arrangement["version"]!,
             name = (string)arrangement["name"]!,
-            feeTypeId = (string?)arrangement["feeType"]?["id"],
+            feeTypeId = feeType is null ? (string?)arrangement["feeType"]?["id"]
+                : (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == feeType)!["id"]!,
             currency = (string)arrangement["currency"]!,
             invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
             payors = payors(owner),
+            caps,
             discounts,
         }, ct).OkAsync(ct);
         foreach (var (matter, day, minutes) in new[] { (s.M1, "2026-10-05", 60), (s.M1, "2026-10-06", 45), (s.M1, "2026-10-07", 30), (s.M2, "2026-10-05", 50), (s.M2, "2026-10-08", 70) })
