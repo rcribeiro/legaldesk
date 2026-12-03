@@ -89,10 +89,12 @@ test("a lawyer has no pre-bills; a reviewing partner sees one but can't cancel i
   const lawyer = await browser.newPage();
   await signIn(lawyer, "bruno.lawyer");
   await expect(lawyer.getByRole("link", { name: "Pré-faturas", exact: true })).toHaveCount(0);
-  const denied = await lawyer.request.get("/api/prebills", {
-    headers: { Authorization: `Bearer ${await accessToken(lawyer)}` },
-  });
-  expect(denied.status()).toBe(403);
+  // A lawyer who reviews none of its Matters lists nothing (only *Minhas revisões*) and may not open it.
+  const lawyerHeaders = { Authorization: `Bearer ${await accessToken(lawyer)}` };
+  const listed = await lawyer.request.get("/api/prebills?tab=mine-to-review", { headers: lawyerHeaders });
+  expect(listed.status()).toBe(200);
+  expect(((await listed.json()) as { items: { id: string }[] }).items.map((p) => p.id)).not.toContain(prebillId);
+  expect((await lawyer.request.get(`/api/prebills/${prebillId}`, { headers: lawyerHeaders })).status()).toBe(403);
   await lawyer.close();
 
   await signIn(page, "carla.partner");
