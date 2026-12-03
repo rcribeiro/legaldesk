@@ -22,7 +22,7 @@ Los borradores tienen una sola serie por oficina, separada de las facturas.
 
 ## Continuar la numeración del sistema anterior
 
-En la migración, cada serie empieza justo después del último número que usó el sistema anterior en esa oficina, con los mismos rangos reservados y las mismas numeraciones separadas (moneda extranjera, gastos, honorarios). Esas series muestran el ícono de **traída del sistema anterior**. Hasta el cambio de sistema, cada nueva carga solo hace avanzar el próximo número, nunca retroceder.
+En la migración, cada serie empieza justo después del último número que usó el sistema anterior en esa oficina, con los mismos rangos reservados y las mismas numeraciones separadas (moneda extranjera, gastos, honorarios). Esas series muestran el ícono de **traída del sistema anterior**. Hasta el cambio de sistema, cada nueva carga solo hace avanzar el próximo número, nunca retroceder, y mantiene el último número permitido que cambiaste.
 
 ## Rangos reservados
 
@@ -30,4 +30,4 @@ Un **rango reservado** es un intervalo de números que la serie salta, por ejemp
 
 ## Editar, desactivar e historial
 
-En **Acciones › Editar**, cambia el próximo número (solo hacia arriba), el último número permitido y el prefijo. **Desactivar** pide confirmación: sin una serie activa del tipo, la oficina no emite facturas de ese tipo hasta que la reactives o crees otra. **Historial** muestra cada cambio: quién, cuándo y qué cambió.
+En **Acciones › Editar**, cambia el próximo número (solo hacia arriba), el último número permitido y el prefijo. **Desactivar** pide confirmación. Desactivar una serie de **Moneda extranjera**, **Solo gastos** o **Solo honorarios** hace que esas facturas usen la serie **Estándar** de la oficina hasta que la reactives. Solo sin una serie **Estándar** (o de borradores) activa la oficina deja de emitir esos documentos, hasta que la reactives o crees otra. **Historial** muestra cada cambio: quién, cuándo y qué cambió.

@@ -49,10 +49,13 @@ export const invoiceSeriesMessages = defineMessages({
     seriesSaved: "Série salva.",
     seriesActivated: "Série ativada.",
     seriesDeactivated:
-      "Série desativada: faturas deste tipo no escritório não podem ser emitidas até outra série existir.",
+      "Série desativada: o escritório não emite estes documentos até você reativá-la ou criar outra.",
+    seriesDeactivatedFallback: "Série desativada: as faturas deste tipo passam a usar a série padrão do escritório.",
     deactivateTitle: "Desativar a série?",
     deactivateBody:
-      "Sem uma série ativa deste tipo, o escritório não emite faturas até você reativá-la ou criar outra. Os números já emitidos continuam valendo.",
+      "Sem a série padrão ativa, o escritório não emite estes documentos até você reativá-la ou criar outra. Os números já emitidos continuam valendo.",
+    deactivateBodyFallback:
+      "As faturas deste tipo passam a ser numeradas pela série padrão do escritório até você reativar esta. Os números já emitidos continuam valendo.",
     editTitle: "Editar série",
     reserveTitle: "Faixas reservadas",
     reserveIntro:
@@ -135,10 +138,13 @@ export const invoiceSeriesMessages = defineMessages({
     seriesSaved: "Series saved.",
     seriesActivated: "Series activated.",
     seriesDeactivated:
-      "Series deactivated: invoices of this type can't be issued at the office until another series exists.",
+      "Series deactivated: the office issues none of these documents until you reactivate it or create another.",
+    seriesDeactivatedFallback: "Series deactivated: invoices of this type now use the office's standard series.",
     deactivateTitle: "Deactivate the series?",
     deactivateBody:
-      "Without an active series of this type, the office issues no invoices until you reactivate it or create another. Numbers already issued stay valid.",
+      "Without an active standard series, the office issues none of these documents until you reactivate it or create another. Numbers already issued stay valid.",
+    deactivateBodyFallback:
+      "Invoices of this type will be numbered by the office's standard series until you reactivate this one. Numbers already issued stay valid.",
     editTitle: "Edit series",
     reserveTitle: "Reserved ranges",
     reserveIntro:
@@ -220,10 +226,13 @@ export const invoiceSeriesMessages = defineMessages({
     seriesSaved: "Serie guardada.",
     seriesActivated: "Serie activada.",
     seriesDeactivated:
-      "Serie desactivada: las facturas de este tipo no se pueden emitir en la oficina hasta que exista otra serie.",
+      "Serie desactivada: la oficina no emite estos documentos hasta que la reactives o crees otra.",
+    seriesDeactivatedFallback: "Serie desactivada: las facturas de este tipo pasan a usar la serie estándar de la oficina.",
     deactivateTitle: "¿Desactivar la serie?",
     deactivateBody:
-      "Sin una serie activa de este tipo, la oficina no emite facturas hasta que la reactives o crees otra. Los números ya emitidos siguen valiendo.",
+      "Sin la serie estándar activa, la oficina no emite estos documentos hasta que la reactives o crees otra. Los números ya emitidos siguen valiendo.",
+    deactivateBodyFallback:
+      "Las facturas de este tipo pasan a numerarse con la serie estándar de la oficina hasta que reactives esta. Los números ya emitidos siguen valiendo.",
     editTitle: "Editar serie",
     reserveTitle: "Rangos reservados",
     reserveIntro:

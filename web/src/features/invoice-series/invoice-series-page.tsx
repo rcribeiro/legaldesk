@@ -167,11 +167,13 @@ export function InvoiceSeriesPage() {
   }
 
   async function toggle(s: Series) {
+    // Only Standard (and the draft series) refuses when inactive; the other kinds hand their invoices to Standard.
+    const fallsBack = s.document === "Invoice" && s.kind !== "Standard";
     if (
       s.active &&
       !(await confirm({
         title: m.deactivateTitle,
-        description: m.deactivateBody,
+        description: fallsBack ? m.deactivateBodyFallback : m.deactivateBody,
         confirmLabel: m.deactivate,
         destructive: true,
       }))
@@ -185,7 +187,7 @@ export function InvoiceSeriesPage() {
         prefix: s.prefix,
         active: !s.active,
       }),
-      s.active ? m.seriesDeactivated : m.seriesActivated,
+      s.active ? (fallsBack ? m.seriesDeactivatedFallback : m.seriesDeactivated) : m.seriesActivated,
     );
   }
 

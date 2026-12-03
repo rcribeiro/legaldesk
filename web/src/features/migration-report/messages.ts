@@ -98,7 +98,13 @@ export const migrationReportMessages = defineMessages({
       "O escritório (ao lado) tem faturas com números dentro de uma faixa reservada, feitas à mão no sistema anterior. Elas foram mantidas; a série pula a faixa inteira e continua depois do último número fora dela.",
     "divergence:foreign-expenses-band-not-mapped": "Numeração de faturas de despesas em moeda estrangeira",
     "divergence:foreign-expenses-band-not-mapped.help":
-      "O escritório (ao lado) numerava à parte as faturas só de despesas em moeda estrangeira. Aqui essas faturas usam a série de moeda estrangeira; as faturas de despesas ainda não são emitidas pela plataforma.",
+      "O escritório (ao lado) numerava à parte as faturas só de despesas em moeda estrangeira. Aqui essas faturas usam a série de moeda estrangeira, que para antes dos números que o sistema anterior reservava a elas; as faturas de despesas ainda não são emitidas pela plataforma.",
+    "divergence:reserved-range-invalid": "Faixa reservada inválida no sistema anterior",
+    "divergence:reserved-range-invalid.help":
+      "O escritório tem uma faixa reservada (escritório/início/fim ao lado) que termina antes de começar ou começa abaixo de 1. Ela não foi trazida: se o escritório queria reservar esses números, crie a faixa certa em Administração › Séries de faturas.",
+    "divergence:reserved-range-overlap": "Faixas reservadas que se sobrepõem",
+    "divergence:reserved-range-overlap.help":
+      "Esta faixa reservada (escritório/início/fim ao lado) se sobrepõe a outra da mesma série. Ela foi trazida; os números em comum são pulados uma vez só. Se quiser, remova a sobra em Administração › Séries de faturas.",
     "entity:fixed-fee-instalment": "Parcelas de honorário fixo",
     "entity:legacy-prebill": "Pré-faturas do sistema anterior",
     "entity:work-group": "Grupos de trabalho",
@@ -586,7 +592,13 @@ export const migrationReportMessages = defineMessages({
       "The office (beside) has invoices numbered inside a reserved range, made by hand in the previous system. They were kept; the series skips the whole range and continues after the last number outside it.",
     "divergence:foreign-expenses-band-not-mapped": "Numbering of foreign currency expense invoices",
     "divergence:foreign-expenses-band-not-mapped.help":
-      "The office (beside) numbered expense-only invoices in a foreign currency separately. Here those invoices use the foreign currency series; expense invoices aren't issued by the platform yet.",
+      "The office (beside) numbered expense-only invoices in a foreign currency separately. Here those invoices use the foreign currency series, which stops below the numbers the previous system kept for them; expense invoices aren't issued by the platform yet.",
+    "divergence:reserved-range-invalid": "Invalid reserved range in the previous system",
+    "divergence:reserved-range-invalid.help":
+      "The office has a reserved range (office/first/last beside) that ends before it starts or starts below 1. It wasn't brought over: if the office meant to reserve those numbers, create the right range under Administration › Invoice number series.",
+    "divergence:reserved-range-overlap": "Overlapping reserved ranges",
+    "divergence:reserved-range-overlap.help":
+      "This reserved range (office/first/last beside) overlaps another one of the same series. It was brought over; the shared numbers are skipped only once. If you like, remove the extra one under Administration › Invoice number series.",
     "entity:fixed-fee-instalment": "Flat fee installments",
     "entity:legacy-prebill": "Previous system's prebills",
     "entity:work-group": "Work groups",
@@ -1078,7 +1090,13 @@ export const migrationReportMessages = defineMessages({
       "La oficina (al lado) tiene facturas con números dentro de un rango reservado, hechas a mano en el sistema anterior. Se mantuvieron; la serie salta el rango entero y sigue después del último número fuera de él.",
     "divergence:foreign-expenses-band-not-mapped": "Numeración de facturas de gastos en moneda extranjera",
     "divergence:foreign-expenses-band-not-mapped.help":
-      "La oficina (al lado) numeraba aparte las facturas solo de gastos en moneda extranjera. Aquí esas facturas usan la serie de moneda extranjera; la plataforma todavía no emite facturas de gastos.",
+      "La oficina (al lado) numeraba aparte las facturas solo de gastos en moneda extranjera. Aquí esas facturas usan la serie de moneda extranjera, que se detiene antes de los números que el sistema anterior les reservaba; la plataforma todavía no emite facturas de gastos.",
+    "divergence:reserved-range-invalid": "Rango reservado inválido en el sistema anterior",
+    "divergence:reserved-range-invalid.help":
+      "La oficina tiene un rango reservado (oficina/inicio/fin al lado) que termina antes de empezar o empieza por debajo de 1. No se trajo: si la oficina quería reservar esos números, crea el rango correcto en Administración › Series de facturas.",
+    "divergence:reserved-range-overlap": "Rangos reservados que se superponen",
+    "divergence:reserved-range-overlap.help":
+      "Este rango reservado (oficina/inicio/fin al lado) se superpone con otro de la misma serie. Se trajo; los números en común se saltan una sola vez. Si quieres, quita el sobrante en Administración › Series de facturas.",
     "entity:fixed-fee-instalment": "Cuotas de honorario fijo",
     "entity:legacy-prebill": "Prefacturas del sistema anterior",
     "entity:work-group": "Grupos de trabajo",

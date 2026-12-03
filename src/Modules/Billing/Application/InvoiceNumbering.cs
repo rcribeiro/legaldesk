@@ -36,16 +36,26 @@ internal static class InvoiceNumbering
             return ([], null, new("no-series", null));
         }
 
-        if (!db.IsOracle())
+        // Lock the row, waiting at most 5 s (PostgreSQL: the transaction's lock_timeout; Oracle: FOR UPDATE WAIT 5, as PrebillLocks),
+        // then read it fresh (the tracked copy, if any, is replaced by the locked values). A wait that times out throws; the Issuance
+        // step that calls this maps it to "busy" (PrebillLocks.IsLockTimeout).
+        if (db.IsOracle())
+        {
+            var id = await db.InvoiceSeries.AsNoTracking()
+                .Where(s => s.OfficeId == officeId && s.Document == choice.Document && s.Kind == kind).Select(s => s.Id).FirstAsync(ct);
+            await db.Database.ExecuteSqlAsync($"SELECT ID FROM INVOICE_SERIES WHERE ID = {id} FOR UPDATE WAIT 5", ct);
+        }
+        else
         {
             await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '5s'", ct);
+            await db.InvoiceSeries.Where(s => s.OfficeId == officeId && s.Document == choice.Document && s.Kind == kind)
+                .ExecuteUpdateAsync(u => u.SetProperty(s => s.UpdatedAt, s => s.UpdatedAt), ct);
         }
 
-        // Lock the row, then read it fresh (the tracked copy, if any, is replaced by the locked values).
-        await db.InvoiceSeries.Where(s => s.OfficeId == officeId && s.Document == choice.Document && s.Kind == kind)
-            .ExecuteUpdateAsync(u => u.SetProperty(s => s.UpdatedAt, s => s.UpdatedAt), ct);
         var series = await db.InvoiceSeries.Include(s => s.Reserved)
             .FirstAsync(s => s.OfficeId == officeId && s.Document == choice.Document && s.Kind == kind, ct);
+        // ReloadAsync refreshes the series' own columns, not a tracked Reserved collection: callers pass a fresh context (the
+        // Issuance's last transaction), so the Include above is the only read of the ranges.
         await db.Entry(series).ReloadAsync(ct);
         if (!series.Active)
         {

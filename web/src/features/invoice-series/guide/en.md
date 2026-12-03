@@ -22,7 +22,7 @@ Draft invoices have a single series per office, separate from invoices.
 
 ## Continuing the previous system's numbers
 
-At migration, each series starts right after the last number the previous system used at that office, with the same reserved ranges and the same separate numberings (foreign currency, expenses, fees). These series show the **brought over from the previous system** icon. Until go-live, each new load only moves the next number forward, never back.
+At migration, each series starts right after the last number the previous system used at that office, with the same reserved ranges and the same separate numberings (foreign currency, expenses, fees). These series show the **brought over from the previous system** icon. Until go-live, each new load only moves the next number forward, never back, and keeps a last number allowed that you changed.
 
 ## Reserved ranges
 
@@ -30,4 +30,4 @@ A **reserved range** is a span of numbers the series skips, for example numbers 
 
 ## Edit, deactivate and history
 
-Under **Actions › Edit**, change the next number (only upward), the last number allowed and the prefix. **Deactivate** asks you to confirm: without an active series of the type, the office issues no invoices of that type until you reactivate it or create another. **History** shows each change: who, when and what changed.
+Under **Actions › Edit**, change the next number (only upward), the last number allowed and the prefix. **Deactivate** asks you to confirm. Deactivating a **Foreign currency**, **Expenses only** or **Fees only** series sends those invoices to the office's **Standard** series until you reactivate it. Only without an active **Standard** series (or draft series) does the office issue none of those documents, until you reactivate it or create another. **History** shows each change: who, when and what changed.

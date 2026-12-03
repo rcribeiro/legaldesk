@@ -23,8 +23,9 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// <item>the draft series: <c>MAX(RCR.FATURAMINUTA.NUMERO) + 1</c> over the drafts sent to the Client (<c>CONFERENCIA = 'N'</c>;
 /// proof copies are not a document here, §3.3).</item>
 /// </list>
-/// A re-run (and the Cutover's delta, §6.6) never lowers a next number, and leaves alone what a User changed (prefix, active). Reports
-/// carry office codes and numbers only (ADR-0025).
+/// A re-run (and the Cutover's delta, §6.6) never lowers a next number, and leaves alone what a User changed (prefix, active, and a
+/// ceiling a Tenant Admin set). A legacy reserved range that is invalid (first number below 1 or after the last) is reported, not
+/// loaded; one that overlaps another range of the series is loaded and reported. Reports carry office codes and numbers only (ADR-0025).
 /// </summary>
 internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clock, IReferenceLists referenceLists) : IPreloadStep
 {
@@ -57,6 +58,10 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
         // DIFNUMFATINTER and DIFNUMFATDESP together: SISJURI's band of foreign-currency expense-only invoices (from NUMINIFATDESP +
         // NUMINIFATINTER, ATU:10700-10712) has no Series Kind; the platform bills no expenses yet (invoices.md §1, Out).
         new("foreign-expenses-band-not-mapped", "spec:invoices"),
+        // A FAT_EXCESSAO_NUMFAT row whose first number is below 1 or after its last: not a range, so not loaded; the firm checks it.
+        new("reserved-range-invalid", "spec:invoices"),
+        // A FAT_EXCESSAO_NUMFAT row overlapping another range of the same series (or one a Tenant Admin added): loaded, numbers skipped once.
+        new("reserved-range-overlap", "spec:invoices"),
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -89,11 +94,31 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
             await foreach (var r in context.Source.QueryAsync(
                 $"SELECT {Num("orgncodig")}, {Num("numero_inicial")}, {Num("numero_final")} FROM ssjr.fat_excessao_numfat ORDER BY orgncodig, numero_inicial", ct))
             {
-                var (from, to) = (Long(r, "NUMERO_INICIAL"), Long(r, "NUMERO_FINAL"));
-                if (from >= 1 && to >= from)
+                var (office, from, to) = (Long(r, "ORGNCODIG"), LongOrNull(r, "NUMERO_INICIAL"), LongOrNull(r, "NUMERO_FINAL"));
+                if (from is >= 1 && to is { } t && t >= from && t <= InvoiceNumberingSeries.MaxNumber)
                 {
-                    (reserved.TryGetValue(Long(r, "ORGNCODIG"), out var list) ? list : reserved[Long(r, "ORGNCODIG")] = []).Add(new(from, to));
+                    (reserved.TryGetValue(office, out var list) ? list : reserved[office] = []).Add(new(from.Value, t));
                 }
+                else
+                {
+                    // SISJURI still keeps its MAX out of such a row (BETWEEN of an empty or negative span): the firm decides what it meant.
+                    report.Warning("reserved-range-invalid", $"{Show(office)}/{ShowOrNull(from)}/{ShowOrNull(to)}");
+                }
+            }
+        }
+
+        foreach (var (office, list) in reserved)
+        {
+            // Ranges were read ordered by first number: one overlaps an earlier one when it starts at or before the furthest end so far.
+            var end = long.MinValue;
+            foreach (var range in list)
+            {
+                if (range.From <= end)
+                {
+                    report.Warning("reserved-range-overlap", string.Create(CultureInfo.InvariantCulture, $"{office}/{range.From}/{range.To}"));
+                }
+
+                end = Math.Max(end, range.To);
             }
         }
 
@@ -149,7 +174,12 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
         }
 
         var now = clock.Now;
+        var legacyKeys = reserved.SelectMany(p => p.Value.Select(x => RangeKey(p.Key, x))).ToHashSet(StringComparer.Ordinal);
         var existing = await db.InvoiceSeries.Include(s => s.Reserved).ToListAsync(ct); // ≤ 200 series
+        // Series whose ceiling a Tenant Admin changed (history "changed … last a → b"): a re-run keeps that ceiling.
+        var userCeilings = (await db.InvoiceSeriesChanges.AsNoTracking()
+            .Where(c => c.Action == "changed" && c.Detail != null && (c.Detail.StartsWith("last ") || c.Detail.Contains("; last ")))
+            .Select(c => c.SeriesId).Distinct().ToListAsync(ct)).ToHashSet();
         foreach (var w in wanted)
         {
             var legacyKey = $"sisjuri:{Show(w.Code)}/{w.Document}/{w.Kind}";
@@ -164,7 +194,7 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
                 db.InvoiceSeriesChanges.Add(InvoiceSeriesChange.Of(series.Id, "preloaded", Detail(w.Highest, series.NextNumber), User, now));
                 report.CountCreated();
             }
-            else if (series.ApplyLegacy(w.First, w.Last, w.Highest, next, User, now))
+            else if (series.ApplyLegacy(w.First, userCeilings.Contains(series.Id) ? series.LastNumber : w.Last, w.Highest, next, User, now))
             {
                 db.InvoiceSeriesChanges.Add(InvoiceSeriesChange.Of(series.Id, "preloaded", Detail(w.Highest, series.NextNumber), User, now));
                 report.CountUpdated();
@@ -172,7 +202,13 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
 
             foreach (var range in w.Reserved)
             {
-                var rangeKey = string.Create(CultureInfo.InvariantCulture, $"ssjr.fat_excessao_numfat:{w.Code}/{range.From}/{range.To}");
+                var rangeKey = RangeKey(w.Code, range);
+                // Against a range a Tenant Admin added, or one left by a legacy row since edited (legacy pairs are reported above).
+                if (series.Reserved.Any(r => !legacyKeys.Contains(r.LegacyKey ?? "") && r.From <= range.To && range.From <= r.To))
+                {
+                    report.Warning("reserved-range-overlap", string.Create(CultureInfo.InvariantCulture, $"{w.Code}/{range.From}/{range.To}"));
+                }
+
                 if (series.Reserved.All(r => r.LegacyKey != rangeKey))
                 {
                     series.Reserve(range.From, range.To, "SISJURI", User, now, rangeKey);
@@ -232,11 +268,14 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
             report.Warning("foreign-expenses-band-not-mapped", Show(code));
         }
 
+        // With foreign currency and expenses both apart, SISJURI numbers foreign-currency expense-only invoices from NUMINIFATDESP +
+        // NUMINIFATINTER up (ATU:10729-10738): the highest band stops below it, so its next number never jumps into those numbers.
+        long? top = On("DIFNUMFATINTER") && On("DIFNUMFATDESP") ? Start("NUMINIFATDESP") + Start("NUMINIFATINTER") - 1 : null;
         var ordered = separate.OrderBy(s => s.First).ToList();
-        var bands = new List<Band> { new(SeriesKind.Standard, 1, ordered.Count > 0 ? ordered[0].First - 1 : null) };
+        var bands = new List<Band> { new(SeriesKind.Standard, 1, ordered.Count > 0 ? ordered[0].First - 1 : top) };
         for (var i = 0; i < ordered.Count; i++)
         {
-            bands.Add(new(ordered[i].Kind, ordered[i].First, i + 1 < ordered.Count ? ordered[i + 1].First - 1 : null));
+            bands.Add(new(ordered[i].Kind, ordered[i].First, i + 1 < ordered.Count ? ordered[i + 1].First - 1 : top));
         }
 
         return bands;
@@ -344,5 +383,13 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
     private static string? Text(IReadOnlyDictionary<string, object?> r, string column) =>
         r.GetValueOrDefault(column) is { } v and not DBNull ? Convert.ToString(v, CultureInfo.InvariantCulture)?.Trim() : null;
 
+    private static string RangeKey(long office, NumberRange range) =>
+        string.Create(CultureInfo.InvariantCulture, $"ssjr.fat_excessao_numfat:{office}/{range.From}/{range.To}");
+
+    private static long? LongOrNull(IReadOnlyDictionary<string, object?> r, string column) =>
+        Text(r, column) is { Length: > 0 } t && long.TryParse(t, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n) ? n : null;
+
     private static string Show(long code) => code.ToString(CultureInfo.InvariantCulture);
+
+    private static string ShowOrNull(long? n) => n?.ToString(CultureInfo.InvariantCulture) ?? "null";
 }

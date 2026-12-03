@@ -22,7 +22,7 @@ As minutas têm uma série só por escritório, separada das faturas.
 
 ## Continuar a numeração do sistema anterior
 
-Na migração, cada série começa logo depois do último número usado pelo sistema anterior naquele escritório, com as mesmas faixas reservadas e as mesmas numerações separadas (moeda estrangeira, despesas, honorários). Essas séries aparecem com o ícone de **trazida do sistema anterior**. Até a virada, cada nova carga só faz o próximo número avançar, nunca voltar.
+Na migração, cada série começa logo depois do último número usado pelo sistema anterior naquele escritório, com as mesmas faixas reservadas e as mesmas numerações separadas (moeda estrangeira, despesas, honorários). Essas séries aparecem com o ícone de **trazida do sistema anterior**. Até a virada, cada nova carga só faz o próximo número avançar, nunca voltar, e mantém o último número permitido que você mudou.
 
 ## Faixas reservadas
 
@@ -30,4 +30,4 @@ Uma **faixa reservada** é um intervalo de números que a série pula, por exemp
 
 ## Editar, desativar e histórico
 
-Em **Ações › Editar**, mude o próximo número (só para cima), o último número permitido e o prefixo. **Desativar** pede confirmação: sem uma série ativa do tipo, o escritório não emite faturas daquele tipo até você reativá-la ou criar outra. **Histórico** mostra cada alteração: quem, quando e o que mudou.
+Em **Ações › Editar**, mude o próximo número (só para cima), o último número permitido e o prefixo. **Desativar** pede confirmação. Desativar uma série de **Moeda estrangeira**, **Só despesas** ou **Só honorários** faz essas faturas usarem a série **Padrão** do escritório até você reativá-la. Só sem uma série **Padrão** (ou de minutas) ativa o escritório deixa de emitir esses documentos, até você reativá-la ou criar outra. **Histórico** mostra cada alteração: quem, quando e o que mudou.
