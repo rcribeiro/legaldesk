@@ -32,9 +32,13 @@ export function useListUrl(defaultSort = "") {
     /** The list shows its default order (no sort in the URL). */
     isDefaultSort: explicit.length === 0,
     conditions,
-    /** Any change but a page turn takes a keyset list back to its first page (the cursor belongs to the old filters). */
+    /**
+     * A change that takes the list back to its first page (one that sets `page`, as the filter bar, status tabs and page size
+     * do, or new conditions) also drops a keyset list's cursor, which belongs to the old filters; other changes (an open
+     * record, a panel) keep the page.
+     */
     go: (changes: Record<string, string>, next?: Condition[]) =>
-      setParams(withChanges(params, "after" in changes ? changes : { ...changes, after: "", at: "" }, next)),
+      setParams(withChanges(params, "page" in changes || next ? { ...changes, after: "", at: "" } : changes, next)),
     /** Sorts by the keys (none, or the default's: the list's default) and goes back to the first page. */
     setSort: (keys: SortKey[]) => {
       const text = formatSort(keys);
