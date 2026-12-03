@@ -33,7 +33,8 @@ internal sealed class PrebillRespread(PrebillLayerWriter writer, BillingClock cl
         // at the generation once more, so a change made between its last pass and the release always has a job.
         for (var round = 0; round < 3; round++)
         {
-            if (!await writer.TryLeaseAsync(run.SubjectId, clock.Now, Lease, ct))
+            var token = Guid.NewGuid();
+            if (!await writer.TryLeaseAsync(run.SubjectId, token, clock.Now, Lease, ct))
             {
                 return;
             }
@@ -42,7 +43,9 @@ internal sealed class PrebillRespread(PrebillLayerWriter writer, BillingClock cl
             {
                 for (var pass = 0; pass < MaxPasses; pass++)
                 {
-                    if (!await writer.RespreadOnceAsync(run.SubjectId, run.RequestedBy, clock.Now, ct))
+                    // Renewed between passes; lost (another job took it over after it lapsed): stop, that job carries on.
+                    if (!await writer.RenewLeaseAsync(run.SubjectId, token, clock.Now + Lease, ct)
+                        || !await writer.RespreadOnceAsync(run.SubjectId, run.RequestedBy, clock.Now, ct))
                     {
                         break;
                     }
@@ -50,7 +53,7 @@ internal sealed class PrebillRespread(PrebillLayerWriter writer, BillingClock cl
             }
             finally
             {
-                await writer.ReleaseLeaseAsync(run.SubjectId, CancellationToken.None);
+                await writer.ReleaseLeaseAsync(run.SubjectId, token, CancellationToken.None);
             }
 
             if (!await writer.DirtyAsync(run.SubjectId, ct))
@@ -116,16 +119,26 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
         return false;
     }
 
-    /// <summary>Takes the Pre-bill's re-spread lease when nobody holds it (or a holder's lapsed); false when another job holds it.</summary>
-    public async Task<bool> TryLeaseAsync(Guid prebillId, DateTimeOffset now, TimeSpan lease, CancellationToken ct)
+    /// <summary>
+    /// Takes the Pre-bill's re-spread lease with <paramref name="token"/> when nobody holds it (or a holder's lapsed); false when another
+    /// job holds it.
+    /// </summary>
+    public async Task<bool> TryLeaseAsync(Guid prebillId, Guid token, DateTimeOffset now, TimeSpan lease, CancellationToken ct)
     {
         var until = now + lease;
         return await db.PrebillTotals.Where(t => t.PrebillId == prebillId && (t.RespreadLeaseUntil == null || t.RespreadLeaseUntil < now))
-            .ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadLeaseUntil, until), ct) == 1;
+            .ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadLeaseUntil, until).SetProperty(t => t.RespreadLeaseToken, token), ct) == 1;
     }
 
-    public Task ReleaseLeaseAsync(Guid prebillId, CancellationToken ct) =>
-        db.PrebillTotals.Where(t => t.PrebillId == prebillId).ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadLeaseUntil, (DateTimeOffset?)null), ct);
+    /// <summary>Extends the lease this <paramref name="token"/> holds; false when it no longer holds it.</summary>
+    public async Task<bool> RenewLeaseAsync(Guid prebillId, Guid token, DateTimeOffset until, CancellationToken ct) =>
+        await db.PrebillTotals.Where(t => t.PrebillId == prebillId && t.RespreadLeaseToken == token)
+            .ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadLeaseUntil, until), ct) == 1;
+
+    /// <summary>Gives the lease back, only when this <paramref name="token"/> still holds it.</summary>
+    public Task ReleaseLeaseAsync(Guid prebillId, Guid token, CancellationToken ct) =>
+        db.PrebillTotals.Where(t => t.PrebillId == prebillId && t.RespreadLeaseToken == token)
+            .ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadLeaseUntil, (DateTimeOffset?)null).SetProperty(t => t.RespreadLeaseToken, (Guid?)null), ct);
 
     /// <summary>Whether a re-spread is still owed: the generation is ahead, or a section waits for its spread amounts.</summary>
     public async Task<bool> DirtyAsync(Guid prebillId, CancellationToken ct) =>
@@ -203,24 +216,33 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
             return drift;
         }
 
-        // 3. One transaction: every section locked in position order (level 3), then nothing written unless every section and the generation
-        //    are as this pass read them (an edit since then bumped its section's content version: go again); then the changed sections,
-        //    their lines, the Payor totals that changed, and the totals row last.
-        if (drift.Sections.Count > 0 || drift.PayorTotals > 0 || drift.Totals)
+        // 3. One fenced transaction, in the global lock order (§3.8.8): the arrangement (1, when the terms have a cap or periods), every
+        //    section in position order (3); nothing written unless every section and the generation are as this pass read them (an
+        //    edit since then bumped its section's content version or the generation: go again). Then the changed sections and their
+        //    lines (5), the Payor totals that changed (6), the Cap Ledger read again and what it must move (7), the periods, and the
+        //    totals row with the clean generation last (8). So no cap reservation is ever booked from amounts an edit has moved.
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
-            await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+            var capped = terms.Cap is not null || terms.Periods is not null;
+            if (capped)
             {
-                await PrebillLocks.SectionsAsync(db, prebillId, sections.Select(s => s.Position), ct);
-                var current = await db.PrebillMatters.AsNoTracking().Where(x => x.PrebillId == prebillId).Select(x => new { x.Position, x.ContentVersion }).ToListAsync(ct);
-                var read = sections.ToDictionary(x => x.Position, x => x.ContentVersion);
-                var moved = current.Count != read.Count || current.Any(x => !read.TryGetValue(x.Position, out var v) || v != x.ContentVersion)
-                    || (generation is { } g && await db.PrebillTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).Select(t => t.RespreadGeneration).FirstAsync(ct) != g);
-                if (moved)
-                {
-                    await transaction.RollbackAsync(ct);
-                    return drift with { Retry = true };
-                }
+                await PrebillLocks.ArrangementAsync(db, arrangementId, ct);
+            }
 
+            await PrebillLocks.SectionsAsync(db, prebillId, sections.Select(s => s.Position), ct);
+            var current = await db.PrebillMatters.AsNoTracking().Where(x => x.PrebillId == prebillId).Select(x => new { x.Position, x.ContentVersion }).ToListAsync(ct);
+            var read = sections.ToDictionary(x => x.Position, x => x.ContentVersion);
+            var moved = current.Count != read.Count || current.Any(x => !read.TryGetValue(x.Position, out var v) || v != x.ContentVersion)
+                || (generation is { } expected && await db.PrebillTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).Select(t => t.RespreadGeneration).FirstAsync(ct) != expected);
+            if (moved)
+            {
+                await transaction.RollbackAsync(ct);
+                return drift with { Retry = true };
+            }
+
+            var addedLines = 0;
+            if (drift.Sections.Count > 0 || drift.PayorTotals > 0)
+            {
                 var matterIds = changed.Select(s => s.MatterId).ToList();
                 var positions = sections.ToDictionary(s => s.MatterId, s => s.Position);
                 var lineCounts = new Dictionary<Guid, int>();
@@ -284,48 +306,34 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
                 await PrebillLocks.GuardAsync(async () => await db.SaveChangesAsync(ct));
                 db.ChangeTracker.Clear();
 
-                var addedLines = lineCounts.Values.Sum();
-                await PrebillLocks.GuardAsync(() => db.PrebillTotals.Where(t => t.PrebillId == prebillId).ExecuteUpdateAsync(u => u
-                    .SetProperty(t => t.FeesGross, math.Totals.Gross)
-                    .SetProperty(t => t.Discounts, math.Totals.Discounts)
-                    .SetProperty(t => t.FeesNet, math.Totals.Net)
-                    .SetProperty(t => t.Total, t => math.Totals.Net + t.Expenses)
-                    .SetProperty(t => t.LineCount, t => t.LineCount + addedLines), ct));
-                await transaction.CommitAsync(ct);
+                addedLines = lineCounts.Values.Sum();
             }
-        }
 
-        // 4. One final transaction (levels 1, 7, 8): the arrangement's lock when the terms have a cap or periods; the Cap Ledger and the
-        //    periods read again under it, and what they must move written; then the clean generation.
-        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
-        {
-            var dirty = false;
-            if (terms.Cap is not null || terms.Periods is not null)
+            // Canceled meanwhile: its cancellation gave the cap back under the arrangement's lock; nothing to re-reserve.
+            if (capped && await db.Prebills.AsNoTracking().Where(p => p.Id == prebillId).Select(p => p.State).FirstAsync(ct) == PrebillState.InReview)
             {
-                await PrebillLocks.ArrangementAsync(db, arrangementId, ct);
-                // Canceled meanwhile: its cancellation gave the cap back under this same lock; nothing to re-reserve.
-                if (await db.Prebills.AsNoTracking().Where(p => p.Id == prebillId).Select(p => p.State).FirstAsync(ct) == PrebillState.InReview)
+                var moves = await CapMovesAsync(prebillId, terms, math, ct);
+                await CapLedgerWrites.ApplyAsync(db, arrangementId, [.. moves.Select(m => CapLedgerEntry.Create(arrangementId, prebillId, m.Kind, m.Amount, m.Currency, user, now))], ct);
+                foreach (var (id, billed) in await PeriodsChangedAsync(prebillId, layers, ct))
                 {
-                    var moves = await CapMovesAsync(prebillId, terms, math, ct);
-                    await CapLedgerWrites.ApplyAsync(db, arrangementId, [.. moves.Select(m => CapLedgerEntry.Create(arrangementId, prebillId, m.Kind, m.Amount, m.Currency, user, now))], ct);
-                    foreach (var (id, billed) in await PeriodsChangedAsync(prebillId, layers, ct))
-                    {
-                        var period = await db.BillingPeriods.FirstAsync(p => p.Id == id, ct);
-                        period.PutOnPrebill(prebillId, billed, now);
-                    }
-
-                    await db.SaveChangesAsync(ct);
+                    var period = await db.BillingPeriods.FirstAsync(p => p.Id == id, ct);
+                    period.PutOnPrebill(prebillId, billed, now);
                 }
+
+                await db.SaveChangesAsync(ct);
+                db.ChangeTracker.Clear();
             }
 
-            if (generation is { } g)
-            {
-                await PrebillLocks.LockTimeoutAsync(db, ct);
-                await PrebillLocks.GuardAsync(() => db.PrebillTotals.Where(t => t.PrebillId == prebillId && t.CleanGeneration < g)
-                    .ExecuteUpdateAsync(u => u.SetProperty(t => t.CleanGeneration, g), ct));
-                dirty = await db.PrebillTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).Select(t => t.RespreadGeneration).FirstAsync(ct) > g;
-            }
-
+            var g = generation ?? long.MinValue;
+            await PrebillLocks.GuardAsync(() => db.PrebillTotals.Where(t => t.PrebillId == prebillId).ExecuteUpdateAsync(u => u
+                .SetProperty(t => t.FeesGross, math.Totals.Gross)
+                .SetProperty(t => t.Discounts, math.Totals.Discounts)
+                .SetProperty(t => t.FeesNet, math.Totals.Net)
+                .SetProperty(t => t.Total, t => math.Totals.Net + t.Expenses)
+                .SetProperty(t => t.LineCount, t => t.LineCount + addedLines)
+                .SetProperty(t => t.CleanGeneration, t => t.CleanGeneration < g ? g : t.CleanGeneration), ct));
+            var dirty = generation is not null
+                && await db.PrebillTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).Select(t => t.RespreadGeneration).FirstAsync(ct) > g;
             await transaction.CommitAsync(ct);
             db.ChangeTracker.Clear();
             return drift with { Dirty = dirty };

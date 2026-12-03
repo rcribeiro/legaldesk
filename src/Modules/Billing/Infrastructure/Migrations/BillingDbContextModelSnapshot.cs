@@ -2473,6 +2473,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("respread_lease_until");
 
+                    b.Property<Guid?>("RespreadLeaseToken")
+                        .HasColumnType("uuid")
+                        .HasColumnName("respread_lease_token");
+
                     b.Property<long>("RespreadGeneration")
                         .HasColumnType("bigint")
                         .HasColumnName("respread_generation");

@@ -113,7 +113,8 @@ public partial class PrebillStoredLayers : Migration
                 MINUTES = table.Column<int>(type: "NUMBER(10)", nullable: false),
                 RESPREAD_GENERATION = table.Column<long>(type: "NUMBER(19)", nullable: false),
                 CLEAN_GENERATION = table.Column<long>(type: "NUMBER(19)", nullable: false),
-                RESPREAD_LEASE_UNTIL = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: true)
+                RESPREAD_LEASE_UNTIL = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: true),
+                RESPREAD_LEASE_TOKEN = table.Column<Guid>(type: "RAW(16)", nullable: true)
             },
             constraints: table =>
             {

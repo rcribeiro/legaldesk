@@ -116,6 +116,9 @@ public sealed class PrebillTotalsRow
     /// </summary>
     public DateTimeOffset? RespreadLeaseUntil { get; private set; }
 
+    /// <summary>Which job holds the lease: renewing and releasing it need this token, so a job whose lease lapsed never frees another's.</summary>
+    public Guid? RespreadLeaseToken { get; private set; }
+
     /// <summary>The re-spread is behind: amounts that span Matters show "recalculando"; forward and issue answer <c>recalculating</c>.</summary>
     public bool Recalculating => RespreadGeneration != CleanGeneration;
 

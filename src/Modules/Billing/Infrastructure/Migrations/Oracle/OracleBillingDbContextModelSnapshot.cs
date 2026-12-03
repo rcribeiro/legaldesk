@@ -2506,6 +2506,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("RESPREAD_LEASE_UNTIL");
 
+                    b.Property<Guid?>("RespreadLeaseToken")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("RESPREAD_LEASE_TOKEN");
+
                     b.Property<long>("RespreadGeneration")
                         .HasColumnType("NUMBER(19)")
                         .HasColumnName("RESPREAD_GENERATION");

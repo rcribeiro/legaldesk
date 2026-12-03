@@ -218,6 +218,41 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
         Assert.False(await db.PrebillMatters.AnyAsync(x => x.PrebillId == prebill && x.SpreadPending, s.Ct));
     }
 
+    /// <summary>
+    /// Edits submitted while re-spread jobs run, two jobs at a time on the same Pre-bill (the lease lets one work, the other leaves), on a
+    /// Pre-bill with a per-invoice cap and a fixed discount: once settled, the layers and the Cap Ledger equal a full run.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task Edits_racing_two_respread_jobs_settle_to_a_full_run_with_the_cap()
+    {
+        var s = await SetupAsync("pr_race");
+        await using var _ = s;
+        Assert.Equal(TestContext.Current.CancellationToken, s.Ct);
+        var prebill = await GenerateAsync(s, [new { label = "Desconto fixo", kind = "FixedAmount", value = 100m }], owner => [new { personId = owner, share = 100m }],
+            "HORA-LF", new { invoiceAmount = 1000m });
+        var random = new Random(20261204);
+        for (var round = 0; round < 5; round++)
+        {
+            var (m1, m2) = await SectionsAsync(s, prebill);
+            var work = new List<Task>
+            {
+                s.RunHandlerAsync(PrebillRespread.Kind, prebill),
+                s.RunHandlerAsync(PrebillRespread.Kind, prebill),
+                EditAsync(s, prebill, m1.MatterId, random.Next(1, 40) * 6, random.Next(1, 300_000) / 100m),
+                EditAsync(s, prebill, m2.MatterId, random.Next(1, 40) * 6, random.Next(1, 300_000) / 100m),
+            };
+            await Task.WhenAll(work);
+        }
+
+        await s.RunHandlerAsync(PrebillRespread.Kind, prebill);
+        Assert.False((await DriftAsync(s, prebill)).Any); // sections, lines, Payor totals, totals and the Cap Ledger
+        await using var scope = s.Scope();
+        var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        var totals = await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, s.Ct);
+        Assert.Equal((totals.RespreadGeneration, (Guid?)null), (totals.CleanGeneration, totals.RespreadLeaseToken));
+        Assert.False(await db.PrebillMatters.AnyAsync(x => x.PrebillId == prebill && x.SpreadPending, s.Ct));
+    }
+
     /// <summary>Query budgets (spec §4): a local edit of one line, and one re-spread pass, whatever the Pre-bill's size.</summary>
     [Fact(Timeout = 180_000)]
     [QueryBudget("Pre-bill edit, one line")]

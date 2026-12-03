@@ -552,8 +552,8 @@ Some steps of `PrebillMath` work on the whole Pre-bill and then spread the resul
 
 1. Read `respread_generation` *g*, without locking.
 2. Read every section's groups and instalments (≈ 25,000 group rows) and run `PrebillMath` over the whole Pre-bill in memory.
-3. In **one transaction**, lock **every** section, in position order (≤ 500 rows, `FOR UPDATE`). If any section's `content_version` or the dirty generation moved since step 2 read them, roll back and go back to step 1. Otherwise write the changed sections' arrangement-level lines and amounts, then, last, the changed `prebill_payor_total` rows and the `prebill_totals` row, and commit. `spread_pending` is cleared only on the sections this pass computed. The locks are held for the write only: ≈ 0.5 s at 500 sections × 500 Payors (measured 2026-12-02, laptop, PostgreSQL); an edit that arrives meanwhile waits at most that long.
-4. In a final transaction, lock the arrangement row (when it has a cap), then this Pre-bill's Cap Ledger row, then the `prebill_totals` row. Write the reservation and set `clean_generation = g`, and commit.
+3. In **one fenced transaction**, in the order of §3.8.8: lock the arrangement row (when the terms have a cap or Minimum/Excess Periods), then **every** section, in position order (≤ 500 rows, `FOR UPDATE`). If any section's `content_version` or the dirty generation moved since step 2 read them, roll back and go back to step 1. Otherwise write the changed sections' arrangement-level lines and amounts, the changed `prebill_payor_total` rows, this Pre-bill's Cap Ledger reservation (the ledger read again under the arrangement's lock), the periods' billed amounts, and last the `prebill_totals` row with `clean_generation = g`; commit. `spread_pending` is cleared only on the sections this pass computed. The locks are held for the write only: ≈ 0.5 s at 500 sections × 500 Payors (measured 2026-12-02, laptop, PostgreSQL); an edit that arrives meanwhile waits at most that long.
+4. A lease on the `prebill_totals` row, with a token, keeps one job per Pre-bill: renewed between passes, released only by its holder.
 5. If `respread_generation` > *g*, go back to step 1. The job never takes the Pre-bill header.
 
 **What the screens show while it is behind.**
@@ -623,8 +623,7 @@ The header (level 2) holds state, version and people. Its amounts live in the se
 |---|---|
 | Single edit | 3 (its own sections only), then **re-reads the header state without locking it** and refuses with `prebill-not-in-review` if it changed; 4, 5, 6 (only without arrangement-level steps), 8 |
 | Bulk batch (§3.9) | 3 (the batch's sections), then the same header re-read (`prebill-not-in-review` ends the job; batches already committed stay), 4, 5, 6 (as above), 8; one transaction per batch |
-| Background re-spread, write (§3.8.4) | 3 (every section, position order), 5, 6, 8 |
-| Background re-spread, final transaction | 1 (only with a cap or Minimum/Excess Periods), 7, 8 (the clean generation in the same transaction) |
+| Background re-spread (§3.8.4), one transaction | 1 (only with a cap or Minimum/Excess Periods), 3 (every section, position order), 5, 6, 7, 8 (the clean generation in the same transaction) |
 | Conclude, reopen, return a section; delegate | 2, 3 (that section). The roll-up, when it is the last section, is refused with `recalculating` while the generation is dirty |
 | Forward, recall, *Solicitar ajuste* (state changes that end or pause editing) | 2, then 3 for **all** sections in position order (≤ 500 rows, `FOR UPDATE`). Forward refuses with `recalculating` while dirty |
 | *Retornar à revisão* (opens editing) | 2, then 3 for the sections whose state changes, in position order |
