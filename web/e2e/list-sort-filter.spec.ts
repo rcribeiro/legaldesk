@@ -70,7 +70,8 @@ for (const path of ["/clients", "/matters"]) {
     await page.goto(`${path}?pageSize=10`);
     const position = page.getByTestId("pager-position");
     await expect(position).toHaveText(/^1–10 de [\d.]+$/);
-    const firstRow = await page.locator("tbody tr").first().innerText();
+    // textContent, as toHaveText compares (innerText adds the cells' tabs and line breaks).
+    const firstRow = (await page.locator("tbody tr").first().textContent()) ?? "";
 
     await page.getByTestId("pager").getByRole("button", { name: "Próxima" }).click();
     await expect(page).toHaveURL(/after=.+&at=11|at=11.*after=/);
