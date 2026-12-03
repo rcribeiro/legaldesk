@@ -13,6 +13,10 @@ A maioria dos casos fica só com a sua regra. Crie outras regras quando o escrit
 
 Os valores de uma regra nova são **copiados** do cliente na criação. Mudar o cliente depois não muda as regras que já existem.
 
+## Encontrar uma regra
+
+Em **Faturamento › Regras de faturamento**, busque pelo nome ou código da regra, filtre por **Tipo de honorário** ou escolha um **Cliente** para ver só as regras dele. As abas **Pronta para faturar**, **Incompleta**, **Inativa** e **Todas** mostram quantas regras há em cada situação. Uma regra **incompleta** ainda não gera pré-fatura: abra-a para ver o que falta (veja [Pronta para faturar](#pronta-para-faturar)). No **Filtro avançado**, combine condições; clique no título de uma coluna para ordenar; **Exportar** gera um arquivo CSV da lista, com os filtros e a ordenação atuais.
+
 ## Moeda
 
 A **moeda** da regra, a moeda própria de um pagador, a do honorário fixo e a dos limites são escolhidas numa lista: digite o código (BRL, USD) ou parte do nome (dólar) e escolha. A lista tem as **moedas ativas do escritório**, pelo código ISO 4217, com o nome no idioma do sistema ("BRL — Real brasileiro"). Uma moeda que não está na lista não pode ser escolhida; quem administra **Cotações e índices** ativa outras na aba Moedas (o link aparece no fim da lista para quem tem esse acesso).
@@ -185,7 +189,7 @@ A regra própria de cada caso novo começa com o tipo **Hora** (`HORA`). Se voc�
 
 O **método de cobrança** não muda depois de salvo, porque as regras com aquele tipo são cobradas por ele. Para usar outro método, crie outro tipo.
 
-## Métodos de cobrança
+### Métodos de cobrança
 
 Os métodos são definidos pela plataforma; o escritório não cria métodos novos, só dá nome a eles.
 
@@ -203,10 +207,10 @@ Por exemplo, no **Valor mínimo** de R$ 10.000,00 por mês: se as horas de janei
 
 No **misto**, com R$ 10.000,00 por mês e excedente trimestral, se as horas do trimestre valem R$ 12.000,00 + R$ 7.000,00 + R$ 14.000,00 = R$ 33.000,00, o excedente cobrado no fim do trimestre é R$ 33.000,00 − R$ 30.000,00 = R$ 3.000,00: um mês abaixo do fixo compensa um mês acima.
 
-## Quem cadastra
+### Quem cadastra
 
 Quem tem a permissão **Cadastrar tipos de honorário** no perfil ativo: o Administrador e o Administrador de faturamento, de início. Veem a lista os mesmos que veem as regras.
 
-## Ordenar e filtrar
+### Ordenar e filtrar
 
 Clique no título de uma coluna para ordenar (Shift+clique soma colunas). Em **Filtro avançado**, combine condições, por exemplo _Método de cobrança é Valor mínimo_ ou _Ativo é igual a Não_. A ordenação e os filtros ficam no endereço da página.

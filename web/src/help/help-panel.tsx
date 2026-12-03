@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 
 import { useAssistance } from "./assistance-context";
-import { parseMarkdown, section, type Block, type Inline } from "./markdown";
+import { isSafeHref, parseMarkdown, section, type Block, type Inline } from "./markdown";
 import { helpMessages } from "./messages";
 
 type FieldHelp = { id: string; label: string; help: string; required: boolean };
@@ -54,6 +54,10 @@ export function HelpPanel() {
   const title = blocks.find((b) => b.kind === "heading" && b.level === 1);
   const sectionId = current?.section?.[locale];
   const pageSection = sectionId ? section(blocks, sectionId) : [];
+  // On a page with its own section, the title names that section, with the Feature below it.
+  const sectionHeading = pageSection[0]?.kind === "heading" ? pageSection[0].text : undefined;
+  const feature = title?.kind === "heading" ? title.text : undefined;
+  const heading = sectionHeading ?? feature;
   const close = () => setHelpOpen(false);
 
   return (
@@ -74,9 +78,16 @@ export function HelpPanel() {
         >
           <div className="flex h-[50px] shrink-0 items-center gap-2 border-b bg-surface px-4">
             <Icon name="help_outline" size="lg" className="text-[var(--ds-foreground-brand)]" />
-            <Dialog.Title className="mr-auto truncate text-base font-semibold">
-              {title?.kind === "heading" ? format(m.helpFor, { feature: title.text }) : m.help}
-            </Dialog.Title>
+            <div className="mr-auto flex min-w-0 flex-col">
+              <Dialog.Title className="truncate text-base leading-tight font-semibold" data-testid="help-title">
+                {heading ? format(m.helpFor, { feature: heading }) : m.help}
+              </Dialog.Title>
+              {sectionHeading && feature && (
+                <p className="truncate text-xs text-muted-foreground" data-testid="help-feature">
+                  {feature}
+                </p>
+              )}
+            </div>
             <Dialog.Close asChild>
               <Button variant="ghost" size="icon" aria-label={m.close} title={m.close}>
                 <Icon name="close" size="lg" />
@@ -208,6 +219,37 @@ function renderBlocks(blocks: Block[], close: () => void, anchors: boolean): Rea
       );
     }
     if (block.kind === "paragraph") return <p key={i}>{inline(block.content, close)}</p>;
+    if (block.kind === "table") {
+      // Compact; a wide table scrolls sideways inside the panel (focusable, so the keyboard scrolls it too).
+      const align = (j: number) =>
+        block.align[j] === "right" ? "text-right" : block.align[j] === "center" ? "text-center" : "text-left";
+      return (
+        <div key={i} className="max-w-full overflow-x-auto rounded-sm border" tabIndex={0}>
+          <table className="w-full border-collapse text-xs">
+            <thead className="bg-muted">
+              <tr>
+                {block.header.map((cell, j) => (
+                  <th key={j} scope="col" className={`px-2 py-1 align-bottom font-semibold ${align(j)}`}>
+                    {inline(cell, close)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {block.rows.map((row, r) => (
+                <tr key={r}>
+                  {row.map((cell, j) => (
+                    <td key={j} className={`px-2 py-1 align-top ${align(j)}`}>
+                      {inline(cell, close)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
     const List = block.ordered ? "ol" : "ul";
     return (
       <List key={i} className={`flex flex-col gap-1 pl-5 ${block.ordered ? "list-decimal" : "list-disc"}`}>
@@ -260,6 +302,8 @@ function inline(parts: Inline[], close: () => void): ReactNode {
             </Link>
           );
         }
+        // Only https and mailto leave the app; any other address shows as text.
+        if (!isSafeHref(part.href)) return <Fragment key={i}>{part.text}</Fragment>;
         return (
           <a key={i} href={part.href} target="_blank" rel="noreferrer" className={className}>
             {part.text}

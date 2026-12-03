@@ -6,6 +6,24 @@
     "/billing-arrangements/fee-types",
     "/billing-arrangements/:id"
   ],
+  "sections": {
+    "/billing-arrangements": {
+      "pt-BR": "encontrar-uma-regra",
+      "en": "find-an-arrangement",
+      "es": "encontrar-un-acuerdo"
+    },
+    "/billing-arrangements/new": {
+      "pt-BR": "a-regra-de-cada-caso",
+      "en": "each-matter-s-own-arrangement",
+      "es": "el-acuerdo-de-cada-asunto"
+    },
+    "/billing-arrangements/fee-types": { "pt-BR": "tipos-de-honorario", "en": "fee-types", "es": "tipos-de-honorario" },
+    "/billing-arrangements/:id": {
+      "pt-BR": "a-regra-de-cada-caso",
+      "en": "each-matter-s-own-arrangement",
+      "es": "el-acuerdo-de-cada-asunto"
+    }
+  },
   "tours": [
     {
       "id": "list",

@@ -40,7 +40,7 @@ The list shows one year at a time, with each holiday's day of the week; use the 
 - the **national holidays** set by law, already checked;
 - **Carnival** (Monday and Tuesday), **Ash Wednesday**, **Good Friday** and **Corpus Christi**, also checked: they are holidays only where a state or municipal law says so (Good Friday is a municipal religious holiday under Law 9,093/1995), but most firms close on them; uncheck the ones the firm doesn't observe;
 - known state and municipal holidays of your offices' places, each with its law (for example, July 9 in São Paulo);
-- the lines of a **CSV file**, if you send one (up to 1 MB), with the columns date, name, scope, uf, municipality_code, office_code, every_year, hours_off and counts_for_deadlines.
+- the lines of a **CSV file**, if you send one (up to 1 MB), with the columns `date`, `name`, `scope`, `uf`, `municipality_code`, `office_code`, `every_year`, `hours_off` and `counts_for_deadlines`.
 
 Click **See what will be imported**: each line says whether it is **New**, **Already there** or why it would be **Refused** (for example, a day the cut-off has already closed). Then click **Import checked**: each holiday is saved under the same rules as a typed one, and the page says how many were added. LegalDesk doesn't fetch holidays from the internet.
 

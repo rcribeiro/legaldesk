@@ -1,6 +1,15 @@
 {
   "feature": "rates",
   "pages": ["/rates/tables", "/rates/tables/:id", "/rates/rules"],
+  "sections": {
+    "/rates/tables": { "pt-BR": "criar-uma-tabela", "en": "creating-a-table", "es": "crear-un-tarifario" },
+    "/rates/tables/:id": {
+      "pt-BR": "vigencias-os-valores-mes-a-mes",
+      "en": "effective-months-rates-month-by-month",
+      "es": "vigencias-las-tarifas-mes-a-mes"
+    },
+    "/rates/rules": { "pt-BR": "excecoes-de-honorarios", "en": "rate-exceptions", "es": "excepciones-de-tarifa" }
+  },
   "tours": [
     {
       "id": "list",

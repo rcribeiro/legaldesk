@@ -1,6 +1,19 @@
 {
   "feature": "profiles",
   "pages": ["/profiles", "/profiles/new", "/profiles/:id"],
+  "sections": {
+    "/profiles": { "pt-BR": "perfis-que-ja-vem-prontos", "en": "built-in-roles", "es": "perfiles-que-vienen-listos" },
+    "/profiles/new": {
+      "pt-BR": "criar-ou-alterar-um-perfil",
+      "en": "create-or-change-a-role",
+      "es": "crear-o-modificar-un-perfil"
+    },
+    "/profiles/:id": {
+      "pt-BR": "criar-ou-alterar-um-perfil",
+      "en": "create-or-change-a-role",
+      "es": "crear-o-modificar-un-perfil"
+    }
+  },
   "tours": [
     {
       "id": "list",
