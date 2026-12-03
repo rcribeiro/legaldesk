@@ -244,6 +244,31 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
             await Task.WhenAll(work);
         }
 
+        // The fence itself: an edit lands between a pass's computation and its write. The pass writes nothing (Retry), the next one
+        // computes again from the edited groups.
+        var retried = 0;
+        var edited = 0;
+        var (s1, _) = await SectionsAsync(s, prebill);
+        PrebillLayerWriter.RetriedForTests = id => { if (id == prebill) { Interlocked.Increment(ref retried); } };
+        PrebillLayerWriter.BeforeFenceForTests = async id =>
+        {
+            if (id == prebill && Interlocked.Exchange(ref edited, 1) == 0)
+            {
+                await EditAsync(s, prebill, s1.MatterId, 42, 777.77m);
+            }
+        };
+        try
+        {
+            await EditAsync(s, prebill, s1.MatterId, 36, 555.55m);
+            await s.RunHandlerAsync(PrebillRespread.Kind, prebill);
+        }
+        finally
+        {
+            PrebillLayerWriter.BeforeFenceForTests = null;
+            PrebillLayerWriter.RetriedForTests = null;
+        }
+
+        Assert.True(retried >= 1, "the fenced write never found an edit since its read");
         await s.RunHandlerAsync(PrebillRespread.Kind, prebill);
         Assert.False((await DriftAsync(s, prebill)).Any); // sections, lines, Payor totals, totals and the Cap Ledger
         await using var scope = s.Scope();
@@ -251,6 +276,50 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
         var totals = await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, s.Ct);
         Assert.Equal((totals.RespreadGeneration, (Guid?)null), (totals.CleanGeneration, totals.RespreadLeaseToken));
         Assert.False(await db.PrebillMatters.AnyAsync(x => x.PrebillId == prebill && x.SpreadPending, s.Ct));
+    }
+
+    /// <summary>
+    /// A lease whose holder died (lapsed, another job's token) is taken over by the next job, which settles the Pre-bill and gives the
+    /// lease back; the dead holder's late release (its own token) never frees a lease another job holds.
+    /// </summary>
+    [Fact(Timeout = 180_000)]
+    public async Task A_lapsed_respread_lease_is_taken_over_and_a_stale_release_never_frees_the_new_holder()
+    {
+        var s = await SetupAsync("pr_lease");
+        await using var _ = s;
+        Assert.Equal(TestContext.Current.CancellationToken, s.Ct);
+        var prebill = await GenerateAsync(s, [new { label = "Desconto fixo", kind = "FixedAmount", value = 100m }], owner => [new { personId = owner, share = 100m }]);
+        var (m1, _) = await SectionsAsync(s, prebill);
+        Assert.True(Assert.IsType<RecomputeDone>(await EditAsync(s, prebill, m1.MatterId, 60, 1234.56m)).RespreadNeeded);
+
+        var dead = Guid.NewGuid();
+        await using (var scope = s.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var writer = scope.ServiceProvider.GetRequiredService<PrebillLayerWriter>();
+            var now = DateTimeOffset.UtcNow;
+            Assert.True(await writer.TryLeaseAsync(prebill, dead, now.AddMinutes(-10), PrebillRespread.Lease, s.Ct)); // lapsed 5 min ago
+            Assert.False(await writer.TryLeaseAsync(prebill, Guid.NewGuid(), now.AddMinutes(-6), PrebillRespread.Lease, s.Ct)); // still held then
+        }
+
+        await s.RunHandlerAsync(PrebillRespread.Kind, prebill);
+        Assert.False((await DriftAsync(s, prebill)).Any);
+        await using (var scope = s.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var writer = scope.ServiceProvider.GetRequiredService<PrebillLayerWriter>();
+            var totals = await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, s.Ct);
+            Assert.Equal((totals.RespreadGeneration, (Guid?)null, (DateTimeOffset?)null), (totals.CleanGeneration, totals.RespreadLeaseToken, totals.RespreadLeaseUntil));
+
+            // A new holder; the dead one's release comes late: the lease stays the new holder's, renewable only by it.
+            var holder = Guid.NewGuid();
+            Assert.True(await writer.TryLeaseAsync(prebill, holder, DateTimeOffset.UtcNow, PrebillRespread.Lease, s.Ct));
+            await writer.ReleaseLeaseAsync(prebill, dead, s.Ct);
+            Assert.False(await writer.RenewLeaseAsync(prebill, dead, DateTimeOffset.UtcNow.AddMinutes(5), s.Ct));
+            Assert.True(await writer.RenewLeaseAsync(prebill, holder, DateTimeOffset.UtcNow.AddMinutes(5), s.Ct));
+            Assert.Equal(holder, (await db.PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, s.Ct)).RespreadLeaseToken);
+            await writer.ReleaseLeaseAsync(prebill, holder, s.Ct);
+        }
     }
 
     /// <summary>Query budgets (spec §4): a local edit of one line, and one re-spread pass, whatever the Pre-bill's size.</summary>

@@ -69,20 +69,25 @@ public static class ItemStage
         context.IsOracle() ? day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : day;
 
     /// <summary>
-    /// The order of a section's lines (#249's line ordinal), the same on every path and database: the day, then the item's id as its
-    /// canonical text. PostgreSQL compares a uuid in that order; Oracle stores a .NET Guid's bytes with the first three groups
-    /// little-endian (<see cref="Guid.ToByteArray()"/>), so its hex is reordered to the canonical text first. .NET's <see cref="Guid.CompareTo(Guid)"/> is the same order.
+    /// The order of a section's lines (#249's line ordinal), the same on every path, run and database: the day; then, with
+    /// <paramref name="kind"/>, the lines of an item (a time entry, an instalment: <paramref name="itemKinds"/>) before the lines the
+    /// unit makes (a period's adjustment, a cap's excess or draw), whose ids are new on each run, and those by kind; then the item's id
+    /// as its canonical text. PostgreSQL compares a uuid in that order; Oracle stores a .NET Guid's bytes with the first three groups
+    /// little-endian (<see cref="Guid.ToByteArray()"/>), so its hex is reordered to the canonical text first. .NET's
+    /// <see cref="Guid.CompareTo(Guid)"/> is the same order.
     /// </summary>
-    public static string LineOrder(DbContext context, string day, string id)
+    public static string LineOrder(DbContext context, string day, string id, string? kind = null, IReadOnlyCollection<string>? itemKinds = null)
     {
+        var made = kind is null || itemKinds is null ? ""
+            : $"CASE WHEN {kind} IN ({string.Join(", ", itemKinds.Select(k => $"'{k}'"))}) THEN 0 ELSE 1 END, CASE WHEN {kind} IN ({string.Join(", ", itemKinds.Select(k => $"'{k}'"))}) THEN NULL ELSE {kind} END, ";
         if (!context.IsOracle())
         {
-            return $"{day}, {id}";
+            return $"{day}, {made}{id}";
         }
 
         var h = $"RAWTOHEX({id})";
         string Part(int start, int length) => $"SUBSTR({h}, {start}, {length})";
-        return $"{day}, {Part(7, 2)} || {Part(5, 2)} || {Part(3, 2)} || {Part(1, 2)} || {Part(11, 2)} || {Part(9, 2)} || {Part(15, 2)} || {Part(13, 2)} || {Part(17, 16)}";
+        return $"{day}, {made}{Part(7, 2)} || {Part(5, 2)} || {Part(3, 2)} || {Part(1, 2)} || {Part(11, 2)} || {Part(9, 2)} || {Part(15, 2)} || {Part(13, 2)} || {Part(17, 16)}";
     }
 
     /// <summary>A new id for an inserted row, in the provider's SQL (PostgreSQL <c>gen_random_uuid()</c>, Oracle <c>SYS_GUID()</c>).</summary>

@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using LegalDesk.Modules.Billing.Application.Prebills;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Jobs.Contracts;
 using LegalDesk.Platform.Tenancy;
@@ -193,14 +194,64 @@ public sealed class PrebillSetBasedPropertyTests(DatabaseFixture database)
             Assert.Equal(Normal(TimeExpenseDbContext.OracleDeferredMatter()), Normal(expression));
         }
 
+        // A Tenant with 20,000 entries, 50 of them deferred, and statistics: the plan the optimiser picks at volume, not on an empty table.
+        await w.EntryAsync(w.Matters[0], w.Cf, new DateOnly(2026, 9, 1), 30);
+        async Task ExecuteAsync(string sql)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            await command.ExecuteNonQueryAsync(w.Ct);
+        }
+
+        var columns = new List<string>();
         await using (var command = connection.CreateCommand())
         {
-            command.CommandText = "EXPLAIN PLAN SET STATEMENT_ID = 'deferred' FOR SELECT E.ID FROM TIME_ENTRY E WHERE "
-                + TimeExpenseDbContext.OracleDeferredMatter("E.") + " = HEXTORAW('00000000000000000000000000000001') AND E.DEFERRED_UNTIL <= '2026-12-01'";
-            await command.ExecuteNonQueryAsync(w.Ct);
-            command.CommandText = "SELECT COUNT(*) FROM PLAN_TABLE WHERE STATEMENT_ID = 'deferred' AND OBJECT_NAME = 'IX_TIME_ENTRY_DEFERRED'";
-            Assert.True(Convert.ToInt32(await command.ExecuteScalarAsync(w.Ct), System.Globalization.CultureInfo.InvariantCulture) > 0, "the deferred pickup does not read IX_TIME_ENTRY_DEFERRED");
+            command.CommandText = "SELECT COLUMN_NAME FROM ALL_TAB_COLS WHERE OWNER = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AND TABLE_NAME = 'TIME_ENTRY' "
+                + "AND VIRTUAL_COLUMN = 'NO' AND HIDDEN_COLUMN = 'NO' ORDER BY COLUMN_ID";
+            await using var reader = await command.ExecuteReaderAsync(w.Ct);
+            while (await reader.ReadAsync(w.Ct))
+            {
+                columns.Add(reader.GetString(0));
+            }
         }
+
+        var values = columns.Select(col => col switch { "ID" => "SYS_GUID()", "DEFERRED_UNTIL" => "NULL", _ => "E." + col });
+        await ExecuteAsync($"INSERT INTO TIME_ENTRY ({string.Join(", ", columns)}) SELECT {string.Join(", ", values)} FROM TIME_ENTRY E, "
+            + "(SELECT LEVEL N FROM DUAL CONNECT BY LEVEL <= 20000) WHERE ROWNUM <= 20000");
+        await ExecuteAsync("UPDATE TIME_ENTRY SET DEFERRED_UNTIL = '2026-11-01' WHERE ROWNUM <= 50");
+        await ExecuteAsync("BEGIN DBMS_STATS.GATHER_TABLE_STATS(SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA'), 'TIME_ENTRY'); END;");
+
+        // The very statement StageAsync runs for a chunk of 100 Matters' ranges.
+        var ranges = Enumerable.Range(0, 100).Select(n => new MatterDays(n == 0 ? Guid.Parse(w.Matters[0]) : Guid.NewGuid(), new DateOnly(2026, 1, 1), new DateOnly(2026, 10, 31))).ToList();
+        var (sql, parameters) = LegalDesk.Modules.TimeExpense.Application.PrebillItems.DeferredInsert(db, ranges, new DateOnly(2026, 11, 30));
+        await ExecuteAsync("DELETE FROM PLAN_TABLE WHERE STATEMENT_ID = 'deferred'");
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "EXPLAIN PLAN SET STATEMENT_ID = 'deferred' FOR "
+                + System.Text.RegularExpressions.Regex.Replace(sql, @"\{(\d+)\}", m => ":p" + m.Groups[1].Value);
+            foreach (var value in parameters)
+            {
+                var parameter = command.CreateParameter();
+                parameter.Value = value switch { Guid g => g.ToByteArray(), bool b => b ? 1 : 0, _ => value };
+                command.Parameters.Add(parameter);
+            }
+
+            await command.ExecuteNonQueryAsync(w.Ct);
+        }
+
+        var plan = new List<string>();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT OPERATION || ' ' || OPTIONS || ' ' || OBJECT_NAME FROM PLAN_TABLE WHERE STATEMENT_ID = 'deferred' ORDER BY ID";
+            await using var reader = await command.ExecuteReaderAsync(w.Ct);
+            while (await reader.ReadAsync(w.Ct))
+            {
+                plan.Add(reader.GetString(0));
+            }
+        }
+
+        Assert.True(plan.Any(l => l.Contains("IX_TIME_ENTRY_DEFERRED", StringComparison.Ordinal)), "the deferred pickup does not read IX_TIME_ENTRY_DEFERRED:\n" + string.Join("\n", plan));
+        Assert.DoesNotContain(plan, l => l.StartsWith("TABLE ACCESS FULL", StringComparison.Ordinal) && l.EndsWith("TIME_ENTRY", StringComparison.Ordinal));
     }
 
     /// <summary>

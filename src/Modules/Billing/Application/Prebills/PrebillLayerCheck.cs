@@ -197,6 +197,8 @@ internal sealed partial class PrebillLayerCheck(
             db.ChangeTracker.Clear();
         }
 
+        // The new groups and a dirty generation commit together, so no re-spread ever marks clean amounts computed from the old groups.
+        await db.PrebillTotals.Where(t => t.PrebillId == prebillId).ExecuteUpdateAsync(u => u.SetProperty(t => t.RespreadGeneration, t => t.RespreadGeneration + 1), ct);
         await transaction.CommitAsync(ct);
         return true;
     }

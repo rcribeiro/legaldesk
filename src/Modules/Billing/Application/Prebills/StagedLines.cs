@@ -48,7 +48,8 @@ internal static class StagedLines
         }
 
         var positions = string.Join(",", mixed.Select(p => p.ToString(CultureInfo.InvariantCulture)));
-        var order = ItemStage.LineOrder(db, db.IsOracle() ? "DAY" : "day", db.IsOracle() ? "SOURCE_ID" : "source_id");
+        var oracle = db.IsOracle();
+        var order = ItemStage.LineOrder(db, oracle ? "DAY" : "day", oracle ? "SOURCE_ID" : "source_id", oracle ? "KIND" : "kind", ItemKinds);
         var sql = db.IsOracle()
             ? $"MERGE INTO PREBILL_LINE l USING (SELECT ID, ROW_NUMBER() OVER (PARTITION BY MATTER_POSITION ORDER BY {order}) N FROM PREBILL_LINE "
               + $"WHERE PREBILL_ID = {{0}} AND MATTER_POSITION IN ({positions})) r ON (l.ID = r.ID) WHEN MATCHED THEN UPDATE SET l.LINE_ORDINAL = r.N"
@@ -56,6 +57,9 @@ internal static class StagedLines
               + $"FROM prebill_line WHERE prebill_id = {{0}} AND matter_position IN ({positions})) r WHERE l.id = r.id";
         return db.Database.ExecuteSqlRawAsync(sql, [prebillId], ct);
     }
+
+    /// <summary>The kinds whose source is an item (its id is the same on every run); every other line is made by the unit.</summary>
+    private static readonly string[] ItemKinds = [nameof(PrebillLineKind.Time), nameof(PrebillLineKind.TimeInFixedFee), nameof(PrebillLineKind.Instalment)];
 
     /// <summary>Above any section's line count.</summary>
     private const long TemporaryOffset = 1_000_000_000;

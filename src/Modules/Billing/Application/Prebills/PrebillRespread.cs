@@ -13,7 +13,7 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// Periods under the arrangement's lock and sets the clean generation to <i>g</i>; while edits moved the generation past <i>g</i>, it goes
 /// again. It never takes the Pre-bill header (§3.8.8). Idempotent: running it twice, or after a crash, writes nothing new.
 /// </summary>
-internal sealed class PrebillRespread(PrebillLayerWriter writer, BillingClock clock) : IJobHandler
+internal sealed class PrebillRespread(PrebillLayerWriter writer, BillingClock clock, IJobQueue jobs) : IJobHandler
 {
     public const string Kind = "prebill-respread";
 
@@ -61,6 +61,10 @@ internal sealed class PrebillRespread(PrebillLayerWriter writer, BillingClock cl
                 return;
             }
         }
+
+        // Still dirty after every round (edits kept arriving, or passes kept finding a section moved): the next job carries on at
+        // once, so forwarding the Pre-bill never waits for the nightly check (§3.8.4).
+        await jobs.EnqueueAsync(Kind, run.SubjectId, run.RequestedBy, ct);
     }
 
     public Task EndedAsync(JobEnd end, CancellationToken ct) => Task.CompletedTask; // the generation stays dirty: the nightly check queues it again
@@ -81,6 +85,12 @@ internal sealed record LayerDrift(IReadOnlyList<int> Sections, int PayorTotals, 
 /// </summary>
 internal sealed class PrebillLayerWriter(BillingDbContext db)
 {
+    /// <summary>Tests only: runs after a pass computed, before its fenced transaction (an edit landing in that gap).</summary>
+    internal static Func<Guid, Task>? BeforeFenceForTests { get; set; }
+
+    /// <summary>Tests only: a pass found a section or the generation moved and wrote nothing.</summary>
+    internal static Action<Guid>? RetriedForTests { get; set; }
+
     private static readonly PrebillLineKind[] ArrangementKinds =
         [PrebillLineKind.MinimumAdjustment, PrebillLineKind.ExcessAllowance, .. PrebillCapLines.Kinds];
 
@@ -216,6 +226,11 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
             return drift;
         }
 
+        if (BeforeFenceForTests is { } beforeFence)
+        {
+            await beforeFence(prebillId);
+        }
+
         // 3. One fenced transaction, in the global lock order (§3.8.8): the arrangement (1, when the terms have a cap or periods), every
         //    section in position order (3); nothing written unless every section and the generation are as this pass read them (an
         //    edit since then bumped its section's content version or the generation: go again). Then the changed sections and their
@@ -237,6 +252,7 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
             if (moved)
             {
                 await transaction.RollbackAsync(ct);
+                RetriedForTests?.Invoke(prebillId);
                 return drift with { Retry = true };
             }
 
