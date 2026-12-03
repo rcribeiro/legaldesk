@@ -1306,6 +1306,15 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
             .OkAsync(ct, HttpStatusCode.Accepted))["id"]!;
         await s.RunHandlerAsync("prebill-batch", Guid.Parse(batch));
         var unit = (string)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}/units", ct))!["items"]![0]!["id"]!;
+        // The published configuration (Tenant Settings) is cached for 30 s from when it was read: read it afresh now, so the cached copy
+        // outlives the measured unit (a 50,000-line unit takes about 13 s on CI). Read earlier, it could expire in the middle of the unit
+        // and be read once more: 38 or 39 commands from run to run, depending only on how long the steps before took.
+        s.Factory.Services.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>().Remove($"configuration:published:{LegalDesk.Platform.Tenancy.Contracts.TenantSchema.ForSlug(s.Tenant)}");
+        await using (var warm = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            await warm.ServiceProvider.GetRequiredService<LegalDesk.Platform.Configuration.Contracts.ITenantSettings>().GetAsync(ct);
+        }
+
         await QueryBudgets.MeasuredWorkAsync("Pre-bill emission, per unit", () => s.RunHandlerAsync("prebill-unit", Guid.Parse(unit)));
         clock.Stop();
         await sampling.CancelAsync();
