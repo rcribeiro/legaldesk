@@ -58,3 +58,59 @@ export function pagesToKeepNear(
   );
   return new Set(ordered.slice(0, limit).map((p) => p.key));
 }
+
+/** At most this many lines in one read across sections (the server's page limit). */
+export const CROSS_PAGE = 200;
+
+/** One request for lines: a page of one section, or several whole small sections read together from the first one's position. */
+export type LineRead =
+  { kind: "section"; page: LinePage } | { kind: "from"; position: number; pageSize: number; pages: LinePage[] };
+
+/**
+ * The next request (docs/specs/prebill-review-ux-v2.md §11), for the first page in view not loaded yet. When it is the whole of a small
+ * section and the sections right after it (the next positions) are also in view and missing, they are read together in one keyset page
+ * from that section's first line (`fromPosition`), up to `CROSS_PAGE` lines: Todos os casos over many one-line Matters is one request
+ * per screen, not one per Matter. Section ordinals run 1..n, so the lines read are exactly those sections' lines.
+ */
+export function nextRead(
+  wanted: readonly LinePage[],
+  loaded: (key: string) => boolean,
+  rowsOf: (position: number) => number,
+): LineRead | null {
+  const missing = wanted.filter((p) => !loaded(p.key));
+  const first = missing[0];
+  if (!first) return null;
+  const whole = (p: LinePage) => p.page === 0 && rowsOf(p.position) > 0 && rowsOf(p.position) <= LINES_PAGE;
+  if (!whole(first)) return { kind: "section", page: first };
+  const run = [first];
+  let lines = rowsOf(first.position);
+  for (const next of missing.slice(1)) {
+    const last = run[run.length - 1]!;
+    if (next.position !== last.position + 1 || !whole(next) || lines + rowsOf(next.position) > CROSS_PAGE) break;
+    run.push(next);
+    lines += rowsOf(next.position);
+  }
+  return run.length === 1
+    ? { kind: "section", page: first }
+    : { kind: "from", position: first.position, pageSize: lines, pages: run };
+}
+
+/** A read across sections, split into the section pages it was for; a section that came back short is left out (read again alone). */
+export function splitRead<L extends { matterPosition: number }>(
+  items: readonly L[],
+  pages: readonly LinePage[],
+  rowsOf: (position: number) => number,
+): Map<string, L[]> {
+  const byPosition = new Map<number, L[]>();
+  for (const item of items) {
+    const list = byPosition.get(item.matterPosition);
+    if (list) list.push(item);
+    else byPosition.set(item.matterPosition, [item]);
+  }
+  const result = new Map<string, L[]>();
+  for (const p of pages) {
+    const lines = byPosition.get(p.position) ?? [];
+    if (lines.length === rowsOf(p.position)) result.set(p.key, lines);
+  }
+  return result;
+}

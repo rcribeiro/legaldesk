@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { useApiClient } from "@/api/http";
@@ -67,7 +67,7 @@ import {
   type ReviewEditResult,
   type WhyNot,
 } from "./line-edits";
-import { pagesInView, pagesToKeepNear, pageKey } from "./line-pages";
+import { nextRead, pagesInView, pagesToKeepNear, pageKey, splitRead } from "./line-pages";
 import { CorrectionMemory } from "./correction-memory";
 import { prebillMessages, type PrebillMessages } from "./messages";
 import { useGet } from "./use-get";
@@ -208,43 +208,55 @@ export function LinesGrid({
   }
 
   // Fetch the pages in view, one request at a time (the next render asks for what is still missing); drop the far ones. It runs
-  // after every render, which is cheap: it only looks at the few pages in view.
+  // after every render, which is cheap: it only looks at the few pages in view. Small neighbouring sections come in one request.
   const wanted = pagesInView(layout, sections, range.first, range.last);
   useEffect(() => {
     if (error || loading.current.size > 0) return;
-    const missing = wanted.find((p) => !pages.has(p.key));
-    if (!missing) return;
-    loading.current.add(missing.key);
-    const sectionCursors = cursors.get(String(missing.position)) ?? new Map<number, string>();
-    void api
-      .get<PrebillLinePage>(
-        `/api/prebills/${prebillId}/lines?matterPosition=${missing.position}&pageSize=${LINES_PAGE}${pageQuery(missing.page, sectionCursors)}`,
-      )
-      .then((r) => {
-        loading.current.delete(missing.key);
-        if (!r.ok) {
-          setError(true);
-          return;
-        }
-        if (r.data.next) {
-          const key = String(missing.position);
-          setCursors((c) => new Map(c).set(key, new Map(c.get(key) ?? []).set(missing.page + 1, r.data.next!)));
-        }
-        setPages((p) => {
-          const next = new Map(p).set(missing.key, r.data.items);
-          const startOf = (key: string) => {
-            const [position, page] = key.split(":").map(Number);
-            const group = groupOfPosition.get(position!) ?? 0;
-            return layout.startOf(group) + (grouped ? 1 : 0) + page! * LINES_PAGE;
-          };
-          const keep = pagesToKeepNear(
-            [...next.keys()].map((key) => ({ key, start: startOf(key) })),
-            new Set(wanted.map((w) => w.key)),
-            range.first,
-          );
-          return new Map([...next].filter(([k]) => keep.has(k)));
-        });
+    const read = nextRead(
+      wanted,
+      (key) => pages.has(key),
+      (position) => rowsOf.get(position) ?? 0,
+    );
+    if (!read) return;
+    const keys = read.kind === "section" ? [read.page.key] : read.pages.map((p) => p.key);
+    for (const key of keys) loading.current.add(key);
+    const path =
+      read.kind === "section"
+        ? `matterPosition=${read.page.position}&pageSize=${LINES_PAGE}${pageQuery(read.page.page, cursors.get(String(read.page.position)) ?? new Map<number, string>())}`
+        : `fromPosition=${read.position}&pageSize=${read.pageSize}`;
+    void api.get<PrebillLinePage>(`/api/prebills/${prebillId}/lines?${path}`).then((r) => {
+      for (const key of keys) loading.current.delete(key);
+      if (!r.ok) {
+        setError(true);
+        return;
+      }
+      if (read.kind === "section" && r.data.next) {
+        const key = String(read.page.position);
+        setCursors((c) => new Map(c).set(key, new Map(c.get(key) ?? []).set(read.page.page + 1, r.data.next!)));
+      }
+      const got =
+        read.kind === "section"
+          ? new Map([[read.page.key, r.data.items]])
+          : splitRead(r.data.items, read.pages, (position) => rowsOf.get(position) ?? 0);
+      if (read.kind === "from" && !got.has(read.pages[0]!.key)) {
+        setError(true); // the first section came back short: never ask again in a loop
+        return;
+      }
+      setPages((p) => {
+        const next = new Map([...p, ...got]);
+        const startOf = (key: string) => {
+          const [position, page] = key.split(":").map(Number);
+          const group = groupOfPosition.get(position!) ?? 0;
+          return layout.startOf(group) + (grouped ? 1 : 0) + page! * LINES_PAGE;
+        };
+        const keep = pagesToKeepNear(
+          [...next.keys()].map((key) => ({ key, start: startOf(key) })),
+          new Set(wanted.map((w) => w.key)),
+          range.first,
+        );
+        return new Map([...next].filter(([k]) => keep.has(k)));
       });
+    });
   });
 
   const slotAt = (index: number) => layout.at(index);
@@ -594,7 +606,7 @@ export function LinesGrid({
         <span className="truncate">{row.title}</span>
         <span className="shrink-0 font-normal text-muted-foreground">
           {" · "}
-          {format(g.groupLines, { n: count(rowsOf.get(row.position) ?? 0) })}
+          {linesText(g, format, count, rowsOf.get(row.position) ?? 0, "group")}
           {amounts && row.net !== null && <> · {money(row.net, currency)}</>}
           {reviewer && <> · {format(g.groupReviewer, { name: reviewer })}</>}
           {" · "}
@@ -617,8 +629,12 @@ export function LinesGrid({
         billedAs: (
           <span data-testid="grid-totals-lines">
             {grouped
-              ? format(g.totalsLinesInMatters, { n: count(summaryData.rows), k: count(sections.length) })
-              : format(g.totalsLines, { n: count(summaryData.rows) })}
+              ? format(g.totalsLinesInMatters, {
+                  lines: linesText(g, format, count, summaryData.rows, "totals"),
+                  matters:
+                    sections.length === 1 ? g.totalsMattersOne : format(g.totalsMatters, { k: count(sections.length) }),
+                })
+              : linesText(g, format, count, summaryData.rows, "totals")}
           </span>
         ),
         narrative: (
@@ -628,7 +644,13 @@ export function LinesGrid({
         ),
         billable: <span data-testid="grid-totals-billable">{hours(summaryData.minutes)}</span>,
         value: summaryData.value !== null && (
-          <span data-testid="grid-totals-value">{number(summaryData.value, 2)}</span>
+          // The amount with its currency for screen readers and the tooltip; the column header already says it on screen.
+          <span title={money(summaryData.value, currency)}>
+            <span aria-hidden="true" data-testid="grid-totals-value">
+              {number(summaryData.value, 2)}
+            </span>
+            <span className="sr-only">{money(summaryData.value, currency)}</span>
+          </span>
         ),
       }
     : {
@@ -901,18 +923,26 @@ function ActButton({
   onClick: () => void;
   testId: string;
 }) {
+  const whyId = useId();
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      disabled={busy || why !== undefined}
-      title={why}
-      aria-description={why}
-      onClick={onClick}
-      data-testid={testId}
-    >
-      <Icon name={icon} size="sm" /> {text}
-    </Button>
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={busy || why !== undefined}
+        title={why}
+        aria-describedby={why ? whyId : undefined}
+        onClick={onClick}
+        data-testid={testId}
+      >
+        <Icon name={icon} size="sm" /> {text}
+      </Button>
+      {why && (
+        <span id={whyId} hidden>
+          {why}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -1347,4 +1377,16 @@ function kindLabel(
 function reviewLabel(m: PrebillMessages, kind: "approval" | "billingReview", value: string): string {
   const key = `${kind}.${value}` as keyof PrebillMessages;
   return key in m ? m[key] : value;
+}
+
+/** "1 lançamento" or "{n} lançamentos", in the totals row or a Matter's title row. */
+function linesText(
+  g: GridLineMessages,
+  format: (text: string, values: Record<string, string>) => string,
+  count: (value: number) => string,
+  n: number,
+  where: "totals" | "group",
+): string {
+  if (n === 1) return where === "totals" ? g.totalsLinesOne : g.groupLinesOne;
+  return format(where === "totals" ? g.totalsLines : g.groupLines, { n: count(n) });
 }

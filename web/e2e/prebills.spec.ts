@@ -51,7 +51,7 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
   await expect(page.getByTestId("prebill-concluded")).toHaveText("0 de 1");
   // Todos os casos opens on every entry grouped by Matter (prebill-review-ux-v2 §2.1); Casos shows the Matters and the summary.
   await expect(page.getByTestId("grid-group")).toHaveCount(1);
-  await expect(page.getByTestId("grid-totals")).toContainText("1 lançamentos em 1 casos");
+  await expect(page.getByTestId("grid-totals")).toContainText("1 lançamento em 1 caso");
   await page.getByTestId("all-view-matters").click();
   await expect(page.getByTestId("prebill-top-payors").getByRole("listitem")).toHaveCount(1);
   await page.getByRole("tab", { name: "Histórico" }).click();

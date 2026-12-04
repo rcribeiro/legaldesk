@@ -234,14 +234,25 @@ internal sealed partial class PrebillService(
     /// </summary>
     /// <param name="at">
     /// A scrollbar jump in the lines grid (§3.15): the page from the first line whose ordinal is above <paramref name="at"/>, one seek
-    /// in the index whatever the section's size (never OFFSET, ADR-0048); approximate where lines were removed, and its <c>next</c>
-    /// continues by keyset. Only with a section and without <paramref name="after"/>.
+    /// in the index whatever the section's size (never OFFSET, ADR-0048); exact, since a section's ordinals run 1..n (respread closes
+    /// the gaps it makes, <see cref="LineOrdinals"/>), and its <c>next</c> continues by keyset. Only with a section and without
+    /// <paramref name="after"/>.
     /// </param>
-    public async Task<Outcome<PrebillLinePage>> LinesAsync(Guid id, Guid? matterId, int? matterPosition, PrebillLineKind? kind, string? after, int pageSize, Actor actor, CancellationToken ct, int? at = null)
+    /// <param name="fromPosition">
+    /// Every section's lines from the first line of section <paramref name="fromPosition"/> on, across sections (prebill-review-ux-v2
+    /// §11: Todos os casos reads many small sections in one page); the same seek. Only without a section, <paramref name="after"/> or
+    /// <paramref name="at"/>.
+    /// </param>
+    public async Task<Outcome<PrebillLinePage>> LinesAsync(Guid id, Guid? matterId, int? matterPosition, PrebillLineKind? kind, string? after, int pageSize, Actor actor, CancellationToken ct, int? at = null, int? fromPosition = null)
     {
         if (at is not null && (at < 0 || !string.IsNullOrEmpty(after) || (matterId is null && matterPosition is null)))
         {
             return Outcome<PrebillLinePage>.Invalid("at", "invalid-at", "A place in the list needs a section and no page link.");
+        }
+
+        if (fromPosition is not null && (fromPosition < 1 || at is not null || !string.IsNullOrEmpty(after) || matterId is not null || matterPosition is not null))
+        {
+            return Outcome<PrebillLinePage>.Invalid("fromPosition", "invalid-from-position", "Reading from a section needs no section, page link or place.");
         }
 
         pageSize = Math.Clamp(pageSize, 1, 200);
@@ -280,6 +291,10 @@ internal sealed partial class PrebillService(
         else if (at is { } from)
         {
             query = query.Where(l => l.LineOrdinal > from);
+        }
+        else if (fromPosition is { } first)
+        {
+            query = query.Where(l => l.MatterPosition >= first);
         }
 
         var rows = await Project(query.OrderBy(l => l.MatterPosition).ThenBy(l => l.LineOrdinal).Take(pageSize + 1)).ToListAsync(ct);

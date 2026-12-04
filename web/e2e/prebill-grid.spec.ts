@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { hourlyPrebill } from "./prebill-fixture";
-import { signIn } from "./sign-in";
+import { accessToken, signIn } from "./sign-in";
 
 /**
  * The review grid v2 (docs/specs/prebill-review-ux-v2.md §2.5, §3, §4.4; build step 3), as diego.billing (Faturista): the 14
@@ -132,11 +132,71 @@ test.describe("at 1366×768", () => {
     await page.getByTestId("nav-all").click();
     await expect(page.getByTestId("grid-group")).toHaveCount(1);
     await expect(page.getByTestId("prebill-line")).toHaveCount(2);
-    await expect(page.getByTestId("grid-totals-lines")).toHaveText("2 lançamentos em 1 casos");
+    await expect(page.getByTestId("grid-totals-lines")).toHaveText("2 lançamentos em 1 caso");
     await expect(page.getByTestId("lines-read-only")).toBeVisible();
     await onePageNoScroll(page);
     await page.getByTestId("grid-group-open").click();
     await expect(page).toHaveURL(new RegExp(`/prebills/${prebillId}/matters/${matterId}`));
+  });
+});
+
+test.describe("a section longer than a page, at 1366×768", () => {
+  test.use({ viewport: { width: 1366, height: 768 } });
+
+  test("Diego pages through 250 entries, jumps to the last one exactly, and with one-key shortcuts off R does nothing while the button still marks", async ({
+    browser,
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    const admin = await browser.newPage();
+    await signIn(admin, "ana.admin");
+    const { prebillId, matterId } = await hourlyPrebill(admin, { entries: 250 });
+    await admin.close();
+
+    await signIn(page, "diego.billing");
+    await page.goto(`/prebills/${prebillId}/matters/${matterId}`);
+    const grid = page.getByRole("grid");
+    await expect(page.getByTestId("grid-totals-lines")).toHaveText("250 lançamentos");
+    await expect(page.getByTestId("pager-page")).toHaveText("Página 1 de 3");
+
+    // The focused row, found by the cell the grid names as active; it holds a loaded line, never a skeleton.
+    const focusedRow = async () => {
+      const cell = await grid.getAttribute("aria-activedescendant");
+      return page.locator(`[role=row]:has([id="${cell}"])`);
+    };
+
+    // › goes to page 2: line #101 focused and on screen.
+    await page.getByTestId("pager-next").click();
+    await expect(page.getByTestId("pager-page")).toHaveText("Página 2 de 3");
+    await expect(page.getByTestId("pager-focused")).toHaveText("Linha focada: #101");
+    await expect(await focusedRow()).toHaveAttribute("data-testid", "prebill-line");
+    await expect(await focusedRow()).toContainText("Pesquisa fictícia");
+
+    // Ir para a linha 250, on page 3: the last entry, loaded.
+    await page.getByTestId("pager-goto").fill("250");
+    await page.getByTestId("pager-goto").press("Enter");
+    await expect(page.getByTestId("pager-page")).toHaveText("Página 3 de 3");
+    await expect(page.getByTestId("pager-focused")).toHaveText("Linha focada: #250");
+    await expect(await focusedRow()).toHaveAttribute("data-testid", "prebill-line");
+    await expect(await focusedRow()).toBeInViewport();
+
+    // One-key shortcuts off (the Help panel's preference): R on the focused line does nothing; the toolbar button marks it.
+    const headers = { Authorization: `Bearer ${await accessToken(page)}` };
+    const off = await page.request.put("/api/me/preferences/shortcuts.single-key", { headers, data: { value: "off" } });
+    expect(off.ok(), await off.text()).toBe(true);
+    try {
+      await page.reload();
+      await expect(page.getByTestId("prebill-line").first()).toBeVisible();
+      await grid.focus();
+      await page.keyboard.press("r");
+      await expect(page.getByTestId("lines-message")).toHaveCount(0);
+      await expect(page.getByTestId("prebill-line").first().getByTestId("line-reviewed")).toHaveCount(0);
+      await page.getByTestId("line-mark-reviewed").click();
+      await expect(page.getByTestId("lines-message")).toContainText("1 lançamento(s)");
+      await expect(page.getByTestId("prebill-line").first().getByTestId("line-reviewed")).toBeVisible();
+    } finally {
+      await page.request.delete("/api/me/preferences/shortcuts.single-key", { headers });
+    }
   });
 });
 

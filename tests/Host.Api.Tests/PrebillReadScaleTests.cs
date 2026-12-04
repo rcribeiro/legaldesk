@@ -6,6 +6,7 @@ using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -149,8 +150,19 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.Equal(Sections * LinesPerSection, professionals["items"]!.AsArray().Concat(rest["items"]!.AsArray()).Sum(p => (int)p!["lines"]!));
         AssertNoAmount((string)professionals["next"]!);
 
+        // The totals row's summary: a User who may not see the Pre-bill gets 403 (no count gives it away)...
+        var stranger = api.CreateClient().As("bruno.lawyer", tenant, "user");
+        var refusedSummary = await stranger.GetAsync($"/api/prebills/{id}/lines/summary", ct);
+        Assert.Equal(HttpStatusCode.Forbidden, refusedSummary.StatusCode);
+        Assert.Contains("prebill-not-visible", await refusedSummary.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
         // Without billing.view-amounts: one row per Professional (40), no rate anywhere, the cursor neither.
         var lawyer = await WithoutAmountsAsync(api, tenant, ct);
+
+        // ...and one who sees it without billing.view-amounts gets the counts and the time, never the value.
+        var noValue = (await lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines/summary", ct))!;
+        Assert.Null((decimal?)noValue["value"]);
+        Assert.Equal((Sections * LinesPerSection, Sections * LinesPerSection * 60, Sections), ((int)noValue["rows"]!, (int)noValue["minutes"]!, noValue["sections"]!.AsArray().Count));
         var hidden = (await lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/professionals?pageSize=25", ct))!;
         Assert.Equal(25, hidden["items"]!.AsArray().Count);
         Assert.All(hidden["items"]!.AsArray(), p => Assert.Equal((null, null), ((decimal?)p!["rate"], (decimal?)p["value"])));
@@ -324,6 +336,89 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.Equal(after["items"]!.AsArray().Select(l => (string)l!["id"]!), jumped["items"]!.AsArray().Select(l => (string)l!["id"]!));
         Assert.Empty((await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines?matterPosition=1&at={Lines}", ct))!["items"]!.AsArray());
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.GetAsync($"/api/prebills/{id}/lines?at=5", ct)).StatusCode);
+    }
+
+    [Fact(Timeout = 300_000)]
+    public async Task Removed_lines_leave_no_gap_so_a_jump_reads_exactly_the_lines_the_grid_counts()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string tenant = "pb_ordinals";
+        await using var api = new ApiFactory(database);
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, ct);
+        }
+
+        var admin = api.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        var client = await admin.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Empresa Fictícia Numerada", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await admin.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Numerada", openedOn = "2026-01-05" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var arrangement = await admin.OwnArrangementAsync((string)matter["id"]!, ct);
+        var matterId = Guid.Parse((string)matter["id"]!);
+        var now = DateTimeOffset.UtcNow;
+        var sizes = new Dictionary<int, int> { [1] = 350, [2] = 120 };
+        var ids = sizes.ToDictionary(s => s.Key, s => Enumerable.Range(0, s.Value).Select(_ => Guid.NewGuid()).ToList());
+        Guid id;
+        await using (var scope = api.Services.CreateTenantScope(tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var prebill = Prebill.Generate(990003, Guid.Parse((string)arrangement["id"]!), Guid.Parse((string)client["id"]!), null, new DateOnly(2026, 10, 31), "Fees", "BRL",
+                null, null, "{}", "prebill-math/2", null, null, "ana.admin", now);
+            var sections = sizes.Select(s => PrebillMatter.Create(prebill.Id, matterId, s.Key, s.Value * 400m, 0m, 0m, s.Value, s.Value * 60, now)).ToList();
+            prebill.Totals(sections, sizes.Values.Sum(), sizes.Values.Sum() * 60);
+            db.Prebills.Add(prebill);
+            db.PrebillMatters.AddRange(sections);
+            foreach (var (position, lines) in ids)
+            {
+                db.PrebillLines.AddRange(lines.Select((source, n) => PrebillLine.Create(prebill.Id, position, n + 1, new PrebillDraftLine(
+                    PrebillLineKind.Time, source, matterId, new DateOnly(2026, 10, 1), 400m, Minutes: 60, Rate: 400m, RateCurrency: "BRL"), now)));
+            }
+
+            await db.SaveChangesAsync(ct);
+            id = prebill.Id;
+
+            // Section 1, as a respread leaves it: lines 50, 120 and 121 removed, then the gaps closed from the first one.
+            int[] removed = [50, 120, 121];
+            await db.PrebillLines.Where(l => l.PrebillId == id && l.MatterPosition == 1 && removed.Contains(l.LineOrdinal)).ExecuteDeleteAsync(ct);
+            await LegalDesk.Modules.Billing.Application.Prebills.LineOrdinals.CloseGapsAsync(db, id, 1, removed.Min(), ct);
+            ids[1] = ids[1].Where((_, n) => !removed.Contains(n + 1)).ToList();
+
+            // Section 2, as an older respread left it: the migration renumbers it (and leaves section 1, already 1..n, alone).
+            await db.PrebillLines.Where(l => l.PrebillId == id && l.MatterPosition == 2 && (l.LineOrdinal == 10 || l.LineOrdinal == 11)).ExecuteDeleteAsync(ct);
+            ids[2] = ids[2].Where((_, n) => n + 1 != 10 && n + 1 != 11).ToList();
+            var migration = new Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder(db.Database.ProviderName);
+            LegalDesk.Modules.Billing.Infrastructure.Migrations.PrebillLineOrdinalsDenseSql.Up(migration, db.IsOracle());
+            foreach (var operation in migration.Operations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>())
+            {
+                await db.Database.ExecuteSqlRawAsync(operation.Sql, ct);
+            }
+
+            foreach (var (position, lines) in ids)
+            {
+                var stored = await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == id && l.MatterPosition == position)
+                    .OrderBy(l => l.LineOrdinal).Select(l => new { l.LineOrdinal, l.SourceId }).ToListAsync(ct);
+                Assert.Equal(Enumerable.Range(1, lines.Count), stored.Select(l => l.LineOrdinal)); // 1..n, no gap
+                Assert.Equal(lines, stored.Select(l => l.SourceId)); // in the order they had
+            }
+        }
+
+        // Page 2 and "Ir para a linha" 301 read exactly the lines the grid places there, and a cursor page goes on from a jump.
+        async Task<List<Guid>> SourcesAsync(string query) =>
+            (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines?{query}", ct))!["items"]!.AsArray().Select(l => Guid.Parse((string)l!["sourceId"]!)).ToList();
+        Assert.Equal(ids[1].Skip(100).Take(100), await SourcesAsync("matterPosition=1&pageSize=100&at=100"));
+        Assert.Equal(ids[1].Skip(300), await SourcesAsync("matterPosition=1&pageSize=100&at=300"));
+        Assert.Equal(ids[2].Skip(100), await SourcesAsync("matterPosition=2&pageSize=100&at=100"));
+        // Todos os casos reads small sections together: from a section's first line on, across sections, by the same keyset.
+        Assert.Equal(ids[2].Take(100), await SourcesAsync("fromPosition=2&pageSize=100"));
+        Assert.Equal(ids[1].Take(200), await SourcesAsync("fromPosition=1&pageSize=200"));
+        var tail = await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines?matterPosition=1&pageSize=100&at=300", ct);
+        Assert.Null((string?)tail!["next"]); // the section's last page
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.GetAsync($"/api/prebills/{id}/lines?fromPosition=1&matterPosition=1", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.GetAsync($"/api/prebills/{id}/lines?fromPosition=0", ct)).StatusCode);
+        var summary = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines/summary", ct))!;
+        Assert.Equal(new[] { ids[1].Count, ids[2].Count }, summary["sections"]!.AsArray().Select(s => (int)s!["rows"]!));
     }
 
     /// <summary>A cursor decodes to a Professional and an ordinal: neither rate is in it.</summary>

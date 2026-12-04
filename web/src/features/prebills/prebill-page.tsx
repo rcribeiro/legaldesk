@@ -158,7 +158,7 @@ export function PrebillPage() {
   const rows = list ?? [];
   // Todos os casos › Lançamentos groups the listed sections' lines: the first page of the list (≤ 400 sections), whose summary is
   // one request (§11); on a larger Pre-bill a narrower segment or a search reaches the others.
-  const grouped = useMemo(() => rows.slice(0, NAV_PAGE), [rows]);
+  const grouped = useMemo(() => (list ?? []).slice(0, NAV_PAGE), [list]);
   /** Every row the browser holds: the whole Pre-bill up to 400 sections, the rows read so far above. */
   const held = partial ? rows : (nav?.items ?? []);
 
@@ -945,6 +945,11 @@ export function PrebillPage() {
 
           {tab === "review" && !matterId && allView === "lines" && nav && (
             <section aria-label={gl.allLinesLabel} className="flex min-h-0 flex-1 flex-col" data-tour="all-lines">
+              {(rows.length > grouped.length || (partial && navState.more)) && (
+                <p role="status" className="shrink-0 pb-1 text-xs text-muted-foreground" data-testid="all-lines-cut">
+                  {format(gl.allLinesCut, { n: count(grouped.length) })}
+                </p>
+              )}
               <LinesGrid
                 key={`${prebill.id}-all-${grouped.map((row) => row.position).join(",")}`}
                 prebillId={prebill.id}
