@@ -6,7 +6,6 @@ import { usePreferences } from "@/shell/preferences-context";
 import { AssistanceContext, type Assistance } from "./assistance-context";
 import { playableTour } from "./find-target";
 import { guideFor, sectionFor, toursFor, type FeatureGuide } from "./registry";
-import { TourRunner } from "./tour-runner";
 import { AUTO_TOURS_PREFERENCE, tourPreference, type Localized, type Tour } from "./types";
 
 /**
@@ -19,6 +18,8 @@ import { AUTO_TOURS_PREFERENCE, tourPreference, type Localized, type Tour } from
  */
 // The help panel (and its guide renderer) loads the first time a User opens it: it is not on the way to any page.
 const HelpPanel = lazy(() => import("./help-panel").then((m) => ({ default: m.HelpPanel })));
+// The tour runner loads when a tour starts.
+const TourRunner = lazy(() => import("./tour-runner").then((m) => ({ default: m.TourRunner })));
 
 export function AssistanceProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
@@ -115,14 +116,16 @@ export function AssistanceProvider({ children }: { children: ReactNode }) {
           <HelpPanel />
         </Suspense>
       )}
-      {active && (
-        <TourRunner
-          key={`${active.guide.feature}.${active.tour.id}`}
-          steps={active.tour.steps}
-          autoStarted={active.auto}
-          onClose={finish}
-        />
-      )}
+      <Suspense fallback={null}>
+        {active && (
+          <TourRunner
+            key={`${active.guide.feature}.${active.tour.id}`}
+            steps={active.tour.steps}
+            autoStarted={active.auto}
+            onClose={finish}
+          />
+        )}
+      </Suspense>
     </AssistanceContext.Provider>
   );
 }

@@ -12,7 +12,7 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 
-import { profileMessages } from "./messages";
+import { profileSwitcherMessages } from "./switcher-messages";
 
 /**
  * The profile switcher at the top right of the app (ADR-0036 §3): shows the Active Profile and lets a User who holds several
@@ -21,7 +21,7 @@ import { profileMessages } from "./messages";
  */
 export function ProfileSwitcher() {
   const { status, access, can, switchProfile } = useAccess();
-  const { m, format } = useI18n(profileMessages);
+  const { m, format } = useI18n(profileSwitcherMessages);
   const navigate = useNavigate();
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
