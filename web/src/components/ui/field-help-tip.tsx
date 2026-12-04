@@ -31,7 +31,7 @@ export function FieldHelpTip({ help, helpId }: { help: string; helpId: string })
           aria-describedby={helpId}
           title={help}
         >
-          <Icon name="info_outline" size="sm" />
+          <Icon name="info" size="sm" />
         </Button>
       </Popover.Trigger>
       <Popover.Portal>

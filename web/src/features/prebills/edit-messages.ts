@@ -23,6 +23,8 @@ export const editMessages = defineMessages({
     "why.section-concluded": "A revisão deste caso foi concluída: reabra-a para alterar lançamentos.",
     "why.not-reviewer": "Só o revisor deste caso, ou quem revisa qualquer pré-fatura, altera os lançamentos.",
     "why.no-permission": "Seu perfil não permite esta ação. Peça a um administrador um perfil que permita.",
+    noPermissionFor:
+      "Seu perfil não permite “{action}”. Peça essa permissão a um administrador, ou peça a alteração a um colega que a tenha.",
     "why.reviewed": "Há lançamento marcado como revisado: desfaça a revisão para alterá-lo.",
     "why.not-reviewed": "Há lançamento que não está marcado como revisado.",
     "why.zeroes-time": "O tipo de atividade deste lançamento não cobra tempo: troque o tipo para cobrá-lo.",
@@ -192,6 +194,8 @@ export const editMessages = defineMessages({
     "why.section-concluded": "This matter's review is done: reopen it to change its entries.",
     "why.not-reviewer": "Only this matter's reviewer, or someone who reviews any prebill, can change its entries.",
     "why.no-permission": "Your role doesn't allow this action. Ask an administrator for one that does.",
+    noPermissionFor:
+      "Your role doesn't allow “{action}”. Ask an administrator for that permission, or ask a colleague who has it to make the change.",
     "why.reviewed": "An entry is marked reviewed: undo the review to change it.",
     "why.not-reviewed": "An entry isn't marked reviewed.",
     "why.zeroes-time": "This entry's activity type bills no time: change the activity type to bill it.",
@@ -360,6 +364,8 @@ export const editMessages = defineMessages({
     "why.section-concluded": "La revisión de este asunto está concluida: reábrela para cambiar sus registros.",
     "why.not-reviewer": "Solo el revisor de este asunto, o quien revisa cualquier prefactura, cambia sus registros.",
     "why.no-permission": "Tu perfil no permite esta acción. Pide a un administrador un perfil que lo permita.",
+    noPermissionFor:
+      "Tu perfil no permite “{action}”. Pide ese permiso a un administrador, o pide el cambio a un colega que lo tenga.",
     "why.reviewed": "Hay un registro marcado como revisado: deshaz la revisión para cambiarlo.",
     "why.not-reviewed": "Hay un registro que no está marcado como revisado.",
     "why.zeroes-time": "El tipo de actividad de este registro no factura tiempo: cambia el tipo para facturarlo.",

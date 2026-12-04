@@ -51,7 +51,11 @@ const PAIRS = [
   ["--warning", "--card", TEXT],
   ["--warning", "--warning-surface", TEXT],
   ["--foreground", "--warning-surface", TEXT],
+  // Danger text (Tailwind text-destructive): errors and refusals on every surface they sit on.
   ["--ds-foreground-danger", "--card", TEXT],
+  ["--ds-foreground-danger", "--background", TEXT],
+  ["--ds-foreground-danger", "--muted", TEXT],
+  ["--ds-foreground-danger", "--surface", TEXT],
   ["--ds-foreground-brand", "--card", TEXT],
   ["--ds-foreground-light", "--destructive", TEXT],
   ["--header-foreground", "--header", TEXT],

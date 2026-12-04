@@ -102,17 +102,16 @@ function Field({
       data-field={id}
       data-changed={changed || undefined}
     >
-      {quietHelp && help ? (
-        // The help stays off the row; the info button next to the label shows it to sighted users.
-        <div className="flex items-center gap-1">
-          {labelElement}
+      {/* The label row is as tall as the info button, with or without it, so controls side by side in a filter bar line up. */}
+      <div className="flex min-h-5 items-center gap-1 in-data-[density=compact]:min-h-0">
+        {labelElement}
+        {quietHelp && help && (
+          // The help stays off the row; the info button next to the label shows it to sighted users.
           <React.Suspense fallback={<span className="size-5" />}>
             <FieldHelpTip help={help} helpId={`${id}-help`} />
           </React.Suspense>
-        </div>
-      ) : (
-        labelElement
-      )}
+        )}
+      </div>
       {React.cloneElement(children, { id, "aria-invalid": !!error, "aria-describedby": describedBy, required })}
       {help && (
         <p

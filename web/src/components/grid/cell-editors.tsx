@@ -325,7 +325,7 @@ export function CellPopover({
       role={role}
       aria-label={label}
       className={cn(
-        "bg-popover text-popover-foreground fixed z-50 max-w-[min(26rem,calc(100vw-8px))] rounded-sm border p-2 text-xs shadow-md",
+        "fixed z-50 max-w-[min(26rem,calc(100vw-8px))] rounded-sm border bg-card p-2 text-xs text-card-foreground shadow-md",
         !place && "invisible",
         className,
       )}

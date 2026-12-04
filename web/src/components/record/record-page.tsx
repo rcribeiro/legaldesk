@@ -307,7 +307,7 @@ function SectionJump({
             <span>{section.label}</span>
             {mark && mark.errors > 0 ? (
               <span
-                className="rounded-full bg-destructive px-1.5 text-[10px] font-bold text-[var(--ds-foreground-light)]"
+                className="rounded-full bg-destructive-surface px-1.5 text-[10px] font-bold text-[var(--ds-foreground-light)]"
                 data-testid="section-errors"
               >
                 {mark.errors}

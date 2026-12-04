@@ -4,7 +4,7 @@ A **draft invoice** is the document the client approves before the firm bills it
 
 ## List of draft invoices
 
-The tabs split the drafts by status, each with its count: **Awaiting approval**, **Approved**, **Billed**, **Canceled** and **All**. Filter by client, by issue date (from, to) or by number; filters show as chips and stay in the page's address. **Export** downloads every draft of the open tab with the same filters.
+The tabs split the drafts by status, each with its count: **Awaiting approval**, **Approved**, **Billed**, **Canceled** and **All**. Filter by client, by issue date (from, to) or by number (for the client, type part of the name or code and pick from the list; the ⓘ next to **Number** explains what to type); filters show as chips and stay in the page's address. **Export** downloads every draft of the open tab with the same filters.
 
 Amounts show only if your profile can see billing amounts. Without it, the amount columns are hidden.
 

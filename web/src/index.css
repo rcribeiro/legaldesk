@@ -29,7 +29,10 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
+  /* Text, borders and small marks in the danger colour: readable on every surface of both themes (make lint, check-contrast). */
+  --color-destructive: var(--ds-foreground-danger);
+  /* A filled danger surface under light text (destructive buttons, count badges). */
+  --color-destructive-surface: var(--destructive);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-warning-surface: var(--warning-surface);
@@ -59,5 +62,12 @@
   /* DS "Heading/h1": 20 px semibold, letter-spacing/loose. Every page title is the <main>'s h1. */
   main h1 {
     @apply text-xl font-semibold tracking-[0.2px];
+  }
+  /*
+   * A heading the app focuses (the new page's title after a navigation, a record section after a jump) is a reading position for
+   * screen readers and the next Tab, not a control: no focus ring around it. Controls keep their WCAG 2.2 focus indicators.
+   */
+  :is(h1, h2, h3, h4, h5, h6)[tabindex="-1"]:focus {
+    outline: none;
   }
 }

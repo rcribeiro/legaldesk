@@ -64,6 +64,10 @@ test.describe("at 1366×768", () => {
     await page.keyboard.press("5");
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("cell-refusal")).toContainText("o tempo produtivo não pode passar do trabalhado");
+    // It floats over the grid on an opaque surface, never see-through over the totals row under it.
+    expect(await page.getByTestId("cell-refusal").evaluate((note) => getComputedStyle(note).backgroundColor)).not.toBe(
+      "rgba(0, 0, 0, 0)",
+    );
     await expect(first.getByTestId("line-productive")).not.toHaveText("5,00");
 
     // The Activity Type in its combobox: type part of the name, Enter chooses.

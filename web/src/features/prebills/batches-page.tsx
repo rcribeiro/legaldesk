@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Checkbox } from "@/components/ui/form";
+import { DisabledReason } from "@/components/ui/disabled-reason";
 import { Icon } from "@/components/ui/icon";
 import { Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
@@ -99,11 +100,11 @@ export function BatchesPage() {
           </h1>
           <p className="max-w-3xl text-sm text-muted-foreground">{m.batchesIntro}</p>
         </div>
-        <span data-tour="batches-generate" title={canRun ? undefined : m.noRunPermission}>
-          <Button disabled={!canRun} onClick={() => setGenerating(true)}>
+        <DisabledReason reason={canRun ? undefined : m.noRunPermission} data-tour="batches-generate">
+          <Button onClick={() => setGenerating(true)}>
             <Icon name="post_add" size="sm" /> {m.generate}
           </Button>
-        </span>
+        </DisabledReason>
       </div>
 
       {canViewAll && (

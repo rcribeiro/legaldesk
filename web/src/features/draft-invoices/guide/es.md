@@ -4,7 +4,7 @@ Un **borrador de factura** es el documento que el cliente aprueba antes de que e
 
 ## Lista de borradores
 
-Las pestañas separan los borradores por estado, cada una con su cantidad: **Pendientes de aprobación**, **Aprobados**, **Facturados**, **Anulados** y **Todos**. Filtra por cliente, por fecha de emisión (desde, hasta) o por número; los filtros aparecen como etiquetas y quedan en la dirección de la página. **Exportar** descarga todos los borradores de la pestaña abierta con los mismos filtros.
+Las pestañas separan los borradores por estado, cada una con su cantidad: **Pendientes de aprobación**, **Aprobados**, **Facturados**, **Anulados** y **Todos**. Filtra por cliente, por fecha de emisión (desde, hasta) o por número (en el cliente, escribe parte del nombre o del código y elige en la lista; el ⓘ junto a **Número** explica qué escribir); los filtros aparecen como etiquetas y quedan en la dirección de la página. **Exportar** descarga todos los borradores de la pestaña abierta con los mismos filtros.
 
 Los importes solo aparecen si tu perfil puede ver importes de facturación. Si no, las columnas de importe quedan ocultas.
 

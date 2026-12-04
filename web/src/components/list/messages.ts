@@ -4,6 +4,7 @@ import { defineMessages } from "@/i18n/locale";
 export const listMessages = defineMessages({
   "pt-BR": {
     search: "Pesquisar",
+    nameOrCode: "Nome ou código",
     clear: "Limpar pesquisa",
     moreFilters: "Mais filtros",
     clearFilters: "Limpar filtros",
@@ -81,6 +82,7 @@ export const listMessages = defineMessages({
   },
   en: {
     search: "Search",
+    nameOrCode: "Name or code",
     clear: "Clear search",
     moreFilters: "More filters",
     clearFilters: "Clear filters",
@@ -157,6 +159,7 @@ export const listMessages = defineMessages({
   },
   es: {
     search: "Buscar",
+    nameOrCode: "Nombre o código",
     clear: "Borrar búsqueda",
     moreFilters: "Más filtros",
     clearFilters: "Borrar filtros",

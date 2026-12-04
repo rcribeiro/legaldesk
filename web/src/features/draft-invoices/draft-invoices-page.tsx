@@ -19,6 +19,7 @@ import { DateInput } from "@/components/ui/date-input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
+import { Notice } from "@/components/ui/notice";
 import { Td, Th } from "@/components/ui/table";
 import { cursorStack, type CursorStack } from "@/features/prebills/api";
 import { pickers } from "@/features/prebills/pickers";
@@ -121,18 +122,24 @@ export function DraftInvoicesPage() {
           </span>
         )}
       </div>
-      {!amounts && <p className="text-xs text-muted-foreground">{m.amountsHidden}</p>}
+      {!amounts && (
+        <Notice icon="visibility_off" data-testid="drafts-amounts-hidden">
+          {m.amountsHidden}
+        </Notice>
+      )}
 
+      {/* One line of filters: every control has its label above and its help behind the (i) next to the label, so they align. */}
       <div className="flex flex-wrap items-start gap-3" data-tour="drafts-filters">
         {!values.clientId && (
-          <div className="w-64">
+          <Field id="drafts-client" label={m.clientFilter} className="w-64">
             <SearchPicker
               id="drafts-client"
               label={m.clientFilter}
+              placeholder={lm.nameOrCode}
               {...pickers.clients}
               onPick={(c) => go({ clientId: c.id })}
             />
-          </div>
+          </Field>
         )}
         <Field id="drafts-from" label={m.fromFilter} className="w-44">
           <DateInput value={values.from} onChange={(e) => go({ from: e.target.value })} />
@@ -140,7 +147,7 @@ export function DraftInvoicesPage() {
         <Field id="drafts-to" label={m.toFilter} className="w-44">
           <DateInput value={values.to} onChange={(e) => go({ to: e.target.value })} />
         </Field>
-        <Field id="drafts-number" label={m.numberFilter} help={m.numberFilterHelp} className="w-40">
+        <Field id="drafts-number" label={m.numberFilter} help={m.numberFilterHelp} quietHelp className="w-40">
           <Input
             inputMode="numeric"
             defaultValue={values.number}

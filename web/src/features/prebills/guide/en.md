@@ -15,6 +15,8 @@ Under **Billing › Pre-bills**, the tabs separate the pre-bills, each with its 
 
 Filter by client, arrangement or **Period through**; [generate new pre-bills](#generate-pre-bills) with **Generate pre-bills** and [export](#export) the list with **Export** (on every tab but **My reviews**). Click a pre-bill's number to open it.
 
+In the client and arrangement filters, type part of the name or code and pick from the list; filters that have help show an ⓘ next to their name. If your role can't generate pre-bills, **Generate pre-bills** is disabled with the reason next to it. If it can't view amounts, a notice at the top of the list says so and the amount columns don't show.
+
 ## Generate pre-bills
 
 Use **Generate pre-bills** and choose:
@@ -193,6 +195,8 @@ Only the list scrolls: the matter bar, the column names and the **totals row** s
 On the matter's page, the matter's reviewer (or someone who reviews any prebill) changes the entries in place, as on LegalDesk 12's prebill. **The change goes to the time entry itself**: if the prebill is canceled and generated again, the changes stay. Each change is kept in the entry's history, with before and after and the prebill's number, and in the prebill's **History** tab.
 
 **Right in the cell.** Date, Bill as, Activity type, Narrative, Billable and Prod. are changed in their cells, as in a spreadsheet: press Enter or F2, double-click, or click the focused cell again. On a time or the date, just start typing a number. **Tab** saves and moves to the next editable cell (Date → Bill as → Activity type → Narrative → Billable → Prod. → next entry), **Shift + Tab** goes back; **Enter** saves and moves down one entry, **Shift + Enter** up; **Esc** discards. Clicking outside the cell also saves. While it saves, the cell shows what you typed in italics; then it shows the recalculated entry, and the message above the list says what changed and the matter's new amount, with **Undo**, which puts back everything the change did (an activity type that zeroes billable time gets the time back too). You can keep typing: an entry's changes are saved in the order you made them.
+
+**When a cell can't be changed**, a message right under it says why and what to do: for example, a line that isn't a time entry (a fixed-fee instalment), a line marked as reviewed, or a role without the permission for that change (the message names the change; ask an administrator for the permission, or ask a colleague who has it to make the change). Press Esc or move to another cell to close it.
 
 - **Billable** and **Prod.** (productive time): type hours (1.5), h:mm (1:30), minutes (90m) or 1h30. ↑ and ↓ add or take off one of the firm's billing increments. Billable time is rounded up to that increment and may exceed the time worked; 0 bills nothing (**No charge**). Productive time is what productivity reports count, is never more than the time worked and changes no amount; empty follows the time worked again. If your firm requires a reason to bill less than the time worked, a field opens right under the cell: type the reason and press Enter to save both.
 - **Date**: type just the day (15, in the entry's month), day/month or the whole date. It must be inside the prebill's period, in a month the arrangement covers for the matter.
