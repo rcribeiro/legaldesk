@@ -398,6 +398,18 @@ _Avoid_: Task (a task is something to do), atividade (unqualified), UTBMS code (
 The text of a **Time Entry** that the **Client** reads on the **Pre-bill** and **Invoice**. An internal note is separate and never shown to the Client.
 _Avoid_: Description (in English UI and code), complemento, comment
 
+**Expense** (pt-BR: Despesa; es: Gasto):
+A cost a **Professional** paid for a **Client**'s **Matter**, recorded with its date, **Expense Type**, currency, amount and **Narrative**, to be billed to that Client once it passes **Expense Approval**. Its **Expense Class** is resolved per billing office when it is billed, never stored on it (`docs/specs/expenses.md`; SISJURI `RCR.DESPESA`, `SSJR.TS_DESPESA`; LegalDesk 12 `FIN_DESPESACLIENTE`, `APT_SOLICITACAODESPESA`).
+_Avoid_: Disbursement, cost (unqualified), solicitação de despesa, lançamento de despesa (as the entity's name; "Lançar despesa" is the action), despesa de escritório (a firm's own cost, a Payables record), reembolso (that is a class, not the record), Caixinha (a petty-cash advance)
+
+**Expense Type** (pt-BR: Tipo de despesa; es: Tipo de gasto):
+The kind of cost an **Expense** records, such as court fees, travel or copies, from a list the **Tenant** defines with **Localized Names**; it carries the **Expense Class**, with an override per **Office**.
+_Avoid_: Classificação de despesa (the accounting classification), expense code (an **E-billing Code**), TIPODESP, CAD_TIPODESPESA
+
+**Expense Approval** (pt-BR UI: Aprovação de despesa — Pendente / Aprovada / Recusada; es: Aprobación de gastos):
+The review of a recorded **Expense** by an approver before it can be billed; a rejection needs a reason, and correcting a rejected Expense sends it back to Pendente (LegalDesk 12 *Aprovação de Despesa*; Tenant Setting `timeExpense.expenseApprovalRequired`).
+_Avoid_: Cancelada (LegalDesk 12's word for rejected; it reads as deleted), **Time Approval** (that is for time), Billing Review, prestação de contas (budget control)
+
 **Billing Increment** (pt-BR: Unidade de tempo, UT; es: Unidad de tiempo):
 The number of minutes a **Time Entry**'s time is rounded up to a multiple of, a **Tenant Setting** of 1 to 60 minutes, 10 by default (LegalDesk 12 `UT_QUANT_MINUTOS`; SISJURI v11 counts in UTs of 6 per hour). Time is always rounded up, whatever the display format (ADR-0044).
 _Avoid_: UT (in English text and code), time unit, rounding (unqualified)
@@ -535,6 +547,18 @@ _Avoid_: Membership (a Matter is covered per kind, not as a whole), vínculo, ro
 **Billing Stopped** (pt-BR: Cobrança encerrada; es: Facturación suspendida):
 On a **Billing Arrangement**, an Item Kind (fees, flat-fee services, expenses, success fees) whose billing is stopped, with a reason: its items stay Unbilled and no **Pre-bill** bills them until the kind is restarted (ADR-0045; SISJURI `ENC_HONOR`, `ENC_DESP`).
 _Avoid_: closed (a **Matter** is closed, not its billing), blocked (time entries are blocked on the Matter, a different rule)
+
+**Expense Class** (pt-BR: Classe da despesa; es: Tratamiento fiscal; English UI: Tax treatment):
+Whether an **Expense Type** is billed as a **Reimbursable Expense** or a **Taxable Expense**: set on the type, overridable per **Office**, and resolved with the **Pre-bill**'s billing office when the Expense is billed (SISJURI `TIPO_COBRANCA` R/H, `SSJR.CAD_TPDESC_ESCRITORIO`). What each class means for taxes needs **Domain Expert** sign-off (`docs/specs/expenses.md` §3.10).
+_Avoid_: Tipo de cobrança (also avoided for **Fee Type**), TIPO_COBRANCA, natureza
+
+**Reimbursable Expense** (pt-BR: Despesa reembolsável; es: Gasto reembolsable):
+An **Expense** of the Reimbursable **Expense Class**: billed at cost for the **Client**'s account, apart from the fees, and by default left out of the **Service Tax Invoice** (pending Domain Expert sign-off; SISJURI `VALOR_FAT_D`).
+_Avoid_: Repasse, nota de débito (no such document is issued), non-taxable (whether it is taxed depends on the municipality and the tax)
+
+**Taxable Expense** (pt-BR: Despesa tributável; es: Gasto gravado):
+An **Expense** of the Taxable **Expense Class**: billed as part of the service, so it joins the fees in the taxable base and may carry gross-up and an admin fee set on the **Billing Arrangement** (SISJURI `VALOR_FAT_D_TRIB`, `GROSSUP_DESP_TRIB`, `TXADM_DESP_TRIB`).
+_Avoid_: Honorário (it is not a fee), despesa de honorários
 
 **Fee Type** (pt-BR: Tipo de honorário; es: Tipo de honorario):
 A **Tenant**'s named kind of fee, such as hourly, hourly with a cap, fixed by instalments or mixed, each tied to one billing method the platform defines and computes. A **Billing Arrangement** has one (ADR-0045).
