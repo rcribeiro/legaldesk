@@ -90,12 +90,13 @@ export function sectionWhyNot(ctx: EditContext): WhyNot | null {
 export function whyNot(action: LineEditAction, lines: readonly PrebillLine[], ctx: EditContext): WhyNot | null {
   const section = sectionWhyNot(ctx);
   if (section) return section;
+  // A line that is not a time entry is never changed here, whatever the Profile: say that first, not a Permission.
+  if (lines.some((line) => line.kind !== "Time")) return "not-time";
   const allowed =
     action === "restore-original" ? RESTORE_PERMISSIONS.some((p) => ctx.can(p)) : ctx.can(EDIT_PERMISSION[action]);
   if (!allowed) return "no-permission";
   if (lines.length === 0) return "none-selected";
   for (const line of lines) {
-    if (line.kind !== "Time") return "not-time";
     const reviewed = billingReview(line) === "Reviewed";
     if (action === "mark-reviewed") {
       if (reviewed) return "reviewed";

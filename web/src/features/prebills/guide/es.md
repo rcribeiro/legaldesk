@@ -15,6 +15,8 @@ En **Facturación › Prefacturas**, las pestañas separan las prefacturas, cada
 
 Filtra por cliente, por acuerdo o por **Período hasta**; [genera nuevas prefacturas](#generar-prefacturas) con **Generar prefacturas** y [exporta](#exportar) la lista con **Exportar** (en todas las pestañas menos **Mis revisiones**). Haz clic en el número de una prefactura para abrirla.
 
+En los filtros de cliente y de acuerdo, escribe parte del nombre o del código y elige en la lista; el ⓘ junto a un filtro explica qué hace. Si tu perfil no permite generar prefacturas, **Generar prefacturas** queda desactivado con el motivo al lado. Si no permite ver valores, un aviso arriba de la lista lo dice y las columnas de valores no aparecen.
+
 ## Generar prefacturas
 
 Usa **Generar prefacturas** y elige:
@@ -175,6 +177,8 @@ Solo la lista se desplaza: la barra del asunto, los nombres de las columnas y la
 En la página del asunto, el revisor del asunto (o quien revisa cualquier prefactura) cambia los registros allí mismo, como en la prefactura de LegalDesk 12. **El cambio va al propio registro de horas**: si la prefactura se cancela y se genera de nuevo, los cambios se mantienen. Cada cambio queda en el historial del registro, con el antes y el después y el número de la prefactura, y en la pestaña **Historial** de la prefactura.
 
 **En la propia celda.** Fecha, Facturar como, Tipo de actividad, Descripción, Fact. y Prod. se cambian en su celda, como en una planilla: pulsa Enter o F2, haz doble clic, o vuelve a hacer clic en la celda enfocada. En un tiempo o en la fecha, basta empezar a escribir un número. **Tab** guarda y pasa a la siguiente celda editable (Fecha → Facturar como → Tipo de actividad → Descripción → Fact. → Prod. → siguiente registro), **Shift + Tab** vuelve; **Enter** guarda y baja un registro, **Shift + Enter** sube; **Esc** descarta. Hacer clic fuera de la celda también guarda. Mientras guarda, la celda muestra lo que escribiste en cursiva; después muestra el registro recalculado, y el aviso sobre la lista dice qué cambió y el nuevo valor del asunto, con **Deshacer**, que devuelve todo lo que el cambio hizo (un tipo de actividad que pone en cero el tiempo facturable también devuelve el tiempo). Puedes seguir escribiendo: los cambios de un registro se guardan en el orden en que los hiciste.
+
+**Cuando una celda no se puede cambiar**, un mensaje justo debajo dice por qué y qué hacer: por ejemplo, una línea que no es de horas (una cuota de honorario fijo), una línea marcada como revisada, o un perfil sin el permiso para ese cambio (el mensaje nombra el cambio; pide el permiso a un administrador o pide el cambio a un colega que lo tenga). Pulsa Esc o pasa a otra celda para cerrarlo.
 
 - **Fact.** (tiempo facturable) y **Prod.** (tiempo productivo): escribe horas (1,5), h:mm (1:30), minutos (90m) o 1h30. Con ↑ y ↓ el tiempo sube o baja un incremento de facturación de la firma. El tiempo facturable se redondea hacia arriba a ese incremento y puede superar lo trabajado; 0 no factura nada (**Sin cargo**). El tiempo productivo cuenta en los informes de productividad, nunca supera lo trabajado y no cambia importes; vacío vuelve a seguir lo trabajado. Si tu firma exige una justificación para facturar menos que lo trabajado, se abre un campo justo debajo de la celda: escribe el motivo y pulsa Enter para guardar los dos.
 - **Fecha**: escribe solo el día (15, en el mes del registro), día/mes (15/11) o la fecha completa. Debe estar dentro del período de la prefactura, en un mes que el contrato cubre para el asunto.

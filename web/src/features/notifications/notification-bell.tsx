@@ -99,7 +99,7 @@ export function NotificationBell() {
             <span
               aria-hidden
               data-testid="notification-unread"
-              className="text-destructive-foreground absolute top-2 right-1.5 min-w-4 rounded-full bg-destructive px-1 text-[10px] leading-4 font-semibold"
+              className="absolute top-2 right-1.5 min-w-4 rounded-full bg-destructive-surface px-1 text-[10px] leading-4 font-semibold text-[var(--ds-foreground-light)]"
             >
               {unread > 99 ? "99+" : unread}
             </span>

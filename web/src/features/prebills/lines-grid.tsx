@@ -371,8 +371,14 @@ export function LinesGrid({
     run("restore-original", lines, fields ? { fields } : {}, label);
   }
 
-  function reasonOf(why: WhyNot | null): string | undefined {
-    return why ? e[`why.${why}`] : undefined;
+  function reasonOf(why: WhyNot | null, action?: LineEditAction): string | undefined {
+    return why ? whyText(why, action) : undefined;
+  }
+
+  /** Why an act can't be taken, in words; a missing Permission names the act, so the User knows what to ask for. */
+  function whyText(why: WhyNot, action?: LineEditAction): string {
+    const label = action ? (e[`action.${action}` as keyof EditMessages] as string | undefined) : undefined;
+    return why === "no-permission" && label ? format(e.noPermissionFor, { action: label }) : e[`why.${why}`];
   }
 
   function refusalText(code: string, fallback: string): string {
@@ -563,7 +569,7 @@ export function LinesGrid({
     if (!editing) return;
     const why = whyNot(action, lines, editing.ctx);
     if (why) {
-      setMessage({ text: e[`why.${why}`], error: true });
+      setMessage({ text: whyText(why, action), error: true });
       return;
     }
     void act(action, lines, value, actionLabel);
@@ -650,7 +656,7 @@ export function LinesGrid({
       return;
     }
     if (why) {
-      commits.refuse(line.id, field, e[`why.${why}`]);
+      commits.refuse(line.id, field, whyText(why, CELL_FIELDS[field].action));
       return;
     }
     if (field === "billedAs" && editing.ctx.me !== null && line.professionalId === editing.ctx.me) {
@@ -786,7 +792,7 @@ export function LinesGrid({
     const action = CELL_FIELDS[field].action;
     const why = whyNot(action, others, editing.ctx);
     if (why) {
-      setMessage({ text: e[`why.${why}`], error: true });
+      setMessage({ text: whyText(why, action), error: true });
       return;
     }
     const name = fieldName(field);
@@ -841,7 +847,7 @@ export function LinesGrid({
     if (!editing) return;
     const why = whyNot(action, targets, editing.ctx);
     if (why) {
-      setMessage({ text: e[`why.${why}`], error: true });
+      setMessage({ text: whyText(why, action), error: true });
       return;
     }
     setDialog(action);
@@ -1214,7 +1220,7 @@ export function LinesGrid({
   }
 
   const whyOf = (action: LineEditAction) =>
-    editing ? (busy ? undefined : reasonOf(whyNot(action, targets, editing.ctx))) : undefined;
+    editing ? (busy ? undefined : reasonOf(whyNot(action, targets, editing.ctx), action)) : undefined;
   const focusedSlot = slotAt(focus.row);
   const shortcuts = canEdit
     ? (["move", "cells", "edit", "type", "commit", "select", "fill", "reviewed", "billable", "cancel", "help"] as const)
@@ -1291,7 +1297,7 @@ export function LinesGrid({
                       "set-billed-as",
                     ] as const
                   ).map((action) => {
-                    const why = reasonOf(whyNot(action, targets, editing.ctx));
+                    const why = reasonOf(whyNot(action, targets, editing.ctx), action);
                     return (
                       <DropdownMenuItem
                         key={action}
@@ -1306,7 +1312,7 @@ export function LinesGrid({
                   })}
                   <DropdownMenuItem
                     disabled={whyNot("undo-review", targets, editing.ctx) !== null}
-                    reason={reasonOf(whyNot("undo-review", targets, editing.ctx))}
+                    reason={reasonOf(whyNot("undo-review", targets, editing.ctx), "undo-review")}
                     onSelect={() => run("undo-review", targets)}
                     data-testid="line-undo-review"
                   >
@@ -1314,7 +1320,7 @@ export function LinesGrid({
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={whyNot("restore-original", targets, editing.ctx) !== null}
-                    reason={reasonOf(whyNot("restore-original", targets, editing.ctx))}
+                    reason={reasonOf(whyNot("restore-original", targets, editing.ctx), "restore-original")}
                     onSelect={() => run("restore-original", targets)}
                     data-testid="line-restore-original"
                   >

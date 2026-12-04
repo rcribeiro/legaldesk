@@ -15,11 +15,13 @@ import {
 import { listMessages } from "@/components/list/messages";
 import { ExportButton } from "@/components/list/sort-filter";
 import { DateInput } from "@/components/ui/date-input";
+import { DisabledReason } from "@/components/ui/disabled-reason";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Field } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
+import { Notice } from "@/components/ui/notice";
 import { Td, Th } from "@/components/ui/table";
 import { formatDecimalHours } from "@/features/time-entries/duration";
 import { useI18n } from "@/i18n/i18n";
@@ -200,9 +202,8 @@ export function PrebillsPage() {
             <ExportButton list="prebills" query={exportQuery} count={tabTotal} />
           </span>
         )}
-        <span data-tour="prebills-generate" title={canRun ? undefined : m.noRunPermission}>
+        <DisabledReason reason={canRun ? undefined : m.noRunPermission} data-tour="prebills-generate">
           <Button
-            disabled={!canRun}
             onClick={() => {
               setBanner(null);
               setGenerating(true);
@@ -210,10 +211,13 @@ export function PrebillsPage() {
           >
             <Icon name="post_add" size="sm" /> {m.generate}
           </Button>
-        </span>
+        </DisabledReason>
       </div>
-      {!canRun && <p className="text-xs text-muted-foreground">{m.noRunPermission}.</p>}
-      {!amounts && <p className="text-xs text-muted-foreground">{m.amountsHidden}</p>}
+      {!amounts && (
+        <Notice icon="visibility_off" data-testid="prebills-amounts-hidden">
+          {m.amountsHidden}
+        </Notice>
+      )}
 
       {banner && (
         <p
@@ -224,28 +228,31 @@ export function PrebillsPage() {
         </p>
       )}
 
+      {/* One line of filters: every control has its label above and its help behind the (i) next to the label, so they align. */}
       <div className="flex flex-wrap items-start gap-3" data-tour="prebills-filters">
         {!values.clientId && (
-          <div className="w-64">
+          <Field id="prebills-client" label={m.clientFilter} className="w-64">
             <SearchPicker
               id="prebills-client"
               label={m.clientFilter}
+              placeholder={lm.nameOrCode}
               {...pickers.clients}
               onPick={(c) => go({ clientId: c.id })}
             />
-          </div>
+          </Field>
         )}
         {!values.arrangementId && (can("billing-arrangements.view") || can("billing-arrangements.edit")) && (
-          <div className="w-72">
+          <Field id="prebills-arrangement" label={m.arrangementFilter} className="w-72">
             <SearchPicker
               id="prebills-arrangement"
               label={m.arrangementFilter}
+              placeholder={lm.nameOrCode}
               {...pickers.arrangements}
               onPick={(a) => go({ arrangementId: a.id })}
             />
-          </div>
+          </Field>
         )}
-        <Field id="prebills-fees-to-filter" label={m.feesToFilter} help={m.feesToFilterHelp} className="w-56">
+        <Field id="prebills-fees-to-filter" label={m.feesToFilter} help={m.feesToFilterHelp} quietHelp className="w-44">
           <DateInput value={values.feesTo} onChange={(e) => go({ feesTo: e.target.value })} />
         </Field>
       </div>

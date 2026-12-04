@@ -69,6 +69,8 @@ test("a reviewed line is read-only until its review is undone; a zeroing activit
   assert.equal(whyNot("restore-original", [line()], ctx()), "not-edited");
   assert.equal(whyNot("restore-original", [line({ edited: true })], ctx()), null);
   assert.equal(whyNot("set-billable", [line({ kind: "Instalment" })], ctx()), "not-time");
+  // A fee instalment is never edited here: that is the reason, even for a Profile without the Permission.
+  assert.equal(whyNot("set-billable-time", [line({ kind: "Instalment" })], ctx({ can: () => false })), "not-time");
   assert.equal(whyNot("set-billable", [], ctx()), "none-selected");
 });
 

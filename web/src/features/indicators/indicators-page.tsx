@@ -255,7 +255,7 @@ function RatesTab({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start gap-3">
-        <Field id="rates-from" label={m.from} help={m.fromHelp} className="w-44">
+        <Field id="rates-from" label={m.from} help={m.fromHelp} quietHelp className="w-44">
           <Select
             value={from}
             onChange={(e) => {
@@ -281,7 +281,7 @@ function RatesTab({
             {options}
           </Select>
         </Field>
-        <Field id="rates-until" label={m.until} help={m.untilHelp} className="w-44">
+        <Field id="rates-until" label={m.until} help={m.untilHelp} quietHelp className="w-44">
           <Input
             type="date"
             value={until}

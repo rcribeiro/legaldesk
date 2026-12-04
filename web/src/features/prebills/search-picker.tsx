@@ -17,6 +17,8 @@ export function SearchPicker<T>({
   onPick,
   disabled,
   title,
+  placeholder,
+  "aria-describedby": describedBy,
 }: {
   id: string;
   label: string;
@@ -25,6 +27,9 @@ export function SearchPicker<T>({
   onPick: (picked: Picked) => void;
   disabled?: boolean;
   title?: string;
+  /** The hint inside the box; the label by default (when no visible label sits above it). */
+  placeholder?: string;
+  "aria-describedby"?: string;
 }) {
   const api = useApiClient();
   const [search, setSearch] = useState("");
@@ -53,8 +58,9 @@ export function SearchPicker<T>({
       <Input
         id={id}
         type="search"
-        placeholder={label}
+        placeholder={placeholder ?? label}
         aria-label={label}
+        aria-describedby={describedBy}
         value={search}
         disabled={disabled}
         onChange={(e) => setSearch(e.target.value)}

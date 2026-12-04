@@ -4,7 +4,7 @@ A **minuta** é o documento que o cliente aprova antes de o escritório faturar.
 
 ## Lista de minutas
 
-As abas separam as minutas por situação, cada uma com sua contagem: **Aguardando aprovação**, **Aprovadas**, **Faturadas**, **Canceladas** e **Todas**. Filtre por cliente, por data de emissão (de, até) ou por número; os filtros aparecem como etiquetas e ficam no endereço da página. **Exportar** baixa todas as minutas da aba aberta, com os mesmos filtros.
+As abas separam as minutas por situação, cada uma com sua contagem: **Aguardando aprovação**, **Aprovadas**, **Faturadas**, **Canceladas** e **Todas**. Filtre por cliente, por data de emissão (de, até) ou por número (no cliente, digite parte do nome ou do código e escolha na lista; o ⓘ ao lado de **Número** explica o que digitar); os filtros aparecem como etiquetas e ficam no endereço da página. **Exportar** baixa todas as minutas da aba aberta, com os mesmos filtros.
 
 Os valores só aparecem se o seu perfil pode ver valores de faturamento. Sem isso, as colunas de valor ficam ocultas.
 

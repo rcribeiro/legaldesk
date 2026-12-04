@@ -15,6 +15,8 @@ Em **Faturamento › Pré-faturas**, as abas separam as pré-faturas, cada uma c
 
 Filtre por cliente, por regra ou por **Período até**; [gere novas pré-faturas](#gerar-pre-faturas) com **Gerar pré-faturas** e [exporte](#exportar) a lista com **Exportar** (em todas as abas menos **Minhas revisões**). Clique no número de uma pré-fatura para abri-la.
 
+Nos filtros de cliente e de regra, digite parte do nome ou do código e escolha na lista; o ⓘ ao lado de um filtro explica o que ele faz. Se o seu perfil não permite gerar pré-faturas, **Gerar pré-faturas** fica desativado com o motivo ao lado. Se não permite ver valores, um aviso no alto da lista diz isso, e as colunas de valores não aparecem.
+
 ## Gerar pré-faturas
 
 Use **Gerar pré-faturas** e escolha:
@@ -175,6 +177,8 @@ Só a lista rola: a barra do caso, os nomes das colunas e a **linha de totais** 
 Na página do caso, o revisor do caso (ou quem pode revisar qualquer pré-fatura) altera os lançamentos ali mesmo, como na pré-fatura do LegalDesk 12. **A alteração vai para o próprio lançamento de horas**: se a pré-fatura for cancelada e gerada de novo, as alterações continuam lá. Cada alteração fica no histórico do lançamento, com o antes e o depois e o número da pré-fatura, e na aba **Histórico** da pré-fatura.
 
 **Na própria célula.** Data, Cobrar como, Tipo de atividade, Descrição, Revis. e Prod. se alteram na célula, como numa planilha: tecle Enter ou F2, dê um duplo clique, ou clique de novo na célula em foco. Num tempo ou na data, basta começar a digitar um número. **Tab** salva e vai para a próxima célula alterável (Data → Cobrar como → Tipo de atividade → Descrição → Revis. → Prod. → próximo lançamento), **Shift + Tab** volta; **Enter** salva e desce um lançamento, **Shift + Enter** sobe; **Esc** desiste. Clicar fora da célula também salva. Enquanto salva, a célula mostra o que você digitou em itálico; depois mostra o lançamento recalculado, e o aviso acima da lista diz o que mudou e quanto o caso passou a valer, com **Desfazer**, que devolve tudo o que a alteração mudou (um tipo de atividade que zera o tempo revisado também devolve o tempo). Você pode seguir digitando: as alterações de um mesmo lançamento são salvas na ordem em que você as fez.
+
+**Quando a célula não se altera**, uma mensagem logo abaixo dela diz por quê e o que fazer: por exemplo, um lançamento que não é de horas (uma parcela de honorário fixo), um lançamento marcado como revisado, ou um perfil sem a permissão daquela alteração (a mensagem diz qual alteração; peça a permissão a um administrador ou peça a alteração a um colega que a tenha). Tecle Esc ou mude de célula para fechá-la.
 
 - **Revis.** (tempo revisado) e **Prod.** (tempo produtivo): digite em horas (1,5), h:mm (1:30), minutos (90m) ou 1h30. Com ↑ e ↓ o tempo sobe ou desce um incremento de cobrança do escritório. O tempo revisado é arredondado para cima a esse incremento e pode passar do trabalhado; 0 cobra nada (**Zerar**). O tempo produtivo conta nos relatórios de produtividade, nunca passa do trabalhado e não muda valores; vazio volta a seguir o trabalhado. Se o escritório exige justificativa para cobrar menos que o trabalhado, um campo aparece logo abaixo da célula: escreva o motivo e tecle Enter para salvar os dois.
 - **Data**: digite só o dia (15, no mês do lançamento), dia/mês (15/11) ou a data inteira. Ela precisa estar no período da pré-fatura e num mês que o contrato cobre para o caso.

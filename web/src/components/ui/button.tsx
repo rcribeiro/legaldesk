@@ -19,7 +19,7 @@ const buttonVariants = cva(
         ghost: "hover:bg-accent hover:text-accent-foreground",
         /* DS "danger": confirms an action that deletes or discards (e.g. in a ConfirmDialog). */
         destructive:
-          "bg-destructive text-[var(--ds-foreground-light)] shadow-xs hover:bg-[color-mix(in_srgb,var(--destructive)_88%,black)] active:bg-[color-mix(in_srgb,var(--destructive)_80%,black)]",
+          "bg-destructive-surface text-[var(--ds-foreground-light)] shadow-xs hover:bg-[color-mix(in_srgb,var(--destructive)_88%,black)] active:bg-[color-mix(in_srgb,var(--destructive)_80%,black)]",
         /* On the brand header bar. */
         header:
           "rounded-none text-header-foreground hover:bg-header-hover focus-visible:ring-header-foreground focus-visible:ring-inset",
