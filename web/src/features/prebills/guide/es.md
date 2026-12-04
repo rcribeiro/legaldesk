@@ -15,7 +15,7 @@ En **Facturación › Prefacturas**, las pestañas separan las prefacturas, cada
 
 Filtra por cliente, por acuerdo o por **Período hasta**; [genera nuevas prefacturas](#generar-prefacturas) con **Generar prefacturas** y [exporta](#exportar) la lista con **Exportar** (en todas las pestañas menos **Mis revisiones**). Haz clic en el número de una prefactura para abrirla.
 
-En los filtros de cliente y de acuerdo, escribe parte del nombre o del código y elige en la lista; el ⓘ junto a un filtro explica qué hace. Si tu perfil no permite generar prefacturas, **Generar prefacturas** queda desactivado con el motivo al lado. Si no permite ver valores, un aviso arriba de la lista lo dice y las columnas de valores no aparecen.
+En los filtros de cliente y de acuerdo, escribe parte del nombre o del código y elige en la lista; los filtros que tienen ayuda muestran un ⓘ junto al nombre. Si tu perfil no permite generar prefacturas, **Generar prefacturas** queda desactivado con el motivo al lado. Si no permite ver valores, un aviso arriba de la lista lo dice y las columnas de valores no aparecen.
 
 ## Generar prefacturas
 

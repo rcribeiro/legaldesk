@@ -15,7 +15,7 @@ Em **Faturamento › Pré-faturas**, as abas separam as pré-faturas, cada uma c
 
 Filtre por cliente, por regra ou por **Período até**; [gere novas pré-faturas](#gerar-pre-faturas) com **Gerar pré-faturas** e [exporte](#exportar) a lista com **Exportar** (em todas as abas menos **Minhas revisões**). Clique no número de uma pré-fatura para abri-la.
 
-Nos filtros de cliente e de regra, digite parte do nome ou do código e escolha na lista; o ⓘ ao lado de um filtro explica o que ele faz. Se o seu perfil não permite gerar pré-faturas, **Gerar pré-faturas** fica desativado com o motivo ao lado. Se não permite ver valores, um aviso no alto da lista diz isso, e as colunas de valores não aparecem.
+Nos filtros de cliente e de regra, digite parte do nome ou do código e escolha na lista; os filtros que têm ajuda mostram um ⓘ ao lado do nome. Se o seu perfil não permite gerar pré-faturas, **Gerar pré-faturas** fica desativado com o motivo ao lado. Se não permite ver valores, um aviso no alto da lista diz isso, e as colunas de valores não aparecem.
 
 ## Gerar pré-faturas
 

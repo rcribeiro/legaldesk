@@ -15,7 +15,7 @@ Under **Billing › Pre-bills**, the tabs separate the pre-bills, each with its 
 
 Filter by client, arrangement or **Period through**; [generate new pre-bills](#generate-pre-bills) with **Generate pre-bills** and [export](#export) the list with **Export** (on every tab but **My reviews**). Click a pre-bill's number to open it.
 
-In the client and arrangement filters, type part of the name or code and pick from the list; the ⓘ next to a filter explains what it does. If your role can't generate pre-bills, **Generate pre-bills** is disabled with the reason next to it. If it can't view amounts, a notice at the top of the list says so and the amount columns don't show.
+In the client and arrangement filters, type part of the name or code and pick from the list; filters that have help show an ⓘ next to their name. If your role can't generate pre-bills, **Generate pre-bills** is disabled with the reason next to it. If it can't view amounts, a notice at the top of the list says so and the amount columns don't show.
 
 ## Generate pre-bills
 
