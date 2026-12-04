@@ -70,9 +70,10 @@ test.describe("at 1366×768", () => {
     await expect(first.getByTestId("line-minutes")).toHaveText("1,00");
     await expect(first.getByTestId("line-edited")).toHaveCount(0);
 
-    // O on the focused line: the whole line back.
+    // O on the focused line: the whole line back (Enter saved the time and moved down a line, so ↑ goes back to it).
     await setTime(page, first, "0:30");
-    await page.getByRole("grid").focus();
+    await page.keyboard.press("ArrowUp");
+    await expect(page.getByRole("grid")).toHaveAttribute("aria-activedescendant", (await billable.getAttribute("id"))!);
     await page.keyboard.press("o");
     await expect(page.getByTestId("lines-message")).toContainText("Voltar ao original salvo em 1 lançamento(s)");
     await expect(first.getByTestId("line-minutes")).toHaveText("1,00");
