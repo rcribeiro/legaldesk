@@ -12,10 +12,11 @@ import { invoiceSettingsMessages } from "./invoice-messages";
 const DUE = "billing.defaultDueDays.national";
 const DUE_FOREIGN = "billing.defaultDueDays.foreign";
 const MOVE = "billing.dueDateNextBusinessDay";
+const RATE_AGE = "billing.exchangeRateAgeWarningDays";
 
 /**
  * Invoices on Configurações (docs/specs/invoices.md §3.1, §3.5): the due date of a Payor without Payment Terms, in reais and in a
- * foreign currency. (billing.draftApprovalRequired is shown here with Draft Invoices, plan step 3.)
+ * foreign currency. The age past which the issue dialog warns about a kept exchange rate (§3.4.2). (billing.draftApprovalRequired comes with plan step 3c.)
  */
 export function InvoiceSettings({
   settings,
@@ -29,23 +30,28 @@ export function InvoiceSettings({
   const [due, setDue] = useState<string | null>(null);
   const [dueForeign, setDueForeign] = useState<string | null>(null);
   const [move, setMove] = useState<boolean | null>(null);
+  const [rateAge, setRateAge] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const shownDue = due ?? String(settings?.values[DUE] ?? 30);
   const shownForeign = dueForeign ?? String(settings?.values[DUE_FOREIGN] ?? 30);
   const shownMove = move ?? settings?.values[MOVE] !== false;
+  const shownRateAge = rateAge ?? String(settings?.values[RATE_AGE] ?? 7);
 
   async function save() {
     if (!settings) return;
-    const days = [shownDue, shownForeign].map((v) => (/^\d{1,3}$/.test(v.trim()) ? Number(v.trim()) : Number.NaN));
+    const days = [shownDue, shownForeign, shownRateAge].map((v) =>
+      /^\d{1,3}$/.test(v.trim()) ? Number(v.trim()) : Number.NaN,
+    );
     if (days.some((d) => Number.isNaN(d) || d > 365)) return setBanner({ kind: "error", text: m.invalidDays });
     const result = await api.put<SettingsResponse>("/api/configuration/settings", {
       basedOn: settings.version,
-      values: { [DUE]: days[0], [DUE_FOREIGN]: days[1], [MOVE]: shownMove },
+      values: { [DUE]: days[0], [DUE_FOREIGN]: days[1], [MOVE]: shownMove, [RATE_AGE]: days[2] },
     });
     if (!result.ok) return setBanner({ kind: "error", text: result.problems[0]?.message ?? result.message });
     setDue(null);
     setDueForeign(null);
     setMove(null);
+    setRateAge(null);
     setBanner({ kind: "ok", text: m.saved });
     await onSaved(result.data);
   }
@@ -111,6 +117,21 @@ export function InvoiceSettings({
           {m.moveToBusinessDayHelp}
         </p>
       </div>
+      <label className="flex max-w-md flex-col gap-1 text-sm" data-tour="settings-rate-age">
+        {m.rateAge}
+        <Input
+          type="number"
+          min="0"
+          max="365"
+          disabled={!settings}
+          value={shownRateAge}
+          aria-describedby="settings-rate-age-help"
+          onChange={(e) => setRateAge(e.target.value)}
+        />
+      </label>
+      <p id="settings-rate-age-help" className="-mt-3 text-xs text-muted-foreground">
+        {m.rateAgeHelp}
+      </p>
       <div>
         <Button type="submit" disabled={!settings}>
           <Icon name="save" /> {m.save}

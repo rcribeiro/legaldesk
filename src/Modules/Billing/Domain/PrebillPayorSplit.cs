@@ -24,6 +24,50 @@ public static class PrebillPayorSplit
         return payors.Select((p, i) => (split.Gross[i], split.Discounts[i] + own[p.PayorId].Sum(l => l.Amount))).ToArray();
     }
 
+    /// <summary>
+    /// The same split as <see cref="Of"/>, with each discount line's part kept apart (the Issuance's <c>issuance_discount</c> rows,
+    /// invoices.md §3.2): each Matter-wide line is split alone by <see cref="PrebillMath.SplitSection"/>, which splits every line on its
+    /// own, so a Payor's parts add up to what <see cref="Of"/> gives, to the cent. A Payor's own lines are its own, whole. Zero parts are
+    /// left out. <paramref name="lines"/> must hold every discount line of the section.
+    /// </summary>
+    public static (decimal Gross, IReadOnlyList<(PrebillDiscount Line, decimal Amount)> Discounts)[] Itemised(
+        decimal gross, IReadOnlyList<PrebillDiscount> lines, IReadOnlyList<PrebillPayorTotal> payors)
+    {
+        var math = payors.Select(p => p.AsMathPayor()).ToList();
+        var ownDiscount = math.Any(p => p.DiscountPercent is not null);
+        var grossParts = PrebillMath.SplitSection(gross, [], math, ownDiscount).Gross;
+        var parts = payors.Select(_ => new List<(PrebillDiscount, decimal)>()).ToArray();
+        var index = new Dictionary<Guid, int>();
+        for (var p = 0; p < payors.Count; p++)
+        {
+            index.TryAdd(payors[p].PayorId, p);
+        }
+
+        foreach (var line in lines.OrderBy(l => l.Position).ThenBy(l => l.Id))
+        {
+            if (line.PayorId is { } own)
+            {
+                if (index.TryGetValue(own, out var at) && line.Amount != 0m)
+                {
+                    parts[at].Add((line, line.Amount));
+                }
+
+                continue;
+            }
+
+            var split = PrebillMath.SplitSection(0m, [PrebillMath.AsSplit(AsLine(line), ownDiscount)], math, ownDiscount).Discounts;
+            for (var p = 0; p < payors.Count; p++)
+            {
+                if (split[p] != 0m)
+                {
+                    parts[p].Add((line, split[p]));
+                }
+            }
+        }
+
+        return payors.Select((_, p) => (grossParts[p], (IReadOnlyList<(PrebillDiscount, decimal)>)parts[p])).ToArray();
+    }
+
     private static DiscountLine AsLine(PrebillDiscount d) => new(
         d.MatterId, d.PayorId, Enum.Parse<DiscountSource>(d.Source, ignoreCase: true), d.SourceId?.ToString(),
         d.Percent is null ? DiscountKind.FixedAmount : DiscountKind.Percentage, d.Percent, d.Base, d.Amount, d.Position, d.Month);

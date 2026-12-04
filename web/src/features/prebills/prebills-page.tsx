@@ -27,13 +27,20 @@ import { useApi } from "@/useApi";
 
 import { answerFor, useGet } from "./use-get";
 
-import { cursorStack, isOpenPrebill, type CursorStack, type PrebillPage, type PrebillRow } from "./api";
+import {
+  cursorStack,
+  isCancellablePrebill,
+  isOpenPrebill,
+  type CursorStack,
+  type PrebillPage,
+  type PrebillRow,
+} from "./api";
 import { CancelPrebillDialog } from "./cancel-dialog";
 import { GenerateDialog } from "./generate-dialog";
 import { prebillMessages } from "./messages";
 import { pickers } from "./pickers";
 import { reviewMessages } from "./review-messages";
-import { reviewedLabel } from "./review";
+import { prebillTone, reviewedLabel } from "./review";
 import { SearchPicker } from "./search-picker";
 import { workspaceMessages } from "./workspace-messages";
 
@@ -364,11 +371,7 @@ export function PrebillsPage() {
                     {amounts && <Td className="text-right tabular-nums">{amount(row.feesNet, row.currency)}</Td>}
                     {amounts && <Td className="text-right tabular-nums">{amount(row.total, row.currency)}</Td>}
                     <Td>
-                      <Badge
-                        tone={row.state === "InReview" ? "warning" : row.state === "Canceled" ? "neutral" : "success"}
-                      >
-                        {stateLabel(row.state)}
-                      </Badge>
+                      <Badge tone={prebillTone(row.state)}>{stateLabel(row.state)}</Badge>
                     </Td>
                     <Td className="text-sm">
                       <span className="tabular-nums">{dateTime(row.generatedAt)}</span>
@@ -382,8 +385,14 @@ export function PrebillsPage() {
                             <Icon name="open_in_new" size="sm" /> {m.actionOpen}
                           </DropdownMenuItem>
                           <DropdownMenuItem
-                            disabled={!canCancel || !isOpenPrebill(row.state)}
-                            reason={canCancel ? m.alreadyCanceled : m.noCancelPermission}
+                            disabled={!canCancel || !isCancellablePrebill(row.state)}
+                            reason={
+                              !canCancel
+                                ? m.noCancelPermission
+                                : row.state === "Canceled"
+                                  ? m.alreadyCanceled
+                                  : m.cancelDraftsFirst
+                            }
                             onSelect={() => {
                               setBanner(null);
                               setCanceling(row);

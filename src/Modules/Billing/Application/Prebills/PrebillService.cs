@@ -524,7 +524,7 @@ internal sealed partial class PrebillService(
             await PrebillLocks.ArrangementAsync(db, arrangementId.Value, ct);
             await PrebillLocks.GuardAsync(() => db.Prebills.Where(p => p.Id == id).ExecuteUpdateAsync(u => u.SetProperty(p => p.Version, p => p.Version), ct));
             var prebill = await db.Prebills.FirstAsync(p => p.Id == id, ct);
-            if (prebill.Version != version || !PrebillStates.IsOpen(prebill.State))
+            if (prebill.Version != version || !PrebillStates.IsCancellable(prebill.State))
             {
                 return Outcome<PrebillView>.Conflict();
             }

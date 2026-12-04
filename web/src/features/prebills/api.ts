@@ -4,7 +4,20 @@
  * amounts and never adds them up (spec §4, Browser). Pure: `node --test` runs the helpers.
  */
 
-export type PrebillState = "InReview" | "Canceled" | "Reviewed" | "ReviewedWithRestrictions";
+export type PrebillState =
+  | "InReview"
+  | "Canceled"
+  | "Reviewed"
+  | "ReviewedWithRestrictions"
+  | "ForwardedDraft"
+  | "Issuing"
+  | "DraftIssued"
+  | "Adjusting";
+
+/** Can be canceled (docs/specs/invoices.md §3.4.2): still in review, released for a draft invoice and not issued, or returned for changes. */
+export function isCancellablePrebill(state: PrebillState): boolean {
+  return isOpenPrebill(state) || state === "ForwardedDraft" || state === "Adjusting";
+}
 
 /** Still under review: generated, not canceled (a rolled-up *Revisada* Pre-bill goes back to review when a section reopens). */
 export function isOpenPrebill(state: PrebillState): boolean {

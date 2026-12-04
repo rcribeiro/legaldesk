@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { fixedFeeArrangement, generatedPrebill } from "./prebill-fixture";
+import { fixedFeeArrangement, generatedPrebill, issuedDraft } from "./prebill-fixture";
 import { accessToken, ensureOwnProfessional, randomCnpj, randomCpf, signIn } from "./sign-in";
 
 /** Every Guided Tour, read from the Feature Guides (web/src/features/<feature>/guide/tour.json). */
@@ -122,6 +122,10 @@ async function recordFor(page: Page, route: string): Promise<string> {
       test.setTimeout(150_000); // the worker generates it
       const { arrangementId } = await fixedFeeArrangement(page);
       return route.replace(":id", await generatedPrebill(page, arrangementId));
+    }
+    case "/draft-invoices/:id": {
+      test.setTimeout(180_000); // the worker generates the Pre-bill and issues its Draft Invoice
+      return route.replace(":id", (await issuedDraft(page)).draftId!);
     }
     case "/prebills/:id/matters/:matterId": {
       test.setTimeout(150_000); // the worker generates it

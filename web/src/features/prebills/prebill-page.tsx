@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { usePreferences } from "@/shell/preferences-context";
 
 import {
+  isCancellablePrebill,
   isOpenPrebill,
   isOpenSection,
   navList,
@@ -43,6 +44,7 @@ import {
   SEGMENTS,
 } from "./api";
 import { CancelPrebillDialog } from "./cancel-dialog";
+import { IssuePanel } from "./issue-panel";
 import { ExchangeRatesPanel } from "./exchange-rates";
 import { GenerateDialog } from "./generate-dialog";
 import { instructionMessages } from "./instruction-messages";
@@ -52,7 +54,7 @@ import { prebillMessages } from "./messages";
 import { Navigator } from "./navigator";
 import { HistoryTab, PayorsTab, ProfessionalsTab, SectionsTab } from "./prebill-tabs";
 import { reviewMessages } from "./review-messages";
-import { reviewedLabel, type ActDone } from "./review";
+import { prebillTone, reviewedLabel, type ActDone } from "./review";
 import { SectionBar } from "./section-bar";
 import { SectionDetails } from "./section-details";
 import { useGet } from "./use-get";
@@ -287,12 +289,18 @@ export function PrebillPage() {
     instructions: im.tab,
     history: m.tabHistory,
   };
-  const cancelDisabledReason = !canCancel ? m.noCancelPermission : !inReview ? m.alreadyCanceled : undefined;
+  const cancelDisabledReason = !canCancel
+    ? m.noCancelPermission
+    : prebill.state === "Canceled"
+      ? m.alreadyCanceled
+      : !isCancellablePrebill(prebill.state)
+        ? m.cancelDraftsFirst
+        : undefined;
   const regenerateReason =
     !canCancel || !canRun
       ? m.regenerateNeeds
-      : !inReview
-        ? m.alreadyCanceled
+      : !isCancellablePrebill(prebill.state)
+        ? (cancelDisabledReason ?? m.alreadyCanceled)
         : !prebill.arrangement?.active
           ? m.regenerateNoArrangement
           : undefined;
@@ -487,10 +495,7 @@ export function PrebillPage() {
           </Link>
           <h1 id="prebill-heading" className="flex items-center gap-2 text-base font-semibold">
             {format(m.prebillTitle, { number: String(prebill.number) })}
-            <Badge
-              tone={prebill.state === "InReview" ? "warning" : prebill.state === "Canceled" ? "neutral" : "success"}
-              data-testid="prebill-state"
-            >
+            <Badge tone={prebillTone(prebill.state)} data-testid="prebill-state">
               {stateLabel}
             </Badge>
           </h1>
@@ -697,6 +702,8 @@ export function PrebillPage() {
           </span>
         </div>
       )}
+
+      <IssuePanel prebill={prebill} version={reload} onChanged={() => setReload((n) => n + 1)} />
 
       <div className="flex min-h-0 flex-1" data-workspace>
         {!navHidden && (

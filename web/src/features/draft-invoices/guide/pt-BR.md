@@ -1,0 +1,46 @@
+# Minutas
+
+A **minuta** é o documento que o cliente aprova antes de o escritório faturar. Cada minuta vem de uma [pré-fatura](/prebills) revisada e encaminhada para minuta: quem fatura emite as minutas e o LegalDesk cria **uma minuta por pagador** da pré-fatura, todas de uma vez. Ficam em **Faturamento › Minutas**.
+
+## Lista de minutas
+
+As abas separam as minutas por situação, cada uma com sua contagem: **Aguardando aprovação**, **Aprovadas**, **Faturadas**, **Canceladas** e **Todas**. Filtre por cliente, por data de emissão (de, até) ou por número; os filtros aparecem como etiquetas e ficam no endereço da página. **Exportar** baixa todas as minutas da aba aberta, com os mesmos filtros.
+
+Os valores só aparecem se o seu perfil pode ver valores de faturamento. Sem isso, as colunas de valor ficam ocultas.
+
+## Página da minuta
+
+A página mostra a minuta como foi emitida:
+
+- **Destinatário**: nome, CPF/CNPJ, endereço, pedido de compra, contatos de faturamento e condição de pagamento do pagador **como estavam na emissão**. Mudar o cadastro da pessoa depois não altera uma minuta já emitida; cancele e emita de novo para usar os dados novos.
+- **Valores**: honorários brutos, descontos e valor líquido, na moeda da pré-fatura e, para um pagador faturado em outra moeda, também nessa moeda, com as cotações congeladas na pré-fatura.
+- **Casos**: a parte de cada caso nos valores deste pagador e os descontos aplicados a ele.
+- **Histórico**: quem emitiu, aprovou, desfez uma aprovação ou cancelou, quando e por quê.
+
+## Números e datas
+
+- **Número**: as minutas têm numeração própria, separada das faturas, com **uma sequência contínua por escritório de faturamento** (Administração › [Séries de faturas](/invoice-series)). As minutas de uma pré-fatura recebem números seguidos. Um número nunca é reaproveitado: a minuta cancelada guarda o seu número, e a minuta de valor zero é numerada e emitida como as outras.
+- **Emissão**: sempre o dia da emissão, no fuso horário do escritório.
+- **Vencimento**: pela condição de pagamento do próprio pagador; se ele não tiver, pela da regra de faturamento; se nenhuma, pelos dias padrão (os do cliente, para moeda nacional ou estrangeira, senão os do escritório em Configurações). Os dias padrão sempre terminam num dia útil. Para condições por dia do mês ou dia da semana, a configuração **Levar o vencimento que cair em fim de semana ou feriado para o próximo dia útil** decide se essa data muda. Os dias úteis são os **do calendário do escritório de faturamento**, com os seus feriados. Quem fatura pode mudar o vencimento de cada minuta ao emitir, nunca para antes da emissão.
+
+## Aprovar uma minuta
+
+Quando o cliente aprovar, abra a minuta e escolha **Registrar aprovação**. Você pode anotar quem aprovou no cliente e como (por exemplo, o e-mail). A minuta passa a **Aprovada**. Se foi registrada por engano, **Desfazer aprovação** a volta para **Aguardando aprovação**, com um motivo que fica no histórico.
+
+Uma minuta nunca é aprovada sozinha: ela espera alguém registrar a aprovação do cliente.
+
+## Cancelar minutas e ajustar
+
+Se o cliente pedir mudanças, abra a pré-fatura e escolha **Cancelar minutas e ajustar**. **Todas** as minutas daquela pré-fatura são canceladas (os números ficam guardados) e a pré-fatura passa a **Em ajuste**, com a sua instrução. Depois, **Retornar à revisão** a reabre para ser ajustada, encaminhada de novo e ter novas minutas emitidas, com novos números.
+
+## Quem pode
+
+| Ação                                  | Permissão                                               |
+| ------------------------------------- | ------------------------------------------------------- |
+| Ver todas as minutas                  | Ver faturas e minutas, ou qualquer permissão de minutas |
+| Encaminhar uma pré-fatura para minuta | Encaminhar pré-faturas                                  |
+| Emitir minutas                        | Emitir minutas                                          |
+| Registrar ou desfazer uma aprovação   | Registrar aprovação de minutas                          |
+| Cancelar minutas e ajustar            | Cancelar minutas                                        |
+
+Sem essas permissões, você vê as minutas das pré-faturas que revisa, ou das quais é o advogado responsável pelo faturamento.

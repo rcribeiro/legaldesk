@@ -1,0 +1,516 @@
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
+
+import { useApiClient, type ApiResult } from "@/api/http";
+import { useAccess } from "@/auth/access";
+import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
+import { Dialog } from "@/components/ui/dialog";
+import { Icon } from "@/components/ui/icon";
+import { Table, Td, Th } from "@/components/ui/table";
+import { ActionDialog } from "@/features/draft-invoices/action-dialog";
+import { documentNumber } from "@/features/draft-invoices/api";
+import { useI18n } from "@/i18n/i18n";
+
+import type { PrebillState } from "./api";
+import { issueMessages, problemText } from "./issue-messages";
+import { useGet } from "./use-get";
+
+const INSTRUCTION_MAX = 2000;
+
+type IssueView = {
+  prebillId: string;
+  state: PrebillState;
+  version: number;
+  forwardedBy: string | null;
+  forwardedAt: string | null;
+  adjustInstruction: string | null;
+  adjustedBy: string | null;
+  adjustedAt: string | null;
+  lastIssue: { requestId: string; requestState: string; outcome: string; code: string | null } | null;
+  drafts: { id: string; number: number; prefix: string | null; state: string; payorName: string | null }[];
+};
+
+type RequestView = {
+  id: string;
+  state: "Queued" | "Running" | "Done" | "Ended";
+  units: {
+    outcome: "Pending" | "Issued" | "Refused";
+    code: string | null;
+    firstNumber: number | null;
+    lastNumber: number | null;
+  }[];
+};
+
+type Preview = {
+  issueDate: string;
+  version: number;
+  series: { prefix: string | null; firstNumber: number } | null;
+  documents: number;
+  payors: {
+    position: number;
+    name: string | null;
+    currency: string;
+    net: number | null;
+    payorCurrency: string | null;
+    netPayorCurrency: number | null;
+    dueDate: string;
+    termsOrigin: "Payor" | "Arrangement" | "Default";
+    termsSummary: string | null;
+    defaultDays: number | null;
+    hasAddress: boolean;
+  }[];
+  rates: { from: string; to: string; rate: number | null; rateDate: string; ageDays: number }[];
+  rateAgeWarningDays: number;
+  oldRate: boolean;
+  problems: string[];
+};
+
+/** Shown from *Revisada* on: the review is done and the Pre-bill heads to its Draft Invoices. */
+const SHOWN: PrebillState[] = [
+  "Reviewed",
+  "ReviewedWithRestrictions",
+  "ForwardedDraft",
+  "Issuing",
+  "DraftIssued",
+  "Adjusting",
+];
+
+/**
+ * The Pre-bill's way to its Draft Invoices (docs/specs/invoices.md §3.4.2), one bar under the header: *Encaminhar para minuta*,
+ * *Recolher*, *Retornar à revisão*, *Emitir minutas* (a dialog with the job's own numbers and due dates) and *Cancelar minutas e
+ * ajustar*, each saying why when disabled, and the Draft Invoices issued. `onChanged` reloads the page after every act.
+ */
+export function IssuePanel({
+  prebill,
+  version,
+  onChanged,
+}: {
+  prebill: { id: string; number: number; state: PrebillState };
+  version: unknown;
+  onChanged: () => void;
+}) {
+  const api = useApiClient();
+  const { can } = useAccess();
+  const { m, format, dateTime } = useI18n(issueMessages);
+  const shown = SHOWN.includes(prebill.state);
+  const view = useGet<IssueView>(shown ? `/api/prebills/${prebill.id}/issue` : null, version);
+  const [dialog, setDialog] = useState<"recall" | "cancel" | "issue" | null>(null);
+  const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [job, setJob] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const changed = useRef(onChanged);
+  useEffect(() => {
+    changed.current = onChanged;
+  });
+
+  // The issue job: poll its request until every unit ran (a few seconds for one Pre-bill); after a reload, the Pre-bill's running one.
+  const following =
+    job ?? (view.status === "ok" && view.data.state === "Issuing" ? (view.data.lastIssue?.requestId ?? null) : null);
+  useEffect(() => {
+    if (!following) return;
+    let stop = false;
+    const tick = async () => {
+      const r = await api.get<RequestView>(`/api/invoice-jobs/${following}`);
+      if (stop) return;
+      // Someone else's request the User may not read: stop following; the page shows *Emitindo* until it is reloaded.
+      if (!r.ok && r.status === 404) return;
+      if (r.ok && (r.data.state === "Done" || r.data.state === "Ended")) {
+        const unit = r.data.units[0];
+        setJob(null);
+        setBanner(
+          unit?.outcome === "Issued"
+            ? {
+                kind: "ok",
+                text: format(m.issuedOk, {
+                  numbers:
+                    unit.firstNumber === unit.lastNumber
+                      ? String(unit.firstNumber)
+                      : `${unit.firstNumber}–${unit.lastNumber}`,
+                }),
+              }
+            : { kind: "error", text: format(m.issueRefused, { reason: problemText(m, unit?.code, format) }) },
+        );
+        changed.current();
+        return;
+      }
+      setTimeout(() => void tick(), 1500);
+    };
+    void tick();
+    return () => {
+      stop = true;
+    };
+  }, [following, api, format, m]);
+
+  if (!shown || view.status !== "ok") return null;
+  const v = view.data;
+  const state = v.state;
+  const refusal = (r: ApiResult<unknown>, ok: string) =>
+    r.ok
+      ? { kind: "ok" as const, text: ok }
+      : { kind: "error" as const, text: problemText(m, r.code ?? (r.status === 409 ? "stale" : undefined), format) };
+  const done = (ok: string) => (r: ApiResult<unknown>) => {
+    setDialog(null);
+    setBanner(refusal(r, ok));
+    onChanged();
+  };
+
+  async function post(path: string, ok: string) {
+    setBusy(true);
+    const r = await api.post(path, { version: v.version }).finally(() => setBusy(false));
+    done(ok)(r);
+  }
+
+  const canForward = can("prebills.forward");
+  const canRecall = can("prebills.recall");
+  const canReturn = can("prebills.review-edit");
+  const canIssue = can("draft-invoices.issue");
+  const canCancel = can("draft-invoices.cancel");
+  const reviewed = state === "Reviewed" || state === "ReviewedWithRestrictions";
+
+  return (
+    <section
+      aria-label={m.panelLabel}
+      className="flex shrink-0 flex-col gap-1 border-b py-2 text-sm"
+      data-tour="prebill-issue"
+      data-testid="prebill-issue"
+    >
+      {state === "Adjusting" && v.adjustInstruction && (
+        <p
+          role="note"
+          className="rounded-sm bg-[var(--ds-background-warning-emphasis)] px-2 py-1 text-[var(--ds-foreground-warning)]"
+        >
+          {format(m.adjusting, { instruction: v.adjustInstruction })}{" "}
+          {v.adjustedBy && v.adjustedAt && format(m.adjustingBy, { by: v.adjustedBy, at: dateTime(v.adjustedAt) })}
+        </p>
+      )}
+      {state === "ForwardedDraft" && v.forwardedBy && v.forwardedAt && (
+        <p className="text-xs text-muted-foreground">
+          {format(m.forwardedBy, { by: v.forwardedBy, at: dateTime(v.forwardedAt) })}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {reviewed && (
+          <span title={canForward ? m.forwardHelp : m.noPermissionForward}>
+            <Button
+              size="sm"
+              disabled={!canForward || busy}
+              onClick={() => void post(`/api/prebills/${v.prebillId}/forward`, m.forwarded)}
+              data-testid="prebill-forward"
+            >
+              <Icon name="forward" size="sm" /> {m.forward}
+            </Button>
+          </span>
+        )}
+        {state === "ForwardedDraft" && (
+          <>
+            <span title={canIssue ? m.issueHelp : m.noPermissionIssue}>
+              <Button
+                size="sm"
+                disabled={!canIssue || !!job}
+                onClick={() => setDialog("issue")}
+                data-testid="prebill-issue-open"
+              >
+                <Icon name="request_page" size="sm" /> {m.issue}
+              </Button>
+            </span>
+            <span title={canRecall ? undefined : m.noPermissionRecall}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!canRecall || !!job}
+                onClick={() => setDialog("recall")}
+                data-testid="prebill-recall"
+              >
+                <Icon name="undo" size="sm" /> {m.recall}
+              </Button>
+            </span>
+          </>
+        )}
+        {state === "Adjusting" && (
+          <span title={canReturn ? m.returnHelp : m.noPermissionReturn}>
+            <Button
+              size="sm"
+              disabled={!canReturn || busy}
+              onClick={() => void post(`/api/prebills/${v.prebillId}/return-to-review`, m.returned)}
+              data-testid="prebill-return"
+            >
+              <Icon name="rate_review" size="sm" /> {m.returnToReview}
+            </Button>
+          </span>
+        )}
+        {state === "DraftIssued" && (
+          <span title={canCancel ? undefined : m.noPermissionCancel}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!canCancel}
+              onClick={() => setDialog("cancel")}
+              data-testid="prebill-cancel-drafts"
+            >
+              <Icon name="cancel" size="sm" /> {m.cancelDrafts}
+            </Button>
+          </span>
+        )}
+        {(job || state === "Issuing") && (
+          <span role="status" className="text-muted-foreground">
+            {m.issuing}
+          </span>
+        )}
+        {v.drafts.length > 0 && (
+          <span className="flex flex-wrap items-center gap-2" data-testid="prebill-drafts">
+            <span className="text-muted-foreground">{m.documents}:</span>
+            {v.drafts.map((d) => (
+              <Link
+                key={d.id}
+                to={`/draft-invoices/${d.id}`}
+                className="text-[var(--ds-foreground-brand)] tabular-nums hover:underline"
+                title={d.payorName ?? undefined}
+              >
+                {documentNumber(d)}
+              </Link>
+            ))}
+          </span>
+        )}
+      </div>
+      {!canForward && reviewed && <p className="text-xs text-muted-foreground">{m.noPermissionForward}.</p>}
+      {banner && (
+        <p
+          role={banner.kind === "error" ? "alert" : "status"}
+          className={banner.kind === "error" ? "text-destructive" : "text-success"}
+        >
+          {banner.text}
+        </p>
+      )}
+
+      {dialog === "recall" && (
+        <ActionDialog
+          title={format(m.recallTitle, { number: String(prebill.number) })}
+          description={m.recallBody}
+          fields={[
+            { key: "instruction", label: m.instruction, help: m.instructionHelp, required: true, max: INSTRUCTION_MAX },
+          ]}
+          confirmLabel={m.recall}
+          closeLabel={m.close}
+          backLabel={m.back}
+          path={`/api/prebills/${v.prebillId}/recall`}
+          version={v.version}
+          onClose={() => setDialog(null)}
+          onDone={done(m.recalled)}
+        />
+      )}
+      {dialog === "cancel" && (
+        <ActionDialog
+          title={format(m.cancelDraftsTitle, { number: String(prebill.number) })}
+          description={m.cancelDraftsBody}
+          fields={[
+            { key: "instruction", label: m.instruction, help: m.instructionHelp, required: true, max: INSTRUCTION_MAX },
+          ]}
+          confirmLabel={m.cancelDrafts}
+          closeLabel={m.close}
+          backLabel={m.back}
+          destructive
+          path={`/api/prebills/${v.prebillId}/draft-invoices/cancel`}
+          version={v.version}
+          tour="prebill-cancel-drafts-dialog"
+          onClose={() => setDialog(null)}
+          onDone={done(m.canceledDrafts)}
+        />
+      )}
+      {dialog === "issue" && (
+        <IssueDialog
+          prebill={prebill}
+          onClose={() => setDialog(null)}
+          onQueued={(jobId) => {
+            setDialog(null);
+            setBanner(null);
+            setJob(jobId);
+          }}
+          onRefused={(r) => {
+            setDialog(null);
+            setBanner(refusal(r, ""));
+            onChanged();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+/**
+ * *Emitir minutas* (docs/specs/invoices.md §3.4 "The issue dialog"): the numbers the job will write (per Payor the net, due date and
+ * where its terms came from, the first number of the series, the rates kept and their age) and the problems that would refuse it.
+ * A due date may be changed (never before today, the issue date).
+ */
+function IssueDialog({
+  prebill,
+  onClose,
+  onQueued,
+  onRefused,
+}: {
+  prebill: { id: string; number: number };
+  onClose: () => void;
+  onQueued: (jobId: string) => void;
+  onRefused: (r: ApiResult<unknown>) => void;
+}) {
+  const api = useApiClient();
+  const { m, format, date, money, number, count } = useI18n(issueMessages);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [due, setDue] = useState<Record<number, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let stop = false;
+    void api.post<Preview>(`/api/prebills/${prebill.id}/issue/preview`, {}).then((r) => {
+      if (stop) return;
+      if (r.ok) setPreview(r.data);
+      else setError(m.actionError);
+    });
+    return () => {
+      stop = true;
+    };
+  }, [api, prebill.id, m.actionError]);
+
+  async function submit() {
+    if (!preview) return;
+    const typed = Object.fromEntries(
+      preview.payors
+        .filter((p) => due[p.position] && due[p.position] !== p.dueDate)
+        .map((p) => [p.position, due[p.position]]),
+    );
+    setBusy(true);
+    const r = await api
+      .post<{ jobId: string }>(`/api/prebills/${prebill.id}/issue`, {
+        version: preview.version,
+        dueDates: Object.keys(typed).length ? typed : null,
+      })
+      .finally(() => setBusy(false));
+    if (r.ok) return onQueued(r.data.jobId);
+    if (r.status === 422) return setError(r.problems[0] ? problemText(m, r.problems[0].code, format) : m.actionError);
+    onRefused(r);
+  }
+
+  const origin = (p: Preview["payors"][number]) =>
+    p.termsOrigin === "Default"
+      ? format(m["origin.Default"], { days: String(p.defaultDays ?? "") })
+      : m[`origin.${p.termsOrigin}`];
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={format(m.issueTitle, { number: String(prebill.number) })}
+      description={m.issueBody}
+      closeLabel={m.close}
+      className="max-w-3xl"
+      tour="prebill-issue-dialog"
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose}>
+            {m.back}
+          </Button>
+          <Button
+            type="button"
+            disabled={busy || !preview || preview.problems.length > 0}
+            onClick={() => void submit()}
+            data-testid="prebill-issue-confirm"
+          >
+            {format(m.confirmIssue, { n: count(preview?.documents ?? 0) })}
+          </Button>
+        </>
+      }
+    >
+      {!preview && !error && <p role="status">{m.previewLoading}</p>}
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+      {preview && (
+        <>
+          <p className="text-sm">
+            {format(m.issueDate, { date: date(preview.issueDate) })}
+            {preview.series && (
+              <>
+                {" · "}
+                {preview.series.prefix
+                  ? format(m.series, { prefix: preview.series.prefix, first: String(preview.series.firstNumber) })
+                  : format(m.seriesNoPrefix, { first: String(preview.series.firstNumber) })}
+              </>
+            )}
+          </p>
+          {preview.problems.length > 0 && (
+            <ul role="alert" className="list-disc pl-5 text-sm text-destructive" data-testid="prebill-issue-problems">
+              {preview.problems.map((p) => (
+                <li key={p}>{problemText(m, p, format)}</li>
+              ))}
+            </ul>
+          )}
+          <Table>
+            <thead>
+              <tr>
+                <Th>{m.payor}</Th>
+                <Th className="text-right">{m.net}</Th>
+                <Th>{m.dueDate}</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {preview.payors.map((p) => (
+                <tr key={p.position}>
+                  <Td>
+                    {p.name ?? "—"}
+                    {!p.hasAddress && <span className="block text-xs text-destructive">{m.noAddress}</span>}
+                  </Td>
+                  <Td className="text-right tabular-nums">
+                    {p.net === null ? "—" : money(p.net, p.currency)}
+                    {p.payorCurrency && p.payorCurrency !== p.currency && p.netPayorCurrency !== null && (
+                      <span className="block text-xs text-muted-foreground">
+                        {money(p.netPayorCurrency, p.payorCurrency)}
+                      </span>
+                    )}
+                  </Td>
+                  <Td>
+                    <DateInput
+                      aria-label={m.dueDate}
+                      title={m.dueDateHelp}
+                      min={preview.issueDate}
+                      value={due[p.position] ?? p.dueDate}
+                      onChange={(e) => setDue((d) => ({ ...d, [p.position]: e.target.value }))}
+                      data-testid={`prebill-issue-due-${p.position}`}
+                    />
+                    <span className="block text-xs text-muted-foreground">
+                      {format(m.termsFrom, { origin: origin(p) })}
+                      {p.termsSummary && ` · ${p.termsSummary}`}
+                    </span>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+          {preview.rates.length > 0 && (
+            <div className="text-sm">
+              <p className="font-semibold">{m.rates}</p>
+              {preview.rates.map((r) => (
+                <p key={`${r.from}-${r.to}`} className="tabular-nums">
+                  {format(m.rateAge, {
+                    from: r.from,
+                    to: r.to,
+                    rate: r.rate === null ? "—" : number(r.rate, 6),
+                    date: date(r.rateDate),
+                    days: String(r.ageDays),
+                  })}
+                </p>
+              ))}
+              {preview.oldRate && (
+                <p role="note" className="text-[var(--ds-foreground-warning)]">
+                  {format(m.oldRate, { days: String(preview.rateAgeWarningDays) })}
+                </p>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </Dialog>
+  );
+}

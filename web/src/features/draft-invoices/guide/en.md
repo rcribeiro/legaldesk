@@ -1,0 +1,46 @@
+# Draft invoices
+
+A **draft invoice** is the document the client approves before the firm bills it. Each draft comes from a [pre-bill](/prebills) that was reviewed and released for a draft invoice: billing issues the drafts and LegalDesk creates **one draft per payor** of the pre-bill, all at once. They're under **Billing › Draft invoices**.
+
+## List of draft invoices
+
+The tabs split the drafts by status, each with its count: **Awaiting approval**, **Approved**, **Billed**, **Canceled** and **All**. Filter by client, by issue date (from, to) or by number; filters show as chips and stay in the page's address. **Export** downloads every draft of the open tab with the same filters.
+
+Amounts show only if your profile can see billing amounts. Without it, the amount columns are hidden.
+
+## Draft invoice page
+
+The page shows the draft as it was issued:
+
+- **Addressee**: the payor's name, tax ID, address, purchase order, billing contacts and payment terms **as they were at issue**. Changing the person's record later doesn't change a draft already issued; cancel it and issue it again to use the new details.
+- **Amounts**: gross fees, discounts and the net amount, in the pre-bill's currency and, for a payor billed in another currency, in that currency too, with the exchange rates the pre-bill froze.
+- **Matters**: each matter's share of this payor's amounts and the discounts applied to it.
+- **History**: who issued, approved, undid an approval or canceled, when, and why.
+
+## Numbers and dates
+
+- **Number**: drafts have their own numbering, separate from invoices, with **one continuous sequence per billing office** (Administration › [Invoice series](/invoice-series)). A pre-bill's drafts take consecutive numbers. A number is never reused: a canceled draft keeps its number, and a draft with a zero amount is numbered and issued like any other.
+- **Issue date**: always the day of issue, in the firm's time zone.
+- **Due date**: from the payor's own payment terms; if it has none, the billing arrangement's; if neither, the default days (the client's own, for local or foreign currency, else the firm's in Settings). Default days always end on a business day. For payment terms set by a day of the month or a weekday, the setting **Move a due date that falls on a weekend or holiday to the next business day** decides whether such a date moves. Business days are those **of the billing office's calendar**, with its holidays. Billing can change any draft's due date when issuing, never to a day before the issue date.
+
+## Approve a draft invoice
+
+When the client approves, open the draft and choose **Record approval**. You can note who approved at the client and how (for example, the e-mail). The draft becomes **Approved**. If it was recorded by mistake, **Undo approval** takes it back to **Awaiting approval**, with a reason that stays in the history.
+
+A draft is never approved automatically: it waits for someone to record the client's approval.
+
+## Cancel draft invoices and adjust
+
+If the client asks for changes, open the pre-bill and choose **Cancel drafts and adjust**. **Every** draft of that pre-bill is canceled (their numbers are kept) and the pre-bill goes to **Returned for changes** with your instruction. Then **Return to review** reopens it to be changed, released again and issued again with new numbers.
+
+## Who can
+
+| Action                               | Permission                                                        |
+| ------------------------------------ | ----------------------------------------------------------------- |
+| See every draft invoice              | View invoices and draft invoices, or any draft invoice permission |
+| Release a pre-bill for draft invoice | Release prebills                                                  |
+| Issue draft invoices                 | Issue draft invoices                                              |
+| Record or undo an approval           | Record draft approvals                                            |
+| Cancel drafts and adjust             | Cancel draft invoices                                             |
+
+Without these, you see the drafts of the pre-bills you review, or of which you're the billing attorney.

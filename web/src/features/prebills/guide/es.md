@@ -214,6 +214,17 @@ Si la tarifa de algún registro cambia después de generar la prefactura (por ej
 
 **Cancelar prefactura** pide el motivo (hasta 2.000 caracteres). Sus registros quedan disponibles para la próxima generación, sus cuotas vuelven a pendientes y sus períodos de valor mínimo se cobran de nuevo en la próxima generación. Lo que reservó del tope general vuelve al tope, y lo que llevó al saldo a facturar o usó de él se deshace. La prefactura cancelada queda en **Canceladas**, con su historial, y no vuelve: la próxima generación crea una nueva. Los pendientes de facturación no cambian.
 
+## Enviar a borrador
+
+Cuando todos los asuntos están concluidos, la prefactura queda **Revisada**. Luego:
+
+- **Enviar a borrador** la deja **Enviada a borrador**: la revisión queda cerrada y facturación puede emitir los [borradores](/draft-invoices). No se puede enviar mientras se está recalculando, ni con **Los valores cambiaron desde la generación** pendiente.
+- **Emitir borradores** abre una ventana con lo que se emitirá: un borrador por pagador, cada uno con su importe neto, su vencimiento y de dónde vino la condición de pago, la serie y el primer número, y los tipos de cambio mantenidos con su antigüedad. Puedes cambiar un vencimiento (nunca a antes de hoy). Los borradores se emiten en segundo plano, todos los pagadores juntos, y la prefactura pasa a **Borrador emitido**, con los números de los borradores en su página.
+- **Retirar** lleva una prefactura enviada a borrador a **En ajuste**, con la instrucción de qué ajustar. **Volver a revisión** la reabre, en el estado que tengan sus asuntos.
+- **Anular borradores y ajustar** anula todos los borradores de la prefactura, conservando sus números, y la deja en ajuste con tu instrucción.
+
+Una prefactura enviada a borrador o en ajuste todavía se puede anular; una con borradores emitidos, solo después de anular sus borradores.
+
 ## Quién puede
 
 - **Ver prefacturas**: abrir la lista y las prefacturas.
@@ -224,4 +235,5 @@ Si la tarifa de algún registro cambia después de generar la prefactura (por ej
 - **Delegar revisiones de otros**: delegar asuntos de otros revisores y **Asumir**.
 - **Retirar y devolver prefacturas**: **Devolver al revisor** un asunto concluido, con una instrucción.
 - **Cancelar prefacturas**: separado de la revisión, como en LegalDesk 12.
+- **Enviar prefacturas**: **Enviar a borrador**. **Emitir borradores** y **Anular borradores** emiten los borradores de una prefactura enviada y los anulan para ajustarla; **Retirar y devolver prefacturas** también retira una prefactura enviada, y **Revisar cualquier prefactura** la vuelve a revisión.
 - **Ver importes de facturación**: sin ese permiso, la pantalla muestra horas, asuntos y estados, pero ningún importe.

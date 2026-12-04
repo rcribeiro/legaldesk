@@ -1,0 +1,825 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using LegalDesk.Modules.Billing.Application.Prebills;
+using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Modules.TimeExpense.Contracts;
+using LegalDesk.Platform.Calendar.Contracts;
+using LegalDesk.Platform.Configuration.Contracts;
+using LegalDesk.Platform.Jobs.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts;
+using Microsoft.EntityFrameworkCore;
+using P = LegalDesk.Platform.Identity.Contracts.Permissions;
+
+namespace LegalDesk.Modules.Billing.Application.Invoices;
+
+/// <summary>
+/// Draft Invoices through the API (docs/specs/invoices.md §3.1, §3.4, §3.4.2, §3.14): the Pre-bill's way to them (forward, recall, back to
+/// review), the issue request and its dialog's preview, the Minutas list and page, approval and its undo, and cancelling a Pre-bill's
+/// Draft Invoices to adjust it (O2). Reads are no-tracking projections paged by keyset; without <c>billing.view-amounts</c> every money
+/// field is null. Every write takes the Pre-bill locks in the one global order (prebill-review §3.8.8, levels 2, 2a, 3).
+/// </summary>
+internal sealed class DraftInvoiceService(
+    BillingDbContext db, IJobQueue jobs, IClientDirectory clients, IMatterDirectory matters, IPersonDirectory persons, IProfessionalDirectory professionals,
+    IBusinessDays businessDays, ITenantSettings settings, BillingClock clock)
+{
+    public const int InstructionMaxLength = Prebill.ReasonMaxLength;
+
+    /// <summary>Sees every Draft Invoice: <c>invoices.view</c>, or a Draft Invoice Permission ("view follows edit").</summary>
+    public static bool MaySeeAll(Actor actor) =>
+        actor.Can(P.InvoicesView) || actor.Can(P.DraftInvoicesIssue) || actor.Can(P.DraftInvoicesApprove) || actor.Can(P.DraftInvoicesCancel);
+
+    // ---- The Pre-bill's way to its Draft Invoices -------------------------------------------------------------------------------------
+
+    /// <summary>The issue panel of a Pre-bill's page: why it is where it is, its last issue and its documents.</summary>
+    public async Task<PrebillIssueView?> PrebillAsync(Guid prebillId, Actor actor, CancellationToken ct)
+    {
+        var prebill = await db.Prebills.AsNoTracking().Where(p => p.Id == prebillId)
+            .Select(p => new { p.State, p.ForwardedBy, p.ForwardedAt, p.AdjustInstruction, p.AdjustedBy, p.AdjustedAt, p.Version }).FirstOrDefaultAsync(ct);
+        if (prebill is null)
+        {
+            return null;
+        }
+
+        var last = await (from u in db.IssueRequestUnits.AsNoTracking()
+                          join r in db.IssueRequests.AsNoTracking() on u.RequestId equals r.Id
+                          where u.PrebillId == prebillId
+                          orderby r.CreatedAt descending
+                          select new IssueUnitView(r.Id, r.State, u.Outcome, u.Code, u.FirstNumber, u.LastNumber, r.RequestedBy, r.CreatedAt)).FirstOrDefaultAsync(ct);
+        var amounts = actor.Can(PrebillService.ViewAmounts);
+        var drafts = await db.DraftInvoices.AsNoTracking().Where(d => d.PrebillId == prebillId).OrderBy(d => d.Number)
+            .Select(d => new { d.Id, d.Number, d.Prefix, d.State, d.PayorName, d.PayorPosition, d.Currency, d.Net, d.DueDate, d.IssueDate })
+            .Take(500).ToListAsync(ct);
+        return new PrebillIssueView(prebillId, prebill.State, prebill.Version, prebill.ForwardedBy, prebill.ForwardedAt, prebill.AdjustInstruction, prebill.AdjustedBy,
+            prebill.AdjustedAt, last,
+            drafts.Select(d => new PrebillDraftRow(d.Id, d.Number, d.Prefix, d.State, d.PayorName, d.PayorPosition, d.Currency, amounts ? d.Net : null, d.DueDate, d.IssueDate)).ToList());
+    }
+
+    /// <summary><b>Encaminhar para minuta</b> (§3.4.2): <i>Revisada</i> (±) → <i>Encaminhada para minuta</i>; levels 2, then every section.</summary>
+    public Task<Outcome<PrebillIssueView>> ForwardAsync(Guid prebillId, int version, Actor actor, CancellationToken ct) =>
+        ChangeStateAsync(prebillId, version, actor, allSections: true, ct, async (prebill, totals, now) =>
+        {
+            if (prebill.State is not (PrebillState.Reviewed or PrebillState.ReviewedWithRestrictions))
+            {
+                return ("invalid-state", "Only a reviewed prebill can be released for a draft invoice.");
+            }
+
+            if (totals is { Recalculating: true })
+            {
+                return ("recalculating", "The prebill is still being recalculated; try again in a few seconds.");
+            }
+
+            if (prebill.ValuesChanged)
+            {
+                return ("values-changed", "Rates changed some of this prebill's entries since it was generated: cancel and generate it again before releasing it.");
+            }
+
+            var before = prebill.State;
+            prebill.ForwardForDraft(actor.Login, now);
+            await db.SaveChangesAsync(ct);
+            db.PrebillEvents.Add(PrebillEvent.Record(prebill.Id, PrebillEventKind.Forwarded, actor.Login, now, prebill.Version, null,
+                JsonSerializer.Serialize(new { before = before.ToString(), after = nameof(PrebillState.ForwardedDraft) })));
+            return (null, null);
+        });
+
+    /// <summary><b>Recolher</b> (§3.4.2): <i>Encaminhada para minuta</i> → <i>Em ajuste</i> with an instruction; nothing is released.</summary>
+    public Task<Outcome<PrebillIssueView>> RecallAsync(Guid prebillId, int version, string? instruction, Actor actor, CancellationToken ct)
+    {
+        instruction = instruction?.Trim();
+        if (InstructionProblem(instruction) is { } problem)
+        {
+            return Task.FromResult(Outcome<PrebillIssueView>.Invalid([problem]));
+        }
+
+        return ChangeStateAsync(prebillId, version, actor, allSections: true, ct, async (prebill, _, now) =>
+        {
+            if (prebill.State != PrebillState.ForwardedDraft)
+            {
+                return ("invalid-state", "Only a prebill released for a draft invoice and not yet issued can be recalled.");
+            }
+
+            prebill.Adjust(instruction!, actor.Login, now);
+            await db.SaveChangesAsync(ct);
+            db.PrebillEvents.Add(PrebillEvent.Record(prebill.Id, PrebillEventKind.Recalled, actor.Login, now, prebill.Version, instruction,
+                JsonSerializer.Serialize(new { before = nameof(PrebillState.ForwardedDraft), after = nameof(PrebillState.Adjusting) })));
+            return (null, null);
+        });
+    }
+
+    /// <summary>
+    /// <b>Retornar à revisão</b> (§3.4.2): <i>Em ajuste</i> → its sections' roll-up; level 2 only (no section changes state). The edits that
+    /// follow lock their own sections and re-read the header, as every edit does.
+    /// </summary>
+    public Task<Outcome<PrebillIssueView>> ReturnToReviewAsync(Guid prebillId, int version, Actor actor, CancellationToken ct) =>
+        ChangeStateAsync(prebillId, version, actor, allSections: false, ct, async (prebill, totals, now) =>
+        {
+            if (prebill.State != PrebillState.Adjusting)
+            {
+                return ("invalid-state", "Only a prebill returned for changes goes back to review.");
+            }
+
+            var rolled = PrebillStates.RollUp(totals?.OpenSections ?? 1, totals?.RestrictedSections ?? 0);
+            prebill.ReturnToReview(rolled);
+            await db.SaveChangesAsync(ct);
+            db.PrebillEvents.Add(PrebillEvent.Record(prebill.Id, PrebillEventKind.ReturnedToReview, actor.Login, now, prebill.Version, null,
+                JsonSerializer.Serialize(new { before = nameof(PrebillState.Adjusting), after = rolled.ToString() })));
+            return (null, null);
+        });
+
+    /// <summary>
+    /// <b>Cancelar minuta e ajustar pré-fatura</b> (§3.1, O2 (a)): every Draft Invoice of the Pre-bill → <i>Cancelada</i> (numbers kept),
+    /// the Pre-bill → <i>Em ajuste</i> with the instruction; lines and entries stay linked. Levels 2, 2a (its Drafts, number order), 3.
+    /// </summary>
+    public async Task<Outcome<PrebillIssueView>> CancelDraftsAsync(Guid prebillId, int version, string? instruction, Actor actor, CancellationToken ct)
+    {
+        instruction = instruction?.Trim();
+        if (InstructionProblem(instruction) is { } problem)
+        {
+            return Outcome<PrebillIssueView>.Invalid([problem]);
+        }
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            await PrebillLocks.LockTimeoutAsync(db, ct);
+            if (await PrebillLocks.GuardAsync(() => db.Prebills.Where(p => p.Id == prebillId).ExecuteUpdateAsync(u => u.SetProperty(p => p.Version, p => p.Version), ct)) == 0)
+            {
+                return Outcome<PrebillIssueView>.Missing();
+            }
+
+            var prebill = await db.Prebills.FirstAsync(p => p.Id == prebillId, ct);
+            if (prebill.Version != version)
+            {
+                return Outcome<PrebillIssueView>.Conflict();
+            }
+
+            if (prebill.State != PrebillState.DraftIssued)
+            {
+                return Refused("invalid-state", "Only a prebill whose draft invoices were issued can have them canceled.");
+            }
+
+            await DraftLocksAsync(prebillId, ct);
+            var drafts = await db.DraftInvoices.Where(d => d.PrebillId == prebillId && (d.State == DraftInvoiceState.AwaitingApproval || d.State == DraftInvoiceState.Approved))
+                .OrderBy(d => d.Number).ToListAsync(ct);
+            await PrebillLocks.SectionsAsync(db, prebillId, await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId).Select(s => s.Position).ToListAsync(ct), ct);
+            var now = clock.Now;
+            foreach (var draft in drafts)
+            {
+                draft.Cancel(instruction!, actor.Login, now);
+                db.InvoiceEvents.Add(InvoiceEvent.Record(draft.Id, SeriesDocument.Draft, InvoiceEventKind.Canceled, actor.Login, now, instruction,
+                    JsonSerializer.Serialize(new { way = "adjust", prebillId })));
+            }
+
+            prebill.Adjust(instruction!, actor.Login, now);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Outcome<PrebillIssueView>.Conflict();
+            }
+
+            db.PrebillEvents.Add(PrebillEvent.Record(prebillId, PrebillEventKind.DraftsCanceled, actor.Login, now, prebill.Version, instruction,
+                JsonSerializer.Serialize(new { numbers = drafts.Select(d => d.Number), before = nameof(PrebillState.DraftIssued), after = nameof(PrebillState.Adjusting) })));
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+
+        return Outcome<PrebillIssueView>.Ok((await PrebillAsync(prebillId, actor, ct))!);
+    }
+
+    // ---- Issue ------------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Queues an issue of Draft Invoices (§3.4, §3.4.2): one request, one unit per Pre-bill, one job. A single Pre-bill is checked here
+    /// (state and version: 409 at once) and may carry typed due dates per Payor position; a bulk request is checked by each unit.
+    /// </summary>
+    public async Task<Outcome<IssueRequestView>> IssueAsync(IReadOnlyList<Guid> prebillIds, int? version, IReadOnlyDictionary<int, DateOnly>? dueDates, Actor actor, CancellationToken ct)
+    {
+        var ids = prebillIds.Distinct().ToList();
+        if (ids.Count == 0 || ids.Count > IssueRequest.MaxPrebills)
+        {
+            return Outcome<IssueRequestView>.Invalid("prebillIds", "count", $"Issue between 1 and {IssueRequest.MaxPrebills} prebills at a time.");
+        }
+
+        var today = (await businessDays.GetAsync(ct)).DayOf(clock.Now);
+        string? typed = null;
+        if (dueDates is { Count: > 0 })
+        {
+            if (ids.Count > 1)
+            {
+                return Outcome<IssueRequestView>.Invalid("dueDates", "single-only", "Due dates can be typed only when issuing one prebill.");
+            }
+
+            if (dueDates.Any(d => d.Value < today))
+            {
+                return Outcome<IssueRequestView>.Invalid("dueDates", "due-date-before-issue", "A due date can't be before today, the issue date.");
+            }
+
+            typed = JsonSerializer.Serialize(dueDates.ToDictionary(d => d.Key.ToString(CultureInfo.InvariantCulture), d => d.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+        }
+
+        var found = await db.Prebills.AsNoTracking().Where(p => ids.Contains(p.Id)).Select(p => new { p.Id, p.State, p.Version }).ToListAsync(ct);
+        if (found.Count != ids.Count)
+        {
+            return Outcome<IssueRequestView>.Missing();
+        }
+
+        if (ids.Count == 1)
+        {
+            var one = found[0];
+            if (version is { } v && v != one.Version)
+            {
+                return Outcome<IssueRequestView>.Conflict();
+            }
+
+            if (one.State != PrebillState.ForwardedDraft)
+            {
+                return RefusedIssue("invalid-state", "Only a prebill released for a draft invoice can have its draft invoices issued.");
+            }
+        }
+
+        var request = IssueRequest.Create(SeriesDocument.Draft, ids.Count, actor.Login, clock.Now);
+        db.IssueRequests.Add(request);
+        db.IssueRequestUnits.AddRange(ids.Select((id, i) => IssueRequestUnit.Create(request.Id, i + 1, id, typed)));
+        await db.SaveChangesAsync(ct);
+        await jobs.EnqueueAsync(DraftInvoiceIssuer.Kind, request.Id, actor.Login, ct);
+        return Outcome<IssueRequestView>.Ok((await RequestAsync(request.Id, actor, ct))!);
+    }
+
+    /// <summary>An issue request and how each of its Pre-bills ended (≤ 500 units, read whole).</summary>
+    public async Task<IssueRequestView?> RequestAsync(Guid requestId, Actor actor, CancellationToken ct)
+    {
+        var request = await db.IssueRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == requestId, ct);
+        if (request is null || (request.RequestedBy != actor.Login && !MaySeeAll(actor)))
+        {
+            return null;
+        }
+
+        var units = await (from u in db.IssueRequestUnits.AsNoTracking()
+                           join p in db.Prebills.AsNoTracking() on u.PrebillId equals p.Id
+                           where u.RequestId == requestId
+                           orderby u.Seq
+                           select new IssueRequestUnitView(u.Seq, u.PrebillId, p.Number, u.Outcome, u.Code, u.FirstNumber, u.LastNumber)).ToListAsync(ct);
+        return new IssueRequestView(request.Id, request.Document, request.State, request.Total, request.Issued, request.Refused, request.RequestedBy, request.CreatedAt,
+            request.EndedAt, request.EndCode, units);
+    }
+
+    /// <summary>
+    /// The issue dialog's numbers (§3.4 "The issue dialog"), as the job will write them: per Payor the net and due date (from the stored
+    /// Payor totals, which the Issuance is checked against), the series and the first number it would take, the rates kept with their age,
+    /// and the problems that would refuse the issue. Reads ≤ 500 Payor rows and a handful of others; writes nothing.
+    /// </summary>
+    public async Task<IssuePreview?> PreviewAsync(Guid prebillId, Actor actor, CancellationToken ct)
+    {
+        var prebill = await db.Prebills.AsNoTracking().FirstOrDefaultAsync(p => p.Id == prebillId, ct);
+        if (prebill is null)
+        {
+            return null;
+        }
+
+        var amounts = actor.Can(PrebillService.ViewAmounts);
+        var dates = await IssueTerms.LoadAsync(db, matters, businessDays, settings, prebill, clock.Now, ct);
+        var problems = new List<string>();
+        if (prebill.State != PrebillState.ForwardedDraft)
+        {
+            problems.Add("invalid-state");
+        }
+
+        if (await db.PrebillTotals.AsNoTracking().AnyAsync(t => t.PrebillId == prebillId && t.RespreadGeneration != t.CleanGeneration, ct))
+        {
+            problems.Add("recalculating");
+        }
+
+        var payors = await db.PrebillPayorTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).OrderBy(t => t.PayorPosition).Take(500).ToListAsync(ct);
+        if (payors.Count == 0)
+        {
+            problems.Add("no-payors");
+        }
+
+        if (payors.Any(p => p.Net < 0m))
+        {
+            problems.Add("net-not-positive");
+        }
+
+        SeriesPreview? series = null;
+        if (dates.OfficeId is { } officeId)
+        {
+            var row = await db.InvoiceSeries.AsNoTracking().Include(s => s.Reserved)
+                .FirstOrDefaultAsync(s => s.OfficeId == officeId && s.Document == SeriesDocument.Draft && s.Kind == SeriesKind.Standard && s.Active, ct);
+            if (row is null)
+            {
+                problems.Add("no-series");
+            }
+            else
+            {
+                var allocation = InvoiceSeries.Allocate(row.NextNumber, Math.Max(payors.Count, 1), row.LastNumber,
+                    row.Reserved.Select(r => new NumberRange(r.From, r.To)).ToList());
+                if (allocation.Exhausted(Math.Max(payors.Count, 1)))
+                {
+                    problems.Add("series-exhausted");
+                }
+
+                series = new SeriesPreview(row.Id, officeId, row.Prefix, allocation.Numbers.FirstOrDefault());
+            }
+        }
+        else
+        {
+            problems.Add("no-series");
+        }
+
+        var people = payors.Select(p => p.PersonId).OfType<Guid>().ToList();
+        var addresses = await PersonAddressesAsync(people, ct);
+        var names = await PersonNamesAsync(people, ct);
+        var rows = payors.Select(p =>
+        {
+            var currency = p.PayorCurrency ?? prebill.Currency;
+            var due = dates.For(p.PayorId, currency);
+            var hasAddress = p.PersonId is { } person && addresses.Contains(person);
+            return new IssuePreviewPayor(p.PayorPosition, p.PersonId, p.PersonId is { } id ? names.GetValueOrDefault(id) : null, p.Share, prebill.Currency,
+                amounts ? p.Gross : null, amounts ? p.Discounts : null, amounts ? p.Net : null, p.PayorCurrency, amounts ? p.NetInPayorCurrency : null,
+                due.DueDate, due.Origin, PaymentTermsCodec.Summary(due.Terms), due.DefaultDays, hasAddress);
+        }).ToList();
+        if (rows.Any(r => !r.HasAddress))
+        {
+            problems.Add("payor-without-address");
+        }
+
+        var rates = await db.PrebillExchangeRates.AsNoTracking().Where(r => r.PrebillId == prebillId).OrderBy(r => r.FromCurrency).ThenBy(r => r.ToCurrency)
+            .Select(r => new { r.FromCurrency, r.ToCurrency, r.Rate, r.RateDate, r.Source }).ToListAsync(ct);
+        var rateRows = rates.Select(r => new IssuePreviewRate(r.FromCurrency, r.ToCurrency, amounts ? r.Rate : null, r.RateDate, r.Source,
+            dates.IssueDate.DayNumber - r.RateDate.DayNumber)).ToList();
+        var warn = dates.RateAgeWarningDays;
+        return new IssuePreview(prebillId, prebill.State, prebill.Version, dates.IssueDate, dates.OfficeId, series, payors.Count, rows, rateRows, warn,
+            warn > 0 && rateRows.Any(r => r.AgeDays > warn), problems.Distinct().ToList());
+    }
+
+    // ---- Minutas list and page --------------------------------------------------------------------------------------------------------
+
+    /// <summary>The list's tabs (§3.15): awaiting, approved, invoiced, canceled, all.</summary>
+    public static DraftInvoiceState? TabState(string? tab) => tab switch
+    {
+        "awaiting" => DraftInvoiceState.AwaitingApproval,
+        "approved" => DraftInvoiceState.Approved,
+        "invoiced" => DraftInvoiceState.Invoiced,
+        "canceled" => DraftInvoiceState.Canceled,
+        _ => null,
+    };
+
+    /// <summary>
+    /// The Minutas list (§3.14): keyset on (issue date desc, id desc), 25–100 a page, filters as chips, counts per tab on the first page
+    /// (one grouped count with the filter). Without <see cref="MaySeeAll"/>, only the Drafts of Pre-bills the User reviews or reviewed, or
+    /// is the billing attorney of (§3.13).
+    /// </summary>
+    public async Task<DraftInvoicePage> ListAsync(DraftInvoiceQuery q, Actor actor, CancellationToken ct)
+    {
+        var pageSize = Math.Clamp(q.PageSize, 25, 100);
+        var filtered = await VisibleAsync(actor, ct);
+        filtered = Filter(filtered, q);
+        DraftInvoiceCounts? counts = null;
+        var after = DraftCursor.Parse(q.After);
+        if (after is null)
+        {
+            var byState = await filtered.GroupBy(d => d.State).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+            int Of(DraftInvoiceState s) => byState.Where(x => x.Key == s).Sum(x => x.Count);
+            counts = new DraftInvoiceCounts(Of(DraftInvoiceState.AwaitingApproval), Of(DraftInvoiceState.Approved), Of(DraftInvoiceState.Invoiced),
+                Of(DraftInvoiceState.Canceled), byState.Sum(x => x.Count));
+        }
+
+        var query = TabState(q.Tab) is { } state ? filtered.Where(d => d.State == state) : filtered;
+        if (after is { } c)
+        {
+            query = query.Where(d => d.IssueDate < c.Day || (d.IssueDate == c.Day && d.Id.CompareTo(c.Id) < 0));
+        }
+
+        var rows = await query.OrderByDescending(d => d.IssueDate).ThenByDescending(d => d.Id).Take(pageSize + 1)
+            .Select(d => new
+            {
+                d.Id,
+                d.Number,
+                d.Prefix,
+                d.State,
+                d.PrebillId,
+                d.PrebillNumber,
+                d.ArrangementId,
+                d.ClientId,
+                d.OfficeId,
+                d.PayorName,
+                d.PayorPosition,
+                d.IssueDate,
+                d.DueDate,
+                d.ApprovalDue,
+                d.Currency,
+                d.Net,
+                d.PayorCurrency,
+                d.NetPayorCurrency,
+                d.ApprovedAt,
+                d.Version,
+            }).ToListAsync(ct);
+        var page = rows.Take(pageSize).ToList();
+        var clientNames = await clients.GetAsync(page.Select(r => r.ClientId).Distinct().ToList(), ct);
+        var arrangementIds = page.Select(r => r.ArrangementId).Distinct().ToList();
+        var arrangements = await db.Arrangements.AsNoTracking().IgnoreAutoIncludes().Where(a => arrangementIds.Contains(a.Id))
+            .Select(a => new { a.Id, a.Code, a.Name, a.Active }).ToDictionaryAsync(a => a.Id, ct);
+        var amounts = actor.Can(PrebillService.ViewAmounts);
+        var items = page.Select(r => new DraftInvoiceRow(
+            r.Id, r.Number, r.Prefix, r.State, r.PrebillId, r.PrebillNumber,
+            clientNames.GetValueOrDefault(r.ClientId) is { } cl ? new PrebillClient(cl.Id, cl.Code, cl.Name) : new PrebillClient(r.ClientId, "", ""),
+            arrangements.GetValueOrDefault(r.ArrangementId) is { } a ? new ArrangementRef(a.Id, a.Code, a.Name, a.Active) : null,
+            r.OfficeId, r.PayorName, r.PayorPosition, r.IssueDate, r.DueDate, r.ApprovalDue, r.Currency, amounts ? r.Net : null, r.PayorCurrency,
+            amounts ? r.NetPayorCurrency : null, r.ApprovedAt, r.Version)).ToList();
+        var next = rows.Count > pageSize ? DraftCursor.Format(page[^1].IssueDate, page[^1].Id) : null;
+        return new DraftInvoicePage(items, next, pageSize, counts);
+    }
+
+    /// <summary>The Drafts the User may see, as a query (<see cref="MaySeeAll"/> or the visibility rule of §3.13).</summary>
+    internal async Task<IQueryable<DraftInvoice>> VisibleAsync(Actor actor, CancellationToken ct)
+    {
+        var all = db.DraftInvoices.AsNoTracking();
+        if (MaySeeAll(actor))
+        {
+            return all;
+        }
+
+        var me = await professionals.OfLoginAsync(actor.Login, ct);
+        return me is { } m
+            ? all.Where(d => d.BillingAttorneyId == m || db.PrebillReviewers.Any(r => r.ProfessionalId == m && r.PrebillId == d.PrebillId))
+            : all.Where(d => false);
+    }
+
+    internal static IQueryable<DraftInvoice> Filter(IQueryable<DraftInvoice> query, DraftInvoiceQuery q)
+    {
+        if (q.ClientId is { } clientId)
+        {
+            query = query.Where(d => d.ClientId == clientId);
+        }
+
+        if (q.ArrangementId is { } arrangementId)
+        {
+            query = query.Where(d => d.ArrangementId == arrangementId);
+        }
+
+        if (q.OfficeId is { } officeId)
+        {
+            query = query.Where(d => d.OfficeId == officeId);
+        }
+
+        if (q.BillingAttorneyId is { } attorneyId)
+        {
+            query = query.Where(d => d.BillingAttorneyId == attorneyId);
+        }
+
+        if (q.PrebillId is { } prebillId)
+        {
+            query = query.Where(d => d.PrebillId == prebillId);
+        }
+
+        if (q.From is { } from)
+        {
+            query = query.Where(d => d.IssueDate >= from);
+        }
+
+        if (q.To is { } to)
+        {
+            query = query.Where(d => d.IssueDate <= to);
+        }
+
+        if (q.Number is { } number)
+        {
+            query = query.Where(d => d.Number == number);
+        }
+
+        return query;
+    }
+
+    /// <summary>A Draft Invoice's page: header, Payor data frozen at issue, totals and the rates used.</summary>
+    public async Task<DraftInvoiceView?> GetAsync(Guid id, Actor actor, CancellationToken ct)
+    {
+        var draft = await (await VisibleAsync(actor, ct)).FirstOrDefaultAsync(d => d.Id == id, ct);
+        if (draft is null)
+        {
+            return null;
+        }
+
+        var amounts = actor.Can(PrebillService.ViewAmounts);
+        var client = (await clients.GetAsync([draft.ClientId], ct)).GetValueOrDefault(draft.ClientId);
+        var arrangement = await db.Arrangements.AsNoTracking().IgnoreAutoIncludes().Where(a => a.Id == draft.ArrangementId)
+            .Select(a => new ArrangementRef(a.Id, a.Code, a.Name, a.Active)).FirstOrDefaultAsync(ct);
+        var rates = await db.IssuanceExchangeRates.AsNoTracking().Where(r => r.IssuanceId == draft.IssuanceId).OrderBy(r => r.FromCurrency)
+            .Select(r => new IssuanceRateView(r.FromCurrency, r.ToCurrency, amounts ? r.Rate : null, r.RateDate, r.Source, r.Bulletin, r.Updated)).ToListAsync(ct);
+        var siblings = await db.DraftInvoices.AsNoTracking().CountAsync(d => d.IssuanceId == draft.IssuanceId, ct);
+        var matterCount = await db.IssuanceAmounts.AsNoTracking().CountAsync(a => a.IssuanceId == draft.IssuanceId && a.PayorPosition == draft.PayorPosition, ct);
+        return new DraftInvoiceView(
+            draft.Id, draft.Number, draft.Prefix, draft.State, draft.PrebillId, draft.PrebillNumber,
+            client is { } c ? new PrebillClient(c.Id, c.Code, c.Name) : new PrebillClient(draft.ClientId, "", ""), arrangement, draft.OfficeId, draft.PayorId,
+            draft.PayorPosition, draft.PersonId, draft.PayorName, draft.BillingAttorneyId, draft.IssueDate, draft.DueDate, draft.ApprovalDue, draft.Currency,
+            amounts ? draft.Gross : null, amounts ? draft.Discounts : null, amounts ? draft.Net : null, draft.PayorCurrency, amounts ? draft.PayorRate : null,
+            amounts ? draft.NetPayorCurrency : null, Addressee(draft.Addressee), draft.ApprovedBy, draft.ApprovedAt, draft.ApproverName, draft.ApprovalNote,
+            draft.CanceledBy, draft.CanceledAt, draft.CancelReason, rates, siblings, matterCount, draft.CreatedBy, draft.CreatedAt, draft.Version);
+    }
+
+    /// <summary>The Draft's Matters with this Payor's amounts and discount lines (the Issuance, keyset on Matter position, 50 a page).</summary>
+    public async Task<DraftMatterPage?> MattersAsync(Guid id, int? after, Actor actor, CancellationToken ct)
+    {
+        var draft = await (await VisibleAsync(actor, ct)).Where(d => d.Id == id).Select(d => new { d.IssuanceId, d.PayorPosition }).FirstOrDefaultAsync(ct);
+        if (draft is null)
+        {
+            return null;
+        }
+
+        const int pageSize = 50;
+        var rows = await db.IssuanceAmounts.AsNoTracking()
+            .Where(a => a.IssuanceId == draft.IssuanceId && a.PayorPosition == draft.PayorPosition && (after == null || a.MatterPosition > after))
+            .OrderBy(a => a.MatterPosition).ThenBy(a => a.ItemKind).Take(pageSize + 1).ToListAsync(ct);
+        var page = rows.Take(pageSize).ToList();
+        var positions = page.Select(r => r.MatterPosition).Distinct().ToList();
+        var lines = await db.IssuanceDiscounts.AsNoTracking()
+            .Where(d => d.IssuanceId == draft.IssuanceId && d.PayorPosition == draft.PayorPosition && positions.Contains(d.MatterPosition))
+            .OrderBy(d => d.MatterPosition).ThenBy(d => d.Position).ToListAsync(ct);
+        var names = await matters.GetAsync(page.Select(r => r.MatterId).Distinct().ToList(), ct);
+        var amounts = actor.Can(PrebillService.ViewAmounts);
+        var byMatter = lines.ToLookup(l => l.MatterPosition);
+        var items = page.Select(r => new DraftMatterRow(r.MatterId, r.MatterPosition, names.GetValueOrDefault(r.MatterId)?.Code, names.GetValueOrDefault(r.MatterId)?.Title,
+            r.ItemKind, amounts ? r.Gross : null, amounts ? r.Discounts : null, amounts ? r.Net : null,
+            byMatter[r.MatterPosition].Select(l => new DraftDiscountRow(l.Label, l.Source, l.Percent, amounts ? l.Amount : null)).ToList())).ToList();
+        return new DraftMatterPage(items, rows.Count > pageSize ? page[^1].MatterPosition : null);
+    }
+
+    /// <summary>The Draft's history (§3.16), newest first, 50 a page by keyset.</summary>
+    public async Task<DraftEventPage?> EventsAsync(Guid id, Guid? before, Actor actor, CancellationToken ct)
+    {
+        if (!await (await VisibleAsync(actor, ct)).AnyAsync(d => d.Id == id, ct))
+        {
+            return null;
+        }
+
+        const int pageSize = 50;
+        var query = db.InvoiceEvents.AsNoTracking().Where(e => e.DocumentId == id);
+        if (before is { } b && await db.InvoiceEvents.AsNoTracking().Where(e => e.Id == b).Select(e => (DateTimeOffset?)e.At).FirstOrDefaultAsync(ct) is { } at)
+        {
+            query = query.Where(e => e.At < at || (e.At == at && e.Id.CompareTo(b) < 0));
+        }
+
+        var rows = await query.OrderByDescending(e => e.At).ThenByDescending(e => e.Id).Take(pageSize + 1)
+            .Select(e => new DraftEventRow(e.Id, e.Kind, e.At, e.By, e.Reason, e.Detail)).ToListAsync(ct);
+        return new DraftEventPage(rows.Take(pageSize).ToList(), rows.Count > pageSize ? rows[pageSize - 1].Id : null);
+    }
+
+    /// <summary><b>Registrar aprovação</b>: <i>Aguardando aprovação</i> → <i>Aprovada</i> (level 2a: that Draft only).</summary>
+    public Task<Outcome<DraftInvoiceView>> ApproveAsync(Guid id, int version, string? approverName, string? note, Actor actor, CancellationToken ct)
+    {
+        approverName = string.IsNullOrWhiteSpace(approverName) ? null : approverName.Trim();
+        note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (approverName is { Length: > DraftInvoice.ApproverMaxLength })
+        {
+            return Task.FromResult(Outcome<DraftInvoiceView>.Invalid("approverName", "too-long", $"At most {DraftInvoice.ApproverMaxLength} characters."));
+        }
+
+        if (note is { Length: > DraftInvoice.TextMaxLength })
+        {
+            return Task.FromResult(Outcome<DraftInvoiceView>.Invalid("note", "too-long", $"At most {DraftInvoice.TextMaxLength} characters."));
+        }
+
+        return DraftActAsync(id, version, actor, ct, (draft, now) =>
+        {
+            if (draft.State != DraftInvoiceState.AwaitingApproval)
+            {
+                return ("invalid-state", "Only a draft invoice awaiting approval can be approved.");
+            }
+
+            draft.Approve(approverName, note, actor.Login, now);
+            db.InvoiceEvents.Add(InvoiceEvent.Record(draft.Id, SeriesDocument.Draft, InvoiceEventKind.Approved, actor.Login, now, note,
+                JsonSerializer.Serialize(new { approverName })));
+            return (null, null);
+        });
+    }
+
+    /// <summary><b>Desfazer aprovação</b>: <i>Aprovada</i> → <i>Aguardando aprovação</i>, with a reason (level 2a).</summary>
+    public Task<Outcome<DraftInvoiceView>> UndoApprovalAsync(Guid id, int version, string? reason, Actor actor, CancellationToken ct)
+    {
+        reason = reason?.Trim();
+        if (string.IsNullOrEmpty(reason))
+        {
+            return Task.FromResult(Outcome<DraftInvoiceView>.Invalid("reason", "required", "Say why the approval is undone."));
+        }
+
+        if (reason.Length > DraftInvoice.TextMaxLength)
+        {
+            return Task.FromResult(Outcome<DraftInvoiceView>.Invalid("reason", "too-long", $"At most {DraftInvoice.TextMaxLength} characters."));
+        }
+
+        return DraftActAsync(id, version, actor, ct, (draft, now) =>
+        {
+            if (draft.State != DraftInvoiceState.Approved)
+            {
+                return ("invalid-state", "Only an approved draft invoice can have its approval undone.");
+            }
+
+            draft.UndoApproval();
+            db.InvoiceEvents.Add(InvoiceEvent.Record(draft.Id, SeriesDocument.Draft, InvoiceEventKind.ApprovalUndone, actor.Login, now, reason));
+            return (null, null);
+        });
+    }
+
+    // ---- Helpers ----------------------------------------------------------------------------------------------------------------------
+
+    private async Task<Outcome<DraftInvoiceView>> DraftActAsync(Guid id, int version, Actor actor, CancellationToken ct, Func<DraftInvoice, DateTimeOffset, (string? Code, string? Message)> act)
+    {
+        if (!await (await VisibleAsync(actor, ct)).AnyAsync(d => d.Id == id, ct))
+        {
+            return Outcome<DraftInvoiceView>.Missing();
+        }
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            await PrebillLocks.LockTimeoutAsync(db, ct);
+            await PrebillLocks.GuardAsync(() => db.DraftInvoices.Where(d => d.Id == id).ExecuteUpdateAsync(u => u.SetProperty(d => d.Version, d => d.Version), ct));
+            var draft = await db.DraftInvoices.FirstAsync(d => d.Id == id, ct);
+            if (draft.Version != version)
+            {
+                return Outcome<DraftInvoiceView>.Conflict();
+            }
+
+            var (code, message) = act(draft, clock.Now);
+            if (code is not null)
+            {
+                return new(default, [new FieldProblem("", code, message ?? code)], Stale: true);
+            }
+
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Outcome<DraftInvoiceView>.Conflict();
+            }
+
+            await transaction.CommitAsync(ct);
+        }
+
+        db.ChangeTracker.Clear();
+        return Outcome<DraftInvoiceView>.Ok((await GetAsync(id, actor, ct))!);
+    }
+
+    /// <summary>
+    /// A Pre-bill state change: level 2 (the header, by a no-op update), then every section (3) when <paramref name="allSections"/>, in one
+    /// transaction. <paramref name="change"/> returns a refusal code and message, or writes and returns nulls.
+    /// </summary>
+    private async Task<Outcome<PrebillIssueView>> ChangeStateAsync(
+        Guid prebillId, int version, Actor actor, bool allSections, CancellationToken ct,
+        Func<Prebill, PrebillTotalsRow?, DateTimeOffset, Task<(string? Code, string? Message)>> change)
+    {
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            await PrebillLocks.LockTimeoutAsync(db, ct);
+            if (await PrebillLocks.GuardAsync(() => db.Prebills.Where(p => p.Id == prebillId).ExecuteUpdateAsync(u => u.SetProperty(p => p.Version, p => p.Version), ct)) == 0)
+            {
+                return Outcome<PrebillIssueView>.Missing();
+            }
+
+            var prebill = await db.Prebills.FirstAsync(p => p.Id == prebillId, ct);
+            if (prebill.Version != version)
+            {
+                return Outcome<PrebillIssueView>.Conflict();
+            }
+
+            if (allSections)
+            {
+                await PrebillLocks.SectionsAsync(db, prebillId, await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId).Select(s => s.Position).ToListAsync(ct), ct);
+            }
+
+            var totals = await db.PrebillTotals.AsNoTracking().FirstOrDefaultAsync(t => t.PrebillId == prebillId, ct);
+            var (code, message) = await change(prebill, totals, clock.Now);
+            if (code is not null)
+            {
+                return Refused(code, message ?? code);
+            }
+
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Outcome<PrebillIssueView>.Conflict();
+            }
+
+            await transaction.CommitAsync(ct);
+        }
+
+        db.ChangeTracker.Clear();
+        return Outcome<PrebillIssueView>.Ok((await PrebillAsync(prebillId, actor, ct))!);
+    }
+
+    /// <summary>Level 2a: the Pre-bill's Draft Invoices, in number order (≤ 500 rows, statements of 500 for Oracle's IN limit).</summary>
+    private async Task DraftLocksAsync(Guid prebillId, CancellationToken ct)
+    {
+        var sql = db.IsOracle()
+            ? "SELECT ID FROM DRAFT_INVOICE WHERE PREBILL_ID = {0} ORDER BY DRAFT_NUMBER FOR UPDATE WAIT 5"
+            : "SELECT id FROM draft_invoice WHERE prebill_id = {0} ORDER BY draft_number FOR UPDATE";
+        await PrebillLocks.GuardAsync(() => db.Database.ExecuteSqlRawAsync(sql, [prebillId], ct));
+    }
+
+    private async Task<HashSet<Guid>> PersonAddressesAsync(IReadOnlyCollection<Guid> people, CancellationToken ct) =>
+        people.Count == 0 ? [] : [.. (await persons.AddressesAsync(people, ct)).Where(e => e.Value.Count > 0).Select(e => e.Key)];
+
+    private async Task<Dictionary<Guid, string>> PersonNamesAsync(IReadOnlyCollection<Guid> people, CancellationToken ct) =>
+        people.Count == 0 ? [] : (await persons.GetAsync(people, ct)).ToDictionary(e => e.Key, e => e.Value.Name);
+
+    private static FieldProblem? InstructionProblem(string? instruction) =>
+        string.IsNullOrEmpty(instruction) ? new FieldProblem("instruction", "required", "Say what must be adjusted.")
+        : instruction.Length > InstructionMaxLength ? new FieldProblem("instruction", "too-long", $"At most {InstructionMaxLength} characters.")
+        : null;
+
+    private static Outcome<PrebillIssueView> Refused(string code, string message) => new(default, [new FieldProblem("", code, message)], Stale: true);
+
+    private static Outcome<IssueRequestView> RefusedIssue(string code, string message) => new(default, [new FieldProblem("", code, message)], Stale: true);
+
+    private static JsonNode? Addressee(string json)
+    {
+        try
+        {
+            return JsonNode.Parse(json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private sealed record DraftCursor(DateOnly Day, Guid Id)
+    {
+        public static DraftCursor? Parse(string? text)
+        {
+            if (string.IsNullOrEmpty(text) || text.Split('|') is not [var day, var id])
+            {
+                return null;
+            }
+
+            return DateOnly.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) && Guid.TryParse(id, out var g) ? new(d, g) : null;
+        }
+
+        public static string Format(DateOnly day, Guid id) => $"{day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}|{id}";
+    }
+}
+
+public sealed record IssueUnitView(Guid RequestId, IssueRequestState RequestState, IssueUnitOutcome Outcome, string? Code, long? FirstNumber, long? LastNumber, string RequestedBy, DateTimeOffset RequestedAt);
+
+public sealed record PrebillDraftRow(Guid Id, long Number, string? Prefix, DraftInvoiceState State, string? PayorName, int PayorPosition, string Currency, decimal? Net, DateOnly DueDate, DateOnly IssueDate);
+
+public sealed record PrebillIssueView(
+    Guid PrebillId, PrebillState State, int Version, string? ForwardedBy, DateTimeOffset? ForwardedAt, string? AdjustInstruction, string? AdjustedBy,
+    DateTimeOffset? AdjustedAt, IssueUnitView? LastIssue, IReadOnlyList<PrebillDraftRow> Drafts);
+
+public sealed record IssueRequestUnitView(int Seq, Guid PrebillId, long PrebillNumber, IssueUnitOutcome Outcome, string? Code, long? FirstNumber, long? LastNumber);
+
+public sealed record IssueRequestView(
+    Guid Id, SeriesDocument Document, IssueRequestState State, int Total, int Issued, int Refused, string RequestedBy, DateTimeOffset CreatedAt, DateTimeOffset? EndedAt,
+    string? EndCode, IReadOnlyList<IssueRequestUnitView> Units);
+
+public sealed record SeriesPreview(Guid SeriesId, Guid OfficeId, string? Prefix, long FirstNumber);
+
+public sealed record IssuePreviewPayor(
+    int Position, Guid? PersonId, string? Name, decimal? Share, string Currency, decimal? Gross, decimal? Discounts, decimal? Net, string? PayorCurrency,
+    decimal? NetPayorCurrency, DateOnly DueDate, string TermsOrigin, string? TermsSummary, int? DefaultDays, bool HasAddress);
+
+public sealed record IssuePreviewRate(string From, string To, decimal? Rate, DateOnly RateDate, string Source, int AgeDays);
+
+public sealed record IssuePreview(
+    Guid PrebillId, PrebillState State, int Version, DateOnly IssueDate, Guid? OfficeId, SeriesPreview? Series, int Documents, IReadOnlyList<IssuePreviewPayor> Payors,
+    IReadOnlyList<IssuePreviewRate> Rates, int RateAgeWarningDays, bool OldRate, IReadOnlyList<string> Problems);
+
+public sealed record DraftInvoiceQuery(
+    string? Tab, Guid? ClientId, Guid? ArrangementId, Guid? OfficeId, Guid? BillingAttorneyId, Guid? PrebillId, DateOnly? From, DateOnly? To, long? Number,
+    string? After, int PageSize);
+
+public sealed record DraftInvoiceCounts(int Awaiting, int Approved, int Invoiced, int Canceled, int All);
+
+public sealed record DraftInvoiceRow(
+    Guid Id, long Number, string? Prefix, DraftInvoiceState State, Guid PrebillId, long PrebillNumber, PrebillClient Client, ArrangementRef? Arrangement, Guid OfficeId,
+    string? PayorName, int PayorPosition, DateOnly IssueDate, DateOnly DueDate, DateOnly? ApprovalDue, string Currency, decimal? Net, string? PayorCurrency,
+    decimal? NetPayorCurrency, DateTimeOffset? ApprovedAt, int Version);
+
+public sealed record DraftInvoicePage(IReadOnlyList<DraftInvoiceRow> Items, string? Next, int PageSize, DraftInvoiceCounts? Counts);
+
+public sealed record IssuanceRateView(string From, string To, decimal? Rate, DateOnly RateDate, string Source, string? Bulletin, bool Updated);
+
+public sealed record DraftInvoiceView(
+    Guid Id, long Number, string? Prefix, DraftInvoiceState State, Guid PrebillId, long PrebillNumber, PrebillClient Client, ArrangementRef? Arrangement, Guid OfficeId,
+    Guid PayorId, int PayorPosition, Guid PersonId, string? PayorName, Guid? BillingAttorneyId, DateOnly IssueDate, DateOnly DueDate, DateOnly? ApprovalDue,
+    string Currency, decimal? Gross, decimal? Discounts, decimal? Net, string? PayorCurrency, decimal? PayorRate, decimal? NetPayorCurrency, JsonNode? Addressee,
+    string? ApprovedBy, DateTimeOffset? ApprovedAt, string? ApproverName, string? ApprovalNote, string? CanceledBy, DateTimeOffset? CanceledAt, string? CancelReason,
+    IReadOnlyList<IssuanceRateView> Rates, int Documents, int Matters, string CreatedBy, DateTimeOffset CreatedAt, int Version);
+
+public sealed record DraftDiscountRow(string Label, string Source, decimal? Percent, decimal? Amount);
+
+public sealed record DraftMatterRow(Guid MatterId, int Position, string? Code, string? Title, string ItemKind, decimal? Gross, decimal? Discounts, decimal? Net, IReadOnlyList<DraftDiscountRow> DiscountLines);
+
+public sealed record DraftMatterPage(IReadOnlyList<DraftMatterRow> Items, int? Next);
+
+public sealed record DraftEventRow(Guid Id, InvoiceEventKind Kind, DateTimeOffset At, string By, string? Reason, string? Detail);
+
+public sealed record DraftEventPage(IReadOnlyList<DraftEventRow> Items, Guid? Next);

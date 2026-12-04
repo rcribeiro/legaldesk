@@ -66,6 +66,27 @@ public static class Permissions
     /// </summary>
     public const string InvoiceSeriesManage = "invoice-series.manage";
 
+    /// <summary>
+    /// <b>Encaminhar</b> a reviewed Pre-bill for its Draft Invoices (docs/specs/prebill-review.md §3.3, §3.13; invoices.md §3.4.2). Faturista
+    /// and Administrador de faturamento.
+    /// </summary>
+    public const string PrebillsForward = "prebills.forward";
+
+    /// <summary>
+    /// See the Minutas and Faturas menus, pages and downloads (docs/specs/invoices.md §3.13). Without it, a User still sees the documents
+    /// of Pre-bills they reviewed or are the billing attorney of. Every <c>draft-invoices.*</c> and <c>invoices.*</c> Permission implies it.
+    /// </summary>
+    public const string InvoicesView = "invoices.view";
+
+    /// <summary>Issue Draft Invoices from a Pre-bill forwarded for one (invoices.md §3.4). Faturista and Administrador de faturamento.</summary>
+    public const string DraftInvoicesIssue = "draft-invoices.issue";
+
+    /// <summary>Record the Client's approval of a Draft Invoice, and undo it (invoices.md §3.1).</summary>
+    public const string DraftInvoicesApprove = "draft-invoices.approve";
+
+    /// <summary>Cancel a Pre-bill's Draft Invoices and send it back for adjustment (invoices.md §3.1, §7 O2).</summary>
+    public const string DraftInvoicesCancel = "draft-invoices.cancel";
+
     /// <summary>Read Rate Tables, Matter Rate Terms and Rate Rules (docs/specs/rates-and-valuation.md §3). A lawyer never has it.</summary>
     public const string RatesView = "rates.view";
 
@@ -231,6 +252,11 @@ public static class Permissions
         new(PrebillBatchesRun, PermissionArea.Billing),
         new(PrebillBatchesViewAll, PermissionArea.Billing),
         new(IndicatorsManage, PermissionArea.Billing),
+        new(PrebillsForward, PermissionArea.Billing),
+        new(InvoicesView, PermissionArea.Billing),
+        new(DraftInvoicesIssue, PermissionArea.Billing),
+        new(DraftInvoicesApprove, PermissionArea.Billing),
+        new(DraftInvoicesCancel, PermissionArea.Billing),
         new(InvoiceSeriesManage, PermissionArea.Billing),
         new(TimeEntriesRecord, PermissionArea.Time),
         new(TimeEntriesViewAll, PermissionArea.Time),

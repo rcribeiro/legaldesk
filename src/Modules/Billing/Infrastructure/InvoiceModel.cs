@@ -1,0 +1,143 @@
+using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Platform.Tenancy.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace LegalDesk.Modules.Billing.Infrastructure;
+
+/// <summary>
+/// The Issuance, Draft Invoice and issue request tables (docs/specs/invoices.md §3.2, §3.4, §3.4.2, §4 "Queries and indexes").
+/// draft_invoice.client_id and office_id reference Legal's tables (ADR-0031: raw SQL in the migration).
+/// </summary>
+internal static class InvoiceModel
+{
+    public static void Configure(ModelBuilder modelBuilder, DbContext context)
+    {
+        var issuance = modelBuilder.Entity<Issuance>();
+        issuance.ToTable(context.PortableTable("issuance"), t =>
+        {
+            t.HasAllowedValues<IssuanceState>(context, "state");
+            t.HasAllowedValues<SeriesDocument>(context, "document");
+        });
+        issuance.Property(i => i.Id).ValueGeneratedNever();
+        issuance.Property(i => i.Document).HasConversion<string>().HasMaxLength(20);
+        issuance.Property(i => i.State).HasConversion<string>().HasMaxLength(20);
+        issuance.Property(i => i.FailureCode).HasMaxLength(Issuance.CodeMaxLength);
+        issuance.Property(i => i.CreatedBy).HasMaxLength(200);
+        issuance.HasOne<Prebill>().WithMany().HasForeignKey(i => i.PrebillId).OnDelete(DeleteBehavior.Restrict);
+        issuance.HasIndex(i => new { i.PrebillId, i.CreatedAt });
+        issuance.HasIndex(i => i.RequestId);
+
+        var amount = modelBuilder.Entity<IssuanceAmount>();
+        amount.ToTable(context.PortableTable("issuance_amount"));
+        amount.Property(a => a.Id).ValueGeneratedNever();
+        amount.Property(a => a.ItemKind).HasMaxLength(20);
+        Money(amount.Property(a => a.Gross));
+        Money(amount.Property(a => a.Discounts));
+        Money(amount.Property(a => a.Net));
+        amount.HasOne<Issuance>().WithMany().HasForeignKey(a => a.IssuanceId).OnDelete(DeleteBehavior.Cascade);
+        // A Payor's Matters, paged by keyset (the Draft page's Casos tab, §4).
+        amount.HasIndex(a => new { a.IssuanceId, a.PayorPosition, a.MatterPosition, a.ItemKind }).IsUnique();
+
+        var discount = modelBuilder.Entity<IssuanceDiscount>();
+        discount.ToTable(context.PortableTable("issuance_discount"));
+        discount.Property(d => d.Id).ValueGeneratedNever();
+        discount.Property(d => d.Source).HasMaxLength(30);
+        discount.Property(d => d.Label).HasMaxLength(IssuanceDiscount.LabelMaxLength);
+        discount.Property(d => d.Percent).HasPrecision(9, 4).HasPortableName(context, "discount_percent");
+        Money(discount.Property(d => d.Base));
+        Money(discount.Property(d => d.Amount));
+        discount.HasOne<Issuance>().WithMany().HasForeignKey(d => d.IssuanceId).OnDelete(DeleteBehavior.Cascade);
+        discount.HasIndex(d => new { d.IssuanceId, d.PayorPosition, d.MatterPosition, d.Position });
+
+        var rate = modelBuilder.Entity<IssuanceExchangeRate>();
+        rate.ToTable(context.PortableTable("issuance_exchange_rate"));
+        rate.Property(r => r.Id).ValueGeneratedNever();
+        rate.Property(r => r.FromCurrency).HasMaxLength(3);
+        rate.Property(r => r.ToCurrency).HasMaxLength(3);
+        rate.Property(r => r.Rate).HasPrecision(18, 10);
+        rate.Property(r => r.Source).HasMaxLength(20);
+        rate.Property(r => r.Bulletin).HasMaxLength(40);
+        rate.HasOne<Issuance>().WithMany().HasForeignKey(r => r.IssuanceId).OnDelete(DeleteBehavior.Cascade);
+        rate.HasIndex(r => r.IssuanceId);
+
+        var draft = modelBuilder.Entity<DraftInvoice>();
+        draft.ToTable(context.PortableTable("draft_invoice"), t => t.HasAllowedValues<DraftInvoiceState>(context, "state"));
+        draft.Property(d => d.Id).ValueGeneratedNever();
+        draft.Property(d => d.Number).HasPortableName(context, "draft_number"); // NUMBER is reserved on Oracle
+        draft.Property(d => d.Prefix).HasMaxLength(InvoiceNumberingSeries.PrefixMaxLength);
+        draft.Property(d => d.PayorName).HasMaxLength(300);
+        draft.Property(d => d.State).HasConversion<string>().HasMaxLength(20);
+        draft.Property(d => d.Currency).HasMaxLength(3);
+        draft.Property(d => d.PayorCurrency).HasMaxLength(3);
+        draft.Property(d => d.PayorRate).HasPrecision(18, 10);
+        Money(draft.Property(d => d.Gross));
+        Money(draft.Property(d => d.Discounts));
+        Money(draft.Property(d => d.Net));
+        Money(draft.Property(d => d.NetPayorCurrency));
+        draft.JsonColumn(d => d.Addressee, context, "addressee");
+        draft.Property(d => d.ApprovedBy).HasMaxLength(200);
+        draft.Property(d => d.ApproverName).HasMaxLength(DraftInvoice.ApproverMaxLength);
+        draft.Property(d => d.ApprovalNote).HasMaxLength(DraftInvoice.TextMaxLength);
+        draft.Property(d => d.CanceledBy).HasMaxLength(200);
+        draft.Property(d => d.CancelReason).HasMaxLength(DraftInvoice.TextMaxLength);
+        draft.Property(d => d.CreatedBy).HasMaxLength(200);
+        draft.Property(d => d.Version).IsConcurrencyToken();
+        draft.HasOne<Prebill>().WithMany().HasForeignKey(d => d.PrebillId).OnDelete(DeleteBehavior.Restrict);
+        draft.HasOne<Issuance>().WithMany().HasForeignKey(d => d.IssuanceId).OnDelete(DeleteBehavior.Restrict);
+        draft.HasOne<InvoiceNumberingSeries>().WithMany().HasForeignKey(d => d.SeriesId).OnDelete(DeleteBehavior.Restrict);
+        draft.HasOne<BillingArrangement>().WithMany().HasForeignKey(d => d.ArrangementId).OnDelete(DeleteBehavior.Restrict);
+        // Gapless and unique per series (§3.3): the integrity check, never expected to fire.
+        draft.HasIndex(d => new { d.SeriesId, d.Number }).IsUnique();
+        // The Minutas list (§4): keyset (issue date desc, id) per tab and filter; counts per state.
+        draft.HasIndex(d => new { d.State, d.IssueDate, d.Id });
+        draft.HasIndex(d => new { d.IssueDate, d.Id });
+        draft.HasIndex(d => new { d.ClientId, d.IssueDate, d.Id });
+        draft.HasIndex(d => new { d.ArrangementId, d.IssueDate, d.Id });
+        draft.HasIndex(d => new { d.OfficeId, d.IssueDate, d.Id });
+        draft.HasIndex(d => new { d.BillingAttorneyId, d.IssueDate, d.Id });
+        draft.HasIndex(d => new { d.State, d.ApprovalDue, d.Id }); // Prazo vencido (plan step 3c)
+        draft.HasIndex(d => new { d.PrebillId, d.Number });
+        draft.HasIndex(d => d.IssuanceId);
+
+        var invoiceEvent = modelBuilder.Entity<InvoiceEvent>();
+        invoiceEvent.ToTable(context.PortableTable("invoice_event"), t =>
+        {
+            t.HasAllowedValues<InvoiceEventKind>(context, "kind");
+            t.HasAllowedValues<SeriesDocument>(context, "document");
+        });
+        invoiceEvent.Property(e => e.Id).ValueGeneratedNever();
+        invoiceEvent.Property(e => e.Document).HasConversion<string>().HasMaxLength(20);
+        invoiceEvent.Property(e => e.Kind).HasConversion<string>().HasMaxLength(30);
+        invoiceEvent.Property(e => e.By).HasMaxLength(200);
+        invoiceEvent.Property(e => e.Reason).HasMaxLength(DraftInvoice.TextMaxLength);
+        invoiceEvent.Property(e => e.Detail).HasMaxLength(InvoiceEvent.DetailMaxLength);
+        invoiceEvent.HasIndex(e => new { e.DocumentId, e.At, e.Id });
+
+        var request = modelBuilder.Entity<IssueRequest>();
+        request.ToTable(context.PortableTable("issue_request"), t =>
+        {
+            t.HasAllowedValues<IssueRequestState>(context, "state");
+            t.HasAllowedValues<SeriesDocument>(context, "document");
+        });
+        request.Property(r => r.Id).ValueGeneratedNever();
+        request.Property(r => r.Document).HasConversion<string>().HasMaxLength(20);
+        request.Property(r => r.State).HasConversion<string>().HasMaxLength(20);
+        request.Property(r => r.RequestedBy).HasMaxLength(200);
+        request.Property(r => r.EndCode).HasMaxLength(Issuance.CodeMaxLength);
+        request.HasIndex(r => new { r.RequestedBy, r.CreatedAt });
+
+        var unit = modelBuilder.Entity<IssueRequestUnit>();
+        unit.ToTable(context.PortableTable("issue_request_unit"), t => t.HasAllowedValues<IssueUnitOutcome>(context, "outcome"));
+        unit.HasKey(u => new { u.RequestId, u.Seq });
+        unit.Property(u => u.Outcome).HasConversion<string>().HasMaxLength(20);
+        unit.Property(u => u.Code).HasMaxLength(Issuance.CodeMaxLength);
+        unit.Property(u => u.DueDates).HasMaxLength(4000);
+        unit.HasOne<IssueRequest>().WithMany().HasForeignKey(u => u.RequestId).OnDelete(DeleteBehavior.Cascade);
+        unit.HasOne<Prebill>().WithMany().HasForeignKey(u => u.PrebillId).OnDelete(DeleteBehavior.Restrict);
+        unit.HasIndex(u => u.PrebillId);
+    }
+
+    /// <summary>Amounts in cents (decimal(18,2) on both databases), as the money function stores them.</summary>
+    private static PropertyBuilder<T> Money<T>(PropertyBuilder<T> property) => property.HasPrecision(18, 2);
+}

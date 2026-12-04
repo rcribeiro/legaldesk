@@ -72,6 +72,14 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
     public DbSet<PrebillBatch> PrebillBatches => Set<PrebillBatch>();
     public DbSet<PrebillBatchUnit> PrebillBatchUnits => Set<PrebillBatchUnit>();
     public DbSet<PrebillArrangementClaim> PrebillArrangementClaims => Set<PrebillArrangementClaim>();
+    public DbSet<Issuance> Issuances => Set<Issuance>();
+    public DbSet<IssuanceAmount> IssuanceAmounts => Set<IssuanceAmount>();
+    public DbSet<IssuanceDiscount> IssuanceDiscounts => Set<IssuanceDiscount>();
+    public DbSet<IssuanceExchangeRate> IssuanceExchangeRates => Set<IssuanceExchangeRate>();
+    public DbSet<DraftInvoice> DraftInvoices => Set<DraftInvoice>();
+    public DbSet<InvoiceEvent> InvoiceEvents => Set<InvoiceEvent>();
+    public DbSet<IssueRequest> IssueRequests => Set<IssueRequest>();
+    public DbSet<IssueRequestUnit> IssueRequestUnits => Set<IssueRequestUnit>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -673,6 +681,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
         PrebillModel.Configure(modelBuilder, this);
         StagedItem.Configure(modelBuilder, this);
         PrebillInstructionModel.Configure(modelBuilder, this);
+        InvoiceModel.Configure(modelBuilder, this);
 
         var counter = modelBuilder.Entity<BillingCounter>();
         counter.ToTable(this.PortableTable("billing_counter"));

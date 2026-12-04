@@ -9,7 +9,10 @@ import { accessToken, randomCnpj, randomCpf } from "./sign-in";
  * up to 28/02/2025 then bills instalment 1 on a Pre-bill, with no rates or time needed. A past period, so no other spec's
  * current figures move. Synthetic data only.
  */
-export async function fixedFeeArrangement(page: Page, options: { responsiblePartnerId?: string } = {}) {
+export async function fixedFeeArrangement(
+  page: Page,
+  options: { responsiblePartnerId?: string; officeId?: string } = {},
+) {
   const headers = { Authorization: `Bearer ${await accessToken(page)}` };
   const json = async (response: Awaited<ReturnType<Page["request"]["get"]>>, what: string) => {
     expect(response.ok(), `${what}: HTTP ${response.status()} ${await response.text()}`).toBe(true);
@@ -39,6 +42,7 @@ export async function fixedFeeArrangement(page: Page, options: { responsiblePart
         title: `Honorário fixo ${stamp}`,
         openedOn: "2024-01-02",
         ...(options.responsiblePartnerId ? { responsiblePartnerId: options.responsiblePartnerId } : {}),
+        ...(options.officeId ? { officeId: options.officeId } : {}),
       },
     }),
     "matter",
@@ -270,4 +274,70 @@ export async function generatedPrebill(
   };
   expect(list.items.length, "the batch generated a Pre-bill").toBe(1);
   return list.items[0]!.id;
+}
+
+/**
+ * A synthetic issued Draft Invoice (docs/specs/invoices.md §3.4.2), set up through the API with an administrator's session: a
+ * fixed-fee Pre-bill whose Matter is in the demo Office SP-DEMO (so its billing office has a draft series, created here when the
+ * Tenant has none), every section concluded, released for a draft invoice, issued, and the issue job followed to its end.
+ * With `issue: false` it stops once released, for specs that issue from the screen. Synthetic data only.
+ */
+export async function issuedDraft(page: Page, options: { issue?: boolean } = {}) {
+  const headers = { Authorization: `Bearer ${await accessToken(page)}` };
+  const json = async (response: Awaited<ReturnType<Page["request"]["get"]>>, what: string) => {
+    expect(response.ok(), `${what}: HTTP ${response.status()} ${await response.text()}`).toBe(true);
+    return (await response.json()) as Record<string, unknown>;
+  };
+  const offices = (await json(
+    await page.request.get("/api/reference-lists/offices?search=SP-DEMO", { headers }),
+    "offices",
+  )) as { items: { id: string }[] };
+  const officeId = offices.items[0]!.id;
+  const list = await page.request.get("/api/invoice-series", { headers });
+  expect(list.ok(), await list.text()).toBe(true);
+  const rows = (await list.json()) as { officeId: string; document: string; kind: string; active: boolean }[];
+  if (!rows.some((r) => r.officeId === officeId && r.document === "Draft" && r.kind === "Standard" && r.active)) {
+    // Another spec may create it at the same time: a refusal is fine as long as the series then exists.
+    await page.request.post("/api/invoice-series", {
+      headers,
+      data: { officeId, document: "Draft", kind: "Standard", firstNumber: 1 },
+    });
+  }
+  const { arrangementId, clientName } = await fixedFeeArrangement(page, { officeId });
+  const prebillId = await generatedPrebill(page, arrangementId);
+  const sections = (await json(
+    await page.request.get(`/api/prebills/${prebillId}/matters`, { headers }),
+    "sections",
+  )) as {
+    items: { matterId: string }[];
+  };
+  await json(
+    await page.request.post(`/api/prebills/${prebillId}/sections/conclude`, {
+      headers,
+      data: { matterIds: sections.items.map((s) => s.matterId), expectedCount: sections.items.length },
+    }),
+    "conclude",
+  );
+  const issue = async () =>
+    (await json(await page.request.get(`/api/prebills/${prebillId}/issue`, { headers }), "issue state")) as {
+      state: string;
+      version: number;
+      drafts: { id: string; number: number }[];
+    };
+  await expect.poll(async () => (await issue()).state).toMatch(/^Reviewed/);
+  await json(
+    await page.request.post(`/api/prebills/${prebillId}/forward`, {
+      headers,
+      data: { version: (await issue()).version },
+    }),
+    "forward",
+  );
+  if (options.issue === false) return { prebillId, clientName, draftId: null };
+  const queued = await page.request.post(`/api/prebills/${prebillId}/issue`, {
+    headers,
+    data: { version: (await issue()).version },
+  });
+  expect(queued.status(), await queued.text()).toBe(202);
+  await expect.poll(async () => (await issue()).state, { timeout: 60_000, intervals: [1000] }).toBe("DraftIssued");
+  return { prebillId, clientName, draftId: (await issue()).drafts[0]!.id };
 }

@@ -214,6 +214,17 @@ If an entry's rate changes after the pre-bill was generated (for example, a corr
 
 **Cancel pre-bill** asks for a reason (up to 2,000 characters). Its time entries become available for the next generation, its installments go back to pending and its minimum-fee periods are billed again by the next generation. What it reserved of the overall cap goes back to the cap, and what it carried over or drew on the carried-over amount is undone. The canceled pre-bill stays under **Canceled**, with its history, and can't be restored: the next generation creates a new one. Billing issues don't change.
 
+## Release for draft invoice
+
+When every matter is marked done, the pre-bill is **Reviewed**. Then:
+
+- **Release for draft invoice** makes it **Ready for draft invoice**: review is closed and billing can issue its [draft invoices](/draft-invoices). It can't be released while it's still being recalculated, or while **Values changed since generated** is pending.
+- **Issue draft invoices** opens a dialog with what will be issued: one draft per payor, each with its net amount, its due date and where the payment terms came from, the series and first number, and the exchange rates kept with their age. You can change a due date (never before today). The drafts are issued in the background, all payors together, and the pre-bill becomes **Draft invoice issued**, with the drafts' numbers linked on its page.
+- **Recall** takes a pre-bill ready for draft invoice back to **Returned for changes**, with an instruction of what to change. **Return to review** then reopens it in the status its matters have.
+- **Cancel drafts and adjust** cancels every draft of the pre-bill, keeping their numbers, and returns it for changes with your instruction.
+
+A pre-bill ready for draft invoice or returned for changes can still be canceled; one with issued drafts can't until its drafts are canceled.
+
 ## Who can
 
 - **View pre-bills**: open the list and the pre-bills.
@@ -224,4 +235,5 @@ If an entry's rate changes after the pre-bill was generated (for example, a corr
 - **Reassign reviews**: reassign other reviewers' matters, and **Take over**.
 - **Recall and return prebills**: **Return to reviewer** a matter marked done, with an instruction.
 - **Cancel pre-bills**: kept apart from review, as in LegalDesk 12.
+- **Release prebills**: **Release for draft invoice**. **Issue draft invoices** and **Cancel draft invoices** issue a released pre-bill's drafts and cancel them to adjust it; **Recall and return prebills** also recalls a released pre-bill, and **Review any prebill** returns it to review.
 - **View billing amounts**: without it, the page shows hours, matters and statuses, but no amounts.

@@ -52,6 +52,12 @@ const CodeSetsPage = lazy(() =>
 const BillingIssuesPage = lazy(() =>
   import("@/features/billing-issues/billing-issues-page").then((m) => ({ default: m.BillingIssuesPage })),
 );
+const DraftInvoicesPage = lazy(() =>
+  import("@/features/draft-invoices/draft-invoices-page").then((m) => ({ default: m.DraftInvoicesPage })),
+);
+const DraftInvoicePage = lazy(() =>
+  import("@/features/draft-invoices/draft-invoice-page").then((m) => ({ default: m.DraftInvoicePage })),
+);
 const PrebillsPage = lazy(() => import("@/features/prebills/prebills-page").then((m) => ({ default: m.PrebillsPage })));
 const PrebillPage = lazy(() => import("@/features/prebills/prebill-page").then((m) => ({ default: m.PrebillPage })));
 const BatchesPage = lazy(() => import("@/features/prebills/batches-page").then((m) => ({ default: m.BatchesPage })));
@@ -173,6 +179,8 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/ebilling/code-sets": <CodeSetsPage />,
   "/billing-arrangements/:id": <ArrangementEditor />,
   "/billing-issues": <BillingIssuesPage />,
+  "/draft-invoices": <DraftInvoicesPage />,
+  "/draft-invoices/:id": <DraftInvoicePage />,
   "/prebills": <PrebillsPage />,
   "/prebills/:id": <PrebillPage />,
   "/prebills/:id/matters/:matterId": <PrebillPage />,
