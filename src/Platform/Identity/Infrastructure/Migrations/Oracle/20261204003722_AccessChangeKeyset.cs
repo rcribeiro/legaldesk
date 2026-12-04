@@ -1,36 +1,35 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace LegalDesk.Platform.Identity.Infrastructure.Migrations.Oracle
+namespace LegalDesk.Platform.Identity.Infrastructure.Migrations.Oracle;
+
+/// <inheritdoc />
+public partial class AccessChangeKeyset : Migration
 {
     /// <inheritdoc />
-    public partial class AccessChangeKeyset : Migration
+    protected override void Up(MigrationBuilder migrationBuilder)
     {
-        /// <inheritdoc />
-        protected override void Up(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropIndex(
-                name: "IX_ACCESS_CHANGE_OCCURRED_AT",
-                table: "ACCESS_CHANGE");
+        migrationBuilder.DropIndex(
+            name: "IX_ACCESS_CHANGE_OCCURRED_AT",
+            table: "ACCESS_CHANGE");
 
-            migrationBuilder.CreateIndex(
-                name: "IX_ACCESS_CHANGE_OCCURRED_AT_ID",
-                table: "ACCESS_CHANGE",
-                columns: new[] { "OCCURRED_AT", "ID" });
-        }
+        migrationBuilder.CreateIndex(
+            name: "IX_ACCESS_CHANGE_OCCURRED_AT_ID",
+            table: "ACCESS_CHANGE",
+            columns: new[] { "OCCURRED_AT", "ID" });
+    }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropIndex(
-                name: "IX_ACCESS_CHANGE_OCCURRED_AT_ID",
-                table: "ACCESS_CHANGE");
+    /// <inheritdoc />
+    protected override void Down(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.DropIndex(
+            name: "IX_ACCESS_CHANGE_OCCURRED_AT_ID",
+            table: "ACCESS_CHANGE");
 
-            migrationBuilder.CreateIndex(
-                name: "IX_ACCESS_CHANGE_OCCURRED_AT",
-                table: "ACCESS_CHANGE",
-                column: "OCCURRED_AT");
-        }
+        migrationBuilder.CreateIndex(
+            name: "IX_ACCESS_CHANGE_OCCURRED_AT",
+            table: "ACCESS_CHANGE",
+            column: "OCCURRED_AT");
     }
 }
