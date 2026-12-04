@@ -116,15 +116,15 @@ internal sealed partial class BillingArrangementService(
             query = query.Where(a => a.Status == status);
         }
 
-        // A Tenant's Fee Types are a few dozen: read before the rows, since the reader holds this context's connection (ADR-0048 §5).
+        // A Tenant's Fee Types and Offices are a few dozen: read before the rows, since the reader holds this context's connection (ADR-0048 §5).
         var feeTypes = await db.FeeTypes.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Code, ct);
+        var offices = await referenceLists.ListAsync(ReferenceList.Office, ct);
         var ordered = criteria.Order(query, db.Database);
         return ListExport.Of(await query.CountAsync(ct), () => ListPages.DescribeAsync<BillingArrangement, (BillingArrangement A, ClientSummary? C, ReferenceEntrySummary? O)>(
             ListSnapshot.ReadAsync(db.Database, ordered.AsAsyncEnumerable, ct),
             async (page, t) =>
             {
                 var info = await clients.GetAsync(page.Select(r => r.ClientId).Distinct().ToList(), t);
-                var offices = await referenceLists.GetAsync(ReferenceList.Office, page.Select(r => r.BillingOfficeId).OfType<Guid>().Distinct().ToList(), t);
                 return page.Select(a => (a, info.GetValueOrDefault(a.ClientId), a.BillingOfficeId is { } o ? offices.GetValueOrDefault(o) : null)).ToList();
             }, cancellationToken: ct), ((IReadOnlyList<(string Header, Func<(BillingArrangement A, ClientSummary? C, ReferenceEntrySummary? O), object?> Value)>)[
             ("code", r => r.A.Code), ("name", r => r.A.Name), ("client_code", r => r.C?.Code), ("client_name", r => r.C?.Name),
