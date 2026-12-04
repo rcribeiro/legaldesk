@@ -40,7 +40,7 @@ test("a small export downloads at once and shows in My exports", async ({ page }
   const row = page.getByRole("row", { name: new RegExp(prefix) }).first();
   await expect(row).toBeVisible();
   // Filtros shows the filters as the list showed them, not its query string.
-  await expect(row.getByRole("list", { name: "Filtros" })).toHaveText(`Pesquisar: “${prefix}”`);
+  await expect(row.getByRole("listitem")).toHaveText([`Pesquisar: “${prefix}”`]);
   await expect(row).not.toContainText("search=");
 });
 

@@ -370,7 +370,8 @@ function FilterChips({ e }: { e: ExportView }) {
   }
   if (chips.length === 0) return <span className="text-muted-foreground">{m.noFilters}</span>;
   return (
-    <ul className="flex flex-wrap gap-1" aria-label={m.filters}>
+    // No aria-label: the column header names the cell, and a label would replace the chips in the row's accessible name.
+    <ul className="flex flex-wrap gap-1">
       {chips.map((chip, i) => (
         <li key={i} className="rounded-[var(--ds-radius-pill)] border px-2 py-0.5 break-words">
           {chip}
