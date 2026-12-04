@@ -72,7 +72,6 @@ function Field({
   }>;
   className?: string;
 }) {
-  const { m } = useI18n(fieldMessages);
   const describedBy = [help ? `${id}-help` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined;
   return (
     <div
@@ -90,14 +89,7 @@ function Field({
             *
           </span>
         )}
-        {changed && (
-          <>
-            <span aria-hidden="true" className="ml-1 text-warning">
-              ●
-            </span>
-            <span className="sr-only"> {m.changed}</span>
-          </>
-        )}
+        {changed && <ChangedMark />}
       </label>
       {React.cloneElement(children, { id, "aria-invalid": !!error, "aria-describedby": describedBy, required })}
       {help && (
@@ -115,6 +107,19 @@ function Field({
         </p>
       )}
     </div>
+  );
+}
+
+/** The amber dot of a value that differs from what is saved, with its words for screen readers. */
+function ChangedMark() {
+  const { m } = useI18n(fieldMessages);
+  return (
+    <>
+      <span aria-hidden="true" className="ml-1 text-warning">
+        ●
+      </span>
+      <span className="sr-only"> {m.changed}</span>
+    </>
   );
 }
 
@@ -137,4 +142,4 @@ function InlineFormActions({ className, ...props }: React.ComponentProps<"div">)
   return <div className={cn("flex flex-wrap gap-2 sm:mt-5", className)} {...props} />;
 }
 
-export { Checkbox, Field, InlineForm, InlineFormActions, Input, Select, Textarea };
+export { ChangedMark, Checkbox, Field, InlineForm, InlineFormActions, Input, Select, Textarea };

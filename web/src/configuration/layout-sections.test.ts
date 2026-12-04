@@ -25,6 +25,11 @@ test("the section jump lists the Layout's sections that show, in the Layout's or
     sections.map((s) => s.key),
     ["identification", "custom"],
   );
+  // A section whose only field the page doesn't render (no standard or Custom Field of that name) would be empty.
+  assert.deepEqual(
+    layoutSections(layout, {}, (f) => f !== "custom.region").map((s) => s.key),
+    ["identification", "ebilling"],
+  );
 });
 
 test("long text, multiple choices and fields marked full take both columns", () => {

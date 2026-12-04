@@ -22,7 +22,9 @@ test("a record page keeps the save bar on screen, jumps to sections and fields, 
 }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await signIn(page, "ana.admin");
-  await page.goto("/profiles/new");
+  // In-app from the list, so Back later stays in the app (a same-document traversal the page can hold).
+  await page.goto("/profiles");
+  await page.getByRole("link", { name: "Novo perfil" }).click();
   const bar = page.getByTestId("save-bar");
   const status = page.getByTestId("save-bar-status");
   const jump = page.getByTestId("section-jump");
@@ -46,10 +48,15 @@ test("a record page keeps the save bar on screen, jumps to sections and fields, 
   await expect(jump.getByRole("link", { name: /Geral/ }).getByTestId("section-errors")).toHaveText(/^1/);
   await expect(page).toHaveURL(/\/profiles\/new$/);
 
-  // Alt+5 jumps to the fifth section; the link to the field brings focus back to it.
-  await page.keyboard.press("Alt+5");
+  // The jump goes to a section (and marks it); Alt+↓ moves on from there, but never from inside a text field.
+  await jump.getByRole("link", { name: /Horas/ }).click();
   await expect(jump.getByRole("link", { name: /Horas/ })).toHaveAttribute("aria-current", "location");
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(jump.getByRole("link", { name: /Exceções/ })).toHaveAttribute("aria-current", "location");
   await page.getByTestId("save-bar-problems").getByRole("button", { name: "Nome" }).click();
+  await expect(page.getByLabel("Nome")).toBeFocused();
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(jump.getByRole("link", { name: /Exceções/ })).toHaveAttribute("aria-current", "location");
   await expect(page.getByLabel("Nome")).toBeFocused();
 
   // Typing a name clears the problem; Ctrl+S saves and stays on the record.
@@ -60,14 +67,26 @@ test("a record page keeps the save bar on screen, jumps to sections and fields, 
   await expect(page).toHaveURL(/\/profiles\/[0-9a-f-]{36}$/);
   await expect(status).toContainText("Tudo salvo às");
 
-  // A change, then leaving: asked first; "Continuar editando" keeps the page.
-  await page.getByRole("textbox", { name: "Descrição" }).fill("Perfil do teste de página de registro");
+  // A change, then leaving by a link, by the shell's Novo menu and by Back: each asks first; "Continuar editando" stays.
+  const description = page.getByRole("textbox", { name: "Descrição" });
+  await description.fill("Perfil do teste de página de registro");
   await expect(status).toHaveText("1 alteração não salva");
-  await page.getByRole("link", { name: "Voltar aos perfis" }).click();
+  const recordUrl = page.url();
   const leave = page.getByRole("alertdialog", { name: "Sair sem salvar?" });
-  await expect(leave.getByRole("button", { name: "Continuar editando" })).toBeFocused();
-  await leave.getByRole("button", { name: "Continuar editando" }).click();
-  await expect(page).toHaveURL(/\/profiles\/[0-9a-f-]{36}$/);
+  const stay = async () => {
+    await expect(leave.getByRole("button", { name: "Continuar editando" })).toBeFocused();
+    await leave.getByRole("button", { name: "Continuar editando" }).click();
+    await expect(leave).toBeHidden();
+    expect(page.url()).toBe(recordUrl);
+    await expect(description).toHaveValue("Perfil do teste de página de registro");
+  };
+  await page.getByRole("link", { name: "Voltar aos perfis" }).click();
+  await stay();
+  await page.locator("[data-tour='new-anything']").click();
+  await page.getByRole("menuitem", { name: "Lançamento de horas" }).click();
+  await stay();
+  await page.evaluate(() => history.back());
+  await stay();
 
   // Descartar asks, then puts the saved value back; leaving is then free.
   await bar.getByRole("button", { name: "Descartar" }).click();

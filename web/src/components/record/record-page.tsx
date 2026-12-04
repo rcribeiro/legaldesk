@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router";
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, UNSAFE_NavigationContext } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -13,8 +13,9 @@ import { focusField, sectionId, type RecordPageState } from "./use-record-page";
 /**
  * A record page (docs/ux/reference-patterns.md, "Record pages"): a fixed header with the record and its acts, the section jump
  * on the left (a tab strip on a phone), the form as the only scroll, an optional summary on the right (≥ 1100 px) and the save
- * bar always on screen. Keys: Ctrl+S saves, Esc discards (asking first), Alt+1…9 jump to a section, Alt+↓/↑ to the next or
- * previous one. Leaving with unsaved changes asks first. Build its state with `useRecordPage`.
+ * bar always on screen. Keys: Ctrl+S saves, Esc discards (asking first), Alt+↓/↑ go to the next or previous section (not
+ * inside a text field or a combobox, which use those keys). Leaving with unsaved changes asks first. Build its state with
+ * `useRecordPage`.
  */
 export function RecordPage({
   page,
@@ -87,55 +88,56 @@ export function RecordPage({
     [region],
   );
 
-  const { save, discard, changes, sections } = page;
+  // The latest state for the key handler, which subscribes once.
+  const latest = useRef({ page, current, go });
+  useEffect(() => {
+    latest.current = { page, current, go };
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if (document.querySelector("[role='alertdialog'], [role='dialog'][aria-modal='true']")) return;
+      const { page: state, current: at, go: jump } = latest.current;
       const target = e.target instanceof HTMLElement ? e.target : null;
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        save();
+        state.save();
         return;
       }
-      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-        const digit = /^Digit([1-9])$/.exec(e.code);
-        if (digit) {
-          const section = sections[Number(digit[1]) - 1];
-          if (section) {
-            e.preventDefault();
-            go(section.key);
-          }
-          return;
-        }
-        if ((e.key === "ArrowDown" || e.key === "ArrowUp") && target?.tagName !== "SELECT") {
-          const next = neighbourSection(
-            sections.map((s) => s.key),
-            current,
-            e.key === "ArrowDown" ? 1 : -1,
-          );
-          if (next) {
-            e.preventDefault();
-            go(next);
-          }
+      if (
+        e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.shiftKey &&
+        (e.key === "ArrowDown" || e.key === "ArrowUp") &&
+        !(target && ownsArrows(target))
+      ) {
+        const next = neighbourSection(
+          state.sections.map((s) => s.key),
+          at,
+          e.key === "ArrowDown" ? 1 : -1,
+        );
+        if (next) {
+          e.preventDefault();
+          jump(next);
         }
         return;
       }
       if (
         e.key === "Escape" &&
-        changes.length > 0 &&
+        state.changes.length > 0 &&
         target &&
         root.current?.contains(target) &&
         target.tagName !== "SELECT" &&
         target.getAttribute("aria-expanded") !== "true"
       ) {
         e.preventDefault();
-        discard();
+        state.discard();
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [save, discard, changes.length, sections, current, go]);
+  }, []);
 
   return (
     <div
@@ -285,7 +287,7 @@ function SectionJump({
       data-tour="record-section-jump"
       className="flex shrink-0 overflow-x-auto border-b md:flex-col md:overflow-y-auto md:border-r md:border-b-0 md:py-2"
     >
-      {page.sections.map((section, index) => {
+      {page.sections.map((section) => {
         const mark = page.marks.get(section.key);
         const active = section.key === current;
         return (
@@ -293,7 +295,6 @@ function SectionJump({
             key={section.key}
             href={`#${sectionId(section.key)}`}
             aria-current={active ? "location" : undefined}
-            aria-keyshortcuts={index < 9 ? `Alt+${index + 1}` : undefined}
             onClick={(e) => {
               e.preventDefault();
               onGo(section.key);
@@ -320,10 +321,6 @@ function SectionJump({
                 <span aria-hidden="true" className="inline-block size-[7px] rounded-full bg-warning" />
                 <span className="sr-only">{m.sectionChanged}</span>
               </span>
-            ) : index < 9 ? (
-              <span aria-hidden="true" className="hidden text-[10px] text-muted-foreground md:inline">
-                Alt+{index + 1}
-              </span>
             ) : null}
           </a>
         );
@@ -337,6 +334,7 @@ function SaveBar({ page }: { page: RecordPageState }) {
   const { m, format, time } = useI18n(recordMessages);
   const count = page.changes.length;
   const dirty = count > 0 && !page.readOnlyReason;
+  const statusId = "record-save-status";
   return (
     <div
       role="region"
@@ -350,25 +348,38 @@ function SaveBar({ page }: { page: RecordPageState }) {
       )}
     >
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        {page.readOnlyReason ? (
-          <span className="text-muted-foreground" data-testid="save-bar-status">
-            <Icon name="lock" size="sm" className="mr-1 align-[-3px]" />
-            {page.readOnlyReason}
-          </span>
-        ) : dirty ? (
-          <strong data-testid="save-bar-status">{count === 1 ? m.changesOne : format(m.changesMany, { count })}</strong>
-        ) : (
-          <span role="status" data-testid="save-bar-status" className={page.savedAt ? "text-success" : undefined}>
-            {page.savedAt ? (
-              <>
-                <Icon name="check" size="sm" className="mr-1 align-[-3px]" />
-                {format(m.allSaved, { time: time(page.savedAt) })}
-              </>
+        {/* One live region that stays mounted, so screen readers announce each new text ("Tudo salvo às 10:42"). It is also
+            the visible reason the buttons are off ("Nenhuma alteração", the read-only reason). */}
+        <span
+          id={statusId}
+          role="status"
+          data-testid="save-bar-status"
+          className={cn(
+            page.readOnlyReason && "text-muted-foreground",
+            dirty && "font-semibold",
+            !dirty && !page.readOnlyReason && page.savedAt && "text-success",
+          )}
+        >
+          {page.readOnlyReason ? (
+            <>
+              <Icon name="lock" size="sm" className="mr-1 align-[-3px]" />
+              {page.readOnlyReason}
+            </>
+          ) : dirty ? (
+            count === 1 ? (
+              m.changesOne
             ) : (
-              m.noChanges
-            )}
-          </span>
-        )}
+              format(m.changesMany, { count })
+            )
+          ) : page.savedAt ? (
+            <>
+              <Icon name="check" size="sm" className="mr-1 align-[-3px]" />
+              {format(m.allSaved, { time: time(page.savedAt) })}
+            </>
+          ) : (
+            m.noChanges
+          )}
+        </span>
         {page.shown.length > 0 && (
           <span className="flex flex-wrap items-center gap-x-2" data-testid="save-bar-problems">
             <span className="text-destructive">{m.problems}</span>
@@ -387,13 +398,19 @@ function SaveBar({ page }: { page: RecordPageState }) {
       </div>
       {!page.readOnlyReason && (
         <div className="flex gap-2">
-          <Button type="button" variant="outline" disabled={!dirty || page.busy} onClick={page.discard}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!dirty || page.busy}
+            aria-describedby={dirty ? undefined : statusId}
+            onClick={page.discard}
+          >
             {m.discard}
           </Button>
           <Button
             type="button"
             disabled={!dirty || page.busy}
-            title={dirty ? undefined : m.nothingToSave}
+            aria-describedby={dirty ? undefined : statusId}
             aria-keyshortcuts="Control+S"
             onClick={page.save}
           >
@@ -412,47 +429,99 @@ function SaveBar({ page }: { page: RecordPageState }) {
   );
 }
 
+type NavigatorLike = { push: (...args: unknown[]) => void; replace: (...args: unknown[]) => void };
+
 /**
- * Asks before a link would leave the record with unsaved changes (closing or reloading the tab is `useRecordPage`'s
- * `beforeunload`). It watches clicks on links in the capture phase, ahead of React Router's own handler, rather than using
- * `useBlocker`: that needs the data router, which costs ~17 kB gzip on the entry bundle for this one use.
+ * Routes the router's `push` and `replace` through `check`, which calls `go` to let the move happen; returns the undo. The
+ * navigator is the router's own object (BrowserRouter's history), shared by every `navigate()` and `<Link>`.
+ */
+function wrapNavigator(router: NavigatorLike, check: (args: unknown[], go: () => void) => void) {
+  const { push, replace } = router;
+  router.push = (...args) => check(args, () => push.apply(router, args));
+  router.replace = (...args) => check(args, () => replace.apply(router, args));
+  return () => {
+    router.push = push;
+    router.replace = replace;
+  };
+}
+
+/** Where a router navigation goes (`navigator.push`'s first argument: a path string or a `{ pathname, search, hash }`). */
+function destination(to: unknown): URL {
+  if (typeof to === "string") return new URL(to, window.location.href);
+  const path = (to ?? {}) as { pathname?: string; search?: string; hash?: string };
+  const url = new URL(window.location.href);
+  url.pathname = path.pathname ?? url.pathname;
+  url.search = path.search ?? "";
+  url.hash = path.hash ?? "";
+  return url;
+}
+
+/**
+ * Asks before leaving the record with unsaved changes, with the app's dialog, without the data router (~17 kB gzip):
+ * - every in-app move (links, the shell's Novo menu, menu search, any `navigate()`) goes through the router's navigator, which
+ *   this wraps while the page is open: a move to another page waits for the answer;
+ * - Back and Forward: the browser's Navigation API cancels the traversal, asks, then traverses again (where the API is
+ *   missing, they move without asking);
+ * - closing or reloading the tab: `useRecordPage`'s `beforeunload`.
  */
 function LeaveGuard({ page }: { page: RecordPageState }) {
   const { m, format } = useI18n(recordMessages);
-  const navigate = useNavigate();
-  const { mustAsk, confirm, allowLeave, changes } = page;
-  const count = changes.length;
+  const { navigator } = useContext(UNSAFE_NavigationContext);
+  const latest = useRef({ page, m, format });
   useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const link = e.target instanceof Element ? e.target.closest("a[href]") : null;
-      if (
-        !(link instanceof HTMLAnchorElement) ||
-        (link.target && link.target !== "_self") ||
-        link.hasAttribute("download")
-      )
-        return;
-      const url = new URL(link.href, window.location.href);
-      // Another site: the tab's own question (beforeunload) applies. The same page (a section link): nothing is lost.
-      if (url.origin !== window.location.origin) return;
-      if (url.pathname === window.location.pathname && url.search === window.location.search) return;
-      if (!mustAsk()) return;
-      e.preventDefault();
-      e.stopPropagation();
-      void confirm({
-        title: m.leaveTitle,
-        description: count === 1 ? m.leaveBodyOne : format(m.leaveBodyMany, { count }),
-        confirmLabel: m.leave,
-        cancelLabel: m.keepEditing,
+    latest.current = { page, m, format };
+  });
+
+  useEffect(() => {
+    const ask = () => {
+      const { page: state, m: words, format: fill } = latest.current;
+      const count = state.changes.length;
+      return state.confirm({
+        title: words.leaveTitle,
+        description: count === 1 ? words.leaveBodyOne : fill(words.leaveBodyMany, { count }),
+        confirmLabel: words.leave,
+        cancelLabel: words.keepEditing,
         destructive: true,
-      }).then((ok) => {
-        if (!ok) return;
-        allowLeave();
-        navigate(`${url.pathname}${url.search}${url.hash}`);
       });
     };
-    document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
-  }, [mustAsk, confirm, allowLeave, navigate, count, m, format]);
+    const leaves = (url: URL) => url.pathname !== window.location.pathname || url.search !== window.location.search;
+
+    const restore = wrapNavigator(navigator as unknown as NavigatorLike, (args, go) => {
+      if (!latest.current.page.mustAsk() || !leaves(destination(args[0]))) return go();
+      void ask().then((ok) => {
+        if (!ok) return;
+        latest.current.page.allowLeave();
+        go();
+      });
+    });
+
+    const history = "navigation" in window ? window.navigation : null;
+    const onNavigate = (e: NavigateEvent) => {
+      if (e.navigationType !== "traverse" || !e.cancelable || !latest.current.page.mustAsk()) return;
+      const key = e.destination.key;
+      e.preventDefault();
+      void ask().then((ok) => {
+        if (!ok) return;
+        latest.current.page.allowLeave();
+        void history?.traverseTo(key);
+      });
+    };
+    history?.addEventListener("navigate", onNavigate);
+    return () => {
+      restore();
+      history?.removeEventListener("navigate", onNavigate);
+    };
+  }, [navigator]);
   return null;
+}
+
+/** Elements that use Alt+↑/↓ themselves: text fields (Option+↑/↓ on a Mac), comboboxes and lists (APG: Alt+↓ opens). */
+function ownsArrows(target: HTMLElement) {
+  return (
+    target.tagName === "INPUT" ||
+    target.tagName === "TEXTAREA" ||
+    target.tagName === "SELECT" ||
+    target.isContentEditable ||
+    target.closest("[role='combobox'], [role='listbox']") !== null
+  );
 }

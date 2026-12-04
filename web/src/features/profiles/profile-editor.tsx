@@ -11,7 +11,7 @@ import { useRecordPage } from "@/components/record/use-record-page";
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
-import { Checkbox, Field, Input, Textarea } from "@/components/ui/form";
+import { ChangedMark, Checkbox, Field, Input, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
@@ -287,11 +287,7 @@ function Editor({
               onChange={(e) => edit({ isDefault: e.target.checked }, "profile-default")}
             />
             {m.isDefault}
-            {changed.has("isDefault") && (
-              <span aria-hidden="true" className="text-warning">
-                ●
-              </span>
-            )}
+            {changed.has("isDefault") && <ChangedMark />}
           </label>
           <p id="profile-default-help" className="text-[11px] text-muted-foreground">
             {saved.isDefault ? `${m.isDefaultHelp} ${m.defaultLockedHelp}` : m.isDefaultHelp}
@@ -345,11 +341,7 @@ function Editor({
                 />
                 <span>
                   {labels[`permission.${p.key}`] ?? p.key}
-                  {changed.has(p.key) && (
-                    <span aria-hidden="true" className="ml-1 text-warning">
-                      ●
-                    </span>
-                  )}
+                  {changed.has(p.key) && <ChangedMark />}
                 </span>
               </label>
             ))}

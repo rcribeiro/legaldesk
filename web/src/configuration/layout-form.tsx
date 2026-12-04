@@ -139,7 +139,9 @@ export function LayoutForm({
   return (
     <div className={compact ? "contents" : "flex flex-col gap-6"}>
       {layout.sections.map((section) => {
-        const fields = section.fields.filter((f) => states[f.field]?.visible !== false);
+        const fields = section.fields.filter(
+          (f) => states[f.field]?.visible !== false && (byName.has(f.field) || customByKey.has(f.field)),
+        );
         if (fields.length === 0) return null;
         const rendered = fields.map(({ field }) => {
           const state = states[field];

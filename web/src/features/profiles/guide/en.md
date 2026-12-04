@@ -59,10 +59,10 @@ In **Administration › Roles**:
 
 **How the role page works.** Every section is on one page that scrolls by itself; the header and the save bar stay where they are.
 
-- **Sections, on the left** (a strip at the top on a phone): click a section, or press **Alt+1**, **Alt+2**…, to go straight to it; **Alt+↓** and **Alt+↑** go to the next and previous one. The section you're in is highlighted. A **red number** says how many of its fields you need to check; an **amber dot**, that it has changes not saved yet.
+- **Sections, on the left** (a strip at the top on a phone): click a section to go straight to it; outside a text field, **Alt+↓** and **Alt+↑** go to the next and previous one. The section you're in is highlighted. A **red number** says how many of its fields you need to check; an **amber dot**, that it has changes not saved yet.
 - **Unsaved changes:** an amber dot follows the name of each field or permission you changed. If you go back to the saved value, the dot goes away.
 - **Save bar, at the bottom:** says how many changes aren't saved and, under **Check:**, the fields with a problem; click a name to go to the field. **Discard** (or **Esc**) puts everything back to what is saved, after you confirm.
-- **Leaving without saving:** if you try to leave the page with unsaved changes, LegalDesk asks first. Closing or reloading the tab also asks, in the browser's own words.
+- **Leaving without saving:** if you try to leave the page with unsaved changes (through a link, the menu, **+ New** or the browser's Back button), LegalDesk asks first. Closing or reloading the tab also asks, in the browser's own words.
 - **Summary, on the right** (on wide screens): how many users hold the role, how many permissions are checked and who changed it last.
 - The **Administrador** role is read-only: the bar says why it can't be changed.
 

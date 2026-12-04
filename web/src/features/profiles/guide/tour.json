@@ -86,9 +86,9 @@
             "es": "Secciones del perfil"
           },
           "body": {
-            "pt-BR": "Clique numa seção (ou use Alt+1, Alt+2…) para ir direto a ela. Um número vermelho mostra campos para revisar; um ponto âmbar, alterações ainda não salvas.",
-            "en": "Click a section (or press Alt+1, Alt+2…) to go straight to it. A red number shows fields to check; an amber dot, changes not saved yet.",
-            "es": "Haz clic en una sección (o usa Alt+1, Alt+2…) para ir directo a ella. Un número rojo muestra campos para revisar; un punto ámbar, cambios aún sin guardar."
+            "pt-BR": "Clique numa seção para ir direto a ela. Um número vermelho mostra campos para revisar; um ponto âmbar, alterações ainda não salvas.",
+            "en": "Click a section to go straight to it. A red number shows fields to check; an amber dot, changes not saved yet.",
+            "es": "Haz clic en una sección para ir directo a ella. Un número rojo muestra campos para revisar; un punto ámbar, cambios aún sin guardar."
           }
         },
         {
