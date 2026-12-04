@@ -246,6 +246,8 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
     }
 
     [Fact]
+    [QueryBudget("GET /api/time-entries (first page)")]
+    [QueryBudget("GET /api/time-entries (next page)")]
     public async Task Matters_time_entries_professionals_and_categories_sort_and_filter()
     {
         var (api, lawyer) = await UsersAsync("list_others");
@@ -358,6 +360,34 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
 
         var byCode = (await api.GetFromJsonAsync<JsonArray>("/api/professional-categories?sort=code&f=name:startsWith:categoria", ct))!;
         Assert.Equal(["2", "007", "10"], byCode.Select(c => (string)c!["code"]!));
+
+        // Time entries page by keyset too: four more on one day with equal minutes, so the day, the minutes and often the moment
+        // tie and only the id tells them apart; every order walks the eight entries without gaps or repeats.
+        for (var i = 0; i < 4; i++)
+        {
+            await JsonAsync(await api.PostAsJsonAsync("/api/time-entries", new
+            {
+                professionalId = bruno,
+                matterId = matters[2],
+                activityTypeId = type,
+                workedOn = "2024-03-02",
+                minutes = 30,
+                narrative = "Empate",
+            }, ct), ct, HttpStatusCode.Created);
+        }
+
+        foreach (var sort in new[] { "", "workedOn", "-minutes,workedOn", "billable,-createdAt", "approvalStatus", "-deferredUntil", "billingStatus,minutes" })
+        {
+            await AssertWalkAsync(api, $"/api/time-entries?sort={sort}", 8, ct);
+        }
+
+        // The first page counts and sums; the next ones only read their rows (ADR-0048).
+        var firstEntries = await JsonAsync(await api.MeasuredGetAsync("GET /api/time-entries (first page)", "/api/time-entries?pageSize=3", ct), ct);
+        Assert.Equal(8, (int)firstEntries["total"]!);
+        var nextEntries = await JsonAsync(await api.MeasuredGetAsync(
+            "GET /api/time-entries (next page)", $"/api/time-entries?pageSize=3&after={Uri.EscapeDataString((string)firstEntries["next"]!)}", ct), ct);
+        Assert.Equal(3, nextEntries["items"]!.AsArray().Count);
+        Assert.Null(nextEntries["totals"]);
     }
 
     [Fact]

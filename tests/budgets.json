@@ -32,6 +32,8 @@
     "GET /api/clients (next page)": 2,
     "GET /api/matters (first page)": 6,
     "GET /api/matters (next page)": 4,
+    "GET /api/time-entries (first page)": 8,
+    "GET /api/time-entries (next page)": 6,
     "GET /api/matters?search= (words)": 10,
     "GET /api/matters?search= (5 words)": 16,
     "GET /api/matters?search= (broad)": 8,

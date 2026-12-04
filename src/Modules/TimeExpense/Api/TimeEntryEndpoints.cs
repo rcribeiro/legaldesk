@@ -21,7 +21,7 @@ internal static class TimeEntryEndpoints
 
         // sort and f as in /api/clients (docs/ux/list-parity.md).
         // team=true: the User's own time and their Work Groups' (ADR-0043), even for Profiles that see everyone's.
-        entries.MapGet("/", async (Guid? professionalId, Guid? matterId, Guid? clientId, DateOnly? from, DateOnly? to, bool? withIssues, bool? team, int? page, int? pageSize,
+        entries.MapGet("/", async (Guid? professionalId, Guid? matterId, Guid? clientId, DateOnly? from, DateOnly? to, bool? withIssues, bool? team, string? after, bool? count, int? pageSize,
             string? sort, string[]? f, TimeEntryService service, HttpContext http, CancellationToken ct) =>
         {
             if (!TimeEntryService.Fields.TryParse(sort, f, out var criteria, out var problems))
@@ -29,10 +29,17 @@ internal static class TimeEntryEndpoints
                 return ListResults.Problems(problems);
             }
 
+            // after: the cursor of the page before (its "next"), keyset pages in the requested order (ADR-0048). The total, the
+            // sums and the days come with the first page only (or with count=true, for a page opened from a link).
+            if (criteria.CursorProblems(after) is { Count: > 0 } badCursor)
+            {
+                return ListResults.Problems(badCursor);
+            }
+
             var actor = await ActorOfAsync(http);
             return await service.BillableFieldProblemsAsync(criteria, actor, ct) is { Count: > 0 } hidden
                 ? ListResults.Problems(hidden)
-                : Results.Ok(await service.ListAsync(new TimeEntryQuery(professionalId, matterId, clientId, from, to, withIssues, page ?? 1, pageSize ?? 50, team), criteria, actor, ct));
+                : Results.Ok(await service.ListAsync(new TimeEntryQuery(professionalId, matterId, clientId, from, to, withIssues, after, pageSize ?? 50, team, count ?? after is null), criteria, actor, ct));
         });
 
         // What the screen needs to enter durations and days (ADR-0034, ADR-0044), from the Tenant Settings; any User reads it.
