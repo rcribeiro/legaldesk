@@ -7,9 +7,9 @@ import { Button } from "./button";
 import { Icon } from "./icon";
 
 const messages = defineMessages({
-  "pt-BR": { about: "Ajuda do campo" },
-  en: { about: "Field help" },
-  es: { about: "Ayuda del campo" },
+  "pt-BR": { about: "Sobre este campo" },
+  en: { about: "About this field" },
+  es: { about: "Sobre este campo" },
 });
 
 /**
