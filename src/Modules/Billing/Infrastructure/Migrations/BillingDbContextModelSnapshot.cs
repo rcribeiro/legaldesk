@@ -3200,6 +3200,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("category_id");
 
+                    b.Property<int>("ChangedFields")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("changed_fields");
+
                     b.Property<DateOnly>("Day")
                         .HasColumnType("date")
                         .HasColumnName("day");
@@ -3270,6 +3276,15 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.Property<int?>("OriginalMinutes")
                         .HasColumnType("integer")
                         .HasColumnName("original_minutes");
+
+                    b.Property<string>("OriginalNarrativeHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("original_narrative_hash");
+
+                    b.Property<int?>("OriginalProductiveMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("original_productive_minutes");
 
                     b.Property<decimal?>("OriginalValue")
                         .HasPrecision(24, 10)
@@ -3368,6 +3383,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("discounts");
+
+                    b.Property<int>("EditedLines")
+                        .HasColumnType("integer")
+                        .HasColumnName("edited_lines");
 
                     b.Property<decimal>("Expenses")
                         .HasPrecision(18, 2)

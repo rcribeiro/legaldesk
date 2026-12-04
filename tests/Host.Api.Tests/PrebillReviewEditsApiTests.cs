@@ -8,8 +8,10 @@ using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Jobs.Application;
+using LegalDesk.Platform.Jobs.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.TestSupport;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -187,13 +189,124 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
 
         await ReviewAsync(carla, prebill, new { action = "edit-narrative", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), narrative = "Pesquisa revisada" }, HttpStatusCode.OK);
         var byHand = await ReviewAsync(carla, prebill, new { action = "edit-narrative", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), narrative = "Pesquisa fictícia" }, HttpStatusCode.OK);
-        Assert.True((bool)byHand["lines"]![0]!["edited"]!);
+        Assert.Equal((false, 0), ((bool)byHand["lines"]![0]!["edited"]!, ((int?)byHand["lines"]![0]!["changedFields"] ?? 0))); // a comparison (ux-v2 §8)
         var restoreRows = await RestoreRowsAsync();
         var noop = await ReviewAsync(diego, prebill, new { action = "restore-original", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)) }, HttpStatusCode.OK);
-        Assert.True((bool)noop["results"]![0]!["ok"]!, noop.ToJsonString());
-        Assert.Equal((60, false), ((int)noop["lines"]![0]!["minutes"]!, (bool)noop["lines"]![0]!["edited"]!));
+        Assert.Equal("already-original", (string)noop["results"]![0]!["code"]!);
         Assert.Equal(restoreRows, await RestoreRowsAsync());
         Assert.Equal(m1, Guid.Parse((string)cut["sections"]![0]!["matterId"]!));
+    }
+
+    /// <summary>
+    /// Edited means "differs from the original now" (docs/specs/prebill-review-ux-v2.md §8): each changed field is named, typing a field back
+    /// clears it, marking reviewed doesn't mark, a per-field ↺ puts one field back, and the section's edited lines follow in the same act
+    /// (the navigator's count). Then the migration's backfill, on lines made to look as they were before it: compared again.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task A_line_is_edited_while_it_differs_from_its_originals()
+    {
+        var s = await SetupAsync("pr_changed");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var prebill = await GenerateAsync(s);
+        var carla = s.As("carla.partner");
+        var diego = s.As("diego.billing");
+        var (first, second) = await TwoLinesAsync(s.Admin, prebill, s.M1);
+        async Task<JsonObject> Act(HttpClient who, object body) => await ReviewAsync(who, prebill, body, HttpStatusCode.OK);
+        async Task<int> V() => await VersionAsync(s.Admin, prebill, s.M1);
+        async Task<int> NavEditedAsync() => (int)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/sections/nav", ct))!["items"]!.AsArray()
+            .First(x => (string)x!["matterId"]! == s.M1)!["editedLines"]!;
+
+        // Marking reviewed changes no field: not edited.
+        var reviewed = await Act(carla, new { action = "mark-reviewed", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await V()) });
+        Assert.Equal((false, 0, 0), ((bool)reviewed["lines"]![0]!["edited"]!, ((int?)reviewed["lines"]![0]!["changedFields"] ?? 0), (int)reviewed["sections"]![0]!["editedLines"]!));
+        await Act(carla, new { action = "undo-review", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await V()) });
+
+        // Billable Time and day changed: both named (1 + 16), with the originals; the value too (128); one edited line in the section.
+        await Act(carla, new { action = "set-billable-time", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await V()), minutes = 30 });
+        var moved = await Act(diego, new { action = "set-day", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await V()), day = "2026-10-20" });
+        var line = moved["lines"]![0]!;
+        Assert.Equal((true, 1 | 16 | 128), ((bool)line["edited"]!, ((int?)line["changedFields"] ?? 0)));
+        Assert.Equal(("2026-10-05", 400m, true), ((string)line["originalDay"]!, (decimal)line["originalValue"]!, (bool)line["originalBillable"]!));
+        Assert.Equal("CF · Carlos Fictício", (string)line["originalBilledAs"]!);
+        Assert.Equal(1, (int)moved["sections"]![0]!["editedLines"]!);
+        Assert.Equal(1, await NavEditedAsync());
+
+        // Typed back by hand: the time is the Worked Time it followed (60), so only the day is left.
+        var typed = await Act(carla, new { action = "set-billable-time", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await V()), minutes = 60 });
+        Assert.Equal(16, ((int?)typed["lines"]![0]!["changedFields"] ?? 0));
+
+        // The Narrative and the Productive Time on the other line: two edited lines.
+        await Act(carla, new { action = "edit-narrative", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await V()), narrative = "Pesquisa revisada" });
+        var productive = await Act(carla, new { action = "set-productive-time", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await V()), minutes = 30 });
+        Assert.Equal((64 | 2, 2), (((int?)productive["lines"]![0]!["changedFields"] ?? 0), (int)productive["sections"]![0]!["editedLines"]!));
+
+        // One field back (the per-field ↺): the day of the first line; it is original again, the section has one edited line.
+        var day = await Act(diego, new { action = "restore-original", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await V()), fields = new[] { "workedOn" } });
+        Assert.True((bool)day["results"]![0]!["ok"]!, day.ToJsonString());
+        Assert.Equal(("2026-10-05", false, 0, 1), ((string)day["lines"]![0]!["day"]!, (bool)day["lines"]![0]!["edited"]!, ((int?)day["lines"]![0]!["changedFields"] ?? 0),
+            (int)day["sections"]![0]!["editedLines"]!));
+
+        // Only the Narrative back: the Productive Time stays changed, and isn't "kept" (it wasn't asked for).
+        var narrative = await Act(diego, new { action = "restore-original", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await V()), fields = new[] { "narrative" } });
+        Assert.Null(narrative["results"]![0]!["kept"]);
+        Assert.Equal(("Pesquisa fictícia", 2), ((string)narrative["lines"]![0]!["narrative"]!, ((int?)narrative["lines"]![0]!["changedFields"] ?? 0)));
+        Assert.Contains("invalid-fields", (await ReviewAsync(diego, prebill,
+            new { action = "set-billable-time", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await V()), minutes = 30, fields = new[] { "narrative" } },
+            HttpStatusCode.UnprocessableEntity)).ToJsonString(), StringComparison.Ordinal);
+        Assert.Equal(1, await NavEditedAsync());
+        Assert.False((await DriftAsync(s, prebill)).Any);
+
+        // The migration's backfill: the first line marked edited as before it (touched, no comparison kept), the second as edited with no
+        // bits and the section's count reset. Compared again: the first is original (its fields equal), the second has its Productive Time
+        // from the entry's history, and the section counts one.
+        await using (var scope = s.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var ids = new[] { Guid.Parse(first), Guid.Parse(second) };
+            await db.PrebillLines.Where(l => ids.Contains(l.Id)).ExecuteUpdateAsync(u => u
+                .SetProperty(l => l.Edited, true).SetProperty(l => l.ChangedFields, PrebillLineChanges.None).SetProperty(l => l.OriginalNarrativeHash, (string?)null), ct);
+            await db.PrebillMatters.Where(m => m.PrebillId == prebill).ExecuteUpdateAsync(u => u.SetProperty(m => m.EditedLines, 0), ct);
+            foreach (var sql in LegalDesk.Modules.Billing.Infrastructure.Migrations.PrebillLineChangedFieldsSql.Statements(db.IsOracle()))
+            {
+                await db.Database.ExecuteSqlRawAsync(sql, ct);
+            }
+        }
+
+        var (a, b) = (await LineAsync(s, first), await LineAsync(s, second));
+        Assert.Equal((false, PrebillLineChanges.None), (a.Edited, a.ChangedFields));
+        Assert.True(b.Edited);
+        Assert.True(b.ChangedFields.HasFlag(PrebillLineChanges.ProductiveMinutes), b.ChangedFields.ToString());
+        Assert.Equal(1, await NavEditedAsync());
+
+        // Such a line, with no Narrative hash kept, compares again once every field is back.
+        var back = await Act(diego, new { action = "restore-original", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await V()) });
+        Assert.Equal((false, 0), ((bool)back["lines"]![0]!["edited"]!, (int)back["sections"]![0]!["editedLines"]!));
+        Assert.NotNull((await LineAsync(s, second)).OriginalNarrativeHash);
+
+        // The value compares as shown, in cents: an original a fraction of a cent away (a rate with more decimals) isn't a change.
+        await Act(diego, new { action = "set-day", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await V()), day = "2026-10-20" });
+        await using (var scope = s.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var id = Guid.Parse(first);
+            await db.PrebillLines.Where(l => l.Id == id).ExecuteUpdateAsync(u => u.SetProperty(l => l.OriginalValue, l => l.Value + 0.004m), ct);
+        }
+
+        var shown = (await diego.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/lines?matterId={s.M1}&kind=Time", ct))!["items"]!.AsArray()
+            .Single(l => (string)l!["id"]! == first)!;
+        Assert.Equal((true, 16), ((bool)shown["edited"]!, (int)shown["changedFields"]!));
+
+        // The layer check sets a drifted count again from the lines (and says it found drift).
+        await using (var scope = s.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            await db.PrebillMatters.Where(m => m.PrebillId == prebill).ExecuteUpdateAsync(u => u.SetProperty(m => m.EditedLines, 5), ct);
+            var check = scope.ServiceProvider.GetServices<IPeriodicJob>().OfType<PrebillLayerCheck>().Single();
+            Assert.Contains(prebill, await check.RunNowAsync(ct));
+        }
+
+        Assert.Equal(1, await NavEditedAsync());
     }
 
     [Fact(Timeout = 180_000)]

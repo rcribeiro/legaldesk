@@ -109,6 +109,12 @@ public sealed record PrebillEdit(
     /// the others stay as they are and are named in <see cref="PrebillEditResult.Kept"/>. All of them when null.
     /// </summary>
     public IReadOnlySet<string>? RestoreFields { get; init; }
+
+    /// <summary>
+    /// For <c>restore-original</c>: only these fields are put back (the per-field ↺, docs/specs/prebill-review-ux-v2.md §2.4); the others
+    /// are left as they are and are not <see cref="PrebillEditResult.Kept"/>. All of them when null.
+    /// </summary>
+    public IReadOnlySet<string>? OnlyFields { get; init; }
 }
 
 /// <summary>The fields <c>restore-original</c> puts back (docs/specs/prebill-review.md §3.4 "Back to original").</summary>

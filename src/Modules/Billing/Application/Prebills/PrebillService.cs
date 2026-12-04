@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
@@ -323,7 +324,8 @@ internal sealed partial class PrebillService(
 
     private static IQueryable<LineRow> Project(IQueryable<PrebillLine> query) => query.Select(l => new LineRow(
         l.Id, l.Kind, l.SourceId, l.MatterId, l.MatterPosition, l.LineOrdinal, l.Day, l.BilledAsId, l.CategoryId, l.InvoiceCategoryId, l.Minutes, l.Rate, l.RateCurrency,
-        l.Value, l.Factor, l.ReviewState, l.Instalment, l.State, l.Edited, l.OriginalMinutes, l.OriginalValue));
+        l.Value, l.Factor, l.ReviewState, l.Instalment, l.State, l.Edited, l.OriginalMinutes, l.OriginalValue, l.ChangedFields, l.OriginalBillable, l.OriginalBilledAsId,
+        l.OriginalDay, l.OriginalActivityTypeId, l.OriginalProductiveMinutes));
 
     /// <summary>
     /// The page's views: the entries' Narrative, Activity Type, times, review states and version (read from the entry, which changes
@@ -335,8 +337,10 @@ internal sealed partial class PrebillService(
         var amounts = actor.Can(ViewAmounts);
         var sources = page.Where(l => l.Kind != PrebillLineKind.Instalment).Select(l => l.SourceId).ToList();
         var texts = sources.Count == 0 ? new Dictionary<Guid, PrebillTimeText>() : await items.TextsAsync(sources, ct);
-        // The billed-as and the worked-by Professionals named in one call (the grid's "por …" when they differ, ux-v2 §3).
+        // The billed-as and the worked-by Professionals named in one call (the grid's "por …" when they differ, ux-v2 §3), and an edited
+        // line's original billed-as ("era …", ux-v2 §8).
         var billedAs = page.Where(l => l.BilledAsId is not null).Select(l => l.BilledAsId!.Value)
+            .Concat(page.Where(l => l.Edited && l.OriginalBilledAsId is not null && l.OriginalBilledAsId != l.BilledAsId).Select(l => l.OriginalBilledAsId!.Value))
             .Concat(texts.Values.Where(t => t.Facts is not null).Select(t => t.Facts!.ProfessionalId)).Distinct().ToList();
         var names = billedAs.Count == 0 ? new Dictionary<Guid, ProfessionalSummary>() : await professionals.GetAsync(billedAs, clock.Today, ct);
         return [.. page.Select(l =>
@@ -352,8 +356,15 @@ internal sealed partial class PrebillService(
             {
                 State = l.State,
                 Edited = l.Edited,
+                ChangedFields = Changes(l, amounts),
                 OriginalMinutes = l.Edited ? l.OriginalMinutes : null,
                 OriginalValue = amounts && l.Edited ? l.OriginalValue : null,
+                OriginalBillable = l.Edited ? l.OriginalBillable : null,
+                OriginalBilledAsId = l.Edited ? l.OriginalBilledAsId : null,
+                OriginalBilledAs = l.Edited && l.OriginalBilledAsId is { } was && names.GetValueOrDefault(was) is { } o ? $"{o.Initials} · {o.Name}" : null,
+                OriginalDay = l.Edited ? l.OriginalDay : null,
+                OriginalActivityTypeId = l.Edited ? l.OriginalActivityTypeId : null,
+                OriginalProductiveMinutes = l.Edited ? l.OriginalProductiveMinutes : null,
                 WorkedMinutes = facts?.WorkedMinutes,
                 ProductiveMinutes = facts?.ProductiveMinutes,
                 Billable = facts?.Billable,
@@ -366,10 +377,18 @@ internal sealed partial class PrebillService(
         })];
     }
 
+    /// <summary>
+    /// The fields an edited line changed (ux-v2 §8: stored, compared in its last edit) and, with amounts, whether its value differs from
+    /// the original value (revaluations after an edit included); nothing on a line that isn't edited.
+    /// </summary>
+    private static int Changes(LineRow l, bool amounts) =>
+        !l.Edited ? 0 : (int)(l.ChangedFields | (amounts && l.OriginalValue is { } v && Money.Round(v) != Money.Round(l.Value) ? PrebillLineChanges.Value : PrebillLineChanges.None));
+
     private sealed record LineRow(
         Guid Id, PrebillLineKind Kind, Guid SourceId, Guid MatterId, int MatterPosition, int LineOrdinal, DateOnly Day, Guid? BilledAsId, Guid? CategoryId,
         Guid? InvoiceCategoryId, int? Minutes, decimal? Rate, string? RateCurrency, decimal Value, decimal Factor, string? ReviewState, string? Instalment,
-        PrebillLineState State, bool Edited, int? OriginalMinutes, decimal? OriginalValue);
+        PrebillLineState State, bool Edited, int? OriginalMinutes, decimal? OriginalValue, PrebillLineChanges ChangedFields, bool? OriginalBillable,
+        Guid? OriginalBilledAsId, DateOnly? OriginalDay, Guid? OriginalActivityTypeId, int? OriginalProductiveMinutes);
 
     /// <summary>Whether an instalment line's text says this Pre-bill corrected it, and the corrected value the instalment held before.</summary>
     private static (decimal? Before, bool Wrote)? CorrectionWritten(string? detail)
@@ -712,6 +731,28 @@ public sealed record PrebillLineView(
 
     /// <summary>The line's value when it joined; only when edited and with <c>billing.view-amounts</c>.</summary>
     public decimal? OriginalValue { get; init; }
+
+    /// <summary>
+    /// The fields that differ from the originals now, a bitmask of <see cref="PrebillLineChanges"/> (ux-v2 §8): Billable Time 1, Productive
+    /// Time 2, billable 4, billed-as 8, day 16, Activity Type 32, Narrative 64, and the value 128 (with amounts). Left out on a line that isn't edited (page bytes, §11).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int ChangedFields { get; init; }
+
+    /// <summary>The originals of an edited line (null otherwise), for the "era …" hints: billable, billed-as (and its name), day, Activity Type, stored Productive Time. Left out when null.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? OriginalBillable { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? OriginalBilledAsId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OriginalBilledAs { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? OriginalDay { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? OriginalActivityTypeId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? OriginalProductiveMinutes { get; init; }
 
     public int? WorkedMinutes { get; init; }
     public int? ProductiveMinutes { get; init; }

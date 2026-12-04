@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using System.Text;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
@@ -25,7 +26,9 @@ public sealed record RecomputeStale(int Position, int ContentVersion) : Recomput
 public sealed record RecomputeRefused(string Code) : RecomputeOutcome;
 
 /// <summary>A section after the act: both versions, its lines and minutes, and its amounts unless <paramref name="SpreadPending"/>.</summary>
-public sealed record SectionAmounts(int Position, Guid MatterId, int ContentVersion, int AmountsVersion, int Lines, int Minutes, decimal FeesGross, decimal Discounts, decimal FeesNet, bool SpreadPending);
+public sealed record SectionAmounts(
+    int Position, Guid MatterId, int ContentVersion, int AmountsVersion, int Lines, int Minutes, decimal FeesGross, decimal Discounts, decimal FeesNet, bool SpreadPending,
+    int? EditedLines = null);
 
 /// <summary>A Payor's total after the act (only those that changed).</summary>
 public sealed record PayorTotalChange(Guid PayorId, int PayorPosition, decimal Gross, decimal Discounts, decimal Net);
@@ -113,9 +116,10 @@ internal sealed class PrebillRecompute(BillingDbContext db, IJobQueue jobs, Bill
     /// <summary>
     /// After <see cref="LockAsync"/>, for an act that changes what reviewers edit but no amount (a Narrative, Productive Time, a review
     /// state): bumps the locked sections' <c>content_version</c> only, and answers them and the totals as they are. No group, Payor or
-    /// totals row is written.
+    /// totals row is written. <paramref name="editedLines"/>: each section's change of edited lines (by position, ux-v2 §8), in the same
+    /// statement.
     /// </summary>
-    public async Task<RecomputeDone> TouchAsync(Guid prebillId, CancellationToken ct)
+    public async Task<RecomputeDone> TouchAsync(Guid prebillId, CancellationToken ct, IReadOnlyDictionary<int, int>? editedLines = null)
     {
         if (locked is not { } held || held.PrebillId != prebillId)
         {
@@ -124,20 +128,24 @@ internal sealed class PrebillRecompute(BillingDbContext db, IJobQueue jobs, Bill
 
         locked = null;
         var positions = held.Positions;
+        var edited = EditedLinesAfter(editedLines);
         await db.PrebillMatters.Where(s => s.PrebillId == prebillId && positions.Contains(s.Position))
-            .ExecuteUpdateAsync(u => u.SetProperty(s => s.ContentVersion, s => s.ContentVersion + 1), ct);
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.ContentVersion, s => s.ContentVersion + 1).SetProperty(s => s.EditedLines, edited), ct);
         var totals = await db.PrebillTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).FirstAsync(ct);
         return new RecomputeDone(
-            [.. Sections.Select(r => new SectionAmounts(r.Position, r.MatterId, r.ContentVersion + 1, r.AmountsVersion, r.Lines, r.Minutes, r.FeesGross, r.Discounts, r.FeesNet, r.SpreadPending))],
+            [.. Sections.Select(r => new SectionAmounts(r.Position, r.MatterId, r.ContentVersion + 1, r.AmountsVersion, r.Lines, r.Minutes, r.FeesGross, r.Discounts, r.FeesNet, r.SpreadPending,
+                r.EditedLines + (editedLines?.GetValueOrDefault(r.Position) ?? 0)))],
             new PrebillTotalsNow(totals.FeesGross, totals.Discounts, totals.FeesNet, totals.Total, totals.LineCount, totals.Minutes, totals.Recalculating), [], false);
     }
 
     /// <summary>
     /// Steps 4-6 and 8 of an act, after <see cref="LockAsync"/> and the caller's writes, in the same transaction: the act's line changes
     /// (each line's facts before and after; null before: added, null after: taken off) to the stored layers. The caller writes the event
-    /// and the request's outcome (step 7).
+    /// and the request's outcome (step 7). <paramref name="editedLines"/>: each section's change of edited lines (by position, ux-v2 §8),
+    /// written by the statement that updates the section's row anyway.
     /// </summary>
-    public async Task<RecomputeOutcome> ApplyAsync(Guid prebillId, IReadOnlyList<(GroupedLine? Before, GroupedLine? After)> lines, CancellationToken ct)
+    public async Task<RecomputeOutcome> ApplyAsync(
+        Guid prebillId, IReadOnlyList<(GroupedLine? Before, GroupedLine? After)> lines, CancellationToken ct, IReadOnlyDictionary<int, int>? editedLines = null)
     {
         if (locked is not { } held || held.PrebillId != prebillId)
         {
@@ -209,12 +217,14 @@ internal sealed class PrebillRecompute(BillingDbContext db, IJobQueue jobs, Bill
             foreach (var row in rows)
             {
                 var (dl, dm) = lineDelta.GetValueOrDefault(row.MatterId);
+                var de = editedLines?.GetValueOrDefault(row.Position) ?? 0;
                 await db.PrebillMatters.Where(s => s.Id == row.Id).ExecuteUpdateAsync(u => u
                     .SetProperty(s => s.Lines, s => s.Lines + dl)
                     .SetProperty(s => s.Minutes, s => s.Minutes + dm)
+                    .SetProperty(s => s.EditedLines, s => s.EditedLines + de)
                     .SetProperty(s => s.SpreadPending, true)
                     .SetProperty(s => s.ContentVersion, s => s.ContentVersion + 1), ct);
-                result.Add(new SectionAmounts(row.Position, row.MatterId, row.ContentVersion + 1, row.AmountsVersion, row.Lines + dl, row.Minutes + dm, row.FeesGross, row.Discounts, row.FeesNet, true));
+                result.Add(new SectionAmounts(row.Position, row.MatterId, row.ContentVersion + 1, row.AmountsVersion, row.Lines + dl, row.Minutes + dm, row.FeesGross, row.Discounts, row.FeesNet, true, row.EditedLines + de));
             }
         }
         else
@@ -226,22 +236,38 @@ internal sealed class PrebillRecompute(BillingDbContext db, IJobQueue jobs, Bill
             await db.PrebillDiscounts.Where(d => d.PrebillId == prebillId && touched.Contains(d.MatterId)).ExecuteDeleteAsync(ct);
             db.PrebillDiscounts.AddRange(computed.Discounts.Select(d => PrebillDiscount.Create(prebillId, PrebillDiscountRows.Draft(d, labels), now)));
             await db.SaveChangesAsync(ct);
+            var counted = new HashSet<int>();
             foreach (var m in computed.Matters)
             {
                 var row = byMatter[m.MatterId];
                 var (dl, dm) = lineDelta.GetValueOrDefault(m.MatterId);
+                var de = editedLines?.GetValueOrDefault(row.Position) ?? 0;
+                counted.Add(row.Position);
                 await db.PrebillMatters.Where(s => s.Id == row.Id).ExecuteUpdateAsync(u => u
                     .SetProperty(s => s.FeesGross, m.Gross)
                     .SetProperty(s => s.Discounts, m.Discounts)
                     .SetProperty(s => s.FeesNet, m.Net)
                     .SetProperty(s => s.Lines, s => s.Lines + dl)
                     .SetProperty(s => s.Minutes, s => s.Minutes + dm)
+                    .SetProperty(s => s.EditedLines, s => s.EditedLines + de)
                     .SetProperty(s => s.ContentVersion, s => s.ContentVersion + 1)
                     .SetProperty(s => s.AmountsVersion, s => s.AmountsVersion + 1), ct);
                 dGross += m.Gross - row.FeesGross;
                 dDiscounts += m.Discounts - row.Discounts;
                 dNet += m.Net - row.FeesNet;
-                result.Add(new SectionAmounts(row.Position, m.MatterId, row.ContentVersion + 1, row.AmountsVersion + 1, row.Lines + dl, row.Minutes + dm, m.Gross, m.Discounts, m.Net, false));
+                result.Add(new SectionAmounts(row.Position, m.MatterId, row.ContentVersion + 1, row.AmountsVersion + 1, row.Lines + dl, row.Minutes + dm, m.Gross, m.Discounts, m.Net, false, row.EditedLines + de));
+            }
+
+            // A locked section the layers left out (no amount of its changed) still counts its edited lines.
+            var uncounted = rows.Where(r => !counted.Contains(r.Position) && (editedLines?.GetValueOrDefault(r.Position) ?? 0) != 0).ToList();
+            if (uncounted.Count > 0)
+            {
+                var left = uncounted.Select(r => r.Position).ToList();
+                var edited = EditedLinesAfter(editedLines);
+                await db.PrebillMatters.Where(s => s.PrebillId == prebillId && left.Contains(s.Position))
+                    .ExecuteUpdateAsync(u => u.SetProperty(s => s.EditedLines, edited).SetProperty(s => s.ContentVersion, s => s.ContentVersion + 1), ct);
+                result.AddRange(uncounted.Select(r => new SectionAmounts(r.Position, r.MatterId, r.ContentVersion + 1, r.AmountsVersion, r.Lines, r.Minutes, r.FeesGross, r.Discounts, r.FeesNet, r.SpreadPending,
+                    r.EditedLines + editedLines!.GetValueOrDefault(r.Position))));
             }
 
             // 8a. Level 6: each Payor's difference, in one statement (≤ 500 Payors, in position order).
@@ -295,6 +321,23 @@ internal sealed class PrebillRecompute(BillingDbContext db, IJobQueue jobs, Bill
         var respread = spans && totals.RespreadGeneration - 1 == totals.CleanGeneration;
         return new RecomputeDone(result, new PrebillTotalsNow(totals.FeesGross, totals.Discounts, totals.FeesNet, totals.Total, totals.LineCount, totals.Minutes, totals.Recalculating),
             payorChanges, respread, spans);
+    }
+
+    /// <summary>
+    /// <c>edited_lines</c> plus each section's change, as one SQL expression (<c>CASE position WHEN … END</c>), so one statement updates
+    /// every locked section whatever its own change.
+    /// </summary>
+    private static Expression<Func<PrebillMatter, int>> EditedLinesAfter(IReadOnlyDictionary<int, int>? changes)
+    {
+        var s = Expression.Parameter(typeof(PrebillMatter), "s");
+        var current = Expression.Property(s, nameof(PrebillMatter.EditedLines));
+        Expression change = Expression.Constant(0);
+        foreach (var (position, by) in (changes ?? new Dictionary<int, int>()).Where(c => c.Value != 0).OrderBy(c => c.Key))
+        {
+            change = Expression.Condition(Expression.Equal(Expression.Property(s, nameof(PrebillMatter.Position)), Expression.Constant(position)), Expression.Constant(by), change);
+        }
+
+        return Expression.Lambda<Func<PrebillMatter, int>>(change is ConstantExpression ? current : Expression.Add(current, change), s);
     }
 
     /// <summary>After the act committed: queues the re-spread when it asked for one (never inside the act's transaction).</summary>

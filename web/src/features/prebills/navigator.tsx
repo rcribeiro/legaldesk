@@ -17,6 +17,7 @@ import {
   type NavSort,
   type SectionNav,
 } from "./api";
+import { changeMessages } from "./change-messages";
 import { workspaceMessages } from "./workspace-messages";
 
 /**
@@ -73,6 +74,7 @@ export function Navigator({
   onPick?: () => void;
 }) {
   const { m, format, count, money, locale } = useI18n(workspaceMessages);
+  const { m: c } = useI18n(changeMessages);
   const amounts = nav.items.some((r) => r.net !== null);
   const progress = { done: counts.myDone, total: counts.myTotal };
   const reviewers = new Map(named.map((r) => [r.id, r]));
@@ -177,6 +179,7 @@ export function Navigator({
             <option value="code">{m["sort.code"]}</option>
             {amounts && <option value="net">{m["sort.net"]}</option>}
             <option value="lines">{m["sort.lines"]}</option>
+            <option value="edited">{c.sortEdited}</option>
           </Select>
         </div>
         {partial && (
@@ -237,6 +240,17 @@ export function Navigator({
                 <span />
                 <span className="col-span-2 text-[11px] text-muted-foreground tabular-nums">
                   {format(m.rowMeta, { lines: count(r.lines), hours: formatDecimalHours(r.minutes, locale) })}
+                  {r.editedLines > 0 && (
+                    <span
+                      className="text-[var(--ds-foreground-warning)]"
+                      title={format(c.navEditedTitle, { n: count(r.editedLines) })}
+                      data-testid="nav-edited"
+                    >
+                      {" · "}
+                      {format(c.navEdited, { n: count(r.editedLines) })}
+                      <span className="sr-only"> ({format(c.navEditedTitle, { n: count(r.editedLines) })})</span>
+                    </span>
+                  )}
                 </span>
               </Link>
             </li>

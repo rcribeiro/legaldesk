@@ -13,20 +13,24 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 
 /// <summary>
 /// A review edit as sent: the action, the lines (≤ 500), each line's section <c>content_version</c> as read (by Matter), the action's
-/// value, an optional justification, and optionally each line's entry version to check too.
+/// value, an optional justification, and optionally each line's entry version to check too. <paramref name="Fields"/>, with
+/// <c>restore-original</c> only: the fields to put back (<see cref="PrebillRestoreFields"/>; the grid's per-field ↺, ux-v2 §2.4); all when null.
 /// </summary>
 public sealed record ReviewEditRequest(
     string? Action, IReadOnlyList<Guid>? LineIds, IReadOnlyDictionary<Guid, int>? SectionVersions, int? Minutes = null, bool? Billable = null,
     string? Narrative = null, Guid? ProfessionalId = null, DateOnly? Day = null, Guid? ActivityTypeId = null, string? Justification = null,
-    IReadOnlyDictionary<Guid, int>? EntryVersions = null);
+    IReadOnlyDictionary<Guid, int>? EntryVersions = null, IReadOnlyList<string>? Fields = null);
 
 /// <summary>One line's answer: done, or refused with a code (prebill-review §3.4: each line is answered on its own).</summary>
 public sealed record ReviewLineOutcome(Guid LineId, bool Ok, string? Code, string? Message, IReadOnlyList<string>? Kept = null);
 
-/// <summary>A section after the act: both versions, state, lines and minutes; its amounts only with <c>billing.view-amounts</c>.</summary>
+/// <summary>
+/// A section after the act: both versions, state, lines and minutes, and its edited lines (the navigator's count, ux-v2 §8); its amounts
+/// only with <c>billing.view-amounts</c>.
+/// </summary>
 public sealed record ReviewSectionView(
     Guid MatterId, int Position, int ContentVersion, int AmountsVersion, PrebillSectionState State, int Lines, int Minutes, decimal? FeesGross, decimal? Discounts,
-    decimal? FeesNet, bool SpreadPending);
+    decimal? FeesNet, bool SpreadPending, int? EditedLines = null);
 
 /// <summary>The Pre-bill's totals after the act (amounts only with <c>billing.view-amounts</c>).</summary>
 public sealed record ReviewTotalsView(decimal? FeesGross, decimal? Discounts, decimal? FeesNet, decimal? Total, int Lines, int Minutes, bool Recalculating);
@@ -307,12 +311,13 @@ internal sealed class PrebillReviewEdits(
         var now = clock.Now;
         var edit = new PrebillEdit(action,
             [.. editable.Select(l => new PrebillEditItem(l.SourceId, request.EntryVersions?.GetValueOrDefault(l.Id) is { } v and > 0 ? v : null,
-                l.Edited ? new PrebillEntryOriginal(l.OriginalMinutes, l.OriginalBillable ?? true, l.OriginalBilledAsId ?? l.BilledAsId!.Value, l.OriginalDay ?? l.Day,
+                l.HasOriginals ? new PrebillEntryOriginal(l.OriginalMinutes, l.OriginalBillable ?? true, l.OriginalBilledAsId ?? l.BilledAsId!.Value, l.OriginalDay ?? l.Day,
                     l.OriginalActivityTypeId ?? Guid.Empty, header.GeneratedAt) : null))],
             header.Number, key ?? Guid.NewGuid().ToString(), actor.Login, now, me, ownMatters, Clean(request.Justification), request.Minutes, request.Billable,
             request.Narrative, request.ProfessionalId, request.Day, request.ActivityTypeId)
         {
             RestoreFields = RestorePermissionOf.Where(p => actor.Can(p.Value)).Select(p => p.Key).ToHashSet(),
+            OnlyFields = request.Fields is { Count: > 0 } only ? only.ToHashSet(StringComparer.Ordinal) : null,
         };
         var answers = (await items.ReviewEditAsync(edit, transaction.GetDbTransaction(), ct)).ToDictionary(a => a.EntryId);
         var done = new List<(PrebillLine Line, PrebillEntryFacts Before, PrebillEntryFacts After)>();
@@ -342,6 +347,10 @@ internal sealed class PrebillReviewEdits(
         // Levels 5-8: the valuations, the lines, and the layers.
         var terms = PrebillMathTerms.FromJson(header.MathTerms!);
         var changes = new List<(GroupedLine? Before, GroupedLine? After)>();
+        var acted = ActedOn(action);
+        var editedLines = new Dictionary<int, int>(); // by section position: lines edited now minus before (ux-v2 §8)
+        void Count(PrebillLine line, bool was) =>
+            editedLines[line.MatterPosition] = editedLines.GetValueOrDefault(line.MatterPosition) + (line.Edited ? 1 : 0) - (was ? 1 : 0);
         if (Valued.Contains(action) && done.Count > 0)
         {
             var valued = await ValueAsync(done.Select(d => (d.Line.SourceId, d.After)).ToList(), ct);
@@ -366,12 +375,9 @@ internal sealed class PrebillReviewEdits(
                 var old = line.State == PrebillLineState.Billable
                     ? new GroupedLine(PrebillRecompute.KeyOf(terms, line.MatterId, line.BilledAsId ?? Guid.Empty, line.Rate ?? 0m, line.InvoiceCategoryId, line.RateCurrency ?? header.Currency, line.Factor, line.Day), line.Minutes ?? 0, line.Value)
                     : null;
-                line.Revise(Original(line, before), after.BillableMinutes, after.Billable, after.BilledAsProfessionalId, after.Day, result.CategoryId, result.InvoiceCategoryId,
+                var was = line.Revise(FactsOf(before), FactsOf(after), acted, backToOriginal.Contains(line.Id), result.CategoryId, result.InvoiceCategoryId,
                     result.Rate, currency, result.Value, result.Fingerprint, after.ReviewState);
-                if (backToOriginal.Contains(line.Id))
-                {
-                    line.BackToOriginal(); // every field back to its original: no longer edited (§3.1); a later edit copies the originals again
-                }
+                Count(line, was);
 
                 var @new = line.State == PrebillLineState.Billable
                     ? new GroupedLine(PrebillRecompute.KeyOf(terms, line.MatterId, line.BilledAsId!.Value, line.Rate!.Value, line.InvoiceCategoryId, currency, line.Factor, line.Day), line.Minutes ?? 0, line.Value)
@@ -386,7 +392,7 @@ internal sealed class PrebillReviewEdits(
         {
             foreach (var (line, before, after) in done)
             {
-                line.Touch(Original(line, before), after.ReviewState);
+                Count(line, line.Touch(FactsOf(before), FactsOf(after), acted, backToOriginal.Contains(line.Id), after.ReviewState));
             }
         }
 
@@ -398,7 +404,7 @@ internal sealed class PrebillReviewEdits(
 
         var befores = sections.Values.ToDictionary(s => s.MatterId, s => new { s.FeesGross, s.Discounts, s.FeesNet });
         await db.SaveChangesAsync(ct);
-        var applied = changes.Count > 0 ? await recompute.ApplyAsync(prebillId, changes, ct) : await recompute.TouchAsync(prebillId, ct);
+        var applied = changes.Count > 0 ? await recompute.ApplyAsync(prebillId, changes, ct, editedLines) : await recompute.TouchAsync(prebillId, ct, editedLines);
         if (applied is not RecomputeDone recomputed)
         {
             throw new InvalidOperationException("The recompute refused after the lock.");
@@ -428,7 +434,7 @@ internal sealed class PrebillReviewEdits(
             }, Json)));
         var lineIdsDone = done.Select(d => d.Line.Id).ToList();
         var sectionViews = recomputed.Sections.Select(s => new ReviewSectionView(s.MatterId, s.Position, s.ContentVersion, s.AmountsVersion, states[s.Position], s.Lines, s.Minutes,
-            amounts ? s.FeesGross : null, amounts ? s.Discounts : null, amounts ? s.FeesNet : null, s.SpreadPending)).ToList();
+            amounts ? s.FeesGross : null, amounts ? s.Discounts : null, amounts ? s.FeesNet : null, s.SpreadPending, s.EditedLines)).ToList();
         var totals = recomputed.Totals;
         var totalsView = new ReviewTotalsView(amounts ? totals.FeesGross : null, amounts ? totals.Discounts : null, amounts ? totals.FeesNet : null, amounts ? totals.Total : null,
             totals.Lines, totals.Minutes, totals.Recalculating);
@@ -533,9 +539,17 @@ internal sealed class PrebillReviewEdits(
         _ => null,
     };
 
-    /// <summary>The entry's values before this edit, kept as the line's originals at its first edit (§3.1).</summary>
-    private static (int? Minutes, bool Billable, Guid BilledAsId, DateOnly Day, Guid ActivityTypeId)? Original(PrebillLine line, PrebillEntryFacts before) =>
-        line.Edited ? null : (before.BillableMinutesSet, before.Billable, before.BilledAsProfessionalId, before.Day, before.ActivityTypeId);
+    /// <summary>An entry's facts as a line keeps and compares them (its originals at its first edit, ux-v2 §8).</summary>
+    private static PrebillLineFacts FactsOf(PrebillEntryFacts f) => new(
+        f.BillableMinutesSet, f.BillableMinutes, f.ProductiveMinutesSet, f.WorkedMinutes, f.Billable, f.BilledAsProfessionalId, f.Day, f.ActivityTypeId, PrebillLineFacts.HashOf(f.Narrative));
+
+    /// <summary>The fields an act changes that a line can't compare when its originals predate the Narrative's hash.</summary>
+    private static PrebillLineChanges ActedOn(string action) => action switch
+    {
+        PrebillEditActions.EditNarrative => PrebillLineChanges.Narrative,
+        PrebillEditActions.SetProductiveTime => PrebillLineChanges.ProductiveMinutes,
+        _ => PrebillLineChanges.None,
+    };
 
     private static ReviewEditOutcome? Validate(ReviewEditRequest request)
     {
@@ -557,6 +571,12 @@ internal sealed class PrebillReviewEdits(
         if (request.Justification?.Trim().Length > JustificationMaxLength)
         {
             return Problem("justification", "too-long", $"At most {JustificationMaxLength} characters.");
+        }
+
+        if (request.Fields is { Count: > 0 } fields
+            && (action != PrebillEditActions.RestoreOriginal || fields.Any(f => !RestorePermissionOf.ContainsKey(f))))
+        {
+            return Problem("fields", "invalid-fields", $"Fields go only with {PrebillEditActions.RestoreOriginal}, among: {string.Join(", ", RestorePermissionOf.Keys)}.");
         }
 
         return action switch

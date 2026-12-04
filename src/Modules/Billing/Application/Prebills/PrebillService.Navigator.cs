@@ -43,7 +43,7 @@ internal sealed partial class PrebillService
             else
             {
                 rows = await NavSections(id, me, seg).Where(s => s.Position > after.Value).OrderBy(s => s.Position).Take(NavPage + 1)
-                    .Select(s => new NavData(s.MatterId, s.Position, s.State, s.ReviewerProfessionalId, s.ReviewerFlow, s.ReviewerStep, s.Lines, s.Minutes, s.FeesNet))
+                    .Select(s => new NavData(s.MatterId, s.Position, s.State, s.ReviewerProfessionalId, s.ReviewerFlow, s.ReviewerStep, s.Lines, s.Minutes, s.FeesNet, s.EditedLines))
                     .ToListAsync(ct);
                 if (rows.Count > NavPage)
                 {
@@ -66,7 +66,7 @@ internal sealed partial class PrebillService
         {
             var m = info.GetValueOrDefault(r.MatterId);
             return new PrebillNavRow(r.MatterId, m?.Code ?? "", m?.Title ?? "", m?.ClientCode ?? "", r.Position, r.State, r.ReviewerId,
-                r.Lines, r.Minutes, amounts ? r.Net : null, me is { } who ? PartOf(who, r) : null);
+                r.Lines, r.Minutes, amounts ? r.Net : null, me is { } who ? PartOf(who, r) : null, r.EditedLines);
         }).ToList();
         return new PrebillSectionNav(items,
             reviewers.Select(p => new PrebillNavReviewer(p.Key, p.Value.Initials, p.Value.Name)).OrderBy(p => p.Name, StringComparer.Ordinal).ToList(), me,
@@ -83,7 +83,7 @@ internal sealed partial class PrebillService
         int? next = null;
         int all = 0, mine = 0, open = 0, myDone = 0, myTotal = 0;
         var stream = db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id).OrderBy(s => s.Position)
-            .Select(s => new NavData(s.MatterId, s.Position, s.State, s.ReviewerProfessionalId, s.ReviewerFlow, s.ReviewerStep, s.Lines, s.Minutes, s.FeesNet))
+            .Select(s => new NavData(s.MatterId, s.Position, s.State, s.ReviewerProfessionalId, s.ReviewerFlow, s.ReviewerStep, s.Lines, s.Minutes, s.FeesNet, s.EditedLines))
             .AsAsyncEnumerable();
         await foreach (var r in stream.WithCancellation(ct))
         {
@@ -124,7 +124,7 @@ internal sealed partial class PrebillService
         while (true)
         {
             var chunk = await NavSections(id, me, seg).Where(s => s.Position > from).OrderBy(s => s.Position).Take(NavPage)
-                .Select(s => new NavData(s.MatterId, s.Position, s.State, s.ReviewerProfessionalId, s.ReviewerFlow, s.ReviewerStep, s.Lines, s.Minutes, s.FeesNet))
+                .Select(s => new NavData(s.MatterId, s.Position, s.State, s.ReviewerProfessionalId, s.ReviewerFlow, s.ReviewerStep, s.Lines, s.Minutes, s.FeesNet, s.EditedLines))
                 .ToListAsync(ct);
             if (chunk.Count == 0)
             {
@@ -221,7 +221,8 @@ internal sealed partial class PrebillService
     }
 
     internal sealed record NavData(
-        Guid MatterId, int Position, PrebillSectionState State, Guid? ReviewerId, string? ReviewerFlow, int ReviewerStep, int Lines, int Minutes, decimal Net);
+        Guid MatterId, int Position, PrebillSectionState State, Guid? ReviewerId, string? ReviewerFlow, int ReviewerStep, int Lines, int Minutes, decimal Net,
+        int EditedLines);
 }
 
 /// <summary>
@@ -242,10 +243,11 @@ public sealed record PrebillNavCounts(int All, int Mine, int Open, int Done, int
 
 /// <summary>
 /// One section in the navigator. <paramref name="Net"/> only with <c>billing.view-amounts</c>. <paramref name="Mine"/> is the User's
-/// part: <c>current</c>, <c>done</c>, <c>later</c> or null (<see cref="PrebillService.PartOf"/>).
+/// part: <c>current</c>, <c>done</c>, <c>later</c> or null (<see cref="PrebillService.PartOf"/>). <paramref name="EditedLines"/>: how many
+/// of its lines differ from their originals now ("47 ed.", ux-v2 §8).
 /// </summary>
 public sealed record PrebillNavRow(
     Guid MatterId, string Code, string Title, string ClientCode, int Position, PrebillSectionState State, Guid? ReviewerId, int Lines, int Minutes,
-    decimal? Net, string? Mine);
+    decimal? Net, string? Mine, int EditedLines = 0);
 
 public sealed record PrebillNavReviewer(Guid Id, string? Initials, string? Name);

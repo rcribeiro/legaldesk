@@ -124,7 +124,7 @@ PrebillMathTests	2
 PrebillParityTests	0
 PrebillReadScaleTests	170
 PrebillRecomputeApiTests	158
-PrebillReviewEditsApiTests	100
+PrebillReviewEditsApiTests	130
 PrebillSectionReviewApiTests	72
 PrebillSetBasedPropertyTests	70
 PrebillSetBasedTests	18

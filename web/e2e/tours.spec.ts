@@ -147,7 +147,7 @@ async function playToTheEnd(page: Page): Promise<string[]> {
   const tour = page.getByTestId("guided-tour");
   await expect(tour).toBeVisible();
   const shown: string[] = [];
-  for (let step = 0; step < 20; step++) {
+  for (let step = 0; step < 40; step++) {
     const anchor = await tour.getAttribute("data-anchor");
     await expect(tour, `step "${anchor}" points at an element on the page`).toHaveAttribute("data-anchored", "true");
     shown.push(anchor!);
