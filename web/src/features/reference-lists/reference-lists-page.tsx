@@ -9,6 +9,7 @@ import {
   FilterBar,
   ListError,
   KeysetPager,
+  KeysetRestartNotice,
   ResultCount,
   RowActionsTrigger,
   SkeletonRows,
@@ -16,7 +17,7 @@ import {
 import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
 import { ExportButton, SortableTh } from "@/components/list/sort-filter";
-import { useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
+import { useCursorRecovery, useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
 import { PlaceFields, type Place } from "@/components/address/place-fields";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -98,10 +99,15 @@ export function ReferenceListsPage() {
   const [refresh, setRefresh] = useState(0);
   const query = new URLSearchParams({ pageSize: String(pageSize), r: String(refresh) });
   if (keyset.after) query.set("after", keyset.after);
+  // A later page counts again when its first page's total isn't known (a link) or an edit changed it (refresh).
+  if (keyset.after && (keyset.needsCount || refresh > 0)) query.set("count", "true");
   if (search) query.set("search", search);
   if (active) query.set("active", active);
   if (list === "practice-subareas" && areaFilter) query.set("practiceAreaId", areaFilter);
   const entries = useApi<ReferenceEntryPage>(`/api/reference-lists/${list}?${query.toString()}${listParams}`);
+  // The API counts on the first page only: the next pages keep its total (ADR-0048).
+  const total = entries.status === "ok" ? keyset.withSummary(entries.data).total : null;
+  const recovery = useCursorRecovery(entries, keyset);
   // The areas, for the sub-areas' filter, column and dialog (a short list).
   const areas = useApi<ReferenceEntryPage>(
     list === "practice-subareas" ? "/api/reference-lists/practice-areas?pageSize=100" : null,
@@ -335,11 +341,7 @@ export function ReferenceListsPage() {
         <h1 id="reference-lists-heading" className="mr-auto text-xl font-semibold">
           {m.title}
         </h1>
-        <ExportButton
-          list="reference-lists"
-          query={`list=${list}&${query.toString()}${listParams}`}
-          count={entries.status === "ok" ? entries.data.total : null}
-        />
+        <ExportButton list="reference-lists" query={`list=${list}&${query.toString()}${listParams}`} count={total} />
         {canEdit ? (
           <Button onClick={() => open()} data-tour="new-reference-entry">
             <Icon name="add" /> {m.newEntry}
@@ -393,10 +395,11 @@ export function ReferenceListsPage() {
         advanced={{ fields: advanced, conditions }}
       />
 
-      {entries.status === "error" && (
+      <KeysetRestartNotice show={recovery.restarted} />
+      {entries.status === "error" && !recovery.invalid && (
         <ListError message={entries.message} problems={entries.problems} onClear={clearAll} />
       )}
-      <ResultCount count={entries.status === "ok" ? entries.data.total : null} />
+      <ResultCount count={total} />
       {empty && !filtered ? (
         <EmptyState
           icon="list_alt"
@@ -489,16 +492,16 @@ export function ReferenceListsPage() {
           </tbody>
         </Table>
       )}
-      {entries.status === "ok" && entries.data.total > 0 && (
+      {entries.status === "ok" && (entries.data.items.length > 0 || keyset.hasPrevious) && (
         <KeysetPager
           from={keyset.from}
           shown={entries.data.items.length}
-          total={entries.data.total}
+          total={total}
           hasPrevious={keyset.hasPrevious}
           hasNext={entries.data.next !== null}
           onPrevious={() => keyset.previous(pageSize)}
           onNext={() => {
-            if (entries.data.next) keyset.next(entries.data.next, entries.data.items.length);
+            if (entries.data.next) keyset.next(entries.data.next, entries.data.items.length, { total });
           }}
           label={lm.pages}
           pageSize={pageSize}

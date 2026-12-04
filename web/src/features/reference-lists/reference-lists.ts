@@ -30,7 +30,13 @@ export type ReferenceEntry = {
 };
 
 /** A page of a Reference List; `next` is the cursor of the next page (after=), null on the last one (keyset, ADR-0048). */
-export type ReferenceEntryPage = { items: ReferenceEntry[]; total: number; next: string | null; pageSize: number };
+/** `total` is counted on the first page only (or with count=true): null on the next ones, which keep the first page's. */
+export type ReferenceEntryPage = {
+  items: ReferenceEntry[];
+  total: number | null;
+  next: string | null;
+  pageSize: number;
+};
 
 /** The name a User reading in `locale` sees: its translation, or the pt-BR name. */
 export function entryName(entry: Pick<ReferenceEntry, "name" | "nameEn" | "nameEs">, locale: string): string {

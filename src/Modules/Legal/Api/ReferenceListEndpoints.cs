@@ -20,10 +20,11 @@ internal static class ReferenceListEndpoints
         var admin = endpoints.MapGroup("/api/reference-lists/{list}").RequirePermission(Permissions.ConfigurationManage).WithTags("Reference Lists");
 
         // ids: the entries with these ids (the labels of chosen filter values), at most 100.
-        read.MapGet("/", (string list, string? search, bool? active, Guid? practiceAreaId, Guid[]? ids, string? after, int? pageSize, string? sort, string[]? f,
+        read.MapGet("/", (string list, string? search, bool? active, Guid? practiceAreaId, Guid[]? ids, string? after, bool? count, int? pageSize, string? sort, string[]? f,
             ReferenceListService service, CancellationToken ct) =>
         {
-            var query = new ReferenceEntryQuery(search, active, practiceAreaId, after, pageSize ?? 25, ids?.Take(100).ToList());
+            // after: the cursor of the page before (ADR-0048); the total comes with the first page only (or with count=true).
+            var query = new ReferenceEntryQuery(search, active, practiceAreaId, after, pageSize ?? 25, ids?.Take(100).ToList(), count ?? after is null);
             return Dispatch(list, new ListVisitor(service, query, sort, f, ct));
         });
 
