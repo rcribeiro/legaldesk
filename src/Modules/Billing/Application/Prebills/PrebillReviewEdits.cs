@@ -251,7 +251,7 @@ internal sealed class PrebillReviewEdits(
                     ? "This prebill is no longer in review." : "This prebill's terms are missing: generate it again.");
         }
 
-        // Who may act on each section (§3.2): its reviewer while it is open, or prebills.review-edit.
+        // Who may act on each section (§3.2): its reviewer while it is open and their Profile grants prebills.review-own, or prebills.review-edit.
         var sections = recompute.Sections.ToDictionary(s => s.Position);
         var reviewAny = actor.Can(Permissions.PrebillsReviewEdit);
         var allowed = new List<(Guid Id, Guid MatterId, int Position)>();
@@ -261,6 +261,11 @@ internal sealed class PrebillReviewEdits(
             if (!section.IsOpen)
             {
                 refused[w.Id] = ("section-concluded", "This Matter's review is concluded: reopen it to change its lines.");
+            }
+            else if (!reviewAny && me is not null && section.ReviewerProfessionalId == me && !PrebillReviewerRights.ActsAsReviewer(actor))
+            {
+                // Still its reviewer on record, but the Profile no longer lets them review (owner decision 2026-12-04).
+                refused[w.Id] = (PrebillSectionReview.ReviewNotPermitted, "Your profile doesn't allow reviewing prebills. Ask a Tenant Admin for a profile with \"Review my matters on prebills\".");
             }
             else if (!reviewAny && (me is null || section.ReviewerProfessionalId != me))
             {

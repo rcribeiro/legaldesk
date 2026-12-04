@@ -107,22 +107,42 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
   await expect(page.getByTestId("batch-row").first()).toContainText("Gerada 1");
 });
 
-test("a lawyer has no pre-bills; a reviewing partner sees one but can't cancel it, and is told why", async ({
+test("a lawyer has no pre-bills and can't be made a reviewer; a reviewing partner sees one but can't cancel it, and is told why", async ({
   browser,
   page,
 }) => {
   test.setTimeout(150_000);
+  const lawyer = await browser.newPage();
+  await signIn(lawyer, "bruno.lawyer");
+  const lawyerHeaders = { Authorization: `Bearer ${await accessToken(lawyer)}` };
+  const me = await lawyer.request.get("/api/professionals/me", { headers: lawyerHeaders });
+  expect(me.ok(), await me.text()).toBe(true);
+  const brunoId = String(((await me.json()) as { id: string }).id);
+
   const admin = await browser.newPage();
   await signIn(admin, "ana.admin");
   const setup = await fixedFeeArrangement(admin);
   const prebillId = await generatedPrebill(admin, setup.arrangementId);
+  // An Advogado doesn't review Pre-bills (owner decision 2026-12-04): a delegation to Bruno is refused with its reason.
+  const headers = { Authorization: `Bearer ${await accessToken(admin)}` };
+  const sections = (await (await admin.request.get(`/api/prebills/${prebillId}/matters`, { headers })).json()) as {
+    items: { matterId: string }[];
+  };
+  const refused = await admin.request.post(
+    `/api/prebills/${prebillId}/sections/${sections.items[0]!.matterId}/delegate`,
+    {
+      headers,
+      data: { professionalId: brunoId },
+    },
+  );
+  expect(refused.status()).toBe(422);
+  expect(JSON.stringify(await refused.json())).toContain("reviewer-not-permitted");
   await admin.close();
 
-  const lawyer = await browser.newPage();
-  await signIn(lawyer, "bruno.lawyer");
-  // As a Professional he has the menu (it leads to Minhas revisões), but not this Pre-bill.
-  // A lawyer who reviews none of its Matters lists nothing (only *Minhas revisões*) and may not open it.
-  const lawyerHeaders = { Authorization: `Bearer ${await accessToken(lawyer)}` };
+  // Without "Revisar pré-faturas dos meus casos" he has no Pré-faturas menu, lists nothing and may not open this Pre-bill.
+  await lawyer.goto("/");
+  await expect(lawyer.getByRole("navigation").getByRole("link", { name: "Clientes" }).first()).toBeVisible();
+  await expect(lawyer.getByRole("navigation").getByRole("link", { name: "Pré-faturas", exact: true })).toHaveCount(0);
   const listed = await lawyer.request.get("/api/prebills?tab=mine-to-review", { headers: lawyerHeaders });
   expect(listed.status()).toBe(200);
   expect(((await listed.json()) as { items: { id: string }[] }).items.map((p) => p.id)).not.toContain(prebillId);
@@ -196,20 +216,20 @@ test("the Matter's partner concludes its section, the pre-bill is Reviewed, and 
   await expect(page.getByTestId("prebill-state")).toHaveText("Em revisão");
 });
 
-test("a lawyer reviewing a section without pre-bill permissions finds it from the menu under Minhas revisões", async ({
+test("a coordinator reviewing a section with only Revisar pré-faturas dos meus casos finds it from the menu under Minhas revisões", async ({
   browser,
   page,
 }) => {
   test.setTimeout(150_000);
-  // Bruno (Advogado: no prebills.* Permission) is made the Section Reviewer of a fresh Pre-bill's only section.
-  const lawyer = await browser.newPage();
-  await signIn(lawyer, "bruno.lawyer");
-  const me = await lawyer.request.get("/api/professionals/me", {
-    headers: { Authorization: `Bearer ${await accessToken(lawyer)}` },
+  // Lucas (Coordenador: prebills.review-own, no other prebills.* Permission) is made the Section Reviewer of a fresh Pre-bill's only section.
+  const reviewer = await browser.newPage();
+  await signIn(reviewer, "lucas.coordinator");
+  const me = await reviewer.request.get("/api/professionals/me", {
+    headers: { Authorization: `Bearer ${await accessToken(reviewer)}` },
   });
   expect(me.ok(), await me.text()).toBe(true);
-  const brunoId = String(((await me.json()) as { id: string }).id);
-  await lawyer.close();
+  const lucasId = String(((await me.json()) as { id: string }).id);
+  await reviewer.close();
 
   const admin = await browser.newPage();
   await signIn(admin, "ana.admin");
@@ -223,13 +243,13 @@ test("a lawyer reviewing a section without pre-bill permissions finds it from th
     `/api/prebills/${prebillId}/sections/${sections.items[0]!.matterId}/delegate`,
     {
       headers,
-      data: { professionalId: brunoId, reason: "Teste de tela" },
+      data: { professionalId: lucasId, reason: "Teste de tela" },
     },
   );
   expect(delegated.ok(), await delegated.text()).toBe(true);
   await admin.close();
 
-  await signIn(page, "bruno.lawyer");
+  await signIn(page, "lucas.coordinator");
   await page.getByRole("link", { name: "Pré-faturas", exact: true }).click();
   await expect(page.getByRole("tab", { name: /Minhas revisões/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tab", { name: /Canceladas/ })).toHaveCount(0);

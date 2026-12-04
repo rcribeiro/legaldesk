@@ -563,6 +563,8 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         var novice = await ProfessionalAsync("Nina Fictícia", "NI", null, junior); // a Category without a rate in the table
         await WorkGroupTeam.GiveAsync(api, BuiltInProfiles.Partner, ["carla.partner"], ct);
         await WorkGroupTeam.GiveAsync(api, BuiltInProfiles.Lawyer, ["bruno.lawyer", "marina.manager", "gabi.paralegal"], ct);
+        // This firm's lawyers review their Matters on Pre-bills (the built-in Advogado doesn't, owner decision 2026-12-04).
+        await WorkGroupTeam.ChangeAsync(api, BuiltInProfiles.Lawyer, [Permissions.PrebillsReviewOwn], null, ct);
         await WorkGroupTeam.GiveAsync(api, BuiltInProfiles.BillingClerk, ["diego.billing"], ct);
         var client = await Id(api.PostAsJsonAsync("/api/clients", new
         {

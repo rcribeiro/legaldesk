@@ -637,7 +637,7 @@ The set of billable time, expenses and fees of the **Matters** of one **Billing 
 _Avoid_: Pre-invoice (a calque of Pré-fatura; North American legal billing says prebill), Minuta, draft invoice, pro-forma
 
 **Section Reviewer** (pt-BR: Revisor do caso na pré-fatura; es: Revisor del asunto en la prefactura; English UI: Matter reviewer):
-The **Professional** reviewing one **Matter**'s section of a **Pre-bill**: the current step of an ordered reviewer flow taken from the Matter's route at generation, which can be passed on, delegated or taken over. Concluding every section makes the Pre-bill *Revisada* (LegalDesk 12 `FAT_PREFATURA_REVISORES`; ADR-0057).
+The **Professional** reviewing one **Matter**'s section of a **Pre-bill**: the current step of an ordered reviewer flow taken from the Matter's route at generation (only Professionals whose User may review Pre-bills, Permission `prebills.review-own` or `prebills.review-edit`), which can be passed on, delegated, taken over or sent for a second review. Concluding every section makes the Pre-bill *Revisada* (LegalDesk 12 `FAT_PREFATURA_REVISORES`; ADR-0057).
 _Avoid_: Matter Reviewer (the Matter's field, which seeds it), revisor (unqualified), approver
 
 **Edit Total** (pt-BR: Editar total; es: Ajustar total; English UI: Adjust total):

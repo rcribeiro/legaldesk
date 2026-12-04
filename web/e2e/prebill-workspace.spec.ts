@@ -10,16 +10,16 @@ import { accessToken, signIn } from "./sign-in";
  * A fixed-fee arrangement generated through the API with an administrator's session; synthetic data only.
  */
 
-/** A fresh Pre-bill whose only section bruno.lawyer reviews (delegated to him by ana.admin). */
-async function prebillReviewedByBruno(browser: Browser) {
-  const lawyer = await browser.newPage();
-  await signIn(lawyer, "bruno.lawyer");
-  const me = await lawyer.request.get("/api/professionals/me", {
-    headers: { Authorization: `Bearer ${await accessToken(lawyer)}` },
+/** A fresh Pre-bill whose only section lucas.coordinator reviews (delegated to him by ana.admin). */
+async function prebillReviewedByLucas(browser: Browser) {
+  const reviewer = await browser.newPage();
+  await signIn(reviewer, "lucas.coordinator");
+  const me = await reviewer.request.get("/api/professionals/me", {
+    headers: { Authorization: `Bearer ${await accessToken(reviewer)}` },
   });
   expect(me.ok(), await me.text()).toBe(true);
-  const brunoId = String(((await me.json()) as { id: string }).id);
-  await lawyer.close();
+  const lucasId = String(((await me.json()) as { id: string }).id);
+  await reviewer.close();
 
   const admin = await browser.newPage();
   await signIn(admin, "ana.admin");
@@ -32,23 +32,23 @@ async function prebillReviewedByBruno(browser: Browser) {
   const matterId = sections.items[0]!.matterId;
   const delegated = await admin.request.post(`/api/prebills/${prebillId}/sections/${matterId}/delegate`, {
     headers,
-    data: { professionalId: brunoId, reason: "Teste de tela" },
+    data: { professionalId: lucasId, reason: "Teste de tela" },
   });
   expect(delegated.ok(), await delegated.text()).toBe(true);
   await admin.close();
   return { prebillId, matterId, clientName: setup.clientName };
 }
 
-/** A fresh Pre-bill of two Matters, both delegated to bruno.lawyer, in position order. */
-async function twoMattersReviewedByBruno(browser: Browser) {
-  const lawyer = await browser.newPage();
-  await signIn(lawyer, "bruno.lawyer");
-  const me = await lawyer.request.get("/api/professionals/me", {
-    headers: { Authorization: `Bearer ${await accessToken(lawyer)}` },
+/** A fresh Pre-bill of two Matters, both delegated to lucas.coordinator, in position order. */
+async function twoMattersReviewedByLucas(browser: Browser) {
+  const reviewer = await browser.newPage();
+  await signIn(reviewer, "lucas.coordinator");
+  const me = await reviewer.request.get("/api/professionals/me", {
+    headers: { Authorization: `Bearer ${await accessToken(reviewer)}` },
   });
   expect(me.ok(), await me.text()).toBe(true);
-  const brunoId = String(((await me.json()) as { id: string }).id);
-  await lawyer.close();
+  const lucasId = String(((await me.json()) as { id: string }).id);
+  await reviewer.close();
 
   const admin = await browser.newPage();
   await signIn(admin, "ana.admin");
@@ -61,7 +61,7 @@ async function twoMattersReviewedByBruno(browser: Browser) {
   for (const { matterId } of sections.items) {
     const delegated = await admin.request.post(`/api/prebills/${prebillId}/sections/${matterId}/delegate`, {
       headers,
-      data: { professionalId: brunoId, reason: "Teste de tela" },
+      data: { professionalId: lucasId, reason: "Teste de tela" },
     });
     expect(delegated.ok(), await delegated.text()).toBe(true);
   }
@@ -85,15 +85,15 @@ async function noPageScroll(page: Page) {
 test.describe("at 1366×768", () => {
   test.use({ viewport: { width: 1366, height: 768 } });
 
-  test("Bruno goes from Minhas revisões straight to his Matter, concludes it with Ctrl+Enter and undoes it; Carla sees it read-only; Diego lands on A revisar", async ({
+  test("Lucas goes from Minhas revisões straight to his Matter, concludes it with Ctrl+Enter and undoes it; Carla sees it read-only; Diego lands on A revisar", async ({
     browser,
     page,
   }) => {
     test.setTimeout(180_000);
-    const { prebillId, matterId, clientName } = await prebillReviewedByBruno(browser);
+    const { prebillId, matterId, clientName } = await prebillReviewedByLucas(browser);
 
-    // bruno.lawyer: Minhas revisões › Revisar meus casos opens the workspace on his Matter, with the navigator on Meus.
-    await signIn(page, "bruno.lawyer");
+    // lucas.coordinator: Minhas revisões › Revisar meus casos opens the workspace on his Matter, with the navigator on Meus.
+    await signIn(page, "lucas.coordinator");
     await page.goto("/prebills");
     await page.getByTestId("prebill-row").filter({ hasText: clientName }).getByTestId("prebill-review-mine").click();
     await expect(page).toHaveURL(new RegExp(`/prebills/${prebillId}/matters/${matterId}`));
@@ -110,7 +110,7 @@ test.describe("at 1366×768", () => {
     await expect(page.getByTestId("pager-position")).toBeInViewport();
     await noPageScroll(page);
 
-    // bruno.lawyer: Ctrl+Enter asks to conclude; it is his only Matter, so he is told he finished, with Desfazer.
+    // lucas.coordinator: Ctrl+Enter asks to conclude; it is his only Matter, so he is told he finished, with Desfazer.
     await page.getByTestId("prebill-line").first().waitFor({ state: "attached" });
     await page.locator("body").press("Control+Enter");
     const dialog = page.getByRole("dialog", { name: /Concluir/ });
@@ -154,15 +154,15 @@ test.describe("at 1366×768", () => {
 test.describe("auto-advance and one-key shortcuts, at 1366×768", () => {
   test.use({ viewport: { width: 1366, height: 768 } });
 
-  test("Bruno concludes with auto-advance off and stays; with it on his second Matter opens by itself; [ works only in the workspace and not when one-key shortcuts are off", async ({
+  test("Lucas concludes with auto-advance off and stays; with it on his second Matter opens by itself; [ works only in the workspace and not when one-key shortcuts are off", async ({
     browser,
     page,
   }) => {
     test.setTimeout(240_000);
-    const { prebillId, first, second } = await twoMattersReviewedByBruno(browser);
+    const { prebillId, first, second } = await twoMattersReviewedByLucas(browser);
 
-    // bruno.lawyer: the Pre-bill opens on his first Matter, with focus in its lines and 0 of 2 done.
-    await signIn(page, "bruno.lawyer");
+    // lucas.coordinator: the Pre-bill opens on his first Matter, with focus in its lines and 0 of 2 done.
+    await signIn(page, "lucas.coordinator");
     const headers = { Authorization: `Bearer ${await accessToken(page)}` };
     await page.goto(`/prebills/${prebillId}`);
     await expect(page).toHaveURL(new RegExp(`/matters/${first}`));
@@ -228,15 +228,15 @@ test.describe("auto-advance and one-key shortcuts, at 1366×768", () => {
 test.describe("at 390 px (a phone)", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("Bruno opens the Matter list from the Casos button and keeps the section bar's acts on screen", async ({
+  test("Lucas opens the Matter list from the Casos button and keeps the section bar's acts on screen", async ({
     browser,
     page,
   }) => {
     test.setTimeout(180_000);
-    const { prebillId, matterId } = await prebillReviewedByBruno(browser);
+    const { prebillId, matterId } = await prebillReviewedByLucas(browser);
 
-    // bruno.lawyer: the Pre-bill opens on his Matter; the navigator is a drawer behind "Casos".
-    await signIn(page, "bruno.lawyer");
+    // lucas.coordinator: the Pre-bill opens on his Matter; the navigator is a drawer behind "Casos".
+    await signIn(page, "lucas.coordinator");
     await page.goto(`/prebills/${prebillId}`);
     await expect(page).toHaveURL(new RegExp(`/matters/${matterId}`));
     await expect(page.getByTestId("workspace-nav")).toBeHidden();
@@ -244,7 +244,7 @@ test.describe("at 390 px (a phone)", () => {
     await expect(page.getByTestId("section-more")).toBeInViewport();
     await noPageScroll(page);
 
-    // bruno.lawyer: Casos opens the list full screen; Todos os casos closes it and shows the entries grouped by Matter.
+    // lucas.coordinator: Casos opens the list full screen; Todos os casos closes it and shows the entries grouped by Matter.
     await page.getByTestId("nav-open").click();
     const drawer = page.getByRole("dialog", { name: "Casos da pré-fatura" });
     await expect(drawer.getByTestId("nav-row")).toHaveCount(1);
@@ -254,13 +254,13 @@ test.describe("at 390 px (a phone)", () => {
     await expect(page.getByTestId("pager-position")).toBeInViewport();
     await noPageScroll(page);
 
-    // bruno.lawyer: Escape closes the drawer and focus goes back to the Casos button.
+    // lucas.coordinator: Escape closes the drawer and focus goes back to the Casos button.
     await page.getByTestId("nav-open").click();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "Casos da pré-fatura" })).toBeHidden();
     await expect(page.getByTestId("nav-open")).toBeFocused();
 
-    // bruno.lawyer: back to his Matter from the drawer.
+    // lucas.coordinator: back to his Matter from the drawer.
     await page.getByTestId("nav-open").click();
     await page.getByRole("dialog", { name: "Casos da pré-fatura" }).getByTestId("nav-row").click();
     await expect(page.getByTestId("workspace-your-turn")).toBeVisible();

@@ -57,6 +57,8 @@ test("the section's reviewer edits while the section and the Pre-bill are open; 
   );
   assert.equal(whyNot("set-billable-time", [line()], ctx({ prebillState: "Reviewed" })), "not-in-review");
   assert.equal(whyNot("set-day", [line()], ctx({ can: (p) => p !== "time-entries.edit-day" })), "no-permission");
+  // Its reviewer on record without "Revisar pré-faturas dos meus casos" edits nothing (owner decision 2026-12-04).
+  assert.equal(whyNot("set-billable-time", [line()], ctx({ can: (p) => p !== "prebills.review-own" })), "not-reviewer");
 });
 
 test("a reviewed line is read-only until its review is undone; a zeroing activity refuses time edits", () => {
@@ -123,8 +125,9 @@ test("refusals are grouped by code, the most frequent first", () => {
 
 test("back to original needs any one field's Permission; the kept fields are gathered", () => {
   const edited = line({ edited: true });
-  assert.equal(whyNot("restore-original", [edited], ctx({ can: (p) => p === "time-entries.edit-day" })), null);
-  assert.equal(whyNot("restore-original", [edited], ctx({ can: () => false })), "no-permission");
+  const only = (permission: string) => (p: string) => p === permission || p === "prebills.review-own";
+  assert.equal(whyNot("restore-original", [edited], ctx({ can: only("time-entries.edit-day") })), null);
+  assert.equal(whyNot("restore-original", [edited], ctx({ can: only("none") })), "no-permission");
   assert.deepEqual(
     keptFields([
       { lineId: "a", ok: true, code: null, message: null, kept: ["workedOn"] },

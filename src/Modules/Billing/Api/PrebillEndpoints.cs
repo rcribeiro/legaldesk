@@ -87,6 +87,7 @@ internal static class PrebillEndpoints
         {
             ("conclude", SectionAction.Conclude), ("reopen", SectionAction.Reopen), ("return", SectionAction.Return), ("delegate", SectionAction.Delegate),
             ("next-reviewer", SectionAction.NextReviewer), ("previous-reviewer", SectionAction.PreviousReviewer), ("assume", SectionAction.Assume),
+            ("second-review", SectionAction.SecondReview),
         })
         {
             prebills.MapPost($"/{{id:guid}}/sections/{{matterId:guid}}/{path}", async (Guid id, Guid matterId, SectionActRequest? request, PrebillSectionReview review, HttpContext http, CancellationToken ct) =>

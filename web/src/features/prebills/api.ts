@@ -57,9 +57,10 @@ export type SectionReview = {
 };
 
 export type SectionAction =
-  "conclude" | "reopen" | "return" | "delegate" | "next-reviewer" | "previous-reviewer" | "assume";
+  "conclude" | "reopen" | "return" | "delegate" | "next-reviewer" | "previous-reviewer" | "assume" | "second-review";
 
-export type ReviewPermissions = { reviewEdit: boolean; delegate: boolean; recall: boolean };
+/** The review Permissions of the Active Profile: `reviewOwn` lets the Section Reviewer act on their sections (owner, 2026-12-04). */
+export type ReviewPermissions = { reviewOwn: boolean; reviewEdit: boolean; delegate: boolean; recall: boolean };
 
 /** Why a section act is unavailable, by its real cause (disabled actions say why); null when it is available. */
 export type SectionWhyNot =
@@ -71,11 +72,14 @@ export type SectionWhyNot =
   | "alreadyYours"
   | "notRecall"
   | "notDelegate"
-  | "notReviewer";
+  | "notReviewer"
+  | "noReviewPermission";
 
 /**
  * Why the User may not do `action` on a section (prebill-review §3.2, §3.13), as the server decides it, or null when they may.
- * `me` is the User's Professional (null when none): a section is theirs when they are its reviewer. `can` holds the Permissions.
+ * `me` is the User's Professional (null when none): a section is theirs when they are its reviewer and their Profile grants
+ * `prebills.review-own` (or `review-edit`); a reviewer on record without it is told why (`noReviewPermission`). `can` holds the
+ * Permissions.
  */
 export function sectionWhyNot(
   action: SectionAction,
@@ -86,22 +90,29 @@ export function sectionWhyNot(
 ): SectionWhyNot | null {
   if (!prebillOpen) return "notInReview";
   const open = isOpenSection(review.state);
-  const own = me !== null && review.reviewerId === me;
+  const named = me !== null && review.reviewerId === me;
+  const own = named && (can.reviewOwn || can.reviewEdit);
+  // Still the reviewer on record, but the Profile no longer lets them review: say so rather than "not the reviewer".
+  const notReviewer = named ? "noReviewPermission" : "notReviewer";
+  const notDelegate = named && !own ? "noReviewPermission" : "notDelegate";
   switch (action) {
     case "conclude":
-      return !open ? "concluded" : own || can.reviewEdit ? null : "notReviewer";
+      return !open ? "concluded" : own || can.reviewEdit ? null : notReviewer;
     case "reopen":
-      return open ? "notConcluded" : own || can.reviewEdit ? null : "notReviewer";
+      return open ? "notConcluded" : own || can.reviewEdit ? null : notReviewer;
     case "return":
       return open ? "notConcluded" : can.recall ? null : "notRecall";
     case "delegate":
-      return !open ? "concluded" : own || can.delegate ? null : "notDelegate";
+      return !open ? "concluded" : own || can.delegate ? null : notDelegate;
     case "next-reviewer":
-      return !open ? "concluded" : !review.hasNext ? "noNext" : own || can.delegate ? null : "notDelegate";
+      return !open ? "concluded" : !review.hasNext ? "noNext" : own || can.delegate ? null : notDelegate;
     case "previous-reviewer":
-      return !open ? "concluded" : !review.hasPrevious ? "noPrevious" : own || can.delegate ? null : "notDelegate";
+      return !open ? "concluded" : !review.hasPrevious ? "noPrevious" : own || can.delegate ? null : notDelegate;
     case "assume":
-      return !open ? "concluded" : own ? "alreadyYours" : can.delegate ? null : "notDelegate";
+      return !open ? "concluded" : named ? "alreadyYours" : can.delegate ? null : "notDelegate";
+    case "second-review":
+      // On an open section or one just concluded (the Pre-bill still in review): owner decision 2026-12-04.
+      return own || can.delegate ? null : notDelegate;
   }
 }
 
@@ -113,6 +124,7 @@ const SECTION_ACTIONS: readonly SectionAction[] = [
   "next-reviewer",
   "previous-reviewer",
   "assume",
+  "second-review",
 ];
 
 /** What the User may do on a section: every act with no reason against it (see {@link sectionWhyNot}). */
@@ -524,6 +536,7 @@ export type PrebillEvent = {
     | "SectionReopened"
     | "SectionReturned"
     | "ReviewerChanged"
+    | "SecondReviewRequested"
     | "RolledUp"
     | "Edited";
   at: string;

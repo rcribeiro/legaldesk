@@ -104,10 +104,18 @@ public static class Permissions
 
     /// <summary>
     /// Review any Pre-bill (docs/specs/prebill-review.md §3.13): act on every section, and write Pre-bill-level and Payor-level
-    /// instructions and invoice texts (§3.7). A section's own reviewer needs nothing for its section. Implies <see cref="PrebillsView"/>.
-    /// Faturista and Administrador de faturamento.
+    /// instructions and invoice texts (§3.7). A section's own reviewer needs <see cref="PrebillsReviewOwn"/> for its section. Implies
+    /// <see cref="PrebillsView"/> and everything <see cref="PrebillsReviewOwn"/> allows. Faturista and Administrador de faturamento.
     /// </summary>
     public const string PrebillsReviewEdit = "prebills.review-edit";
+
+    /// <summary>
+    /// Review one's own Matters on Pre-bills (docs/specs/prebill-review.md §3.2, §3.13; owner decision 2026-12-04): only Users whose
+    /// Profiles grant it (or <see cref="PrebillsReviewEdit"/>) enter a section's reviewer flow at generation, receive a delegation or a
+    /// second review; acting as the Section Reviewer needs it in the Active Profile at the time of the act. Sócio revisor, Gerente
+    /// jurídico and Coordenador; never Advogado by default.
+    /// </summary>
+    public const string PrebillsReviewOwn = "prebills.review-own";
 
     /// <summary>Delegate sections reviewed by someone else, and take a section over (<i>Assumir</i>); one's own section needs nothing.</summary>
     public const string PrebillsDelegate = "prebills.delegate";
@@ -247,6 +255,7 @@ public static class Permissions
         new(PrebillsView, PermissionArea.Billing),
         new(PrebillsCancel, PermissionArea.Billing),
         new(PrebillsReviewEdit, PermissionArea.Billing),
+        new(PrebillsReviewOwn, PermissionArea.Billing),
         new(PrebillsDelegate, PermissionArea.Billing),
         new(PrebillsRecall, PermissionArea.Billing),
         new(PrebillBatchesRun, PermissionArea.Billing),

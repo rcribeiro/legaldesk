@@ -28,6 +28,7 @@ export function prebillTone(state: PrebillState): "warning" | "success" | "neutr
 export function useReviewPermissions() {
   const { can } = useAccess();
   return {
+    reviewOwn: can("prebills.review-own"),
     reviewEdit: can("prebills.review-edit"),
     delegate: can("prebills.delegate"),
     recall: can("prebills.recall"),
@@ -57,6 +58,9 @@ const CODES = [
   "not-a-professional",
   "instruction-required",
   "too-many-lines",
+  "reviewer-not-permitted",
+  "review-not-permitted",
+  "flow-full",
 ] as const;
 
 type Code = (typeof CODES)[number];
@@ -88,5 +92,7 @@ export function whyText(m: ReviewMessages, why: SectionWhyNot): string {
       return m.whyNotDelegate;
     case "notReviewer":
       return m.whyNotReviewer;
+    case "noReviewPermission":
+      return m.whyNoReviewPermission;
   }
 }

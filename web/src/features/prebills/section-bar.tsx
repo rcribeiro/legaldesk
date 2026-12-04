@@ -33,7 +33,8 @@ import { workspaceMessages } from "./workspace-messages";
 /**
  * The pinned section bar (docs/specs/prebill-review-ux-v2.md §2.2): the Matter, its reviewer flow (past steps struck through, the
  * current one marked), and the reviewer's acts, always on screen above the grid: Concluir (Ctrl+Enter), Passar a {next}, Delegar,
- * Mais (with restrictions, send back, take over, the auto-advance preference) and Próximo (Alt+↓). Concluir and Passar ask first.
+ * Mais (with restrictions, ask for a second review, send back, take over, the auto-advance preference) and Próximo (Alt+↓). Concluir
+ * and Passar ask first.
  * When the User can't act, one line
  * under the bar says why. Every act sends the version the screen read and an Idempotency-Key; the workspace then confirms it and
  * opens the next section.
@@ -75,7 +76,7 @@ export function SectionBar({
   const { m: r } = useI18n(reviewMessages);
   const permissions = useReviewPermissions();
   const { confirm, dialog: confirmDialog } = useConfirm();
-  const [open, setOpen] = useState<null | "conclude" | "restrictions" | "return" | "delegate">(null);
+  const [open, setOpen] = useState<null | "conclude" | "restrictions" | "return" | "delegate" | "second-review">(null);
   const [failure, setFailure] = useState<{ matterId: string; text: string } | null>(null);
   // An error belongs to the section it happened on: another section opens without it.
   const error = failure?.matterId === section.matterId ? failure.text : null;
@@ -164,9 +165,11 @@ export function SectionBar({
       ? w.concludedNote
       : allowed("conclude")
         ? null
-        : review.reviewerName
-          ? format(w.readOnly, { name: review.reviewerName })
-          : w.readOnlyNone;
+        : sectionWhyNot("conclude", review, prebillOpen, permissions, me) === "noReviewPermission"
+          ? r.whyNoReviewPermission
+          : review.reviewerName
+            ? format(w.readOnly, { name: review.reviewerName })
+            : w.readOnlyNone;
 
   return (
     <div className="flex shrink-0 flex-col gap-1 border-b pb-1.5" data-tour="workspace-section-bar">
@@ -294,6 +297,14 @@ export function SectionBar({
                 <Icon name="rule" size="sm" /> {r.concludeWithRestrictions}
               </DropdownMenuItem>
               <DropdownMenuItem
+                disabled={!allowed("second-review")}
+                reason={why("second-review")}
+                onSelect={() => setOpen("second-review")}
+                data-testid="section-second-review"
+              >
+                <Icon name="group_add" size="sm" /> {r.secondReview}
+              </DropdownMenuItem>
+              <DropdownMenuItem
                 disabled={!allowed("previous-reviewer")}
                 reason={why("previous-reviewer")}
                 onSelect={() => void simple("previous-reviewer", returnLabel)}
@@ -380,6 +391,17 @@ export function SectionBar({
           title={format(r.delegateTitle, { code })}
           onClose={() => setOpen(null)}
           onSubmit={(professionalId, reason) => act("delegate", { professionalId, reason }, r.delegate)}
+        />
+      )}
+      {open === "second-review" && (
+        <DelegateDialog
+          title={format(r.secondReviewTitle, { code })}
+          description={r.secondReviewBody}
+          confirmLabel={r.secondReview}
+          toLabel={r.secondReviewTo}
+          toHelp={r.secondReviewToHelp}
+          onClose={() => setOpen(null)}
+          onSubmit={(professionalId, reason) => act("second-review", { professionalId, reason }, r.secondReview)}
         />
       )}
     </div>

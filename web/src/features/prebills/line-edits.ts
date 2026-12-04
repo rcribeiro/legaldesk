@@ -76,12 +76,16 @@ export type EditContext = {
   can: (permission: Permission) => boolean;
 };
 
-/** Who may edit this section at all (§3.2): its reviewer while it is open, or `prebills.review-edit`; null when they may. */
+/**
+ * Who may edit this section at all (§3.2): its reviewer while it is open and their Profile grants `prebills.review-own`, or
+ * `prebills.review-edit`; null when they may.
+ */
 export function sectionWhyNot(ctx: EditContext): WhyNot | null {
   if (ctx.prebillState !== "InReview") return "not-in-review";
   if (!ctx.review || ctx.review.state === "Concluded" || ctx.review.state === "ConcludedWithRestrictions")
     return "section-concluded";
-  const mine = ctx.me !== null && ctx.review.reviewerId === ctx.me;
+  // Their own section, while their Profile lets them review it (owner decision 2026-12-04).
+  const mine = ctx.me !== null && ctx.review.reviewerId === ctx.me && ctx.can("prebills.review-own");
   if (!mine && !ctx.reviewAny) return "not-reviewer";
   return null;
 }

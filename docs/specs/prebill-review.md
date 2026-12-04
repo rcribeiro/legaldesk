@@ -193,11 +193,11 @@ They serve "Voltar ao original" and the "valor original" hint (LegalDesk 12 keep
 
 **Section Reviewer and the reviewer flow** (LegalDesk 12 `FAT_PREFATURA_REVISORES` with `ORDEM` and `REVISANDO`, `LD/Model/Models/PreFaturaRevisores.cs:16, 64, 97`).
 
-Generation copies an **ordered reviewer flow** for each section: the Matter's **Responsible Partner**, then its **Matter Reviewer**, then its **Other Reviewers** in their stored order, each once (*Owner decision 2026-12-02*, settling §7 O2). Each must be an active Professional with a User; the others are left out. The first in the flow is the Section Reviewer. A section with nobody in its flow has no reviewer. Only `prebills.review-edit` holders act on it, and the Pre-bill page shows it in the filter *Sem revisor*. The Other Reviewers of the Matter (`TR` §3.1) see the section under "Meus casos" but edit only if it is delegated to them or they hold `prebills.review-edit`. LegalDesk 12 also lets only the current reviewer edit (`REVJS:1794-1799`), and BackOffice does the same (`BKO/10-estados-e-regras.md:50-64`).
+Generation copies an **ordered reviewer flow** for each section: the Matter's **Responsible Partner**, then its **Matter Reviewer**, then its **Other Reviewers** in their stored order, each once (*Owner decision 2026-12-02*, settling §7 O2). Each must be an active Professional with a User **whose Profiles grant `prebills.review-own` or `prebills.review-edit`** (*Owner decision 2026-12-04*, §7 O11: "a lawyer is usually not able to review a Pre-bill unless they have a reviewer permission for that"); the others are left out, and the next one in the route takes their place. Whether a User holds it is read from all the Profiles they hold, not only the Active Profile, since they may switch to the reviewing one. The first in the flow is the Section Reviewer. A section with nobody in its flow has no reviewer. Only `prebills.review-edit` holders act on it, and the Pre-bill page shows it in the filter *Sem revisor*. The Other Reviewers of the Matter (`TR` §3.1) see the section under "Meus casos" but edit only if it is delegated to them or they hold `prebills.review-edit`. LegalDesk 12 also lets only the current reviewer edit (`REVJS:1794-1799`), and BackOffice does the same (`BKO/10-estados-e-regras.md:50-64`).
 
 **Who may act on a section's lines:**
 
-- its Section Reviewer, while the section is *Pendente*, *Em revisão* or *Devolvida* and the Pre-bill is *Em revisão*. No `prebills.*` grant is needed; the per-action `time-entries.*` Permission is (*Default, owner to confirm, §7 O1b*);
+- its Section Reviewer, while the section is *Pendente*, *Em revisão* or *Devolvida* and the Pre-bill is *Em revisão*, **when their Active Profile grants `prebills.review-own`** at the time of the act (*Owner decision 2026-12-04*; it replaces the 2026-12-02 decision "the Section Reviewer acts without a `prebills.*` grant"). The per-action `time-entries.*` Permission is needed too (*Default, owner to confirm, §7 O1b*). A User whose Profile lost `prebills.review-own` stays the section's reviewer on record but can no longer act on it, nor see it through "Minhas revisões": a `prebills.review-edit` holder acts on it or delegates it (`prebills.delegate`);
 - a holder of `prebills.review-edit`, on any section in those states, with the per-action Permission.
 
 **Own time** (ADR-0053 §6). The Section Reviewer may billing-edit their own entries on their section, because the section is their Matter route. Others may not, with the same codes as `TR` §3.4. Billed-as is never changed on one's own time.
@@ -206,16 +206,18 @@ Generation copies an **ordered reviewer flow** for each section: the Matter's **
 
 - **Passar ao próximo revisor** (`DelegarProximoRevisor`, `REVJS:2524`): the current reviewer hands the section to the next in its flow. Their edits stay.
 - **Devolver ao revisor anterior** (`DelegarRevisorAnterior`, `REVJS:2478`): the section goes back one step in the flow.
-- **Delegar** (`DelegarRevisao`, `DelegarRevisaoEmLote`, `action.controllers.js:1149, 1160`): the Section Reviewer, or a holder of `prebills.delegate`, hands one section, many sections, or every section matching a filter to any active Professional with a User. The reason is optional (≤ 500). The new reviewer becomes the Section Reviewer. The previous one keeps read access through "Meus casos" until the Pre-bill is forwarded.
-- **Assumir** (`Assumir`, `LD/Web/Areas/Faturamento/Scripts/RevisaoPreFaturas/Modal/acoes.prefatura.modal.js:496`): a holder of `prebills.delegate` takes a section over as its reviewer.
+- **Delegar** (`DelegarRevisao`, `DelegarRevisaoEmLote`, `action.controllers.js:1149, 1160`): the Section Reviewer, or a holder of `prebills.delegate`, hands one section, many sections, or every section matching a filter to any active Professional with a User **who may review** (a Profile granting `prebills.review-own` or `prebills.review-edit`; otherwise refused with `reviewer-not-permitted`, and the dialog lists only those who may). The reason is optional (≤ 500). The new reviewer becomes the Section Reviewer. The previous one keeps read access through "Meus casos" until the Pre-bill is forwarded.
+- **Assumir** (`Assumir`, `LD/Web/Areas/Faturamento/Scripts/RevisaoPreFaturas/Modal/acoes.prefatura.modal.js:496`): a holder of `prebills.delegate` who may review takes a section over as its reviewer.
+- **Concluir e pedir segunda revisão** (*Owner decision 2026-12-04*; new, LegalDesk 12 has no such act): the Section Reviewer, or a holder of `prebills.delegate`, asks someone else who may review (usually a senior lawyer) to review the section again after them. It is offered on an open section and on a concluded one while the Pre-bill is in review. The section goes to *Em revisão* (a concluded one is reopened; the entries its conclusion marked Reviewed stay Reviewed, as on *Reabrir*), the chosen Professional is inserted in the flow right after the current step and becomes the Section Reviewer, so *Devolver ao revisor anterior* goes back to the first reviewer. The reason is optional (≤ 500). Event `second-review-requested` (from, to, by, reason, the state before). The second reviewer concludes the section as usual. Entries are marked Reviewed only by that conclusion (or by the first one, if the section was concluded before).
 
-Each of these is an event (`delegated`, with from, to, by and reason) and needs no Permission when it is one's own section moving along its flow.
+Each of these is an event (`delegated`, with from, to, by and reason) and needs no further Permission when it is one's own section moving along its flow. **Passar ao próximo revisor** and **Devolver ao revisor anterior** are refused with `reviewer-not-permitted` when the Professional at that step no longer may review: delegate instead.
 
 **Section states:**
 
 | From | Action | To | Who | Notes |
 |---|---|---|---|---|
 | Pendente | first edit on the section | Em revisão | automatic | as LegalDesk 12 `RevisaoIniciada`/`EmRevisao`, `TSCTRL:245-258` |
+| Pendente, Em revisão, Devolvida, Concluída (±) | **Concluir e pedir segunda revisão** | Em revisão, with the chosen reviewer | Section Reviewer or `prebills.delegate` | The new reviewer must hold `review-own` or `review-edit`; event `second-review-requested` |
 | Pendente, Em revisão, Devolvida | **Concluir** | Concluída | Section Reviewer or `review-edit` | Refused while the section is *Recalculando* (`recalculating`); LegalDesk 12 refuses while its queue holds rows, `CASOCTRL:485-486` |
 | same | **Concluir com restrições** | Concluída com restrições | same | Needs a restriction text (≤ 2,000), which the billing team reads. LegalDesk 12 "Situação de retorno", `SYNC:23490-23493` |
 | Concluída (±) | **Reabrir** | Em revisão | the Section Reviewer, while the Pre-bill is not forwarded | |
@@ -225,8 +227,8 @@ Concluding acts on **its own section only**: SISJURI's `fnAlteraRevisaoCaso` upd
 
 **Visibility.**
 
-- A User whose Professional is the Section Reviewer of any section of a Pre-bill sees that Pre-bill, all its sections read-only and theirs editable, even without `prebills.view`. LegalDesk 12's `byRevisor` filter works this way (`LD/WebAPI/Controllers/OData/PreFaturaViewsController.cs:63-77`).
-- The Pre-bills list gets a tab **Minhas revisões**: Pre-bills with a section of mine that is not concluded.
+- A User whose Professional is the Section Reviewer of any section of a Pre-bill, and whose Active Profile grants `prebills.review-own`, sees that Pre-bill, all its sections read-only and theirs editable, even without `prebills.view`. LegalDesk 12's `byRevisor` filter works this way (`LD/WebAPI/Controllers/OData/PreFaturaViewsController.cs:63-77`). Without `prebills.review-own` (and without `prebills.view` or another review Permission) the Pre-bill is not visible to them, and the menu *Pré-faturas* is hidden.
+- The Pre-bills list gets a tab **Minhas revisões**: Pre-bills with a section of mine that is not concluded. It needs `prebills.review-own` (or `prebills.review-edit`); without it the tab counts nothing.
 - Amounts still need `billing.view-amounts` (`RV` §3). Without it, a reviewer edits times, texts and states but sees no money, and Edit Total is not offered.
 
 ### 3.3 Pre-bill states and transitions
@@ -778,7 +780,8 @@ New keys join `Permissions` (`Identity.Contracts`) with labels in three language
 
 | Permission | pt-BR | en | es | Lets a User |
 |---|---|---|---|---|
-| `prebills.review-edit` (new) | Revisar qualquer pré-fatura | Review any prebill | Revisar cualquier prefactura | act on every section's lines, instructions and states (conclude, reopen), with the per-action Permission; Pre-bill-level instructions; Atualizar / Manter valores |
+| `prebills.review-own` (new, *Owner decision 2026-12-04*) | Revisar pré-faturas dos meus casos | Review my matters on prebills | Revisar mis asuntos en prefacturas | enter a section's reviewer flow at generation, be delegated to or asked for a second review; as the Section Reviewer, act on the section's lines, instructions and states (conclude, reopen, pass on, delegate, ask for a second review), with the per-action Permission; see the Pre-bills one reviews (*Minhas revisões*) |
+| `prebills.review-edit` (new) | Revisar qualquer pré-fatura | Review any prebill | Revisar cualquier prefactura | act on every section's lines, instructions and states (conclude, reopen), with the per-action Permission; Pre-bill-level instructions; Atualizar / Manter valores. Also enters reviewer flows and may be delegated to |
 | `prebills.lower-total` (new) | Reduzir total na revisão | Reduce totals in review | Reducir totales en la revisión | Edit Total downward; reviewer discount lines |
 | `prebills.raise-total` (new) | Aumentar total na revisão | Increase totals in review | Aumentar totales en la revisión | Edit Total upward; surcharge lines |
 | `prebills.delegate` (new) | Delegar revisão de outros | Reassign reviews | Delegar revisiones de otros | delegate sections reviewed by someone else, and *Assumir* (one's own section, and moving it along its flow, need nothing) |
@@ -792,18 +795,21 @@ New keys join `Permissions` (`Identity.Contracts`) with labels in three language
 
 **Built-in grants** (*Default, owner to confirm, §7 O5*). One migration, `PrebillReviewPermissions`, both providers, rows whose `built_in_key` exists, history by `system`. The Administrador has everything.
 
-| Profile | review-edit | lower-total | raise-total | delegate | forward, recall | change-activity-type, write-off, edit-productive-time | other `time-entries.*` review actions |
-|---|---|---|---|---|---|---|---|
-| Sócio revisor | no (own sections only) | yes | yes | no | no | yes | already (`TR` §3.10) |
-| Faturista | yes | yes | no | yes | yes | yes | **new:** `billing-review`, `edit-billable-time`, `edit-narrative`, `transfer`, `edit-day`, `record-on-review` (they act only on Pre-bills, since a Faturista has no Matter route and no `billing-review-any`) |
-| Administrador de faturamento | yes | yes | yes | yes | yes | yes | **new:** as Faturista |
-| Others | no | no | no | no | no | no | unchanged |
+| Profile | review-own | review-edit | lower-total | raise-total | delegate | forward, recall | change-activity-type, write-off, edit-productive-time | other `time-entries.*` review actions |
+|---|---|---|---|---|---|---|---|---|
+| Sócio revisor | **yes** (2026-12-04) | no (own sections only) | yes | yes | no | no | yes | already (`TR` §3.10) |
+| Gerente jurídico, Coordenador | **yes** (2026-12-04) | no | no | no | no | no | no | unchanged (none: they see no amounts and edit times only with a Profile that adds the per-action Permissions) |
+| Faturista | no (review-edit covers it) | yes | yes | no | yes | yes | yes | **new:** `billing-review`, `edit-billable-time`, `edit-narrative`, `transfer`, `edit-day`, `record-on-review` (they act only on Pre-bills, since a Faturista has no Matter route and no `billing-review-any`) |
+| Administrador de faturamento | no (as Faturista) | yes | yes | yes | yes | yes | yes | **new:** as Faturista |
+| Advogado, Paralegal, Estagiário, Secretariado, Somente consulta, Administrador financeiro | **no** (2026-12-04) | no | no | no | no | no | no | unchanged |
+
+`prebills.review-own` comes in its own migration (`GrantPrebillsReviewOwn`, Identity, both providers), with the same rules as the others: built-in Profiles only, by `built_in_key`, only what is missing, one `access_change` row by "system". A Tenant that wants its lawyers to review adds it to Advogado, or gives them another Profile. A Workflow Template chosen per firm type may later change these defaults.
 
 The grant to Faturista mirrors LegalDesk 12, where billing clerks make review edits for partners (about 60 per-Profile actions on `PreFaturaView`, `LD/Web/Scripts/modules/mixins/manager.js:378-400`). The Readiness Scan reports, per LegalDesk 12 Profile, which of those actions it had, so the Tenant Admin can align its Profiles (ADR-0036; not mapped automatically).
 
 ### 3.14 API
 
-All under `prebills.view`, or Section Reviewer visibility (§3.2). Amounts need `billing.view-amounts`, as PE §3.11. Every write carries `Idempotency-Key`. Problems are 422 `{ path, code, message }`, 403 for permission or route, 409 `stale` / `recalculating` / `counts-changed` / `invalid-state`.
+All under `prebills.view`, or Section Reviewer visibility with `prebills.review-own` (§3.2). Amounts need `billing.view-amounts`, as PE §3.11. Every write carries `Idempotency-Key`. Problems are 422 `{ path, code, message }`, 403 for permission or route, 409 `stale` / `recalculating` / `counts-changed` / `invalid-state`.
 
 | Method and path | Notes |
 |---|---|
@@ -823,7 +829,8 @@ All under `prebills.view`, or Section Reviewer visibility (§3.2). Amounts need 
 | `GET /api/prebills/{id}/candidates?matterId&from&to&after` | Unbilled entries that may be added, keyset 50 |
 | `POST /api/prebills/{id}/edit-total` | `{ scope, matterId?, professionalId?, target, sectionVersions, preview }` → the per-line minutes and the result with its residue (preview never saves) |
 | `POST/DELETE /api/prebills/{id}/discounts[/{discountId}]` | reviewer discount lines |
-| `POST /api/prebills/{id}/sections/{matterId}/{conclude\|reopen\|return\|delegate}` and `POST /api/prebills/{id}/sections/{bulk-action}` | §3.2; bulk ≤ 500 sections |
+| `POST /api/prebills/{id}/sections/{matterId}/{conclude\|reopen\|return\|delegate\|second-review}` and `POST /api/prebills/{id}/sections/{bulk-action}` | §3.2; bulk ≤ 500 sections. `second-review` takes `professionalId` and an optional `reason`; 422 `reviewer-not-permitted` when that Professional may not review |
+| `GET /api/professionals?status=Active&withLogin=true&reviewsPrebills=true&search=` | the Delegar and second-review dialogs' picker: only Professionals whose Profiles grant `prebills.review-own` or `prebills.review-edit` (one read of those Users per request; the Professionals list is already read whole, `professionals.md`) |
 | `POST /api/prebills/{id}/{forward\|recall\|refresh-values\|keep-values}` | §3.3, §3.8.5; `{ version }` of the header |
 | `GET/POST/PUT/DELETE /api/prebills/{id}/instructions` | §3.7; list keyset 50 |
 | `GET /api/prebills/{id}/jobs/{jobId}` | progress, counts, refusal export link |
@@ -1013,6 +1020,7 @@ Locks and sizes for the target emission:
 | `GET /api/prebills/{id}/history` | 2 |
 | `POST …/review` (1 line or ≤ 500, valued synchronously; see *Review edits* above) | 42 |
 | `POST …/sections/{m}/conclude` | 5 |
+| `POST …/sections/{m}/delegate` | 17. Raised from 15 on 2026-12-04 (owner decision O11): the new reviewer must be a User who may review, read once per request through `IUserDirectory.MayEverAsync` (the Tenant's Profiles, a few hundred rows, and that User's Profiles: 2 commands). A bulk delegation reads it once for all its sections. *Assumir* and the second review pay the same; generation pays it once per Pre-bill whose Matters have a route, not per section |
 | `POST …/edit-total` (one section) | 16 |
 | `Pre-bill emission, per unit` | 38 (Oracle 34, no temporary table or `ANALYZE`), **replaces** the per-2,000-lines budget. Raised by 1 on 2026-12-03 when step 7 merged: the unit copies each section's reviewer route (`PrebillReviewerFlows.AssignAsync`, §3.2), one statement. Measured when built (2026-12-03): the ≈ 30 statements of the set-based path above, the arrangement read once in full under its lock, and the unit's own bookkeeping |
 
@@ -1127,6 +1135,11 @@ Synthetic data. Billing Increment 6 minutes, raw rounding mode, BRL unless said.
 12. **Own time and permissions.**
     - Carla, Section Reviewer of M1, changes the Billable Time of her own entry on M1: allowed. She changes its billed-as: `billed-as-own-time`.
     - Bruno (Advogado), not a Section Reviewer, opens 7001 from a link: 403 without `prebills.view`.
+13. **Who may review** (*Owner decision 2026-12-04*). Matter M4's route is Bruno (Advogado, Responsible Partner), then Carla (Sócio revisor, Matter Reviewer), then Lucas (Coordenador, Other Reviewer).
+    - Generation: M4's flow is Carla → Lucas; Bruno is skipped, since no Profile of his grants `prebills.review-own`. A Matter whose route has only lawyers gets no reviewer and shows under *Sem revisor*.
+    - Carla delegates M4 to Bruno: 422 `reviewer-not-permitted`; the dialog never listed him.
+    - Carla concludes M4 and asks Lucas for a second review: M4 is *Em revisão*, Lucas is its reviewer, the flow is Carla → Lucas, event `second-review-requested`. Lucas concludes it.
+    - A Tenant Admin removes `prebills.review-own` from Coordenador while Lucas reviews: Lucas's next conclude is 403 `review-not-permitted`, and Diego (`review-edit`) concludes or delegates it.
     - Diego (Faturista) without `billing.view-amounts` would not see amounts. Faturista has it (`RV` §3).
 
 ## 6. Pre-load
@@ -1148,6 +1161,7 @@ There are no review records to migrate: open legacy pre-bills are not migrated (
   | `PREFAT_TAMANHO_PAGINACAO_*` (`I04:4775-4787`) | dropped: UI page sizes are not settings |
   | `PREFAT_REQUERER_OBSERVACAO_AO_MARCAR_INDEVIDO` | dropped: no *indevido* state (BackOffice dropped it too, `BKO/12-decisoes.md:9`) |
 
+- **Reviewer flows** (`FAT_PREFATURA_REVISORES`): none are migrated, since they belong to the open legacy pre-bills, which are not (ADR-0055 §6). The flows of the platform's Pre-bills are copied at generation from the migrated Matter routes (Responsible Partner, Matter Reviewer, Other Reviewers), keeping only Users who may review (§3.2). So a migrated reviewer can never be dropped from a migrated flow; a route member who may not review is left out of each new flow, and a section left with nobody shows under *Sem revisor* for the billing team. *Next step* (not built; owner to confirm): the Readiness Scan, once Profiles are aligned, lists the Matters whose route has no User who may review, so the Tenant Admin fixes Profiles before the first Pre-bill Batch; a Data Issue is not used, because the record is valid and only the Profile decides.
 - **Profiles:** the Readiness Scan lists, per LegalDesk 12 Profile, its `PreFaturaView` actions (`EditarTotalCaso`, `MarcarTimesheetWO`, `DelegarRevisao`, …) next to the platform Permissions that match, for the Tenant Admin (ADR-0036).
 - **Exchange rate setting:** "Data do câmbio" for migrated arrangements is `issue-date` (SISJURI's issue-date rule, `M3B` §3.4).
 
@@ -1155,6 +1169,7 @@ There are no review records to migrate: open legacy pre-bills are not migrated (
 
 Product owner (each a default above; former O3 and O6 were settled by the owner's rule that LegalDesk 12 is the reference: Reviewed lines are read-only on the Pre-bill, and a day change stays inside the period):
 
+- **O11.** *Owner decision 2026-12-04:* reviewing needs a Permission. Only Users whose Profiles grant `prebills.review-own` (new) or `prebills.review-edit` enter a section's flow, receive a delegation or a second review, and act as Section Reviewer, checked at the time of each act. Built-in grants: Sócio revisor, Gerente jurídico and Coordenador; Advogado and the others no. This reverses "the Section Reviewer acts without a `prebills.*` grant" (2026-12-02, §8 step 7). Also decided: *Concluir e pedir segunda revisão* (§3.2). Defaults taken with it, for the owner to confirm: whether a User holds the Permission is read from all their Profiles at generation and delegation, and from the Active Profile when they act; a section whose reviewer lost the Permission keeps them on record and is acted on by `review-edit` holders (it is not moved to *Sem revisor*); a second review doesn't mark entries Reviewed until a conclusion does.
 - **O1.** Review edits write back to the Time Entry, with cancel and regenerate keeping them, rather than staying on the line (ADR-0057 §1).
   - Legacy disagrees: SISJURI writes back at once (`REVR:1325-1330`); LegalDesk 12 classic at conclusion (`SYNC:23700-23727`); BackOffice never (`BKO/10-estados-e-regras.md:84-88`).
   - **O1b.** Does the Section Reviewer also need the per-action `time-entries.*` Permission, or nothing at all, as BackOffice (`BKO/10-estados-e-regras.md:50-64`)? Default: the per-action Permission.
@@ -1237,7 +1252,8 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
    Examples 9, 12.
 
    *As built (2026-12-03):*
-   - **Owner decisions 2026-12-02:** the flow order above; concluding marks the section's Pending entries Reviewed (`IPrebillItems.MarkReviewedAsync`, history `mark-reviewed` with source `prebill-conclude:<number>`); the Section Reviewer acts without a `prebills.*` grant. The grants migration (`PrebillSectionReview`, both providers) gives `review-edit`, `delegate` and `recall` to the Faturista and the Administrador de faturamento; the Sócio revisor gets none of them. The time-entry review grants of §3.13 ship with step 8, which needs them.
+   - **Owner decisions 2026-12-02:** the flow order above; concluding marks the section's Pending entries Reviewed (`IPrebillItems.MarkReviewedAsync`, history `mark-reviewed` with source `prebill-conclude:<number>`); the Section Reviewer acts without a `prebills.*` grant (**reversed 2026-12-04**, §7 O11: the Section Reviewer needs `prebills.review-own`, and only its holders enter flows; built in Sócio revisor, Gerente jurídico, Coordenador; *Concluir e pedir segunda revisão* added).
+   - *As built (2026-12-04, O11):* `PrebillReviewerFlows` reads once per Pre-bill which Users of its routes may review (`IUserDirectory.MayEverAsync`, one query for the Pre-bill's distinct logins, not one per section) and leaves the others out. Section acts, line edits and section instructions check the actor's Active Profile for `prebills.review-own` before treating them as the Section Reviewer. Delegation, *Assumir*, the second review and next/previous check the receiving User the same way (one query for one login). *Minhas revisões* and Section Reviewer visibility need `prebills.review-own`. The second review is a new section act (`second-review`) and a new event kind (`SecondReviewRequested`, Billing migration `PrebillSecondReview`, both providers). The grants migration (`PrebillSectionReview`, both providers) gives `review-edit`, `delegate` and `recall` to the Faturista and the Administrador de faturamento; the Sócio revisor gets none of them. The time-entry review grants of §3.13 ship with step 8, which needs them.
    - **Storage.** `prebill_matter` gains `state`, `reviewer_professional_id`, `reviewer_flow` (ids, comma-separated, ≤ 40 steps), `reviewer_step`, `concluded_by/at`, `restriction`, `return_instruction`, `returned_by/at`, with indexes `(prebill_id, state)` and `(reviewer_professional_id, state, prebill_id)`. `prebill_reviewer (prebill_id, matter_position, professional_id)` records everyone who was in a flow or reviewed a section, for visibility (index `(professional_id, prebill_id)`); written under the section's lock, so writers never race. `prebill_totals` gains `open_sections` and `restricted_sections`.
    - **Roll-up and locks.** Each act locks its section (level 3) and changes the two counters on `prebill_totals` by difference, last (level 8). The counters are the one row every act meets, so exactly one of two concurrent last conclusions sees 0 open sections. The header (level 2) is locked first only when the act changes the roll-up: an unlocked pre-read predicts it, and an act that finds out at level 8 rolls back and runs again with the header. Pre-bills generated before this step have no flows: their sections show *Sem revisor* until a `prebills.delegate` holder assigns them.
    - **Reopening doesn't undo Reviewed.** The entries a conclusion marked Reviewed stay Reviewed when the section is reopened or returned; a reviewer undoes the review per entry.

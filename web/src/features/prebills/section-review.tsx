@@ -97,13 +97,25 @@ export function TextDialog({
   );
 }
 
-/** Pick an active Professional with a User (and an optional reason) to hand one or many sections to. */
+/**
+ * Pick an active Professional who may review Pre-bills (and an optional reason) to hand one or many sections to; the picker lists only
+ * those whose Profiles grant "Revisar pré-faturas dos meus casos" or "Revisar qualquer pré-fatura" (owner decision 2026-12-04). Also
+ * the second review's dialog, with its own title, text and button.
+ */
 export function DelegateDialog({
   title,
+  description,
+  confirmLabel,
+  toLabel,
+  toHelp,
   onClose,
   onSubmit,
 }: {
   title: string;
+  description?: string;
+  confirmLabel?: string;
+  toLabel?: string;
+  toHelp?: string;
   onClose: () => void;
   onSubmit: (professionalId: string, reason: string) => Promise<boolean>;
 }) {
@@ -116,6 +128,7 @@ export function DelegateDialog({
       open
       onOpenChange={(o) => !o && onClose()}
       title={title}
+      description={description}
       closeLabel={m.close}
       footer={
         <>
@@ -128,7 +141,7 @@ export function DelegateDialog({
             disabled={busy || who === null}
             data-testid="section-dialog-confirm"
           >
-            {m.delegate}
+            {confirmLabel ?? m.delegate}
           </Button>
         </>
       }
@@ -146,12 +159,12 @@ export function DelegateDialog({
           });
         }}
       >
-        <Field id="section-delegate-to" label={m.delegateTo} help={m.delegateToHelp} required>
+        <Field id="section-delegate-to" label={toLabel ?? m.delegateTo} help={toHelp ?? m.delegateToHelp} required>
           <ProfessionalPicker
             value={who}
             onChange={setWho}
             placeholder={m.searchProfessional}
-            searchPath="/api/professionals?status=Active&withLogin=true&pageSize=8"
+            searchPath="/api/professionals?status=Active&withLogin=true&reviewsPrebills=true&pageSize=8"
           />
         </Field>
         <Field id="section-delegate-reason" label={m.delegateReason} help={m.delegateReasonHelp}>

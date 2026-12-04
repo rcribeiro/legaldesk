@@ -627,7 +627,7 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
 
     /// <summary>
     /// "Anyone who may edit the section" (spec §3.2, §3.7): a <c>prebills.review-edit</c> holder, or the section's current Section Reviewer
-    /// while it is open (Pendente, Em revisão, Devolvida), for every section named. 1 query for the User's Professional and 1 for the
+    /// holding <c>prebills.review-own</c> while it is open (Pendente, Em revisão, Devolvida), for every section named. 1 query for the User's Professional and 1 for the
     /// sections when the User holds no review-edit; none otherwise.
     /// </summary>
     private async Task<bool> MayEditSectionsAsync(Guid id, IReadOnlyCollection<int> positions, Actor actor, CancellationToken ct)
@@ -637,8 +637,9 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
             return true;
         }
 
+        // The Section Reviewer writes only while their Profile lets them review (owner decision 2026-12-04).
         var wanted = positions.Distinct().ToList();
-        if (wanted.Count == 0 || await professionals.OfLoginAsync(actor.Login, ct) is not { } me)
+        if (wanted.Count == 0 || !PrebillReviewerRights.ActsAsReviewer(actor) || await professionals.OfLoginAsync(actor.Login, ct) is not { } me)
         {
             return false;
         }

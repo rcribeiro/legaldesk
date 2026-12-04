@@ -115,6 +115,7 @@ public static class BillingModule
         services.AddBoundedCache<Application.Prebills.PrebillEditChoices>("billing.prebill-edit-choices", Application.Prebills.PrebillEditChoices.SizeLimitBytes);
         services.AddScoped<Application.Prebills.PrebillReviewEdits>(); // review edits written to the Time Entry (prebill-review §3.1, plan step 8)
         services.AddScoped<Application.Prebills.PrebillReviewerFlows>();
+        services.AddScoped<Application.Prebills.PrebillReviewerRights>();
         services.AddScoped<Application.Prebills.PrebillSectionReview>();
         services.TryAddSingleton(new Application.Prebills.PrebillReviewOptions());
         services.AddJobHandler<Application.Prebills.PrebillRespread>();

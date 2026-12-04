@@ -373,6 +373,25 @@ internal sealed record WorkGroupTeam(HttpClient Admin, HttpClient Lawyer, string
         }
     }
 
+    /// <summary>
+    /// Changes the built-in Profile <paramref name="key"/>'s Permissions: adds <paramref name="add"/> and removes <paramref name="remove"/>,
+    /// as a Tenant Admin does on the Profiles screen (e.g. a firm whose lawyers review Pre-bills adds <c>prebills.review-own</c> to Advogado).
+    /// </summary>
+    public static async Task ChangeAsync(HttpClient admin, string key, IEnumerable<string> add, IEnumerable<string>? remove, CancellationToken ct)
+    {
+        var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        var profile = profiles.First(p => (string?)p!["builtInKey"] == key)!;
+        var permissions = profile["permissions"]!.AsArray().Select(p => (string)p!).Union(add).Except(remove ?? []).ToArray();
+        await JsonAsync(await admin.PutAsJsonAsync($"/api/access/profiles/{(string)profile["id"]!}", new
+        {
+            version = (int)profile["version"]!,
+            name = (string)profile["name"]!,
+            description = (string?)profile["description"],
+            isDefault = (bool)profile["isDefault"]!,
+            permissions,
+        }, ct), ct);
+    }
+
     /// <summary>The version of a known User's Profiles (null when the Tenant doesn't know them yet).</summary>
     public static async Task<int?> VersionAsync(HttpClient admin, string login, CancellationToken ct)
     {

@@ -18,6 +18,9 @@ public enum SectionAction
     NextReviewer,
     PreviousReviewer,
     Assume,
+
+    /// <summary><i>Concluir e pedir segunda revisão</i> (owner decision 2026-12-04): another reviewer reviews the section after the current one.</summary>
+    SecondReview,
 }
 
 /// <summary>What the User sent with a section act. <paramref name="ContentVersion"/>: the section's version as read (null: don't check).</summary>
@@ -48,7 +51,12 @@ public sealed record SectionBulkResult(IReadOnlyList<SectionActResult> Items, in
 /// <summary>
 /// The section review of a Pre-bill (docs/specs/prebill-review.md §3.2, §3.3): conclude (with or without restrictions), reopen, return
 /// to the reviewer, delegate, take over (<i>Assumir</i>), and move along the reviewer flow; one section, many, or every section matching
-/// the Casos tab's filter, each in its own transaction and answered on its own.
+/// the Casos tab's filter, each in its own transaction and answered on its own; and ask for a second review of one section.
+/// <para>
+/// <b>Who reviews</b> (owner decision 2026-12-04): the Section Reviewer acts on their section only when their Active Profile grants
+/// <c>prebills.review-own</c> (or <c>prebills.review-edit</c>), checked at each act; a delegation, <i>Assumir</i>, a second review or a
+/// move along the flow goes only to a User whose Profiles grant one of them (<see cref="PrebillReviewerRights"/>).
+/// </para>
 /// <para>
 /// <b>Locks</b> (§3.8.8). An act locks its own section (level 3) and, when it changes the open-section counters, the totals row last
 /// (level 8): those counters are the one place every act meets, so exactly one act sees the last section close. The header (level 2) is
@@ -59,7 +67,7 @@ public sealed record SectionBulkResult(IReadOnlyList<SectionActResult> Items, in
 /// </summary>
 internal sealed class PrebillSectionReview(
     BillingDbContext db, IPrebillItems items, IProfessionalDirectory professionals, PrebillService reads, PrebillReviewRequests requests, BillingClock clock,
-    PrebillReviewOptions options, PrebillRespreadKick kick)
+    PrebillReviewOptions options, PrebillRespreadKick kick, PrebillReviewerRights rights)
 {
     public const int MaxBulk = 500;
 
@@ -71,6 +79,9 @@ internal sealed class PrebillSectionReview(
     public const string Recalculating = "recalculating";
     public const string InvalidState = "invalid-state";
     public const string Stale = "stale";
+
+    /// <summary>The Section Reviewer's Active Profile no longer grants <c>prebills.review-own</c> (owner decision 2026-12-04).</summary>
+    public const string ReviewNotPermitted = "review-not-permitted";
 
     /// <summary>One section; <paramref name="idempotencyKey"/> replays an answer already given (§3.8.3).</summary>
     public async Task<SectionActResult> ActAsync(Guid prebillId, Guid matterId, SectionAction action, SectionActRequest request, Actor actor, string? idempotencyKey, CancellationToken ct)
@@ -222,6 +233,7 @@ internal sealed class PrebillSectionReview(
         {
             SectionAction.Conclude => open && pre.OpenSections <= 1,
             SectionAction.Reopen or SectionAction.Return => pre.Header != PrebillState.InReview,
+            SectionAction.SecondReview => !open && pre.Header != PrebillState.InReview, // a concluded section is reopened
             _ => false,
         };
 
@@ -286,6 +298,18 @@ internal sealed class PrebillSectionReview(
             return refusal with { MatterId = matterId, PrebillState = header.State, ContentVersion = section.ContentVersion };
         }
 
+        // Passing along the flow goes only to someone who may still review (§3.2): their Profile may have changed since generation.
+        if (action is SectionAction.NextReviewer or SectionAction.PreviousReviewer)
+        {
+            var to = section.Flow()[section.ReviewerStep + (action == SectionAction.NextReviewer ? 1 : -1)];
+            var person = (await professionals.GetAsync([to], clock.Today, ct)).GetValueOrDefault(to);
+            if (person is null || !person.Active || person.Login is null || !await rights.MayReviewAsync(person, ct))
+            {
+                return new SectionActResult(matterId, SectionActStatus.Conflict, PrebillReviewerRights.NotPermitted,
+                    "The reviewer at that step of the flow can no longer review prebills: delegate the section instead.", null, header.State, section.ContentVersion);
+            }
+        }
+
         var now = clock.Now;
         var before = section.State;
         var reviewerBefore = section.ReviewerProfessionalId;
@@ -313,6 +337,9 @@ internal sealed class PrebillSectionReview(
             case SectionAction.NextReviewer:
             case SectionAction.PreviousReviewer:
                 _ = section.Move(action == SectionAction.NextReviewer ? 1 : -1);
+                break;
+            case SectionAction.SecondReview:
+                section.RequestSecondReview(target!.Value);
                 break;
         }
 
@@ -385,9 +412,14 @@ internal sealed class PrebillSectionReview(
     /// <summary>Who may do what (§3.2, §3.13), and in which section states.</summary>
     private static SectionActResult? Refusal(SectionAction action, PrebillMatter section, Actor actor, Guid? me, Guid? target)
     {
-        var reviewer = me is { } m && section.ReviewerProfessionalId == m;
+        // The Section Reviewer acts as such only while their Active Profile lets them review (owner decision 2026-12-04).
+        var named = me is { } m && section.ReviewerProfessionalId == m;
+        var reviewer = named && PrebillReviewerRights.ActsAsReviewer(actor);
         SectionActResult Forbidden(string code, string message) => new(section.MatterId, SectionActStatus.Forbidden, code, message, null, null);
         SectionActResult Conflict(string code, string message) => new(section.MatterId, SectionActStatus.Conflict, code, message, null, null);
+        SectionActResult? NoRight() => named && !reviewer
+            ? Forbidden(ReviewNotPermitted, "Your profile doesn't allow reviewing prebills. Ask a Tenant Admin for a profile with \"Review my matters on prebills\".")
+            : null;
         switch (action)
         {
             case SectionAction.Conclude:
@@ -398,7 +430,7 @@ internal sealed class PrebillSectionReview(
 
                 if (!reviewer && !actor.Can(Permissions.PrebillsReviewEdit))
                 {
-                    return Forbidden("not-section-reviewer", "Only this section's reviewer, or a User who may review any prebill, can conclude it.");
+                    return NoRight() ?? Forbidden("not-section-reviewer", "Only this section's reviewer, or a User who may review any prebill, can conclude it.");
                 }
 
                 // A bulk job or the re-spread is updating it (§3.2: refused while Recalculando).
@@ -410,7 +442,7 @@ internal sealed class PrebillSectionReview(
                 }
 
                 return reviewer || actor.Can(Permissions.PrebillsReviewEdit) ? null
-                    : Forbidden("not-section-reviewer", "Only this section's reviewer, or a User who may review any prebill, can reopen it.");
+                    : NoRight() ?? Forbidden("not-section-reviewer", "Only this section's reviewer, or a User who may review any prebill, can reopen it.");
             case SectionAction.Return:
                 if (section.IsOpen)
                 {
@@ -429,7 +461,7 @@ internal sealed class PrebillSectionReview(
 
                 if (action == SectionAction.Assume ? !actor.Can(Permissions.PrebillsDelegate) : !reviewer && !actor.Can(Permissions.PrebillsDelegate))
                 {
-                    return Forbidden("delegate-not-permitted", "Your profile doesn't allow moving sections reviewed by someone else.");
+                    return NoRight() ?? Forbidden("delegate-not-permitted", "Your profile doesn't allow moving sections reviewed by someone else.");
                 }
 
                 if (target is { } to && to == section.ReviewerProfessionalId)
@@ -449,21 +481,39 @@ internal sealed class PrebillSectionReview(
                 }
 
                 return null;
+            case SectionAction.SecondReview:
+                // Open or concluded: "a Matter they just reviewed" (§3.2); the Pre-bill being in review is checked by the caller.
+                if (!reviewer && !actor.Can(Permissions.PrebillsDelegate))
+                {
+                    return NoRight() ?? Forbidden("delegate-not-permitted", "Only this section's reviewer, or a User who may reassign reviews, can ask for a second review.");
+                }
+
+                if (target is { } second && second == section.ReviewerProfessionalId)
+                {
+                    return new(section.MatterId, SectionActStatus.Invalid, "already-reviewer", "This Professional already reviews this section.", null, null);
+                }
+
+                return section.Flow().Count >= PrebillMatter.MaxFlow && !section.Flow().Contains(target!.Value)
+                    ? Conflict("flow-full", $"This section's flow already has {PrebillMatter.MaxFlow} reviewers.")
+                    : null;
         }
 
         return null;
     }
 
-    /// <summary>The Professional a delegation or <i>Assumir</i> hands the section to: active, with a User.</summary>
+    /// <summary>
+    /// The Professional a delegation, <i>Assumir</i> or a second review hands the section to: active, with a User whose Profiles let them
+    /// review (§3.2, owner decision 2026-12-04). One read of the Professional, and one of who may review.
+    /// </summary>
     private async Task<(Guid? Id, SectionActResult? Problem)> TargetAsync(SectionAction action, SectionActRequest request, Guid? me, CancellationToken ct)
     {
         Guid? id = action switch
         {
-            SectionAction.Delegate => request.ProfessionalId,
+            SectionAction.Delegate or SectionAction.SecondReview => request.ProfessionalId,
             SectionAction.Assume => me,
             _ => null,
         };
-        if (action is not (SectionAction.Delegate or SectionAction.Assume))
+        if (action is not (SectionAction.Delegate or SectionAction.Assume or SectionAction.SecondReview))
         {
             return (null, null);
         }
@@ -481,6 +531,10 @@ internal sealed class PrebillSectionReview(
             null => (null, Invalid("professional-not-found", "This Professional doesn't exist.")),
             { Active: false } => (null, Invalid("professional-inactive", "This Professional doesn't work for the firm any more.")),
             { Login: null } => (null, Invalid("professional-without-user", "This Professional has no User, so they can't review.")),
+            _ when !await rights.MayReviewAsync(found, ct) => (null, Invalid(PrebillReviewerRights.NotPermitted,
+                action == SectionAction.Assume
+                    ? "Your profiles don't allow reviewing prebills, so you can't take a section over."
+                    : "This Professional's profiles don't allow reviewing prebills. Choose someone who may review.")),
             _ => (id, null),
         };
     }
@@ -505,7 +559,7 @@ internal sealed class PrebillSectionReview(
             return Invalid("instruction-too-long", $"At most {PrebillMatter.TextMaxLength} characters.");
         }
 
-        if (action == SectionAction.Delegate && request.ProfessionalId is null)
+        if (action is SectionAction.Delegate or SectionAction.SecondReview && request.ProfessionalId is null)
         {
             return Invalid("professional-required", "Choose who will review it.");
         }
@@ -526,6 +580,7 @@ internal sealed class PrebillSectionReview(
         SectionAction.Conclude => PrebillEventKind.SectionConcluded,
         SectionAction.Reopen => PrebillEventKind.SectionReopened,
         SectionAction.Return => PrebillEventKind.SectionReturned,
+        SectionAction.SecondReview => PrebillEventKind.SecondReviewRequested,
         _ => PrebillEventKind.ReviewerChanged,
     };
 
@@ -534,7 +589,7 @@ internal sealed class PrebillSectionReview(
     {
         SectionAction.Conclude => Clean(request.Restriction),
         SectionAction.Return => Clean(request.Instruction),
-        SectionAction.Delegate => Clean(request.Reason),
+        SectionAction.Delegate or SectionAction.SecondReview => Clean(request.Reason),
         _ => null,
     };
 
@@ -542,6 +597,7 @@ internal sealed class PrebillSectionReview(
     {
         SectionAction.Conclude => JsonSerializer.Serialize(new { matterId = section.MatterId, position = section.Position, before = before.ToString(), after = section.State.ToString(), marked }),
         SectionAction.Reopen or SectionAction.Return => JsonSerializer.Serialize(new { matterId = section.MatterId, position = section.Position, before = before.ToString(), after = section.State.ToString() }),
+        SectionAction.SecondReview => JsonSerializer.Serialize(new { matterId = section.MatterId, position = section.Position, from = reviewerBefore, to = section.ReviewerProfessionalId, before = before.ToString(), after = section.State.ToString() }),
         _ => JsonSerializer.Serialize(new { matterId = section.MatterId, position = section.Position, from = reviewerBefore, to = section.ReviewerProfessionalId, how = Kebab(action) }),
     };
 
@@ -549,6 +605,7 @@ internal sealed class PrebillSectionReview(
     {
         SectionAction.NextReviewer => "next-reviewer",
         SectionAction.PreviousReviewer => "previous-reviewer",
+        SectionAction.SecondReview => "second-review",
         _ => action.ToString().ToLowerInvariant(),
     };
 

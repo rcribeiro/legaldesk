@@ -74,6 +74,7 @@ Columns: Adm = Administrador (has everything, always), Sóc = Sócio revisor, Ge
 | `persons.view-tax-ids` | – | – | – | – | – | ✓ | ✓ | ✓ | – |
 | `billing.view-amounts`, `rates.view` (`rates-and-valuation.md` §3) | ✓ | – | – | – | – | ✓ | ✓ | ✓ (amounts) | – |
 | `rates.edit` (`rates-and-valuation.md` §3) | – | – | – | – | – | ✓ | ✓ | – | – |
+| `prebills.review-own` (`prebill-review.md` §3.13; owner 2026-12-04) | ✓ | ✓ | ✓ | – | – | – (`review-edit`) | – (`review-edit`) | – | – |
 
 Why:
 - **Advogado, Paralegal, Estagiário and Secretariado don't approve or reject** (owner, 2026-12-01), nor does the **Faturista**: billing corrects what it bills through the billing review and the Pre-bill, not the quality of the record. A lawyer who leads a Work Group sees the team's time (the group's See right) and approves only with a Profile that holds `approve`/`reject`: the Tenant gives them Coordenador or edits Advogado.

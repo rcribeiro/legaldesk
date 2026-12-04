@@ -17,7 +17,7 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// </summary>
 internal sealed partial class ProfessionalService(
     TimeExpenseDbContext db, IPersonDirectory persons, IRecordValidator records, TimeExpenseClock clock, IDataIssues dataIssues, MergedPersonRepair repair,
-    IReferenceLists referenceLists)
+    IReferenceLists referenceLists, Platform.Identity.Contracts.IUserDirectory users)
 {
     /// <summary>The fields the Professionals list may be sorted and filtered by (docs/ux/list-parity.md); filtered in memory, see ListAsync.</summary>
     public static readonly ListFields<ProfessionalListItem> Fields = new ListFields<ProfessionalListItem>()
@@ -96,6 +96,15 @@ internal sealed partial class ProfessionalService(
         }
 
         var all = await query.ToListAsync(ct);
+        if (q.ReviewsPrebills == true)
+        {
+            // Who may review Pre-bills (docs/specs/prebill-review.md §3.2; owner decision 2026-12-04), for the Delegar and second-review
+            // pickers: one read of the Tenant's Profiles and of these Users.
+            var may = await users.MayEverAsync(all.Where(p => p.Login != null).Select(p => p.Login!).ToList(),
+                [Platform.Identity.Contracts.Permissions.PrebillsReviewOwn, Platform.Identity.Contracts.Permissions.PrebillsReviewEdit], ct);
+            all = all.Where(p => p.Login != null && may.Contains(p.Login.Trim().ToLowerInvariant())).ToList();
+        }
+
         var people = await persons.GetAsync(all.Select(p => p.PersonId).ToList(), ct);
         if (await repair.RepairAsync(people, ct))
         {
@@ -589,7 +598,7 @@ public sealed record UpdateProfessional(int Version, ProfessionalData Data, Peri
 
 public sealed record ProfessionalQuery(
     string? Search, ProfessionalStatus? Status, Guid? CategoryId, bool? Partner, bool? WithLogin, bool? WithIssues, int Page, int PageSize,
-    bool? Responsible = null, IReadOnlyList<Guid>? Ids = null);
+    bool? Responsible = null, IReadOnlyList<Guid>? Ids = null, bool? ReviewsPrebills = null);
 
 public sealed record CategoryRef(Guid Id, string Code, string Name);
 

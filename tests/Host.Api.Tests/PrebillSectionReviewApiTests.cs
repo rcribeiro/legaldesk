@@ -22,7 +22,10 @@ namespace LegalDesk.Host.Api.Tests;
 /// reviewer flow (Responsible Partner, Matter Reviewer, Other Reviewers with a User); conclude, conclude with restrictions, reopen,
 /// return, delegate, take over and move along the flow, one by one and in bulk by filter; the roll-up to <i>Revisada</i> (±) and back;
 /// concluding marks the section's entries Reviewed; <i>Minhas revisões</i> and Section Reviewer visibility without <c>prebills.view</c>.
-/// Synthetic data: Professionals Carla, Bruno, Marina (partners with Users), Xavier (no User), Diego (Faturista); Matters M1-M3.
+/// Who may review (owner decision 2026-12-04): only Users whose Profiles grant <c>prebills.review-own</c> or <c>review-edit</c> enter flows,
+/// receive a delegation or a second review, and act as Section Reviewer; <i>Concluir e pedir segunda revisão</i>.
+/// Synthetic data: Professionals Carla (Sócio revisor), Bruno (Advogado), Marina (Coordenador), all partners with Users, Xavier (no User),
+/// Diego (Faturista); Matters M1-M3.
 /// </summary>
 [Collection(nameof(PrebillCoreApiTests))]
 public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
@@ -164,6 +167,123 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         var version = (int)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["version"]!;
         await s.Admin.PostAsJsonAsync($"/api/prebills/{prebill}/cancel", new { version, reason = "Teste" }, ct).OkAsync(ct);
         Assert.Equal("prebill-not-in-review", (string)(await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M1}/reopen", new { }, HttpStatusCode.Conflict))["code"]!);
+    }
+
+    /// <summary>
+    /// Example 13 (owner decision 2026-12-04): only Users who may review enter flows, receive a delegation or a second review, and act as
+    /// the Section Reviewer, checked at each act; <i>Concluir e pedir segunda revisão</i>. Here the built-in Advogado doesn't review.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task Only_Users_who_may_review_enter_flows_receive_reviews_and_act()
+    {
+        var s = await SetupAsync("pr_reviewers", lawyersReview: false);
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var prebill = await GenerateAsync(s);
+        var carla = s.As("carla.partner");
+        var bruno = s.As("bruno.lawyer");
+        var marina = s.As("marina.manager");
+        var diego = s.As("diego.billing");
+
+        // Generation skipped Bruno (Advogado): M1 Carla; M2 nobody (Sem revisor); M3 Marina → Carla (Bruno and Xavier left out).
+        var sections = await SectionsAsync(s.Admin, prebill);
+        Assert.Equal([s.Carla, null, s.Marina], sections.Select(x => (string?)x["review"]!["reviewerId"]));
+        var detail = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters/{s.M3}", ct))!;
+        Assert.Equal([s.Marina, s.Carla], detail["flow"]!.AsArray().Select(f => (string)f!["professionalId"]!));
+        Assert.Single(await SectionsAsync(s.Admin, prebill, "?reviewer=none"));
+
+        // Bruno sees no Pre-bill and has no Minhas revisões.
+        Assert.Equal(HttpStatusCode.Forbidden, (await bruno.GetAsync($"/api/prebills/{prebill}", ct)).StatusCode);
+        Assert.Empty((await bruno.GetFromJsonAsync<JsonObject>("/api/prebills?tab=mine-to-review", ct))!["items"]!.AsArray());
+
+        // Nobody hands a section to him, and the picker lists only who may review.
+        Assert.Equal(PrebillReviewerRights.NotPermitted,
+            (string)(await PostAsync(carla, $"/api/prebills/{prebill}/sections/{s.M1}/delegate", new { professionalId = s.Bruno }, (HttpStatusCode)422))["problems"]![0]!["code"]!);
+        Assert.Equal(PrebillReviewerRights.NotPermitted,
+            (string)(await PostAsync(diego, $"/api/prebills/{prebill}/sections/delegate", new { matterIds = new[] { s.M2 }, professionalId = s.Bruno }, (HttpStatusCode)422))["problems"]![0]!["code"]!);
+        var picker = (await s.Admin.GetFromJsonAsync<JsonObject>("/api/professionals?status=Active&withLogin=true&reviewsPrebills=true&pageSize=50", ct))!["items"]!.AsArray()
+            .Select(p => (string)p!["id"]!).ToHashSet();
+        Assert.Superset(new HashSet<string> { s.Carla, s.Marina, s.Diego }, picker);
+        Assert.DoesNotContain(s.Bruno, picker);
+
+        // Carla concludes M1, then asks Marina for a second review: M1 is back in review with Marina, right after Carla in its flow.
+        await PostAsync(carla, $"/api/prebills/{prebill}/sections/{s.M1}/conclude", new { }, HttpStatusCode.OK);
+        Assert.Equal(PrebillReviewerRights.NotPermitted,
+            (string)(await PostAsync(carla, $"/api/prebills/{prebill}/sections/{s.M1}/second-review", new { professionalId = s.Bruno }, (HttpStatusCode)422))["problems"]![0]!["code"]!);
+        var second = await PostAsync(carla, $"/api/prebills/{prebill}/sections/{s.M1}/second-review", new { professionalId = s.Marina, reason = "Valor alto" }, HttpStatusCode.OK);
+        Assert.Equal(("InReview", s.Marina, 1), ((string)second["review"]!["state"]!, (string)second["review"]!["reviewerId"]!, (int)second["review"]!["step"]!));
+        Assert.Equal([s.Carla, s.Marina], (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters/{s.M1}", ct))!["flow"]!.AsArray()
+            .Select(f => (string)f!["professionalId"]!));
+        Assert.Equal((2, 0), await ReviewedAsync(s, s.M1, s.M2)); // Carla's conclusion marked them; reopening keeps it
+        var history = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/history?pageSize=100", ct))!["items"]!.AsArray();
+        Assert.Contains(history, e => (string)e!["kind"]! == "SecondReviewRequested" && (string)e["reason"]! == "Valor alto");
+        // Marina asks Carla for a second review of her open M3: Carla moves right after Marina, and reviews it.
+        var m3 = await PostAsync(marina, $"/api/prebills/{prebill}/sections/{s.M3}/second-review", new { professionalId = s.Carla }, HttpStatusCode.OK);
+        Assert.Equal(("InReview", s.Carla), ((string)m3["review"]!["state"]!, (string)m3["review"]!["reviewerId"]!));
+
+        // A Tenant Admin takes "Revisar pré-faturas dos meus casos" away from Coordenador (leaving Ver pré-faturas): Marina, still M1's
+        // reviewer on record, can no longer act on it, and nobody may pass M3 back to her. Diego (review-edit) concludes M1.
+        await WorkGroupTeam.ChangeAsync(s.Admin, BuiltInProfiles.Coordinator, [Permissions.PrebillsView], [Permissions.PrebillsReviewOwn], ct);
+        Assert.Equal(PrebillSectionReview.ReviewNotPermitted,
+            (string)(await PostAsync(marina, $"/api/prebills/{prebill}/sections/{s.M1}/conclude", new { }, HttpStatusCode.Forbidden))["code"]!);
+        Assert.Equal(PrebillReviewerRights.NotPermitted,
+            (string)(await PostAsync(carla, $"/api/prebills/{prebill}/sections/{s.M3}/previous-reviewer", new { }, HttpStatusCode.Conflict))["code"]!);
+        Assert.Equal("Concluded", (string)(await PostAsync(diego, $"/api/prebills/{prebill}/sections/{s.M1}/conclude", new { }, HttpStatusCode.OK))["review"]!["state"]!);
+    }
+
+    /// <summary>The built-in grants of <c>prebills.review-own</c> (§3.13): Sócio revisor, Gerente jurídico, Coordenador; Up and Down twice change nothing more.</summary>
+    [Fact(Timeout = 120_000)]
+    public async Task Review_own_goes_to_the_reviewing_built_in_Profiles_only()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string tenant = "pr_review_own_grant";
+        await using var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, ct);
+        }
+
+        var admin = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        async Task<Dictionary<string, string[]>> BuiltInAsync() =>
+            (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!
+                .Where(p => (string?)p!["builtInKey"] is not null && !(bool)p!["locked"]!)
+                .ToDictionary(p => (string)p!["builtInKey"]!, p => p!["permissions"]!.AsArray().Select(x => (string)x!).ToArray());
+        string[] granted = [BuiltInProfiles.Partner, BuiltInProfiles.PracticeGroupLeader, BuiltInProfiles.Coordinator];
+        foreach (var (key, permissions) in await BuiltInAsync())
+        {
+            Assert.True(granted.Contains(key) == permissions.Contains(Permissions.PrebillsReviewOwn), key);
+        }
+
+        async Task RunAsync(bool up)
+        {
+            await using var scope = factory.Services.CreateTenantScope(tenant);
+            var db = scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Identity.Infrastructure.IdentityDbContext>();
+            var builder = new Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder(db.Database.ProviderName);
+            var oracle = database.Provider == LegalDesk.Platform.Tenancy.Contracts.DatabaseProvider.Oracle;
+            if (up)
+            {
+                LegalDesk.Platform.Identity.Infrastructure.Migrations.PrebillsReviewOwnSeed.Up(builder, oracle);
+            }
+            else
+            {
+                LegalDesk.Platform.Identity.Infrastructure.Migrations.PrebillsReviewOwnSeed.Down(builder, oracle);
+            }
+
+            foreach (var sql in builder.Operations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>())
+            {
+                await db.Database.ExecuteSqlRawAsync(sql.Sql, ct);
+            }
+        }
+
+        await RunAsync(up: false);
+        await RunAsync(up: false);
+        Assert.All((await BuiltInAsync()).Values, p => Assert.DoesNotContain(Permissions.PrebillsReviewOwn, p));
+        await RunAsync(up: true);
+        await RunAsync(up: true);
+        foreach (var (key, permissions) in await BuiltInAsync())
+        {
+            Assert.True(granted.Contains(key) == permissions.Contains(Permissions.PrebillsReviewOwn), key);
+        }
     }
 
     [Fact(Timeout = 180_000)]
@@ -376,7 +496,7 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
 
     private static async Task<string> Id(Task<HttpResponseMessage> call, CancellationToken ct) => (string)(await call.OkAsync(ct, HttpStatusCode.Created))["id"]!;
 
-    private async Task<Setup> SetupAsync(string tenant)
+    private async Task<Setup> SetupAsync(string tenant, bool lawyersReview = true)
     {
         var ct = TestContext.Current.CancellationToken;
         var baseFactory = new ApiFactory(database);
@@ -417,8 +537,14 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         var xavier = await ProfessionalAsync("Xavier Fictício", "XV", null);
         var diego = await ProfessionalAsync("Diego Fictício", "DG", "diego.billing");
         await WorkGroupTeam.GiveAsync(api, BuiltInProfiles.Partner, ["carla.partner"], ct);
-        await WorkGroupTeam.GiveAsync(api, BuiltInProfiles.Lawyer, ["bruno.lawyer", "marina.manager", "gabi.paralegal"], ct);
+        await WorkGroupTeam.GiveAsync(api, BuiltInProfiles.Coordinator, ["marina.manager"], ct);
+        await WorkGroupTeam.GiveAsync(api, BuiltInProfiles.Lawyer, ["bruno.lawyer", "gabi.paralegal"], ct);
         await WorkGroupTeam.GiveAsync(api, BuiltInProfiles.BillingClerk, ["diego.billing"], ct);
+        if (lawyersReview)
+        {
+            // This firm's lawyers review their Matters on Pre-bills (the built-in Advogado doesn't, owner decision 2026-12-04).
+            await WorkGroupTeam.ChangeAsync(api, BuiltInProfiles.Lawyer, [Permissions.PrebillsReviewOwn], null, ct);
+        }
         var client = await Id(api.PostAsJsonAsync("/api/clients", new
         {
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
