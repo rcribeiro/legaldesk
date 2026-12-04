@@ -109,11 +109,16 @@ public sealed class PrebillEditTotalApiTests(DatabaseFixture database)
 
         // The whole Pre-bill, by the Faturista (prebills.review-edit): M2's meeting is protected too (P = 800); A and B share S = 1.200 of
         // V = 1.900: A 1.260 → 795,79 → 13,26 → 78 min (780,00); B 640 → 404,21 → 10,11 → 60 min (400,00). Reached 1.980,00, residue −20,00.
+        var m2Before = await SectionVersionsAsync(s, prebill, s.M2);
         var whole = await ApplyAsync(diego, prebill, new { scope = "prebill", target = 2000m });
         Assert.Equal((2700m, 1980m, -20m), ((decimal)whole["grossBefore"]!, (decimal)whole["grossAfter"]!, (decimal)whole["residue"]!));
         Assert.Equal(2, ((JsonArray)whole["protected"]!).Count);
         Assert.Equal([78, 60, 60], await BillableMinutesAsync(s));
         Assert.Equal(1980m, await GrossAsync(s, prebill));
+
+        // M2 was only checked (its meeting fed P): locked and its version compared, but nothing of it written, so other reviewers aren't made stale.
+        Assert.Equal(m2Before, await SectionVersionsAsync(s, prebill, s.M2));
+        Assert.DoesNotContain(whole["sections"]!.AsArray(), x => (string)x!["matterId"]! == s.M2);
         Assert.False((await DriftAsync(s, prebill)).Any);
 
         // Every section of the scope is checked on apply, not only those whose lines change: M2 holds only its protected meeting, which fed P.
@@ -228,6 +233,14 @@ public sealed class PrebillEditTotalApiTests(DatabaseFixture database)
         var entries = await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.AsNoTracking()
             .Where(e => e.MatterId == Guid.Parse(s.M3)).OrderByDescending(e => e.WorkedMinutes).ToListAsync(s.Ct);
         return [.. entries.Select(e => e.BillableMinutes)];
+    }
+
+    private static async Task<(int Content, int Amounts, bool SpreadPending)> SectionVersionsAsync(Setup s, Guid prebill, string matterId)
+    {
+        await using var scope = s.Scope();
+        var row = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().PrebillMatters.AsNoTracking()
+            .FirstAsync(m => m.PrebillId == prebill && m.MatterId == Guid.Parse(matterId), s.Ct);
+        return (row.ContentVersion, row.AmountsVersion, row.SpreadPending);
     }
 
     private static async Task<decimal> GrossAsync(Setup s, Guid prebill)

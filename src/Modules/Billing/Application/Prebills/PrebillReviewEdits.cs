@@ -65,7 +65,8 @@ public sealed record ReviewEditOutcome(ReviewEditStatus Status, ReviewEditResult
 /// id (null follows the Worked Time), the source written in the history (<c>edit-total</c>, <c>undo</c>), the entries' versions to check
 /// (undo), a short detail for the event, how to record the answer for a replay, and the other sections of the act's scope
 /// (<see cref="Guard"/>: Matter and position), locked and checked against their versions too though none of their lines changes, since
-/// their protected lines fed the act's amounts (§3.5 rule 2).
+/// their protected lines fed the act's amounts (§3.5 rule 2); they are check-only (<see cref="SectionEdit.CheckOnly"/>): nothing of them
+/// is written, so their versions stay as they are.
 /// </summary>
 public sealed record TimePlan(
     IReadOnlyDictionary<Guid, int?> Minutes, string Source, bool Preview, IReadOnlyDictionary<Guid, int>? EntryVersions = null, object? Detail = null,
@@ -266,7 +267,8 @@ internal sealed class PrebillReviewEdits(
 
         // Level 3 and the header's state (§3.8.8): stale, not in review.
         var matterAt = wanted.Select(w => (w.MatterId, w.Position)).Concat(plan?.Guard ?? []).DistinctBy(w => w.Position).ToDictionary(w => w.Position, w => w.MatterId);
-        var edits = matterAt.Select(p => new SectionEdit(p.Key, versions[p.Value])).ToList();
+        var acting = wanted.Select(w => w.Position).ToHashSet();
+        var edits = matterAt.Select(p => new SectionEdit(p.Key, versions[p.Value], CheckOnly: !acting.Contains(p.Key))).ToList();
         switch (await recompute.LockAsync(prebillId, edits, ct))
         {
             case RecomputeStale stale:
