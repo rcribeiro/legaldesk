@@ -35,6 +35,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
     public DbSet<MatterRateTerms> MatterRateTerms => Set<MatterRateTerms>();
     public DbSet<ClientRateDefault> ClientRateDefaults => Set<ClientRateDefault>();
     public DbSet<ClientInstalmentLeadDays> ClientLeadDays => Set<ClientInstalmentLeadDays>();
+    public DbSet<ClientPaymentTerms> ClientPaymentTerms => Set<ClientPaymentTerms>();
     public DbSet<InvoiceNumberingSeries> InvoiceSeries => Set<InvoiceNumberingSeries>();
     public DbSet<InvoiceSeriesReservedRange> InvoiceSeriesReserved => Set<InvoiceSeriesReservedRange>();
     public DbSet<InvoiceSeriesChange> InvoiceSeriesChanges => Set<InvoiceSeriesChange>();
@@ -146,12 +147,18 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
         arrangement.Property(a => a.LegacyId).HasMaxLength(100);
         arrangement.HasIndex(a => new { a.LegacySource, a.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         arrangement.Property(a => a.Version).IsConcurrencyToken();
+        arrangement.JsonColumn(a => a.PaymentTermsJson, this, "payment_terms"); // invoices.md §3.5
+        arrangement.Ignore(a => a.PaymentTerms);
         arrangement.OwnsMany(a => a.Payors, payor =>
         {
             payor.ToTable(this.PortableTable("billing_arrangement_payor"), t =>
             {
                 t.HasRange(this, "share_percent", 0.01m, 100m);
                 t.HasRange(this, "discount_override_percent", -99.99m, 100m);
+                if (this.IsOracle())
+                {
+                    t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_PAYOR_PAYMENT_TERMS_OVERRIDE", "PAYMENT_TERMS_OVERRIDE IS JSON");
+                }
             });
             payor.WithOwner().HasForeignKey("ArrangementId");
             payor.HasKey(p => p.Id);
@@ -167,6 +174,8 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
             payor.Property(p => p.InvoiceLanguageOverride).HasMaxLength(5);
             payor.Property(p => p.CoverLetterLanguageOverride).HasMaxLength(5);
             payor.Property(p => p.DiscountOverride).HasPrecision(5, 2).HasPortableName(this, "discount_override_percent");
+            payor.Property(p => p.PaymentTermsOverrideJson).HasPortableName(this, "payment_terms_override").HasColumnType(this.IsOracle() ? "CLOB" : "jsonb");
+            payor.Ignore(p => p.PaymentTermsOverride);
 
             // Invoice Contacts (ADR-0035 §7, spec §1.2). person_id references Legal's person, and email_id, address_id and
             // phone_id its contact points (never deleted, ADR-0035 §3): cross-module foreign keys written as SQL in the migration.
@@ -459,6 +468,22 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
         leadDays.Property(d => d.UpdatedBy).HasMaxLength(200);
         leadDays.Property(d => d.Version).IsConcurrencyToken();
         leadDays.Ignore(d => d.Empty);
+
+        // A Client's default Payment Terms (invoices.md §3.5); client_id references Legal's client (raw SQL in the migration, ADR-0031).
+        var clientTerms = modelBuilder.Entity<ClientPaymentTerms>();
+        clientTerms.ToTable(this.PortableTable("client_payment_terms"), t =>
+        {
+            t.HasRange(this, "days_national", 0, Domain.PaymentTerms.MaxDays);
+            t.HasRange(this, "days_foreign", 0, Domain.PaymentTerms.MaxDays);
+        });
+        clientTerms.HasKey(t => t.ClientId);
+        clientTerms.Property(t => t.ClientId).ValueGeneratedNever();
+        clientTerms.JsonColumn(t => t.TermsJson, this, "terms");
+        clientTerms.Property(t => t.LegacySource).HasMaxLength(60);
+        clientTerms.Property(t => t.UpdatedBy).HasMaxLength(200);
+        clientTerms.Property(t => t.Version).IsConcurrencyToken();
+        clientTerms.Ignore(t => t.Terms);
+        clientTerms.Ignore(t => t.Empty);
 
         // Invoice Numbering Series (docs/specs/invoices.md §3.3). office_id references Legal's office (raw SQL in the migration, ADR-0031).
         var series = modelBuilder.Entity<InvoiceNumberingSeries>();

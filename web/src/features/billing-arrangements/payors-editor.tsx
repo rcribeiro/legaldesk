@@ -238,7 +238,13 @@ export function PayorsEditor({
                 poNumber: "",
                 // A new Payor is its own primary Invoice Contact, at its main e-mail (ADR-0035 §7).
                 contacts: [contactFrom(p, true)],
-                overrides: { currency: "", invoiceLanguage: "", coverLetterLanguage: "", discount: "" },
+                overrides: {
+                  currency: "",
+                  invoiceLanguage: "",
+                  coverLetterLanguage: "",
+                  discount: "",
+                  paymentTerms: null,
+                },
               },
             ]);
           }}

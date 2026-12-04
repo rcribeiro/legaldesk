@@ -92,3 +92,9 @@ In a firm that used SISJURI, both came from SISJURI's preferences (days ahead of
 ## Fee caps
 
 **Generate pre-bills at a used-up cap** (off by default): on a capped hourly arrangement whose overall cap is fully billed (or reserved by open pre-bills), when on, the pre-bill comes out at zero, with an **Amount over the overall cap** line taking off the fees, and the time becomes billed; when off, the arrangement gets the issue **Fee cap used up** and the time stays unbilled. In a firm that used SISJURI, it came from SISJURI's preference to issue pre-bills when the total cap is exceeded.
+
+## Invoices
+
+**Default due date** (in reais and in a foreign currency, 30 days by default): for a payor with no payment terms of its own, the arrangement's or the client's, the invoice is due that many calendar days after the invoice date, on the next business day. A client can have its own days, in reais and in a foreign currency, on its **Payment terms** card; the invoice's currency picks which. In a firm that used SISJURI, both come from SISJURI's suggested due date preferences, the firm's and each client's.
+
+**Move a due date that falls on a weekend or holiday to the next business day** (on by default): when payment terms find a day of the month or a weekday that is a Saturday, Sunday or holiday of the billing office, the invoice is due on the next business day. Uncheck it to keep the date found, as SISJURI did.

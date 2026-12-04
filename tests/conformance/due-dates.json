@@ -1,0 +1,534 @@
+{
+  "about": "Conformance vectors of PaymentTerms.DueDate (docs/specs/invoices.md §3.5, examples 14 and 15), run by the .NET suite (PaymentTermsConformanceTests) and the browser's (payment-terms.test.ts). issue: the issue date; terms: null for none (SISJURI's old rule: defaultDays calendar days, then the next business day); holidays: the billing office's holidays (weekends are never business days); moveToBusinessDay: the Tenant Setting billing.dueDateNextBusinessDay (absent: off, SISJURI's behaviour); expected: the due date. defaultDays: PaymentTerms.DefaultDays, the days of the old rule by the Invoice's currency (Client's, else the Tenant's). 2027-01-01 is a Friday.",
+  "cases": [
+    {
+      "name": "Example 14: 10 days, then day 15 or 30",
+      "issue": "2027-01-05",
+      "terms": {
+        "daysAfterIssue": 10,
+        "businessDays": false,
+        "monthDays": [
+          15,
+          30
+        ],
+        "monthDaysBusiness": false,
+        "weekdays": [],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-01-15"
+    },
+    {
+      "name": "Example 14: no day left in the month, the smallest of the next",
+      "issue": "2027-01-21",
+      "terms": {
+        "daysAfterIssue": 10,
+        "businessDays": false,
+        "monthDays": [
+          15,
+          30
+        ],
+        "monthDaysBusiness": false,
+        "weekdays": [],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-02-15"
+    },
+    {
+      "name": "Example 15: no terms, the Tenant's 30 days",
+      "issue": "2027-01-05",
+      "terms": null,
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-02-04"
+    },
+    {
+      "name": "No terms, landing on a Sunday: the next business day",
+      "issue": "2027-01-08",
+      "terms": null,
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-02-08"
+    },
+    {
+      "name": "No terms, the next business day after a holiday",
+      "issue": "2027-01-08",
+      "terms": null,
+      "defaultDays": 30,
+      "holidays": [
+        "2027-02-08"
+      ],
+      "expected": "2027-02-09"
+    },
+    {
+      "name": "Calendar days on a Saturday: the next business day",
+      "issue": "2027-01-06",
+      "terms": {
+        "daysAfterIssue": 10,
+        "businessDays": false,
+        "monthDays": [],
+        "monthDaysBusiness": false,
+        "weekdays": [],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-01-18"
+    },
+    {
+      "name": "Business days skip the weekend",
+      "issue": "2027-01-05",
+      "terms": {
+        "daysAfterIssue": 5,
+        "businessDays": true,
+        "monthDays": [],
+        "monthDaysBusiness": false,
+        "weekdays": [],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-01-12"
+    },
+    {
+      "name": "Business days skip a holiday of the office",
+      "issue": "2027-01-05",
+      "terms": {
+        "daysAfterIssue": 5,
+        "businessDays": true,
+        "monthDays": [],
+        "monthDaysBusiness": false,
+        "weekdays": [],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [
+        "2027-01-07"
+      ],
+      "expected": "2027-01-13"
+    },
+    {
+      "name": "Day 31 in February is its last day, kept even on a Sunday",
+      "issue": "2027-02-10",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [
+          31
+        ],
+        "monthDaysBusiness": false,
+        "weekdays": [],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-02-28"
+    },
+    {
+      "name": "Day 30 in February with business days: the previous business day of the month",
+      "issue": "2027-02-10",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [
+          30
+        ],
+        "monthDaysBusiness": true,
+        "weekdays": [],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-02-26"
+    },
+    {
+      "name": "Month day on a Saturday with business days: the next business day",
+      "issue": "2027-03-01",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [
+          6
+        ],
+        "monthDaysBusiness": true,
+        "weekdays": [],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-03-08"
+    },
+    {
+      "name": "Next month shorter than the day: its last day, then the next business day",
+      "issue": "2027-01-30",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [
+          29
+        ],
+        "monthDaysBusiness": false,
+        "weekdays": [],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-03-01"
+    },
+    {
+      "name": "Weekday: the first Friday on or after the reference",
+      "issue": "2027-01-05",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [],
+        "monthDaysBusiness": false,
+        "weekdays": [
+          "Friday"
+        ],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-01-08"
+    },
+    {
+      "name": "Weekdays: the reference date is one of them",
+      "issue": "2027-01-08",
+      "terms": {
+        "daysAfterIssue": 3,
+        "businessDays": false,
+        "monthDays": [],
+        "monthDaysBusiness": false,
+        "weekdays": [
+          "Monday",
+          "Thursday"
+        ],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-01-11"
+    },
+    {
+      "name": "Weekday on a holiday is kept",
+      "issue": "2027-01-11",
+      "terms": {
+        "daysAfterIssue": 2,
+        "businessDays": false,
+        "monthDays": [],
+        "monthDaysBusiness": false,
+        "weekdays": [
+          "Wednesday"
+        ],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [
+        "2027-01-13"
+      ],
+      "expected": "2027-01-13"
+    },
+    {
+      "name": "Last Friday of the month",
+      "issue": "2027-01-05",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [],
+        "monthDaysBusiness": false,
+        "weekdays": [
+          "Friday"
+        ],
+        "lastWeekOfMonth": true
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-01-29"
+    },
+    {
+      "name": "Last Friday already passed: the next month's",
+      "issue": "2027-01-30",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [],
+        "monthDaysBusiness": false,
+        "weekdays": [
+          "Friday"
+        ],
+        "lastWeekOfMonth": true
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-02-26"
+    },
+    {
+      "name": "Zero days on a Saturday: the next business day",
+      "issue": "2027-01-09",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [],
+        "monthDaysBusiness": false,
+        "weekdays": [],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-01-11"
+    },
+    {
+      "name": "Zero days, month day today",
+      "issue": "2027-01-15",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [
+          15
+        ],
+        "monthDaysBusiness": false,
+        "weekdays": [],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-01-15"
+    },
+    {
+      "name": "December to January: day 15 of the next year",
+      "issue": "2026-12-20",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [
+          15
+        ],
+        "monthDaysBusiness": false,
+        "weekdays": [],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-01-15"
+    },
+    {
+      "name": "December to January: day 15 of the next year is a holiday, the next business day",
+      "issue": "2026-12-20",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [
+          15
+        ],
+        "monthDaysBusiness": false,
+        "weekdays": [],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [
+        "2027-01-15"
+      ],
+      "expected": "2027-01-18"
+    },
+    {
+      "name": "Business month day falls into a shorter next month: its last day is a Sunday and the Monday a holiday",
+      "issue": "2027-01-30",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [
+          29
+        ],
+        "monthDaysBusiness": true,
+        "weekdays": [],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [
+        "2027-03-01"
+      ],
+      "expected": "2027-03-02"
+    },
+    {
+      "name": "Last Monday or Friday: the later of the two at the month's end",
+      "issue": "2027-03-27",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [],
+        "monthDaysBusiness": false,
+        "weekdays": [
+          "Monday",
+          "Friday"
+        ],
+        "lastWeekOfMonth": true
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-03-29"
+    },
+    {
+      "name": "Last Monday or Friday already passed: the next month's",
+      "issue": "2027-01-30",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [],
+        "monthDaysBusiness": false,
+        "weekdays": [
+          "Monday",
+          "Friday"
+        ],
+        "lastWeekOfMonth": true
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-02-26"
+    },
+    {
+      "name": "Last Friday on the reference date itself is kept, never before it",
+      "issue": "2027-01-29",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [],
+        "monthDaysBusiness": false,
+        "weekdays": [
+          "Friday"
+        ],
+        "lastWeekOfMonth": true
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "expected": "2027-01-29"
+    },
+    {
+      "name": "Setting on: a weekday on a holiday moves to the next business day",
+      "issue": "2027-01-11",
+      "terms": {
+        "daysAfterIssue": 2,
+        "businessDays": false,
+        "monthDays": [],
+        "monthDaysBusiness": false,
+        "weekdays": [
+          "Wednesday"
+        ],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [
+        "2027-01-13"
+      ],
+      "moveToBusinessDay": true,
+      "expected": "2027-01-14"
+    },
+    {
+      "name": "Setting on: day 31 in February on a Sunday moves to Monday",
+      "issue": "2027-02-10",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [
+          31
+        ],
+        "monthDaysBusiness": false,
+        "weekdays": [],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "moveToBusinessDay": true,
+      "expected": "2027-03-01"
+    },
+    {
+      "name": "Setting on: last Friday on a holiday moves to the next business day",
+      "issue": "2027-01-05",
+      "terms": {
+        "daysAfterIssue": 0,
+        "businessDays": false,
+        "monthDays": [],
+        "monthDaysBusiness": false,
+        "weekdays": [
+          "Friday"
+        ],
+        "lastWeekOfMonth": true
+      },
+      "defaultDays": 30,
+      "holidays": [
+        "2027-01-29"
+      ],
+      "moveToBusinessDay": true,
+      "expected": "2027-02-01"
+    },
+    {
+      "name": "Setting on: a business day found stays",
+      "issue": "2027-01-05",
+      "terms": {
+        "daysAfterIssue": 10,
+        "businessDays": false,
+        "monthDays": [
+          15,
+          30
+        ],
+        "monthDaysBusiness": false,
+        "weekdays": [],
+        "lastWeekOfMonth": false
+      },
+      "defaultDays": 30,
+      "holidays": [],
+      "moveToBusinessDay": true,
+      "expected": "2027-01-15"
+    }
+  ],
+  "defaultDays": [
+    {
+      "name": "Functional Currency: the Client's national days",
+      "foreignCurrency": false,
+      "clientNational": 10,
+      "clientForeign": 60,
+      "tenantNational": 30,
+      "tenantForeign": 45,
+      "expected": 10
+    },
+    {
+      "name": "Another currency: the Client's foreign-currency days",
+      "foreignCurrency": true,
+      "clientNational": 10,
+      "clientForeign": 60,
+      "tenantNational": 30,
+      "tenantForeign": 45,
+      "expected": 60
+    },
+    {
+      "name": "Another currency, the Client has only national days: the Tenant's foreign-currency days",
+      "foreignCurrency": true,
+      "clientNational": 10,
+      "clientForeign": null,
+      "tenantNational": 30,
+      "tenantForeign": 45,
+      "expected": 45
+    },
+    {
+      "name": "Functional Currency, the Client has only foreign-currency days: the Tenant's national days",
+      "foreignCurrency": false,
+      "clientNational": null,
+      "clientForeign": 60,
+      "tenantNational": 30,
+      "tenantForeign": 45,
+      "expected": 30
+    },
+    {
+      "name": "No Client days: the Tenant's by currency",
+      "foreignCurrency": true,
+      "clientNational": null,
+      "clientForeign": null,
+      "tenantNational": 30,
+      "tenantForeign": 45,
+      "expected": 45
+    }
+  ]
+}

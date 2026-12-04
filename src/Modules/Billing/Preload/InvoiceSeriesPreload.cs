@@ -176,10 +176,6 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
         var now = clock.Now;
         var legacyKeys = reserved.SelectMany(p => p.Value.Select(x => RangeKey(p.Key, x))).ToHashSet(StringComparer.Ordinal);
         var existing = await db.InvoiceSeries.Include(s => s.Reserved).ToListAsync(ct); // ≤ 200 series
-        // Series whose ceiling a Tenant Admin changed (history "changed … last a → b"): a re-run keeps that ceiling.
-        var userCeilings = (await db.InvoiceSeriesChanges.AsNoTracking()
-            .Where(c => c.Action == "changed" && c.Detail != null && (c.Detail.StartsWith("last ") || c.Detail.Contains("; last ")))
-            .Select(c => c.SeriesId).Distinct().ToListAsync(ct)).ToHashSet();
         foreach (var w in wanted)
         {
             var legacyKey = $"sisjuri:{Show(w.Code)}/{w.Document}/{w.Kind}";
@@ -194,7 +190,8 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
                 db.InvoiceSeriesChanges.Add(InvoiceSeriesChange.Of(series.Id, "preloaded", Detail(w.Highest, series.NextNumber), User, now));
                 report.CountCreated();
             }
-            else if (series.ApplyLegacy(w.First, userCeilings.Contains(series.Id) ? series.LastNumber : w.Last, w.Highest, next, User, now))
+            // A ceiling a Tenant Admin set stays.
+            else if (series.ApplyLegacy(w.First, series.LastNumberSetByUser ? series.LastNumber : w.Last, w.Highest, next, User, now))
             {
                 db.InvoiceSeriesChanges.Add(InvoiceSeriesChange.Of(series.Id, "preloaded", Detail(w.Highest, series.NextNumber), User, now));
                 report.CountUpdated();
@@ -221,13 +218,13 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
         db.ChangeTracker.Clear();
     }
 
-    private sealed record Band(SeriesKind Kind, long First, long? Last);
+    internal sealed record Band(SeriesKind Kind, long First, long? Last);
 
     /// <summary>
     /// The office's bands from its preferences (ATU:10562-10790): standard always, each other band from its first number up to the next
     /// band's first number − 1. All three together is refused by SISJURI (-20051, ATU:10788-10789): a Problem here.
     /// </summary>
-    private static List<Band> Bands(long code, Dictionary<string, (string? General, Dictionary<long, string> ByOffice)> preferences, EntityReport report)
+    internal static List<Band> Bands(long code, Dictionary<string, (string? General, Dictionary<long, string> ByOffice)> preferences, EntityReport report)
     {
         string? Pref(string name) =>
             preferences.TryGetValue(name, out var p) ? (p.ByOffice.TryGetValue(code, out var own) ? own : p.General)?.Trim() : null;
@@ -270,7 +267,10 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
 
         // With foreign currency and expenses both apart, SISJURI numbers foreign-currency expense-only invoices from NUMINIFATDESP +
         // NUMINIFATINTER up (ATU:10729-10738): the highest band stops below it, so its next number never jumps into those numbers.
-        long? top = On("DIFNUMFATINTER") && On("DIFNUMFATDESP") ? Start("NUMINIFATDESP") + Start("NUMINIFATINTER") - 1 : null;
+        // A start of 0 (SISJURI's NVL default) means that band isn't used: no ceiling from it (the checks above already refuse a band
+        // that is on with no start above 1).
+        var (desp, inter) = (Start("NUMINIFATDESP"), Start("NUMINIFATINTER"));
+        long? top = On("DIFNUMFATINTER") && On("DIFNUMFATDESP") && desp > 0 && inter > 0 ? desp + inter - 1 : null;
         var ordered = separate.OrderBy(s => s.First).ToList();
         var bands = new List<Band> { new(SeriesKind.Standard, 1, ordered.Count > 0 ? ordered[0].First - 1 : top) };
         for (var i = 0; i < ordered.Count; i++)

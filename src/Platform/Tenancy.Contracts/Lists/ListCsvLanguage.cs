@@ -220,6 +220,7 @@ public sealed class ListCsvLanguage
         ["instalment_number"] = ["Número da parcela", "Installment number", "Número de la cuota"],
         ["instalment_reference"] = ["Referência da parcela", "Installment reference", "Referencia de la cuota"],
         ["instalments_need_approval"] = ["Parcelas exigem aprovação", "Installments need approval", "Las cuotas requieren aprobación"],
+        ["payment_terms"] = ["Condição de vencimento", "Payment terms", "Condiciones de pago"],
         ["invoice_category"] = ["Categoria na fatura", "Invoice category", "Categoría en la factura"],
         ["kind"] = ["Tipo", "Type", "Tipo"],
         ["latest_version"] = ["Versão mais recente", "Latest version", "Versión más reciente"],

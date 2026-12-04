@@ -57,6 +57,9 @@ public sealed class InvoiceNumberingSeries : IVersioned
     /// <summary>The ceiling (inclusive): a number above it is never taken (<c>series-exhausted</c>). Null: none.</summary>
     public long? LastNumber { get; private set; }
 
+    /// <summary>A Tenant Admin set <see cref="LastNumber"/>: a Pre-load re-run keeps it (invoices.md §6.3).</summary>
+    public bool LastNumberSetByUser { get; private set; }
+
     /// <summary>The highest number issued in this series (here or in the legacy system), null when none: the floor of <see cref="NextNumber"/>.</summary>
     public long? HighestIssued { get; private set; }
 
@@ -115,6 +118,7 @@ public sealed class InvoiceNumberingSeries : IVersioned
         {
             changes.Add($"last {Show(LastNumber)} → {Show(lastNumber)}");
             LastNumber = lastNumber;
+            LastNumberSetByUser = true;
         }
 
         var newPrefix = Normalize(prefix);

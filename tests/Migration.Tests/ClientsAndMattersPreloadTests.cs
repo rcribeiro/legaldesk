@@ -133,7 +133,8 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         var issues = (await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.Entity != "professional" && i.Entity != "time-entry" && i.Entity != "work-group" && i.Entity != "firm-holiday"
                 && i.Entity != "rate-table" && i.Entity != "rate-rule" && i.Entity != "matter-rate-terms" && i.Entity != "time-entry-valuation" && i.Entity != "fixed-fee-instalment" && i.Entity != "scheduled-vacation" && i.Entity != "shared-entry" && i.Entity != "narrative-shortcut"
                 && i.Entity != "currency" && i.Entity != "exchange-rate" && i.Entity != "correction-index").ToListAsync(ct)) // other steps' own tests check theirs
-            .Where(i => !LegalDesk.Modules.Legal.Contracts.MatterPayorIssues.RaisedByBillingPreload.Contains(i.Code)).ToList();
+            .Where(i => !LegalDesk.Modules.Legal.Contracts.MatterPayorIssues.RaisedByBillingPreload.Contains(i.Code))
+            .Where(i => i.Code != "payment-terms-invalid").ToList(); // Billing's Payment Terms step (PaymentTermsPreloadTests)
         Assert.Equal(
             ["client:client-group-not-found", "client:close-date-inferred", "client:responsible-partner-not-found", "matter:close-date-inferred",
              "matter:duplicate-title", "matter:office-not-found", "matter:reviewer-not-found", "matter:reviewer-not-migrated", "office:office-municipality-not-found", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
@@ -230,8 +231,8 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.Subset(reconciliation.Keys.ToHashSet(), new HashSet<string> { "client", "matter", "person" });
         // Periods, the Professional references (fields of migrated rows, step 205), the Matters' other reviewers and review routes, the
         // rates rebuilt from SISJURI's monthly rows, the valuation and Pre-bill Parity Runs (comparisons, no records) and SISJURI's groups of
-        // Casos are not one record per legacy row, nor are the fixed-fee preferences (a few settings) or the invoice series (a few per office).
-        string[] rebuilt = ["professional-period", "client-professionals", "matter-professionals", "matter-reviewers", "matter-review-route", "rate-table-version", "matter-rate-terms", "rate-rule", "valuation-parity", "prebill-parity", "billing-group", "fixed-fee-setting", "billing-cap", "invoice-series"];
+        // Casos are not one record per legacy row, nor are the fixed-fee preferences (a few settings) the invoice series (a few per office) or the Payment Terms (per Client and Caso, then per arrangement).
+        string[] rebuilt = ["professional-period", "client-professionals", "matter-professionals", "matter-reviewers", "matter-review-route", "rate-table-version", "matter-rate-terms", "rate-rule", "valuation-parity", "prebill-parity", "billing-group", "fixed-fee-setting", "billing-cap", "invoice-series", "payment-terms"];
         Assert.All(reconciliation.Values.Where(r => !rebuilt.Contains(r.Entity)), r => Assert.True(r.Balanced, r.Entity));
         Assert.All(rebuilt.Where(reconciliation.ContainsKey), e => Assert.Null(reconciliation[e].Balanced));
         if (reconciliation.TryGetValue("professional-period", out var periods))

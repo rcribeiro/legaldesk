@@ -225,6 +225,29 @@ public sealed class BillingArrangement : IVersioned
     /// <summary>Its instalments need approval before a Pre-bill bills them (LegalDesk 12 <c>REQUER_APROVACAO_PARCELAS</c>, SISJURI <c>APROVAR_PARCELAS</c>).</summary>
     public bool InstalmentsNeedApproval { get; private set; }
 
+    /// <summary>
+    /// The arrangement's Payment Terms (glossary; docs/specs/invoices.md §3.5), as JSON (<see cref="PaymentTermsCodec"/>): copied from the
+    /// Client's default when the arrangement is created; null means the Tenant's default days (<c>billing.defaultDueDays.*</c>).
+    /// </summary>
+    public string? PaymentTermsJson { get; private set; }
+
+    public PaymentTerms? PaymentTerms => PaymentTermsCodec.Read(PaymentTermsJson);
+
+    /// <summary>A User set the Payment Terms: the Pre-load leaves them alone from then on (ADR-0017).</summary>
+    public bool PaymentTermsSetByUser { get; private set; }
+
+    /// <summary>Sets the Payment Terms (null: none); true when they changed.</summary>
+    public bool SetPaymentTerms(PaymentTerms? terms)
+    {
+        if (PaymentTermsCodec.Same(PaymentTermsJson, terms))
+        {
+            return false;
+        }
+
+        PaymentTermsJson = PaymentTermsCodec.Write(terms);
+        return true;
+    }
+
     /// <summary>Misto excess terms (spec billing-methods-m3.md §3.2), columns prefixed excess_.</summary>
     public ExcessTerms Excess
     {
@@ -488,6 +511,12 @@ public sealed class BillingArrangement : IVersioned
             ExchangeRateDate = rateDate;
         }
 
+        if (data.PaymentTerms is { } paymentTerms)
+        {
+            SetPaymentTerms(paymentTerms.Value);
+            PaymentTermsSetByUser = true;
+        }
+
         if (data.Presentation is { } p)
         {
             Presentation = p.Mode;
@@ -709,6 +738,11 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
     /// </summary>
     public decimal? DiscountOverride { get; private set; }
 
+    /// <summary>The Payor's own Payment Terms (invoices.md §3.5), as JSON; null means the arrangement's.</summary>
+    public string? PaymentTermsOverrideJson { get; private set; }
+
+    public PaymentTerms? PaymentTermsOverride => PaymentTermsCodec.Read(PaymentTermsOverrideJson);
+
     /// <summary>
     /// Who receives this Payor's Invoice (glossary: Invoice Contact; ADR-0035 §7): exactly one primary (the addressee, "A/C"),
     /// the others copied, in <see cref="InvoiceContact.SortOrder"/>.
@@ -717,7 +751,8 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
 
     /// <summary>Whether any override is set: the arrangement warns "N pagadores têm valores próprios".</summary>
     public bool HasOverrides =>
-        CurrencyOverride is not null || InvoiceLanguageOverride is not null || CoverLetterLanguageOverride is not null || DiscountOverride is not null;
+        CurrencyOverride is not null || InvoiceLanguageOverride is not null || CoverLetterLanguageOverride is not null || DiscountOverride is not null
+        || PaymentTermsOverrideJson is not null;
 
     internal void Set(PayorData data, DateTimeOffset now)
     {
@@ -730,6 +765,10 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
             DiscountOverride = o.Discount;
             InvoiceLanguageOverride = o.InvoiceLanguage;
             CoverLetterLanguageOverride = o.CoverLetterLanguage;
+            if (!PaymentTermsCodec.Same(PaymentTermsOverrideJson, o.PaymentTerms))
+            {
+                PaymentTermsOverrideJson = PaymentTermsCodec.Write(o.PaymentTerms); // values, not text: jsonb returns its own form
+            }
         }
 
         if (data.Contacts is { } contacts)
@@ -796,6 +835,7 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
         CurrencyOverride ??= other.CurrencyOverride;
         InvoiceLanguageOverride ??= other.InvoiceLanguageOverride;
         CoverLetterLanguageOverride ??= other.CoverLetterLanguageOverride;
+        PaymentTermsOverrideJson ??= other.PaymentTermsOverrideJson;
         var discarded = other.DiscountOverride is { } d && d != DiscountOverride
             ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"discount {d:0.00}% of the merged Payor discarded; kept {(DiscountOverride is { } k ? $"{k:0.00}%" : "the arrangement's")}")
             : null;
@@ -864,6 +904,10 @@ public static class PayorTerms
         payor.DiscountOverride is { } own
             ? new EffectiveDiscount(own, EffectiveOrigin.Payor)
             : new EffectiveDiscount(arrangement.StandardDiscountIn(month)?.Value, EffectiveOrigin.Arrangement));
+
+    /// <summary>The Payment Terms of this Payor's Invoices (invoices.md §3.5): its own, else the arrangement's; null means the Tenant's default days.</summary>
+    public static Effective<PaymentTerms> PaymentTermsOf(BillingArrangement arrangement, ArrangementPayor payor) =>
+        Pick(payor.PaymentTermsOverride, arrangement.PaymentTerms);
 
     private static Effective<T> Pick<T>(T? own, T? arrangement) =>
         own is not null ? new(own, EffectiveOrigin.Payor) : new(arrangement, EffectiveOrigin.Arrangement);
@@ -969,7 +1013,8 @@ public static class Months
 public sealed record ArrangementData(
     string Name, Guid? FeeTypeId, string Currency, string InvoiceLanguage, string? CoverLetterLanguage, string? Narrative, string? Notes,
     FixedFeeTerms? FixedFee = null, bool? InstalmentsNeedApproval = null, IReadOnlyList<DiscountData>? Discounts = null,
-    PresentationData? Presentation = null, ExcessTerms? Excess = null, MinimumTerms? Minimum = null, CapTerms? Caps = null, BillingStop? Stopped = null)
+    PresentationData? Presentation = null, ExcessTerms? Excess = null, MinimumTerms? Minimum = null, CapTerms? Caps = null, BillingStop? Stopped = null,
+    PaymentTermsChange? PaymentTerms = null)
 {
     /// <summary>"Data do câmbio"; null keeps what the arrangement has.</summary>
     public ExchangeRateDate? ExchangeRateDate { get; init; }
@@ -985,6 +1030,9 @@ public enum ExchangeRateDate
     /// <summary>The Pre-bill's date: the rate the Pre-bill froze.</summary>
     PrebillDate,
 }
+
+/// <summary>Payment Terms as sent: null <see cref="ArrangementData.PaymentTerms"/> keeps them; a change with a null value removes them.</summary>
+public sealed record PaymentTermsChange(PaymentTerms? Value);
 
 /// <summary>
 /// Billing Stopped per Item Kind (glossary; spec billing-arrangements.md §4.4): each kind's reason, null when it is billed. Reasons are
@@ -1015,7 +1063,8 @@ public sealed record PayorData(
     Guid PersonId, Guid? AddressId, decimal Share, string? PoNumber = null, PayorOverrides? Overrides = null, IReadOnlyList<InvoiceContactData>? Contacts = null);
 
 /// <summary>A Payor's own values (spec §1.2): null means the arrangement's.</summary>
-public sealed record PayorOverrides(string? Currency = null, string? InvoiceLanguage = null, string? CoverLetterLanguage = null, decimal? Discount = null);
+public sealed record PayorOverrides(
+    string? Currency = null, string? InvoiceLanguage = null, string? CoverLetterLanguage = null, decimal? Discount = null, PaymentTerms? PaymentTerms = null);
 
 /// <summary>An Invoice Contact as sent: blank e-mail or phone means the Person's main one; blank address, the Payor's billing address.</summary>
 public sealed record InvoiceContactData(Guid PersonId, Guid? EmailId = null, Guid? AddressId = null, Guid? PhoneId = null, bool Primary = false);

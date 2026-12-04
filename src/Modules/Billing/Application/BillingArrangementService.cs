@@ -56,6 +56,7 @@ internal sealed partial class BillingArrangementService(
         .Boolean("active", a => a.Active)
         .Boolean("instalmentsNeedApproval", a => a.InstalmentsNeedApproval)
         .Enum("exchangeRateDate", a => a.ExchangeRateDate)
+        .Boolean("hasPaymentTerms", a => a.PaymentTermsJson != null) // invoices.md §3.5: the detail is a structured value, not filterable
         .Code("fixedCurrency", a => a.FixedCurrency)
         .Date("fixedFirstDueDate", a => a.FixedFirstDueDate)
         .Date("fixedReferenceEnd", a => a.FixedReferenceEnd)
@@ -125,6 +126,7 @@ internal sealed partial class BillingArrangementService(
             ("fixed_correction_rate_from", r => r.A.FixedCorrectionRateFrom), ("fixed_correction_rate_to", r => r.A.FixedCorrectionRateTo),
             ("fixed_open_ended", r => r.A.FixedOpenEnded), ("instalments_need_approval", r => r.A.InstalmentsNeedApproval),
             ("exchange_rate_date", r => r.A.ExchangeRateDate),
+            ("payment_terms", r => PaymentTermsCodec.Summary(r.A.PaymentTerms)),
             ("excess_frequency_months", r => r.A.ExcessFrequencyMonths), ("excess_allowance_kind", r => r.A.ExcessAllowanceKind),
             ("excess_allowance_value", r => r.A.ExcessAllowanceValue), ("excess_allowance_hours", r => r.A.ExcessAllowanceHours),
             ("minimum_variant", r => r.A.MinimumVariant), ("minimum_discount_percent", r => r.A.MinimumDiscountPercent),
@@ -258,6 +260,12 @@ internal sealed partial class BillingArrangementService(
         var code = (await db.NextAsync(CodeCounter, ct)).ToString(CultureInfo.InvariantCulture);
         var arrangement = BillingArrangement.Create(clientId, code, data, payors, actor.Login, clock.Now);
         arrangement.MarkPayorsChangedByUser(); // made by a User: never the Pre-load's to replace
+        if (data.PaymentTerms is null)
+        {
+            // A new arrangement copies the Client's default Payment Terms (invoices.md §3.5, ADR-0045 note of 2026-11-30).
+            arrangement.SetPaymentTerms(await ClientPaymentTermsService.DefaultOfAsync(db, clientId, ct));
+        }
+
         db.Arrangements.Add(arrangement);
         db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.Created, null, null, actor.Login, clock.Now));
         await db.SaveChangesAsync(ct);
@@ -370,6 +378,12 @@ internal sealed partial class BillingArrangementService(
         if (currencyConfirmed)
         {
             await dataIssues.ResolveAsync(BillingDataIssues.Arrangement, arrangement.Id, [BillingDataIssues.CurrencyNotIso], actor.Login, ct);
+        }
+
+        if (data.PaymentTerms is not null)
+        {
+            // The User set the Payment Terms (or removed them): the legacy terms that couldn't be read are settled (ADR-0028).
+            await dataIssues.ResolveAsync(BillingDataIssues.Arrangement, arrangement.Id, [BillingDataIssues.PaymentTermsInvalid], actor.Login, ct);
         }
 
         await ResolveRepairedAsync(arrangement.Id, actor.Login, ct);
@@ -1133,6 +1147,11 @@ internal sealed partial class BillingArrangementService(
         problems.AddRange(ValidateDiscounts(data.Discounts, coveredMatters));
         problems.AddRange(ValidatePresentation(data.Presentation, coveredMatters));
         problems.AddRange(ValidateStopped(data.Stopped));
+        if (data.PaymentTerms?.Value is { } paymentTerms)
+        {
+            problems.AddRange(paymentTerms.Problems("paymentTerms").Select(p => new FieldProblem(p.Path, p.Code, PaymentTermsMessage(p.Code))));
+        }
+
         problems.AddRange(await ValidatePayorsAsync(payors, ct));
         return problems;
     }
@@ -1149,6 +1168,12 @@ internal sealed partial class BillingArrangementService(
     };
 
     /// <summary>Spec §4.1: each value that is there is valid; what is missing only keeps the arrangement incomplete.</summary>
+    internal static string PaymentTermsMessage(string code) => code switch
+    {
+        "month-days-or-weekdays" => "Choose days of the month or weekdays, not both.",
+        _ => "Days after issue from 0 to 365; days of the month from 1 to 31; each day or weekday once.",
+    };
+
     private static IEnumerable<FieldProblem> ValidateFixedFee(FixedFeeTerms t)
     {
         if (t.BaseValue is { } v && (v <= 0 || decimal.Round(v, 2) != v || v > 999_999_999_999m))
@@ -1360,6 +1385,11 @@ internal sealed partial class BillingArrangementService(
                     problems.Add(new($"payors[{i}].overrides.discount", "invalid-value", "A percentage from -99.99 (a surcharge) to 100.00, not zero, with up to two decimals."));
                 }
 
+                if (o.PaymentTerms is { } own)
+                {
+                    problems.AddRange(own.Problems($"payors[{i}].overrides.paymentTerms").Select(p => new FieldProblem(p.Path, p.Code, PaymentTermsMessage(p.Code))));
+                }
+
                 foreach (var (field, language) in new[] { ("invoiceLanguage", o.InvoiceLanguage), ("coverLetterLanguage", o.CoverLetterLanguage) })
                 {
                     if (language is not null && !BillingArrangement.Languages.Contains(language))
@@ -1545,7 +1575,8 @@ internal sealed partial class BillingArrangementService(
                     string.IsNullOrWhiteSpace(o.Currency) ? null : o.Currency.Trim().ToUpperInvariant(),
                     string.IsNullOrWhiteSpace(o.InvoiceLanguage) ? null : o.InvoiceLanguage,
                     string.IsNullOrWhiteSpace(o.CoverLetterLanguage) ? null : o.CoverLetterLanguage,
-                    o.Discount)
+                    o.Discount,
+                    o.PaymentTerms)
                 : null,
         }).ToList();
         var missing = payors.Where(p => p.AddressId is null).Select(p => p.PersonId).Distinct().ToList();
@@ -1671,7 +1702,7 @@ internal sealed partial class BillingArrangementService(
                 p.Id, p.PersonId, people.GetValueOrDefault(p.PersonId)?.Name, p.AddressId,
                 (addresses.GetValueOrDefault(p.PersonId) ?? []).FirstOrDefault(x => x.Id == p.AddressId)?.Label, p.Share, p.PoNumber,
                 addresses.GetValueOrDefault(p.PersonId) ?? [],
-                new PayorOverrides(p.CurrencyOverride, p.InvoiceLanguageOverride, p.CoverLetterLanguageOverride, p.DiscountOverride), PayorTerms.Resolve(a, p, clock.Today),
+                new PayorOverrides(p.CurrencyOverride, p.InvoiceLanguageOverride, p.CoverLetterLanguageOverride, p.DiscountOverride, p.PaymentTermsOverride), PayorTerms.Resolve(a, p, clock.Today),
                 p.Contacts.OrderByDescending(c => c.IsPrimary).ThenBy(c => c.SortOrder).Select(c => ContactView(c, people, points)).ToList())).ToList(),
             a.Coverage.OrderBy(c => found.GetValueOrDefault(c.MatterId)?.Number.PadLeft(10, '0')).ThenBy(c => c.ItemKind).ThenBy(c => c.FromMonth)
                 .Select(c => new CoverageView(c.Id, c.MatterId, found.GetValueOrDefault(c.MatterId)?.Number, found.GetValueOrDefault(c.MatterId)?.Title,
@@ -1682,6 +1713,7 @@ internal sealed partial class BillingArrangementService(
             a.Excess, a.Minimum, a.Caps, CapStateView.Of(a.CapOverallAmount, a.CapOpeningConsumed, a.CapLegacyConsumed, a.CapsFromPreload, a.CapReserved, a.CarriedBalance),
             a.Stopped, a.StoppedFromPreload)
         {
+            PaymentTerms = a.PaymentTerms,
             CurrencyCheck = a.CurrencyCheck,
             CapCurrencyCheck = a.CapCurrencyCheck,
             ExchangeRateDate = a.ExchangeRateDate,
@@ -1757,6 +1789,7 @@ internal sealed partial class BillingArrangementService(
             ["fixedFee"] = FixedFeeText(a.FixedFee),
             ["instalmentsNeedApproval"] = a.InstalmentsNeedApproval ? "yes" : "no",
             ["exchangeRateDate"] = a.ExchangeRateDate.ToString(),
+            ["paymentTerms"] = PaymentTermsCodec.Summary(a.PaymentTerms) ?? "",
             ["excess"] = a.Excess.IsEmpty ? "" : $"every {a.ExcessFrequencyMonths} months, allowance {a.ExcessAllowanceKind} {(a.ExcessAllowanceKind == AllowanceKind.Hours ? a.ExcessAllowanceHours : a.ExcessAllowanceValue)}",
             ["minimum"] = a.MinimumVariant is null ? "" : $"{a.MinimumVariant} {a.MinimumDiscountPercent?.ToString("0.00", CultureInfo.InvariantCulture)}{a.MinimumAllowanceHours?.ToString("0.##", CultureInfo.InvariantCulture)}".Trim(),
             ["caps"] = a.CapOverallAmount is null && a.CapInvoiceAmount is null ? ""
@@ -1864,6 +1897,9 @@ public sealed record ArrangementView(
     public ExchangeRateDate ExchangeRateDate { get; init; }
 
     public MinimumPendingView? MinimumPending { get; init; }
+
+    /// <summary>The arrangement's Payment Terms (invoices.md §3.5); null: the Tenant's default days.</summary>
+    public PaymentTerms? PaymentTerms { get; init; }
 }
 
 /// <summary>

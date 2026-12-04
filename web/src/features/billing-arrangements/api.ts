@@ -1,4 +1,5 @@
 import type { Locale } from "@/i18n/locale";
+import type { PaymentTerms } from "./payment-terms";
 
 /** Shapes of the Fee Types API (src/Modules/Billing/Api/FeeTypeEndpoints.cs). */
 export type BillingMethod =
@@ -85,6 +86,8 @@ export type PayorOverrides = {
   coverLetterLanguage: string | null;
   /** The Payor's own discount (%), replacing the arrangement's percentage discounts on its share. */
   discount: number | null;
+  /** The Payor's own Payment Terms (docs/specs/invoices.md §3.5); null: the arrangement's. */
+  paymentTerms: PaymentTerms | null;
 };
 
 export type EffectiveOrigin = "Arrangement" | "Payor";
@@ -271,6 +274,8 @@ export type Arrangement = {
   instalmentsNeedApproval: boolean;
   /** "Data do câmbio" (prebill-review §3.10): the date whose exchange rate the invoice issue proposes. */
   exchangeRateDate?: "IssueDate" | "PrebillDate";
+  /** The arrangement's Payment Terms; null: the firm's default days. */
+  paymentTerms: PaymentTerms | null;
   discounts: Discount[];
   presentation: Presentation;
   excess: ExcessTerms;

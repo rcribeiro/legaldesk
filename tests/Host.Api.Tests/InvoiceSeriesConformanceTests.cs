@@ -79,4 +79,32 @@ public sealed class InvoiceSeriesConformanceTests
             Assert.Equal(free, taken);
         }
     }
+
+    /// <summary>
+    /// SISJURI's bands per office (§6.3; ATU:10562-10790): with foreign currency and expenses both apart the highest band stops below
+    /// the foreign-currency expense band (NUMINIFATDESP + NUMINIFATINTER); a start of 0 (SISJURI's NVL default) is a band not used and
+    /// gives no ceiling; a band that is on without a start above 1 is a Problem and only the standard series comes over.
+    /// </summary>
+    [Fact]
+    public void Legacy_bands_stop_below_the_foreign_expense_band_and_a_start_of_0_is_a_band_not_used()
+    {
+        static List<(SeriesKind, long, long?)> Bands(params (string Name, string Value)[] preferences)
+        {
+            var map = preferences.ToDictionary(p => p.Name, p => ((string?)p.Value, new Dictionary<long, string>()), StringComparer.Ordinal);
+            var report = new LegalDesk.Platform.Migration.Contracts.EntityReport();
+            var bands = LegalDesk.Modules.Billing.Preload.InvoiceSeriesPreload.Bands(1, map, report);
+            return [.. bands.Select(b => (b.Kind, b.First, b.Last)), .. report.Problems.Select(p => (SeriesKind.Standard, -1L, (long?)null))];
+        }
+
+        Assert.Equal<(SeriesKind, long, long?)>([(SeriesKind.Standard, 1, 499_999), (SeriesKind.ExpensesOnly, 500_000, 899_999), (SeriesKind.ForeignCurrency, 900_000, 1_399_999)],
+            Bands(("DIFNUMFATINTER", "S"), ("NUMINIFATINTER", "900000"), ("DIFNUMFATDESP", "S"), ("NUMINIFATDESP", "500000")));
+        // Expenses not apart, its start left at 0: the foreign-currency band is open-ended.
+        Assert.Equal<(SeriesKind, long, long?)>([(SeriesKind.Standard, 1, 899_999), (SeriesKind.ForeignCurrency, 900_000, (long?)null)],
+            Bands(("DIFNUMFATINTER", "S"), ("NUMINIFATINTER", "900000"), ("DIFNUMFATDESP", "N"), ("NUMINIFATDESP", "0")));
+        Assert.Equal<(SeriesKind, long, long?)>([(SeriesKind.Standard, 1, 499_999), (SeriesKind.ExpensesOnly, 500_000, (long?)null)],
+            Bands(("DIFNUMFATINTER", "N"), ("NUMINIFATINTER", "0"), ("DIFNUMFATDESP", "S"), ("NUMINIFATDESP", "500000")));
+        // Both apart but one start is 0: SISJURI can't tell that band from the standard one; a Problem, the standard series only.
+        Assert.Equal<(SeriesKind, long, long?)>([(SeriesKind.Standard, 1, (long?)null), (SeriesKind.Standard, -1, (long?)null)],
+            Bands(("DIFNUMFATINTER", "S"), ("NUMINIFATINTER", "900000"), ("DIFNUMFATDESP", "S"), ("NUMINIFATDESP", "0")));
+    }
 }

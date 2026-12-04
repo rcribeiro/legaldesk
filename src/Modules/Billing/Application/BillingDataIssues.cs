@@ -16,6 +16,16 @@ public static class BillingDataIssues
     /// </summary>
     public const string CurrencyNotIso = "currency-not-iso";
 
+    /// <summary>Legal's Client (its records are described by Legal); Billing raises only <see cref="PaymentTermsInvalid"/> on it.</summary>
+    public const string Client = "client";
+
+    /// <summary>
+    /// SISJURI Payment Terms rows (<c>CAD_CLI_DIASVENC</c> on the Client, <c>CAD_CAS_DIASVENC</c> on the arrangement billing the Caso) with a
+    /// value missing or out of range: those rows were left out and the rest kept (none left: the firm's default days); the value lists
+    /// them (type:value). Settled when a User saves the terms.
+    /// </summary>
+    public const string PaymentTermsInvalid = "payment-terms-invalid";
+
     /// <summary>A Fixed-fee Instalment migrated from LegalDesk 12 (<c>CAD_REGRA_FATURAMENTO_PARCELA</c>) or SISJURI (<c>SSJR.FAT_CONDVENCIMENTOS</c>).</summary>
     public const string Instalment = "fixed-fee-instalment";
 
