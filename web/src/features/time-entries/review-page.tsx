@@ -213,14 +213,14 @@ export function ReviewPage() {
       )}
 
       <div className="flex flex-wrap items-end gap-3" data-tour="review-filters">
-        <Field id="review-from" label={m.from}>
+        <Field id="review-from" label={m.from} help={m.fromHelp} quietHelp>
           <DateInput
             value={from}
             max={to}
             onChange={(e) => ISO_DATE.test(e.target.value) && change({ from: e.target.value })}
           />
         </Field>
-        <Field id="review-to" label={m.to}>
+        <Field id="review-to" label={m.to} help={m.toHelp} quietHelp>
           <DateInput
             value={to}
             min={from}

@@ -2,12 +2,22 @@
 
 Un **registro de horas** anota el tiempo que un profesional trabajó en un asunto, en un día: el **asunto**, el **tipo de actividad**, la **fecha**, el **tiempo** y la **descripción** de lo que se hizo (el texto que el cliente verá en la factura). Los registros forman la **Hoja de tiempo**, en **Tiempo › Hoja de tiempo**, y más adelante se facturarán.
 
+## La pantalla de la Hoja de tiempo
+
+La Hoja de tiempo muestra tus registros, una semana a la vez. En esta pantalla:
+
+- [registras horas](#registrar-horas-rapidamente) con **Registrar horas** y mides el tiempo con los [cronómetros](#cronometros);
+- ves la semana en [lista](#la-semana) o en [cuadrícula](#cuadricula-semanal), o el [mes](#calendario-mensual);
+- [editas, duplicas, copias y eliminas](#editar-duplicar-y-eliminar) registros desde el menú **Acciones** de cada fila, o copias la semana anterior;
+- [ordenas, filtras y exportas](#ordenar-filtrar-y-exportar) la lista;
+- sigues el [cierre de horas](#cierre-de-horas), en el aviso sobre la lista, y la [aprobación](#aprobacion-de-horas) de cada registro, en la columna **Aprobación**.
+
 ## Registrar horas rápidamente
 
 1. En **Hoja de tiempo**, haz clic en **Registrar horas** (o usa **Nuevo › Registro de horas**, o **Registrar horas** en el menú **Acciones** de un asunto o en la pantalla del asunto, que ya trae el asunto elegido).
-2. Elige el **asunto** entre los recientes y favoritos, o escribe el código, el CNPJ del cliente o palabras del título o del cliente (ver Encontrar el asunto).
+2. Elige el **asunto** entre los recientes y favoritos, o escribe el código, el CNPJ del cliente o palabras del título o del cliente (ver [Encontrar el asunto](#encontrar-el-asunto)).
 3. Elige el **tipo de actividad**.
-4. Revisa la **fecha** (hoy, por defecto) e ingresa el **tiempo**.
+4. Revisa la **fecha** (hoy, por defecto) e ingresa el **tiempo** (ver [Cómo ingresar el tiempo](#como-ingresar-el-tiempo)).
 5. Escribe la **descripción**. Si quieres, haz clic en **Agregar nota interna** para una anotación que el cliente no ve.
 6. **Facturable** aparece solo para consulta: el registro nuevo es facturable, y quienes deciden si se cobra al cliente son los revisores del asunto (el socio responsable, el revisor del asunto y los otros revisores) al revisar las horas del asunto, no en el formulario. Lo mismo vale para el profesional a cuyo nombre se facturan las horas: quien trabajó, salvo que un revisor del asunto lo cambie.
 7. Haz clic en **Guardar registro**.
@@ -198,7 +208,7 @@ En el menú **Acciones** de cada registro:
 
 **Copiar semana anterior** (arriba de la lista, en la vista de la semana) copia cada registro de la semana anterior al mismo día de la semana que estás viendo, para ti o para el profesional que estás viendo, si puedes registrar sus horas.
 
-Cada copia es un registro nuevo y sigue todas las reglas de un registro nuevo (días futuros, cierre de horas, asuntos cerrados o bloqueados, 24 horas y el límite diario). Cada día se guarda por separado: los que pasan se crean, y el cuadro de resultado lista los que no, con el motivo, para que elijas otra fecha e **Intentes de nuevo**. Por ejemplo, un día que es feriado en la semana de destino vuelve con "no es día hábil". Los días futuros no se copian: el cuadro dice cuántos quedaron fuera, y la ventana de copia solo acepta fechas hasta hoy. Las copias muestran la etiqueta **Copiado** y se encuentran con el filtro **Copiado**; la exportación tiene la columna _copied_.
+Cada copia es un registro nuevo y sigue todas las reglas de un registro nuevo (días futuros, cierre de horas, asuntos cerrados o bloqueados, 24 horas y el límite diario). Cada día se guarda por separado: los que pasan se crean, y el cuadro de resultado lista los que no, con el motivo, para que elijas otra fecha e **Intentes de nuevo**. Por ejemplo, un día que es feriado en la semana de destino vuelve con "no es día hábil". Los días futuros no se copian: el cuadro dice cuántos quedaron fuera, y la ventana de copia solo acepta fechas hasta hoy. Las copias muestran la etiqueta **Copiado** y se encuentran con el filtro **Copiado**; la exportación tiene la columna **Copiado**.
 
 Los registros **facturados**, **castigados**, **revisados** o **en una prefactura** muestran la etiqueta **Bloqueado** y no se pueden editar ni eliminar (el menú indica el motivo). Esto vale también para los registros traídos del sistema anterior en esas situaciones. Los registros migrados sin descripción necesitan una antes de volver a guardarse.
 
@@ -254,6 +264,8 @@ En **Tiempo › Revisión por asunto**, el socio responsable, el revisor del asu
 
 En la lista de asuntos, elige el período (la pantalla abre en el último mes) y, si quieres, un **cliente**. Cuando revisas muchos asuntos y el período pasa de 31 días, la pantalla pide un cliente o un período más corto antes de listar.
 
+Las pestañas **Por revisar**, **Revisados** y **Todos** muestran los asuntos con registros en esa situación en el período; el número de cada pestaña cuenta registros, no asuntos (cuando revisas muchos asuntos, las pestañas aparecen sin número hasta que eliges un cliente). Marca **Solo mis asuntos como socio responsable** para dejar fuera los asuntos en los que eres revisor del asunto u otro revisor. Al abrir los registros de un asunto, las mismas pestañas separan los registros por revisar de los revisados.
+
 En los registros de un asunto también **apruebas**, **rechazas** (con los motivos) y **deshaces la aprobación**, como en la Aprobación de horas, y, en **Acciones**, **cambias el profesional facturado** (a nombre de quién se facturan las horas), si tu perfil lo permite. La fila muestra entonces, debajo de las iniciales de quien registró, el símbolo ⇄ y las iniciales del profesional facturado. Nadie aprueba sus propias horas sin el permiso de aprobar las horas de todos.
 
 También en los registros de un asunto, si tu perfil lo permite: **Transferir a otro asunto** lleva los seleccionados a otro asunto (que acepte registros; el tiempo facturable vuelve a seguir el tiempo trabajado y los revisados vuelven a por revisar); **Editar la fecha** cambia el día de un registro; y **Registrar horas en este asunto** registra horas de cualquier profesional activo en este asunto. Los registros aprobados no cambian de asunto ni de fecha (deshaz antes la aprobación), y ambos cambios siguen el cierre de la hoja de tiempo: en un período cerrado, la transferencia pasa con un desbloqueo o una ventana de reclasificación que cubra el registro, y el cambio de fecha solo con un desbloqueo (la ventana no mueve registros de día).
@@ -271,6 +283,8 @@ Cada colega recibe un aviso en la campana y responde en [Tiempo › Registros co
 - **Aceptar** crea su registro con el mismo asunto, tipo de actividad, día, tiempo y descripción, con todas las reglas de un registro nuevo. Nada cuenta como sus horas antes de aceptar. Se pueden aceptar hasta 50 a la vez.
 - **Cambiar y aceptar** le deja cambiar el tiempo o la descripción antes; así su registro ya no sigue al tuyo.
 - **Rechazar** guarda su respuesta, con un motivo si lo da; ves el estado de cada colega en tu registro.
+
+Las pestañas separan los registros que te compartieron: **Pendientes** (esperando tu respuesta), **Aceptados**, **Rechazados** y **Retirados**: el colega dejó de compartirlo o eliminó su registro antes de tu respuesta, o tú eliminaste el registro que habías aceptado. Cada pestaña muestra cuántos hay.
 
 Mientras el registro del colega esté pendiente de revisión y no lo haya cambiado, los cambios en el tiempo o la descripción del tuyo llegan al suyo (cada uno si lo dejaste marcado al compartir). Cuando cambie su registro, o se apruebe o rechace en la revisión, cada uno sigue por su lado. Eliminar tu registro retira los compartidos aún pendientes; los aceptados quedan. Los registros aceptados son facturables, como cualquier registro nuevo.
 

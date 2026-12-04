@@ -183,6 +183,21 @@
           "only": ["/professionals/:id"]
         },
         {
+          "target": "[data-tour='correct-period']",
+          "only": ["/professionals/:id"],
+          "optional": true,
+          "title": {
+            "pt-BR": "Corrigir período",
+            "en": "Correct period",
+            "es": "Corregir período"
+          },
+          "body": {
+            "pt-BR": "Corrija a unidade e o grupo jurídico de um período já registrado, com um motivo, sem criar um período novo.",
+            "en": "Correct the office and practice group of a period already on record, with a reason, without starting a new period.",
+            "es": "Corrige la oficina y el grupo jurídico de un período ya registrado, con un motivo, sin crear un período nuevo."
+          }
+        },
+        {
           "target": "[data-tour='professional-status']",
           "title": {
             "pt-BR": "Inativar ou reativar",

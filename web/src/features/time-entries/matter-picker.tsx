@@ -57,6 +57,7 @@ export function MatterPicker({
   inputRef,
   clientId,
   forTime,
+  required,
   "aria-invalid": invalid,
   "aria-describedby": describedBy,
 }: {
@@ -68,6 +69,8 @@ export function MatterPicker({
   clientId?: string;
   /** Picking a Matter for a time entry: Recent and Favourites of this Professional, eligibility on this day. */
   forTime?: TimeLookup;
+  /** From `Field`: marks the search box as required for screen readers and the help panel. */
+  required?: boolean;
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
 }) {
@@ -242,6 +245,7 @@ export function MatterPicker({
           readOnly
           value={`${matterLabel(value)} — ${value.clientName}`}
           aria-invalid={invalid}
+          aria-required={required || undefined}
           aria-describedby={describedBy}
           className="pr-9"
         />
@@ -302,6 +306,7 @@ export function MatterPicker({
           placeholder={m.placeholder}
           value={text}
           aria-invalid={invalid}
+          aria-required={required || undefined}
           aria-describedby={describedBy}
           aria-expanded={showList}
           aria-controls={listId}

@@ -25,16 +25,12 @@ If your profile doesn't have the permission **See full CPFs on screen**, a CPF f
 
 If the value is right as it is (for example, an old CNPJ of a company that has been dissolved), an administrator can click **Accept as is** and give a reason. The issue leaves the open list and stays in the history, with who accepted it and why.
 
-## Export
-
-**Export** creates a spreadsheet (CSV, opens directly in Excel) with the issues in the current filter, so you can split the work across your team.
-
 ## Sort, filter and export
 
 - **Sort:** click a column heading to sort ascending; click again for descending, and once more to go back to the default order. **Shift+click** adds the column as the next sort key (up to three), and a number next to the arrow shows the order. With the keyboard: Tab to the heading and press Enter (Shift+Enter to add).
 - **Advanced filter:** click **Advanced filter** and choose the field, the operator (for example _contains_, _is on or after_, _is between_, _is_) and the value. **Add condition** combines several: the list shows only the records that meet every one. For a field with options, check more than one to accept any of them. Then click **Apply filter**.
 - Each condition shows as a chip above the list: click its × to remove it, or **Clear filters** to remove them all.
 - The sort and filters are part of the page's address. Bookmark it, or send it to a colleague to open the same list.
-- **Export** creates a CSV file of the list, with the current filters and sort, which opens in Excel. Up to 10,000 rows the file downloads at once; above that, LegalDesk asks whether to export in the background, prepares the file while you keep working and lets you know in the bell when it's ready. Files are in [My exports](/exports). The most is 1,000,000 rows, what a spreadsheet can open.
+- **Export** creates a CSV file of the list (to split the work across your team, for example), with the current filters and sort, which opens in Excel. Up to 10,000 rows the file downloads at once; above that, LegalDesk asks whether to export in the background, prepares the file while you keep working and lets you know in the bell when it's ready. Files are in [My exports](/exports). The most is 1,000,000 rows, what a spreadsheet can open.
 
-For example, the issues whose value in the legacy system contains some text: _Value in the legacy system contains …_. Here, **Export** is the one described above.
+For example, the issues whose value in the legacy system contains some text: _Value in the legacy system contains …_.

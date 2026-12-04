@@ -454,6 +454,7 @@ export function TimeEntryForm({
           id="te-professional"
           label={m.professional}
           required
+          help={m.professionalHelp}
           error={errors.professionalId}
           className="lg:col-span-2"
         >
@@ -473,7 +474,14 @@ export function TimeEntryForm({
           )}
         </Field>
         {!billedAsOnly && billedAsField}
-        <Field id="te-matter" label={m.matter} required error={errors.matterId} className="lg:col-span-4">
+        <Field
+          id="te-matter"
+          label={m.matter}
+          required
+          help={m.matterHelp}
+          error={errors.matterId}
+          className="lg:col-span-4"
+        >
           <MatterPicker
             value={matter}
             inputRef={matterRef}
@@ -508,7 +516,14 @@ export function TimeEntryForm({
             {matter.closedOn ? format(m.matterClosedNotice, { date: date(matter.closedOn) }) : m.matterClosedNoDate}
           </p>
         )}
-        <Field id="te-activity" label={m.activityType} required error={errors.activityTypeId} className="lg:col-span-2">
+        <Field
+          id="te-activity"
+          label={m.activityType}
+          required
+          help={m.activityTypeHelp}
+          error={errors.activityTypeId}
+          className="lg:col-span-2"
+        >
           <Select
             ref={activityRef}
             value={activityTypeId}
@@ -533,14 +548,13 @@ export function TimeEntryForm({
           id="te-date"
           label={m.date}
           required
-          help={
-            [
-              futureAllowed ? m.futureDaysAllowed : null,
-              closedThrough ? format(m.periodClosedThrough, { date: date(closedThrough) }) : null,
-            ]
-              .filter(Boolean)
-              .join(" ") || undefined
-          }
+          help={[
+            m.dateHelp,
+            futureAllowed ? m.futureDaysAllowed : null,
+            closedThrough ? format(m.periodClosedThrough, { date: date(closedThrough) }) : null,
+          ]
+            .filter(Boolean)
+            .join(" ")}
           error={errors.workedOn}
           className="lg:col-span-2"
         >
@@ -700,13 +714,13 @@ export function TimeEntryForm({
         )}
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
-        <div className="mr-auto flex flex-col gap-1">
+        <div className="mr-auto flex flex-col gap-1" data-field="te-billable">
           <label className="flex items-center gap-2 text-sm">
             <Checkbox
               name="billable"
               disabled={!setsBillable}
               checked={billable}
-              aria-describedby={!setsBillable ? "billable-locked" : undefined}
+              aria-describedby={!setsBillable ? "te-billable-help" : undefined}
               aria-invalid={errors.billable ? true : undefined}
               onChange={(e) => {
                 setBillable(e.target.checked);
@@ -716,7 +730,7 @@ export function TimeEntryForm({
             {m.billable}
           </label>
           {!setsBillable && (
-            <p id="billable-locked" className="text-xs text-muted-foreground">
+            <p id="te-billable-help" className="text-xs text-muted-foreground">
               {m.billableLocked}
             </p>
           )}

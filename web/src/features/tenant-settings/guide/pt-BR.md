@@ -15,7 +15,7 @@ Em **Administração › Configurações**, os **administradores do escritório*
 
 Para buscar o cliente, digite parte do nome, do código ou do CNPJ/CPF e escolha-o na lista; **Remover** deixa o campo em branco. Clique em **Salvar**: a tela confirma com o número da nova versão.
 
-Na migração do LegalDesk 12, estes campos vêm das preferências _UT_QUANT_MINUTOS_, _CLIENTE_TEMPOCOMP_, _CASO_FERIAS_, _TIMESHEET_EXIBIR_TEMPO_REVISADO_, _JUSTIFICA_CORTE_HORAS_ e _EXIBIR_TEMPO_PRODUTIVO_PREFAT_ (S liga, N ou vazio desliga). **Até a virada, cada pré-carga traz de novo os valores do sistema anterior**: o que for alterado aqui antes disso volta ao valor de lá.
+Na migração do LegalDesk 12, estes campos vêm das preferências equivalentes de lá. **Até a virada, cada pré-carga traz de novo os valores do sistema anterior**: o que for alterado aqui antes disso volta ao valor de lá.
 
 Mudar a unidade de tempo não altera lançamentos já salvos: o tempo de um lançamento só muda quando alguém digita outro tempo. Publicar outras alterações da configuração ou desfazer uma versão também não muda estas configurações, a não ser que se peça explicitamente; cada alteração fica registrada com o valor anterior e o novo. Se um cliente ou caso escolhido aqui deixar de ser válido, a tela mostra um aviso e a configuração fica sem efeito até ser revista.
 
@@ -36,7 +36,7 @@ Os dias úteis são de segunda a sexta, menos os **feriados do escritório** (Ad
 
 **Prazo para corrigir recusados (dias úteis)**, de 0 a 30 (2 por padrão): quando um revisor recusa um lançamento, o profissional pode corrigi-lo ou excluí-lo até o fim desse dia útil depois da recusa, mesmo que o dia do lançamento já esteja fechado pelo corte; com 0, até o fim do dia da recusa. Veja **Revisão de horas** no guia do Timesheet.
 
-Na migração do LegalDesk 12, o corte vem das preferências gerais _PERIODO_CORTE_MENSAL_, _PERIODO_CORTE_DATA_, _PERIODO_CORTE_SEMANAL_, _PERIODO_CORTE_N_DIAS_ e das tolerâncias (_dias/hh:mm_). As tolerâncias são trazidas como estão. O corte quinzenal é novo.
+Na migração do LegalDesk 12, o corte e as tolerâncias vêm das preferências gerais de corte de horas de lá, como estão. O corte quinzenal é novo.
 
 ## Lembretes de horas faltando
 
@@ -58,7 +58,7 @@ Exemplos: `{client}/{number}` (padrão) escreve **1023/7**; `{client}-{number:3}
 
 Ao mudar o formato, os códigos de todos os casos são **atualizados em segundo plano**; a tela mostra "Atualizando códigos: n de N" até terminar. Enquanto isso, e depois, o caso continua sendo encontrado pelo código do cliente e o número, com qualquer separador (`1023/7`, `1023-7`).
 
-Na migração, a numeração vem da preferência do sistema anterior (_CODIGO_CASO_CLIENTE_ no LegalDesk 12 ou _NUMCASOCLI_ no SISJURI), os códigos migrados são mantidos como estão, a digitação do código fica permitida e cada sequência continua depois do maior número migrado.
+Na migração, a numeração vem da preferência de numeração de casos do sistema anterior (LegalDesk 12 ou SISJURI), os códigos migrados são mantidos como estão, a digitação do código fica permitida e cada sequência continua depois do maior número migrado.
 
 ## Horas decimais
 

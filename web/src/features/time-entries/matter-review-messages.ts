@@ -117,6 +117,10 @@ export const matterReviewMessages = defineMessages({
     "code.approval-not-permitted": "seu perfil não permite esta ação",
     "code.not-your-team": "você não revisa este caso",
     "code.invalid-approval-status": "já está nessa situação",
+    fromHelp: "Primeiro dia do trabalho lançado que entra na revisão.",
+    toHelp: "Último dia do trabalho lançado que entra na revisão.",
+    clientHelp: "Mostra só os casos deste cliente. Busque por nome, código ou CNPJ/CPF.",
+    onlyResponsibleHelp: "Mostra só os casos em que você é o sócio responsável, sem os que você revisa como revisor.",
   },
   en: {
     title: "Matter review",
@@ -227,6 +231,11 @@ export const matterReviewMessages = defineMessages({
     "code.approval-not-permitted": "your role doesn't allow this action",
     "code.not-your-team": "you don't review this matter",
     "code.invalid-approval-status": "it already has that status",
+    fromHelp: "The first work date of the time reviewed.",
+    toHelp: "The last work date of the time reviewed.",
+    clientHelp: "Shows only this client's matters. Search by name, client number or CNPJ/CPF.",
+    onlyResponsibleHelp:
+      "Shows only the matters where you are the responsible attorney, not those you review as a reviewer.",
   },
   es: {
     title: "Revisión por asunto",
@@ -340,5 +349,10 @@ export const matterReviewMessages = defineMessages({
     "code.approval-not-permitted": "tu perfil no permite esta acción",
     "code.not-your-team": "no revisas este asunto",
     "code.invalid-approval-status": "ya tiene ese estado",
+    fromHelp: "Primer día de trabajo registrado que entra en la revisión.",
+    toHelp: "Último día de trabajo registrado que entra en la revisión.",
+    clientHelp: "Muestra solo los asuntos de este cliente. Busca por nombre, código o CNPJ/CPF.",
+    onlyResponsibleHelp:
+      "Muestra solo los asuntos en los que eres el socio responsable, sin los que revisas como revisor.",
   },
 });

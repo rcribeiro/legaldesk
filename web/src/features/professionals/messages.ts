@@ -116,6 +116,15 @@ export const professionalMessages = defineMessages({
     inactiveCategoryHint:
       "Uma categoria inativa não pode ser escolhida em novos períodos; os períodos existentes a mantêm.",
     noCategories: "Cadastre uma categoria antes (Administração › Categorias).",
+    nameHelp: "Vem do cadastro da pessoa. Para mudar, use Editar dados da pessoa.",
+    barNumberHelp: "Opcional. O número de inscrição na OAB, com a seccional.",
+    categoryHelp:
+      "Classifica as horas do profissional: dela vêm o valor-hora nas tabelas de honorários e o limite de horas por dia, se houver. Vale a partir do mês informado.",
+    partnerHelp: "Sócios podem ser sócio responsável e revisor de casos. Vale a partir do mês informado.",
+    startedOnHelp: "O primeiro dia de trabalho no escritório.",
+    leftOnHelp: "Preenchida ao inativar o profissional.",
+    statusHelp: "Muda pelas ações Inativar e Reativar.",
+    notesHelp: "Anotações internas sobre o profissional.",
   },
   en: {
     professionals: "Timekeepers",
@@ -227,6 +236,15 @@ export const professionalMessages = defineMessages({
     deactivateCategory: "Deactivate",
     inactiveCategoryHint: "An inactive classification can't be chosen for new periods; existing periods keep it.",
     noCategories: "Add a classification first (Administration › Classifications).",
+    nameHelp: "Comes from the person's record. To change it, use Edit person details.",
+    barNumberHelp: "Optional. The Brazilian Bar (OAB) registration number, with its state section.",
+    categoryHelp:
+      "Classifies the timekeeper's time: it sets the hourly rate in rate tables and any daily hour limit. Applies from the month given.",
+    partnerHelp: "Partners can be a matter's responsible partner and reviewer. Applies from the month given.",
+    startedOnHelp: "The first day of work at the firm.",
+    leftOnHelp: "Filled in when the timekeeper is deactivated.",
+    statusHelp: "Changes through Deactivate and Reactivate.",
+    notesHelp: "Internal notes about the timekeeper.",
   },
   es: {
     professionals: "Profesionales",
@@ -340,6 +358,15 @@ export const professionalMessages = defineMessages({
     inactiveCategoryHint:
       "Una categoría inactiva no puede elegirse en nuevos períodos; los períodos existentes la mantienen.",
     noCategories: "Registra una categoría primero (Administración › Categorías).",
+    nameHelp: "Viene del registro de la persona. Para cambiarlo, usa Editar datos de la persona.",
+    barNumberHelp: "Opcional. El número de inscripción en la OAB (colegio de abogados de Brasil), con la seccional.",
+    categoryHelp:
+      "Clasifica las horas del profesional: de ella salen el valor por hora en las tablas de honorarios y el límite de horas por día, si lo hay. Vale desde el mes indicado.",
+    partnerHelp: "Los socios pueden ser socio responsable y revisor de asuntos. Vale desde el mes indicado.",
+    startedOnHelp: "El primer día de trabajo en el estudio.",
+    leftOnHelp: "Se completa al inactivar al profesional.",
+    statusHelp: "Cambia con las acciones Inactivar y Reactivar.",
+    notesHelp: "Notas internas sobre el profesional.",
   },
 });
 

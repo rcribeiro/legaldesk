@@ -1,4 +1,4 @@
-# Facturación electrónica LEDES (códigos LEDES)
+# Facturación electrónica LEDES
 
 Los clientes corporativos, en general multinacionales, exigen que el estudio les facture por **facturación electrónica LEDES**: un archivo en formato **LEDES**, con cada registro de horas clasificado por **códigos de tarea y de actividad** (los códigos UTBMS, como `L110` y `A102`). En LegalDesk, la facturación electrónica LEDES se activa **por cliente**, y quien registra horas en los asuntos de ese cliente elige los códigos de una lista predefinida, el **conjunto de códigos**.
 

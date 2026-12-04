@@ -64,10 +64,12 @@ export function ReminderSettings({
           {banner.text}
         </p>
       )}
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox checked={shownEnabled} disabled={!settings} onChange={(e) => setEnabled(e.target.checked)} />
-        {m.settingsEnabled}
-      </label>
+      <div data-field="setting-reminder-enabled">
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox checked={shownEnabled} disabled={!settings} onChange={(e) => setEnabled(e.target.checked)} />
+          {m.settingsEnabled}
+        </label>
+      </div>
       <Field id="setting-reminder-tolerance" label={m.tolerance} help={m.toleranceHelp} className="max-w-xs">
         <Input
           inputMode="numeric"

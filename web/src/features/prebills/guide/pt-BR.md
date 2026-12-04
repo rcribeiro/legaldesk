@@ -4,6 +4,17 @@ Uma **pré-fatura** reúne o que uma [regra de faturamento](/billing-arrangement
 
 A pré-fatura guarda as **condições da regra no momento em que foi gerada**: pagadores e participações, contatos de cobrança, descontos, moeda e idioma. Se alguém alterar a regra depois, a pré-fatura já gerada não muda; a mudança vale para a próxima geração. Assim o valor que o cliente vai receber é sempre o que foi conferido.
 
+## A lista de pré-faturas
+
+Em **Faturamento › Pré-faturas**, as abas separam as pré-faturas, cada uma com a sua quantidade:
+
+- **Minhas revisões**: as pré-faturas não canceladas em que você revisa ou revisou algum caso, mesmo depois de concluí-lo. Quem não pode ver todas as pré-faturas vê só esta aba.
+- **Em revisão**: as que ainda têm casos sendo revisados (a lista abre nela).
+- **Revisadas**: as que têm todos os casos concluídos, com ou sem restrições.
+- **Canceladas** e **Todas**.
+
+Filtre por cliente, por regra ou por **Período até**; [gere novas pré-faturas](#gerar-pre-faturas) com **Gerar pré-faturas** e [exporte](#exportar) a lista com **Exportar** (em todas as abas menos **Minhas revisões**). Clique no número de uma pré-fatura para abri-la.
+
 ## Gerar pré-faturas
 
 Use **Gerar pré-faturas** e escolha:

@@ -151,6 +151,11 @@ export const timeEntryMessages = defineMessages({
     inactive: "Inativo",
     activate: "Reativar",
     deactivate: "Inativar",
+    professionalHelp: "Quem fez o trabalho. Só muda para quem pode lançar horas por outros profissionais.",
+    matterHelp:
+      "Busque pelo código do caso, CNPJ ou palavras do caso ou do cliente. Com a caixa vazia aparecem seus recentes e favoritos.",
+    activityTypeHelp: "O tipo de trabalho feito. Alguns tipos já trazem um texto padrão para a descrição.",
+    dateHelp: "O dia em que o trabalho foi feito.",
   },
   en: {
     notCoveredWarning:
@@ -295,6 +300,11 @@ export const timeEntryMessages = defineMessages({
     inactive: "Inactive",
     activate: "Reactivate",
     deactivate: "Deactivate",
+    professionalHelp: "Who did the work. Only users who can record time for others can change it.",
+    matterHelp:
+      "Search by matter code, CNPJ, or words of the matter or client. With the box empty, your recent and favorite matters show.",
+    activityTypeHelp: "The kind of work done. Some types fill in a standard narrative.",
+    dateHelp: "The day the work was done.",
   },
   es: {
     notCoveredWarning:
@@ -442,5 +452,10 @@ export const timeEntryMessages = defineMessages({
     inactive: "Inactivo",
     activate: "Reactivar",
     deactivate: "Inactivar",
+    professionalHelp: "Quién hizo el trabajo. Solo puede cambiarlo quien registra horas por otros profesionales.",
+    matterHelp:
+      "Busca por código del asunto, CNPJ o palabras del asunto o del cliente. Con la caja vacía aparecen tus recientes y favoritos.",
+    activityTypeHelp: "El tipo de trabajo realizado. Algunos tipos traen un texto estándar para la descripción.",
+    dateHelp: "El día en que se hizo el trabajo.",
   },
 });

@@ -471,7 +471,7 @@ export function FirmHolidaysPage() {
           </Button>
         </div>
         <div data-tour="firm-holiday-office">
-          <Field id="holiday-office-filter" label={m.officeFilter} className="w-64">
+          <Field id="holiday-office-filter" label={m.officeFilter} help={m.officeFilterHelp} quietHelp className="w-64">
             <RecordPicker
               value={officeFilterOption}
               onChange={(o) => {

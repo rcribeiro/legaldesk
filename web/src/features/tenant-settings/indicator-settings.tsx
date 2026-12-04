@@ -56,6 +56,7 @@ export function IndicatorSettings({
     <form
       noValidate
       aria-labelledby="settings-indicators-heading"
+      data-tour="settings-indicators"
       className="flex flex-col gap-4 rounded-lg border bg-card p-4"
       onSubmit={(e) => {
         e.preventDefault();
@@ -74,7 +75,7 @@ export function IndicatorSettings({
         </p>
       )}
       <div className="flex flex-wrap items-end gap-3">
-        <Field id="setting-indicators-source" label={m.settingsSource} className="w-72">
+        <Field id="setting-indicators-source" label={m.settingsSource} help={m.settingsSourceHelp} className="w-72">
           <Select value={shownSource} disabled={!settings} onChange={(e) => setSource(e.target.value)}>
             <option value="tenantFirst">{m.settingsSourceTenant}</option>
             <option value="ptaxFirst">{m.settingsSourcePtax}</option>
@@ -94,7 +95,7 @@ export function IndicatorSettings({
           />
         </Field>
       </div>
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1" data-field="setting-indicators-import">
         <label className="flex items-center gap-2 text-sm">
           <Checkbox
             checked={shownImport}

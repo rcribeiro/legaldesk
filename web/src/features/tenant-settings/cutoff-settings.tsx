@@ -213,20 +213,32 @@ export function CutoffSettings({
       )}
       {form && (
         <>
-          <fieldset className="flex flex-col gap-2">
+          <fieldset className="flex flex-col gap-2" data-field="cutoff-monthly-on">
             <label className="flex items-center gap-2 text-sm font-semibold">
-              <Checkbox checked={form.monthly} onChange={(e) => edit({ ...form, monthly: e.target.checked })} />
+              <Checkbox
+                aria-describedby="cutoff-monthly-on-help"
+                checked={form.monthly}
+                onChange={(e) => edit({ ...form, monthly: e.target.checked })}
+              />
               {m.monthly}
             </label>
-            <p className="pl-6 text-xs text-muted-foreground">{m.monthlyHelp}</p>
+            <p id="cutoff-monthly-on-help" className="pl-6 text-xs text-muted-foreground">
+              {m.monthlyHelp}
+            </p>
             {tolerance(MONTHLY, "cutoff-monthly")}
           </fieldset>
-          <fieldset className="flex flex-col gap-2">
+          <fieldset className="flex flex-col gap-2" data-field="cutoff-semi-monthly-on">
             <label className="flex items-center gap-2 text-sm font-semibold">
-              <Checkbox checked={form.semiMonthly} onChange={(e) => edit({ ...form, semiMonthly: e.target.checked })} />
+              <Checkbox
+                aria-describedby="cutoff-semi-monthly-on-help"
+                checked={form.semiMonthly}
+                onChange={(e) => edit({ ...form, semiMonthly: e.target.checked })}
+              />
               {m.semiMonthly}
             </label>
-            <p className="pl-6 text-xs text-muted-foreground">{m.semiMonthlyHelp}</p>
+            <p id="cutoff-semi-monthly-on-help" className="pl-6 text-xs text-muted-foreground">
+              {m.semiMonthlyHelp}
+            </p>
             {tolerance(SEMI_MONTHLY, "cutoff-semi-monthly")}
           </fieldset>
           <fieldset className="flex flex-col gap-2">

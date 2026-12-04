@@ -42,6 +42,21 @@
           }
         },
         {
+          "target": "[data-tour='matter-actions']",
+          "only": ["/matters/:id"],
+          "optional": true,
+          "title": {
+            "pt-BR": "Ações do caso",
+            "en": "Matter actions",
+            "es": "Acciones del asunto"
+          },
+          "body": {
+            "pt-BR": "Lance horas neste caso, encerre ou reabra o caso, bloqueie ou libere lançamentos de horas e de despesas, ou inative o caso. Cada ação pede confirmação.",
+            "en": "Record time on this matter, close or reopen it, block or unblock time and expense entries, or deactivate it. Each action asks you to confirm.",
+            "es": "Registra horas en este asunto, ciérralo o reábrelo, bloquea o libera los registros de horas y de gastos, o desactívalo. Cada acción pide confirmación."
+          }
+        },
+        {
           "target": "[data-tour='matter-other-reviewers']",
           "title": {
             "pt-BR": "Outros revisores",

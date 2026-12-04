@@ -25,16 +25,12 @@ Si tu perfil no tiene el permiso **Ver CPF completos en pantalla**, el CPF que v
 
 Si el dato es correcto así (por ejemplo, un CNPJ antiguo de una empresa ya disuelta), un administrador puede hacer clic en **Aceptar como está** e indicar el motivo. El pendiente sale de la lista de abiertos y queda en el historial, con quién lo aceptó y por qué.
 
-## Exportar
-
-**Exportar** genera una planilla (CSV, se abre directo en Excel) con los pendientes del filtro actual, para repartir el trabajo con el equipo.
-
 ## Ordenar, filtrar y exportar
 
 - **Ordenar:** haz clic en el título de una columna para ordenar de forma ascendente; vuelve a hacer clic para descendente y una vez más para volver al orden predeterminado. Con **Shift+clic**, la columna se suma como siguiente criterio (hasta tres) y un número junto a la flecha muestra el orden. Con el teclado: Tab hasta el título y Enter (Shift+Enter para sumar).
 - **Filtro avanzado:** haz clic en **Filtro avanzado** y elige el campo, el operador (por ejemplo _contiene_, _es desde el_, _está entre_, _es_) y el valor. Con **Agregar condición** combinas varias: la lista muestra solo los registros que cumplen todas. En un campo con opciones, marca más de una para aceptar cualquiera. Luego haz clic en **Aplicar filtro**.
 - Cada condición aparece como una etiqueta sobre la lista: haz clic en la × para quitarla, o en **Borrar filtros** para quitarlas todas.
 - El orden y los filtros quedan en la dirección de la página. Guárdala en favoritos o envíala a un colega para abrir la misma lista.
-- **Exportar** genera un archivo CSV de la lista, con los filtros y el orden actuales, que se abre en Excel. Hasta 10.000 filas el archivo se descarga al instante; si hay más, LegalDesk pregunta si quieres exportar en segundo plano, prepara el archivo mientras sigues trabajando y te avisa en la campana cuando está listo. Los archivos están en [Mis exportaciones](/exports). El máximo es 1.000.000 de filas, lo que una planilla puede abrir.
+- **Exportar** genera un archivo CSV de la lista (por ejemplo, para repartir el trabajo con el equipo), con los filtros y el orden actuales, que se abre en Excel. Hasta 10.000 filas el archivo se descarga al instante; si hay más, LegalDesk pregunta si quieres exportar en segundo plano, prepara el archivo mientras sigues trabajando y te avisa en la campana cuando está listo. Los archivos están en [Mis exportaciones](/exports). El máximo es 1.000.000 de filas, lo que una planilla puede abrir.
 
-Por ejemplo, los pendientes cuyo valor en el sistema anterior contiene un texto: _Valor en el sistema anterior contiene …_. Aquí, **Exportar** es el de la sección anterior.
+Por ejemplo, los pendientes cuyo valor en el sistema anterior contiene un texto: _Valor en el sistema anterior contiene …_.

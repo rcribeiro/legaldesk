@@ -17,6 +17,20 @@ Os valores de uma regra nova são **copiados** do cliente na criação. Mudar o 
 
 Em **Faturamento › Regras de faturamento**, busque pelo nome ou código da regra, filtre por **Tipo de honorário** ou escolha um **Cliente** para ver só as regras dele. As abas **Pronta para faturar**, **Incompleta**, **Inativa** e **Todas** mostram quantas regras há em cada situação. Uma regra **incompleta** ainda não gera pré-fatura: abra-a para ver o que falta (veja [Pronta para faturar](#pronta-para-faturar)). No **Filtro avançado**, combine condições; clique no título de uma coluna para ordenar; **Exportar** gera um arquivo CSV da lista, com os filtros e a ordenação atuais.
 
+## A tela da regra
+
+A tela de uma regra mostra, de cima para baixo:
+
+- no topo, a situação da regra e, se faltar algo, o que falta para ela ficar [pronta para faturar](#pronta-para-faturar); ao lado, **Gerar pré-fatura** ([só desta regra](#gerar-a-pre-fatura-de-uma-regra)) e **Inativar** ou **Ativar** ([Inativar uma regra](#inativar-uma-regra));
+- **Geral**: o cliente, o nome, o tipo de honorário, a [moeda](#moeda) e os textos da regra;
+- **Pagadores**: quem paga e em que percentual, com o idioma e os contatos de cada um ([Pagadores](#pagadores), [Contatos de faturamento](#contatos-de-faturamento));
+- conforme o tipo de honorário, o [honorário fixo e as parcelas](#honorario-fixo-e-parcelas) ou o [mínimo e os limites](#misto-valor-minimo-e-limites);
+- [Descontos](#descontos), a [Apresentação na fatura](#apresentacao-na-fatura) e [Encerrar cobrança](#encerrar-cobranca);
+- **Salvar regra** e, abaixo, os [casos e lançamentos cobertos](#casos-e-lancamentos-cobertos), salvos à parte ([Dois botões de salvar](#dois-botoes-de-salvar));
+- o [Histórico](#historico) das alterações.
+
+Numa regra nova, a abrangência e o histórico aparecem depois que você salva a regra pela primeira vez.
+
 ## Moeda
 
 A **moeda** da regra, a moeda própria de um pagador, a do honorário fixo e a dos limites são escolhidas numa lista: digite o código (BRL, USD) ou parte do nome (dólar) e escolha. A lista tem as **moedas ativas do escritório**, pelo código ISO 4217, com o nome no idioma do sistema ("BRL — Real brasileiro"). Uma moeda que não está na lista não pode ser escolhida; quem administra **Cotações e índices** ativa outras na aba Moedas (o link aparece no fim da lista para quem tem esse acesso).

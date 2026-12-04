@@ -108,7 +108,7 @@ export function ValuationSettings({
           <option value="raw">{m["rounding.raw"]}</option>
         </Select>
       </Field>
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1" data-field="setting-valuation-hold">
         <label className="flex items-center gap-2 text-sm">
           <Checkbox
             checked={shownHold}

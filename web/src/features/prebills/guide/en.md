@@ -4,6 +4,17 @@ A **pre-bill** gathers what one [billing arrangement](/billing-arrangements) has
 
 A pre-bill keeps the **arrangement's terms as they were when it was generated**: payors and shares, billing contacts, discounts, currency and language. If someone changes the arrangement afterwards, a pre-bill already generated doesn't change; the change applies to the next generation. That way the amount the client receives is always the amount that was reviewed.
 
+## The pre-bills list
+
+Under **Billing › Pre-bills**, the tabs separate the pre-bills, each with its count:
+
+- **My reviews**: the pre-bills, not canceled, where you review or reviewed a matter, also after you mark it done. Users who can't see every pre-bill see only this tab.
+- **In review**: those with matters still in review (the list opens on it).
+- **Reviewed**: those with every matter done, with or without restrictions.
+- **Canceled** and **All**.
+
+Filter by client, arrangement or **Period through**; [generate new pre-bills](#generate-pre-bills) with **Generate pre-bills** and [export](#export) the list with **Export** (on every tab but **My reviews**). Click a pre-bill's number to open it.
+
 ## Generate pre-bills
 
 Use **Generate pre-bills** and choose:

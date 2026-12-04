@@ -24,7 +24,7 @@ Under **People and classification**:
 
 A matter keeps these values when an attorney later leaves or stops being a partner, or an entry is deactivated; to choose them again, they must be active. Every field is optional; your firm can make them required in the screen layout.
 
-In the list, the **Advanced filter** offers each of them; the list sorts by office, practice area and sub-area names, but not by an attorney's name. The export includes all of them, with codes and names. The **Reviewer (any role)** field shows the matters where a timekeeper is the responsible attorney, the matter reviewer or one of the additional reviewers; the export has an **other_reviewers** column with the names separated by semicolons.
+In the list, the **Advanced filter** offers each of them; the list sorts by office, practice area and sub-area names, but not by an attorney's name. The export includes all of them, with codes and names. The **Reviewer (any role)** field shows the matters where a timekeeper is the responsible attorney, the matter reviewer or one of the additional reviewers; the export has an **Other reviewers** column with the names separated by semicolons.
 
 When migrating from LegalDesk 12, these fields come from the matter's office, practice area and sub-area, and its responsible, requesting, originating and reviewing professionals. A value the migration can't find leaves the field empty and shows a **Data Issue** with the previous value: choose the right one and save. The **additional reviewers** come from the matter's reviewers in LegalDesk 12; one who wasn't migrated is left out and shows a Data Issue, and a matter with more than 20 gets the first 20, also with a Data Issue.
 

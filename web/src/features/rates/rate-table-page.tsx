@@ -296,7 +296,7 @@ export function RateTablePage() {
         </h2>
         <p className="text-xs text-muted-foreground">{m.versionsHelp}</p>
         <div className="flex flex-wrap items-end gap-3">
-          <Field id="rate-version-month" label={m.versionMonth}>
+          <Field id="rate-version-month" label={m.versionMonth} help={m.versionMonthHelp} quietHelp>
             {newMonth !== null ? (
               <MonthInput value={newMonth} onChange={(e) => setNewMonth(e.target.value)} />
             ) : (
@@ -347,6 +347,8 @@ export function RateTablePage() {
                     <Field
                       id={`rate-${c.code}`}
                       label={`${m.rate} ${c.code}`}
+                      help={m.rateHelp}
+                      quietHelp
                       error={errors[c.id]}
                       className="items-end [&>label]:sr-only"
                     >

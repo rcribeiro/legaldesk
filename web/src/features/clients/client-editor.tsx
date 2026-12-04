@@ -475,8 +475,14 @@ export function ClientEditor() {
     );
   if (!isNew && !loaded) return <p className="text-muted-foreground">{m.loading}</p>;
 
-  const addressField = (key: keyof Address, label: string, className?: string) => (
-    <Field id={`client-address-${key}`} label={label} error={errors[`address.${key}`]} className={className}>
+  const addressField = (key: keyof Address, label: string, className?: string, help?: string) => (
+    <Field
+      id={`client-address-${key}`}
+      label={label}
+      help={help}
+      error={errors[`address.${key}`]}
+      className={className}
+    >
       <Input
         value={(address[key] as string) ?? ""}
         onChange={(e) => setAddress({ ...address, [key]: e.target.value })}
@@ -611,12 +617,12 @@ export function ClientEditor() {
 
         <fieldset className="grid gap-4 sm:grid-cols-4" data-section="address">
           <legend className="mb-2 text-sm font-semibold">{m.address}</legend>
-          {addressField("street", m.street, "sm:col-span-3")}
+          {addressField("street", m.street, "sm:col-span-3", m.streetHelp)}
           {addressField("number", m.streetNumber)}
           {addressField("complement", m.complement)}
           {addressField("district", m.district)}
           {addressField("postalCode", m.postalCode)}
-          {addressField("label", m.addressLabel)}
+          {addressField("label", m.addressLabel, undefined, m.addressLabelHelp)}
           <PlaceFields
             idPrefix="client-address"
             value={address}

@@ -16,4 +16,4 @@ El sistema anterior permitía varios registros de persona con el mismo CPF/CNPJ 
 - En los **acuerdos de facturación** en que eran pagadores, el pagador pasa a ser el registro conservado; si ambos pagaban el mismo acuerdo, los porcentajes se suman.
 - Se conservan **todas las direcciones**, y también **todos los correos, teléfonos y redes sociales**. El correo y el teléfono que elijas pasan a ser los principales del registro que se conserva; sin elección, el principal de ese registro se mantiene. Un correo, teléfono o red social que el registro conservado ya tenía no queda repetido: el que vino del otro registro se archiva.
 - Los pendientes de posible duplicado se resuelven. El historial guarda lo que vino de cada registro.
-- La unificación **no se puede deshacer**. Solo los administradores del estudio pueden unificar.
+- La unificación **no se puede deshacer**. Solo quien tiene el permiso **Unificar personas duplicadas** puede unificar: por defecto, el Administrador y el Administrador de faturamento.

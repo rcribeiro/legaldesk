@@ -314,7 +314,7 @@ export function BillingIssuesPage() {
             </button>
           </span>
         ) : (
-          <div className="w-64">
+          <div className="w-64" data-tour="billing-issues-client">
             <ClientPicker id="billing-issues-client" label={m.clientFilter} onPick={(c) => go({ clientId: c.id })} />
           </div>
         )}

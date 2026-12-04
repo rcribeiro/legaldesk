@@ -4,6 +4,17 @@ Una **prefactura** reúne lo que un [acuerdo de facturación](/billing-arrangeme
 
 La prefactura guarda las **condiciones del acuerdo al momento de generarla**: pagadores y participaciones, contactos de cobro, descuentos, moneda e idioma. Si alguien cambia el acuerdo después, la prefactura ya generada no cambia; el cambio vale para la próxima generación. Así, el importe que recibe el cliente es siempre el que se revisó.
 
+## La lista de prefacturas
+
+En **Facturación › Prefacturas**, las pestañas separan las prefacturas, cada una con su cantidad:
+
+- **Mis revisiones**: las prefacturas no canceladas en las que revisas o revisaste algún asunto, incluso después de concluirlo. Quien no puede ver todas las prefacturas ve solo esta pestaña.
+- **En revisión**: las que aún tienen asuntos en revisión (la lista abre en ella).
+- **Revisadas**: las que tienen todos los asuntos concluidos, con o sin restricciones.
+- **Canceladas** y **Todas**.
+
+Filtra por cliente, por acuerdo o por **Período hasta**; [genera nuevas prefacturas](#generar-prefacturas) con **Generar prefacturas** y [exporta](#exportar) la lista con **Exportar** (en todas las pestañas menos **Mis revisiones**). Haz clic en el número de una prefactura para abrirla.
+
 ## Generar prefacturas
 
 Usa **Generar prefacturas** y elige:

@@ -102,6 +102,8 @@ export const ratesMessages = defineMessages({
     "field.tariffAmount": "Valor",
     "field.inheritParentRules": "Herdar exceções",
     "field.rate": "Valor-hora {category}",
+    versionMonthHelp: "O mês em que a vigência começa. Escolha outra para ver os valores dela.",
+    rateHelp: "Valor por hora desta categoria nesta vigência. Em branco, as horas dela ficam com valor zero.",
   },
   en: {
     rateTables: "Rate tables",
@@ -197,6 +199,8 @@ export const ratesMessages = defineMessages({
     "field.tariffAmount": "Amount",
     "field.inheritParentRules": "Inherit exceptions",
     "field.rate": "Hourly rate {category}",
+    versionMonthHelp: "The month the rates take effect. Pick another to see its rates.",
+    rateHelp: "The hourly rate of this classification in this effective month. Blank, its time is valued at zero.",
   },
   es: {
     rateTables: "Tarifarios",
@@ -292,5 +296,7 @@ export const ratesMessages = defineMessages({
     "field.tariffAmount": "Monto",
     "field.inheritParentRules": "Heredar excepciones",
     "field.rate": "Tarifa horaria {category}",
+    versionMonthHelp: "El mes en que empieza la vigencia. Elige otra para ver sus tarifas.",
+    rateHelp: "Tarifa por hora de esta categoría en esta vigencia. En blanco, sus horas quedan con valor cero.",
   },
 });

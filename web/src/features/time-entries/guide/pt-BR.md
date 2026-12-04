@@ -2,12 +2,22 @@
 
 Um **lançamento de horas** registra o tempo que um profissional trabalhou em um caso, num dia: o **caso**, o **tipo de atividade**, a **data**, o **tempo** e a **descrição** do que foi feito (o texto que o cliente verá na fatura). Os lançamentos formam o **Timesheet**, em **Tempo › Timesheet**, e mais tarde serão faturados.
 
+## A tela do Timesheet
+
+O Timesheet mostra os seus lançamentos, uma semana por vez. Nesta tela você:
+
+- [lança horas](#lancar-horas-rapidamente) com **Lançar horas** e mede o tempo com os [cronômetros](#cronometros);
+- vê a semana em [lista](#a-semana) ou em [grade](#grade-semanal), ou o [mês](#calendario-mensal);
+- [edita, duplica, copia e exclui](#editar-duplicar-e-excluir) lançamentos pelo menu **Ações** de cada linha, ou copia a semana anterior;
+- [ordena, filtra e exporta](#ordenar-filtrar-e-exportar) a lista;
+- acompanha o [corte de timesheet](#corte-de-timesheet), no aviso acima da lista, e a [revisão](#revisao-de-horas) de cada lançamento, na coluna **Revisão**.
+
 ## Lançar horas rapidamente
 
 1. Em **Timesheet**, clique em **Lançar horas** (ou use **Novo › Lançamento de horas**, ou **Lançar horas** no menu **Ações** de um caso ou na tela do caso, que já traz o caso escolhido).
-2. Escolha o **caso** entre os recentes e favoritos, ou digite o código, o CNPJ do cliente ou palavras do título ou do cliente (veja Encontrar o caso).
+2. Escolha o **caso** entre os recentes e favoritos, ou digite o código, o CNPJ do cliente ou palavras do título ou do cliente (veja [Encontrar o caso](#encontrar-o-caso)).
 3. Escolha o **tipo de atividade**.
-4. Confira a **data** (hoje, por padrão) e informe o **tempo**.
+4. Confira a **data** (hoje, por padrão) e informe o **tempo** (veja [Como informar o tempo](#como-informar-o-tempo)).
 5. Escreva a **descrição**. Se quiser, clique em **Adicionar observação interna** para uma anotação que o cliente não vê.
 6. **Cobrável** aparece só para consulta: o lançamento novo é cobrável, e quem decide se ele será cobrado do cliente são os revisores do caso (o sócio responsável, o revisor do caso e os outros revisores), na revisão das horas do caso, não no formulário. O mesmo vale para o profissional em nome de quem as horas são cobradas: é quem trabalhou, salvo se um revisor do caso mudar.
 7. Clique em **Salvar lançamento**.
@@ -112,7 +122,7 @@ Em **Tempo › Desbloqueios e reclassificações**, quem tem as permissões **De
 
 Os **responsáveis** de um grupo de trabalho usado para Timesheet também desbloqueiam os dias dos **integrantes** do grupo, mesmo sem a permissão, quando o grupo lhes dá o direito de **alterar** as horas deles e o perfil deles tem **Desbloquear períodos fechados dos integrantes da equipe** (Sócio revisor, Gerente jurídico e Coordenador, por padrão); nunca os de outros responsáveis, nem os de quem é responsável por eles em outro grupo; o link **Desbloquear dias da equipe**, no fim do Timesheet, leva até aqui.
 
-Cada lista mostra as exceções **Em vigor** e as **Encerradas**. **Encerrar** termina uma exceção antes do prazo, com confirmação na própria linha; ela continua na lista, com quem a encerrou e quando. Cada lançamento salvo por meio de um desbloqueio, de uma janela ou da exceção **Pode lançar em período fechado** fica registrado com quem salvou, quando, qual exceção e o motivo.
+Cada lista mostra as exceções em abas: **Em vigor** e **Encerrados**. **Encerrar** termina uma exceção antes do prazo, com confirmação na própria linha; ela continua na lista, com quem a encerrou e quando. Cada lançamento salvo por meio de um desbloqueio, de uma janela ou da exceção **Pode lançar em período fechado** fica registrado com quem salvou, quando, qual exceção e o motivo.
 
 ## Revisão de horas
 
@@ -198,7 +208,7 @@ No menu **Ações** de cada lançamento:
 
 **Copiar semana anterior** (acima da lista, na visão da semana) copia cada lançamento da semana anterior para o mesmo dia da semana que você está vendo, para você ou para o profissional que você está vendo, se puder lançar as horas dele.
 
-Cada cópia é um lançamento novo e passa por todas as regras de um lançamento novo (dias futuros, corte, casos encerrados ou bloqueados, 24 horas e o limite diário). Cada dia é salvo por si: os que passam são criados, e o quadro de resultado lista os que não foram, com o motivo, para você escolher outra data e **Tentar de novo**. Por exemplo, um dia que é feriado na semana de destino volta com "não é dia útil". Dias futuros não são copiados: o quadro diz quantos ficaram de fora, e a janela de cópia só aceita datas até hoje. As cópias mostram o selo **Copiado** e podem ser encontradas pelo filtro **Copiado**; a exportação tem a coluna _copied_.
+Cada cópia é um lançamento novo e passa por todas as regras de um lançamento novo (dias futuros, corte, casos encerrados ou bloqueados, 24 horas e o limite diário). Cada dia é salvo por si: os que passam são criados, e o quadro de resultado lista os que não foram, com o motivo, para você escolher outra data e **Tentar de novo**. Por exemplo, um dia que é feriado na semana de destino volta com "não é dia útil". Dias futuros não são copiados: o quadro diz quantos ficaram de fora, e a janela de cópia só aceita datas até hoje. As cópias mostram o selo **Copiado** e podem ser encontradas pelo filtro **Copiado**; a exportação tem a coluna **Copiado**.
 
 Lançamentos **faturados**, em **write-off**, **revisados** ou em **pré-fatura** aparecem com o selo **Bloqueado** e não podem ser editados nem excluídos (o menu mostra o motivo). Isso vale também para os lançamentos trazidos do sistema anterior nessas situações. Lançamentos migrados sem descrição precisam de uma antes de serem salvos de novo.
 
@@ -254,6 +264,8 @@ Em **Tempo › Revisão por caso**, o sócio responsável, o revisor do caso e o
 
 Na lista de casos, escolha o período (a tela abre no último mês) e, se quiser, um **cliente**. Quando você revisa muitos casos e o período passa de 31 dias, a tela pede um cliente ou um período menor antes de listar.
 
+As abas **A revisar**, **Revisados** e **Todos** mostram os casos com lançamentos nessa situação no período; o número de cada aba conta lançamentos, não casos (quando você revisa muitos casos, as abas aparecem sem número até você escolher um cliente). Marque **Só os meus casos como sócio responsável** para deixar de fora os casos em que você é revisor do caso ou outro revisor. Ao abrir os lançamentos de um caso, as mesmas abas separam os lançamentos a revisar dos revisados.
+
 Nos lançamentos de um caso você também **aprova**, **recusa** (com os motivos) e **desfaz a aprovação**, como na Revisão de horas, e, em **Ações**, **altera o profissional revisado** (em nome de quem as horas serão cobradas), se o seu perfil permite. A linha passa a mostrar, abaixo das iniciais de quem lançou, o símbolo ⇄ e as iniciais do profissional revisado. Ninguém aprova as próprias horas sem a permissão de aprovar as horas de todos.
 
 Também nos lançamentos do caso, se o seu perfil permite: **Transferir para outro caso** leva os selecionados para outro caso (que aceite lançamentos; o tempo revisado volta a acompanhar o tempo trabalhado e os revisados voltam para a revisar); **Editar data** muda o dia de um lançamento; e **Lançar horas neste caso** registra horas de qualquer profissional ativo neste caso. Lançamentos aprovados não mudam de caso nem de data (desfaça a aprovação antes), e as duas mudanças seguem o corte de timesheet: num período fechado, a transferência passa com um desbloqueio ou uma janela de reclassificação que cubra o lançamento, e a mudança de data só com um desbloqueio (a janela não move lançamentos de dia).
@@ -271,6 +283,8 @@ Cada colega recebe um aviso no sino e responde em [Tempo › Lançamentos vincul
 - **Aceitar** cria o lançamento dele, com o mesmo caso, tipo de atividade, dia, tempo e descrição, e passa por todas as regras de um lançamento novo. Nada conta como hora dele antes de aceitar. Dá para aceitar até 50 de uma vez.
 - **Alterar e aceitar** deixa mudar o tempo ou a descrição antes; assim o lançamento dele não acompanha mais o seu.
 - **Recusar** guarda a resposta, com um motivo se ele quiser; você vê a situação de cada vínculo no próprio lançamento.
+
+As abas separam os vínculos que você recebeu: **Pendentes** (esperando a sua resposta), **Aceitos**, **Recusados** e **Desfeitos**: o colega desfez o vínculo ou excluiu o lançamento dele antes da sua resposta, ou você excluiu o lançamento que tinha aceitado. Cada aba mostra quantos há.
 
 Enquanto o lançamento do colega estiver pendente de revisão e ele não o tiver alterado, mudanças no tempo ou na descrição do seu chegam ao dele (cada uma se você deixou marcada ao vincular). Depois que ele alterar o lançamento, ou que ele for aprovado ou recusado na revisão, cada um segue por si. Excluir o seu lançamento desfaz os vínculos ainda pendentes; os já aceitos ficam. Os lançamentos aceitos são cobráveis, como um lançamento novo.
 

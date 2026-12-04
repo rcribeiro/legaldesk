@@ -16,4 +16,4 @@ The legacy system allowed several person records with the same CPF/CNPJ (for exa
 - On the **billing arrangements** they paid, the payor becomes the record you keep; if both paid the same arrangement, their shares are added up.
 - **Every address** is kept, and so are **every email, phone and social profile**. The email and phone you choose become the kept record's primary ones; with no choice, the kept record's primary one stays. An email, phone or social profile the kept record already had isn't duplicated: the one from the other record is archived.
 - The possible-duplicate issues resolve. The history keeps what came from each record.
-- A merge **can't be undone**. Only firm administrators can merge.
+- A merge **can't be undone**. Only users with the **Merge duplicate people** permission can merge: by default, Administrador and Administrador de faturamento.

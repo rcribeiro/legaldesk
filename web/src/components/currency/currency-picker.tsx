@@ -94,6 +94,7 @@ export function CurrencyPicker({
   placeholder,
   disabled,
   className,
+  required,
   "aria-invalid": invalid,
   "aria-describedby": describedBy,
   "aria-label": ariaLabel,
@@ -105,6 +106,8 @@ export function CurrencyPicker({
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  /** From `Field`: marks the box as required for screen readers and the help panel. */
+  required?: boolean;
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
   "aria-label"?: string;
@@ -168,6 +171,7 @@ export function CurrencyPicker({
           aria-autocomplete="list"
           aria-activedescendant={active >= 0 && shown[active] ? `${listId}-${active}` : undefined}
           aria-invalid={invalid}
+          aria-required={required || undefined}
           aria-describedby={[describedBy, open ? statusId : null].filter(Boolean).join(" ") || undefined}
           aria-label={ariaLabel}
           autoComplete="off"

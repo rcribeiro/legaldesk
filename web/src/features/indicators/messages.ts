@@ -106,6 +106,8 @@ export const indicatorMessages = defineMessages({
     currencySaved: "Moeda salva.",
     currencyCodeTaken: "Outra moeda já usa este código.",
     invalidIso: "Use as três letras do código ISO 4217.",
+    settingsSourceHelp:
+      "Se um dia tem a PTAX e uma cotação informada pelo escritório para o mesmo par de moedas, vale a escolhida aqui.",
   },
   en: {
     toNeedsFrom: "Choose the source currency first.",
@@ -208,6 +210,8 @@ export const indicatorMessages = defineMessages({
     currencySaved: "Currency saved.",
     currencyCodeTaken: "Another currency already uses this code.",
     invalidIso: "Use the three letters of the ISO 4217 code.",
+    settingsSourceHelp:
+      "If a day has both PTAX and a rate the firm entered for the same currency pair, the one chosen here applies.",
   },
   es: {
     toNeedsFrom: "Elige antes la moneda de origen.",
@@ -311,5 +315,7 @@ export const indicatorMessages = defineMessages({
     currencySaved: "Moneda guardada.",
     currencyCodeTaken: "Otra moneda ya usa este código.",
     invalidIso: "Usa las tres letras del código ISO 4217.",
+    settingsSourceHelp:
+      "Si un día tiene la PTAX y un tipo de cambio ingresado por el estudio para el mismo par de monedas, vale el elegido aquí.",
   },
 });

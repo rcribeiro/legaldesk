@@ -17,6 +17,20 @@ Los valores de un acuerdo nuevo se **copian** del cliente al crearlo. Cambiar el
 
 En **Facturación › Acuerdos de facturación**, busca por el nombre o el código del acuerdo, filtra por **Tipo de honorario** o elige un **Cliente** para ver solo sus acuerdos. Las pestañas **Listo para facturar**, **Incompleto**, **Inactivo** y **Todos** muestran cuántos acuerdos hay en cada situación. Un acuerdo **incompleto** todavía no genera prefactura: ábrelo para ver lo que falta (ver [Listo para facturar](#listo-para-facturar)). En **Filtro avanzado**, combina condiciones; haz clic en el título de una columna para ordenar; **Exportar** genera un archivo CSV de la lista, con los filtros y el orden actuales.
 
+## La pantalla del acuerdo
+
+La pantalla de un acuerdo muestra, de arriba abajo:
+
+- arriba, la situación del acuerdo y, si falta algo, lo que necesita para quedar [listo para facturar](#listo-para-facturar); al lado, **Generar prefactura** ([solo de este acuerdo](#generar-la-prefactura-de-un-acuerdo)) y **Desactivar** o **Activar** ([Desactivar un acuerdo](#desactivar-un-acuerdo));
+- **General**: el cliente, el nombre, el tipo de honorario, la [moneda](#moneda) y los textos del acuerdo;
+- **Pagadores**: quién paga y en qué porcentaje, con el idioma y los contactos de cada uno ([Pagadores](#pagadores), [Contactos de facturación](#contactos-de-facturacion));
+- según el tipo de honorario, el [honorario fijo y las cuotas](#honorario-fijo-y-cuotas) o el [mínimo y los topes](#mixto-valor-minimo-y-topes);
+- [Descuentos](#descuentos), la [Presentación en la factura](#presentacion-en-la-factura) y [Suspender facturación](#suspender-facturacion);
+- **Guardar acuerdo** y, debajo, los [asuntos y registros cubiertos](#asuntos-y-registros-cubiertos), que se guardan aparte ([Dos botones de guardar](#dos-botones-de-guardar));
+- el [Historial](#historial) de cambios.
+
+En un acuerdo nuevo, la cobertura y el historial aparecen después de guardar el acuerdo por primera vez.
+
 ## Moneda
 
 La **moneda** del acuerdo, la moneda propia de un pagador, la del honorario fijo y la de los topes se eligen de una lista: escribe el código (USD, BRL) o parte del nombre (dólar) y elige. La lista tiene las **monedas activas del estudio**, por código ISO 4217, con el nombre en el idioma del sistema ("BRL — real brasileño"). Una moneda que no está en la lista no se puede elegir; quien administra **Tipos de cambio e índices** activa otras en la pestaña Monedas (el enlace aparece al final de la lista para quien tiene ese acceso).

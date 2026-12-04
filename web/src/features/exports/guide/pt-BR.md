@@ -1,6 +1,6 @@
 # Exportações
 
-**Exportar**, em qualquer lista (Clientes, Casos, Lançamentos de horas, Profissionais, Pendências de cadastro), gera um arquivo CSV com as linhas que a lista mostra, com os mesmos filtros e a mesma ordenação. O arquivo abre direto no Excel.
+**Exportar**, em toda lista que tem esse botão (por exemplo Clientes, Casos, Timesheet, Profissionais, Regras de faturamento, Pré-faturas ou Pendências de cadastro), gera um arquivo CSV com as linhas que a lista mostra, com os mesmos filtros e a mesma ordenação. O arquivo abre direto no Excel.
 
 ## Listas pequenas e grandes
 

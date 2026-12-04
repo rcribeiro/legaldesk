@@ -28,6 +28,7 @@ export function RecordPicker({
   placeholder,
   clearLabel,
   readOnly,
+  required,
   "aria-invalid": invalid,
   "aria-describedby": describedBy,
 }: {
@@ -38,6 +39,8 @@ export function RecordPicker({
   placeholder: string;
   clearLabel: string;
   readOnly?: boolean;
+  /** From `Field`: marks the search box as required for screen readers and the help panel. */
+  required?: boolean;
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
 }) {
@@ -78,6 +81,7 @@ export function RecordPicker({
           value={value.detail ? `${value.label} · ${value.detail}` : value.label}
           readOnly
           aria-invalid={invalid}
+          aria-required={required || undefined}
           aria-describedby={describedBy}
         />
         {!readOnly && (
@@ -115,6 +119,7 @@ export function RecordPicker({
         aria-controls={listId}
         aria-autocomplete="list"
         aria-invalid={invalid}
+        aria-required={required || undefined}
         aria-describedby={describedBy}
         placeholder={placeholder}
         value={text}

@@ -526,7 +526,14 @@ export function ArrangementEditor() {
           <Field id="arrangement-last-month" label={m.lastMonth} help={m.deactivateHelp} error={errors.lastMonth}>
             <MonthInput value={lastMonth} onChange={(e) => setLastMonth(e.target.value)} />
           </Field>
-          <Field id="arrangement-reason" label={m.reason} required error={errors.reason} className="min-w-64 flex-1">
+          <Field
+            id="arrangement-reason"
+            label={m.reason}
+            required
+            help={m.deactivateReasonHelp}
+            error={errors.reason}
+            className="min-w-64 flex-1"
+          >
             <Input value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
           </Field>
           <InlineFormActions>
