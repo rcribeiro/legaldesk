@@ -18,7 +18,7 @@ import { useAccess } from "@/auth/access";
 import { PageUnavailable } from "@/components/page-unavailable";
 import { useCurrentUser } from "@/auth/current-user";
 import { useI18n } from "@/i18n/i18n";
-import { useMyProfessional } from "@/shell/use-is-professional";
+import { useMyProfessional } from "@/shell/use-my-professional";
 import { useApi } from "@/useApi";
 
 import { TEAM_RECORD_SEARCH, type ProfessionalOption } from "./api";

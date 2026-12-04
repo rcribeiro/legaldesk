@@ -58,7 +58,7 @@ export const helpMessages = defineMessages({
     skip: "Skip tour",
     progress: "{step} of {total}",
     tourUnavailable:
-      "Nothing on this page to show with your access: the tour points at what is on screen, and your active profile can't open this page.",
+      "Nothing on this page to show with your access: the tour points at what is on screen, and your active role can't open this page.",
   },
   es: {
     help: "Ayuda",

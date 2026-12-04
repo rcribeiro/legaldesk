@@ -11,7 +11,7 @@ import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 import { PageUnavailable } from "@/components/page-unavailable";
-import { useMyProfessional } from "@/shell/use-is-professional";
+import { useMyProfessional } from "@/shell/use-my-professional";
 import { useApi } from "@/useApi";
 
 import { matterCode } from "./api";

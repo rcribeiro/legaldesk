@@ -1,5 +1,4 @@
 import type { ApiResult } from "@/api/http";
-import { parseCondition, type Condition } from "@/components/list/list-query";
 import { useApi } from "@/useApi";
 import type { Locale } from "@/i18n/locale";
 
@@ -78,24 +77,6 @@ export const LIST_NAMES: Record<string, Record<Locale, string>> = {
   "reference-lists": { "pt-BR": "Tabelas de apoio", en: "Reference lists", es: "Listas de referencia" },
   exports: { "pt-BR": "Exportações", en: "Exports", es: "Exportaciones" },
 };
-
-/**
- * An older Export's filters (no `filters` recorded), from its query string: the search, the status tab, each condition and any
- * other parameter, leaving out sort and paging. Field keys stay as the list calls them; the page puts operators in words.
- */
-export function queryFilters(query: string): {
-  search: string | null;
-  tab: string | null;
-  conditions: Condition[];
-  other: [string, string][];
-} {
-  const params = new URLSearchParams(query);
-  const conditions = params.getAll("f").flatMap((raw) => parseCondition(raw) ?? []);
-  const other = [...params.entries()].filter(
-    ([k, v]) => v !== "" && !["f", "sort", "search", "tab", "page", "pageSize", "after", "r"].includes(k),
-  );
-  return { search: params.get("search") || null, tab: params.get("tab") || null, conditions, other };
-}
 
 /** The list's name in the User's language, as the source declared it. */
 export function listName(e: Pick<ExportView, "list" | "listNames">, locale: Locale): string {
