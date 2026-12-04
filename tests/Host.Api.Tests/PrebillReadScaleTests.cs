@@ -40,6 +40,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         ["professionals"] = 15_000,
         ["history"] = 30_000,
         ["lines-summary"] = 20_000, // a row count per section (≈ 30 B each, ≤ 500 sections)
+        ["edit-choices"] = 150_000, // ≤ 200 Activity Types and ≤ 2,000 Professionals (prebill-review-ux-v2 §11 "Browser memory")
         ["nav"] = 100_000, // one page of ≤ 400 sections (prebill-review-ux-v2 §11: ≈ 190 B a section before the names, ≤ 100 KB)
     };
 
@@ -55,6 +56,8 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
     [QueryBudget("GET /api/prebills/{id}/history")]
     [QueryBudget("GET /api/prebills/{id}/sections/nav")]
     [QueryBudget("GET /api/prebills/{id}/lines/summary")]
+    [QueryBudget("GET /api/prebills/{id}/edit-choices")]
+    [QueryBudget("GET /api/prebills/{id}/edit-choices (cached)")]
     public async Task Every_read_of_a_large_Pre_bill_is_one_bounded_page()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -108,6 +111,12 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.Equal(new[] { 1, 3, Sections }, some["sections"]!.AsArray().Select(s => (int)s!["position"]!));
         Assert.Equal(3 * LinesPerSection, (int)some["rows"]!);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.GetAsync($"/api/prebills/{id}/lines/summary?positions=1,x", ct)).StatusCode);
+
+        // The grid's combobox choices: read once, then from the cache per Pre-bill (only the visibility check and the Pre-bill's month).
+        var choices = await MeasureAsync(admin, "GET /api/prebills/{id}/edit-choices", "edit-choices", $"/api/prebills/{id}/edit-choices", ct);
+        Assert.NotNull(choices["activityTypes"]);
+        Assert.NotNull(choices["professionals"]);
+        await MeasureAsync(admin, "GET /api/prebills/{id}/edit-choices (cached)", "edit-choices", $"/api/prebills/{id}/edit-choices", ct);
 
         // The last section, its Payors split on read, page by page.
         var matterId = (string)last["matterId"]!;

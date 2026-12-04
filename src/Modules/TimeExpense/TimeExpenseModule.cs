@@ -65,6 +65,7 @@ public static class TimeExpenseModule
         services.AddScoped<IUnbilledWork, UnbilledWork>();
         services.AddScoped<ICategoryDirectory, CategoryDirectory>();
         services.AddScoped<IProfessionalPeriods, ProfessionalPeriods>();
+        services.AddScoped<IReviewEditChoices, ReviewEditChoicesReader>(); // the grid's comboboxes (prebill-review-ux-v2 §4.1)
         services.AddScoped<ITimeEntryFacts, TimeEntryFacts>();
         services.AddScoped<ITimeEntryVisibility, TimeEntryVisibility>();
         services.AddScoped<IPrebillItems, PrebillItems>(); // Billing's Pre-bill units (docs/specs/prebill-emission.md §3.7)
