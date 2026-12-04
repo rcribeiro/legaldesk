@@ -18,7 +18,9 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Checkbox, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { formatDuration } from "@/features/time-entries/duration";
+import { SINGLE_KEY_PREFERENCE } from "@/help/types";
 import { useI18n } from "@/i18n/i18n";
+import { usePreferences } from "@/shell/preferences-context";
 
 import {
   convertedValue,
@@ -65,8 +67,11 @@ export type GridEditing = {
   ctx: EditContext;
   /** The section's gross before a save, for the confirmation ("caso: 12.340,00 → 12.100,00"). */
   feesGross: number | null;
-  /** After a save: the page reads the section and the Pre-bill again. */
-  onEdited: () => void;
+  /**
+   * After a save: the page reads the section and the Pre-bill again, and patches the navigator with the touched sections' totals
+   * and states from the answer (none after a stale refusal: then it reads the navigator again).
+   */
+  onEdited: (sections?: ReviewEditResult["sections"]) => void;
 };
 
 /**
@@ -102,6 +107,7 @@ export function LinesGrid({
   editing?: GridEditing;
 }) {
   const api = useApiClient();
+  const preferences = usePreferences();
   const { m, format, date, money, rate } = useI18n(prebillMessages);
   const { m: e } = useI18n(editMessages);
   const { count } = useI18n(listMessages);
@@ -314,7 +320,7 @@ export function LinesGrid({
       parts.push(format(e.refused, { n: String(refused.count), reason: refusalText(refused.code, refused.message) }));
     }
     setMessage({ text: parts.join(" "), error: result.done === 0 });
-    if (result.done > 0) editing.onEdited();
+    if (result.done > 0) editing.onEdited(result.sections);
     return result.done > 0;
   }
 
@@ -440,13 +446,16 @@ export function LinesGrid({
     choose(copy);
   }
 
+  const singleKeys = preferences.values[SINGLE_KEY_PREFERENCE] !== "off";
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (cell || dialog || event.target !== scroller.current) return; // a cell or a dialog takes its own keys
+    // Ctrl/Alt/Meta chords belong to the workspace (Ctrl+Enter concludes, Alt+↓ opens the next Matter), never to the grid.
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key;
     if (key === "ArrowDown" || key === "ArrowUp") {
       event.preventDefault();
       moveFocus(focus + (key === "ArrowDown" ? 1 : -1), event.shiftKey);
-    } else if (key === "?") {
+    } else if (key === "?" && singleKeys) {
       setHelp((h) => !h);
     } else if (key === "Escape") {
       setSelected(new Map());
@@ -459,6 +468,8 @@ export function LinesGrid({
     } else if (key === "Enter") {
       event.preventDefault();
       startCell(focused, event.shiftKey ? "narrative" : "minutes");
+    } else if (!singleKeys) {
+      return; // one-key shortcuts off (the User Preference, §13.1): the buttons still do it
     } else if (key === "r" || key === "R") {
       void toggleReviewed(targets);
     } else if (key === "n" || key === "N") {

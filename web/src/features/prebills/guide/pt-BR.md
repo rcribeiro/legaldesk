@@ -114,9 +114,14 @@ A taxa fica gravada na pré-fatura: revisar a pré-fatura não muda o câmbio.
 
 ## Casos, profissionais e histórico
 
-A pré-fatura abre pelo resumo: totais, quantos casos, lançamentos e horas ela tem e os maiores pagadores. Embaixo, as abas:
+A pré-fatura abre numa só tela de trabalho, que ocupa a janela inteira e não rola: só a lista de casos e a lista de lançamentos rolam, e a posição e os botões de página ficam sempre no rodapé.
 
-- **Casos**: os casos da pré-fatura, 50 por vez, com **Anteriores** e **Próximas**. Ordene por caso, horas ou valor líquido clicando no título da coluna. **Abrir** leva à página do caso.
+- **No alto**, numa linha: o número e a situação da pré-fatura, o cliente, a regra e o período, e os totais (honorários, descontos, líquido, total, linhas, horas e quantos casos já foram concluídos). Ao lado das abas ficam **Exportar** e o botão **⋯**, com **Cancelar pré-fatura** e o lote que a gerou.
+- **À esquerda, os casos** da pré-fatura, todos de uma vez (numa pré-fatura com mais de 400 casos, a lista traz 400 por vez e carrega os seguintes quando você rola até o fim ou clica em **Carregar mais casos**; a busca e as abas procuram em todos os casos, e a lista fica na ordem da pré-fatura). Escolha o que ver: **Meus** (os casos em que você é o revisor agora), **A revisar** (os ainda não concluídos), **Concluídos** ou **Todos**, cada um com a sua contagem. Busque pelo código, pelo título ou pelo cliente, e ordene por código, valor ou linhas. Cada caso mostra a situação (um ponto colorido), quem é o revisor (**você**, quando é você), as linhas, as horas e o valor. **Suas revisões nesta pré-fatura** mostra quantos dos seus casos você já concluiu ou passou adiante. O botão ao lado das abas, ou a tecla **[** (com o cursor na lista ou nos lançamentos), esconde e mostra essa lista; no celular ela abre pelo botão **Casos**. **Atalhos de uma tecla**, como **[** e as teclas dos lançamentos, podem ser desligados na **Ajuda** (útil para quem usa leitor de tela ou comandos de voz); os botões continuam fazendo o mesmo.
+- **No centro**, o caso escolhido (veja abaixo) ou **Todos os casos**: os maiores pagadores, o câmbio, quem gerou a pré-fatura e a lista de casos com filtros, para marcar vários e concluí-los ou delegá-los de uma vez.
+
+As outras abas usam o mesmo centro:
+
 - **Profissionais**: as horas e o valor de cada profissional, por valor-hora.
 - **Pagadores**: veja acima.
 - **Instruções**: as instruções ao faturamento e os textos da fatura (veja abaixo).
@@ -128,7 +133,11 @@ A tela traz uma página por vez de cada aba, para continuar rápida mesmo numa p
 
 Cada caso da pré-fatura tem o seu **revisor do caso**. Ao gerar a pré-fatura, a plataforma copia o **fluxo de revisão** do caso: primeiro o sócio responsável, depois o revisor do caso e depois os outros revisores, na ordem em que estão no cadastro do caso. Só entram profissionais ativos com usuário. O primeiro do fluxo é o revisor; um caso sem ninguém no fluxo aparece como **Sem revisor**, e só quem pode revisar qualquer pré-fatura age nele.
 
-Você vê a pré-fatura mesmo sem a permissão de ver pré-faturas quando é revisor de algum caso dela: a lista mostra a aba **Minhas revisões**, com as pré-faturas em que você revisa ou revisou algum caso, mesmo depois de concluí-lo. O menu **Pré-faturas** aparece para todo profissional do escritório, para que o revisor chegue lá. No resumo, **Casos por situação** mostra quantos casos estão em cada situação e quantos são seus; clique num deles para filtrar a aba **Casos**.
+Você vê a pré-fatura mesmo sem a permissão de ver pré-faturas quando é revisor de algum caso dela: a lista mostra a aba **Minhas revisões**, com as pré-faturas em que você revisa ou revisou algum caso, mesmo depois de concluí-lo. O menu **Pré-faturas** aparece para todo profissional do escritório, para que o revisor chegue lá. Ao abrir uma pré-fatura em que há caso seu por revisar, a tela já abre no primeiro deles, com a lista em **Meus**; em **Minhas revisões**, **Revisar meus N casos** mostra quantos casos seus faltam e leva direto ao primeiro; ele some quando você não tem mais nada a revisar naquela pré-fatura.
+
+**A barra do caso** fica fixa acima dos lançamentos, com tudo o que o revisor precisa: a situação do caso, o **fluxo de revisão** (quem já revisou aparece riscado e o revisor atual vem marcado com ▶), **Concluir** (ou **Ctrl+Enter**), **Passar a** o próximo do fluxo (ou **Ctrl+Shift+Enter**; a tela pergunta antes, dizendo para quem o caso vai, porque depois só o próximo revisor pode devolvê-lo), **Delegar…**, **Mais** (concluir com restrições, devolver ao revisor anterior, devolver ao revisor, assumir) e **Próximo**, que abre o caso seguinte da lista (ou **Alt+↓**; **Alt+↑** volta ao anterior). Quando você não pode agir no caso, uma linha logo abaixo da barra diz por quê, por exemplo quando o revisor atual é outra pessoa: você vê tudo, mas só altera quando for a sua vez. Quando é a sua vez, um aviso diz quantos casos seus faltam nesta pré-fatura e qual vem depois. Um caso devolvido mostra a instrução do faturamento logo abaixo da barra.
+
+**Ao concluir, o próximo abre sozinho**: depois de Concluir, Passar, Devolver ao anterior ou Delegar, a tela abre o seu próximo caso por revisar e diz o que fez ("Concluir: caso 0412/0001. Abrindo 0412/0002."), com **Desfazer** para reabrir o caso que você acabou de concluir. Quando não sobra nenhum, ela avisa que você terminou e oferece a próxima pré-fatura de **Minhas revisões** que ainda tem caso seu por revisar. Para continuar no mesmo caso depois de agir, desmarque **Abrir o próximo caso ao concluir** em **Mais**; a escolha fica guardada para você.
 
 Situações de um caso:
 
@@ -144,7 +153,7 @@ O revisor também pode **Passar ao próximo revisor** ou **Devolver ao revisor a
 
 ## Ver os lançamentos
 
-A página de um caso mostra os totais e os descontos do caso e, em **Lançamentos**, as horas e parcelas dele. Role a lista para ver mais: a tela busca os lançamentos 100 por vez enquanto você rola e mantém só os que estão perto do que você vê, por isso continua rápida mesmo num caso com dezenas de milhares de lançamentos. A página inteira rola junto com a lista, e o título do caso, os nomes das colunas e, no rodapé, a posição ("Lançamentos 201–212 de 20.000") ficam sempre à vista. Cada lançamento mostra a data, o tipo de atividade e a descrição, o profissional, as horas faturáveis, o valor-hora, o valor e a situação da aprovação e da revisão por caso. Um lançamento **não cobrável** aparece riscado, fora dos totais; um lançamento alterado mostra **Alterado**, e o tempo e o valor originais aparecem ao passar o mouse.
+Abaixo da barra do caso ficam os lançamentos dele, as horas e as parcelas; **Totais, pagadores e instruções** abre os totais, os descontos, a parte de cada pagador e as instruções do caso. Role a lista para ver mais: a tela busca os lançamentos 100 por vez enquanto você rola e mantém só os que estão perto do que você vê, por isso continua rápida mesmo num caso com dezenas de milhares de lançamentos. Só a lista rola: a barra do caso, os nomes das colunas e, no rodapé, a posição ("Lançamentos 201–212 de 20.000") ficam sempre à vista. Cada lançamento mostra a data, o tipo de atividade e a descrição, o profissional, as horas faturáveis, o valor-hora, o valor e a situação da aprovação e da revisão por caso. Um lançamento **não cobrável** aparece riscado, fora dos totais; um lançamento alterado mostra **Alterado**, e o tempo e o valor originais aparecem ao passar o mouse.
 
 ## Alterar os lançamentos
 

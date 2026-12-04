@@ -34,7 +34,7 @@ export const PAGES = {
   "/billing-issues": "features/billing-issues/billing-issues-page",
   "/prebills": "features/prebills/prebills-page",
   "/prebills/:id": "features/prebills/prebill-page",
-  "/prebills/:id/matters/:matterId": "features/prebills/section-page",
+  "/prebills/:id/matters/:matterId": "features/prebills/prebill-page",
   "/prebill-batches": "features/prebills/batches-page",
   "/prebill-batches/:id": "features/prebills/batch-page",
   "/rates/tables": "features/rates/rate-tables-page",

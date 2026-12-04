@@ -6,10 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
+import { usePreferences } from "@/shell/preferences-context";
 
 import { useAssistance } from "./assistance-context";
 import { isSafeHref, parseMarkdown, section, type Block, type Inline } from "./markdown";
 import { helpMessages } from "./messages";
+import { SINGLE_KEY_PREFERENCE } from "./types";
 
 type FieldHelp = { id: string; label: string; help: string; required: boolean };
 
@@ -30,6 +32,8 @@ function fieldsOnPage(): FieldHelp[] {
 /** The help panel (header "Ajuda" button): this page's Guided Tours, field help and Feature Guide. */
 export function HelpPanel() {
   const { current, helpOpen, setHelpOpen, playTour, resetTours, autoTours, setAutoTours } = useAssistance();
+  const preferences = usePreferences();
+  const singleKeys = preferences.values[SINGLE_KEY_PREFERENCE] !== "off";
   const { m, format, locale } = useI18n(helpMessages);
   const [fields, setFields] = useState<FieldHelp[]>([]);
   const [resetDone, setResetDone] = useState(false);
@@ -186,6 +190,14 @@ export function HelpPanel() {
               <label className="flex items-center gap-2 px-3 py-1.5 text-sm">
                 <Checkbox checked={!autoTours} onChange={(e) => setAutoTours(!e.target.checked)} />
                 {m.autoTours}
+              </label>
+              <label className="flex items-center gap-2 px-3 py-1.5 text-sm" title={m.singleKeysHelp}>
+                <Checkbox
+                  checked={singleKeys}
+                  onChange={(e) => preferences.set(SINGLE_KEY_PREFERENCE, e.target.checked ? null : "off")}
+                  data-testid="help-single-keys"
+                />
+                {m.singleKeys}
               </label>
               <Button
                 variant="ghost"

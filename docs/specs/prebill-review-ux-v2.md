@@ -178,7 +178,7 @@ The bar has one line at 1366 px:
 - **The Matter:** state dot, code, title and state badge.
 - **The reviewer flow:** past reviewers struck through; the current one highlighted (▶ Bruno); the next ones plain. Hovering a name shows the name and Category.
 - **Concluir** (primary, `Ctrl+Enter`).
-- **Passar a {next} ›**. When there is no next reviewer it is disabled, with the tooltip "Você é o último revisor do fluxo".
+- **Passar a {next} ›**. When there is no next reviewer it is disabled, with the tooltip "Você é o último revisor do fluxo". It asks first (button or Ctrl+Shift+Enter), naming who gets the Matter, because the User can't take it back (Desfazer exists only for Concluir).
 - **Delegar…**: to a Professional, with an optional reason, and the option "delegar também os meus outros N casos desta pré-fatura".
 - **Mais ▾:**
   - Concluir com restrições…
@@ -409,7 +409,7 @@ Single-letter keys are active only while the grid has focus (never in inputs). T
 ## 5. Reviewer flow: Minhas revisões straight to the work
 
 1. **From the Pre-bills list, Minhas revisões tab**, opening a Pre-bill lands in the workspace with the navigator on **Meus**, the **first own not-concluded section** open, and focus in the grid.
-   - The list row also offers "Revisar meus N casos ›", a deep link to the same place.
+   - The list row also offers "Revisar meus N casos ›", a deep link to the same place. N is the row's `mineOpen` (the User's open sections, one grouped count over the page's ≤ 100 Pre-bills, on this tab only); the link hides when N is 0, and "Ir para a próxima pré-fatura com revisões minhas" skips those rows.
    - Rows on this tab are sorted by "my pending sections, oldest Pre-bill first".
 2. **The banner "É a sua vez"** names how many sections are left and which comes next.
 3. **Concluir** (or Passar / Devolver / Delegar) confirms with a toast ("Caso 0412/0005 concluído. Abrindo 0412/0008.", with Desfazer) and **opens my next section by itself**.
@@ -615,8 +615,12 @@ The volumes are those of `docs/specs/prebill-review.md` §4: up to about 1,000,0
   - in the default or invoice order, a jump seeks by position (`(prebill_id, matter_position, position) > (…)`, one index seek at any depth; never OFFSET, ADR-0048);
   - in a view sort, ‹ › fetch the neighbouring keyset page, and a far jump fetches forward with a visible "carregando";
   - "Ir para a linha #N" seeks by position in the invoice order.
-- **The navigator** reads all of a Pre-bill's sections at once (≤ 500) in a **new compact projection**: code, title, state, current reviewer id, lines, value, attention, edited lines. That is about 120 B per section, ≤ 60 KB, one query over `(prebill_id, position)`, plus names through the directories. It is refreshed incrementally: every edit answer already returns the touched sections' totals and states (Spec §3.8.2), and the navigator patches those rows.
-  - **Endpoint (new):** `GET /api/prebills/{id}/sections/nav`, the whole list at once (no paging: the Pre-bill caps sections at 500). The segments' counts, "my progress" and the sort and search run in the browser over that list. Budget: `[QueryBudget("prebill-sections-nav")]`, a fixed number of queries whatever the section count (the sections, then the reviewers' and Matters' names in one call each), tested on PostgreSQL and Oracle. Server memory per request ≤ 100 KB; no cache (it changes with every review act).
+- **The navigator** reads a Pre-bill's sections in a **new compact projection**: code, title, state, current reviewer id, lines, value, attention, edited lines. That is about 190 B per section before the names (≈ 250 B with them, measured), ≤ 100 KB a page of 400, one query over `(prebill_id, position)`, plus names through the directories. It is refreshed incrementally: every edit answer already returns the touched sections' totals and states (Spec §3.8.2), and the navigator patches those rows; a section act patches its row from the act's answer and reads the list again only on a large Pre-bill or when a reviewer it doesn't name yet appears.
+  - **Endpoint (new):** `GET /api/prebills/{id}/sections/nav[?after=&segment=&q=]`, keyset pages of at most 400 sections by position (never OFFSET, ADR-0048). Nothing caps the sections of a Pre-bill (`prebill-emission.md` allows larger ones, e.g. mass litigation), so:
+    - **Up to 400 sections** (almost every Pre-bill) the first page is the whole list (`next` null): the segments' counts, "my progress", the sort and the search run in the browser over it.
+    - **Above 400**, the first page carries `next` (the last position) and `counts` (all, Meus, A revisar, Concluídos, my done / my total) for the whole Pre-bill, computed in one streamed pass that keeps only the page (constant server memory, the same query count as a small Pre-bill). The segments are then answered by the server (`segment=mine|open|done`, predicates on the same index), the list grows a page at a time when the User scrolls to its end ("Carregar mais casos"), and it keeps the Pre-bill's order (the sort is disabled, with the reason). The browser holds only the pages shown.
+    - **Search on a large Pre-bill** (`q`) reads the Matters' names 400 sections at a time and stops after 5,000 sections read or 400 matches, answering with `next` to go on: ≤ 15 queries a request, never the whole Pre-bill at once.
+  - Budget: `[QueryBudget("GET /api/prebills/{id}/sections/nav")]` of 8, the same for every page of a 1,200-section Pre-bill as for 300 sections (`PrebillReadScaleTests`), on PostgreSQL and Oracle; the search path is outside the budget and bounded as above. Server memory per request ≤ 100 KB; no cache (it changes with every review act).
 - **Totals over a filter (new endpoint `GET …/lines/summary?filter=`):**
   - With no filter: from the stored section and Pre-bill totals (free).
   - With a filter on one section: one aggregate over the section's range with the predicates (≤ 100,000 rows, ≈ 50–100 ms).
@@ -644,7 +648,7 @@ The volumes are those of `docs/specs/prebill-review.md` §4: up to about 1,000,0
 **Browser memory:**
 
 - ≤ 5 line pages (≈ 400 KB);
-- the navigator (≤ 60 KB);
+- the navigator (≤ 100 KB a page of 400 sections; a larger Pre-bill adds a page only as the User scrolls);
 - the combobox options (Activity Types ≤ 200, billed-as Professionals ≤ 2,000, ≈ 150 KB, loaded once per Pre-bill and cached);
 - the panel's line history, paged at 20.
 

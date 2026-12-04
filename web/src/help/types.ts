@@ -41,3 +41,9 @@ export const tourPreference = (feature: string, tour: string) => `tour.${feature
 
 /** "off" stops Guided Tours starting by themselves for this User. */
 export const AUTO_TOURS_PREFERENCE = "tours.auto";
+
+/**
+ * "off" turns one-key shortcuts off for this User (docs/specs/prebill-review-ux-v2.md §13.1, WCAG 2.1.4): keys without Ctrl, Alt
+ * or Meta, which otherwise act only while focus is in a workspace (its grid or list). On unless "off".
+ */
+export const SINGLE_KEY_PREFERENCE = "shortcuts.single-key";
