@@ -1,17 +1,39 @@
 import * as React from "react";
 
+import { useI18n } from "@/i18n/i18n";
+import { defineMessages } from "@/i18n/locale";
 import { cn } from "@/lib/utils";
 
-/** Form controls styled with the juriTIs DS Core tokens (field component: 34 px, radius/sm). */
+const fieldMessages = defineMessages({
+  "pt-BR": { changed: "(alterado, não salvo)" },
+  en: { changed: "(changed, not saved)" },
+  es: { changed: "(modificado, sin guardar)" },
+});
+
+/**
+ * Form controls styled with the juriTIs DS Core tokens (field component: 34 px, radius/sm). Inside a compact record form
+ * (`data-density="compact"`, docs/ux/reference-patterns.md "Record pages") they are 28 px high, and a read-only one has a
+ * dashed border.
+ */
 const control =
-  "h-[34px] w-full rounded-sm border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-60 read-only:bg-muted aria-invalid:border-destructive";
+  "h-[34px] w-full rounded-sm border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-60 read-only:bg-muted aria-invalid:border-destructive in-data-[density=compact]:h-7 in-data-[density=compact]:px-2 in-data-[density=compact]:read-only:border-dashed";
 
 function Input({ className, ...props }: React.ComponentProps<"input">) {
   return <input data-slot="input" className={cn(control, className)} {...props} />;
 }
 
 function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
-  return <textarea data-slot="textarea" className={cn(control, "h-auto min-h-20 py-2", className)} {...props} />;
+  return (
+    <textarea
+      data-slot="textarea"
+      className={cn(
+        control,
+        "h-auto min-h-20 py-2 in-data-[density=compact]:h-auto in-data-[density=compact]:min-h-[52px]",
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 function Select({ className, ...props }: React.ComponentProps<"select">) {
@@ -22,13 +44,17 @@ function Checkbox({ className, ...props }: Omit<React.ComponentProps<"input">, "
   return <input type="checkbox" className={cn("size-4 accent-[var(--primary)]", className)} {...props} />;
 }
 
-/** Label, required marker, the control, help and the error message, wired for screen readers. */
+/**
+ * Label, required marker, the control, help and the error message, wired for screen readers. `changed` marks a field whose
+ * value differs from what is saved (an amber dot after the label). Compact inside a record form.
+ */
 function Field({
   id,
   label,
   required,
   help,
   error,
+  changed,
   children,
   className,
 }: {
@@ -37,6 +63,7 @@ function Field({
   required?: boolean;
   help?: string;
   error?: string;
+  changed?: boolean;
   children: React.ReactElement<{
     id?: string;
     "aria-invalid"?: boolean;
@@ -47,27 +74,52 @@ function Field({
 }) {
   const describedBy = [help ? `${id}-help` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined;
   return (
-    <div className={cn("flex flex-col gap-1", className)} data-field={id}>
-      <label htmlFor={id} className="text-xs font-semibold tracking-[0.06em] text-foreground">
+    <div
+      className={cn("flex min-w-0 flex-col gap-1 in-data-[density=compact]:gap-0.5", className)}
+      data-field={id}
+      data-changed={changed || undefined}
+    >
+      <label
+        htmlFor={id}
+        className="text-xs font-semibold tracking-[0.06em] text-foreground in-data-[density=compact]:text-[11px] in-data-[density=compact]:tracking-normal"
+      >
         {label}
         {required && (
           <span aria-hidden="true" className="ml-0.5 text-destructive">
             *
           </span>
         )}
+        {changed && <ChangedMark />}
       </label>
       {React.cloneElement(children, { id, "aria-invalid": !!error, "aria-describedby": describedBy, required })}
       {help && (
-        <p id={`${id}-help`} className="text-xs text-muted-foreground">
+        <p id={`${id}-help`} className="text-xs text-muted-foreground in-data-[density=compact]:text-[11px]">
           {help}
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
+        <p
+          id={`${id}-error`}
+          role="alert"
+          className="text-xs text-destructive in-data-[density=compact]:text-[11px] in-data-[density=compact]:font-semibold"
+        >
           {error}
         </p>
       )}
     </div>
+  );
+}
+
+/** The amber dot of a value that differs from what is saved, with its words for screen readers. */
+function ChangedMark() {
+  const { m } = useI18n(fieldMessages);
+  return (
+    <>
+      <span aria-hidden="true" className="ml-1 text-warning">
+        ●
+      </span>
+      <span className="sr-only"> {m.changed}</span>
+    </>
   );
 }
 
@@ -90,4 +142,4 @@ function InlineFormActions({ className, ...props }: React.ComponentProps<"div">)
   return <div className={cn("flex flex-wrap gap-2 sm:mt-5", className)} {...props} />;
 }
 
-export { Checkbox, Field, InlineForm, InlineFormActions, Input, Select, Textarea };
+export { ChangedMark, Checkbox, Field, InlineForm, InlineFormActions, Input, Select, Textarea };

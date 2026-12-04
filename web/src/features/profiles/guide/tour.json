@@ -79,6 +79,19 @@
       "routes": ["/profiles/new", "/profiles/:id"],
       "steps": [
         {
+          "target": "[data-tour='record-section-jump']",
+          "title": {
+            "pt-BR": "Seções do perfil",
+            "en": "Role sections",
+            "es": "Secciones del perfil"
+          },
+          "body": {
+            "pt-BR": "Clique numa seção para ir direto a ela. Um número vermelho mostra campos para revisar; um ponto âmbar, alterações ainda não salvas.",
+            "en": "Click a section to go straight to it. A red number shows fields to check; an amber dot, changes not saved yet.",
+            "es": "Haz clic en una sección para ir directo a ella. Un número rojo muestra campos para revisar; un punto ámbar, cambios aún sin guardar."
+          }
+        },
+        {
           "target": "[data-tour='profile-form']",
           "title": {
             "pt-BR": "Nome e descrição",
@@ -102,6 +115,47 @@
             "pt-BR": "Marque o que quem tem este perfil pode fazer, por área. As exceções às regras de lançamento de horas também ficam aqui.",
             "en": "Check what holders of this role may do, by area. Exceptions to the time entry rules are here too.",
             "es": "Marca lo que puede hacer quien tiene este perfil, por área. Las excepciones a las reglas de registro de horas también están aquí."
+          }
+        },
+        {
+          "target": "[data-tour='record-save-bar']",
+          "title": {
+            "pt-BR": "Salvar e descartar",
+            "en": "Save and discard",
+            "es": "Guardar y descartar"
+          },
+          "body": {
+            "pt-BR": "Esta barra fica sempre visível: diz quantas alterações faltam salvar e o que revisar (clique no nome para ir ao campo). Salve com Salvar ou Ctrl+S; Descartar volta ao que está salvo.",
+            "en": "This bar is always on screen: it says how many changes aren't saved and what to check (click a name to go to the field). Save with Save or Ctrl+S; Discard goes back to what is saved.",
+            "es": "Esta barra está siempre visible: dice cuántos cambios faltan guardar y qué revisar (haz clic en el nombre para ir al campo). Guarda con Guardar o Ctrl+S; Descartar vuelve a lo que está guardado."
+          }
+        },
+        {
+          "target": "[data-tour='profile-summary']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Resumo",
+            "en": "Summary",
+            "es": "Resumen"
+          },
+          "body": {
+            "pt-BR": "Quantos usuários têm este perfil, quantas permissões estão marcadas e quem o alterou por último.",
+            "en": "How many users hold this role, how many permissions are checked and who changed it last.",
+            "es": "Cuántos usuarios tienen este perfil, cuántos permisos están marcados y quién lo modificó por última vez."
+          }
+        },
+        {
+          "target": "[data-tour='profile-duplicate']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Duplicar",
+            "en": "Duplicate",
+            "es": "Duplicar"
+          },
+          "body": {
+            "pt-BR": "Começa um perfil novo com as permissões deste.",
+            "en": "Starts a new role with this role's permissions.",
+            "es": "Empieza un perfil nuevo con los permisos de este."
           }
         }
       ]

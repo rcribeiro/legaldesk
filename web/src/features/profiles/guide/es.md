@@ -54,8 +54,17 @@ En **Administración › Perfiles**:
 1. Haz clic en **Nuevo perfil**, o en **Acciones › Editar perfil** de un perfil existente. **Duplicar** empieza un perfil nuevo con los permisos de otro.
 2. Ingresa el **nombre** (único) y, si quieres, una **descripción**.
 3. Marca **Perfil predeterminado** si debe valer para quien todavía no tiene perfil. Solo un perfil es el predeterminado.
-4. Marca los **permisos**, agrupados en Administración, Registros, Horas y **Excepciones a las reglas de registro de horas**.
-5. Haz clic en **Guardar**.
+4. Marca los **permisos**, agrupados en Administración, Registros, Facturación, Horas y **Excepciones a las reglas de registro de horas**.
+5. Haz clic en **Guardar** en la barra de abajo, o presiona **Ctrl+S**. Sigues en el perfil, y la barra muestra "Todo guardado a las" y la hora.
+
+**Cómo funciona la pantalla del perfil.** Todas las secciones están en una sola página que se desplaza sola; el encabezado y la barra de guardar no se mueven.
+
+- **Secciones, a la izquierda** (en el celular, una franja arriba): haz clic en una sección para ir directo a ella; fuera de un campo de texto, **Alt+↓** y **Alt+↑** van a la siguiente y a la anterior. La sección en la que estás queda destacada. Un **número rojo** dice cuántos campos de ella tienes que revisar; un **punto ámbar**, que tiene cambios aún sin guardar.
+- **Cambios sin guardar:** un punto ámbar aparece después del nombre de cada campo o permiso que cambiaste. Si vuelves al valor guardado, el punto desaparece.
+- **Barra de guardar, abajo:** dice cuántos cambios faltan guardar y, en **Revisa:**, los campos con problemas; haz clic en el nombre para ir al campo. **Descartar** (o **Esc**) vuelve todo a lo que está guardado, después de confirmar.
+- **Salir sin guardar:** si intentas salir de la pantalla con cambios sin guardar (por un enlace, por el menú, por **+ Nuevo** o por el botón Atrás del navegador), LegalDesk pregunta antes. Cerrar o recargar la pestaña también pide confirmación del navegador.
+- **Resumen, a la derecha** (en pantallas anchas): cuántos usuarios tienen el perfil, cuántos permisos están marcados y quién lo modificó por última vez.
+- El perfil **Administrador** es solo de consulta: la barra dice por qué no se puede modificar.
 
 Un perfil que algún usuario tiene no se puede eliminar: quítaselo primero (el menú dice cuántos lo tienen). El **perfil predeterminado** tampoco se puede eliminar ni dejar de ser el predeterminado: para cambiarlo, marca otro perfil como predeterminado. En la lista, el predeterminado muestra también cuántos usuarios sin perfil actúan con él.
 

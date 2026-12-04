@@ -174,6 +174,14 @@ export const profileMessages = defineMessages({
     signInAdministratorHelp:
       "A conta de acesso desta pessoa tem o papel de administrador do escritório: ela sempre tem o perfil Administrador, que não pode ser retirado aqui.",
     continueLabel: "Continuar",
+    sectionGeneral: "Geral",
+    lockedReason: "O perfil Administrador não pode ser alterado.",
+    summaryUsers: "Usuários com este perfil",
+    summaryPermissions: "Permissões marcadas",
+    summaryUpdated: "Última alteração",
+    summaryUpdatedBy: "{name}, {when}",
+    summaryNew:
+      "O perfil passa a existir quando você salvar. Depois, dê-o aos usuários na aba Usuários da tela Perfis.",
     privilegedNote: "Só quem atua como Administrador pode dar, retirar ou alterar perfis que gerenciam perfis.",
   },
   en: {
@@ -339,6 +347,13 @@ export const profileMessages = defineMessages({
     signInAdministratorHelp:
       "This person's sign-in account carries your firm's administrator role: they always hold Administrador, which can't be taken away here.",
     continueLabel: "Continue",
+    sectionGeneral: "General",
+    lockedReason: "The Administrador role can't be changed.",
+    summaryUsers: "Users with this role",
+    summaryPermissions: "Permissions checked",
+    summaryUpdated: "Last change",
+    summaryUpdatedBy: "{name}, {when}",
+    summaryNew: "The role exists once you save it. Then give it to users on the Users tab of the Roles page.",
     privilegedNote: "Only someone acting as Administrador can give, take away or change roles that manage roles.",
   },
   es: {
@@ -507,6 +522,14 @@ export const profileMessages = defineMessages({
     signInAdministratorHelp:
       "La cuenta de acceso de esta persona tiene el rol de administrador del estudio: siempre tiene el perfil Administrador, que no se puede quitar aquí.",
     continueLabel: "Continuar",
+    sectionGeneral: "General",
+    lockedReason: "El perfil Administrador no se puede modificar.",
+    summaryUsers: "Usuarios con este perfil",
+    summaryPermissions: "Permisos marcados",
+    summaryUpdated: "Último cambio",
+    summaryUpdatedBy: "{name}, {when}",
+    summaryNew:
+      "El perfil existe cuando lo guardas. Después, dáselo a los usuarios en la pestaña Usuarios de la pantalla Perfiles.",
     privilegedNote:
       "Solo quien actúa como Administrador puede dar, quitar o modificar perfiles que gestionan perfiles.",
   },

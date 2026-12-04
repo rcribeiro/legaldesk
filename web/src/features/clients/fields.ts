@@ -53,10 +53,10 @@ export function clientFields(
       maxLength: 200,
       help: m.contactHelp,
       reference: pickers?.email,
-      wide: true,
+      span: "full",
     },
-    { name: "phone", kind: "text", label: m.phones, maxLength: 60, reference: pickers?.phone, wide: true },
-    { name: "socialProfiles", kind: "text", label: m.socialProfiles, reference: pickers?.socialProfiles, wide: true },
+    { name: "phone", kind: "text", label: m.phones, maxLength: 60, reference: pickers?.phone, span: "full" },
+    { name: "socialProfiles", kind: "text", label: m.socialProfiles, reference: pickers?.socialProfiles, span: "full" },
     {
       name: "stage",
       kind: "choice",

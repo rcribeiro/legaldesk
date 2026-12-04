@@ -52,8 +52,17 @@ Em **Administração › Perfis**:
 1. Clique em **Novo perfil**, ou em **Ações › Editar perfil** de um perfil existente. **Duplicar** começa um perfil novo com as permissões de outro.
 2. Informe o **nome** (único) e, se quiser, uma **descrição**.
 3. Marque **Perfil padrão** se ele deve valer para quem ainda não tem perfil. Só um perfil é o padrão.
-4. Marque as **permissões**, agrupadas em Administração, Cadastros, Horas e **Exceções às regras de lançamento de horas**.
-5. Clique em **Salvar**.
+4. Marque as **permissões**, agrupadas em Administração, Cadastros, Faturamento, Horas e **Exceções às regras de lançamento de horas**.
+5. Clique em **Salvar** na barra do rodapé, ou tecle **Ctrl+S**. Você continua no perfil, e a barra mostra "Tudo salvo às" e a hora.
+
+**Como a tela do perfil funciona.** Todas as seções ficam numa página só, que rola sozinha; o cabeçalho e a barra de salvar não saem do lugar.
+
+- **Seções, à esquerda** (no celular, uma faixa no alto): clique numa seção para ir direto a ela; fora de um campo de texto, **Alt+↓** e **Alt+↑** vão para a próxima e a anterior. A seção em que você está fica destacada. Um **número vermelho** diz quantos campos dela você precisa revisar; um **ponto âmbar**, que ela tem alterações ainda não salvas.
+- **Alterações não salvas:** um ponto âmbar aparece depois do nome de cada campo ou permissão que você mudou. Se você voltar ao valor salvo, o ponto some.
+- **Barra de salvar, no rodapé:** diz quantas alterações faltam salvar e, em **Revise:**, os campos com problema; clique no nome para ir até o campo. **Descartar** (ou **Esc**) volta tudo ao que está salvo, depois de confirmar.
+- **Sair sem salvar:** se você tentar sair da tela com alterações não salvas (por um link, pelo menu, por **+ Novo** ou pelo botão Voltar do navegador), o LegalDesk pergunta antes. Fechar ou recarregar a aba também pede confirmação do navegador.
+- **Resumo, à direita** (em telas largas): quantos usuários têm o perfil, quantas permissões estão marcadas e quem o alterou por último.
+- O perfil **Administrador** aparece só para consulta: a barra diz por que não pode ser alterado.
 
 Um perfil que algum usuário tem não pode ser excluído: retire-o dos usuários primeiro (o menu diz quantos o têm). O **perfil padrão** também não pode ser excluído nem deixar de ser o padrão: para trocá-lo, marque outro perfil como padrão. Na lista, o padrão mostra também quantos usuários sem perfil atuam com ele.
 
