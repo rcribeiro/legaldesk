@@ -53,23 +53,24 @@ internal sealed partial class MatterService(
     public async Task<MatterPage> ListAsync(MatterQuery q, ListCriteria<Matter> criteria, CancellationToken ct, bool arrangements = false)
     {
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
-        var page = Math.Max(q.Page, 1);
         // A search of common words only (a surname) is bounded to a seed set and marked partial (docs/specs/matter-search.md).
         var (query, partial, _) = await FilteredAsync(q, criteria, exact: false, ct);
 
-        // Counts per status for the status tabs, with every other filter applied (docs/ux/reference-patterns.md).
-        var counts = await query.GroupBy(m => m.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        // Counts per status for the status tabs, with every other filter applied (docs/ux/reference-patterns.md); only when asked
+        // (the first page): the next pages keep the first page's, so a page costs no full pass of the filtered set (ADR-0048).
+        var counts = q.Count
+            ? await query.GroupBy(m => m.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct)
+            : null;
         if (q.Status is { } status)
         {
             query = query.Where(m => m.Status == status);
         }
 
-        var total = await query.CountAsync(ct);
+        int? total = q.Count ? await query.CountAsync(ct) : null;
 
-        var items = await criteria.Order(query, db.Database)
-            .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(ToListItem)
-            .ToListAsync(ct);
+        // Keyset pages in the order asked for, never OFFSET (ADR-0048): the rows after the previous page's last one.
+        var keyset = await criteria.PageAsync(query, db.Database, ToListItem, q.After, pageSize, ct);
+        var items = keyset.Items;
         // The Professionals' names, one directory call per page (ADR-0051 §5).
         var people = await professionals.GetAsync(items.SelectMany(i => i.ProfessionalIds).ToList(), clock.Today, ct);
         items = items.Select(i => i.WithNames(people)).ToList();
@@ -78,7 +79,7 @@ internal sealed partial class MatterService(
             items = await WithArrangementsAsync(items, ct); // one batch call per page (billing-arrangements.md §7.1)
         }
 
-        return new MatterPage(items, total, page, pageSize, StatusCounts.From(counts), partial);
+        return new MatterPage(items, total, keyset.Next, pageSize, counts is null ? null : StatusCounts.From(counts), partial);
     }
 
     /// <summary>Every Matter the list shows with these filters, in its order, as a CSV export.</summary>
@@ -765,8 +766,8 @@ internal sealed partial class MatterService(
 /// <param name="Reviewers">The <c>reviewerAny</c> conditions: Professional ids (not Matter ids) kept or left out.</param>
 /// <param name="FullTaxIds">The searcher may see CPFs (persons.view-tax-ids): only then does a CPF typed in the search find its Client.</param>
 public sealed record MatterQuery(
-    Guid? ClientId, string? Search, OpenStatus? Status, bool? Active, int Page, int PageSize, bool? Blocked = null, bool? Confidential = null, bool? WithIssues = null,
-    IReadOnlyList<MatterIdFilter>? MatterIds = null, IReadOnlyList<MatterIdFilter>? Reviewers = null, bool FullTaxIds = false);
+    Guid? ClientId, string? Search, OpenStatus? Status, bool? Active, string? After, int PageSize, bool? Blocked = null, bool? Confidential = null, bool? WithIssues = null,
+    IReadOnlyList<MatterIdFilter>? MatterIds = null, IReadOnlyList<MatterIdFilter>? Reviewers = null, bool FullTaxIds = false, bool Count = true);
 
 /// <summary>Matters kept (or, with <paramref name="Exclude"/>, left out) by id: what another module's filter resolved to.</summary>
 public sealed record MatterIdFilter(IReadOnlyList<Guid> Ids, bool Exclude);
@@ -802,7 +803,9 @@ public sealed record MatterReferenceViews(
     EntryRef? Office, EntryRef? PracticeArea, EntryRef? PracticeSubarea, IReadOnlyList<ProfessionalRef> OtherReviewers);
 
 /// <summary>
-/// A page of the Matters list. <paramref name="Partial"/>: a search of common words only, bounded to the matches among the first
+/// A page of the Matters list: <paramref name="Next"/> is the cursor of the next page (<c>after=</c>), null on the last one;
+/// <paramref name="Total"/> and <paramref name="Counts"/> only when counted (the first page, or <c>count=true</c>), null otherwise.
+/// <paramref name="Partial"/>: a search of common words only, bounded to the matches among the first
 /// Matters its least common word finds; the counts are of those (shown "25+"), and another word or filter finds the rest.
 /// </summary>
-public sealed record MatterPage(IReadOnlyList<MatterListItem> Items, int Total, int Page, int PageSize, StatusCounts Counts, bool Partial = false);
+public sealed record MatterPage(IReadOnlyList<MatterListItem> Items, int? Total, string? Next, int PageSize, StatusCounts? Counts, bool Partial = false);

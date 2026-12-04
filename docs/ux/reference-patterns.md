@@ -34,7 +34,7 @@ The plan's goal 4 is "a modern experience (Conta Azul as reference) with the Leg
 | Sortable column headers | HC/7659658873613 (screenshot) | **Sortable headers** (server-side; Shift+click for more keys; `aria-sort`), docs/ux/list-parity.md |
 | Skeleton rows while loading | HC/7659658873613 (screenshot) | **Skeleton rows** |
 | Empty Clients screen: illustration, message and actions (new, import) | HC/115007916448 (screenshot) | **Empty state** with the primary action (import: P2) |
-| Pagination with records per page; totals footer on money lists | HC/45769438451469 | **Pagination with "por página"** and the position ("1–25 de 70"), kept in the URL, always on screen in the page's footer (see "One scroll level") |
+| Pagination with records per page; totals footer on money lists | HC/45769438451469 | **Pagination with "por página"** and the position ("1–25 de 70"), kept in the URL, always on screen in the page's footer (see "One scroll level"). Lists that grow without bound (Clients, Matters) page by keyset, never OFFSET (ADR-0048): `KeysetPager` with "por página" and *Anterior*/*Próxima*, the cursor and position in the URL (`useKeysetUrl`: `after`, `at`), no jump to a page number |
 
 ### One scroll level (owner rule, 2026-12-03)
 LegalDesk 12 users compare density and navigation: a list or grid never scrolls inside a page that scrolls too, and the way to the next page is never at the bottom of a long page.

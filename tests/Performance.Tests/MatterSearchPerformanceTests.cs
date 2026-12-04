@@ -161,7 +161,7 @@ public sealed class MatterSearchPerformanceTests(PerformanceDatabase performance
                 await using var scope = services.CreateTenantScope(tenant);
                 var service = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.Legal.Application.MatterService>();
                 var watch = Stopwatch.StartNew();
-                var page = await service.ListAsync(new LegalDesk.Modules.Legal.Application.MatterQuery(null, search(i), status, null, 1, 25), listCriteria, ct);
+                var page = await service.ListAsync(new LegalDesk.Modules.Legal.Application.MatterQuery(null, search(i), status, null, null, 25), listCriteria, ct);
                 watch.Stop();
                 Assert.True(page.Partial);
                 if (found)

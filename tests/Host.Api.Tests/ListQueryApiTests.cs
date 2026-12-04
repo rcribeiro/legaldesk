@@ -1,8 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using LegalDesk.Modules.Legal.Application;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -38,9 +43,10 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         var byName = await JsonAsync(await api.GetAsync("/api/clients?pageSize=1", ct), ct);
         Assert.Equal("12", Codes(byName).Single());
 
-        // Paging is stable: two pages of 5 sorted by a column every row shares never overlap.
-        var first = Codes(await JsonAsync(await api.GetAsync("/api/clients?sort=status&pageSize=5&page=1", ct), ct));
-        var second = Codes(await JsonAsync(await api.GetAsync("/api/clients?sort=status&pageSize=5&page=2", ct), ct));
+        // Paging is stable: two keyset pages of 5 sorted by a column every row shares never overlap.
+        var firstPage = await JsonAsync(await api.GetAsync("/api/clients?sort=status&pageSize=5", ct), ct);
+        var first = Codes(firstPage);
+        var second = Codes(await JsonAsync(await api.GetAsync($"/api/clients?sort=status&pageSize=5&after={Uri.EscapeDataString((string)firstPage["next"]!)}", ct), ct));
         Assert.Empty(first.Intersect(second));
 
         // Conditions combine (AND): opened from the 3rd to the 8th, name containing "fictí" (accent and case as typed), code not 5.
@@ -61,6 +67,152 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         var lines = csv.TrimStart('﻿').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
         Assert.StartsWith(ExportClient.Headers("code", "name") + ";", lines[0], StringComparison.Ordinal);
         Assert.Equal(["\"2\"", "\"1\""], lines.Skip(1).Select(l => l.Split(';')[0]));
+    }
+
+    [Fact]
+    [QueryBudget("GET /api/clients (first page)")]
+    [QueryBudget("GET /api/clients (next page)")]
+    [QueryBudget("GET /api/matters (first page)")]
+    [QueryBudget("GET /api/matters (next page)")]
+    public async Task The_Clients_and_Matters_lists_read_a_page_in_a_fixed_number_of_queries()
+    {
+        // ADR-0048: the first page counts (total and status tabs), the next ones only read their rows after the cursor.
+        var api = await AdminAsync("list_budget");
+        var ct = TestContext.Current.CancellationToken;
+        for (var i = 1; i <= 4; i++)
+        {
+            var client = (string)(await JsonAsync(await api.PostAsJsonAsync("/api/clients", new
+            {
+                person = new { kind = "Foreign", name = $"Cliente {i} Fictício", addresses = new[] { new { street = "Main St", city = "Austin", country = "US", main = true } } },
+                openedOn = "2024-01-02",
+            }, ct), ct, HttpStatusCode.Created))["id"]!;
+            await JsonAsync(await api.PostAsJsonAsync("/api/matters", new { clientId = client, title = $"Assunto {i}", openedOn = "2024-01-02" }, ct), ct, HttpStatusCode.Created);
+        }
+
+        foreach (var list in new[] { "clients", "matters" })
+        {
+            var first = await JsonAsync(await api.MeasuredGetAsync($"GET /api/{list} (first page)", $"/api/{list}?pageSize=2", ct), ct);
+            Assert.Equal(4, (int)first["total"]!);
+            var next = await JsonAsync(await api.MeasuredGetAsync(
+                $"GET /api/{list} (next page)", $"/api/{list}?pageSize=2&after={Uri.EscapeDataString((string)first["next"]!)}", ct), ct);
+            Assert.Equal(2, next["items"]!.AsArray().Count);
+            Assert.Null(next["total"]);
+        }
+    }
+
+    [Fact]
+    public async Task A_keyset_page_seeks_on_the_leading_key_with_one_inclusive_range()
+    {
+        // ADR-0048: the next page's bound on the first sort key is one parameter and >= or <=, never "k < @a OR k = @b", which
+        // PostgreSQL can only filter by (a deep page read most of the table); the ties after it are the OR tail.
+        const string tenant = "list_seek_sql";
+        var ct = TestContext.Current.CancellationToken;
+        var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, ct);
+        }
+
+        var api = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        for (var i = 1; i <= 3; i++)
+        {
+            await JsonAsync(await api.PostAsJsonAsync("/api/clients", new
+            {
+                person = new { kind = "Foreign", name = $"Cliente {i} Fictício", addresses = new[] { new { street = "Main St", city = "Austin", country = "US", main = true } } },
+                openedOn = $"2024-03-0{i}",
+            }, ct), ct, HttpStatusCode.Created);
+        }
+
+        foreach (var (sort, comparison) in new[] { ("-openedOn", "<="), ("openedOn", ">=") })
+        {
+            var cursor = (string)(await JsonAsync(await api.GetAsync($"/api/clients?sort={sort}&pageSize=1", ct), ct))["next"]!;
+            await using var scope = factory.Services.CreateTenantScope(tenant);
+            var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+            Assert.True(ClientService.Fields.TryParse(sort, null, out var criteria, out _));
+            var sql = criteria.PageQuery(db.Clients.AsNoTracking(), db.Database, c => c.Id, cursor, 25).ToQueryString();
+            Assert.Matches(new Regex($@"opened_on""?\)?\s*{comparison}\s*[@:]", RegexOptions.IgnoreCase), sql);
+        }
+    }
+
+    [Fact]
+    public async Task Keyset_pages_walk_every_order_without_gaps_or_repeats_across_ties_and_nulls()
+    {
+        var api = await AdminAsync("list_keyset");
+        var ct = TestContext.Current.CancellationToken;
+        // Eleven Clients: names in three groups of ties (one name with an accent), opening days shared by pairs, so most sort keys
+        // tie and only the id tells rows apart.
+        var clients = new List<string>();
+        for (var i = 1; i <= 11; i++)
+        {
+            var name = (i % 3) switch { 0 => "Ágil Fictícia", 1 => "Beta Fictícia", _ => "agil fictícia" };
+            clients.Add((string)(await JsonAsync(await api.PostAsJsonAsync("/api/clients", new
+            {
+                person = new { kind = "Foreign", name, addresses = new[] { new { street = "Main St", city = "Austin", country = "US", main = true } } },
+                openedOn = $"2024-02-{(i + 1) / 2:00}",
+            }, ct), ct, HttpStatusCode.Created))["id"]!);
+        }
+
+        // Matters under four of them with the same two titles (a title is unique per Client only); none is closed (closedOn null)
+        // and none has an Office or Parent (null references).
+        foreach (var client in clients.Take(4))
+        {
+            foreach (var title in new[] { "Consultoria", "Auditoria" })
+            {
+                await JsonAsync(await api.PostAsJsonAsync("/api/matters", new { clientId = client, title, openedOn = "2024-02-01" }, ct), ct, HttpStatusCode.Created);
+            }
+        }
+
+        foreach (var sort in new[] { "", "name", "-name", "status", "-openedOn,name", "code", "-code", "stage,-openedOn", "closedOn,-name", "-openIssues,name", "confidential,clientGroupId" })
+        {
+            await AssertWalkAsync(api, $"/api/clients?sort={sort}", 11, ct);
+        }
+
+        foreach (var sort in new[] { "", "title", "-title", "closedOn", "-closedOn", "officeId,-title", "-parentMatterId", "-number,clientCode", "active,-openedOn" })
+        {
+            await AssertWalkAsync(api, $"/api/matters?sort={sort}", 8, ct);
+        }
+
+        // A cursor that isn't one, or one read in another order, is refused: the client starts again from the first page.
+        var page = await JsonAsync(await api.GetAsync("/api/clients?sort=code&pageSize=2", ct), ct);
+        var cursor = Uri.EscapeDataString((string)page["next"]!);
+        foreach (var path in new[] { $"/api/clients?sort=name&after={cursor}", "/api/clients?after=not-a-cursor", $"/api/clients?sort=-code&after={cursor}" })
+        {
+            var refused = await JsonAsync(await api.GetAsync(path, ct), ct, HttpStatusCode.BadRequest);
+            Assert.Contains("invalid-cursor", refused.ToJsonString(), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>Walks <paramref name="path"/> 3 rows a page by its cursors: the same rows, in the same order, as one page of all.</summary>
+    private static async Task AssertWalkAsync(HttpClient api, string path, int expected, CancellationToken ct)
+    {
+        static IEnumerable<string> Ids(JsonObject page) => page["items"]!.AsArray().Select(i => (string)i!["id"]!);
+        var whole = await JsonAsync(await api.GetAsync($"{path}&pageSize=100", ct), ct);
+        Assert.Equal(expected, (int)whole["total"]!);
+        Assert.Null(whole["next"]?.GetValue<string>());
+        var walked = new List<string>();
+        string? next = null;
+        do
+        {
+            var page = await JsonAsync(await api.GetAsync($"{path}&pageSize=3{(next is null ? "" : $"&after={Uri.EscapeDataString(next)}")}", ct), ct);
+            if (next is null)
+            {
+                Assert.Equal(expected, (int)page["total"]!);
+            }
+            else
+            {
+                // Only the first page counts (the client keeps its total), unless a page opened from a link asks with count=true.
+                Assert.Null(page["total"]);
+                var counted = await JsonAsync(await api.GetAsync($"{path}&pageSize=3&count=true&after={Uri.EscapeDataString(next)}", ct), ct);
+                Assert.Equal(expected, (int)counted["total"]!);
+            }
+
+            walked.AddRange(Ids(page));
+            next = page["next"]?.GetValue<string>();
+            Assert.True(walked.Count <= expected, path);
+        }
+        while (next is not null);
+
+        Assert.Equal(Ids(whole), walked);
     }
 
     [Fact]

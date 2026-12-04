@@ -11,7 +11,7 @@ namespace LegalDesk.Platform.Tenancy.Contracts.Lists;
 /// query (portable on PostgreSQL and Oracle, ADR-0026: upper-case LIKE with an escape character, values sent as parameters) or to
 /// rows already in memory (text compared ignoring case and accents).
 /// </summary>
-public sealed class ListCriteria<T>
+public sealed partial class ListCriteria<T>
 {
     private static readonly CompareInfo Compare = CultureInfo.GetCultureInfo("pt-BR").CompareInfo;
     private const CompareOptions IgnoreCaseAndAccents = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
@@ -25,6 +25,10 @@ public sealed class ListCriteria<T>
     private static readonly MethodInfo ToUpper = typeof(string).GetMethod(nameof(string.ToUpper), Type.EmptyTypes)!;
     private static readonly MethodInfo Trim = typeof(string).GetMethod(nameof(string.Trim), Type.EmptyTypes)!;
     private static readonly MethodInfo TrimStart = typeof(string).GetMethod(nameof(string.TrimStart), [typeof(char)])!;
+    private static readonly MethodInfo Concat = typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)])!;
+
+    /// <summary>Ends a trimmed code in SQL order keys (see <see cref="Keys"/>): any character, since every code gets it.</summary>
+    private const string CodeMark = "~";
 
     private readonly IReadOnlyList<LambdaExpression> tiebreakers;
 
@@ -119,7 +123,15 @@ public sealed class ListCriteria<T>
             switch (field.Kind)
             {
                 case ListFieldKind.Code:
-                    var trimmed = Expression.Call(Coalesce(value.Body), TrimStart, Expression.Constant('0'));
+                    // In SQL the trimmed code ends with a mark, so it is never empty: Oracle reads '' as NULL, which would put a code
+                    // of zeros (or none) last there and first on PostgreSQL, and EF, taking COALESCE(code, '') for never NULL, would
+                    // drop a keyset page's IS NULL test. Every code gains the same mark, so the order is unchanged.
+                    Expression trimmed = Expression.Call(Coalesce(value.Body), TrimStart, Expression.Constant('0'));
+                    if (!inMemory)
+                    {
+                        trimmed = Expression.Call(Concat, trimmed, Expression.Constant(CodeMark));
+                    }
+
                     yield return (Of(Expression.Property(trimmed, nameof(string.Length))), descending);
                     yield return (Of(trimmed), descending);
                     break;

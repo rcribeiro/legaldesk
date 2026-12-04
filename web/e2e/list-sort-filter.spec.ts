@@ -61,3 +61,38 @@ test("a list sorts by its columns, combines advanced filters in a shareable URL 
   await expect(page).toHaveURL(/\/clients$/);
   await expect(page.getByTestId("result-count")).toHaveText(/registro/);
 });
+
+// Keyset pages (ADR-0048, never OFFSET): Próxima follows the cursor the API gave, the position counts on, the URL keeps the
+// page for a reload, Anterior comes back, and a new sort starts again at the first page. Synthetic 'demo' data.
+for (const path of ["/clients", "/matters"]) {
+  test(`${path} pages by keyset with its position`, async ({ page }) => {
+    await signIn(page, "ana.admin");
+    await page.goto(`${path}?pageSize=10`);
+    const position = page.getByTestId("pager-position");
+    await expect(position).toHaveText(/^1–10 de [\d.]+$/);
+    // textContent, as toHaveText compares (innerText adds the cells' tabs and line breaks).
+    const firstRow = (await page.locator("tbody tr").first().textContent()) ?? "";
+
+    await page.getByTestId("pager").getByRole("button", { name: "Próxima" }).click();
+    await expect(page).toHaveURL(/after=.+&at=11|at=11.*after=/);
+    await expect(position).toHaveText(/^11–\d+ de [\d.]+$/);
+    await expect(page.locator("tbody tr").first()).not.toHaveText(firstRow);
+    await page.reload();
+    await expect(position).toHaveText(/^11–\d+ de [\d.]+$/);
+
+    await page.getByTestId("pager").getByRole("button", { name: "Anterior" }).click();
+    await expect(position).toHaveText(/^1–10 de [\d.]+$/);
+    await expect(page.locator("tbody tr").first()).toHaveText(firstRow);
+
+    await page.getByTestId("pager").getByRole("button", { name: "Próxima" }).click();
+    await page.getByRole("button", { name: "Ordenar por Código", exact: true }).click();
+    await expect(page).not.toHaveURL(/after=/);
+    await expect(position).toHaveText(/^1–10 de [\d.]+$/);
+
+    // A page the list can no longer read (an old or tampered link) goes back to the first page and says so.
+    await page.goto(`${path}?pageSize=10&after=not-a-cursor&at=11`);
+    await expect(page.getByTestId("keyset-restarted")).toBeVisible();
+    await expect(page).not.toHaveURL(/after=/);
+    await expect(position).toHaveText(/^1–10 de [\d.]+$/);
+  });
+}

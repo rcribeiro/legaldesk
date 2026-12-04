@@ -75,6 +75,28 @@ Every operation is recorded in the status history.
 - **Default Layouts:** with no published Layout, the screens use a built-in default with all standard fields.
 - **Required fields:** on save, the server refuses visible required fields that are empty (`ILayoutRules.MissingRequired`), as well as invalid Custom Field values.
 
+## Volumes and performance
+
+Added with the keyset lists (ADR-0048); the search itself is in `matter-search.md`, contacts in `person-contacts-and-names.md`.
+
+**Expected volumes per Tenant** (assumption from LegalDesk 12 / SISJURI firms; confirmed by the Readiness Scan):
+| Table | Typical now | Largest now | Largest in 5 years |
+| --- | --- | --- | --- |
+| client (person) | 2,000 | 60,000 | 150,000 |
+| matter | 20,000 | 600,000 | 2,000,000 |
+
+**Queries and indexes:** the first page is three queries: counts per status (grouped), the total, and the page; the next pages only read their rows (the browser keeps the first page's counts; `count=true` asks again, for a page opened from a link). The page orders by the requested keys plus the id and reads `pageSize + 1` rows after the previous page's last row (`ListCriteria.PageAsync`: `(keys, id) > (last keys, last id)` as portable `OR`/`AND` predicates with null branches, ANDed with a one-parameter inclusive range on the leading key, `k >= @c` or `k <= @c`, which the database uses as an index condition). The default orders lead with indexed columns: `person.name_search` (Clients, and Matters by Client name), `matter.title_search`, `opened_on`, `code_key`, `number`. Text is compared in byte order (`COLLATE "C"` on PostgreSQL) as the `ORDER BY` is, so a text-led page is a top-N sort of the filtered set rather than an index range scan until those indexes are rebuilt in the "C" collation (follow-up); it never re-sorts the skipped rows as `OFFSET` did. Counts are one grouped query and one count, on the first page only.
+
+**Pagination:** keyset only, 10 to 100 rows a page (default 25); the cursor is opaque, carries the sort it was read in, and is refused (400 `invalid-cursor`) in another order; the browser then goes back to the first page and says so. No jump to a page number; *Anterior* returns through the cursors kept in the browser's history entry.
+
+**Memory per request:** one page of rows (≤ 101) and its Professionals' names on the server; one page in the browser.
+
+**Time and timeouts:** each page costs at most one top-N sort of the filtered set, the same at page 1 and page 1,000 (with `OFFSET`, page N sorted and skipped N × 25 rows); requests stay in the request (target under 2 s; the Matters search performance suite measures the list at volume). Exports run as ADR-0048 says.
+
+**Load on others:** no locks; one connection per request.
+
+**How it is tested:** `ListQueryApiTests` walks every order 3 rows a page across ties and nulls and compares with one page of all (PostgreSQL and Oracle in CI); the query budgets of the Matters search requests are unchanged, and `GET /api/clients` and `GET /api/matters` have budgets for the first and the next pages; a test reads the page query's SQL and checks the leading key's single range; e2e `list-sort-filter.spec.ts` pages forward, reloads, goes back and resorts.
+
 ## Acceptance Examples
 
 1. **New Client from a new company.** Creating a Client with kind Company, a valid CNPJ and a name creates the Person and the Client. The Client gets the next code, stage Active and status Open.

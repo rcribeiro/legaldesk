@@ -397,6 +397,16 @@ export function Pagination({
   );
 }
 
+/** Says the list went back to its first page because the page in the link could no longer be read (`useCursorRecovery`). */
+export function KeysetRestartNotice({ show }: { show: boolean }) {
+  const { m } = useI18n(listMessages);
+  return show ? (
+    <p role="status" className="text-sm text-muted-foreground" data-testid="keyset-restarted">
+      {m.pageRestarted}
+    </p>
+  ) : null;
+}
+
 /**
  * Previous/next over keyset pages (never OFFSET, ADR-0048) with the position: "51–100 de 90.000" when the total is known,
  * "51–100" otherwise. On a data page it sits in the footer, always on screen.
@@ -412,6 +422,8 @@ export function KeysetPager({
   previousLabel,
   nextLabel,
   label,
+  pageSize,
+  onPageSize,
 }: {
   /** The first row's place (1-based); `shown` rows from there. */
   from: number;
@@ -424,6 +436,9 @@ export function KeysetPager({
   previousLabel?: string;
   nextLabel?: string;
   label: string;
+  /** With `onPageSize`: the "Por página" choice, as on `Pagination` (a new size starts again at the first page). */
+  pageSize?: number;
+  onPageSize?: (size: number) => void;
 }) {
   const { m, format, count } = useI18n(listMessages);
   const id = useId();
@@ -442,6 +457,25 @@ export function KeysetPager({
         <span className="mr-auto text-xs text-muted-foreground tabular-nums" data-testid="pager-position">
           {position}
         </span>
+        {pageSize !== undefined && onPageSize && (
+          <label className="flex items-center gap-1 text-xs text-muted-foreground">
+            {m.perPage}
+            <Select
+              className="h-7 w-20"
+              value={String(pageSize)}
+              onChange={(e) => {
+                onPageSize(Number(e.target.value));
+                toTop();
+              }}
+            >
+              {[10, 25, 50, 100].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
         <span title={hasPrevious ? undefined : m.onFirstPage}>
           <Button
             variant="outline"
