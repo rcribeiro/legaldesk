@@ -245,18 +245,20 @@ What the platform stores and hands to M6, and what M6 is proposed to do with it.
 
 | Permission | pt-BR | en | es | Lets a User | Built-in grants (default; decided by the owner 2026-12-04) |
 |---|---|---|---|---|---|
-| `expenses.record` | Lançar despesas | Record expenses | Registrar gastos | record, edit, duplicate, delete their own Professional's expenses | Advogado, Sócio revisor, Coordenador, Gerente jurídico, Paralegal, Estagiário, Secretariado, Faturista, Administradores |
-| `expenses.record-for-others` | Lançar despesas de outros | Record expenses for others | Registrar gastos de otros | the same for anyone | Secretariado, Faturista, Administradores |
-| `expenses.view-all` | Ver todas as despesas | View all expenses | Ver todos los gastos | see anyone's | Sócio revisor, Faturista, Administradores, Gerente jurídico |
-| `expenses.approve` | Aprovar despesas | Approve expenses | Aprobar gastos | approve, reject, undo | Sócio revisor, Coordenador, Faturista, Administradores |
-| `expenses.set-billable` | Alterar cobrável da despesa | Set expenses billable | Cambiar facturable del gasto | billable flag, here and on the Pre-bill | Sócio revisor, Faturista, Administradores |
-| `expenses.closed-matter` | Lançar despesa em caso encerrado | Expenses on closed matters | Gastos en asuntos cerrados | exemption, as `time-entries.closed-matter` | Faturista, Administradores |
-| `expenses.write-off` | Marcar write-off de despesa | Write down expenses | Castigar gastos | Pre-bill write-off and undo | Sócio revisor, Faturista, Administradores |
-| `expenses.transfer` | Transferir despesa | Transfer expenses | Transferir gastos | Pre-bill transfer | Faturista, Administradores |
-| `expenses.edit-narrative` | Editar descrição da despesa | Edit expense narrative | Editar descripción del gasto | Narrative on the Pre-bill | Sócio revisor, Faturista, Administradores |
-| `expense-types.manage` | Gerenciar tipos de despesa | Manage expense types | Gestionar tipos de gasto | Expense Types and office classes | Administradores, Administrador de faturamento |
+| `expenses.record` | Lançar despesas | Record expenses | Registrar gastos | record, edit, duplicate, delete their own Professional's expenses | Advogado, Sócio revisor, Coordenador, Gerente jurídico, Paralegal, Estagiário, Secretariado, Faturista, Administrador |
+| `expenses.record-for-others` | Lançar despesas de outros | Record expenses for others | Registrar gastos de otros | the same for anyone | Secretariado, Faturista, Administrador |
+| `expenses.view-all` | Ver todas as despesas | View all expenses | Ver todos los gastos | see anyone's | Sócio revisor, Faturista, Administrador, Administrador de faturamento, Gerente jurídico |
+| `expenses.approve` | Aprovar despesas | Approve expenses | Aprobar gastos | approve, reject, undo | Sócio revisor, Coordenador, Faturista, Administrador |
+| `expenses.set-billable` | Alterar cobrável da despesa | Set expenses billable | Cambiar facturable del gasto | billable flag, here and on the Pre-bill | Sócio revisor, Faturista, Administrador |
+| `expenses.closed-matter` | Lançar despesa em caso encerrado | Expenses on closed matters | Gastos en asuntos cerrados | exemption, as `time-entries.closed-matter` | Faturista, Administrador |
+| `expenses.write-off` | Marcar write-off de despesa | Write down expenses | Castigar gastos | Pre-bill write-off and undo | Sócio revisor, Faturista, Administrador |
+| `expenses.transfer` | Transferir despesa | Transfer expenses | Transferir gastos | Pre-bill transfer | Faturista, Administrador |
+| `expenses.edit-narrative` | Editar descrição da despesa | Edit expense narrative | Editar descripción del gasto | Narrative on the Pre-bill | Sócio revisor, Faturista, Administrador |
+| `expense-types.manage` | Gerenciar tipos de despesa | Manage expense types | Gestionar tipos de gasto | Expense Types and office classes | Administrador, Administrador de faturamento |
 
 An edit Permission implies view ("view follows edit", `access-by-permission.md` §3.5). Billing amounts on the Pre-bill keep `billing.view-amounts`.
+
+*Decided 2026-12-04 by the owner* (`docs/specs/workflow-templates.md` §7 O8): "Administrador" in this table is the built-in Administrador only; the Administrador de faturamento gets `expenses.view-all` and `expense-types.manage` and nothing that records or approves; the Administrador financeiro gets none of these.
 
 ### 3.14 Screens (`docs/ux/reference-patterns.md`; Feature Guide and Guided Tour per page)
 
