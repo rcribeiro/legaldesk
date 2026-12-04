@@ -69,6 +69,11 @@ export const LIST_NAMES: Record<string, Record<Locale, string>> = {
   "billing-issues": { "pt-BR": "Pendências de faturamento", en: "Billing issues", es: "Pendientes de facturación" },
   prebills: { "pt-BR": "Pré-faturas", en: "Pre-bills", es: "Prefacturas" },
   "prebill-lines": { "pt-BR": "Lançamentos da pré-fatura", en: "Pre-bill entries", es: "Registros de la prefactura" },
+  "prebill-professionals": {
+    "pt-BR": "Profissionais da pré-fatura",
+    en: "Pre-bill timekeepers",
+    es: "Profesionales de la prefactura",
+  },
   "migration-problems": {
     "pt-BR": "Registros que ficaram para trás",
     en: "Records left behind",

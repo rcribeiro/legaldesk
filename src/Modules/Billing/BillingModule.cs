@@ -97,6 +97,7 @@ public static class BillingModule
         services.AddScoped<Application.Prebills.PrebillExports>();
         services.AddListExportSource<Api.PrebillExportSource>();
         services.AddListExportSource<Api.PrebillLineExportSource>();
+        services.AddListExportSource<Api.PrebillProfessionalExportSource>();
         services.AddScoped<Application.Prebills.PrebillBatchService>();
         services.AddScoped<Application.Prebills.PrebillBatchProgress>();
         services.TryAddScoped<Application.Prebills.IPrebillGenerator, Application.Prebills.EmissionGenerator>();

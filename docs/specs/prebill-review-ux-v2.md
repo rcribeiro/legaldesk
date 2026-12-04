@@ -317,6 +317,41 @@ These bring every column LegalDesk 12 shows, plus ours.
 
 LegalDesk 12 BackOffice shows 3 to 4 entries at 145 px.
 
+### 3.1 The Profissionais view (per-Professional summary)
+
+*Owner, 2026-12-04 eyeball test:* "In the Timekeeper tab we don't have the rate fee, only the entries and hours; I think we have more in LD12." The rate and value were there for a User with `billing.view-amounts` (a Faturista), hidden for an Advogado; LegalDesk 12 shows more, so the view now follows its detailed summary.
+
+**What LegalDesk 12 shows** (paths under `_trunk/LegalDesk`):
+
+- Right bar of the review, per Matter, title "Profissionais" (`Web/Areas/Faturamento/Views/RevisaoPreFaturas/_RightbarRevisao.cshtml:896-927`): "Prof." (initials; a click filters the timesheets), "VL / H", "Tempo" (revised), "Valor", and a footer "Honorários:" with the currency and the sum. Rows from OData `PreFaturaProfissionalViews` ordered by `ProfissionalSigla, ValorHora` (`Scripts/RevisaoPreFaturas/revisao.js:4064-4072`).
+- Modal "Resumo dos Profissionais" (`Views/RevisaoPreFaturas/Modal/_ResumoProfissionaisModal.cshtml`; columns in `Scripts/RevisaoPreFaturas/Modal/resumo.profissionais.modal.js:147-153`), tab Categoria, grouped by "Categoria" with a "Total:" footer per group: "Profissional" (`Sigla - Nome`), "Valor/Hora (moeda)", "Tempo Revisado" (Σ), "Total Revisado (moeda)" (Σ), "Tempo Trabalhado" (Σ), "Total Trabalhado (moeda)" (Σ); "Tempo Produtivo" and "Total Produtivo" only with the preference `EXIBIR_TEMPO_PRODUTIVO_PREFAT` (`:170-173`). Two more tabs group by Office and legal group when `ALOCACAO_GRUPO_JUR` is H or T (`:231-364`). Opening it is the action `VisualizarResumoProfissionais` (`modal.controllers.js:1036, 1048`).
+- Storage `FAT_PREFATURA_PROFISSIONAL`, one row per Pre-bill, Matter, Professional and rate (unique index `fat_prefatura_prof_UK2`, `Banco de dados/Oracle/Instalação LegalDesk 01 - Estrutura Dados.sql:11912`): a Professional with two rates has two rows; amounts in the rate table's currency (`:11893`, no conversion). Filled by `PD_PREFATURA_RESPROF_SSJR` (`Instalação LegalDesk 05 - Sync com Sisjuri.sql:22537-22634`): `tempo` = Σ revised time, `valor_total` = Σ the entries' values, `tempo_trabalhado` = Σ worked time, `valor_total_trabalhado` = Σ worked time / 60 × `valor_hora` (`:22542-22543`); tabled items (`id_lanctab <> 0`) left out.
+- No discount, write-off or share column in either place; no grand total in the modal (group footers only).
+- SISJURI v11 (`BCSFaturamento/Frames/OperacaoPreFaturaAltProfissionalFA.dfm:256-320`, query `DMs/OperacaoPreFaturaDM.dfm:1302-1338`): per Matter, Professional and rate, revised time only ("UT Rev.", "Hora Rev."), "Valor Hora", "Valor Total (Hon.)" in the table currency and "Valor Total (Pré-Fat)" in the Pre-bill's. Context only (the Spec follows LegalDesk 12).
+
+**What we show** (`GET /api/prebills/{id}/professionals`, web `features/prebills/professionals-tab.tsx`), across the whole Pre-bill (LegalDesk 12's right bar is per Matter; our section's own totals live in the panel):
+
+| Column (pt-BR) | Content | LegalDesk 12 |
+|---|---|---|
+| Categoria | the line's Category (frozen with its valuation), its name; "Sem categoria" when none | Categoria (group) |
+| Profissional | billed-as, `initials · name` | Profissional |
+| Valor-hora | the line's rate, in the rate's currency (amounts only) | Valor/Hora |
+| Lanç. | billable lines | — |
+| Trabalhado | Σ the lines' Worked Time | Tempo Trabalhado |
+| Total trabalhado | rate × Worked Time / 60 of the lines valued at their rate, × the frozen exchange rate, rounded once per row and exchange rate (amounts only) | Total Trabalhado |
+| Revisado | Σ Billable Time | Tempo Revisado |
+| Total revisado | Σ the lines' values × exchange rate, rounded once per row and exchange rate, as before (amounts only) | Total Revisado |
+| % do valor / % das horas | the row's share of the total billed value (amounts) or of the Billable Time (without), two decimals | — (enhancement) |
+| **Total** row | every row of the Pre-bill, sent with each page | group "Total:" footers; right bar "Honorários:" |
+
+- **Rows:** one per Category, Professional and rate with amounts; one per Category and Professional without (neither a row nor the cursor tells a rate). Sorted by Category name (none last), Professional name, rate descending. A Professional who changed Category or rate in the period has a row for each, as in LegalDesk 12.
+- **Which lines:** billable time lines (Time and Time in a Fixed Fee) with a billed-as Professional. Non-billable lines are out, as they are out of the totals. A fixed fee's consumed time counts its hours and adds 0,00 to both values (its line is 0,00; LegalDesk 12 leaves tabled items out entirely).
+- **Frozen values:** Category and rate are the line's (set at generation or by the line's last edit through the valuation), never the Professional's or the Rate Table's today. Worked Time is copied onto the line when it joins the Pre-bill (`prebill_line.worked_minutes`, through the Item Stage); a review never changes an entry's Worked Time. Existing lines are backfilled from their entries by the migration.
+- **Not shown, and why:** discounts and write-offs are per section and per Pre-bill, not per Professional (LegalDesk 12 has none here either); spreading them would invent a rule. Productive Time is not on the line yet: it follows when the grid's filtered totals (step 8) store it. The per-Office and legal-group tabs follow Work Groups.
+- **Permission:** rate, both values and the value share only with `billing.view-amounts`; without it the view says so in one line ("Seu perfil não permite ver valores…") and shows the share of hours.
+- **Export:** *Exportar profissionais* (`prebill-professionals`, `prebills.view`): the same rows and order; money columns empty without `billing.view-amounts`.
+- **Next:** a row opens the grid filtered by that Professional (LegalDesk 12's click on "Prof.") once the grid's Professional filter (step 8) lands; Edit Total per Professional (`EditarTotalProfissionais`) stays in the Edit Total step.
+
 ---
 
 ## 4. Inline editing of every editable field
@@ -604,7 +639,7 @@ The behaviour of each act is Spec §3.4.1. This table says **where it lives in v
 | N Instruções tags and modal (all scopes) | ✉ mark in the row, the panel (line / Caso), the header tab Instruções (Pre-bill / Payor); selection › Mais › Instrução… |
 | `FraseServico` | panel › Caso › Texto da fatura (kind service phrase) |
 | Pagador tab; `Pagador` | header tab Pagadores (read-only shares) and panel › Caso › Pagadores |
-| Valores tab, `VisualizarResumoProfissionais` | header KPIs, and the Profissionais view (each row opens the grid filtered by that Professional) |
+| Valores tab, `VisualizarResumoProfissionais` | header KPIs, and the Profissionais view (§3.1: Category, rate, worked and revised time and values, share, totals; a row opening the grid filtered by that Professional follows step 8) |
 | `Acompanhamento` | Histórico view, and the line history in the panel |
 | `ResumoPosicaoFinanceiraCaso` | panel › Caso link (with Receivables) |
 | `Report` / Gerar relatório; Recuperar documento | header › Mais › Imprimir pré-fatura (worker PDF); Recuperar documento in the same menu |
@@ -638,6 +673,15 @@ The volumes are those of `docs/specs/prebill-review.md` §4: up to about 1,000,0
   - With a filter over "Todos os casos" (≤ 1,000,000 rows): ≈ 0.5–1.5 s. It runs asynchronously: the totals row shows "calculando…", and the answer is cached in a `BoundedCache` keyed by Tenant, Pre-bill, filter hash and `content_version`. A statement timeout of 5 s leads to "totais indisponíveis para este filtro; refine". Budget: a new `[QueryBudget("prebill-lines-summary")]` of 2 queries.
 - **Line numbers and unfiltered paging (built in step 3):** a section's line ordinals run 1..n with no gap, so the grid reads page p of a section as one seek (`at = p × 100`) and "Ir para a linha" N lands exactly on line N. A respread that removes arrangement lines renumbers the section's later lines in the same transaction, under the section lock it already holds: two set-based statements over those lines only (negative first, so the unique index never sees one number twice), on both databases. The `PrebillLineOrdinalsDense` migration renumbers the sections older respreads left with holes (only those). Todos os casos › Lançamentos reads neighbouring small sections together: one keyset page across sections from a section's first line (`GET …/lines?fromPosition=p&pageSize=≤200`, the same index range), so a screen of one-line Matters is one request, not one per Matter. It groups at most the list's first 400 Matters (one navigator page) and says so above the grid when the list holds more.
 - **Filtered paging over "Todos os casos":** keyset over `(matter_position, position)` with predicates. A very selective filter may scan far before filling a page. Pages are therefore capped by rows scanned (a "procurando… 300.000 linhas verificadas" indicator plus a 5 s timeout per page). Above 10,000 matches, the selection bar's filter-wide act goes to the background job (Spec §3.9).
+
+**Profissionais view (§3.1, new 2026-12-04):**
+
+- `GET /api/prebills/{id}/professionals?after&pageSize` is one `GROUP BY (billed_as_id, category_id, rate, rate_currency, factor)` over the Pre-bill's billable time lines, read by the `(prebill_id, matter_position, line_ordinal)` index, then the Professionals' names (one call) and the Categories (one query, ≤ a few hundred rows). The result is at most a few thousand rows (Professionals × Categories × rates), kept in memory to sort and page by an opaque cursor (Professional, Category, place among their rows), 25–100 a page; the totals are computed from those rows and sent with each page.
+- It reads the lines, not the stored groups, because the groups have neither Category nor Worked Time. Cost: ≈ 20 ms for a 20,000-line Pre-bill, ≈ 1 s for 1,000,000 (the target's largest), within the request timeout; the tab is opened on demand, never on an edit. No cache: every review edit changes it.
+- Budget: `[QueryBudget("GET /api/prebills/{id}/professionals")]` rises from 3 to 4 (the Categories' names), the same for every page and size (`PrebillReadScaleTests`). A page of 50 rows with the totals is ≤ 25 KB (was 15 KB: Category, Worked Time, both values and the share).
+- Storage: `prebill_line.worked_minutes int null` (both migrations; backfilled from `time_entry.duration_minutes` for lines already on Pre-bills), and `item_stage.worked_minutes` (the PostgreSQL temporary table's DDL; an Oracle migration adds the column to the global temporary table). Generation writes it in the same `INSERT … SELECT`, no extra statement.
+- Export: the same rows, in memory (≤ a few thousand), written by the export runner.
+- Browser: one page of ≤ 100 rows (≈ 25 KB).
 
 **Invoice order (new):**
 

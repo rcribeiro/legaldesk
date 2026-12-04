@@ -18,7 +18,7 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// </summary>
 internal sealed partial class PrebillService(
     BillingDbContext db, IClientDirectory clients, IMatterDirectory matters, IPersonDirectory persons, IPrebillItems items, IProfessionalDirectory professionals,
-    BillingClock clock)
+    ICategoryDirectory categories, BillingClock clock)
 {
     /// <summary>The Tenant's Pre-bill numbers (<c>billing_counter</c>).</summary>
     public const string NumberKey = "prebill";

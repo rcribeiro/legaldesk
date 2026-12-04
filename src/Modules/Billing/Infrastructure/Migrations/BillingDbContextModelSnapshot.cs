@@ -3331,6 +3331,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("numeric(24,10)")
                         .HasColumnName("line_value");
 
+                    b.Property<int?>("WorkedMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("worked_minutes");
+
                     b.HasKey("Id")
                         .HasName("pk_prebill_line");
 
@@ -4319,6 +4323,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.Property<DateOnly?>("RoundingPeriod")
                         .HasColumnType("date")
                         .HasColumnName("rounding_period");
+
+                    b.Property<int?>("WorkedMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("worked_minutes");
 
                     b.Property<DateOnly>("WorkedMonth")
                         .HasColumnType("date")

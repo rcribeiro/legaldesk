@@ -133,12 +133,26 @@ A pre-bill opens in one workspace that fills the window and doesn't scroll: only
 
 The other tabs use the same center:
 
-- **Timekeepers**: each timekeeper's hours and amount, by rate.
+- **Timekeepers**: the timekeeper summary of the whole pre-bill (see below).
 - **Payors**: see above.
 - **Instructions**: billing instructions and invoice texts (see below).
 - **History**: what happened to the pre-bill, newest first; **Load more** brings the earlier events.
 
 The page fetches one page of each tab at a time, so it stays fast even on a pre-bill with hundreds of matters and payors.
+
+### Timekeeper summary
+
+The **Timekeepers** tab shows, for every timekeeper with billable hours on the pre-bill, one row per **classification** and **rate**: a timekeeper with two rates (for example, after a change of classification during the period) shows on two rows. Rows are sorted by classification and then by the timekeeper's name.
+
+- **Entries**: how many billable entries.
+- **Worked** and **Worked amount**: the hours the timekeeper recorded, and those hours at the same rate.
+- **Billable** and **Billable amount**: the hours this pre-bill charges, after review, and their amount. This is what goes into the fees.
+- **% of amount**: the timekeeper's share of the billable amount.
+- **Total**: the sum for every timekeeper on the pre-bill, not just the page on screen.
+
+The classification and rate are the entry's on the pre-bill (from when it was generated, or from the entry's last change), not today's. Amounts are in the pre-bill's currency; a rate from a rate table in another currency shows in that table's currency. Non-billable entries are left out of the summary, and hours covered by a fixed fee count as hours worth 0.00. Discounts don't show here: they belong to the matter and the pre-bill, and you see them in the matter's totals.
+
+If your profile can't view amounts, the tab shows only hours and entries, one row per timekeeper and classification, with a **% of hours** column instead of **% of amount**. **Export timekeepers** downloads a spreadsheet with the same rows in the same order, with amounts only for people who can see them.
 
 ## Review the matters
 

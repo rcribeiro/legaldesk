@@ -235,6 +235,16 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
 
         var adminLines = await s.Admin.ExportStringAsync("prebill-lines", $"prebillId={row["id"]}", ct);
         Assert.NotEqual("", Cells(adminLines, 1)[Column(adminLines, "value")]);
+
+        // The Professionals summary's export: the tab's rows; hours for everyone, rate and values only with the Permission.
+        var hiddenProfessionals = await s.Lawyer.ExportStringAsync("prebill-professionals", $"prebillId={row["id"]}", ct);
+        var shownProfessionals = await s.Admin.ExportStringAsync("prebill-professionals", $"prebillId={row["id"]}", ct);
+        Assert.Equal("\"1.00\"", Cells(hiddenProfessionals, 1)[Column(hiddenProfessionals, "billable_hours")]);
+        foreach (var money in new[] { "rate", "value", "worked_value" })
+        {
+            Assert.Equal("", Cells(hiddenProfessionals, 1)[Column(hiddenProfessionals, money)]);
+            Assert.NotEqual("", Cells(shownProfessionals, 1)[Column(shownProfessionals, money)]);
+        }
     }
 
     [Fact]

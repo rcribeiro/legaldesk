@@ -50,13 +50,16 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
             Assert.Equal((header.FeesGross, header.Discounts, header.FeesNet, header.LineCount, 0L), (totals.FeesGross, totals.Discounts, totals.FeesNet, totals.LineCount, totals.RespreadGeneration));
             Assert.Equal(header.FeesGross, groups.Sum(g => g.Amount));
 
-            // The Professionals tab reads the groups; aggregating the lines gives the same page.
+            // The Professionals tab aggregates the lines: its totals are the groups' (each rate's value rounded once), and every line
+            // kept its entry's Worked Time.
             var service = scope.ServiceProvider.GetRequiredService<PrebillService>();
             var actor = new LegalDesk.Modules.Billing.Application.Actor("ana.admin", LegalDesk.Platform.Identity.Contracts.Permissions.All.Select(p => p.Key).ToHashSet());
-            var fromGroups = (await service.ProfessionalsAsync(prebill, null, 100, actor, fromLines: false, ct)).Value!;
-            var fromLines = (await service.ProfessionalsAsync(prebill, null, 100, actor, fromLines: true, ct)).Value!;
-            Assert.NotEmpty(fromGroups.Items);
-            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(fromLines), System.Text.Json.JsonSerializer.Serialize(fromGroups));
+            var summary = (await service.ProfessionalsAsync(prebill, null, 100, actor, ct)).Value!;
+            Assert.NotEmpty(summary.Items);
+            var byRate = groups.GroupBy(g => (g.BilledAsId, g.Rate, g.RateCurrency, g.Factor)).Sum(g => Money.Round(g.Sum(x => x.ValueSum) * g.Key.Factor));
+            Assert.Equal((groups.Sum(g => g.Lines), groups.Sum(g => g.Minutes), (decimal?)byRate), (summary.Totals.Lines, summary.Totals.Minutes, summary.Totals.Value));
+            Assert.All(lines, l => Assert.NotNull(l.WorkedMinutes));
+            Assert.Equal(lines.Sum(l => l.WorkedMinutes!.Value), summary.Totals.WorkedMinutes);
         }
 
         Assert.Empty(await s.CheckAsync());

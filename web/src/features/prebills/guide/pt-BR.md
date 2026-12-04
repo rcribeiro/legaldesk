@@ -133,12 +133,26 @@ A pré-fatura abre numa só tela de trabalho, que ocupa a janela inteira e não 
 
 As outras abas usam o mesmo centro:
 
-- **Profissionais**: as horas e o valor de cada profissional, por valor-hora.
+- **Profissionais**: o resumo por profissional da pré-fatura inteira (veja abaixo).
 - **Pagadores**: veja acima.
 - **Instruções**: as instruções ao faturamento e os textos da fatura (veja abaixo).
 - **Histórico**: o que aconteceu com a pré-fatura, do mais recente ao mais antigo; **Carregar mais** traz os anteriores.
 
 A tela traz uma página por vez de cada aba, para continuar rápida mesmo numa pré-fatura com centenas de casos e pagadores.
+
+### Resumo por profissional
+
+A aba **Profissionais** mostra, para cada profissional que tem horas cobradas na pré-fatura, uma linha por **categoria** e por **valor-hora**: um profissional com dois valores-hora (por exemplo, por ter mudado de categoria no período) aparece em duas linhas. As linhas vêm ordenadas por categoria e, dentro dela, pelo nome do profissional.
+
+- **Lanç.**: quantos lançamentos cobrados.
+- **Trabalhado** e **Total trabalhado**: o tempo que o profissional lançou e esse tempo ao mesmo valor-hora.
+- **Revisado** e **Total revisado**: o tempo cobrado nesta pré-fatura, depois da revisão, e o seu valor. É o que entra nos honorários.
+- **% do valor**: a parte do profissional no total revisado.
+- **Total**: a soma de todos os profissionais da pré-fatura, não só da página que está na tela.
+
+A categoria e o valor-hora são os do lançamento na pré-fatura (os da geração, ou os da última alteração dele), não os do cadastro de hoje. Os valores estão na moeda da pré-fatura; um valor-hora de uma tabela em outra moeda aparece na moeda da tabela. Lançamentos não cobráveis ficam fora do resumo, e as horas incluídas num honorário fixo contam como horas com valor 0,00. Descontos não aparecem aqui: eles são do caso e da pré-fatura, e você os vê nos totais do caso.
+
+Se o seu perfil não permite ver valores, a aba mostra só as horas e os lançamentos, com uma linha por profissional e categoria, e a coluna **% das horas** em vez de **% do valor**. **Exportar profissionais** baixa uma planilha com as mesmas linhas, na mesma ordem, e com os valores só para quem pode vê-los.
 
 ## Revisar os casos
 

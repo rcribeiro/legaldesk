@@ -3377,6 +3377,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("DECIMAL(24,10)")
                         .HasColumnName("LINE_VALUE");
 
+                    b.Property<int?>("WorkedMinutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("WORKED_MINUTES");
+
                     b.HasKey("Id")
                         .HasName("PK_PREBILL_LINE");
 
@@ -4373,6 +4377,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.Property<string>("RoundingPeriod")
                         .HasColumnType("NVARCHAR2(10)")
                         .HasColumnName("ROUNDING_PERIOD");
+
+                    b.Property<int?>("WorkedMinutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("WORKED_MINUTES");
 
                     b.Property<string>("WorkedMonth")
                         .IsRequired()

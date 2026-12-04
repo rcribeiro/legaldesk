@@ -23,7 +23,7 @@
     "GET /api/prebills/{id}/lines (jump in a 100,000-line section)": 4,
     "GET /api/prebills/{id}/payors": 3,
     "GET /api/prebills/{id}/payors/{position}/matters": 5,
-    "GET /api/prebills/{id}/professionals": 3,
+    "GET /api/prebills/{id}/professionals": 4,
     "GET /api/prebills/{id}/history": 2,
     "GET /api/prebills/{id}/exchange-rates": 2,
     "POST /api/prebills/{id}/review": 42,

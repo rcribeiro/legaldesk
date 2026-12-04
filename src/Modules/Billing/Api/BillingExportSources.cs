@@ -205,6 +205,47 @@ internal sealed class PrebillLineExportSource(PrebillExports exports) : IListExp
 }
 
 /// <summary>
+/// A Pre-bill's per-Professional summary (<c>prebillId=</c>) as an Export, the rows of its Profissionais tab in the same order, with the
+/// totals in none (a spreadsheet adds them); for <c>prebills.view</c>; rate, values and the value share only with
+/// <c>billing.view-amounts</c>, the share of the hours without (prebill-review-ux-v2.md §3.1). At most a few thousand rows, in memory.
+/// </summary>
+internal sealed class PrebillProfessionalExportSource(Application.Prebills.PrebillService prebills) : IListExportSource
+{
+    public string Key => "prebill-professionals";
+
+    public string FileStem => "profissionais-da-pre-fatura";
+
+    public IReadOnlyDictionary<string, string> Names { get; } =
+        new Dictionary<string, string> { ["pt-BR"] = "Profissionais da pré-fatura", ["en"] = "Pre-bill timekeepers", ["es"] = "Profesionales de la prefactura" };
+
+    public IReadOnlyList<string> Permissions => [LegalDesk.Platform.Identity.Contracts.Permissions.PrebillsView];
+
+    public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
+    {
+        var q = new ListQueryString(query);
+        var prebillId = q.Id("prebillId");
+        if (q.Problems.Count > 0)
+        {
+            return ListExportPlan.Invalid(q.Problems);
+        }
+
+        if (prebillId is null)
+        {
+            return ListExportPlan.Invalid([new ListProblem("prebillId", "required", "Choose a Pre-bill.")]);
+        }
+
+        var amounts = actor.Can(Application.Prebills.PrebillService.ViewAmounts);
+        var rows = (await prebills.ProfessionalRowsAsync(prebillId.Value, amounts, cancellationToken))?.Rows ?? [];
+        return new(ListExport.Of(rows.Count, () => rows.ToAsyncEnumerable(), [
+            ("category", r => r.CategoryName), ("initials", r => r.Initials), ("professional_name", r => r.Name),
+            ("rate", r => r.Rate), ("rate_currency", r => r.RateCurrency), ("lines", r => r.Lines),
+            ("worked_hours", r => LegalDesk.Modules.TimeExpense.Contracts.Durations.ToDecimalHours(r.WorkedMinutes)), ("worked_value", r => r.WorkedValue),
+            ("billable_hours", r => LegalDesk.Modules.TimeExpense.Contracts.Durations.ToDecimalHours(r.Minutes)), ("value", r => r.Value),
+            ("share_percent", r => r.Share)]), []);
+    }
+}
+
+/// <summary>
 /// Draft Invoices as an Export (docs/specs/invoices.md §3.14): the query string of <c>GET /api/draft-invoices</c>, for <c>invoices.view</c>;
 /// amounts only with <c>billing.view-amounts</c>.
 /// </summary>
