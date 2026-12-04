@@ -504,10 +504,11 @@ export function LinesGrid({
     }
   }
 
+  // The pager's jumps (a page, a line number): the line becomes the first on screen, so the pager shows its page.
   function goToLine(line: number) {
     const row = layout.indexOfLine(line);
     setFocus((f) => ({ row, col: f.col }));
-    grid.current?.scrollToRow(row);
+    grid.current?.scrollToRow(row, "start");
     grid.current?.focus();
   }
 

@@ -40,8 +40,11 @@ export type GridSlot<T> =
   { kind: "row"; key: string; value: T } | { kind: "group"; key: string; content: ReactNode } | undefined;
 
 export type DataGridHandle = {
-  /** Brings a row into view (under the sticky header, above the totals row). */
-  scrollToRow: (index: number) => void;
+  /**
+   * Brings a row into view (under the sticky header, above the totals row): by the least scroll (`auto`), or as the first row on
+   * screen (`start`), as a jump to a line or page does, so the pager's page is the page of the line jumped to.
+   */
+  scrollToRow: (index: number, align?: "auto" | "start") => void;
   focus: () => void;
   /** How many rows fit in the view: what PgUp/PgDn move. */
   pageRows: () => number;
@@ -141,7 +144,8 @@ export function DataGrid<T>({
     return box ? Math.max(1, Math.floor((box.clientHeight - HEADER_HEIGHT - totalsHeight) / rowHeight)) : 10;
   };
   useImperativeHandle(handle, () => ({
-    scrollToRow: (index) => virtualizer.scrollToIndex(Math.max(0, Math.min(rowCount - 1, index)), { align: "auto" }),
+    scrollToRow: (index, align = "auto") =>
+      virtualizer.scrollToIndex(Math.max(0, Math.min(rowCount - 1, index)), { align }),
     focus: () => scroller.current?.focus({ preventScroll: true }),
     pageRows,
   }));

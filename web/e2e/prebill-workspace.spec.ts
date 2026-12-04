@@ -141,7 +141,8 @@ test.describe("at 1366×768", () => {
     await expect(diego.getByTestId("nav-all")).toHaveAttribute("aria-current", "page");
     // Todos os casos: the listed Matters' entries, a title row per Matter.
     await expect(diego.getByTestId("grid-group")).toHaveCount(1);
-    await expect(diego.getByTestId("grid-group")).toContainText(/\d+ lançamentos/);
+    // A fixed-fee Matter: its one installment, in the singular.
+    await expect(diego.getByTestId("grid-group")).toContainText("· 1 lançamento ·");
     await diego.locator("body").press("Alt+ArrowDown");
     await expect(diego).toHaveURL(new RegExp(`/prebills/${prebillId}/matters/${matterId}`));
     await expect(diego.getByTestId("section-conclude")).toBeEnabled();
