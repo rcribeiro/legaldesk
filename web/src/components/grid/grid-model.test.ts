@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GroupLayout, isDensity, moveCell, pagerOf, parseLineNumber } from "./grid-model.ts";
+import { GroupLayout, isDensity, moveCell, pagerOf, parseLineNumber, totalsCells } from "./grid-model.ts";
 
 const grid = { rows: 10, cols: 5, pageRows: 4 };
 
@@ -80,4 +80,47 @@ test("without headers a layout is one list of rows", () => {
   assert.deepEqual(layout.at(2), { kind: "row", group: 0, offset: 2, line: 2 });
   assert.equal(layout.indexOfLine(2), 2);
   assert.equal(layout.indexOfLine(99), 2);
+});
+
+test("a total covers the empty columns beside it: a number to its left, a text to its right, numbers first", () => {
+  // # · Data · Cobrar como (text) · Cat. · Descrição (text) · Trab. · Revis. (number) · Prod. · Taxa · Valor (number) · Situação
+  const cols = [
+    { align: "end" as const },
+    {},
+    {},
+    {},
+    {},
+    { align: "end" as const },
+    { align: "end" as const },
+    { align: "end" as const },
+    { align: "end" as const },
+    { align: "end" as const },
+    {},
+  ];
+  const filled = new Set([2, 4, 6, 9]);
+  assert.deepEqual(
+    totalsCells(cols, (i) => filled.has(i)),
+    [
+      { owner: null, col: 0, span: 1 },
+      { owner: null, col: 1, span: 1 },
+      { owner: 2, col: 2, span: 2 },
+      // Descrição can't grow: Trab. was claimed by Revis., a number, first.
+      { owner: 4, col: 4, span: 1 },
+      { owner: 6, col: 5, span: 2 },
+      { owner: 9, col: 7, span: 3 },
+      { owner: null, col: 10, span: 1 },
+    ],
+  );
+});
+
+test("with no totals every column is its own empty cell; a centred total never grows", () => {
+  assert.deepEqual(
+    totalsCells([{}, { align: "center" }, {}], (i) => i === 1),
+    [
+      { owner: null, col: 0, span: 1 },
+      { owner: 1, col: 1, span: 1 },
+      { owner: null, col: 2, span: 1 },
+    ],
+  );
+  assert.deepEqual(totalsCells([{}, {}], () => false).length, 2);
 });

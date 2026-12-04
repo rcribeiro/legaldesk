@@ -101,6 +101,12 @@
   --foreground: var(--ds-foreground-primary);
   --card: var(--ds-background-primary);
   --card-foreground: var(--ds-foreground-primary);
+  /*
+   * Floating surfaces (menus, listboxes, calendars, popovers, cell notes): always opaque, never see-through over the rows under
+   * them. The same surface as a card, raised by the border and the DS elevation; `check-contrast.mjs` fails if it is not #rrggbb.
+   */
+  --popover: var(--card);
+  --popover-foreground: var(--card-foreground);
   --primary: var(--ds-background-brand-base);
   --primary-foreground: var(--ds-foreground-light);
   --primary-hover: var(--ds-background-brand-tint);

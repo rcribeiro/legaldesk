@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 import { Link } from "react-router";
 
 import { useApiClient, type ApiResult } from "@/api/http";
-import { nextCell, typesToEdit, type CellChoice, type CellMove } from "@/components/grid/cell-edit";
+import { nextCell, parseCellDay, typesToEdit, type CellChoice, type CellMove } from "@/components/grid/cell-edit";
 import { CellNote, ComboCell, DateCell, PendingCell, TextCell, TimeCell } from "@/components/grid/cell-editors";
 import { useCellCommit, type CellOutcome } from "@/components/grid/use-cell-commit";
 import { dateOrder, dateText } from "@/components/ui/date-text";
@@ -103,6 +103,8 @@ export type GridEditing = {
   choices: EditChoices | null;
   /** The Tenant's Billing Increment in minutes: what ↑/↓ step a time cell by. */
   increment: number;
+  /** The Pre-bill's fee period (yyyy-MM-dd; no start when it bills everything pending): the days the Data calendar offers. */
+  period: { from: string | null; to: string };
   /**
    * After a save: the page reads the section and the Pre-bill again, and patches the navigator with the touched sections' totals
    * and states from the answer (none after a stale refusal: then it reads the navigator again).
@@ -1039,7 +1041,22 @@ export function LinesGrid({
         );
       }
       case "day":
-        return <DateCell {...common} hint={e.dayHelp} initial={seed ?? dateText(line.day, order)} />;
+        return (
+          <DateCell
+            {...common}
+            hint={e.dayHelp}
+            initial={seed ?? dateText(line.day, order)}
+            parse={(text) => parseCellDay(text, line.day, order)}
+            min={editing?.period.from ?? undefined}
+            max={editing?.period.to}
+            note={
+              editing &&
+              (editing.period.from
+                ? format(e.dayPeriod, { from: date(editing.period.from), to: date(editing.period.to) })
+                : format(e.dayPeriodUntil, { to: date(editing.period.to) }))
+            }
+          />
+        );
       case "narrative":
         return (
           <TextCell {...common} hint={e.narrativeHelp} initial={seed ?? line.narrative ?? ""} maxLength={4000} append />

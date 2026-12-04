@@ -913,6 +913,7 @@ export function PrebillPage() {
                     feesGross: detail.section.feesGross,
                     choices: choicesResult.status === "ok" ? choicesResult.data : null,
                     increment: timeSettings.status === "ok" ? timeSettings.data.incrementMinutes : 1,
+                    period: { from: prebill.feesFrom, to: prebill.feesTo },
                     onEdited: (sections) => {
                       setSectionVersion((v) => v + 1);
                       setReload((v) => v + 1);

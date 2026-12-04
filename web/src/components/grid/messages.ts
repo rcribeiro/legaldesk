@@ -25,6 +25,7 @@ export const gridMessages = defineMessages({
     comboSearch: "Digite para filtrar",
     comboNone: "Nada encontrado para “{query}”.",
     comboCurrent: "(atual)",
+    calendarKeys: "↓ leva ao calendário; Enter ou Tab salva; Esc desiste.",
     saving: "Salvando…",
   },
   en: {
@@ -50,6 +51,7 @@ export const gridMessages = defineMessages({
     comboSearch: "Type to filter",
     comboNone: "Nothing matches “{query}”.",
     comboCurrent: "(current)",
+    calendarKeys: "↓ moves to the calendar; Enter or Tab saves; Esc discards.",
     saving: "Saving…",
   },
   es: {
@@ -75,6 +77,7 @@ export const gridMessages = defineMessages({
     comboSearch: "Escribe para filtrar",
     comboNone: "No hay resultados para “{query}”.",
     comboCurrent: "(actual)",
+    calendarKeys: "↓ lleva al calendario; Enter o Tab guarda; Esc descarta.",
     saving: "Guardando…",
   },
 });

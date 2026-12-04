@@ -169,3 +169,31 @@ export class GroupLayout {
     return this.starts[group] ?? 0;
   }
 }
+
+/** One cell of the totals row: the column that owns it (its total, or none), and the columns it covers. */
+export type TotalsCell = { owner: number | null; col: number; span: number };
+
+/**
+ * The totals row's cells (§2.5): each total covers its own column and the empty columns beside it on the side it grows towards
+ * (a number, aligned to the end, to its left; a text to its right), so a big total (1.234.567,50 h or 987.654.321,00 over a million
+ * lines) is never cut by a column sized for one line's value. Numbers claim first; a text takes what is left. A column no total
+ * reaches stays an empty cell of its own.
+ */
+export function totalsCells(
+  columns: readonly { align?: "end" | "center" }[],
+  filled: (col: number) => boolean,
+): TotalsCell[] {
+  const owner: (number | null)[] = columns.map((_, i) => (filled(i) ? i : null));
+  const claim = (from: number, step: 1 | -1) => {
+    for (let j = from + step; j >= 0 && j < columns.length && owner[j] === null; j += step) owner[j] = from;
+  };
+  columns.forEach((c, i) => filled(i) && c.align === "end" && claim(i, -1));
+  columns.forEach((c, i) => filled(i) && c.align === undefined && claim(i, 1));
+  const cells: TotalsCell[] = [];
+  for (let i = 0; i < columns.length; i++) {
+    const last = cells.at(-1);
+    if (last && owner[i] !== null && last.owner === owner[i]) last.span++;
+    else cells.push({ owner: owner[i]!, col: i, span: 1 });
+  }
+  return cells;
+}

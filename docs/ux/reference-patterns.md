@@ -86,6 +86,8 @@ Decided with the Pre-bill review redesign (`docs/specs/prebill-review-ux-v2.md` 
 8. **A view sort is not a stored order.** Where a list has a meaningful stored order (an invoice's lines, instalments), header sorting says it is for the screen only, and changing the stored order is an explicit act with "Restaurar ordem original".
 9. **Phones:** rows become 2–3-line cards; still one scroll, with the pager sticky at the bottom.
 10. **"Editado" compares with the original**, never "was ever touched": restoring the original clears it.
+11. **Floating surfaces are opaque.** Menus, listboxes, calendars, popovers and cell notes use `bg-popover text-popover-foreground` (an opaque theme token in light and dark) with a border and the DS elevation, never a translucent background over the rows. A cell editor wider than its column (a whole date) floats over the cell instead of being cut. `make lint` fails on a background class that is not a theme token and on a see-through floating surface (`web/scripts/check-contrast.mjs`).
+12. **Totals never cut.** A total in the totals row spans the empty columns beside it, so the largest sums (a million lines) fit at 1280 px in every density.
 
 **Build with the grid kit** (`web/src/components/grid`): `DataGrid` (virtualized rows in its own scroll box, the header and totals row stuck to it, densities, optional columns, group header rows, the cell focus of rule 4 with ←→, Home/End, PgUp/PgDn and Ctrl+Home/End), `GridPager` (position, ⏮ ‹ Página x de y › ⏭ over keyset pages of 100, "Ir para a linha"), `DensityMenu` and `ColumnsMenu` with `useGridView(kind, …)` (the User Preferences `grid.<kind>.density` and `grid.<kind>.columns`). The Pre-bill review grid (`features/prebills/lines-grid.tsx`) is the reference use.
 

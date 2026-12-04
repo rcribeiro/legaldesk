@@ -309,7 +309,7 @@ function Header({
             <Popover.Content
               align="end"
               sideOffset={0}
-              className="z-50 flex w-64 flex-col gap-3 rounded-b-lg border bg-card p-3 text-sm text-card-foreground shadow-[var(--ds-elevation-sm)]"
+              className="z-50 flex w-64 flex-col gap-3 rounded-b-lg border bg-popover p-3 text-sm text-popover-foreground shadow-[var(--ds-elevation-sm)]"
             >
               <div className="flex items-center gap-2 border-b pb-3">
                 <Icon name="account_circle" size="lg" className="text-[var(--ds-foreground-brand)]" />

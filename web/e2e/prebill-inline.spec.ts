@@ -11,6 +11,13 @@ import { accessToken, signIn } from "./sign-in";
  * Type with a unique name. Synthetic data only.
  */
 
+/** The alpha of an element's background: 1 is fully opaque. */
+async function alphaOf(locator: import("@playwright/test").Locator): Promise<number> {
+  const colour = await locator.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const parts = /rgba?\(([^)]+)\)/.exec(colour)?.[1]?.split(/[ ,/]+/) ?? [];
+  return parts.length > 3 ? Number(parts[3]) : parts.length === 3 ? 1 : 0;
+}
+
 async function setUp(page: Page, browser: import("@playwright/test").Browser) {
   const admin = await browser.newPage();
   await signIn(admin, "ana.admin");
@@ -77,6 +84,8 @@ test.describe("at 1366×768", () => {
     // Part of the name: its unique number, so Activity Types left by earlier runs (or a retry) don't match.
     await combo.fill(activityName.slice(-8));
     await expect(page.getByTestId("cell-combo-option").first()).toContainText(activityName);
+    // Its list floats over the rows on a fully opaque surface (alpha 1), readable over the grid.
+    expect(await alphaOf(page.getByTestId("cell-combo-options").locator(".."))).toBe(1);
     await page.keyboard.press("Enter");
     await expect(first.getByTestId("line-activity")).toHaveText(activityName);
     await expect(message).toContainText("Tipo de atividade salvo");
@@ -109,6 +118,88 @@ test.describe("at 1366×768", () => {
     await editor.fill("2");
     await page.keyboard.press("Enter");
     await expect(first.getByTestId("line-minutes")).toHaveText("▲2,00");
+  });
+
+  test("Diego picks a day in the calendar under the Data cell, or types a short day; the whole date shows while editing", async ({
+    browser,
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await setUp(page, browser);
+    const lines = page.getByTestId("prebill-line");
+    const day = (n: number) => lines.nth(n).locator("[data-column='day']");
+    const message = page.getByTestId("lines-message");
+
+    await day(0).dblclick();
+    const editor = page.getByRole("textbox", { name: /^Data de/ });
+    await expect(editor).toBeFocused();
+    // The editor floats over its cell, as wide as a whole date: nothing of 10/03/2025 is cut by the 62 px column.
+    await expect(editor).toHaveValue("10/03/2025");
+    expect(
+      await editor.evaluate((input: HTMLInputElement) => input.scrollWidth - input.clientWidth),
+    ).toBeLessThanOrEqual(0);
+    const picker = page.getByTestId("cell-date-editor");
+    expect(await alphaOf(picker)).toBe(1);
+    // The fee period is March 2025: no other month to go to, and it says so.
+    await expect(picker.getByRole("button", { name: "Mês anterior" })).toBeDisabled();
+    await expect(picker.getByRole("button", { name: "Próximo mês" })).toBeDisabled();
+    await expect(picker).toContainText("01/03/2025 a 31/03/2025");
+
+    // ↓ goes into the calendar on the day being edited; → the next day; Enter picks it and saves.
+    await page.keyboard.press("ArrowDown");
+    await expect(picker.locator("[data-day='2025-03-10']")).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await expect(message).toContainText("Data salvo");
+    await expect(day(0)).toContainText("11/03/25");
+
+    // A short day typed on the cell still works: "12" is that day of the line's month.
+    await day(1).click();
+    await page.keyboard.type("12");
+    await page.keyboard.press("Enter");
+    await expect(day(1)).toContainText("12/03/25");
+  });
+
+  test("the totals row never cuts big totals: 1.000.000 entries, 1.234.567,50 h and R$ 987.654.321,00 at 1280 px", async ({
+    browser,
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    // The summary of a Pre-bill a million lines long, as the server would answer it (same shape, bigger sums).
+    await page.route(/\/api\/prebills\/[^/]+\/lines\/summary/, async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as Record<string, unknown>;
+      await route.fulfill({
+        response,
+        json: { ...body, rows: 1_000_000, lines: 1_000_000, minutes: 74_074_050, value: 987_654_321 },
+      });
+    });
+    await setUp(page, browser);
+    const billable = page.getByTestId("grid-totals-billable");
+    await expect(billable).toHaveText("1.234.567,50");
+    await expect(page.getByTestId("grid-totals-value")).toHaveText("987.654.321,00");
+    await expect(page.getByTestId("grid-totals-lines")).toContainText("1.000.000");
+    for (const density of ["compact", "comfortable"]) {
+      if (density !== "compact") {
+        await page.getByTestId("grid-density").click();
+        // Menus are opaque too.
+        expect(await alphaOf(page.getByRole("menu"))).toBe(1);
+        await page.getByTestId(`grid-density-${density}`).click();
+      }
+      for (const id of ["grid-totals-billable", "grid-totals-value", "grid-totals-lines"]) {
+        // Each total fits its cell (which spans the empty columns beside it): nothing is clipped.
+        const room = await page.getByTestId(id).evaluate((el) => {
+          const cell = el.closest("[role='gridcell']")!;
+          const style = getComputedStyle(cell);
+          const inner = cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          return inner - el.getBoundingClientRect().width;
+        });
+        expect(room, `${id} in ${density}`).toBeGreaterThanOrEqual(0);
+      }
+    }
+    await page.getByTestId("grid-density").click();
+    await page.getByTestId("grid-density-compact").click();
   });
 });
 

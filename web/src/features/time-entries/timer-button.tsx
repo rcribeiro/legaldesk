@@ -215,7 +215,7 @@ export function TimerButton({ enabled }: { enabled: boolean }) {
             align="end"
             sideOffset={0}
             aria-label={m.timers}
-            className="z-50 w-80 rounded-b-lg border bg-card p-3 text-sm text-card-foreground shadow-[var(--ds-elevation-sm)]"
+            className="z-50 w-80 rounded-b-lg border bg-popover p-3 text-sm text-popover-foreground shadow-[var(--ds-elevation-sm)]"
           >
             {open && (
               <Suspense fallback={null}>
@@ -239,7 +239,7 @@ export function TimerButton({ enabled }: { enabled: boolean }) {
         {notice && (
           <p
             role={notice.kind === "error" ? "alert" : "status"}
-            className={`rounded-md border bg-card px-3 py-2 text-sm shadow-[var(--ds-elevation-sm)] ${notice.kind === "error" ? "text-destructive" : "text-foreground"}`}
+            className={`rounded-md border bg-popover px-3 py-2 text-sm shadow-[var(--ds-elevation-sm)] ${notice.kind === "error" ? "text-destructive" : "text-foreground"}`}
           >
             {notice.text}
           </p>

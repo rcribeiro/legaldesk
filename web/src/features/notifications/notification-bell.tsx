@@ -111,7 +111,7 @@ export function NotificationBell() {
           align="end"
           sideOffset={0}
           aria-label={m.bell}
-          className="z-50 flex max-h-[70vh] w-80 flex-col rounded-b-lg border bg-card text-sm text-card-foreground shadow-[var(--ds-elevation-sm)]"
+          className="z-50 flex max-h-[70vh] w-80 flex-col rounded-b-lg border bg-popover text-sm text-popover-foreground shadow-[var(--ds-elevation-sm)]"
         >
           <div className="flex items-center gap-2 border-b px-3 py-2">
             <span className="mr-auto font-semibold">{m.bell}</span>

@@ -13,7 +13,10 @@ function DropdownMenuContent({ className, align = "end", ...props }: React.Compo
       <Menu.Content
         align={align}
         sideOffset={4}
-        className={cn("z-50 min-w-44 rounded-sm border bg-card p-1 text-sm text-card-foreground shadow-xs", className)}
+        className={cn(
+          "z-50 min-w-44 rounded-sm border bg-popover p-1 text-sm text-popover-foreground shadow-xs",
+          className,
+        )}
         {...props}
       />
     </Menu.Portal>
