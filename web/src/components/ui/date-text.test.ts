@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { INTL_LOCALE } from "../../i18n/locale.ts";
 import {
   calendarMove,
+  capitalizeFirst,
   clampDate,
   dateOrder,
   dateText,
