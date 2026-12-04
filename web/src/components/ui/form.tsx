@@ -105,7 +105,7 @@ function Field({
         // The help stays off the row; the info button next to the label shows it to sighted users.
         <div className="flex items-center gap-1">
           {labelElement}
-          <FieldHelpTip label={label} help={help} />
+          <FieldHelpTip help={help} helpId={`${id}-help`} />
         </div>
       ) : (
         labelElement

@@ -7,18 +7,18 @@ import { Button } from "./button";
 import { Icon } from "./icon";
 
 const messages = defineMessages({
-  "pt-BR": { about: "Sobre {label}" },
-  en: { about: "About {label}" },
-  es: { about: "Sobre {label}" },
+  "pt-BR": { about: "Ajuda do campo" },
+  en: { about: "Field help" },
+  es: { about: "Ayuda del campo" },
 });
 
 /**
  * A Field's help kept off the row (`Field` `quietHelp`, compact filter bars): an info button next to the label opens it in a
  * popover, by mouse, touch or keyboard (Enter or Space; Esc closes it and focus returns to the button).
  */
-export function FieldHelpTip({ label, help }: { label: string; help: string }) {
-  const { m, format } = useI18n(messages);
-  const name = format(m.about, { label });
+export function FieldHelpTip({ help, helpId }: { help: string; helpId: string }) {
+  // Named generically, described by the help itself: a name holding the field's label would make the control's label match it.
+  const { m } = useI18n(messages);
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
@@ -27,8 +27,9 @@ export function FieldHelpTip({ label, help }: { label: string; help: string }) {
           variant="ghost"
           size="icon"
           className="size-5 text-muted-foreground"
-          aria-label={name}
-          title={name}
+          aria-label={m.about}
+          aria-describedby={helpId}
+          title={help}
         >
           <Icon name="info_outline" size="sm" />
         </Button>
