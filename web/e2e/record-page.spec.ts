@@ -100,6 +100,13 @@ test("a record page keeps the save bar on screen, jumps to sections and fields, 
   await expect(status).toContainText("Tudo salvo às");
   await page.getByRole("link", { name: "Voltar aos perfis" }).click();
   await expect(page).toHaveURL(/\/profiles$/);
+
+  // The way back asks only with unsaved changes, and "Sair sem salvar" then leaves.
+  await page.goBack();
+  await page.getByRole("textbox", { name: "Descrição" }).fill("Outra alteração");
+  await page.getByRole("link", { name: "Voltar aos perfis" }).click();
+  await leave.getByRole("button", { name: "Sair sem salvar" }).click();
+  await expect(page).toHaveURL(/\/profiles$/);
 });
 
 test("at phone width the sections are a strip above the form and the save bar stays on screen", async ({ page }) => {
