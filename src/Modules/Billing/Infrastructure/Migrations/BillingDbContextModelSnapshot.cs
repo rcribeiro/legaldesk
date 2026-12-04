@@ -173,6 +173,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("active");
 
+                    b.Property<Guid?>("BillingOfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("billing_office_id");
+
                     b.Property<string>("CapCurrency")
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)")
@@ -519,6 +523,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_billing_arrangement");
+
+                    b.HasIndex("BillingOfficeId")
+                        .HasDatabaseName("ix_billing_arrangement_billing_office_id");
 
                     b.HasIndex("ClientId")
                         .HasDatabaseName("ix_billing_arrangement_client_id");

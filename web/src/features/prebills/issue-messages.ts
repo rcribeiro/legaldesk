@@ -80,7 +80,7 @@ export const issueMessages = defineMessages({
     "problem.due-date-before-issue": "um vencimento é anterior à emissão.",
     "problem.not-run": "a emissão foi interrompida; tente de novo.",
     "problem.no-billing-office":
-      "não foi possível saber o escritório de faturamento: nenhum caso da pré-fatura tem escritório. Informe o escritório no caso.",
+      "a pré-fatura não tem escritório faturador. Informe o escritório faturador na regra, cancele esta pré-fatura e gere outra.",
     "problem.not-finished": "a emissão parou antes de terminar; nenhum número foi usado. Tente de novo.",
     "problem.failed": "a emissão falhou; nenhum número foi usado. Tente de novo ou avise o suporte.",
     "problem.other": "não foi possível emitir ({code}).",
@@ -158,7 +158,7 @@ export const issueMessages = defineMessages({
     "problem.due-date-before-issue": "a due date is before the issue date.",
     "problem.not-run": "the issue was interrupted; try again.",
     "problem.no-billing-office":
-      "the billing office couldn't be found: no matter on the pre-bill has an office. Set the office on the matter.",
+      "the pre-bill has no billing office. Set the billing office on the arrangement, cancel this pre-bill and generate another.",
     "problem.not-finished": "the issue stopped before it finished; no number was used. Try again.",
     "problem.failed": "the issue failed; no number was used. Try again or contact support.",
     "problem.other": "they couldn't be issued ({code}).",
@@ -240,7 +240,7 @@ export const issueMessages = defineMessages({
     "problem.due-date-before-issue": "un vencimiento es anterior a la emisión.",
     "problem.not-run": "la emisión se interrumpió; inténtalo de nuevo.",
     "problem.no-billing-office":
-      "no se pudo saber la oficina de facturación: ningún asunto de la prefactura tiene oficina. Indica la oficina en el asunto.",
+      "la prefactura no tiene oficina de facturación. Indica la oficina de facturación en el acuerdo, anula esta prefactura y genera otra.",
     "problem.not-finished": "la emisión se detuvo antes de terminar; no se usó ningún número. Inténtalo de nuevo.",
     "problem.failed": "la emisión falló; no se usó ningún número. Inténtalo de nuevo o avisa a soporte.",
     "problem.other": "no se pudieron emitir ({code}).",

@@ -1,6 +1,12 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { randomCnpj, signIn } from "./sign-in";
+
+/** The demo Office SP-DEMO (`make seed`) on a new Matter: its own arrangement takes it as its billing office, so it can bill. */
+async function pickOffice(page: Page) {
+  await page.getByRole("combobox", { name: "Unidade do escritório", exact: true }).fill("SP-DEMO");
+  await page.getByRole("option", { name: /SP-DEMO/ }).click();
+}
 
 // Fee Types (docs/specs/billing-arrangements.md §4) on the shared demo Tenant: a unique code per run, so the spec can run
 // again on the same stack.
@@ -55,6 +61,7 @@ test("a Tenant Admin splits a matter's arrangement between two payors and bills 
   }
   await page.getByRole("link", { name: "Novo caso" }).click();
   await page.getByRole("textbox", { name: "Título" }).fill("Consultoria dividida");
+  await pickOffice(page); // its own arrangement bills from the Matter's Office
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria dividida");
   const matterUrl = page.url();
@@ -87,6 +94,8 @@ test("a Tenant Admin splits a matter's arrangement between two payors and bills 
   await page.getByRole("option", { name: new RegExp(client) }).click();
   await page.getByRole("textbox", { name: "Nome" }).fill(`Despesas ${stamp}`);
   await page.getByRole("combobox", { name: "Tipo de honorário" }).selectOption({ index: 1 });
+  await page.getByRole("combobox", { name: "Escritório faturador" }).fill("SP-DEMO");
+  await page.getByRole("option", { name: /SP-DEMO/ }).click();
   await page.getByRole("button", { name: "Salvar regra" }).click();
   await expect(page.getByTestId("arrangement-status")).toContainText("Incompleta");
   await expect(page.getByText("nenhum caso coberto neste mês")).toBeVisible();
@@ -121,6 +130,7 @@ test("a Tenant Admin sends a payor's invoice to another person and bills that pa
   }
   await page.getByRole("link", { name: "Novo caso" }).click();
   await page.getByRole("textbox", { name: "Título" }).fill("Consultoria com holding");
+  await pickOffice(page); // its own arrangement bills from the Matter's Office
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria com holding");
   await page.getByRole("region", { name: "Faturamento" }).getByRole("link").first().click();
@@ -220,6 +230,7 @@ test("a Tenant Admin turns a matter's arrangement into a monthly flat fee and ge
   await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
   await page.getByRole("link", { name: "Novo caso" }).click();
   await page.getByRole("textbox", { name: "Título" }).fill("Consultoria mensal");
+  await pickOffice(page); // its own arrangement bills from the Matter's Office
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria mensal");
   await page.getByRole("region", { name: "Faturamento" }).getByRole("link").first().click();
@@ -284,6 +295,7 @@ test("a Tenant Admin gives an arrangement a standard discount, a matter discount
   await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
   await page.getByRole("link", { name: "Novo caso" }).click();
   await page.getByRole("textbox", { name: "Título" }).fill("Consultoria com desconto");
+  await pickOffice(page); // its own arrangement bills from the Matter's Office
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria com desconto");
   await page.getByRole("region", { name: "Faturamento" }).getByRole("link").first().click();
@@ -325,6 +337,7 @@ test("a payor without CPF is saved with a warning naming it", async ({ page }) =
   await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
   await page.getByRole("link", { name: "Novo caso" }).click();
   await page.getByRole("textbox", { name: "Título" }).fill("Consultoria sem CPF");
+  await pickOffice(page); // its own arrangement bills from the Matter's Office
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria sem CPF");
   await page.getByRole("region", { name: "Faturamento" }).getByRole("link").first().click();
@@ -365,6 +378,7 @@ test("making a matter a child moves its billing coverage to the parent's arrange
     await page.goto(clientUrl);
     await page.getByRole("link", { name: "Novo caso" }).click();
     await page.getByRole("textbox", { name: "Título" }).fill(title);
+    await pickOffice(page); // its own arrangement bills from the Matter's Office
     await page.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toContainText(title);
   }

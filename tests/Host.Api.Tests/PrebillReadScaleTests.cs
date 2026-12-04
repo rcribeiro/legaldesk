@@ -74,7 +74,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         {
             person = new { kind = "Company", name = "Empresa Fictícia em Escala", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
-        var matter = await admin.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2026-01-05" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await admin.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(admin), clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2026-01-05" }, ct).OkAsync(ct, HttpStatusCode.Created);
         var arrangement = await admin.OwnArrangementAsync((string)matter["id"]!, ct);
         var id = await SeedAsync(api, tenant, Guid.Parse((string)client["id"]!), Guid.Parse((string)arrangement["id"]!), ct);
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/me/access", ct)).StatusCode); // the access snapshot is cached before measuring
@@ -247,7 +247,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         {
             person = new { kind = "Company", name = "Empresa Fictícia de Massa", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
-        var matter = await admin.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Contencioso de Massa Fictício", openedOn = "2026-01-05" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await admin.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(admin), clientId = (string)client["id"]!, title = "Contencioso de Massa Fictício", openedOn = "2026-01-05" }, ct).OkAsync(ct, HttpStatusCode.Created);
         var arrangement = await admin.OwnArrangementAsync((string)matter["id"]!, ct);
         var now = DateTimeOffset.UtcNow;
         Guid id;
@@ -326,7 +326,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         {
             person = new { kind = "Company", name = "Empresa Fictícia de Um Caso", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
-        var matter = await admin.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Contencioso Fictício", openedOn = "2026-01-05" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await admin.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(admin), clientId = (string)client["id"]!, title = "Contencioso Fictício", openedOn = "2026-01-05" }, ct).OkAsync(ct, HttpStatusCode.Created);
         var arrangement = await admin.OwnArrangementAsync((string)matter["id"]!, ct);
         var now = DateTimeOffset.UtcNow;
         var matterId = Guid.Parse((string)matter["id"]!);

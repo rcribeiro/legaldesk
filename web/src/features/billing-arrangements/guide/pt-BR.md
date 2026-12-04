@@ -22,7 +22,7 @@ Em **Faturamento › Regras de faturamento**, busque pelo nome ou código da reg
 A tela de uma regra mostra, de cima para baixo:
 
 - no topo, a situação da regra e, se faltar algo, o que falta para ela ficar [pronta para faturar](#pronta-para-faturar); ao lado, **Gerar pré-fatura** ([só desta regra](#gerar-a-pre-fatura-de-uma-regra)) e **Inativar** ou **Ativar** ([Inativar uma regra](#inativar-uma-regra));
-- **Geral**: o cliente, o nome, o tipo de honorário, a [moeda](#moeda) e os textos da regra;
+- **Geral**: o cliente, o nome, o tipo de honorário, o [escritório faturador](#escritorio-faturador), a [moeda](#moeda) e os textos da regra;
 - **Pagadores**: quem paga e em que percentual, com o idioma e os contatos de cada um ([Pagadores](#pagadores), [Contatos de faturamento](#contatos-de-faturamento));
 - conforme o tipo de honorário, o [honorário fixo e as parcelas](#honorario-fixo-e-parcelas) ou o [mínimo e os limites](#misto-valor-minimo-e-limites);
 - [Descontos](#descontos), a [Apresentação na fatura](#apresentacao-na-fatura) e [Encerrar cobrança](#encerrar-cobranca);
@@ -30,6 +30,15 @@ A tela de uma regra mostra, de cima para baixo:
 - o [Histórico](#historico) das alterações.
 
 Numa regra nova, a abrangência e o histórico aparecem depois que você salva a regra pela primeira vez.
+
+## Escritório faturador
+
+O **escritório faturador** é o escritório que fatura a regra. As minutas e faturas da regra são numeradas na **série desse escritório** (veja Séries de faturas) e o vencimento conta os **feriados desse escritório**. É obrigatório: uma regra sem escritório faturador fica **incompleta** e não gera pré-fatura (pendência de faturamento "Regra sem escritório faturador").
+
+- **Caso novo:** a regra própria do caso recebe o escritório do caso. Se o caso foi aberto sem escritório, escolha o escritório faturador na regra antes de faturar.
+- **Regra nova:** escolha o escritório na lista (só escritórios ativos). Um escritório inativado depois continua na regra que já o tem.
+- **Mudar o escritório** vale para as próximas pré-faturas. Cada pré-fatura guarda o escritório que a regra tinha quando ela foi gerada, e a minuta e a fatura usam esse escritório, como no SISJURI: o escritório da pré-fatura não muda na revisão.
+- **Regras trazidas do sistema anterior:** o escritório vem do campo **Escritório a faturar** do caso que dá as condições da regra no SISJURI (o caso mãe do agrupamento), e não do escritório do caso, que pode ser outro. Nas regras do BackOffice do LegalDesk 12, vem do escritório da regra. Se o caso não tinha escritório a faturar, ou o escritório não foi trazido, a regra fica sem escritório faturador, com uma pendência de cadastro, até alguém escolhê-lo.
 
 ## Moeda
 
@@ -173,7 +182,7 @@ Um caso filho (com **caso principal**) é sempre faturado pelas regras do caso p
 
 ## Pronta para faturar
 
-Uma regra está **pronta para faturar** quando cobre pelo menos um caso no mês atual, os percentuais dos pagadores somam 100% e tem tudo o que o seu tipo de honorário exige. Uma regra **incompleta** pode ser salva; a tela lista o que falta, e ela não fatura enquanto estiver assim. No misto, a regra precisa também do período de excedente e da franquia; no valor mínimo, de como o mínimo é calculado; nos tipos com limite, do valor do limite.
+Uma regra está **pronta para faturar** quando cobre pelo menos um caso no mês atual, os percentuais dos pagadores somam 100%, tem [escritório faturador](#escritorio-faturador) e tem tudo o que o seu tipo de honorário exige. Uma regra **incompleta** pode ser salva; a tela lista o que falta, e ela não fatura enquanto estiver assim. No misto, a regra precisa também do período de excedente e da franquia; no valor mínimo, de como o mínimo é calculado; nos tipos com limite, do valor do limite.
 
 Na lista, as abas **Prontas para faturar**, **Incompletas** e **Inativas** mostram quantas regras há em cada situação.
 

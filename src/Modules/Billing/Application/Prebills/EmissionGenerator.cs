@@ -39,6 +39,12 @@ internal sealed partial class EmissionGenerator(
     public const string CapConsumptionUnknown = "cap-consumption-unknown";
     public const string ArrangementNotReady = "arrangement-not-ready";
     public const string FixedFeeIncomplete = "fixed-fee-incomplete";
+
+    /// <summary>
+    /// The arrangement has no billing office (BA §1): a Pre-bill always carries one, frozen at generation, which numbers and dates its
+    /// Invoices (SISJURI <c>PRE_FATURA.ORGNCODIG</c> from the billing Caso's <c>PASTA.ORGNCODIG</c>). The code the issue refuses with too.
+    /// </summary>
+    public const string NoBillingOffice = "no-billing-office";
     public const string InstalmentNotApproved = "instalment-not-approved";
     public const string MissingExchangeRate = "missing-exchange-rate";
     public const string RateTableCurrency = "rate-table-currency";
@@ -95,6 +101,11 @@ internal sealed partial class EmissionGenerator(
         if (arrangement.Status != ArrangementStatus.Ready)
         {
             issues.Add(new(ArrangementNotReady, firstMatter, month, 0, Json(new { status = arrangement.Status.ToString() })));
+        }
+
+        if (arrangement.BillingOfficeId is null)
+        {
+            issues.Add(new(NoBillingOffice, firstMatter, month, 0, Json(new { arrangement = arrangement.Code })));
         }
 
         if (method == BillingMethod.NoCharge)
@@ -692,6 +703,7 @@ internal sealed partial class EmissionGenerator(
         return new PrebillGenerated(new PrebillDraft(
             arrangement.Currency, PrebillSnapshot.Of(arrangement, input.FeeType, discounts, batch.FeesFrom, batch.FeesTo), PrebillMath.Version, sections, draftLines, draftDiscounts, payorAmounts, versions,
             Instalments: [.. instalments.Select(i => new PrebillItemVersion(i.Id, i.Version))], Periods: draftPeriods, CapMoves: capMoves,
+            BillingOfficeId: arrangement.BillingOfficeId, // frozen on the Pre-bill (BA §1): its Invoices are numbered and dated in it
             Terms: mathTerms, Groups: groups,
             Staged: staged is null ? null : new PrebillDraftStaged(staged.Kind, staged.Count, Converted(staged.PerMatter, groups))
             {

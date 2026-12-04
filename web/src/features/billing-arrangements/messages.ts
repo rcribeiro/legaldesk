@@ -22,6 +22,9 @@ export const billingMessages = defineMessages({
     searchArrangements: "Buscar por nome ou código",
     client: "Cliente",
     feeType: "Tipo de honorário",
+    billingOffice: "Escritório faturador",
+    billingOfficeHelp:
+      "O escritório que fatura esta regra: suas faturas são numeradas na série desse escritório e o vencimento conta os feriados dele. Cada pré-fatura guarda o escritório que tinha quando foi gerada; mudar aqui vale para as próximas pré-faturas.",
     currency: "Moeda",
     currencyHelp: "As moedas ativas do escritório, pelo código ISO (BRL, USD). Digite o código ou o nome para buscar.",
     currencyUnconfirmed:
@@ -71,6 +74,7 @@ export const billingMessages = defineMessages({
     "missing.coverage": "nenhum caso coberto neste mês",
     "missing.payors": "a soma dos pagadores não é 100%",
     "missing.fee-type": "tipo de honorário",
+    "missing.billing-office": "escritório faturador",
     "missing.overall-cap": "limite geral",
     "missing.invoice-cap": "limite por fatura",
     "missing.fixed-fee":
@@ -423,6 +427,9 @@ export const billingMessages = defineMessages({
     searchArrangements: "Search by name or code",
     client: "Client",
     feeType: "Fee type",
+    billingOffice: "Billing office",
+    billingOfficeHelp:
+      "The office that bills this arrangement: its invoices are numbered in that office's series and their due dates skip that office's holidays. Each pre-bill keeps the office it had when it was generated; a change here applies to the next pre-bills.",
     currency: "Billing currency",
     currencyHelp: "The firm's active currencies, by ISO code (USD, BRL). Type the code or the name to search.",
     currencyUnconfirmed:
@@ -473,6 +480,7 @@ export const billingMessages = defineMessages({
     "missing.coverage": "no matter covered this month",
     "missing.payors": "the payors' shares don't add up to 100%",
     "missing.fee-type": "fee type",
+    "missing.billing-office": "billing office",
     "missing.overall-cap": "overall cap",
     "missing.invoice-cap": "per-invoice cap",
     "missing.fixed-fee": "flat fee terms: currency, base amount, frequency, reference period and first due date",
@@ -825,6 +833,9 @@ export const billingMessages = defineMessages({
     searchArrangements: "Buscar por nombre o código",
     client: "Cliente",
     feeType: "Tipo de honorario",
+    billingOffice: "Oficina de facturación",
+    billingOfficeHelp:
+      "La oficina que factura este acuerdo: sus facturas se numeran en la serie de esa oficina y sus vencimientos saltan los feriados de esa oficina. Cada prefactura guarda la oficina que tenía cuando se generó; un cambio aquí vale para las próximas prefacturas.",
     currency: "Moneda de facturación",
     currencyHelp:
       "Las monedas activas del estudio, por código ISO (USD, BRL). Escribe el código o el nombre para buscar.",
@@ -875,6 +886,7 @@ export const billingMessages = defineMessages({
     "missing.coverage": "ningún asunto cubierto este mes",
     "missing.payors": "la suma de los pagadores no es 100%",
     "missing.fee-type": "tipo de honorario",
+    "missing.billing-office": "oficina de facturación",
     "missing.overall-cap": "tope general",
     "missing.invoice-cap": "tope por factura",
     "missing.fixed-fee":

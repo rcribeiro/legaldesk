@@ -179,6 +179,9 @@ export const dataIssueMessages = defineMessages({
     "currency-not-iso": "Moeda antiga sem código ISO",
     "currency-not-iso.help":
       "A moeda do sistema anterior (ao lado) não tem código ISO 4217 em Cotações e índices, então não foi trocada por outra: a carga guardou a moeda padrão do escritório só para não perder a regra ou a tabela, que não é faturada até alguém confirmar. Escolha a moeda (ou marque Confirmar moeda) na regra e salve, use Confirmar moeda na tabela, ou informe o código ISO dessa moeda em Cotações e índices › Moedas e rode a carga de novo.",
+    "billing-office-not-migrated": "Regra sem escritório faturador",
+    "billing-office-not-migrated.help":
+      "O sistema anterior não deu um escritório faturador que exista aqui (ao lado, o campo e o valor antigos; vazio quando o caso não tinha escritório a faturar). A regra não fatura até ter um: escolha o Escritório faturador na regra e salve, ou traga o escritório em Tabelas de apoio e rode a carga de novo.",
     "payment-terms-invalid": "Condição de vencimento com valor inválido",
     "payment-terms-invalid.help":
       "Uma linha da condição de vencimento do sistema anterior (ao lado: tipo e valor; D dias após a emissão, M dia do mês, S dia da semana, SUGVENC dias sem condição) estava vazia ou fora do permitido e não foi trazida; o resto da condição foi. Confira a condição de vencimento no cliente ou na regra e salve.",
@@ -340,7 +343,7 @@ export const dataIssueMessages = defineMessages({
       "O LegalDesk 12 tinha uma moeda ou idioma sugerido para este pagador (ao lado) que nunca foi aplicado às faturas, por isso não foi trazido. Se quiser aplicá-lo, informe-o nos valores do pagador na regra e salve; se não, apenas salve a regra.",
     "arrangement-member-differs": "Caso agrupado com dados diferentes do caso mãe",
     "arrangement-member-differs.help":
-      "No SISJURI, o caso estava agrupado sob um caso mãe e a regra de faturamento do grupo ficou com os dados do caso mãe. A moeda, os idiomas ou os pagadores deste caso eram diferentes (ao lado). Confira a regra e salve.",
+      "No SISJURI, o caso estava agrupado sob um caso mãe e a regra de faturamento do grupo ficou com os dados do caso mãe. A moeda, os idiomas, os pagadores ou o escritório faturador (ORGNCODIG) deste caso eram diferentes (ao lado). Se o escritório faturador é diferente, as minutas deste caso saem numeradas na série do escritório faturador da regra, não na do caso. Confira a regra e salve.",
     "payor-repeated": "Mesmo pagador duas vezes",
     "payor-repeated.help":
       "No SISJURI, dois endereços do cliente (ao lado) eram da mesma pessoa. Para não juntar os dois, os pagadores da regra de faturamento ficaram como estavam. Informe os pagadores certos na regra e salve.",
@@ -356,6 +359,9 @@ export const dataIssueMessages = defineMessages({
     "group-member-own-payors": "Caso filho tinha pagadores próprios no SISJURI",
     "group-member-own-payors.help":
       "O caso é filho de um caso mãe e é faturado pela regra de faturamento do caso mãe. No SISJURI, ele era faturado com os próprios pagadores (endereços e percentuais ao lado), diferentes dos do caso mãe. Confira os pagadores da regra antes da virada e aceite a pendência.",
+    "payor-billing-office-differs": "Pagador com escritório faturador próprio no SISJURI",
+    "payor-billing-office-differs.help":
+      "No SISJURI, um pagador deste caso (endereço e escritório ao lado) era faturado por um escritório diferente do escritório faturador do caso, e a fatura dele saía numerada na série desse escritório. Aqui todas as minutas de uma pré-fatura são numeradas no escritório faturador da regra. Confira com o escritório antes da virada e aceite a pendência.",
     "group-mother-not-migrated": "Caso mãe do agrupamento não foi trazido",
     "group-mother-not-migrated.help":
       "O caso mãe do agrupamento do SISJURI (ao lado, com o motivo) não foi trazido para cá. Os casos do grupo ficaram juntos numa regra de faturamento com os dados do caso mãe. Confira a regra e salve.",
@@ -607,6 +613,9 @@ export const dataIssueMessages = defineMessages({
     "currency-not-iso": "Old currency with no ISO code",
     "currency-not-iso.help":
       "The previous system's currency (shown alongside) has no ISO 4217 code in Exchange rates and indexes, so it wasn't swapped for another: the pre-load kept the firm's default currency only so the arrangement or table wasn't lost, and it isn't billed until someone confirms it. Choose the currency (or check Confirm currency) on the arrangement and save, use Confirm currency on the table, or set that currency's ISO code in Exchange rates and indexes › Currencies and run the pre-load again.",
+    "billing-office-not-migrated": "Arrangement without a billing office",
+    "billing-office-not-migrated.help":
+      "The previous system didn't give a billing office that exists here (alongside, the old field and value; empty when the matter had no office to be billed). The arrangement doesn't bill until it has one: choose the Billing office on the arrangement and save, or bring the office over in Reference lists and run the pre-load again.",
     "payment-terms-invalid": "Payment terms with an invalid value",
     "payment-terms-invalid.help":
       "A line of the previous system's payment terms (beside: type and value; D days after issue, M day of the month, S weekday, SUGVENC days without terms) was empty or out of range and wasn't brought over; the rest of the terms was. Check the payment terms on the client or the arrangement and save.",
@@ -767,7 +776,7 @@ export const dataIssueMessages = defineMessages({
       "LegalDesk 12 had a suggested currency or language for this payor (shown alongside) that was never applied to invoices, so it wasn't brought over. To apply it, set it in the payor's own values on the arrangement and save; otherwise just save the arrangement.",
     "arrangement-member-differs": "Grouped matter with details different from the lead matter",
     "arrangement-member-differs.help":
-      "In SISJURI the matter was grouped under a lead matter, and the group's billing arrangement took the lead matter's details. This matter's currency, languages or payors were different (shown). Check the arrangement and save it.",
+      "In SISJURI the matter was grouped under a lead matter, and the group's billing arrangement took the lead matter's details. This matter's currency, languages, payors or billing office (ORGNCODIG) were different (shown). If the billing office differs, this matter's draft invoices are numbered in the series of the arrangement's billing office, not the matter's. Check the arrangement and save it.",
     "payor-repeated": "Same payor twice",
     "payor-repeated.help":
       "In SISJURI two of the client's addresses (shown) belonged to the same person. So as not to merge them, the billing arrangement's payors were left as they were. Enter the right payors on the arrangement and save it.",
@@ -783,6 +792,9 @@ export const dataIssueMessages = defineMessages({
     "group-member-own-payors": "Child matter had its own payors in SISJURI",
     "group-member-own-payors.help":
       "The matter is a child of a lead matter and is billed by the lead matter's billing arrangement. In SISJURI it was billed to its own payors (addresses and shares shown), which differ from the lead matter's. Check the arrangement's payors before the cutover and accept the issue.",
+    "payor-billing-office-differs": "Payor billed from its own office in SISJURI",
+    "payor-billing-office-differs.help":
+      "In SISJURI, a payor of this matter (address and office shown) was billed from an office other than the matter's billing office, and its invoice was numbered in that office's series. Here every draft invoice of a prebill is numbered in the arrangement's billing office. Check with the firm before the cutover and accept the issue.",
     "group-mother-not-migrated": "The group's lead matter wasn't brought over",
     "group-mother-not-migrated.help":
       "The lead matter of the SISJURI group (shown, with the reason) wasn't brought over here. The group's matters are together on one billing arrangement with the lead matter's details. Check the arrangement and save it.",
@@ -1035,6 +1047,9 @@ export const dataIssueMessages = defineMessages({
     "currency-not-iso": "Moneda antigua sin código ISO",
     "currency-not-iso.help":
       "La moneda del sistema anterior (al lado) no tiene código ISO 4217 en Tipos de cambio e índices, así que no se cambió por otra: la carga guardó la moneda predeterminada del estudio solo para no perder el acuerdo o el tarifario, que no se factura hasta que alguien la confirme. Elige la moneda (o marca Confirmar moneda) en el acuerdo y guarda, usa Confirmar moneda en el tarifario, o informa el código ISO de esa moneda en Tipos de cambio e índices › Monedas y vuelve a ejecutar la carga.",
+    "billing-office-not-migrated": "Acuerdo sin oficina de facturación",
+    "billing-office-not-migrated.help":
+      "El sistema anterior no dio una oficina de facturación que exista aquí (al lado, el campo y el valor antiguos; vacío cuando el asunto no tenía oficina a facturar). El acuerdo no factura hasta tener una: elige la Oficina de facturación en el acuerdo y guarda, o trae la oficina en Listas de referencia y vuelve a ejecutar la carga.",
     "payment-terms-invalid": "Condiciones de pago con un valor inválido",
     "payment-terms-invalid.help":
       "Una línea de las condiciones de pago del sistema anterior (al lado: tipo y valor; D días después de la emisión, M día del mes, S día de la semana, SUGVENC días sin condiciones) estaba vacía o fuera de rango y no se trajo; el resto sí. Revisa las condiciones de pago en el cliente o en el acuerdo y guarda.",
@@ -1197,7 +1212,7 @@ export const dataIssueMessages = defineMessages({
       "LegalDesk 12 tenía una moneda o idioma sugerido para este pagador (al lado) que nunca se aplicó a las facturas, por eso no se trajo. Para aplicarlo, ingrésalo en los valores propios del pagador en el acuerdo y guárdalo; si no, solo guarda el acuerdo.",
     "arrangement-member-differs": "Asunto agrupado con datos distintos del asunto principal",
     "arrangement-member-differs.help":
-      "En SISJURI el asunto estaba agrupado bajo un asunto principal, y el acuerdo de facturación del grupo tomó los datos del principal. La moneda, los idiomas o los pagadores de este asunto eran distintos (al lado). Revisa el acuerdo y guárdalo.",
+      "En SISJURI el asunto estaba agrupado bajo un asunto principal, y el acuerdo de facturación del grupo tomó los datos del principal. La moneda, los idiomas, los pagadores o la oficina de facturación (ORGNCODIG) de este asunto eran distintos (al lado). Si la oficina de facturación es distinta, los borradores de este asunto se numeran en la serie de la oficina de facturación del acuerdo, no en la del asunto. Revisa el acuerdo y guárdalo.",
     "payor-repeated": "El mismo pagador dos veces",
     "payor-repeated.help":
       "En SISJURI dos direcciones del cliente (al lado) eran de la misma persona. Para no juntarlas, los pagadores del acuerdo de facturación quedaron como estaban. Ingresa los pagadores correctos en el acuerdo y guárdalo.",
@@ -1213,6 +1228,9 @@ export const dataIssueMessages = defineMessages({
     "group-member-own-payors": "El asunto hijo tenía pagadores propios en SISJURI",
     "group-member-own-payors.help":
       "El asunto es hijo de un asunto principal y se factura con el acuerdo de facturación del principal. En SISJURI se facturaba a sus propios pagadores (direcciones y porcentajes al lado), distintos de los del principal. Revisa los pagadores del acuerdo antes del cambio de sistema y acepta la pendiente.",
+    "payor-billing-office-differs": "Pagador con oficina de facturación propia en SISJURI",
+    "payor-billing-office-differs.help":
+      "En SISJURI, un pagador de este asunto (dirección y oficina al lado) se facturaba desde una oficina distinta de la oficina de facturación del asunto, y su factura se numeraba en la serie de esa oficina. Aquí todos los borradores de una prefactura se numeran en la oficina de facturación del acuerdo. Revísalo con el despacho antes del cambio de sistema y acepta la pendiente.",
     "group-mother-not-migrated": "El asunto principal del grupo no se trajo",
     "group-mother-not-migrated.help":
       "El asunto principal del grupo de SISJURI (al lado, con el motivo) no se trajo aquí. Los asuntos del grupo quedaron juntos en un acuerdo de facturación con los datos del principal. Revisa el acuerdo y guárdalo.",

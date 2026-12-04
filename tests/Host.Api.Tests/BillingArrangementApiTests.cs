@@ -72,6 +72,70 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database) : Billi
     }
 
     [Fact]
+    public async Task The_billing_office_is_required_defaults_to_the_Matters_Office_and_is_listed_filtered_and_exported()
+    {
+        var (factory, api, ct) = await ApiAsync("ba_office");
+        await using var _ = factory;
+        var client = await ClientAsync(api, "11.222.333/0001-81", ct);
+        var office = await StaffReferences.OfficeAsync(api);
+        var hourly = await FeeTypeAsync(api, "HORA", ct);
+
+        // A new Matter's own arrangement bills from the Matter's Office (spec §1.3).
+        var inOffice = await MatterAsync(api, client, "Consultoria Fictícia", ct, openedOn: "2026-11-03");
+        var own = await api.OwnArrangementAsync((string)inOffice["id"]!, ct);
+        Assert.Equal((office, "Ready"), ((string)own["billingOffice"]!["id"]!, (string)own["status"]!));
+
+        // A Matter with no Office: its arrangement has none, so it is incomplete and won't bill until a User chooses one.
+        var noOffice = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Sem unidade", openedOn = "2026-11-03" }, ct)
+            .OkAsync(ct, HttpStatusCode.Created);
+        var bare = await api.OwnArrangementAsync((string)noOffice["id"]!, ct);
+        Assert.Null(bare["billingOffice"]);
+        Assert.Equal("Incomplete", (string)bare["status"]!);
+        Assert.Equal(["billing-office"], bare["missing"]!.AsArray().Select(m => (string)m!).ToArray());
+        var payors = bare["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }).ToList();
+        var kept = await api.PutAsJsonAsync($"/api/billing-arrangements/{bare["id"]}", new
+        {
+            version = (int)bare["version"]!,
+            name = (string)bare["name"]!,
+            feeTypeId = hourly,
+            currency = "BRL",
+            invoiceLanguage = "pt-BR",
+            payors,
+        }, ct).OkAsync(ct);
+        Assert.Equal("Incomplete", (string)kept["status"]!); // a save that doesn't send it keeps none
+        var set = await api.PutAsJsonAsync($"/api/billing-arrangements/{bare["id"]}", new
+        {
+            version = (int)kept["version"]!,
+            name = (string)bare["name"]!,
+            feeTypeId = hourly,
+            currency = "BRL",
+            invoiceLanguage = "pt-BR",
+            payors,
+            billingOfficeId = office,
+        }, ct).OkAsync(ct);
+        Assert.Equal((office, "Ready"), ((string)set["billingOffice"]!["id"]!, (string)set["status"]!));
+
+        // A new arrangement must name an existing office.
+        Assert.Equal("billingOfficeId:required", Path(await ProblemAsync(await api.PostAsJsonAsync("/api/billing-arrangements",
+            new { clientId = (string)client["id"]!, name = "Sem escritório", feeTypeId = hourly }, ct), ct)));
+        Assert.Equal("billingOfficeId:not-found", Path(await ProblemAsync(await api.PostAsJsonAsync("/api/billing-arrangements",
+            new { clientId = (string)client["id"]!, name = "Escritório inexistente", feeTypeId = hourly, billingOfficeId = Guid.NewGuid() }, ct), ct)));
+
+        // Listed, filtered and exported with its code and name.
+        var listed = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements?f=billingOfficeId:in:{office}", ct))!["items"]!.AsArray();
+        Assert.Equal(2, listed.Count);
+        Assert.All(listed, a => Assert.Equal(office, (string)a!["billingOffice"]!["id"]!));
+        await using var scope = factory.Services.CreateTenantScope("ba_office");
+        var source = scope.ServiceProvider.GetServices<IListExportSource>().Single(x => x.Key == "billing-arrangements");
+        var export = (await source.PrepareAsync("", new ExportActor("t", new HashSet<string> { "billing-arrangements.edit" }), ct)).Export!;
+        using var stream = new MemoryStream();
+        await export.WriteAsync(stream, null, LegalDesk.Platform.Tenancy.Contracts.Lists.ListCsvLanguage.Machine, ct);
+        var csv = System.Text.Encoding.UTF8.GetString(stream.ToArray());
+        Assert.Contains("billing_office_code", csv.Split('\n')[0], StringComparison.Ordinal);
+        Assert.Contains("TST-OFF", csv, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Examples_2_to_5_coverage_routes_each_kind_by_month_never_overlaps_and_stays_within_the_Client()
     {
         var (factory, api, ct) = await ApiAsync("ba_cover");
@@ -86,6 +150,7 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database) : Billi
         // Example 2: "Despesas trimestrais" bills the expenses of both Matters from 2027-01.
         var quarterly = await api.PostAsJsonAsync("/api/billing-arrangements", new
         {
+            billingOfficeId = await StaffReferences.OfficeAsync(api),
             clientId = (string)client["id"]!,
             name = "Despesas trimestrais",
             feeTypeId = await FeeTypeAsync(api, "HORA", ct),
@@ -403,8 +468,11 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database) : Billi
             new[] { $"{duplicateId}:40.00", $"{ownPayor}:60.00" }.Order(StringComparer.Ordinal).ToArray(),
             arrangement["payors"]!.AsArray().Select(p => $"{p!["id"]}:{(decimal)p["share"]!:0.00}").Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(4, arrangement["coverage"]!.AsArray().Count(c => (string)c!["fromMonth"]! == "2025-03-01"));
-        // Its stored status was computed by the migration for this month (the list counts it as ready).
-        var listed = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements?clientId={client["id"]}&status=Ready", ct))!;
+        // Its stored status was computed by the migration for this month. Brought by the Pre-load (a legacy key), it took no billing office
+        // from its Matter (the legacy Caso's own office, not the one it was billed in; ArrangementBillingOffice): Incomplete until the
+        // next Pre-load run sets it.
+        Assert.Null(arrangement["billingOffice"]);
+        var listed = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements?clientId={client["id"]}&status=Incomplete", ct))!;
         Assert.Contains(listed["items"]!.AsArray(), i => (string)i!["id"]! == matterId.ToString());
         await using (var scope = factory.Services.CreateTenantScope("ba_migrate"))
         {
@@ -511,7 +579,7 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database) : Billi
         Assert.Equal("lastMonth:would-leave-items-uncovered", Path(await ProblemAsync(deactivating, ct)));
 
         // Another arrangement takes the fees from 2026-10 in one action: allowed, and the issue is resolved by itself.
-        var other = await api.PostAsJsonAsync("/api/billing-arrangements", new { clientId = (string)client["id"]!, name = "Mensal", feeTypeId = await FeeTypeAsync(api, "HORA", ct) }, ct)
+        var other = await api.PostAsJsonAsync("/api/billing-arrangements", new { billingOfficeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, name = "Mensal", feeTypeId = await FeeTypeAsync(api, "HORA", ct) }, ct)
             .OkAsync(ct, HttpStatusCode.Created);
         await api.PostAsJsonAsync($"/api/matters/{matterId}/billing-coverage/move", new { itemKind = "Fees", arrangementId = (string)other["id"]!, fromMonth = "2026-10-01", reason = "Mensal" }, ct).OkAsync(ct);
         Assert.Empty((await api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?matterId={matterId}&state=Open", ct))!["items"]!.AsArray());

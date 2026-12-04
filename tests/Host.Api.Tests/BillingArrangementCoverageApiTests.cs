@@ -65,7 +65,7 @@ public sealed class BillingArrangementCoverageApiTests(DatabaseFixture database)
         var targets = new List<string>();
         foreach (var name in new[] { "Despesas A", "Despesas B" })
         {
-            targets.Add((string)(await api.PostAsJsonAsync("/api/billing-arrangements", new { clientId = (string)client["id"]!, name, feeTypeId = await FeeTypeAsync(api, "HORA", ct) }, ct)
+            targets.Add((string)(await api.PostAsJsonAsync("/api/billing-arrangements", new { billingOfficeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, name, feeTypeId = await FeeTypeAsync(api, "HORA", ct) }, ct)
                 .OkAsync(ct, HttpStatusCode.Created))["id"]!);
         }
 
@@ -187,6 +187,7 @@ public sealed class BillingArrangementCoverageApiTests(DatabaseFixture database)
         // m1's expenses go to a shared arrangement from this month: its row lists both, each with its kinds.
         var shared = await api.PostAsJsonAsync("/api/billing-arrangements", new
         {
+            billingOfficeId = await StaffReferences.OfficeAsync(api),
             clientId = (string)client["id"]!,
             name = "Despesas juntas",
             feeTypeId = await FeeTypeAsync(api, "HORA", ct),
@@ -257,7 +258,7 @@ public sealed class BillingArrangementCoverageApiTests(DatabaseFixture database)
         var month = FirmClock.ThisMonth().ToString("yyyy-MM-01");
 
         // A new child gets no arrangement of its own: each kind joins the parent's arrangement from its opening month.
-        var child = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Filho fictício", openedOn = "2026-11-10", parentMatterId = parentId }, ct)
+        var child = await api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, title = "Filho fictício", openedOn = "2026-11-10", parentMatterId = parentId }, ct)
             .OkAsync(ct, HttpStatusCode.Created);
         var childId = (string)child["id"]!;
         var card = (await api.GetFromJsonAsync<JsonObject>($"/api/matters/{childId}/billing-coverage", ct))!;
@@ -265,7 +266,7 @@ public sealed class BillingArrangementCoverageApiTests(DatabaseFixture database)
         Assert.Single((await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements?clientId={client["id"]}&pageSize=100", ct))!["items"]!.AsArray());
 
         // Moving a kind of the child elsewhere is refused, naming the parent's arrangement; moving the parent's own is allowed.
-        var other = await api.PostAsJsonAsync("/api/billing-arrangements", new { clientId = (string)client["id"]!, name = "Outra regra", feeTypeId = await FeeTypeAsync(api, "HORA", ct) }, ct)
+        var other = await api.PostAsJsonAsync("/api/billing-arrangements", new { billingOfficeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, name = "Outra regra", feeTypeId = await FeeTypeAsync(api, "HORA", ct) }, ct)
             .OkAsync(ct, HttpStatusCode.Created);
         var refused = await api.PostAsJsonAsync($"/api/matters/{childId}/billing-coverage/move", new { itemKind = "Expenses", arrangementId = (string)other["id"]!, fromMonth = month, reason = "Teste" }, ct);
         Assert.Equal("arrangementId:child-matter-rides-parent", Path(await ProblemAsync(refused, ct)));
@@ -335,7 +336,7 @@ public sealed class BillingArrangementCoverageApiTests(DatabaseFixture database)
         Assert.Equal((string)other["id"]!, (string)march.Single(k => (string)k!["itemKind"]! == "Services")!["arrangement"]!["id"]!);
 
         // Three levels: a grandchild joins the top arrangement, and follows when the top Matter's success fees move.
-        var grandchild = (string)(await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Neto fictício", openedOn = "2026-11-12", parentMatterId = childId }, ct)
+        var grandchild = (string)(await api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, title = "Neto fictício", openedOn = "2026-11-12", parentMatterId = childId }, ct)
             .OkAsync(ct, HttpStatusCode.Created))["id"]!;
         async Task<string> KindOn(string matter, string kind, string onMonth) =>
             (string)(await api.GetFromJsonAsync<JsonObject>($"/api/matters/{matter}/billing-coverage?month={onMonth}", ct))!["kinds"]!.AsArray()
@@ -355,7 +356,7 @@ public sealed class BillingArrangementCoverageApiTests(DatabaseFixture database)
 
         // A backdated child copies the parent's coverage segment by segment: the expenses moved this month, so before it they were
         // billed by the parent's own arrangement and from it by the other.
-        var backdated = (string)(await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Filho retroativo", openedOn = "2026-11-04", parentMatterId = parentId }, ct)
+        var backdated = (string)(await api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, title = "Filho retroativo", openedOn = "2026-11-04", parentMatterId = parentId }, ct)
             .OkAsync(ct, HttpStatusCode.Created))["id"]!;
         Assert.Equal((string)other["id"]!, await KindOn(backdated, "Expenses", month));
         if (string.CompareOrdinal(month, "2026-12-01") >= 0)
@@ -377,7 +378,7 @@ public sealed class BillingArrangementCoverageApiTests(DatabaseFixture database)
         // A Matter with its own child: moving both kinds onto the top arrangement, then making it a child of the top Matter.
         var middle = await MatterAsync(api, client, "Intermediário fictício", ct, openedOn: "2026-11-03");
         var middleId = (string)middle["id"]!;
-        var below = (string)(await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Neto fictício", openedOn = "2026-11-04", parentMatterId = middleId }, ct)
+        var below = (string)(await api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, title = "Neto fictício", openedOn = "2026-11-04", parentMatterId = middleId }, ct)
             .OkAsync(ct, HttpStatusCode.Created))["id"]!;
         foreach (var kind in new[] { "Fees", "Services", "Expenses", "SuccessFees" })
         {
@@ -394,7 +395,7 @@ public sealed class BillingArrangementCoverageApiTests(DatabaseFixture database)
         Assert.Equal((string)topOwn["id"]!, await FeesOf(below)); // the sub-Matter followed
 
         // A child left elsewhere (a follow that failed after Legal's save): the nightly check moves it back and resolves its issue.
-        var stray = await api.PostAsJsonAsync("/api/billing-arrangements", new { clientId = (string)client["id"]!, name = "Avulsa", feeTypeId = await FeeTypeAsync(api, "HORA", ct) }, ct)
+        var stray = await api.PostAsJsonAsync("/api/billing-arrangements", new { billingOfficeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, name = "Avulsa", feeTypeId = await FeeTypeAsync(api, "HORA", ct) }, ct)
             .OkAsync(ct, HttpStatusCode.Created);
         await using (var scope = factory.Services.CreateTenantScope("ba_child_repair"))
         {

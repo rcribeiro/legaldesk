@@ -138,6 +138,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
         arrangement.Property(a => a.NameSearch).HasMaxLength(BillingArrangement.NameMaxLength);
         arrangement.HasIndex(a => a.NameSearch); // PostgreSQL also has it in the "C" collation, for the list's order (ListKeysetIndexes)
         arrangement.HasOne<FeeType>().WithMany().HasForeignKey(a => a.FeeTypeId).OnDelete(DeleteBehavior.Restrict);
+        arrangement.HasIndex(a => a.BillingOfficeId); // the list's filter; its key to Legal's office is raw SQL (ADR-0031, BillingOfficeSql)
         arrangement.Property(a => a.Currency).HasMaxLength(3);
         arrangement.Property(a => a.CurrencyCheck).HasConversion<string>().HasMaxLength(20).HasDefaultValue(CurrencyCheck.None).HasSentinel(CurrencyCheck.None);
         arrangement.Property(a => a.CapCurrencyCheck).HasConversion<string>().HasMaxLength(20).HasDefaultValue(CurrencyCheck.None).HasSentinel(CurrencyCheck.None);
@@ -742,6 +743,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
         // The same rules as BillingArrangementService.Missing, as SQL (billing-methods-m3.md §3.6 for caps, Misto and Valor mínimo).
         var ready = stale.Where(a => a.Active
             && a.FeeTypeId != null
+            && a.BillingOfficeId != null
             && (noTerms.Contains(a.FeeTypeId.Value)
                 || (overallCap.Contains(a.FeeTypeId.Value) && a.CapOverallAmount != null)
                 || (invoiceCap.Contains(a.FeeTypeId.Value) && a.CapInvoiceAmount != null)

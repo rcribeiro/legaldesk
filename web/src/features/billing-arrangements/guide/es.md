@@ -22,7 +22,7 @@ En **Facturación › Acuerdos de facturación**, busca por el nombre o el códi
 La pantalla de un acuerdo muestra, de arriba abajo:
 
 - arriba, la situación del acuerdo y, si falta algo, lo que necesita para quedar [listo para facturar](#listo-para-facturar); al lado, **Generar prefactura** ([solo de este acuerdo](#generar-la-prefactura-de-un-acuerdo)) y **Desactivar** o **Activar** ([Desactivar un acuerdo](#desactivar-un-acuerdo));
-- **General**: el cliente, el nombre, el tipo de honorario, la [moneda](#moneda) y los textos del acuerdo;
+- **General**: el cliente, el nombre, el tipo de honorario, la [oficina de facturación](#oficina-de-facturacion), la [moneda](#moneda) y los textos del acuerdo;
 - **Pagadores**: quién paga y en qué porcentaje, con el idioma y los contactos de cada uno ([Pagadores](#pagadores), [Contactos de facturación](#contactos-de-facturacion));
 - según el tipo de honorario, el [honorario fijo y las cuotas](#honorario-fijo-y-cuotas) o el [mínimo y los topes](#mixto-valor-minimo-y-topes);
 - [Descuentos](#descuentos), la [Presentación en la factura](#presentacion-en-la-factura) y [Suspender facturación](#suspender-facturacion);
@@ -30,6 +30,15 @@ La pantalla de un acuerdo muestra, de arriba abajo:
 - el [Historial](#historial) de cambios.
 
 En un acuerdo nuevo, la cobertura y el historial aparecen después de guardar el acuerdo por primera vez.
+
+## Oficina de facturación
+
+La **oficina de facturación** es la oficina que factura el acuerdo. Sus borradores y facturas se numeran en la **serie de esa oficina** (ver Series de facturas) y sus vencimientos saltan los **feriados de esa oficina**. Es obligatoria: un acuerdo sin oficina de facturación queda **incompleto** y no genera prefactura (pendiente de facturación "Acuerdo sin oficina de facturación").
+
+- **Asunto nuevo:** el acuerdo propio del asunto recibe la oficina del asunto. Si el asunto se abrió sin oficina, elige la oficina de facturación en el acuerdo antes de facturar.
+- **Acuerdo nuevo:** elige la oficina en la lista (solo oficinas activas). Una oficina desactivada después sigue en el acuerdo que ya la tiene.
+- **Cambiar la oficina** vale para las próximas prefacturas. Cada prefactura guarda la oficina que el acuerdo tenía cuando se generó, y su borrador y su factura usan esa oficina, como en SISJURI: la oficina de una prefactura no cambia en la revisión.
+- **Acuerdos traídos del sistema anterior:** la oficina viene de la **oficina a facturar** ("Escritório a faturar") del asunto que da las condiciones del acuerdo en SISJURI (el asunto principal del grupo), y no de la oficina del asunto, que puede ser otra. En las reglas del BackOffice de LegalDesk 12, viene de la oficina de la regla. Si el asunto no tenía oficina a facturar, o esa oficina no se trajo, el acuerdo queda sin oficina de facturación, con un pendiente de datos, hasta que alguien la elija.
 
 ## Moneda
 
@@ -173,7 +182,7 @@ Un asunto hijo (con **asunto principal**) siempre se factura con los acuerdos de
 
 ## Listo para facturar
 
-Un acuerdo está **listo para facturar** cuando cubre al menos un asunto en el mes actual, los porcentajes de los pagadores suman 100 % y tiene todo lo que exige su tipo de honorario. Un acuerdo **incompleto** se puede guardar; la pantalla muestra qué falta, y no factura mientras esté así. El mixto necesita además el período de excedente y la franquicia; el valor mínimo, cómo se calcula el mínimo; los tipos con tope, el monto del tope.
+Un acuerdo está **listo para facturar** cuando cubre al menos un asunto en el mes actual, los porcentajes de los pagadores suman 100 %, tiene [oficina de facturación](#oficina-de-facturacion) y tiene todo lo que exige su tipo de honorario. Un acuerdo **incompleto** se puede guardar; la pantalla muestra qué falta, y no factura mientras esté así. El mixto necesita además el período de excedente y la franquicia; el valor mínimo, cómo se calcula el mínimo; los tipos con tope, el monto del tope.
 
 En la lista, las pestañas **Listo para facturar**, **Incompleto** e **Inactivo** muestran cuántos acuerdos hay en cada situación.
 

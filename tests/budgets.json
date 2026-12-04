@@ -32,7 +32,7 @@
     "POST /api/prebills/{id}/sections/{matterId}/delegate": 15,
     "GET /api/prebills/{id}/instructions": 4,
     "GET /api/billing-arrangements/{id}/cap-ledger": 3,
-    "GET /api/billing-arrangements (a later page)": 4,
+    "GET /api/billing-arrangements (a later page)": 5,
     "GET /api/rate-rules (a later page)": 8,
     "GET /api/data-issues (a later page)": 3,
     "GET /api/access/changes (a later page)": 2,

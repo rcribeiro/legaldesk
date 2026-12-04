@@ -39,7 +39,7 @@ DataIssueApiTests	304
 DatasetScopeParityCoverageTests	0
 DemoSeedTests	293
 DemoVolumeTests	0
-DraftInvoiceApiTests	90
+DraftInvoiceApiTests	170
 DurationConformanceTests	0
 EbillingApiTests	264
 ExcessFeeTests	0
@@ -71,6 +71,7 @@ MatterReviewRouteTests	52
 MatterSearchApiTests	486
 Migration.Tests/BillingArrangementsPreloadTests	87
 Migration.Tests/BillingCurrenciesPreloadTests	100
+Migration.Tests/BillingOfficePreloadTests	150
 Migration.Tests/ClientsAndMattersPreloadTests	236
 Migration.Tests/FavoriteMattersPreloadTests	106
 Migration.Tests/FirmHolidaysPreloadTests	94

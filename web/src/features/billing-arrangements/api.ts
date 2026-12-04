@@ -45,11 +45,29 @@ export type ArrangementStatus = "Ready" | "Incomplete" | "Inactive";
 
 /** What keeps an arrangement from billing (spec §2 rule 7). */
 export type MissingCode =
-  "coverage" | "payors" | "fee-type" | "overall-cap" | "invoice-cap" | "fixed-fee" | "excess-terms" | "minimum-terms";
+  | "coverage"
+  | "payors"
+  | "billing-office"
+  | "fee-type"
+  | "overall-cap"
+  | "invoice-cap"
+  | "fixed-fee"
+  | "excess-terms"
+  | "minimum-terms";
 
 export type FeeTypeRef = Pick<FeeType, "id" | "code" | "name" | "nameEn" | "nameEs" | "method" | "active">;
 
 export type ClientRef = { id: string; code: string; name: string };
+
+/** An Office (Legal's reference list) as an arrangement names it: its billing office. */
+export type OfficeRef = {
+  id: string;
+  code: string | null;
+  name: string;
+  nameEn: string | null;
+  nameEs: string | null;
+  active: boolean;
+};
 
 export type ArrangementSummary = {
   id: string;
@@ -57,6 +75,8 @@ export type ArrangementSummary = {
   name: string;
   client: ClientRef;
   feeType: FeeTypeRef | null;
+  /** The billing office (spec §1); null while it has none. */
+  billingOffice?: OfficeRef | null;
   currency: string;
   active: boolean;
   status: ArrangementStatus;
@@ -252,6 +272,8 @@ export type Arrangement = {
   client: ClientRef;
   clientPersonId: string | null;
   feeType: FeeTypeRef | null;
+  /** The billing office: numbers and dates its Invoices; every Pre-bill freezes it. Null: it can't bill until one is set. */
+  billingOffice?: OfficeRef | null;
   currency: string;
   /** Unconfirmed: the pre-load kept a placeholder currency; not billed until a User picks or confirms it. */
   currencyCheck?: "None" | "Unconfirmed" | "Confirmed";

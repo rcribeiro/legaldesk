@@ -283,7 +283,7 @@ internal sealed class DraftInvoiceService(
         }
 
         var amounts = actor.Can(PrebillService.ViewAmounts);
-        var dates = await IssueTerms.LoadAsync(db, matters, businessDays, settings, prebill, clock.Now, ct);
+        var dates = await IssueTerms.LoadAsync(db, businessDays, settings, prebill, clock.Now, ct);
         var problems = new List<string>();
         if (prebill.State != PrebillState.ForwardedDraft)
         {

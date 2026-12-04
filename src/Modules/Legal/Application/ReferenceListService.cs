@@ -410,6 +410,9 @@ internal sealed class ReferenceListDirectory(LegalDbContext db, ILocalities loca
         return result;
     }
 
+    public async Task<IReadOnlyDictionary<Guid, ReferenceEntrySummary>> ListAsync(ReferenceList list, CancellationToken cancellationToken) =>
+        await Entries(db, list).ToDictionaryAsync(e => e.Id, e => new ReferenceEntrySummary(e.Id, e.Code, e.Name, e.NameEn, e.NameEs, e.Active), cancellationToken);
+
     public async Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(
         ReferenceList list, string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken cancellationToken)
     {

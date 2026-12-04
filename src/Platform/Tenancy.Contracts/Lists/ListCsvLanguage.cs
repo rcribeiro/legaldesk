@@ -123,6 +123,8 @@ public sealed class ListCsvLanguage
         ["legacy_id"] = ["ID no sistema anterior", "Legacy ID", "ID en el sistema anterior"],
         ["legacy_value"] = ["Valor no sistema anterior", "Legacy value", "Valor en el sistema anterior"],
         ["fee_type"] = ["Tipo de honorário", "Fee type", "Tipo de honorario"],
+        ["billing_office_code"] = ["Código do escritório faturador", "Billing office code", "Código de la oficina de facturación"],
+        ["billing_office"] = ["Escritório faturador", "Billing office", "Oficina de facturación"],
         ["currency"] = ["Moeda", "Currency", "Moneda"],
         ["method"] = ["Forma de cobrança", "Billing method", "Forma de cobro"],
         ["requested_at"] = ["Pedida em", "Requested at", "Solicitada el"],

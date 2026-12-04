@@ -46,7 +46,7 @@ public sealed class BillingReadGateTests(DatabaseFixture database)
         {
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11222333000181", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
-        var matter = await admin.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2024-01-02" }, ct)
+        var matter = await admin.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(admin), clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2024-01-02" }, ct)
             .OkAsync(ct, HttpStatusCode.Created);
         var arrangement = await admin.OwnArrangementAsync((string)matter["id"]!, ct);
         var feeType = (string)(await admin.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))![0]!["id"]!;

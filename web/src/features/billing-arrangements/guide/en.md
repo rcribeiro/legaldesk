@@ -22,7 +22,7 @@ In **Billing › Billing arrangements**, search by the arrangement's name or cod
 An arrangement's page shows, from top to bottom:
 
 - at the top, the arrangement's status and, if anything is missing, what it needs to be [ready to bill](#ready-to-bill); next to it, **Generate pre-bill** ([for this arrangement only](#generate-an-arrangement-s-pre-bill)) and **Deactivate** or **Activate** ([Deactivate an arrangement](#deactivate-an-arrangement));
-- **General**: the client, the name, the fee type, the [currency](#currency) and the arrangement's texts;
+- **General**: the client, the name, the fee type, the [billing office](#billing-office), the [currency](#currency) and the arrangement's texts;
 - **Payors**: who pays and what share, with each one's language and contacts ([Payors](#payors), [Billing contacts](#billing-contacts));
 - depending on the fee type, the [flat fee and installments](#flat-fee-and-installments) or the [minimum and caps](#mixed-fees-minimum-fees-and-caps);
 - [Discounts](#discounts), [Invoice presentation](#invoice-presentation) and [Stop billing](#stop-billing);
@@ -30,6 +30,15 @@ An arrangement's page shows, from top to bottom:
 - the [History](#history) of changes.
 
 On a new arrangement, coverage and history appear once you save the arrangement for the first time.
+
+## Billing office
+
+The **billing office** is the office that bills the arrangement. Its draft invoices and invoices are numbered in **that office's series** (see Invoice series) and their due dates skip **that office's holidays**. It is required: an arrangement without a billing office is **incomplete** and generates no pre-bill (billing issue "Arrangement without a billing office").
+
+- **New matter:** the matter's own arrangement takes the matter's office. If the matter was opened without an office, choose the billing office on the arrangement before billing.
+- **New arrangement:** choose the office from the list (active offices only). An office deactivated later stays on the arrangement that already has it.
+- **Changing the office** applies to the next pre-bills. Each pre-bill keeps the office the arrangement had when it was generated, and its draft invoice and invoice use that office, as in SISJURI: a pre-bill's office doesn't change during review.
+- **Arrangements brought over from the previous system:** the office comes from the **office to be billed** ("Escritório a faturar") of the matter whose terms the arrangement took in SISJURI (the lead matter of the group), not from the matter's own office, which may be another. For LegalDesk 12 BackOffice rules, it comes from the rule's office. If the matter had no office to be billed, or that office wasn't brought over, the arrangement has no billing office, with a data issue, until someone chooses it.
 
 ## Currency
 
@@ -173,7 +182,7 @@ A child matter (one with a **parent matter**) is always billed by the parent mat
 
 ## Ready to bill
 
-An arrangement is **ready to bill** when it covers at least one matter this month, its payors' shares add up to 100% and it has everything its fee type needs. An **incomplete** arrangement can be saved; the page lists what's missing, and it doesn't bill until then. A mixed fee also needs its excess period and allowance; a minimum fee, how the minimum is computed; a capped fee type, the cap amount.
+An arrangement is **ready to bill** when it covers at least one matter this month, its payors' shares add up to 100%, it has a [billing office](#billing-office) and it has everything its fee type needs. An **incomplete** arrangement can be saved; the page lists what's missing, and it doesn't bill until then. A mixed fee also needs its excess period and allowance; a minimum fee, how the minimum is computed; a capped fee type, the cap amount.
 
 On the list, the **Ready to bill**, **Incomplete** and **Inactive** tabs show how many arrangements are in each.
 

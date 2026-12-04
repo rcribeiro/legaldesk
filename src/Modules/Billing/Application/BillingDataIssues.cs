@@ -16,6 +16,13 @@ public static class BillingDataIssues
     /// </summary>
     public const string CurrencyNotIso = "currency-not-iso";
 
+    /// <summary>
+    /// The legacy billing office (SISJURI's billing Caso <c>PASTA.ORGNCODIG</c>, a LegalDesk 12 rule's <c>ID_ESCRITORIO</c>) is empty or
+    /// names an office not brought over: the arrangement kept the office it had and, without one, can't bill (spec §8). The value is the
+    /// legacy column and value. Settled when a User saves the arrangement with a billing office, or a re-run finds one.
+    /// </summary>
+    public const string BillingOfficeNotMigrated = "billing-office-not-migrated";
+
     /// <summary>Legal's Client (its records are described by Legal); Billing raises only <see cref="PaymentTermsInvalid"/> on it.</summary>
     public const string Client = "client";
 

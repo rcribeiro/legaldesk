@@ -83,7 +83,7 @@ public sealed class PrebillEmissionPerformanceTests(DatabaseFixture database)
         var matters = new List<string>();
         for (var m = 0; m < Matters; m++)
         {
-            matters.Add(await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = $"Caso Fictício {m:000}", openedOn = "2026-01-05" }, ct)));
+            matters.Add(await Id(api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = client, title = $"Caso Fictício {m:000}", openedOn = "2026-01-05" }, ct)));
         }
 
         // One arrangement for every Matter, 500 Payors of 0,20% each (every tenth with its own discount), a percentage and a fixed discount.

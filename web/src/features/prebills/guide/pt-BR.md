@@ -260,7 +260,7 @@ Uma pré-fatura encaminhada para minuta ou em ajuste ainda pode ser cancelada; u
 A janela de emissão diz o motivo e mantém **Emitir minutas** desabilitado até que seja resolvido. Nenhum número é usado quando a emissão é recusada:
 
 - **Pagador sem endereço.** Inclua um endereço no cadastro da pessoa; a minuta guarda o endereço com que foi emitida.
-- **Sem escritório de faturamento.** As minutas são numeradas na série do escritório de faturamento da pré-fatura: o escritório do caso cujos honorários a regra de faturamento cobra no período da pré-fatura, ou então o do primeiro caso dela. Informe o escritório no caso.
+- **Sem escritório faturador.** As minutas são numeradas na série do escritório faturador da pré-fatura: o [escritório faturador](/billing-arrangements) que a regra tinha quando a pré-fatura foi gerada, que não muda na revisão. Uma regra sem escritório faturador nem gera pré-fatura; se aparecer este aviso, informe o escritório faturador na regra, cancele a pré-fatura e gere outra.
 - **O escritório não tem série de minutas ativa.** Crie uma em Administração › Séries de faturas.
 - **Despesas na pré-fatura.** Pré-faturas com despesas ainda não podem ir para minuta.
 - **A divisão entre pagadores veio da migração.** Gere a pré-fatura de novo, para que a parte de cada pagador seja calculada a partir dos casos.

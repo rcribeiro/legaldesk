@@ -54,7 +54,7 @@ public interface IMatterDirectory
 /// </summary>
 public sealed record MatterSummary(
     Guid Id, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, bool Closed, DateOnly? ClosedOn,
-    bool TimeEntriesBlocked, bool Active, DateOnly OpenedOn = default, string Code = "", Guid? ParentMatterId = null, Guid? OfficeId = null);
+    bool TimeEntriesBlocked, bool Active, DateOnly OpenedOn = default, string Code = "", Guid? ParentMatterId = null, Guid? OfficeId = null, string? LegacyId = null);
 
 /// <summary>A Matter's role a Professional holds on its review route (ADR-0053 §3).</summary>
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<MatterReviewRole>))]

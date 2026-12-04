@@ -73,7 +73,13 @@ test("an uncovered matter's billing issue is reached from its Billing card and d
         },
       });
       if (!client.ok) return `client: ${client.status}`;
-      const matter = await call("POST", "/api/matters", { clientId: client.data.id, title, openedOn: "2024-01-02" });
+      const office = (await call("GET", "/api/reference-lists/offices?search=SP-DEMO")).data.items[0].id;
+      const matter = await call("POST", "/api/matters", {
+        clientId: client.data.id,
+        title,
+        openedOn: "2024-01-02",
+        officeId: office,
+      });
       if (!matter.ok) return `matter: ${matter.status}`;
       const card = await call("GET", `/api/matters/${matter.data.id}/billing-coverage`);
       const fees = card.data.kinds.find((k: { itemKind: string }) => k.itemKind === "Fees").arrangement.id;

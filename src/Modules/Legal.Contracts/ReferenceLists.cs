@@ -19,6 +19,12 @@ public interface IReferenceLists
     /// <summary>The entries of <paramref name="list"/> with these ids.</summary>
     Task<IReadOnlyDictionary<Guid, ReferenceEntrySummary>> GetAsync(ReferenceList list, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Every entry of <paramref name="list"/>, active or not, in one query: for a reader of many rows (a CSV export) that would otherwise
+    /// look entries up page by page. Reference Lists are a few dozen to a few hundred entries per Tenant.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, ReferenceEntrySummary>> ListAsync(ReferenceList list, CancellationToken cancellationToken);
+
     /// <summary>Pre-load: the entries migrated from these legacy rows of <paramref name="legacySource"/>, by legacy ID.</summary>
     Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(
         ReferenceList list, string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken cancellationToken);

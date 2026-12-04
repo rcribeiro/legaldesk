@@ -53,8 +53,10 @@ public abstract class BillingArrangementApiTestBase(DatabaseFixture database)
             person = new { kind = "Company", name = "Empresa " + cnpj, taxId = cnpj, addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
 
-    protected static Task<JsonObject> MatterAsync(HttpClient api, JsonObject client, string title, CancellationToken ct, string? openedOn = null) =>
-        api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title, openedOn }, ct).OkAsync(ct, HttpStatusCode.Created);
+    /// <summary>A Matter in the test Office, so its own arrangement has a billing office and can bill.</summary>
+    protected static async Task<JsonObject> MatterAsync(HttpClient api, JsonObject client, string title, CancellationToken ct, string? openedOn = null) =>
+        await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title, openedOn, officeId = await StaffReferences.OfficeAsync(api) }, ct)
+            .OkAsync(ct, HttpStatusCode.Created);
 
     protected async Task<(ApiFactory Factory, HttpClient Api, CancellationToken Ct)> ApiAsync(string tenant)
     {

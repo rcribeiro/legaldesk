@@ -48,6 +48,13 @@ public sealed class BillingArrangement : IVersioned
     /// <summary>Null only on arrangements created without one (a Tenant with no active hourly Fee Type): not ready to bill.</summary>
     public Guid? FeeTypeId { get; private set; }
 
+    /// <summary>
+    /// The billing office ("Escritório faturador"; spec §1): the Office whose invoice series numbers its Invoices and whose calendar dates
+    /// them. Every Pre-bill freezes it at generation (SISJURI <c>PASTA.ORGNCODIG</c> → <c>PRE_FATURA.ORGNCODIG</c>). Null only on an
+    /// arrangement the platform couldn't give one (a Matter created without an Office, a legacy Caso without one): not ready to bill.
+    /// </summary>
+    public Guid? BillingOfficeId { get; private set; }
+
     /// <summary>Billing Currency, ISO 4217 (BRL, USD, EUR...).</summary>
     public string Currency { get; private set; }
 
@@ -462,6 +469,11 @@ public sealed class BillingArrangement : IVersioned
         NameKey = Name.ToLowerInvariant();
         NameSearch = ListText.SearchKey(Name);
         FeeTypeId = data.FeeTypeId;
+        if (data.BillingOfficeId is { } office)
+        {
+            BillingOfficeId = office;
+        }
+
         Currency = data.Currency.Trim().ToUpperInvariant();
         InvoiceLanguage = data.InvoiceLanguage;
         CoverLetterLanguage = data.CoverLetterLanguage;
@@ -1018,6 +1030,9 @@ public sealed record ArrangementData(
 {
     /// <summary>"Data do câmbio"; null keeps what the arrangement has.</summary>
     public ExchangeRateDate? ExchangeRateDate { get; init; }
+
+    /// <summary>The billing office (spec §1); null keeps what the arrangement has (it is never cleared once set).</summary>
+    public Guid? BillingOfficeId { get; init; }
 }
 
 /// <summary>"Data do câmbio" of an arrangement (docs/specs/prebill-review.md §3.10): the date whose rate the issue will propose.</summary>

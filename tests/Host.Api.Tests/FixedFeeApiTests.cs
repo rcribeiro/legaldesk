@@ -63,7 +63,7 @@ public sealed class FixedFeeApiTests(DatabaseFixture database)
         {
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
-        var matter = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2026-09-01" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2026-09-01" }, ct).OkAsync(ct, HttpStatusCode.Created);
         var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
         var fixo = (string)(await api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "FIXO")!["id"]!;
 
@@ -219,7 +219,7 @@ public sealed class FixedFeeApiTests(DatabaseFixture database)
         {
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
-        var matter = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2026-09-01" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2026-09-01" }, ct).OkAsync(ct, HttpStatusCode.Created);
         var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
         var fixo = (string)(await api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "FIXO")!["id"]!;
         var terms = new { currency = "BRL", baseValue = 5000m, periodicityMonths = 1, referenceStart = "2026-09-01", referenceEnd = "2027-08-31", firstDueDate = "2026-10-05", correction = "None" };
@@ -253,7 +253,7 @@ public sealed class FixedFeeApiTests(DatabaseFixture database)
         {
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
-        var matter = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2026-09-01" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2026-09-01" }, ct).OkAsync(ct, HttpStatusCode.Created);
         var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
         var fixo = (string)(await api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "FIXO")!["id"]!;
 
@@ -293,7 +293,7 @@ public sealed class FixedFeeApiTests(DatabaseFixture database)
         // Two migrated arrangements whose currency and cap currency are both placeholders (the Pre-load's flags).
         async Task<JsonObject> FlaggedAsync(string title)
         {
-            var matter = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title, openedOn = "2026-09-01" }, ct).OkAsync(ct, HttpStatusCode.Created);
+            var matter = await api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, title, openedOn = "2026-09-01" }, ct).OkAsync(ct, HttpStatusCode.Created);
             var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
             arrangement = await SaveAsync(arrangement, "BRL", "USD", null, null).OkAsync(ct);
             await using (var scope = factory.Services.CreateTenantScope("ff_currency_fields"))

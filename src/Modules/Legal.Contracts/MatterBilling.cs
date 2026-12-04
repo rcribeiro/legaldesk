@@ -33,9 +33,13 @@ public interface IMatterBillingSetup
     Task SyncMigratedMattersAsync(IReadOnlyList<MigratedMatter> matters, CancellationToken cancellationToken);
 }
 
-/// <summary>A Matter just created, with what its own Billing Arrangement copies from it and its Client.</summary>
+/// <summary>
+/// A Matter just created, with what its own Billing Arrangement copies from it and its Client. <paramref name="OfficeId"/>, the Matter's
+/// Office, is its billing office until the Client has a billing office of its own (docs/specs/billing-arrangements.md §1.3).
+/// </summary>
 public sealed record NewMatter(
-    Guid MatterId, string Number, string Title, DateOnly OpenedOn, Guid ClientId, Guid ClientPersonId, Guid? ClientMainAddressId, Guid? ParentMatterId = null);
+    Guid MatterId, string Number, string Title, DateOnly OpenedOn, Guid ClientId, Guid ClientPersonId, Guid? ClientMainAddressId, Guid? ParentMatterId = null,
+    Guid? OfficeId = null);
 
 /// <summary>A migrated Matter, its legacy key and the Payor resolved from the legacy (at 100%).</summary>
 public sealed record MigratedMatter(
@@ -81,7 +85,7 @@ public static class MatterPayorIssues
         [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate, CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated,
             PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied, MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid,
             GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule, MethodTermsInvalid,
-            CorrectionTermsIncomplete, CorrectionPeriodicityUnderAYear, FixedTermsInvalid];
+            CorrectionTermsIncomplete, CorrectionPeriodicityUnderAYear, FixedTermsInvalid, PayorBillingOfficeDiffers];
 
     /// <summary>
     /// The Matter was in two LegalDesk 12 billing rules: it went to the most recently created one (raised by Billing's Pre-load,
@@ -185,9 +189,18 @@ public static class MatterPayorIssues
     /// </summary>
     public const string FixedTermsInvalid = "fixed-terms-invalid";
 
+    /// <summary>
+    /// A Payor of the SISJURI Caso has a billing office of its own (<c>SSJR.CAD_MULTIPAYER_PASTA.ORGNCODIG</c>) other than the Caso's
+    /// (<c>PASTA.ORGNCODIG</c>): SISJURI numbered that Payor's invoice in the Payor's office series (<c>pd_multipayer</c>), while here every
+    /// Draft Invoice of a Pre-bill is numbered in the Pre-bill's office, since a per-Payor billing office isn't built yet (raised by Billing's
+    /// Pre-load, docs/specs/billing-arrangements.md §8; informational unless the owner makes it hold the Cutover). The value lists each such
+    /// Payor's legacy address and office number.
+    /// </summary>
+    public const string PayorBillingOfficeDiffers = "payor-billing-office-differs";
+
     /// <summary>The Matter issues Billing's Pre-load step raises and owns: Legal's step never resolves them.</summary>
     public static IReadOnlyList<string> RaisedByBillingPreload { get; } =
         [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated, PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied,
          MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid, GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied, CoverageLeftOnRule, MethodTermsInvalid,
-            CorrectionTermsIncomplete, CorrectionPeriodicityUnderAYear, FixedTermsInvalid];
+            CorrectionTermsIncomplete, CorrectionPeriodicityUnderAYear, FixedTermsInvalid, PayorBillingOfficeDiffers];
 }

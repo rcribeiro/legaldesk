@@ -175,6 +175,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(1)")
                         .HasColumnName("ACTIVE");
 
+                    b.Property<Guid?>("BillingOfficeId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("BILLING_OFFICE_ID");
+
                     b.Property<string>("CapCurrency")
                         .HasMaxLength(3)
                         .HasColumnType("NVARCHAR2(3)")
@@ -522,6 +526,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.HasKey("Id")
                         .HasName("PK_BILLING_ARRANGEMENT");
+
+                    b.HasIndex("BillingOfficeId")
+                        .HasDatabaseName("IX_BILLING_ARRANGEMENT_BILLING_OFFICE_ID");
 
                     b.HasIndex("ClientId")
                         .HasDatabaseName("IX_BILLING_ARRANGEMENT_CLIENT_ID");

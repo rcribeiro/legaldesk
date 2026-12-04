@@ -437,7 +437,7 @@ internal sealed partial class MatterService(
 
         // Its own Billing Arrangement: the Client's Person pays 100%, at its main address (ADR-0045 §2).
         var created = new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, client.Id, client.PersonId,
-            client.Person.Addresses.FirstOrDefault(a => a.Main)?.Id, matter.ParentMatterId);
+            client.Person.Addresses.FirstOrDefault(a => a.Main)?.Id, matter.ParentMatterId, matter.OfficeId);
         foreach (var setup in billing)
         {
             try

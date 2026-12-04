@@ -352,7 +352,7 @@ public sealed class PrebillSetBasedPropertyTests(DatabaseFixture database)
             await Api.PutAsJsonAsync($"/api/clients/{client}/rate-default", new { version = 0, rateTableId = pad }, Ct).OkAsync(Ct);
             for (var i = 1; i <= 9; i++)
             {
-                Matters.Add(await Id(Api.PostAsJsonAsync("/api/matters", new { clientId = client, title = $"Caso Fictício {i}", openedOn = "2026-01-05" }, Ct)));
+                Matters.Add(await Id(Api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(Api), clientId = client, title = $"Caso Fictício {i}", openedOn = "2026-01-05" }, Ct)));
             }
 
             M9 = Matters[8];
