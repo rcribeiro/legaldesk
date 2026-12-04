@@ -114,7 +114,7 @@ internal sealed class ReferenceListExportSource(ReferenceListService service) : 
             return Task.FromResult(ListExportPlan.Invalid([new ListProblem("list", "unknown-list", "There is no such reference list.")]));
         }
 
-        var entries = new ReferenceEntryQuery(q.Text("search"), q.Boolean("active"), q.Id("practiceAreaId"), 1, 1);
+        var entries = new ReferenceEntryQuery(q.Text("search"), q.Boolean("active"), q.Id("practiceAreaId"), null, 1);
         return kind switch
         {
             ReferenceList.Office => PrepareAsync<Office>(q, entries, cancellationToken),

@@ -172,6 +172,23 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
             await AssertWalkAsync(api, $"/api/matters?sort={sort}", 8, ct);
         }
 
+        // Reference Lists too: Client Groups with and without a code and an English name (null keys).
+        for (var i = 1; i <= 7; i++)
+        {
+            await JsonAsync(await api.PostAsJsonAsync("/api/reference-lists/client-groups", new
+            {
+                code = i % 2 == 0 ? $"{i % 3}0{i}" : null,
+                name = $"Grupo {i}",
+                nameEn = i % 3 == 0 ? "Group" : null,
+            }, ct), ct, HttpStatusCode.Created);
+        }
+
+        var groups = (int)(await JsonAsync(await api.GetAsync("/api/reference-lists/client-groups", ct), ct))["total"]!;
+        foreach (var sort in new[] { "", "-name", "code", "-code", "nameEn,-name", "-nameEn", "active,code" })
+        {
+            await AssertWalkAsync(api, $"/api/reference-lists/client-groups?sort={sort}", groups, ct);
+        }
+
         // A cursor that isn't one, or one read in another order, is refused: the client starts again from the first page.
         var page = await JsonAsync(await api.GetAsync("/api/clients?sort=code&pageSize=2", ct), ct);
         var cursor = Uri.EscapeDataString((string)page["next"]!);

@@ -30,7 +30,7 @@ Itens não são excluídos, porque clientes, casos e profissionais apontam para 
 
 ## Buscar e filtrar
 
-Busque pelo nome ou pela sigla, filtre por situação (ativo ou inativo) e, nas subáreas, pela área. O **Filtro avançado** combina condições sobre a sigla, os nomes e a situação. Clique nos títulos das colunas para ordenar. **Exportar** baixa a tabela com os filtros atuais em CSV.
+Busque pelo nome ou pela sigla, filtre por situação (ativo ou inativo) e, nas subáreas, pela área. O **Filtro avançado** combina condições sobre a sigla, os nomes e a situação. Clique nos títulos das colunas para ordenar. **Exportar** baixa a tabela com os filtros atuais em CSV. Percorra uma lista longa com **Anterior** e **Próxima**, no rodapé; a posição ("26–50 de 80") mostra onde você está.
 
 ## Quem pode
 

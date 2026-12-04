@@ -55,12 +55,12 @@ internal sealed class ReferenceListService(
     public async Task<ReferenceEntryPage> ListAsync<T>(ReferenceEntryQuery q, ListCriteria<T> criteria, CancellationToken ct)
         where T : ReferenceListEntry
     {
-        var page = Math.Max(q.Page, 1);
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
         var query = Filtered(q, criteria);
-        var total = await query.CountAsync(ct);
-        var items = await criteria.Order(query, db.Database).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
-        return new ReferenceEntryPage(await ViewsAsync(items, ct), total, page, pageSize);
+        int? total = q.Count ? await query.CountAsync(ct) : null; // the first page only: the next ones keep its total
+        // Keyset pages in the order asked for, never OFFSET (ADR-0048): the rows after the previous page's last one.
+        var keyset = await criteria.PageAsync(query, db.Database, e => e, q.After, pageSize, ct);
+        return new ReferenceEntryPage(await ViewsAsync(keyset.Items, ct), total, keyset.Next, pageSize);
     }
 
     /// <summary>The list's entries with these filters, in its order, as a CSV export (a few thousand rows at most).</summary>
@@ -349,7 +349,7 @@ internal sealed class ReferenceListService(
     }
 }
 
-public sealed record ReferenceEntryQuery(string? Search, bool? Active, Guid? PracticeAreaId, int Page, int PageSize, IReadOnlyList<Guid>? Ids = null);
+public sealed record ReferenceEntryQuery(string? Search, bool? Active, Guid? PracticeAreaId, string? After, int PageSize, IReadOnlyList<Guid>? Ids = null, bool Count = true);
 
 /// <summary>A Practice Area's names, as a sub-area shows them.</summary>
 public sealed record AreaNames(string Name, string? NameEn, string? NameEs);
@@ -376,7 +376,11 @@ public sealed record ReferenceEntryView(
 /// <summary>An Office's location as sent: the country (default Brazil) and, in Brazil, the IBGE Municipality (optional).</summary>
 public sealed record OfficeLocationInput(string? CountryCode, string? MunicipalityCode);
 
-public sealed record ReferenceEntryPage(IReadOnlyList<ReferenceEntryView> Items, int Total, int Page, int PageSize);
+/// <summary>
+/// A page of a Reference List: <paramref name="Next"/> is the cursor of the next page (<c>after=</c>), null on the last one;
+/// <paramref name="Total"/> only when counted (the first page, or <c>count=true</c>), null otherwise.
+/// </summary>
+public sealed record ReferenceEntryPage(IReadOnlyList<ReferenceEntryView> Items, int? Total, string? Next, int PageSize);
 
 /// <summary>Legal's <see cref="IReferenceLists"/> and <see cref="IOfficeLocations"/>: the Reference Lists for other modules, read-only.</summary>
 internal sealed class ReferenceListDirectory(LegalDbContext db, ILocalities localities) : IReferenceLists, IOfficeLocations
