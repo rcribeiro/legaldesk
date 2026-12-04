@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using LegalDesk.Platform.Identity.Application;
 using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Identity.Infrastructure;
 using LegalDesk.Platform.Tenancy;
@@ -520,6 +522,12 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         await admin.MeasuredGetAsync("GET /api/access/changes (a later page)", $"/api/access/changes?pageSize=2&after={Uri.EscapeDataString((string)changes["next"]!)}", ct).OkAsync(ct);
         await admin.MeasuredGetAsync("GET /api/access/users (a later page)", "/api/access/users?pageSize=2&after=caio.c", ct).OkAsync(ct);
         await KeysetWalk.AssertRefusedAsync(admin, "/api/access/changes?after=not-a-cursor", ct);
+
+        // The next page starts an index range on (occurred_at, id): one parameter and <=, never "a < @x OR a = @y" (ADR-0048).
+        await using var scope = factory.Services.CreateTenantScope("acc_keyset");
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var sql = AccessChangeCursor.Parse((string)changes["next"]!)!.Value.Before(db.Changes.AsNoTracking()).ToQueryString();
+        Assert.Matches(new Regex(@"occurred_at""?\s*<=\s*[@:]", RegexOptions.IgnoreCase), sql);
     }
 
     private async Task<(ApiFactory Factory, HttpClient Admin, HttpClient Lawyer)> StartAsync(string tenant)

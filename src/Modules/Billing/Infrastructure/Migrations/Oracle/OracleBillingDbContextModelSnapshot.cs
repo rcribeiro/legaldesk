@@ -3950,9 +3950,6 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.HasKey("Id")
                         .HasName("PK_RATE_RULE");
 
-                    b.HasIndex("StartMonth")
-                        .HasDatabaseName("IX_RATE_RULE_START_MONTH");
-
                     b.HasIndex("LegacySource", "LegacyId")
                         .IsUnique()
                         .HasDatabaseName("IX_RATE_RULE_LEGACY_SOURCE_LEGACY_ID")

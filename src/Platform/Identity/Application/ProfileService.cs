@@ -206,7 +206,7 @@ internal sealed class ProfileService(IdentityDbContext db, IdentityClock clock)
                 return null;
             }
 
-            query = query.Where(x => x.OccurredAt < c.At || (x.OccurredAt == c.At && x.Id.CompareTo(c.Id) < 0));
+            query = c.Before(query);
         }
 
         int? total = count ? await db.Changes.CountAsync(ct) : null; // on the first page: the next ones keep it
@@ -346,6 +346,17 @@ public sealed record AccessChangePage(IReadOnlyList<AccessChangeView> Items, int
 internal readonly record struct AccessChangeCursor(DateTimeOffset At, Guid Id)
 {
     public override string ToString() => $"{At.UtcTicks}_{Id:N}";
+
+    /// <summary>
+    /// The changes after this one, newest first: the leading bound (<c>occurred_at &lt;= @at</c>, one parameter, no OR) starts the
+    /// index range on <c>(occurred_at, id)</c>, so a deep page reads only its own rows; the OR then drops the same-instant rows
+    /// already shown.
+    /// </summary>
+    public IQueryable<AccessChange> Before(IQueryable<AccessChange> query)
+    {
+        var (at, id) = (At, Id);
+        return query.Where(x => x.OccurredAt <= at && (x.OccurredAt < at || (x.OccurredAt == at && x.Id.CompareTo(id) < 0)));
+    }
 
     public static AccessChangeCursor? Parse(string text) =>
         text.Split('_') is [var ticks, var id] && long.TryParse(ticks, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var t)
