@@ -255,9 +255,9 @@ Se o novo total ficar **abaixo** do valor desses lançamentos, os demais vão a 
 
 **Permissões.** Baixar um total pede **Reduzir total na revisão**; aumentar pede **Aumentar total na revisão**. Também são necessárias **Ver valores de faturamento** e **Editar tempo revisado**, e ser o revisor do caso (ou **Revisar qualquer pré-fatura**). Uma ação indisponível diz por quê.
 
-**Desfazer.** Depois de aplicar, o aviso traz **Desfazer**, que devolve o tempo de todos os lançamentos ajustados. Se um desses lançamentos foi alterado depois, o desfazer é recusado e nada muda: desfaça antes a alteração mais recente.
+**Desfazer.** Depois de aplicar, o aviso traz **Desfazer**, que devolve o tempo de todos os lançamentos ajustados. Se um desses lançamentos foi alterado depois, o desfazer é recusado e nada muda: desfaça antes a alteração mais recente. O desfazer não pede justificativa, mesmo quando o escritório a exige para cortes de tempo: ele só devolve o tempo que os lançamentos tinham antes.
 
-**Até 500 lançamentos por vez.** Se o escopo tem mais lançamentos de horas, edite o total de um caso, de um profissional ou de lançamentos marcados.
+**Até 500 lançamentos por vez.** Se o escopo tem mais lançamentos de horas, edite o total de um caso, de um profissional ou de lançamentos marcados. A ação fica desativada, e diz por quê, quando o caso, a linha do profissional ou a pré-fatura já tem mais de 500 lançamentos.
 
 ## Instruções e textos da fatura
 

@@ -116,6 +116,23 @@ public sealed class PrebillEditTotalApiTests(DatabaseFixture database)
         Assert.Equal(1980m, await GrossAsync(s, prebill));
         Assert.False((await DriftAsync(s, prebill)).Any);
 
+        // Every section of the scope is checked on apply, not only those whose lines change: M2 holds only its protected meeting, which fed P.
+        var wide = await EditTotalAsync(diego, prebill, new { scope = "prebill", target = 1900m, preview = true }, HttpStatusCode.OK);
+        var wideVersions = wide["sectionVersions"]!.AsObject();
+        Assert.True(wideVersions.ContainsKey(s.M2));
+        Assert.DoesNotContain(wide["changes"]!.AsArray(), c => (string)c!["matterId"]! == s.M2);
+        var meetingM2 = (string)wide["protected"]!.AsArray().First(p => (string)p!["matterId"]! == s.M2)!["lineId"]!;
+        await ReviewAsync(diego, prebill, new
+        {
+            action = "edit-narrative",
+            lineIds = new[] { meetingM2 },
+            sectionVersions = new Dictionary<string, int> { [s.M2] = (int)wideVersions[s.M2]! },
+            narrative = "Reunião revista",
+        });
+        var staleWide = await EditTotalAsync(diego, prebill, new { scope = "prebill", target = 1900m, sectionVersions = wideVersions.DeepClone() }, HttpStatusCode.Conflict);
+        Assert.Equal(("stale", s.M2), ((string)staleWide["code"]!, (string)staleWide["matterId"]!));
+        Assert.Equal([78, 60, 60], await BillableMinutesAsync(s));
+
         // Undo is refused once a later act changed one of the act's lines.
         var lineA = (string)whole["changes"]![0]!["lineId"]!;
         var v = (int)whole["sections"]!.AsArray().First(x => (string)x!["matterId"]! == s.M3)!["contentVersion"]!;
@@ -132,11 +149,38 @@ public sealed class PrebillEditTotalApiTests(DatabaseFixture database)
         Assert.Equal("undo-conflict", (string)conflict["code"]!);
         Assert.Contains(conflict["lines"]!.AsArray(), l => (string)l!["lineId"]! == lineA);
 
+        // With timeExpense.justifyBillableCuts on, undoing a raise puts time back below the Worked Time without a justification: it only
+        // restores the time before the act (§3.8.7). M3 is A 30 min (300,00), B 60 (400,00), C 60 protected (400,00): raising to 1.500,00
+        // gives A 300 × 1.100 / 700 → 7,86 increments → 48 min, B 400 × 1.100 / 700 → 15,71 → 96 min.
+        var current = (await s.Admin.GetFromJsonAsync<JsonObject>("/api/configuration/settings", ct))!;
+        await s.Admin.PutAsJsonAsync("/api/configuration/settings",
+            new { basedOn = (int)current["version"]!, values = new Dictionary<string, object?> { ["timeExpense.justifyBillableCuts"] = true } }, ct).OkAsync(ct);
+        var up = await ApplyAsync(carla, prebill, new { scope = "section", matterId = s.M3, target = 1500m });
+        Assert.Equal([48, 96, 60], await BillableMinutesAsync(s));
+        await UndoAsync(carla, prebill, (string)up["eventId"]!, HttpStatusCode.OK);
+        Assert.Equal([30, 60, 60], await BillableMinutesAsync(s));
+
+        // A Professional's row (ux-v2 §3.1): Bruno at 400,00 across the Pre-bill, from his professional totals' positions; his two meetings are
+        // protected (P = 800), B takes S = 300 of V = 400 → 7,5 increments → 8 → 48 min. At a rate he has no row for, nothing to adjust.
+        var bruno = await EditTotalAsync(carla, prebill, new { scope = "professional", professionalId = s.Bruno, rate = 400m, target = 1100m, preview = true }, HttpStatusCode.OK);
+        Assert.Equal((1200m, 1120m, 2, true), ((decimal)bruno["grossBefore"]!, (decimal)bruno["grossAfter"]!, ((JsonArray)bruno["protected"]!).Count, (bool)bruno["justificationRequired"]!));
+        Assert.Equal([(60, 48, 320m)], Changes(bruno));
+        Assert.Equal("nothing-to-adjust", Problem(await EditTotalAsync(carla, prebill,
+            new { scope = "professional", professionalId = s.Bruno, rate = 600m, target = 100m, preview = true }, HttpStatusCode.UnprocessableEntity)));
+
         // A User who neither sees the Pre-bill nor reviews a section of it can't reach it.
         Assert.Equal("prebill-not-visible", (string)(await EditTotalAsync(s.As("bruno.lawyer"), prebill,
             new { scope = "section", matterId = s.M3, target = 100m, preview = true }, HttpStatusCode.Forbidden))["code"]!);
         Assert.Equal("too-many", Problem(await EditTotalAsync(carla, prebill,
             new { scope = "selection", lineIds = Enumerable.Range(0, 501).Select(_ => Guid.NewGuid()).ToArray(), target = 1m, preview = true }, HttpStatusCode.UnprocessableEntity)));
+    }
+
+    private static async Task ReviewAsync(HttpClient client, Guid prebill, object body)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var edit = new HttpRequestMessage(HttpMethod.Post, $"/api/prebills/{prebill}/review") { Content = JsonContent.Create(body) };
+        edit.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        await client.SendAsync(edit, ct).OkAsync(ct);
     }
 
     private static string Problem(JsonObject answer) => (string)answer["problems"]![0]!["code"]!;

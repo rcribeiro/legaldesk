@@ -324,7 +324,9 @@ export function PrebillPage() {
   const sectionCtx = detail?.section.review
     ? { prebillState: prebill.state, review: detail.section.review, me: nav?.me ?? null, reviewAny, can }
     : null;
-  const prebillTotalWhy = totalWhy(editTotalWhyNot({ scope: "prebill", prebillState: prebill.state, can }));
+  const prebillTotalWhy = totalWhy(
+    editTotalWhyNot({ scope: "prebill", prebillState: prebill.state, can, count: prebill.lines }),
+  );
   const inReview = isOpenPrebill(prebill.state);
   const stateLabel =
     reviewedLabel(r, prebill.state) ?? (prebill.state === "Canceled" ? m.stateCanceled : m.stateInReview);
@@ -481,8 +483,8 @@ export function PrebillPage() {
     if (!res.ok) {
       const lines = Array.isArray(res.body?.lines) ? res.body.lines.length : 0;
       const text =
-        res.code === "undo-conflict"
-          ? format(et["error.undo-conflict"], { n: String(lines) })
+        res.code === "undo-conflict" || res.code === "undo-refused"
+          ? format(et[`error.${res.code}`], { n: String(lines) })
           : res.code === "stale" || res.code === "prebill-not-in-review"
             ? et[`error.${res.code}`]
             : et["error.generic"];
@@ -936,7 +938,13 @@ export function PrebillPage() {
                 editTotal={{
                   label: et["menu.section"],
                   why: totalWhy(
-                    editTotalWhyNot({ scope: "section", prebillState: prebill.state, can, section: sectionCtx }),
+                    editTotalWhyNot({
+                      scope: "section",
+                      prebillState: prebill.state,
+                      can,
+                      section: sectionCtx,
+                      count: detail.section.lines,
+                    }),
                   ),
                   onOpen: () =>
                     setEditTotal({
@@ -1196,7 +1204,10 @@ export function PrebillPage() {
                   {...shared}
                   version={reload}
                   editTotal={{
-                    why: totalWhy(editTotalWhyNot({ scope: "professional", prebillState: prebill.state, can })),
+                    why: (row) =>
+                      totalWhy(
+                        editTotalWhyNot({ scope: "professional", prebillState: prebill.state, can, count: row.lines }),
+                      ),
                     open: (row) => {
                       const name = row.name ?? row.initials ?? "—";
                       setEditTotal({

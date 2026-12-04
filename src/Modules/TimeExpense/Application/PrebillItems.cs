@@ -312,28 +312,31 @@ internal sealed class PrebillItems(TimeExpenseDbContext db, LegalDesk.Platform.C
 
     public async Task<int> BillingIncrementAsync(CancellationToken ct) => (await TimeEntryPolicy.ReadAsync(settings, ct)).IncrementMinutes;
 
-    public async Task<IReadOnlyList<PrebillActEntry>> ActEntriesAsync(string requestKey, CancellationToken ct)
+    public async Task<IReadOnlyList<PrebillActEntry>> ActEntriesAsync(long prebillNumber, string requestKey, CancellationToken ct)
     {
-        var rows = await db.TimeEntryApprovalChanges.AsNoTracking()
+        // The key is per User (it holds the login) but an Idempotency-Key is unique only per Pre-bill: the rows of this Pre-bill's act
+        // are those whose "prebill" change names its number (§3.8.7).
+        var rows = (await db.TimeEntryApprovalChanges.AsNoTracking()
             .Where(c => c.RequestKey == requestKey && c.Kind == ReviewKind.Prebill)
-            .Select(c => new { c.TimeEntryId, c.Changes, c.ChangedAt })
-            .ToListAsync(ct);
+            .Select(c => new { c.Id, c.TimeEntryId, c.Changes, c.ChangedAt })
+            .ToListAsync(ct)).Where(r => PrebillOf(r.Changes) == prebillNumber).ToList();
         if (rows.Count == 0)
         {
             return [];
         }
 
-        // A later history row of the same entry (any kind) means a later act changed it: the undo is refused (§3.8.7).
+        // A later history row of the same entry (any kind, any act but this one) means a later act changed it: the undo is refused (§3.8.7).
         var since = rows.Min(r => r.ChangedAt);
+        var own = rows.Select(r => r.Id).ToHashSet();
         var later = new HashSet<Guid>();
         foreach (var chunk in rows.Select(r => r.TimeEntryId).Distinct().Chunk(QueryableIn.ChunkSize))
         {
             var acted = rows.Where(r => chunk.Contains(r.TimeEntryId)).ToDictionary(r => r.TimeEntryId, r => r.ChangedAt);
             foreach (var c in await db.TimeEntryApprovalChanges.AsNoTracking()
-                .Where(c => chunk.Contains(c.TimeEntryId) && c.ChangedAt >= since && (c.RequestKey == null || c.RequestKey != requestKey))
-                .Select(c => new { c.TimeEntryId, c.ChangedAt }).ToListAsync(ct))
+                .Where(c => chunk.Contains(c.TimeEntryId) && c.ChangedAt >= since)
+                .Select(c => new { c.Id, c.TimeEntryId, c.ChangedAt }).ToListAsync(ct))
             {
-                if (c.ChangedAt >= acted[c.TimeEntryId])
+                if (!own.Contains(c.Id) && c.ChangedAt >= acted[c.TimeEntryId])
                 {
                     later.Add(c.TimeEntryId);
                 }
@@ -345,6 +348,26 @@ internal sealed class PrebillItems(TimeExpenseDbContext db, LegalDesk.Platform.C
             var (before, after) = MinutesChange(r.Changes);
             return new PrebillActEntry(r.TimeEntryId, before, after, later.Contains(r.TimeEntryId));
         })];
+    }
+
+    /// <summary>The Pre-bill number a <see cref="ReviewKind.Prebill"/> history row names (its <c>prebill</c> change); null when none.</summary>
+    private static long? PrebillOf(string? changes)
+    {
+        if (changes is null)
+        {
+            return null;
+        }
+
+        using var json = System.Text.Json.JsonDocument.Parse(changes);
+        foreach (var change in json.RootElement.EnumerateArray())
+        {
+            if (change.GetProperty("field").GetString() == "prebill" && change.GetProperty("after") is { ValueKind: System.Text.Json.JsonValueKind.Number } after)
+            {
+                return after.GetInt64();
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The <c>billableMinutes</c> change of a history row's changes (<c>[{field, before, after}]</c>).</summary>

@@ -60,7 +60,10 @@ internal sealed class PrebillEditTotal(
 {
     public const int MaxLines = PrebillReviewEdits.MaxLines;
     public const string SourceEditTotal = "edit-total";
-    public const string SourceUndo = "undo";
+    public const string SourceUndo = PrebillEdit.UndoSource;
+
+    /// <summary>An undo some lines refused for their own reasons (each line names its code); nothing was changed.</summary>
+    public const string UndoRefused = "undo-refused";
 
     /// <summary>Time &amp; Expense's setting that asks a justification for a cut below the Worked Time (LegalDesk 12 <c>JUSTIFICA_CORTE_HORAS</c>).</summary>
     private const string JustifyBillableCuts = "timeExpense.justifyBillableCuts";
@@ -120,13 +123,15 @@ internal sealed class PrebillEditTotal(
             return new(ReviewEditStatus.Conflict, Code: PrebillRecompute.TermsMissing, Message: "This prebill's terms are missing: generate it again.");
         }
 
-        // The scope's size first, from the stored counts (never a scan of a large Pre-bill's lines), then its lines.
-        if (await TooManyAsync(prebillId, request, ct))
+        // The scope's sections and size first, from the stored rows and counts (never a scan of a large Pre-bill's lines): the sections'
+        // versions are read before the lines, so a change in between makes applying stale instead of pairing new versions with old lines.
+        var scope = await ScopeAsync(prebillId, request, ct);
+        if (scope.TooMany)
         {
             return TooMany();
         }
 
-        var lines = await ScopeLines(prebillId, request).Take(MaxLines + 1).Select(l => new ScopeLine(
+        List<ScopeLine> lines = scope.Sections.Count == 0 ? [] : await ScopeLines(prebillId, request, scope.Positions).Take(MaxLines + 1).Select(l => new ScopeLine(
             l.Id, l.SourceId, l.MatterId, l.MatterPosition, l.Day, l.BilledAsId, l.InvoiceCategoryId, l.Minutes ?? 0, l.Rate, l.RateCurrency, l.Value, l.Factor)).ToListAsync(ct);
         if (lines.Count > MaxLines)
         {
@@ -138,10 +143,16 @@ internal sealed class PrebillEditTotal(
             return Problem("scope", "nothing-to-adjust", "There is no billable time to adjust here.");
         }
 
+        var sections = scope.Sections;
+        if (lines.FirstOrDefault(l => !sections.ContainsKey(l.MatterPosition)) is not null)
+        {
+            // A line moved into a section after the sections were read (a transfer): read again.
+            return new(ReviewEditStatus.Conflict, Code: "stale", Message: "This prebill changed while it was read. Try again.");
+        }
+
         var terms = PrebillMathTerms.FromJson(header.MathTerms);
         var matterIds = lines.Select(l => l.MatterId).Distinct().ToList();
-        var sections = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId && matterIds.Contains(s.MatterId))
-            .Select(s => new { s.MatterId, s.ContentVersion, s.ReviewerProfessionalId, s.State }).ToDictionaryAsync(s => s.MatterId, ct);
+        var inScope = lines.Select(l => l.MatterPosition).Distinct().Select(p => sections[p]).ToList();
         var facts = await items.TotalEditFactsAsync([.. lines.Select(l => l.SourceId)], ct);
         var me = await professionals.OfLoginAsync(actor.Login, ct);
         var reviewAny = actor.Can(Permissions.PrebillsReviewEdit);
@@ -150,7 +161,7 @@ internal sealed class PrebillEditTotal(
         var reasons = new Dictionary<Guid, string>();
         foreach (var line in lines)
         {
-            var section = sections[line.MatterId];
+            var section = sections[line.MatterPosition];
             var open = section.State is PrebillSectionState.Pending or PrebillSectionState.InReview or PrebillSectionState.Returned;
             var fact = facts.GetValueOrDefault(line.SourceId);
             string? reason =
@@ -211,7 +222,7 @@ internal sealed class PrebillEditTotal(
 
         var codes = await matters.GetAsync(matterIds, ct);
         var names = await professionals.GetAsync([.. lines.Select(l => l.BilledAsId).OfType<Guid>().Distinct()], DateOnly.FromDateTime(DateTime.UtcNow), ct);
-        var currentVersions = sections.ToDictionary(s => s.Key, s => s.Value.ContentVersion);
+        var currentVersions = inScope.ToDictionary(s => s.MatterId, s => s.ContentVersion);
 
         EditTotalView Build(IReadOnlyList<PlannedLine> planned, IReadOnlyList<ReviewSectionView> touched, ReviewTotalsView? totals, IReadOnlyList<PayorTotalChange> payors,
             Guid? eventId, bool preview)
@@ -243,8 +254,8 @@ internal sealed class PrebillEditTotal(
         }
         else
         {
-            var wanted = minutes.Keys.Select(id => byId[id].MatterId).Distinct().ToList();
-            if (request.SectionVersions is not { } sent || wanted.Any(m => !sent.ContainsKey(m)))
+            // Every section of the scope, not only those whose lines change: the others' protected lines fed P (§3.5 rule 2).
+            if (request.SectionVersions is not { } sent || inScope.Any(s => !sent.ContainsKey(s.MatterId)))
             {
                 return Problem("sectionVersions", "section-version-required", "Preview first and send back the sections' versions it returned.");
             }
@@ -254,7 +265,8 @@ internal sealed class PrebillEditTotal(
 
         var plan = new TimePlan(minutes, SourceEditTotal, request.Preview,
             Detail: new { request.Scope, request.MatterId, request.ProfessionalId, target, grossBefore, direction },
-            Record: act => JsonSerializer.Serialize(Build(act.Lines, act.Sections, act.Totals, act.Payors, act.EventId, preview: false), Json));
+            Record: act => JsonSerializer.Serialize(Build(act.Lines, act.Sections, act.Totals, act.Payors, act.EventId, preview: false), Json),
+            Guard: [.. inScope.Select(s => (s.MatterId, s.Position))]);
         var outcome = await edits.ApplyPlanAsync(prebillId, plan, versions,
             justification ?? (request.Preview && justificationRequired ? "preview" : null), actor, key, hash, ct);
         if (outcome.Status != ReviewEditStatus.Ok)
@@ -309,7 +321,10 @@ internal sealed class PrebillEditTotal(
                 : Problem("Idempotency-Key", ReviewRequestKeyReused.Code, "This Idempotency-Key was used for another request.");
         }
 
-        var entries = await items.ActEntriesAsync(requestKey, ct);
+        // The act's history rows by its request key (which holds its author's login) and this Pre-bill's number: an Idempotency-Key is
+        // unique only per Pre-bill, so a key reused on another Pre-bill never mixes the two acts.
+        var number = await db.Prebills.AsNoTracking().Where(p => p.Id == prebillId).Select(p => p.Number).FirstAsync(ct);
+        var entries = await items.ActEntriesAsync(number, requestKey, ct);
         if (entries.Count == 0)
         {
             return Problem("eventId", "not-undoable", "This act changed no time.");
@@ -329,13 +344,20 @@ internal sealed class PrebillEditTotal(
         var matterIds = lines.Select(l => l.MatterId).Distinct().ToList();
         var versions = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId && matterIds.Contains(s.MatterId))
             .ToDictionaryAsync(s => s.MatterId, s => s.ContentVersion, ct);
+
+        // The undo needs no justification for a cut (it restores the time before the act, §3.8.7); the act's own reason is kept with it.
         var outcome = await edits.ApplyPlanAsync(prebillId,
             new TimePlan(entries.ToDictionary(e => lineOf[e.EntryId].Id, e => e.MinutesBefore), SourceUndo, Preview: false, Detail: new { undoes = eventId }),
             versions, act.Reason, actor, key, hash, ct);
-        return outcome.Status == ReviewEditStatus.Ok
-            ? new(ReviewEditStatus.Ok, Undone: outcome.Result)
-            : new(outcome.Status, Code: outcome.Code == PrebillReviewEdits.EditTotalRefused ? "undo-conflict" : outcome.Code, Message: outcome.Message, Path: outcome.Path,
-                MatterId: outcome.MatterId, ContentVersion: outcome.ContentVersion, Lines: outcome.Lines);
+        if (outcome.Status == ReviewEditStatus.Ok)
+        {
+            return new(ReviewEditStatus.Ok, Undone: outcome.Result);
+        }
+
+        // Refusals keep their own codes (a concluded section, a Permission, a valuation problem…), per line; only a later act is undo-conflict.
+        return new(outcome.Status, Code: outcome.Code == PrebillReviewEdits.EditTotalRefused ? UndoRefused : outcome.Code,
+            Message: outcome.Code == PrebillReviewEdits.EditTotalRefused ? "Some lines can't get their time back, so nothing was changed." : outcome.Message,
+            Path: outcome.Path, MatterId: outcome.MatterId, ContentVersion: outcome.ContentVersion, Lines: outcome.Lines);
     }
 
     /// <summary>
@@ -346,10 +368,22 @@ internal sealed class PrebillEditTotal(
         lines.GroupBy(l => PrebillRecompute.KeyOf(terms, l.MatterId, l.BilledAsId ?? Guid.Empty, l.Rate ?? 0m, l.InvoiceCategoryId, l.RateCurrency ?? currency, l.Factor, l.Day).Group)
             .Sum(g => Money.Round(g.Sum(value) * g.Key.Factor));
 
-    /// <summary>The scope's billable time lines (never instalments, adjustment lines or lines out of the totals).</summary>
-    private IQueryable<PrebillLine> ScopeLines(Guid prebillId, EditTotalRequest r)
+    /// <summary>
+    /// The scope's billable time lines (never instalments, adjustment lines or lines out of the totals), by
+    /// <c>(prebill_id, matter_position, line_ordinal)</c>: a section or a Professional reads only its sections' positions (§4).
+    /// </summary>
+    private IQueryable<PrebillLine> ScopeLines(Guid prebillId, EditTotalRequest r, IReadOnlyList<int>? positions)
     {
         var q = db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == prebillId && l.Kind == PrebillLineKind.Time && l.State == PrebillLineState.Billable);
+        if (positions is [var position])
+        {
+            q = q.Where(l => l.MatterPosition == position);
+        }
+        else if (positions is not null)
+        {
+            q = q.Where(l => positions.Contains(l.MatterPosition));
+        }
+
         switch (r.Scope)
         {
             case "line":
@@ -357,16 +391,8 @@ internal sealed class PrebillEditTotal(
                 var ids = r.LineIds!.Distinct().ToList();
                 q = q.Where(l => ids.Contains(l.Id));
                 break;
-            case "section":
-                q = q.Where(l => l.MatterId == r.MatterId);
-                break;
             case "professional":
                 q = q.Where(l => l.BilledAsId == r.ProfessionalId);
-                if (r.MatterId is { } m)
-                {
-                    q = q.Where(l => l.MatterId == m);
-                }
-
                 if (r.CategoryId is { } c)
                 {
                     q = q.Where(l => l.CategoryId == c);
@@ -383,15 +409,85 @@ internal sealed class PrebillEditTotal(
         return q.OrderBy(l => l.MatterPosition).ThenBy(l => l.LineOrdinal);
     }
 
-    /// <summary>Whether the stored counts already say the scope has more than <see cref="MaxLines"/> lines (sections, Professionals, the Pre-bill).</summary>
-    private async Task<bool> TooManyAsync(Guid prebillId, EditTotalRequest r, CancellationToken ct) => r.Scope switch
+    /// <summary>
+    /// The scope's sections (by position, with their versions, as read before the lines) and whether the stored counts already say it
+    /// has more than <see cref="MaxLines"/> lines. A section: its row. A Professional: the positions of its <c>prebill_professional_total</c>
+    /// rows with the same Matter, Category and rate as the request (the Profissionais tab's row), summing their lines. The Pre-bill: its
+    /// line count and every section. A line or a selection: the positions of those lines (by id).
+    /// </summary>
+    private async Task<EditTotalScope> ScopeAsync(Guid prebillId, EditTotalRequest r, CancellationToken ct)
     {
-        "section" => await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId && s.MatterId == r.MatterId).Select(s => s.Lines).FirstOrDefaultAsync(ct) > MaxLines,
-        "prebill" => await db.PrebillTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).Select(t => t.LineCount).FirstOrDefaultAsync(ct) > MaxLines,
-        "professional" when r.MatterId is null => await db.PrebillProfessionalTotals.AsNoTracking()
-            .Where(t => t.PrebillId == prebillId && t.BilledAsId == r.ProfessionalId).SumAsync(t => t.Lines, ct) > MaxLines,
-        _ => false,
-    };
+        IReadOnlyList<int>? positions;
+        switch (r.Scope)
+        {
+            case "section":
+                var row = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId && s.MatterId == r.MatterId)
+                    .Select(s => new { Section = new ScopeSection(s.Position, s.MatterId, s.ContentVersion, s.ReviewerProfessionalId, s.State), s.Lines }).FirstOrDefaultAsync(ct);
+                return row is null ? Empty
+                    : new([row.Section.Position], new Dictionary<int, ScopeSection> { [row.Section.Position] = row.Section }, row.Lines > MaxLines);
+            case "professional":
+                int? only = null;
+                if (r.MatterId is { } matterId)
+                {
+                    only = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId && s.MatterId == matterId).Select(s => (int?)s.Position).FirstOrDefaultAsync(ct);
+                    if (only is null)
+                    {
+                        return Empty;
+                    }
+                }
+
+                var totals = db.PrebillProfessionalTotals.AsNoTracking().Where(t => t.PrebillId == prebillId && t.BilledAsId == r.ProfessionalId);
+                if (only is { } p)
+                {
+                    totals = totals.Where(t => t.MatterPosition == p);
+                }
+
+                if (r.CategoryId is { } c)
+                {
+                    totals = totals.Where(t => t.CategoryId == c);
+                }
+
+                if (r.Rate is { } rate)
+                {
+                    totals = totals.Where(t => t.Rate == rate);
+                }
+
+                var counts = await totals.GroupBy(t => t.MatterPosition).Select(g => new { Position = g.Key, Lines = g.Sum(t => t.Lines) }).ToListAsync(ct);
+                if (counts.Sum(x => x.Lines) > MaxLines)
+                {
+                    return Huge;
+                }
+
+                positions = [.. counts.Select(x => x.Position).Order()];
+                break;
+            case "prebill":
+                if (await db.PrebillTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).Select(t => t.LineCount).FirstOrDefaultAsync(ct) > MaxLines)
+                {
+                    return Huge;
+                }
+
+                positions = null;
+                break;
+            default:
+                var ids = r.LineIds!.Distinct().ToList();
+                positions = await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == prebillId && ids.Contains(l.Id)).Select(l => l.MatterPosition).Distinct().ToListAsync(ct);
+                break;
+        }
+
+        if (positions is { Count: 0 })
+        {
+            return Empty;
+        }
+
+        var sections = db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId);
+        if (positions is not null)
+        {
+            sections = sections.Where(s => positions.Contains(s.Position));
+        }
+
+        var read = await sections.Select(s => new ScopeSection(s.Position, s.MatterId, s.ContentVersion, s.ReviewerProfessionalId, s.State)).ToDictionaryAsync(s => s.Position, ct);
+        return new(positions, read, false);
+    }
 
     private static EditTotalOutcome TooMany() => Problem("scope", "too-many-lines",
         $"Edit Total changes at most {MaxLines} lines at once. Narrow it to a Matter, a Professional or a selection of lines.");
@@ -427,6 +523,15 @@ internal sealed class PrebillEditTotal(
     private static EditTotalOutcome Problem(string path, string code, string message) => new(ReviewEditStatus.Invalid, Code: code, Message: message, Path: path);
 
     private static EditTotalOutcome Forbidden(string code, string message) => new(ReviewEditStatus.Forbidden, Code: code, Message: message);
+
+    private sealed record ScopeSection(int Position, Guid MatterId, int ContentVersion, Guid? ReviewerProfessionalId, PrebillSectionState State);
+
+    /// <summary>The scope's section positions (null: no narrowing), its sections by position, and whether it is too large.</summary>
+    private sealed record EditTotalScope(IReadOnlyList<int>? Positions, IReadOnlyDictionary<int, ScopeSection> Sections, bool TooMany);
+
+    private static readonly EditTotalScope Empty = new([], new Dictionary<int, ScopeSection>(), false);
+
+    private static readonly EditTotalScope Huge = Empty with { TooMany = true };
 
     private sealed record ScopeLine(
         Guid Id, Guid SourceId, Guid MatterId, int MatterPosition, DateOnly Day, Guid? BilledAsId, Guid? InvoiceCategoryId, int Minutes, decimal? Rate, string? RateCurrency,

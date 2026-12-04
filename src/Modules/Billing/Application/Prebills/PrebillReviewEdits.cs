@@ -63,11 +63,13 @@ public sealed record ReviewEditOutcome(ReviewEditStatus Status, ReviewEditResult
 /// <summary>
 /// An all-or-nothing time act on the review pipeline (Edit Total, undo; prebill-review §3.5, §3.8.7): each line's Billable Time by line
 /// id (null follows the Worked Time), the source written in the history (<c>edit-total</c>, <c>undo</c>), the entries' versions to check
-/// (undo), a short detail for the event, and how to record the answer for a replay.
+/// (undo), a short detail for the event, how to record the answer for a replay, and the other sections of the act's scope
+/// (<see cref="Guard"/>: Matter and position), locked and checked against their versions too though none of their lines changes, since
+/// their protected lines fed the act's amounts (§3.5 rule 2).
 /// </summary>
 public sealed record TimePlan(
     IReadOnlyDictionary<Guid, int?> Minutes, string Source, bool Preview, IReadOnlyDictionary<Guid, int>? EntryVersions = null, object? Detail = null,
-    Func<PlannedAct, string>? Record = null);
+    Func<PlannedAct, string>? Record = null, IReadOnlyList<(Guid MatterId, int Position)>? Guard = null);
 
 /// <summary>A line an all-or-nothing act changed: minutes and value before and after, its rounding group (null when out of the totals) and its entry's version after.</summary>
 public sealed record PlannedLine(
@@ -263,11 +265,12 @@ internal sealed class PrebillReviewEdits(
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
         // Level 3 and the header's state (§3.8.8): stale, not in review.
-        var edits = wanted.Select(w => w.Position).Distinct().Select(p => new SectionEdit(p, versions[wanted.First(w => w.Position == p).MatterId])).ToList();
+        var matterAt = wanted.Select(w => (w.MatterId, w.Position)).Concat(plan?.Guard ?? []).DistinctBy(w => w.Position).ToDictionary(w => w.Position, w => w.MatterId);
+        var edits = matterAt.Select(p => new SectionEdit(p.Key, versions[p.Value])).ToList();
         switch (await recompute.LockAsync(prebillId, edits, ct))
         {
             case RecomputeStale stale:
-                var matterId = wanted.First(w => w.Position == stale.Position).MatterId;
+                var matterId = matterAt[stale.Position];
                 return new(ReviewEditStatus.Conflict, Code: "stale", Message: "This section changed since you opened it. Reload it.", MatterId: matterId,
                     ContentVersion: stale.ContentVersion);
             case RecomputeRefused r:
@@ -738,7 +741,8 @@ internal sealed class PrebillReviewEdits(
             return PlanRefused(refused);
         }
 
-        if (placed.Select(p => p.MatterId).Distinct().FirstOrDefault(m => !sectionVersions.ContainsKey(m)) is var missing && missing != Guid.Empty)
+        if (placed.Select(p => p.MatterId).Concat(plan.Guard?.Select(g => g.MatterId) ?? []).Distinct().FirstOrDefault(m => !sectionVersions.ContainsKey(m)) is var missing
+            && missing != Guid.Empty)
         {
             return Problem("sectionVersions", "section-version-required", "Send the version of every section you edit, as you read it.");
         }

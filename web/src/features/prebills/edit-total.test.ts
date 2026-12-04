@@ -93,6 +93,16 @@ test("a section, a selection or a line also needs the section open and the User 
   );
 });
 
+test("a section, a Professional's row or the Pre-bill above 500 stored lines is disabled up front", () => {
+  const can = granted(...ALL);
+  const ctx = { prebillState: "InReview" as const, can, section: section() };
+  assert.equal(editTotalWhyNot({ ...ctx, scope: "section", count: 500 }), null);
+  assert.equal(editTotalWhyNot({ ...ctx, scope: "section", count: 501 }), "too-large");
+  assert.equal(editTotalWhyNot({ ...ctx, scope: "professional", count: 501 }), "too-large");
+  assert.equal(editTotalWhyNot({ ...ctx, scope: "prebill", count: 200_000 }), "too-large");
+  assert.equal(editTotalWhyNot({ ...ctx, scope: "prebill", count: 12 }), null);
+});
+
 test("a selection needs 1–500 time lines; a line one, not Reviewed nor of a type that zeroes time", () => {
   const can = granted(...ALL);
   const ctx = { prebillState: "InReview" as const, can, section: section() };

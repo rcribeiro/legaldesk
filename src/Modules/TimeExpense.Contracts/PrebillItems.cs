@@ -85,11 +85,11 @@ public interface IPrebillItems
     Task<int> BillingIncrementAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// The Billable Time changes one act wrote (its history rows of kind <c>Prebill</c> with <paramref name="requestKey"/>, by the
+    /// The Billable Time changes one act wrote on Pre-bill <paramref name="prebillNumber"/> (its history rows of kind <c>Prebill</c> with <paramref name="requestKey"/>, by the
     /// <c>(request_key)</c> index), for undo (docs/specs/prebill-review.md §3.8.7): each entry's stored Billable Time before and after
     /// (null: following the Worked Time) and whether a later history row changed the entry since (then the undo is refused).
     /// </summary>
-    Task<IReadOnlyList<PrebillActEntry>> ActEntriesAsync(string requestKey, CancellationToken cancellationToken);
+    Task<IReadOnlyList<PrebillActEntry>> ActEntriesAsync(long prebillNumber, string requestKey, CancellationToken cancellationToken);
 }
 
 /// <summary>An entry as Edit Total classifies it (docs/specs/prebill-review.md §3.5 rule 1).</summary>
@@ -143,9 +143,14 @@ public sealed record PrebillEdit(
     /// <summary>
     /// The act the change comes from when it is not a plain edit (<c>edit-total</c>, <c>undo</c>): written into each history row's
     /// changes as <c>source</c> (docs/specs/prebill-review.md §5 example 1). The minutes are then taken as given: Edit Total already
-    /// rounded them to the Billing Increment, and undo puts back values that were stored.
+    /// rounded them to the Billing Increment, and undo puts back values that were stored. An <see cref="UndoSource"/> act needs no
+    /// justification for a cut below the Worked Time (<c>timeExpense.justifyBillableCuts</c>): it restores the time the entry had before
+    /// the act it undoes, so it cuts nothing that wasn't already there (§3.8.7).
     /// </summary>
     public string? Source { get; init; }
+
+    /// <summary>The <see cref="Source"/> of an undo (§3.8.7).</summary>
+    public const string UndoSource = "undo";
 }
 
 /// <summary>The fields <c>restore-original</c> puts back (docs/specs/prebill-review.md §3.4 "Back to original").</summary>

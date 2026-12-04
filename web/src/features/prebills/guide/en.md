@@ -255,9 +255,9 @@ If the new total is **below** those entries' amount, the others go to **zero**, 
 
 **Permissions.** Lowering a total needs **Reduce totals in review**; raising one needs **Increase totals in review**. You also need **View billing amounts** and **Edit billable time**, and to be the matter's reviewer (or **Review any prebill**). An unavailable action says why.
 
-**Undo.** After applying, the message has **Undo**, which puts back the time of every adjusted entry. If one of those entries was changed afterwards, the undo is refused and nothing changes: undo the most recent change first.
+**Undo.** After applying, the message has **Undo**, which puts back the time of every adjusted entry. If one of those entries was changed afterwards, the undo is refused and nothing changes: undo the most recent change first. Undo needs no justification, even when your firm asks for one when time is cut: it only puts back the time the entries had before.
 
-**Up to 500 entries at a time.** If the scope has more time entries, adjust the total of one matter, one timekeeper or checked entries.
+**Up to 500 entries at a time.** If the scope has more time entries, adjust the total of one matter, one timekeeper or checked entries. The action is unavailable, and says why, when the matter, the timekeeper row or the prebill already has more than 500 entries.
 
 ## Instructions and invoice texts
 

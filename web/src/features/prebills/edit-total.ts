@@ -99,6 +99,7 @@ export type EditTotalWhy =
   | "not-reviewer"
   | "none-selected"
   | "too-many"
+  | "too-large"
   | "not-time"
   | "one-line"
   | "reviewed"
@@ -113,8 +114,9 @@ export const RAISE_TOTAL: Permission = "prebills.raise-total";
  * Why the User can't open Edit Total on this scope; null when they can. The Pre-bill must be in review; the User needs to see
  * amounts, to change Billable Time and to lower or raise totals. A section, a selection or a line also needs the section open and
  * the User its reviewer (or `prebills.review-edit`); a selection 1–500 time lines; a line one time line that is not Reviewed nor of
- * an Activity Type that zeroes time. A Professional or the whole Pre-bill are checked per section by the server, which lists the
- * lines it leaves alone.
+ * an Activity Type that zeroes time. A section, a Professional's row or the whole Pre-bill whose stored line count (`count`) is
+ * above 500 is refused up front, as the server would (`too-many-lines`); otherwise they are checked per section by the server,
+ * which lists the lines it leaves alone.
  */
 export function editTotalWhyNot(input: {
   scope: EditTotalScope["scope"];
@@ -124,6 +126,8 @@ export function editTotalWhyNot(input: {
   section?: EditContext | null;
   /** For a selection or a line: the lines. */
   lines?: readonly PrebillLine[];
+  /** For a section, a Professional's row or the Pre-bill: its stored line count. */
+  count?: number;
 }): EditTotalWhy | null {
   const { scope, can } = input;
   if (input.prebillState !== "InReview") return "not-in-review";
@@ -133,6 +137,9 @@ export function editTotalWhyNot(input: {
   if (scope === "section" || scope === "selection" || scope === "line") {
     const why = input.section ? sectionWhyNot(input.section) : "section-concluded";
     if (why === "not-in-review" || why === "section-concluded" || why === "not-reviewer") return why;
+  }
+  if ((scope === "section" || scope === "professional" || scope === "prebill") && (input.count ?? 0) > MAX_SELECTION) {
+    return "too-large";
   }
   if (scope === "selection" || scope === "line") {
     const lines = input.lines ?? [];
@@ -239,6 +246,7 @@ export const EDIT_TOTAL_CODES = [
   "prebill-not-in-review",
   "edit-total-refused",
   "undo-conflict",
+  "undo-refused",
 ] as const;
 
 export type EditTotalCode = (typeof EDIT_TOTAL_CODES)[number];
@@ -249,7 +257,7 @@ export function editTotalCode(r: { code?: string; problems: readonly { code: str
   return code && (EDIT_TOTAL_CODES as readonly string[]).includes(code) ? (code as EditTotalCode) : null;
 }
 
-/** How many lines a refusal lists (`edit-total-refused`, `undo-conflict`: `lines: [{lineId, code, message}]`). */
+/** How many lines a refusal lists (`edit-total-refused`, `undo-conflict`, `undo-refused`: `lines: [{lineId, code, message}]`). */
 export function refusedLines(
   body: Record<string, unknown> | undefined,
 ): { lineId: string; code: string; message: string }[] {

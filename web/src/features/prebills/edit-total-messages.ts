@@ -79,6 +79,8 @@ export const editTotalMessages = defineMessages({
     "why.not-reviewer": "Só o revisor deste caso, ou quem revisa qualquer pré-fatura, edita o total.",
     "why.none-selected": "Marque lançamentos na lista.",
     "why.too-many": "Marque no máximo 500 lançamentos, ou edite o total do caso.",
+    "why.too-large":
+      "Aqui há mais de 500 lançamentos: edite o total de um caso, de um profissional num caso ou de lançamentos marcados.",
     "why.not-time": "Só lançamentos de horas têm o total editado.",
     "why.one-line": "Foque um lançamento só (ou marque um só).",
     "why.reviewed": "O lançamento está marcado como revisado: desfaça a revisão para alterá-lo.",
@@ -101,6 +103,8 @@ export const editTotalMessages = defineMessages({
     "error.edit-total-refused": "Nada foi salvo: {n} lançamento(s) recusado(s). {first}",
     "error.undo-conflict":
       "Não dá para desfazer: {n} lançamento(s) foram alterados depois. Desfaça antes a alteração mais recente.",
+    "error.undo-refused":
+      "Não dá para desfazer: {n} lançamento(s) não podem voltar ao tempo anterior (por exemplo, a revisão do caso foi concluída). Nada foi salvo.",
     "error.generic": "Não foi possível concluir. Tente de novo.",
     applied: "Total ajustado: {before} → {after}, em {n} lançamento(s).",
     appliedResidue: "Alvo {target}: o tempo anda em unidades de {inc} minutos.",
@@ -179,6 +183,8 @@ export const editTotalMessages = defineMessages({
     "why.not-reviewer": "Only this matter's reviewer, or someone who reviews any prebill, adjusts its total.",
     "why.none-selected": "Check entries in the list.",
     "why.too-many": "Check at most 500 entries, or adjust the matter total.",
+    "why.too-large":
+      "There are more than 500 entries here: adjust the total of a matter, of a timekeeper in a matter, or of checked entries.",
     "why.not-time": "Only time entries have their total adjusted.",
     "why.one-line": "Focus one entry only (or check just one).",
     "why.reviewed": "The entry is marked reviewed: undo the review to change it.",
@@ -200,6 +206,8 @@ export const editTotalMessages = defineMessages({
     "error.prebill-not-in-review": "The prebill is no longer in review.",
     "error.edit-total-refused": "Nothing was saved: {n} entry(ies) refused. {first}",
     "error.undo-conflict": "Can't undo: {n} entry(ies) were changed afterwards. Undo the most recent change first.",
+    "error.undo-refused":
+      "Can't undo: {n} entry(ies) can't get their earlier time back (for example, the matter's review is done). Nothing was saved.",
     "error.generic": "Couldn't finish. Try again.",
     applied: "Total adjusted: {before} → {after}, on {n} entry(ies).",
     appliedResidue: "Target {target}: time moves in units of {inc} minutes.",
@@ -279,6 +287,8 @@ export const editTotalMessages = defineMessages({
     "why.not-reviewer": "Solo el revisor de este asunto, o quien revisa cualquier prefactura, ajusta el total.",
     "why.none-selected": "Marca registros en la lista.",
     "why.too-many": "Marca como máximo 500 registros, o ajusta el total del asunto.",
+    "why.too-large":
+      "Aquí hay más de 500 registros: ajusta el total de un asunto, de un profesional en un asunto o de registros marcados.",
     "why.not-time": "Solo los registros de horas tienen el total ajustado.",
     "why.one-line": "Enfoca un solo registro (o marca solo uno).",
     "why.reviewed": "El registro está marcado como revisado: deshaz la revisión para cambiarlo.",
@@ -301,6 +311,8 @@ export const editTotalMessages = defineMessages({
     "error.edit-total-refused": "No se guardó nada: {n} registro(s) rechazado(s). {first}",
     "error.undo-conflict":
       "No se puede deshacer: {n} registro(s) se cambiaron después. Deshaz antes el cambio más reciente.",
+    "error.undo-refused":
+      "No se puede deshacer: {n} registro(s) no pueden volver a su tiempo anterior (por ejemplo, la revisión del asunto se concluyó). No se guardó nada.",
     "error.generic": "No se pudo completar. Intenta de nuevo.",
     applied: "Total ajustado: {before} → {after}, en {n} registro(s).",
     appliedResidue: "Objetivo {target}: el tiempo avanza en unidades de {inc} minutos.",

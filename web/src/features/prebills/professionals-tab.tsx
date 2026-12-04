@@ -34,7 +34,8 @@ export function ProfessionalsTab({
   /** Changes after an edit: the page is read again. */
   version?: unknown;
   /** The row's Ações › Editar total… (docs/specs/prebill-review.md §3.5): why not (undefined: allowed) and how to open it. */
-  editTotal?: { why?: string; open: (row: PrebillProfessional) => void };
+  /** `why`: why this row's Edit Total is disabled (undefined: enabled). */
+  editTotal?: { why: (row: PrebillProfessional) => string | undefined; open: (row: PrebillProfessional) => void };
 }) {
   const { m: pm } = useI18n(prebillMessages);
   const { m, count, number } = useI18n(professionalsMessages);
@@ -127,8 +128,8 @@ export function ProfessionalsTab({
                       <RowActionsTrigger />
                       <DropdownMenuContent>
                         <DropdownMenuItem
-                          disabled={editTotal.why !== undefined}
-                          reason={editTotal.why}
+                          disabled={editTotal.why(p) !== undefined}
+                          reason={editTotal.why(p)}
                           onSelect={() => editTotal.open(p)}
                           data-testid="professional-edit-total"
                         >

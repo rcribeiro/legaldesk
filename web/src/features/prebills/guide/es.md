@@ -255,9 +255,9 @@ Si el nuevo total queda **por debajo** del valor de esos registros, los demás v
 
 **Permisos.** Bajar un total pide **Reducir totales en la revisión**; subirlo pide **Aumentar totales en la revisión**. También necesitas **Ver importes de facturación** y **Editar tiempo facturable**, y ser el revisor del asunto (o **Revisar cualquier prefactura**). Una acción no disponible dice por qué.
 
-**Deshacer.** Después de aplicar, el aviso trae **Deshacer**, que devuelve el tiempo de todos los registros ajustados. Si uno de esos registros se cambió después, se rechaza y nada cambia: deshaz antes el cambio más reciente.
+**Deshacer.** Después de aplicar, el aviso trae **Deshacer**, que devuelve el tiempo de todos los registros ajustados. Si uno de esos registros se cambió después, se rechaza y nada cambia: deshaz antes el cambio más reciente. Deshacer no pide justificación, aunque tu firma la exija al recortar tiempo: solo devuelve el tiempo que los registros tenían antes.
 
-**Hasta 500 registros por vez.** Si el alcance tiene más registros de horas, ajusta el total de un asunto, de un profesional o de registros marcados.
+**Hasta 500 registros por vez.** Si el alcance tiene más registros de horas, ajusta el total de un asunto, de un profesional o de registros marcados. La acción queda desactivada, y dice por qué, cuando el asunto, la fila del profesional o la prefactura ya tiene más de 500 registros.
 
 ## Instrucciones y textos de la factura
 
