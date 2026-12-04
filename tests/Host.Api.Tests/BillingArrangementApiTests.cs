@@ -95,12 +95,22 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database) : Billi
         var payors = bare["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }).ToList();
         var kept = await api.PutAsJsonAsync($"/api/billing-arrangements/{bare["id"]}", new
         {
-            version = (int)bare["version"]!, name = (string)bare["name"]!, feeTypeId = hourly, currency = "BRL", invoiceLanguage = "pt-BR", payors,
+            version = (int)bare["version"]!,
+            name = (string)bare["name"]!,
+            feeTypeId = hourly,
+            currency = "BRL",
+            invoiceLanguage = "pt-BR",
+            payors,
         }, ct).OkAsync(ct);
         Assert.Equal("Incomplete", (string)kept["status"]!); // a save that doesn't send it keeps none
         var set = await api.PutAsJsonAsync($"/api/billing-arrangements/{bare["id"]}", new
         {
-            version = (int)kept["version"]!, name = (string)bare["name"]!, feeTypeId = hourly, currency = "BRL", invoiceLanguage = "pt-BR", payors,
+            version = (int)kept["version"]!,
+            name = (string)bare["name"]!,
+            feeTypeId = hourly,
+            currency = "BRL",
+            invoiceLanguage = "pt-BR",
+            payors,
             billingOfficeId = office,
         }, ct).OkAsync(ct);
         Assert.Equal((office, "Ready"), ((string)set["billingOffice"]!["id"]!, (string)set["status"]!));
