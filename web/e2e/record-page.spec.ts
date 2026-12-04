@@ -53,11 +53,15 @@ test("a record page keeps the save bar on screen, jumps to sections and fields, 
   await expect(jump.getByRole("link", { name: /Horas/ })).toHaveAttribute("aria-current", "location");
   await page.keyboard.press("Alt+ArrowDown");
   await expect(jump.getByRole("link", { name: /Exceções/ })).toHaveAttribute("aria-current", "location");
+  // The problem link scrolls to Nome, so the scroll-spy marks Geral once the (smooth) scroll ends; asserting the old mark
+  // right after the click only passed while the scroll was still under way.
   await page.getByTestId("save-bar-problems").getByRole("button", { name: "Nome" }).click();
   await expect(page.getByLabel("Nome")).toBeFocused();
+  await expect(jump.getByRole("link", { name: /Geral/ })).toHaveAttribute("aria-current", "location");
   await page.keyboard.press("Alt+ArrowDown");
-  await expect(jump.getByRole("link", { name: /Exceções/ })).toHaveAttribute("aria-current", "location");
   await expect(page.getByLabel("Nome")).toBeFocused();
+  await expect(jump.getByRole("link", { name: /Geral/ })).toHaveAttribute("aria-current", "location");
+  await expect(jump.getByRole("link", { name: /Exceções/ })).not.toHaveAttribute("aria-current", "location");
 
   // Typing a name clears the problem; Ctrl+S saves and stays on the record.
   await page.getByLabel("Nome").fill(`Registro E2E ${Date.now()}`);
