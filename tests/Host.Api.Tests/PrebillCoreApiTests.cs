@@ -553,7 +553,7 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
         {
             person = new { kind = "Company", name = "Empresa " + title, taxId = cnpj, addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
-        var matter = await s.Admin.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title, openedOn = "2026-01-05" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await s.Admin.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(s.Admin), clientId = (string)client["id"]!, title, openedOn = "2026-01-05" }, ct).OkAsync(ct, HttpStatusCode.Created);
         var own = await s.Admin.OwnArrangementAsync((string)matter["id"]!, ct);
         return ((string)client["id"]!, (string)matter["id"]!, (string)own["id"]!);
     }

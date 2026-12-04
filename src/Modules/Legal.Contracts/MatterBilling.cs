@@ -33,9 +33,13 @@ public interface IMatterBillingSetup
     Task SyncMigratedMattersAsync(IReadOnlyList<MigratedMatter> matters, CancellationToken cancellationToken);
 }
 
-/// <summary>A Matter just created, with what its own Billing Arrangement copies from it and its Client.</summary>
+/// <summary>
+/// A Matter just created, with what its own Billing Arrangement copies from it and its Client. <paramref name="OfficeId"/>, the Matter's
+/// Office, is its billing office until the Client has a billing office of its own (docs/specs/billing-arrangements.md §1.3).
+/// </summary>
 public sealed record NewMatter(
-    Guid MatterId, string Number, string Title, DateOnly OpenedOn, Guid ClientId, Guid ClientPersonId, Guid? ClientMainAddressId, Guid? ParentMatterId = null);
+    Guid MatterId, string Number, string Title, DateOnly OpenedOn, Guid ClientId, Guid ClientPersonId, Guid? ClientMainAddressId, Guid? ParentMatterId = null,
+    Guid? OfficeId = null);
 
 /// <summary>A migrated Matter, its legacy key and the Payor resolved from the legacy (at 100%).</summary>
 public sealed record MigratedMatter(

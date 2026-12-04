@@ -179,6 +179,9 @@ export const dataIssueMessages = defineMessages({
     "currency-not-iso": "Moeda antiga sem código ISO",
     "currency-not-iso.help":
       "A moeda do sistema anterior (ao lado) não tem código ISO 4217 em Cotações e índices, então não foi trocada por outra: a carga guardou a moeda padrão do escritório só para não perder a regra ou a tabela, que não é faturada até alguém confirmar. Escolha a moeda (ou marque Confirmar moeda) na regra e salve, use Confirmar moeda na tabela, ou informe o código ISO dessa moeda em Cotações e índices › Moedas e rode a carga de novo.",
+    "billing-office-not-migrated": "Regra sem escritório faturador",
+    "billing-office-not-migrated.help":
+      "O sistema anterior não deu um escritório faturador que exista aqui (ao lado, o campo e o valor antigos; vazio quando o caso não tinha escritório a faturar). A regra não fatura até ter um: escolha o Escritório faturador na regra e salve, ou traga o escritório em Tabelas de apoio e rode a carga de novo.",
     "payment-terms-invalid": "Condição de vencimento com valor inválido",
     "payment-terms-invalid.help":
       "Uma linha da condição de vencimento do sistema anterior (ao lado: tipo e valor; D dias após a emissão, M dia do mês, S dia da semana, SUGVENC dias sem condição) estava vazia ou fora do permitido e não foi trazida; o resto da condição foi. Confira a condição de vencimento no cliente ou na regra e salve.",
@@ -607,6 +610,9 @@ export const dataIssueMessages = defineMessages({
     "currency-not-iso": "Old currency with no ISO code",
     "currency-not-iso.help":
       "The previous system's currency (shown alongside) has no ISO 4217 code in Exchange rates and indexes, so it wasn't swapped for another: the pre-load kept the firm's default currency only so the arrangement or table wasn't lost, and it isn't billed until someone confirms it. Choose the currency (or check Confirm currency) on the arrangement and save, use Confirm currency on the table, or set that currency's ISO code in Exchange rates and indexes › Currencies and run the pre-load again.",
+    "billing-office-not-migrated": "Arrangement without a billing office",
+    "billing-office-not-migrated.help":
+      "The previous system didn't give a billing office that exists here (alongside, the old field and value; empty when the matter had no office to be billed). The arrangement doesn't bill until it has one: choose the Billing office on the arrangement and save, or bring the office over in Reference lists and run the pre-load again.",
     "payment-terms-invalid": "Payment terms with an invalid value",
     "payment-terms-invalid.help":
       "A line of the previous system's payment terms (beside: type and value; D days after issue, M day of the month, S weekday, SUGVENC days without terms) was empty or out of range and wasn't brought over; the rest of the terms was. Check the payment terms on the client or the arrangement and save.",
@@ -1035,6 +1041,9 @@ export const dataIssueMessages = defineMessages({
     "currency-not-iso": "Moneda antigua sin código ISO",
     "currency-not-iso.help":
       "La moneda del sistema anterior (al lado) no tiene código ISO 4217 en Tipos de cambio e índices, así que no se cambió por otra: la carga guardó la moneda predeterminada del estudio solo para no perder el acuerdo o el tarifario, que no se factura hasta que alguien la confirme. Elige la moneda (o marca Confirmar moneda) en el acuerdo y guarda, usa Confirmar moneda en el tarifario, o informa el código ISO de esa moneda en Tipos de cambio e índices › Monedas y vuelve a ejecutar la carga.",
+    "billing-office-not-migrated": "Acuerdo sin oficina de facturación",
+    "billing-office-not-migrated.help":
+      "El sistema anterior no dio una oficina de facturación que exista aquí (al lado, el campo y el valor antiguos; vacío cuando el asunto no tenía oficina a facturar). El acuerdo no factura hasta tener una: elige la Oficina de facturación en el acuerdo y guarda, o trae la oficina en Listas de referencia y vuelve a ejecutar la carga.",
     "payment-terms-invalid": "Condiciones de pago con un valor inválido",
     "payment-terms-invalid.help":
       "Una línea de las condiciones de pago del sistema anterior (al lado: tipo y valor; D días después de la emisión, M día del mes, S día de la semana, SUGVENC días sin condiciones) estaba vacía o fuera de rango y no se trajo; el resto sí. Revisa las condiciones de pago en el cliente o en el acuerdo y guarda.",

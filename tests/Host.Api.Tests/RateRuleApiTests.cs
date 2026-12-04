@@ -286,9 +286,9 @@ public sealed partial class RateRuleApiTests(DatabaseFixture database)
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct));
         await api.PutAsJsonAsync($"/api/clients/{client}/rate-default", new { version = 0, rateTableId = table }, ct).OkAsync(ct);
-        var m1 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Consultoria Fictícia", openedOn = "2026-01-05" }, ct));
-        var m2 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Contencioso Fictício", openedOn = "2026-01-05" }, ct));
-        var m3 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Recurso Fictício", openedOn = "2026-01-05", parentMatterId = m1 }, ct));
+        var m1 = await Id(api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = client, title = "Consultoria Fictícia", openedOn = "2026-01-05" }, ct));
+        var m2 = await Id(api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = client, title = "Contencioso Fictício", openedOn = "2026-01-05" }, ct));
+        var m3 = await Id(api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = client, title = "Recurso Fictício", openedOn = "2026-01-05", parentMatterId = m1 }, ct));
         return new(factory, api, ct, table, client, m1, m2, m3, sr, adv, est, cf, tenant);
     }
 

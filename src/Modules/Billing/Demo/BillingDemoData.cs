@@ -54,8 +54,12 @@ public sealed class BillingDemoData(IServiceProvider services)
         var id = await Db.Arrangements.AsNoTracking().Where(a => a.ClientId == clientId && a.Name == name).Select(a => (Guid?)a.Id).FirstOrDefaultAsync(ct);
         if (id is null)
         {
+            // Billed from the office of the first Matter's own arrangement (the Matter's Office).
+            var first = matterIds[0];
+            var office = await Db.Coverage.AsNoTracking().Where(c => c.MatterId == first && c.ItemKind == ItemKind.Fees)
+                .Join(Db.Arrangements, c => c.ArrangementId, a => a.Id, (c, a) => a.BillingOfficeId).FirstOrDefaultAsync(ct);
             var data = new ArrangementData(name, await HourlyAsync(ct), BillingArrangement.DefaultCurrency, BillingArrangement.DefaultLanguage, null, null,
-                "Dados sintéticos de demonstração.");
+                "Dados sintéticos de demonstração.") { BillingOfficeId = office };
             id = Check(await Arrangements.CreateAsync(clientId, data, null, Seed, ct), $"arrangement {name}").Id;
         }
 

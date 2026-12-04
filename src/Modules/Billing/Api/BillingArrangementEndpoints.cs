@@ -190,6 +190,9 @@ internal record ArrangementRequest(string? Name, Guid? FeeTypeId, string? Curren
     /// <summary>"Data do câmbio": <c>IssueDate</c> or <c>PrebillDate</c>; left out keeps what the arrangement has.</summary>
     public ExchangeRateDate? ExchangeRateDate { get; init; }
 
+    /// <summary>The billing office (an Office id): required on a new arrangement; left out keeps what the arrangement has.</summary>
+    public Guid? BillingOfficeId { get; init; }
+
     /// <summary>Payment Terms (invoices.md §3.5): left out keeps them; sent with <see cref="ClearPaymentTerms"/> false sets them.</summary>
     public PaymentTerms? PaymentTerms { get; init; }
 
@@ -200,7 +203,7 @@ internal record ArrangementRequest(string? Name, Guid? FeeTypeId, string? Curren
         string.IsNullOrWhiteSpace(CoverLetterLanguage) ? null : CoverLetterLanguage, Narrative, Notes, FixedFee, InstalmentsNeedApproval, Discounts, Presentation,
         Excess, Minimum, Caps, BillingStopped,
         ClearPaymentTerms == true ? new PaymentTermsChange(null) : PaymentTerms is { } terms ? new PaymentTermsChange(terms) : null)
-    { ExchangeRateDate = ExchangeRateDate };
+    { ExchangeRateDate = ExchangeRateDate, BillingOfficeId = BillingOfficeId };
 }
 
 /// <summary><see cref="Payors"/> empty or missing: the Client's Person pays 100% at its main address.</summary>

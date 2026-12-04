@@ -18,6 +18,7 @@ export const BILLING_ISSUE_CODES = [
   "missing-exchange-rate",
   "discounts-exceed-amount",
   "arrangement-not-ready",
+  "no-billing-office",
   "fixed-fee-incomplete",
   "missing-correction-index",
   "valuation-pending",
@@ -83,6 +84,7 @@ export function fixLink(issue: Pick<BillingIssue, "code" | "matter" | "arrangeme
     case "arrangement-repaired":
     case "discounts-exceed-amount":
     case "arrangement-not-ready":
+    case "no-billing-office":
     case "fixed-fee-incomplete":
     case "instalment-not-approved":
     case "currency-not-iso":
@@ -204,6 +206,10 @@ export const billingIssueMessages = defineMessages({
     "code.arrangement-not-ready": "Regra incompleta",
     "help.arrangement-not-ready": "A regra de faturamento ainda não está pronta para faturar.",
     "fix.arrangement-not-ready": "A regra de faturamento (os campos que faltam)",
+    "code.no-billing-office": "Regra sem escritório faturador",
+    "help.no-billing-office":
+      "A regra não tem escritório faturador: a pré-fatura não é gerada, porque as faturas são numeradas na série do escritório faturador.",
+    "fix.no-billing-office": "A regra de faturamento, campo Escritório faturador",
     "code.fixed-fee-incomplete": "Honorário fixo incompleto",
     "help.fixed-fee-incomplete": "Uma parcela de honorário fixo venceu, mas faltam dados das condições do fixo.",
     "fix.fixed-fee-incomplete": "A regra de faturamento, aba Honorário fixo",
@@ -366,6 +372,10 @@ export const billingIssueMessages = defineMessages({
     "code.arrangement-not-ready": "Incomplete arrangement",
     "help.arrangement-not-ready": "The billing arrangement isn't ready to bill yet.",
     "fix.arrangement-not-ready": "The billing arrangement (the missing fields)",
+    "code.no-billing-office": "Arrangement without a billing office",
+    "help.no-billing-office":
+      "The arrangement has no billing office: no pre-bill is generated, because invoices are numbered in the billing office's series.",
+    "fix.no-billing-office": "The billing arrangement, Billing office field",
     "code.fixed-fee-incomplete": "Incomplete flat fee",
     "help.fixed-fee-incomplete": "A flat-fee installment is due, but the flat-fee terms are missing data.",
     "fix.fixed-fee-incomplete": "The billing arrangement, Flat fee tab",
@@ -528,6 +538,10 @@ export const billingIssueMessages = defineMessages({
     "code.arrangement-not-ready": "Acuerdo incompleto",
     "help.arrangement-not-ready": "El acuerdo de facturación todavía no está listo para facturar.",
     "fix.arrangement-not-ready": "El acuerdo de facturación (los campos que faltan)",
+    "code.no-billing-office": "Acuerdo sin oficina de facturación",
+    "help.no-billing-office":
+      "El acuerdo no tiene oficina de facturación: no se genera la prefactura, porque las facturas se numeran en la serie de la oficina de facturación.",
+    "fix.no-billing-office": "El acuerdo de facturación, campo Oficina de facturación",
     "code.fixed-fee-incomplete": "Honorario fijo incompleto",
     "help.fixed-fee-incomplete": "Venció una cuota de honorario fijo, pero faltan datos de sus condiciones.",
     "fix.fixed-fee-incomplete": "El acuerdo de facturación, pestaña Honorario fijo",

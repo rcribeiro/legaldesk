@@ -20,7 +20,7 @@ namespace LegalDesk.Modules.Billing.Application;
 internal sealed partial class BillingArrangementService(
     BillingDbContext db, BillingClock clock, IPersonDirectory persons, IClientDirectory clients, IMatterDirectory matters, IDataIssues dataIssues,
     IUnbilledWork work, CoverageCheck coverageCheck, ChildCoverage children, BillingCurrencies currencies, ICorrectionIndexes correctionIndexes,
-    Microsoft.Extensions.Logging.ILogger<BillingArrangementService> logger)
+    IReferenceLists referenceLists, Microsoft.Extensions.Logging.ILogger<BillingArrangementService> logger)
 {
     /// <summary>The export's amount columns: left out without <c>billing.view-amounts</c> (billing-methods-m3.md §3.8).</summary>
     private static readonly HashSet<string> AmountColumns =
@@ -52,6 +52,7 @@ internal sealed partial class BillingArrangementService(
         .Text("name", a => a.Name, key: a => a.NameSearch)
         .Reference("clientId", a => a.ClientId)
         .Reference("feeTypeId", a => a.FeeTypeId)
+        .Reference("billingOfficeId", a => a.BillingOfficeId)
         .Code("currency", a => a.Currency)
         .Boolean("active", a => a.Active)
         .Boolean("instalmentsNeedApproval", a => a.InstalmentsNeedApproval)
@@ -118,15 +119,17 @@ internal sealed partial class BillingArrangementService(
         // A Tenant's Fee Types are a few dozen: read before the rows, since the reader holds this context's connection (ADR-0048 §5).
         var feeTypes = await db.FeeTypes.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Code, ct);
         var ordered = criteria.Order(query, db.Database);
-        return ListExport.Of(await query.CountAsync(ct), () => ListPages.DescribeAsync<BillingArrangement, (BillingArrangement A, ClientSummary? C)>(
+        return ListExport.Of(await query.CountAsync(ct), () => ListPages.DescribeAsync<BillingArrangement, (BillingArrangement A, ClientSummary? C, ReferenceEntrySummary? O)>(
             ListSnapshot.ReadAsync(db.Database, ordered.AsAsyncEnumerable, ct),
             async (page, t) =>
             {
                 var info = await clients.GetAsync(page.Select(r => r.ClientId).Distinct().ToList(), t);
-                return page.Select(a => (a, info.GetValueOrDefault(a.ClientId))).ToList();
-            }, cancellationToken: ct), ((IReadOnlyList<(string Header, Func<(BillingArrangement A, ClientSummary? C), object?> Value)>)[
+                var offices = await referenceLists.GetAsync(ReferenceList.Office, page.Select(r => r.BillingOfficeId).OfType<Guid>().Distinct().ToList(), t);
+                return page.Select(a => (a, info.GetValueOrDefault(a.ClientId), a.BillingOfficeId is { } o ? offices.GetValueOrDefault(o) : null)).ToList();
+            }, cancellationToken: ct), ((IReadOnlyList<(string Header, Func<(BillingArrangement A, ClientSummary? C, ReferenceEntrySummary? O), object?> Value)>)[
             ("code", r => r.A.Code), ("name", r => r.A.Name), ("client_code", r => r.C?.Code), ("client_name", r => r.C?.Name),
             ("fee_type", r => r.A.FeeTypeId is { } f ? feeTypes.GetValueOrDefault(f) : null),
+            ("billing_office_code", r => r.O?.Code), ("billing_office", r => r.O?.Name),
             ("currency", r => r.A.Currency), ("status", r => r.A.Status), ("active", r => r.A.Active),
             ("fixed_currency", r => r.A.FixedCurrency), ("fixed_base_value", r => r.A.FixedBaseValue), ("fixed_periodicity_months", r => r.A.FixedPeriodicityMonths),
             ("fixed_reference_start", r => r.A.FixedReferenceStart), ("fixed_reference_end", r => r.A.FixedReferenceEnd),
@@ -388,6 +391,12 @@ internal sealed partial class BillingArrangementService(
         if (currencyConfirmed)
         {
             await dataIssues.ResolveAsync(BillingDataIssues.Arrangement, arrangement.Id, [BillingDataIssues.CurrencyNotIso], actor.Login, ct);
+        }
+
+        if (arrangement.BillingOfficeId is not null)
+        {
+            // Saved with a billing office: the legacy one that couldn't be brought over is settled (ADR-0028).
+            await dataIssues.ResolveAsync(BillingDataIssues.Arrangement, arrangement.Id, [BillingDataIssues.BillingOfficeNotMigrated], actor.Login, ct);
         }
 
         if (data.PaymentTerms is not null)
@@ -1084,6 +1093,24 @@ internal sealed partial class BillingArrangementService(
             problems.Add(new("feeTypeId", "fee-type-inactive", "This Fee Type is inactive and can't be chosen."));
         }
 
+        // The billing office (spec §1): required on a new arrangement; left out of a save, the arrangement keeps its own. An inactive
+        // Office stays only on the arrangement that already has it.
+        if (data.BillingOfficeId is { } officeId)
+        {
+            if (!(await referenceLists.GetAsync(ReferenceList.Office, [officeId], ct)).TryGetValue(officeId, out var office))
+            {
+                problems.Add(new("billingOfficeId", "not-found", "This office does not exist."));
+            }
+            else if (!office.Active && current?.BillingOfficeId != officeId)
+            {
+                problems.Add(new("billingOfficeId", "office-inactive", "This office is inactive and can't be chosen."));
+            }
+        }
+        else if (current is null)
+        {
+            problems.Add(new("billingOfficeId", "required", "Choose the billing office."));
+        }
+
         if (string.IsNullOrWhiteSpace(data.Currency))
         {
             problems.Add(new("currency", "required", "Choose the currency."));
@@ -1615,6 +1642,11 @@ internal sealed partial class BillingArrangementService(
             missing.Add("payors");
         }
 
+        if (a.BillingOfficeId is null)
+        {
+            missing.Add("billing-office");
+        }
+
         switch (feeType?.Method)
         {
             case null:
@@ -1676,6 +1708,7 @@ internal sealed partial class BillingArrangementService(
         var clientInfo = await clients.GetAsync(rows.Select(r => r.ClientId).Distinct().ToList(), ct);
         var feeTypeIds = rows.Select(r => r.FeeTypeId).OfType<Guid>().Distinct().ToList();
         var feeTypes = await db.FeeTypes.AsNoTracking().Where(t => feeTypeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
+        var offices = await referenceLists.GetAsync(ReferenceList.Office, rows.Select(r => r.BillingOfficeId).OfType<Guid>().Distinct().ToList(), ct);
         var today = clock.Today;
         return rows.Select(a =>
         {
@@ -1685,7 +1718,10 @@ internal sealed partial class BillingArrangementService(
             return new ArrangementSummary(
                 a.Id, a.Code, a.Name, new ClientRef(a.ClientId, client?.Code ?? "", client?.Name ?? ""), feeType is null ? null : FeeTypeRef.From(feeType),
                 a.Currency, a.Active, StatusOf(a, missing), missing, a.Coverage.Where(c => c.Covers(today)).Select(c => c.MatterId).Distinct().Count(),
-                a.Version, a.UpdatedAt);
+                a.Version, a.UpdatedAt)
+            {
+                BillingOffice = a.BillingOfficeId is { } o && offices.TryGetValue(o, out var office) ? OfficeRef.From(office) : null,
+            };
         }).ToList();
     }
 
@@ -1728,8 +1764,12 @@ internal sealed partial class BillingArrangementService(
             CapCurrencyCheck = a.CapCurrencyCheck,
             ExchangeRateDate = a.ExchangeRateDate,
             MinimumPending = await MinimumPendingAsync(a, feeType, ct),
+            BillingOffice = await OfficeAsync(a.BillingOfficeId, ct),
         };
     }
+
+    private async Task<OfficeRef?> OfficeAsync(Guid? officeId, CancellationToken ct) =>
+        officeId is { } id && (await referenceLists.GetAsync(ReferenceList.Office, [id], ct)).TryGetValue(id, out var office) ? OfficeRef.From(office) : null;
 
     /// <summary>The ended Minimum Periods not billed yet (as of today), and the month confirmed; null for another method.</summary>
     private async Task<MinimumPendingView?> MinimumPendingAsync(BillingArrangement a, FeeType? feeType, CancellationToken ct)
@@ -1787,10 +1827,12 @@ internal sealed partial class BillingArrangementService(
         var feeType = a.FeeTypeId is { } f ? await db.FeeTypes.AsNoTracking().Where(t => t.Id == f).Select(t => t.Code).FirstOrDefaultAsync(ct) : null;
         var names = await persons.GetAsync(a.Payors.Select(p => p.PersonId).Concat(a.Payors.SelectMany(p => p.Contacts).Select(c => c.PersonId)).Distinct().ToList(), ct);
         string Name(Guid id) => names.GetValueOrDefault(id)?.Name ?? id.ToString();
+        var office = a.BillingOfficeId is { } o ? (await referenceLists.GetAsync(ReferenceList.Office, [o], ct)).GetValueOrDefault(o) : null;
         return new()
         {
             ["name"] = a.Name,
             ["feeType"] = feeType ?? "",
+            ["billingOffice"] = office is null ? "" : office.Code is { } code ? $"{code} {office.Name}" : office.Name,
             ["currency"] = a.Currency,
             ["invoiceLanguage"] = a.InvoiceLanguage,
             ["coverLetterLanguage"] = a.CoverLetterLanguage ?? "",
@@ -1851,7 +1893,17 @@ public sealed record FeeTypeRef(Guid Id, string Code, string Name, string? NameE
 
 public sealed record ArrangementSummary(
     Guid Id, string Code, string Name, ClientRef Client, FeeTypeRef? FeeType, string Currency, bool Active, ArrangementStatus Status,
-    IReadOnlyList<string> Missing, int Matters, int Version, DateTimeOffset UpdatedAt);
+    IReadOnlyList<string> Missing, int Matters, int Version, DateTimeOffset UpdatedAt)
+{
+    /// <summary>The billing office (spec §1); null while the arrangement has none.</summary>
+    public OfficeRef? BillingOffice { get; init; }
+}
+
+/// <summary>An Office of Legal's reference list, as an arrangement names it.</summary>
+public sealed record OfficeRef(Guid Id, string? Code, string Name, string? NameEn, string? NameEs, bool Active)
+{
+    public static OfficeRef From(ReferenceEntrySummary o) => new(o.Id, o.Code, o.Name, o.NameEn, o.NameEs, o.Active);
+}
 
 public sealed record PayorView(
     Guid Id, Guid PersonId, string? PersonName, Guid? AddressId, string? AddressLabel, decimal Share, string? PoNumber, IReadOnlyList<PersonAddressSummary> Addresses,
@@ -1914,6 +1966,9 @@ public sealed record ArrangementView(
 
     /// <summary>The arrangement's Payment Terms (invoices.md §3.5); null: the Tenant's default days.</summary>
     public PaymentTerms? PaymentTerms { get; init; }
+
+    /// <summary>The billing office (spec §1); null while the arrangement has none (it can't bill: <c>billing-office</c> is missing).</summary>
+    public OfficeRef? BillingOffice { get; init; }
 }
 
 /// <summary>

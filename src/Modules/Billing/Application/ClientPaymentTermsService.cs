@@ -29,7 +29,7 @@ public sealed record PaymentTermsRulesView(int TenantDays, int TenantDaysForeign
 /// firm's default days.
 /// </summary>
 internal sealed class ClientPaymentTermsService(
-    BillingDbContext db, BillingClock clock, IClientDirectory clients, IMatterDirectory matters, ITenantSettings settings, IDataIssues dataIssues)
+    BillingDbContext db, BillingClock clock, IClientDirectory clients, ITenantSettings settings, IDataIssues dataIssues)
 {
     public static async Task<PaymentTerms?> DefaultOfAsync(BillingDbContext db, Guid clientId, CancellationToken ct) =>
         PaymentTermsCodec.Read(await db.ClientPaymentTerms.AsNoTracking().Where(t => t.ClientId == clientId).Select(t => t.TermsJson).FirstOrDefaultAsync(ct));
@@ -39,27 +39,15 @@ internal sealed class ClientPaymentTermsService(
     {
         var values = await settings.GetAsync(ct);
         return new((int)values.Integer(InvoiceSettings.DefaultDueDays), (int)values.Integer(InvoiceSettings.DefaultDueDaysForeign),
-            values.Boolean(InvoiceSettings.DueDateNextBusinessDay), arrangementId is { } id ? await BillingOfficeAsync(db, matters, id, clock.Today, ct) : null);
+            values.Boolean(InvoiceSettings.DueDateNextBusinessDay), arrangementId is { } id ? await BillingOfficeAsync(db, id, ct) : null);
     }
 
     /// <summary>
-    /// The billing office whose calendar (<c>IBusinessDays.GetAsync(officeId)</c>) counts an arrangement's due dates (invoices.md §3.5).
-    /// Until the arrangement has its own billing office (billing-arrangements.md §1, copied from the Client, a later slice), the Office
-    /// of the Matter it bills fees for in <paramref name="today"/>'s month: the Matter it is presented as, else its oldest fees row's
-    /// Matter, as LegalDesk 12 (<c>CAD_CASO.ID_ESCRITORIO</c>) and SISJURI (<c>PASTA.ORGNCODIG</c>) take the Caso's office. Null when
-    /// there is none: the firm's calendar. Two short queries.
+    /// The billing office whose calendar (<c>IBusinessDays.GetAsync(officeId)</c>) counts an arrangement's due dates (invoices.md §3.5): the
+    /// arrangement's own (billing-arrangements.md §1), which each Pre-bill freezes at generation. Null when it has none: the firm's calendar.
     /// </summary>
-    internal static async Task<Guid?> BillingOfficeAsync(BillingDbContext db, IMatterDirectory matters, Guid arrangementId, DateOnly today, CancellationToken ct)
-    {
-        var month = Months.Start(today);
-        var fees = db.Coverage.AsNoTracking()
-            .Where(c => c.ArrangementId == arrangementId && c.ItemKind == ItemKind.Fees && c.FromMonth <= month && (c.ToMonth == null || c.ToMonth >= month));
-        var presented = await db.Arrangements.AsNoTracking().Where(a => a.Id == arrangementId).Select(a => a.PresentedAsMatterId).FirstOrDefaultAsync(ct);
-        var matterId = presented is { } p && await fees.AnyAsync(c => c.MatterId == p, ct)
-            ? p
-            : await fees.OrderBy(c => c.CreatedAt).ThenBy(c => c.Id).Select(c => (Guid?)c.MatterId).FirstOrDefaultAsync(ct);
-        return matterId is { } id && (await matters.GetAsync([id], ct)).TryGetValue(id, out var matter) ? matter.OfficeId : null;
-    }
+    internal static Task<Guid?> BillingOfficeAsync(BillingDbContext db, Guid arrangementId, CancellationToken ct) =>
+        db.Arrangements.AsNoTracking().Where(a => a.Id == arrangementId).Select(a => a.BillingOfficeId).FirstOrDefaultAsync(ct);
 
     public async Task<ClientPaymentTermsView?> GetAsync(Guid clientId, CancellationToken ct)
     {

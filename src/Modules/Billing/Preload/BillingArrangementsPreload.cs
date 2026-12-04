@@ -31,7 +31,7 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// </summary>
 internal sealed partial class BillingArrangementsPreload(
     BillingDbContext db, BillingClock clock, IDataIssues dataIssues, IMatterDirectory matters, IClientDirectory clients, IPersonDirectory persons,
-    ICurrencies tenantCurrencies, ICorrectionIndexes correctionIndexes) : IPreloadStep
+    ICurrencies tenantCurrencies, ICorrectionIndexes correctionIndexes, IReferenceLists referenceLists) : IPreloadStep
 {
     /// <summary>Legacy currency codes as ISO codes (Indicators' Pre-load ran first): LegalDesk 12's rules and SISJURI's Casos.</summary>
     private LegacyCurrencies _ld12Currencies = null!, _sisjuriCurrencies = null!;
@@ -82,7 +82,7 @@ internal sealed partial class BillingArrangementsPreload(
     public IReadOnlyCollection<string> MappedColumns { get; } =
     [
         .. Columns("CAD_REGRA_FATURAMENTO", "ID_REGRA_FATURAMENTO", "NOME", "ID_CLIENTE", "ID_MOEDA", "ID_TIPOHONORARIO", "COBRAR_DESPESA", "COBRAR_TABELADO",
-            "ATIVO", "DESCRITIVO", "OBSERVACAO", "DATA_CRIACAO", "ENCERRAMENTO_COBRANCA_HON", "ENCERRAMENTO_COBRANCA_DESP", "ENCERRAMENTO_COBRANCA_TAB"),
+            "ID_ESCRITORIO", "ATIVO", "DESCRITIVO", "OBSERVACAO", "DATA_CRIACAO", "ENCERRAMENTO_COBRANCA_HON", "ENCERRAMENTO_COBRANCA_DESP", "ENCERRAMENTO_COBRANCA_TAB"),
         .. Columns("CAD_REGRA_FATURAMENTO_CASO", "ID_REGRA_FATURAMENTO", "ID_CASO"),
         .. Columns("CAD_REGRA_FATURAMENTO_PAGADOR", "ID_REGRA_FATURAMENTO", "ID_PAGADOR", "PERC_DIVISAO"),
         .. Columns("CAD_TIPOHONORARIOS", "ID_TIPOHONORARIO", "CODIGO"),
@@ -167,6 +167,50 @@ internal sealed partial class BillingArrangementsPreload(
                 await dataIssues.SyncMigrationIssuesAsync(BillingDataIssues.Arrangement, ids, issues.Where(i => ids.Contains(i.RecordId)).ToList(), ct,
                     c => c == LegacyCurrencies.NotIso);
             }
+
+            // Billing offices the platform can't name (spec §8): raised for the arrangements left without one now, settled for the others.
+            var officeIssues = _officeIssues.Select(i => new DataIssueInput(BillingDataIssues.Arrangement, i.Key, LegacyOffices.NotMigrated, i.Value.Key, i.Value.Value)).ToList();
+            foreach (var chunk in _officeRecords.Chunk(1000))
+            {
+                var ids = chunk.ToHashSet();
+                await dataIssues.SyncMigrationIssuesAsync(BillingDataIssues.Arrangement, ids, officeIssues.Where(i => ids.Contains(i.RecordId)).ToList(), ct,
+                    c => c == LegacyOffices.NotMigrated);
+            }
+        }
+    }
+
+    /// <summary>The arrangements whose legacy billing office this run checked, and the ones it couldn't give one (legacy key, column and value).</summary>
+    private readonly HashSet<Guid> _officeRecords = [];
+    private readonly Dictionary<Guid, KeyValuePair<string, string>> _officeIssues = [];
+    private LegacyOffices? _offices;
+
+    /// <summary>
+    /// The billing office a legacy record names (spec §8), as a platform Office: an office number the legacy has no office for, or one not
+    /// brought over, is a Problem (the Cutover waits: an Invoice can't be numbered without its office's series); a record naming none
+    /// (a SISJURI provisional Caso, a LegalDesk 12 rule left blank) is not. Either way the arrangement keeps the office it has, and,
+    /// still without one, gets the Data Issue <see cref="LegacyOffices.NotMigrated"/> and can't bill until a User sets it.
+    /// </summary>
+    private static Guid? BillingOffice(EntityReport report, string legacyKey, string? legacyValue, (Guid? Office, bool Known) found)
+    {
+        if (legacyValue is not null && !found.Known)
+        {
+            report.Problem(LegacyOffices.NotMigrated, legacyKey);
+        }
+
+        return found.Office;
+    }
+
+    /// <summary>Records the arrangement's office check for the Data Issue sync (<see cref="BillingOffice"/>).</summary>
+    private void CheckOffice(BillingArrangement arrangement, string legacyKey, string column, string? legacyValue)
+    {
+        _officeRecords.Add(arrangement.Id);
+        if (arrangement.BillingOfficeId is null)
+        {
+            _officeIssues[arrangement.Id] = new(legacyKey, $"{column}={legacyValue ?? ""}");
+        }
+        else
+        {
+            _officeIssues.Remove(arrangement.Id);
         }
     }
 
@@ -332,7 +376,7 @@ internal sealed partial class BillingArrangementsPreload(
         var ruleColumns = await ColumnsAsync(context, s, "CAD_REGRA_FATURAMENTO", ct);
         string Stop(string column) => ruleColumns.Contains(column) ? $"r.{column.ToLowerInvariant()}" : $"NULL AS {column.ToLowerInvariant()}";
         await foreach (var values in context.Source.QueryAsync($"""
-            SELECT r.id_regra_faturamento, r.nome, r.id_cliente, r.id_moeda, r.cobrar_despesa, r.cobrar_tabelado, r.ativo, r.descritivo, r.observacao,
+            SELECT r.id_regra_faturamento, r.nome, r.id_cliente, r.id_moeda, r.id_escritorio, r.cobrar_despesa, r.cobrar_tabelado, r.ativo, r.descritivo, r.observacao,
                    {Stop("ENCERRAMENTO_COBRANCA_HON")}, {Stop("ENCERRAMENTO_COBRANCA_DESP")}, {Stop("ENCERRAMENTO_COBRANCA_TAB")},
                    TO_CHAR(r.data_criacao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS criada_em, t.codigo AS tipo_codigo
             FROM {s}.cad_regra_faturamento r
@@ -345,6 +389,7 @@ internal sealed partial class BillingArrangementsPreload(
                 Text(values, "COBRAR_DESPESA") == "S", Text(values, "COBRAR_TABELADO") == "S", Text(values, "ATIVO") != "N",
                 Text(values, "DESCRITIVO"), Text(values, "OBSERVACAO"), Text(values, "CRIADA_EM"), Text(values, "TIPO_CODIGO"))
             {
+                Office = Text(values, "ID_ESCRITORIO"),
                 Stop = new BillingStop(
                     Text(values, "ENCERRAMENTO_COBRANCA_HON") == "S" ? StoppedReason : null, Text(values, "ENCERRAMENTO_COBRANCA_TAB") == "S" ? StoppedReason : null,
                     Text(values, "ENCERRAMENTO_COBRANCA_DESP") == "S" ? StoppedReason : null),
@@ -641,9 +686,14 @@ internal sealed partial class BillingArrangementsPreload(
             var currency = _ld12Currencies.IsoFor(rule.Currency)
                 ?? (existing.TryGetValue(rule.Id, out var held) ? held.Currency : BillingArrangement.DefaultCurrency);
             var shares = Shares(rule, payors[rule.Id].ToList(), clientIds, clientPersons, client, findings, currency);
+            var offices = _offices ??= await LegacyOffices.LoadAsync(context, referenceLists, dryRun: false, ct);
             var data = new ArrangementData(
                 ArrangementName(rule), rule.FeeTypeCode is { } code && FeeTypeCodes.TryGetValue(code, out var seeded) && feeTypes.TryGetValue(seeded, out var type) ? type : null,
-                currency, BillingArrangement.DefaultLanguage, null, Clip(rule.Narrative), Clip(rule.Notes));
+                currency, BillingArrangement.DefaultLanguage, null, Clip(rule.Narrative), Clip(rule.Notes))
+            {
+                // The rule's office (spec §8); none, or one not brought over, keeps the arrangement's (a Data Issue while it has none).
+                BillingOfficeId = rule.Office is { } office ? BillingOffice(report, rule.Id, office, offices.ById(office, dryRun: false)) : null,
+            };
             if (existing.TryGetValue(rule.Id, out var arrangement))
             {
                 arrangement.Update(data, arrangement.PayorsChangedByUser ? arrangement.Payors.Select(p => new PayorData(p.PersonId, p.AddressId, p.Share, p.PoNumber)).ToList() : shares, Actor, now);
@@ -657,6 +707,7 @@ internal sealed partial class BillingArrangementsPreload(
                 report.CountCreated();
             }
 
+            CheckOffice(arrangement, rule.Id, "ID_ESCRITORIO", rule.Office);
             arrangement.StopFromPreload(rule.Stop); // until a User changes it (BA §4.4)
             CheckCurrencies(report, arrangement, rule.Id, _ld12Currencies, settle: true, ("ID_MOEDA", rule.Currency, ArrangementCurrencyField.Currency));
             if (!rule.Active && arrangement.Active)
@@ -1272,6 +1323,9 @@ internal sealed partial class BillingArrangementsPreload(
     {
         /// <summary>Billing Stopped per kind (<c>ENCERRAMENTO_COBRANCA_HON/_TAB/_DESP</c>, BO:4137-4139).</summary>
         public BillingStop Stop { get; init; } = new();
+
+        /// <summary>The rule's office (<c>ID_ESCRITORIO</c>, BO:4124), its billing office; null when left blank.</summary>
+        public string? Office { get; init; }
 
         /// <summary>Fees and success fees always; services with <c>COBRAR_TABELADO</c>; expenses with <c>COBRAR_DESPESA</c>.</summary>
         public IReadOnlyList<ItemKind> Kinds { get; } =

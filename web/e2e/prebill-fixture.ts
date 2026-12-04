@@ -42,7 +42,17 @@ export async function fixedFeeArrangement(
         title: `Honorário fixo ${stamp}`,
         openedOn: "2024-01-02",
         ...(options.responsiblePartnerId ? { responsiblePartnerId: options.responsiblePartnerId } : {}),
-        ...(options.officeId ? { officeId: options.officeId } : {}),
+        // The Matter's Office is its own arrangement's billing office, which every Pre-bill needs: the demo SP-DEMO unless given.
+        officeId:
+          options.officeId ??
+          (
+            (await json(
+              await page.request.get("/api/reference-lists/offices?search=SP-DEMO", { headers }),
+              "office",
+            )) as {
+              items: { id: string }[];
+            }
+          ).items[0]!.id,
       },
     }),
     "matter",
@@ -139,6 +149,7 @@ export async function hourlyPrebill(page: Page, options: { matters?: 1 | 2; entr
   );
   const reference = async (path: string) =>
     ((await json(await page.request.get(path, { headers }), path)) as { items: { id: string }[] }).items[0]!.id;
+  const office = await reference("/api/reference-lists/offices?search=SP-DEMO");
   const person = await json(
     await post("/api/persons", { kind: "Individual", name: `Advogada Horas ${code}`, taxId: randomCpf() }),
     "person",
@@ -152,7 +163,7 @@ export async function hourlyPrebill(page: Page, options: { matters?: 1 | 2; entr
         categoryId: category.id,
         partner: false,
         dailyHours: 8,
-        officeId: await reference("/api/reference-lists/offices?search=SP-DEMO"),
+        officeId: office,
         practiceGroupId: await reference("/api/reference-lists/practice-groups?search=CONT"),
       },
     }),
@@ -178,7 +189,12 @@ export async function hourlyPrebill(page: Page, options: { matters?: 1 | 2; entr
     "client rate table",
   );
   const matter = await json(
-    await post("/api/matters", { clientId: client.id, title: `Consultoria por hora ${stamp}`, openedOn: "2024-01-02" }),
+    await post("/api/matters", {
+      clientId: client.id,
+      title: `Consultoria por hora ${stamp}`,
+      openedOn: "2024-01-02",
+      officeId: office,
+    }),
     "matter",
   );
   const coverage = (await json(
@@ -189,7 +205,12 @@ export async function hourlyPrebill(page: Page, options: { matters?: 1 | 2; entr
   const matterIds = [String(matter.id)];
   if (options.matters === 2) {
     const second = await json(
-      await post("/api/matters", { clientId: client.id, title: `Parecer por hora ${stamp}`, openedOn: "2024-01-02" }),
+      await post("/api/matters", {
+        clientId: client.id,
+        title: `Parecer por hora ${stamp}`,
+        openedOn: "2024-01-02",
+        officeId: office,
+      }),
       "second matter",
     );
     const own = (await json(

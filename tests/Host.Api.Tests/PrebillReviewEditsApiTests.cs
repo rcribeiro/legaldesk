@@ -569,10 +569,11 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct), ct);
         await api.PutAsJsonAsync($"/api/clients/{client}/rate-default", new { version = 0, rateTableId = table }, ct).OkAsync(ct);
-        var m1 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Consultoria Fictícia", openedOn = "2026-01-05", responsiblePartnerId = carla }, ct), ct);
-        var m2 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Contencioso Fictício", openedOn = "2026-01-05", responsiblePartnerId = bruno }, ct), ct);
+        var m1 = await Id(api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = client, title = "Consultoria Fictícia", openedOn = "2026-01-05", responsiblePartnerId = carla }, ct), ct);
+        var m2 = await Id(api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = client, title = "Contencioso Fictício", openedOn = "2026-01-05", responsiblePartnerId = bruno }, ct), ct);
         var m3 = await Id(api.PostAsJsonAsync("/api/matters", new
         {
+            officeId = await StaffReferences.OfficeAsync(api),
             clientId = client,
             title = "Tributário Fictício",
             openedOn = "2026-01-05",

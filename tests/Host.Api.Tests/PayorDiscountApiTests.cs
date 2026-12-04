@@ -25,7 +25,7 @@ public sealed class PayorDiscountApiTests(DatabaseFixture database)
         await using var _ = factory;
         var client = await ClientAsync(api, "Empresa Fictícia Ltda", "11.222.333/0001-81", ct);
         var holding = await ClientAsync(api, "Fictícia Holding S.A.", "12.ABC.345/01DE-35", ct);
-        var matter = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, title = "Consultoria Fictícia" }, ct).OkAsync(ct, HttpStatusCode.Created);
         var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
         string a = (string)client["person"]!["id"]!, b = (string)holding["person"]!["id"]!;
 
@@ -59,7 +59,7 @@ public sealed class PayorDiscountApiTests(DatabaseFixture database)
         var client = await ClientAsync(api, "Empresa Fictícia Ltda", "11.222.333/0001-81", ct);
         var holdingPerson = (string)(await api.PostAsJsonAsync("/api/persons", new { kind = "Company", name = "Fictícia Holding S.A.", taxId = "12.ABC.345/01DE-35" }, ct)
             .OkAsync(ct, HttpStatusCode.Created))["id"]!;
-        var matter = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, title = "Consultoria Fictícia" }, ct).OkAsync(ct, HttpStatusCode.Created);
         var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
         var saved = await api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", new
         {

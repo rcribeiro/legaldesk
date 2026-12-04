@@ -100,6 +100,8 @@ export const migrationReportMessages = defineMessages({
     "divergence:payment-terms-not-migrated": "Condição de vencimento não trazida",
     "divergence:payment-terms-not-migrated.help":
       "O cliente ou caso (ao lado) não foi trazido, ou o caso não é faturado por nenhuma regra neste mês. Vale a condição do cliente ou o vencimento padrão do escritório; preencha-a na regra se precisar.",
+    "problem:billing-office-not-migrated":
+      "Escritório a faturar de uma regra que não foi trazido: traga-o em Tabelas de apoio e rode de novo",
     "problem:invoice-office-not-migrated":
       "Escritório com faturas no SISJURI que não foi trazido: traga-o em Tabelas de apoio e rode de novo",
     "problem:numbering-bands-invalid":
@@ -616,6 +618,8 @@ export const migrationReportMessages = defineMessages({
     "divergence:payment-terms-not-migrated": "Payment terms not brought over",
     "divergence:payment-terms-not-migrated.help":
       "The client or matter (beside) wasn't brought over, or no arrangement bills the matter this month. The client's terms or the firm's default due date apply; set them on the arrangement if needed.",
+    "problem:billing-office-not-migrated":
+      "An arrangement's office to be billed wasn't brought over: bring it over in Reference lists and run again",
     "problem:invoice-office-not-migrated":
       "An office with invoices in SISJURI wasn't brought over: bring it over in Reference lists and run again",
     "problem:numbering-bands-invalid":
@@ -1136,6 +1140,8 @@ export const migrationReportMessages = defineMessages({
     "divergence:payment-terms-not-migrated": "Condiciones de pago no traídas",
     "divergence:payment-terms-not-migrated.help":
       "El cliente o asunto (al lado) no se trajo, o ningún acuerdo factura el asunto este mes. Valen las condiciones del cliente o el vencimiento estándar del estudio; defínelas en el acuerdo si hace falta.",
+    "problem:billing-office-not-migrated":
+      "La oficina a facturar de un acuerdo no fue traída: tráela en Listas de referencia y ejecuta de nuevo",
     "problem:invoice-office-not-migrated":
       "Una oficina con facturas en SISJURI no fue traída: tráela en Listas de referencia y ejecuta de nuevo",
     "problem:numbering-bands-invalid":

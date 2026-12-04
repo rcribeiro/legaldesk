@@ -103,7 +103,7 @@ public sealed class InvoiceContactPersonApiTests(DatabaseFixture database)
         {
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
-        var matter = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, title = "Consultoria Fictícia" }, ct).OkAsync(ct, HttpStatusCode.Created);
         var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
         var maria = await api.PostAsJsonAsync("/api/persons/invoice-contacts", new { name = "Maria Exemplo", email = "maria@contabil.example" }, ct)
             .OkAsync(ct, HttpStatusCode.Created);

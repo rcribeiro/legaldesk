@@ -102,7 +102,7 @@ public sealed class BillingIssueApiTests(DatabaseFixture database)
 
         // Covering October resolves both October issues of the first Matter by itself.
         var hourly = (string)(await s.Admin.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "HORA")!["id"]!;
-        var monthly = await s.Admin.PostAsJsonAsync("/api/billing-arrangements", new { clientId = first.ClientId, name = "Mensal", feeTypeId = hourly }, ct)
+        var monthly = await s.Admin.PostAsJsonAsync("/api/billing-arrangements", new { billingOfficeId = await StaffReferences.OfficeAsync(s.Admin), clientId = first.ClientId, name = "Mensal", feeTypeId = hourly }, ct)
             .OkAsync(ct, HttpStatusCode.Created);
         await s.Admin.PostAsJsonAsync($"/api/matters/{first.MatterId}/billing-coverage/move",
             new { itemKind = "Fees", arrangementId = (string)monthly["id"]!, fromMonth = "2026-08-01", reason = "Cobrir" }, ct).OkAsync(ct);
@@ -171,7 +171,7 @@ public sealed class BillingIssueApiTests(DatabaseFixture database)
         // Dismissed again, then the month gets covered: the gap is closed, so it is Resolved, never left hidden as dismissed.
         await s.Fabio.PostAsJsonAsync($"/api/billing-issues/{id}/dismiss", new { reason = "Cliente pediu para esperar" }, ct).OkAsync(ct);
         var hourly = (string)(await s.Admin.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "HORA")!["id"]!;
-        var monthly = await s.Admin.PostAsJsonAsync("/api/billing-arrangements", new { clientId = m.ClientId, name = "Mensal", feeTypeId = hourly }, ct)
+        var monthly = await s.Admin.PostAsJsonAsync("/api/billing-arrangements", new { billingOfficeId = await StaffReferences.OfficeAsync(s.Admin), clientId = m.ClientId, name = "Mensal", feeTypeId = hourly }, ct)
             .OkAsync(ct, HttpStatusCode.Created);
         await s.Admin.PostAsJsonAsync($"/api/matters/{m.MatterId}/billing-coverage/move",
             new { itemKind = "Fees", arrangementId = (string)monthly["id"]!, fromMonth = "2026-08-01", reason = "Cobrir" }, ct).OkAsync(ct);
@@ -232,7 +232,7 @@ public sealed class BillingIssueApiTests(DatabaseFixture database)
         {
             person = new { kind = "Company", name = "Empresa " + title, taxId = cnpj, addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
-        var matter = await s.Admin.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title, openedOn = "2026-08-01" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await s.Admin.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(s.Admin), clientId = (string)client["id"]!, title, openedOn = "2026-08-01" }, ct).OkAsync(ct, HttpStatusCode.Created);
         var matterId = (string)matter["id"]!;
         var own = await s.Admin.OwnArrangementAsync(matterId, ct);
         await s.Admin.PutAsJsonAsync($"/api/billing-arrangements/{own["id"]}/coverage", new

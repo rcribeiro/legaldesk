@@ -32,7 +32,7 @@ public sealed class BillingPreloadIssuesTests(DatabaseFixture database)
         {
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
-        var matter = await admin.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2026-01-05" }, ct)
+        var matter = await admin.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(admin), clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2026-01-05" }, ct)
             .OkAsync(ct, HttpStatusCode.Created);
         var matterId = Guid.Parse((string)matter["id"]!);
         await using (var scope = factory.Services.CreateTenantScope(tenant))

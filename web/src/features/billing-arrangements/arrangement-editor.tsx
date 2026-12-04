@@ -22,6 +22,9 @@ import { ClientPicker } from "@/features/matters/client-picker";
 import { GenerateDialog } from "@/features/prebills/generate-dialog";
 import { prebillMessages } from "@/features/prebills/messages";
 import { CurrencyPicker } from "@/components/currency/currency-picker";
+import type { PickerOption } from "@/components/record-picker";
+import { entryOption } from "@/features/reference-lists/entry-ref";
+import { ReferencePicker } from "@/features/reference-lists/reference-picker";
 
 import { feeTypeName, type Arrangement, type ArrangementChange, type FeeType } from "./api";
 import { BillingStoppedEditor } from "./billing-stopped-editor";
@@ -65,6 +68,7 @@ const LANGUAGES = ["pt-BR", "en", "es"] as const;
 type Settings = {
   name: string;
   feeTypeId: string;
+  billingOffice: PickerOption | null;
   currency: string;
   invoiceLanguage: string;
   coverLetterLanguage: string;
@@ -73,9 +77,10 @@ type Settings = {
   notes: string;
 };
 
-const settingsOf = (a: Arrangement): Settings => ({
+const settingsOf = (a: Arrangement, locale: Locale): Settings => ({
   name: a.name,
   feeTypeId: a.feeType?.id ?? "",
+  billingOffice: entryOption(a.billingOffice, locale),
   currency: a.currency,
   invoiceLanguage: a.invoiceLanguage,
   coverLetterLanguage: a.coverLetterLanguage ?? "",
@@ -162,6 +167,7 @@ export function ArrangementEditor() {
   const [settings, setSettings] = useState<Settings>({
     name: "",
     feeTypeId: "",
+    billingOffice: null,
     currency: "BRL",
     invoiceLanguage: "pt-BR",
     coverLetterLanguage: "",
@@ -202,6 +208,7 @@ export function ArrangementEditor() {
     fields: {
       name: m.name,
       feeType: m.feeType,
+      billingOffice: m.billingOffice,
       currency: m.currency,
       currencyConfirmed: m.currencyConfirmed,
       capCurrencyConfirmed: m.capCurrencyConfirmed,
@@ -242,7 +249,7 @@ export function ArrangementEditor() {
     setLoaded(a);
     setConfirmCurrency(false);
     setConfirmCapCurrency(false);
-    setSettings(settingsOf(a));
+    setSettings(settingsOf(a, locale));
     setPayors(payorsOf(a, locale));
     setFixedFee(fixedFeeOf(a.fixedFee, locale));
     setNeedApproval(a.instalmentsNeedApproval);
@@ -293,6 +300,11 @@ export function ArrangementEditor() {
 
   async function save() {
     if (!client) return setErrors({ clientId: pm.required });
+    // The billing office is required (spec §1): every Pre-bill freezes it, and its Invoices are numbered in its series.
+    if (!settings.billingOffice) {
+      setErrors({ billingOfficeId: pm.required });
+      return setBanner({ kind: "error", text: pm.attention });
+    }
     // Coverage is saved on its own (with a reason): saving only the settings would drop its unsaved rows (I-10).
     if (
       coverageDirty &&
@@ -327,6 +339,7 @@ export function ArrangementEditor() {
     const body = {
       name: settings.name.trim(),
       feeTypeId: settings.feeTypeId || null,
+      billingOfficeId: settings.billingOffice.id,
       currency: settings.currency.trim(),
       ...(loaded?.currencyCheck === "Unconfirmed" && confirmCurrency ? { confirmCurrency: true } : {}),
       ...(loaded?.capCurrencyCheck === "Unconfirmed" && confirmCapCurrency ? { confirmCapCurrency: true } : {}),
@@ -602,6 +615,22 @@ export function ArrangementEditor() {
                 </option>
               ))}
             </Select>
+          </Field>
+          <Field
+            id="arrangement-billing-office"
+            label={m.billingOffice}
+            required
+            error={errors.billingOfficeId}
+            help={m.billingOfficeHelp}
+          >
+            <div data-tour="arrangement-billing-office">
+              <ReferencePicker
+                id="arrangement-billing-office"
+                list="offices"
+                value={settings.billingOffice}
+                onPick={(billingOffice) => setSettings({ ...settings, billingOffice })}
+              />
+            </div>
           </Field>
           <Field id="arrangement-currency" label={m.currency} required error={errors.currency} help={m.currencyHelp}>
             <CurrencyPicker value={settings.currency} onChange={(currency) => setSettings({ ...settings, currency })} />

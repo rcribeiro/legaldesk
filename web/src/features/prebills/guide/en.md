@@ -242,7 +242,7 @@ A pre-bill ready for draft invoice or returned for changes can still be canceled
 The issue dialog says why and keeps **Issue draft invoices** disabled until it's fixed. Nothing is numbered when an issue is refused:
 
 - **A payor has no address.** Add one to the person's record; the draft keeps the address it was issued with.
-- **No billing office.** The drafts are numbered in the series of the pre-bill's billing office: the office of the matter whose fees the billing arrangement bills in the pre-bill's period, or else its first matter's office. Set the office on the matter.
+- **No billing office.** The drafts are numbered in the series of the pre-bill's billing office: the [billing office](/billing-arrangements) its arrangement had when the pre-bill was generated, which doesn't change during review. An arrangement without a billing office doesn't even generate a pre-bill; if you see this message, set the billing office on the arrangement, cancel the pre-bill and generate another.
 - **The office has no active draft invoice series.** Create one in Administration › Invoice series.
 - **Expenses on the pre-bill.** Pre-bills with expenses can't go to a draft invoice yet.
 - **The payor split came from the migration.** Generate the pre-bill again, so each payor's share is computed from its matters.

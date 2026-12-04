@@ -233,8 +233,8 @@ public sealed class InvoiceContactsApiTests(DatabaseFixture database)
             },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
 
-    private static Task<JsonObject> MatterAsync(HttpClient api, JsonObject client, string title, CancellationToken ct) =>
-        api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title }, ct).OkAsync(ct, HttpStatusCode.Created);
+    private static async Task<JsonObject> MatterAsync(HttpClient api, JsonObject client, string title, CancellationToken ct) =>
+        await api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, title }, ct).OkAsync(ct, HttpStatusCode.Created);
 
     private async Task<(ApiFactory Factory, HttpClient Api, CancellationToken Ct)> ApiAsync(string tenant)
     {

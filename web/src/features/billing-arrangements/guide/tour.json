@@ -203,6 +203,16 @@
           "optional": true
         },
         {
+          "target": "[data-tour='arrangement-billing-office']",
+          "title": { "pt-BR": "Escritório faturador", "en": "Billing office", "es": "Oficina de facturación" },
+          "body": {
+            "pt-BR": "O escritório que fatura a regra: numera as faturas na série dele e conta os vencimentos pelos feriados dele. Sem ele, a regra não fatura.",
+            "en": "The office that bills the arrangement: its invoices are numbered in that office's series and due dates follow its holidays. Without one, the arrangement can't bill.",
+            "es": "La oficina que factura el acuerdo: numera las facturas en su serie y cuenta los vencimientos según sus feriados. Sin ella, el acuerdo no factura."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='arrangement-exchange-rate-date']",
           "title": { "pt-BR": "Data do câmbio", "en": "Exchange rate date", "es": "Fecha del tipo de cambio" },
           "body": {

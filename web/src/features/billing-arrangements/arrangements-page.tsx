@@ -29,6 +29,7 @@ import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
 import { ClientPicker } from "@/features/matters/client-picker";
+import { entryLabel, type ReferenceEntryPage } from "@/features/reference-lists/reference-lists";
 
 import { feeTypeName, type ArrangementPage, type ArrangementStatus, type FeeType } from "./api";
 import { billingMessages } from "./messages";
@@ -62,6 +63,8 @@ export function ArrangementsPage() {
   const first = result.status === "ok" ? keyset.withSummary(result.data) : null;
   const recovery = useCursorRecovery(result, keyset);
   const feeTypes = useApi<FeeType[]>("/api/fee-types");
+  // A firm has a few dozen offices: one page of them, inactive ones included (an arrangement may keep one).
+  const offices = useApi<ReferenceEntryPage>("/api/reference-lists/offices?pageSize=100&sort=name");
   const clientName = useApi<{ code: string; person: { name: string } }>(
     values.clientId ? `/api/clients/${values.clientId}` : null,
   );
@@ -70,10 +73,13 @@ export function ArrangementsPage() {
   const canEdit = can("billing-arrangements.edit");
   const typeOptions =
     feeTypes.status === "ok" ? feeTypes.data.map((t) => ({ value: t.id, label: feeTypeName(t, locale) })) : [];
+  const officeOptions =
+    offices.status === "ok" ? offices.data.items.map((o) => ({ value: o.id, label: entryLabel(o, locale) })) : [];
   const advanced: FilterField[] = [
     { key: "code", label: m.code, type: "code" },
     { key: "name", label: m.name, type: "text" },
     { key: "feeTypeId", label: m.feeType, type: "reference", options: typeOptions, nullable: true },
+    { key: "billingOfficeId", label: m.billingOffice, type: "reference", options: officeOptions, nullable: true },
     { key: "currency", label: m.currency, type: "code" },
     { key: "active", label: m.active, type: "boolean" },
     { key: "instalmentsNeedApproval", label: m.instalmentsNeedApproval, type: "boolean" },
@@ -225,6 +231,7 @@ export function ArrangementsPage() {
                 {th("name", m.name)}
                 <Th>{m.client}</Th>
                 <Th>{m.feeType}</Th>
+                <Th>{m.billingOffice}</Th>
                 {th("currency", m.currency)}
                 <Th>{m.mattersInForce}</Th>
                 <Th>{m.status}</Th>
@@ -235,7 +242,7 @@ export function ArrangementsPage() {
             </thead>
             <tbody>
               {result.status === "error" ? null : result.status !== "ok" ? (
-                <SkeletonRows columns={8} />
+                <SkeletonRows columns={9} />
               ) : (
                 result.data.items.map((x) => (
                   <tr key={x.id} className={x.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
@@ -252,6 +259,7 @@ export function ArrangementsPage() {
                       <span className="tabular-nums">{x.client.code}</span> · {x.client.name}
                     </Td>
                     <Td>{x.feeType ? feeTypeName(x.feeType, locale) : "—"}</Td>
+                    <Td>{x.billingOffice ? entryLabel(x.billingOffice, locale) : "—"}</Td>
                     <Td>{x.currency}</Td>
                     <Td className="tabular-nums">{count(x.matters)}</Td>
                     <Td>

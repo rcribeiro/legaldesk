@@ -29,7 +29,7 @@ namespace LegalDesk.Modules.Billing.Application.Invoices;
 /// unit's outcome is written in the commit transaction itself, so a run that dies after the commit is never reported refused or not run.
 /// </summary>
 internal sealed class DraftInvoiceIssuer(
-    BillingDbContext db, IPersonDirectory persons, IMatterDirectory matters, IBusinessDays businessDays, ITenantSettings settings, BillingClock clock,
+    BillingDbContext db, IPersonDirectory persons, IBusinessDays businessDays, ITenantSettings settings, BillingClock clock,
     ILogger<DraftInvoiceIssuer> log) : IJobHandler
 {
     public const string Kind = "invoice-issue";
@@ -349,7 +349,7 @@ internal sealed class DraftInvoiceIssuer(
         }
 
         // The billing office, its calendar and the Payment Terms (§3.5 "For Issuance"); the dialog's preview reads the same.
-        var dates = await IssueTerms.LoadAsync(db, matters, businessDays, settings, prebill, issuance.CreatedAt, ct);
+        var dates = await IssueTerms.LoadAsync(db, businessDays, settings, prebill, issuance.CreatedAt, ct);
         if (dates.OfficeId is not { } officeId)
         {
             return Prepared.Refused(IssueTerms.NoBillingOffice);

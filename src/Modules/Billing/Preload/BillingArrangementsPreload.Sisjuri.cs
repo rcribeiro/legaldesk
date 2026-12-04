@@ -53,7 +53,7 @@ internal sealed partial class BillingArrangementsPreload
     [
         .. Columns("RCR.PASTA", "COD_CLIENTE", "PASTA", "PASTAMAEFILHO", "CONTRATO", "PASTABELADO", "PASTADESPESA", "COBRARTABELADO", "DESPESAS", "DESCPADRAO",
             "COD_ENDERECO", "MOEDA", "TITULO", "TPCOBHORA", "TPCOBFIXO", "TPCOBNCOBRAR", "TIPOCOBEXCE", "EXCEDENTEFIXO", "VALORLIMITEHORA", "PERCOBEXCEDENTE",
-            "LIMHORADESC", "VALORBASE", "VALORATUALIZADO", "MOEDALIMITEHORA", "SALDOINICIALHORA", "VALORLIMITEFAT", "ENC_HONOR", "ENC_DESP"),
+            "LIMHORADESC", "VALORBASE", "VALORATUALIZADO", "MOEDALIMITEHORA", "SALDOINICIALHORA", "VALORLIMITEFAT", "ENC_HONOR", "ENC_DESP", "ORGNCODIG"),
         .. Columns("SSJR.CAD_MULTIPAYER_PASTA", "COD_CLIENTE", "PASTA", "COD_ENDERECO", "PERCENTUAL"),
         .. Columns("RCR.COPIAFATURA", "CFANCODCLIENTE", "CFANCODPASTA", "CFANCODENDERECO"),
         // SISJURI's instalments (prebill-emission.md §6.1.1); DATAATUALIZACAO, TIPO_FATURA and EXITO's success-fee rows wait for milestone 3.
@@ -85,6 +85,7 @@ internal sealed partial class BillingArrangementsPreload
         await LoadCorrectionReferencesAsync(context, ct);
         var codes = new LegacyCodes(context.Source); // one per run: each Client read once
         var feeTypes = context.DryRun ? [] : await db.FeeTypes.AsNoTracking().ToDictionaryAsync(t => t.Code, t => t.Id, StringComparer.OrdinalIgnoreCase, ct);
+        _offices ??= await LegacyOffices.LoadAsync(context, referenceLists, context.DryRun, ct);
 
         // Pages of whole Clients of at least CasosPerBatch Casos, each read by its own short query (no cursor held across the run).
         var pages = new List<List<string>>();
@@ -113,7 +114,7 @@ internal sealed partial class BillingArrangementsPreload
                 SELECT p.cod_cliente, p.pasta, p.pastamaefilho, p.contrato, p.pastabelado, p.pastadespesa, p.cobrartabelado, p.despesas, p.descpadrao,
                        p.cod_endereco, p.moeda, p.idioma, p.idioma_carta_cob, p.titulo, p.tpcobhora, p.tpcobfixo, p.tpcobncobrar, p.tipocobexce,
                        p.excedentefixo, p.valorlimitehora, p.percobexcedente, p.limhoradesc, p.valorbase, p.valoratualizado, p.moedalimitehora,
-                       p.saldoinicialhora, p.valorlimitefat, p.enc_honor, p.enc_desp, p.moedacond, p.percobfixo,
+                       p.saldoinicialhora, p.valorlimitefat, p.enc_honor, p.enc_desp, p.moedacond, p.percobfixo, p.orgncodig,
                        TO_CHAR(p.datarefini, 'YYYY-MM-DD') AS datarefini, TO_CHAR(p.datareffim, 'YYYY-MM-DD') AS datareffim,
                        TO_CHAR(p.data_venc, 'YYYY-MM-DD') AS data_venc, TO_CHAR(p.data_base, 'YYYY-MM-DD') AS data_base,
                        TO_CHAR(p.dataatualizacao, 'YYYY-MM-DD') AS dataatualizacao, p.tipocorrecao, p.indiceconv, p.tabelaconv, p.percorrecao,
@@ -319,6 +320,12 @@ internal sealed partial class BillingArrangementsPreload
                     report.Problem(LegacyCurrencies.NotIso, group.Mother.Key); // as the Pre-load will (the scan predicts Indicators' mapping)
                 }
 
+                // The billing office: one the legacy has no office for is a Problem already (the scan can't see Legal's Offices yet).
+                if (group.Mother.BillingOffice is { } number)
+                {
+                    BillingOffice(report, group.Mother.Key, number.ToString(CultureInfo.InvariantCulture), _offices!.ByNumber(number, dryRun: true));
+                }
+
                 // The fixed-fee terms' Data Issues, as the Pre-load will raise them (indexes: the codes the Indicators Pre-load will bring).
                 foreach (var (issue, value) in FixedTermsFor(group.Mother, FeeTypeFor(group.Mother)).Issues)
                 {
@@ -451,6 +458,12 @@ internal sealed partial class BillingArrangementsPreload
             {
                 Find(mother.Key, MatterPayorIssues.MethodTermsInvalid, invalidTerms);
             }
+
+            // The billing office from the mother's ORGNCODIG (spec §8), never the Matter's Office (PASTA.ESCRITORIO): none, or one not
+            // brought over, keeps the arrangement's.
+            var billingOffice = mother.BillingOffice is { } officeNumber
+                ? BillingOffice(report, mother.Key, officeNumber.ToString(CultureInfo.InvariantCulture), _offices!.ByNumber(officeNumber, dryRun: false))
+                : null;
             BillingArrangement arrangement;
             if (members.Count > 1)
             {
@@ -464,7 +477,8 @@ internal sealed partial class BillingArrangementsPreload
                         ?? [new PayorData(client.PersonId, null, 100m)];
                     arrangement = BillingArrangement.Create(motherMatter.ClientId, (nextCode++).ToString("D4", CultureInfo.InvariantCulture),
                         new ArrangementData(GroupName(mother), feeType, currency ?? BillingArrangement.DefaultCurrency, BillingArrangement.DefaultLanguage, null, null, null,
-                            FixedFee: terms.FixedFee, Presentation: presentation, Excess: terms.Excess, Minimum: terms.Minimum, Caps: terms.Caps), initial, Actor, now);
+                            FixedFee: terms.FixedFee, Presentation: presentation, Excess: terms.Excess, Minimum: terms.Minimum, Caps: terms.Caps)
+                        { BillingOfficeId = billingOffice }, initial, Actor, now);
                     arrangement.SetLegacyKey(GroupSource, group.LegacyKey);
                     arrangement.MarkCapsFromPreload(terms.CapsFromPreload);
                     if (shares is not null)
@@ -476,7 +490,7 @@ internal sealed partial class BillingArrangementsPreload
                     touched.Add(arrangement.Id);
                     report.CountCreated();
                 }
-                else if (Apply(arrangement, GroupName(mother), feeType, currency, presentation, shares, terms, now))
+                else if (Apply(arrangement, GroupName(mother), feeType, currency, billingOffice, presentation, shares, terms, now))
                 {
                     touched.Add(arrangement.Id);
                     report.CountUpdated();
@@ -491,7 +505,7 @@ internal sealed partial class BillingArrangementsPreload
             else if (own.TryGetValue(legacyOf[members[0].Key], out arrangement!))
             {
                 // A Caso alone: its Matter's own arrangement takes the Caso's settings (and bills again if a past run grouped it).
-                if (Apply(arrangement, arrangement.Name, feeType, currency, null, shares, terms, now))
+                if (Apply(arrangement, arrangement.Name, feeType, currency, billingOffice, null, shares, terms, now))
                 {
                     touched.Add(arrangement.Id);
                 }
@@ -509,6 +523,7 @@ internal sealed partial class BillingArrangementsPreload
                 continue; // no own arrangement: Legal's step reported the Matter
             }
 
+            CheckOffice(arrangement, mother.Key, "ORGNCODIG", mother.BillingOffice?.ToString(CultureInfo.InvariantCulture));
             var currencyChecks = (arrangement.CurrencyCheck, arrangement.CapCurrencyCheck);
             CheckCurrencies(report, arrangement, mother.Key, _sisjuriCurrencies, settle: true,
                 ("MOEDA", mother.Currency, ArrangementCurrencyField.Currency), ("MOEDALIMITEHORA", mother.CapCurrency, ArrangementCurrencyField.CapCurrency));
@@ -576,8 +591,8 @@ internal sealed partial class BillingArrangementsPreload
     /// writes nothing). Payors are left as they are when <paramref name="payors"/> is null or a User changed them; a Payor that stays keeps
     /// its address, PO number and overrides.
     /// </summary>
-    private static bool Apply(BillingArrangement arrangement, string name, Guid? feeType, string? currency, PresentationData? presentation, List<PayorData>? payors,
-        MethodTermsSet terms, DateTimeOffset now)
+    private static bool Apply(BillingArrangement arrangement, string name, Guid? feeType, string? currency, Guid? billingOffice, PresentationData? presentation,
+        List<PayorData>? payors, MethodTermsSet terms, DateTimeOffset now)
     {
         // A later run whose legacy Payors give nothing (none brought over, or a Person twice) hands the Payors back to Legal's step,
         // which restores the Matter's single legacy Payor from the next run; Payors a User changed stay the User's.
@@ -599,11 +614,13 @@ internal sealed partial class BillingArrangementsPreload
         }
 
         var data = new ArrangementData(name, feeType ?? arrangement.FeeTypeId, currency ?? arrangement.Currency, arrangement.InvoiceLanguage, arrangement.CoverLetterLanguage,
-            arrangement.Narrative, arrangement.Notes, FixedFee: terms.FixedFee, Presentation: presentation, Excess: terms.Excess, Minimum: terms.Minimum, Caps: terms.Caps);
+            arrangement.Narrative, arrangement.Notes, FixedFee: terms.FixedFee, Presentation: presentation, Excess: terms.Excess, Minimum: terms.Minimum, Caps: terms.Caps)
+        { BillingOfficeId = billingOffice };
         // Compared as sets (Person and share, sorted): the database returns owned rows in no particular order.
         var samePayors = payors is null || (payors.Select(p => (p.PersonId, p.Share)).Order().SequenceEqual(arrangement.Payors.Select(p => (p.PersonId, p.Share)).Order())
             && payors.All(p => p.Contacts is null || arrangement.Payors.First(a => a.PersonId == p.PersonId).Contacts.Select(c => c.PersonId).Order().SequenceEqual(p.Contacts.Select(c => c.PersonId).Order())));
         var same = BillingArrangement.Normalize(name) == arrangement.Name && data.FeeTypeId == arrangement.FeeTypeId && data.Currency == arrangement.Currency
+            && (billingOffice is null || billingOffice == arrangement.BillingOfficeId)
             && (presentation is null || (presentation.Mode == arrangement.Presentation && presentation.PresentedAsMatterId == arrangement.PresentedAsMatterId))
             && terms.Excess == arrangement.Excess && terms.Minimum == arrangement.Minimum && terms.Caps == arrangement.Caps
             && (terms.FixedFee is null || terms.FixedFee == arrangement.FixedFee)
@@ -945,6 +962,7 @@ internal sealed partial class BillingArrangementsPreload
             ["IDIOMA_CARTA_COB"] = c.LetterLanguage ?? "",
             ["ENC_HONOR"] = c.FeesStopped ? "S" : "N",
             ["ENC_DESP"] = c.ExpensesStopped ? "S" : "N",
+            ["ORGNCODIG"] = c.BillingOffice?.ToString(CultureInfo.InvariantCulture) ?? "",
         };
         if (payors is not null)
         {
@@ -1004,6 +1022,12 @@ internal sealed partial class BillingArrangementsPreload
         public string? FixedDescription { get; init; }
 
         /// <summary>
+        /// "Escritório que será faturado" (<c>ORGNCODIG</c>): the office SISJURI's pré-fatura takes from the billing Caso and numbers the
+        /// invoice in (spec §8). Not <c>ESCRITORIO</c>, the Caso's own office, which became the Matter's Office. Null on a provisional Caso.
+        /// </summary>
+        public long? BillingOffice { get; init; }
+
+        /// <summary>
         /// Billing Stopped as SISJURI flags it (BA §4.4): <c>ENC_HONOR</c> stops fees; <c>ENC_DESP</c> stops expenses and flat-fee services, as
         /// SISJURI's own sync maps it to LegalDesk 12 (<c>CContratos_SSJR</c>, S05:35028-35087). Success fees have no flag.
         /// </summary>
@@ -1042,6 +1066,7 @@ internal sealed partial class BillingArrangementsPreload
                 OpenEnded = Text(values, "PARCELAFIXA")?.Trim() == "S",
                 AtMatterEnd = Text(values, "FINALCASO")?.Trim() == "S",
                 FixedDescription = Text(values, "DESCRICAORELAT"),
+                BillingOffice = Number("ORGNCODIG") is { } office ? (long)office : null,
             };
 
             DateOnly? Day(string column) => Text(values, column) is { } t ? DateOnly.ParseExact(t.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture) : null;

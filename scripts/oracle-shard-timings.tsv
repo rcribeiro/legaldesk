@@ -71,6 +71,7 @@ MatterReviewRouteTests	52
 MatterSearchApiTests	486
 Migration.Tests/BillingArrangementsPreloadTests	87
 Migration.Tests/BillingCurrenciesPreloadTests	100
+Migration.Tests/BillingOfficePreloadTests	90
 Migration.Tests/ClientsAndMattersPreloadTests	236
 Migration.Tests/FavoriteMattersPreloadTests	106
 Migration.Tests/FirmHolidaysPreloadTests	94

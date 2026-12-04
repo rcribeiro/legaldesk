@@ -137,8 +137,8 @@ public sealed class ArrangementDiscountsApiTests(DatabaseFixture database)
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
 
-    private static Task<JsonObject> MatterAsync(HttpClient api, JsonObject client, string title, CancellationToken ct) =>
-        api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title, openedOn = "2026-11-03" }, ct).OkAsync(ct, HttpStatusCode.Created);
+    private static async Task<JsonObject> MatterAsync(HttpClient api, JsonObject client, string title, CancellationToken ct) =>
+        await api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, title, openedOn = "2026-11-03" }, ct).OkAsync(ct, HttpStatusCode.Created);
 
     private async Task<(ApiFactory Factory, HttpClient Api, CancellationToken Ct)> ApiAsync(string tenant)
     {

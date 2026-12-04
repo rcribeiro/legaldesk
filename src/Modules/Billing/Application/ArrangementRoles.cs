@@ -138,7 +138,12 @@ internal sealed class MatterBillingSetup(
         }
 
         var name = (await FreeNamesAsync([(matter.ClientId, OwnName(matter.Number, matter.Title))], ct))[0];
-        var data = new ArrangementData(name, await DefaultFeeTypeAsync(ct), BillingArrangement.DefaultCurrency, BillingArrangement.DefaultLanguage, null, null, null);
+        // The billing office is the Matter's Office (BA §1.3: copied from the Client once the Client has one); none leaves the arrangement
+        // not ready to bill (billing-office missing) until a User sets it.
+        var data = new ArrangementData(name, await DefaultFeeTypeAsync(ct), BillingArrangement.DefaultCurrency, BillingArrangement.DefaultLanguage, null, null, null)
+        {
+            BillingOfficeId = matter.OfficeId,
+        };
         var code = (await db.NextAsync(BillingArrangementService.CodeCounter, ct)).ToString(CultureInfo.InvariantCulture);
         var now = clock.Now;
         var arrangement = BillingArrangement.Create(matter.ClientId, code, data, [new PayorData(matter.ClientPersonId, matter.ClientMainAddressId, 100m)], user, now);
@@ -178,7 +183,7 @@ internal sealed class MatterBillingSetup(
 
         var main = (await persons.AddressesAsync([client.PersonId], ct)).GetValueOrDefault(client.PersonId)?.FirstOrDefault(a => a.Main)?.Id;
         var arrangementId = await CreateOwnAsync(
-            new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, matter.ClientId, client.PersonId, main), CoverageCheck.SystemUser, ct);
+            new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, matter.ClientId, client.PersonId, main, OfficeId: matter.OfficeId), CoverageCheck.SystemUser, ct);
 
         // The issue that tells the billing team is saved with the arrangement, in one transaction: if either fails, neither is
         // kept and the next check tries again.

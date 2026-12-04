@@ -343,7 +343,7 @@ public sealed class PrebillConversionApiTests(DatabaseFixture database)
             var matters = new List<string>();
             for (var i = 1; i <= 7; i++)
             {
-                matters.Add(await Id(Api.PostAsJsonAsync("/api/matters", new { clientId = client, title = $"Caso Fictício {i}", openedOn = "2026-01-05" }, Ct)));
+                matters.Add(await Id(Api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(Api), clientId = client, title = $"Caso Fictício {i}", openedOn = "2026-01-05" }, Ct)));
             }
 
             M1 = matters[0];

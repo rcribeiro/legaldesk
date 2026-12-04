@@ -420,6 +420,55 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     }
 
     [Fact(Timeout = 180_000)]
+    public async Task The_Pre_bill_freezes_its_arrangements_billing_office_and_one_without_an_office_is_refused()
+    {
+        var s = await SetupAsync("pe_office");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 60);
+        var arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
+        var id = Guid.Parse((string)arrangement["id"]!);
+        var office = Guid.Parse((string)arrangement["billingOffice"]!["id"]!);
+
+        // An arrangement that lost its office behind the status it shows (a defensive guard, BA §1): Billing Issue no-billing-office.
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.Where(a => a.Id == id)
+                .ExecuteUpdateAsync(u => u.SetProperty(a => a.BillingOfficeId, (Guid?)null), ct);
+        }
+
+        var batch = await s.BatchAsync(new { arrangementIds = new[] { id.ToString() }, feesTo = "2026-10-31" });
+        var issues = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?batchId={batch}", ct))!["items"]!.AsArray();
+        Assert.Contains(issues, i => (string)i!["code"]! == "no-billing-office" && (string)i["arrangement"]!["id"]! == id.ToString());
+        Assert.Equal(0, (int?)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}", ct))!["outcomes"]!["Generated"] ?? 0);
+
+        // With its office back, the Pre-bill freezes it: a later change of the arrangement's office doesn't move it.
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.Where(a => a.Id == id)
+                .ExecuteUpdateAsync(u => u.SetProperty(a => a.BillingOfficeId, office), ct);
+        }
+
+        await s.BatchAsync(new { arrangementIds = new[] { id.ToString() }, feesTo = "2026-10-31" });
+        var row = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]![0]!;
+        Assert.Equal(office.ToString(), (string)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}", ct))!["billingOfficeId"]!);
+        var other = (string)(await s.Api.PostAsJsonAsync("/api/reference-lists/offices", new { code = "TST-RJ", name = "Unidade RJ de teste" }, ct)
+            .OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
+        await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{id}", new
+        {
+            version = (int)arrangement["version"]!,
+            name = (string)arrangement["name"]!,
+            feeTypeId = (string?)arrangement["feeType"]?["id"],
+            currency = (string)arrangement["currency"]!,
+            invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
+            payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+            billingOfficeId = other,
+        }, ct).OkAsync(ct);
+        Assert.Equal(office.ToString(), (string)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}", ct))!["billingOfficeId"]!);
+    }
+
+    [Fact(Timeout = 180_000)]
     public async Task Billing_Issues_are_collected_per_arrangement_and_never_stop_the_others()
     {
         var s = await SetupAsync("pe_issues");
@@ -756,7 +805,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         // arrangements' mismatches are shown on M1 (one issue per code, Matter, Item Kind and month).
         var a = (string)(await s.Api.OwnArrangementAsync(s.M1, ct))["id"]!;
         var hourly = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "HORA")!["id"]!;
-        var b = (string)(await s.Api.PostAsJsonAsync("/api/billing-arrangements", new { clientId = s.Client, name = "Mensal", feeTypeId = hourly }, ct)
+        var b = (string)(await s.Api.PostAsJsonAsync("/api/billing-arrangements", new { billingOfficeId = await StaffReferences.OfficeAsync(s.Api), clientId = s.Client, name = "Mensal", feeTypeId = hourly }, ct)
             .OkAsync(ct, HttpStatusCode.Created))["id"]!;
         await s.Api.PostAsJsonAsync($"/api/matters/{s.M1}/billing-coverage/move", new { itemKind = "Fees", arrangementId = b, fromMonth = "2026-10-01", reason = "Novo contrato" }, ct)
             .OkAsync(ct);
@@ -1404,9 +1453,9 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct), ct);
         await api.PutAsJsonAsync($"/api/clients/{client}/rate-default", new { version = 0, rateTableId = table }, ct).OkAsync(ct);
-        var m1 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Consultoria Fictícia", openedOn = "2026-01-05" }, ct), ct);
-        var m2 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Contencioso Fictício", openedOn = "2026-01-05" }, ct), ct);
-        var m3 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Tributário Fictício", openedOn = "2026-01-05" }, ct), ct);
+        var m1 = await Id(api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = client, title = "Consultoria Fictícia", openedOn = "2026-01-05" }, ct), ct);
+        var m2 = await Id(api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = client, title = "Contencioso Fictício", openedOn = "2026-01-05" }, ct), ct);
+        var m3 = await Id(api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = client, title = "Tributário Fictício", openedOn = "2026-01-05" }, ct), ct);
         var activity = await Id(api.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct), ct);
         return new Setup(baseFactory, factory, api, ct, tenant, table, client, m1, m2, m3, sr, est, cf, es, activity);
     }

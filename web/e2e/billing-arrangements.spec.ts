@@ -62,7 +62,10 @@ test("a Tenant Admin splits a matter's arrangement between two payors and bills 
   // Its own arrangement, from the Billing card.
   await page.getByRole("region", { name: "Faturamento" }).getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria dividida");
-  await expect(page.getByTestId("arrangement-status")).toContainText("Pronta para faturar");
+  // A Matter opened with no Office gives its arrangement no billing office: it can't bill until one is chosen.
+  await expect(page.getByTestId("arrangement-status")).toContainText("Incompleta");
+  await page.getByRole("combobox", { name: "Escritório faturador" }).fill("SP-DEMO");
+  await page.getByRole("option", { name: /SP-DEMO/ }).click();
 
   // 60% + 30% is refused; 60% + 40% is accepted.
   await page.getByRole("searchbox", { name: /Adicionar pagador/ }).fill(payor);
@@ -87,6 +90,8 @@ test("a Tenant Admin splits a matter's arrangement between two payors and bills 
   await page.getByRole("option", { name: new RegExp(client) }).click();
   await page.getByRole("textbox", { name: "Nome" }).fill(`Despesas ${stamp}`);
   await page.getByRole("combobox", { name: "Tipo de honorário" }).selectOption({ index: 1 });
+  await page.getByRole("combobox", { name: "Escritório faturador" }).fill("SP-DEMO");
+  await page.getByRole("option", { name: /SP-DEMO/ }).click();
   await page.getByRole("button", { name: "Salvar regra" }).click();
   await expect(page.getByTestId("arrangement-status")).toContainText("Incompleta");
   await expect(page.getByText("nenhum caso coberto neste mês")).toBeVisible();
