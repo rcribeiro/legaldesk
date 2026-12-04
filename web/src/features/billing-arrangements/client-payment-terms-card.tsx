@@ -179,8 +179,9 @@ function Terms({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
               onChange={(e) => setDays({ ...shownDays, foreign: e.target.value })}
             />
           </Field>
-          {canEdit && (
-            <Button type="submit" variant="outline" size="sm" disabled={busy || days === null}>
+          {/* Shown once a day is changed, like an inline edit: the Client page keeps a single Salvar until then. */}
+          {canEdit && days !== null && (
+            <Button type="submit" variant="outline" size="sm" disabled={busy}>
               <Icon name="save" /> {m.saveDays}
             </Button>
           )}
