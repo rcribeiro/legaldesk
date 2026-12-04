@@ -72,3 +72,15 @@ test("a pre-bill's help opens at the page overview, whose links open the whole g
     panel.getByTestId("help-whole-guide").getByRole("heading", { name: "Gerar pré-faturas" }),
   ).toBeInViewport();
 });
+
+// A filter's help stays off the row but is one keyboard press away, next to its label.
+test("a filter's help opens from the info button next to its label", async ({ page }) => {
+  await signIn(page, "diego.billing");
+  await page.goto("/time-entries/matter-review");
+  const info = page.getByRole("button", { name: "Sobre De" });
+  await info.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toContainText("Primeiro dia do trabalho lançado que entra na revisão.");
+  await page.keyboard.press("Escape");
+  await expect(info).toBeFocused();
+});

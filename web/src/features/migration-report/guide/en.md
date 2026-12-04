@@ -28,7 +28,7 @@ During the pre-load, LegalDesk also redoes the arithmetic of SISJURI's prebills:
 - **same amounts**: the arithmetic matches to the cent;
 - **explained** (warnings): a cent between payors (SISJURI rounded each payor's share on its own; here the shares always add up to the total and the leftover cent goes to the largest share); a cent of a discount spread over matters, which SISJURI didn't give back; fees typed at billing, when the amount computed here is what SISJURI had computed before it was typed over; a standard discount that changed after the prebill; and differences that come only from entries whose value the time value check already explained;
 - **to check**: an entry on the prebill that wasn't brought over, a LegalDesk 12 review that hadn't reached SISJURI yet, a matter total that differs from the sum of its entries, time values still to check, or any other difference;
-- **not checked**: pre-bills this version doesn't recompute yet, counted only: mixed fees, flat fees not yet invoiced, flat-fee services, a cap on a flat fee, entries in another currency (conversion), matters that weren't brought over, or pre-bills with no fees.
+- **not checked**: pre-bills this version doesn't recompute yet, counted only: mixed fees, flat fees not yet invoiced, flat-fee services, a cap on a flat fee, entries in another currency (conversion), a flat fee on a matter that wasn't brought over, or pre-bills with no fees.
 
 An invoiced flat-fee pre-bill is checked on the installments it billed; the time linked to it was billed at zero, with the installment.
 

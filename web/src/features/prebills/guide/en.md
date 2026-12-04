@@ -13,7 +13,7 @@ Under **Billing › Pre-bills**, the tabs separate the pre-bills, each with its 
 - **Reviewed**: those with every matter done, with or without restrictions.
 - **Canceled** and **All**.
 
-Filter by client, arrangement or **Period through**; [generate new pre-bills](#generate-pre-bills) with **Generate pre-bills** and [export](#export) the list with **Export**. Click a pre-bill's number to open it.
+Filter by client, arrangement or **Period through**; [generate new pre-bills](#generate-pre-bills) with **Generate pre-bills** and [export](#export) the list with **Export** (on every tab but **My reviews**). Click a pre-bill's number to open it.
 
 ## Generate pre-bills
 
@@ -122,17 +122,6 @@ A pre-bill is always in the arrangement's currency. When something on it is in a
 - **A payor** invoiced in another currency: the **Payors** tab shows the amount in that currency below the net.
 
 The rate is saved on the pre-bill: reviewing the pre-bill does not change it.
-
-## The pre-bill page
-
-When you open a pre-bill you see, from top to bottom:
-
-- its status, period and arrangement, with **Cancel pre-bill** ([Cancel a pre-bill](#cancel-a-pre-bill)); the button is disabled, saying why, when you can't cancel;
-- the totals and the largest payors ([Discounts and payors](#discounts-and-payors)) and, when another currency is involved, the exchange rates used ([Another currency and exchange rates](#another-currency-and-exchange-rates));
-- **Matters by status**, how many matters are at each review stage, and **My matters**, those waiting for you;
-- the **Matters**, **Timekeepers**, **Payors**, **Instructions** and **History** tabs ([Matters, timekeepers and history](#matters-timekeepers-and-history)), with **Export entries** next to them ([Export](#export)).
-
-On the **Matters** tab, the **Status** filter shows every matter or only the **Open** ones (not started, in review and returned), and the **Reviewer** filter shows anyone's or only **My matters**, those you review. Tick matters to mark them done or delegate them at once, and open a matter to review its entries ([Review the matters](#review-the-matters)).
 
 ## Matters, timekeepers and history
 

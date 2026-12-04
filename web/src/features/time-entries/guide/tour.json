@@ -574,9 +574,9 @@
             "es": "Por revisar, Revisados, Todos"
           },
           "body": {
-            "pt-BR": "As abas separam os casos pela situação dos lançamentos no período e mostram quantos lançamentos há em cada uma.",
-            "en": "The tabs sort the matters by the state of their entries in the period and show how many entries each has.",
-            "es": "Las pestañas separan los asuntos según la situación de sus registros en el período y muestran cuántos registros hay en cada una."
+            "pt-BR": "As abas separam os casos pela situação dos lançamentos no período; o número de cada aba conta lançamentos, e não aparece quando você revisa muitos casos sem escolher um cliente.",
+            "en": "The tabs sort the matters by the state of their entries in the period; each tab's number counts entries, and it doesn't show when you review many matters without choosing a client.",
+            "es": "Las pestañas separan los asuntos según la situación de sus registros en el período; el número de cada pestaña cuenta registros, y no aparece cuando revisas muchos asuntos sin elegir un cliente."
           }
         },
         {

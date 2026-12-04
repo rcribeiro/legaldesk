@@ -4,6 +4,8 @@ import { useI18n } from "@/i18n/i18n";
 import { defineMessages } from "@/i18n/locale";
 import { cn } from "@/lib/utils";
 
+import { FieldHelpTip } from "./field-help-tip";
+
 const fieldMessages = defineMessages({
   "pt-BR": { changed: "(alterado, não salvo)" },
   en: { changed: "(changed, not saved)" },
@@ -64,8 +66,8 @@ function Field({
   required?: boolean;
   help?: string;
   /**
-   * The help is read by screen readers and listed in the help panel, but not shown under the control: for compact filter
-   * bars, where a line of text under one control would break the row.
+   * The help is not shown under the control, for compact filter bars where a line of text would break the row: an info
+   * button next to the label opens it (FieldHelpTip), screen readers read it with the control, and the help panel lists it.
    */
   quietHelp?: boolean;
   error?: string;
@@ -78,6 +80,20 @@ function Field({
   }>;
   className?: string;
 }) {
+  const labelElement = (
+    <label
+      htmlFor={id}
+      className="text-xs font-semibold tracking-[0.06em] text-foreground in-data-[density=compact]:text-[11px] in-data-[density=compact]:tracking-normal"
+    >
+      {label}
+      {required && (
+        <span aria-hidden="true" className="ml-0.5 text-destructive">
+          *
+        </span>
+      )}
+      {changed && <ChangedMark />}
+    </label>
+  );
   const describedBy = [help ? `${id}-help` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined;
   return (
     <div
@@ -85,18 +101,15 @@ function Field({
       data-field={id}
       data-changed={changed || undefined}
     >
-      <label
-        htmlFor={id}
-        className="text-xs font-semibold tracking-[0.06em] text-foreground in-data-[density=compact]:text-[11px] in-data-[density=compact]:tracking-normal"
-      >
-        {label}
-        {required && (
-          <span aria-hidden="true" className="ml-0.5 text-destructive">
-            *
-          </span>
-        )}
-        {changed && <ChangedMark />}
-      </label>
+      {quietHelp && help ? (
+        // The help stays off the row; the info button next to the label shows it to sighted users.
+        <div className="flex items-center gap-1">
+          {labelElement}
+          <FieldHelpTip label={label} help={help} />
+        </div>
+      ) : (
+        labelElement
+      )}
       {React.cloneElement(children, { id, "aria-invalid": !!error, "aria-describedby": describedBy, required })}
       {help && (
         <p

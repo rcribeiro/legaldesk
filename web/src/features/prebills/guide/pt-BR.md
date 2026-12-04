@@ -13,7 +13,7 @@ Em **Faturamento › Pré-faturas**, as abas separam as pré-faturas, cada uma c
 - **Revisadas**: as que têm todos os casos concluídos, com ou sem restrições.
 - **Canceladas** e **Todas**.
 
-Filtre por cliente, por regra ou por **Período até**; [gere novas pré-faturas](#gerar-pre-faturas) com **Gerar pré-faturas** e [exporte](#exportar) a lista com **Exportar**. Clique no número de uma pré-fatura para abri-la.
+Filtre por cliente, por regra ou por **Período até**; [gere novas pré-faturas](#gerar-pre-faturas) com **Gerar pré-faturas** e [exporte](#exportar) a lista com **Exportar** (em todas as abas menos **Minhas revisões**). Clique no número de uma pré-fatura para abri-la.
 
 ## Gerar pré-faturas
 
@@ -122,17 +122,6 @@ A pré-fatura é sempre na moeda da regra. Quando algo dela está em outra moeda
 - **Pagador** com faturas em outra moeda: a aba **Pagadores** mostra, abaixo do líquido, o valor na moeda dele.
 
 A taxa fica gravada na pré-fatura: revisar a pré-fatura não muda o câmbio.
-
-## A tela da pré-fatura
-
-Ao abrir uma pré-fatura você vê, de cima para baixo:
-
-- a situação, o período e a regra, com **Cancelar pré-fatura** ([Cancelar uma pré-fatura](#cancelar-uma-pre-fatura)); o botão fica desabilitado, dizendo por quê, quando você não pode cancelar;
-- os totais e os maiores pagadores ([Descontos e pagadores](#descontos-e-pagadores)) e, se houver outra moeda, as cotações usadas ([Outra moeda e câmbio](#outra-moeda-e-cambio));
-- **Casos por situação**, quantos casos estão em cada etapa da revisão, e **Meus casos**, os que esperam você;
-- as abas **Casos**, **Profissionais**, **Pagadores**, **Instruções** e **Histórico** ([Casos, profissionais e histórico](#casos-profissionais-e-historico)), com **Exportar lançamentos** ao lado ([Exportar](#exportar)).
-
-Na aba **Casos**, o filtro **Situação** mostra todos os casos ou só os **Em aberto** (pendentes, em revisão e devolvidos), e o filtro **Revisor** mostra todos ou só **Meus casos**, aqueles em que você é o revisor. Marque casos para concluí-los ou delegá-los de uma vez, e abra um caso para revisar os lançamentos dele ([Revisar os casos](#revisar-os-casos)).
 
 ## Casos, profissionais e histórico
 

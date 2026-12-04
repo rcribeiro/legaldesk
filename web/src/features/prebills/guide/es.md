@@ -13,7 +13,7 @@ En **Facturación › Prefacturas**, las pestañas separan las prefacturas, cada
 - **Revisadas**: las que tienen todos los asuntos concluidos, con o sin restricciones.
 - **Canceladas** y **Todas**.
 
-Filtra por cliente, por acuerdo o por **Período hasta**; [genera nuevas prefacturas](#generar-prefacturas) con **Generar prefacturas** y [exporta](#exportar) la lista con **Exportar**. Haz clic en el número de una prefactura para abrirla.
+Filtra por cliente, por acuerdo o por **Período hasta**; [genera nuevas prefacturas](#generar-prefacturas) con **Generar prefacturas** y [exporta](#exportar) la lista con **Exportar** (en todas las pestañas menos **Mis revisiones**). Haz clic en el número de una prefactura para abrirla.
 
 ## Generar prefacturas
 
@@ -122,17 +122,6 @@ La prefactura siempre está en la moneda del acuerdo. Cuando algo en ella está 
 - **Un pagador** facturado en otra moneda: la pestaña **Pagadores** muestra, debajo del neto, el importe en su moneda.
 
 El tipo queda guardado en la prefactura: revisar la prefactura no lo cambia.
-
-## La pantalla de la prefactura
-
-Al abrir una prefactura ves, de arriba abajo:
-
-- su estado, el período y el acuerdo, con **Cancelar prefactura** ([Cancelar una prefactura](#cancelar-una-prefactura)); el botón queda deshabilitado, diciendo por qué, cuando no puedes cancelar;
-- los totales y los mayores pagadores ([Descuentos y pagadores](#descuentos-y-pagadores)) y, si hay otra moneda, los tipos de cambio usados ([Otra moneda y tipo de cambio](#otra-moneda-y-tipo-de-cambio));
-- **Asuntos por estado**, cuántos asuntos hay en cada etapa de la revisión, y **Mis asuntos**, los que te esperan;
-- las pestañas **Asuntos**, **Profesionales**, **Pagadores**, **Instrucciones** e **Historial** ([Asuntos, profesionales e historial](#asuntos-profesionales-e-historial)), con **Exportar registros** al lado ([Exportar](#exportar)).
-
-En la pestaña **Asuntos**, el filtro **Estado** muestra todos los asuntos o solo los **Abiertos** (pendientes, en revisión y devueltos), y el filtro **Revisor** muestra todos o solo **Mis asuntos**, los que revisas. Marca asuntos para concluirlos o delegarlos a la vez, y abre un asunto para revisar sus registros ([Revisar los asuntos](#revisar-los-asuntos)).
 
 ## Asuntos, profesionales e historial
 

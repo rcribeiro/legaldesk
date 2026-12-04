@@ -28,7 +28,7 @@ Na pré-carga, o LegalDesk também refaz as contas das pré-faturas do SISJURI: 
 - **mesmos valores**: a conta deu igual, centavo a centavo;
 - **explicadas** (avisos): um centavo entre pagadores (o SISJURI arredondava a parte de cada pagador separadamente; aqui as partes sempre somam o total e o centavo que sobra vai para a maior parte); um centavo de um desconto distribuído entre casos, que o SISJURI não devolvia; honorários digitados na emissão, quando o valor calculado aqui é o que o SISJURI tinha calculado antes da digitação; desconto padrão que mudou depois da pré-fatura; e diferenças que vêm só de lançamentos cujo valor já foi explicado na conferência de valores das horas;
 - **a conferir**: um lançamento da pré-fatura que não foi trazido, uma revisão feita no LegalDesk 12 que ainda não tinha chegado ao SISJURI, um total de caso diferente da soma dos seus lançamentos, valores das horas ainda a conferir, ou qualquer outra diferença;
-- **fora da conferência**: pré-faturas que esta versão ainda não recalcula, apenas contadas: honorário misto, honorário fixo ainda não faturado, serviços tabelados, teto num honorário fixo, lançamentos em outra moeda (conversão), casos que não foram trazidos ou pré-faturas sem honorários.
+- **fora da conferência**: pré-faturas que esta versão ainda não recalcula, apenas contadas: honorário misto, honorário fixo ainda não faturado, serviços tabelados, teto num honorário fixo, lançamentos em outra moeda (conversão), honorário fixo de um caso que não foi trazido ou pré-faturas sem honorários.
 
 Uma pré-fatura de honorário fixo já faturada é conferida pelas parcelas que ela faturou; as horas ligadas a ela foram faturadas a zero, junto com a parcela.
 

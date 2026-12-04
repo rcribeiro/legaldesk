@@ -28,7 +28,7 @@ En la precarga, LegalDesk también rehace las cuentas de las prefacturas de SISJ
 - **mismos montos**: la cuenta coincide al centavo;
 - **explicadas** (avisos): un centavo entre pagadores (SISJURI redondeaba la parte de cada pagador por separado; aquí las partes siempre suman el total y el centavo sobrante va a la parte mayor); un centavo de un descuento distribuido entre asuntos, que SISJURI no devolvía; honorarios digitados al facturar, cuando el monto calculado aquí es el que SISJURI había calculado antes; un descuento estándar que cambió después de la prefactura; y diferencias que vienen solo de registros cuyo valor ya explicó el control del valor de las horas;
 - **a revisar**: un registro de la prefactura que no se trajo, una revisión hecha en LegalDesk 12 que aún no había llegado a SISJURI, un total de asunto distinto de la suma de sus registros, valores de las horas aún a revisar, o cualquier otra diferencia;
-- **fuera del control**: prefacturas que esta versión aún no recalcula, solo contadas: honorario mixto, honorario fijo aún no facturado, servicios tarifados, tope en un honorario fijo, registros en otra moneda (conversión), asuntos que no se trajeron o prefacturas sin honorarios.
+- **fuera del control**: prefacturas que esta versión aún no recalcula, solo contadas: honorario mixto, honorario fijo aún no facturado, servicios tarifados, tope en un honorario fijo, registros en otra moneda (conversión), honorario fijo de un asunto que no se trajo o prefacturas sin honorarios.
 
 Una prefactura de honorario fijo ya facturada se controla por las cuotas que facturó; las horas vinculadas a ella se facturaron en cero, junto con la cuota.
 
