@@ -78,6 +78,7 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
   await page.keyboard.press("?");
   await expect(page.getByTestId("lines-shortcuts")).toContainText("Enter: alterar o tempo revisado");
   await page.getByTestId("nav-all").click();
+  await page.getByTestId("all-view-matters").click(); // Casos: the summary, with the link to the batch
 
   // Cancel with a reason (a DS dialog, never the browser's prompt): confirmed by a banner and the new state.
   await page.getByTestId("prebill-more").click();
