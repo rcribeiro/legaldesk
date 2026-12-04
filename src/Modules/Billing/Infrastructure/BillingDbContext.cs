@@ -35,6 +35,9 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
     public DbSet<MatterRateTerms> MatterRateTerms => Set<MatterRateTerms>();
     public DbSet<ClientRateDefault> ClientRateDefaults => Set<ClientRateDefault>();
     public DbSet<ClientInstalmentLeadDays> ClientLeadDays => Set<ClientInstalmentLeadDays>();
+    public DbSet<InvoiceNumberingSeries> InvoiceSeries => Set<InvoiceNumberingSeries>();
+    public DbSet<InvoiceSeriesReservedRange> InvoiceSeriesReserved => Set<InvoiceSeriesReservedRange>();
+    public DbSet<InvoiceSeriesChange> InvoiceSeriesChanges => Set<InvoiceSeriesChange>();
     public DbSet<RateChange> RateChanges => Set<RateChange>();
     public DbSet<RateRule> RateRules => Set<RateRule>();
     public DbSet<TimeEntryValuation> Valuations => Set<TimeEntryValuation>();
@@ -456,6 +459,48 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
         leadDays.Property(d => d.UpdatedBy).HasMaxLength(200);
         leadDays.Property(d => d.Version).IsConcurrencyToken();
         leadDays.Ignore(d => d.Empty);
+
+        // Invoice Numbering Series (docs/specs/invoices.md §3.3). office_id references Legal's office (raw SQL in the migration, ADR-0031).
+        var series = modelBuilder.Entity<InvoiceNumberingSeries>();
+        series.ToTable(this.PortableTable("invoice_series"), t =>
+        {
+            t.HasAllowedValues<SeriesDocument>(this, "document");
+            t.HasAllowedValues<SeriesKind>(this, "kind");
+            t.HasRange(this, "first_number", 1, InvoiceNumberingSeries.MaxNumber);
+            t.HasRange(this, "next_number", 1, InvoiceNumberingSeries.MaxNumber + 1);
+        });
+        series.Property(x => x.Id).ValueGeneratedNever();
+        series.Property(x => x.Document).HasConversion<string>().HasMaxLength(20);
+        series.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+        series.Property(x => x.Prefix).HasMaxLength(InvoiceNumberingSeries.PrefixMaxLength);
+        series.Property(x => x.LegacyKey).HasMaxLength(100);
+        series.Property(x => x.CreatedBy).HasMaxLength(200);
+        series.Property(x => x.UpdatedBy).HasMaxLength(200);
+        series.Property(x => x.Version).IsConcurrencyToken();
+        series.Ignore(x => x.MinimumNext);
+        series.HasIndex(x => new { x.OfficeId, x.Document, x.Kind }).IsUnique();
+        series.HasIndex(x => x.LegacyKey).IsUnique(); // ADR-0016; native series have none
+        series.HasMany(x => x.Reserved).WithOne().HasForeignKey(r => r.SeriesId).OnDelete(DeleteBehavior.Cascade);
+        series.Navigation(x => x.Reserved).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        var reserved = modelBuilder.Entity<InvoiceSeriesReservedRange>();
+        reserved.ToTable(this.PortableTable("invoice_series_reserved"), t => t.HasCheckConstraint(
+            "CK_INVOICE_SERIES_RESERVED_RANGE", this.IsOracle() ? "RANGE_FROM <= RANGE_TO" : "range_from <= range_to"));
+        reserved.Property(x => x.Id).ValueGeneratedNever();
+        reserved.Property(x => x.From).HasPortableName(this, "range_from");
+        reserved.Property(x => x.To).HasPortableName(this, "range_to");
+        reserved.Property(x => x.Reason).HasMaxLength(InvoiceSeriesReservedRange.ReasonMaxLength);
+        reserved.Property(x => x.LegacyKey).HasMaxLength(100);
+        reserved.Property(x => x.CreatedBy).HasMaxLength(200);
+        reserved.HasIndex(x => new { x.SeriesId, x.From });
+
+        var seriesChange = modelBuilder.Entity<InvoiceSeriesChange>();
+        seriesChange.ToTable(this.PortableTable("invoice_series_change"));
+        seriesChange.Property(x => x.Id).ValueGeneratedNever();
+        seriesChange.Property(x => x.ChangedBy).HasMaxLength(200);
+        seriesChange.Property(x => x.Action).HasMaxLength(20);
+        seriesChange.Property(x => x.Detail).HasMaxLength(2000);
+        seriesChange.HasIndex(x => new { x.SeriesId, x.OccurredAt });
 
         // Rate Rules (ADR-0039). scope_id and target_id point to this module's tables or to other modules' (Client, Matter, Category,
         // Professional) depending on their kind, so they carry no foreign key; the service checks them on save.

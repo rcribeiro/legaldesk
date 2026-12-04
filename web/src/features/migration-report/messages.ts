@@ -86,6 +86,25 @@ export const migrationReportMessages = defineMessages({
     "entity:billing-arrangement": "Regras de faturamento",
     "entity:billing-group": "Agrupamentos de casos do SISJURI",
     "entity:fixed-fee-setting": "Preferências de honorário fixo do SISJURI",
+    "entity:invoice-series": "Séries de faturas (numeração do SISJURI)",
+    "problem:invoice-office-not-migrated":
+      "Escritório com faturas no SISJURI que não foi trazido: traga-o em Tabelas de apoio e rode de novo",
+    "problem:numbering-bands-invalid":
+      "Escritório com as três numerações separadas ligadas, o que o SISJURI não permite: corrija as preferências",
+    "problem:numbering-band-start-invalid":
+      "Numeração separada sem número inicial válido: corrija as preferências do escritório",
+    "divergence:legacy-number-in-reserved-range": "Faturas numeradas dentro de uma faixa reservada",
+    "divergence:legacy-number-in-reserved-range.help":
+      "O escritório (ao lado) tem faturas com números dentro de uma faixa reservada, feitas à mão no sistema anterior. Elas foram mantidas; a série pula a faixa inteira e continua depois do último número fora dela.",
+    "divergence:foreign-expenses-band-not-mapped": "Numeração de faturas de despesas em moeda estrangeira",
+    "divergence:foreign-expenses-band-not-mapped.help":
+      "O escritório (ao lado) numerava à parte as faturas só de despesas em moeda estrangeira. Aqui essas faturas usam a série de moeda estrangeira, que para antes dos números que o sistema anterior reservava a elas; as faturas de despesas ainda não são emitidas pela plataforma.",
+    "divergence:reserved-range-invalid": "Faixa reservada inválida no sistema anterior",
+    "divergence:reserved-range-invalid.help":
+      "O escritório tem uma faixa reservada (escritório/início/fim ao lado) que termina antes de começar ou começa abaixo de 1. Ela não foi trazida: se o escritório queria reservar esses números, crie a faixa certa em Administração › Séries de faturas.",
+    "divergence:reserved-range-overlap": "Faixas reservadas que se sobrepõem",
+    "divergence:reserved-range-overlap.help":
+      "Esta faixa reservada (escritório/início/fim ao lado) se sobrepõe a outra da mesma série. Ela foi trazida; os números em comum são pulados uma vez só. Se quiser, remova a sobra em Administração › Séries de faturas.",
     "entity:fixed-fee-instalment": "Parcelas de honorário fixo",
     "entity:legacy-prebill": "Pré-faturas do sistema anterior",
     "entity:work-group": "Grupos de trabalho",
@@ -313,6 +332,7 @@ export const migrationReportMessages = defineMessages({
       "O caso (ao lado) tem limite por fatura e faz parte de um grupo de limite com vários pagadores. O SISJURI só usava o saldo de faturas anteriores em faturas de um pagador; aqui ele é usado em toda pré-fatura e dividido entre os pagadores.",
     "decision:spec:billing-methods-m3": "especificação de misto, valor mínimo e limites",
     "decision:spec:prebill-emission": "especificação de emissão de pré-faturas",
+    "decision:spec:invoices": "especificação de minutas e faturas",
     "divergence:billing-increment-not-mapped": "Unidade de tempo não trazida",
     "divergence:billing-increment-not-mapped.help":
       "A preferência de minutos da UT não era um número inteiro de 1 a 60. Vale a unidade padrão, 10 minutos; o administrador pode ajustá-la em Configurações.",
@@ -569,6 +589,25 @@ export const migrationReportMessages = defineMessages({
     "entity:billing-arrangement": "Billing arrangements",
     "entity:billing-group": "SISJURI matter groups",
     "entity:fixed-fee-setting": "SISJURI flat fee preferences",
+    "entity:invoice-series": "Invoice number series (SISJURI numbering)",
+    "problem:invoice-office-not-migrated":
+      "An office with invoices in SISJURI wasn't brought over: bring it over in Reference lists and run again",
+    "problem:numbering-bands-invalid":
+      "An office has all three separate numberings on, which SISJURI doesn't allow: fix the preferences",
+    "problem:numbering-band-start-invalid":
+      "A separate numbering has no valid first number: fix the office's preferences",
+    "divergence:legacy-number-in-reserved-range": "Invoices numbered inside a reserved range",
+    "divergence:legacy-number-in-reserved-range.help":
+      "The office (beside) has invoices numbered inside a reserved range, made by hand in the previous system. They were kept; the series skips the whole range and continues after the last number outside it.",
+    "divergence:foreign-expenses-band-not-mapped": "Numbering of foreign currency expense invoices",
+    "divergence:foreign-expenses-band-not-mapped.help":
+      "The office (beside) numbered expense-only invoices in a foreign currency separately. Here those invoices use the foreign currency series, which stops below the numbers the previous system kept for them; expense invoices aren't issued by the platform yet.",
+    "divergence:reserved-range-invalid": "Invalid reserved range in the previous system",
+    "divergence:reserved-range-invalid.help":
+      "The office has a reserved range (office/first/last beside) that ends before it starts or starts below 1. It wasn't brought over: if the office meant to reserve those numbers, create the right range under Administration › Invoice number series.",
+    "divergence:reserved-range-overlap": "Overlapping reserved ranges",
+    "divergence:reserved-range-overlap.help":
+      "This reserved range (office/first/last beside) overlaps another one of the same series. It was brought over; the shared numbers are skipped only once. If you like, remove the extra one under Administration › Invoice number series.",
     "entity:fixed-fee-instalment": "Flat fee installments",
     "entity:legacy-prebill": "Previous system's prebills",
     "entity:work-group": "Work groups",
@@ -796,6 +835,7 @@ export const migrationReportMessages = defineMessages({
       "The matter (shown) has a per-invoice cap and belongs to a multi-payor cap group. SISJURI used the balance from earlier invoices only on single-payor invoices; here it is used on every prebill and split among the payors.",
     "decision:spec:billing-methods-m3": "mixed, minimum fee and caps spec",
     "decision:spec:prebill-emission": "prebill generation spec",
+    "decision:spec:invoices": "draft invoices and invoices spec",
     "divergence:billing-increment-not-mapped": "Billing increment not brought over",
     "divergence:billing-increment-not-mapped.help":
       "The UT minutes preference wasn't a whole number from 1 to 60. The default increment, 10 minutes, applies; an administrator can change it under Settings.",
@@ -1056,6 +1096,25 @@ export const migrationReportMessages = defineMessages({
     "entity:billing-arrangement": "Acuerdos de facturación",
     "entity:billing-group": "Agrupaciones de asuntos de SISJURI",
     "entity:fixed-fee-setting": "Preferencias de honorario fijo de SISJURI",
+    "entity:invoice-series": "Series de facturas (numeración de SISJURI)",
+    "problem:invoice-office-not-migrated":
+      "Una oficina con facturas en SISJURI no fue traída: tráela en Listas de referencia y ejecuta de nuevo",
+    "problem:numbering-bands-invalid":
+      "Una oficina tiene activas las tres numeraciones separadas, lo que SISJURI no permite: corrige las preferencias",
+    "problem:numbering-band-start-invalid":
+      "Una numeración separada no tiene un número inicial válido: corrige las preferencias de la oficina",
+    "divergence:legacy-number-in-reserved-range": "Facturas numeradas dentro de un rango reservado",
+    "divergence:legacy-number-in-reserved-range.help":
+      "La oficina (al lado) tiene facturas con números dentro de un rango reservado, hechas a mano en el sistema anterior. Se mantuvieron; la serie salta el rango entero y sigue después del último número fuera de él.",
+    "divergence:foreign-expenses-band-not-mapped": "Numeración de facturas de gastos en moneda extranjera",
+    "divergence:foreign-expenses-band-not-mapped.help":
+      "La oficina (al lado) numeraba aparte las facturas solo de gastos en moneda extranjera. Aquí esas facturas usan la serie de moneda extranjera, que se detiene antes de los números que el sistema anterior les reservaba; la plataforma todavía no emite facturas de gastos.",
+    "divergence:reserved-range-invalid": "Rango reservado inválido en el sistema anterior",
+    "divergence:reserved-range-invalid.help":
+      "La oficina tiene un rango reservado (oficina/inicio/fin al lado) que termina antes de empezar o empieza por debajo de 1. No se trajo: si la oficina quería reservar esos números, crea el rango correcto en Administración › Series de facturas.",
+    "divergence:reserved-range-overlap": "Rangos reservados que se superponen",
+    "divergence:reserved-range-overlap.help":
+      "Este rango reservado (oficina/inicio/fin al lado) se superpone con otro de la misma serie. Se trajo; los números en común se saltan una sola vez. Si quieres, quita el sobrante en Administración › Series de facturas.",
     "entity:fixed-fee-instalment": "Cuotas de honorario fijo",
     "entity:legacy-prebill": "Prefacturas del sistema anterior",
     "entity:work-group": "Grupos de trabajo",
@@ -1284,6 +1343,7 @@ export const migrationReportMessages = defineMessages({
       "El asunto (al lado) tiene tope por factura y es parte de un grupo de tope con varios pagadores. SISJURI usaba el saldo de facturas anteriores solo en facturas de un pagador; aquí se usa en cada prefactura y se divide entre los pagadores.",
     "decision:spec:billing-methods-m3": "especificación de mixto, valor mínimo y topes",
     "decision:spec:prebill-emission": "especificación de emisión de prefacturas",
+    "decision:spec:invoices": "especificación de borradores y facturas",
     "divergence:billing-increment-not-mapped": "Unidad de tiempo no traída",
     "divergence:billing-increment-not-mapped.help":
       "La preferencia de minutos de la UT no era un número entero de 1 a 60. Vale la unidad predeterminada, 10 minutos; el administrador puede cambiarla en Configuración.",

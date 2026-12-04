@@ -158,6 +158,13 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: "configuration.manage",
       },
       {
+        to: "/invoice-series",
+        label: "invoiceSeries",
+        icon: "pin",
+        tour: "nav-invoice-series",
+        permission: "invoice-series.manage",
+      },
+      {
         to: "/indicators",
         label: "indicators",
         icon: "currency_exchange",
