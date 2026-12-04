@@ -1,4 +1,6 @@
 import type { Permission } from "@/auth/access";
+import { parseCellDay, type CellKind } from "../../components/grid/cell-edit.ts";
+import type { DateOrder } from "../../components/ui/date-text.ts";
 import { parseDuration } from "../time-entries/duration.ts";
 
 import type { PrebillLine, PrebillState, SectionReview } from "./api";
@@ -219,4 +221,140 @@ export function refusals(results: readonly LineOutcome[]): { code: string; messa
     else byCode.set(r.code, { code: r.code, message: r.message ?? "", count: 1 });
   }
   return [...byCode.values()].sort((a, b) => b.count - a.count);
+}
+
+/** The grid's editable columns (docs/specs/prebill-review-ux-v2.md §3, §4.1), in Tab order, with the act each saves through. */
+export const CELL_FIELDS = {
+  day: { action: "set-day", kind: "day" },
+  billedAs: { action: "set-billed-as", kind: "choice" },
+  activity: { action: "set-activity-type", kind: "choice" },
+  narrative: { action: "edit-narrative", kind: "text" },
+  billable: { action: "set-billable-time", kind: "time" },
+  productive: { action: "set-productive-time", kind: "time" },
+} as const satisfies Record<string, { action: LineEditAction; kind: CellKind }>;
+
+export type CellField = keyof typeof CELL_FIELDS;
+
+export function isCellField(id: string | undefined): id is CellField {
+  return id !== undefined && Object.hasOwn(CELL_FIELDS, id);
+}
+
+/** What a line holds in a field, as an edit sends it: Ctrl+D copies it to the checked lines, Desfazer sends the one before. */
+export function valueOfField(field: CellField, line: PrebillLine): EditValue {
+  switch (field) {
+    case "day":
+      return { day: line.day };
+    case "billedAs":
+      return line.billedAsId ? { professionalId: line.billedAsId } : {};
+    case "activity":
+      return line.activityTypeId ? { activityTypeId: line.activityTypeId } : {};
+    case "narrative":
+      return { narrative: line.narrative ?? "" };
+    case "billable":
+      return { minutes: line.minutes };
+    case "productive":
+      return { minutes: line.productiveMinutes };
+  }
+}
+
+/** Whether the line already holds the value (nothing to save). */
+export function holds(field: CellField, line: PrebillLine, value: EditValue): boolean {
+  switch (field) {
+    case "day":
+      return value.day === line.day;
+    case "billedAs":
+      return value.professionalId === line.billedAsId;
+    case "activity":
+      return value.activityTypeId === line.activityTypeId;
+    case "narrative":
+      return value.narrative === line.narrative;
+    case "billable":
+      return value.minutes === line.minutes;
+    case "productive":
+      return value.minutes === line.productiveMinutes;
+  }
+}
+
+/** What was typed in a text, time or day cell: the value to send, or why it can't be (`invalidTime`, `invalidDay`, `blank`). */
+export type TypedCell = { value: EditValue } | { error: "invalidTime" | "invalidDay" | "blank" };
+
+/**
+ * Reads what was typed in a cell (§4.1): Revis. as the Timesheet reads times ("0" bills nothing); Prod. the same, empty to follow
+ * the worked time again; Data a day of the line's month, a day/month or a whole date; Descrição trimmed, never empty.
+ */
+export function readTyped(
+  field: Exclude<CellField, "billedAs" | "activity">,
+  text: string,
+  line: PrebillLine,
+  order: DateOrder,
+): TypedCell {
+  switch (field) {
+    case "billable": {
+      const minutes = parseMinutes(text);
+      return minutes === null ? { error: "invalidTime" } : { value: { minutes } };
+    }
+    case "productive": {
+      if (text.trim() === "") return { value: { minutes: null } };
+      const minutes = parseMinutes(text);
+      return minutes === null ? { error: "invalidTime" } : { value: { minutes } };
+    }
+    case "day": {
+      const day = parseCellDay(text, line.day, order);
+      return day === null ? { error: "invalidDay" } : { value: { day } };
+    }
+    case "narrative": {
+      const narrative = text.trim();
+      return narrative === "" ? { error: "blank" } : { value: { narrative } };
+    }
+  }
+}
+
+/**
+ * Whether a 409 `stale` answer is sent again by itself (docs/specs/prebill-review.md §3.8.2): only a committed cell, on one line, and
+ * only once. That entry's own version still refuses it if the entry itself changed. Any other act re-reads its lines and asks first.
+ */
+export function mayResendStale(singleCell: boolean, lines: number, attempt: number): boolean {
+  return singleCell && lines === 1 && attempt === 0;
+}
+
+/** How many of the lines an act was about to send changed since (another entry version), or are no longer where they were. */
+export function changedSince(sent: readonly PrebillLine[], fresh: ReadonlyMap<string, PrebillLine>): number {
+  let changed = 0;
+  for (const line of sent) {
+    const now = fresh.get(line.id);
+    if (!now || now.entryVersion !== line.entryVersion) changed++;
+  }
+  return changed;
+}
+
+/**
+ * What Desfazer sends after a cell's save, in order, on the line's queue: the field back to `before`, and the Billable Time back too
+ * when the save changed it as well (an Activity Type that zeroes time, §3.4). Empty when there is nothing that can be sent back (a
+ * Narrative that was empty: the edit refuses a blank one), so Desfazer isn't offered.
+ */
+export function undoSteps(
+  field: CellField,
+  before: PrebillLine,
+  after: PrebillLine,
+): { field: CellField; value: EditValue }[] {
+  const value = valueOfField(field, before);
+  if (field === "narrative" && !value.narrative?.trim()) return [];
+  if ((field === "billedAs" && !value.professionalId) || (field === "activity" && !value.activityTypeId)) return [];
+  const steps = [{ field, value }];
+  if (field !== "billable" && field !== "productive" && after.minutes !== before.minutes && before.minutes !== null)
+    steps.push({ field: "billable", value: { minutes: before.minutes } });
+  return steps;
+}
+
+/** Runs the steps one after another and stops at the first one refused; how many were saved. */
+export async function untilRefused<T>(
+  steps: readonly T[],
+  run: (step: T) => Promise<{ ok: boolean }>,
+): Promise<number> {
+  let saved = 0;
+  for (const step of steps) {
+    if (!(await run(step)).ok) break;
+    saved++;
+  }
+  return saved;
 }

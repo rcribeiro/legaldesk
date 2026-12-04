@@ -43,7 +43,7 @@ The Pre-bill v2 build (its plan steps 1–9) produces these in `web/src/componen
 | `Navigator` | Virtualized list of groups (Matters, Professionals, days) with segments and counts, search, sort, Alt+↓/↑, progress bar | 2 |
 | `DataGrid` | Virtualized rows; cell focus (arrows, Home/End, PgUp/PgDn, Ctrl+Home/End); densities; sticky header; optional columns; group header rows; per-cell "changed" marker | 3, 5 |
 | Cell editors | `TimeCell` (type-to-edit, `1,5` / `1:30` / `90m`, ↑↓ step by the increment, via `duration.ts`), `DateCell`, `TextCell` (single line, with an expander to the panel), `ComboCell` (search, groups, hints, disabled options with a reason) | 4 |
-| `useCellCommit` | One request per committed cell, a per-row queue, optimistic display, refusal shown in place, toast with Desfazer | 4 |
+| `useCellCommit` | One request per committed cell, a per-row queue, optimistic display, refusal shown in place, toast with Desfazer (built: `use-cell-commit.ts`, `row-queue.ts`, `cell-edit.ts`, `cell-editors.tsx`; the screen writes the confirmation with Desfazer) | 4 |
 | `SelectionBar` | Replaces the toolbar; count and totals; "todas as N do filtro"; act buttons with their keys | 7 |
 | `PreviewDialog` | Server preview (counts, before → after, refusals, reason) for acts over > 20 rows or with money impact | 7 |
 | `FilterBuilder`, `SavedFilters`, `QuickChips` | Field / operator / value rows with E/OU; saved per User; chips; URL state; one server grammar (`docs/ux/list-parity.md`) | 8 |

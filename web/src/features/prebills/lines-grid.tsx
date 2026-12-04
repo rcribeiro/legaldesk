@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 
-import { useApiClient } from "@/api/http";
+import { useApiClient, type ApiResult } from "@/api/http";
+import { nextCell, typesToEdit, type CellChoice, type CellMove } from "@/components/grid/cell-edit";
+import { CellNote, ComboCell, DateCell, PendingCell, TextCell, TimeCell } from "@/components/grid/cell-editors";
+import { useCellCommit, type CellOutcome } from "@/components/grid/use-cell-commit";
+import { dateOrder, dateText } from "@/components/ui/date-text";
 import {
   DataGrid,
   type DataGridHandle,
@@ -27,7 +31,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Checkbox, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
-import { formatDuration } from "@/features/time-entries/duration";
 import { SINGLE_KEY_PREFERENCE } from "@/help/types";
 import { useI18n } from "@/i18n/i18n";
 import { usePreferences } from "@/shell/preferences-context";
@@ -43,6 +46,7 @@ import {
   pageQuery,
   reviewStates,
   summaryPath,
+  type EditChoices,
   type LinesSummary,
   type NavRow,
   type PrebillLine,
@@ -53,14 +57,24 @@ import { gridLineMessages, type GridLineMessages } from "./grid-messages";
 import { LineEditDialog, type DialogAction } from "./line-edit-dialog";
 import {
   billingReview,
+  CELL_FIELDS,
+  holds,
+  isCellField,
+  changedSince,
   keptFields,
   MAX_SELECTION,
+  mayResendStale,
   parseMinutes,
+  readTyped,
   refusals,
   replaceLines,
   reviewBody,
   sectionWhyNot,
+  valueOfField,
   whyNot,
+  undoSteps,
+  untilRefused,
+  type CellField,
   type EditContext,
   type EditValue,
   type LineEditAction,
@@ -80,7 +94,10 @@ export type GridEditing = {
   ctx: EditContext;
   /** The section's gross before a save, for the confirmation ("caso: 12.340,00 → 12.100,00"). */
   feesGross: number | null;
-  /** After a save: the page reads the section and the Pre-bill again. */
+  /** The Pre-bill's combobox choices (Activity Types, billed-as Professionals); null while they load. */
+  choices: EditChoices | null;
+  /** The Tenant's Billing Increment in minutes: what ↑/↓ step a time cell by. */
+  increment: number;
   /**
    * After a save: the page reads the section and the Pre-bill again, and patches the navigator with the touched sections' totals
    * and states from the answer (none after a stale refusal: then it reads the navigator again).
@@ -109,6 +126,14 @@ const OPTIONAL = ["matter", "worker", "invoiceCategory", "approval", "billingRev
 
 type Category = { id: string; code: string; name: string };
 
+/** A question asked under a cell: the justification of a cut, or "Desfazer revisão e editar" on a Billing-Reviewed line (§13.4). */
+type Prompt =
+  | { kind: "justify"; lineId: string; field: "billable"; minutes: number }
+  | { kind: "reviewed"; lineId: string; field: CellField; seed: string | null };
+
+/** Section answers gathered while the User types fast; the page reads the section and the Pre-bill once they stop. */
+const EDITED_QUIET_MS = 400;
+
 /**
  * The Pre-bill review grid v2 (docs/specs/prebill-review-ux-v2.md §3, §2.5, build step 3): 14 columns at 24 px rows (compact,
  * normal or comfortable, the User's choice) plus optional columns, the marks column, the column header and the totals row stuck to
@@ -116,10 +141,15 @@ type Category = { id: string; code: string; name: string };
  * many as are in view); a jump reads the page in view by its place in the section, never OFFSET. The focused cell moves as in a
  * spreadsheet (←→↑↓, Home/End, PgUp/PgDn, Ctrl+Home/End), "Ir para a linha" jumps.
  * <p>
- * With `editing` (one section the User may review), the lines are also reviewed in place as before: a checkbox per row, the toolbar
- * acting on the checked lines (or the focused one), the Billable Time and the Narrative edited in their cells, a dialog for the
- * other fields, and the keys Space, Enter, Shift+Enter, R, N, Esc and ?. Every save sends the section's version and an
- * `Idempotency-Key`, replaces the saved lines in place, and confirms or explains each refusal.
+ * With `editing` (one section the User may review), every editable field is edited in its cell (§4, build step 4): Enter, F2, a
+ * double-click or a click on the focused cell opens its editor, a digit starts a time or a day with it; Tab / Shift+Tab save and go
+ * to the next / previous editable cell, Enter / Shift+Enter a row down / up, Esc cancels. Data, Revis., Prod. and Descrição are typed;
+ * Cobrar como and Tipo de atividade are comboboxes over the Pre-bill's choices. Each committed cell is one review request, queued
+ * per line (`useCellCommit`): the cell shows what was typed until the answer replaces the line, a refusal comes back in the cell in
+ * words, a cut the firm wants justified asks for the reason under the cell, and a Billing-Reviewed line offers "Desfazer revisão e
+ * editar". Ctrl+D copies the focused cell to the checked lines. A checkbox per row, the toolbar acting on the checked lines (or the
+ * focused one), and the keys Space, R, N, Esc and ? stay. Every save sends the section's version (sent again once with the new one
+ * when another reviewer saved meanwhile: each entry's own version still guards it) and an `Idempotency-Key`.
  */
 export function LinesGrid({
   prebillId,
@@ -193,19 +223,57 @@ export function LinesGrid({
   const [selected, setSelected] = useState<ReadonlyMap<string, PrebillLine>>(new Map());
   const [focus, setFocus] = useState<CellFocus>({ row: grouped ? 1 : 0, col: 0 });
   const [anchor, setAnchor] = useState<number | null>(null);
-  const [cell, setCell] = useState<{ id: string; field: "minutes" | "narrative"; text: string } | null>(null);
+  const [editor, setEditor] = useState<{ lineId: string; field: CellField; seed: string | null } | null>(null);
+  const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [dialog, setDialog] = useState<DialogAction | null>(null);
-  const [message, setMessage] = useState<{ text: string; error: boolean; reload?: boolean } | null>(null);
+  const [message, setMessage] = useState<{
+    text: string;
+    error: boolean;
+    reload?: boolean;
+    undo?: () => void;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [help, setHelp] = useState(false);
   const { confirm, dialog: confirmDialog } = useConfirm();
-  const [contentVersion, setContentVersion] = useState(editing?.contentVersion ?? 0);
-  const [readVersion, setReadVersion] = useState(editing?.contentVersion ?? 0);
-  if (editing && editing.contentVersion !== readVersion) {
-    // The page read the section again: its version is the one to send from now on.
-    setReadVersion(editing.contentVersion);
-    setContentVersion(editing.contentVersion);
-  }
+  const commits = useCellCommit();
+  const order = useMemo(() => dateOrder(intlLocaleFor(locale, navigator.languages ?? [navigator.language])), [locale]);
+  // The section's version to send, and its gross: each answer brings the new ones before the page reads the section again, so a
+  // queued cell sends the version its predecessor's answer brought. A newer read of the section moves it on, never back.
+  const sectionVersion = useRef(editing?.contentVersion ?? 0);
+  const sectionGross = useRef(editing?.feesGross ?? null);
+  const readVersion = editing?.contentVersion;
+  const readGross = editing?.feesGross ?? null;
+  useEffect(() => {
+    if (readVersion === undefined || readVersion < sectionVersion.current) return;
+    sectionVersion.current = readVersion;
+    sectionGross.current = readGross;
+  }, [readVersion, readGross]);
+  // The lines as the last answers left them, by id: a queued cell sends the entry version its predecessor's answer brought.
+  const latest = useRef(new Map<string, PrebillLine>());
+  // Section answers since the last notice to the page; sent when the User stops for a moment, and when the grid closes.
+  const answered = useRef<{
+    timer?: ReturnType<typeof setTimeout>;
+    sections: Map<string, ReviewEditResult["sections"][number]>;
+  }>({
+    sections: new Map(),
+  });
+  const onEdited = editing?.onEdited;
+  const flushEdited = useCallback(() => {
+    const pending = answered.current;
+    clearTimeout(pending.timer);
+    pending.timer = undefined;
+    if (pending.sections.size === 0) return;
+    const sections = [...pending.sections.values()];
+    pending.sections = new Map();
+    onEdited?.(sections);
+  }, [onEdited]);
+  const flushRef = useRef(flushEdited);
+  useEffect(() => {
+    flushRef.current = flushEdited;
+  }, [flushEdited]);
+  useEffect(() => () => flushRef.current(), []);
+  // Arms "don't give the focus back to the menu button": an action of Mais ações opened a cell editor.
+  const toEditor = useRef(false);
 
   // Fetch the pages in view, one request at a time (the next render asks for what is still missing); drop the far ones. It runs
   // after every render, which is cheap: it only looks at the few pages in view. Small neighbouring sections come in one request.
@@ -289,22 +357,126 @@ export function LinesGrid({
     return key in e ? e[key] : fallback;
   }
 
+  /** What a refused request (not a line) says: another reviewer saving, the Pre-bill closed, a Permission, a field. */
+  function failureText(r: Extract<ApiResult<unknown>, { ok: false }>): string {
+    return r.code === "stale"
+      ? e.stale
+      : r.code === "busy"
+        ? e.busy
+        : r.code === "prebill-not-in-review"
+          ? e.notInReview
+          : r.problems[0]?.code
+            ? refusalText(r.problems[0].code, r.problems[0].message)
+            : r.status === 403
+              ? e["why.no-permission"]
+              : e.failed;
+  }
+
   function reload() {
     loading.current.clear();
+    latest.current.clear();
     setPages(new Map());
     setCursors(new Map());
     setSelected(new Map());
   }
 
-  /** Sends one act; true when the dialog that asked for it may close. */
+  /** Reads again the loaded pages that hold these lines (≤ 5 pages of 100), and puts them in place; the lines now, by id. */
+  async function reread(ids: ReadonlySet<string>): Promise<Map<string, PrebillLine>> {
+    const fresh = new Map<string, PrebillLine>();
+    for (const [key, lines] of pages) {
+      if (!lines.some((l) => ids.has(l.id))) continue;
+      const [position, page] = key.split(":").map(Number) as [number, number];
+      const r = await api.get<PrebillLinePage>(
+        `/api/prebills/${prebillId}/lines?matterPosition=${position}&pageSize=${LINES_PAGE}${pageQuery(page, cursors.get(String(position)) ?? new Map())}`,
+      );
+      if (!r.ok) continue;
+      for (const l of r.data.items) {
+        fresh.set(l.id, l);
+        latest.current.set(l.id, l);
+      }
+      setPages((p) => new Map(p).set(key, r.data.items));
+    }
+    return fresh;
+  }
+
+  /** Takes an act's answer in: the lines in place, the section's new version and gross, the page told once the User pauses. */
+  function absorb(result: ReviewEditResult) {
+    for (const l of result.lines) latest.current.set(l.id, l);
+    setPages((p) => replaceLines(p, result.lines));
+    setSelected((s) =>
+      s.size === 0 ? s : new Map([...s].map(([id, l]) => [id, result.lines.find((x) => x.id === id) ?? l])),
+    );
+    const section = result.sections[0];
+    if (section) {
+      sectionVersion.current = Math.max(sectionVersion.current, section.contentVersion);
+      sectionGross.current = section.feesGross;
+    }
+    if (result.done > 0) {
+      const pending = answered.current;
+      for (const s of result.sections) pending.sections.set(s.matterId, s);
+      clearTimeout(pending.timer);
+      pending.timer = setTimeout(() => flushRef.current(), EDITED_QUIET_MS);
+    }
+  }
+
+  /**
+   * Sends one review act. With `resend` (one committed cell on one line), a 409 `stale` (another reviewer saved in the section
+   * meanwhile) is sent once more with the version the answer names: that entry's own version still refuses it if the entry itself
+   * changed (docs/specs/prebill-review.md §3.8.2). Other acts never re-send by themselves: `act` re-reads and asks.
+   */
+  async function send(
+    action: LineEditAction,
+    lines: readonly PrebillLine[],
+    value: EditValue,
+    resend: boolean,
+  ): Promise<ApiResult<ReviewEditResult>> {
+    for (let attempt = 0; ; attempt++) {
+      const r = await api.post<ReviewEditResult>(
+        `/api/prebills/${prebillId}/review`,
+        reviewBody(action, lines, editing!.matterId, sectionVersion.current, value),
+        { "Idempotency-Key": crypto.randomUUID() },
+      );
+      const now = !r.ok && r.code === "stale" ? r.body?.contentVersion : undefined;
+      if (typeof now === "number") sectionVersion.current = Math.max(sectionVersion.current, now);
+      if (mayResendStale(resend, lines.length, attempt) && typeof now === "number") continue;
+      if (r.ok) absorb(r.data);
+      return r;
+    }
+  }
+
+  /** Sends one act on the checked lines (or the focused one); true when the dialog that asked for it may close. */
   async function act(action: LineEditAction, lines: readonly PrebillLine[], value: EditValue, actionLabel: string) {
     if (!editing || busy || lines.length === 0) return false;
     setBusy(true);
-    const r = await api.post<ReviewEditResult>(
-      `/api/prebills/${prebillId}/review`,
-      reviewBody(action, lines, editing.matterId, contentVersion, value),
-      { "Idempotency-Key": crypto.randomUUID() },
-    );
+    const before = sectionGross.current;
+    const sent = lines.map((l) => latest.current.get(l.id) ?? l);
+    let r = await send(action, sent, value, false);
+    if (!r.ok && r.code === "stale") {
+      // Another reviewer saved in the section (§3.8.2): read the lines again, say how many changed, re-apply only if asked to.
+      const fresh = await reread(new Set(sent.map((l) => l.id)));
+      editing.onEdited();
+      const changed = changedSince(sent, fresh);
+      const again = await confirm({
+        title: e.staleAskTitle,
+        description: format(changed > 0 ? e.staleAskChanged : e.staleAskNone, {
+          n: String(changed),
+          total: String(sent.length),
+          action: actionLabel,
+        }),
+        confirmLabel: e.reapply,
+      });
+      if (!again) {
+        setBusy(false);
+        setMessage({ text: e.staleKept, error: true });
+        return true;
+      }
+      r = await send(
+        action,
+        sent.map((l) => fresh.get(l.id) ?? l),
+        value,
+        false,
+      );
+    }
     setBusy(false);
     if (!r.ok) {
       if (r.code === "stale") {
@@ -313,35 +485,20 @@ export function LinesGrid({
         editing.onEdited();
         return true;
       }
-      const text =
-        r.code === "busy"
-          ? e.busy
-          : r.code === "prebill-not-in-review"
-            ? e.notInReview
-            : r.problems[0]?.code
-              ? refusalText(r.problems[0].code, r.problems[0].message)
-              : r.status === 403
-                ? e["why.no-permission"]
-                : e.failed;
-      setMessage({ text, error: true });
+      setMessage({ text: failureText(r), error: true });
       return r.status !== 422;
     }
     const result = r.data;
-    setPages((p) => replaceLines(p, result.lines));
-    setSelected((s) =>
-      s.size === 0 ? s : new Map([...s].map(([id, l]) => [id, result.lines.find((x) => x.id === id) ?? l])),
-    );
     const section = result.sections[0];
-    if (section) setContentVersion(section.contentVersion);
     const parts: string[] = [];
     if (result.done > 0) {
       const after = section?.feesGross ?? null;
       parts.push(
-        amounts && editing.feesGross !== null && after !== null && after !== editing.feesGross
+        amounts && before !== null && after !== null && after !== before
           ? format(e.savedAmount, {
               action: actionLabel,
               n: String(result.done),
-              before: money(editing.feesGross, currency),
+              before: money(before, currency),
               after: money(after, currency),
             })
           : format(e.saved, { action: actionLabel, n: String(result.done) }),
@@ -360,7 +517,6 @@ export function LinesGrid({
       parts.push(format(e.refused, { n: String(refused.count), reason: refusalText(refused.code, refused.message) }));
     }
     setMessage({ text: parts.join(" "), error: result.done === 0 });
-    if (result.done > 0) editing.onEdited(result.sections);
     return result.done > 0;
   }
 
@@ -405,6 +561,250 @@ export function LinesGrid({
     if (await confirmed(lines, actionLabel)) run("set-billable", lines, { billable: off }, actionLabel);
   }
 
+  // ---- Editing in the cells (§4) ----
+
+  const choiceLists = useMemo(() => {
+    const choices = editing?.choices;
+    if (!choices) return null;
+    const activity: CellChoice[] = choices.activityTypes.map((t) => ({
+      id: t.id,
+      label: t.name,
+      hint: t.zeroesBillableTime ? e.hintZeroes : undefined,
+    }));
+    const billedAs: CellChoice[] = choices.professionals.map((p) => ({
+      id: p.id,
+      code: p.initials,
+      label: p.name,
+      hint: p.categoryId ? categories.get(p.categoryId)?.code : undefined,
+    }));
+    return { activity, billedAs };
+  }, [editing?.choices, categories, e.hintZeroes]);
+
+  const fieldName = (field: CellField): string =>
+    ({
+      day: g["col.day"],
+      billedAs: g["col.billedAs"],
+      activity: g["col.activity"],
+      narrative: g["col.narrative"],
+      billable: g["col.billable.title"],
+      productive: g["col.productive.title"],
+    })[field];
+
+  /** A value as its cell shows it while it saves. */
+  function displayOf(field: CellField, value: EditValue): string {
+    switch (field) {
+      case "day":
+        return value.day ? shortDate(value.day) : "";
+      case "billedAs":
+        return editing?.choices?.professionals.find((p) => p.id === value.professionalId)?.initials ?? "";
+      case "activity":
+        return editing?.choices?.activityTypes.find((t) => t.id === value.activityTypeId)?.name ?? "";
+      case "narrative":
+        return value.narrative ?? "";
+      case "billable":
+      case "productive":
+        return value.minutes === null || value.minutes === undefined ? "" : hours(value.minutes);
+    }
+  }
+
+  /** Opens a cell's editor, or says in the cell why it can't be changed (a Billing-Reviewed line asks to undo the review first). */
+  function startEdit(line: PrebillLine, field: CellField, seed: string | null) {
+    if (!editing) return;
+    commits.clearRefusal();
+    setPrompt(null);
+    const why = whyNot(CELL_FIELDS[field].action, [line], editing.ctx);
+    if (why === "reviewed") {
+      setPrompt({ kind: "reviewed", lineId: line.id, field, seed });
+      return;
+    }
+    if (why) {
+      commits.refuse(line.id, field, e[`why.${why}`]);
+      return;
+    }
+    if (field === "billedAs" && editing.ctx.me !== null && line.professionalId === editing.ctx.me) {
+      commits.refuse(line.id, field, e.ownBilledAs);
+      return;
+    }
+    setEditor({ lineId: line.id, field, seed });
+  }
+
+  /** After a save with Tab or Enter: the next editable cell, or a row down or up (a group's header row is stepped over). */
+  function goAfter(row: number, field: CellField, move: CellMove) {
+    const editable = columns.flatMap((c, i) => (isCellField(c.id) ? [i] : []));
+    const from = { row, col: columns.findIndex((c) => c.id === field) };
+    const next = nextCell(from, move, {
+      rows: layout.count,
+      editable,
+      focusable: (r) => slotAt(r)?.kind === "row",
+    });
+    setFocus(next);
+    grid.current?.scrollToRow(next.row);
+    grid.current?.focus();
+  }
+
+  function cancelEdit() {
+    setEditor(null);
+    grid.current?.focus();
+  }
+
+  /** One cell's value saved through the line's queue (§4.2); with `undo`, the confirmation offers Desfazer back to `before`. */
+  function commitValue(line: PrebillLine, field: CellField, value: EditValue, undo = true): Promise<CellOutcome> {
+    if (!editing) return Promise.resolve({ ok: false, quiet: true, message: "" });
+    return commits.commit(line.id, field, displayOf(field, value), async (): Promise<CellOutcome> => {
+      const current = latest.current.get(line.id) ?? line;
+      if (holds(field, current, value) && !value.justification) return { ok: true };
+      const was = sectionGross.current;
+      const r = await send(CELL_FIELDS[field].action, [current], value, true);
+      if (!r.ok) {
+        if (r.code === "stale") {
+          reload();
+          editing.onEdited();
+        }
+        return { ok: false, message: failureText(r), code: r.code };
+      }
+      const outcome = r.data.results[0];
+      if (outcome && !outcome.ok) {
+        if (outcome.code === "justification-required" && field === "billable" && typeof value.minutes === "number") {
+          setPrompt({ kind: "justify", lineId: line.id, field: "billable", minutes: value.minutes });
+          return { ok: false, quiet: true, message: "" };
+        }
+        if (outcome.code === "stale") reload();
+        return {
+          ok: false,
+          message: refusalText(outcome.code ?? "", outcome.message ?? ""),
+          code: outcome.code ?? undefined,
+        };
+      }
+      const after = r.data.sections[0]?.feesGross ?? null;
+      const name = fieldName(field);
+      const saved = r.data.lines.find((l) => l.id === line.id);
+      const back = undo && saved ? undoSteps(field, current, saved) : [];
+      setMessage({
+        text:
+          amounts && was !== null && after !== null && after !== was
+            ? format(e.cellSavedAmount, { field: name, before: money(was, currency), after: money(after, currency) })
+            : format(e.cellSaved, { field: name }),
+        error: false,
+        // One Desfazer puts back everything the save changed: each step queued on the line, in order.
+        undo:
+          back.length > 0
+            ? () => {
+                setMessage(null);
+                // In order; a refused step stops the rest (the time isn't put back if the type couldn't be).
+                void untilRefused(back, (step) =>
+                  commitValue(latest.current.get(line.id) ?? line, step.field, step.value, false),
+                );
+              }
+            : undefined,
+      });
+      return { ok: true };
+    });
+  }
+
+  /** What an editor saves: a typed text read as the field's value (or refused in the cell), or a chosen id. */
+  function commitCell(row: number, line: PrebillLine, field: CellField, raw: string, move: CellMove) {
+    setEditor(null);
+    if (move !== "stay") goAfter(row, field, move);
+    let value: EditValue;
+    if (field === "billedAs") value = { professionalId: raw };
+    else if (field === "activity") value = { activityTypeId: raw };
+    else {
+      const typed = readTyped(field, raw, line, order);
+      if ("error" in typed) {
+        commits.refuse(line.id, field, typed.error === "blank" ? e["refusal.blank"] : e[typed.error]);
+        return;
+      }
+      value = typed.value;
+    }
+    if (holds(field, line, value)) return;
+    commitValue(line, field, value);
+  }
+
+  /** "Desfazer revisão e editar" (§13.4): the review undone through the line's queue, then the cell's editor opens. */
+  function undoReviewAndEdit(line: PrebillLine, field: CellField, seed: string | null) {
+    setPrompt(null);
+    void commits.commit(line.id, field, displayOf(field, valueOfField(field, line)), async (): Promise<CellOutcome> => {
+      const r = await send("undo-review", [latest.current.get(line.id) ?? line], {}, true);
+      if (!r.ok) return { ok: false, message: failureText(r), code: r.code };
+      const outcome = r.data.results[0];
+      if (outcome && !outcome.ok)
+        return {
+          ok: false,
+          message: refusalText(outcome.code ?? "", outcome.message ?? ""),
+          code: outcome.code ?? undefined,
+        };
+      setEditor({ lineId: line.id, field, seed });
+      return { ok: true };
+    });
+  }
+
+  /** Ctrl+D (§4.1): the focused cell's value copied to the checked lines; above 20 it asks first, naming the count. */
+  async function fillDown() {
+    if (!editing || !focused) return;
+    const field = columnId;
+    if (!isCellField(field)) {
+      setMessage({ text: e.fillNotEditable, error: true });
+      return;
+    }
+    const others = [...selected.values()].filter((l) => l.id !== focused.id);
+    if (others.length === 0) {
+      setMessage({ text: e.fillNone, error: true });
+      return;
+    }
+    const action = CELL_FIELDS[field].action;
+    const why = whyNot(action, others, editing.ctx);
+    if (why) {
+      setMessage({ text: e[`why.${why}`], error: true });
+      return;
+    }
+    const name = fieldName(field);
+    if (
+      others.length > 20 &&
+      !(await confirm({
+        title: format(e.fillTitle, { field: name, n: String(others.length) }),
+        description: e.fillBody,
+        confirmLabel: e.confirm,
+      }))
+    )
+      return;
+    void act(
+      action,
+      others,
+      valueOfField(field, latest.current.get(focused.id) ?? focused),
+      format(e.fill, { field: name }),
+    );
+  }
+
+  /** Mais ações › a field: its cell's editor on the line (the dialog stays for several checked lines). */
+  function editFromMenu(action: DialogAction) {
+    if (!editing) return;
+    if (selected.size > 1) {
+      openDialog(action);
+      return;
+    }
+    const line = targets[0];
+    const field = (Object.keys(CELL_FIELDS) as CellField[]).find((f) => CELL_FIELDS[f].action === action);
+    if (!line || !field) return;
+    const row = rowOfLine(line.id) ?? focus.row;
+    const col = columns.findIndex((c) => c.id === field);
+    setFocus({ row, col });
+    grid.current?.scrollToRow(row);
+    toEditor.current = true;
+    startEdit(line, field, null);
+  }
+
+  /** The row a loaded line is on (the pages hold at most 5 × 100 lines). */
+  function rowOfLine(id: string): number | null {
+    for (const [key, lines] of pages) {
+      const i = lines.findIndex((l) => l.id === id);
+      if (i < 0) continue;
+      const [position, page] = key.split(":").map(Number);
+      const group = groupOfPosition.get(position!) ?? 0;
+      return layout.startOf(group) + (grouped ? 1 : 0) + page! * LINES_PAGE + i;
+    }
+    return null;
+  }
+
   function openDialog(action: DialogAction) {
     if (!editing) return;
     const why = whyNot(action, targets, editing.ctx);
@@ -413,53 +813,6 @@ export function LinesGrid({
       return;
     }
     setDialog(action);
-  }
-
-  function startCell(line: PrebillLine, field: "minutes" | "narrative") {
-    if (!editing) return;
-    const why = whyNot(field === "minutes" ? "set-billable-time" : "edit-narrative", [line], editing.ctx);
-    if (why) {
-      setMessage({ text: e[`why.${why}`], error: true });
-      return;
-    }
-    setCell({
-      id: line.id,
-      field,
-      text: field === "minutes" ? formatDuration(line.minutes ?? 0) : (line.narrative ?? ""),
-    });
-  }
-
-  function endCell() {
-    setCell(null);
-    grid.current?.focus();
-  }
-
-  async function saveCell(line: PrebillLine) {
-    if (!cell) return;
-    if (cell.field === "minutes") {
-      const minutes = parseMinutes(cell.text);
-      if (minutes === null) {
-        setMessage({ text: e["refusal.out-of-range"], error: true });
-        return;
-      }
-      if (
-        minutes !== line.minutes &&
-        !(await act("set-billable-time", [line], { minutes }, labelOf("set-billable-time")))
-      )
-        return;
-    } else {
-      const text = cell.text.trim();
-      if (text === "") {
-        setMessage({ text: e["refusal.blank"], error: true });
-        return;
-      }
-      if (
-        text !== line.narrative &&
-        !(await act("edit-narrative", [line], { narrative: text }, labelOf("edit-narrative")))
-      )
-        return;
-    }
-    endCell();
   }
 
   /** The selection, at most MAX_SELECTION lines (the API's limit per act); beyond it, the User is told why. */
@@ -489,7 +842,19 @@ export function LinesGrid({
   }
 
   function onFocusChange(next: CellFocus, how: FocusChange) {
+    const same = next.row === focus.row && next.col === col;
+    if (!same) {
+      commits.clearRefusal();
+      setPrompt(null);
+    }
     setFocus(next);
+    // A click on the focused cell edits it (a second tap on a phone).
+    if (same && how.pointer && !how.shift && !how.ctrl && !editor) {
+      const line = lineAt(next.row);
+      const id = columns[next.col]?.id;
+      if (line && isCellField(id)) startEdit(line, id, null);
+      return;
+    }
     if (!canEdit) return;
     if (how.shift && next.row !== focus.row) {
       const from = anchor ?? focus.row;
@@ -541,33 +906,150 @@ export function LinesGrid({
       disabled: !canEdit,
     },
     editable: (line) => canEdit && line.kind === "Time",
-    cell,
-    onStart: startCell,
-    onCellText: (text) => setCell((c) => (c ? { ...c, text } : c)),
-    onSave: (line) => void saveCell(line),
-    onCancel: endCell,
+    edit: renderCell,
   });
   const col = Math.min(focus.col, columns.length - 1);
   const focusOn = { row: focus.row, col };
   const columnId = columns[col]?.id;
 
+  /** A cell of an editable column: its editor, what is saving, and under it a refusal or a question. */
+  function renderCell(line: PrebillLine, index: number, field: CellField, view: ReactNode): ReactNode {
+    if (editor?.lineId === line.id && editor.field === field) return renderEditor(line, index, field, editor.seed);
+    const pending = commits.pendingOf(line.id, field);
+    const refusal = commits.refusal?.row === line.id && commits.refusal.field === field ? commits.refusal : null;
+    const ask = prompt?.lineId === line.id && prompt.field === field ? prompt : null;
+    return (
+      <>
+        {pending !== undefined ? <PendingCell text={pending} label={gm.saving} /> : view}
+        {refusal && (
+          <CellNote role="alert" tone="error" data-testid="cell-refusal">
+            {refusal.message}
+          </CellNote>
+        )}
+        {ask?.kind === "justify" && (
+          <CellNote role="dialog" label={e.justifyLabel} data-testid="cell-justify">
+            <JustifyPrompt
+              e={e}
+              onSave={(justification) => {
+                setPrompt(null);
+                grid.current?.focus();
+                commitValue(latest.current.get(line.id) ?? line, "billable", { minutes: ask.minutes, justification });
+              }}
+              onCancel={() => {
+                setPrompt(null);
+                grid.current?.focus();
+              }}
+            />
+          </CellNote>
+        )}
+        {ask?.kind === "reviewed" && (
+          <CellNote role="dialog" label={e.reviewedTitle} data-testid="cell-reviewed">
+            <p>{e.reviewedTitle}</p>
+            {editing && whyNot("undo-review", [line], editing.ctx) === null ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-1.5"
+                autoFocus
+                onClick={() => undoReviewAndEdit(line, field, ask.seed)}
+                onKeyDown={(ev) => {
+                  if (ev.key !== "Escape") return;
+                  ev.preventDefault();
+                  setPrompt(null);
+                  grid.current?.focus();
+                }}
+                data-testid="cell-undo-review"
+              >
+                <Icon name="edit" size="sm" /> {e.undoAndEdit}
+              </Button>
+            ) : (
+              <p className="mt-1 text-muted-foreground">{e.undoNotAllowed}</p>
+            )}
+          </CellNote>
+        )}
+      </>
+    );
+  }
+
+  function renderEditor(line: PrebillLine, index: number, field: CellField, seed: string | null): ReactNode {
+    const label = format(e.cellLabel, { field: fieldName(field), day: date(line.day) });
+    const done = (raw: string, move: CellMove) => commitCell(index, line, field, raw, move);
+    const common = { label, onCommit: done, onCancel: cancelEdit, "data-testid": "cell-editor" };
+    switch (field) {
+      case "billable":
+      case "productive": {
+        const minutes = field === "billable" ? line.minutes : line.productiveMinutes;
+        return (
+          <TimeCell
+            {...common}
+            hint={field === "billable" ? e.minutesHelp : e.productiveHelp}
+            initial={seed ?? (minutes === null ? "" : hours(minutes))}
+            increment={editing?.increment ?? 1}
+            parse={parseMinutes}
+            format={hours}
+          />
+        );
+      }
+      case "day":
+        return <DateCell {...common} hint={e.dayHelp} initial={seed ?? dateText(line.day, order)} />;
+      case "narrative":
+        return (
+          <TextCell {...common} hint={e.narrativeHelp} initial={seed ?? line.narrative ?? ""} maxLength={4000} append />
+        );
+      case "activity":
+        return (
+          <ComboCell
+            {...common}
+            hint={e.activityTypeHelp}
+            initial=""
+            choices={choiceLists?.activity ?? null}
+            current={line.activityTypeId}
+          />
+        );
+      case "billedAs":
+        return (
+          <ComboCell
+            {...common}
+            hint={e.billedAsHelp}
+            initial=""
+            choices={choiceLists?.billedAs ?? null}
+            current={line.billedAsId}
+          />
+        );
+    }
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (cell || dialog) return;
+    if (editor || dialog) return;
     const key = event.key;
+    const ctrl = event.ctrlKey || event.metaKey;
+    const field = isCellField(columnId) ? columnId : undefined;
     if (key === "?" && singleKeys) {
       event.preventDefault();
       setHelp((h) => !h);
     } else if (key === "Escape") {
       setSelected(new Map());
       setHelp(false);
-    } else if (!canEdit || !focused || event.ctrlKey || event.metaKey || event.altKey) {
+      setPrompt(null);
+      commits.clearRefusal();
+    } else if (!editing || !focused) {
+      return;
+    } else if (ctrl && !event.altKey && (key === "d" || key === "D")) {
+      event.preventDefault(); // the browser's bookmark
+      void fillDown();
+    } else if (ctrl || event.altKey) {
+      return;
+    } else if ((key === "Enter" || key === "F2") && field) {
+      event.preventDefault();
+      startEdit(focused, field, null);
+    } else if (field && typesToEdit(key, CELL_FIELDS[field].kind)) {
+      event.preventDefault();
+      startEdit(focused, field, key);
+    } else if (!canEdit) {
       return;
     } else if (key === " ") {
       event.preventDefault();
       if (focused.kind === "Time") toggleSelected(focused);
-    } else if (key === "Enter" || key === "F2") {
-      event.preventDefault();
-      startCell(focused, event.shiftKey || columnId === "narrative" ? "narrative" : "minutes");
     } else if (!singleKeys) {
       return; // one-key shortcuts off (the User Preference, §13.1): the buttons still do it
     } else if (key === "r" || key === "R") {
@@ -690,7 +1172,7 @@ export function LinesGrid({
     editing ? (busy ? undefined : reasonOf(whyNot(action, targets, editing.ctx))) : undefined;
   const focusedSlot = slotAt(focus.row);
   const shortcuts = canEdit
-    ? (["move", "cells", "select", "time", "narrative", "reviewed", "billable", "cancel", "help"] as const)
+    ? (["move", "cells", "edit", "type", "commit", "select", "fill", "reviewed", "billable", "cancel", "help"] as const)
     : (["move", "cells", "help"] as const);
 
   return (
@@ -747,7 +1229,13 @@ export function LinesGrid({
                     <Icon name="more_horiz" size="sm" /> {e.more}
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent>
+                <DropdownMenuContent
+                  onCloseAutoFocus={(ev) => {
+                    // An action that opened a cell's editor keeps the focus there, not on this button.
+                    if (toEditor.current) ev.preventDefault();
+                    toEditor.current = false;
+                  }}
+                >
                   {(
                     [
                       "set-billable-time",
@@ -764,7 +1252,7 @@ export function LinesGrid({
                         key={action}
                         disabled={why !== undefined}
                         reason={why}
-                        onSelect={() => openDialog(action)}
+                        onSelect={() => editFromMenu(action)}
                         data-testid={`line-${action}`}
                       >
                         {labelOf(action)}
@@ -821,8 +1309,15 @@ export function LinesGrid({
         </div>
       </div>
       {message && (
-        <div role="status" className="shrink-0" data-testid="lines-message">
-          <Banner error={message.error}>{message.text}</Banner>
+        <div className="flex shrink-0 items-start gap-2">
+          <div role="status" className="min-w-0 flex-1" data-testid="lines-message">
+            <Banner error={message.error}>{message.text}</Banner>
+          </div>
+          {message.undo && (
+            <Button variant="outline" size="sm" onClick={message.undo} data-testid="lines-undo">
+              <Icon name="undo" size="sm" /> {e.undo}
+            </Button>
+          )}
         </div>
       )}
       {help && (
@@ -864,8 +1359,8 @@ export function LinesGrid({
             ),
           })}
           onRowDoubleClick={(line, _index, at) => {
-            if (columns[at]?.id === "narrative") startCell(line, "narrative");
-            else if (columns[at]?.id === "billable") startCell(line, "minutes");
+            const id = columns[at]?.id;
+            if (editing && isCellField(id)) startEdit(line, id, null);
           }}
           totals={totals}
           totalsTour="lines-totals"
@@ -876,7 +1371,9 @@ export function LinesGrid({
           data-tour="lines-grid"
         />
       )}
-      <p className="shrink-0 text-xs text-muted-foreground">{canEdit ? e.editHint : m.gridHelp}</p>
+      <p className="shrink-0 text-xs text-muted-foreground" data-tour={canEdit ? "lines-edit-hint" : undefined}>
+        {canEdit ? e.editHint : m.gridHelp}
+      </p>
       {/* Where the view is, always on screen in the page's footer. */}
       {layout.totalLines > 0 && (
         <DataFooter>
@@ -904,6 +1401,45 @@ export function LinesGrid({
           {e.reload}
         </Button>
       )}
+    </div>
+  );
+}
+
+/** The justification of a cut, asked under its cell (§4.2, `timeExpense.justifyBillableCuts`): Enter saves both, Esc drops the cut. */
+function JustifyPrompt({
+  e,
+  onSave,
+  onCancel,
+}: {
+  e: EditMessages;
+  onSave: (justification: string) => void;
+  onCancel: () => void;
+}) {
+  const [text, setText] = useState("");
+  return (
+    <div className="flex w-72 flex-col gap-1">
+      <p>{e.justifyTitle}</p>
+      <Input
+        aria-label={e.justifyLabel}
+        aria-description={e.justifyHint}
+        placeholder={e.justifyLabel}
+        className="h-7 text-xs"
+        value={text}
+        maxLength={2000}
+        autoFocus
+        onChange={(ev) => setText(ev.target.value)}
+        onKeyDown={(ev) => {
+          if (ev.key === "Enter" && text.trim()) {
+            ev.preventDefault();
+            onSave(text.trim());
+          } else if (ev.key === "Escape") {
+            ev.preventDefault();
+            onCancel();
+          }
+        }}
+        data-testid="cell-justification"
+      />
+      <p className="text-muted-foreground">{e.justifyHint}</p>
     </div>
   );
 }
@@ -966,11 +1502,8 @@ type ColumnContext = {
   offsetOf: (index: number) => number;
   selection: { has: (id: string) => boolean; toggle: (line: PrebillLine) => void; disabled: boolean };
   editable: (line: PrebillLine) => boolean;
-  cell: { id: string; field: "minutes" | "narrative"; text: string } | null;
-  onStart: (line: PrebillLine, field: "minutes" | "narrative") => void;
-  onCellText: (text: string) => void;
-  onSave: (line: PrebillLine) => void;
-  onCancel: () => void;
+  /** An editable column's cell: its editor while editing, what is saving, a refusal or a question under it; else `view`. */
+  edit: (line: PrebillLine, index: number, field: CellField, view: ReactNode) => ReactNode;
 };
 
 const struck = (line: PrebillLine) => (line.state === "NonBillable" ? "line-through text-muted-foreground" : undefined);
@@ -990,15 +1523,9 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
             minutes: line.originalMinutes === null ? e.followsWorked : hours(line.originalMinutes),
           })
       : undefined;
-  const editorKeys = (line: PrebillLine) => (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      c.onSave(line);
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      c.onCancel();
-    }
-  };
+  // An editable cell says so to the pointer (a text cursor) and hovers like a field.
+  const editableClass = (line: PrebillLine, extra?: string) =>
+    cn(extra, c.editable(line) && "cursor-text hover:bg-secondary/60") || undefined;
   const time = (minutes: number | null) => (minutes === null ? "" : hours(minutes));
 
   const columns: (GridColumn<PrebillLine> | false)[] = [
@@ -1064,7 +1591,8 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
       id: "day",
       header: g["col.day"],
       width: 62,
-      cell: (line) => c.date(line.day),
+      cellClassName: (line) => editableClass(line),
+      cell: (line, index) => c.edit(line, index, "day", c.date(line.day)),
       cellTitle: (line) => c.longDate(line.day),
     },
     {
@@ -1073,19 +1601,23 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
       title: g["col.billedAs.title"],
       width: 118,
       flex: 1,
-      cell: (line) => {
-        if (!line.billedAs) return "";
+      cellClassName: (line) => editableClass(line),
+      cell: (line, index) => {
+        if (!line.billedAs) return c.edit(line, index, "billedAs", "");
         const [initials, ...rest] = line.billedAs.split(" · ");
         const other = line.workedBy && line.professionalId && line.professionalId !== line.billedAsId;
-        return (
-          <span className="truncate">
+        return c.edit(
+          line,
+          index,
+          "billedAs",
+          <span className="truncate" data-testid="line-billed-as">
             <b>{initials}</b> {rest.join(" · ")}
             {other && (
               <span className="ml-1 text-[10px] text-muted-foreground" data-testid="line-worked-by">
                 {format(g.workedBy, { initials: line.workedBy!.split(" · ")[0]! })}
               </span>
             )}
-          </span>
+          </span>,
         );
       },
       cellTitle: (line) =>
@@ -1106,7 +1638,16 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
       header: g["col.activity"],
       width: 118,
       flex: 1,
-      cell: (line) => <span className="truncate">{line.activityType ?? ""}</span>,
+      cellClassName: (line) => editableClass(line),
+      cell: (line, index) =>
+        c.edit(
+          line,
+          index,
+          "activity",
+          <span className="truncate" data-testid="line-activity">
+            {line.activityType ?? ""}
+          </span>,
+        ),
       cellTitle: (line) => line.activityType ?? undefined,
     },
     {
@@ -1115,44 +1656,22 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
       width: 170,
       flex: 2,
       wrap: true,
-      cellClassName: struck,
-      cell: (line) => {
+      cellClassName: (line) => editableClass(line, struck(line)),
+      cell: (line, index) => {
         const text = line.kind === "Time" ? (line.narrative ?? "") : kindLabel(line, m, format, c.longDate);
         const correction = c.amounts ? correctionOf(line.instalment) : null;
-        if (c.cell?.id === line.id && c.cell.field === "narrative") {
-          return (
-            <Input
-              aria-label={format(e.editNarrativeLabel, { day: c.longDate(line.day) })}
-              className="h-full rounded-none px-1 text-xs"
-              value={c.cell.text}
-              maxLength={4000}
-              autoFocus
-              onChange={(ev) => c.onCellText(ev.target.value)}
-              onKeyDown={editorKeys(line)}
-              onBlur={c.onCancel}
-            />
-          );
-        }
-        return c.editable(line) ? (
-          <button
-            type="button"
-            className="w-full min-w-0 text-left hover:underline"
-            onClick={() => c.onStart(line, "narrative")}
-            data-testid="line-narrative"
-          >
-            <span data-wrap className="block truncate">
-              {text || "—"}
-            </span>
-          </button>
-        ) : (
-          <span className="flex min-w-0 items-center gap-1">
+        return c.edit(
+          line,
+          index,
+          "narrative",
+          <span className="flex min-w-0 items-center gap-1" data-testid="line-narrative">
             <span data-wrap className="block min-w-0 truncate">
               {text}
             </span>
             {correction && (
               <CorrectionMemory correction={correction} currency={correction.currency ?? lineCurrency(line)} />
             )}
-          </span>
+          </span>,
         );
       },
       cellTitle: (line) => (line.kind === "Time" ? (line.narrative ?? undefined) : undefined),
@@ -1171,44 +1690,17 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
       title: g["col.billable.title"],
       width: 58,
       align: "end",
-      cellClassName: struck,
-      cell: (line) => {
-        if (c.cell?.id === line.id && c.cell.field === "minutes") {
-          return (
-            <Input
-              aria-label={format(e.editMinutesLabel, { day: c.longDate(line.day) })}
-              className="h-full rounded-none px-1 text-right text-xs"
-              value={c.cell.text}
-              autoFocus
-              inputMode="decimal"
-              onChange={(ev) => c.onCellText(ev.target.value)}
-              onKeyDown={editorKeys(line)}
-              onBlur={c.onCancel}
-            />
-          );
-        }
+      cellClassName: (line) => editableClass(line, struck(line)),
+      cell: (line, index) => {
         const above = line.minutes !== null && line.workedMinutes !== null && line.minutes > line.workedMinutes;
-        const shown = (
-          <>
-            {above && (
-              <span aria-hidden className="text-destructive">
-                ▲
-              </span>
-            )}
+        return c.edit(
+          line,
+          index,
+          "billable",
+          <span className={cn(above && "font-semibold text-destructive")} data-testid="line-minutes">
+            {above && <span aria-hidden>▲</span>}
             {line.minutes === null ? "—" : hours(line.minutes)}
-          </>
-        );
-        return c.editable(line) ? (
-          <button
-            type="button"
-            className={cn("w-full text-right hover:underline", above && "font-semibold text-destructive")}
-            onClick={() => c.onStart(line, "minutes")}
-            data-testid="line-minutes"
-          >
-            {line.minutes === null ? "—" : hours(line.minutes)}
-          </button>
-        ) : (
-          <span className={cn(above && "font-semibold text-destructive")}>{shown}</span>
+          </span>,
         );
       },
       cellTitle: (line) =>
@@ -1227,7 +1719,9 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
       title: g["col.productive.title"],
       width: 50,
       align: "end",
-      cell: (line) => time(line.productiveMinutes),
+      cellClassName: (line) => editableClass(line),
+      cell: (line, index) =>
+        c.edit(line, index, "productive", <span data-testid="line-productive">{time(line.productiveMinutes)}</span>),
     },
     c.amounts && {
       id: "rate",

@@ -177,6 +177,22 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.ChoicesGeneration", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("ID");
+
+                    b.Property<long>("Value")
+                        .HasColumnType("NUMBER(19)")
+                        .HasColumnName("GENERATION");
+
+                    b.HasKey("Id")
+                        .HasName("PK_CHOICES_GENERATION");
+
+                    b.ToTable("CHOICES_GENERATION", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.CopyRequestKey", b =>
                 {
                     b.Property<string>("Key")

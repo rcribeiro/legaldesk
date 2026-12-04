@@ -63,10 +63,9 @@ export const editMessages = defineMessages({
     selectLine: "Selecionar o lançamento de {day}",
     selectPage: "Selecionar os lançamentos carregados",
     more: "Mais ações",
-    editHint: "Clique no tempo ou na descrição para alterar; Enter altera o tempo do lançamento em foco. Atalhos: ?",
+    editHint:
+      "Para alterar uma célula: Enter, F2, duplo clique ou digite um número; Tab salva e vai à próxima. Atalhos: ?",
     readOnly: "Somente leitura: {why}",
-    editMinutesLabel: "Tempo revisado de {day}",
-    editNarrativeLabel: "Descrição de {day}",
     saved: "{action} salvo em {n} lançamento(s).",
     savedAmount: "{action} salvo em {n} lançamento(s); caso: {before} → {after}.",
     recalculating: "Os valores que se repartem entre os casos estão sendo recalculados.",
@@ -88,8 +87,13 @@ export const editMessages = defineMessages({
     "shortcut.cells":
       "← / →: célula anterior / próxima; Home / End: início / fim da linha; PgUp / PgDn: uma tela; Ctrl + Home / End: primeiro / último lançamento",
     "shortcut.select": "Espaço: marcar ou desmarcar; Shift + ↑ / ↓ estende a seleção",
-    "shortcut.time": "Enter: alterar o tempo revisado",
-    "shortcut.narrative": "Shift + Enter: editar a descrição",
+    "shortcut.edit":
+      "Enter, F2 ou duplo clique: alterar a célula em foco (Data, Cobrar como, Tipo de atividade, Descrição, Revis., Prod.)",
+    "shortcut.type":
+      "Um número na Data, no Revis. ou no Prod. começa a alterar com ele; no tempo, ↑ / ↓ somam ou tiram um incremento",
+    "shortcut.commit":
+      "Tab / Shift + Tab: salvar e ir à próxima / anterior célula; Enter / Shift + Enter: salvar e descer / subir; Esc: desistir",
+    "shortcut.fill": "Ctrl + D: copiar o valor da célula em foco para os lançamentos marcados",
     "shortcut.reviewed": "R: marcar como revisado (ou desfazer)",
     "shortcut.billable": "N: marcar como não cobrável (ou cobrável)",
     "shortcut.cancel": "Esc: cancelar a edição ou limpar a seleção",
@@ -107,7 +111,7 @@ export const editMessages = defineMessages({
     "refusal.billable-own-time": "você decide a cobrança das suas próprias horas só nos casos que revisa",
     "refusal.cannot-review-own": "você revisa suas próprias horas só nos casos que revisa",
     "refusal.justification-required":
-      "o escritório exige uma justificativa para cobrar menos que o trabalhado: use Mais ações › Alterar tempo revisado, que pede o motivo",
+      "o escritório exige uma justificativa para cobrar menos que o trabalhado: altere o tempo na célula, que pede o motivo",
     "refusal.productive-above-worked": "o tempo produtivo não pode passar do trabalhado",
     "refusal.out-of-range": "o tempo vai de 0 a 24 horas",
     "refusal.entry-rejected": "o lançamento foi rejeitado e vai mudar; revise-o depois da correção",
@@ -140,6 +144,35 @@ export const editMessages = defineMessages({
     confirmManyTitle: "{action} em {n} lançamentos?",
     confirmManyBody:
       "A alteração vai para cada lançamento de horas e os totais do caso mudam. Você pode desfazê-la depois, lançamento a lançamento.",
+    cellLabel: "{field} de {day}",
+    invalidTime: "não entendi o tempo: digite 1,5, 1:30, 90m ou 1h30",
+    invalidDay: "não entendi a data: digite o dia (15), dia/mês (15/11) ou a data inteira",
+    justifyTitle: "O escritório exige uma justificativa para cobrar menos que o trabalhado.",
+    justifyLabel: "Justificativa do corte",
+    justifyHint: "Enter salva o tempo com a justificativa; Esc desiste do corte.",
+    reviewedTitle: "Este lançamento está marcado como revisado e fica somente leitura.",
+    undoAndEdit: "Desfazer revisão e editar",
+    undoNotAllowed: "Para alterá-lo, peça a quem pode desfazer revisões.",
+    undo: "Desfazer",
+    cellSaved: "{field} salvo.",
+    cellSavedAmount: "{field} salvo · caso: {before} → {after}",
+    fill: "Copiar {field} para baixo",
+    fillNone:
+      "Marque os lançamentos que vão receber o valor (Espaço ou Shift + ↑ / ↓) e tecle Ctrl + D na célula que tem o valor.",
+    fillNotEditable:
+      "Ctrl + D copia Data, Cobrar como, Tipo de atividade, Descrição, Revis. ou Prod.: foque uma dessas células.",
+    fillTitle: "Copiar {field} para {n} lançamentos?",
+    fillBody:
+      "O valor da célula em foco vai para todos os lançamentos marcados, e os totais do caso mudam. Os que não puderem recebê-lo dizem por quê.",
+    hintZeroes: "zera o revisado",
+    ownBilledAs: "você não altera em nome de quem suas próprias horas são cobradas",
+    staleAskTitle: "Outro revisor alterou este caso",
+    staleAskChanged:
+      "{n} de {total} lançamento(s) mudaram desde que você abriu o caso; a lista foi recarregada. Reaplicar “{action}” mesmo assim?",
+    staleAskNone:
+      "Outro revisor salvou neste caso, mas os {total} lançamento(s) escolhidos não mudaram; a lista foi recarregada. Reaplicar “{action}”?",
+    reapply: "Reaplicar",
+    staleKept: "Nada foi salvo. Confira os lançamentos recarregados e repita, se quiser.",
     confirm: "Confirmar",
   },
   en: {
@@ -198,10 +231,8 @@ export const editMessages = defineMessages({
     selectLine: "Select the entry of {day}",
     selectPage: "Select the loaded entries",
     more: "More actions",
-    editHint: "Click the time or the narrative to change it; Enter changes the focused entry's time. Shortcuts: ?",
+    editHint: "To change a cell: Enter, F2, double-click or type a number; Tab saves and moves on. Shortcuts: ?",
     readOnly: "Read only: {why}",
-    editMinutesLabel: "Billable time of {day}",
-    editNarrativeLabel: "Narrative of {day}",
     saved: "{action} saved on {n} entry(ies).",
     savedAmount: "{action} saved on {n} entry(ies); matter: {before} → {after}.",
     recalculating: "The amounts shared across matters are being recalculated.",
@@ -224,8 +255,13 @@ export const editMessages = defineMessages({
     "shortcut.cells":
       "← / →: previous / next cell; Home / End: start / end of the row; PgUp / PgDn: one screen; Ctrl + Home / End: first / last entry",
     "shortcut.select": "Space: check or uncheck; Shift + ↑ / ↓ extends the selection",
-    "shortcut.time": "Enter: change the billable time",
-    "shortcut.narrative": "Shift + Enter: edit the narrative",
+    "shortcut.edit":
+      "Enter, F2 or double-click: change the focused cell (Date, Bill as, Activity type, Narrative, Billable, Prod.)",
+    "shortcut.type":
+      "A number on Date, Billable or Prod. starts changing it; in a time, ↑ / ↓ add or take off one increment",
+    "shortcut.commit":
+      "Tab / Shift + Tab: save and go to the next / previous cell; Enter / Shift + Enter: save and go down / up; Esc: discard",
+    "shortcut.fill": "Ctrl + D: copy the focused cell's value to the checked entries",
     "shortcut.reviewed": "R: mark reviewed (or undo)",
     "shortcut.billable": "N: mark non-billable (or billable)",
     "shortcut.cancel": "Esc: cancel the edit or clear the selection",
@@ -243,7 +279,7 @@ export const editMessages = defineMessages({
     "refusal.billable-own-time": "you decide how your own time is billed only on the matters you review",
     "refusal.cannot-review-own": "you review your own time only on the matters you review",
     "refusal.justification-required":
-      "your firm requires a reason to bill less than the time worked: use More actions › Change billable time, which asks for it",
+      "your firm requires a reason to bill less than the time worked: change the time in its cell, which asks for it",
     "refusal.productive-above-worked": "productive time can't exceed the time worked",
     "refusal.out-of-range": "time goes from 0 to 24 hours",
     "refusal.entry-rejected": "the entry was rejected and will change; review it after it's fixed",
@@ -276,6 +312,35 @@ export const editMessages = defineMessages({
     confirmManyTitle: "{action} on {n} entries?",
     confirmManyBody:
       "The change goes to each time entry and the matter's totals change. You can undo it later, entry by entry.",
+    cellLabel: "{field} of {day}",
+    invalidTime: "that isn't a time: type 1.5, 1:30, 90m or 1h30",
+    invalidDay: "that isn't a date: type the day (15), day/month or the whole date",
+    justifyTitle: "Your firm requires a reason to bill less than the time worked.",
+    justifyLabel: "Reason for the write-down",
+    justifyHint: "Enter saves the time with the reason; Esc drops the write-down.",
+    reviewedTitle: "This entry is marked reviewed, so it is read only.",
+    undoAndEdit: "Undo review and edit",
+    undoNotAllowed: "To change it, ask someone who may undo reviews.",
+    undo: "Undo",
+    cellSaved: "{field} saved.",
+    cellSavedAmount: "{field} saved · matter: {before} → {after}",
+    fill: "Fill {field} down",
+    fillNone:
+      "Check the entries that get the value (Space or Shift + ↑ / ↓), then press Ctrl + D on the cell that has it.",
+    fillNotEditable:
+      "Ctrl + D copies Date, Bill as, Activity type, Narrative, Billable or Prod.: focus one of those cells.",
+    fillTitle: "Copy {field} to {n} entries?",
+    fillBody:
+      "The focused cell's value goes to every checked entry, and the matter's totals change. Entries that can't take it say why.",
+    hintZeroes: "bills no time",
+    ownBilledAs: "you can't change whom your own time is billed as",
+    staleAskTitle: "Another reviewer changed this matter",
+    staleAskChanged:
+      "{n} of {total} entry(ies) changed since you opened the matter; the list was reloaded. Apply “{action}” again anyway?",
+    staleAskNone:
+      "Another reviewer saved in this matter, but the {total} entry(ies) you chose didn't change; the list was reloaded. Apply “{action}” again?",
+    reapply: "Apply again",
+    staleKept: "Nothing was saved. Check the reloaded entries and try again if you want.",
     confirm: "Confirm",
   },
   es: {
@@ -335,10 +400,8 @@ export const editMessages = defineMessages({
     selectPage: "Seleccionar los registros cargados",
     more: "Más acciones",
     editHint:
-      "Haz clic en el tiempo o en la descripción para cambiarlos; Enter cambia el tiempo del registro enfocado. Atajos: ?",
+      "Para cambiar una celda: Enter, F2, doble clic o escribe un número; Tab guarda y pasa a la siguiente. Atajos: ?",
     readOnly: "Solo lectura: {why}",
-    editMinutesLabel: "Tiempo facturable del {day}",
-    editNarrativeLabel: "Descripción del {day}",
     saved: "{action} guardado en {n} registro(s).",
     savedAmount: "{action} guardado en {n} registro(s); asunto: {before} → {after}.",
     recalculating: "Se están recalculando los importes que se reparten entre los asuntos.",
@@ -360,8 +423,13 @@ export const editMessages = defineMessages({
     "shortcut.cells":
       "← / →: celda anterior / siguiente; Home / End: inicio / fin de la fila; PgUp / PgDn: una pantalla; Ctrl + Home / End: primer / último registro",
     "shortcut.select": "Espacio: marcar o desmarcar; Shift + ↑ / ↓ extiende la selección",
-    "shortcut.time": "Enter: cambiar el tiempo facturable",
-    "shortcut.narrative": "Shift + Enter: editar la descripción",
+    "shortcut.edit":
+      "Enter, F2 o doble clic: cambiar la celda enfocada (Fecha, Facturar como, Tipo de actividad, Descripción, Fact., Prod.)",
+    "shortcut.type":
+      "Un número en Fecha, Fact. o Prod. empieza a cambiarla con él; en un tiempo, ↑ / ↓ suman o restan un incremento",
+    "shortcut.commit":
+      "Tab / Shift + Tab: guardar e ir a la celda siguiente / anterior; Enter / Shift + Enter: guardar y bajar / subir; Esc: descartar",
+    "shortcut.fill": "Ctrl + D: copiar el valor de la celda enfocada a los registros marcados",
     "shortcut.reviewed": "R: marcar como revisado (o deshacer)",
     "shortcut.billable": "N: marcar como no facturable (o facturable)",
     "shortcut.cancel": "Esc: cancelar la edición o limpiar la selección",
@@ -379,7 +447,7 @@ export const editMessages = defineMessages({
     "refusal.billable-own-time": "decides la facturación de tus propias horas solo en los asuntos que revisas",
     "refusal.cannot-review-own": "revisas tus propias horas solo en los asuntos que revisas",
     "refusal.justification-required":
-      "tu firma exige una justificación para facturar menos que lo trabajado: usa Más acciones › Cambiar tiempo facturable, que la pide",
+      "tu firma exige una justificación para facturar menos que lo trabajado: cambia el tiempo en su celda, que la pide",
     "refusal.productive-above-worked": "el tiempo productivo no puede superar el trabajado",
     "refusal.out-of-range": "el tiempo va de 0 a 24 horas",
     "refusal.entry-rejected": "el registro fue rechazado y va a cambiar; revísalo cuando lo corrijan",
@@ -412,6 +480,35 @@ export const editMessages = defineMessages({
     confirmManyTitle: "¿{action} en {n} registros?",
     confirmManyBody:
       "El cambio va a cada registro de horas y los totales del asunto cambian. Puedes deshacerlo después, registro por registro.",
+    cellLabel: "{field} del {day}",
+    invalidTime: "no es un tiempo: escribe 1,5, 1:30, 90m o 1h30",
+    invalidDay: "no es una fecha: escribe el día (15), día/mes (15/11) o la fecha completa",
+    justifyTitle: "Tu firma exige una justificación para facturar menos que lo trabajado.",
+    justifyLabel: "Justificación del recorte",
+    justifyHint: "Enter guarda el tiempo con la justificación; Esc descarta el recorte.",
+    reviewedTitle: "Este registro está marcado como revisado y queda de solo lectura.",
+    undoAndEdit: "Deshacer revisión y editar",
+    undoNotAllowed: "Para cambiarlo, pide a quien puede deshacer revisiones.",
+    undo: "Deshacer",
+    cellSaved: "{field} guardado.",
+    cellSavedAmount: "{field} guardado · asunto: {before} → {after}",
+    fill: "Copiar {field} hacia abajo",
+    fillNone:
+      "Marca los registros que recibirán el valor (Espacio o Shift + ↑ / ↓) y pulsa Ctrl + D en la celda que lo tiene.",
+    fillNotEditable:
+      "Ctrl + D copia Fecha, Facturar como, Tipo de actividad, Descripción, Fact. o Prod.: enfoca una de esas celdas.",
+    fillTitle: "¿Copiar {field} a {n} registros?",
+    fillBody:
+      "El valor de la celda enfocada va a todos los registros marcados y los totales del asunto cambian. Los que no puedan recibirlo dicen por qué.",
+    hintZeroes: "no factura tiempo",
+    ownBilledAs: "no cambias a nombre de quién se factura tu propio tiempo",
+    staleAskTitle: "Otro revisor cambió este asunto",
+    staleAskChanged:
+      "{n} de {total} registro(s) cambiaron desde que abriste el asunto; la lista se recargó. ¿Volver a aplicar “{action}” de todos modos?",
+    staleAskNone:
+      "Otro revisor guardó en este asunto, pero los {total} registro(s) elegidos no cambiaron; la lista se recargó. ¿Volver a aplicar “{action}”?",
+    reapply: "Volver a aplicar",
+    staleKept: "No se guardó nada. Revisa los registros recargados y repite, si quieres.",
     confirm: "Confirmar",
   },
 });

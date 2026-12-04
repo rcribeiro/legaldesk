@@ -453,6 +453,16 @@ export type PrebillLine = {
   activityZeroesTime: boolean;
 };
 
+/**
+ * The review grid's combobox choices for a Pre-bill (`GET /api/prebills/{id}/edit-choices`, prebill-review-ux-v2 §4.1): the active
+ * Activity Types and the active Professionals a line may be billed as, with their Category in the month the fees end. Read once per
+ * Pre-bill; the edit checks each choice again.
+ */
+export type EditChoices = {
+  activityTypes: { id: string; name: string; zeroesBillableTime: boolean }[];
+  professionals: { id: string; initials: string; name: string; categoryId: string | null }[];
+};
+
 export type PrebillLinePage = { items: PrebillLine[]; next: string | null; pageSize: number };
 
 /**

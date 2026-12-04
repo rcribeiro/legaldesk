@@ -34,6 +34,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
     {
         await SearchTermsMaintenance.SyncAsync(this, cancellationToken);
         PublishValuationChanges();
+        PublishNameChanges();
         return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
@@ -41,6 +42,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
     {
         SearchTermsMaintenance.SyncAsync(this, CancellationToken.None).GetAwaiter().GetResult();
         PublishValuationChanges();
+        PublishNameChanges();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
@@ -58,6 +60,21 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         foreach (var scope in LegalDesk.Platform.Messaging.Contracts.ValuationScope.Chunked(moved, ids => new(Matters: ids)))
         {
             Outbox.Add(LegalDesk.Platform.Messaging.Contracts.OutboxMessage.Create(LegalDesk.Platform.Messaging.Contracts.ValuationScope.Kind, scope.ToJson(), DateTimeOffset.UtcNow));
+        }
+    }
+
+    /// <summary>
+    /// A Person renamed: modules that cache Person names (the review grid's billed-as choices) move their stamp, through the outbox,
+    /// in the same transaction as the rename. One message per save; pending ones coalesce.
+    /// </summary>
+    private void PublishNameChanges()
+    {
+        var renamed = ChangeTracker.Entries<Person>().Any(e => e.State == EntityState.Modified && e.Property(p => p.Name).IsModified
+            && !string.Equals(e.Property(p => p.Name).OriginalValue, e.Property(p => p.Name).CurrentValue, StringComparison.Ordinal));
+        if (renamed)
+        {
+            Outbox.Add(LegalDesk.Platform.Messaging.Contracts.OutboxMessage.Create(
+                LegalDesk.Modules.Legal.Contracts.PersonNamesChanged.Kind, LegalDesk.Modules.Legal.Contracts.PersonNamesChanged.Scope, DateTimeOffset.UtcNow));
         }
     }
 

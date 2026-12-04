@@ -9,7 +9,16 @@ export type ApiProblem = { path: string; code: string; message: string; params?:
  * answers with (`stale`, `text-exists`, `prebill-not-in-review`), so the screen can say what to do.
  */
 export type ApiResult<T> =
-  { ok: true; data: T } | { ok: false; status: number; message: string; problems: ApiProblem[]; code?: string };
+  | { ok: true; data: T }
+  | {
+      ok: false;
+      status: number;
+      message: string;
+      problems: ApiProblem[];
+      code?: string;
+      /** The answer's other fields, e.g. a 409 `stale`'s `contentVersion` (the version to send next). */
+      body?: Record<string, unknown>;
+    };
 
 async function send<T>(
   method: string,
@@ -48,6 +57,7 @@ async function send<T>(
     message: typeof json.message === "string" ? json.message : `HTTP ${response.status}`,
     problems: Array.isArray(json.problems) ? (json.problems as ApiProblem[]) : [],
     code: typeof json.code === "string" ? json.code : undefined,
+    body: json,
   };
 }
 

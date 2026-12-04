@@ -534,7 +534,10 @@ One request, one transaction, statements in this order:
    Row locks last until commit. These come last, so they are held only for that final `UPDATE` and the commit.
 9. Commit and answer: per-line outcomes, the touched sections (amounts and both versions, state), the header totals, and the Payor totals that changed (≤ 500).
 
-The answer never carries other sections. Reviewers on different Matters never conflict. When two edits on the same section are in flight, the second gets `stale`; the screen re-reads the section and re-applies only if the user confirms.
+The answer never carries other sections. Reviewers on different Matters never conflict. When two edits on the same section are in flight, the second gets `stale`, and nothing of it is saved. What the screen does next depends on the act:
+
+- **One cell on one line** (an inline edit, or its Desfazer): the screen sends it once more, by itself, with the `content_version` the answer names. That is safe because the request still carries the entry's own version: if that entry changed, the line is refused as `stale` and the cell shows the conflict, with the line read again. A second `stale` is not re-sent.
+- **Any other act** (the action bar and its dialogs on several lines, Ctrl+D fill-down, *Restaurar original*): the screen re-reads the lines of the act, counts how many changed since the User opened them (another entry version, or gone), and asks: "N lançamento(s) mudaram desde que você abriu o caso; reaplicar?". It re-applies, with the lines as now read, only if the User confirms; otherwise nothing is saved.
 
 #### 3.8.3 Idempotency
 

@@ -198,7 +198,10 @@ export function DataGrid<T>({
   function pointer(event: MouseEvent<HTMLDivElement>, row: number, col: number) {
     const target = event.target as HTMLElement;
     move({ row, col }, { shift: event.shiftKey, ctrl: event.ctrlKey || event.metaKey, pointer: true });
-    if (!target.closest(INTERACTIVE)) scroller.current?.focus({ preventScroll: true });
+    if (target.closest(INTERACTIVE)) return;
+    // The grid takes the focus itself: the browser's own focus move would come after a cell editor the click opened, and close it.
+    event.preventDefault();
+    scroller.current?.focus({ preventScroll: true });
   }
 
   const minWidth = columns.reduce((sum, c) => sum + c.width, 0);

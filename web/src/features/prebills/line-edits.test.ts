@@ -3,11 +3,19 @@ import { test } from "node:test";
 
 import type { PrebillLine } from "./api.ts";
 import {
+  changedSince,
+  holds,
+  isCellField,
   keptFields,
+  mayResendStale,
   parseMinutes,
   refusals,
   replaceLines,
+  readTyped,
   reviewBody,
+  undoSteps,
+  untilRefused,
+  valueOfField,
   whyNot,
   type EditContext,
 } from "./line-edits.ts";
@@ -123,4 +131,78 @@ test("back to original needs any one field's Permission; the kept fields are gat
     ]),
     { fields: ["workedOn", "activityTypeId"], lines: 2 },
   );
+});
+
+test("a cell's text is read as the field's value, or says why not", () => {
+  const l = line({ day: "2025-03-04", minutes: 60, productiveMinutes: null, narrative: "Pesquisa fictícia" });
+  assert.deepEqual(readTyped("billable", "1,5", l, "dmy"), { value: { minutes: 90 } });
+  assert.deepEqual(readTyped("billable", "0", l, "dmy"), { value: { minutes: 0 } });
+  assert.deepEqual(readTyped("billable", "abc", l, "dmy"), { error: "invalidTime" });
+  assert.deepEqual(readTyped("productive", "", l, "dmy"), { value: { minutes: null } });
+  assert.deepEqual(readTyped("day", "15", l, "dmy"), { value: { day: "2025-03-15" } });
+  assert.deepEqual(readTyped("day", "32", l, "dmy"), { error: "invalidDay" });
+  assert.deepEqual(readTyped("narrative", "  ", l, "dmy"), { error: "blank" });
+  assert.deepEqual(readTyped("narrative", " Nova ", l, "dmy"), { value: { narrative: "Nova" } });
+});
+
+test("a field's value is what Ctrl+D copies, and a line holding it has nothing to save", () => {
+  const l = line({ day: "2025-03-04", minutes: 60, billedAsId: "p9", activityTypeId: "t1", narrative: "x" });
+  assert.equal(isCellField("billable"), true);
+  assert.equal(isCellField("value"), false);
+  assert.deepEqual(valueOfField("billable", l), { minutes: 60 });
+  assert.deepEqual(valueOfField("billedAs", l), { professionalId: "p9" });
+  assert.equal(holds("activity", l, { activityTypeId: "t1" }), true);
+  assert.equal(holds("billable", l, { minutes: 90 }), false);
+  assert.equal(holds("day", l, valueOfField("day", l)), true);
+});
+
+test("a stale section is sent again by itself only for one committed cell, once; any other act asks", () => {
+  assert.equal(mayResendStale(true, 1, 0), true);
+  assert.equal(mayResendStale(true, 1, 1), false);
+  assert.equal(mayResendStale(false, 1, 0), false);
+  assert.equal(mayResendStale(false, 200, 0), false);
+  assert.equal(mayResendStale(true, 2, 0), false);
+});
+
+test("the lines that changed since an act was prepared are counted by entry version", () => {
+  const sent = [
+    line({ id: "a", entryVersion: 3 }),
+    line({ id: "b", entryVersion: 5 }),
+    line({ id: "c", entryVersion: 1 }),
+  ];
+  const fresh = new Map([
+    ["a", line({ id: "a", entryVersion: 3 })],
+    ["b", line({ id: "b", entryVersion: 6 })],
+  ]);
+  assert.equal(changedSince(sent, fresh), 2);
+  assert.equal(changedSince(sent.slice(0, 1), fresh), 0);
+});
+
+test("Desfazer puts back the field, and the billable time a zeroing Activity Type took; nothing for an empty narrative", () => {
+  const before = line({ activityTypeId: "t1", minutes: 60, narrative: "x" });
+  const zeroed = line({ activityTypeId: "t0", minutes: 0, narrative: "x" });
+  assert.deepEqual(undoSteps("activity", before, zeroed), [
+    { field: "activity", value: { activityTypeId: "t1" } },
+    { field: "billable", value: { minutes: 60 } },
+  ]);
+  assert.deepEqual(undoSteps("activity", before, line({ activityTypeId: "t2", minutes: 60 })), [
+    { field: "activity", value: { activityTypeId: "t1" } },
+  ]);
+  assert.deepEqual(undoSteps("billable", before, line({ minutes: 30 })), [
+    { field: "billable", value: { minutes: 60 } },
+  ]);
+  assert.deepEqual(undoSteps("narrative", line({ narrative: null }), line({ narrative: "y" })), []);
+});
+
+test("Desfazer's steps stop at the first refused one: the time isn't put back when the type wasn't", async () => {
+  const ran: string[] = [];
+  const run = (answer: boolean) => async (step: string) => {
+    ran.push(step);
+    return { ok: answer && step !== "activity-refused" };
+  };
+  assert.equal(await untilRefused(["activity", "billable"], run(true)), 2);
+  assert.deepEqual(ran, ["activity", "billable"]);
+  ran.length = 0;
+  assert.equal(await untilRefused(["activity-refused", "billable"], run(true)), 0);
+  assert.deepEqual(ran, ["activity-refused"]);
 });

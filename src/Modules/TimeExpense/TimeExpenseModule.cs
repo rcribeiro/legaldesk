@@ -9,6 +9,7 @@ using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Exports.Contracts;
+using LegalDesk.Platform.Messaging.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
 using LegalDesk.Platform.Notifications.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
@@ -65,6 +66,8 @@ public static class TimeExpenseModule
         services.AddScoped<IUnbilledWork, UnbilledWork>();
         services.AddScoped<ICategoryDirectory, CategoryDirectory>();
         services.AddScoped<IProfessionalPeriods, ProfessionalPeriods>();
+        services.AddScoped<IReviewEditChoices, ReviewEditChoicesReader>(); // the grid's comboboxes (prebill-review-ux-v2 §4.1)
+        services.AddOutboxHandler<PersonNamesChangedHandler>(); // a renamed Person moves the choices' stamp
         services.AddScoped<ITimeEntryFacts, TimeEntryFacts>();
         services.AddScoped<ITimeEntryVisibility, TimeEntryVisibility>();
         services.AddScoped<IPrebillItems, PrebillItems>(); // Billing's Pre-bill units (docs/specs/prebill-emission.md §3.7)

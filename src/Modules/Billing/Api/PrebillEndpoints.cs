@@ -109,6 +109,10 @@ internal static class PrebillEndpoints
 
         // Review edits of lines, written to their Time Entries (prebill-review §3.1, §3.14): who may act is decided per section, the
         // action's time-entries.* Permission per request.
+        // The review grid's combobox choices (prebill-review-ux-v2 §4.1): active Activity Types and billed-as Professionals, cached per Pre-bill.
+        prebills.MapGet("/{id:guid}/edit-choices", async (Guid id, PrebillEditChoices choices, CancellationToken ct) =>
+            await choices.GetAsync(id, ct) is { } found ? Results.Ok(found) : Results.NotFound())
+            .RequireAuthorization().AddEndpointFilter(Visible);
         prebills.MapPost("/{id:guid}/review", async (Guid id, ReviewEditRequest request, PrebillReviewEdits edits, HttpContext http, CancellationToken ct) =>
             ReviewHttp(await edits.EditAsync(id, request, await ActorAsync(http), http.Request.Headers["Idempotency-Key"].FirstOrDefault(), ct)))
             .RequireAuthorization().AddEndpointFilter(Visible);

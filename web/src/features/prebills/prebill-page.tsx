@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
 import { Table } from "@/components/ui/table";
+import type { TimeEntrySettings } from "@/features/time-entries/api";
 import { formatDecimalHours } from "@/features/time-entries/duration";
 import { SINGLE_KEY_PREFERENCE } from "@/help/types";
 import { useI18n } from "@/i18n/i18n";
@@ -34,6 +35,7 @@ import {
   payorLabel,
   stepInList,
   type NavRow,
+  type EditChoices,
   type NavSegment,
   type NavSort,
   type Prebill,
@@ -141,6 +143,10 @@ export function PrebillPage() {
     () => new Map(categoriesResult.status === "ok" ? categoriesResult.data.map((c) => [c.id, c]) : []),
     [categoriesResult],
   );
+
+  // The grid's combobox choices and the Billing Increment (↑/↓ in a time cell), read once per Pre-bill when a section opens.
+  const choicesResult = useGet<EditChoices>(matterId ? `/api/prebills/${id}/edit-choices` : null);
+  const timeSettings = useGet<TimeEntrySettings>(matterId ? "/api/time-entries/settings" : null);
 
   // The segment waits for the first answer when the address doesn't name one (Meus for a reviewer, A revisar for review-edit).
   const [firstSegment, setFirstSegment] = useState<NavSegment | null>(null);
@@ -904,6 +910,8 @@ export function PrebillPage() {
                     contentVersion: detail.section.review.contentVersion,
                     ctx: { prebillState: prebill.state, review: detail.section.review, me, reviewAny, can },
                     feesGross: detail.section.feesGross,
+                    choices: choicesResult.status === "ok" ? choicesResult.data : null,
+                    increment: timeSettings.status === "ok" ? timeSettings.data.incrementMinutes : 1,
                     onEdited: (sections) => {
                       setSectionVersion((v) => v + 1);
                       setReload((v) => v + 1);
