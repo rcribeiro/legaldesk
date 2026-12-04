@@ -8,5 +8,18 @@
       "Read(./migration-reports/*-details.csv)",
       "Bash(*-details.csv*)"
     ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/require-agent-model.sh\""
+          }
+        ]
+      }
+    ]
   }
 }

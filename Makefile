@@ -110,6 +110,7 @@ test-performance: ## Matter search on a synthetic Tenant at volume: make test-pe
 lint: web/node_modules ## Check formatting and lint rules (dotnet format, ESLint, Prettier)
 	$(DOTNET) format LegalDesk.sln --verify-no-changes; rc=$$?; $(BUILD_SERVERS_DOWN); exit $$rc
 	$(TOOL) npm --prefix web run lint
+	sh scripts/test-agent-model-hook.sh
 
 format: web/node_modules ## Fix formatting (dotnet format, Prettier)
 	$(DOTNET) format LegalDesk.sln

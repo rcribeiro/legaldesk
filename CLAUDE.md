@@ -25,6 +25,7 @@ The new LegalDesk platform: back-office (replacing TOTVS's SISJURI v11) and fron
 
 ## Working agreements for agents
 
+- Subagents run on the model of their type (`.claude/agents`): billing and backend correctness on Opus (`billing-builder`, `backend-reviewer`, `ux-builder`), small web reviews and mechanical work on Sonnet (`web-reviewer`, `mechanical`), lookups on Haiku (`lookup`). Start agents by type or with an explicit `model`; the hook `.claude/hooks/require-agent-model.sh` refuses others. When unsure whether a task touches billing correctness, use Opus.
 - One task per git worktree and branch. Small PRs that link their Linear issue and carry a label (`feature`, `fix`, `breaking`, `internal`).
 - A new field on an entity with a list (Clients, Matters, Professionals, Time Entries, …) is declared in that list in the same PR: its `ListFields` (filter and sort), its CSV export and the web list's advanced filter, unless the Spec says why not (long text, a CPF, a field only a later slice reads). `ListCoverageTests` enforces it once it exists (`docs/legacy/field-gap-analysis.md` §5).
 - Run the same commands CI runs before opening a PR: `make lint test` (and `make up seed e2e` when you touch the UI or sign-in).
