@@ -15,7 +15,7 @@ import {
   type Weekday,
 } from "./payment-terms";
 import { firmToday } from "./firm-month";
-import { usePaymentTermsArrangement } from "./payment-terms-calendar";
+import { usePaymentTermsArrangement, usePaymentTermsOffice } from "./payment-terms-calendar";
 import { paymentTermsMessages } from "./payment-terms-messages";
 
 type Mode = "none" | "monthDays" | "weekdays";
@@ -33,7 +33,9 @@ function useExampleCalendar() {
   const rules = useApi<{ moveToBusinessDay: boolean; officeId: string | null }>(
     `/api/payment-terms/rules${arrangementId ? `?arrangementId=${arrangementId}` : ""}`,
   );
-  const officeId = rules.status === "ok" ? rules.data.officeId : undefined;
+  // A Payor with its own billing office counts on that office's calendar (even before the arrangement is saved).
+  const payorOffice = usePaymentTermsOffice();
+  const officeId = payorOffice ?? (rules.status === "ok" ? rules.data.officeId : undefined);
   const days = useApi<{ holidays: { date: string }[] }>(
     officeId === undefined
       ? null

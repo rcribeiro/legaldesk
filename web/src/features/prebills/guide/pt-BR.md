@@ -253,7 +253,7 @@ Se o valor-hora de algum lançamento muda depois que a pré-fatura foi gerada (p
 Quando todos os casos estão concluídos, a pré-fatura fica **Revisada**. Depois:
 
 - **Encaminhar para minuta** a deixa **Encaminhada para minuta**: a revisão fica fechada e quem fatura pode emitir as [minutas](/draft-invoices). Ela não pode ser encaminhada enquanto ainda está sendo recalculada, nem com **Valores mudaram desde a geração** pendente.
-- **Emitir minutas** abre uma janela com o que será emitido: uma minuta por pagador, cada uma com o valor líquido, o vencimento e de onde veio a condição de pagamento, a série e o primeiro número, e as cotações mantidas com a sua idade. Você pode mudar um vencimento (nunca para antes de hoje). As minutas são emitidas em segundo plano, todos os pagadores juntos, e a pré-fatura passa a **Minuta emitida**, com os números das minutas na página.
+- **Emitir minutas** abre uma janela com o que será emitido: uma minuta por pagador, cada uma com o valor líquido, o vencimento e de onde veio a condição de pagamento, a série e o primeiro número (quando um pagador tem [escritório faturador próprio](/billing-arrangements), cada linha mostra o escritório e o número que ele vai receber), e as cotações mantidas com a sua idade. Você pode mudar um vencimento (nunca para antes de hoje). As minutas são emitidas em segundo plano, todos os pagadores juntos, e a pré-fatura passa a **Minuta emitida**, com os números das minutas na página.
 - **Recolher** leva uma pré-fatura encaminhada para minuta a **Em ajuste**, com a instrução do que ajustar. **Retornar à revisão** a reabre, na situação que os casos tiverem.
 - **Cancelar minutas e ajustar** cancela todas as minutas da pré-fatura, guardando os números, e a deixa em ajuste com a sua instrução.
 
@@ -264,7 +264,7 @@ Uma pré-fatura encaminhada para minuta ou em ajuste ainda pode ser cancelada; u
 A janela de emissão diz o motivo e mantém **Emitir minutas** desabilitado até que seja resolvido. Nenhum número é usado quando a emissão é recusada:
 
 - **Pagador sem endereço.** Inclua um endereço no cadastro da pessoa; a minuta guarda o endereço com que foi emitida.
-- **Sem escritório faturador.** As minutas são numeradas na série do escritório faturador da pré-fatura: o [escritório faturador](/billing-arrangements) que a regra tinha quando a pré-fatura foi gerada, que não muda na revisão. Uma regra sem escritório faturador nem gera pré-fatura; se aparecer este aviso, informe o escritório faturador na regra, cancele a pré-fatura e gere outra.
+- **Sem escritório faturador.** As minutas são numeradas na série do escritório faturador da pré-fatura: o [escritório faturador](/billing-arrangements) que a regra tinha quando a pré-fatura foi gerada (ou, para um pagador com escritório próprio, o que esse pagador tinha então), que não muda na revisão. Uma regra sem escritório faturador nem gera pré-fatura; se aparecer este aviso, informe o escritório faturador na regra, cancele a pré-fatura e gere outra.
 - **O escritório não tem série de minutas ativa.** Crie uma em Administração › Séries de faturas.
 - **Despesas na pré-fatura.** Pré-faturas com despesas ainda não podem ir para minuta.
 - **A divisão entre pagadores veio da migração.** Gere a pré-fatura de novo, para que a parte de cada pagador seja calculada a partir dos casos.

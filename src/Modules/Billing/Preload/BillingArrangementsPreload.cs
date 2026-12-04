@@ -218,6 +218,9 @@ internal sealed partial class BillingArrangementsPreload(
 
     /// <summary>The arrangements whose legacy billing office this run checked, and the ones it couldn't give one (legacy key, column and value).</summary>
     private readonly HashSet<Guid> _officeRecords = [];
+
+    /// <summary>The legacy records already reported <see cref="LegacyOffices.NotMigrated"/> in this run.</summary>
+    private readonly HashSet<string> _officeProblems = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, KeyValuePair<string, string>> _officeIssues = [];
     private LegacyOffices? _offices;
 
@@ -227,9 +230,10 @@ internal sealed partial class BillingArrangementsPreload(
     /// (a SISJURI provisional Caso, a LegalDesk 12 rule left blank) is not. Either way the arrangement keeps the office it has, and,
     /// still without one, gets the Data Issue <see cref="LegacyOffices.NotMigrated"/> and can't bill until a User sets it.
     /// </summary>
-    private static (Guid? Office, bool Known) BillingOffice(EntityReport report, string legacyKey, string? legacyValue, (Guid? Office, bool Known) found)
+    private (Guid? Office, bool Known) BillingOffice(EntityReport report, string legacyKey, string? legacyValue, (Guid? Office, bool Known) found)
     {
-        if (legacyValue is not null && !found.Known)
+        // Once per legacy record, however many of its offices (its own, its Payors') are missing.
+        if (legacyValue is not null && !found.Known && _officeProblems.Add(legacyKey))
         {
             report.Problem(LegacyOffices.NotMigrated, legacyKey);
         }

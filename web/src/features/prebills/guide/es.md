@@ -253,7 +253,7 @@ Si la tarifa de algún registro cambia después de generar la prefactura (por ej
 Cuando todos los asuntos están concluidos, la prefactura queda **Revisada**. Luego:
 
 - **Enviar a borrador** la deja **Enviada a borrador**: la revisión queda cerrada y facturación puede emitir los [borradores](/draft-invoices). No se puede enviar mientras se está recalculando, ni con **Los valores cambiaron desde la generación** pendiente.
-- **Emitir borradores** abre una ventana con lo que se emitirá: un borrador por pagador, cada uno con su importe neto, su vencimiento y de dónde vino la condición de pago, la serie y el primer número, y los tipos de cambio mantenidos con su antigüedad. Puedes cambiar un vencimiento (nunca a antes de hoy). Los borradores se emiten en segundo plano, todos los pagadores juntos, y la prefactura pasa a **Borrador emitido**, con los números de los borradores en su página.
+- **Emitir borradores** abre una ventana con lo que se emitirá: un borrador por pagador, cada uno con su importe neto, su vencimiento y de dónde vino la condición de pago, la serie y el primer número (cuando un pagador tiene [oficina de facturación propia](/billing-arrangements), cada fila muestra su oficina y el número que recibirá), y los tipos de cambio mantenidos con su antigüedad. Puedes cambiar un vencimiento (nunca a antes de hoy). Los borradores se emiten en segundo plano, todos los pagadores juntos, y la prefactura pasa a **Borrador emitido**, con los números de los borradores en su página.
 - **Retirar** lleva una prefactura enviada a borrador a **En ajuste**, con la instrucción de qué ajustar. **Volver a revisión** la reabre, en el estado que tengan sus asuntos.
 - **Anular borradores y ajustar** anula todos los borradores de la prefactura, conservando sus números, y la deja en ajuste con tu instrucción.
 
@@ -264,7 +264,7 @@ Una prefactura enviada a borrador o en ajuste todavía se puede anular; una con 
 La ventana de emisión dice el motivo y mantiene **Emitir borradores** deshabilitado hasta que se resuelva. No se usa ningún número cuando la emisión se rechaza:
 
 - **Un pagador no tiene dirección.** Agrégala en el registro de la persona; el borrador guarda la dirección con la que se emitió.
-- **Sin oficina de facturación.** Los borradores se numeran en la serie de la oficina de facturación de la prefactura: la [oficina de facturación](/billing-arrangements) que tenía su acuerdo cuando se generó la prefactura, que no cambia en la revisión. Un acuerdo sin oficina de facturación ni siquiera genera prefactura; si ves este aviso, indica la oficina de facturación en el acuerdo, anula la prefactura y genera otra.
+- **Sin oficina de facturación.** Los borradores se numeran en la serie de la oficina de facturación de la prefactura: la [oficina de facturación](/billing-arrangements) que tenía su acuerdo cuando se generó la prefactura (o, para un pagador con oficina propia, la que ese pagador tenía entonces), que no cambia en la revisión. Un acuerdo sin oficina de facturación ni siquiera genera prefactura; si ves este aviso, indica la oficina de facturación en el acuerdo, anula la prefactura y genera otra.
 - **La oficina no tiene una serie de borradores activa.** Crea una en Administración › Series de facturas.
 - **Gastos en la prefactura.** Las prefacturas con gastos todavía no pueden ir a borrador.
 - **La división entre pagadores vino de la migración.** Genera la prefactura de nuevo, para que la parte de cada pagador se calcule a partir de sus asuntos.

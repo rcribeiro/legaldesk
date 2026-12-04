@@ -116,6 +116,7 @@ const payorsOf = (a: Arrangement, locale: Locale): PayorRow[] =>
       coverLetterLanguage: p.overrides.coverLetterLanguage ?? "",
       discount: formatDecimalInput(p.overrides.discount, locale),
       paymentTerms: p.overrides.paymentTerms ?? null,
+      billingOffice: entryOption(p.billingOffice, locale),
     },
   }));
 
@@ -359,6 +360,7 @@ export function ArrangementEditor() {
           coverLetterLanguage: p.overrides.coverLetterLanguage || null,
           discount: parseDecimalInput(p.overrides.discount, locale),
           paymentTerms: p.overrides.paymentTerms,
+          billingOfficeId: p.overrides.billingOffice?.id ?? null,
         },
         contacts: p.contacts.map((c) => ({
           personId: c.personId,
@@ -741,6 +743,7 @@ export function ArrangementEditor() {
                   currency: settings.currency.trim().toUpperCase(),
                   invoiceLanguage: settings.invoiceLanguage,
                   coverLetterLanguage: settings.coverLetterLanguage,
+                  billingOffice: settings.billingOffice?.label ?? "",
                   ...percentageDiscountsOf(discounts, loaded, locale),
                 }}
               />

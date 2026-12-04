@@ -2,6 +2,7 @@ import { Checkbox } from "@/components/ui/form";
 import { useI18n } from "@/i18n/i18n";
 
 import { EMPTY_TERMS, type PaymentTerms } from "./payment-terms";
+import { PaymentTermsOffice } from "./payment-terms-calendar";
 import { PaymentTermsEditor } from "./payment-terms-editor";
 import { paymentTermsMessages } from "./payment-terms-messages";
 
@@ -10,8 +11,11 @@ export function PayorPaymentTerms({
   index,
   value,
   onChange,
+  officeId,
 }: {
   index: number;
+  /** The Payor's own billing office (null: the arrangement's), whose calendar the due date example uses. */
+  officeId: string | null;
   value: PaymentTerms | null;
   onChange: (terms: PaymentTerms | null) => void;
 }) {
@@ -25,7 +29,9 @@ export function PayorPaymentTerms({
       {value === null ? (
         <p className="text-xs text-muted-foreground">{m.payorHelp}</p>
       ) : (
-        <PaymentTermsEditor id={`payor-${index}-payment-terms`} value={value} onChange={onChange} />
+        <PaymentTermsOffice.Provider value={officeId}>
+          <PaymentTermsEditor id={`payor-${index}-payment-terms`} value={value} onChange={onChange} />
+        </PaymentTermsOffice.Provider>
       )}
     </div>
   );

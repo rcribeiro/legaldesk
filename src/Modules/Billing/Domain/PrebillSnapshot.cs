@@ -26,6 +26,7 @@ public static class PrebillSnapshot
             payors = a.PayorsInOrder().Select((p, n) =>
             {
                 var terms = PayorTerms.Resolve(a, p, Months.Start(feesTo));
+                var office = PayorTerms.BillingOfficeOf(a, p);
                 return new
                 {
                     payorId = p.Id,
@@ -40,6 +41,8 @@ public static class PrebillSnapshot
                         invoiceLanguage = new { origin = terms.InvoiceLanguage.Origin.ToString(), language = terms.InvoiceLanguage.Value },
                         coverLetterLanguage = new { origin = terms.CoverLetterLanguage.Origin.ToString(), language = terms.CoverLetterLanguage.Value },
                         discount = new { origin = terms.Discount.Origin.ToString(), percent = terms.Discount.Percent },
+                        // The office that numbers and dates this Payor's documents (invoices.md §3.3), frozen here and on prebill_payor_total.
+                        billingOffice = new { origin = office.Origin.ToString(), officeId = office.Office },
                     },
                     invoiceContacts = p.Contacts.OrderBy(c => c.SortOrder).Select(c => new { contactId = c.Id, primary = c.IsPrimary, personId = c.PersonId }),
                 };
@@ -118,7 +121,10 @@ public static class PrebillSnapshot
                     && o.TryGetProperty("discount", out var d) && d.ValueKind == JsonValueKind.Object
                     && d.TryGetProperty("origin", out var origin) && origin.ValueKind == JsonValueKind.String && origin.GetString() == nameof(EffectiveOrigin.Payor)
                     && d.TryGetProperty("percent", out var p) && p.TryGetDecimal(out var value) ? value : null;
-                payors[payorId] = new SnapshotPayor(personId, percent, own);
+                // Its billing office: the effective one (its own, else the arrangement's), absent from snapshots written before 2026-12-04.
+                Guid? office = o.ValueKind == JsonValueKind.Object && o.TryGetProperty("billingOffice", out var b) && b.ValueKind == JsonValueKind.Object
+                    && b.TryGetProperty("officeId", out var bo) && bo.ValueKind == JsonValueKind.String && bo.TryGetGuid(out var officeId) ? officeId : null;
+                payors[payorId] = new SnapshotPayor(personId, percent, own, office);
             }
         }
 
@@ -165,5 +171,8 @@ public static class PrebillSnapshot
         : key;
 }
 
-/// <summary>A Payor as the snapshot keeps it: its Person, share (%) and own discount (%, null when none).</summary>
-public sealed record SnapshotPayor(Guid PersonId, decimal Share, decimal? OwnDiscountPercent);
+/// <summary>
+/// A Payor as the snapshot keeps it: its Person, share (%), own discount (%, null when none) and the billing office of its documents (its
+/// own, else the arrangement's; null in snapshots written before 2026-12-04).
+/// </summary>
+public sealed record SnapshotPayor(Guid PersonId, decimal Share, decimal? OwnDiscountPercent, Guid? BillingOfficeId = null);

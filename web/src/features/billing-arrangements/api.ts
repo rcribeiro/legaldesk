@@ -110,6 +110,8 @@ export type PayorOverrides = {
   discount: number | null;
   /** The Payor's own Payment Terms (docs/specs/invoices.md §3.5); null: the arrangement's. */
   paymentTerms: PaymentTerms | null;
+  /** The Payor's own billing office (docs/specs/invoices.md §3.3); null: the arrangement's. */
+  billingOfficeId?: string | null;
 };
 
 export type EffectiveOrigin = "Arrangement" | "Payor";
@@ -152,6 +154,8 @@ export type Payor = {
     discount: { percent: number | null; origin: EffectiveOrigin };
   };
   contacts: InvoiceContact[];
+  /** The Payor's own billing office, named; null: the arrangement's. */
+  billingOffice?: OfficeRef | null;
 };
 
 export type Coverage = {

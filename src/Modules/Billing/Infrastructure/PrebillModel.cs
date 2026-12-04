@@ -197,6 +197,7 @@ internal static class PrebillModel
         payorTotal.Property(p => p.PayorCurrency).HasMaxLength(3);
         payorTotal.Property(p => p.PayorRate).HasPrecision(18, 10);
         payorTotal.Ignore(p => p.NetInPayorCurrency);
+        // Its key to Legal's office is raw SQL (ADR-0031, PayorBillingOfficeSql); read by Pre-bill id only, so no index of its own.
 
         // The Exchange Rates a Pre-bill used (billing-methods-m3b.md §3.4, §3.7): one row per pair, read by Pre-bill.
         var rate = modelBuilder.Entity<PrebillExchangeRate>();

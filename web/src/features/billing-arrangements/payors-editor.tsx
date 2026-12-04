@@ -244,6 +244,7 @@ export function PayorsEditor({
                   coverLetterLanguage: "",
                   discount: "",
                   paymentTerms: null,
+                  billingOffice: null,
                 },
               },
             ]);

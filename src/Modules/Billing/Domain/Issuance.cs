@@ -549,7 +549,8 @@ public sealed class IssueRequestUnit
         DueDates = dueDates,
     };
 
-    internal void Issued(Guid issuanceId, long first, long last)
+    /// <param name="last">The last number, in Payor order; null when the Drafts took numbers of more than one office's series (invoices.md §3.3).</param>
+    internal void Issued(Guid issuanceId, long first, long? last)
     {
         Outcome = IssueUnitOutcome.Issued;
         IssuanceId = issuanceId;

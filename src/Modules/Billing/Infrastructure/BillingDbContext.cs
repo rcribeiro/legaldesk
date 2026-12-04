@@ -186,6 +186,8 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
             payor.Property(p => p.DiscountOverride).HasPrecision(5, 2).HasPortableName(this, "discount_override_percent");
             payor.Property(p => p.PaymentTermsOverrideJson).HasPortableName(this, "payment_terms_override").HasColumnType(this.IsOracle() ? "CLOB" : "jsonb");
             payor.Ignore(p => p.PaymentTermsOverride);
+            // The Payor's own billing office (billing_office_override_id; invoices.md §3.3): its key to Legal's office is raw SQL (ADR-0031,
+            // PayorBillingOfficeSql). No index: offices are never deleted, and nothing looks Payors up by office.
 
             // Invoice Contacts (ADR-0035 §7, spec §1.2). person_id references Legal's person, and email_id, address_id and
             // phone_id its contact points (never deleted, ADR-0035 §3): cross-module foreign keys written as SQL in the migration.

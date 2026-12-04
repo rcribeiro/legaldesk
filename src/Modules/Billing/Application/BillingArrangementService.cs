@@ -967,7 +967,7 @@ internal sealed partial class BillingArrangementService(
 
     private static string PayorsKey(IEnumerable<ArrangementPayor> payors) =>
         string.Join(';', payors.OrderBy(p => p.PersonId).Select(p => $"{p.PersonId}/{p.AddressId}/{p.Share.ToString(CultureInfo.InvariantCulture)}/{p.PoNumber}"
-            + $"/{p.CurrencyOverride}/{p.InvoiceLanguageOverride}/{p.CoverLetterLanguageOverride}/{p.DiscountOverride}/"
+            + $"/{p.CurrencyOverride}/{p.InvoiceLanguageOverride}/{p.CoverLetterLanguageOverride}/{p.DiscountOverride}/{p.BillingOfficeOverrideId}/"
             + string.Join(',', p.Contacts.OrderBy(c => c.SortOrder).Select(c => $"{c.PersonId}:{c.EmailId}:{c.AddressId}:{c.PhoneId}:{c.IsPrimary}"))));
 
     internal static string LockKey(Guid matterId) => $"coverage:{matterId}";
@@ -1109,6 +1109,29 @@ internal sealed partial class BillingArrangementService(
         else if (current is null)
         {
             problems.Add(new("billingOfficeId", "required", "Choose the billing office."));
+        }
+
+        // A Payor's own billing office (invoices.md §3.3): an Office, active unless that Payor already has it.
+        var payorOffices = payors.Select(p => p.Overrides?.BillingOfficeId).OfType<Guid>().Distinct().ToList();
+        if (payorOffices.Count > 0)
+        {
+            var found = await referenceLists.GetAsync(ReferenceList.Office, payorOffices, ct);
+            for (var i = 0; i < payors.Count; i++)
+            {
+                if (payors[i].Overrides?.BillingOfficeId is not { } own)
+                {
+                    continue;
+                }
+
+                if (!found.TryGetValue(own, out var office))
+                {
+                    problems.Add(new($"payors[{i}].overrides.billingOfficeId", "not-found", "This office does not exist."));
+                }
+                else if (!office.Active && current?.Payors.Any(p => p.PersonId == payors[i].PersonId && p.BillingOfficeOverrideId == own) != true)
+                {
+                    problems.Add(new($"payors[{i}].overrides.billingOfficeId", "office-inactive", "This office is inactive and can't be chosen."));
+                }
+            }
         }
 
         if (string.IsNullOrWhiteSpace(data.Currency))
@@ -1613,7 +1636,8 @@ internal sealed partial class BillingArrangementService(
                     string.IsNullOrWhiteSpace(o.InvoiceLanguage) ? null : o.InvoiceLanguage,
                     string.IsNullOrWhiteSpace(o.CoverLetterLanguage) ? null : o.CoverLetterLanguage,
                     o.Discount,
-                    o.PaymentTerms)
+                    o.PaymentTerms,
+                    o.BillingOfficeId)
                 : null,
         }).ToList();
         var missing = payors.Where(p => p.AddressId is null).Select(p => p.PersonId).Distinct().ToList();
@@ -1720,7 +1744,7 @@ internal sealed partial class BillingArrangementService(
                 a.Currency, a.Active, StatusOf(a, missing), missing, a.Coverage.Where(c => c.Covers(today)).Select(c => c.MatterId).Distinct().Count(),
                 a.Version, a.UpdatedAt)
             {
-                BillingOffice = a.BillingOfficeId is { } o && offices.TryGetValue(o, out var office) ? OfficeRef.From(office) : null,
+                BillingOffice = a.BillingOfficeId is { } billingOfficeId && offices.TryGetValue(billingOfficeId, out var billingOffice) ? OfficeRef.From(billingOffice) : null,
             };
         }).ToList();
     }
@@ -1740,6 +1764,9 @@ internal sealed partial class BillingArrangementService(
         var found = await matters.GetAsync(a.Coverage.Select(c => c.MatterId).Distinct().ToList(), ct);
         var missing = Missing(a, feeType, clock.Today);
         var ordered = a.PayorsInOrder();
+        // The arrangement's office and its Payors' own, in one read (a Tenant has a few dozen offices).
+        var offices = await referenceLists.GetAsync(ReferenceList.Office,
+            [.. new[] { a.BillingOfficeId }.Concat(ordered.Select(p => p.BillingOfficeOverrideId)).OfType<Guid>().Distinct()], ct);
         return new ArrangementView(
             a.Id, a.Version, a.Code, a.Name, new ClientRef(a.ClientId, client?.Code ?? "", client?.Name ?? ""), client?.PersonId,
             feeType is null ? null : FeeTypeRef.From(feeType), a.Currency, a.InvoiceLanguage, a.CoverLetterLanguage, a.Narrative, a.Notes,
@@ -1748,8 +1775,12 @@ internal sealed partial class BillingArrangementService(
                 p.Id, p.PersonId, people.GetValueOrDefault(p.PersonId)?.Name, p.AddressId,
                 (addresses.GetValueOrDefault(p.PersonId) ?? []).FirstOrDefault(x => x.Id == p.AddressId)?.Label, p.Share, p.PoNumber,
                 addresses.GetValueOrDefault(p.PersonId) ?? [],
-                new PayorOverrides(p.CurrencyOverride, p.InvoiceLanguageOverride, p.CoverLetterLanguageOverride, p.DiscountOverride, p.PaymentTermsOverride), PayorTerms.Resolve(a, p, clock.Today),
-                p.Contacts.OrderByDescending(c => c.IsPrimary).ThenBy(c => c.SortOrder).Select(c => ContactView(c, people, points)).ToList())).ToList(),
+                new PayorOverrides(p.CurrencyOverride, p.InvoiceLanguageOverride, p.CoverLetterLanguageOverride, p.DiscountOverride, p.PaymentTermsOverride,
+                    p.BillingOfficeOverrideId), PayorTerms.Resolve(a, p, clock.Today),
+                p.Contacts.OrderByDescending(c => c.IsPrimary).ThenBy(c => c.SortOrder).Select(c => ContactView(c, people, points)).ToList())
+            {
+                BillingOffice = p.BillingOfficeOverrideId is { } ownOffice && offices.TryGetValue(ownOffice, out var payorOffice) ? OfficeRef.From(payorOffice) : null,
+            }).ToList(),
             a.Coverage.OrderBy(c => found.GetValueOrDefault(c.MatterId)?.Number.PadLeft(10, '0')).ThenBy(c => c.ItemKind).ThenBy(c => c.FromMonth)
                 .Select(c => new CoverageView(c.Id, c.MatterId, found.GetValueOrDefault(c.MatterId)?.Number, found.GetValueOrDefault(c.MatterId)?.Title,
                     c.ItemKind, c.FromMonth, c.ToMonth, c.Covers(clock.Today), c.MatterDiscountPercent)).ToList(),
@@ -1764,12 +1795,9 @@ internal sealed partial class BillingArrangementService(
             CapCurrencyCheck = a.CapCurrencyCheck,
             ExchangeRateDate = a.ExchangeRateDate,
             MinimumPending = await MinimumPendingAsync(a, feeType, ct),
-            BillingOffice = await OfficeAsync(a.BillingOfficeId, ct),
+            BillingOffice = a.BillingOfficeId is { } billingOfficeId && offices.TryGetValue(billingOfficeId, out var billingOffice) ? OfficeRef.From(billingOffice) : null,
         };
     }
-
-    private async Task<OfficeRef?> OfficeAsync(Guid? officeId, CancellationToken ct) =>
-        officeId is { } id && (await referenceLists.GetAsync(ReferenceList.Office, [id], ct)).TryGetValue(id, out var office) ? OfficeRef.From(office) : null;
 
     /// <summary>The ended Minimum Periods not billed yet (as of today), and the month confirmed; null for another method.</summary>
     private async Task<MinimumPendingView?> MinimumPendingAsync(BillingArrangement a, FeeType? feeType, CancellationToken ct)
@@ -1827,7 +1855,10 @@ internal sealed partial class BillingArrangementService(
         var feeType = a.FeeTypeId is { } f ? await db.FeeTypes.AsNoTracking().Where(t => t.Id == f).Select(t => t.Code).FirstOrDefaultAsync(ct) : null;
         var names = await persons.GetAsync(a.Payors.Select(p => p.PersonId).Concat(a.Payors.SelectMany(p => p.Contacts).Select(c => c.PersonId)).Distinct().ToList(), ct);
         string Name(Guid id) => names.GetValueOrDefault(id)?.Name ?? id.ToString();
-        var office = a.BillingOfficeId is { } o ? (await referenceLists.GetAsync(ReferenceList.Office, [o], ct)).GetValueOrDefault(o) : null;
+        var offices = await referenceLists.GetAsync(ReferenceList.Office,
+            [.. new[] { a.BillingOfficeId }.Concat(a.Payors.Select(p => p.BillingOfficeOverrideId)).OfType<Guid>().Distinct()], ct);
+        var office = a.BillingOfficeId is { } o ? offices.GetValueOrDefault(o) : null;
+        string OfficeText(Guid id) => offices.GetValueOrDefault(id) is { } x ? (x.Code is { } c ? $"{c} {x.Name}" : x.Name) : id.ToString();
         return new()
         {
             ["name"] = a.Name,
@@ -1856,7 +1887,8 @@ internal sealed partial class BillingArrangementService(
                 + (p.CurrencyOverride is null ? "" : $" currency {p.CurrencyOverride}")
                 + (p.InvoiceLanguageOverride is null ? "" : $" invoiceLanguage {p.InvoiceLanguageOverride}")
                 + (p.CoverLetterLanguageOverride is null ? "" : $" coverLetterLanguage {p.CoverLetterLanguageOverride}")
-                + (p.DiscountOverride is { } d ? $" discount {d.ToString("0.00", CultureInfo.InvariantCulture)}%" : ""))),
+                + (p.DiscountOverride is { } d ? $" discount {d.ToString("0.00", CultureInfo.InvariantCulture)}%" : "")
+                + (p.BillingOfficeOverrideId is { } o ? $" billingOffice {OfficeText(o)}" : ""))),
             ["invoiceContacts"] = string.Join("; ", a.PayorsInOrder().Select(p =>
                 $"{Name(p.PersonId)}: " + string.Join(", ", p.Contacts.OrderByDescending(c => c.IsPrimary).ThenBy(c => c.SortOrder)
                     .Select(c => Name(c.PersonId) + (c.IsPrimary ? " (A/C)" : ""))))),
@@ -1907,7 +1939,11 @@ public sealed record OfficeRef(Guid Id, string? Code, string Name, string? NameE
 
 public sealed record PayorView(
     Guid Id, Guid PersonId, string? PersonName, Guid? AddressId, string? AddressLabel, decimal Share, string? PoNumber, IReadOnlyList<PersonAddressSummary> Addresses,
-    PayorOverrides Overrides, EffectivePayorTerms Effective, IReadOnlyList<InvoiceContactView> Contacts);
+    PayorOverrides Overrides, EffectivePayorTerms Effective, IReadOnlyList<InvoiceContactView> Contacts)
+{
+    /// <summary>The Payor's own billing office (<see cref="PayorOverrides.BillingOfficeId"/>), named; null: the arrangement's.</summary>
+    public OfficeRef? BillingOffice { get; init; }
+}
 
 /// <param name="Fallback">The choices (email, phone, address) that pointed at an archived contact point and now show the main one.</param>
 /// <param name="Emails">The contact's e-mails to choose from (not archived); <paramref name="Phones"/> and <paramref name="Addresses"/> likewise.</param>

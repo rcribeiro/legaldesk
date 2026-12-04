@@ -10,6 +10,8 @@ import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { ActionDialog } from "@/features/draft-invoices/action-dialog";
 import { documentNumber } from "@/features/draft-invoices/api";
+import type { EntryRef } from "@/features/reference-lists/entry-ref";
+import { entryLabel } from "@/features/reference-lists/reference-lists";
 import { useI18n } from "@/i18n/i18n";
 
 import type { PrebillState } from "./api";
@@ -38,6 +40,7 @@ type RequestView = {
     outcome: "Pending" | "Issued" | "Refused";
     code: string | null;
     firstNumber: number | null;
+    /** Null when the drafts took numbers of more than one office's series. */
     lastNumber: number | null;
   }[];
 };
@@ -46,6 +49,8 @@ type Preview = {
   issueDate: string;
   version: number;
   series: { prefix: string | null; firstNumber: number } | null;
+  /** Every office's draft series the Payors take; more than one when a Payor has its own billing office. */
+  allSeries?: { officeId: string; office: EntryRef | null }[];
   documents: number;
   payors: {
     position: number;
@@ -59,6 +64,9 @@ type Preview = {
     termsSummary: string | null;
     defaultDays: number | null;
     hasAddress: boolean;
+    officeId?: string | null;
+    number?: number | null;
+    prefix?: string | null;
   }[];
   rates: { from: string; to: string; rate: number | null; rateDate: string; ageDays: number }[];
   rateAgeWarningDays: number;
@@ -122,12 +130,15 @@ export function IssuePanel({
           unit?.outcome === "Issued"
             ? {
                 kind: "ok",
-                text: format(m.issuedOk, {
-                  numbers:
-                    unit.firstNumber === unit.lastNumber
-                      ? String(unit.firstNumber)
-                      : `${unit.firstNumber}–${unit.lastNumber}`,
-                }),
+                text:
+                  unit.lastNumber === null
+                    ? m.issuedOkOffices
+                    : format(m.issuedOk, {
+                        numbers:
+                          unit.firstNumber === unit.lastNumber
+                            ? String(unit.firstNumber)
+                            : `${unit.firstNumber}–${unit.lastNumber}`,
+                      }),
               }
             : { kind: "error", text: format(m.issueRefused, { reason: problemText(m, unit?.code, format) }) },
         );
@@ -354,7 +365,7 @@ function IssueDialog({
   onRefused: (r: ApiResult<unknown>) => void;
 }) {
   const api = useApiClient();
-  const { m, format, date, money, number, count } = useI18n(issueMessages);
+  const { m, format, date, money, number, count, locale } = useI18n(issueMessages);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [due, setDue] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
@@ -396,6 +407,13 @@ function IssueDialog({
       ? format(m["origin.Default"], { days: String(p.defaultDays ?? "") })
       : m[`origin.${p.termsOrigin}`];
 
+  // A Payor with its own billing office: its Draft takes that office's series, so each row says which (invoices.md §3.3).
+  const severalOffices = (preview?.allSeries?.length ?? 0) > 1;
+  const officeName = (id: string | null | undefined) => {
+    const office = preview?.allSeries?.find((x) => x.officeId === id)?.office;
+    return office ? entryLabel(office, locale) : "—";
+  };
+
   return (
     <Dialog
       open
@@ -431,7 +449,7 @@ function IssueDialog({
         <>
           <p className="text-sm">
             {format(m.issueDate, { date: date(preview.issueDate) })}
-            {preview.series && (
+            {preview.series && !severalOffices && (
               <>
                 {" · "}
                 {preview.series.prefix
@@ -461,6 +479,17 @@ function IssueDialog({
                   <Td>
                     {p.name ?? "—"}
                     {!p.hasAddress && <span className="block text-xs text-destructive">{m.noAddress}</span>}
+                    {severalOffices && p.number != null && (
+                      <span
+                        className="block text-xs text-muted-foreground"
+                        data-testid={`prebill-issue-number-${p.position}`}
+                      >
+                        {format(m.payorDraftNumber, {
+                          office: officeName(p.officeId),
+                          number: documentNumber({ prefix: p.prefix ?? null, number: p.number }),
+                        })}
+                      </span>
+                    )}
                   </Td>
                   <Td className="text-right tabular-nums">
                     {p.net === null ? "—" : money(p.net, p.currency)}

@@ -93,7 +93,7 @@ public sealed class BillingOfficePreloadTests(DatabaseFixture database, LegacyOr
     }
 
     [Fact]
-    public async Task A_Payor_billed_from_its_own_office_in_SISJURI_is_a_Problem_that_holds_the_Cutover()
+    public async Task A_Payor_billed_from_its_own_office_in_SISJURI_bills_from_it_here_and_holds_the_Cutover_when_the_office_is_not_brought_or_a_child_differs()
     {
         Assert.SkipUnless(LegacyOracleFixture.Enabled, "Set LEGALDESK_TEST_LEGACY=1 to run Pre-load tests (starts the legacy Oracle).");
         var ct = TestContext.Current.CancellationToken;
@@ -104,30 +104,74 @@ public sealed class BillingOfficePreloadTests(DatabaseFixture database, LegacyOr
         }.Concat(storage.Settings)).Build();
         await using var services = PreloadRunner.BuildServices(configuration);
 
+        async Task<(IReadOnlyList<string?> Offices, IReadOnlyList<string> Issues)> ReadAsync(string tenant)
+        {
+            await using var scope = services.CreateTenantScope(tenant);
+            var offices = await scope.ServiceProvider.GetRequiredService<LegalDbContext>().Offices.AsNoTracking().ToDictionaryAsync(o => o.Id, o => o.LegacyId!, ct);
+            var group = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking()
+                .SingleAsync(a => a.LegacySource == "ssjr.pasta" && a.LegacyId == "103/1", ct);
+            Assert.Equal("esc-sp", offices[group.BillingOfficeId!.Value]); // the group still bills from the mother's office
+            var issues = await scope.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
+                .Where(i => i.Entity == "matter" && i.Code == "payor-billing-office-differs" && i.Status == DataIssueStatus.Open).ToListAsync(ct);
+            return ([.. group.Payors.Select(p => p.BillingOfficeOverrideId is { } o ? offices[o] : null).Order()],
+                [.. issues.Select(i => $"{i.LegacyId}:{i.LegacyValue}").Order(StringComparer.Ordinal)]);
+        }
+
         try
         {
             // Client 103's mother Caso (1, billed by SP) has two Payors: address 5 billed by SP too, address 2 by RJ.
             await LegacyAsync("UPDATE ssjr.cad_multipayer_pasta SET orgncodig = 1 WHERE cod_cliente = 103 AND pasta = 1 AND cod_endereco = 5", ct);
             await LegacyAsync("UPDATE ssjr.cad_multipayer_pasta SET orgncodig = 2 WHERE cod_cliente = 103 AND pasta = 1 AND cod_endereco = 2", ct);
-            // A mother/child group, billed Caso by Caso in SISJURI: the child Caso 3 (m-21) has a Payor of its own (address 7) billed by RJ.
-            await LegacyAsync("UPDATE ssjr.cad_multipayer_pasta SET orgncodig = 2 WHERE cod_cliente = 103 AND pasta = 3 AND cod_endereco = 7", ct);
 
-            // The Readiness Scan counts it and holds the Cutover (a Problem, owner decision 2026-12-04): the draft would be numbered in another office's series.
+            // RJ is brought over: nothing holds the Cutover and nothing is flagged.
             var scan = await PreloadRunner.RunAsync(services, "bo_payor_dry", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);
             var scanned = scan.For("billing-group");
-            Assert.Equal(["103/1", "103/2", "103/3"], scanned.Issues.Where(i => i.Code == "payor-billing-office-differs").Select(i => i.LegacyId).Order(StringComparer.Ordinal));
-            Assert.Contains(scanned.Problems, p => p.Code == "payor-billing-office-differs" && p.LegacyId == "103/1");
-            Assert.DoesNotContain(scanned.Warnings, w => w.Code == "payor-billing-office-differs");
+            Assert.DoesNotContain(scanned.Problems, p => p.Code is "payor-billing-office-differs" or "billing-office-not-migrated" && p.LegacyId == "103/1");
+            Assert.DoesNotContain(scanned.Issues, i => i.Code == "payor-billing-office-differs");
 
-            // The Pre-load raises it on every Matter of the group (the mother's Payors are the arrangement's), the child's own Payor on the
-            // child only, naming each Payor's address and office; the group still bills from SP.
+            // The Pre-load gives address 2's Payor RJ as its own billing office; address 5's (the mother's office) inherits the arrangement's.
             var report = await PreloadRunner.RunAsync(services, "bo_payor", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
-            Assert.Equal(["103/1"], report.For("billing-group").Problems.Where(p => p.Code == "payor-billing-office-differs").Select(p => p.LegacyId));
-            await using var scope = services.CreateTenantScope("bo_payor");
-            var issues = await scope.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
-                .Where(i => i.Entity == "matter" && i.Code == "payor-billing-office-differs" && i.Status == DataIssueStatus.Open).ToListAsync(ct);
-            Assert.Equal(["m-12:103/2:ORGNCODIG=2", "m-20:103/2:ORGNCODIG=2", "m-21:103/2:ORGNCODIG=2, 103/7:ORGNCODIG=2"],
-                issues.Select(i => $"{i.LegacyId}:{i.LegacyValue}").Order(StringComparer.Ordinal));
+            Assert.DoesNotContain(report.For("billing-group").Problems, p => p.Code is "payor-billing-office-differs" or "billing-office-not-migrated" && p.LegacyId == "103/1");
+            var (offices, issues) = await ReadAsync("bo_payor");
+            Assert.Equal([null, "esc-rj"], offices);
+            Assert.Empty(issues);
+
+            // A mother/child group, billed Caso by Caso in SISJURI: the child Caso 3 (m-21) has a Payor of its own (address 7) billed by RJ.
+            // Here the child bills with the mother's Payors in the mother's office, which can't be represented: a Problem, flagged on the child.
+            await LegacyAsync("UPDATE ssjr.cad_multipayer_pasta SET orgncodig = 2 WHERE cod_cliente = 103 AND pasta = 3 AND cod_endereco = 7", ct);
+            scanned = (await PreloadRunner.RunAsync(services, "bo_payor_dry", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct)).For("billing-group");
+            Assert.Contains(scanned.Problems, p => p.Code == "payor-billing-office-differs" && p.LegacyId == "103/1");
+            Assert.Equal(["103/3"], scanned.Issues.Where(i => i.Code == "payor-billing-office-differs").Select(i => i.LegacyId));
+            var child = await PreloadRunner.RunAsync(services, "bo_payor", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+            Assert.Contains(child.For("billing-group").Problems, p => p.Code == "payor-billing-office-differs" && p.LegacyId == "103/1");
+            Assert.DoesNotContain(child.For("billing-group").Problems, p => p.Code == "billing-office-not-migrated" && p.LegacyId == "103/1");
+            (offices, issues) = await ReadAsync("bo_payor");
+            Assert.Equal([null, "esc-rj"], offices);
+            Assert.Equal(["m-21:103/7:ORGNCODIG=2"], issues);
+
+            // Offices the legacy doesn't have (9) on both of the mother's Payors: neither can take it, both Problems hold the Cutover (the
+            // office one once for the group, however many of its Payors name it), every member says why.
+            await LegacyAsync("UPDATE ssjr.cad_multipayer_pasta SET orgncodig = 9 WHERE cod_cliente = 103 AND pasta = 1", ct);
+            var unmapped = await PreloadRunner.RunAsync(services, "bo_payor_unmapped", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+            Assert.Contains(unmapped.For("billing-group").Problems, p => p.Code == "payor-billing-office-differs" && p.LegacyId == "103/1");
+            Assert.Single(unmapped.For("billing-group").Problems, p => p.Code == "billing-office-not-migrated" && p.LegacyId == "103/1");
+            (offices, issues) = await ReadAsync("bo_payor_unmapped");
+            Assert.Equal([null, null], offices);
+            Assert.Equal(["m-12", "m-20", "m-21"], issues.Select(i => i[..4]));
+            Assert.All(issues, i => Assert.Contains("103/2:ORGNCODIG=9", i, StringComparison.Ordinal));
+            Assert.All(issues, i => Assert.Contains("103/5:ORGNCODIG=9", i, StringComparison.Ordinal));
+            Assert.Contains("103/7:ORGNCODIG=2", issues[2], StringComparison.Ordinal);
+
+            // Fixed in the legacy (RJ for address 2, SP for 5; the child's own row removed): the re-run gives the Payor its office and
+            // settles the members' Data Issues.
+            await LegacyAsync("UPDATE ssjr.cad_multipayer_pasta SET orgncodig = 2 WHERE cod_cliente = 103 AND pasta = 1 AND cod_endereco = 2", ct);
+            await LegacyAsync("UPDATE ssjr.cad_multipayer_pasta SET orgncodig = 1 WHERE cod_cliente = 103 AND pasta = 1 AND cod_endereco = 5", ct);
+            await LegacyAsync("UPDATE ssjr.cad_multipayer_pasta SET orgncodig = NULL WHERE cod_cliente = 103 AND pasta = 3", ct);
+            var fixedRun = await PreloadRunner.RunAsync(services, "bo_payor_unmapped", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+            Assert.DoesNotContain(fixedRun.For("billing-group").Problems, p => p.Code is "payor-billing-office-differs" or "billing-office-not-migrated" && p.LegacyId == "103/1");
+            (offices, issues) = await ReadAsync("bo_payor_unmapped");
+            Assert.Equal([null, "esc-rj"], offices);
+            Assert.Empty(issues);
         }
         finally
         {
