@@ -9,10 +9,10 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// <summary>
 /// The review grid's combobox choices for one Pre-bill (docs/specs/prebill-review-ux-v2.md §4.1, §11 "Browser memory"): the active
 /// Activity Types and the Professionals a line may be billed as, with their Category in the month the Pre-bill's fees end. They depend
-/// only on that month, so they are kept in a <see cref="BoundedCache"/> keyed by Tenant schema and month, shared by every Pre-bill of
-/// the month. They are hints, not rules: a review edit
-/// checks the type and the Professional again under its lock and refuses an inactive one in the cell, so an entry a few minutes old
-/// is harmless; the expiry bounds both memory and that age.
+/// only on that month and on the Activity Types and Professionals, so they are kept in a <see cref="BoundedCache"/> keyed by Tenant
+/// schema, month and <see cref="IReviewEditChoices.StampAsync"/> (the latest change to either), shared by every Pre-bill of the month:
+/// a new or renamed Activity Type shows at once on every instance, and the expiry only bounds memory. A review edit still checks the
+/// type and the Professional again under its lock.
 /// </summary>
 internal sealed class PrebillEditChoices(BillingDbContext db, IReviewEditChoices choices, BoundedCache<PrebillEditChoices> cache, ITenantContext tenant)
 {
@@ -30,8 +30,9 @@ internal sealed class PrebillEditChoices(BillingDbContext db, IReviewEditChoices
             return null;
         }
 
+        var stamp = await choices.StampAsync(ct);
         return await cache.Cache.GetOrLoadAsync(
-            new Key(schema, month),
+            new Key(schema, month, stamp),
             () => choices.ListAsync(month, CancellationToken.None),
             Expiry,
             SizeOf,
@@ -42,5 +43,5 @@ internal sealed class PrebillEditChoices(BillingDbContext db, IReviewEditChoices
     private static long SizeOf(ReviewEditChoices c) =>
         c.ActivityTypes.Sum(t => 80L + (t.Name.Length * 2)) + c.Professionals.Sum(p => 96L + ((p.Initials.Length + p.Name.Length) * 2));
 
-    private sealed record Key(string Schema, DateOnly Month);
+    private sealed record Key(string Schema, DateOnly Month, string Stamp);
 }

@@ -9,6 +9,12 @@ public interface IReviewEditChoices
 {
     /// <summary>The active Activity Types by name, and the active Professionals by initials with their Category of <paramref name="month"/>.</summary>
     Task<ReviewEditChoices> ListAsync(DateOnly month, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// What decides whether cached choices are still current, for a cache key: the latest change to any Activity Type and to any
+    /// Professional (creating, renaming, deactivating or a new period all move it). One query.
+    /// </summary>
+    Task<string> StampAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>The choices of <see cref="IReviewEditChoices"/>.</summary>
