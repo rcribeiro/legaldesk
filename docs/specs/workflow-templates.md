@@ -1,6 +1,6 @@
 # Spec: Workflow Templates (Modelos de operação)
 
-**Status:** Proposed 2026-12-04, from the product owner's decision of 2026-12-04 (option A). ADR-0059 decides it. It follows ADR-0036 (Profiles and Permissions), ADR-0044 (Tenant Settings), ADR-0019 (versioned configuration), ADR-0009 (no per-customer code) and ADR-0046 (guides). Wording follows `GLOSSARY.md` and `docs/terminology.md`. Legacy evidence is cited as `file:line` (ADR-0014).
+**Status:** Accepted 2026-12-04, from the product owner's decision of 2026-12-04 (option A) and the owner's answers to §7 O1-O7 the same day; O8 and O9 are open. ADR-0059 decides it. It follows ADR-0036 (Profiles and Permissions), ADR-0044 (Tenant Settings), ADR-0019 (versioned configuration), ADR-0009 (no per-customer code) and ADR-0046 (guides). Wording follows `GLOSSARY.md` and `docs/terminology.md`. Legacy evidence is cited as `file:line` (ADR-0014).
 
 Abbreviations: `LD` = `/mnt/e/Projetos/_trunk/LegalDesk`; `AP` = `docs/specs/access-by-permission.md`; `PB` = `docs/specs/prebill-batches.md`; `PE` = `docs/specs/prebill-emission.md`; `PR` = `docs/specs/prebill-review.md`; `TR` = `docs/specs/time-review-by-matter.md`; `IN` = `docs/specs/invoices.md`; `EX` = `docs/specs/expenses.md`.
 
@@ -8,7 +8,7 @@ Abbreviations: `LD` = `/mnt/e/Projetos/_trunk/LegalDesk`; `AP` = `docs/specs/acc
 
 **In:**
 - the template file format;
-- the two first templates, Faturamento centralizado and Escritório enxuto, with every built-in Profile's grants and every workflow Setting;
+- the two first templates, Faturamento centralizado and Escritório enxuto, with every built-in Profile's grants and every template-eligible Setting;
 - the preview, confirm and apply flow, with its audit;
 - the screen Administração › Modelo de operação, and the first-use banner until the Setup Checklist exists;
 - new template versions;
@@ -32,11 +32,11 @@ Choosing a model ticks the right permissions on the ready-made Profiles (Sócio 
 
 | Term | pt-BR | en (UI) | es | Meaning |
 |---|---|---|---|---|
-| Workflow Template | Modelo de operação | Workflow template | Modelo de operación | A starting set of Permission grants for the built-in Profiles and of workflow Tenant Settings that a Tenant applies, and may apply again or switch, at any time (ADR-0059). Proposed glossary entry, §7 O4 |
+| Workflow Template | Modelo de operação | Workflow template | Modelo de operación | A starting set of Permission grants for the built-in Profiles and of template-eligible Tenant Settings that a Tenant applies, and may apply again or switch, at any time (ADR-0059). Names decided 2026-12-04 by the owner, §7 O4 |
 | Faturamento centralizado (`centralized-billing`) | Faturamento centralizado | Centralized billing | Facturación centralizada | The template for firms with billing staff; equals the seeded grants |
 | Escritório enxuto (`small-firm`) | Escritório enxuto | Small firm | Estudio pequeño | The template for firms without billing staff, where lawyers and partners bill |
 | Template application | Aplicação do modelo | Template application | Aplicación del modelo | One confirmed apply: what changed, what was kept, by whom, when |
-| Custom change | Ajuste do escritório | Firm adjustment | Ajuste del estudio | A grant or Setting whose current value differs from the last application (or from the seed), so the Tenant changed it by hand |
+| Custom change (Spec term, not a glossary entry) | Ajuste do escritório | Firm adjustment | Ajuste del estudio | A grant or Setting whose current value differs from its baseline (§3.6), or whose baseline came from the Pre-load: the firm chose it, not a template or a migration |
 
 **Wording.** LegalDesk 12 users already know *Modelo de fluxo de trabalho* as the engine that creates tasks when a processo or andamento is saved (`LD/.ia/manual-regras/index.html:4949-4957`; `LD/.ia/manual-cadastros/index.html:725`). The platform calls that an **Automation**, whose glossary entry lists "workflow" under _Avoid_. The pt-BR name is therefore *Modelo de operação* (and es *Modelo de operación*). The English name keeps the owner's *Workflow Template*, always with "template", never "workflow" alone (§7 O4). en *Small firm* is the North American term (solo and small firm practice). es *Estudio* follows `docs/terminology.md` (Tenant = *estudio jurídico*).
 
@@ -54,6 +54,7 @@ Choosing a model ticks the right permissions on the ready-made Profiles (Sócio 
   "summary": { "pt-BR": "…", "en": "…", "es": "…" },
   "scope": ["billing-arrangements.view", "prebills.*", "draft-invoices.*", "…"],
   "outOfScope": ["profiles.manage", "invoice-series.manage", "…"],
+  "pending": { "invoices.issue": "invoices.md plan step 4", "prebill-batches.skip-review": "prebill-batches.md plan step 12" },
   "grants": {
     "partner": ["prebills.view", "prebills.review-own", "…"],
     "lawyer": ["…"]
@@ -67,82 +68,85 @@ Choosing a model ticks the right permissions on the ready-made Profiles (Sócio 
 
 Rules:
 - `scope` and `outOfScope` together list every key of `Permissions` (`Identity.Contracts`), with no overlap. A family wildcard (`prebills.*`) covers the keys that exist when the file is validated.
+- **Declared-future keys.** A key decided in a Spec but not yet in `Permissions` (the "Ships with" column of §3.2) may appear in `scope`, `outOfScope` or `grants` only if `pending` names it with the PR or plan step that ships it. The loader ignores pending keys, so preview and apply never touch them. CI fails on a key that is neither in the catalogue nor pending, and on a pending key that is already in the catalogue: the shipping PR moves it out of `pending`, which is when its grants start to apply.
+- **What the engine PR's v1 files contain** (§8 step 2): every key shipped at that time, with the grants of §3.2-§3.3, and every other key of these tables as pending. So until `prebill-batches.skip-review` and `invoices.issue` ship, Escritório enxuto's "no review" path and its Invoice issue are not available, and Examples 9-10 run when they ship.
 - `grants` has an entry for every built-in `built_in_key` except `administrator`. Each entry is the full set of in-scope Permissions that Profile grants. Any in-scope Permission not listed is not granted.
-- `settings` names only Settings whose module marks them `TemplateEligible`, with a valid value. A Setting not listed is not touched.
+- `settings` names only Settings whose module marks them `TemplateEligible`, with a valid value; a Setting not yet built is listed in `pending` the same way. A Setting not listed is not touched.
 - `version` increases on every released change to the file. Files are immutable per version: Git keeps the history, and each application stores the content it applied (§3.6).
 
 ### 3.2 Faturamento centralizado (`centralized-billing`)
 
 Columns: Sóc = Sócio revisor, Ger = Gerente jurídico, Coo = Coordenador, Adv = Advogado, Par = Paralegal, Est = Estagiário, Sec = Secretariado, Fat = Faturista, AdmF = Administrador de faturamento, Fin = Administrador financeiro, RO = Somente consulta. The Administrador has every Permission and is not part of any template. ✓ granted, – not granted. A row with several keys grants them together. A key starting with `.` belongs to the family of the first key in its row.
 
-Each cell is the built-in grant decided in the Spec named in **Source**. This template is those decisions gathered in one place, and it adds nothing. Where a Spec's grant has not shipped yet, the template file gains the row in the PR that ships the Permission (rule 4 below).
+Each cell of a shipped key is the grant the migrations seed today (checked against the seed migrations, 2026-12-04). Each cell of a key not shipped yet is the grant decided in the Spec named in **Source**, and **Ships with** says when it arrives (§3.1, declared-future keys). This template is those decisions gathered in one place, and it adds nothing. O8 marks cells waiting for an owner answer.
 
-| Permission | Sóc | Ger | Coo | Adv | Par | Est | Sec | Fat | AdmF | Fin | RO | Source |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **Billing reads** | | | | | | | | | | | | |
-| `billing-arrangements.view` | ✓ | – | – | – | – | – | – | ✓ | ✓ | ✓ | – | AP §3.2 |
-| `billing.view-amounts` | ✓ | – | – | – | – | – | – | ✓ | ✓ | ✓ | – | AP §3.2 |
-| `rates.view` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | AP §3.2 |
-| `time-entries.view-billing` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | AP §3.2 |
-| `billing-issues.view` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | AP §3.2 |
-| **Registries** | | | | | | | | | | | | |
-| `clients.edit`, `matters.edit` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | ADR-0036 §8 |
-| `billing-arrangements.edit` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | AP §3.2 |
-| `billing-arrangements.fee-types` | – | – | – | – | – | – | – | – | ✓ | – | – | AP §3.2 |
-| `rates.edit` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | AP §3.2 |
-| **Pre-bill batches** | | | | | | | | | | | | |
-| `prebill-batches.run` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | PB §10 |
-| `prebill-batches.schedule` | – | – | – | – | – | – | – | ✓ | – | – | – | PB §10 |
-| `prebill-batches.view-all` | ✓ | – | – | – | – | – | – | ✓ | – | – | – | PB §10 |
-| `prebill-batches.manage-all` | – | – | – | – | – | – | – | ✓ | – | – | – | PB §10 |
-| `prebill-batches.skip-review` | – | – | – | – | – | – | – | ✓ | – | – | – | PB §10 |
-| **Pre-bills** | | | | | | | | | | | | |
-| `prebills.view` | ✓ | – | – | – | – | – | – | ✓ | ✓ | ✓ | – | PE §3.12 |
-| `prebills.review-own` | ✓ | ✓ | ✓ | – | – | – | – | – | – | – | – | PR §3.13 (O11) |
-| `prebills.review-edit` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | PR §3.13 |
-| `prebills.lower-total` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | PR §3.13 |
-| `prebills.raise-total` | ✓ | – | – | – | – | – | – | – | ✓ | – | – | PR §3.13 |
-| `prebills.delegate` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | PR §3.13 |
-| `prebills.forward`, `prebills.recall` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | PR §3.13 |
-| `prebills.cancel` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | PE §3.12 |
-| **Time review** | | | | | | | | | | | | |
-| `time-entries.view-all` | ✓ | ✓ | – | – | – | – | – | ✓ | ✓ | – | – | AP §3.2, TR §3.10 |
-| `time-entries.approve`, `time-entries.reject` | ✓ | ✓ | ✓ | – | – | – | – | – | – | – | – | AP §3.2 |
-| `time-entries.approve-any` | ✓ | ✓ | – | – | – | – | – | – | – | – | – | AP §3.2 |
-| `time-entries.billing-review` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | TR §3.10, PR §3.13 |
-| `time-entries.billing-review-any` | – | – | – | – | – | – | – | – | – | – | – | TR §3.10 |
-| `time-entries.edit-billable-time`, `.edit-narrative`, `.transfer`, `.edit-day`, `.record-on-review` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | TR §3.10, PR §3.13 |
-| `time-entries.set-billable` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | ADR-0036 §8 |
-| `time-entries.change-billed-as` | ✓ | – | – | – | – | – | – | ✓ | – | – | – | ADR-0036 §8 |
-| `time-entries.change-activity-type`, `.write-off`, `.edit-productive-time` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | PR §3.13 |
-| **Expenses** | | | | | | | | | | | | |
-| `expenses.record` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | EX §3.13 |
-| `expenses.record-for-others` | – | – | – | – | – | – | ✓ | ✓ | ✓ | – | – | EX §3.13 |
-| `expenses.view-all` | ✓ | ✓ | – | – | – | – | – | ✓ | ✓ | – | – | EX §3.13 |
-| `expenses.approve` | ✓ | – | ✓ | – | – | – | – | ✓ | ✓ | – | – | EX §3.13 |
-| `expenses.set-billable`, `.write-off`, `.edit-narrative` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | EX §3.13 |
-| `expenses.transfer` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | EX §3.13 |
-| `expenses.closed-matter` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | EX §3.13 |
-| **Draft Invoices and Invoices** | | | | | | | | | | | | |
-| `invoices.view` | ✓ | – | – | – | – | – | – | ✓ | ✓ | ✓ | – | IN §3.13 |
-| `draft-invoices.issue`, `draft-invoices.approve` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | IN §3.13 |
-| `draft-invoices.cancel` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | IN §3.13 |
-| `invoices.issue`, `invoices.send` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | IN §3.13 |
-| `invoices.reissue` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | IN §3.13 |
-| `invoices.cancel` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | IN §3.13 |
+| Permission | Sóc | Ger | Coo | Adv | Par | Est | Sec | Fat | AdmF | Fin | RO | Source | Ships with |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **Billing reads** | | | | | | | | | | | | | |
+| `billing-arrangements.view` | ✓ | – | – | – | – | – | – | ✓ | ✓ | ✓ | – | AP §3.2 | shipped |
+| `billing.view-amounts` | ✓ | – | – | – | – | – | – | ✓ | ✓ | ✓ | – | AP §3.2 | shipped |
+| `rates.view` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | AP §3.2 | shipped |
+| `time-entries.view-billing` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | AP §3.2 | shipped |
+| `billing-issues.view` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | AP §3.2 | shipped |
+| **Registries** | | | | | | | | | | | | | |
+| `clients.edit`, `matters.edit` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | ADR-0036 §8 | shipped |
+| `billing-arrangements.edit` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | AP §3.2 | shipped |
+| `billing-arrangements.fee-types` | – | – | – | – | – | – | – | – | ✓ | – | – | AP §3.2 | shipped |
+| `rates.edit` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | AP §3.2 | shipped |
+| **Pre-bill batches** | | | | | | | | | | | | | |
+| `prebill-batches.run` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | PB §10 | shipped |
+| `prebill-batches.schedule` | – | – | – | – | – | – | – | ✓ | – | – | – | PB §10 | PB plan (schedules) |
+| `prebill-batches.view-all` | – | – | – | – | – | – | – | ✓ | – | – | – | seed `PrebillCoreSql`; PB §10 differs (O9) | shipped |
+| `prebill-batches.manage-all` | – | – | – | – | – | – | – | ✓ | – | – | – | PB §10 | PB plan (manage-all) |
+| `prebill-batches.skip-review` | – | – | – | – | – | – | – | ✓ | – | – | – | PB §10 | PB plan step 12 |
+| **Pre-bills** | | | | | | | | | | | | | |
+| `prebills.view` | ✓ | – | – | – | – | – | – | ✓ | ✓ | ✓ | – | PE §3.12 | shipped |
+| `prebills.review-own` | ✓ | ✓ | ✓ | – | – | – | – | – | – | – | – | PR §3.13 (O11) | billing/prebill-reviewer-permission (PR O11) |
+| `prebills.review-edit` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | PR §3.13 | shipped |
+| `prebills.lower-total` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | PR §3.13 | PR plan step 10 |
+| `prebills.raise-total` | ✓ | – | – | – | – | – | – | – | ✓ | – | – | PR §3.13 | PR plan step 10 |
+| `prebills.delegate` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | PR §3.13 | shipped |
+| `prebills.forward`, `prebills.recall` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | PR §3.13 | shipped |
+| `prebills.cancel` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | PE §3.12 | shipped |
+| **Time review** | | | | | | | | | | | | | |
+| `time-entries.view-all` | ✓ | ✓ | – | – | – | – | – | ✓ | ✓ | – | – | AP §3.2, TR §3.10 | shipped |
+| `time-entries.approve`, `time-entries.reject` | ✓ | ✓ | ✓ | – | – | – | – | – | – | – | – | AP §3.2 | shipped |
+| `time-entries.approve-any` | ✓ | ✓ | – | – | – | – | – | – | – | – | – | AP §3.2 | shipped |
+| `time-entries.billing-review` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | TR §3.10, PR §3.13 | shipped |
+| `time-entries.billing-review-any` | – | – | – | – | – | – | – | – | – | – | – | TR §3.10 | shipped |
+| `time-entries.edit-billable-time`, `.edit-narrative`, `.transfer`, `.edit-day`, `.record-on-review` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | TR §3.10, PR §3.13 | shipped |
+| `time-entries.set-billable` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | ADR-0036 §8 | shipped |
+| `time-entries.change-billed-as` | ✓ | – | – | – | – | – | – | ✓ | – | – | – | ADR-0036 §8 | shipped |
+| `time-entries.change-activity-type`, `.write-off`, `.edit-productive-time` | ✓ | – | – | – | – | – | – | ✓ | ✓ | – | – | PR §3.13 | `.write-off`: PR plan step 9; others shipped |
+| **Expenses** | | | | | | | | | | | | | |
+| `expenses.record` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | O8 | O8 | – | EX §3.13 | expenses plan |
+| `expenses.record-for-others` | – | – | – | – | – | – | ✓ | ✓ | O8 | O8 | – | EX §3.13 | expenses plan |
+| `expenses.view-all` | ✓ | ✓ | – | – | – | – | – | ✓ | O8 | O8 | – | EX §3.13 | expenses plan |
+| `expenses.approve` | ✓ | – | ✓ | – | – | – | – | ✓ | O8 | O8 | – | EX §3.13 | expenses plan |
+| `expenses.set-billable`, `.write-off`, `.edit-narrative` | ✓ | – | – | – | – | – | – | ✓ | O8 | O8 | – | EX §3.13 | expenses plan |
+| `expenses.transfer` | – | – | – | – | – | – | – | ✓ | O8 | O8 | – | EX §3.13 | expenses plan |
+| `expenses.closed-matter` | – | – | – | – | – | – | – | ✓ | O8 | O8 | – | EX §3.13 | expenses plan |
+| **Draft Invoices and Invoices** | | | | | | | | | | | | | |
+| `invoices.view` | – | – | – | – | – | – | – | ✓ | ✓ | ✓ | – | seed `DraftInvoicesSql` (IN §3.13: Sóc sees own documents by visibility, no grant) | shipped |
+| `draft-invoices.issue`, `draft-invoices.approve` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | IN §3.13 | shipped |
+| `draft-invoices.cancel` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | IN §3.13 | shipped |
+| `invoices.issue`, `invoices.send` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | IN §3.13 | IN plan steps 4 (issue) and 6 (send) |
+| `invoices.reissue` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | IN §3.13 | IN plan step 7 |
+| `invoices.cancel` | – | – | – | – | – | – | – | ✓ | ✓ | – | – | IN §3.13 | IN plan step 7 |
 
-The Expenses rows read `EX` §3.13's "Administradores" as the Administrador de faturamento (the Administrador has everything anyway). The expenses PR confirms this when it adds the keys.
+The Expenses cells of Administrador de faturamento and Administrador financeiro are O8: `EX` §3.13 says "Administradores", and its own `expense-types.manage` row lists "Administradores, Administrador de faturamento" separately, so it can't be read as either Profile (§7 O8). `prebill-batches.view-all` follows the seed, where `PB` §10 also names the Sócio revisor (§7 O9).
 
-**Workflow Settings:**
+**Expenses follow the fee path** (*Decided 2026-12-04 by the owner*, §7 O2). A Pre-bill with expenses is reviewed, skipped, forwarded and issued exactly as a fee Pre-bill, in every template. The `expenses.*` rows say only who records, approves and reviews expenses. `timeExpense.expenseApprovalRequired` (`EX` D8) is not a template value: it keeps its Tenant default and is changed on Administração › Configurações.
+
+**Template-eligible Settings:**
 
 | Setting | Value | Built | Source |
 |---|---|---|---|
 | `billing.holdPrebillsUntilTimeReviewed` (Reter pré-faturas até a revisão das horas) | off | yes | ADR-0053 §8, default |
 | `billing.draftApprovalRequired` (Exigir aprovação da minuta antes da fatura) | on | yes | `IN` §3.1, default; SISJURI `APROVACAOMINUTA` |
-| `timeExpense.expenseApprovalRequired` (Exigir aprovação de despesas) | on | with expenses | `EX` §3.3, default |
 
 **Rules for every template:**
-1. **The workflow it enables.**
+1. **The billing flow it enables.**
    - The Faturista generates (`prebill-batches.run`).
    - Each Pre-bill section's flow is the Matter's Responsible Partner, Matter Reviewer and Other Reviewers who hold `prebills.review-own` or `prebills.review-edit` (`PR` §3.2, O11).
    - A partner reviews several of their Matters on one Pre-bill, hands a section to another partner (Delegar, which needs nothing for one's own section), or asks for a second review (*Concluir e pedir segunda revisão*), always to someone who holds `review-own`.
@@ -177,7 +181,7 @@ Only Sócio revisor and Advogado differ from Faturamento centralizado. A changed
 | **Pre-bill batches** | | | | | | | | | | | | |
 | `prebill-batches.run` | **✓** | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Sóc +Adv |
 | `prebill-batches.schedule` | **✓** | – | – | – | – | – | – | ✓ | – | – | – | +Sóc |
-| `prebill-batches.view-all` | ✓ | – | – | **✓** | – | – | – | ✓ | – | – | – | +Adv |
+| `prebill-batches.view-all` | **✓** | – | – | **✓** | – | – | – | ✓ | – | – | – | +Sóc +Adv |
 | `prebill-batches.manage-all` | **✓** | – | – | – | – | – | – | ✓ | – | – | – | +Sóc |
 | `prebill-batches.skip-review` | **✓** | – | – | **✓** | – | – | – | ✓ | – | – | – | +Sóc +Adv |
 | **Pre-bills** | | | | | | | | | | | | |
@@ -200,32 +204,31 @@ Only Sócio revisor and Advogado differ from Faturamento centralizado. A changed
 | `time-entries.change-billed-as` | ✓ | – | – | **✓** | – | – | – | ✓ | – | – | – | +Adv |
 | `time-entries.change-activity-type`, `.write-off`, `.edit-productive-time` | ✓ | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Adv |
 | **Expenses** | | | | | | | | | | | | |
-| `expenses.record` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | – |
-| `expenses.record-for-others` | – | – | – | – | – | – | ✓ | ✓ | ✓ | – | – | – |
-| `expenses.view-all` | ✓ | ✓ | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Adv |
-| `expenses.approve` | ✓ | – | ✓ | **✓** | – | – | – | ✓ | ✓ | – | – | +Adv |
-| `expenses.set-billable`, `.write-off`, `.edit-narrative` | ✓ | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Adv |
-| `expenses.transfer` | **✓** | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Sóc +Adv |
-| `expenses.closed-matter` | **✓** | – | – | – | – | – | – | ✓ | ✓ | – | – | +Sóc |
+| `expenses.record` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | O8 | O8 | – | – |
+| `expenses.record-for-others` | – | – | – | – | – | – | ✓ | ✓ | O8 | O8 | – | – |
+| `expenses.view-all` | ✓ | ✓ | – | **✓** | – | – | – | ✓ | O8 | O8 | – | +Adv |
+| `expenses.approve` | ✓ | – | ✓ | **✓** | – | – | – | ✓ | O8 | O8 | – | +Adv |
+| `expenses.set-billable`, `.write-off`, `.edit-narrative` | ✓ | – | – | **✓** | – | – | – | ✓ | O8 | O8 | – | +Adv |
+| `expenses.transfer` | **✓** | – | – | **✓** | – | – | – | ✓ | O8 | O8 | – | +Sóc +Adv |
+| `expenses.closed-matter` | **✓** | – | – | – | – | – | – | ✓ | O8 | O8 | – | +Sóc |
 | **Draft Invoices and Invoices** | | | | | | | | | | | | |
-| `invoices.view` | ✓ | – | – | **✓** | – | – | – | ✓ | ✓ | ✓ | – | +Adv |
+| `invoices.view` | **✓** | – | – | **✓** | – | – | – | ✓ | ✓ | ✓ | – | +Sóc +Adv |
 | `draft-invoices.issue`, `draft-invoices.approve` | **✓** | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Sóc +Adv |
 | `draft-invoices.cancel` | **✓** | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Sóc +Adv |
 | `invoices.issue`, `invoices.send` | **✓** | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Sóc +Adv |
 | `invoices.reissue` | **✓** | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Sóc +Adv |
 | `invoices.cancel` | **✓** | – | – | – | – | – | – | ✓ | ✓ | – | – | +Sóc |
 
-**Workflow Settings:**
+**Template-eligible Settings:**
 
 | Setting | Value | Why |
 |---|---|---|
 | `billing.holdPrebillsUntilTimeReviewed` | off | The lawyer who generates the Pre-bill is usually the one who reviews the time: holding the Pre-bill would only add a step |
-| `billing.draftApprovalRequired` | on | This is the **Client's** approval of a minuta, not an internal review. It only matters for arrangements that require a Draft Invoice (`draftRequired`, `IN` §3.2). *Default, owner to confirm, §7 O3* |
-| `timeExpense.expenseApprovalRequired` | **off** | Nobody approves expenses in a firm of a few lawyers. Off, each saved expense is approved by the system and recorded as such (`EX` §3.3). *Default, owner to confirm, §7 O2* |
+| `billing.draftApprovalRequired` | on | This is the **Client's** approval of a minuta, not an internal review. It only matters for arrangements that require a Draft Invoice (`draftRequired`, `IN` §3.2). *Decided 2026-12-04 by the owner, §7 O3* |
 
-**What "review optional" means here.** No new billing rule is needed (*Default, owner to confirm, §7 O1*). The template only says who may act. The Pre-bill keeps its states, guards and audit (`PR` §3.3, `IN` §3.1). There are two paths:
-- **Review by the same person.** A lawyer or partner generates the batch (`prebill-batches.run`). Their Matters' sections come to them as Section Reviewer, because they are the Responsible Partner and now hold `prebills.review-own`. They conclude, which also marks their own time Reviewed: ADR-0053 §6 allows billing actions on one's own time on one's own Matter route. Then they forward (`prebills.forward`) and issue (`invoices.issue`). A section with nobody in its flow is acted on by any `prebills.review-edit` holder, who is any lawyer here.
-- **No review.** The person generating chooses the initial status *Encaminhada para faturar* (or *para minuta*) in the batch dialog, which `prebill-batches.skip-review` allows (`PB` §3.3; SISJURI `cbSituacao` 1 / 2 / 4, `EPFD:668`; LegalDesk 12 `P` / `EM` / `EF`). The Pre-bills skip review and their history says "revisão dispensada". The batch dialog still proposes *Em revisão* by default.
+**What "review optional" means here.** No new billing rule is needed (*Decided 2026-12-04 by the owner, §7 O1*). The template only says who may act. The Pre-bill keeps its states, guards and audit (`PR` §3.3, `IN` §3.1). There are two paths:
+- **Review by the same person.** A lawyer or partner generates the batch (`prebill-batches.run`). Their Matters' sections come to them as Section Reviewer, because they are the Matter's Responsible Partner (or Matter Reviewer) and now hold `prebills.review-own`. A lawyer is a Matter's Responsible Partner only if their Professional is a partner or allowed to review (GLOSSARY Responsible Partner, ADR-0051). The template doesn't set that Professional data; the Feature Guide tells the firm to mark it. They conclude, which also marks their own time Reviewed: ADR-0053 §6 allows billing actions on one's own time on one's own Matter route. Then they forward (`prebills.forward`) and issue (`invoices.issue`). A section with nobody in its flow is acted on by any `prebills.review-edit` holder, who is any lawyer here.
+- **No review** (once `prebill-batches.skip-review` ships, `PB` plan step 12). The person generating chooses the initial status *Encaminhada para faturar* (or *para minuta*) in the batch dialog, which `prebill-batches.skip-review` allows (`PB` §3.3; SISJURI `cbSituacao` 1 / 2 / 4, `EPFD:668`; LegalDesk 12 `P` / `EM` / `EF`). The Pre-bills skip review and their history says "revisão dispensada". The batch dialog still proposes *Em revisão* by default.
 
 Not allowed in any template, since these are rules and not Permissions:
 - approving one's own expense (`approve-own`);
@@ -246,7 +249,7 @@ Route `/admin/workflow-template` in `web/src/routes.ts`, menu Administração, a
   - a "Quem faz o quê" list of 4 lines: generates the pré-faturas, reviews, issues minutas and faturas, approves expenses;
   - **Ver detalhes**, which expands the grant table of §3.2 or §3.3 in user words: the Profile names and Permission labels of the Profiles screen, not keys;
   - **Escolher este modelo**, which is the primary action, or **Aplicar de novo** on the applied one.
-- **Preview dialog** (§3.5), then the confirmation banner: "Modelo aplicado: 46 permissões alteradas em 2 perfis e 2 configurações. 3 ajustes do escritório mantidos."
+- **Preview dialog** (§3.5), then the confirmation banner: "Modelo aplicado: {n} permissões alteradas em {p} perfis e {s} configurações. {k} ajustes do escritório mantidos." (counts from the apply's answer).
 - **Histórico** section: the template applications, newest first, keyset by `(applied_at, id)`, each expandable to the items applied and kept. Each item links to the Profile or Setting history.
 - **Empty state of Histórico:** "Nenhum modelo aplicado ainda. Escolha acima como o escritório fatura; você poderá trocar depois."
 - **First use** (before the Setup Checklist ships): a Tenant Admin of a Tenant with no application sees a banner on Início:
@@ -262,19 +265,26 @@ Route `/admin/workflow-template` in `web/src/routes.ts`, menu Administração, a
   - `{ id, kind: grant|revoke|setting, profile (builtInKey, current name), permission | setting, current, target, custom: { changedAt?, changedBy? }, selected }`;
   - the versions read: `accessGeneration`, each touched Profile's `version`, the `configurationVersion`;
   - notices: "Perfil Faturista excluído pelo escritório: o modelo não o recria", and a built-in that was renamed, shown by its current name with the tag "perfil padrão".
-  - `custom` is set as ADR-0059 §3. `changedAt` and `changedBy` come from the latest `access_change` or `tenant_setting_change` row for that Profile or Setting, for display only.
+  - `custom` is set by the baseline (§3.6). `changedAt` and `changedBy` come from the latest `access_change` row of that Profile or `tenant_setting_change` row of that Setting (indexes in §4), for display only.
+  - **Privileged Profiles.** A built-in Profile that grants `profiles.manage` (the Tenant may have added it) is privileged (ADR-0036 §6). When the User's Active Profile is not the Administrator, its items are shown disabled with the reason "Perfil privilegiado: só quem atua como Administrador pode alterá-lo" and are never selected.
 - **Dialog:**
   - one section per Profile, with additions ("+ Revisar qualquer pré-fatura") and removals ("− Emitir faturas");
-  - a Settings section showing "Exigir aprovação de despesas: Sim → Não";
+  - a Settings section with each Setting's current and new value ("Reter pré-faturas até a revisão das horas: Não → Sim"); it is empty between the two first templates, whose Settings agree;
   - items with `custom` are marked "ajuste do escritório em 12/11/2026 por ana.admin" and start unticked;
-  - a counter "Serão aplicadas 44 de 47 alterações", and buttons **Aplicar** and **Cancelar**;
+  - a counter "Serão aplicadas {n} de {m} alterações", and buttons **Aplicar** and **Cancelar**;
   - an empty preview says "Nada a mudar: o escritório já segue este modelo".
 - `POST /api/workflow-templates/{key}/apply` takes `{ version, selectedItemIds, accessGeneration, profileVersions, configurationVersion }` and an `Idempotency-Key`. In one transaction it:
-  1. checks the versions, else 409 `stale`;
-  2. re-validates each Setting through its module (`ITenantSettingsProvider`), else 422 `{ path, code, message }`;
-  3. writes the grants through `IProfileGrants.ApplyAsync(plan, source, transaction)`, which writes the `access_change` rows and bumps `access_generation` once;
-  4. publishes one configuration version with the Setting changes (`tenant_setting_change` rows, source);
-  5. inserts the `workflow_template_application` row.
+  1. takes the locks in the platform's order: the touched `profile` rows by id, then the `access_generation` row (as the Profiles screen does), then the configuration publish lock;
+  2. checks the versions, else 409 `stale`;
+  3. re-validates each Setting through its module (`ITenantSettingsProvider`), else 422 `{ path, code, message }`;
+  4. writes the grants through `IProfileGrants.ApplyAsync(plan, source, transaction)`, below;
+  5. publishes one configuration version with the Setting changes (`tenant_setting_change` rows, source);
+  6. inserts the `workflow_template_application` row and updates the baseline (§3.6).
+- **`IProfileGrants` applies the same rules as the Profiles screen** (`ProfileService`), not a lighter path:
+  - the privileged-Profile guard of ADR-0036 §6: a selected item on a privileged Profile by a User whose Active Profile isn't the Administrator is refused, 403 `administrator-only`, and nothing is written;
+  - view follows edit (`AP` §3.5): a plan that would leave an edit Permission without its view (a ticked view removal with the edit kept) is refused, 422 `view-follows-edit`; the preview pairs such items so they are ticked together;
+  - each touched Profile's `version` is incremented, so a Profile editor open on it gets 409 `stale` on save;
+  - one `access_change` row per Profile, with the source, and `access_generation` incremented once.
   It returns the application with its counts.
 - The same Tenant Admin applying twice with the same `Idempotency-Key` gets the first answer. Two Tenant Admins applying at once: one wins, and the other gets 409 `stale`.
 - **The Administrator Profile, custom Profiles and Users' Profiles are never in a plan.** A plan whose result would leave no built-in Profile (other than the Administrador) able to generate, review or issue (for example, because the Tenant deleted them) is still allowed. The preview then warns, for each step nobody can do, "Nenhum perfil além do Administrador poderá emitir faturas".
@@ -286,10 +296,15 @@ Route `/admin/workflow-template` in `web/src/routes.ts`, menu Administração, a
 - `template_key`, `template_version`;
 - `applied_by` (sign-in), `applied_at`;
 - `items_applied`, `items_kept`: JSON, each `{ profile, permission | setting, from, to }`;
-- `resulting_state`: JSON, the in-scope grants per built-in Profile and the template's Setting values after the apply;
 - `template_content`: JSON, the file as applied;
 - `configuration_version`.
 Index `(applied_at, id)`. The table is append-only: no update, no delete.
+
+`workflow_template_baseline` (Configuration, both migrations): one row per item that has a recorded baseline, `(subject, item)` unique, where `subject` is a built-in Profile's `built_in_key` or `settings`, and `item` a Permission key or a Setting key; `value` (granted / not granted, or the Setting's value), `origin` (`template`, `preload`), `recorded_at`, `application_id` (null for `preload`). No history text is read:
+- **An application** writes the baseline of every item it applied (`origin = template`). An item the Tenant Admin left unticked keeps its old baseline, so it stays a custom change.
+- **The Pre-load** writes a baseline row with `origin = preload` for each template-eligible Setting it maps (for example `APROVACAOMINUTA` → `billing.draftApprovalRequired`), **whatever the value**, even one equal to the default.
+- **No row** (an item that entered a template's scope after the last application, such as a Permission a release added and its migration granted per ADR-0036 §4; or a Tenant that never applied a template): the baseline is Faturamento centralizado's value in the current release for a grant (what the migrations grant), and the Setting's default for a Setting.
+- **Custom change** = `origin = preload`, or the current value ≠ the baseline value. So a migrated Setting is never selected by default, even when it equals the default, and a grant made by a migration is not mistaken for a firm adjustment.
 
 `access_change.source` and `tenant_setting_change.source` are new nullable columns (≤ 100), `workflow-template:<key>@<version>`. The Profiles and Settings history screens show "pelo modelo Escritório enxuto (versão 1)". `IProfileGrants` is in `Identity.Contracts`, and Configuration already references `Identity.Contracts`, so no new module reference is needed.
 
@@ -301,7 +316,7 @@ Index `(applied_at, id)`. The table is append-only: no update, no delete.
 
 ### 3.8 Permissions
 
-No new Permission. Applying needs both `profiles.manage` and `configuration.manage`, because a template changes Profiles (ADR-0036 §6: a template never touches a privileged Profile, so the `administrator-only` guard is never hit) and Settings (ADR-0044).
+No new Permission. Applying needs both `profiles.manage` and `configuration.manage`, because a template changes Profiles and Settings (ADR-0044). Templates never grant `profiles.manage` (out of scope), but a Tenant may have added it to a built-in Profile; such a Profile is privileged and only a User acting as the Administrator changes it through a template (§3.5, ADR-0036 §6).
 
 ### 3.9 Audit
 
@@ -318,11 +333,14 @@ Every change is an `access_change` or `tenant_setting_change` row with its sourc
 | In-scope Permissions per template | 60 | 60 | 150 |
 | Items in one preview (12 × in-scope + Settings) | ≤ 750 | ≤ 750 | ≤ 3,000 |
 | `workflow_template_application` | 1–3 | 20 | 100 |
+| `workflow_template_baseline` | 0–750 | 750 | 3,000 |
+| `access_change` (read for display only) | 500 | 20,000 | 100,000 |
+| `tenant_setting_change` (read for display only) | 50 | 1,000 | 5,000 |
 | Template files in a release | 2 | 2 | 10, each ≤ 50 KB |
 
 **Queries and indexes:**
-- Preview: one query for the built-in Profiles and their grants (`profile` by `built_in_key`, `profile_permission` by `profile_id`, existing indexes), one read of the published configuration (cached, ADR-0044), the latest application (index `(applied_at, id)`, first row), and the latest `access_change` per touched Profile and Setting for display (existing `ix_access_change_occurred_at_id` plus the Profile filter, ≤ 20 Profiles).
-- Apply: ≤ 3,000 inserts and deletes on `profile_permission` (batched, one statement per Profile and kind), ≤ 20 `access_change` rows (one per Profile, as today), one configuration publish, one application insert.
+- Preview: one query for the built-in Profiles and their grants (`profile` by `built_in_key`, `profile_permission` by `profile_id`, existing indexes), one read of the published configuration (cached, ADR-0044), the latest application (index `(applied_at, id)`, first row), the baseline (≤ 3,000 rows, one query), and for display the latest `access_change` per touched Profile (≤ 20 keyed reads on a **new index `(profile_id, occurred_at)`** on `access_change`, both migrations; today only `(occurred_at, id)` exists, which would scan the history backwards for a Profile not changed recently) and the latest `tenant_setting_change` per template Setting (≤ 10 keyed reads on a **new index `(setting_key, version_number)`**, both migrations).
+- Apply: ≤ 3,000 inserts and deletes on `profile_permission` (batched, one statement per Profile and kind), ≤ 20 `access_change` rows (one per Profile, as today) and ≤ 20 Profile version updates, one configuration publish, one application insert, ≤ 3,000 baseline upserts (batched).
 - No query scans a large table. Templates are parsed once per process from embedded resources into an immutable object. They are not Tenant data, and not a cache keyed by Tenant.
 
 **Pagination:** Histórico pages by keyset `(applied_at, id)`, 25 per page, with the count on the first page. A preview is bounded (≤ 3,000 items) and returned whole.
@@ -336,12 +354,16 @@ Every change is an `access_change` or `tenant_setting_change` row with its sourc
 **Load on others:** the access generation bump makes every User's next request resolve access again (one keyed query each, ADR-0036 §3), which is the same cost as any Profile edit. The configuration publish clears the settings cache (ADR-0044 §1). No effect on list screens' p95.
 
 **How it is tested:**
-- Unit: the file schema; the coverage of scope and `outOfScope` over the Permission catalogue; known `built_in_key`s; Settings that exist, are `TemplateEligible` and have valid values; "view follows edit"; workflow completeness (some built-in Profile holds `prebill-batches.run`, `prebills.review-own` or `review-edit`, `prebills.forward`, `draft-invoices.issue` and `invoices.issue`); the diff and custom-change computation (property test: apply(T) then preview(T) is empty; apply(A), apply(B), apply(A) with everything selected gives A's state; custom items start unselected).
+- Unit: the file schema; the coverage of scope and `outOfScope` over the Permission catalogue, with declared-future keys (§3.1: unknown and not pending fails; pending but shipped fails); known `built_in_key`s; Settings that exist (or are pending), are `TemplateEligible` and have valid values; "view follows edit"; flow completeness over shipped keys (some built-in Profile holds `prebill-batches.run`, `prebills.review-own` or `review-edit`, `prebills.forward`, `draft-invoices.issue`, and `invoices.issue` once shipped); the diff and custom-change computation, property tests:
+  - apply(T) then preview(T) is empty; apply(A), apply(B), apply(A) with everything selected gives A's state; custom items start unselected;
+  - a Setting with a `preload` baseline equal to the default is custom and unselected;
+  - a Permission that entered the scope after the last application, granted by its migration per ADR-0036 §4, is not custom; its revoke on switching to Escritório enxuto (when enxuto differs) is selected.
+- **Architecture** (`tests/Architecture.Tests`): only the `WorkflowTemplates` namespace of the Configuration module references `WorkflowTemplateApplication`, `WorkflowTemplateBaseline` or the applied template key; `Configuration.Contracts` exposes no member returning the applied key; no other module references the template files. **Web:** an ESLint `no-restricted-imports` rule lets only `web/src/features/workflow-templates` import its `api.ts` (the `applied` field), so no screen branches on the template.
 - API, PostgreSQL and Oracle (`WorkflowTemplateApiTests`):
   - on a freshly migrated Tenant, Faturamento centralizado previews empty;
   - the Examples of §5;
   - 409 `stale`, and the idempotent replay;
-  - 403 with only one of the two Permissions;
+  - 403 with only one of the two Permissions; 403 `administrator-only` on a privileged built-in (Example 13); 422 `view-follows-edit`; a Profile edited concurrently gets 409 on save;
   - the `access_change` and `tenant_setting_change` sources.
 - `SensitiveEndpointMatrixTests` parameterised per template: the expected matrix comes from the template file applied to a Tenant.
 - e2e (§8 step 4):
@@ -355,28 +377,31 @@ Every change is an `access_change` or `tenant_setting_change` row with its sourc
 Synthetic Tenant, built-in Profiles as seeded. Users: `ana.admin` (Administrador), `carla.partner` (Sócio revisor), `bruno.lawyer` (Advogado), `diego.billing` (Faturista), `elisa.billingadmin` (Administrador de faturamento, holds `configuration.manage` but not `profiles.manage`).
 
 1. **Fresh Tenant, centralizado.** `ana.admin` previews `centralized-billing`: "Nada a mudar". Applying records an application with 0 items, and the header says "Modelo aplicado: Faturamento centralizado (versão 1)".
-2. **Switch to enxuto.** The preview lists, for Sócio revisor, + Revisar qualquer pré-fatura, + Emitir faturas, + Cancelar faturas and the rest of §3.3, and for Advogado the same without the cancels and registries. Settings: "Exigir aprovação de despesas: Sim → Não". Every item is selected. After applying, `bruno.lawyer` sees Faturamento › Pré-faturas and *Gerar pré-faturas*. The Profiles history shows one row per Profile, "pelo modelo Escritório enxuto (versão 1)".
+2. **Switch to enxuto.** The preview lists, for Sócio revisor, + Revisar qualquer pré-fatura, + Emitir faturas, + Cancelar faturas and the rest of §3.3, and for Advogado the same without the cancels, the reissue, `billing-review-any`, batch management and the billing registries (Billing Arrangements, Fee Types, rates); Advogado does get + Cadastrar clientes and + Cadastrar casos. No Setting changes (both templates agree). Every item is selected. After applying, `bruno.lawyer` sees Faturamento › Pré-faturas and *Gerar pré-faturas*. The Profiles history shows one row per Profile, "pelo modelo Escritório enxuto (versão 1)".
 3. **Custom change kept.** After step 2, `ana.admin` removes "Cancelar faturas" from Sócio revisor by hand, then applies `small-firm` again. The preview has one item, "+ Cancelar faturas", marked "ajuste do escritório em … por ana.admin" and unticked. Applying with it unticked changes nothing and records "1 ajuste mantido".
-4. **Switch back.** `ana.admin` applies `centralized-billing`. Removals on Advogado (− Emitir faturas, …) are ticked. The Setting "Exigir aprovação de despesas: Não → Sim" is ticked, because it was set by the template and not by hand. Applying restores the seeded grants, except the custom change of example 3, which is unticked.
+4. **Switch back.** `ana.admin` applies `centralized-billing`. Removals on Advogado (− Emitir faturas, …) are ticked. Applying restores the seeded grants, except the custom change of example 3, which is unticked.
 5. **Stale.** `ana.admin` opens the preview. Another Tenant Admin then adds a Permission to Advogado. Apply gets 409 `stale`, and the screen shows "Os perfis mudaram desde a prévia" with the new preview.
-6. **Permissions.** `elisa.billingadmin` sees the menu item disabled with its reason. `POST …/apply` gets 403.
+6. **Permissions.** A Tenant Profile "Configurador" holds `configuration.manage` only; its User sees the menu item disabled with its reason, and `POST …/apply` gets 403. `elisa.billingadmin` (Administrador de faturamento, neither Permission) doesn't see the menu item.
 7. **Untouched.** A custom Profile "Contratos" and the Administrador are absent from every preview. Users' Profiles are unchanged after any apply.
 8. **Deleted built-in.** The Tenant deleted Faturista. The preview shows "Perfil Faturista excluído pelo escritório: o modelo não o recria", and the other items apply.
-9. **Enxuto flow** (`demo-small`). `bruno.lawyer` (Advogado, Responsible Partner of M1) generates November's batch. M1's section has Bruno as Section Reviewer. He cuts 30 minutes of his own entry (allowed, he is on M1's route), concludes, forwards and issues Invoice 1001. He can't cancel it (no `invoices.cancel`): the action is disabled with "Seu perfil não permite cancelar faturas". `carla.partner` cancels it.
-10. **No review** (`demo-small`). `bruno.lawyer` starts a batch with *Encaminhada para faturar*. The Pre-bills start forwarded, with the history "revisão dispensada", and he issues them.
+9. **Enxuto flow** (`demo-small`, once `invoices.issue` ships). `bruno.lawyer` (Advogado; his Professional is marked as allowed to review, so he can be and is M1's Responsible Partner, ADR-0051) generates November's batch. M1's section has Bruno as Section Reviewer. He cuts 30 minutes of his own entry (allowed, he is on M1's route), concludes, forwards and issues Invoice 1001. He can't cancel it (no `invoices.cancel`): the action is disabled with "Seu perfil não permite cancelar faturas". `carla.partner` cancels it.
+10. **No review** (`demo-small`, once `prebill-batches.skip-review` ships). `bruno.lawyer` starts a batch with *Encaminhada para faturar*. The Pre-bills start forwarded, with the history "revisão dispensada", and he issues them.
 11. **Centralizado flow** (`demo`). `diego.billing` generates. `carla.partner` reviews M1 and M2 on Pre-bill 7001, delegates M2 to another partner, and asks `lucas.coordinator` (Coordenador, `review-own`) for a second review of M1. Asking `bruno.lawyer` is refused, and the picker doesn't list him. `diego.billing` forwards and issues the Draft Invoice.
 12. **New version.** Release 1.1 ships `small-firm` version 2, which adds `payments.record` to Sócio revisor and Advogado. A Tenant on version 1 gets the banner and a Notification. Its preview shows the two additions. Nothing changes until `ana.admin` applies.
+13. **Privileged built-in.** The Tenant added `profiles.manage` to Sócio revisor. `marina.manager`, a Tenant Admin acting with a custom Profile that holds `profiles.manage` and `configuration.manage`, previews `small-firm`: Sócio revisor's items are disabled with "Perfil privilegiado: só quem atua como Administrador pode alterá-lo"; an API call selecting them gets 403 `administrator-only` and nothing is written. `ana.admin` (Administrador) applies them.
+14. **Migrated Setting kept.** The Pre-load mapped `APROVACAOMINUTA = S` → `billing.draftApprovalRequired` on (equal to the default) with a `preload` baseline. A template whose value were off shows that item as "valor do sistema anterior", unticked. (Both shipped templates keep it on, so this runs with a test template.)
+15. **Permission added by a release.** Release 1.2 adds `payments.record`; its migration grants it to the Administrador financeiro (ADR-0036 §4). A Tenant that applied `small-firm` version 2 previews version 3: the Administrador financeiro's grant is not marked as an adjustment (no baseline row, so the baseline is Faturamento centralizado's value, which the migration granted), and the additions for Sócio revisor and Advogado are ticked.
 
 ## 6. Pre-load
 
 - The Pre-load never applies a template (ADR-0059 §8). Profiles migrated from LegalDesk 12 `SIS_PERFIL` (when the Profiles step ships, `AP` §6) are custom Profiles, so templates never touch them.
-- Settings mapped from legacy preferences (for example SISJURI `APROVACAOMINUTA` → `billing.draftApprovalRequired`) differ from the seed and so count as **custom changes**. A later template preview leaves them unticked.
+- Each template-eligible Setting mapped from a legacy preference (for example SISJURI `APROVACAOMINUTA` → `billing.draftApprovalRequired`, `PaymentTermsPreload`) gets a baseline row with `origin = preload`, whatever its value (§3.6). It is therefore a **custom change** in every later preview, unticked, even when it equals the default.
 - The **Readiness Scan** suggests a template with the finding `workflow-template-suggestion`. It counts, over the last 12 months of legacy data, the Users who issued pré-faturas or faturas whose legacy profile also records time. Mostly the same people suggests Escritório enxuto, and separate billing users suggest Faturamento centralizado. Codes and counts only (ADR-0025). The Tenant Admin decides after the Pre-load, on this screen.
 - No legacy table is taken over by this Feature, so it adds no Legacy Archive scope.
 
 ## 7. Open questions (for the product owner)
 
-Each has a default the docs above already use.
+O1-O7 were answered by the owner on 2026-12-04 (kept as history). O8 and O9 are open; the docs above use their recommended defaults.
 
 - **O1. "Review optional" in Escritório enxuto: what happens to a Pre-bill nobody reviews?**
   - Checked:
@@ -388,36 +413,48 @@ Each has a default the docs above already use.
     - (b) (a) plus a template-eligible Tenant Setting `billing.batchInitialStatusDefault` (enxuto: *Encaminhada para faturar*), so skipping is the proposed choice;
     - (c) auto-conclude the sections whose reviewer is the User who generated the batch.
   - **Recommendation (a):** it adds no billing rule and keeps the review visible. (b) can come later if pilot firms ask. (c) hides review acts from the history.
-- **O2. Expense approval off in Escritório enxuto.**
-  - Checked: SISJURI bills only approved and paid requests (`EX` §1, §3.3). The expenses Spec made approval a Setting, default on (`EX` D8).
-  - **Recommendation: off** for Escritório enxuto (expenses auto-approved and recorded so), on for Faturamento centralizado.
+  - *Decided 2026-12-04 by the owner.* (a).
+- **O2. Expenses in the templates.**
+  - Checked: SISJURI and LegalDesk 12 approve expenses (`LANC:416-471`; `SDC:431-500`), and SISJURI bills only the Finance-fed ledger (`DespesaDM.pas:139-152`), as cited in `EX` §7 D8. The expenses Spec made approval a setting, default on (`EX` D8, owner 2026-12-04). Neither legacy system has a small-firm mode.
+  - Recommended then: expense approval off for Escritório enxuto, on for Faturamento centralizado.
+  - **Decided 2026-12-04 by the owner, differently:** Pre-bills with expenses are issued by the same rule as fee Pre-bills in every template: the same review, skip-review, forward and issue path, with no separate expense path per template. So **a template sets no expense-specific rule**, and `timeExpense.expenseApprovalRequired` (`EX` D8) is **not a template value**: it keeps its Tenant default (on) and is changed only on Administração › Configurações. This agrees with `EX` §3.3 and D8, which are unchanged; `EX` records it. The `expenses.*` grants of §3.2-§3.3 stay: they say who may record, approve and review expenses, not how expense Pre-bills are issued.
 - **O3. Client approval of Draft Invoices in Escritório enxuto.**
   - Checked: SISJURI `APROVACAOMINUTA` (`BF/Frames/EmissaoFaturaSelecaoFA.pas:360-365`, `IN` §3.1).
   - **Recommendation: keep on.** It is the Client's approval, applies only to arrangements with `draftRequired`, and the firm chose a minuta for that arrangement.
+  - *Decided 2026-12-04 by the owner.* Keep on.
 - **O4. Name.**
   - LegalDesk 12's *Modelo de fluxo de trabalho* is the task automation engine (`LD/.ia/manual-regras/index.html:4949-4957`), and the glossary's Automation entry avoids "workflow".
   - **Recommendation:** pt-BR **Modelo de operação**, es **Modelo de operación**, and en keeps **Workflow Template** (owner's term, never "workflow" alone). Alternative: en "Operating template", so all three languages agree.
+  - *Decided 2026-12-04 by the owner.* *Modelo de operação* / *Modelo de operación* / *Workflow Template*.
 - **O5. How much an Advogado does in Escritório enxuto.**
   - Checked: LegalDesk 12 keeps the pré-fatura grants apart, `ALTERAR, EMITIR, CANCELAR, WO` (`BKO/03-permissoes.md:70-80`, `IN` §3.13), and "o revisor atual não cancela" (`BKO/10-estados-e-regras.md:40`).
   - **Recommendation:** the Advogado generates, reviews any Pre-bill, forwards, recalls and issues and sends Draft Invoices and Invoices. They also register Clients and Matters and see billing data. Only the Sócio revisor cancels or reissues Invoices, cancels Pre-bills, changes Billing Arrangements, Fee Types and rates, manages everyone's batches and schedules, and reviews any Matter's time (`billing-review-any`) (§3.3).
+  - *Decided 2026-12-04 by the owner.* As recommended.
 - **O6. A "senior lawyer" Profile for the second review in Faturamento centralizado.**
-  - **Recommendation:** no new built-in Profile. Give the senior lawyer Coordenador, or add `prebills.review-own` to a Profile of the Tenant's own. Owner: is a built-in "Advogado sênior" wanted instead?
+  - Checked: LegalDesk 12 ships no lawyer or billing profiles; each customer builds its own `SIS_PERFIL` rows (ADR-0036 Context), and *Coordenador* is the usual firm profile for team leads (`docs/legacy/timesheet-policies-research.md` §1, `AP` §2). Its pré-fatura grants are per action, not per seniority (`BKO/03-permissoes.md:70-80`).
+  - **Recommendation:** no new built-in Profile. Give the senior lawyer Coordenador, or add `prebills.review-own` to a Profile of the Tenant's own.
+  - *Decided 2026-12-04 by the owner.* No new built-in Profile.
 - **O7. Existing Tenants** (the `demo` Tenant, the pilot).
   - **Recommendation:** no automatic application. They show "Nenhum modelo aplicado… igual a Faturamento centralizado" until a Tenant Admin applies one.
+  - *Decided 2026-12-04 by the owner.* No automatic application.
+- **O8. Expenses grants of the two administrator Profiles.** `EX` §3.13 grants several `expenses.*` keys to "Administradores", while its `expense-types.manage` row lists "Administradores, Administrador de faturamento" separately, so "Administradores" may mean the Administrador only, or also the Administrador de faturamento and/or the Administrador financeiro. The template cells marked O8 wait for this answer; the expenses PR applies it to its migration and to both template files. **Recommendation:** the Administrador only (it has everything anyway); the Administrador de faturamento gets `expenses.view-all` (it already sees all time) and nothing that records or approves, as ADR-0036 §10 keeps it off operational work; the Administrador financeiro gets nothing.
+- **O9. `prebill-batches.view-all` for the Sócio revisor (open item: Spec and code differ).** `PB` §10 lists Administrador and Sócio revisor; the seed (`PrebillCoreSql.cs:27-31`) grants it to the Faturista only. The template follows the seed. **Recommendation:** correct `PB` §10 to the seed (a partner follows their own Pre-bills through *Minhas revisões*, not every batch), unless the owner wants the grant, which would then be a migration and a template change together.
 
 ## 8. Delivery plan (PR-sized)
 
 1. **Docs** *(internal)*: this Spec, ADR-0059, the glossary and terminology entries.
 2. **Engine** *(feature)*:
-   - the schema and the two files (with the Permissions shipped so far; later Permissions join with their PRs);
+   - the schema and the two files: shipped keys with their grants, every other key of §3.2-§3.3 as pending (§3.1); each shipping PR moves its keys out of `pending`;
    - the loader;
    - `IProfileGrants`;
-   - `TemplateEligible` on the three Settings (the third with expenses);
-   - `workflow_template_application` and the two `source` columns (both migrations);
+   - `TemplateEligible` on the two Settings;
+   - `workflow_template_application`, `workflow_template_baseline`, the two `source` columns and the indexes `access_change (profile_id, occurred_at)` and `tenant_setting_change (setting_key, version_number)` (both migrations); the Pre-load writes `preload` baselines for the Settings it maps;
+   - `IProfileGrants` with the Profiles screen's rules (guard, view follows edit, version bump, lock order);
+   - the architecture test and the web import rule of §4;
    - the preview and apply API, and the history text "pelo modelo …";
    - unit and API tests, and `SensitiveEndpointMatrixTests` per template;
    - a row in `scripts/oracle-shard-timings.tsv` for each new test class.
-   Examples 1–8, 12.
+   Examples 1–8, 12–15.
 3. **Screen** *(feature)*: Administração › Modelo de operação, the Início banner (User Preference), the Notification of a new version, and the Feature Guide (outline below), Guided Tour and field help in pt-BR, en and es; golden Help Assistant cases. Examples 2–6 in e2e.
 4. **Demo Tenant `demo-small` and the e2e flows** *(internal)*: `make seed` provisions it with Escritório enxuto and its demo Users. Examples 9–11.
 5. **Readiness Scan suggestion** *(feature, with the Profiles Pre-load)*: §6.
@@ -431,6 +468,6 @@ Each has a default the docs above already use.
 | The two templates | Faturamento centralizado ou escritório enxuto? | Centralized billing or small firm? | ¿Facturación centralizada o estudio pequeño? | Who generates, reviews, issues and approves in each; how to tell which fits |
 | Choosing and changing | Escolher ou trocar o modelo | Choosing or switching templates | Elegir o cambiar el modelo | The preview, ticked and unticked items, applying, the history |
 | Your adjustments | O que acontece com os ajustes do escritório | What happens to your firm's adjustments | Qué pasa con los ajustes del estudio | Never undone unless ticked; Profiles of your own and the Administrador never change |
-| Review without a reviewer | Pré-fatura sem revisão no escritório enxuto | Prebills without review in a small firm | Prefacturas sin revisión en un estudio pequeño | Reviewing one's own Matters, or "dispensar revisão" in the batch; what is still never allowed on one's own time |
+| Review without a reviewer | Pré-fatura sem revisão no escritório enxuto | Prebills without review in a small firm | Prefacturas sin revisión en un estudio pequeño | Reviewing one's own Matters (mark your Professional as partner or allowed to review, so you can be the Responsible Partner), or "dispensar revisão" in the batch; what is still never allowed on one's own time |
 | New versions | Quando o modelo ganha uma versão nova | When a template has a new version | Cuando el modelo tiene una versión nueva | The banner and Notification; nothing changes until you apply |
 | Who can do this | Quem pode aplicar um modelo | Who can apply a template | Quién puede aplicar un modelo | Both Permissions, and why |

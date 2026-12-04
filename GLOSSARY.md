@@ -157,7 +157,7 @@ A **Profile** every **Tenant** starts with and may rename, change or delete (exc
 _Avoid_: Supervisor (as a separate Profile: firms rename Coordenador), Gerente (unqualified: it reads as a finance role), role
 
 **Workflow Template** (pt-BR: Modelo de operação; es: Modelo de operación; English UI: Workflow template):
-A starting set of **Permission** grants for the **Built-in Profiles** and of workflow **Tenant Settings**, chosen by a **Tenant**'s administrators when the Tenant is set up and applied again or switched at any time, such as *Faturamento centralizado* (billing staff generate Pre-bills and issue Invoices, partners review) or *Escritório enxuto* (lawyers and partners do it all). Applying one shows every change first and never undoes a change the Tenant made by hand unless the administrator selects it. It is configuration only: no code depends on which one a Tenant chose (ADR-0059).
+A starting set of **Permission** grants for the **Built-in Profiles** and of template-eligible **Tenant Settings**, chosen by a **Tenant**'s administrators when the Tenant is set up and applied again or switched at any time, such as *Faturamento centralizado* (billing staff generate Pre-bills and issue Invoices, partners review) or *Escritório enxuto* (lawyers and partners do it all). Applying one shows every change first and never undoes a change the Tenant made by hand unless the administrator selects it. It is configuration only: no code depends on which one a Tenant chose (ADR-0059).
 _Avoid_: Workflow (alone: that is an **Automation**), Modelo de fluxo de trabalho (LegalDesk 12's task automation, an **Automation**), preset, profile template, firm type
 
 **Notification** (pt-BR: Notificação; es: Notificación):

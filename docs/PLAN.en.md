@@ -366,6 +366,7 @@ Exception: each Tenant's data and configuration are runtime operations through T
 - On-premises: monthly stable release, update tool with automatic rollback, last 2 versions supported; on-premises contract priced higher to encourage SaaS.
 - Observability: OpenTelemetry → Grafana, Prometheus, Loki.
 - Edge security and hardening (ADR-0058): AWS WAF + Shield Standard in SaaS (Coraza + OWASP CRS elsewhere), Gateway API with Envoy Gateway, rate limits per Tenant and User, security headers, Keycloak hardening, ClamAV on uploads, noisy-neighbour limits, a security event stream, Multi-AZ backups with no copy outside Brazil, supply-chain scanning and a penetration test before the first pilot Cutover.
+- Workflow Templates (ADR-0059): a firm chooses at setup, and may switch later, how it bills (Centralized billing or Small firm); the template sets the built-in Profiles' Permissions and a few Settings, previews every change and never undoes a firm adjustment unless the administrator selects it. Configuration only, no code per firm type.
 
 **AI eval gate.** It exists before the first AI feature ships.
 - **Dataset:** every AI feature has a versioned eval set of anonymized real cases with expected results. Every production 👎 becomes a new case.

@@ -362,6 +362,7 @@ Exceção: dados e configuração de cada Tenant são operações de runtime pel
 - On-premises: release mensal estável, ferramenta de atualização com rollback automático, suporte às 2 últimas versões; contrato on-premises mais caro para incentivar o SaaS.
 - Observabilidade: OpenTelemetry → Grafana, Prometheus, Loki.
 - Segurança de borda e endurecimento da plataforma (ADR-0058): AWS WAF + Shield Standard no SaaS (Coraza + OWASP CRS nos demais), Gateway API com Envoy Gateway, limites de requisições por Tenant e User, cabeçalhos de segurança, endurecimento do Keycloak, ClamAV nos uploads, limites contra vizinho barulhento, fluxo de eventos de segurança, backups Multi-AZ sem cópia fora do Brasil, varredura da cadeia de suprimentos e teste de intrusão antes do primeiro Cutover piloto.
+- Modelos de operação (ADR-0059): o escritório escolhe na implantação, e troca depois, como fatura (Faturamento centralizado ou Escritório enxuto); o modelo marca as permissões dos perfis padrão e algumas configurações, mostra antes tudo o que muda e nunca desfaz um ajuste do escritório sem que o administrador marque. Só configuração, nenhum código por tipo de escritório.
 
 **Portão de avaliação de IA.** O portão existe antes da primeira funcionalidade de IA.
 - **Conjunto de avaliação:** cada funcionalidade de IA tem um conjunto versionado de casos reais anonimizados com resultado esperado. Todo 👎 de produção vira caso novo.
