@@ -134,7 +134,7 @@ Screen: **Administração › Tipos de despesa** (`expense-types.manage`), a Ref
 
 ### 3.3 Expense Approval
 
-- **Tenant Setting** `timeExpense.expenseApprovalRequired` (*Exigir aprovação de despesas* / *Require expense approval* / *Exigir aprobación de gastos*), default **on** (question D8). When off, every saved expense is *Aprovada* by the system at once (recorded in history as such).
+- **Tenant Setting** `timeExpense.expenseApprovalRequired` (*Exigir aprovação de despesas* / *Require expense approval* / *Exigir aprobación de gastos*), default **on** (question D8). When off, every saved expense is *Aprovada* by the system at once (recorded in history as such). No Workflow Template sets it (ADR-0059; `docs/specs/workflow-templates.md` §7 O2).
 - **Only *Aprovada*, billable, Unbilled expenses reach a Pre-bill** (§3.6). In SISJURI only approved and paid requests reach the billable ledger (§1); LegalDesk 12 bills `FIN_DESPESACLIENTE`, which the sync fills from it (`SYNC:6382-6426`).
 - **Who approves:** the named reviewer, or a holder of `expenses.approve` who sees that Professional's expenses (own Work Group Leaders, or `expenses.view-all`; ADR-0043 purpose *expenses*). Never one's own expense (`approve-own`), as Time Approval.
 - **Actions** (one, a selection ≤ 500, or every pending expense of the filter, as Time Approval bulk actions): *Aprovar*; *Recusar* with a reason ≤ 200 (`reason-required`; `SDC:316-400`; `ADV:151`); *Desfazer aprovação*. Each result per expense (ok or refusal code), as LegalDesk 12 (`SDC:431-500`).
@@ -245,18 +245,20 @@ What the platform stores and hands to M6, and what M6 is proposed to do with it.
 
 | Permission | pt-BR | en | es | Lets a User | Built-in grants (default; decided by the owner 2026-12-04) |
 |---|---|---|---|---|---|
-| `expenses.record` | Lançar despesas | Record expenses | Registrar gastos | record, edit, duplicate, delete their own Professional's expenses | Advogado, Sócio revisor, Coordenador, Gerente jurídico, Paralegal, Estagiário, Secretariado, Faturista, Administradores |
-| `expenses.record-for-others` | Lançar despesas de outros | Record expenses for others | Registrar gastos de otros | the same for anyone | Secretariado, Faturista, Administradores |
-| `expenses.view-all` | Ver todas as despesas | View all expenses | Ver todos los gastos | see anyone's | Sócio revisor, Faturista, Administradores, Gerente jurídico |
-| `expenses.approve` | Aprovar despesas | Approve expenses | Aprobar gastos | approve, reject, undo | Sócio revisor, Coordenador, Faturista, Administradores |
-| `expenses.set-billable` | Alterar cobrável da despesa | Set expenses billable | Cambiar facturable del gasto | billable flag, here and on the Pre-bill | Sócio revisor, Faturista, Administradores |
-| `expenses.closed-matter` | Lançar despesa em caso encerrado | Expenses on closed matters | Gastos en asuntos cerrados | exemption, as `time-entries.closed-matter` | Faturista, Administradores |
-| `expenses.write-off` | Marcar write-off de despesa | Write down expenses | Castigar gastos | Pre-bill write-off and undo | Sócio revisor, Faturista, Administradores |
-| `expenses.transfer` | Transferir despesa | Transfer expenses | Transferir gastos | Pre-bill transfer | Faturista, Administradores |
-| `expenses.edit-narrative` | Editar descrição da despesa | Edit expense narrative | Editar descripción del gasto | Narrative on the Pre-bill | Sócio revisor, Faturista, Administradores |
-| `expense-types.manage` | Gerenciar tipos de despesa | Manage expense types | Gestionar tipos de gasto | Expense Types and office classes | Administradores, Administrador de faturamento |
+| `expenses.record` | Lançar despesas | Record expenses | Registrar gastos | record, edit, duplicate, delete their own Professional's expenses | Advogado, Sócio revisor, Coordenador, Gerente jurídico, Paralegal, Estagiário, Secretariado, Faturista, Administrador |
+| `expenses.record-for-others` | Lançar despesas de outros | Record expenses for others | Registrar gastos de otros | the same for anyone | Secretariado, Faturista, Administrador |
+| `expenses.view-all` | Ver todas as despesas | View all expenses | Ver todos los gastos | see anyone's | Sócio revisor, Faturista, Administrador, Administrador de faturamento, Gerente jurídico |
+| `expenses.approve` | Aprovar despesas | Approve expenses | Aprobar gastos | approve, reject, undo | Sócio revisor, Coordenador, Faturista, Administrador |
+| `expenses.set-billable` | Alterar cobrável da despesa | Set expenses billable | Cambiar facturable del gasto | billable flag, here and on the Pre-bill | Sócio revisor, Faturista, Administrador |
+| `expenses.closed-matter` | Lançar despesa em caso encerrado | Expenses on closed matters | Gastos en asuntos cerrados | exemption, as `time-entries.closed-matter` | Faturista, Administrador |
+| `expenses.write-off` | Marcar write-off de despesa | Write down expenses | Castigar gastos | Pre-bill write-off and undo | Sócio revisor, Faturista, Administrador |
+| `expenses.transfer` | Transferir despesa | Transfer expenses | Transferir gastos | Pre-bill transfer | Faturista, Administrador |
+| `expenses.edit-narrative` | Editar descrição da despesa | Edit expense narrative | Editar descripción del gasto | Narrative on the Pre-bill | Sócio revisor, Faturista, Administrador |
+| `expense-types.manage` | Gerenciar tipos de despesa | Manage expense types | Gestionar tipos de gasto | Expense Types and office classes | Administrador, Administrador de faturamento |
 
 An edit Permission implies view ("view follows edit", `access-by-permission.md` §3.5). Billing amounts on the Pre-bill keep `billing.view-amounts`.
+
+*Decided 2026-12-04 by the owner* (`docs/specs/workflow-templates.md` §7 O8): "Administrador" in this table is the built-in Administrador only; the Administrador de faturamento gets `expenses.view-all` and `expense-types.manage` and nothing that records or approves; the Administrador financeiro gets none of these.
 
 ### 3.14 Screens (`docs/ux/reference-patterns.md`; Feature Guide and Guided Tour per page)
 
@@ -413,7 +415,7 @@ The product owner answered "all recommended" on 2026-12-04. Non-tax rows (D2–D
 | D5 | Do gross-up and admin fee also apply to **reimbursable** expenses? | Decided 2026-12-04 by the owner: recommended default. Default: No (SISJURI computes them on `VALOR_D_TRIB` only) | `ATU:17721-17727` |
 | D6 | **Non-billable expense types** at emission: left off the Pre-bill (SISJURI) or put on it marked and out of the totals (BackOffice's configurable paths)? | Decided 2026-12-04 by the owner: recommended default. Default: Left off, listed on the Matter's unbilled list with the reason | `ATU:1132` (`cobrar = 'S'`); `BKO/12-decisoes.md:27`, `BKO/10-estados-e-regras.md:70` |
 | D7 | The **class is resolved by the Pre-bill's billing office** and frozen on the line at generation (refreshed on regenerate), not re-read at issue? | Decided 2026-12-04 by the owner: recommended default. Default: Yes | SISJURI reads the class through the billing view at issue (`ATU:1033-1034`, `ATU:11126-11185`), so a class change between pré-fatura and invoice changes the invoice; the snapshot (ADR-0055) makes the Pre-bill a true preview |
-| D8 | **Approval required** before billing, by default? | Decided 2026-12-04 by the owner: recommended default. Default: On (Tenant Setting) | SISJURI and LegalDesk 12 approve (`LANC:416-471`; `SDC:431-500`); SISJURI bills only the Finance-fed ledger (`DespesaDM.pas:139-152`), which also waits for payment, a step the platform does not have until Payables |
+| D8 | **Approval required** before billing, by default? | Decided 2026-12-04 by the owner: recommended default. Default: On (Tenant Setting) | SISJURI and LegalDesk 12 approve (`LANC:416-471`; `SDC:431-500`); SISJURI bills only the Finance-fed ledger (`DespesaDM.pas:139-152`), which also waits for payment, a step the platform does not have until Payables. Workflow Templates (ADR-0059, owner 2026-12-04) do not set it: it keeps this default whatever template a Tenant applies, and Pre-bills with expenses follow the same review, skip-review, forward and issue path as fee Pre-bills in every template (`docs/specs/workflow-templates.md` §7 O2) |
 | D9 | Expense **corrections by index** (`TIPODESP.PERC_CORRECAO`, `CAD_TIPODESP_HIST`): used by any firm? | Decided 2026-12-04 by the owner: recommended default. Default: Not built; archived | `BC/DMs/TiposDespesaDM.dfm:19-80, 116-120`; no use found in the billing views read |
 | D10 | LegalDesk 12-only Tenants have **no class** on expense types: create a row per type and Office as reimbursable, with a Data Issue on each type? | Decided 2026-12-04 by the owner: recommended default. Default: Yes | `LDO1:4093-4148` has no class; `BKO/12-decisoes.md:93` makes it required |
 | D12 | An expense whose type has **no class row for the billing office**: keep SISJURI's outcome (never billed until the row exists), now visible as a Billing Issue and a Readiness Scan count, or fall back to the type's default class? | Decided 2026-12-04 by the owner: recommended default. Default: Keep SISJURI's outcome, made visible; new types and Offices always get rows, so it arises only from migrated data | `ATU:1049, 1087, 1133-1134` (inner join), `ATU:11126-11185` (0 on no row); `RCR.TIPODESP.TIPO_COBRANCA` is never read in billing. A fallback would put on the first Pre-bill after the Cutover expenses the legacy never billed |
