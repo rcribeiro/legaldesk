@@ -106,9 +106,10 @@ export async function fixedFeeArrangement(
  * ana.admin): a Category with a rate of R$ 400,00 an hour from 2025 in a new rate table, a Professional (no User) in it, a new Client
  * whose default rate table it is, a Matter on its own (hourly) arrangement, an Activity Type and the entries; then its Pre-bill for
  * March 2025. With `matters: 2`, a second Matter of the same Client moves its Fees coverage onto the first one's arrangement and
- * gets the same entries, so the Pre-bill has two sections. A past month, so no other spec's current figures move. Synthetic data only.
+ * gets the same entries, so the Pre-bill has two sections. With `entries`, that many 30-minute entries over March instead (a section
+ * longer than a page of the grid). A past month, so no other spec's current figures move. Synthetic data only.
  */
-export async function hourlyPrebill(page: Page, options: { matters?: 1 | 2 } = {}) {
+export async function hourlyPrebill(page: Page, options: { matters?: 1 | 2; entries?: number } = {}) {
   const headers = { Authorization: `Bearer ${await accessToken(page)}` };
   const json = async (response: Awaited<ReturnType<Page["request"]["get"]>>, what: string) => {
     expect(response.ok(), `${what}: HTTP ${response.status()} ${await response.text()}`).toBe(true);
@@ -228,16 +229,23 @@ export async function hourlyPrebill(page: Page, options: { matters?: 1 | 2 } = {
     matterIds.push(String(second.id));
   }
   const type = await json(await post("/api/activity-types", { name: `Pesquisa ${code}` }), "activity type");
+  const entries = options.entries
+    ? Array.from({ length: options.entries }, (_, n) => ({
+        day: `2025-03-${String(1 + (n % 28)).padStart(2, "0")}`,
+        minutes: 30,
+        narrative: `Pesquisa fictícia ${n + 1}`,
+      }))
+    : ["2025-03-10", "2025-03-11"].map((day) => ({ day, minutes: 60, narrative: "Pesquisa fictícia" }));
   for (const matterId of matterIds) {
-    for (const day of ["2025-03-10", "2025-03-11"]) {
+    for (const entry of entries) {
       await json(
         await post("/api/time-entries", {
           professionalId: professional.id,
           matterId,
           activityTypeId: type.id,
-          workedOn: day,
-          minutes: 60,
-          narrative: "Pesquisa fictícia",
+          workedOn: entry.day,
+          minutes: entry.minutes,
+          narrative: entry.narrative,
           billable: true,
         }),
         "time entry",

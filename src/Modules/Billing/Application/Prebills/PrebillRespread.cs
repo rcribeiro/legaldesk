@@ -237,7 +237,7 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
             ? Enumerable.Empty<PrebillDiscount>().ToLookup(d => d.MatterId)
             : (await db.PrebillDiscounts.AsNoTracking().Where(d => d.PrebillId == prebillId).ToListAsync(ct)).ToLookup(d => d.MatterId);
         var lines = (await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == prebillId && ArrangementKinds.Contains(l.Kind))
-            .Select(l => new StoredArrangementLine(l.Id, l.Kind, l.SourceId, l.MatterId, l.Day, l.Value, l.Instalment)).ToListAsync(ct)).ToLookup(l => l.MatterId);
+            .Select(l => new StoredArrangementLine(l.Id, l.Kind, l.SourceId, l.MatterId, l.Day, l.Value, l.Instalment) { Ordinal = l.LineOrdinal }).ToListAsync(ct)).ToLookup(l => l.MatterId);
         var payorTotals = await db.PrebillPayorTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).OrderBy(t => t.PayorPosition).ToListAsync(ct);
 
         // What the result says.
@@ -327,10 +327,14 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
                     db.PrebillDiscounts.AddRange(wantedDiscounts[s.MatterId].Select(d => PrebillDiscount.Create(prebillId, d, now)));
                     var have = lines[s.MatterId].ToList();
                     var want = wantedLines[s.MatterId].ToList();
-                    var gone = have.Where(h => !want.Any(w => w.Kind == h.Kind && w.SourceId == h.SourceId)).Select(h => h.Id).ToList();
+                    var goneLines = have.Where(h => !want.Any(w => w.Kind == h.Kind && w.SourceId == h.SourceId)).ToList();
+                    var gone = goneLines.Select(h => h.Id).ToList();
                     if (gone.Count > 0)
                     {
                         await db.PrebillLines.Where(l => gone.Contains(l.Id)).ExecuteDeleteAsync(ct);
+                        // The section's lines stay numbered 1..n with no gap: the grid places line #N, a page and "Ir para a linha" by it
+                        // (prebill-review-ux-v2 §11). Only the lines after the first removed one move, under the section lock held above.
+                        await LineOrdinals.CloseGapsAsync(db, prebillId, positions[s.MatterId], goneLines.Min(h => h.Ordinal), ct);
                     }
 
                     int? nextOrdinal = null;
@@ -533,4 +537,8 @@ internal sealed class PrebillLayerWriter(BillingDbContext db)
 }
 
 /// <summary>An arrangement-level line (period adjustment, cap) as stored or wanted.</summary>
-internal sealed record StoredArrangementLine(Guid Id, PrebillLineKind Kind, Guid SourceId, Guid MatterId, DateOnly Day, decimal Value, string? Instalment);
+internal sealed record StoredArrangementLine(Guid Id, PrebillLineKind Kind, Guid SourceId, Guid MatterId, DateOnly Day, decimal Value, string? Instalment)
+{
+    /// <summary>The stored line's place in its section (0 for a wanted line, not stored yet).</summary>
+    public int Ordinal { get; init; }
+}

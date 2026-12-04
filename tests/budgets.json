@@ -17,6 +17,7 @@
     "GET /api/prebills/{id}/matters/{matterId}": 9,
     "GET /api/prebills/{id}/matters/{matterId}/payors": 5,
     "GET /api/prebills/{id}/lines": 4,
+    "GET /api/prebills/{id}/lines/summary": 3,
     "GET /api/prebills/{id}/lines (jump in a 100,000-line section)": 4,
     "GET /api/prebills/{id}/payors": 3,
     "GET /api/prebills/{id}/payors/{position}/matters": 5,

@@ -36,7 +36,7 @@ test("the Faturista edits a line's time in place, marks it non-billable from the
   await expect(first.getByTestId("line-edited")).toBeVisible();
 
   // N on the focused line: non-billable, kept on the list struck through.
-  await page.getByRole("table").getByRole("rowgroup").nth(1).focus();
+  await page.getByRole("grid").focus();
   await page.keyboard.press("n");
   await expect(message).toContainText("Marcar como não cobrável salvo em 1 lançamento(s)");
   await expect(first).toHaveAttribute("data-state", "NonBillable");

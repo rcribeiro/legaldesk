@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { GroupLayout } from "../../components/grid/grid-model.ts";
+
+import { nextRead, pagesInView, pagesToKeepNear, splitRead } from "./line-pages.ts";
+
+test("one section: the pages of 100 under the rows in view", () => {
+  const layout = new GroupLayout([250], false);
+  assert.deepEqual(
+    pagesInView(layout, [7], 95, 105).map((p) => [p.key, p.start]),
+    [
+      ["7:0", 0],
+      ["7:1", 100],
+    ],
+  );
+});
+
+test("Todos os casos: each section in view has its own pages; header rows need none", () => {
+  const layout = new GroupLayout([2, 3], true);
+  assert.deepEqual(
+    pagesInView(layout, [4, 9], 0, 10).map((p) => [p.key, p.start]),
+    [
+      ["4:0", 1],
+      ["9:0", 4],
+    ],
+  );
+});
+
+test("the pages kept are those in view, then the nearest, five at most unless more are in view", () => {
+  const loaded = [0, 100, 200, 300, 400, 500, 600].map((start, i) => ({ key: `1:${i}`, start }));
+  assert.deepEqual([...pagesToKeepNear(loaded, new Set(["1:6"]), 600)].sort(), ["1:2", "1:3", "1:4", "1:5", "1:6"]);
+  const many = new Set(loaded.map((p) => p.key));
+  assert.equal(pagesToKeepNear(loaded, many, 0).size, 7);
+});
+
+test("Todos os casos over 40 one-line Matters in view: one request reads them all", () => {
+  const positions = Array.from({ length: 40 }, (_, i) => i + 1);
+  const layout = new GroupLayout(
+    positions.map(() => 1),
+    true,
+  );
+  const wanted = pagesInView(layout, positions, 0, layout.count - 1);
+  const loaded = new Set<string>();
+  const rowsOf = () => 1;
+  let requests = 0;
+  for (
+    let read = nextRead(wanted, (k) => loaded.has(k), rowsOf);
+    read;
+    read = nextRead(wanted, (k) => loaded.has(k), rowsOf)
+  ) {
+    requests++;
+    assert.equal(read.kind, "from");
+    if (read.kind !== "from") break;
+    assert.deepEqual([read.position, read.pageSize], [1, 40]);
+    const items = positions.map((p) => ({ matterPosition: p }));
+    for (const key of splitRead(items, read.pages, rowsOf).keys()) loaded.add(key);
+  }
+  assert.equal(requests, 1);
+});
+
+test("a read across sections stops at a gap in positions, a large section or 200 lines", () => {
+  const page = (position: number, p = 0) => ({ key: `${position}:${p}`, position, page: p, start: 0 });
+  const rows = new Map([
+    [1, 60],
+    [2, 60],
+    [3, 60],
+    [4, 60],
+    [7, 1],
+    [8, 500],
+  ]);
+  const rowsOf = (p: number) => rows.get(p) ?? 0;
+  const none = () => false;
+  // 60 + 60 + 60 = 180; a fourth would pass 200.
+  const read = nextRead([page(1), page(2), page(3), page(4)], none, rowsOf);
+  assert.deepEqual(read?.kind === "from" && read.pages.map((p) => p.position), [1, 2, 3]);
+  // Not the next position (a filtered list): each alone.
+  assert.equal(nextRead([page(4), page(7)], none, rowsOf)?.kind, "section");
+  // A section larger than a page is read by its own pages.
+  assert.equal(nextRead([page(7), page(8)], none, rowsOf)?.kind, "section");
+  assert.equal(nextRead([page(8, 1)], none, rowsOf)?.kind, "section");
+  // A section that came back short is left for its own read.
+  const split = splitRead([{ matterPosition: 1 }, { matterPosition: 2 }], [page(1), page(2)], (p) => (p === 1 ? 1 : 2));
+  assert.deepEqual([...split.keys()], ["1:0"]);
+});

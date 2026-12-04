@@ -38,22 +38,26 @@ test("the pager is on screen without scrolling on the Pre-bills list and on a Ma
   await expect(position).toBeInViewport();
   await mainDoesNotScroll(page);
 
-  // The Pre-bill: its summary and tab scroll in one region; the tab's pager stays.
-  await page.goto(`/prebills/${prebillId}`);
+  // The Pre-bill: Casos, its summary and the Matters scroll in one region; the tab's pager stays.
+  await page.goto(`/prebills/${prebillId}?show=matters`);
   await expect(page.getByTestId("prebill-section")).toHaveCount(1);
   await expect(position).toHaveText("1–1 de 1");
   await expect(position).toBeInViewport();
   await mainDoesNotScroll(page);
 
-  // The Matter section: the panels and the lines scroll together; the footer says where the view is.
+  // The Matter section: the lines grid is the one scrolling region, its header and totals row stuck to it; the footer says where
+  // the view is and which page of 100.
   await page.getByTestId("prebill-section").getByRole("link").first().click();
   await expect(page.getByTestId("prebill-line").first()).toBeAttached();
   await expect(position).toBeInViewport();
   await mainDoesNotScroll(page);
-  await page.getByTestId("data-region").evaluate((region) => region.scrollTo({ top: region.scrollHeight }));
+  const grid = page.getByRole("grid");
+  await grid.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
   await expect(position).toHaveText(/^Lançamentos 1–1 de 1$/);
+  await expect(page.getByTestId("pager-page")).toHaveText("Página 1 de 1");
   await expect(position).toBeInViewport();
   await expect(page.getByTestId("prebill-line").first()).toBeInViewport();
+  await expect(page.getByTestId("grid-totals")).toBeInViewport();
   await mainDoesNotScroll(page);
 });
 

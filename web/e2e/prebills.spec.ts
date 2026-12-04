@@ -49,6 +49,10 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
   await expect(page.getByRole("heading", { level: 1 }).getByText("Em revisão")).toBeVisible();
   await expect(page.locator("[data-tour='prebill-totals']")).toContainText("1.000,00");
   await expect(page.getByTestId("prebill-concluded")).toHaveText("0 de 1");
+  // Todos os casos opens on every entry grouped by Matter (prebill-review-ux-v2 §2.1); Casos shows the Matters and the summary.
+  await expect(page.getByTestId("grid-group")).toHaveCount(1);
+  await expect(page.getByTestId("grid-totals")).toContainText("1 lançamento em 1 caso");
+  await page.getByTestId("all-view-matters").click();
   await expect(page.getByTestId("prebill-top-payors").getByRole("listitem")).toHaveCount(1);
   await page.getByRole("tab", { name: "Histórico" }).click();
   await expect(page.getByTestId("prebill-history")).toContainText("Gerada");
@@ -70,10 +74,11 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
   await expect(page.getByRole("toolbar", { name: "Ações nos lançamentos" })).toBeVisible();
   await expect(page.getByTestId("line-zero")).toBeDisabled();
   await expect(page.getByTestId("line-zero")).toHaveAttribute("title", "Só lançamentos de horas são alterados aqui.");
-  await page.getByRole("table").getByRole("rowgroup").nth(1).focus();
+  await page.getByRole("grid").focus();
   await page.keyboard.press("?");
   await expect(page.getByTestId("lines-shortcuts")).toContainText("Enter: alterar o tempo revisado");
   await page.getByTestId("nav-all").click();
+  await page.getByTestId("all-view-matters").click(); // Casos: the summary, with the link to the batch
 
   // Cancel with a reason (a DS dialog, never the browser's prompt): confirmed by a banner and the new state.
   await page.getByTestId("prebill-more").click();
@@ -177,7 +182,7 @@ test("the Matter's partner concludes its section, the pre-bill is Reviewed, and 
 
   // diego.billing (Faturista) returns it with an instruction: the section is Devolvida and the Pre-bill back in review.
   await signIn(page, "diego.billing");
-  await page.goto(`/prebills/${prebillId}`);
+  await page.goto(`/prebills/${prebillId}?show=matters`);
   await page.getByTestId("prebill-section").getByRole("button", { name: "Ações" }).click();
   await page.getByRole("menuitem", { name: "Devolver ao revisor" }).click();
   const returned = page.getByRole("dialog", { name: /Devolver .* ao revisor/ });

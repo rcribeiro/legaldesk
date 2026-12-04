@@ -153,10 +153,10 @@ export function reviewBody(
 }
 
 /** The pages with the edited lines in place of the old ones (same id); other lines untouched. */
-export function replaceLines(
-  pages: ReadonlyMap<number, PrebillLine[]>,
+export function replaceLines<K>(
+  pages: ReadonlyMap<K, PrebillLine[]>,
   updated: readonly PrebillLine[],
-): Map<number, PrebillLine[]> {
+): Map<K, PrebillLine[]> {
   const byId = new Map(updated.map((l) => [l.id, l]));
   return new Map([...pages].map(([k, lines]) => [k, lines.map((l) => byId.get(l.id) ?? l)]));
 }

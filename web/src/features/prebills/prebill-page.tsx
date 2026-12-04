@@ -26,6 +26,7 @@ import {
   isCancellablePrebill,
   isOpenPrebill,
   isOpenSection,
+  NAV_PAGE,
   navList,
   nextOwn,
   patchNav,
@@ -49,6 +50,7 @@ import { ExchangeRatesPanel } from "./exchange-rates";
 import { GenerateDialog } from "./generate-dialog";
 import { instructionMessages } from "./instruction-messages";
 import { InstructionsPanel } from "./instructions";
+import { gridLineMessages } from "./grid-messages";
 import { LinesGrid } from "./lines-grid";
 import { prebillMessages } from "./messages";
 import { Navigator } from "./navigator";
@@ -91,6 +93,7 @@ export function PrebillPage() {
   const { m: r } = useI18n(reviewMessages);
   const { m: im } = useI18n(instructionMessages);
   const { m: w } = useI18n(workspaceMessages);
+  const { m: gl } = useI18n(gridLineMessages);
   const [reload, setReload] = useState(0);
   const [navVersion, setNavVersion] = useState(0);
   const [sectionVersion, setSectionVersion] = useState(0);
@@ -130,6 +133,14 @@ export function PrebillPage() {
   const drawer = useRef<HTMLDivElement>(null);
   // Focus goes into the grid when a section opens by landing or by auto-advance (§5.1), so the keys work at once.
   const focusGrid = useRef(false);
+  // Todos os casos shows the listed sections' lines grouped by section (§2.1), or the sections themselves (show=matters).
+  const allView: "lines" | "matters" = search.get("show") === "matters" ? "matters" : "lines";
+  // The Tenant's Categories, read once for the grid's Cat. column (a short list; any signed-in User reads it).
+  const categoriesResult = useGet<{ id: string; code: string; name: string }[]>("/api/professional-categories");
+  const categories = useMemo(
+    () => new Map(categoriesResult.status === "ok" ? categoriesResult.data.map((c) => [c.id, c]) : []),
+    [categoriesResult],
+  );
 
   // The segment waits for the first answer when the address doesn't name one (Meus for a reviewer, A revisar for review-edit).
   const [firstSegment, setFirstSegment] = useState<NavSegment | null>(null);
@@ -147,6 +158,9 @@ export function PrebillPage() {
     [partial, navState.serverRows, nav, segment, query, sort],
   );
   const rows = list ?? [];
+  // Todos os casos › Lançamentos groups the listed sections' lines: the first page of the list (≤ 400 sections), whose summary is
+  // one request (§11); on a larger Pre-bill a narrower segment or a search reaches the others.
+  const grouped = useMemo(() => (list ?? []).slice(0, NAV_PAGE), [list]);
   /** Every row the browser holds: the whole Pre-bill up to 400 sections, the rows read so far above. */
   const held = partial ? rows : (nav?.items ?? []);
 
@@ -249,7 +263,7 @@ export function PrebillPage() {
   useEffect(() => {
     if (!focusGrid.current || !openedMatter || openedMatter !== matterId) return;
     const t = setTimeout(() => {
-      const grid = document.querySelector<HTMLElement>('#prebill-tab-panel [data-tour="lines-keyboard"]');
+      const grid = document.querySelector<HTMLElement>('#prebill-tab-panel [data-tour="lines-grid"]');
       if (grid) {
         focusGrid.current = false;
         grid.focus();
@@ -840,67 +854,135 @@ export function PrebillPage() {
                   {format(r.restrictionBanner, { restriction: detail.section.review.restriction })}
                 </p>
               )}
-              {/* The details and the lines scroll as one region; the grid's header sticks to its top and its position sits in
-                  the footer (one scroll level). The side panel of build step 6 takes the details over. */}
-              <DataRegion className="flex flex-col gap-2">
-                <div className="flex shrink-0">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-expanded={detailsOpen}
-                    aria-controls="section-details"
-                    onClick={() => setDetailsFor(detailsOpen ? null : matterId)}
-                    data-testid="section-details-toggle"
-                    data-tour="section-details-toggle"
-                  >
-                    <Icon name={detailsOpen ? "expand_less" : "expand_more"} size="sm" /> {w.details}
-                  </Button>
-                </div>
-                {detailsOpen && (
-                  <div id="section-details">
-                    <SectionDetails
-                      prebill={prebill}
-                      detail={detail}
-                      sectionReviewer={
-                        isOpenSection(detail.section.review.state) &&
-                        me !== null &&
-                        detail.section.review.reviewerId === me
-                      }
-                    />
-                  </div>
-                )}
-                <section aria-label={m.linesTitle} className="flex flex-col gap-2" data-tour="section-lines">
-                  <LinesGrid
-                    key={`${prebill.id}-${detail.section.position}`}
-                    prebillId={prebill.id}
-                    position={detail.section.position}
-                    total={detail.lineRows}
-                    currency={prebill.currency}
-                    amounts={amounts}
-                    label={format(m.gridLabel, { code: detail.section.matterCode })}
-                    hours={hours}
-                    editing={{
-                      matterId: detail.section.matterId,
-                      contentVersion: detail.section.review.contentVersion,
-                      ctx: { prebillState: prebill.state, review: detail.section.review, me, reviewAny, can },
-                      feesGross: detail.section.feesGross,
-                      onEdited: (sections) => {
-                        setSectionVersion((v) => v + 1);
-                        setReload((v) => v + 1);
-                        // The answer carries the touched sections' totals and states: patch those rows, never re-read the list (§11).
-                        if (sections) navState.patch((n) => patchNavTotals(n, sections));
-                        else setNavVersion((v) => v + 1);
-                      },
-                    }}
+              {/* The grid is the one region that scrolls, with its header and totals row stuck to it and its pager in the
+                  footer (one scroll level). The details, when opened, sit above it in a box of their own; the side panel of
+                  build step 6 takes them over. */}
+              <div className="flex shrink-0">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={detailsOpen}
+                  aria-controls="section-details"
+                  onClick={() => setDetailsFor(detailsOpen ? null : matterId)}
+                  data-testid="section-details-toggle"
+                  data-tour="section-details-toggle"
+                >
+                  <Icon name={detailsOpen ? "expand_less" : "expand_more"} size="sm" /> {w.details}
+                </Button>
+              </div>
+              {detailsOpen && (
+                <DataRegion id="section-details" className="max-h-[40%] flex-none shrink-0">
+                  <SectionDetails
+                    prebill={prebill}
+                    detail={detail}
+                    sectionReviewer={
+                      isOpenSection(detail.section.review.state) &&
+                      me !== null &&
+                      detail.section.review.reviewerId === me
+                    }
                   />
-                </section>
-              </DataRegion>
+                </DataRegion>
+              )}
+              <section aria-label={m.linesTitle} className="flex min-h-0 flex-1 flex-col" data-tour="section-lines">
+                <LinesGrid
+                  key={`${prebill.id}-${detail.section.position}`}
+                  prebillId={prebill.id}
+                  scope={{
+                    kind: "section",
+                    position: detail.section.position,
+                    rows: detail.lineRows,
+                    code: detail.section.matterCode,
+                  }}
+                  currency={prebill.currency}
+                  amounts={amounts}
+                  label={format(m.gridLabel, { code: detail.section.matterCode })}
+                  hours={hours}
+                  categories={categories}
+                  version={sectionVersion}
+                  editing={{
+                    matterId: detail.section.matterId,
+                    contentVersion: detail.section.review.contentVersion,
+                    ctx: { prebillState: prebill.state, review: detail.section.review, me, reviewAny, can },
+                    feesGross: detail.section.feesGross,
+                    onEdited: (sections) => {
+                      setSectionVersion((v) => v + 1);
+                      setReload((v) => v + 1);
+                      // The answer carries the touched sections' totals and states: patch those rows, never re-read the list (§11).
+                      if (sections) navState.patch((n) => patchNavTotals(n, sections));
+                      else setNavVersion((v) => v + 1);
+                    },
+                  }}
+                />
+              </section>
             </>
           )}
 
           {tab === "review" && !matterId && (
-            <DataRegion className="flex flex-col gap-4">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               <h2 className="sr-only">{w.allSections}</h2>
+              <div
+                role="radiogroup"
+                aria-label={gl.allView}
+                className="inline-flex overflow-hidden rounded-sm border text-xs"
+                data-tour="prebill-all-view"
+              >
+                {(["lines", "matters"] as const).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    role="radio"
+                    aria-checked={allView === v}
+                    title={v === "lines" ? gl.allViewLinesHint : gl.allViewMattersHint}
+                    className={cn(
+                      "px-2.5 py-1",
+                      allView === v ? "bg-primary text-primary-foreground" : "hover:bg-secondary",
+                    )}
+                    onClick={() => setParam("show", v === "lines" ? null : v)}
+                    data-testid={`all-view-${v}`}
+                  >
+                    {v === "lines" ? gl.allViewLines : gl.allViewMatters}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {allView === "lines" ? gl.allViewLinesHint : gl.allViewMattersHint}
+              </p>
+            </div>
+          )}
+
+          {tab === "review" && !matterId && allView === "lines" && nav && (
+            <section aria-label={gl.allLinesLabel} className="flex min-h-0 flex-1 flex-col" data-tour="all-lines">
+              {(rows.length > grouped.length || (partial && navState.more)) && (
+                <p role="status" className="shrink-0 pb-1 text-xs text-muted-foreground" data-testid="all-lines-cut">
+                  {format(gl.allLinesCut, { n: count(grouped.length) })}
+                </p>
+              )}
+              <LinesGrid
+                key={`${prebill.id}-all-${grouped.map((row) => row.position).join(",")}`}
+                prebillId={prebill.id}
+                scope={{
+                  kind: "all",
+                  sections: grouped,
+                  everything: !partial && segment === "all" && !query.trim(),
+                  reviewerName: (who) => {
+                    const p = who ? navState.reviewers.find((x) => x.id === who) : undefined;
+                    return p ? (p.name ?? p.initials) : null;
+                  },
+                  stateLabel: (row) => r[`sectionState.${row.state}`],
+                  hrefOf,
+                }}
+                currency={prebill.currency}
+                amounts={amounts}
+                label={gl.allLinesLabel}
+                hours={hours}
+                categories={categories}
+                version={reload}
+              />
+            </section>
+          )}
+
+          {tab === "review" && !matterId && allView === "matters" && (
+            <DataRegion className="flex flex-col gap-4">
               <p className="text-sm text-muted-foreground">{w.allIntro}</p>
               <div className="flex flex-wrap items-start gap-3">
                 {prebill.topPayors.length > 0 && (

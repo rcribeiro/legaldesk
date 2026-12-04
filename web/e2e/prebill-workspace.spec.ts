@@ -139,7 +139,10 @@ test.describe("at 1366×768", () => {
     await diego.goto(`/prebills/${prebillId}`);
     await expect(diego.getByTestId("nav-seg-open")).toHaveAttribute("aria-checked", "true");
     await expect(diego.getByTestId("nav-all")).toHaveAttribute("aria-current", "page");
-    await expect(diego.getByTestId("prebill-section")).toHaveCount(1);
+    // Todos os casos: the listed Matters' entries, a title row per Matter.
+    await expect(diego.getByTestId("grid-group")).toHaveCount(1);
+    // A fixed-fee Matter: its one installment, in the singular.
+    await expect(diego.getByTestId("grid-group")).toContainText("· 1 lançamento ·");
     await diego.locator("body").press("Alt+ArrowDown");
     await expect(diego).toHaveURL(new RegExp(`/prebills/${prebillId}/matters/${matterId}`));
     await expect(diego.getByTestId("section-conclude")).toBeEnabled();
@@ -165,7 +168,7 @@ test.describe("auto-advance and one-key shortcuts, at 1366×768", () => {
     await expect(page).toHaveURL(new RegExp(`/matters/${first}`));
     await expect(page.getByTestId("nav-progress")).toContainText("0 de 2 feitas");
     await expect(page.getByTestId("workspace-your-turn")).toContainText("2 caso(s)");
-    const grid = page.locator('#prebill-tab-panel [data-tour="lines-keyboard"]');
+    const grid = page.locator('#prebill-tab-panel [data-tour="lines-grid"]');
     await expect(grid).toBeFocused();
 
     // [ hides and shows the navigator while focus is in the workspace; typed in the search it is just text.
@@ -241,13 +244,14 @@ test.describe("at 390 px (a phone)", () => {
     await expect(page.getByTestId("section-more")).toBeInViewport();
     await noPageScroll(page);
 
-    // bruno.lawyer: Casos opens the list full screen; Todos os casos closes it and shows the summary.
+    // bruno.lawyer: Casos opens the list full screen; Todos os casos closes it and shows the entries grouped by Matter.
     await page.getByTestId("nav-open").click();
     const drawer = page.getByRole("dialog", { name: "Casos da pré-fatura" });
     await expect(drawer.getByTestId("nav-row")).toHaveCount(1);
     await drawer.getByTestId("nav-all").click();
     await expect(drawer).toBeHidden();
-    await expect(page.getByTestId("prebill-section")).toHaveCount(1);
+    await expect(page.getByTestId("grid-group")).toHaveCount(1);
+    await expect(page.getByTestId("pager-position")).toBeInViewport();
     await noPageScroll(page);
 
     // bruno.lawyer: Escape closes the drawer and focus goes back to the Casos button.
