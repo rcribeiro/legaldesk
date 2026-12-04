@@ -60,7 +60,7 @@ Em **Administração › Perfis**:
 - **Seções, à esquerda** (no celular, uma faixa no alto): clique numa seção para ir direto a ela; fora de um campo de texto, **Alt+↓** e **Alt+↑** vão para a próxima e a anterior. A seção em que você está fica destacada. Um **número vermelho** diz quantos campos dela você precisa revisar; um **ponto âmbar**, que ela tem alterações ainda não salvas.
 - **Alterações não salvas:** um ponto âmbar aparece depois do nome de cada campo ou permissão que você mudou. Se você voltar ao valor salvo, o ponto some.
 - **Barra de salvar, no rodapé:** diz quantas alterações faltam salvar e, em **Revise:**, os campos com problema; clique no nome para ir até o campo. **Descartar** (ou **Esc**) volta tudo ao que está salvo, depois de confirmar.
-- **Sair sem salvar:** se você tentar sair da tela com alterações não salvas (por um link, pelo menu, por **+ Novo** ou pelo botão Voltar do navegador), o LegalDesk pergunta antes. Fechar ou recarregar a aba também pede confirmação do navegador.
+- **Sair sem salvar:** se você tentar sair da tela com alterações não salvas (pelo link **Voltar aos perfis**, por outro link, pelo menu, por **+ Novo** ou pelo botão Voltar do navegador), o LegalDesk pergunta antes; sem alterações, você sai direto. Fechar ou recarregar a aba também pede confirmação do navegador.
 - **Resumo, à direita** (em telas largas): quantos usuários têm o perfil, quantas permissões estão marcadas e quem o alterou por último.
 - O perfil **Administrador** aparece só para consulta: a barra diz por que não pode ser alterado.
 

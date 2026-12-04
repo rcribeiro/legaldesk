@@ -62,7 +62,7 @@ En **Administración › Perfiles**:
 - **Secciones, a la izquierda** (en el celular, una franja arriba): haz clic en una sección para ir directo a ella; fuera de un campo de texto, **Alt+↓** y **Alt+↑** van a la siguiente y a la anterior. La sección en la que estás queda destacada. Un **número rojo** dice cuántos campos de ella tienes que revisar; un **punto ámbar**, que tiene cambios aún sin guardar.
 - **Cambios sin guardar:** un punto ámbar aparece después del nombre de cada campo o permiso que cambiaste. Si vuelves al valor guardado, el punto desaparece.
 - **Barra de guardar, abajo:** dice cuántos cambios faltan guardar y, en **Revisa:**, los campos con problemas; haz clic en el nombre para ir al campo. **Descartar** (o **Esc**) vuelve todo a lo que está guardado, después de confirmar.
-- **Salir sin guardar:** si intentas salir de la pantalla con cambios sin guardar (por un enlace, por el menú, por **+ Nuevo** o por el botón Atrás del navegador), LegalDesk pregunta antes. Cerrar o recargar la pestaña también pide confirmación del navegador.
+- **Salir sin guardar:** si intentas salir de la pantalla con cambios sin guardar (por el enlace **Volver a perfiles**, por otro enlace, por el menú, por **+ Nuevo** o por el botón Atrás del navegador), LegalDesk pregunta antes; sin cambios, sales directo. Cerrar o recargar la pestaña también pide confirmación del navegador.
 - **Resumen, a la derecha** (en pantallas anchas): cuántos usuarios tienen el perfil, cuántos permisos están marcados y quién lo modificó por última vez.
 - El perfil **Administrador** es solo de consulta: la barra dice por qué no se puede modificar.
 
