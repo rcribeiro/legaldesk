@@ -104,6 +104,8 @@ export const migrationReportMessages = defineMessages({
       "Escritório a faturar de uma regra que não foi trazido: traga-o em Tabelas de apoio e rode de novo",
     "problem:invoice-office-not-migrated":
       "Escritório com faturas no SISJURI que não foi trazido: traga-o em Tabelas de apoio e rode de novo",
+    "problem:payor-billing-office-differs":
+      "Pagador faturado por um escritório próprio no SISJURI: aqui a minuta dele sairia na série do escritório faturador da regra. Veja as pendências dos casos do grupo",
     "problem:numbering-bands-invalid":
       "Escritório com as três numerações separadas ligadas, o que o SISJURI não permite: corrija as preferências",
     "problem:numbering-band-start-invalid":
@@ -350,9 +352,6 @@ export const migrationReportMessages = defineMessages({
     "decision:spec:prebill-emission": "especificação de emissão de pré-faturas",
     "decision:spec:invoices": "especificação de minutas e faturas",
     "decision:spec:billing-arrangements": "especificação de regras de faturamento",
-    "divergence:payor-billing-office-differs": "Pagador com escritório faturador próprio",
-    "divergence:payor-billing-office-differs.help":
-      "No SISJURI, um pagador do caso ao lado era faturado por outro escritório e a fatura dele saía numerada na série desse escritório. Aqui todas as minutas de uma pré-fatura são numeradas no escritório faturador da regra (o escritório por pagador ainda não existe). Os casos afetados têm uma pendência de dados; confira-os antes da virada.",
     "divergence:billing-increment-not-mapped": "Unidade de tempo não trazida",
     "divergence:billing-increment-not-mapped.help":
       "A preferência de minutos da UT não era um número inteiro de 1 a 60. Vale a unidade padrão, 10 minutos; o administrador pode ajustá-la em Configurações.",
@@ -627,6 +626,8 @@ export const migrationReportMessages = defineMessages({
       "An arrangement's office to be billed wasn't brought over: bring it over in Reference lists and run again",
     "problem:invoice-office-not-migrated":
       "An office with invoices in SISJURI wasn't brought over: bring it over in Reference lists and run again",
+    "problem:payor-billing-office-differs":
+      "A payor was billed from its own office in SISJURI: here its draft invoice would take the arrangement's billing office series. See the data issues of the group's matters",
     "problem:numbering-bands-invalid":
       "An office has all three separate numberings on, which SISJURI doesn't allow: fix the preferences",
     "problem:numbering-band-start-invalid":
@@ -874,9 +875,6 @@ export const migrationReportMessages = defineMessages({
     "decision:spec:prebill-emission": "prebill generation spec",
     "decision:spec:invoices": "draft invoices and invoices spec",
     "decision:spec:billing-arrangements": "billing arrangements spec",
-    "divergence:payor-billing-office-differs": "Payor billed from its own office",
-    "divergence:payor-billing-office-differs.help":
-      "In SISJURI, a payor of the matter shown was billed from another office, and its invoice was numbered in that office's series. Here every draft invoice of a prebill is numbered in the arrangement's billing office (a billing office per payor isn't available yet). The matters affected have a data issue; check them before the cutover.",
     "divergence:billing-increment-not-mapped": "Billing increment not brought over",
     "divergence:billing-increment-not-mapped.help":
       "The UT minutes preference wasn't a whole number from 1 to 60. The default increment, 10 minutes, applies; an administrator can change it under Settings.",
@@ -1155,6 +1153,8 @@ export const migrationReportMessages = defineMessages({
       "La oficina a facturar de un acuerdo no fue traída: tráela en Listas de referencia y ejecuta de nuevo",
     "problem:invoice-office-not-migrated":
       "Una oficina con facturas en SISJURI no fue traída: tráela en Listas de referencia y ejecuta de nuevo",
+    "problem:payor-billing-office-differs":
+      "Un pagador se facturaba desde su propia oficina en SISJURI: aquí su borrador tomaría la serie de la oficina de facturación del acuerdo. Revisa las pendientes de los asuntos del grupo",
     "problem:numbering-bands-invalid":
       "Una oficina tiene activas las tres numeraciones separadas, lo que SISJURI no permite: corrige las preferencias",
     "problem:numbering-band-start-invalid":
@@ -1403,9 +1403,6 @@ export const migrationReportMessages = defineMessages({
     "decision:spec:prebill-emission": "especificación de emisión de prefacturas",
     "decision:spec:invoices": "especificación de borradores y facturas",
     "decision:spec:billing-arrangements": "especificación de acuerdos de facturación",
-    "divergence:payor-billing-office-differs": "Pagador con oficina de facturación propia",
-    "divergence:payor-billing-office-differs.help":
-      "En SISJURI, un pagador del asunto indicado se facturaba desde otra oficina, y su factura se numeraba en la serie de esa oficina. Aquí todos los borradores de una prefactura se numeran en la oficina de facturación del acuerdo (aún no existe una oficina por pagador). Los asuntos afectados tienen una pendiente de datos; revísalos antes del cambio de sistema.",
     "divergence:billing-increment-not-mapped": "Unidad de tiempo no traída",
     "divergence:billing-increment-not-mapped.help":
       "La preferencia de minutos de la UT no era un número entero de 1 a 60. Vale la unidad predeterminada, 10 minutos; el administrador puede cambiarla en Configuración.",

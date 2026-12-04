@@ -361,7 +361,7 @@ export const dataIssueMessages = defineMessages({
       "O caso é filho de um caso mãe e é faturado pela regra de faturamento do caso mãe. No SISJURI, ele era faturado com os próprios pagadores (endereços e percentuais ao lado), diferentes dos do caso mãe. Confira os pagadores da regra antes da virada e aceite a pendência.",
     "payor-billing-office-differs": "Pagador com escritório faturador próprio no SISJURI",
     "payor-billing-office-differs.help":
-      "No SISJURI, um pagador deste caso (endereço e escritório ao lado) era faturado por um escritório diferente do escritório faturador do caso, e a fatura dele saía numerada na série desse escritório. Aqui todas as minutas de uma pré-fatura são numeradas no escritório faturador da regra. Confira com o escritório antes da virada e aceite a pendência.",
+      "No SISJURI, um pagador deste caso (endereço e escritório ao lado) era faturado por um escritório diferente do escritório faturador do caso, e a fatura dele saía numerada na série desse escritório. Aqui todas as minutas de uma pré-fatura são numeradas no escritório faturador da regra, por isso a pré-carga não pode ser aceita enquanto houver um caso assim. Confira com a equipe da migração.",
     "group-mother-not-migrated": "Caso mãe do agrupamento não foi trazido",
     "group-mother-not-migrated.help":
       "O caso mãe do agrupamento do SISJURI (ao lado, com o motivo) não foi trazido para cá. Os casos do grupo ficaram juntos numa regra de faturamento com os dados do caso mãe. Confira a regra e salve.",
@@ -794,7 +794,7 @@ export const dataIssueMessages = defineMessages({
       "The matter is a child of a lead matter and is billed by the lead matter's billing arrangement. In SISJURI it was billed to its own payors (addresses and shares shown), which differ from the lead matter's. Check the arrangement's payors before the cutover and accept the issue.",
     "payor-billing-office-differs": "Payor billed from its own office in SISJURI",
     "payor-billing-office-differs.help":
-      "In SISJURI, a payor of this matter (address and office shown) was billed from an office other than the matter's billing office, and its invoice was numbered in that office's series. Here every draft invoice of a prebill is numbered in the arrangement's billing office. Check with the firm before the cutover and accept the issue.",
+      "In SISJURI, a payor of this matter (address and office shown) was billed from an office other than the matter's billing office, and its invoice was numbered in that office's series. Here every draft invoice of a prebill is numbered in the arrangement's billing office, so the pre-load can't be accepted while a matter like this remains. Check with the team running the migration.",
     "group-mother-not-migrated": "The group's lead matter wasn't brought over",
     "group-mother-not-migrated.help":
       "The lead matter of the SISJURI group (shown, with the reason) wasn't brought over here. The group's matters are together on one billing arrangement with the lead matter's details. Check the arrangement and save it.",
@@ -1230,7 +1230,7 @@ export const dataIssueMessages = defineMessages({
       "El asunto es hijo de un asunto principal y se factura con el acuerdo de facturación del principal. En SISJURI se facturaba a sus propios pagadores (direcciones y porcentajes al lado), distintos de los del principal. Revisa los pagadores del acuerdo antes del cambio de sistema y acepta la pendiente.",
     "payor-billing-office-differs": "Pagador con oficina de facturación propia en SISJURI",
     "payor-billing-office-differs.help":
-      "En SISJURI, un pagador de este asunto (dirección y oficina al lado) se facturaba desde una oficina distinta de la oficina de facturación del asunto, y su factura se numeraba en la serie de esa oficina. Aquí todos los borradores de una prefactura se numeran en la oficina de facturación del acuerdo. Revísalo con el despacho antes del cambio de sistema y acepta la pendiente.",
+      "En SISJURI, un pagador de este asunto (dirección y oficina al lado) se facturaba desde una oficina distinta de la oficina de facturación del asunto, y su factura se numeraba en la serie de esa oficina. Aquí todos los borradores de una prefactura se numeran en la oficina de facturación del acuerdo, por eso la precarga no puede aceptarse mientras quede un asunto así. Revísalo con el equipo que hace la migración.",
     "group-mother-not-migrated": "El asunto principal del grupo no se trajo",
     "group-mother-not-migrated.help":
       "El asunto principal del grupo de SISJURI (al lado, con el motivo) no se trajo aquí. Los asuntos del grupo quedaron juntos en un acuerdo de facturación con los datos del principal. Revisa el acuerdo y guárdalo.",

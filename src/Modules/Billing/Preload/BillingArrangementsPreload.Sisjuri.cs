@@ -311,8 +311,9 @@ internal sealed partial class BillingArrangementsPreload
             }
 
             // A Payor billed from an office of its own (nvl(payor's ORGNCODIG, Caso's) in SISJURI's pd_multipayer, which numbered that
-            // Payor's invoice in its office's series): not built yet, every draft takes the Pre-bill's office (spec §8). Flagged, and
-            // counted by the Readiness Scan, so the firm sees which arrangements it touches before the Cutover. Compared with the office the
+            // Payor's invoice in its office's series): not built yet, every draft would take the Pre-bill's office (spec §8). A Problem
+            // (owner decision 2026-12-04): it holds the Cutover, since the number would land in another office's series; the Data Issues
+            // show which Matters it touches. Compared with the office the
             // group's Pre-bills take (the mother's): the mother's Payors on every member (they are the arrangement's); in a mother/child group,
             // which SISJURI billed Caso by Caso with each one's own Payors, also each child's own rows, on that child.
             List<string> Differing(Caso caso) => payorOffices.GetValueOrDefault(caso.Key)?.Where(p => p.Office != group.Mother.BillingOffice)
@@ -331,7 +332,7 @@ internal sealed partial class BillingArrangementsPreload
 
             if (flagged)
             {
-                report.Warning("payor-billing-office-differs", group.Mother.Key);
+                report.Problem(MatterPayorIssues.PayorBillingOfficeDiffers, group.Mother.Key);
             }
         }
 
