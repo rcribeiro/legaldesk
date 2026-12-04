@@ -6,7 +6,17 @@ import { defineMessages, intlLocaleFor } from "@/i18n/locale";
 import { cn } from "@/lib/utils";
 
 import { Button } from "./button";
-import { calendarMove, clampDate, dateOrder, dateText, daysIn, parseDate, shiftDate, weekStart } from "./date-text";
+import {
+  calendarMove,
+  clampDate,
+  dateOrder,
+  dateText,
+  daysIn,
+  monthTitle,
+  parseDate,
+  shiftDate,
+  weekStart,
+} from "./date-text";
 import { Input } from "./form";
 import { Icon } from "./icon";
 
@@ -264,9 +274,7 @@ export function CalendarGrid({
       return { long: long.format(day), narrow: narrow.format(day) };
     });
   }, [intl, firstDay]);
-  const title = new Intl.DateTimeFormat(intl, { month: "long", year: "numeric", timeZone: "UTC" }).format(
-    new Date(Date.UTC(year, month - 1, 1)),
-  );
+  const title = monthTitle(intl, year, month);
   const dayName = new Intl.DateTimeFormat(intl, { dateStyle: "full", timeZone: "UTC" });
 
   const first = `${year}-${String(month).padStart(2, "0")}-01`;
@@ -310,7 +318,7 @@ export function CalendarGrid({
         >
           <Icon name="chevron_left" />
         </Button>
-        <span className="font-semibold capitalize" aria-live="polite">
+        <span className="font-semibold" aria-live="polite">
           {title}
         </span>
         <Button

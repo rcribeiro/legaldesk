@@ -26,6 +26,7 @@ export const gridMessages = defineMessages({
     comboNone: "Nada encontrado para “{query}”.",
     comboCurrent: "(atual)",
     calendarKeys: "↓ leva ao calendário; Enter ou Tab salva; Esc desiste.",
+    dateEditor: "Escolher data",
     saving: "Salvando…",
   },
   en: {
@@ -52,6 +53,7 @@ export const gridMessages = defineMessages({
     comboNone: "Nothing matches “{query}”.",
     comboCurrent: "(current)",
     calendarKeys: "↓ moves to the calendar; Enter or Tab saves; Esc discards.",
+    dateEditor: "Choose a date",
     saving: "Saving…",
   },
   es: {
@@ -78,6 +80,7 @@ export const gridMessages = defineMessages({
     comboNone: "No hay resultados para “{query}”.",
     comboCurrent: "(actual)",
     calendarKeys: "↓ lleva al calendario; Enter o Tab guarda; Esc descarta.",
+    dateEditor: "Elegir fecha",
     saving: "Guardando…",
   },
 });

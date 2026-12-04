@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { INTL_LOCALE } from "../../i18n/locale.ts";
-import { calendarMove, clampDate, dateOrder, dateText, parseDate, shiftDate, weekStart } from "./date-text.ts";
+import {
+  calendarMove,
+  clampDate,
+  dateOrder,
+  dateText,
+  monthTitle,
+  parseDate,
+  shiftDate,
+  weekStart,
+} from "./date-text.ts";
 
 test("each language writes dates in its own order", () => {
   assert.equal(dateOrder(INTL_LOCALE["pt-BR"]), "dmy");
@@ -84,4 +93,10 @@ test("the calendar's focus starts and stays on a day that can be chosen", () => 
   assert.equal(calendarMove("2026-04-29", "PageDown", 0, undefined, "2026-04-30"), "2026-04-30");
   assert.equal(calendarMove("2026-04-29", "End", 0, undefined, "2026-04-30"), "2026-04-30");
   assert.equal(calendarMove("2026-04-15", "Enter", 0), null);
+});
+
+test("the calendar title capitalises only the month", () => {
+  assert.equal(monthTitle(INTL_LOCALE["pt-BR"], 2026, 11), "Novembro de 2026");
+  assert.equal(monthTitle(INTL_LOCALE.en, 2026, 11), "November 2026");
+  assert.equal(monthTitle(INTL_LOCALE.es, 2026, 11), "Noviembre de 2026");
 });

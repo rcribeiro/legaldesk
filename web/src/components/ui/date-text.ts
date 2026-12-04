@@ -119,3 +119,11 @@ export function calendarMove(focus: string, key: string, firstDay: number, min?:
   const step = by[key];
   return step ? clampDate(shiftDate(focus, step), min, max) : null;
 }
+
+/** The calendar's title ("Novembro de 2026"): the month's first letter in capitals, not every word (CSS `capitalize` made "De"). */
+export function monthTitle(intl: string, year: number, month: number): string {
+  const text = new Intl.DateTimeFormat(intl, { month: "long", year: "numeric", timeZone: "UTC" }).format(
+    new Date(Date.UTC(year, month - 1, 1)),
+  );
+  return text.charAt(0).toLocaleUpperCase(intl) + text.slice(1);
+}
