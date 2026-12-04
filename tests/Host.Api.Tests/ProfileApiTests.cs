@@ -495,6 +495,33 @@ public sealed class ProfileApiTests(DatabaseFixture database)
             users.Select(u => ((string)u!["login"]!, (string)u["profiles"]![0]!["name"]!)));
     }
 
+    [Fact]
+    [QueryBudget("GET /api/access/changes (a later page)")]
+    [QueryBudget("GET /api/access/users (a later page)")]
+    public async Task The_history_and_the_users_page_by_keyset_without_gaps_or_repeats()
+    {
+        var (factory, admin, _) = await StartAsync("acc_keyset");
+        await using var _f = factory;
+        var ct = TestContext.Current.CancellationToken;
+        // Users prepared by sign-in name (one change each); the provisioning's seeds record several changes at one instant, so the
+        // history has ties only the id breaks (ADR-0048: keyset pages, never OFFSET).
+        var lawyer = (string)(await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!.Single(p => (string?)p!["builtInKey"] == BuiltInProfiles.Lawyer)!["id"]!;
+        foreach (var login in new[] { "dora.d", "caio.c", "beto.b", "eva.e", "abel.a" })
+        {
+            await JsonAsync(await admin.PutAsJsonAsync($"/api/access/users/{login}/profiles", new { profileIds = new[] { lawyer } }, ct), ct);
+        }
+
+        Assert.True(await KeysetWalk.AssertAsync(admin, "/api/access/changes?r=1", ct, pageSize: 3) >= 5);
+        Assert.True(await KeysetWalk.AssertAsync(admin, "/api/access/users?r=1", ct, pageSize: 2, id: u => (string)u["login"]!) >= 5);
+        var users = (await admin.GetFromJsonAsync<JsonObject>("/api/access/users?pageSize=100", ct))!["items"]!.AsArray().Select(u => (string)u!["login"]!).ToList();
+        Assert.Equal(users.Order(StringComparer.Ordinal), users);
+
+        var changes = (await admin.GetFromJsonAsync<JsonObject>("/api/access/changes?pageSize=2", ct))!;
+        await admin.MeasuredGetAsync("GET /api/access/changes (a later page)", $"/api/access/changes?pageSize=2&after={Uri.EscapeDataString((string)changes["next"]!)}", ct).OkAsync(ct);
+        await admin.MeasuredGetAsync("GET /api/access/users (a later page)", "/api/access/users?pageSize=2&after=caio.c", ct).OkAsync(ct);
+        await KeysetWalk.AssertRefusedAsync(admin, "/api/access/changes?after=not-a-cursor", ct);
+    }
+
     private async Task<(ApiFactory Factory, HttpClient Admin, HttpClient Lawyer)> StartAsync(string tenant)
     {
         var ct = TestContext.Current.CancellationToken;

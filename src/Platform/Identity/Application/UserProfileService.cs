@@ -85,9 +85,12 @@ internal sealed class UserProfileService(IdentityDbContext db, AccessResolver ac
         return Outcome<AccessSnapshot>.Ok(await access.OfAsync(principal, ct));
     }
 
-    public async Task<UserPage> ListAsync(string? search, Guid? profileId, int page, int pageSize, CancellationToken ct)
+    /// <summary>
+    /// The Tenant's Users by sign-in name, a keyset page at a time (ADR-0048: never OFFSET): <paramref name="after"/> is the page
+    /// before's <see cref="UserPage.Next"/>, the last sign-in name it showed (sign-in names are unique).
+    /// </summary>
+    public async Task<UserPage> ListAsync(string? search, Guid? profileId, string? after, int pageSize, CancellationToken ct)
     {
-        page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 200);
         var query = db.Users.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search))
@@ -101,13 +104,18 @@ internal sealed class UserProfileService(IdentityDbContext db, AccessResolver ac
             query = query.Where(u => u.Profiles.Any(x => x.ProfileId == p));
         }
 
-        var total = await query.CountAsync(ct);
-        var users = await query.OrderBy(u => u.Login).Skip((page - 1) * pageSize).Take(pageSize)
+        int? total = string.IsNullOrEmpty(after) ? await query.CountAsync(ct) : null; // the first page's, kept by the client
+        if (!string.IsNullOrEmpty(after))
+        {
+            query = query.Where(u => string.Compare(u.Login, after) > 0);
+        }
+
+        var users = await query.OrderBy(u => u.Login).Take(pageSize + 1)
             .Select(u => new { u.Login, u.Name, u.Email, u.LastSeenAt, u.AssignmentVersion, u.SignInAdministrator, Ids = u.Profiles.Select(x => x.ProfileId).ToList() })
             .ToListAsync(ct);
         var names = await NamesAsync(ct);
-        var items = users.Select(u => new UserView(u.Login, u.Name, u.Email, u.LastSeenAt, u.AssignmentVersion, u.SignInAdministrator, Refs(u.Ids, names))).ToList();
-        return new UserPage(items, total, page, pageSize);
+        var items = users.Take(pageSize).Select(u => new UserView(u.Login, u.Name, u.Email, u.LastSeenAt, u.AssignmentVersion, u.SignInAdministrator, Refs(u.Ids, names))).ToList();
+        return new UserPage(items, total, users.Count > pageSize ? items[^1].Login : null, pageSize);
     }
 
     /// <summary>One User, so a Tenant Admin edits their current Profiles (never overwrites them unseen).</summary>
@@ -218,4 +226,5 @@ internal sealed class UserProfileService(IdentityDbContext db, AccessResolver ac
 public sealed record UserView(
     string Login, string? Name, string? Email, DateTimeOffset? LastSeenAt, int Version, bool SignInAdministrator, IReadOnlyList<ProfileRef> Profiles);
 
-public sealed record UserPage(IReadOnlyList<UserView> Items, int Total, int Page, int PageSize);
+/// <summary>A page of Users: <paramref name="Next"/> is the cursor of the next page (<c>after=</c>), null on the last one; the total comes with the first page only.</summary>
+public sealed record UserPage(IReadOnlyList<UserView> Items, int? Total, string? Next, int PageSize);

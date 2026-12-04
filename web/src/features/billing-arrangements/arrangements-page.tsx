@@ -9,7 +9,7 @@ import {
   FilterBar,
   ListError,
   NoAccess,
-  Pagination,
+  KeysetPager,
   ResultCount,
   RowActionsTrigger,
   SkeletonRows,
@@ -18,7 +18,8 @@ import {
 import { isForbidden, type FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
 import { ExportButton, SortableTh } from "@/components/list/sort-filter";
-import { useListUrl } from "@/components/list/use-list-url";
+import { useFirstPage } from "@/components/list/use-first-page";
+import { useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -50,12 +51,17 @@ export function ArrangementsPage() {
   const { m: lm } = useI18n(listMessages);
   const navigate = useNavigate();
   const { params, sort, conditions, go, setSort, isDefaultSort, clearAll, api } = useListUrl("name,code");
-  const page = Number(params.get("page") ?? "1");
+  const keyset = useKeysetUrl();
   const pageSize = Number(params.get("pageSize") ?? "25");
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
   const filters = new URLSearchParams(Object.fromEntries(Object.entries(values).filter(([, v]) => v))).toString();
   const result = useApi<ArrangementPage>(
-    `/api/billing-arrangements?page=${page}&pageSize=${pageSize}&${filters}${api}`,
+    `/api/billing-arrangements?pageSize=${pageSize}&${filters}${api}${keyset.api}`,
+  );
+  // The total and tab counts come with the first page only (ADR-0048): kept while later pages show.
+  const first = useFirstPage(
+    `${pageSize}&${filters}${api}`,
+    result.status === "ok" && result.data.counts ? result.data : null,
   );
   const feeTypes = useApi<FeeType[]>("/api/fee-types");
   const clientName = useApi<{ code: string; person: { name: string } }>(
@@ -121,11 +127,7 @@ export function ArrangementsPage() {
         <h1 id="arrangements-heading" className="mr-auto text-xl font-semibold">
           {m.arrangements}
         </h1>
-        <ExportButton
-          list="billing-arrangements"
-          query={`${filters}${api}`}
-          count={result.status === "ok" ? result.data.total : null}
-        />
+        <ExportButton list="billing-arrangements" query={`${filters}${api}`} count={first?.total ?? null} />
         {canEdit ? (
           <Button asChild data-tour="new-arrangement">
             <Link to={newLink}>
@@ -166,7 +168,7 @@ export function ArrangementsPage() {
               type="button"
               aria-label={m.removeClientFilter}
               className="ml-1 rounded-full hover:bg-muted"
-              onClick={() => go({ clientId: "", page: "1" })}
+              onClick={() => go({ clientId: "", page: "" })}
             >
               <Icon name="close" size="sm" />
             </button>
@@ -177,7 +179,7 @@ export function ArrangementsPage() {
             <ClientPicker
               id="arrangements-client"
               label={m.clientFilter}
-              onPick={(c) => go({ clientId: c.id, page: "1" })}
+              onPick={(c) => go({ clientId: c.id, page: "" })}
             />
           </div>
         )}
@@ -185,33 +187,33 @@ export function ArrangementsPage() {
 
       <StatusTabs
         value={values.status ?? ""}
-        onChange={(status) => go({ status, page: "1" })}
+        onChange={(status) => go({ status, page: "" })}
         tabs={[
           {
             value: "Ready",
             label: m["status.Ready"],
-            count: result.status === "ok" ? result.data.counts.ready : undefined,
+            count: first?.counts?.ready,
             tone: "success",
           },
           {
             value: "Incomplete",
             label: m["status.Incomplete"],
-            count: result.status === "ok" ? result.data.counts.incomplete : undefined,
+            count: first?.counts?.incomplete,
           },
           {
             value: "Inactive",
             label: m["status.Inactive"],
-            count: result.status === "ok" ? result.data.counts.inactive : undefined,
+            count: first?.counts?.inactive,
           },
-          { value: "", label: m.all, count: result.status === "ok" ? result.data.counts.all : undefined },
+          { value: "", label: m.all, count: first?.counts?.all },
         ]}
       />
 
       {result.status === "error" && (
         <ListError message={result.message} problems={result.problems} onClear={clearAll} />
       )}
-      <ResultCount count={result.status === "ok" ? result.data.total : null} />
-      {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
+      <ResultCount count={first?.total ?? null} />
+      {result.status === "ok" && first?.counts?.all === 0 && !filtered ? (
         <EmptyState icon="request_quote" title={m.arrangementsEmptyTitle} body={m.arrangementsEmptyBody} />
       ) : result.status === "ok" && result.data.items.length === 0 ? (
         <EmptyState icon="search_off" title={lm.noResults} />
@@ -290,7 +292,20 @@ export function ArrangementsPage() {
             </tbody>
           </DataTable>
           {result.status === "ok" && (
-            <Pagination page={page} pageSize={pageSize} total={result.data.total} onChange={go} />
+            <KeysetPager
+              from={keyset.from}
+              shown={result.data.items.length}
+              total={first?.total}
+              hasPrevious={keyset.hasPrevious}
+              hasNext={result.data.next !== null}
+              onPrevious={() => keyset.previous(pageSize)}
+              onNext={() => {
+                if (result.data.next) keyset.next(result.data.next, result.data.items.length);
+              }}
+              label={lm.pages}
+              pageSize={pageSize}
+              onPageSize={(size) => go({ pageSize: String(size), page: "" })}
+            />
           )}
         </>
       )}

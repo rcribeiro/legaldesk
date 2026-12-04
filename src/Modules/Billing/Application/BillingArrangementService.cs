@@ -74,26 +74,36 @@ internal sealed partial class BillingArrangementService(
     public async Task<ArrangementPage> ListAsync(ArrangementQuery q, ListCriteria<BillingArrangement> criteria, CancellationToken ct)
     {
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
-        var page = Math.Max(q.Page, 1);
 
         // The stored status is this month's once the month has turned (three set-based updates, once a month per Tenant).
         var query = Filtered(q, criteria);
 
         // Counts per status for the status tabs, with every other filter applied (docs/ux/reference-patterns.md): one grouped
-        // count over an indexed column.
-        var byStatus = await query.GroupBy(a => a.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
-        var counts = new ArrangementCounts(byStatus.GetValueOrDefault(ArrangementStatus.Ready), byStatus.GetValueOrDefault(ArrangementStatus.Incomplete),
-            byStatus.GetValueOrDefault(ArrangementStatus.Inactive), byStatus.Values.Sum());
+        // count over an indexed column, on the first page only (a later page's client keeps them); the total is the tab's count.
+        ArrangementCounts? counts = null;
+        if (q.After is null)
+        {
+            var byStatus = await query.GroupBy(a => a.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+            counts = new ArrangementCounts(byStatus.GetValueOrDefault(ArrangementStatus.Ready), byStatus.GetValueOrDefault(ArrangementStatus.Incomplete),
+                byStatus.GetValueOrDefault(ArrangementStatus.Inactive), byStatus.Values.Sum());
+        }
+
+        int? total = counts is null ? null : q.Status switch
+        {
+            ArrangementStatus.Ready => counts.Ready,
+            ArrangementStatus.Incomplete => counts.Incomplete,
+            ArrangementStatus.Inactive => counts.Inactive,
+            _ => counts.All,
+        };
         if (q.Status is { } status)
         {
             query = query.Where(a => a.Status == status);
         }
 
-        var total = await query.CountAsync(ct);
-        var rows = await criteria.Order(query, db.Database).Skip((page - 1) * pageSize).Take(pageSize)
-            .Include(a => a.Coverage).ToListAsync(ct);
-        var views = await SummariesAsync(rows, ct);
-        return new ArrangementPage(views, total, page, pageSize, counts);
+        // Keyset pages in the order asked for, never OFFSET (ADR-0048): a Tenant has about one arrangement per Matter.
+        var keyset = await criteria.PageAsync(query.Include(a => a.Coverage), db.Database, a => a, q.After, pageSize, ct);
+        var views = await SummariesAsync(keyset.Items, ct);
+        return new ArrangementPage(views, total, keyset.Next, pageSize, counts);
     }
 
     /// <summary>Every arrangement the list shows with these filters, in its order, as a CSV export.</summary>
@@ -1822,11 +1832,15 @@ internal sealed partial class BillingArrangementService(
 
 /// <param name="Ids">Only these arrangements (a filter's chips, resolved by id; at most 100).</param>
 public sealed record ArrangementQuery(
-    Guid? ClientId, Guid? FeeTypeId, Guid? MatterId, string? Search, ArrangementStatus? Status, int Page, int PageSize, IReadOnlyList<Guid>? Ids = null);
+    Guid? ClientId, Guid? FeeTypeId, Guid? MatterId, string? Search, ArrangementStatus? Status, string? After, int PageSize, IReadOnlyList<Guid>? Ids = null);
 
 public sealed record ArrangementCounts(int Ready, int Incomplete, int Inactive, int All);
 
-public sealed record ArrangementPage(IReadOnlyList<ArrangementSummary> Items, int Total, int Page, int PageSize, ArrangementCounts Counts);
+/// <summary>
+/// A page of the arrangements list: <paramref name="Next"/> is the cursor of the next page (<c>after=</c>), null on the last one.
+/// The total and counts come with the first page only (null on later ones: the client keeps the first page's).
+/// </summary>
+public sealed record ArrangementPage(IReadOnlyList<ArrangementSummary> Items, int? Total, string? Next, int PageSize, ArrangementCounts? Counts);
 
 public sealed record ClientRef(Guid Id, string Code, string Name);
 

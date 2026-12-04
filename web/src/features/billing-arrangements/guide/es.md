@@ -177,6 +177,8 @@ Un acuerdo está **listo para facturar** cuando cubre al menos un asunto en el m
 
 En la lista, las pestañas **Listo para facturar**, **Incompleto** e **Inactivo** muestran cuántos acuerdos hay en cada situación.
 
+Recorre la lista con **Anterior** y **Siguiente**, en el pie; la posición (por ejemplo "11–20 de 70") muestra dónde estás, y **Por página** define cuántas filas tiene cada página. No hay salto a un número de página: para llegar a un acuerdo, busca, filtra u ordena por la columna que conoces.
+
 ## Generar la prefactura de un acuerdo
 
 En la pantalla del acuerdo, **Generar prefactura** genera la [prefactura](/prebills) solo de este acuerdo, para el período que elijas. Si el acuerdo ya está en un lote en curso, la pantalla lo avisa. Un acuerdo incompleto no genera prefactura: queda con un pendiente que indica lo que falta. Un acuerdo inactivo no genera prefactura: actívalo antes.

@@ -148,16 +148,21 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
 
     public async Task<DataIssuePage> ListAsync(DataIssueQuery q, CancellationToken ct)
     {
-        var page = Math.Max(q.Page, 1);
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
         var query = Filtered(q);
+        // Keyset pages in the order asked for, never OFFSET (ADR-0048): a Pre-load can leave about a million issues.
+        var keyset = await (q.Criteria ?? Fields.Default).PageAsync(query, db.Database, i => i, q.After, pageSize, ct);
+        var items = await DescribeAsync(keyset.Items, q.Has, ct);
+        if (q.After is not null)
+        {
+            // A later page: the counts are the first page's, which the client keeps (two grouped scans saved per page).
+            return new DataIssuePage(items, null, keyset.Next, pageSize, null, null);
+        }
+
         var counts = await query.GroupBy(i => new { i.Entity, i.Code }).Select(g => new { g.Key.Entity, g.Key.Code, Count = g.Count() }).ToListAsync(ct);
         var statusCounts = await Filtered(q with { Status = null }).GroupBy(i => i.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
-        var total = counts.Sum(c => c.Count);
-        var items = await Ordered(q, query)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         return new DataIssuePage(
-            await DescribeAsync(items, q.Has, ct), total, page, pageSize,
+            items, counts.Sum(c => c.Count), keyset.Next, pageSize,
             counts.OrderBy(c => c.Entity, StringComparer.Ordinal).ThenBy(c => c.Code, StringComparer.Ordinal).Select(c => new DataIssueCount(c.Entity, c.Code, c.Count)).ToList(),
             Enum.GetValues<DataIssueStatus>().ToDictionary(s => s, s => statusCounts.GetValueOrDefault(s)));
     }
@@ -287,15 +292,19 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
 /// answers the User's Permissions, for legacy values they may not read (masked; none are shown in full without it).
 /// </summary>
 public sealed record DataIssueQuery(
-    string? Entity, string? Code, DataIssueStatus? Status, int Page = 1, int PageSize = 50, ListCriteria<DataIssue>? Criteria = null,
+    string? Entity, string? Code, DataIssueStatus? Status, string? After = null, int PageSize = 50, ListCriteria<DataIssue>? Criteria = null,
     IReadOnlyCollection<string>? Hidden = null, Func<string, bool>? Has = null);
 
 public sealed record DataIssueItem(DataIssueView Issue, DataIssueRecord? Record);
 
 public sealed record DataIssueCount(string Entity, string Code, int Count);
 
+/// <summary>
+/// A page of Data Issues: <paramref name="Next"/> is the cursor of the next page (<c>after=</c>), null on the last one. The total and
+/// counts come with the first page only (null on later ones: the client keeps the first page's).
+/// </summary>
 public sealed record DataIssuePage(
-    IReadOnlyList<DataIssueItem> Items, int Total, int Page, int PageSize, IReadOnlyList<DataIssueCount> Counts, IReadOnlyDictionary<DataIssueStatus, int> StatusCounts);
+    IReadOnlyList<DataIssueItem> Items, int? Total, string? Next, int PageSize, IReadOnlyList<DataIssueCount>? Counts, IReadOnlyDictionary<DataIssueStatus, int>? StatusCounts);
 
 public enum AcceptResult
 {

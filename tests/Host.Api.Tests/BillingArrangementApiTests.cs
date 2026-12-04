@@ -41,6 +41,37 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database) : Billi
     }
 
     [Fact]
+    [QueryBudget("GET /api/billing-arrangements (a later page)")]
+    public async Task The_list_pages_by_keyset_in_every_order_without_gaps_or_repeats_across_ties()
+    {
+        var (factory, api, ct) = await ApiAsync("ba_keyset");
+        await using var _ = factory;
+        // Two Clients with the same three Matter titles: their arrangements' names ("1 – Consultoria") tie in pairs, as do fee types,
+        // currencies and statuses; only the id tells most rows apart (ADR-0048: keyset pages, never OFFSET).
+        foreach (var taxId in new[] { "11.222.333/0001-81", "12.ABC.345/01DE-35" })
+        {
+            var client = await ClientAsync(api, taxId, ct);
+            foreach (var title in new[] { "Consultoria", "Auditoria", "Contencioso" })
+            {
+                await MatterAsync(api, client, title, ct);
+            }
+        }
+
+        foreach (var sort in new[] { "", "-name", "code", "exchangeRateDate,-code", "-active,currency", "-fixedFirstDueDate,name" })
+        {
+            Assert.Equal(6, await KeysetWalk.AssertAsync(api, $"/api/billing-arrangements?sort={sort}", ct));
+        }
+
+        var first = (await api.GetFromJsonAsync<JsonObject>("/api/billing-arrangements?pageSize=2", ct))!;
+        var cursor = Uri.EscapeDataString((string)first["next"]!);
+        var second = await api.MeasuredGetAsync("GET /api/billing-arrangements (a later page)", $"/api/billing-arrangements?pageSize=2&after={cursor}", ct).OkAsync(ct);
+        Assert.Null(second["total"]); // a later page: the client keeps the first page's total and counts
+        Assert.Null(second["counts"]);
+        Assert.All(second["items"]!.AsArray(), a => Assert.Equal(1, (int)a!["matters"]!)); // the page reads its rows' coverage
+        await KeysetWalk.AssertRefusedAsync(api, $"/api/billing-arrangements?sort=code&after={cursor}", ct);
+    }
+
+    [Fact]
     public async Task Examples_2_to_5_coverage_routes_each_kind_by_month_never_overlaps_and_stays_within_the_Client()
     {
         var (factory, api, ct) = await ApiAsync("ba_cover");

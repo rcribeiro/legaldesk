@@ -135,7 +135,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
         arrangement.Property(a => a.NameKey).HasMaxLength(BillingArrangement.NameMaxLength);
         arrangement.HasIndex(a => new { a.ClientId, a.NameKey }).IsUnique();
         arrangement.Property(a => a.NameSearch).HasMaxLength(BillingArrangement.NameMaxLength);
-        arrangement.HasIndex(a => a.NameSearch);
+        arrangement.HasIndex(a => a.NameSearch); // PostgreSQL also has it in the "C" collation, for the list's order (ListKeysetIndexes)
         arrangement.HasOne<FeeType>().WithMany().HasForeignKey(a => a.FeeTypeId).OnDelete(DeleteBehavior.Restrict);
         arrangement.Property(a => a.Currency).HasMaxLength(3);
         arrangement.Property(a => a.CurrencyCheck).HasConversion<string>().HasMaxLength(20).HasDefaultValue(CurrencyCheck.None).HasSentinel(CurrencyCheck.None);
@@ -561,6 +561,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
         rule.Property(r => r.Version).IsConcurrencyToken();
         rule.HasIndex(r => new { r.ScopeKind, r.ScopeId, r.TargetKind, r.TargetId, r.StartMonth }); // overlap check and a scope's rules
         rule.HasIndex(r => new { r.TargetKind, r.TargetId }); // a Professional's or Category's rules
+        rule.HasIndex(r => r.StartMonth); // the list's default order (newest start first, ADR-0048 keyset pages)
         rule.HasIndex(r => new { r.StartMonth, r.Id }); // the list's default order
         rule.HasIndex(r => new { r.LegacySource, r.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
 

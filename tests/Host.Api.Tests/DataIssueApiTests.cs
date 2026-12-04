@@ -119,6 +119,33 @@ public sealed class DataIssueApiTests(DatabaseFixture database)
         Assert.Equal(Count, codes.Distinct(StringComparer.Ordinal).Count());
     }
 
+    [Fact]
+    [QueryBudget("GET /api/data-issues (a later page)")]
+    public async Task The_list_pages_by_keyset_in_every_order_without_gaps_or_repeats_across_ties()
+    {
+        var (factory, admin, _) = await ApiAsync("di_keyset");
+        var ct = TestContext.Current.CancellationToken;
+        // Eleven issues raised at the same instant: three codes that tie ignoring case, records apart only by id, legacy values
+        // sometimes missing, two entities; only the id tells most rows apart (ADR-0048: ties broken by id, never OFFSET).
+        var person = Guid.Parse((string)(await CreateClientAsync(admin, ct))["person"]!["id"]!);
+        await RaiseAsync(factory, "di_keyset", ct, [.. Enumerable.Range(0, 11).Select(i => new DataIssueInput(
+            i % 4 == 0 ? "matter" : "person", i == 0 ? person : Guid.NewGuid(), (i % 3) switch { 0 => "email", 1 => "Email", _ => "tax-id" },
+            $"p-{i % 2}", i % 3 == 0 ? null : $"v-{i % 2}"))]);
+
+        foreach (var sort in new[] { "", "code", "-entity,code", "status,-raisedAt", "legacyValue", "-legacyValue,legacyId" })
+        {
+            Assert.Equal(11, await KeysetWalk.AssertAsync(admin, $"/api/data-issues?sort={sort}", ct, pageSize: 3, id: i => (string)i["issue"]!["id"]!));
+        }
+
+        var first = (await admin.GetFromJsonAsync<JsonObject>("/api/data-issues?pageSize=3", ct))!;
+        var cursor = Uri.EscapeDataString((string)first["next"]!);
+        var second = await admin.MeasuredGetAsync("GET /api/data-issues (a later page)", $"/api/data-issues?pageSize=3&after={cursor}", ct).OkAsync(ct);
+        Assert.Null(second["total"]); // a later page: the client keeps the first page's total and counts
+        Assert.Null(second["counts"]);
+        await KeysetWalk.AssertRefusedAsync(admin, $"/api/data-issues?sort=code&after={cursor}", ct);
+        await KeysetWalk.AssertRefusedAsync(admin, "/api/data-issues?after=not-a-cursor", ct);
+    }
+
     private static object CompanyPerson(string name = "Empresa Exemplo Ltda") => new
     {
         kind = "Company",

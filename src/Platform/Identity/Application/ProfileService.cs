@@ -191,17 +191,30 @@ internal sealed class ProfileService(IdentityDbContext db, IdentityClock clock)
         return Outcome<ProfileView>.Ok(view);
     }
 
-    /// <summary>The change history, newest first.</summary>
-    public async Task<AccessChangePage> ChangesAsync(int page, int pageSize, CancellationToken ct)
+    /// <summary>
+    /// The change history, newest first, a keyset page at a time (ADR-0048: never OFFSET; the history only grows):
+    /// <paramref name="after"/> is the page before's <see cref="AccessChangePage.Next"/>. Null when the cursor isn't one.
+    /// </summary>
+    public async Task<AccessChangePage?> ChangesAsync(string? after, int pageSize, CancellationToken ct)
     {
-        page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 200);
-        var total = await db.Changes.CountAsync(ct);
-        var items = await db.Changes.AsNoTracking().OrderByDescending(c => c.OccurredAt).ThenByDescending(c => c.Id)
-            .Skip((page - 1) * pageSize).Take(pageSize)
+        var query = db.Changes.AsNoTracking();
+        if (after is not null)
+        {
+            if (AccessChangeCursor.Parse(after) is not { } c)
+            {
+                return null;
+            }
+
+            query = query.Where(x => x.OccurredAt < c.At || (x.OccurredAt == c.At && x.Id.CompareTo(c.Id) < 0));
+        }
+
+        int? total = after is null ? await db.Changes.CountAsync(ct) : null; // the first page's, kept by the client
+        var rows = await query.OrderByDescending(c => c.OccurredAt).ThenByDescending(c => c.Id).Take(pageSize + 1)
             .Select(c => new AccessChangeView(c.Id, c.OccurredAt, c.ChangedBy, c.Kind, c.ProfileId, c.ProfileName, c.Login, c.Detail))
             .ToListAsync(ct);
-        return new AccessChangePage(items, total, page, pageSize);
+        var items = rows.Take(pageSize).ToList();
+        return new AccessChangePage(items, total, rows.Count > pageSize ? new AccessChangeCursor(items[^1].OccurredAt, items[^1].Id).ToString() : null, pageSize);
     }
 
     private static Outcome<ProfileView> Denied() =>
@@ -323,4 +336,20 @@ public sealed record ProfileView(
 public sealed record AccessChangeView(
     Guid Id, DateTimeOffset OccurredAt, string ChangedBy, AccessChangeKind Kind, Guid? ProfileId, string? ProfileName, string? Login, string? Detail);
 
-public sealed record AccessChangePage(IReadOnlyList<AccessChangeView> Items, int Total, int Page, int PageSize);
+/// <summary>
+/// A page of the access change history: <paramref name="Next"/> is the cursor of the next page (<c>after=</c>), null on the last one;
+/// the total comes with the first page only.
+/// </summary>
+public sealed record AccessChangePage(IReadOnlyList<AccessChangeView> Items, int? Total, string? Next, int PageSize);
+
+/// <summary>The last row of an access history page, as <c>ticks_id</c>: the next page starts after it (newest first).</summary>
+internal readonly record struct AccessChangeCursor(DateTimeOffset At, Guid Id)
+{
+    public override string ToString() => $"{At.UtcTicks}_{Id:N}";
+
+    public static AccessChangeCursor? Parse(string text) =>
+        text.Split('_') is [var ticks, var id] && long.TryParse(ticks, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var t)
+            && t >= DateTimeOffset.MinValue.UtcTicks && t <= DateTimeOffset.MaxValue.UtcTicks && Guid.TryParseExact(id, "N", out var g)
+            ? new AccessChangeCursor(new DateTimeOffset(t, TimeSpan.Zero), g)
+            : null;
+}

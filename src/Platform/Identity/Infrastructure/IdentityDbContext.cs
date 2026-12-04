@@ -127,7 +127,7 @@ public class IdentityDbContext(DbContextOptions options) : DbContext(options), I
         change.Property(c => c.ProfileName).HasMaxLength(Profile.NameMaxLength);
         change.Property(c => c.Login).HasMaxLength(TenantUser.LoginMaxLength);
         change.Property(c => c.Detail).HasMaxLength(AccessChange.DetailMaxLength);
-        change.HasIndex(c => c.OccurredAt);
+        change.HasIndex(c => new { c.OccurredAt, c.Id }); // the history, newest first, a keyset page at a time (ADR-0048)
 
         var generation = modelBuilder.Entity<AccessGeneration>();
         generation.ToTable(this.PortableTable("access_generation"));

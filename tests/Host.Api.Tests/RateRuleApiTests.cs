@@ -12,6 +12,7 @@ namespace LegalDesk.Host.Api.Tests;
 public sealed partial class RateRuleApiTests(DatabaseFixture database)
 {
     [Fact]
+    [QueryBudget("GET /api/rate-rules (a later page)")]
     public async Task Rules_of_one_scope_and_target_never_share_a_month_and_each_scope_takes_its_targets()
     {
         var s = await SetupAsync("rate_rules");
@@ -53,10 +54,17 @@ public sealed partial class RateRuleApiTests(DatabaseFixture database)
         Assert.Equal(["RateTable", "Client", "Matter", "Matter", "Matter"], forM3.Select(r => (string)r!["scopeKind"]!).ToArray());
         Assert.All(forM3.Where(r => (string)r!["scopeKind"]! == "Matter"), r => Assert.Equal(s.M1, (string)r!["scope"]!["id"]!));
 
-        // The list pages by keyset in its default order: the second page starts after the first's last row.
-        var page1 = (await s.Api.GetFromJsonAsync<JsonObject>("/api/rate-rules?pageSize=2", ct))!;
-        var page2 = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rate-rules?pageSize=2&after={(string)page1["next"]!}", ct))!;
-        Assert.Empty(page1["items"]!.AsArray().Select(r => (string)r!["id"]!).Intersect(page2["items"]!.AsArray().Select(r => (string)r!["id"]!)));
+        // The list pages by keyset in every order (ADR-0048): walked two rows a page, across ties (shared start months, kinds) and
+        // nulls (currency, end month), it shows the rows of one page of all, none repeated or skipped.
+        foreach (var sort in new[] { "", "startMonth", "-scopeKind", "targetKind,-startMonth", "currency", "-endMonth,adjustment" })
+        {
+            await KeysetWalk.AssertAsync(s.Api, $"/api/rate-rules?sort={sort}", ct);
+        }
+
+        var firstPage = (await s.Api.GetFromJsonAsync<JsonObject>("/api/rate-rules?pageSize=2", ct))!;
+        await KeysetWalk.AssertRefusedAsync(s.Api, $"/api/rate-rules?sort=currency&after={Uri.EscapeDataString((string)firstPage["next"]!)}", ct);
+        var later = await s.Api.MeasuredGetAsync("GET /api/rate-rules (a later page)", $"/api/rate-rules?pageSize=2&after={Uri.EscapeDataString((string)firstPage["next"]!)}", ct).OkAsync(ct);
+        Assert.Null(later["total"]); // a later page: the client keeps the first page's total and counts
 
         // An amount on a scope without any Rate Table needs its currency typed: never a guess.
         var bare = await s.Api.PostAsJsonAsync("/api/clients", new

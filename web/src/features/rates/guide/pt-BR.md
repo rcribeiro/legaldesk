@@ -58,6 +58,8 @@ Uma **exceção de honorários** muda o valor-hora de uma **categoria** ou de um
 
 **Encerrar e excluir.** Uma exceção que já começou é **encerrada** no último mês em que vale; ela continua no histórico. Só exceções que ainda não começaram podem ser excluídas.
 
+Percorra a lista com **Anterior** e **Próxima**, no rodapé; a posição (por exemplo "11–20 de 70") mostra onde você está, e **Por página** define quantas linhas cada página tem. Não há salto para um número de página: para chegar a uma exceção, filtre ou ordene pela coluna que você conhece.
+
 ## Como o valor-hora é calculado
 
 Para as horas de um profissional num caso e num mês, o valor-hora sai destes passos, nesta ordem:

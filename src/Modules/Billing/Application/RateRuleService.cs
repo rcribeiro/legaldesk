@@ -38,33 +38,37 @@ internal sealed class RateRuleService(
     public async Task<RateRulePage> ListAsync(RateRuleQuery q, ListCriteria<RateRule> criteria, CancellationToken ct)
     {
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
-        var page = Math.Max(q.Page, 1);
         var month = Months.Start(clock.Today);
         var query = Filtered(q, criteria);
 
-        // Counts for the status tabs, with every other filter applied.
-        var inForce = await query.CountAsync(r => r.StartMonth <= month && (r.EndMonth == null || r.EndMonth >= month), ct);
-        var scheduled = await query.CountAsync(r => r.StartMonth > month, ct);
-        var ended = await query.CountAsync(r => r.EndMonth < month, ct);
+        // Counts for the status tabs, with every other filter applied, and the total: on the first page only (a later page's
+        // client keeps them).
+        RateRuleCounts? counts = null;
+        int? total = null;
+        if (q.After is null)
+        {
+            var inForce = await query.CountAsync(r => r.StartMonth <= month && (r.EndMonth == null || r.EndMonth >= month), ct);
+            var scheduled = await query.CountAsync(r => r.StartMonth > month, ct);
+            var ended = await query.CountAsync(r => r.EndMonth < month, ct);
+            counts = new(inForce, scheduled, ended, inForce + scheduled + ended);
+        }
+
         query = WithStatus(query, q.Status, month);
-        var total = await query.CountAsync(ct);
-
-        // Keyset paging in the default order (newest start first, then id): `after` is the last row of the previous page
-        // (ADR-0048: never OFFSET over a whole table). Other orders page by number, for the screens' first pages.
-        var byDefault = criteria.Sort.Count == 0 || criteria.Sort is [{ Field.Name: "startMonth", Descending: true }];
-        List<RateRule> rows;
-        if (byDefault && Cursor(q.After) is { } c)
+        if (counts is not null)
         {
-            rows = await query.Where(r => r.StartMonth < c.Start || (r.StartMonth == c.Start && r.Id.CompareTo(c.Id) > 0))
-                .OrderByDescending(r => r.StartMonth).ThenBy(r => r.Id).Take(pageSize).ToListAsync(ct);
-        }
-        else
-        {
-            rows = await criteria.Order(query, db.Database).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+            // The three statuses split the rules (an ended rule started before), so the tab's count is the total.
+            total = q.Status switch
+            {
+                RateRuleStatus.InForce => counts.InForce,
+                RateRuleStatus.Scheduled => counts.Scheduled,
+                RateRuleStatus.Ended => counts.Ended,
+                _ => counts.All,
+            };
         }
 
-        var next = byDefault && rows.Count == pageSize ? $"{rows[^1].StartMonth:yyyy-MM-dd}_{rows[^1].Id:N}" : null;
-        return new(await DescribeAsync(rows, ct), total, page, pageSize, new(inForce, scheduled, ended, inForce + scheduled + ended), next);
+        // Keyset pages in the order asked for, never OFFSET (ADR-0048): `after` is the cursor of the page before (its "next").
+        var keyset = await criteria.PageAsync(query, db.Database, r => r, q.After, pageSize, ct);
+        return new(await DescribeAsync(keyset.Items, ct), total, pageSize, counts, keyset.Next);
     }
 
     /// <summary>Every rule the list shows with these filters, in its order, as a CSV export (one ordered query, ADR-0048 §5).</summary>
@@ -240,12 +244,6 @@ internal sealed class RateRuleService(
         await db.SaveChangesAsync(ct);
         return Outcome<bool>.Ok(true);
     }
-
-    private static (DateOnly Start, Guid Id)? Cursor(string? after) =>
-        after?.Split('_') is [var d, var id] && DateOnly.TryParseExact(d, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start)
-            && Guid.TryParseExact(id, "N", out var guid)
-            ? (start, guid)
-            : null;
 
     private IQueryable<RateRule> Filtered(RateRuleQuery q, ListCriteria<RateRule> criteria)
     {
@@ -501,7 +499,7 @@ public enum RateRuleStatus
 }
 
 public sealed record RateRuleQuery(
-    RateScope? ScopeKind, Guid? ScopeId, Guid? TargetId, DateOnly? Month, RateRuleStatus? Status, int Page, int PageSize, string? After = null);
+    RateScope? ScopeKind, Guid? ScopeId, Guid? TargetId, DateOnly? Month, RateRuleStatus? Status, int PageSize, string? After = null);
 
 public sealed record RateRef(Guid Id, string Code, string Name);
 
@@ -510,5 +508,8 @@ public sealed record RateRuleView(RateRule Rule, RateRef Scope, RateRef Target, 
 
 public sealed record RateRuleCounts(int InForce, int Scheduled, int Ended, int All);
 
-/// <summary>A page of rules; <paramref name="Next"/> is the cursor of the next page in the default order (null on the last one or another order).</summary>
-public sealed record RateRulePage(IReadOnlyList<RateRuleView> Items, int Total, int Page, int PageSize, RateRuleCounts Counts, string? Next = null);
+/// <summary>
+/// A page of Rate Rules: <paramref name="Next"/> is the cursor of the next page (<c>after=</c>), null on the last one. The total and
+/// counts come with the first page only (null on later ones: the client keeps the first page's).
+/// </summary>
+public sealed record RateRulePage(IReadOnlyList<RateRuleView> Items, int? Total, int PageSize, RateRuleCounts? Counts, string? Next = null);

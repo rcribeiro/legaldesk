@@ -36,13 +36,15 @@ internal static class BillingArrangementEndpoints
         });
 
         // sort and f as in /api/clients (docs/ux/list-parity.md).
-        read.MapGet("/", async (Guid? clientId, Guid? feeTypeId, Guid? matterId, string? search, ArrangementStatus? status, int? page, int? pageSize,
+        read.MapGet("/", async (Guid? clientId, Guid? feeTypeId, Guid? matterId, string? search, ArrangementStatus? status, string? after, int? pageSize,
             string? sort, string[]? f, Guid[]? ids, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
             !BillingArrangementService.Fields.TryParse(sort, f, out var criteria, out var problems)
                 ? ListResults.Problems(problems)
                 : BillingArrangementService.AmountProblems(criteria, await http.HasPermissionAsync(Permissions.BillingViewAmounts)) is { Count: > 0 } hidden
                     ? ListResults.Problems(hidden)
-                    : Results.Ok(await service.ListAsync(new ArrangementQuery(clientId, feeTypeId, matterId, search, status, page ?? 1, pageSize ?? 25, ids), criteria, ct)));
+                    : criteria.CursorProblems(after) is { Count: > 0 } badCursor // after: the page before's "next" (keyset, ADR-0048)
+                        ? ListResults.Problems(badCursor)
+                        : Results.Ok(await service.ListAsync(new ArrangementQuery(clientId, feeTypeId, matterId, search, status, after, pageSize ?? 25, ids), criteria, ct)));
 
         // Only for those who choose Payors; CPFs masked without persons.view-tax-ids (ADR-0036 §11).
         edit.MapGet("/payor-candidates", async (string? search, BillingArrangementService service, HttpContext http, CancellationToken ct) =>

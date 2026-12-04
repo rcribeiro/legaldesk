@@ -177,6 +177,8 @@ An arrangement is **ready to bill** when it covers at least one matter this mont
 
 On the list, the **Ready to bill**, **Incomplete** and **Inactive** tabs show how many arrangements are in each.
 
+Move through the list with **Previous** and **Next** at the bottom; the position (for example "11–20 of 70") shows where you are, and **Per page** sets how many rows each page has. There is no jump to a page number: to reach an arrangement, search, filter or sort by the column you know.
+
 ## Generate an arrangement's pre-bill
 
 On the arrangement's page, **Generate pre-bill** generates the [pre-bill](/prebills) of this arrangement only, for the period you choose. If the arrangement is already in a running batch, the page says so. An incomplete arrangement doesn't get a pre-bill: it gets a billing issue saying what's missing. An inactive arrangement can't generate one: activate it first.

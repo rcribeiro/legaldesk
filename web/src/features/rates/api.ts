@@ -111,8 +111,10 @@ export type RateRule = {
 
 export type RateRulePage = {
   items: RateRule[];
-  total: number;
-  page: number;
+  /** With `counts`, on the first page only (null on later keyset pages). */
+  total: number | null;
+  /** The cursor of the next page (after=), null on the last one: keyset pages, never OFFSET (ADR-0048). */
+  next: string | null;
   pageSize: number;
   counts: { inForce: number; scheduled: number; ended: number; all: number };
 };

@@ -94,6 +94,8 @@ Quem tem estas permissões não está sujeito à regra correspondente. Dê-as a 
 
 Na aba **Usuários** aparecem os usuários que já entraram no LegalDesk ou que receberam um perfil.
 
+Percorra a lista com **Anterior** e **Próxima**, no rodapé; a posição (por exemplo "11–20 de 70") mostra onde você está, e **Por página** define quantas linhas cada página tem. Não há salto para um número de página: para chegar a um usuário, pesquise pelo usuário, nome ou e-mail.
+
 1. Busque pelo usuário, nome ou e-mail, ou filtre por perfil.
 2. Em **Ações › Alterar perfis**, marque os perfis do usuário e clique em **Salvar**.
 3. Para alguém que não está na lista, clique em **Dar perfil a um usuário**, informe o nome de usuário com que a pessoa entra e clique em **Continuar**. Se a pessoa já tiver perfis, eles aparecem marcados para você alterar.
@@ -105,3 +107,5 @@ Quem entra com o papel de administrador do escritório na conta de acesso aparec
 ## Histórico
 
 A aba **Histórico** mostra toda mudança de perfis e de perfis dos usuários, e toda troca de perfil ativo, com quem fez, quando e o que mudou (por exemplo, "+Pode lançar em caso encerrado").
+
+Percorra a lista com **Anterior** e **Próxima**, no rodapé; a posição (por exemplo "11–20 de 70") mostra onde você está, e **Por página** define quantas linhas cada página tem. Não há salto para um número de página: para chegar a uma mudança antiga, siga com **Próxima**; as mudanças mais recentes vêm primeiro.

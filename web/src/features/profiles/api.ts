@@ -33,7 +33,8 @@ export type TenantUser = {
   profiles: ProfileRef[];
 };
 
-export type UserPage = { items: TenantUser[]; total: number; page: number; pageSize: number };
+/** A keyset page (ADR-0048): `next` is the cursor of the next page (after=), null on the last one. */
+export type UserPage = { items: TenantUser[]; total: number | null; next: string | null; pageSize: number };
 
 export type AccessChangeKind =
   "ProfileCreated" | "ProfileChanged" | "ProfileDeleted" | "UserProfilesChanged" | "ActiveProfileSwitched";
@@ -49,6 +50,7 @@ export type AccessChange = {
   detail: string | null;
 };
 
-export type AccessChangePage = { items: AccessChange[]; total: number; page: number; pageSize: number };
+/** A keyset page (ADR-0048): `next` is the cursor of the next page (after=), null on the last one. */
+export type AccessChangePage = { items: AccessChange[]; total: number | null; next: string | null; pageSize: number };
 
 export const AREAS: PermissionArea[] = ["Administration", "Registers", "Billing", "Time", "TimeExemptions"];

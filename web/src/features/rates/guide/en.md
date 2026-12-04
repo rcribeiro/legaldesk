@@ -58,6 +58,8 @@ A **rate exception** changes the hourly rate of a **classification** or a **time
 
 **Ending and deleting.** An exception that has started is **ended** at the last month it applies; it stays in the history. Only exceptions that haven't started yet can be deleted.
 
+Move through the list with **Previous** and **Next** at the bottom; the position (for example "11–20 of 70") shows where you are, and **Per page** sets how many rows each page has. There is no jump to a page number: to reach an exception, filter or sort by the column you know.
+
 ## How the hourly rate is computed
 
 For a timekeeper's time on a matter in a month, the hourly rate comes from these steps, in this order:

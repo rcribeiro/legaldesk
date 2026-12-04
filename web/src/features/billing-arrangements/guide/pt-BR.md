@@ -177,6 +177,8 @@ Uma regra está **pronta para faturar** quando cobre pelo menos um caso no mês 
 
 Na lista, as abas **Prontas para faturar**, **Incompletas** e **Inativas** mostram quantas regras há em cada situação.
 
+Percorra a lista com **Anterior** e **Próxima**, no rodapé; a posição (por exemplo "11–20 de 70") mostra onde você está, e **Por página** define quantas linhas cada página tem. Não há salto para um número de página: para chegar a uma regra, pesquise, filtre ou ordene pela coluna que você conhece.
+
 ## Gerar a pré-fatura de uma regra
 
 Na tela da regra, **Gerar pré-fatura** gera a [pré-fatura](/prebills) só desta regra, para o período que você escolher. Se a regra já está num lote em andamento, a tela avisa. Uma regra incompleta não gera pré-fatura: ela fica com uma pendência que diz o que falta. Uma regra inativa não gera pré-fatura: ative-a antes.
