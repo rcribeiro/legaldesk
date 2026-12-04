@@ -32,4 +32,6 @@ INSERT INTO ssjr.cad_cas_diasvenc (cod_cliente, pasta, tipo, valor) VALUES (999,
 INSERT INTO ssjr.cad_preferencia VALUES (30, 'APROVACAOMINUTA', 'N', 'N', 'Exige aprovação da minuta para faturar');
 GRANT SELECT ON ssjr.cad_cli_diasvenc TO ldesk;
 GRANT SELECT ON ssjr.cad_cas_diasvenc TO ldesk;
+-- PaymentTermsPreloadTests gives Client 100 its own SUGVENCNAC / SUGVENCINTER for the length of one test (01 grants only SELECT).
+GRANT INSERT, UPDATE, DELETE ON ssjr.cad_prefexcecao TO ldesk;
 COMMIT;

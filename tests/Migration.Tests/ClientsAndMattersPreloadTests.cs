@@ -133,7 +133,8 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         var issues = (await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.Entity != "professional" && i.Entity != "time-entry" && i.Entity != "work-group" && i.Entity != "firm-holiday"
                 && i.Entity != "rate-table" && i.Entity != "rate-rule" && i.Entity != "matter-rate-terms" && i.Entity != "time-entry-valuation" && i.Entity != "fixed-fee-instalment" && i.Entity != "scheduled-vacation" && i.Entity != "shared-entry" && i.Entity != "narrative-shortcut"
                 && i.Entity != "currency" && i.Entity != "exchange-rate" && i.Entity != "correction-index").ToListAsync(ct)) // other steps' own tests check theirs
-            .Where(i => !LegalDesk.Modules.Legal.Contracts.MatterPayorIssues.RaisedByBillingPreload.Contains(i.Code)).ToList();
+            .Where(i => !LegalDesk.Modules.Legal.Contracts.MatterPayorIssues.RaisedByBillingPreload.Contains(i.Code))
+            .Where(i => i.Code != "payment-terms-invalid").ToList(); // Billing's Payment Terms step (PaymentTermsPreloadTests)
         Assert.Equal(
             ["client:client-group-not-found", "client:close-date-inferred", "client:responsible-partner-not-found", "matter:close-date-inferred",
              "matter:duplicate-title", "matter:office-not-found", "matter:reviewer-not-found", "matter:reviewer-not-migrated", "office:office-municipality-not-found", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
