@@ -4,7 +4,8 @@ import { useI18n } from "@/i18n/i18n";
 import { defineMessages } from "@/i18n/locale";
 import { cn } from "@/lib/utils";
 
-import { FieldHelpTip } from "./field-help-tip";
+// Only filter bars use it: loaded with the first one, never in the entry bundle.
+const FieldHelpTip = React.lazy(() => import("./field-help-tip").then((m) => ({ default: m.FieldHelpTip })));
 
 const fieldMessages = defineMessages({
   "pt-BR": { changed: "(alterado, não salvo)" },
@@ -105,7 +106,9 @@ function Field({
         // The help stays off the row; the info button next to the label shows it to sighted users.
         <div className="flex items-center gap-1">
           {labelElement}
-          <FieldHelpTip help={help} helpId={`${id}-help`} />
+          <React.Suspense fallback={<span className="size-5" />}>
+            <FieldHelpTip help={help} helpId={`${id}-help`} />
+          </React.Suspense>
         </div>
       ) : (
         labelElement
