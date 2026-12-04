@@ -70,7 +70,8 @@ test.describe("at 1366×768", () => {
     await cell(first, "activity").dblclick();
     const combo = page.getByRole("combobox", { name: /Tipo de atividade/ });
     await expect(combo).toBeFocused();
-    await combo.fill(activityName.slice(0, 18));
+    // Part of the name: its unique number, so Activity Types left by earlier runs (or a retry) don't match.
+    await combo.fill(activityName.slice(-8));
     await expect(page.getByTestId("cell-combo-option").first()).toContainText(activityName);
     await page.keyboard.press("Enter");
     await expect(first.getByTestId("line-activity")).toHaveText(activityName);
@@ -80,17 +81,19 @@ test.describe("at 1366×768", () => {
     await cell(first, "billable").click();
     await page.keyboard.type("1,5");
     await page.keyboard.press("Enter");
-    await expect(first.getByTestId("line-minutes")).toHaveText("1,50");
+    // Above the 1,00 worked, so the grid flags it with ▲.
+    await expect(first.getByTestId("line-minutes")).toHaveText("▲1,50");
     await page.keyboard.press(" ");
     await expect(second).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("Control+d");
     await expect(message).toContainText("salvo em 1 lançamento(s)");
-    await expect(second.getByTestId("line-minutes")).toHaveText("1,50");
+    await expect(second.getByTestId("line-minutes")).toHaveText("▲1,50");
 
     // A Billing-Reviewed line is read only; "Desfazer revisão e editar" opens its cell in one step.
+    // The first line's Revis. cell is still focused (clicking it again would open its editor): R marks the line.
     await page.keyboard.press("Escape");
-    await cell(first, "billable").click();
+    await expect(grid).toHaveAttribute("aria-activedescendant", (await cell(first, "billable").getAttribute("id"))!);
     await page.keyboard.press("r");
     await expect(first.getByTestId("line-reviewed")).toBeVisible();
     await page.keyboard.press("Enter");
@@ -101,7 +104,7 @@ test.describe("at 1366×768", () => {
     await expect(first.getByTestId("line-reviewed")).toHaveCount(0);
     await editor.fill("2");
     await page.keyboard.press("Enter");
-    await expect(first.getByTestId("line-minutes")).toHaveText("2,00");
+    await expect(first.getByTestId("line-minutes")).toHaveText("▲2,00");
   });
 });
 
