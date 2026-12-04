@@ -496,6 +496,29 @@ The preview is the server's `?preview=true` (Spec §3.8.6). Applying it shows a 
 - **The filter drives every number on the screen:** the totals row, the pager count, "selecionar todas do filtro", and the bulk acts by filter (Spec §3.9). What you see is what the act touches.
 - **Server side:** one grammar `filter=[{f,op,v}]` with `join=and|or`, validated against a whitelist of line fields, and the same grammar as the platform's "Filtro avançado" for lists (`docs/ux/list-parity.md`). No SQL comes from the client.
 
+
+### Other grids (owner decision 2026-12-04)
+
+The Matters navigator, the **Profissionais** (Timekeeper) tab and the Payors view on the **Caso** tab can also be sorted by column and filtered. No existing feature is lost. It ships in step 8 (§12).
+
+- **Sort:** click a column header to sort by it; click again to reverse, and a third time to clear. **Shift+click** on a second header adds it as a second sort column, as LegalDesk 12's multi-column sort does. The headers show the order (arrow and number).
+- **Filter:** the same filter bar with chips as the entries' grid (above), with these fields:
+
+| Grid | Fields |
+|---|---|
+| Navigator (Casos) | Cliente, Sócio responsável, Revisor, Estado da seção, Editada, Valor (faixa) |
+| Profissionais | Profissional, Categoria, Taxa, Cobrar como, Horas (faixa), Valor (faixa) |
+| Payors (aba Caso) | Pagador, Parcela (%), Escritório de cobrança |
+
+**Rules:**
+
+- Sorting and filtering run on the server over the whole Pre-bill, never only over the rendered page.
+- They are view only. They never change the invoice order (§7) or the stored totals.
+- A filter on the navigator narrows "Todos os casos da lista" and drives its bulk acts, as the entries' filters do (the list shown is the list the act touches).
+- On the Profissionais tab, a row click still filters the entries to that Professional.
+- The state (sort and filter) lives in the URL.
+- Keyboard and accessibility follow §9.
+
 ---
 
 ## 7. Reorder and the invoice order
@@ -686,6 +709,13 @@ The volumes are those of `docs/specs/prebill-review.md` §4: up to about 1,000,0
 - Export: the same rows, in memory (≤ a few thousand), written by the export runner. Who may export is who may read the Pre-bill (the endpoints' visibility: `prebills.view` or a review Permission, or a Section Reviewer of one of its sections); a batch's lines need a Permission that sees every Pre-bill.
 - Browser: one page of ≤ 100 rows (≈ 25 KB).
 
+**Sort and filter of the other grids (owner decision 2026-12-04):**
+
+- **Navigator:** sort and filter over `prebill_matter` (≤ ~300–3,000 sections per Pre-bill). Up to 400 sections the list is whole in the browser and the sort and filter run there over it, as the navigator already does (§2.1); above 400 the server answers, by keyset over `(sort columns…, position)` with an index per sortable column (state, reviewer, value, edited lines) and a Client or Responsible Partner predicate joined through the directories 400 at a time, like the search. Never OFFSET (ADR-0048). The query budget of `GET /api/prebills/{id}/sections/nav` (8) does not rise.
+- **Profissionais:** sort and filter in memory over the bounded rows already read from `prebill_professional_total` (≤ a few thousand), before the cursor pages them. No extra query; the budget stays at 4.
+- **Payors:** sort and filter in memory over the Pre-bill's `prebill_payor_total` rows (bounded: hundreds of Payors). No extra query.
+- No OFFSET anywhere (ADR-0048); nothing here loads the lines.
+
 **Invoice order (new):**
 
 - `prebill_line.position numeric(20,10) not null`, set to `line_ordinal` at generation (no extra write: same insert).
@@ -738,7 +768,7 @@ The eyeball notes say **which demo User** performs each step: `bruno.lawyer` (re
 | 5 | **Edited = differs from original** — built: server `changed_fields`, comparison in every edit, `edited_lines`, per-field restore, cell marks, the ● list of changes, `O`, the navigator's count and "Mais editados" sort (Atenção with step 8, see §8 "As built") | server `changedFields` and recomputed `edited`, `prebill_matter.edited_lines`; per-cell markers, row bar, panel "era …" with per-field ↺, `O` shortcut, "Voltar ao original" clearing the mark. Amend Spec §3.1. Migration backfills `edited` by comparison | 3 (parallel to 4) |
 | 6 | **Detail panel** | Lançamento tab (fields + originals, Narrative editor, instructions, paged line history endpoint), Caso tab (totals, notes, Payors on read, instructions, invoice text, flow); `I` toggle; auto-hide optional columns under 1500 px | 3 |
 | 7 | **Selection bar and bulk acts** | selection bar replacing the toolbar, "todas do filtro", `W`/`A`/`Delete`/`N`/`R`, Tipo de atividade ▾ / Cobrar como ▾ in bulk, Transferir, Editar total of a selection, Mais menu, the shared preview dialog (> 20 lines) and undo toasts; Ctrl+Z for section acts | 4, 5 |
-| 8 | **Advanced filter** | filter grammar on the lines endpoints (whitelisted fields/operators, both databases), the builder dialog, Situação quick multi-select, chips, URL state, saved filters (User Preferences) with three built-ins, filtered `lines/summary` with `BoundedCache` and async totals, "Todos os casos" filtered paging with scan cap | 3 |
+| 8 | **Advanced filter** | filter grammar on the lines endpoints (whitelisted fields/operators, both databases), the builder dialog, Situação quick multi-select, chips, URL state, saved filters (User Preferences) with three built-ins, filtered `lines/summary` with `BoundedCache` and async totals, "Todos os casos" filtered paging with scan cap; column sort and filters on the navigator, Profissionais and Payors grids (owner 2026-12-04; +~1 day) | 3 |
 | 9 | **Invoice order** | `position` column + index (both migrations), move API (≤ 500, midpoint + renormalize), restore, "usar esta ordem na fatura" (background > 500), drag handle + Alt+Shift+↑/↓ + "Mover para…", view-sort banner; PDF reads `position` | 3 |
 | 10 | **Phone and tablet** | cards at < 760 px, navigator drawer, bottom-sheet editing, sticky pager; tours for both sizes | 2–7 |
 | 11 | **Rules everywhere** | audit and fix the §9 list pages: Clients, Matters, Professionals, Timesheet, Revisão por caso, Batches, Arrangements, Data Issues, Migration Report (one PR per 2–3 pages) | 1 |
