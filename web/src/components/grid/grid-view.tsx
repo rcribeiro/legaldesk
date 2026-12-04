@@ -1,17 +1,14 @@
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
-  DropdownMenu,
   DropdownMenuCheckboxItem,
-  DropdownMenuContent,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@/components/ui/dropdown-menu-choices";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 
-import { DENSITIES, isDensity, type Density } from "./grid-model";
+import { DENSITIES, type Density } from "./grid-model";
 import { gridMessages } from "./messages";
 
 /** The density menu (☰): compact, normal or comfortable rows, remembered for the User. */
@@ -43,13 +40,18 @@ export function DensityMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent>
           <DropdownMenuLabel>{m.density}</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={density} onValueChange={(v) => isDensity(v) && onChange(v)}>
+          <div role="group" aria-label={m.density}>
             {DENSITIES.map((d) => (
-              <DropdownMenuRadioItem key={d} value={d} data-testid={`grid-density-${d}`}>
+              <DropdownMenuRadioItem
+                key={d}
+                checked={d === density}
+                onPick={() => onChange(d)}
+                data-testid={`grid-density-${d}`}
+              >
                 {m[`density.${d}`]}
               </DropdownMenuRadioItem>
             ))}
-          </DropdownMenuRadioGroup>
+          </div>
         </DropdownMenuContent>
       </DropdownMenu>
     </span>
@@ -85,7 +87,7 @@ export function ColumnsMenu({
               checked={shown.has(c.id)}
               disabled={c.disabledReason !== undefined}
               title={c.disabledReason}
-              onCheckedChange={(on) => onToggle(c.id, on === true)}
+              onCheckedChange={(on) => onToggle(c.id, on)}
               data-testid={`grid-column-${c.id}`}
             >
               {c.label}
