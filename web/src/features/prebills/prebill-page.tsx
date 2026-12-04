@@ -40,6 +40,7 @@ import {
   type NavSort,
   type Prebill,
   type PrebillBatch,
+  type PrebillLine,
   type PrebillPage as PrebillListPage,
   type PrebillSectionDetail,
   type SectionAction,
@@ -47,6 +48,10 @@ import {
   SEGMENTS,
 } from "./api";
 import { CancelPrebillDialog } from "./cancel-dialog";
+import { editTotalWhyNot, type EditTotalScope, type EditTotalWhy } from "./edit-total";
+import { EditTotalDialog, type EditTotalApplied } from "./edit-total-dialog";
+import { editTotalMessages } from "./edit-total-messages";
+import type { ReviewEditResult } from "./line-edits";
 import { IssuePanel } from "./issue-panel";
 import { ExchangeRatesPanel } from "./exchange-rates";
 import { GenerateDialog } from "./generate-dialog";
@@ -82,7 +87,16 @@ const ADVANCING: readonly SectionAction[] = [
   "second-review",
 ];
 
-type Message = { text: string; error: boolean; undo?: { matterId: string; code: string; contentVersion: number } };
+type Message = {
+  text: string;
+  error: boolean;
+  undo?: { matterId: string; code: string; contentVersion: number };
+  /** An act Desfazer undoes on the server (Edit Total, §3.8.7). */
+  undoAct?: { eventId: string };
+};
+
+/** The Edit Total dialog open: its scope, its title and what the screen knows of the scope's gross. */
+type EditTotalOpen = { scope: EditTotalScope; title: string; current: number | null };
 
 /**
  * The Pre-bill review workspace (docs/specs/prebill-review-ux-v2.md §2, §5), at `/prebills/:id` and
@@ -103,7 +117,11 @@ export function PrebillPage() {
   const { m: im } = useI18n(instructionMessages);
   const { m: w } = useI18n(workspaceMessages);
   const { m: gl } = useI18n(gridLineMessages);
+  const { m: et } = useI18n(editTotalMessages);
   const [reload, setReload] = useState(0);
+  // Edit Total and its undo change lines the grid holds: a new grid reads them again.
+  const [gridEpoch, setGridEpoch] = useState(0);
+  const [editTotal, setEditTotal] = useState<EditTotalOpen | null>(null);
   const [navVersion, setNavVersion] = useState(0);
   const [sectionVersion, setSectionVersion] = useState(0);
   const result = useGet<Prebill>(`/api/prebills/${id}`, reload, true);
@@ -302,6 +320,11 @@ export function PrebillPage() {
 
   const canCancel = can("prebills.cancel");
   const canRun = can("prebill-batches.run");
+  const totalWhy = (why: EditTotalWhy | null) => (why ? et[`why.${why}`] : undefined);
+  const sectionCtx = detail?.section.review
+    ? { prebillState: prebill.state, review: detail.section.review, me: nav?.me ?? null, reviewAny, can }
+    : null;
+  const prebillTotalWhy = totalWhy(editTotalWhyNot({ scope: "prebill", prebillState: prebill.state, can }));
   const inReview = isOpenPrebill(prebill.state);
   const stateLabel =
     reviewedLabel(r, prebill.state) ?? (prebill.state === "Canceled" ? m.stateCanceled : m.stateInReview);
@@ -411,6 +434,64 @@ export function PrebillPage() {
     setMessage({ text: format(w.undone, { code: target.code }), error: false });
     if (target.matterId === matterId) setSectionVersion((v) => v + 1);
     else go(target.matterId);
+  }
+
+  /** Everything an Edit Total or its undo changed: the header, the section, the grid's lines, the navigator's rows. */
+  function refreshAfterTotal(sections?: ReviewEditResult["sections"]) {
+    setReload((v) => v + 1);
+    setSectionVersion((v) => v + 1);
+    setGridEpoch((v) => v + 1);
+    if (sections && sections.length > 0) navState.patch((n) => patchNavTotals(n, sections));
+    else setNavVersion((v) => v + 1);
+  }
+
+  /** Edit Total over the grid's checked lines, or its focused one (the value of one line). */
+  function openLinesTotal(scope: "line" | "selection", lines: readonly PrebillLine[], matter: string) {
+    const ids = lines.map((l) => l.id);
+    const sum = lines.reduce<number | null>((t, l) => (t === null || l.value === null ? null : t + l.value), 0);
+    setEditTotal({
+      scope:
+        scope === "line"
+          ? { scope: "line", matterId: matter, lineIds: [ids[0]!] }
+          : { scope: "selection", matterId: matter, lineIds: ids },
+      title: scope === "line" ? et["title.line"] : format(et["title.selection"], { n: String(ids.length) }),
+      // Summed in cents: the screen's figure only, the server's preview says the exact gross.
+      current: sum === null ? null : Math.round(sum * 100) / 100,
+    });
+  }
+
+  function editTotalApplied(applied: EditTotalApplied) {
+    setEditTotal(null);
+    refreshAfterTotal(applied.result.sections);
+    setMessage({
+      text: applied.text,
+      error: false,
+      undoAct: applied.result.eventId ? { eventId: applied.result.eventId } : undefined,
+    });
+  }
+
+  /** Desfazer an Edit Total (§3.8.7): refused, nothing saved, when a later act changed the same entries. */
+  async function undoAct(eventId: string) {
+    setMessage(null);
+    const res = await api.post<ReviewEditResult>(
+      `/api/prebills/${id}/acts/${eventId}/undo`,
+      {},
+      { "Idempotency-Key": crypto.randomUUID() },
+    );
+    if (!res.ok) {
+      const lines = Array.isArray(res.body?.lines) ? res.body.lines.length : 0;
+      const text =
+        res.code === "undo-conflict"
+          ? format(et["error.undo-conflict"], { n: String(lines) })
+          : res.code === "stale" || res.code === "prebill-not-in-review"
+            ? et[`error.${res.code}`]
+            : et["error.generic"];
+      setMessage({ text, error: true });
+      if (res.code === "stale") refreshAfterTotal();
+      return;
+    }
+    refreshAfterTotal(res.data.sections);
+    setMessage({ text: et.undone, error: false });
   }
 
   /** The next Pre-bill on Minhas revisões that still has sections for the User to review (mineOpen > 0), skipping finished ones. */
@@ -636,6 +717,19 @@ export function PrebillPage() {
               </button>
             ))}
           </div>
+          <span data-tour="prebill-edit-total" className="pb-1" title={prebillTotalWhy}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={prebillTotalWhy !== undefined}
+              aria-description={prebillTotalWhy}
+              onClick={() => setEditTotal({ scope: { scope: "prebill" }, title: et["title.prebill"], current: null })}
+              data-testid="prebill-edit-total"
+            >
+              <Icon name="calculate" size="sm" /> <span className="hidden xl:inline">{et.headerButton}</span>
+              <span className="sr-only xl:hidden">{et["menu.prebill"]}</span>
+            </Button>
+          </span>
           <span data-tour="prebill-export" className="pb-1">
             <ExportButton
               list="prebill-lines"
@@ -787,6 +881,16 @@ export function PrebillPage() {
                   <Icon name="undo" size="sm" /> {w.undo}
                 </Button>
               )}
+              {message.undoAct && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void undoAct(message.undoAct!.eventId)}
+                  data-testid="workspace-undo-act"
+                >
+                  <Icon name="undo" size="sm" /> {et.undo}
+                </Button>
+              )}
             </p>
           )}
           {finished && (
@@ -828,6 +932,18 @@ export function PrebillPage() {
                 onStale={() => {
                   setSectionVersion((v) => v + 1);
                   setNavVersion((v) => v + 1);
+                }}
+                editTotal={{
+                  label: et["menu.section"],
+                  why: totalWhy(
+                    editTotalWhyNot({ scope: "section", prebillState: prebill.state, can, section: sectionCtx }),
+                  ),
+                  onOpen: () =>
+                    setEditTotal({
+                      scope: { scope: "section", matterId: detail.section.matterId, code: detail.section.matterCode },
+                      title: format(et["title.section"], { code: detail.section.matterCode }),
+                      current: null,
+                    }),
                 }}
               />
               {detail.section.review.reviewerId !== null &&
@@ -902,7 +1018,7 @@ export function PrebillPage() {
               )}
               <section aria-label={m.linesTitle} className="flex min-h-0 flex-1 flex-col" data-tour="section-lines">
                 <LinesGrid
-                  key={`${prebill.id}-${detail.section.position}`}
+                  key={`${prebill.id}-${detail.section.position}-${gridEpoch}`}
                   prebillId={prebill.id}
                   scope={{
                     kind: "section",
@@ -924,6 +1040,13 @@ export function PrebillPage() {
                     choices: choicesResult.status === "ok" ? choicesResult.data : null,
                     increment: timeSettings.status === "ok" ? timeSettings.data.incrementMinutes : 1,
                     period: { from: prebill.feesFrom, to: prebill.feesTo },
+                    editTotal: {
+                      why: (scope, lines) =>
+                        totalWhy(
+                          editTotalWhyNot({ scope, prebillState: prebill.state, can, section: sectionCtx, lines }),
+                        ),
+                      open: (scope, lines) => openLinesTotal(scope, lines, detail.section.matterId),
+                    },
                     onEdited: (sections) => {
                       setSectionVersion((v) => v + 1);
                       setReload((v) => v + 1);
@@ -1068,7 +1191,29 @@ export function PrebillPage() {
 
           {tab !== "review" && (
             <DataRegion className="flex flex-col gap-3">
-              {tab === "professionals" && <ProfessionalsTab {...shared} />}
+              {tab === "professionals" && (
+                <ProfessionalsTab
+                  {...shared}
+                  version={reload}
+                  editTotal={{
+                    why: totalWhy(editTotalWhyNot({ scope: "professional", prebillState: prebill.state, can })),
+                    open: (row) => {
+                      const name = row.name ?? row.initials ?? "—";
+                      setEditTotal({
+                        scope: {
+                          scope: "professional",
+                          professionalId: row.professionalId,
+                          name,
+                          categoryId: row.categoryId,
+                          rate: row.rate,
+                        },
+                        title: format(et["title.professional"], { name }),
+                        current: row.value,
+                      });
+                    },
+                  }}
+                />
+              )}
               {tab === "payors" && <PayorsTab {...shared} />}
               {tab === "instructions" && <InstructionsPanel prebillId={prebill.id} inReview={inReview} />}
               {tab === "history" && <HistoryTab prebill={prebill} version={reload} />}
@@ -1077,6 +1222,18 @@ export function PrebillPage() {
         </div>
       </div>
 
+      {editTotal && (
+        <EditTotalDialog
+          prebillId={prebill.id}
+          currency={prebill.currency}
+          scope={editTotal.scope}
+          title={editTotal.title}
+          current={editTotal.current}
+          netBefore={prebill.totals?.feesNet ?? null}
+          onClose={() => setEditTotal(null)}
+          onApplied={editTotalApplied}
+        />
+      )}
       {dialog === "cancel" && (
         <CancelPrebillDialog
           prebill={prebill}

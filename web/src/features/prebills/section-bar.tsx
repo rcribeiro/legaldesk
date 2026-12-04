@@ -53,6 +53,7 @@ export function SectionBar({
   onActed,
   onStale,
   navButton,
+  editTotal,
 }: {
   prebillId: string;
   prebillState: PrebillState;
@@ -70,6 +71,8 @@ export function SectionBar({
   onStale: () => void;
   /** The phone's "Casos" button, shown at the start of the bar below lg. */
   navButton?: ReactNode;
+  /** Mais › Editar total do caso… (docs/specs/prebill-review.md §3.5): its label, why not (undefined: allowed) and how to open it. */
+  editTotal?: { label: string; why?: string; onOpen: () => void };
 }) {
   const api = useApiClient();
   const { m: w, format } = useI18n(workspaceMessages);
@@ -320,6 +323,17 @@ export function SectionBar({
               >
                 <Icon name="reply" size="sm" /> {r.returnToReviewer}
               </DropdownMenuItem>
+              {editTotal && (
+                <DropdownMenuItem
+                  disabled={editTotal.why !== undefined}
+                  reason={editTotal.why}
+                  onSelect={editTotal.onOpen}
+                  data-testid="section-edit-total"
+                  data-tour="workspace-edit-total"
+                >
+                  <Icon name="calculate" size="sm" /> {editTotal.label}
+                </DropdownMenuItem>
+              )}
               {permissions.delegate && (
                 <DropdownMenuItem
                   disabled={!allowed("assume")}

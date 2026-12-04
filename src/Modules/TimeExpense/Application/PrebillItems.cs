@@ -283,6 +283,91 @@ internal sealed class PrebillItems(TimeExpenseDbContext db, LegalDesk.Platform.C
         return await PrebillEntryEdits.ApplyAsync(context.Context, edit, increment, justifyCuts, ct);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, PrebillTotalEditFacts>> TotalEditFactsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        var facts = new Dictionary<Guid, PrebillTotalEditFacts>(ids.Count);
+        foreach (var chunk in ids.Distinct().Chunk(QueryableIn.ChunkSize))
+        {
+            foreach (var r in await db.TimeEntries.AsNoTracking().Where(e => chunk.Contains(e.Id))
+                .Join(db.ActivityTypes, e => e.ActivityTypeId, a => a.Id, (e, a) => new
+                {
+                    e.Id,
+                    e.ProfessionalId,
+                    e.BillingReviewStatus,
+                    e.WorkedMinutes,
+                    e.BillableMinutesSet,
+                    e.Version,
+                    a.ProtectedFromTotalEdit,
+                    a.ZeroesBillableTime,
+                })
+                .ToListAsync(ct))
+            {
+                facts[r.Id] = new PrebillTotalEditFacts(r.Id, r.ProfessionalId, r.BillingReviewStatus.ToString(), r.WorkedMinutes, r.BillableMinutesSet ?? r.WorkedMinutes,
+                    r.Version, r.ProtectedFromTotalEdit, r.ZeroesBillableTime);
+            }
+        }
+
+        return facts;
+    }
+
+    public async Task<int> BillingIncrementAsync(CancellationToken ct) => (await TimeEntryPolicy.ReadAsync(settings, ct)).IncrementMinutes;
+
+    public async Task<IReadOnlyList<PrebillActEntry>> ActEntriesAsync(string requestKey, CancellationToken ct)
+    {
+        var rows = await db.TimeEntryApprovalChanges.AsNoTracking()
+            .Where(c => c.RequestKey == requestKey && c.Kind == ReviewKind.Prebill)
+            .Select(c => new { c.TimeEntryId, c.Changes, c.ChangedAt })
+            .ToListAsync(ct);
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+
+        // A later history row of the same entry (any kind) means a later act changed it: the undo is refused (§3.8.7).
+        var since = rows.Min(r => r.ChangedAt);
+        var later = new HashSet<Guid>();
+        foreach (var chunk in rows.Select(r => r.TimeEntryId).Distinct().Chunk(QueryableIn.ChunkSize))
+        {
+            var acted = rows.Where(r => chunk.Contains(r.TimeEntryId)).ToDictionary(r => r.TimeEntryId, r => r.ChangedAt);
+            foreach (var c in await db.TimeEntryApprovalChanges.AsNoTracking()
+                .Where(c => chunk.Contains(c.TimeEntryId) && c.ChangedAt >= since && (c.RequestKey == null || c.RequestKey != requestKey))
+                .Select(c => new { c.TimeEntryId, c.ChangedAt }).ToListAsync(ct))
+            {
+                if (c.ChangedAt >= acted[c.TimeEntryId])
+                {
+                    later.Add(c.TimeEntryId);
+                }
+            }
+        }
+
+        return [.. rows.Select(r =>
+        {
+            var (before, after) = MinutesChange(r.Changes);
+            return new PrebillActEntry(r.TimeEntryId, before, after, later.Contains(r.TimeEntryId));
+        })];
+    }
+
+    /// <summary>The <c>billableMinutes</c> change of a history row's changes (<c>[{field, before, after}]</c>).</summary>
+    private static (int? Before, int? After) MinutesChange(string? changes)
+    {
+        if (changes is null)
+        {
+            return (null, null);
+        }
+
+        using var json = System.Text.Json.JsonDocument.Parse(changes);
+        foreach (var change in json.RootElement.EnumerateArray())
+        {
+            if (change.GetProperty("field").GetString() == "billableMinutes")
+            {
+                static int? Of(System.Text.Json.JsonElement e) => e.ValueKind == System.Text.Json.JsonValueKind.Number ? e.GetInt32() : null;
+                return (Of(change.GetProperty("before")), Of(change.GetProperty("after")));
+            }
+        }
+
+        return (null, null);
+    }
+
     /// <summary>Billable, Unbilled, not on a Pre-bill and not locked by the fixed-fee review (spec §3.4 step 3).</summary>
     private static IQueryable<TimeEntry> Selectable(TimeExpenseDbContext context) =>
         context.TimeEntries.AsNoTracking().Where(e => e.Billable && e.BillingStatus == BillingStatus.Unbilled && !e.OnPreBill && !e.FixedFeeReviewed);

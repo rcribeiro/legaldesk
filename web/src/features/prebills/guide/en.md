@@ -222,6 +222,43 @@ On the matter's page, the matter's reviewer (or someone who reviews any prebill)
 
 **Keyboard.** Click a cell or use the arrows to move as in a spreadsheet: ↑ and ↓ move between entries, ← and → between cells; Home and End go to the start and end of the row; PgUp and PgDn move a screen; Ctrl + Home and Ctrl + End go to the first and last entry. Space checks; Shift + ↑ / ↓ extends the selection; Enter, F2 or a number change the focused cell; Tab and Enter save and move; Ctrl + D copies to the checked entries; R marks reviewed; N, non-billable; O restores the original; Esc cancels; ? shows the shortcuts. R, N, O and ? are one-key shortcuts: with them turned off in **Help**, use the toolbar buttons.
 
+## Adjust a total
+
+When a matter, a timekeeper's work or the whole prebill should come to an agreed amount (a write-down, a cap promised to the client), type the new total and the platform **spreads the difference over the entries**, as LegalDesk 12 does.
+
+**Where to find it.**
+
+- **The matter**: on the matter bar, **More › Adjust matter total…**.
+- **Checked entries**: check the entries and use **More actions › Adjust total of selected…** (up to 500).
+- **One entry**: focus the entry and use **More actions › Adjust entry amount…**; the amount typed becomes billable time.
+- **A timekeeper**: on the **Timekeepers** tab, **Actions › Adjust total…** on the row (that row's classification and rate, across every matter of the prebill).
+- **The prebill**: the **Adjust total** button at the top of the page.
+
+**How it works.** Type the new total (the scope's time fees, before the arrangement's discounts and caps). The dialog calculates a **preview** by itself, or with **Calculate**, and shows the total reached, each adjusted entry with its time and amount before → after, the entries that don't change and why, and each matter's net afterwards (or **recalculating**, when the arrangement has an allowance, a minimum fee or a cap). **Apply** is available only with the preview of the amount typed; if another reviewer changes a matter meanwhile, the preview is redone and the dialog asks you to check again.
+
+**The rule.** The difference between the current and the new total is split among the entries **in proportion to each one's amount**. Each entry's share is turned into time at its rate and rounded to the **nearest billing increment** (halves up). Each entry's amount then comes from the new time times the rate, as always.
+
+**Why hours change.** The client sees fewer (or more) hours, at the same rates: that is what LegalDesk 12 does when a total is edited. **Time worked never changes**: only billable time does. The original and the revised time stay in each entry's history, for audits and for e-billing, when the client checks the hours.
+
+**Why the total may land a little off the target.** Because time moves in whole billing increments, the sum doesn't always match exactly. The difference (the residue) shows in the preview and is never hidden in an entry. Example, with a 6-minute increment: a matter of 2,200.00, with 400.00 of a client meeting kept out of adjustments; target 2,050.00. The dialog shows "Total reached 2,040.00; target 2,050.00 (−10.00): time moves in units of 6 minutes". To get closer, adjust one entry by hand.
+
+**Entries that don't change.** The preview lists each one with its reason:
+
+- its activity type is marked **Keep out of total adjustments** (for example, client meetings), under Administration › Activity types;
+- the entry is **marked reviewed**;
+- it is **your own time** on a matter you don't review;
+- its activity type **bills no time**;
+- the entry has **no rate**;
+- the matter is **one you can't change** (done, or another reviewer's).
+
+If the new total is **below** those entries' amount, the others go to **zero**, never below. If no entry can change, the dialog says there is nothing to adjust.
+
+**Permissions.** Lowering a total needs **Reduce totals in review**; raising one needs **Increase totals in review**. You also need **View billing amounts** and **Edit billable time**, and to be the matter's reviewer (or **Review any prebill**). An unavailable action says why.
+
+**Undo.** After applying, the message has **Undo**, which puts back the time of every adjusted entry. If one of those entries was changed afterwards, the undo is refused and nothing changes: undo the most recent change first.
+
+**Up to 500 entries at a time.** If the scope has more time entries, adjust the total of one matter, one timekeeper or checked entries.
+
 ## Instructions and invoice texts
 
 On the pre-bill's **Instructions** tab and on each matter's page you can leave three kinds of text:
@@ -282,6 +319,7 @@ If the pre-bill changes after you click (someone recalls it, edits it or release
 - **Review my matters on prebills**: be in your matters' review flow when a pre-bill is generated, receive reassigned matters and second-review requests and, as the matter's reviewer, mark it done, reopen it, pass it on, reassign it, request a second review and write its instructions and texts while it is open; see the pre-bills you review under **My reviews**. Sócio revisor, Gerente jurídico and Coordenador have it.
 - **Review any prebill**: mark done and reopen any matter, not only your own; write, edit and delete the instructions and invoice texts of any pre-bill in review and of any of its matters, and copy the invoice text to the matters. It also counts as **Review my matters on prebills**.
 - **Review time by matter**, **Edit billable time**, **Edit narratives in review**, **Edit the date in review**, **Change activity type in review**, **Edit productive time**, **Change the billed-as timekeeper** and **Mark time as billable or non-billable**: each change of an entry on a prebill needs its own, on the matters you review (or on all, with **Review any prebill**). Sócio revisor and Faturista come with all of them; Administrador de faturamento with all but **Change the billed-as timekeeper**; an action without its permission is unavailable and says why.
+- **Reduce totals in review** and **Increase totals in review**: adjust the total of an entry, of checked entries, of a matter, of a timekeeper or of the prebill, down or up (see **Adjust a total**).
 - **Reassign reviews**: reassign other reviewers' matters, and **Take over**.
 - **Recall and return prebills**: **Return to reviewer** a matter marked done, with an instruction.
 - **Cancel pre-bills**: kept apart from review, as in LegalDesk 12.

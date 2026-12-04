@@ -225,12 +225,14 @@ internal sealed record TimeEntrySettings(
     int IncrementMinutes, string Display, int MaxMinutesPerDay, Guid? ComplementaryTimeClientId, Guid? VacationMatterId, int RejectedGraceDays,
     bool ShowProductiveTime);
 
-internal sealed record ActivityTypeRequest(int? Version, string? Name, bool? Active, string? DefaultNarrative = null, bool? ZeroesBillableTime = null)
+internal sealed record ActivityTypeRequest(
+    int? Version, string? Name, bool? Active, string? DefaultNarrative = null, bool? ZeroesBillableTime = null, bool? ProtectedFromTotalEdit = null)
 {
-    public ActivityTypeData ToData() => new(Name ?? "", Active ?? true, DefaultNarrative, ZeroesBillableTime ?? false);
+    public ActivityTypeData ToData() => new(Name ?? "", Active ?? true, DefaultNarrative, ZeroesBillableTime ?? false, ProtectedFromTotalEdit ?? false);
 }
 
-internal sealed record ActivityTypeResponse(Guid Id, int Version, string Name, bool Active, string? LegacyId, string? DefaultNarrative = null, bool ZeroesBillableTime = false)
+internal sealed record ActivityTypeResponse(
+    Guid Id, int Version, string Name, bool Active, string? LegacyId, string? DefaultNarrative = null, bool ZeroesBillableTime = false, bool ProtectedFromTotalEdit = false)
 {
-    public static ActivityTypeResponse From(ActivityType t) => new(t.Id, t.Version, t.Name, t.Active, t.LegacyId, t.DefaultNarrative, t.ZeroesBillableTime);
+    public static ActivityTypeResponse From(ActivityType t) => new(t.Id, t.Version, t.Name, t.Active, t.LegacyId, t.DefaultNarrative, t.ZeroesBillableTime, t.ProtectedFromTotalEdit);
 }

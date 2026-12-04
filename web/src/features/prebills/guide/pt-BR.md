@@ -222,6 +222,43 @@ Na página do caso, o revisor do caso (ou quem pode revisar qualquer pré-fatura
 
 **Teclado.** Clique numa célula ou use as setas para andar como numa planilha: ↑ e ↓ andam pelos lançamentos, ← e → pelas células; Home e End vão ao início e ao fim da linha; PgUp e PgDn andam uma tela; Ctrl + Home e Ctrl + End vão ao primeiro e ao último lançamento. Espaço marca; Shift + ↑ / ↓ estende a marcação; Enter, F2 ou um número alteram a célula em foco; Tab e Enter salvam e andam; Ctrl + D copia para os marcados; R marca como revisado; N, como não cobrável; O volta ao original; Esc cancela; ? mostra os atalhos. R, N, O e ? são atalhos de uma tecla: com eles desligados na **Ajuda**, use os botões da barra.
 
+## Editar total
+
+Quando o caso, o trabalho de um profissional ou a pré-fatura inteira deve somar um valor combinado (um corte, um teto prometido ao cliente), digite o novo total e a plataforma **distribui a diferença pelos lançamentos**, como no LegalDesk 12.
+
+**Onde fica.**
+
+- **O caso**: na barra do caso, **Mais › Editar total do caso…**.
+- **Lançamentos marcados**: marque os lançamentos e use **Mais ações › Editar total das selecionadas…** (até 500).
+- **Um lançamento**: foque o lançamento e use **Mais ações › Editar valor do lançamento…**; o valor digitado vira tempo revisado.
+- **Um profissional**: na aba **Profissionais**, em **Ações › Editar total…** da linha (a categoria e o valor-hora daquela linha, em todos os casos da pré-fatura).
+- **A pré-fatura**: o botão **Editar total**, no alto da página.
+
+**Como funciona.** Digite o novo total (os honorários por tempo do escopo, antes de descontos e limites do contrato). A janela calcula uma **prévia** sozinha, ou com **Calcular**, e mostra o total obtido, cada lançamento ajustado com o tempo e o valor antes → depois, os lançamentos que não mudam e o motivo, e o líquido de cada caso depois (ou **recalculando**, quando o contrato tem franquia, valor mínimo ou limite). **Aplicar** só fica disponível com a prévia do valor digitado; se outro revisor alterar um caso nesse meio-tempo, a prévia é refeita e a janela pede que você confira de novo.
+
+**A regra.** A diferença entre o total atual e o novo é dividida entre os lançamentos **na proporção do valor de cada um**. A parte de cada lançamento é convertida em tempo pelo valor-hora dele e arredondada ao **incremento de cobrança mais próximo** (metade para cima). O valor de cada lançamento vem do novo tempo vezes o valor-hora, como sempre.
+
+**Por que as horas mudam.** O cliente vê menos (ou mais) horas, aos mesmos valores-hora: é isso que o LegalDesk 12 faz ao editar o total. O **tempo trabalhado nunca muda**: muda só o tempo revisado (cobrado). O tempo original e o revisado ficam no histórico de cada lançamento, para auditorias e para o faturamento eletrônico, quando o cliente confere as horas.
+
+**Por que o total pode ficar alguns reais longe do alvo.** Como o tempo anda em unidades inteiras do incremento de cobrança, nem sempre a soma bate exatamente. A diferença (o resíduo) aparece na prévia e não é escondida em nenhum lançamento. Exemplo, com incremento de 6 minutos: um caso de 2.200,00, com 400,00 de uma reunião com o cliente que não se ajusta; alvo 2.050,00. A tela mostra "Total obtido 2.040,00; alvo 2.050,00 (−10,00): o tempo anda em unidades de 6 minutos". Para chegar mais perto, ajuste um lançamento à mão.
+
+**Lançamentos que não mudam.** A prévia lista cada um com o motivo:
+
+- o tipo de atividade está marcado **Não ajustar ao editar total** (por exemplo, reuniões com o cliente), em Administração › Tipos de atividade;
+- o lançamento está **marcado como revisado**;
+- são **suas próprias horas** num caso que você não revisa;
+- o tipo de atividade **zera o tempo revisado**;
+- o lançamento **não tem valor-hora**;
+- o caso **não pode ser alterado por você** (concluído, ou de outro revisor).
+
+Se o novo total ficar **abaixo** do valor desses lançamentos, os demais vão a **zero**, nunca a menos. Se nenhum lançamento pode mudar, a janela diz que não há nada a ajustar.
+
+**Permissões.** Baixar um total pede **Reduzir total na revisão**; aumentar pede **Aumentar total na revisão**. Também são necessárias **Ver valores de faturamento** e **Editar tempo revisado**, e ser o revisor do caso (ou **Revisar qualquer pré-fatura**). Uma ação indisponível diz por quê.
+
+**Desfazer.** Depois de aplicar, o aviso traz **Desfazer**, que devolve o tempo de todos os lançamentos ajustados. Se um desses lançamentos foi alterado depois, o desfazer é recusado e nada muda: desfaça antes a alteração mais recente.
+
+**Até 500 lançamentos por vez.** Se o escopo tem mais lançamentos de horas, edite o total de um caso, de um profissional ou de lançamentos marcados.
+
 ## Instruções e textos da fatura
 
 Na aba **Instruções** da pré-fatura e na página de cada caso você deixa três tipos de texto:
@@ -282,6 +319,7 @@ Se a pré-fatura mudar depois do seu clique (alguém a recolher, alterar ou enca
 - **Revisar pré-faturas dos meus casos**: entrar no fluxo de revisão dos seus casos quando a pré-fatura é gerada, receber casos delegados e pedidos de segunda revisão e, como revisor do caso, concluir, reabrir, passar adiante, delegar, pedir segunda revisão e escrever as instruções e os textos dele enquanto está em aberto; ver as pré-faturas em que revisa em **Minhas revisões**. Vem no Sócio revisor, no Gerente jurídico e no Coordenador.
 - **Revisar qualquer pré-fatura**: concluir e reabrir qualquer caso, não só os seus; escrever, editar e excluir as instruções e os textos da fatura de qualquer pré-fatura em revisão e de qualquer caso dela, e replicar o texto da fatura para os casos. Também vale como **Revisar pré-faturas dos meus casos**.
 - **Revisar horas por caso**, **Editar tempo revisado**, **Editar descrição na revisão**, **Editar data na revisão**, **Alterar tipo de atividade na revisão**, **Editar tempo produtivo**, **Alterar o profissional revisado** e **Definir se as horas são cobráveis**: cada alteração de lançamento na pré-fatura pede a sua, nos casos que você revisa (ou em todos, com **Revisar qualquer pré-fatura**). O Sócio revisor e o Faturista já vêm com todas; o Administrador de faturamento, com todas menos **Alterar o profissional revisado**; uma ação sem a permissão fica indisponível e diz por quê.
+- **Reduzir total na revisão** e **Aumentar total na revisão**: editar o total de um lançamento, de lançamentos marcados, de um caso, de um profissional ou da pré-fatura, para menos ou para mais (veja **Editar total**).
 - **Delegar revisão de outros**: delegar casos de outros revisores e **Assumir**.
 - **Recolher e devolver pré-faturas**: **Devolver ao revisor** um caso concluído, com uma instrução.
 - **Cancelar pré-faturas**: separado da revisão, como no LegalDesk 12.

@@ -149,7 +149,8 @@ internal static class PrebillEntryEdits
 
                     var was = entry.BillableMinutes;
                     var wasSet = entry.BillableMinutesSet;
-                    entry.SetBillableMinutes(edit.Minutes, increment, user, now, viaPrebill: true);
+                    // Edit Total gives each entry its own share, already in whole increments; undo puts back a stored value (§3.5, §3.8.7).
+                    entry.SetBillableMinutes(item.SetsMinutes ? item.Minutes : edit.Minutes, edit.Source is null ? increment : 1, user, now, viaPrebill: true);
                     if (justifyCuts && entry.BillableMinutes < entry.WorkedMinutes && entry.BillableMinutes < was && string.IsNullOrWhiteSpace(edit.Justification))
                     {
                         // LegalDesk 12 JUSTIFICA_CORTE_HORAS: lowering below the Worked Time needs a reason, logged with the cut.
@@ -158,6 +159,10 @@ internal static class PrebillEntryEdits
 
                     text = edit.Justification;
                     changes.Add(new("billableMinutes", wasSet, entry.BillableMinutesSet));
+                    if (edit.Source is { } source)
+                    {
+                        changes.Add(new("source", null, source));
+                    }
                     break;
                 case PrebillEditActions.SetProductiveTime:
                     var productiveWas = entry.ProductiveMinutesSet;

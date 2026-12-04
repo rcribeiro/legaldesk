@@ -118,6 +118,15 @@ internal static class PrebillEndpoints
             ReviewHttp(await edits.EditAsync(id, request, await ActorAsync(http), http.Request.Headers["Idempotency-Key"].FirstOrDefault(), ct)))
             .RequireAuthorization().AddEndpointFilter(Visible);
 
+        // Edit Total (prebill-review §3.5, §3.14): a scope's target spread over its Billable Time; preview: true saves nothing (§3.8.6).
+        // Its undo (§3.8.7): the act's entries back to their time before, refused with undo-conflict when a later act changed one.
+        prebills.MapPost("/{id:guid}/edit-total", async (Guid id, EditTotalRequest request, PrebillEditTotal editTotal, HttpContext http, CancellationToken ct) =>
+            EditTotalHttp(await editTotal.EditAsync(id, request, await ActorAsync(http), http.Request.Headers["Idempotency-Key"].FirstOrDefault(), ct)))
+            .RequireAuthorization().AddEndpointFilter(Visible);
+        prebills.MapPost("/{id:guid}/acts/{eventId:guid}/undo", async (Guid id, Guid eventId, PrebillEditTotal editTotal, HttpContext http, CancellationToken ct) =>
+            EditTotalHttp(await editTotal.UndoAsync(id, eventId, await ActorAsync(http), http.Request.Headers["Idempotency-Key"].FirstOrDefault(), ct)))
+            .RequireAuthorization().AddEndpointFilter(Visible);
+
         var batches = endpoints.MapGroup("/api/prebill-batches").WithTags("Pre-bill batches");
         batches.MapPost("/", async (StartBatch request, PrebillBatchService service, HttpContext http, CancellationToken ct) =>
         {
@@ -218,6 +227,16 @@ internal static class PrebillEndpoints
         ReviewEditStatus.Forbidden => Results.Json(new { message = r.Message, code = r.Code }, statusCode: StatusCodes.Status403Forbidden),
         ReviewEditStatus.Conflict => Results.Conflict(new { message = r.Message, code = r.Code, matterId = r.MatterId, contentVersion = r.ContentVersion }),
         _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = new[] { new { path = r.Path, code = r.Code, message = r.Message } } }),
+    };
+
+    /// <summary>Edit Total's and undo's answer: 200, 403, 404, 409 (<c>stale</c>, <c>busy</c>, <c>edit-total-refused</c> and <c>undo-conflict</c> with the lines) or 422.</summary>
+    private static IResult EditTotalHttp(EditTotalOutcome r) => r.Status switch
+    {
+        ReviewEditStatus.Ok => r.View is { } view ? Results.Ok(view) : Results.Ok(r.Undone),
+        ReviewEditStatus.NotFound => Results.NotFound(),
+        ReviewEditStatus.Forbidden => Results.Json(new { message = r.Message, code = r.Code }, statusCode: StatusCodes.Status403Forbidden),
+        ReviewEditStatus.Conflict => Results.Conflict(new { message = r.Message, code = r.Code, matterId = r.MatterId, contentVersion = r.ContentVersion, lines = r.Lines }),
+        _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = new[] { new { path = r.Path, code = r.Code, message = r.Message } }, lines = r.Lines }),
     };
 
     private static string PathOf(string? code) => code switch

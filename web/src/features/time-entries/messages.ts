@@ -137,6 +137,10 @@ export const timeEntryMessages = defineMessages({
     zeroesBillableTimeBadge: "Zera o tempo",
     zeroesBillableTimeHelp:
       "Quando um revisor dá este tipo a um lançamento na pré-fatura, o tempo revisado vira 0 e o lançamento fica sem valor; o tempo trabalhado não muda.",
+    protectedFromTotalEdit: "Não ajustar ao editar total",
+    protectedFromTotalEditBadge: "Não ajusta no total",
+    protectedFromTotalEditHelp:
+      'Quando um revisor edita o total de um caso, de um profissional ou da pré-fatura, os lançamentos deste tipo mantêm o tempo e a diferença vai para os outros (no LegalDesk 12, "Participação do cliente"; por exemplo, reuniões com o cliente).',
     defaultNarrativeHelp:
       "Preenche a descrição de um lançamento novo quando este tipo é escolhido e a descrição está vazia.",
     suggestionHint: "Tab aceita a sugestão",
@@ -287,6 +291,10 @@ export const timeEntryMessages = defineMessages({
     zeroesBillableTimeBadge: "No charge",
     zeroesBillableTimeHelp:
       "When a reviewer gives an entry this type on a prebill, its billable time becomes 0 and the entry bills nothing; the time worked stays.",
+    protectedFromTotalEdit: "Keep out of total adjustments",
+    protectedFromTotalEditBadge: "Kept out of adjustments",
+    protectedFromTotalEditHelp:
+      'When a reviewer adjusts the total of a matter, a timekeeper or the prebill, entries of this type keep their time and the difference goes to the others (LegalDesk 12 "Participação do cliente"; for example, client meetings).',
     defaultNarrativeHelp: "Fills in a new entry's narrative when this type is chosen and the narrative is empty.",
     suggestionHint: "Tab accepts the suggestion",
     newActivityType: "New activity type",
@@ -438,6 +446,10 @@ export const timeEntryMessages = defineMessages({
     zeroesBillableTimeBadge: "Sin cargo",
     zeroesBillableTimeHelp:
       "Cuando un revisor le da este tipo a un registro en la prefactura, su tiempo facturable pasa a 0 y el registro no factura nada; el tiempo trabajado no cambia.",
+    protectedFromTotalEdit: "No ajustar al editar el total",
+    protectedFromTotalEditBadge: "No se ajusta en el total",
+    protectedFromTotalEditHelp:
+      'Cuando un revisor ajusta el total de un asunto, de un profesional o de la prefactura, los registros de este tipo mantienen su tiempo y la diferencia va a los demás (en LegalDesk 12, "Participação do cliente"; por ejemplo, reuniones con el cliente).',
     defaultNarrativeHelp:
       "Completa la descripción de un registro nuevo cuando se elige este tipo y la descripción está vacía.",
     suggestionHint: "Tab acepta la sugerencia",

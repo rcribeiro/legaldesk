@@ -117,6 +117,15 @@ public static class Permissions
     /// </summary>
     public const string PrebillsReviewOwn = "prebills.review-own";
 
+    /// <summary>
+    /// Edit Total downward (docs/specs/prebill-review.md §3.5, §3.13): spread a lower total over a scope's Billable Time; later also
+    /// reviewer discount lines. Sócio revisor, Faturista and Administrador de faturamento.
+    /// </summary>
+    public const string PrebillsLowerTotal = "prebills.lower-total";
+
+    /// <summary>Edit Total upward (§3.5, §3.13); later also surcharge lines. Sócio revisor and Administrador de faturamento.</summary>
+    public const string PrebillsRaiseTotal = "prebills.raise-total";
+
     /// <summary>Delegate sections reviewed by someone else, and take a section over (<i>Assumir</i>); one's own section needs <see cref="PrebillsReviewOwn"/> (or <see cref="PrebillsReviewEdit"/>) instead.</summary>
     public const string PrebillsDelegate = "prebills.delegate";
 
@@ -257,6 +266,8 @@ public static class Permissions
         new(PrebillsReviewEdit, PermissionArea.Billing),
         new(PrebillsReviewOwn, PermissionArea.Billing),
         new(PrebillsDelegate, PermissionArea.Billing),
+        new(PrebillsLowerTotal, PermissionArea.Billing),
+        new(PrebillsRaiseTotal, PermissionArea.Billing),
         new(PrebillsRecall, PermissionArea.Billing),
         new(PrebillBatchesRun, PermissionArea.Billing),
         new(PrebillBatchesViewAll, PermissionArea.Billing),

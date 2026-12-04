@@ -399,6 +399,20 @@
           "optional": true
         },
         {
+          "target": "[data-tour='prebill-professional-actions']",
+          "title": {
+            "pt-BR": "Editar total de um profissional",
+            "en": "Adjust a timekeeper's total",
+            "es": "Ajustar el total de un profesional"
+          },
+          "body": {
+            "pt-BR": "Em Ações › Editar total…, digite quanto as horas desta linha (profissional, categoria e valor-hora) devem somar em toda a pré-fatura.",
+            "en": "Under Actions › Adjust total…, type what this row's time (timekeeper, classification and rate) should come to across the prebill.",
+            "es": "En Acciones › Ajustar total…, escribe cuánto deben sumar las horas de esta fila (profesional, categoría y tarifa) en toda la prefactura."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='prebill-professionals-export']",
           "title": {
             "pt-BR": "Exportar profissionais",
@@ -411,6 +425,19 @@
             "es": "Una planilla con las filas del resumen por profesional, en el mismo orden."
           },
           "optional": true
+        },
+        {
+          "target": "[data-tour='prebill-edit-total']",
+          "title": {
+            "pt-BR": "Editar total",
+            "en": "Adjust total",
+            "es": "Ajustar total"
+          },
+          "body": {
+            "pt-BR": "Digite quanto a pré-fatura deve somar: a diferença é distribuída pelo tempo revisado dos lançamentos, na proporção do valor de cada um. Uma prévia mostra o resultado antes de aplicar, e o aviso traz Desfazer. Sem permissão, o botão diz por quê.",
+            "en": "Type what the prebill should come to: the difference is spread over the entries' billable time in proportion to each one's amount. A preview shows the result before you apply, and the message has Undo. Without permission, the button says why.",
+            "es": "Escribe cuánto debe sumar la prefactura: la diferencia se reparte en el tiempo facturable de los registros, en proporción al valor de cada uno. Una vista previa muestra el resultado antes de aplicar, y el aviso trae Deshacer. Sin permiso, el botón dice por qué."
+          }
         },
         {
           "target": "[data-tour='prebill-export']",
@@ -469,6 +496,19 @@
             "pt-BR": "O cliente, a regra de faturamento e o período da pré-fatura. Ao lado, os totais e quantos casos já foram concluídos.",
             "en": "The pre-bill's client, billing arrangement and period. Next to them, its totals and how many matters are done.",
             "es": "El cliente, el acuerdo de facturación y el período de la prefactura. Al lado, los totales y cuántos asuntos ya se concluyeron."
+          }
+        },
+        {
+          "target": "[data-tour='prebill-edit-total']",
+          "title": {
+            "pt-BR": "Editar total",
+            "en": "Adjust total",
+            "es": "Ajustar total"
+          },
+          "body": {
+            "pt-BR": "Digite quanto a pré-fatura deve somar: a diferença é distribuída pelo tempo revisado dos lançamentos, na proporção do valor de cada um. Uma prévia mostra o resultado antes de aplicar, e o aviso traz Desfazer. Sem permissão, o botão diz por quê.",
+            "en": "Type what the prebill should come to: the difference is spread over the entries' billable time in proportion to each one's amount. A preview shows the result before you apply, and the message has Undo. Without permission, the button says why.",
+            "es": "Escribe cuánto debe sumar la prefactura: la diferencia se reparte en el tiempo facturable de los registros, en proporción al valor de cada uno. Una vista previa muestra el resultado antes de aplicar, y el aviso trae Deshacer. Sin permiso, el botón dice por qué."
           }
         },
         {
@@ -587,10 +627,24 @@
             "es": "Más"
           },
           "body": {
-            "pt-BR": "Concluir com restrições, pedir segunda revisão a outro revisor (por exemplo, um sócio sênior), devolver ao revisor anterior, devolver ao revisor, assumir o caso e ligar ou desligar Abrir o próximo caso ao concluir.",
-            "en": "Mark done with exceptions, request a second review from another reviewer (such as a senior partner), send back to the previous reviewer, return to reviewer, take over, and turn Open the next matter when I mark one done on or off.",
-            "es": "Concluir con restricciones, pedir segunda revisión a otro revisor (por ejemplo, un socio sénior), devolver al revisor anterior, devolver al revisor, asumir el asunto y activar o desactivar Abrir el siguiente asunto al concluir."
+            "pt-BR": "Concluir com restrições, pedir segunda revisão a outro revisor (por exemplo, um sócio sênior), devolver ao revisor anterior, devolver ao revisor, assumir o caso e ligar ou desligar Abrir o próximo caso ao concluir, e Editar total do caso.",
+            "en": "Mark done with exceptions, request a second review from another reviewer (such as a senior partner), send back to the previous reviewer, return to reviewer, take over, and turn Open the next matter when I mark one done on or off, and Adjust matter total.",
+            "es": "Concluir con restricciones, pedir segunda revisión a otro revisor (por ejemplo, un socio sénior), devolver al revisor anterior, devolver al revisor, asumir el asunto y activar o desactivar Abrir el siguiente asunto al concluir, y Ajustar total del asunto."
           }
+        },
+        {
+          "target": "[data-tour='workspace-edit-total']",
+          "title": {
+            "pt-BR": "Editar total do caso",
+            "en": "Adjust matter total",
+            "es": "Ajustar total del asunto"
+          },
+          "body": {
+            "pt-BR": "Digite quanto o caso deve somar: a diferença vai para os lançamentos na proporção do valor, em unidades inteiras de tempo. Os tipos marcados para não ajustar e os lançamentos revisados não mudam.",
+            "en": "Type what the matter should come to: the difference goes to the entries in proportion to their amounts, in whole billing increments. Types kept out of adjustments and reviewed entries don't change.",
+            "es": "Escribe cuánto debe sumar el asunto: la diferencia va a los registros en proporción al valor, en unidades de tiempo enteras. Los tipos que no se ajustan y los registros revisados no cambian."
+          },
+          "optional": true
         },
         {
           "target": "[data-tour='workspace-next']",
@@ -746,9 +800,23 @@
             "es": "Más acciones"
           },
           "body": {
-            "pt-BR": "Os campos do lançamento (para um lançamento, abre a célula; para vários marcados, uma janela), desfazer revisão e voltar ao original.",
-            "en": "The entry's fields (for one entry it opens the cell; for several checked ones, a dialog), undo review and restore original.",
-            "es": "Los campos del registro (para un registro abre la celda; para varios marcados, una ventana), deshacer revisión y volver al original."
+            "pt-BR": "Os campos do lançamento (para um lançamento, abre a célula; para vários marcados, uma janela), desfazer revisão e voltar ao original; e Editar total das selecionadas ou do lançamento.",
+            "en": "The entry's fields (for one entry it opens the cell; for several checked ones, a dialog), undo review and restore original; and Adjust total of the selected entries or of one entry.",
+            "es": "Los campos del registro (para un registro abre la celda; para varios marcados, una ventana), deshacer revisión y volver al original; y Ajustar total de los seleccionados o del registro."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='lines-edit-total']",
+          "title": {
+            "pt-BR": "Editar total das selecionadas",
+            "en": "Adjust total of selected",
+            "es": "Ajustar total de los seleccionados"
+          },
+          "body": {
+            "pt-BR": "Com lançamentos marcados, digite quanto eles devem somar (até 500). Para um lançamento só, Editar valor do lançamento transforma o valor digitado em tempo revisado.",
+            "en": "With entries checked, type what they should come to (up to 500). For one entry, Adjust entry amount turns the amount typed into billable time.",
+            "es": "Con registros marcados, escribe cuánto deben sumar (hasta 500). Para un solo registro, Ajustar valor del registro convierte el valor escrito en tiempo facturable."
           },
           "optional": true
         },

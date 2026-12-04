@@ -1,9 +1,13 @@
 import { ExportButton } from "@/components/list/sort-filter";
-import { EmptyState, KeysetPager, SkeletonRows } from "@/components/list/list-controls";
+import { EmptyState, KeysetPager, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
+import { listMessages } from "@/components/list/messages";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 
 import type { Prebill, PrebillProfessional, PrebillProfessionalTotals } from "./api";
+import { editTotalMessages } from "./edit-total-messages";
 import { prebillMessages } from "./messages";
 import { professionalsMessages } from "./professionals-messages";
 import { useKeyset } from "./use-keyset";
@@ -21,22 +25,31 @@ export function ProfessionalsTab({
   prebill,
   amount,
   hours,
+  version = 0,
+  editTotal,
 }: {
   prebill: Prebill;
   amount: (value: number | null, currency?: string) => string;
   hours: (minutes: number) => string;
+  /** Changes after an edit: the page is read again. */
+  version?: unknown;
+  /** The row's Ações › Editar total… (docs/specs/prebill-review.md §3.5): why not (undefined: allowed) and how to open it. */
+  editTotal?: { why?: string; open: (row: PrebillProfessional) => void };
 }) {
   const { m: pm } = useI18n(prebillMessages);
   const { m, count, number } = useI18n(professionalsMessages);
+  const { m: et } = useI18n(editTotalMessages);
+  const { m: lm } = useI18n(listMessages);
   const amounts = prebill.totals !== null;
   const keyset = useKeyset<PrebillProfessional, { totals?: PrebillProfessionalTotals }>(
     `/api/prebills/${prebill.id}/professionals?pageSize=${PAGE}`,
+    version,
   );
   const page = keyset.page.status === "ok" ? keyset.page.data : null;
   const rows = page?.items ?? null;
   const totals = page?.totals ?? null;
   const share = (value: number | null) => (value === null ? "—" : `${number(value, 2)} %`);
-  const columns = amounts ? 9 : 6;
+  const columns = (amounts ? 9 : 6) + (editTotal ? 1 : 0);
 
   if (keyset.page.status === "error") return <p className="text-sm text-destructive">{pm.partError}</p>;
   return (
@@ -85,6 +98,11 @@ export function ProfessionalsTab({
               <Th className="text-right" title={amounts ? m.shareOfValueTitle : m.shareOfHoursTitle}>
                 {amounts ? m.shareOfValue : m.shareOfHours}
               </Th>
+              {editTotal && (
+                <Th>
+                  <span className="sr-only">{lm.actions}</span>
+                </Th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -103,6 +121,23 @@ export function ProfessionalsTab({
                 <Td className="text-right tabular-nums">{hours(p.minutes)}</Td>
                 {amounts && <Td className="text-right font-semibold tabular-nums">{amount(p.value)}</Td>}
                 <Td className="text-right tabular-nums">{share(p.share)}</Td>
+                {editTotal && (
+                  <Td className="text-right" data-tour={n === 0 ? "prebill-professional-actions" : undefined}>
+                    <DropdownMenu>
+                      <RowActionsTrigger />
+                      <DropdownMenuContent>
+                        <DropdownMenuItem
+                          disabled={editTotal.why !== undefined}
+                          reason={editTotal.why}
+                          onSelect={() => editTotal.open(p)}
+                          data-testid="professional-edit-total"
+                        >
+                          <Icon name="calculate" size="sm" /> {et["menu.professional"]}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </Td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -116,6 +151,7 @@ export function ProfessionalsTab({
                 <Td className="text-right tabular-nums">{hours(totals.minutes)}</Td>
                 {amounts && <Td className="text-right tabular-nums">{amount(totals.value)}</Td>}
                 <Td className="text-right tabular-nums">{share(100)}</Td>
+                {editTotal && <Td />}
               </tr>
             </tfoot>
           )}

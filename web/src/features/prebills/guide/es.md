@@ -222,6 +222,43 @@ En la página del asunto, el revisor del asunto (o quien revisa cualquier prefac
 
 **Teclado.** Haz clic en una celda o usa las flechas para moverte como en una planilla: ↑ y ↓ recorren los registros, ← y → las celdas; Home y End van al inicio y al fin de la fila; PgUp y PgDn avanzan una pantalla; Ctrl + Home y Ctrl + End van al primer y al último registro. Espacio marca; Shift + ↑ / ↓ extiende la selección; Enter, F2 o un número cambian la celda enfocada; Tab y Enter guardan y avanzan; Ctrl + D copia a los marcados; R marca como revisado; N, como no facturable; O vuelve al original; Esc cancela; ? muestra los atajos. R, N, O y ? son atajos de una tecla: si los desactivas en **Ayuda**, usa los botones de la barra.
 
+## Ajustar un total
+
+Cuando un asunto, el trabajo de un profesional o toda la prefactura debe sumar un valor acordado (un recorte, un tope prometido al cliente), escribe el nuevo total y la plataforma **reparte la diferencia entre los registros**, como en LegalDesk 12.
+
+**Dónde está.**
+
+- **El asunto**: en la barra del asunto, **Más › Ajustar total del asunto…**.
+- **Registros marcados**: marca los registros y usa **Más acciones › Ajustar total de los seleccionados…** (hasta 500).
+- **Un registro**: enfoca el registro y usa **Más acciones › Ajustar valor del registro…**; el valor escrito se convierte en tiempo facturable.
+- **Un profesional**: en la pestaña **Profesionales**, en **Acciones › Ajustar total…** de la fila (la categoría y la tarifa de esa fila, en todos los asuntos de la prefactura).
+- **La prefactura**: el botón **Ajustar total**, arriba en la página.
+
+**Cómo funciona.** Escribe el nuevo total (los honorarios por tiempo del alcance, antes de los descuentos y topes del acuerdo). La ventana calcula una **vista previa** sola, o con **Calcular**, y muestra el total obtenido, cada registro ajustado con su tiempo y valor antes → después, los registros que no cambian y el motivo, y el neto de cada asunto después (o **recalculando**, cuando el acuerdo tiene franquicia, valor mínimo o tope). **Aplicar** solo está disponible con la vista previa del valor escrito; si otro revisor cambia un asunto mientras tanto, la vista previa se rehace y la ventana te pide revisarla de nuevo.
+
+**La regla.** La diferencia entre el total actual y el nuevo se divide entre los registros **en proporción al valor de cada uno**. La parte de cada registro se convierte en tiempo con su tarifa y se redondea a la **unidad de tiempo más cercana** (la mitad hacia arriba). El valor de cada registro sale del nuevo tiempo por la tarifa, como siempre.
+
+**Por qué cambian las horas.** El cliente ve menos (o más) horas, a las mismas tarifas: es lo que hace LegalDesk 12 al editar el total. El **tiempo trabajado nunca cambia**: solo cambia el tiempo facturable. El tiempo original y el revisado quedan en el historial de cada registro, para auditorías y para la facturación electrónica, cuando el cliente revisa las horas.
+
+**Por qué el total puede quedar un poco lejos del objetivo.** Como el tiempo avanza en unidades de tiempo enteras, la suma no siempre coincide exactamente. La diferencia (el residuo) aparece en la vista previa y nunca se esconde en un registro. Ejemplo, con una unidad de 6 minutos: un asunto de 2.200,00, con 400,00 de una reunión con el cliente que no se ajusta; objetivo 2.050,00. La ventana muestra "Total obtenido 2.040,00; objetivo 2.050,00 (−10,00): el tiempo avanza en unidades de 6 minutos". Para acercarte más, ajusta un registro a mano.
+
+**Registros que no cambian.** La vista previa lista cada uno con su motivo:
+
+- su tipo de actividad está marcado **No ajustar al editar el total** (por ejemplo, reuniones con el cliente), en Administración › Tipos de actividad;
+- el registro está **marcado como revisado**;
+- son **tus propias horas** en un asunto que no revisas;
+- su tipo de actividad **no factura tiempo**;
+- el registro **no tiene tarifa por hora**;
+- el asunto **no lo puedes cambiar** (concluido, o de otro revisor).
+
+Si el nuevo total queda **por debajo** del valor de esos registros, los demás van a **cero**, nunca a menos. Si ningún registro puede cambiar, la ventana dice que no hay nada que ajustar.
+
+**Permisos.** Bajar un total pide **Reducir totales en la revisión**; subirlo pide **Aumentar totales en la revisión**. También necesitas **Ver importes de facturación** y **Editar tiempo facturable**, y ser el revisor del asunto (o **Revisar cualquier prefactura**). Una acción no disponible dice por qué.
+
+**Deshacer.** Después de aplicar, el aviso trae **Deshacer**, que devuelve el tiempo de todos los registros ajustados. Si uno de esos registros se cambió después, se rechaza y nada cambia: deshaz antes el cambio más reciente.
+
+**Hasta 500 registros por vez.** Si el alcance tiene más registros de horas, ajusta el total de un asunto, de un profesional o de registros marcados.
+
 ## Instrucciones y textos de la factura
 
 En la pestaña **Instrucciones** de la prefactura y en la página de cada asunto puedes dejar tres tipos de texto:
@@ -282,6 +319,7 @@ Si la prefactura cambia después de tu clic (alguien la retira, la modifica o la
 - **Revisar mis asuntos en prefacturas**: entrar en el flujo de revisión de tus asuntos cuando se genera la prefactura, recibir asuntos delegados y pedidos de segunda revisión y, como revisor del asunto, concluir, reabrir, pasar, delegar, pedir segunda revisión y escribir sus instrucciones y textos mientras está abierto; ver las prefacturas que revisas en **Mis revisiones**. Viene en el Sócio revisor, el Gerente jurídico y el Coordenador.
 - **Revisar cualquier prefactura**: concluir y reabrir cualquier asunto, no solo los tuyos; escribir, editar y eliminar las instrucciones y los textos de la factura de cualquier prefactura en revisión y de cualquiera de sus asuntos, y replicar el texto de la factura a los asuntos. También vale como **Revisar mis asuntos en prefacturas**.
 - **Revisar horas por asunto**, **Editar tiempo facturable**, **Editar la descripción en la revisión**, **Editar la fecha en la revisión**, **Cambiar tipo de actividad en la revisión**, **Editar tiempo productivo**, **Cambiar el profesional facturado** y **Definir si las horas son facturables**: cada cambio de un registro en la prefactura pide el suyo, en los asuntos que revisas (o en todos, con **Revisar cualquier prefactura**). El Sócio revisor y el Faturista ya los traen todos; el Administrador de faturamento, todos menos **Cambiar el profesional facturado**; una acción sin su permiso queda no disponible y dice por qué.
+- **Reducir totales en la revisión** y **Aumentar totales en la revisión**: ajustar el total de un registro, de registros marcados, de un asunto, de un profesional o de la prefactura, hacia abajo o hacia arriba (ver **Ajustar un total**).
 - **Delegar revisiones de otros**: delegar asuntos de otros revisores y **Asumir**.
 - **Retirar y devolver prefacturas**: **Devolver al revisor** un asunto concluido, con una instrucción.
 - **Cancelar prefacturas**: separado de la revisión, como en LegalDesk 12.

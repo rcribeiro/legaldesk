@@ -68,6 +68,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(100)")
                         .HasColumnName("NAME_SEARCH");
 
+                    b.Property<bool>("ProtectedFromTotalEdit")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("PROTECTED_FROM_TOTAL_EDIT");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("UPDATED_AT");

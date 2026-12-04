@@ -44,6 +44,7 @@ export function ActivityTypesPage() {
     { key: "name", label: m.activityTypeName, type: "text" },
     { key: "active", label: m.active, type: "boolean" },
     { key: "zeroesBillableTime", label: m.zeroesBillableTime, type: "boolean" },
+    { key: "protectedFromTotalEdit", label: m.protectedFromTotalEdit, type: "boolean" },
   ];
   const th = (field: string, label: string) => (
     <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
@@ -55,6 +56,7 @@ export function ActivityTypesPage() {
     name: string;
     defaultNarrative?: string | null;
     zeroesBillableTime?: boolean;
+    protectedFromTotalEdit?: boolean;
   } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -70,6 +72,7 @@ export function ActivityTypesPage() {
       active: boolean;
       defaultNarrative?: string | null;
       zeroesBillableTime?: boolean;
+      protectedFromTotalEdit?: boolean;
     },
     done: string,
   ) {
@@ -82,6 +85,7 @@ export function ActivityTypesPage() {
       // Always sent: a missing value would clear it.
       defaultNarrative: type.defaultNarrative?.trim() || null,
       zeroesBillableTime: type.zeroesBillableTime ?? false,
+      protectedFromTotalEdit: type.protectedFromTotalEdit ?? false,
     };
     const result = type.id
       ? await api.put<ActivityType>(`/api/activity-types/${type.id}`, body)
@@ -149,6 +153,17 @@ export function ActivityTypesPage() {
         <Checkbox
           checked={editing.zeroesBillableTime ?? false}
           onChange={(e) => setEditing({ ...editing, zeroesBillableTime: e.target.checked })}
+        />
+      </Field>
+      <Field
+        id="activity-type-protected"
+        label={m.protectedFromTotalEdit}
+        help={m.protectedFromTotalEditHelp}
+        className="min-w-64"
+      >
+        <Checkbox
+          checked={editing.protectedFromTotalEdit ?? false}
+          onChange={(e) => setEditing({ ...editing, protectedFromTotalEdit: e.target.checked })}
         />
       </Field>
       <InlineFormActions>
@@ -229,6 +244,11 @@ export function ActivityTypesPage() {
                       <Badge tone="neutral" title={m.zeroesBillableTimeHelp}>
                         {m.zeroesBillableTimeBadge}
                       </Badge>
+                    )}{" "}
+                    {t.protectedFromTotalEdit && (
+                      <Badge tone="neutral" title={m.protectedFromTotalEditHelp}>
+                        {m.protectedFromTotalEditBadge}
+                      </Badge>
                     )}
                   </Td>
                   <Td>
@@ -246,6 +266,7 @@ export function ActivityTypesPage() {
                               name: t.name,
                               defaultNarrative: t.defaultNarrative,
                               zeroesBillableTime: t.zeroesBillableTime,
+                              protectedFromTotalEdit: t.protectedFromTotalEdit,
                             })
                           }
                         >

@@ -13,6 +13,7 @@ internal sealed class ActivityTypeService(TimeExpenseDbContext db, TimeExpenseCl
         .Text("name", t => t.Name, key: t => t.NameSearch)
         .Boolean("active", t => t.Active)
         .Boolean("zeroesBillableTime", t => t.ZeroesBillableTime)
+        .Boolean("protectedFromTotalEdit", t => t.ProtectedFromTotalEdit)
         .ThenBy(t => t.Id)
         .SortByDefault("name");
 

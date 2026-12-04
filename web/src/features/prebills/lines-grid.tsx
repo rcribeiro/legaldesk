@@ -56,6 +56,7 @@ import {
 import { changeMessages } from "./change-messages";
 import { markChanged, type ChangedColumn } from "./changed-cell";
 import { editMessages, type EditMessages } from "./edit-messages";
+import { editTotalMessages } from "./edit-total-messages";
 import { gridLineMessages, type GridLineMessages } from "./grid-messages";
 import { changeIn, originalText, type OriginalFormats, type RestoreField } from "./line-changes";
 import { LineChangesMenu } from "./line-changes-menu";
@@ -110,6 +111,14 @@ export type GridEditing = {
    * and states from the answer (none after a stale refusal: then it reads the navigator again).
    */
   onEdited: (sections?: ReviewEditResult["sections"]) => void;
+  /**
+   * Mais › Editar total das selecionadas… / Editar valor do lançamento… (docs/specs/prebill-review.md §3.5): why not (undefined:
+   * allowed) and how to open it; the page owns the dialog and its confirmation.
+   */
+  editTotal?: {
+    why: (scope: "line" | "selection", lines: readonly PrebillLine[]) => string | undefined;
+    open: (scope: "line" | "selection", lines: readonly PrebillLine[]) => void;
+  };
 };
 
 /**
@@ -186,6 +195,7 @@ export function LinesGrid({
   const singleKeys = preferences.values[SINGLE_KEY_PREFERENCE] !== "off";
   const { m, format, date, money, number, count, locale } = useI18n(prebillMessages);
   const { m: e } = useI18n(editMessages);
+  const { m: et } = useI18n(editTotalMessages);
   const { m: g } = useI18n(gridLineMessages);
   const { m: gm } = useI18n(gridMessages);
   const { m: cm, format: cformat } = useI18n(changeMessages);
@@ -1336,6 +1346,27 @@ export function LinesGrid({
                   >
                     {labelOf("undo-review")}
                   </DropdownMenuItem>
+                  {editing.editTotal && (
+                    <>
+                      <DropdownMenuItem
+                        disabled={editing.editTotal.why("selection", [...selected.values()]) !== undefined}
+                        reason={editing.editTotal.why("selection", [...selected.values()])}
+                        onSelect={() => editing.editTotal?.open("selection", [...selected.values()])}
+                        data-testid="line-edit-total-selection"
+                        data-tour="lines-edit-total"
+                      >
+                        {et["menu.selection"]}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={editing.editTotal.why("line", targets) !== undefined}
+                        reason={editing.editTotal.why("line", targets)}
+                        onSelect={() => editing.editTotal?.open("line", targets)}
+                        data-testid="line-edit-total-line"
+                      >
+                        {et["menu.line"]}
+                      </DropdownMenuItem>
+                    </>
+                  )}
                   <DropdownMenuItem
                     disabled={whyNot("restore-original", targets, editing.ctx) !== null}
                     reason={reasonOf(whyNot("restore-original", targets, editing.ctx), "restore-original")}

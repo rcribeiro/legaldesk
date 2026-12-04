@@ -249,6 +249,8 @@ export type ActivityType = {
   defaultNarrative?: string | null;
   /** Time of this type bills nothing once a Pre-bill reviewer gives it to an entry (LegalDesk 12 ZERA_TEMPO_REVISADO). */
   zeroesBillableTime?: boolean;
+  /** Lines of this type keep their time when a reviewer edits a total (LegalDesk 12 "Participação do cliente"). */
+  protectedFromTotalEdit?: boolean;
 };
 
 export type MyProfessional = { id: string; initials: string; displayName: string | null; person: { name: string } };

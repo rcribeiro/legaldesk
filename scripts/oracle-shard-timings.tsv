@@ -42,6 +42,7 @@ DemoVolumeTests	0
 DraftInvoiceApiTests	230
 DurationConformanceTests	0
 EbillingApiTests	264
+EditTotalMathTests	2
 ExcessFeeTests	0
 ExportApiTests	421
 ExportPerformanceTests	0
@@ -116,6 +117,7 @@ PilotFieldsApiTests	107
 PrebillAmountGateTests	0
 PrebillConversionApiTests	64
 PrebillCoreApiTests	233
+PrebillEditTotalApiTests	45
 PrebillEmissionApiTests	527
 PrebillEmissionPerformanceTests	0
 PrebillHoldTests	93
