@@ -403,7 +403,7 @@ A cost a **Professional** paid for a **Client**'s **Matter**, recorded with its 
 _Avoid_: Disbursement, cost (unqualified), solicitação de despesa, lançamento de despesa (as the entity's name; "Lançar despesa" is the action), despesa de escritório (a firm's own cost, a Payables record), reembolso (that is a class, not the record), Caixinha (a petty-cash advance)
 
 **Expense Type** (pt-BR: Tipo de despesa; es: Tipo de gasto):
-The kind of cost an **Expense** records, such as court fees, travel or copies, from a list the **Tenant** defines with **Localized Names**; it carries the **Expense Class**, with an override per **Office**.
+The kind of cost an **Expense** records, such as court fees, travel or copies, from a list the **Tenant** defines with **Localized Names**; it has an **Expense Class** for each **Office**.
 _Avoid_: Classificação de despesa (the accounting classification), expense code (an **E-billing Code**), TIPODESP, CAD_TIPODESPESA
 
 **Expense Approval** (pt-BR UI: Aprovação de despesa — Pendente / Aprovada / Recusada; es: Aprobación de gastos):
@@ -549,7 +549,7 @@ On a **Billing Arrangement**, an Item Kind (fees, flat-fee services, expenses, s
 _Avoid_: closed (a **Matter** is closed, not its billing), blocked (time entries are blocked on the Matter, a different rule)
 
 **Expense Class** (pt-BR: Classe da despesa; es: Tratamiento fiscal; English UI: Tax treatment):
-Whether an **Expense Type** is billed as a **Reimbursable Expense** or a **Taxable Expense**: set on the type, overridable per **Office**, and resolved with the **Pre-bill**'s billing office when the Expense is billed (SISJURI `TIPO_COBRANCA` R/H, `SSJR.CAD_TPDESC_ESCRITORIO`). What each class means for taxes needs **Domain Expert** sign-off (`docs/specs/expenses.md` §3.10).
+Whether an **Expense Type** is billed as a **Reimbursable Expense** or a **Taxable Expense**: one per Expense Type and **Office** (the type's default only fills new rows), read with the **Pre-bill**'s billing office when the Expense is billed; with no row for that office the Expense is not billed, as in SISJURI (`SSJR.CAD_TPDESC_ESCRITORIO`). What each class means for taxes needs **Domain Expert** sign-off (`docs/specs/expenses.md` §3.10).
 _Avoid_: Tipo de cobrança (also avoided for **Fee Type**), TIPO_COBRANCA, natureza
 
 **Reimbursable Expense** (pt-BR: Despesa reembolsável; es: Gasto reembolsable):

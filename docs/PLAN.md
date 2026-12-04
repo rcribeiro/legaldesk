@@ -110,7 +110,7 @@ A linha de faturamento acima é entregue por etapas. Uma data quer dizer "na mai
 | M5 | Minuta → Fatura (continuidade da numeração, documento, cancelamento e reemissão), Pre-load do histórico de faturas, paridade dos totais | ~29–30/12 | Em andamento |
 | **5b** | **Despesas** (`docs/specs/expenses.md`): lançamentos de despesa em Tempo e despesas, Tipos de despesa com classe reembolsável ou tributável por unidade do escritório, faturadas na mesma pré-fatura e fatura por padrão (separadas quando a regra de faturamento pede), faixa de numeração só de despesas, revisão das linhas de despesa, Pre-load das despesas do legado e paridade dos totais de despesa faturados | — | **Incluído em 04/12/2026**: ~1,5–2 semanas depois do M5 (início a meados de janeiro de 2027) |
 | M6 | NFS-e Padrão Nacional (+ São Paulo) em homologação | ~meados de jan/2027 | **~1 semana depois** (~fim de janeiro de 2027), após o 5b, porque as despesas tributáveis mudam a base da NFS-e. Dependências externas: certificado, inscrição municipal |
-| M7 | Boleto/PIX, baixa, migração dos títulos em aberto | ~fim de jan/2027 | Sem mudança |
+| M7 | Boleto/PIX, baixa, migração dos títulos em aberto | ~fim de jan/2027 | Sem mudança: não espera o M6 (precisa das faturas emitidas do M5, não da NFS-e), então corre em paralelo com o M6 |
 
 A paridade com os dados reais dos pilotos continua na prontidão dos pilotos (mês 3).
 
