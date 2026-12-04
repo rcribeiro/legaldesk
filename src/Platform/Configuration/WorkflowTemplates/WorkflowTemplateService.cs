@@ -1,0 +1,318 @@
+using System.Text.Json;
+using LegalDesk.Platform.Configuration.Application;
+using LegalDesk.Platform.Configuration.Contracts;
+using LegalDesk.Platform.Configuration.Infrastructure;
+using LegalDesk.Platform.Identity.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace LegalDesk.Platform.Configuration.WorkflowTemplates;
+
+
+/// <summary>An apply as the client sends it (docs/specs/workflow-templates.md §3.5).</summary>
+public sealed record ApplyRequest(
+    int? Version, IReadOnlyList<string>? SelectedItemIds, long? AccessGeneration, IReadOnlyDictionary<Guid, int>? ProfileVersions, int? ConfigurationVersion);
+
+public enum ApplyOutcome
+{
+    Applied,
+    NotFound,
+    Stale,
+    AdministratorOnly,
+    Invalid,
+}
+
+/// <summary>
+/// The answer to an apply: the counts for the confirmation banner ("{n} permissões alteradas em {p} perfis e {s} configurações.
+/// {k} ajustes do escritório mantidos.").
+/// </summary>
+public sealed record ApplyResult(
+    ApplyOutcome Outcome, Guid? ApplicationId = null, int PermissionsChanged = 0, int ProfilesChanged = 0, int SettingsChanged = 0, int Kept = 0,
+    int ConfigurationVersion = 0, IReadOnlyList<ConfigurationProblem>? Problems = null, string? Message = null);
+
+/// <summary>One item of an application's record.</summary>
+public sealed record AppliedItem(string? Profile, string? Permission, string? Setting, JsonElement From, JsonElement To);
+
+/// <summary>One application in the history, with its items.</summary>
+public sealed record ApplicationView(
+    Guid Id, string TemplateKey, int TemplateVersion, string AppliedBy, DateTimeOffset AppliedAt, int ConfigurationVersion,
+    IReadOnlyList<AppliedItem> Applied, IReadOnlyList<AppliedItem> Kept, int? InterviewVersion, JsonElement? InterviewAnswers);
+
+public sealed record ApplicationPage(IReadOnlyList<ApplicationView> Items, int? Total, string? Next, int PageSize);
+
+/// <summary>The template the Tenant last applied, whether a newer version exists, and how many firm adjustments it has since.</summary>
+public sealed record AppliedState(string TemplateKey, int TemplateVersion, DateTimeOffset AppliedAt, string AppliedBy, bool NewerVersion, int Adjustments);
+
+public sealed record TemplateSummary(
+    string Key, int Version, LocalizedText Name, LocalizedText Summary, IReadOnlyList<string> Scope,
+    IReadOnlyDictionary<string, IReadOnlyList<string>> Grants, IReadOnlyDictionary<string, JsonElement> Settings, IReadOnlyDictionary<string, string> Pending);
+
+public sealed record TemplatesView(IReadOnlyList<TemplateSummary> Templates, AppliedState? Applied);
+
+/// <summary>
+/// Preview and apply of Workflow Templates (ADR-0059 §2; docs/specs/workflow-templates.md §3.5-§3.6). The only code that reads which
+/// template a Tenant applied (an architecture test keeps it so): every behaviour comes from Permissions and Settings.
+/// </summary>
+internal sealed class WorkflowTemplateService(
+    ConfigurationDbContext db, ConfigurationService configuration, ConfigurationValidator validator, IProfileGrants grants,
+    WorkflowTemplateCatalog catalog, TimeProvider clock)
+{
+    private const int PageSize = 25;
+
+    public async Task<TemplatesView> ListAsync(ProfileGrantsActor actor, CancellationToken ct)
+    {
+        var summaries = catalog.Templates.Select(t => new TemplateSummary(
+            t.Key, t.Version, t.File.Name, t.File.Summary, t.Scope.Order(StringComparer.Ordinal).ToList(),
+            t.Grants.ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Value.Order(StringComparer.Ordinal).ToList()),
+            t.Settings, t.File.Pending)).ToList();
+        var last = await Applications().OrderByDescending(a => a.AppliedAt).ThenByDescending(a => a.Id)
+            .Select(a => new { a.TemplateKey, a.TemplateVersion, a.AppliedAt, a.AppliedBy }).FirstOrDefaultAsync(ct);
+        if (last is null)
+        {
+            return new(summaries, null);
+        }
+
+        var template = catalog.Find(last.TemplateKey);
+        var adjustments = 0;
+        if (template is not null)
+        {
+            var preview = WorkflowTemplatePlanner.Preview(template, catalog.Centralized, await InputAsync(actor, null, cached: true, ct));
+            adjustments = preview.Items.Count(i => i.Custom is not null);
+        }
+
+        return new(summaries, new(last.TemplateKey, last.TemplateVersion, last.AppliedAt, last.AppliedBy, template is not null && template.Version > last.TemplateVersion, adjustments));
+    }
+
+    public async Task<WorkflowTemplatePreview?> PreviewAsync(string key, ProfileGrantsActor actor, CancellationToken ct) =>
+        catalog.Find(key) is { } template
+            ? WorkflowTemplatePlanner.Preview(template, catalog.Centralized, await InputAsync(actor, null, cached: true, ct))
+            : null;
+
+    public async Task<ApplyResult> ApplyAsync(string key, ApplyRequest request, ProfileGrantsActor actor, string? idempotencyKey, CancellationToken ct)
+    {
+        if (catalog.Find(key) is not { } template)
+        {
+            return new(ApplyOutcome.NotFound);
+        }
+
+        if (idempotencyKey is { Length: > 100 })
+        {
+            return Invalid("Idempotency-Key", "too-long", "At most 100 characters.");
+        }
+
+        var composite = idempotencyKey is null ? null : $"{actor.Login}:{idempotencyKey}";
+        if (composite is not null && await Applications().FirstOrDefaultAsync(a => a.IdempotencyKey == composite, ct) is { } done)
+        {
+            return Answer(done); // a retry gets the first answer
+        }
+
+        if (request.Version is null || request.AccessGeneration is null || request.ConfigurationVersion is null || request.ProfileVersions is null)
+        {
+            return Invalid("version", "required", "Send the template version and the versions the preview read.");
+        }
+
+        if (request.Version != template.Version)
+        {
+            return new(ApplyOutcome.Stale, Message: "A newer version of this template was released since the preview.");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var dbTransaction = transaction.GetDbTransaction();
+
+        // Recompute the preview from the state read in this transaction: the client sends only the ids it ticked, never items.
+        var input = await InputAsync(actor, dbTransaction, cached: false, ct);
+        var preview = WorkflowTemplatePlanner.Preview(template, catalog.Centralized, input);
+        var byId = preview.Items.ToDictionary(i => i.Id, StringComparer.Ordinal);
+        var selected = (request.SelectedItemIds ?? []).Distinct(StringComparer.Ordinal).ToList();
+        if (selected.Any(id => !byId.ContainsKey(id)))
+        {
+            return new(ApplyOutcome.Stale, Message: "The profiles or settings changed since the preview.");
+        }
+
+        if (selected.Any(id => byId[id].Disabled is not null))
+        {
+            return new(ApplyOutcome.AdministratorOnly, Message: "Only a User acting as Administrator may change profiles that manage profiles.");
+        }
+
+        var chosen = selected.Select(id => byId[id]).ToList();
+        var now = clock.GetUtcNow();
+        var source = $"workflow-template:{template.Key}@{template.Version}";
+
+        // 1-2. Profiles, then the access generation: locked, checked against the versions the preview read, written.
+        var grantChanges = chosen.Where(i => i.Profile is not null).GroupBy(i => i.Profile!.Id).Select(g => new ProfileGrantChange(
+            g.Key,
+            request.ProfileVersions.TryGetValue(g.Key, out var v) ? v : -1,
+            g.Where(i => i.Kind == PreviewItemKind.Grant).Select(i => i.Permission!).ToHashSet(StringComparer.Ordinal),
+            g.Where(i => i.Kind == PreviewItemKind.Revoke).Select(i => i.Permission!).ToHashSet(StringComparer.Ordinal))).ToList();
+        var granted = await grants.ApplyAsync(
+            new ProfileGrantPlan(grantChanges, request.AccessGeneration.Value), actor, source, dbTransaction, ct);
+        switch (granted.Outcome)
+        {
+            case ProfileGrantsOutcome.Stale:
+                return new(ApplyOutcome.Stale, Message: "The profiles changed since the preview.");
+            case ProfileGrantsOutcome.AdministratorOnly:
+                return new(ApplyOutcome.AdministratorOnly, Message: granted.Message);
+            case ProfileGrantsOutcome.ViewFollowsEdit:
+                return Invalid("selectedItemIds", "view-follows-edit", granted.Message ?? "A permission would be left without the view it needs.");
+            case ProfileGrantsOutcome.Invalid:
+                return Invalid("selectedItemIds", "invalid-plan", granted.Message ?? "The plan is not valid.");
+        }
+
+        // 3. The configuration publish lock, its version, the Settings re-validated by their modules, one version published.
+        var settings = chosen.Where(i => i.Kind == PreviewItemKind.Setting).ToDictionary(i => i.Setting!, i => i.Target, StringComparer.Ordinal);
+        var configurationVersion = request.ConfigurationVersion.Value;
+        if (settings.Count > 0)
+        {
+            var change = await configuration.ChangeInTransactionAsync(
+                request.ConfigurationVersion.Value, settings, actor.Login, $"Workflow Template {template.Key} (version {template.Version})", source, ct);
+            if (change.ConflictMessage is not null)
+            {
+                return new(ApplyOutcome.Stale, Message: "The settings changed since the preview.");
+            }
+
+            if (change.Version is not { } published)
+            {
+                return new(ApplyOutcome.Invalid, Problems: change.Problems, Message: "Some settings need attention.");
+            }
+
+            configurationVersion = published;
+        }
+        else if (await configuration.PublishedNumberAsync(ct) != request.ConfigurationVersion)
+        {
+            return new(ApplyOutcome.Stale, Message: "The settings changed since the preview.");
+        }
+
+        // 4. The application row and the baselines.
+        var kept = preview.Items.Where(i => !selected.Contains(i.Id)).ToList();
+        var application = WorkflowTemplateApplication.Record(
+            template, actor.Login, now, Serialize(chosen), Serialize(kept), configurationVersion, composite);
+        db.Add(application);
+        await RecordBaselinesAsync(template, input, kept, application.Id, now, ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        catch (DbUpdateException) when (composite is not null)
+        {
+            return new(ApplyOutcome.Stale, Message: "This apply was sent twice at the same time."); // the idempotency key's unique index
+        }
+
+        configuration.ForgetCache();
+        return new(ApplyOutcome.Applied, application.Id, granted.Changed, granted.Profiles, settings.Count, kept.Count, configurationVersion);
+    }
+
+    /// <summary>The applications, newest first, a keyset page of 25 at a time (ADR-0048); the total comes with the first page.</summary>
+    public async Task<ApplicationPage?> ApplicationsAsync(string? after, CancellationToken ct)
+    {
+        var query = Applications();
+        if (after is not null)
+        {
+            if (Cursor.Parse(after) is not { } c)
+            {
+                return null;
+            }
+
+            var (at, id) = c;
+            query = query.Where(a => a.AppliedAt <= at && (a.AppliedAt < at || (a.AppliedAt == at && a.Id.CompareTo(id) < 0)));
+        }
+
+        int? total = after is null ? await Applications().CountAsync(ct) : null;
+        var rows = await query.OrderByDescending(a => a.AppliedAt).ThenByDescending(a => a.Id).Take(PageSize + 1).ToListAsync(ct);
+        var items = rows.Take(PageSize).Select(View).ToList();
+        return new(items, total, rows.Count > PageSize ? new Cursor(items[^1].AppliedAt, items[^1].Id).ToString() : null, PageSize);
+    }
+
+    private IQueryable<WorkflowTemplateApplication> Applications() => db.Set<WorkflowTemplateApplication>().AsNoTracking();
+
+    private async Task<PlannerInput> InputAsync(ProfileGrantsActor actor, System.Data.Common.DbTransaction? transaction, bool cached, CancellationToken ct)
+    {
+        var profiles = await grants.ReadAsync(actor, transaction, ct);
+        var settings = cached ? await configuration.GetAsync(ct) : await configuration.PublishedSettingsAsync(ct);
+        var baselines = await db.Set<WorkflowTemplateBaseline>().AsNoTracking()
+            .ToDictionaryAsync(b => (b.Subject, b.Item), b => new Baseline(b.Value, b.Origin), ct);
+        var lastChanges = new Dictionary<string, (DateTimeOffset, string)>(StringComparer.Ordinal);
+        foreach (var key in catalog.Templates.SelectMany(t => t.Settings.Keys).Distinct(StringComparer.Ordinal))
+        {
+            // ≤ 10 keyed reads on (setting_key, version_number).
+            var last = await db.SettingChanges.AsNoTracking().Where(c => c.Key == key).OrderByDescending(c => c.VersionNumber)
+                .Select(c => new { c.ChangedAt, c.ChangedBy }).FirstOrDefaultAsync(ct);
+            if (last is not null)
+            {
+                lastChanges[key] = (last.ChangedAt, last.ChangedBy);
+            }
+        }
+
+        return new(profiles, settings, validator.Settings, baselines, lastChanges);
+    }
+
+    /// <summary>
+    /// Every in-scope item of every built-in Profile the template covers, and every template Setting, at its resulting value; the items
+    /// the Tenant Admin left unticked keep their old row, so they stay firm adjustments (workflow-templates.md §3.6).
+    /// </summary>
+    private async Task RecordBaselinesAsync(WorkflowTemplate template, PlannerInput input, IReadOnlyList<PreviewItem> kept, Guid applicationId, DateTimeOffset now, CancellationToken ct)
+    {
+        var keep = kept.Select(i => i.Kind == PreviewItemKind.Setting ? (WorkflowTemplateBaseline.SettingsSubject, i.Setting!) : (i.Profile!.BuiltInKey, i.Permission!)).ToHashSet();
+        var rows = await db.Set<WorkflowTemplateBaseline>().ToDictionaryAsync(b => (b.Subject, b.Item), ct);
+        void Set(string subject, string item, string value)
+        {
+            if (keep.Contains((subject, item)))
+            {
+                return;
+            }
+
+            if (!rows.TryGetValue((subject, item), out var row))
+            {
+                row = WorkflowTemplateBaseline.Create(subject, item);
+                db.Add(row);
+            }
+
+            row.Set(value, BaselineOrigin.Template, now, applicationId);
+        }
+
+        foreach (var profile in input.Profiles.Profiles.Where(p => template.Grants.ContainsKey(p.BuiltInKey)))
+        {
+            foreach (var permission in template.Scope)
+            {
+                Set(profile.BuiltInKey, permission, WorkflowTemplateBaseline.Grant(template.Has(profile.BuiltInKey, permission)));
+            }
+        }
+
+        foreach (var (key, value) in template.Settings.Where(s => input.SettingDefinitions.ContainsKey(s.Key)))
+        {
+            Set(WorkflowTemplateBaseline.SettingsSubject, key, value.GetRawText());
+        }
+    }
+
+    private static string Serialize(IEnumerable<PreviewItem> items) => JsonSerializer.Serialize(
+        items.Select(i => new AppliedItem(i.Profile?.BuiltInKey, i.Permission, i.Setting, i.Current, i.Target)), ConfigurationDbContext.Json);
+
+    private static IReadOnlyList<AppliedItem> Items(string json) => JsonSerializer.Deserialize<List<AppliedItem>>(json, ConfigurationDbContext.Json) ?? [];
+
+    private static ApplicationView View(WorkflowTemplateApplication a) => new(
+        a.Id, a.TemplateKey, a.TemplateVersion, a.AppliedBy, a.AppliedAt, a.ConfigurationVersion, Items(a.ItemsApplied), Items(a.ItemsKept),
+        a.InterviewVersion, a.InterviewAnswers is null ? null : JsonDocument.Parse(a.InterviewAnswers).RootElement.Clone());
+
+    private static ApplyResult Answer(WorkflowTemplateApplication a)
+    {
+        var applied = Items(a.ItemsApplied);
+        var grantsApplied = applied.Where(i => i.Permission is not null).ToList();
+        return new(ApplyOutcome.Applied, a.Id, grantsApplied.Count, grantsApplied.Select(i => i.Profile).Distinct(StringComparer.Ordinal).Count(),
+            applied.Count(i => i.Setting is not null), Items(a.ItemsKept).Count, a.ConfigurationVersion);
+    }
+
+    private static ApplyResult Invalid(string path, string code, string message) =>
+        new(ApplyOutcome.Invalid, Problems: [new ConfigurationProblem(path, code, message)], Message: message);
+
+    /// <summary>The last row of a history page, as <c>ticks_id</c>.</summary>
+    private readonly record struct Cursor(DateTimeOffset At, Guid Id)
+    {
+        public override string ToString() => $"{At.UtcTicks}_{Id:N}";
+
+        public static Cursor? Parse(string text) =>
+            text.Split('_') is [var ticks, var id] && long.TryParse(ticks, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var t)
+                && t >= DateTimeOffset.MinValue.UtcTicks && t <= DateTimeOffset.MaxValue.UtcTicks && Guid.TryParseExact(id, "N", out var g)
+                ? new Cursor(new DateTimeOffset(t, TimeSpan.Zero), g)
+                : null;
+    }
+}

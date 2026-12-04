@@ -45,7 +45,7 @@ internal static class ConfigurationEndpoints
             TypedResults.Ok(SettingsResponse.From(await settings.GetAsync(ct), validator, await settings.WarningsAsync(ct))));
 
         admin.MapGet("/settings/history", async (ConfigurationService service, CancellationToken ct) =>
-            TypedResults.Ok((await service.SettingsHistoryAsync(ct)).Select(c => new SettingChangeResponse(c.VersionNumber, c.Key, c.OldValue, c.NewValue, c.ChangedBy, c.ChangedAt))));
+            TypedResults.Ok((await service.SettingsHistoryAsync(ct)).Select(c => new SettingChangeResponse(c.VersionNumber, c.Key, c.OldValue, c.NewValue, c.ChangedBy, c.ChangedAt, c.Source))));
 
         admin.MapPut("/settings", async (ChangeSettingsRequest request, ITenantSettings settings, ConfigurationValidator validator, HttpContext http, CancellationToken ct) =>
         {
@@ -104,13 +104,13 @@ internal sealed record SettingsResponse(
     public static SettingsResponse From(TenantSettingValues values, ConfigurationValidator validator, IReadOnlyList<ConfigurationProblem> warnings) => new(
         values.Version, values.All,
         validator.Settings.Values.OrderBy(d => d.Key, StringComparer.Ordinal)
-            .Select(d => new SettingDefinitionResponse(d.Key, d.Type, TenantSettingValues.ToJson(d.Default), d.Min, d.Max)).ToList(),
+            .Select(d => new SettingDefinitionResponse(d.Key, d.Type, TenantSettingValues.ToJson(d.Default), d.Min, d.Max, d.TemplateEligible)).ToList(),
         warnings);
 }
 
-/// <summary>One audited setting change: values as JSON text, null meaning the default.</summary>
-internal sealed record SettingChangeResponse(int Version, string Key, string? Before, string? After, string ChangedBy, DateTimeOffset ChangedAt);
+/// <summary>One audited setting change: values as JSON text, null meaning the default; <see cref="Source"/>: why, when not a hand edit (ADR-0059).</summary>
+internal sealed record SettingChangeResponse(int Version, string Key, string? Before, string? After, string ChangedBy, DateTimeOffset ChangedAt, string? Source);
 
-internal sealed record SettingDefinitionResponse(string Key, TenantSettingType Type, JsonElement Default, long? Min, long? Max);
+internal sealed record SettingDefinitionResponse(string Key, TenantSettingType Type, JsonElement Default, long? Min, long? Max, bool TemplateEligible);
 
 internal sealed record InvalidConfigurationResponse(string Message, IReadOnlyList<ConfigurationProblem> Problems);

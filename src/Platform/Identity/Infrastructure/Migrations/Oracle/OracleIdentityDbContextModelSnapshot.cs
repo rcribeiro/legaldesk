@@ -63,11 +63,19 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(100)")
                         .HasColumnName("PROFILE_NAME");
 
+                    b.Property<string>("Source")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("SOURCE");
+
                     b.HasKey("Id")
                         .HasName("PK_ACCESS_CHANGE");
 
                     b.HasIndex("OccurredAt", "Id")
                         .HasDatabaseName("IX_ACCESS_CHANGE_OCCURRED_AT_ID");
+
+                    b.HasIndex("ProfileId", "OccurredAt")
+                        .HasDatabaseName("IX_ACCESS_CHANGE_PROFILE_ID_OCCURRED_AT");
 
                     b.ToTable("ACCESS_CHANGE", null, t =>
                         {

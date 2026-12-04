@@ -4,6 +4,7 @@ using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Configuration.Contracts.Expressions;
 using LegalDesk.Platform.Configuration.Infrastructure;
 using LegalDesk.Platform.Configuration.Infrastructure.Expressions;
+using LegalDesk.Platform.Configuration.WorkflowTemplates;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,6 +32,9 @@ public static class ConfigurationModule
         services.AddScoped<IRecordValidator, RecordValidator>();
         services.AddScoped<IConfigurationReader>(sp => sp.GetRequiredService<ConfigurationService>());
         services.AddScoped<ITenantSettings>(sp => sp.GetRequiredService<ConfigurationService>());
+
+        // Workflow Templates (ADR-0059): the released files, parsed once per process; preview and apply per request.
+        services.AddWorkflowTemplates();
         return services;
     }
 
@@ -38,6 +42,7 @@ public static class ConfigurationModule
     {
         ConfigurationEndpoints.Map(endpoints);
         UserPreferenceEndpoints.Map(endpoints);
+        WorkflowTemplateEndpoints.Map(endpoints);
         return endpoints;
     }
 }

@@ -59,7 +59,9 @@ public class ConfigurationDbContext(DbContextOptions options) : DbContext(option
         change.Property(c => c.OldValue).HasMaxLength(2000);
         change.Property(c => c.NewValue).HasMaxLength(2000);
         change.Property(c => c.ChangedBy).HasMaxLength(200);
+        change.Property(c => c.Source).HasMaxLength(TenantSettingChange.SourceMaxLength);
         change.HasIndex(c => c.VersionNumber);
+        change.HasIndex(c => new { c.Key, c.VersionNumber }); // a Setting's latest change, for the Workflow Template preview (ADR-0059)
 
         var preference = modelBuilder.Entity<UserPreference>();
         preference.ToTable(this.PortableTable("user_preference"));
@@ -67,6 +69,8 @@ public class ConfigurationDbContext(DbContextOptions options) : DbContext(option
         preference.Property(p => p.UserName).HasMaxLength(200);
         preference.Property(p => p.Name).HasPortableName(this, "preference_name").HasMaxLength(UserPreferenceService.MaxNameLength);
         preference.Property(p => p.Value).HasPortableName(this, "preference_value").HasMaxLength(UserPreferenceService.MaxValueLength);
+
+        WorkflowTemplates.WorkflowTemplateModel.Configure(modelBuilder, this);
     }
 }
 

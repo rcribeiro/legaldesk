@@ -103,6 +103,24 @@ public sealed class Profile : IVersioned
         UpdatedAt = now;
     }
 
+    /// <summary>Grants <paramref name="add"/> and takes away <paramref name="remove"/>, keeping the rest (a Workflow Template, ADR-0059 §2).</summary>
+    public void ChangeGrants(IReadOnlySet<string> add, IReadOnlySet<string> remove, string user, DateTimeOffset now)
+    {
+        if (Locked)
+        {
+            throw new InvalidOperationException("The Administrator Profile can't be changed.");
+        }
+
+        permissions.RemoveAll(p => remove.Contains(p.Permission));
+        foreach (var permission in add.Where(a => !remove.Contains(a) && permissions.All(p => p.Permission != a)).Order(StringComparer.Ordinal))
+        {
+            permissions.Add(new ProfilePermission(Id, permission));
+        }
+
+        UpdatedBy = user;
+        UpdatedAt = now;
+    }
+
     /// <summary>Another Profile became the default.</summary>
     public void ClearDefault(string user, DateTimeOffset now)
     {

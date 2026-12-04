@@ -127,7 +127,9 @@ public class IdentityDbContext(DbContextOptions options) : DbContext(options), I
         change.Property(c => c.ProfileName).HasMaxLength(Profile.NameMaxLength);
         change.Property(c => c.Login).HasMaxLength(TenantUser.LoginMaxLength);
         change.Property(c => c.Detail).HasMaxLength(AccessChange.DetailMaxLength);
+        change.Property(c => c.Source).HasMaxLength(AccessChange.SourceMaxLength);
         change.HasIndex(c => new { c.OccurredAt, c.Id }); // the history, newest first, a keyset page at a time (ADR-0048)
+        change.HasIndex(c => new { c.ProfileId, c.OccurredAt }); // a Profile's latest change, for the Workflow Template preview (ADR-0059)
 
         var generation = modelBuilder.Entity<AccessGeneration>();
         generation.ToTable(this.PortableTable("access_generation"));

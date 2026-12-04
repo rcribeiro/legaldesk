@@ -8,7 +8,12 @@
     <PackageReference Include="Cel" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Workflow Templates (ADR-0059 §7): released with the platform, read once per process. -->
+    <EmbeddedResource Include="WorkflowTemplates/*.json" LogicalName="WorkflowTemplates.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="LegalDesk.Configuration.Tests" />
+    <InternalsVisibleTo Include="LegalDesk.Host.Api.Tests" />
     <ProjectReference Include="../Configuration.Contracts/Configuration.Contracts.csproj" />
     <ProjectReference Include="../Identity.Contracts/Identity.Contracts.csproj" />
     <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />

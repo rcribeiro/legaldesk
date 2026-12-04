@@ -211,7 +211,7 @@ internal sealed class ProfileService(IdentityDbContext db, IdentityClock clock)
 
         int? total = count ? await db.Changes.CountAsync(ct) : null; // on the first page: the next ones keep it
         var rows = await query.OrderByDescending(c => c.OccurredAt).ThenByDescending(c => c.Id).Take(pageSize + 1)
-            .Select(c => new AccessChangeView(c.Id, c.OccurredAt, c.ChangedBy, c.Kind, c.ProfileId, c.ProfileName, c.Login, c.Detail))
+            .Select(c => new AccessChangeView(c.Id, c.OccurredAt, c.ChangedBy, c.Kind, c.ProfileId, c.ProfileName, c.Login, c.Detail, c.Source))
             .ToListAsync(ct);
         var items = rows.Take(pageSize).ToList();
         return new AccessChangePage(items, total, rows.Count > pageSize ? new AccessChangeCursor(items[^1].OccurredAt, items[^1].Id).ToString() : null, pageSize);
@@ -333,8 +333,10 @@ public sealed record ProfileView(
         p.Granted().Order(StringComparer.Ordinal).ToList(), users, implicitUsers, p.UpdatedBy, p.UpdatedAt);
 }
 
+/// <remarks><see cref="Source"/>: why, when not a hand edit, e.g. <c>workflow-template:small-firm@1</c> (ADR-0059 §2).</remarks>
 public sealed record AccessChangeView(
-    Guid Id, DateTimeOffset OccurredAt, string ChangedBy, AccessChangeKind Kind, Guid? ProfileId, string? ProfileName, string? Login, string? Detail);
+    Guid Id, DateTimeOffset OccurredAt, string ChangedBy, AccessChangeKind Kind, Guid? ProfileId, string? ProfileName, string? Login, string? Detail,
+    string? Source = null);
 
 /// <summary>
 /// A page of the access change history: <paramref name="Next"/> is the cursor of the next page (<c>after=</c>), null on the last one;

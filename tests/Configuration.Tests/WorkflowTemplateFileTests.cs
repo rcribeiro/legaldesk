@@ -1,0 +1,134 @@
+using System.Text.Json;
+using LegalDesk.Platform.Configuration.WorkflowTemplates;
+using LegalDesk.Platform.Identity.Contracts;
+
+namespace LegalDesk.Configuration.Tests;
+
+/// <summary>
+/// The CI checks of every released Workflow Template file (ADR-0059 §7; docs/specs/workflow-templates.md §3.1-§3.3, §4). The checks that
+/// need the composed modules (Settings eligible and valid, Faturamento centralizado previews empty) are in Host.Api.Tests.
+/// </summary>
+public sealed class WorkflowTemplateFileTests
+{
+    private static readonly IReadOnlyList<string> Files = WorkflowTemplateCatalog.EmbeddedFiles();
+    private static readonly HashSet<string> Catalogue = Permissions.All.Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+
+    public static TheoryData<string> Keys() => [.. Files.Select(f => WorkflowTemplateFile.Parse(f).Key)];
+
+    private static WorkflowTemplateFile File(string key) => Files.Select(WorkflowTemplateFile.Parse).Single(f => f.Key == key);
+
+    [Fact]
+    public void The_two_first_templates_are_released_and_load()
+    {
+        var catalog = new WorkflowTemplateCatalog(Files);
+        Assert.Equal([WorkflowTemplateCatalog.CentralizedBilling, WorkflowTemplateCatalog.SmallFirm], catalog.Templates.Select(t => t.Key));
+        Assert.Same(catalog.Templates[0], catalog.Centralized);
+    }
+
+    [Fact]
+    public void A_file_is_read_strictly_like_its_schema()
+    {
+        var schema = JsonDocument.Parse(ReadSchema()).RootElement;
+        var required = schema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order(StringComparer.Ordinal);
+        var properties = typeof(WorkflowTemplateFile).GetProperties().Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name))
+            .Where(n => n != "schema").Order(StringComparer.Ordinal);
+        Assert.Equal(properties, required); // the schema and the record agree, so the strict reader is the schema's check
+
+        var valid = Files[0];
+        Assert.Throws<JsonException>(() => WorkflowTemplateFile.Parse(valid.Replace("\"version\"", "\"versão\"", StringComparison.Ordinal)));
+        Assert.Throws<JsonException>(() => WorkflowTemplateFile.Parse(valid.Replace("\"key\":", "\"extra\": 1, \"key\":", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [MemberData(nameof(Keys))]
+    public void Scope_and_outOfScope_cover_every_Permission_once(string key)
+    {
+        var file = File(key);
+        var scope = WorkflowTemplateFile.Expand(file.Scope, Catalogue).ToList();
+        var outOfScope = WorkflowTemplateFile.Expand(file.OutOfScope, Catalogue).ToList();
+        Assert.Empty(scope.Intersect(outOfScope, StringComparer.Ordinal));
+        Assert.Equal(scope.Count, scope.Distinct(StringComparer.Ordinal).Count());
+        // A new Permission is decided in every template by the PR that adds it (ADR-0059 §4).
+        Assert.Empty(Catalogue.Except(scope).Except(outOfScope).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(Permissions.ProfilesManage, scope);
+    }
+
+    [Theory]
+    [MemberData(nameof(Keys))]
+    public void Every_key_is_shipped_or_pending_and_no_pending_key_has_shipped(string key)
+    {
+        var file = File(key);
+        var keys = file.Scope.Concat(file.OutOfScope).Concat(file.Grants.Values.SelectMany(g => g)).Where(k => !k.EndsWith(".*", StringComparison.Ordinal));
+        Assert.Empty(keys.Where(k => !Catalogue.Contains(k) && !file.Pending.ContainsKey(k)).Distinct().Order(StringComparer.Ordinal));
+        // The PR that ships a key moves it out of "pending" (and increments the version): that is when its grants start to apply.
+        Assert.Empty(file.Pending.Keys.Where(Catalogue.Contains).Order(StringComparer.Ordinal));
+        Assert.All(file.Pending, p => Assert.False(string.IsNullOrWhiteSpace(p.Value)));
+    }
+
+    [Theory]
+    [MemberData(nameof(Keys))]
+    public void Grants_name_every_built_in_Profile_but_the_Administrator_and_stay_in_scope(string key)
+    {
+        var file = File(key);
+        Assert.Equal(BuiltInProfiles.All.Where(k => k != BuiltInProfiles.Administrator).Order(StringComparer.Ordinal), file.Grants.Keys.Order(StringComparer.Ordinal));
+        var scope = WorkflowTemplateFile.Expand(file.Scope, Catalogue).Concat(file.Scope).ToHashSet(StringComparer.Ordinal);
+        Assert.All(file.Grants.Values.SelectMany(g => g), p => Assert.Contains(p, scope));
+        Assert.All(file.Grants, g => Assert.Equal(g.Value.Count, g.Value.Distinct(StringComparer.Ordinal).Count()));
+        Assert.True(file.Version >= 1);
+        Assert.All([file.Name.PtBr, file.Name.En, file.Name.Es, file.Summary.PtBr, file.Summary.En, file.Summary.Es], t => Assert.False(string.IsNullOrWhiteSpace(t)));
+    }
+
+    [Theory]
+    [MemberData(nameof(Keys))]
+    public void View_follows_edit_in_every_Profile_pending_keys_included(string key)
+    {
+        foreach (var (profile, granted) in File(key).Grants)
+        {
+            var set = granted.ToHashSet(StringComparer.Ordinal);
+            Assert.True(!ViewFollowsEdit.Missing(set).Any(), $"{key}/{profile}: {string.Join(", ", ViewFollowsEdit.Missing(set))}");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Keys))]
+    public void Some_built_in_Profile_generates_reviews_forwards_and_issues_with_the_shipped_keys(string key)
+    {
+        var template = new WorkflowTemplateCatalog(Files).Find(key)!;
+        bool Someone(params string[] anyOf) => template.Grants.Values.Any(g => anyOf.Any(g.Contains));
+        Assert.True(Someone(Permissions.PrebillBatchesRun));
+        Assert.True(Someone(Permissions.PrebillsReviewOwn, Permissions.PrebillsReviewEdit));
+        Assert.True(Someone(Permissions.PrebillsForward));
+        Assert.True(Someone(Permissions.DraftInvoicesIssue));
+        if (Catalogue.Contains("invoices.issue"))
+        {
+            Assert.True(Someone("invoices.issue"));
+        }
+    }
+
+    [Fact]
+    public void Small_firm_differs_from_centralized_billing_only_on_partner_and_lawyer()
+    {
+        var (centralized, small) = (File(WorkflowTemplateCatalog.CentralizedBilling), File(WorkflowTemplateCatalog.SmallFirm));
+        Assert.Equal(centralized.Scope, small.Scope);
+        Assert.Equal(centralized.OutOfScope, small.OutOfScope);
+        Assert.Equal(centralized.Pending.OrderBy(p => p.Key), small.Pending.OrderBy(p => p.Key));
+        var differ = centralized.Grants.Keys.Where(k => !centralized.Grants[k].Order().SequenceEqual(small.Grants[k].Order())).Order(StringComparer.Ordinal);
+        Assert.Equal([BuiltInProfiles.Lawyer, BuiltInProfiles.Partner], differ);
+        // Only the Sócio revisor gets the irreversible or firm-wide acts (ADR-0059 §5; Spec §3.3, O5).
+        string[] partnerOnly = [Permissions.PrebillsCancel, "invoices.cancel", Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsFeeTypes,
+            Permissions.RatesEdit, "prebill-batches.manage-all", "prebill-batches.schedule", Permissions.TimeEntriesBillingReviewAny];
+        Assert.All(partnerOnly, p => Assert.Contains(p, small.Grants[BuiltInProfiles.Partner]));
+        Assert.All(partnerOnly, p => Assert.DoesNotContain(p, small.Grants[BuiltInProfiles.Lawyer]));
+        // Expenses follow the fee path in every template: no template sets an expense rule or the approval Setting (owner, O2).
+        Assert.All(Files.Select(WorkflowTemplateFile.Parse), f => Assert.DoesNotContain(f.Settings.Keys, k => k.Contains("expense", StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal(centralized.Settings.Keys.Order(), small.Settings.Keys.Order());
+    }
+
+    private static string ReadSchema()
+    {
+        var assembly = typeof(WorkflowTemplateCatalog).Assembly;
+        using var stream = assembly.GetManifestResourceStream("WorkflowTemplates.workflow-template.schema.json")!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+}

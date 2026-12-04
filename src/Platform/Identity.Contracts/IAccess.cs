@@ -79,6 +79,10 @@ public static class BuiltInProfiles
 
     /// <summary>Coordenador (en: Supervising attorney): approves and corrects the time of the team they lead (ADR-0036 §11).</summary>
     public const string Coordinator = "coordinator";
+
+    /// <summary>Every built-in Profile key, the Administrator first.</summary>
+    public static IReadOnlyList<string> All { get; } =
+        [Administrator, Partner, PracticeGroupLeader, Coordinator, Lawyer, Paralegal, Trainee, Secretary, BillingClerk, BillingAdmin, FinanceAdmin, ReadOnly];
 }
 
 /// <summary>The Tenant's known Users (those who opened the app, or were given Profiles), by sign-in name (ADR-0036 §9).</summary>
