@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { Link } from "react-router";
 
 import { useAccess, type Permission } from "@/auth/access";
 import { EmptyState } from "@/components/list/list-controls";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { profileMessages } from "@/features/profiles/messages";
 import { useI18n } from "@/i18n/i18n";
@@ -22,6 +24,10 @@ const messages = defineMessages({
     failedTitle: "Não foi possível abrir",
     failedBody: "A página não pôde ser carregada agora. Tente de novo em instantes.",
     home: "Voltar ao início",
+    switchIntro: "Se um dos seus outros perfis tem esta permissão, troque para ele aqui; a página abre se ele a tiver:",
+    switchTo: "Trocar para {name}",
+    switchFailed: "Não foi possível trocar de perfil. Tente de novo.",
+    stillForbidden: "O perfil {name} também não abre esta página.",
   },
   en: {
     forbiddenTitle: "No access",
@@ -37,6 +43,10 @@ const messages = defineMessages({
     failedTitle: "Couldn't open this page",
     failedBody: "The page couldn't be loaded right now. Try again in a moment.",
     home: "Back to home",
+    switchIntro: "If another of your roles has this permission, switch to it here; the page opens if it does:",
+    switchTo: "Switch to {name}",
+    switchFailed: "Couldn't switch roles. Try again.",
+    stillForbidden: "The {name} role can't open this page either.",
   },
   es: {
     forbiddenTitle: "Sin acceso",
@@ -52,6 +62,10 @@ const messages = defineMessages({
     failedTitle: "No se pudo abrir",
     failedBody: "No se pudo cargar la página ahora. Inténtalo de nuevo en un momento.",
     home: "Volver al inicio",
+    switchIntro: "Si otro de tus perfiles tiene este permiso, cambia a él aquí; la página se abre si lo tiene:",
+    switchTo: "Cambiar a {name}",
+    switchFailed: "No se pudo cambiar de perfil. Inténtalo de nuevo.",
+    stillForbidden: "El perfil {name} tampoco abre esta página.",
   },
 });
 
@@ -100,6 +114,7 @@ export function PageUnavailable(props: Unavailable) {
                     ))}
                   </ul>
                   <p className="max-w-md text-sm text-muted-foreground">{m.forbiddenNext}</p>
+                  <SwitchProfile />
                 </>
               )}
               <Link to="/" className="text-primary underline-offset-2 hover:underline">
@@ -109,6 +124,52 @@ export function PageUnavailable(props: Unavailable) {
           }
         />
       </div>
+    </div>
+  );
+}
+
+/**
+ * The User's other Profiles as direct "Trocar para …" actions, so a User who holds the Permission in another Profile gets there
+ * in one click (the page then opens where it is; the shell checks again). Which Profile grants it isn't known in the browser
+ * (`/api/me/access` names Profiles, not their Permissions), so every other one is offered and a switch that doesn't help says so.
+ */
+function SwitchProfile() {
+  const { m, format } = useI18n(messages);
+  const { access, switchProfile } = useAccess();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const others = access?.profiles.filter((p) => p.id !== access.activeProfile?.id) ?? [];
+  if (others.length === 0) return null;
+  return (
+    <div className="flex max-w-md flex-col items-center gap-2">
+      <p className="text-sm text-muted-foreground">{m.switchIntro}</p>
+      <div className="flex flex-wrap justify-center gap-2">
+        {others.map((p) => (
+          <Button
+            key={p.id}
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            data-testid={`page-switch-profile-${p.builtInKey ?? p.id}`}
+            onClick={() => {
+              setBusy(true);
+              setMessage(null);
+              void switchProfile(p.id).then((ok) => {
+                setBusy(false);
+                // On success the shell checks the page again: it opens, or this state stays and says the new Profile can't either.
+                setMessage(ok ? format(m.stillForbidden, { name: p.name }) : m.switchFailed);
+              });
+            }}
+          >
+            <Icon name="badge" size="sm" /> {format(m.switchTo, { name: p.name })}
+          </Button>
+        ))}
+      </div>
+      {message && (
+        <p role="status" className="text-sm">
+          {message}
+        </p>
+      )}
     </div>
   );
 }

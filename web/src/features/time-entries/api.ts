@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useApiClient } from "@/api/http";
 import { useCurrentUser } from "@/auth/current-user";
 import type { EntryCodes } from "@/features/ebilling/api";
-import { loadMyProfessional } from "@/shell/my-professional";
+import { loadMyProfessional, type MyProfessionalAnswer } from "@/shell/my-professional";
 
 /** Shapes of the Time Entries API (src/Modules/TimeExpense/Api/TimeEntryEndpoints.cs). Dates are yyyy-MM-dd. */
 /** A new Time Entry's billable flag when the User may not choose it (TimeEntryRules.DefaultBillable on the server). */
@@ -335,12 +335,15 @@ export async function loadMatter(api: ReturnType<typeof useApiClient>, id: strin
   };
 }
 
-/** The signed-in User's Professional: undefined while loading, null when the User has none (404). */
-export function useMyProfessional(): MyProfessional | null | undefined {
+/**
+ * The signed-in User's Professional: undefined while loading, null when the User has none (404), "failed" when the question
+ * failed (network, 5xx), which a page says as a failure, never as "no Professional".
+ */
+export function useMyProfessional(): MyProfessionalAnswer<MyProfessional> | undefined {
   const api = useApiClient();
   const { user, tenant } = useCurrentUser();
   const { login } = user;
-  const [me, setMe] = useState<MyProfessional | null | undefined>(undefined);
+  const [me, setMe] = useState<MyProfessionalAnswer<MyProfessional> | undefined>(undefined);
   useEffect(() => {
     if (!login) return;
     let current = true;

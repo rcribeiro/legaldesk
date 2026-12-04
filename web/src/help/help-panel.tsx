@@ -13,6 +13,7 @@ import { playableTour } from "./find-target";
 import { isSafeHref, parseMarkdown, section, type Block, type Inline } from "./markdown";
 import { helpMessages } from "./messages";
 import { SINGLE_KEY_PREFERENCE } from "./types";
+import { tourUnavailableMessages, tourUnavailableReason, type TourUnavailableReason } from "./panel-messages";
 
 type FieldHelp = { id: string; label: string; help: string; required: boolean };
 
@@ -36,14 +37,33 @@ export function HelpPanel() {
   const preferences = usePreferences();
   const singleKeys = preferences.values[SINGLE_KEY_PREFERENCE] !== "off";
   const { m, format, locale } = useI18n(helpMessages);
+  const { m: um } = useI18n(tourUnavailableMessages);
   const [fields, setFields] = useState<FieldHelp[]>([]);
   // The tours with a step on screen, read when the panel opens or the page's tours arrive (a no-access page has none: its tour
   // is disabled, with why).
   const tours = current?.tours;
-  const playable = useMemo(
-    () => new Set(helpOpen ? (tours ?? []).filter((t) => playableTour(t.steps)).map((t) => t.id) : []),
-    [helpOpen, tours],
+  // Read again while the panel is open and a tour can't play yet: a page still loading behind the panel becomes playable,
+  // and the reason follows what the page says (no access, no Professional, failed, or still loading).
+  const [check, setCheck] = useState(0);
+  const { playable, unavailable } = useMemo(
+    () => ({
+      playable: new Set(helpOpen ? (tours ?? []).filter((t) => playableTour(t.steps)).map((t) => t.id) : []),
+      unavailable: helpOpen ? tourUnavailableReason() : ("loading" as TourUnavailableReason),
+    }),
+    // `check` re-reads the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [helpOpen, tours, check],
   );
+  const someUnplayable = !!tours?.some((t) => !playable.has(t.id));
+  useEffect(() => {
+    if (!helpOpen || !someUnplayable) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      setCheck((c) => c + 1);
+      if (++tries >= 20) window.clearInterval(timer);
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [helpOpen, someUnplayable]);
   const [resetDone, setResetDone] = useState(false);
 
   const [doc, setDoc] = useState<{ key: string; text: string } | null>(null);
@@ -136,9 +156,9 @@ export function HelpPanel() {
                       : m.playTour}
                   </Button>
                 ))}
-                {current.tours.some((t) => !playable.has(t.id)) && (
-                  <p id="help-tour-unavailable" className="text-xs text-muted-foreground">
-                    {m.tourUnavailable}
+                {someUnplayable && (
+                  <p id="help-tour-unavailable" className="text-xs text-muted-foreground" data-reason={unavailable}>
+                    {um[unavailable]}
                   </p>
                 )}
               </section>

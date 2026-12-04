@@ -175,6 +175,6 @@ test("a User without configuration.manage sees why Configurações is closed, an
   await page.getByRole("button", { name: "Ajuda" }).click();
   const play = page.getByTestId("help-panel").getByRole("button", { name: "Ver o tour" });
   await expect(play).toBeDisabled();
-  await expect(play).toHaveAccessibleDescription(/Nada desta página para mostrar com o seu acesso/);
+  await expect(play).toHaveAccessibleDescription(/seu perfil ativo não abre esta página/);
   await expect(page.getByTestId("guided-tour")).toHaveCount(0);
 });

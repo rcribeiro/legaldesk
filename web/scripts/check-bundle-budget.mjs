@@ -4,6 +4,8 @@
 //   before route splitting). The number only goes down: lower ENTRY_BUDGET when the entry shrinks; raising it needs a
 //   reason in the PR (efficiency audit §11, ratchet rule). 2026-12-01: 195.2 → 174.3 kB gzip when the Guided Tours left
 //   the entry (the help registry maps pages to guides through the route table; each guide's tour.json loads with its page).
+//   2026-12-03: 177.9 → 161.7 kB gzip when the help panel (and its Markdown reader), the tour runner, the export toasts' text
+//   and the Profiles screens' messages left the entry; budget lowered to 170 kB, keeping ~8 kB of headroom.
 // - Home Dashboard (docs/specs/home-dashboard.md §7): the JavaScript only the Home Dashboard route loads (its lazy chunk
 //   with Recharts, and the chunks only it imports) stays at or under 150 kB gzip.
 // - Local development only: nothing under src/dev/ (the demo Users' "sign in as" list, App.tsx) and no demo login is in a
@@ -16,7 +18,7 @@ import { gzipSync } from "node:zlib";
 import { build } from "vite";
 
 const BUDGET = 150 * 1024;
-const ENTRY_BUDGET = 178 * 1024;
+const ENTRY_BUDGET = 170 * 1024;
 const outDir = mkdtempSync(join(tmpdir(), "legaldesk-bundle-"));
 try {
   const result = await build({ logLevel: "silent", build: { outDir, emptyOutDir: true, write: false } });

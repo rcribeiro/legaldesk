@@ -95,7 +95,7 @@ Click a run to open the migration report.
 
 The first time you open a page, a **guided tour** shows what's on it. Skip it whenever you like; it won't show again. The **Help** (?) button at the top replays the tour and shows the page's guide and each field's help. In a long guide, help opens at **About this page**; **Show the full guide** shows the rest. **Show the tours again** makes every page show its tour on your next visit.
 
-A page your active role can't open shows **No access**, with the permission it needs and what to do: switch to another of your roles at the top right, or ask an administrator to add it to one of your roles. A page about your own time (Vacations, Shared entries) says when you don't have a timekeeper record yet. On those pages the tour is disabled under **Help**: it points at what is on screen, and there is nothing there to show with your access.
+A page your active role can't open shows **No access**, with the permission it needs and what to do: if you have other roles, a **Switch to** button for each one switches right there, and the page opens if the new role has the permission (if it doesn't, the page says so); switching is also at the top right. If none of your roles has the permission, ask an administrator to add it to one of them. A page about your own time (Timesheet, Vacations, Shared entries) says when you don't have a timekeeper record yet, and if your record couldn't be read at that moment, it says the page couldn't be loaded: try again in a moment. On those pages the tour is disabled under **Help**, with the reason: it points at what is on screen, and there is nothing there to show. While the page is still loading, the tour becomes available as soon as it finishes.
 
 ## Sign in
 
