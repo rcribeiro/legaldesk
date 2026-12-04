@@ -3,11 +3,15 @@ import { test } from "node:test";
 
 import type { PrebillLine } from "./api.ts";
 import {
+  holds,
+  isCellField,
   keptFields,
   parseMinutes,
   refusals,
   replaceLines,
+  readTyped,
   reviewBody,
+  valueOfField,
   whyNot,
   type EditContext,
 } from "./line-edits.ts";
@@ -123,4 +127,27 @@ test("back to original needs any one field's Permission; the kept fields are gat
     ]),
     { fields: ["workedOn", "activityTypeId"], lines: 2 },
   );
+});
+
+test("a cell's text is read as the field's value, or says why not", () => {
+  const l = line({ day: "2025-03-04", minutes: 60, productiveMinutes: null, narrative: "Pesquisa fictícia" });
+  assert.deepEqual(readTyped("billable", "1,5", l, "dmy"), { value: { minutes: 90 } });
+  assert.deepEqual(readTyped("billable", "0", l, "dmy"), { value: { minutes: 0 } });
+  assert.deepEqual(readTyped("billable", "abc", l, "dmy"), { error: "invalidTime" });
+  assert.deepEqual(readTyped("productive", "", l, "dmy"), { value: { minutes: null } });
+  assert.deepEqual(readTyped("day", "15", l, "dmy"), { value: { day: "2025-03-15" } });
+  assert.deepEqual(readTyped("day", "32", l, "dmy"), { error: "invalidDay" });
+  assert.deepEqual(readTyped("narrative", "  ", l, "dmy"), { error: "blank" });
+  assert.deepEqual(readTyped("narrative", " Nova ", l, "dmy"), { value: { narrative: "Nova" } });
+});
+
+test("a field's value is what Ctrl+D copies, and a line holding it has nothing to save", () => {
+  const l = line({ day: "2025-03-04", minutes: 60, billedAsId: "p9", activityTypeId: "t1", narrative: "x" });
+  assert.equal(isCellField("billable"), true);
+  assert.equal(isCellField("value"), false);
+  assert.deepEqual(valueOfField("billable", l), { minutes: 60 });
+  assert.deepEqual(valueOfField("billedAs", l), { professionalId: "p9" });
+  assert.equal(holds("activity", l, { activityTypeId: "t1" }), true);
+  assert.equal(holds("billable", l, { minutes: 90 }), false);
+  assert.equal(holds("day", l, valueOfField("day", l)), true);
 });

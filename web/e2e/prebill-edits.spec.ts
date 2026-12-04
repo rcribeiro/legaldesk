@@ -4,8 +4,8 @@ import { hourlyPrebill } from "./prebill-fixture";
 import { signIn } from "./sign-in";
 
 /**
- * Review edits on a Pre-bill's lines (docs/specs/prebill-review.md §3.4, §3.15, plan step 8): the Faturista cuts an hour to half an
- * hour in its cell (the banner shows the matter's amount before and after, the line is marked changed), marks it non-billable with N
+ * Review edits on a Pre-bill's lines (docs/specs/prebill-review.md §3.4, §3.15, plan step 8; prebill-review-ux-v2 §4): the Faturista
+ * cuts an hour to half an hour in its cell (the banner shows the matter's amount before and after, the line is marked changed), marks it non-billable with N
  * (struck through, out of the totals), and puts it back with *Voltar ao original*. An hourly arrangement set up through the API with
  * an administrator's session, in March 2025, with unique names. Synthetic data only.
  */
@@ -25,18 +25,19 @@ test("the Faturista edits a line's time in place, marks it non-billable from the
   await expect(lines).toHaveCount(2);
   const first = lines.first();
 
-  // The time in its cell: 1:00 → 0:30. The matter goes from R$ 800,00 to R$ 600,00 and the line says it was changed.
-  await first.getByTestId("line-minutes").click();
-  await page.getByRole("textbox", { name: /Tempo revisado de/ }).fill("0:30");
+  // The time in its cell (a double-click opens it): 1:00 → 0:30. The matter goes from R$ 800,00 to R$ 600,00 and the line says
+  // it was changed.
+  await first.locator("[data-column='billable']").dblclick();
+  await page.getByRole("textbox", { name: /Tempo revisado/ }).fill("0:30");
   await page.keyboard.press("Enter");
   const message = page.getByTestId("lines-message");
-  await expect(message).toContainText("Alterar tempo revisado salvo em 1 lançamento(s)");
+  await expect(message).toContainText("Tempo revisado (cobrado) salvo");
   await expect(message).toContainText("800,00");
   await expect(message).toContainText("600,00");
   await expect(first.getByTestId("line-edited")).toBeVisible();
 
-  // N on the focused line: non-billable, kept on the list struck through.
-  await page.getByRole("grid").focus();
+  // N on the focused line (Enter went a row down: a click brings the focus back): non-billable, kept on the list struck through.
+  await first.locator("[data-column='situation']").click();
   await page.keyboard.press("n");
   await expect(message).toContainText("Marcar como não cobrável salvo em 1 lançamento(s)");
   await expect(first).toHaveAttribute("data-state", "NonBillable");

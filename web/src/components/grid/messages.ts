@@ -22,6 +22,10 @@ export const gridMessages = defineMessages({
     columns: "Colunas",
     columnsTitle: "Mostrar ou ocultar colunas opcionais",
     columnsHint: "Colunas opcionais",
+    comboSearch: "Digite para filtrar",
+    comboNone: "Nada encontrado para “{query}”.",
+    comboCurrent: "(atual)",
+    saving: "Salvando…",
   },
   en: {
     loadingRow: "Loading…",
@@ -43,6 +47,10 @@ export const gridMessages = defineMessages({
     columns: "Columns",
     columnsTitle: "Show or hide optional columns",
     columnsHint: "Optional columns",
+    comboSearch: "Type to filter",
+    comboNone: "Nothing matches “{query}”.",
+    comboCurrent: "(current)",
+    saving: "Saving…",
   },
   es: {
     loadingRow: "Cargando…",
@@ -64,5 +72,9 @@ export const gridMessages = defineMessages({
     columns: "Columnas",
     columnsTitle: "Mostrar u ocultar columnas opcionales",
     columnsHint: "Columnas opcionales",
+    comboSearch: "Escribe para filtrar",
+    comboNone: "No hay resultados para “{query}”.",
+    comboCurrent: "(actual)",
+    saving: "Guardando…",
   },
 });

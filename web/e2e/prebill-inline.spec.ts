@@ -1,0 +1,131 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { hourlyPrebill } from "./prebill-fixture";
+import { accessToken, signIn } from "./sign-in";
+
+/**
+ * Inline editing in the review grid (docs/specs/prebill-review-ux-v2.md §4, §13.4; build step 4), as diego.billing (Faturista): a
+ * time typed straight into its cell (type-to-edit) and saved with Tab, with Desfazer; a refusal shown under its cell; the Activity
+ * Type changed in its combobox; Ctrl+D copying a time to a checked line; a Billing-Reviewed line read only until "Desfazer revisão
+ * e editar". An hourly arrangement with two 1-hour entries at R$ 400,00, set up through the API by ana.admin, plus a second Activity
+ * Type with a unique name. Synthetic data only.
+ */
+
+async function setUp(page: Page, browser: import("@playwright/test").Browser) {
+  const admin = await browser.newPage();
+  await signIn(admin, "ana.admin");
+  const fixture = await hourlyPrebill(admin);
+  const name = `Reunião inline ${Date.now() % 100_000_000}`;
+  const created = await admin.request.post("/api/activity-types", {
+    headers: { Authorization: `Bearer ${await accessToken(admin)}` },
+    data: { name },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  await admin.close();
+  await signIn(page, "diego.billing");
+  await page.goto(`/prebills/${fixture.prebillId}/matters/${fixture.matterId}`);
+  await expect(page.getByTestId("prebill-line")).toHaveCount(2);
+  return { ...fixture, activityName: name };
+}
+
+test.describe("at 1366×768", () => {
+  test.use({ viewport: { width: 1366, height: 768 } });
+
+  test("Diego types a time, changes the activity, sees a refusal in its cell, fills down with Ctrl+D and edits a reviewed line", async ({
+    browser,
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const { activityName } = await setUp(page, browser);
+    const lines = page.getByTestId("prebill-line");
+    const first = lines.first();
+    const second = lines.nth(1);
+    const cell = (line: typeof first, id: string) => line.locator(`[data-column='${id}']`);
+    const message = page.getByTestId("lines-message");
+    const grid = page.getByRole("grid");
+
+    // Type-to-edit: a digit on the focused Revis. cell opens it with that digit; Tab saves and goes to Prod.
+    await cell(first, "billable").click();
+    await page.keyboard.press("0");
+    await page.keyboard.type(",5");
+    await page.keyboard.press("Tab");
+    await expect(message).toContainText("Tempo revisado (cobrado) salvo");
+    await expect(message).toContainText("800,00");
+    await expect(message).toContainText("600,00");
+    await expect(first.getByTestId("line-minutes")).toHaveText("0,50");
+    await expect(grid).toHaveAttribute("aria-activedescendant", (await cell(first, "productive").getAttribute("id"))!);
+
+    // Desfazer puts the time back.
+    await page.getByTestId("lines-undo").click();
+    await expect(first.getByTestId("line-minutes")).toHaveText("1,00");
+
+    // A refusal comes back in the cell: productive time above the time worked.
+    await cell(first, "productive").click();
+    await page.keyboard.press("5");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("cell-refusal")).toContainText("o tempo produtivo não pode passar do trabalhado");
+    await expect(first.getByTestId("line-productive")).not.toHaveText("5,00");
+
+    // The Activity Type in its combobox: type part of the name, Enter chooses.
+    await cell(first, "activity").dblclick();
+    const combo = page.getByRole("combobox", { name: /Tipo de atividade/ });
+    await expect(combo).toBeFocused();
+    await combo.fill(activityName.slice(0, 18));
+    await expect(page.getByTestId("cell-combo-option").first()).toContainText(activityName);
+    await page.keyboard.press("Enter");
+    await expect(first.getByTestId("line-activity")).toHaveText(activityName);
+    await expect(message).toContainText("Tipo de atividade salvo");
+
+    // Ctrl+D: check the second line, focus the first line's time (1,5 typed there) and copy it down.
+    await cell(first, "billable").click();
+    await page.keyboard.type("1,5");
+    await page.keyboard.press("Enter");
+    await expect(first.getByTestId("line-minutes")).toHaveText("1,50");
+    await page.keyboard.press(" ");
+    await expect(second).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Control+d");
+    await expect(message).toContainText("salvo em 1 lançamento(s)");
+    await expect(second.getByTestId("line-minutes")).toHaveText("1,50");
+
+    // A Billing-Reviewed line is read only; "Desfazer revisão e editar" opens its cell in one step.
+    await page.keyboard.press("Escape");
+    await cell(first, "billable").click();
+    await page.keyboard.press("r");
+    await expect(first.getByTestId("line-reviewed")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("cell-reviewed")).toContainText("marcado como revisado");
+    await page.getByTestId("cell-undo-review").click();
+    const editor = page.getByRole("textbox", { name: /Tempo revisado/ });
+    await expect(editor).toBeFocused();
+    await expect(first.getByTestId("line-reviewed")).toHaveCount(0);
+    await editor.fill("2");
+    await page.keyboard.press("Enter");
+    await expect(first.getByTestId("line-minutes")).toHaveText("2,00");
+  });
+});
+
+test.describe("at 390 px (a phone)", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("Diego taps a time twice, types it and saves; the page doesn't scroll", async ({ browser, page }) => {
+    test.setTimeout(180_000);
+    await setUp(page, browser);
+    const first = page.getByTestId("prebill-line").first();
+    const billable = first.locator("[data-column='billable']");
+    await billable.click();
+    await billable.click();
+    const editor = page.getByRole("textbox", { name: /Tempo revisado/ });
+    await expect(editor).toBeFocused();
+    await editor.fill("0:30");
+    await page.keyboard.press("Enter");
+    await expect(first.getByTestId("line-minutes")).toHaveText("0,50");
+    await expect(page.getByTestId("lines-message")).toContainText("Tempo revisado (cobrado) salvo");
+    await expect(page.getByTestId("pager-position")).toBeInViewport();
+    const overflow = await page.evaluate(() => {
+      const main = document.getElementById("main")!;
+      return main.scrollHeight - main.clientHeight;
+    });
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+});
