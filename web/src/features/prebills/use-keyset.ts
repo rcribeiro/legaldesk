@@ -10,7 +10,8 @@ import { useGet } from "./use-get";
  * cursors. `path` already carries its query; a new `path` (another sort, another Payor) starts again at the first page. `path`
  * null fetches nothing (a tab not shown, a panel closed).
  */
-export function useKeyset<T>(path: string | null, version: unknown = 0) {
+/** `E`: what the page carries beside its items (e.g. the Professionals summary's totals). */
+export function useKeyset<T, E extends object = object>(path: string | null, version: unknown = 0) {
   const [cursors, setCursors] = useState<CursorStack>([]);
   const [base, setBase] = useState(path);
   if (base !== path) {
@@ -20,7 +21,7 @@ export function useKeyset<T>(path: string | null, version: unknown = 0) {
 
   const after = cursorStack.current(cursors);
   const separator = path?.includes("?") ? "&" : "?";
-  const page = useGet<Page<T>>(
+  const page = useGet<Page<T> & E>(
     path === null ? null : after ? `${path}${separator}after=${encodeURIComponent(after)}` : path,
     version,
   );

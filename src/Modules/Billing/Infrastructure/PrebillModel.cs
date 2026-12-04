@@ -91,6 +91,19 @@ internal static class PrebillModel
         group.Property(g => g.ValueSum).HasPrecision(38, 10); // exact: never rounded (§3.1)
         Money(group.Property(g => g.Amount));
 
+        // The per-Professional totals (ux-v2 §3.1): one row per section, billed-as, Category, rate and exchange rate, kept by difference.
+        var professional = modelBuilder.Entity<PrebillProfessionalTotal>();
+        professional.ToTable(context.PortableTable("prebill_professional_total"));
+        professional.Property(t => t.Id).ValueGeneratedNever();
+        professional.HasOne<Prebill>().WithMany().HasForeignKey(t => t.PrebillId).OnDelete(DeleteBehavior.Cascade);
+        professional.Ignore(t => t.Key);
+        professional.HasIndex(t => new { t.PrebillId, t.MatterPosition }); // the tab's sum and an edit's sections (§11)
+        professional.Property(t => t.Rate).HasPrecision(24, 10);
+        professional.Property(t => t.RateCurrency).HasMaxLength(3);
+        professional.Property(t => t.Factor).HasPrecision(18, 10);
+        professional.Property(t => t.Lines).HasPortableName(context, "line_count");
+        professional.Property(t => t.ValueSum).HasPrecision(38, 10); // exact: never rounded
+
         var totals = modelBuilder.Entity<PrebillTotalsRow>();
         totals.ToTable(context.PortableTable("prebill_totals"));
         totals.HasKey(t => t.PrebillId);

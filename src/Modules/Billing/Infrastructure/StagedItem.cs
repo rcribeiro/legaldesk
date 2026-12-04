@@ -30,6 +30,9 @@ internal sealed class StagedItem
     /// <summary>A Minimum or Excess Period's first day, set by the unit (billing-methods-m3.md §3.3); null otherwise.</summary>
     public DateOnly? RoundingPeriod { get; private set; }
 
+    /// <summary>The entry's Worked Time, kept on its Pre-bill line for the per-Professional summary.</summary>
+    public int? WorkedMinutes { get; private set; }
+
     public static void Configure(ModelBuilder modelBuilder, DbContext context)
     {
         var stage = modelBuilder.Entity<StagedItem>();

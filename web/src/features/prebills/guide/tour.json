@@ -385,6 +385,34 @@
           "optional": true
         },
         {
+          "target": "[data-tour='prebill-professionals-table']",
+          "title": {
+            "pt-BR": "Resumo por profissional",
+            "en": "Timekeeper summary",
+            "es": "Resumen por profesional"
+          },
+          "body": {
+            "pt-BR": "Na aba Profissionais: categoria, valor-hora, horas trabalhadas e revisadas, o valor de cada uma e a parte de cada profissional no total, com a linha de total da pré-fatura inteira.",
+            "en": "On the Timekeepers tab: classification, rate, hours worked and billable hours, the amount of each and each timekeeper's share of the total, with a total row for the whole pre-bill.",
+            "es": "En la pestaña Profesionales: categoría, tarifa, horas trabajadas y facturables, el importe de cada una y la parte de cada profesional en el total, con la fila de total de toda la prefactura."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='prebill-professionals-export']",
+          "title": {
+            "pt-BR": "Exportar profissionais",
+            "en": "Export timekeepers",
+            "es": "Exportar profesionales"
+          },
+          "body": {
+            "pt-BR": "Uma planilha com as linhas do resumo por profissional, na mesma ordem.",
+            "en": "A spreadsheet of the timekeeper summary's rows, in the same order.",
+            "es": "Una planilla con las filas del resumen por profesional, en el mismo orden."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='prebill-export']",
           "title": {
             "pt-BR": "Exportar lançamentos",

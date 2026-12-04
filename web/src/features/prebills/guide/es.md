@@ -133,12 +133,30 @@ La prefactura abre en una sola pantalla de trabajo, que ocupa toda la ventana y 
 
 Las otras pestañas usan el mismo centro:
 
-- **Profesionales**: las horas y el importe de cada profesional, por tarifa.
+- **Profesionales**: el resumen por profesional de toda la prefactura (mira abajo).
 - **Pagadores**: mira arriba.
 - **Instrucciones**: las instrucciones a facturación y los textos de la factura (ver abajo).
 - **Historial**: lo que pasó con la prefactura, del más reciente al más antiguo; **Cargar más** trae los anteriores.
 
 La pantalla trae una página por vez de cada pestaña, para seguir rápida aun en una prefactura con cientos de asuntos y pagadores.
+
+### Resumen por profesional
+
+La pestaña **Profesionales** muestra, para cada profesional con horas facturables en la prefactura, una fila por **categoría** y por **tarifa**: un profesional con dos tarifas (por ejemplo, porque cambió de categoría en el período) aparece en dos filas. Las filas se ordenan por categoría y, dentro de ella, por el nombre del profesional.
+
+- **Reg.**: cuántos registros facturables.
+- **Trabajado** y **Total trabajado**: el tiempo que el profesional registró y ese tiempo a la misma tarifa.
+- **Facturable** y **Total facturable**: el tiempo que cobra esta prefactura, después de la revisión, y el importe de los registros a la tarifa.
+- **% del importe**: la parte del profesional en el total facturable.
+- **Total**: la suma de todos los profesionales de la prefactura, no solo de la página en pantalla.
+
+La categoría y la tarifa son las del registro en la prefactura (las de la generación, o las de su último cambio), no las de hoy. Los importes están en la moneda de la prefactura; una tarifa de una tabla en otra moneda aparece en la moneda de la tabla. Los registros no facturables quedan fuera del resumen, y las horas incluidas en un honorario fijo cuentan como horas con importe 0,00. Los descuentos no aparecen aquí: son del asunto y de la prefactura, y los ves en los totales del asunto.
+
+**Por qué el total de esta pestaña puede no coincidir con los honorarios de la prefactura.** El resumen suma solo los registros de horas, a su tarifa. Quedan fuera las cuotas de honorario fijo, los ajustes de mínimo y de excedente, los ajustes de tope y los descuentos: son del asunto o de la prefactura y aparecen en los totales del asunto. Además, el resumen redondea una vez por fila (profesional, categoría y tarifa), y los honorarios redondean por asunto, mes y grupo de cobro. Con tipo de cambio, o cuando el estudio guarda los importes de los registros sin redondear, los dos pueden diferir en algunos centavos.
+
+**Por qué el total trabajado puede diferir del facturable en un centavo, con las mismas horas.** Cuando el estudio redondea el importe de cada registro al centavo (lo habitual), el total facturable suma esos importes ya redondeados; el total trabajado multiplica las horas trabajadas sumadas por la tarifa y redondea una sola vez. Por ejemplo, tres registros de 10 minutos a $ 350,00 la hora valen $ 58,33 cada uno, $ 174,99 facturable; los mismos 30 minutos trabajados dan $ 175,00 trabajado.
+
+Si tu perfil no permite ver importes, la pestaña muestra solo las horas y los registros, una fila por profesional y categoría, con la columna **% de las horas** en lugar de **% del importe**. **Exportar profesionales** descarga una planilla con las mismas filas, en el mismo orden, con los importes solo para quien puede verlos.
 
 ## Revisar los asuntos
 

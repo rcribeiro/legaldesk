@@ -133,12 +133,30 @@ A pre-bill opens in one workspace that fills the window and doesn't scroll: only
 
 The other tabs use the same center:
 
-- **Timekeepers**: each timekeeper's hours and amount, by rate.
+- **Timekeepers**: the timekeeper summary of the whole pre-bill (see below).
 - **Payors**: see above.
 - **Instructions**: billing instructions and invoice texts (see below).
 - **History**: what happened to the pre-bill, newest first; **Load more** brings the earlier events.
 
 The page fetches one page of each tab at a time, so it stays fast even on a pre-bill with hundreds of matters and payors.
+
+### Timekeeper summary
+
+The **Timekeepers** tab shows, for every timekeeper with billable hours on the pre-bill, one row per **classification** and **rate**: a timekeeper with two rates (for example, after a change of classification during the period) shows on two rows. Rows are sorted by classification and then by the timekeeper's name.
+
+- **Entries**: how many billable entries.
+- **Worked** and **Worked amount**: the hours the timekeeper recorded, and those hours at the same rate.
+- **Billable** and **Billable amount**: the hours this pre-bill charges, after review, and the entries' amount at the rate.
+- **% of amount**: the timekeeper's share of the billable amount.
+- **Total**: the sum for every timekeeper on the pre-bill, not just the page on screen.
+
+The classification and rate are the entry's on the pre-bill (from when it was generated, or from the entry's last change), not today's. Amounts are in the pre-bill's currency; a rate from a rate table in another currency shows in that table's currency. Non-billable entries are left out of the summary, and hours covered by a fixed fee count as hours worth 0.00. Discounts don't show here: they belong to the matter and the pre-bill, and you see them in the matter's totals.
+
+**Why this tab's total may not match the pre-bill's fees.** The summary adds up time entries only, at their rates. It leaves out fixed-fee installments, minimum and excess adjustments, cap adjustments and discounts: those belong to the matter or the pre-bill and show in the matter's totals. The summary also rounds once per row (timekeeper, classification and rate), while the fees round per matter, month and billing group. With an exchange rate, or when the firm keeps entry amounts unrounded, the two can differ by a few cents.
+
+**Why the worked amount can differ from the billable amount by a cent, with the same hours.** When the firm rounds each entry's amount to the cent (the default), the billable amount adds up those rounded amounts; the worked amount multiplies the total hours worked by the rate and rounds once. For example, three 10-minute entries at $350.00 an hour are worth $58.33 each, $174.99 billable; the same 30 minutes worked come to $175.00 worked.
+
+If your profile can't view amounts, the tab shows only hours and entries, one row per timekeeper and classification, with a **% of hours** column instead of **% of amount**. **Export timekeepers** downloads a spreadsheet with the same rows in the same order, with amounts only for people who can see them.
 
 ## Review the matters
 

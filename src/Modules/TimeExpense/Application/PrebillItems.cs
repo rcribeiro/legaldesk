@@ -61,7 +61,8 @@ internal sealed class PrebillItems(TimeExpenseDbContext db, LegalDesk.Platform.C
                 .Select(e => new { e.Id, e.MatterId, e.WorkedOn, e.WorkedMinutes, e.BillableMinutesSet, e.ProfessionalId, e.BilledAsProfessionalId, e.ApprovalStatus, e.Version, e.BillingReviewStatus, e.DeferredUntil })
                 .ToListAsync(ct);
             page.AddRange(rows.Select(r => new PrebillTimeItem(
-                r.Id, r.MatterId, r.WorkedOn, r.BillableMinutesSet ?? r.WorkedMinutes, r.ProfessionalId, r.BilledAsProfessionalId, r.ApprovalStatus.ToString(), r.Version, r.BillingReviewStatus.ToString(), r.DeferredUntil)));
+                r.Id, r.MatterId, r.WorkedOn, r.BillableMinutesSet ?? r.WorkedMinutes, r.ProfessionalId, r.BilledAsProfessionalId, r.ApprovalStatus.ToString(), r.Version, r.BillingReviewStatus.ToString(), r.DeferredUntil,
+                r.WorkedMinutes)));
         }
 
         return page;
@@ -234,7 +235,7 @@ internal sealed class PrebillItems(TimeExpenseDbContext db, LegalDesk.Platform.C
     private static string Select(TimeExpenseDbContext c, Func<string, string> n) =>
         $"SELECT {n("e.id")}, {n("e.version")}, {n("e.matter_id")}, {n("e.worked_on")}, {ItemStage.MonthOf(c, n("e.worked_on"))}, {n("e.professional_id")}, {n("e.billed_as_professional_id")}, "
         + $"COALESCE({n("e.billable_minutes")}, {n("e.duration_minutes")}), {n("e.approval_status")}, {n("e.billing_review_status")}, "
-        + $"CASE WHEN {n("e.deferred_until")} IS NULL THEN {(c.IsOracle() ? "0" : "false")} ELSE {(c.IsOracle() ? "1" : "true")} END FROM {n("time_entry")} e";
+        + $"CASE WHEN {n("e.deferred_until")} IS NULL THEN {(c.IsOracle() ? "0" : "false")} ELSE {(c.IsOracle() ? "1" : "true")} END, {n("e.duration_minutes")} FROM {n("time_entry")} e";
 
     /// <summary>The same predicate as <see cref="Selectable(TimeExpenseDbContext)"/>, in SQL with parameters.</summary>
     private static string Selectable(Func<string, string> n, Func<object, string> p) =>

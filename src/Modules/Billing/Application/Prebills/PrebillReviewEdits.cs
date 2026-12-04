@@ -347,6 +347,7 @@ internal sealed class PrebillReviewEdits(
         // Levels 5-8: the valuations, the lines, and the layers.
         var terms = PrebillMathTerms.FromJson(header.MathTerms!);
         var changes = new List<(GroupedLine? Before, GroupedLine? After)>();
+        var professionalChanges = new List<(ProfessionalLine? Before, ProfessionalLine? After)>();
         var acted = ActedOn(action);
         var editedLines = new Dictionary<int, int>(); // by section position: lines edited now minus before (ux-v2 §8)
         void Count(PrebillLine line, bool was) =>
@@ -372,6 +373,7 @@ internal sealed class PrebillReviewEdits(
             {
                 var result = valued[line.SourceId].Result;
                 var currency = result.Currency ?? line.RateCurrency ?? header.Currency;
+                var counted = ProfessionalLine.Of(line);
                 var old = line.State == PrebillLineState.Billable
                     ? new GroupedLine(PrebillRecompute.KeyOf(terms, line.MatterId, line.BilledAsId ?? Guid.Empty, line.Rate ?? 0m, line.InvoiceCategoryId, line.RateCurrency ?? header.Currency, line.Factor, line.Day), line.Minutes ?? 0, line.Value)
                     : null;
@@ -385,6 +387,11 @@ internal sealed class PrebillReviewEdits(
                 if (old != @new)
                 {
                     changes.Add((old, @new));
+                }
+
+                if (ProfessionalLine.Of(line) is var countedNow && countedNow != counted)
+                {
+                    professionalChanges.Add((counted, countedNow));
                 }
             }
         }
@@ -403,6 +410,8 @@ internal sealed class PrebillReviewEdits(
         }
 
         var befores = sections.Values.ToDictionary(s => s.MatterId, s => new { s.FeesGross, s.Discounts, s.FeesNet });
+        // The per-Professional totals by difference, under the sections' locks, saved with the lines (ux-v2 §3.1).
+        await ProfessionalTotalWrites.ApplyAsync(db, prebillId, professionalChanges, now, ct);
         await db.SaveChangesAsync(ct);
         var applied = changes.Count > 0 ? await recompute.ApplyAsync(prebillId, changes, ct, editedLines) : await recompute.TouchAsync(prebillId, ct, editedLines);
         if (applied is not RecomputeDone recomputed)

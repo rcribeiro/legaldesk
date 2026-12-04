@@ -97,7 +97,8 @@ public sealed record PrebillDraftLine(
     Guid? ValuationId = null,
     string? Fingerprint = null,
     string? ReviewState = null,
-    string? Instalment = null);
+    string? Instalment = null,
+    int? WorkedMinutes = null);
 
 public sealed record PrebillDraftDiscount(
     Guid MatterId, Guid? PayorId, string Source, Guid? SourceId, string Label, decimal? Percent, decimal Base, decimal Amount, bool Itemised, int Position,

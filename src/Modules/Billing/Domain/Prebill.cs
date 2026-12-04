@@ -582,6 +582,13 @@ public sealed class PrebillLine
     /// <summary>The entry's Billable Time at generation (ADR-0053 §8).</summary>
     public int? Minutes { get; private set; }
 
+    /// <summary>
+    /// The entry's Worked Time when the line joined (prebill-review-ux-v2.md §3.1, the per-Professional summary's "Trabalhado"; LegalDesk 12
+    /// <c>FAT_PREFATURA_PROFISSIONAL.TEMPO_TRABALHADO</c>). A review never changes an entry's Worked Time, so it stays the entry's. Null
+    /// for lines that are not time.
+    /// </summary>
+    public int? WorkedMinutes { get; private set; }
+
     public decimal? Rate { get; private set; }
     public string? RateCurrency { get; private set; }
 
@@ -655,6 +662,7 @@ public sealed class PrebillLine
         CategoryId = line.CategoryId,
         InvoiceCategoryId = line.InvoiceCategoryId,
         Minutes = line.Minutes,
+        WorkedMinutes = line.WorkedMinutes,
         Rate = line.Rate,
         RateCurrency = line.RateCurrency,
         Value = line.Value,

@@ -26,7 +26,6 @@ import {
   type PrebillPayor,
   type PrebillPayorDetail,
   type PrebillPayorMatter,
-  type PrebillProfessional,
   type PrebillSectionRow,
 } from "./api";
 import { editMessages } from "./edit-messages";
@@ -413,48 +412,6 @@ export function SectionsTab({ prebill, amount, hours, me = null, onChanged }: Sh
           m={r}
         />
       )}
-    </div>
-  );
-}
-
-/** *Profissionais*: per billed-as Professional and rate, by name, 50 a page. */
-export function ProfessionalsTab({ prebill, amount, hours }: Shared) {
-  const { m, count } = useI18n(prebillMessages);
-  const amounts = prebill.totals !== null;
-  const keyset = useKeyset<PrebillProfessional>(`/api/prebills/${prebill.id}/professionals?pageSize=50`);
-  const rows = keyset.page.status === "ok" ? keyset.page.data.items : null;
-  if (keyset.page.status === "error") return <p className="text-sm text-destructive">{m.partError}</p>;
-  if (rows && rows.length === 0 && !keyset.hasPrevious)
-    return <EmptyState icon="person_off" title={m.professionalsEmpty} />;
-  return (
-    <div className="flex flex-col gap-2">
-      <Table scroll="page" data-testid="prebill-professionals">
-        <thead>
-          <tr>
-            <Th>{m.lineProfessional}</Th>
-            {amounts && <Th className="text-right">{m.lineRate}</Th>}
-            <Th className="text-right">{m.linesCol}</Th>
-            <Th className="text-right">{m.hours}</Th>
-            {amounts && <Th className="text-right">{m.lineValue}</Th>}
-          </tr>
-        </thead>
-        <tbody>
-          {!rows && <SkeletonRows columns={amounts ? 5 : 3} rows={5} />}
-          {rows?.map((p, n) => (
-            // One row per Professional without amounts, per Professional and rate with them: the place on the page keeps keys unique.
-            <tr key={`${p.professionalId}:${n}`}>
-              <Td>{p.name ? `${p.initials ?? ""} · ${p.name}` : "—"}</Td>
-              {amounts && (
-                <Td className="text-right tabular-nums">{amount(p.rate, p.rateCurrency ?? prebill.currency)}</Td>
-              )}
-              <Td className="text-right tabular-nums">{count(p.lines)}</Td>
-              <Td className="text-right tabular-nums">{hours(p.minutes)}</Td>
-              {amounts && <Td className="text-right tabular-nums">{amount(p.value)}</Td>}
-            </tr>
-          ))}
-        </tbody>
-      </Table>
-      <Pager m={m} keyset={keyset} />
     </div>
   );
 }

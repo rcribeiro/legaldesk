@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LegalDesk.Modules.Billing.Application.Prebills;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Platform.Tenancy;
@@ -37,7 +38,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         ["lines"] = 80_000,
         ["payors"] = 15_000,
         ["payor-matters"] = 15_000,
-        ["professionals"] = 15_000,
+        ["professionals"] = 25_000, // 50 rows with Category, Worked Time, both values and share, and the totals (prebill-review-ux-v2 §11)
         ["history"] = 30_000,
         ["lines-summary"] = 20_000, // a row count per section (≈ 30 B each, ≤ 500 sections)
         ["edit-choices"] = 150_000, // ≤ 200 Activity Types and ≤ 2,000 Professionals (prebill-review-ux-v2 §11 "Browser memory")
@@ -158,12 +159,27 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.Equal((50, 30), (professionals["items"]!.AsArray().Count, rest["items"]!.AsArray().Count));
         Assert.Equal(Sections * LinesPerSection, professionals["items"]!.AsArray().Concat(rest["items"]!.AsArray()).Sum(p => (int)p!["lines"]!));
         AssertNoAmount((string)professionals["next"]!);
+        // The totals of every row on each page: Billable and Worked Time, billed value (400 and 350 alternate) and the worked value at the
+        // same rates; the shares add up to about 100.
+        var totals = professionals["totals"]!;
+        var billed = Sections * (LinesPerSection / 2 * 400m + (LinesPerSection - (LinesPerSection / 2)) * 350m);
+        Assert.Equal((Sections * LinesPerSection * 60, Sections * LinesPerSection * 75, billed, billed * 75 / 60),
+            ((int)totals["minutes"]!, (int)totals["workedMinutes"]!, (decimal)totals["value"]!, (decimal)totals["workedValue"]!));
+        Assert.Equal(JsonSerializer.Serialize(totals), JsonSerializer.Serialize(rest["totals"]));
+        Assert.InRange(professionals["items"]!.AsArray().Concat(rest["items"]!.AsArray()).Sum(p => (decimal)p!["share"]!), 99.5m, 100.5m);
 
         // The totals row's summary: a User who may not see the Pre-bill gets 403 (no count gives it away)...
         var stranger = api.CreateClient().As("bruno.lawyer", tenant, "user");
         var refusedSummary = await stranger.GetAsync($"/api/prebills/{id}/lines/summary", ct);
         Assert.Equal(HttpStatusCode.Forbidden, refusedSummary.StatusCode);
         Assert.Contains("prebill-not-visible", await refusedSummary.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        // ...nor through an Export: the Pre-bill's lines, its per-Professional summary, or a batch's lines (exports follow the screens).
+        foreach (var (list, query) in new[] { ("prebill-lines", $"prebillId={id}"), ("prebill-professionals", $"prebillId={id}"), ("prebill-lines", $"batchId={Guid.NewGuid()}") })
+        {
+            var refusedExport = await stranger.PostAsJsonAsync("/api/exports", new { list, query }, ct);
+            Assert.Equal(HttpStatusCode.BadRequest, refusedExport.StatusCode);
+            Assert.Contains("prebill-not-visible", await refusedExport.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        }
 
         // Without billing.view-amounts: one row per Professional (40), no rate anywhere, the cursor neither.
         var lawyer = await WithoutAmountsAsync(api, tenant, ct);
@@ -174,7 +190,9 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.Equal((Sections * LinesPerSection, Sections * LinesPerSection * 60, Sections), ((int)noValue["rows"]!, (int)noValue["minutes"]!, noValue["sections"]!.AsArray().Count));
         var hidden = (await lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/professionals?pageSize=25", ct))!;
         Assert.Equal(25, hidden["items"]!.AsArray().Count);
-        Assert.All(hidden["items"]!.AsArray(), p => Assert.Equal((null, null), ((decimal?)p!["rate"], (decimal?)p["value"])));
+        Assert.All(hidden["items"]!.AsArray(), p => Assert.Equal((null, null, null), ((decimal?)p!["rate"], (decimal?)p["value"], (decimal?)p["workedValue"])));
+        Assert.Equal((null, null), ((decimal?)hidden["totals"]!["value"], (decimal?)hidden["totals"]!["workedValue"]));
+        Assert.All(hidden["items"]!.AsArray(), p => Assert.NotNull((decimal?)p!["share"])); // of the hours: tells no amount
         AssertNoAmount((string)hidden["next"]!);
         var hiddenRest = (await lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/professionals?pageSize=25&after={hidden["next"]}", ct))!;
         Assert.Equal((15, (string?)null), (hiddenRest["items"]!.AsArray().Count, (string?)hiddenRest["next"]));
@@ -430,13 +448,13 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.Equal(new[] { ids[1].Count, ids[2].Count }, summary["sections"]!.AsArray().Select(s => (int)s!["rows"]!));
     }
 
-    /// <summary>A cursor decodes to a Professional and an ordinal: neither rate is in it.</summary>
+    /// <summary>A cursor decodes to a Professional, a Category (or "-") and an ordinal: neither rate is in it.</summary>
     private static void AssertNoAmount(string cursor)
     {
         var text = System.Text.Encoding.UTF8.GetString(Microsoft.AspNetCore.WebUtilities.Base64UrlTextEncoder.Decode(cursor));
-        // An id and a position, nothing else; the amounts (rates 400 and 350) could only hide in the position part, never in the id's
+        // Two ids and a position, nothing else; the amounts (rates 400 and 350) could only hide in the position part, never in the ids'
         // hex, which may contain any digits.
-        var match = System.Text.RegularExpressions.Regex.Match(text, "^[0-9a-f]{32}\\.([0-9]+)$");
+        var match = System.Text.RegularExpressions.Regex.Match(text, "^[0-9a-f]{32}\\.(?:[0-9a-f]{32}|-)\\.([0-9]+)$");
         Assert.True(match.Success, text);
         Assert.DoesNotContain("400", match.Groups[1].Value, StringComparison.Ordinal);
         Assert.DoesNotContain("350", match.Groups[1].Value, StringComparison.Ordinal);
@@ -502,6 +520,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
             coverage = Enumerable.Range(0, Sections).Select(_ => new { matterId = Guid.NewGuid(), itemKind = "Fees", fromMonth = "2026-01-01", toMonth = (string?)null, percent = (decimal?)null }),
         });
         var professionals = Enumerable.Range(0, 40).Select(_ => Guid.NewGuid()).ToList();
+        var categories = new[] { Guid.NewGuid(), Guid.NewGuid() }; // one per Professional, so the rows stay one per Professional and rate
 
         await using var scope = api.Services.CreateTenantScope(tenant);
         var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
@@ -530,7 +549,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
                 var billedAs = professionals[(m + l) % professionals.Count];
                 db.PrebillLines.Add(PrebillLine.Create(prebill.Id, m + 1, l + 1, new PrebillDraftLine(
                     PrebillLineKind.Time, Guid.NewGuid(), matterId, new DateOnly(2026, 10, 1 + (l % 28)), rate, Minutes: 60, Rate: rate, RateCurrency: "BRL",
-                    BilledAsId: billedAs, ReviewState: "Approved/Pending"), now));
+                    BilledAsId: billedAs, CategoryId: categories[(m + l) % professionals.Count % 2], ReviewState: "Approved/Pending", WorkedMinutes: 75), now));
                 var key = new PrebillGroupKey(matterId, billedAs, rate, null, "BRL", 1m, new DateOnly(2026, 10, 1), null);
                 var sum = groups.GetValueOrDefault(key);
                 groups[key] = (sum.Lines + 1, sum.Value + rate);
@@ -556,6 +575,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         }
 
         await db.SaveChangesAsync(ct);
+        await ProfessionalTotalWrites.RebuildAsync(db, prebill.Id, ct); // as generation stores them (ux-v2 §3.1)
         return prebill.Id;
     }
 }

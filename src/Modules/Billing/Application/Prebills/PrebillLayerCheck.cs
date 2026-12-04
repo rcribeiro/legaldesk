@@ -12,7 +12,8 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// a full run of the money function over the groups. It should never find any drift; when it does, it logs an error (the Operations
 /// alert) and repairs: groups rebuilt from the lines, then the re-spread queued, which rewrites what differs. It also queues the
 /// re-spread of a Pre-bill whose dirty generation has no job (a worker died between the commit and the queue), sets again a section's
-/// edited-line count that differs from its lines (prebill-review-ux-v2 §8), backfills the groups of
+/// edited-line count that differs from its lines (prebill-review-ux-v2 §8), rebuilds per-Professional totals that differ from the lines
+/// (ux-v2 §3.1), backfills the groups of
 /// Pre-bills generated before they were kept, and purges the review requests older than 7 days (§3.8.3).
 /// Memory: one Pre-bill at a time; its lines are streamed into their groups (≈ 25,000 at the target), never held.
 /// </summary>
@@ -84,6 +85,7 @@ internal sealed partial class PrebillLayerCheck(
     private async Task<bool> CheckAsync(Guid prebillId, Guid arrangementId, string? mathTerms, CancellationToken ct)
     {
         var editedDrift = await CheckEditedLinesAsync(prebillId, ct);
+        editedDrift |= await CheckProfessionalTotalsAsync(prebillId, ct);
         var terms = mathTerms is null ? null : PrebillMathTerms.FromJson(mathTerms);
         var fromLines = await GroupsFromLinesAsync(prebillId, terms, ct);
         var stored = await db.PrebillGroups.AsNoTracking().Where(g => g.PrebillId == prebillId)
@@ -182,6 +184,37 @@ internal sealed partial class PrebillLayerCheck(
         return again.Count > 0;
     }
 
+    /// <summary>
+    /// The per-Professional totals (ux-v2 §3.1) against an aggregate of the lines: when they differ, rebuilt from the lines under every
+    /// section's lock (position order), compared again inside that transaction so an edit either committed before or waits. True when it
+    /// repaired.
+    /// </summary>
+    private async Task<bool> CheckProfessionalTotalsAsync(Guid prebillId, CancellationToken ct)
+    {
+        if (Same(await ProfessionalTotalWrites.FromLinesAsync(db, prebillId, ct), await ProfessionalTotalWrites.StoredAsync(db, prebillId, ct)))
+        {
+            return false;
+        }
+
+        var positions = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId).Select(s => s.Position).ToListAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await PrebillLocks.SectionsAsync(db, prebillId, positions, ct);
+        var fromLines = await ProfessionalTotalWrites.FromLinesAsync(db, prebillId, ct);
+        var stored = await ProfessionalTotalWrites.StoredAsync(db, prebillId, ct);
+        if (Same(fromLines, stored))
+        {
+            return false; // an edit settled it between the first read and the lock
+        }
+
+        await ProfessionalTotalWrites.RebuildAsync(db, prebillId, ct);
+        await transaction.CommitAsync(ct);
+        LogProfessionalTotalsDrift(prebillId, stored.Count, fromLines.Count);
+        return true;
+
+        static bool Same<TKey, TValue>(Dictionary<TKey, TValue> a, Dictionary<TKey, TValue> b)
+            where TKey : notnull => a.Count == b.Count && a.All(x => b.TryGetValue(x.Key, out var y) && EqualityComparer<TValue>.Default.Equals(x.Value, y));
+    }
+
     /// <summary>The sections whose stored <c>edited_lines</c> differs from their edited lines, with the right count.</summary>
     private async Task<Dictionary<int, int>> EditedLinesDriftAsync(Guid prebillId, CancellationToken ct)
     {
@@ -252,6 +285,9 @@ internal sealed partial class PrebillLayerCheck(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Pre-bill {PrebillId}: stored amounts differ from a full recompute ({Sections} sections, {Payors} Payor totals, totals {Totals}, cap or periods {Cap}); re-spread queued")]
     private partial void LogAmountsDrift(Guid prebillId, int sections, int payors, bool totals, bool cap);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Pre-bill {PrebillId}: stored per-Professional totals differ from its lines ({Stored} stored, {FromLines} from the lines); rebuilt")]
+    private partial void LogProfessionalTotalsDrift(Guid prebillId, int stored, int fromLines);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Pre-bill {PrebillId}: stored edited-line counts differ from its lines ({Sections} sections); set again")]
     private partial void LogEditedLinesDrift(Guid prebillId, int sections);

@@ -275,16 +275,35 @@ export type PrebillPayorDetail = {
   contacts: { contactId: string; personId: string; name: string | null; primary: boolean }[];
 };
 
-/** Per billed-as Professional and rate. */
+/**
+ * A row of the per-Professional summary (prebill-review-ux-v2 §3.1): `minutes` is the Billable Time ("Revisado"), `workedMinutes` the
+ * Worked Time; `value` and `workedValue` are at the row's rate in the Pre-bill's currency; `share` the percent of the total (of the value
+ * with amounts, of the Billable Time without). Rate and amounts null without `billing.view-amounts`.
+ */
 export type PrebillProfessional = {
   professionalId: string;
   initials: string | null;
   name: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
   rate: number | null;
   rateCurrency: string | null;
   lines: number;
   minutes: number;
+  workedMinutes: number;
   value: number | null;
+  workedValue: number | null;
+  share: number | null;
+};
+
+/** The summary's totals over every row of the Pre-bill, sent with each page; `rows`: how many rows (the Export's). */
+export type PrebillProfessionalTotals = {
+  rows: number;
+  lines: number;
+  minutes: number;
+  workedMinutes: number;
+  value: number | null;
+  workedValue: number | null;
 };
 
 /** A Payor's totals on the Pre-bill (`prebill_payor_total`): share and own discount are terms; amounts null without the Permission. */

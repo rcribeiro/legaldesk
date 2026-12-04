@@ -3331,6 +3331,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("numeric(24,10)")
                         .HasColumnName("line_value");
 
+                    b.Property<int?>("WorkedMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("worked_minutes");
+
                     b.HasKey("Id")
                         .HasName("pk_prebill_line");
 
@@ -3611,6 +3615,73 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasDatabaseName("ix_prebill_payor_total_prebill_id_net_payor_position");
 
                     b.ToTable("prebill_payor_total", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillProfessionalTotal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BilledAsId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("billed_as_id");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<decimal>("Factor")
+                        .HasPrecision(18, 10)
+                        .HasColumnType("numeric(18,10)")
+                        .HasColumnName("factor");
+
+                    b.Property<int>("Lines")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_count");
+
+                    b.Property<int>("MatterPosition")
+                        .HasColumnType("integer")
+                        .HasColumnName("matter_position");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("minutes");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("prebill_id");
+
+                    b.Property<int>("PricedWorkedMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("priced_worked_minutes");
+
+                    b.Property<decimal?>("Rate")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("numeric(24,10)")
+                        .HasColumnName("rate");
+
+                    b.Property<string>("RateCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("rate_currency");
+
+                    b.Property<decimal>("ValueSum")
+                        .HasPrecision(38, 10)
+                        .HasColumnType("numeric(38,10)")
+                        .HasColumnName("value_sum");
+
+                    b.Property<int>("WorkedMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("worked_minutes");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prebill_professional_total");
+
+                    b.HasIndex("PrebillId", "MatterPosition")
+                        .HasDatabaseName("ix_prebill_professional_total_prebill_id_matter_position");
+
+                    b.ToTable("prebill_professional_total", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillReviewRequest", b =>
@@ -4319,6 +4390,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.Property<DateOnly?>("RoundingPeriod")
                         .HasColumnType("date")
                         .HasColumnName("rounding_period");
+
+                    b.Property<int?>("WorkedMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("worked_minutes");
 
                     b.Property<DateOnly>("WorkedMonth")
                         .HasColumnType("date")
@@ -5215,6 +5290,16 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_prebill_payor_total_prebill_prebill_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillProfessionalTotal", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_prebill_professional_total_prebill_prebill_id");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillReviewRequest", b =>
