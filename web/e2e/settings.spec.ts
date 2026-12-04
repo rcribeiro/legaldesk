@@ -160,3 +160,21 @@ test("a reviewing partner sets an entry's productive time on Revisão por caso",
   await page.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Configurações salvas");
 });
+
+// A page the Active Profile can't open says so, names the Permission and what to do, and offers no tour of what isn't there.
+test("a User without configuration.manage sees why Configurações is closed, and its tour is disabled", async ({
+  page,
+}) => {
+  await signIn(page, "bruno.lawyer");
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { level: 1, name: "Sem acesso" })).toBeVisible();
+  const state = page.getByTestId("page-unavailable");
+  await expect(state).toContainText("Configurar campos e telas");
+  await expect(state).toContainText("troque de perfil no canto superior direito");
+  await expect(page.getByText(/HTTP 40/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Ajuda" }).click();
+  const play = page.getByTestId("help-panel").getByRole("button", { name: "Ver o tour" });
+  await expect(play).toBeDisabled();
+  await expect(play).toHaveAccessibleDescription(/Nada desta página para mostrar com o seu acesso/);
+  await expect(page.getByTestId("guided-tour")).toHaveCount(0);
+});

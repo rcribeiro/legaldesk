@@ -78,7 +78,7 @@ internal sealed class ExportService(
         var inline = rows.Rows <= options.InlineRowLimit && !rows.Background && rows.CountLater is null;
         var export = Export.Request(source.Key, query, Csv, access.Login, access.ActiveProfile.Id, signInAdministrator, plan.FullTaxIds, rows.Rows,
             writer.FileName(source), inline, clock.GetUtcNow(), plan.Contacts,
-            ListCsvLanguage.For(await preferences.GetAsync(access.Login, IUserPreferences.Locale, ct)).Locale);
+            ListCsvLanguage.For(await preferences.GetAsync(access.Login, IUserPreferences.Locale, ct)).Locale, request.Filters);
         db.Exports.Add(export);
         await db.SaveChangesAsync(ct);
 
@@ -410,11 +410,12 @@ internal sealed class ExportService(
         return new ExportView(
             e.Id, e.ListKey, source?.Names ?? new Dictionary<string, string>(), e.Query ?? "", e.Format, e.Mode.ToString(), e.RequestedBy, e.FullTaxIds,
             e.State.ToString(), e.RowsExpected, e.RowsWritten, percent, secondsLeft, e.Bytes, e.FileName, e.ErrorCode,
-            e.RequestedAt, e.StartedAt, e.FinishedAt, e.ExpiresAt, e.CanceledBy, e.Contacts);
+            e.RequestedAt, e.StartedAt, e.FinishedAt, e.ExpiresAt, e.CanceledBy, e.Contacts, e.Labels());
     }
 }
 
-internal sealed record StartRequest(string? List, string? Query, string? Format);
+/// <summary><paramref name="Filters"/>: the filters as the screen shows them, to show in Filtros (descriptive only, bounded).</summary>
+internal sealed record StartRequest(string? List, string? Query, string? Format, IReadOnlyList<string>? Filters = null);
 
 internal sealed record StartOutcome(int Status, ExportView? Export, IReadOnlyList<ListProblem> Problems)
 {
@@ -453,7 +454,8 @@ internal readonly record struct ExportCursor(DateTimeOffset At, int SeenAtSameMo
 internal sealed record ExportView(
     Guid Id, string List, IReadOnlyDictionary<string, string> ListNames, string Query, string Format, string Mode, string RequestedBy, bool FullTaxIds,
     string State, int RowsExpected, int RowsWritten, int? Percent, int? SecondsLeft, long Bytes, string FileName, string? ErrorCode,
-    DateTimeOffset RequestedAt, DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, DateTimeOffset? ExpiresAt, string? CanceledBy, bool Contacts);
+    DateTimeOffset RequestedAt, DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, DateTimeOffset? ExpiresAt, string? CanceledBy, bool Contacts,
+    IReadOnlyList<string> Filters);
 
 internal sealed record ExportTabCounts(int Running, int Ready, int All);
 

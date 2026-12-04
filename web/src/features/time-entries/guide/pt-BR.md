@@ -218,6 +218,8 @@ Em [Tempo › Férias](/time-entries/vacations), agende as férias uma vez, do p
 
 **Férias de outro profissional:** quem lança horas por outros escolhe qualquer profissional no campo **Profissional**; o líder de um grupo de trabalho com a finalidade férias (ou lançamento de horas) que tenha a permissão de editar as horas da equipe escolhe os membros do grupo. Vazio, a página mostra as suas férias.
 
+**Sem cadastro de profissional:** as férias são de um profissional. Quem não tem cadastro e não lança horas por outros vê na página que precisa de um: peça a um administrador que crie o seu em Tempo › Profissionais. Quem lança horas por outros escolhe o profissional no campo **Profissional**; até escolher, **Agendar férias** fica desativado.
+
 ## Motivos de recusa (administradores)
 
 Em [Administração › Motivos de recusa](/time-entries/rejection-reasons), quem pode alterar a configuração do escritório cadastra os motivos que os revisores escolhem ao recusar horas (por exemplo, _Descrição insuficiente_ ou _Caso errado_). Edite o nome na própria lista. Um motivo **inativo** não aparece mais para os revisores, mas continua nas recusas já feitas. Não há exclusão. Sem nenhum motivo ativo, não é possível recusar horas.
@@ -271,6 +273,8 @@ Cada colega recebe um aviso no sino e responde em [Tempo › Lançamentos vincul
 - **Recusar** guarda a resposta, com um motivo se ele quiser; você vê a situação de cada vínculo no próprio lançamento.
 
 Enquanto o lançamento do colega estiver pendente de revisão e ele não o tiver alterado, mudanças no tempo ou na descrição do seu chegam ao dele (cada uma se você deixou marcada ao vincular). Depois que ele alterar o lançamento, ou que ele for aprovado ou recusado na revisão, cada um segue por si. Excluir o seu lançamento desfaz os vínculos ainda pendentes; os já aceitos ficam. Os lançamentos aceitos são cobráveis, como um lançamento novo.
+
+Os vínculos chegam a profissionais: a página e o item do menu aparecem só para quem tem cadastro de profissional. Sem ele, a página diz que é preciso pedir o cadastro a um administrador.
 
 ## Termos de substituição
 

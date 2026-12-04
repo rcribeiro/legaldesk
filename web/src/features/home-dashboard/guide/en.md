@@ -95,6 +95,8 @@ Click a run to open the migration report.
 
 The first time you open a page, a **guided tour** shows what's on it. Skip it whenever you like; it won't show again. The **Help** (?) button at the top replays the tour and shows the page's guide and each field's help. In a long guide, help opens at **About this page**; **Show the full guide** shows the rest. **Show the tours again** makes every page show its tour on your next visit.
 
+A page your active role can't open shows **No access**, with the permission it needs and what to do: switch to another of your roles at the top right, or ask an administrator to add it to one of your roles. A page about your own time (Vacations, Shared entries) says when you don't have a timekeeper record yet. On those pages the tour is disabled under **Help**: it points at what is on screen, and there is nothing there to show with your access.
+
 ## Sign in
 
 Sign in to LegalDesk with your **username** (or email) and **password**, then select **Sign in**. The sign-in page uses the language chosen in the top corner (globe icon) and follows your system's light or dark theme.

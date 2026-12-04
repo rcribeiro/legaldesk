@@ -9,3 +9,8 @@ export function findTarget(selector: string): HTMLElement | null {
   }
   return null;
 }
+
+/** Whether any step of a tour finds its anchor on screen now: a tour with none (a page the User can't use) is not offered. */
+export function playableTour(steps: readonly { target: string }[]): boolean {
+  return steps.some((s) => findTarget(s.target));
+}

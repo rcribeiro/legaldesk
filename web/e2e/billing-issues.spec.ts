@@ -151,8 +151,8 @@ test("Billing issues is in the Billing menu for the Administrador and not for th
 test("without access the Somente consulta sees only the lock: no export, advanced filter or tabs", async ({ page }) => {
   await signIn(page, "joao.readonly");
   await page.goto("/billing-issues");
-  await expect(page.getByRole("heading", { name: "Pendências de faturamento", level: 1 })).toBeVisible();
-  await expect(page.getByTestId("no-access")).toContainText("Você não tem acesso a esta lista");
+  await expect(page.getByRole("heading", { name: "Sem acesso", level: 1 })).toBeVisible();
+  await expect(page.getByTestId("page-unavailable")).toContainText("Consultar pendências de faturamento");
   await expect(page.getByRole("button", { name: /Exportar/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Filtro avançado/ })).toHaveCount(0);
   await expect(page.getByRole("tab")).toHaveCount(0);

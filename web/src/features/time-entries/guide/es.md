@@ -218,6 +218,8 @@ En [Tiempo › Vacaciones](/time-entries/vacations), programa las vacaciones una
 
 **Vacaciones de otro profesional:** quien registra horas por otros elige cualquier profesional en **Profesional**; el líder de un grupo de trabajo con la finalidad vacaciones (o registro de horas) que puede editar las horas del equipo elige a los miembros del grupo. Vacío, la página muestra las tuyas.
 
+**Sin registro de profesional:** las vacaciones son de un profesional. Si no tienes registro y no registras horas por otros, la página te avisa que necesitas uno: pide a un administrador que cree el tuyo en Tiempo › Profesionales. Si registras horas por otros, elige el profesional en **Profesional**; hasta que lo elijas, **Programar vacaciones** queda desactivado.
+
 ## Motivos de rechazo (administradores)
 
 En [Administración › Motivos de rechazo](/time-entries/rejection-reasons), quienes pueden cambiar la configuración del estudio registran los motivos que los revisores eligen al rechazar horas (por ejemplo, _Descripción insuficiente_ o _Asunto equivocado_). Edita el nombre en la propia lista. Un motivo **inactivo** ya no aparece para los revisores, pero queda en los rechazos anteriores. No hay eliminación. Sin ningún motivo activo, no se pueden rechazar horas.
@@ -271,6 +273,8 @@ Cada colega recibe un aviso en la campana y responde en [Tiempo › Registros co
 - **Rechazar** guarda su respuesta, con un motivo si lo da; ves el estado de cada colega en tu registro.
 
 Mientras el registro del colega esté pendiente de revisión y no lo haya cambiado, los cambios en el tiempo o la descripción del tuyo llegan al suyo (cada uno si lo dejaste marcado al compartir). Cuando cambie su registro, o se apruebe o rechace en la revisión, cada uno sigue por su lado. Eliminar tu registro retira los compartidos aún pendientes; los aceptados quedan. Los registros aceptados son facturables, como cualquier registro nuevo.
+
+Los registros compartidos llegan a profesionales: la página y su opción del menú aparecen solo para quien tiene registro de profesional. Sin él, la página indica pedirlo a un administrador.
 
 ## Atajos de texto
 

@@ -8,6 +8,8 @@ export type ExportView = {
   list: string;
   listNames: Partial<Record<Locale, string>>;
   query: string;
+  /** The filters as the requester's screen showed them, in their language; empty on older Exports (then read `query`). */
+  filters?: string[];
   format: string;
   mode: "Inline" | "Background";
   requestedBy: string;

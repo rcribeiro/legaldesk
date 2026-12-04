@@ -15,8 +15,10 @@ import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useAccess } from "@/auth/access";
+import { PageUnavailable } from "@/components/page-unavailable";
 import { useCurrentUser } from "@/auth/current-user";
 import { useI18n } from "@/i18n/i18n";
+import { useMyProfessional } from "@/shell/use-my-professional";
 import { useApi } from "@/useApi";
 
 import { TEAM_RECORD_SEARCH, type ProfessionalOption } from "./api";
@@ -82,8 +84,14 @@ export function VacationsPage() {
   const leadsVacations = vacationTeam.status === "ok" && vacationTeam.data.total > 0;
   const choosesProfessional = recordsForOthers || editsTeam;
   const [refresh, setRefresh] = useState(0);
+  // A User with no Professional has no vacations of their own: they pick someone (if they may) or are told why.
+  const me = useMyProfessional();
+  const noneOfMine = me === null && !professionalId;
   const list = useApi<Vacation[]>(
-    `/api/scheduled-vacations?r=${refresh}${professionalId ? `&professionalId=${encodeURIComponent(professionalId)}` : ""}`,
+    // Without ?professionalId=, wait for the answer (the menu asked it already; it is shared).
+    noneOfMine || (me === undefined && !professionalId)
+      ? null
+      : `/api/scheduled-vacations?r=${refresh}${professionalId ? `&professionalId=${encodeURIComponent(professionalId)}` : ""}`,
   );
   const [editing, setEditing] = useState<Editing | null>(null);
   const [busy, setBusy] = useState(false);
@@ -194,6 +202,8 @@ export function VacationsPage() {
     </form>
   );
 
+  if (noneOfMine && !choosesProfessional) return <PageUnavailable reason="no-professional" />;
+
   return (
     <section className="flex flex-col gap-4" aria-labelledby="vacations-heading">
       <div className="flex flex-wrap items-center gap-3">
@@ -202,6 +212,8 @@ export function VacationsPage() {
         </h1>
         <Button
           data-tour="schedule-vacation"
+          disabled={noneOfMine}
+          title={noneOfMine ? m.pickProfessional : undefined}
           onClick={() => setEditing({ from: today, to: today, time: "", narrative: "Férias", note: "" })}
         >
           <Icon name="beach_access" /> {m.schedule}
@@ -250,10 +262,12 @@ export function VacationsPage() {
         </section>
       )}
       {form}
-      {list.status === "error" && (
+      {list.status === "error" && !noneOfMine && (
         <ListError message={list.message} problems={list.problems} onClear={() => setRefresh((x) => x + 1)} />
       )}
-      {list.status === "ok" && list.data.length === 0 && !editing ? (
+      {noneOfMine ? (
+        <EmptyState icon="badge" title={m.pickProfessional} />
+      ) : list.status === "ok" && list.data.length === 0 && !editing ? (
         <EmptyState icon="beach_access" title={m.empty} body={m.intro} />
       ) : (
         <div data-tour="vacations-list">

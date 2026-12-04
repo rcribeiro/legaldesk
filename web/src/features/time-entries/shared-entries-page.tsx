@@ -10,6 +10,8 @@ import { Checkbox, Field, Input, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
+import { PageUnavailable } from "@/components/page-unavailable";
+import { useMyProfessional } from "@/shell/use-my-professional";
 import { useApi } from "@/useApi";
 
 import { matterCode } from "./api";
@@ -32,7 +34,9 @@ export function SharedEntriesPage() {
   const [status, setStatus] = useState<SharedStatus>("Pending");
   const [refresh, setRefresh] = useState(0);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const first = useApi<SharedInbox>(`/api/shared-entries?status=${status}&pageSize=50&r=${refresh}`);
+  // The inbox is the signed-in User's Professional's: a User who is none is told so, never shown a 404.
+  const me = useMyProfessional();
+  const first = useApi<SharedInbox>(me ? `/api/shared-entries?status=${status}&pageSize=50&r=${refresh}` : null);
   const label: Record<SharedStatus, string> = {
     Pending: m.pending,
     Accepted: m.accepted,
@@ -40,6 +44,8 @@ export function SharedEntriesPage() {
     Withdrawn: m.withdrawn,
   };
   const counts = first.status === "ok" ? first.data.counts : {};
+
+  if (me === null) return <PageUnavailable reason="no-professional" />;
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="shared-heading">

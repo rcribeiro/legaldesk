@@ -182,20 +182,19 @@ test("an Advogado opens a matter without its billing card or the arrangements me
     return (await fetch("/api/billing-arrangements", { headers: { Authorization: `Bearer ${token}` } })).status;
   });
   expect(status).toBe(403);
-  // Opening the list by its address says there is no access, with nothing to filter or export.
+  // Opening the list by its address says there is no access and which Permission opens it, with nothing to filter or export.
   await page.goto("/billing-arrangements");
-  await expect(page.getByTestId("no-access")).toContainText("Você não tem acesso a esta lista");
+  await expect(page.getByRole("heading", { level: 1, name: "Sem acesso" })).toBeVisible();
+  await expect(page.getByTestId("page-unavailable")).toContainText("Ver regras de faturamento");
   await expect(page.getByText("HTTP 403")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Exportar/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Limpar filtros" })).toHaveCount(0);
 
-  // Opening one arrangement by its address says why there is no access (403, not "not found") and leads back.
+  // Opening one arrangement by its address says why there is no access (not "not found") and leads back home.
   await page.goto("/billing-arrangements/00000000-0000-0000-0000-000000000001");
   await expect(page.getByRole("heading", { level: 1, name: "Sem acesso" })).toBeVisible();
-  await expect(page.getByTestId("record-unavailable")).toContainText(
-    "Seu perfil não permite ver regras de faturamento.",
-  );
-  await expect(page.getByRole("link", { name: "Voltar para Regras de faturamento" })).toBeVisible();
+  await expect(page.getByTestId("page-unavailable")).toContainText("Ver regras de faturamento");
+  await expect(page.getByRole("link", { name: "Voltar ao início" })).toBeVisible();
 });
 
 test("an arrangement that doesn't exist says so, with the way back to the list", async ({ page }) => {

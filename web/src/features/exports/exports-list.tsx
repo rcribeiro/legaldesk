@@ -9,10 +9,11 @@ import {
   SkeletonRows,
   StatusTabs,
 } from "@/components/list/list-controls";
-import type { FilterField } from "@/components/list/list-query";
+import { parseCondition, type Condition, type FilterField } from "@/components/list/list-query";
 import { ExportButton } from "@/components/list/sort-filter";
 import { Button } from "@/components/ui/button";
-import { useListUrl } from "@/components/list/use-list-url";
+import { useConditionText, useListUrl } from "@/components/list/use-list-url";
+import { listMessages } from "@/components/list/messages";
 import { Badge } from "@/components/ui/badge";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -132,6 +133,7 @@ export function ExportsList({ scope }: { scope: "mine" | "all" }) {
       list: e.list,
       query: e.query,
       format: e.format,
+      filters: e.filters,
     });
     if (!r.ok) return setBanner({ kind: "error", text: errorText(problemCode(r)) });
     if (r.data.state === "Ready") {
@@ -255,8 +257,8 @@ export function ExportsList({ scope }: { scope: "mine" | "all" }) {
                         </Badge>
                       )}
                     </Td>
-                    <Td className="max-w-64 truncate text-xs text-muted-foreground" title={e.query}>
-                      {e.query ? decodeURIComponent(e.query.replace(/\+/g, " ")) : m.noFilters}
+                    <Td className="max-w-80 text-xs">
+                      <FilterChips e={e} />
                     </Td>
                     <Td className="tabular-nums">{count(e.rowsWritten || e.rowsExpected)}</Td>
                     <Td>{dateTime(e.requestedAt)}</Td>
@@ -341,5 +343,57 @@ export function ExportsList({ scope }: { scope: "mine" | "all" }) {
       )}
       {dialog}
     </section>
+  );
+}
+
+/**
+ * An older Export's filters (no `filters` recorded), from its query string: the search, the status tab, each condition and any
+ * other parameter, leaving out sort and paging. Field keys stay as the list calls them; the page puts operators in words.
+ */
+function queryFilters(query: string): {
+  search: string | null;
+  tab: string | null;
+  conditions: Condition[];
+  other: [string, string][];
+} {
+  const params = new URLSearchParams(query);
+  const conditions = params.getAll("f").flatMap((raw) => parseCondition(raw) ?? []);
+  const other = [...params.entries()].filter(
+    ([k, v]) => v !== "" && !["f", "sort", "search", "tab", "page", "pageSize", "after", "r"].includes(k),
+  );
+  return { search: params.get("search") || null, tab: params.get("tab") || null, conditions, other };
+}
+
+/**
+ * Filtros: the filters the requester had, as chips in their words ("Situação: Ativo", "Nome contém “silva”"), as the list's
+ * own filter bar showed them; "Sem filtros" when none. An Export from before the screen sent them shows its query string read
+ * as chips, operators in words and fields as the list names them in its address.
+ */
+function FilterChips({ e }: { e: ExportView }) {
+  const { m } = useI18n(exportMessages);
+  const { m: lm } = useI18n(listMessages);
+  const { opLabel } = useConditionText([]);
+  let chips = e.filters ?? [];
+  if (chips.length === 0 && e.query) {
+    const q = queryFilters(e.query);
+    chips = [
+      ...(q.tab ? [q.tab] : []),
+      ...(q.search ? [`${lm.search}: “${q.search}”`] : []),
+      ...q.conditions.map((c) =>
+        `${c.field} ${opLabel({ key: c.field, label: c.field, type: "text" }, c.op)} ${c.value}`.trim(),
+      ),
+      ...q.other.map(([k, v]) => `${k}: ${v}`),
+    ];
+  }
+  if (chips.length === 0) return <span className="text-muted-foreground">{m.noFilters}</span>;
+  return (
+    // No aria-label: the column header names the cell, and a label would replace the chips in the row's accessible name.
+    <ul className="flex flex-wrap gap-1">
+      {chips.map((chip, i) => (
+        <li key={i} className="rounded-[var(--ds-radius-pill)] border px-2 py-0.5 break-words">
+          {chip}
+        </li>
+      ))}
+    </ul>
   );
 }

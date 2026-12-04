@@ -26,6 +26,8 @@ Em **Minhas exportações** (no menu da sua conta) ficam todas as listas que voc
 
 Em **Ações** você pode **Baixar** o arquivo, **Cancelar** uma exportação que ainda não terminou (o arquivo não é gerado), **Excluir arquivo** antes do prazo (o registro continua) ou **Exportar de novo** a mesma lista com os mesmos filtros, com os dados de agora.
 
+A coluna **Filtros** mostra os filtros que a lista tinha quando você exportou, do jeito que apareciam na tela: a aba, a pesquisa e cada filtro ("Situação: Ativo", "Nome contém “silva”"), no idioma em que você exportou. **Sem filtros** quer dizer a lista inteira. Exportações antigas mostram os filtros pelo nome do campo na lista.
+
 ## Por quanto tempo o arquivo fica disponível
 
 O arquivo fica disponível por **7 dias** depois de pronto; o administrador pode mudar esse prazo de 1 a 30 dias em Configurações. Depois disso o arquivo é apagado e a exportação aparece como **Expirada**. Para ter o arquivo de novo, use **Exportar de novo**.

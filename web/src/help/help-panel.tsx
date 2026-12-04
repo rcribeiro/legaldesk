@@ -1,5 +1,5 @@
 import { Dialog } from "radix-ui";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { useI18n } from "@/i18n/i18n";
 import { usePreferences } from "@/shell/preferences-context";
 
 import { useAssistance } from "./assistance-context";
+import { playableTour } from "./find-target";
 import { isSafeHref, parseMarkdown, section, type Block, type Inline } from "./markdown";
 import { helpMessages } from "./messages";
 import { SINGLE_KEY_PREFERENCE } from "./types";
@@ -36,6 +37,13 @@ export function HelpPanel() {
   const singleKeys = preferences.values[SINGLE_KEY_PREFERENCE] !== "off";
   const { m, format, locale } = useI18n(helpMessages);
   const [fields, setFields] = useState<FieldHelp[]>([]);
+  // The tours with a step on screen, read when the panel opens or the page's tours arrive (a no-access page has none: its tour
+  // is disabled, with why).
+  const tours = current?.tours;
+  const playable = useMemo(
+    () => new Set(helpOpen ? (tours ?? []).filter((t) => playableTour(t.steps)).map((t) => t.id) : []),
+    [helpOpen, tours],
+  );
   const [resetDone, setResetDone] = useState(false);
 
   const [doc, setDoc] = useState<{ key: string; text: string } | null>(null);
@@ -117,6 +125,9 @@ export function HelpPanel() {
                     key={tour.id}
                     variant="outline"
                     className="justify-start"
+                    disabled={!playable.has(tour.id)}
+                    aria-describedby={playable.has(tour.id) ? undefined : "help-tour-unavailable"}
+                    data-testid="play-tour"
                     onClick={() => playTour(current.guide, tour)}
                   >
                     <Icon name="tour" />
@@ -125,6 +136,11 @@ export function HelpPanel() {
                       : m.playTour}
                   </Button>
                 ))}
+                {current.tours.some((t) => !playable.has(t.id)) && (
+                  <p id="help-tour-unavailable" className="text-xs text-muted-foreground">
+                    {m.tourUnavailable}
+                  </p>
+                )}
               </section>
             )}
 

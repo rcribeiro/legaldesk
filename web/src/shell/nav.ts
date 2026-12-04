@@ -13,6 +13,8 @@ export type NavItem = {
   permission?: Permission | readonly Permission[];
   /** Also every User who is a Professional, whatever their Permissions (the page decides what they see). */
   professionals?: boolean;
+  /** Only Users who are a Professional (a page about one's own time that has nothing for anyone else). */
+  onlyProfessionals?: boolean;
 };
 
 export type NavGroup = { id: string; label: string; icon: string; items: NavItem[] };
@@ -48,6 +50,7 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: "link",
         tour: "nav-shared-entries",
         permission: ["time-entries.record", "time-entries.record-for-others"],
+        onlyProfessionals: true,
       },
       {
         to: "/time-entries/review",
@@ -278,9 +281,10 @@ export function filterNav(
     .map((group) => {
       const visible = group.items.filter(
         (item) =>
-          !item.permission ||
-          (item.professionals && isProfessional) ||
-          (Array.isArray(item.permission) ? item.permission : [item.permission]).some(can),
+          (!item.onlyProfessionals || isProfessional) &&
+          (!item.permission ||
+            (item.professionals && isProfessional) ||
+            (Array.isArray(item.permission) ? item.permission : [item.permission]).some(can)),
       );
       const items = words.length
         ? visible.filter((item) => {

@@ -26,6 +26,8 @@ The file is in the language you use LegalDesk in: column headings ("Code", "Name
 
 Under **Actions** you can **Download** the file, **Cancel** an export that hasn't finished (no file is created), **Delete file** before it expires (the record stays) or **Export again** the same list with the same filters, with today's data.
 
+The **Filters** column shows the filters the list had when you exported it, as the screen showed them: the tab, the search and each filter ("Status: Active", "Name contains “silva”"), in the language you exported in. **No filters** means the whole list. Older exports show their filters by the field's name in the list.
+
 ## How long the file is available
 
 The file is available for **7 days** after it's ready; an administrator can change this from 1 to 30 days in Settings. After that the file is deleted and the export shows as **Expired**. To get the file again, use **Export again**.

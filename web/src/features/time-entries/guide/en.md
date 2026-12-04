@@ -218,6 +218,8 @@ In [Time › Vacations](/time-entries/vacations), schedule a vacation once, from
 
 **Another timekeeper's vacation:** whoever records time for others picks any timekeeper in **Timekeeper**; the leader of a work group for vacations (or time entries) who may edit the team's time picks the group's members. Left empty, the page shows your own.
 
+**No timekeeper record:** vacations belong to a timekeeper. If you have no record and don't record time for others, the page says you need one: ask an administrator to create yours under Time › Timekeepers. If you record time for others, pick the timekeeper in **Timekeeper**; until you do, **Schedule vacation** is disabled.
+
 ## Rejection reasons (administrators)
 
 In [Administration › Rejection reasons](/time-entries/rejection-reasons), users who may change the firm's settings add the reasons reviewers choose when rejecting time (for example, _Narrative not detailed enough_ or _Wrong matter_). Edit the name in the list itself. An **inactive** reason no longer shows to reviewers, but stays on past rejections. There is no delete. Without any active reason, time can't be rejected.
@@ -271,6 +273,8 @@ Each colleague is notified in the bell and answers in [Time › Shared entries](
 - **Reject** keeps their answer, with a reason if they give one; you see each colleague's status on your entry.
 
 While the colleague's entry is pending review and they haven't changed it, changes to your entry's time or narrative reach theirs (each one if you left it checked when sharing). Once they change their entry, or it is approved or rejected in review, each goes its own way. Deleting your entry unshares the pending ones; accepted entries stay. Accepted entries are billable, like any new entry.
+
+Shared entries go to timekeepers: the page and its menu item show only for people with a timekeeper record. Without one, the page says to ask an administrator for it.
 
 ## Text shortcuts
 

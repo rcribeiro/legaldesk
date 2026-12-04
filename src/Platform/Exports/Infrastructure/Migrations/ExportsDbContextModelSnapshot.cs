@@ -79,6 +79,11 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("files_cleared");
 
+                    b.Property<string>("FilterLabels")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("filter_labels");
+
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("finished_at");

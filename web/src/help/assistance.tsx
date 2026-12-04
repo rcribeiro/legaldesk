@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation } from "react-router";
 
 import { usePreferences } from "@/shell/preferences-context";
 
 import { AssistanceContext, type Assistance } from "./assistance-context";
-import { findTarget } from "./find-target";
-import { HelpPanel } from "./help-panel";
+import { playableTour } from "./find-target";
 import { guideFor, sectionFor, toursFor, type FeatureGuide } from "./registry";
 import { TourRunner } from "./tour-runner";
 import { AUTO_TOURS_PREFERENCE, tourPreference, type Localized, type Tour } from "./types";
@@ -18,10 +17,16 @@ import { AUTO_TOURS_PREFERENCE, tourPreference, type Localized, type Tour } from
  * The User Preference `tours.auto` = "off" ("Não iniciar tours automaticamente" in the help panel) stops tours starting
  * by themselves; the help button still plays them. End-to-end tests set it for the demo Users.
  */
+// The help panel (and its guide renderer) loads the first time a User opens it: it is not on the way to any page.
+const HelpPanel = lazy(() => import("./help-panel").then((m) => ({ default: m.HelpPanel })));
+
 export function AssistanceProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const preferences = usePreferences();
   const [helpOpen, setHelpOpen] = useState(false);
+  // Once opened, the panel stays mounted (closed), so it reopens at once and its closing animation plays.
+  const [panelLoaded, setPanelLoaded] = useState(false);
+  if (helpOpen && !panelLoaded) setPanelLoaded(true);
   const [started, setStarted] = useState<{ guide: FeatureGuide; tour: Tour; path: string; auto: boolean } | null>(null);
   const autoTours = preferences.values[AUTO_TOURS_PREFERENCE] !== "off";
   const found = useMemo(() => guideFor(pathname), [pathname]);
@@ -61,7 +66,7 @@ export function AssistanceProvider({ children }: { children: ReactNode }) {
     let tries = 0;
     const timer = window.setInterval(() => {
       tries++;
-      if (unseen.steps.some((s) => findTarget(s.target))) {
+      if (playableTour(unseen.steps)) {
         window.clearInterval(timer);
         setActive({ guide: current.guide, tour: unseen, auto: true });
       } else if (tries > 40) {
@@ -72,8 +77,9 @@ export function AssistanceProvider({ children }: { children: ReactNode }) {
   }, [current, unseen, preferences.loaded, active, helpOpen, autoTours, setActive]);
 
   const finish = useCallback(
-    (outcome: "done" | "skipped") => {
-      if (active) preferences.set(tourPreference(active.guide.feature, active.tour.id), outcome);
+    (outcome: "done" | "skipped" | "unplayable") => {
+      if (active && outcome !== "unplayable")
+        preferences.set(tourPreference(active.guide.feature, active.tour.id), outcome);
       setActive(null);
     },
     [active, preferences, setActive],
@@ -86,8 +92,8 @@ export function AssistanceProvider({ children }: { children: ReactNode }) {
       setHelpOpen,
       playTour: (guide, tour) => {
         setHelpOpen(false);
-        // Let the panel close before measuring the page.
-        window.setTimeout(() => setActive({ guide, tour }), 50);
+        // Let the panel close before measuring the page; a tour with nothing on screen doesn't start (the panel says why).
+        window.setTimeout(() => playableTour(tour.steps) && setActive({ guide, tour }), 50);
       },
       autoTours,
       setAutoTours: (on) => preferences.set(AUTO_TOURS_PREFERENCE, on ? null : "off"),
@@ -104,7 +110,11 @@ export function AssistanceProvider({ children }: { children: ReactNode }) {
   return (
     <AssistanceContext.Provider value={context}>
       {children}
-      <HelpPanel />
+      {(helpOpen || panelLoaded) && (
+        <Suspense fallback={null}>
+          <HelpPanel />
+        </Suspense>
+      )}
       {active && (
         <TourRunner
           key={`${active.guide.feature}.${active.tour.id}`}

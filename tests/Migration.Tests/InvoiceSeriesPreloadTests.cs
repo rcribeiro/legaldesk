@@ -33,15 +33,17 @@ public sealed class InvoiceSeriesPreloadTests(DatabaseFixture database, LegacyOr
         var report = await PreloadRunner.RunAsync(services, "series_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         var entity = report.Entities["invoice-series"];
         Assert.Empty(entity.Problems);
-        Assert.Contains(entity.Warnings, w => w.Code == "legacy-number-in-reserved-range" && w.LegacyId == "1");
-        Assert.Contains(entity.Warnings, w => w.Code == "foreign-expenses-band-not-mapped" && w.LegacyId == "1");
-        Assert.Contains(entity.Warnings, w => w.Code == "reserved-range-invalid" && w.LegacyId == "1/9700/9600");
-        Assert.Single(entity.Warnings, w => w.Code == "reserved-range-overlap" && w.LegacyId == "1/9590/9610");
+        Assert.Contains(entity.Warnings, w => w.Code == "legacy-number-in-reserved-range" && w.LegacyId == "2");
+        Assert.Contains(entity.Warnings, w => w.Code == "foreign-expenses-band-not-mapped" && w.LegacyId == "2");
+        Assert.Contains(entity.Warnings, w => w.Code == "reserved-range-invalid" && w.LegacyId == "2/9700/9600");
+        Assert.Single(entity.Warnings, w => w.Code == "reserved-range-overlap" && w.LegacyId == "2/9590/9610");
 
+        // Office 2's series only (07-invoice-numbering-synthetic.sql): other synthetic files number office 1 for their own steps.
         async Task<List<InvoiceNumberingSeries>> SeriesAsync()
         {
             await using var tenant = services.CreateTenantScope("series_preload");
-            return await tenant.ServiceProvider.GetRequiredService<BillingDbContext>().InvoiceSeries.AsNoTracking().Include(s => s.Reserved).ToListAsync(ct);
+            return await tenant.ServiceProvider.GetRequiredService<BillingDbContext>().InvoiceSeries.AsNoTracking().Include(s => s.Reserved)
+                .Where(s => s.LegacyKey != null && s.LegacyKey.StartsWith("sisjuri:2/")).ToListAsync(ct);
         }
 
         var series = await SeriesAsync();
@@ -51,8 +53,8 @@ public sealed class InvoiceSeriesPreloadTests(DatabaseFixture database, LegacyOr
         var draft = series.Single(s => s.Document == SeriesDocument.Draft);
         Assert.Equal(4, series.Count);
 
-        // 9550 lies in the reserved 9500-9599 (issued by hand): the next standard number follows 9007, the last outside it.
-        Assert.Equal((1L, 499_999L, 9007L, 9008L), (standard.FirstNumber, standard.LastNumber!.Value, standard.HighestIssued!.Value, standard.NextNumber));
+        // 9550 lies in the reserved 9500-9599 (issued by hand): the next standard number follows 7007, the last outside it.
+        Assert.Equal((1L, 499_999L, 7007L, 7008L), (standard.FirstNumber, standard.LastNumber!.Value, standard.HighestIssued!.Value, standard.NextNumber));
         Assert.Equal([(9500L, 9599L), (9590L, 9610L)], standard.Reserved.OrderBy(r => r.From).Select(r => (r.From, r.To)));
         Assert.Equal((500_000L, 899_999L, (long?)null, 500_000L), (expenses.FirstNumber, expenses.LastNumber!.Value, expenses.HighestIssued, expenses.NextNumber));
         // 1400005 is a foreign-currency expense-only invoice (from 500000 + 900000): the foreign-currency series stops at 1399999.

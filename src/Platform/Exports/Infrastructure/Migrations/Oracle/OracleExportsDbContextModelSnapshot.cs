@@ -79,6 +79,11 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(1)")
                         .HasColumnName("FILES_CLEARED");
 
+                    b.Property<string>("FilterLabels")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("FILTER_LABELS");
+
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("FINISHED_AT");

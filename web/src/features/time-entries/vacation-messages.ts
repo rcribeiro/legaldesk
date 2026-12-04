@@ -24,6 +24,8 @@ export const vacationMessages = defineMessages({
     scheduled: "Agendadas",
     canceled: "Canceladas",
     empty: "Nenhuma férias agendada.",
+    pickProfessional:
+      "Escolha um profissional acima para ver e agendar as férias dele (você não tem um cadastro de profissional, então não há férias suas).",
     saved: "Férias salvas: {created} lançamento(s) criado(s).",
     changed: "Férias alteradas.",
     canceledDone: "Férias canceladas.",
@@ -54,6 +56,8 @@ export const vacationMessages = defineMessages({
     scheduled: "Scheduled",
     canceled: "Canceled",
     empty: "No vacation scheduled.",
+    pickProfessional:
+      "Pick a timekeeper above to see and schedule their vacations (you have no timekeeper record, so there are no vacations of your own).",
     saved: "Vacation saved: {created} time entr(ies) created.",
     changed: "Vacation changed.",
     canceledDone: "Vacation canceled.",
@@ -84,6 +88,8 @@ export const vacationMessages = defineMessages({
     scheduled: "Programadas",
     canceled: "Canceladas",
     empty: "Ninguna vacación programada.",
+    pickProfessional:
+      "Elige un profesional arriba para ver y agendar sus vacaciones (no tienes un registro de profesional, así que no hay vacaciones tuyas).",
     saved: "Vacaciones guardadas: {created} registro(s) creado(s).",
     changed: "Vacaciones cambiadas.",
     canceledDone: "Vacaciones canceladas.",
