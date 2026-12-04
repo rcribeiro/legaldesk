@@ -6,6 +6,25 @@ import { seeThroughSurfaces } from "./floating-surfaces.mjs";
 const bad = (code, file = "x.tsx") => assert.equal(seeThroughSurfaces(code, file).length, 1, code);
 const ok = (code, file = "x.tsx") => assert.deepEqual(seeThroughSurfaces(code, file), [], code);
 
+test("should fail: Radix Content surfaces with only z-*", () => {
+  for (const c of ["Popover", "Dialog", "AlertDialog", "DropdownMenu", "Menu", "Select", "Tooltip", "HoverCard"]) {
+    bad(`<${c}.Content sideOffset={4} className="z-50 rounded-md border bg-popover/90 p-3" />`);
+    bad(
+      `<${c}.Content onOpenAutoFocus={(e) => e.preventDefault()} className="z-50 rounded-md border p-3 shadow-[var(--x)]" />`,
+    );
+  }
+  bad('<Radix.Content className={cn("z-50 bg-popover/90", className)} />');
+  bad('<PopoverContent className="z-50 bg-[#00000080]" />');
+});
+
+test("should pass: opaque Radix Content surfaces", () => {
+  ok(
+    '<Popover.Content sideOffset={4} aria-label="x" className="z-50 rounded-md border bg-popover p-3 shadow-[var(--x)]" />',
+  );
+  ok('<Radix.Content className={cn("z-50 bg-popover", className)} />');
+  ok('<Popover.Trigger className="z-50 bg-popover/90" />');
+});
+
 test("should fail: translucent token, transparent, opacity", () => {
   bad('<div className="fixed z-50 bg-popover/90 shadow-md" />');
   bad('<div className="absolute z-10 bg-transparent" />');

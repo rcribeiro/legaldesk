@@ -3,7 +3,7 @@
 
 const FLOAT_POSITION = /(?:^|\s)(?:fixed|absolute)(?=\s|$)/;
 const Z_INDEX = /(?:^|\s)z-(?:\d+|\[\d+\])(?=\s|$)/;
-const SHADOW = /(?:^|\s)shadow-(?:sm|md|lg|xl|2xl)(?=\s|$)/;
+const SHADOW = /(?:^|\s)shadow-(?:sm|md|lg|xl|2xl|\[[^\s]+\])(?=\s|$)/;
 // A z-only surface counts when it says it is a menu, a listbox, a dialog or a tooltip, or lives in a popover-like component.
 const POPOVER_ROLE = /role=\s*[{"']*\s*["']?(?:menu|listbox|dialog|tooltip|combobox)\b/;
 const POPOVER_FILE = /(popover|dropdown|menu|select|combobox|tooltip|hover-card|command|context-menu)/i;
@@ -91,9 +91,9 @@ function alphaOf(arbitrary) {
 }
 
 /** What makes the classes of a floating surface see-through, or "" when they do not (or when they are no floating surface). */
-export function seeThroughReason(classes, context = "", file = "") {
+export function seeThroughReason(classes, context = "", file = "", content = false) {
   const floats = FLOAT_POSITION.test(` ${classes}`) && Z_INDEX.test(` ${classes}`);
-  const popoverLike = Z_INDEX.test(` ${classes}`) && (POPOVER_ROLE.test(context) || POPOVER_FILE.test(file));
+  const popoverLike = Z_INDEX.test(` ${classes}`) && (content || POPOVER_ROLE.test(context) || POPOVER_FILE.test(file));
   if (!floats && !popoverLike) return "";
   // Variant-prefixed utilities (data-[state=closed]:opacity-0, disabled:opacity-50, group-hover:…) change state, not the surface.
   const tokens = classes.split(/\s+/).filter((t) => t && !/^[^[]*:/.test(t) && !/^[\w-]*\[[^\]]*\]:/.test(t));
@@ -132,7 +132,12 @@ export function seeThroughSurfaces(text, file = "") {
   const out = [];
   for (const { at, classes } of classLists(text)) {
     const context = text.slice(Math.max(0, at - 250), at + 500);
-    const reason = seeThroughReason(classes, context, file);
+    // A className on a Radix `<Popover.Content>`, `<Dialog.Content>`, `<DropdownMenu.Content>`, … is a floating panel.
+    const tag = /<([\w.]+)[^<]*$/.exec(text.slice(Math.max(0, at - 1500), at + 1));
+    const content =
+      !!tag &&
+      /\.Content$|^(?:Popover|Dialog|AlertDialog|DropdownMenu|Menu|Select|Tooltip|HoverCard)Content$/.test(tag[1]);
+    const reason = seeThroughReason(classes, context, file, content);
     if (reason) out.push({ classes, reason });
   }
   return out;
