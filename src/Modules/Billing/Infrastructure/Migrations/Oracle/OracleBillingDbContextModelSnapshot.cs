@@ -3602,6 +3602,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("ID");
 
+                    b.Property<Guid?>("BillingOfficeId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("BILLING_OFFICE_ID");
+
                     b.Property<decimal>("Discounts")
                         .HasPrecision(18, 2)
                         .HasColumnType("DECIMAL(18,2)")
@@ -4906,6 +4910,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                             b1.Property<Guid>("ArrangementId")
                                 .HasColumnType("RAW(16)")
                                 .HasColumnName("ARRANGEMENT_ID");
+
+                            b1.Property<Guid?>("BillingOfficeOverrideId")
+                                .HasColumnType("RAW(16)")
+                                .HasColumnName("BILLING_OFFICE_OVERRIDE_ID");
 
                             b1.Property<string>("CoverLetterLanguageOverride")
                                 .HasMaxLength(5)

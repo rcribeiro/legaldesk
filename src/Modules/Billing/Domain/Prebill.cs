@@ -949,6 +949,14 @@ public sealed class PrebillPayorTotal
 
     public decimal? PayorRate { get; private set; }
 
+    /// <summary>
+    /// The billing office of this Payor's documents, frozen at generation (invoices.md §3.3, §3.4.2): the Payor's own office, else the
+    /// arrangement's, as the snapshot keeps it. The issue numbers this Payor's Draft Invoice in this office's series and dates it on this
+    /// office's calendar; a later change on the arrangement or the Payor never moves it (SISJURI: <c>pd_multipayer</c>'s
+    /// <c>nvl(payor's ORGNCODIG, pré-fatura's)</c>). Null only on rows from before 2026-12-04 whose Pre-bill had no office.
+    /// </summary>
+    public Guid? BillingOfficeId { get; private set; }
+
     /// <summary>The net in <see cref="PayorCurrency"/>: what this Payor's invoice will bill, <c>Round(net × rate)</c>; null in one currency.</summary>
     public decimal? NetInPayorCurrency => PayorRate is { } rate ? PrebillConversion.PayorNet(Net, rate) : null;
 
@@ -1005,6 +1013,7 @@ public sealed class PrebillPayorTotal
                 Net = gross - discounts,
                 PayorCurrency = other?.Currency,
                 PayorRate = other?.Rate,
+                BillingOfficeId = payor?.BillingOfficeId,
             };
         });
 }

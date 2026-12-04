@@ -336,6 +336,69 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
     }
 
     /// <summary>
+    /// A Payor with its own billing office (invoices.md §3.3; SISJURI's <c>pd_multipayer</c> numbers such a Payor's document in its office's
+    /// series): two offices with a draft series each; the arrangement and its first Payor bill from the first, the second Payor from the
+    /// second. One issue numbers each Draft in its Payor's office series, every other counter unchanged; the office is frozen per Payor at
+    /// generation, so with the Payor moved back to the arrangement's office, the drafts canceled to adjust and issued again stay in their
+    /// series. A Payor whose office has no draft series refuses the whole issue and no counter moves (one transaction for every office).
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task Each_Payor_is_numbered_in_its_own_billing_office_series_and_keeps_it_through_cancel_and_adjust()
+    {
+        var s = await SetupAsync("di_payor_office");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var diego = s.As("diego.billing");
+        var (o1, o2) = (Guid.Parse(s.Office), await SecondOfficeAsync(s, firstNumber: 5001));
+        var arrangement = await TwoPayorArrangementAsync(s);
+
+        // The office must exist; the view names the Payor's own office.
+        var bad = await SetPayorOfficeAsync(s, arrangement, s.HoldingPerson, Guid.NewGuid());
+        Assert.Equal(422, (int)bad.StatusCode);
+        Assert.Contains("overrides.billingOfficeId", await bad.Content.ReadAsStringAsync(ct));
+        (await SetPayorOfficeAsync(s, arrangement, s.HoldingPerson, o2)).EnsureSuccessStatusCode();
+        var view = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement}", ct))!;
+        var holding = view["payors"]!.AsArray().Single(p => (string)p!["personId"]! == s.HoldingPerson)!;
+        Assert.Equal((o2.ToString(), o2.ToString()), ((string)holding["overrides"]!["billingOfficeId"]!, (string)holding["billingOffice"]!["id"]!));
+
+        var prebill = (await GenerateAsync(s, [arrangement]))[0];
+        await ConcludeAllAsync(s, prebill);
+        await PostAsync(diego, $"/api/prebills/{prebill}/forward", new { version = await VersionAsync(s, prebill) }, HttpStatusCode.OK);
+        var preview = await PostAsync(diego, $"/api/prebills/{prebill}/issue/preview", new { }, HttpStatusCode.OK);
+        Assert.Empty(preview["problems"]!.AsArray());
+        Assert.Equal(2, preview["allSeries"]!.AsArray().Count);
+        Assert.Equal([(1, 731L, o1.ToString()), (2, 5001L, o2.ToString())],
+            preview["payors"]!.AsArray().Select(p => ((int)p!["position"]!, (long)p["number"]!, (string)p["officeId"]!)).ToList());
+        await PostAsync(diego, $"/api/prebills/{prebill}/issue", new { version = await VersionAsync(s, prebill) }, HttpStatusCode.Accepted);
+        await RunJobsAsync(s);
+        Assert.Equal([(1, 731L, o1), (2, 5001L, o2)], await DraftsAsync(s, prebill));
+        Assert.Equal((732L, 5002L), await DraftCountersAsync(s, o1, o2));
+
+        // The Payor moves back to the arrangement's office; the Pre-bill keeps what it froze: canceled to adjust, issued again, 732 and 5002.
+        (await SetPayorOfficeAsync(s, arrangement, s.HoldingPerson, null)).EnsureSuccessStatusCode();
+        await PostAsync(diego, $"/api/prebills/{prebill}/draft-invoices/cancel", new { version = await VersionAsync(s, prebill), instruction = "Conferir" }, HttpStatusCode.OK);
+        await PostAsync(s.Admin, $"/api/prebills/{prebill}/return-to-review", new { version = await VersionAsync(s, prebill) }, HttpStatusCode.OK);
+        await ForwardAndIssueAsync(s, diego, prebill);
+        Assert.Equal([(1, 731L, o1), (1, 732L, o1), (2, 5001L, o2), (2, 5002L, o2)], await DraftsAsync(s, prebill));
+        Assert.Equal((733L, 5003L), await DraftCountersAsync(s, o1, o2));
+
+        // A third office without a draft series: the preview says so and the issue takes no number in any office.
+        var o3 = Guid.Parse((string)(await s.Admin.PostAsJsonAsync("/api/reference-lists/offices", new { code = "TST-OF3", name = "Unidade fictícia 3" }, ct)
+            .OkAsync(ct, HttpStatusCode.Created))["id"]!);
+        var other = await TwoPayorArrangementAsync(s, "Outro contrato");
+        (await SetPayorOfficeAsync(s, other, s.HoldingPerson, o3)).EnsureSuccessStatusCode();
+        var refused = (await GenerateAsync(s, [other]))[0];
+        await ConcludeAllAsync(s, refused);
+        await PostAsync(diego, $"/api/prebills/{refused}/forward", new { version = await VersionAsync(s, refused) }, HttpStatusCode.OK);
+        Assert.Contains("no-series", (await PostAsync(diego, $"/api/prebills/{refused}/issue/preview", new { }, HttpStatusCode.OK))["problems"]!.AsArray().Select(p => (string)p!));
+        var job = await IssueAsync(diego, refused);
+        await RunJobsAsync(s);
+        Assert.Equal("no-series", (string)(await diego.GetFromJsonAsync<JsonObject>($"/api/invoice-jobs/{job}", ct))!["units"]![0]!["code"]!);
+        Assert.Equal((733L, 5003L), await DraftCountersAsync(s, o1, o2));
+        Assert.Empty(await DraftsAsync(s, refused));
+    }
+
+    /// <summary>
     /// A Pre-bill without a billing office (one generated before the office was required, left without one) can't be issued: the preview
     /// shows <c>no-billing-office</c>, the job refuses it with that code before any number is taken, no series moves, and the Pre-bill
     /// goes back to <i>Encaminhada para minuta</i>.
@@ -351,8 +414,10 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
         var prebill = (await ForwardedAsync(s, diego, ["Fábio Sem Unidade"]))[0];
         await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
         {
-            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Prebills.Where(p => p.Id == prebill)
-                .ExecuteUpdateAsync(u => u.SetProperty(p => p.BillingOfficeId, (Guid?)null), ct);
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            await db.Prebills.Where(p => p.Id == prebill).ExecuteUpdateAsync(u => u.SetProperty(p => p.BillingOfficeId, (Guid?)null), ct);
+            // Its Payor rows from before 2026-12-04 froze no office of their own either (they mean the Pre-bill's).
+            await db.PrebillPayorTotals.Where(t => t.PrebillId == prebill).ExecuteUpdateAsync(u => u.SetProperty(t => t.BillingOfficeId, (Guid?)null), ct);
         }
 
         var preview = await PostAsync(diego, $"/api/prebills/{prebill}/issue/preview", new { }, HttpStatusCode.OK);
@@ -515,6 +580,36 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
         var series = (await s.Admin.GetFromJsonAsync<JsonArray>("/api/invoice-series", s.Ct))!.Where(r => (string)r!["document"]! == "Draft")
             .ToDictionary(r => Guid.Parse((string)r!["officeId"]!), r => (long)r!["nextNumber"]!);
         return (series[first], series[second]);
+    }
+
+    /// <summary>Sets one Payor's own billing office through the API (null: the arrangement's); every other Payor keeps none.</summary>
+    private static async Task<HttpResponseMessage> SetPayorOfficeAsync(Setup s, string arrangement, string person, Guid? office)
+    {
+        var a = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement}", s.Ct))!;
+        return await s.Admin.PutAsJsonAsync($"/api/billing-arrangements/{arrangement}", new
+        {
+            version = (int)a["version"]!,
+            name = (string)a["name"]!,
+            feeTypeId = (string?)a["feeType"]?["id"],
+            currency = (string)a["currency"]!,
+            invoiceLanguage = (string)a["invoiceLanguage"]!,
+            payors = a["payors"]!.AsArray().Select(p => new
+            {
+                personId = (string)p!["personId"]!,
+                addressId = (string?)p["addressId"],
+                share = (decimal)p["share"]!,
+                overrides = new { billingOfficeId = (string)p["personId"]! == person ? office : null },
+            }).ToArray(),
+        }, s.Ct);
+    }
+
+    /// <summary>A Pre-bill's Draft Invoices as (Payor position, number, office), in that order.</summary>
+    private static async Task<List<(int, long, Guid)>> DraftsAsync(Setup s, Guid prebill)
+    {
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        return [.. (await scope.ServiceProvider.GetRequiredService<BillingDbContext>().DraftInvoices.AsNoTracking().Where(d => d.PrebillId == prebill)
+            .Select(d => new { d.PayorPosition, d.Number, d.OfficeId }).ToListAsync(s.Ct))
+            .Select(d => (d.PayorPosition, d.Number, d.OfficeId)).Order()];
     }
 
     /// <summary>Moves the arrangement's billing office behind the API (its office is what changes, nothing else).</summary>

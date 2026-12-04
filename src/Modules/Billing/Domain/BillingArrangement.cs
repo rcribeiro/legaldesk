@@ -753,6 +753,13 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
     /// <summary>The Payor's own Payment Terms (invoices.md §3.5), as JSON; null means the arrangement's.</summary>
     public string? PaymentTermsOverrideJson { get; private set; }
 
+    /// <summary>
+    /// The Payor's own billing office (spec §1.2, invoices.md §3.3; SISJURI <c>CAD_MULTIPAYER_PASTA.ORGNCODIG</c>): its Draft Invoices and
+    /// Invoices are numbered in this office's series and dated on its calendar. Null means the arrangement's. Frozen per Payor on each
+    /// Pre-bill at generation (<see cref="PrebillPayorTotal.BillingOfficeId"/>).
+    /// </summary>
+    public Guid? BillingOfficeOverrideId { get; private set; }
+
     public PaymentTerms? PaymentTermsOverride => PaymentTermsCodec.Read(PaymentTermsOverrideJson);
 
     /// <summary>
@@ -764,7 +771,7 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
     /// <summary>Whether any override is set: the arrangement warns "N pagadores têm valores próprios".</summary>
     public bool HasOverrides =>
         CurrencyOverride is not null || InvoiceLanguageOverride is not null || CoverLetterLanguageOverride is not null || DiscountOverride is not null
-        || PaymentTermsOverrideJson is not null;
+        || PaymentTermsOverrideJson is not null || BillingOfficeOverrideId is not null;
 
     internal void Set(PayorData data, DateTimeOffset now)
     {
@@ -777,6 +784,7 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
             DiscountOverride = o.Discount;
             InvoiceLanguageOverride = o.InvoiceLanguage;
             CoverLetterLanguageOverride = o.CoverLetterLanguage;
+            BillingOfficeOverrideId = o.BillingOfficeId;
             if (!PaymentTermsCodec.Same(PaymentTermsOverrideJson, o.PaymentTerms))
             {
                 PaymentTermsOverrideJson = PaymentTermsCodec.Write(o.PaymentTerms); // values, not text: jsonb returns its own form
@@ -848,6 +856,7 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
         InvoiceLanguageOverride ??= other.InvoiceLanguageOverride;
         CoverLetterLanguageOverride ??= other.CoverLetterLanguageOverride;
         PaymentTermsOverrideJson ??= other.PaymentTermsOverrideJson;
+        BillingOfficeOverrideId ??= other.BillingOfficeOverrideId;
         var discarded = other.DiscountOverride is { } d && d != DiscountOverride
             ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"discount {d:0.00}% of the merged Payor discarded; kept {(DiscountOverride is { } k ? $"{k:0.00}%" : "the arrangement's")}")
             : null;
@@ -920,6 +929,13 @@ public static class PayorTerms
     /// <summary>The Payment Terms of this Payor's Invoices (invoices.md §3.5): its own, else the arrangement's; null means the Tenant's default days.</summary>
     public static Effective<PaymentTerms> PaymentTermsOf(BillingArrangement arrangement, ArrangementPayor payor) =>
         Pick(payor.PaymentTermsOverride, arrangement.PaymentTerms);
+
+    /// <summary>
+    /// The billing office of this Payor's documents (invoices.md §3.3): its own, else the arrangement's (null when neither has one). SISJURI's
+    /// <c>pd_multipayer</c> takes <c>nvl(payor's ORGNCODIG, pré-fatura's)</c> the same way.
+    /// </summary>
+    public static (Guid? Office, EffectiveOrigin Origin) BillingOfficeOf(BillingArrangement arrangement, ArrangementPayor payor) =>
+        payor.BillingOfficeOverrideId is { } own ? (own, EffectiveOrigin.Payor) : (arrangement.BillingOfficeId, EffectiveOrigin.Arrangement);
 
     private static Effective<T> Pick<T>(T? own, T? arrangement) =>
         own is not null ? new(own, EffectiveOrigin.Payor) : new(arrangement, EffectiveOrigin.Arrangement);
@@ -1078,8 +1094,10 @@ public sealed record PayorData(
     Guid PersonId, Guid? AddressId, decimal Share, string? PoNumber = null, PayorOverrides? Overrides = null, IReadOnlyList<InvoiceContactData>? Contacts = null);
 
 /// <summary>A Payor's own values (spec §1.2): null means the arrangement's.</summary>
+/// <param name="BillingOfficeId">The Payor's own billing office (invoices.md §3.3); null: the arrangement's.</param>
 public sealed record PayorOverrides(
-    string? Currency = null, string? InvoiceLanguage = null, string? CoverLetterLanguage = null, decimal? Discount = null, PaymentTerms? PaymentTerms = null);
+    string? Currency = null, string? InvoiceLanguage = null, string? CoverLetterLanguage = null, decimal? Discount = null, PaymentTerms? PaymentTerms = null,
+    Guid? BillingOfficeId = null);
 
 /// <summary>An Invoice Contact as sent: blank e-mail or phone means the Person's main one; blank address, the Payor's billing address.</summary>
 public sealed record InvoiceContactData(Guid PersonId, Guid? EmailId = null, Guid? AddressId = null, Guid? PhoneId = null, bool Primary = false);

@@ -160,6 +160,10 @@ export const billingMessages = defineMessages({
     payorOverridesHelp: "Em branco, vale o valor da regra. A fatura deste pagador usa os valores efetivos.",
     fromArrangement: "Da regra",
     payorDiscount: "Desconto (%)",
+    payorBillingOffice: "Escritório faturador",
+    payorBillingOfficeHelp:
+      "Em branco, vale o escritório faturador da regra. Preenchido, a minuta e a fatura deste pagador são numeradas na série deste escritório e o vencimento conta os feriados dele. Cada pré-fatura guarda o escritório de cada pagador de quando foi gerada.",
+    payorBillingOfficeNone: "Efetivo: o da regra (ainda sem escritório faturador)",
     noStandardDiscount: "Efetivo: nenhum desconto percentual (da regra)",
     payorDiscountReplaces: "— no lugar dos descontos percentuais da regra",
     effectiveStandardOnly: "Efetivo: desconto padrão de {value} (da regra)",
@@ -565,6 +569,10 @@ export const billingMessages = defineMessages({
     payorOverridesHelp: "Leave blank to use the arrangement's value. This payor's invoice uses the effective values.",
     fromArrangement: "From the arrangement",
     payorDiscount: "Discount (%)",
+    payorBillingOffice: "Billing office",
+    payorBillingOfficeHelp:
+      "Leave blank to use the arrangement's billing office. When set, this payor's draft invoice and invoice are numbered in this office's series and their due dates skip its holidays. Each pre-bill keeps each payor's office as it was when the pre-bill was generated.",
+    payorBillingOfficeNone: "Effective: the arrangement's (no billing office yet)",
     noStandardDiscount: "Effective: no percentage discount (from the arrangement)",
     payorDiscountReplaces: "— instead of the arrangement's percentage discounts",
     effectiveStandardOnly: "Effective: standard discount of {value} (from the arrangement)",
@@ -973,6 +981,10 @@ export const billingMessages = defineMessages({
     payorOverridesHelp: "En blanco, vale el valor del acuerdo. La factura de este pagador usa los valores efectivos.",
     fromArrangement: "Del acuerdo",
     payorDiscount: "Descuento (%)",
+    payorBillingOffice: "Oficina de facturación",
+    payorBillingOfficeHelp:
+      "En blanco, vale la oficina de facturación del acuerdo. Si la eliges, el borrador y la factura de este pagador se numeran en la serie de esa oficina y sus vencimientos saltan sus feriados. Cada prefactura guarda la oficina de cada pagador de cuando se generó.",
+    payorBillingOfficeNone: "Efectivo: la del acuerdo (aún sin oficina de facturación)",
     noStandardDiscount: "Efectivo: ningún descuento porcentual (del acuerdo)",
     payorDiscountReplaces: "— en lugar de los descuentos porcentuales del acuerdo",
     effectiveStandardOnly: "Efectivo: descuento estándar de {value} (del acuerdo)",

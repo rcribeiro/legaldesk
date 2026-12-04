@@ -40,6 +40,14 @@ La **oficina de facturación** es la oficina que factura el acuerdo. Sus borrado
 - **Cambiar la oficina** vale para las próximas prefacturas. Cada prefactura guarda la oficina que el acuerdo tenía cuando se generó, y su borrador y su factura usan esa oficina, como en SISJURI: la oficina de una prefactura no cambia en la revisión.
 - **Acuerdos traídos del sistema anterior:** la oficina viene de la **oficina a facturar** ("Escritório a faturar") del asunto que da las condiciones del acuerdo en SISJURI (el asunto principal del grupo), y no de la oficina del asunto, que puede ser otra. En las reglas del BackOffice de LegalDesk 12, viene de la oficina de la regla. Si el asunto no tenía oficina a facturar, o esa oficina no se trajo, el acuerdo queda sin oficina de facturación, con un pendiente de datos, hasta que alguien la elija.
 
+### Oficina de facturación de un pagador
+
+A un pagador lo puede facturar **otra oficina** que no sea la del acuerdo: abre **Contactos y valores propios** del pagador y elige su **Oficina de facturación**. El borrador y la factura de **ese pagador** se numeran en la serie de esa oficina (cada oficina mantiene su numeración, sin saltos) y sus vencimientos saltan los feriados de esa oficina; los demás pagadores siguen con la oficina del acuerdo. En una misma emisión, cada borrador toma el siguiente número de la serie de la oficina de su pagador. En blanco, vale la oficina del acuerdo.
+
+Cada prefactura guarda, al generarse, la oficina de cada pagador. Cambiar después la oficina de un pagador vale solo para las próximas prefacturas: al cancelar los borradores para ajustar y emitirlos de nuevo, cada pagador sigue en la serie que guardó la prefactura.
+
+En los acuerdos traídos de SISJURI, la oficina propia de un pagador del asunto principal (la oficina del pagador en el registro de varios pagadores del asunto) pasa a ser la oficina de facturación de ese pagador. Si esa oficina no se trajo, el pagador queda con la oficina del acuerdo, los asuntos del grupo reciben un pendiente de datos y el cambio de sistema espera hasta que la oficina se traiga y la precarga se ejecute de nuevo.
+
 ## Moneda
 
 La **moneda** del acuerdo, la moneda propia de un pagador, la del honorario fijo y la de los topes se eligen de una lista: escribe el código (USD, BRL) o parte del nombre (dólar) y elige. La lista tiene las **monedas activas del estudio**, por código ISO 4217, con el nombre en el idioma del sistema ("BRL — real brasileño"). Una moneda que no está en la lista no se puede elegir; quien administra **Tipos de cambio e índices** activa otras en la pestaña Monedas (el enlace aparece al final de la lista para quien tiene ese acceso).

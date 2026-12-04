@@ -40,6 +40,14 @@ O **escritório faturador** é o escritório que fatura a regra. As minutas e fa
 - **Mudar o escritório** vale para as próximas pré-faturas. Cada pré-fatura guarda o escritório que a regra tinha quando ela foi gerada, e a minuta e a fatura usam esse escritório, como no SISJURI: o escritório da pré-fatura não muda na revisão.
 - **Regras trazidas do sistema anterior:** o escritório vem do campo **Escritório a faturar** do caso que dá as condições da regra no SISJURI (o caso mãe do agrupamento), e não do escritório do caso, que pode ser outro. Nas regras do BackOffice do LegalDesk 12, vem do escritório da regra. Se o caso não tinha escritório a faturar, ou o escritório não foi trazido, a regra fica sem escritório faturador, com uma pendência de cadastro, até alguém escolhê-lo.
 
+### Escritório faturador de um pagador
+
+Um pagador pode ser faturado por **outro escritório** que não o da regra: abra **Contatos e valores próprios** do pagador e escolha o **Escritório faturador**. A minuta e a fatura **desse pagador** são numeradas na série desse escritório (cada escritório continua com a sua numeração, sem saltos) e o vencimento conta os feriados dele; os outros pagadores continuam no escritório da regra. Numa mesma emissão, cada minuta recebe o número da série do escritório do seu pagador. Em branco, vale o escritório da regra.
+
+Cada pré-fatura guarda, na geração, o escritório de cada pagador. Mudar o escritório do pagador depois vale só para as próximas pré-faturas: ao cancelar as minutas para ajustar e emitir de novo, cada pagador continua na série que a pré-fatura guardou.
+
+Nas regras trazidas do SISJURI, o escritório próprio de um pagador do caso mãe (o escritório do pagador no cadastro de vários pagadores do caso) vira o escritório faturador desse pagador. Se esse escritório não foi trazido, o pagador fica com o escritório da regra, com uma pendência de cadastro nos casos do grupo, e a virada espera até o escritório ser trazido e a carga rodar de novo.
+
 ## Moeda
 
 A **moeda** da regra, a moeda própria de um pagador, a do honorário fixo e a dos limites são escolhidas numa lista: digite o código (BRL, USD) ou parte do nome (dólar) e escolha. A lista tem as **moedas ativas do escritório**, pelo código ISO 4217, com o nome no idioma do sistema ("BRL — Real brasileiro"). Uma moeda que não está na lista não pode ser escolhida; quem administra **Cotações e índices** ativa outras na aba Moedas (o link aparece no fim da lista para quem tem esse acesso).

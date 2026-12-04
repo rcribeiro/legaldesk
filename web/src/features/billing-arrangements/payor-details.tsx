@@ -5,6 +5,7 @@ import { Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 import { CurrencyPicker } from "@/components/currency/currency-picker";
+import { ReferencePicker } from "@/features/reference-lists/reference-picker";
 
 import { parseDecimalInput } from "./decimal-input.ts";
 import { billingMessages } from "./messages";
@@ -212,12 +213,36 @@ export function PayorDetails({
             </span>
           </label>
         </div>
+        <label
+          className="flex flex-col gap-1 text-xs md:max-w-sm"
+          data-tour={index === 0 ? "payor-billing-office" : undefined}
+        >
+          {m.payorBillingOffice}
+          <ReferencePicker
+            list="offices"
+            aria-invalid={!!errors[`payors[${index}].overrides.billingOfficeId`]}
+            value={overrides.billingOffice}
+            onPick={(billingOffice) => onOverrides({ ...overrides, billingOffice })}
+          />
+          <span className="text-muted-foreground" data-testid={`effective-billing-office-${index}`}>
+            {overrides.billingOffice
+              ? format(m.effectiveFromPayor, { value: overrides.billingOffice.label })
+              : terms.billingOffice
+                ? format(m.effectiveFromArrangement, { value: terms.billingOffice })
+                : m.payorBillingOfficeNone}
+          </span>
+          <span className="text-muted-foreground">{m.payorBillingOfficeHelp}</span>
+        </label>
         <PayorPaymentTerms
           index={index}
           value={overrides.paymentTerms}
           onChange={(paymentTerms) => onOverrides({ ...overrides, paymentTerms })}
         />
-        {[errors[`payors[${index}].overrides.currency`], errors[`payors[${index}].overrides.discount`]]
+        {[
+          errors[`payors[${index}].overrides.currency`],
+          errors[`payors[${index}].overrides.discount`],
+          errors[`payors[${index}].overrides.billingOfficeId`],
+        ]
           .filter(Boolean)
           .map((error) => (
             <p key={error} role="alert" className="text-xs text-destructive">

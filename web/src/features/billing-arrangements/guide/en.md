@@ -40,6 +40,14 @@ The **billing office** is the office that bills the arrangement. Its draft invoi
 - **Changing the office** applies to the next pre-bills. Each pre-bill keeps the office the arrangement had when it was generated, and its draft invoice and invoice use that office, as in SISJURI: a pre-bill's office doesn't change during review.
 - **Arrangements brought over from the previous system:** the office comes from the **office to be billed** ("Escritório a faturar") of the matter whose terms the arrangement took in SISJURI (the lead matter of the group), not from the matter's own office, which may be another. For LegalDesk 12 BackOffice rules, it comes from the rule's office. If the matter had no office to be billed, or that office wasn't brought over, the arrangement has no billing office, with a data issue, until someone chooses it.
 
+### A payor's billing office
+
+A payor can be billed from **an office other than the arrangement's**: open the payor's **Contacts and own values** and choose its **Billing office**. **That payor's** draft invoice and invoice are numbered in that office's series (each office keeps its own numbering, with no gaps) and their due dates skip that office's holidays; the other payors stay with the arrangement's office. In one issue, each draft takes the next number of its payor's office series. Left blank, the arrangement's office applies.
+
+Each pre-bill keeps every payor's office as it was when the pre-bill was generated. Changing a payor's office later applies to the next pre-bills only: when the drafts are canceled to adjust and issued again, each payor stays in the series the pre-bill kept.
+
+For arrangements brought over from SISJURI, the own office of a payor of the lead matter (the payor's office in the matter's multi-payor record) becomes that payor's billing office. If that office wasn't brought over, the payor keeps the arrangement's office, the group's matters get a data issue, and the cutover waits until the office is brought over and the pre-load runs again.
+
 ## Currency
 
 The arrangement's **currency**, a payor's own currency, the flat fee's and the caps' are chosen from a list: type the code (USD, BRL) or part of the name (dollar) and pick one. The list holds the **firm's active currencies**, by ISO 4217 code, named in the app's language ("USD — US Dollar"). A currency that isn't on the list can't be chosen; whoever manages **Exchange rates and indexes** activates others on its Currencies tab (the link shows at the end of the list for those who can).

@@ -54,9 +54,8 @@ internal sealed partial class BillingArrangementsPreload
         .. Columns("RCR.PASTA", "COD_CLIENTE", "PASTA", "PASTAMAEFILHO", "CONTRATO", "PASTABELADO", "PASTADESPESA", "COBRARTABELADO", "DESPESAS", "DESCPADRAO",
             "COD_ENDERECO", "MOEDA", "TITULO", "TPCOBHORA", "TPCOBFIXO", "TPCOBNCOBRAR", "TIPOCOBEXCE", "EXCEDENTEFIXO", "VALORLIMITEHORA", "PERCOBEXCEDENTE",
             "LIMHORADESC", "VALORBASE", "VALORATUALIZADO", "MOEDALIMITEHORA", "SALDOINICIALHORA", "VALORLIMITEFAT", "ENC_HONOR", "ENC_DESP", "ORGNCODIG"),
-        // ORGNCODIG (a Payor's own billing office) is only compared with the Caso's (payor-billing-office-differs): archived only until a
-        // per-Payor billing office is built.
-        .. Columns("SSJR.CAD_MULTIPAYER_PASTA", "COD_CLIENTE", "PASTA", "COD_ENDERECO", "PERCENTUAL"),
+        // ORGNCODIG: the mother's Payor's own billing office (spec §8); a child's own rows are only compared (payor-billing-office-differs).
+        .. Columns("SSJR.CAD_MULTIPAYER_PASTA", "COD_CLIENTE", "PASTA", "COD_ENDERECO", "PERCENTUAL", "ORGNCODIG"),
         .. Columns("RCR.COPIAFATURA", "CFANCODCLIENTE", "CFANCODPASTA", "CFANCODENDERECO"),
         // SISJURI's instalments (prebill-emission.md §6.1.1); DATAATUALIZACAO, TIPO_FATURA and EXITO's success-fee rows wait for milestone 3.
         .. Columns("SSJR.FAT_CONDVENCIMENTOS", "COD_CLIENTE", "PASTA", "SEQUENCIA", "VALORBASE", "VALORATUALIZADO", "DATAVENCIMENTO", "DATAINICIAL", "DATAFINAL",
@@ -310,27 +309,43 @@ internal sealed partial class BillingArrangementsPreload
                 Find(group.Mother.Key, MatterPayorIssues.PayorRepeated, string.Join(", ", legacy.Select(l => l.Address)));
             }
 
-            // A Payor billed from an office of its own (nvl(payor's ORGNCODIG, Caso's) in SISJURI's pd_multipayer, which numbered that
-            // Payor's invoice in its office's series): not built yet, every draft would take the Pre-bill's office (spec §8). A Problem
-            // (owner decision 2026-12-04): it holds the Cutover, since the number would land in another office's series; the Data Issues
-            // show which Matters it touches. Compared with the office the
-            // group's Pre-bills take (the mother's): the mother's Payors on every member (they are the arrangement's); in a mother/child group,
-            // which SISJURI billed Caso by Caso with each one's own Payors, also each child's own rows, on that child.
-            List<string> Differing(Caso caso) => payorOffices.GetValueOrDefault(caso.Key)?.Where(p => p.Office != group.Mother.BillingOffice)
-                .Select(p => $"{p.Address}:ORGNCODIG={p.Office.ToString(CultureInfo.InvariantCulture)}").ToList() ?? [];
-            var motherOffices = Differing(group.Mother);
-            var flagged = false;
-            foreach (var member in group.Members)
+            // A Payor billed from an office of its own (SISJURI's pd_multipayer takes nvl(payor's ORGNCODIG, pré-fatura's) and numbers that
+            // Payor's invoice in its office's series, "02 - Objetos BCSFaturamento Versao Atual.sql":14673, 14947-14952): the mother's Payor
+            // rows become the arrangement's Payors with that office as their own billing office (spec §8, PayorOfficeOf). One whose office
+            // wasn't brought over can't: its draft would be numbered in another office's series, so it is a Problem twice over (the office,
+            // billing-office-not-migrated; and payor-billing-office-differs, which holds the Cutover, owner decision 2026-12-04), with the
+            // Data Issue on every member (the mother's Payors are the arrangement's). In a mother/child group, which SISJURI billed Caso by
+            // Caso with each one's own Payors, a child's own row whose office differs from the one its Payor bills from here (the mother's row
+            // for the same address, else the mother's office) is only flagged on that child: the child bills with the mother's Payors
+            // (owner decision 2026-12-01; billing-arrangements.md §10 question 3).
+            static string Show((string Address, long Office) p) => $"{p.Address}:ORGNCODIG={p.Office.ToString(CultureInfo.InvariantCulture)}";
+            var motherRows = payorOffices.GetValueOrDefault(group.Mother.Key) ?? [];
+            var unmapped = new List<string>();
+            foreach (var row in motherRows.Where(r => r.Office != group.Mother.BillingOffice))
             {
-                var values = group.MotherChild && member != group.Mother ? motherOffices.Concat(Differing(member)).Distinct(StringComparer.Ordinal).ToList() : motherOffices;
-                if (values.Count > 0)
+                if (!BillingOffice(report, group.Mother.Key, row.Office.ToString(CultureInfo.InvariantCulture), _offices!.ByNumber(row.Office, context.DryRun)).Known)
                 {
-                    Find(member.Key, MatterPayorIssues.PayorBillingOfficeDiffers, string.Join(", ", values));
-                    flagged = true;
+                    unmapped.Add(Show(row));
                 }
             }
 
-            if (flagged)
+            foreach (var member in group.Members)
+            {
+                var values = unmapped;
+                if (group.MotherChild && member != group.Mother)
+                {
+                    var childRows = (payorOffices.GetValueOrDefault(member.Key) ?? [])
+                        .Where(r => r.Office != (motherRows.Where(m => m.Address == r.Address).Select(m => (long?)m.Office).FirstOrDefault() ?? group.Mother.BillingOffice));
+                    values = [.. unmapped.Concat(childRows.Select(Show)).Distinct(StringComparer.Ordinal)];
+                }
+
+                if (values.Count > 0)
+                {
+                    Find(member.Key, MatterPayorIssues.PayorBillingOfficeDiffers, string.Join(", ", values));
+                }
+            }
+
+            if (unmapped.Count > 0)
             {
                 report.Problem(MatterPayorIssues.PayorBillingOfficeDiffers, group.Mother.Key);
             }
@@ -383,6 +398,12 @@ internal sealed partial class BillingArrangementsPreload
         var personIds = await persons.FindByLegacyIdsAsync(LegalLegacySources.Person, payorPersons.Values.Concat(standIns.Values).Distinct(StringComparer.Ordinal).ToList(), ct);
         Guid? PersonOf(string address) => payorPersons.TryGetValue(address, out var legacy) && personIds.TryGetValue(legacy, out var id) ? id : null;
         Guid? AddresseeOf(string address) => standIns.TryGetValue(address, out var legacy) && personIds.TryGetValue(legacy, out var id) ? id : PersonOf(address);
+
+        // A Payor row's own billing office (CAD_MULTIPAYER_PASTA.ORGNCODIG through CAD_ESCRITORIO.CODIGO, spec §8): only when set, other than
+        // the Caso's own (which the arrangement already bills from: no override, as SISJURI's nvl) and brought over (else reported above).
+        Guid? PayorOfficeOf(Caso caso, string address) =>
+            payorOffices.GetValueOrDefault(caso.Key)?.Where(p => p.Address == address).Select(p => (long?)p.Office).FirstOrDefault() is { } number
+            && number != caso.BillingOffice && _offices!.ByNumber(number, dryRun: false) is ({ } office, true) ? office : null;
         var copyAddressees = groups.SelectMany(g => copies.GetValueOrDefault(g.Mother.Key) ?? []).Select(AddresseeOf).OfType<Guid>().Distinct().ToList();
         var mainAddresses = copyAddressees.Count == 0 ? new Dictionary<Guid, Guid>()
             : (await persons.AddressesAsync(copyAddressees, ct)).Where(a => a.Value.Any(x => x.Main)).ToDictionary(a => a.Key, a => a.Value.First(x => x.Main).Id);
@@ -432,12 +453,12 @@ internal sealed partial class BillingArrangementsPreload
             // Payors from the mother, in cents (the leftover cent to the largest share). With none brought over, or a Person twice (never
             // merged), the arrangement's Payors are left as they are: the Matter's own keeps Legal's Payor, a new group takes its mother's.
             var legacy = LegacyPayors(mother);
-            var known = new List<(Guid Person, decimal Share)>();
+            var known = new List<(Guid Person, decimal Share, Guid? Office)>();
             foreach (var (address, share) in legacy)
             {
                 if (PersonOf(address) is { } person)
                 {
-                    known.Add((person, share));
+                    known.Add((person, share, PayorOfficeOf(mother, address)));
                 }
                 else
                 {
@@ -649,15 +670,25 @@ internal sealed partial class BillingArrangementsPreload
 
         if (payors is not null)
         {
+            // A Payor that stays keeps its address, PO number and overrides; only its billing office follows the legacy (its own, or none).
             var current = arrangement.Payors.ToDictionary(p => p.PersonId);
-            payors = [.. payors.Select(p => current.TryGetValue(p.PersonId, out var row) ? p with { AddressId = row.AddressId, PoNumber = row.PoNumber } : p)];
+            payors = [.. payors.Select(p => current.TryGetValue(p.PersonId, out var row)
+                ? p with
+                {
+                    AddressId = row.AddressId,
+                    PoNumber = row.PoNumber,
+                    Overrides = new PayorOverrides(row.CurrencyOverride, row.InvoiceLanguageOverride, row.CoverLetterLanguageOverride, row.DiscountOverride,
+                        row.PaymentTermsOverride, p.Overrides?.BillingOfficeId),
+                }
+                : p)];
         }
 
         var data = new ArrangementData(name, feeType ?? arrangement.FeeTypeId, currency ?? arrangement.Currency, arrangement.InvoiceLanguage, arrangement.CoverLetterLanguage,
             arrangement.Narrative, arrangement.Notes, FixedFee: terms.FixedFee, Presentation: presentation, Excess: terms.Excess, Minimum: terms.Minimum, Caps: terms.Caps)
         { BillingOfficeId = billingOffice };
         // Compared as sets (Person and share, sorted): the database returns owned rows in no particular order.
-        var samePayors = payors is null || (payors.Select(p => (p.PersonId, p.Share)).Order().SequenceEqual(arrangement.Payors.Select(p => (p.PersonId, p.Share)).Order())
+        var samePayors = payors is null || (payors.Select(p => (p.PersonId, p.Share, p.Overrides?.BillingOfficeId)).Order()
+                .SequenceEqual(arrangement.Payors.Select(p => (p.PersonId, p.Share, p.BillingOfficeOverrideId)).Order())
             && payors.All(p => p.Contacts is null || arrangement.Payors.First(a => a.PersonId == p.PersonId).Contacts.Select(c => c.PersonId).Order().SequenceEqual(p.Contacts.Select(c => c.PersonId).Order())));
         var same = BillingArrangement.Normalize(name) == arrangement.Name && data.FeeTypeId == arrangement.FeeTypeId && data.Currency == arrangement.Currency
             && (billingOffice is null || billingOffice == arrangement.BillingOfficeId)
@@ -884,7 +915,7 @@ internal sealed partial class BillingArrangementsPreload
     /// they still do; otherwise they are kept as rounded (the mother's <c>payor-shares-not-100</c> says so). A share that rounds to zero
     /// or less is left out (it bills nothing; the sum shows it). Null when none is left.
     /// </summary>
-    private static List<PayorData>? CentShares(List<(Guid Person, decimal Share)> known)
+    private static List<PayorData>? CentShares(List<(Guid Person, decimal Share, Guid? Office)> known)
     {
         var sum = known.Sum(k => k.Share);
         var rounded = known.Select(k => Math.Round(k.Share, 2, MidpointRounding.AwayFromZero)).ToArray();
@@ -894,7 +925,8 @@ internal sealed partial class BillingArrangementsPreload
             rounded[largest] += 100m - rounded.Sum();
         }
 
-        var payors = known.Select((k, i) => new PayorData(k.Person, null, rounded[i])).Where(p => p.Share > 0m).ToList();
+        var payors = known.Select((k, i) => new PayorData(k.Person, null, rounded[i], Overrides: k.Office is { } office ? new PayorOverrides(BillingOfficeId: office) : null))
+            .Where(p => p.Share > 0m).ToList();
         return payors.Count > 0 ? payors : null;
     }
 

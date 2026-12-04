@@ -3556,6 +3556,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("BillingOfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("billing_office_id");
+
                     b.Property<decimal>("Discounts")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -4849,6 +4853,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                             b1.Property<Guid>("ArrangementId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("arrangement_id");
+
+                            b1.Property<Guid?>("BillingOfficeOverrideId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("billing_office_override_id");
 
                             b1.Property<string>("CoverLetterLanguageOverride")
                                 .HasMaxLength(5)

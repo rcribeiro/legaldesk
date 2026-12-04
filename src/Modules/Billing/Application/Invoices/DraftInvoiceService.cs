@@ -23,7 +23,7 @@ namespace LegalDesk.Modules.Billing.Application.Invoices;
 /// </summary>
 internal sealed class DraftInvoiceService(
     BillingDbContext db, IJobQueue jobs, IClientDirectory clients, IMatterDirectory matters, IPersonDirectory persons, IProfessionalDirectory professionals,
-    IBusinessDays businessDays, ITenantSettings settings, BillingClock clock)
+    IBusinessDays businessDays, ITenantSettings settings, IReferenceLists referenceLists, BillingClock clock)
 {
     public const int InstructionMaxLength = Prebill.ReasonMaxLength;
 
@@ -283,7 +283,6 @@ internal sealed class DraftInvoiceService(
         }
 
         var amounts = actor.Can(PrebillService.ViewAmounts);
-        var dates = await IssueTerms.LoadAsync(db, businessDays, settings, prebill, clock.Now, ct);
         var problems = new List<string>();
         if (prebill.State != PrebillState.ForwardedDraft)
         {
@@ -296,6 +295,8 @@ internal sealed class DraftInvoiceService(
         }
 
         var payors = await db.PrebillPayorTotals.AsNoTracking().Where(t => t.PrebillId == prebillId).OrderBy(t => t.PayorPosition).Take(500).ToListAsync(ct);
+        var offices = payors.Select(p => IssueTerms.OfficeOf(p, prebill)).ToList();
+        var dates = await IssueTerms.LoadAsync(db, businessDays, settings, prebill, offices, clock.Now, ct);
         if (payors.Count == 0)
         {
             problems.Add("no-payors");
@@ -317,43 +318,71 @@ internal sealed class DraftInvoiceService(
             problems.Add("expenses-not-supported");
         }
 
-        SeriesPreview? series = null;
-        if (dates.OfficeId is { } officeId)
-        {
-            var row = await db.InvoiceSeries.AsNoTracking().Include(s => s.Reserved)
-                .FirstOrDefaultAsync(s => s.OfficeId == officeId && s.Document == SeriesDocument.Draft && s.Kind == SeriesKind.Standard && s.Active, ct);
-            if (row is null)
-            {
-                problems.Add("no-series");
-            }
-            else
-            {
-                var allocation = InvoiceSeries.Allocate(row.NextNumber, Math.Max(payors.Count, 1), row.LastNumber,
-                    row.Reserved.Select(r => new NumberRange(r.From, r.To)).ToList());
-                if (allocation.Exhausted(Math.Max(payors.Count, 1)))
-                {
-                    problems.Add("series-exhausted");
-                }
-
-                series = new SeriesPreview(row.Id, officeId, row.Prefix, allocation.Numbers.FirstOrDefault());
-            }
-        }
-        else
+        // Each Payor's Draft in its billing office's series (§3.3): per office, the numbers its Payors would take, in Payor order.
+        if (offices.Any(o => o is null) || (payors.Count == 0 && dates.OfficeId is null))
         {
             problems.Add(IssueTerms.NoBillingOffice);
         }
 
+        var used = offices.OfType<Guid>().Distinct().ToList();
+        if (used.Count == 0 && dates.OfficeId is { } prebillOffice)
+        {
+            used.Add(prebillOffice); // no Payor rows: the Pre-bill's office still says whether a series exists
+        }
+
+        var seriesRows = await db.InvoiceSeries.AsNoTracking().Include(s => s.Reserved)
+            .Where(s => used.Contains(s.OfficeId) && s.Document == SeriesDocument.Draft && s.Kind == SeriesKind.Standard && s.Active).ToListAsync(ct);
+        var officeNames = await referenceLists.GetAsync(ReferenceList.Office, used, ct);
+        var seriesList = new List<SeriesPreview>();
+        var numberAt = new Dictionary<int, (long Number, string? Prefix)>();
+        foreach (var office in used.Order())
+        {
+            var row = seriesRows.FirstOrDefault(r => r.OfficeId == office);
+            if (row is null)
+            {
+                problems.Add("no-series");
+                continue;
+            }
+
+            var positions = payors.Where((p, i) => offices[i] == office).Select(p => p.PayorPosition).ToList();
+            var count = Math.Max(positions.Count, 1);
+            var allocation = InvoiceSeries.Allocate(row.NextNumber, count, row.LastNumber, row.Reserved.Select(r => new NumberRange(r.From, r.To)).ToList());
+            if (allocation.Exhausted(count))
+            {
+                problems.Add("series-exhausted");
+                continue;
+            }
+
+            for (var k = 0; k < positions.Count; k++)
+            {
+                numberAt[positions[k]] = (allocation.Numbers[k], row.Prefix);
+            }
+
+            seriesList.Add(new SeriesPreview(row.Id, office, row.Prefix, allocation.Numbers.FirstOrDefault())
+            {
+                Office = officeNames.TryGetValue(office, out var entry) ? OfficeRef.From(entry) : null,
+            });
+        }
+
+        // The Pre-bill's own office's series first (the summary line), then the others.
+        var series = seriesList.FirstOrDefault(x => x.OfficeId == dates.OfficeId) ?? seriesList.FirstOrDefault();
+
         var people = payors.Select(p => p.PersonId).OfType<Guid>().ToList();
         var addresses = await PersonAddressesAsync(people, ct);
         var names = await PersonNamesAsync(people, ct);
-        var rows = payors.Select(p =>
+        var rows = payors.Select((p, i) =>
         {
             var currency = p.PayorCurrency ?? prebill.Currency;
-            var due = dates.For(p.PayorId, currency);
+            var due = dates.For(p.PayorId, currency, offices[i]);
             var hasAddress = p.PersonId is { } person && addresses.Contains(person);
             return new IssuePreviewPayor(p.PayorPosition, p.PersonId, p.PersonId is { } id ? names.GetValueOrDefault(id) : null, p.Share, prebill.Currency,
                 amounts ? p.Gross : null, amounts ? p.Discounts : null, amounts ? p.Net : null, p.PayorCurrency, amounts ? p.NetInPayorCurrency : null,
-                due.DueDate, due.Origin, PaymentTermsCodec.Summary(due.Terms), due.DefaultDays, hasAddress);
+                due.DueDate, due.Origin, PaymentTermsCodec.Summary(due.Terms), due.DefaultDays, hasAddress)
+            {
+                OfficeId = offices[i],
+                Number = numberAt.TryGetValue(p.PayorPosition, out var n) ? n.Number : null,
+                Prefix = numberAt.TryGetValue(p.PayorPosition, out var x) ? x.Prefix : null,
+            };
         }).ToList();
         if (rows.Any(r => !r.HasAddress))
         {
@@ -366,7 +395,10 @@ internal sealed class DraftInvoiceService(
             dates.IssueDate.DayNumber - r.RateDate.DayNumber)).ToList();
         var warn = dates.RateAgeWarningDays;
         return new IssuePreview(prebillId, prebill.State, prebill.Version, dates.IssueDate, dates.OfficeId, series, payors.Count, rows, rateRows, warn,
-            warn > 0 && rateRows.Any(r => r.AgeDays > warn), problems.Distinct().ToList());
+            warn > 0 && rateRows.Any(r => r.AgeDays > warn), problems.Distinct().ToList())
+        {
+            AllSeries = seriesList,
+        };
     }
 
     // ---- Minutas list and page --------------------------------------------------------------------------------------------------------
@@ -793,17 +825,32 @@ public sealed record IssueRequestView(
     Guid Id, SeriesDocument Document, IssueRequestState State, int Total, int Issued, int Refused, string RequestedBy, DateTimeOffset CreatedAt, DateTimeOffset? EndedAt,
     string? EndCode, IReadOnlyList<IssueRequestUnitView> Units);
 
-public sealed record SeriesPreview(Guid SeriesId, Guid OfficeId, string? Prefix, long FirstNumber);
+public sealed record SeriesPreview(Guid SeriesId, Guid OfficeId, string? Prefix, long FirstNumber)
+{
+    /// <summary>The office, for the dialog to name it when the Payors bill from more than one.</summary>
+    public OfficeRef? Office { get; init; }
+}
 
 public sealed record IssuePreviewPayor(
     int Position, Guid? PersonId, string? Name, decimal? Share, string Currency, decimal? Gross, decimal? Discounts, decimal? Net, string? PayorCurrency,
-    decimal? NetPayorCurrency, DateOnly DueDate, string TermsOrigin, string? TermsSummary, int? DefaultDays, bool HasAddress);
+    decimal? NetPayorCurrency, DateOnly DueDate, string TermsOrigin, string? TermsSummary, int? DefaultDays, bool HasAddress)
+{
+    /// <summary>The billing office of this Payor's Draft (invoices.md §3.3), and the number (with its series prefix) it would take.</summary>
+    public Guid? OfficeId { get; init; }
+
+    public long? Number { get; init; }
+    public string? Prefix { get; init; }
+}
 
 public sealed record IssuePreviewRate(string From, string To, decimal? Rate, DateOnly RateDate, string Source, int AgeDays);
 
 public sealed record IssuePreview(
     Guid PrebillId, PrebillState State, int Version, DateOnly IssueDate, Guid? OfficeId, SeriesPreview? Series, int Documents, IReadOnlyList<IssuePreviewPayor> Payors,
-    IReadOnlyList<IssuePreviewRate> Rates, int RateAgeWarningDays, bool OldRate, IReadOnlyList<string> Problems);
+    IReadOnlyList<IssuePreviewRate> Rates, int RateAgeWarningDays, bool OldRate, IReadOnlyList<string> Problems)
+{
+    /// <summary>Every office's draft series the Payors take, in office order; <see cref="Series"/> is the Pre-bill's office's (or the first).</summary>
+    public IReadOnlyList<SeriesPreview> AllSeries { get; init; } = [];
+}
 
 public sealed record DraftInvoiceQuery(
     string? Tab, Guid? ClientId, Guid? ArrangementId, Guid? OfficeId, Guid? BillingAttorneyId, Guid? PrebillId, DateOnly? From, DateOnly? To, long? Number,

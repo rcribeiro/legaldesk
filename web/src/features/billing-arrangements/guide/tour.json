@@ -182,9 +182,23 @@
             "es": "Contactos y valores propios"
           },
           "body": {
-            "pt-BR": "Quem recebe a fatura de cada pagador (o principal é o A/C) e os valores próprios dele, como a moeda e o idioma da fatura.",
-            "en": "Who receives each payor's invoice (the primary contact is the Attn) and its own values, such as the invoice currency and language.",
-            "es": "Quién recibe la factura de cada pagador (el principal es el destinatario) y sus valores propios, como la moneda y el idioma de la factura."
+            "pt-BR": "Quem recebe a fatura de cada pagador (o principal é o A/C) e os valores próprios dele, como a moeda, o idioma da fatura e o escritório faturador.",
+            "en": "Who receives each payor's invoice (the primary contact is the Attn) and its own values, such as the invoice currency and language and the billing office.",
+            "es": "Quién recibe la factura de cada pagador (el principal es el destinatario) y sus valores propios, como la moneda, el idioma de la factura y la oficina de facturación."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='payor-billing-office']",
+          "title": {
+            "pt-BR": "Escritório faturador do pagador",
+            "en": "Payor's billing office",
+            "es": "Oficina de facturación del pagador"
+          },
+          "body": {
+            "pt-BR": "Quando um pagador é faturado por outro escritório, escolha-o aqui: a minuta e a fatura dele são numeradas na série desse escritório. Em branco, vale o da regra.",
+            "en": "When a payor is billed from another office, choose it here: its draft invoice and invoice are numbered in that office's series. Blank uses the arrangement's.",
+            "es": "Cuando a un pagador lo factura otra oficina, elígela aquí: su borrador y su factura se numeran en la serie de esa oficina. En blanco, vale la del acuerdo."
           },
           "optional": true
         },

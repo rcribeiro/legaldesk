@@ -261,10 +261,10 @@ internal sealed class DraftInvoiceIssuer(
         return new(issuance.Id, null);
     }
 
-    /// <summary>What the commit writes: one per Payor, in Payor order, and the series choice.</summary>
-    private sealed record Prepared(string? Refusal, Guid OfficeId, string Currency, IReadOnlyList<DraftInvoiceData> Drafts, string? Detail = null)
+    /// <summary>What the commit writes: one per Payor, in Payor order, each with its billing office, and the series choice.</summary>
+    private sealed record Prepared(string? Refusal, string Currency, IReadOnlyList<DraftInvoiceData> Drafts, string? Detail = null)
     {
-        public static Prepared Refused(string code, string? detail = null) => new(code, Guid.Empty, "", [], detail);
+        public static Prepared Refused(string code, string? detail = null) => new(code, "", [], detail);
     }
 
     /// <summary>Steps 3-5: the Issuance's rows written (chunks of <see cref="RowBatch"/>), then each Payor's document data with its due date.</summary>
@@ -348,12 +348,15 @@ internal sealed class DraftInvoiceIssuer(
             }
         }
 
-        // The billing office, its calendar and the Payment Terms (§3.5 "For Issuance"); the dialog's preview reads the same.
-        var dates = await IssueTerms.LoadAsync(db, businessDays, settings, prebill, issuance.CreatedAt, ct);
-        if (dates.OfficeId is not { } officeId)
+        // Each Payor's billing office (frozen per Payor at generation, §3.3), its calendar and the Payment Terms (§3.5 "For Issuance");
+        // the dialog's preview reads the same.
+        var offices = payors.Select(p => IssueTerms.OfficeOf(p, prebill)).ToList();
+        if (offices.Any(o => o is null))
         {
             return Prepared.Refused(IssueTerms.NoBillingOffice);
         }
+
+        var dates = await IssueTerms.LoadAsync(db, businessDays, settings, prebill, offices, issuance.CreatedAt, ct);
 
         var typed = ReadDueDates(unit.DueDates);
 
@@ -381,7 +384,8 @@ internal sealed class DraftInvoiceIssuer(
                 return Prepared.Refused("payor-without-address");
             }
 
-            var rule = dates.For(payor.PayorId, payor.PayorCurrency ?? prebill.Currency);
+            var officeId = offices[p]!.Value;
+            var rule = dates.For(payor.PayorId, payor.PayorCurrency ?? prebill.Currency, officeId);
             var (due, terms, origin, days) = (rule.DueDate, rule.Terms, rule.Origin, rule.DefaultDays);
             if (typed.TryGetValue(payor.PayorPosition, out var chosen))
             {
@@ -424,7 +428,7 @@ internal sealed class DraftInvoiceIssuer(
                 payor.PayorRate, json));
         }
 
-        return new Prepared(null, officeId, prebill.Currency, drafts);
+        return new Prepared(null, prebill.Currency, drafts);
     }
 
     private sealed record Committed(string? Refusal, IReadOnlyList<long> Numbers);
@@ -462,15 +466,30 @@ internal sealed class DraftInvoiceIssuer(
         await AtAsync(TestPoint.BeforeTake, prebillId);
         var now = clock.Now;
         var choice = new SeriesChoiceInput(SeriesDocument.Draft, prepared.Currency, BillingArrangement.DefaultCurrency, true, false, []);
-        var (numbers, series, refusal) = await PrebillLocks.GuardAsync(() => InvoiceNumbering.TakeAsync(db, prepared.OfficeId, choice, prepared.Drafts.Count, user, now, ct));
-        if (refusal is not null || series is null)
+        // Each Payor's Draft in its own office's series (§3.3; SISJURI pd_multipayer numbers a Payor billed from another office in that
+        // office's series): one take per office, consecutive numbers in Payor order within it, the series rows locked in office order (level
+        // 9, "(office, document, kind)"), all in this one transaction, so a refusal of any office rolls back every counter.
+        var numbers = new long[prepared.Drafts.Count];
+        var seriesOf = new InvoiceNumberingSeries[prepared.Drafts.Count];
+        foreach (var office in prepared.Drafts.Select(d => d.OfficeId).Distinct().Order())
         {
-            return new(refusal?.Code ?? "no-series", []);
+            var positions = Enumerable.Range(0, prepared.Drafts.Count).Where(i => prepared.Drafts[i].OfficeId == office).ToList();
+            var (taken, series, refusal) = await PrebillLocks.GuardAsync(() => InvoiceNumbering.TakeAsync(db, office, choice, positions.Count, user, now, ct));
+            if (refusal is not null || series is null)
+            {
+                return new(refusal?.Code ?? "no-series", []);
+            }
+
+            for (var k = 0; k < positions.Count; k++)
+            {
+                numbers[positions[k]] = taken[k];
+                seriesOf[positions[k]] = series;
+            }
         }
 
         await AtAsync(TestPoint.AfterTake, prebillId);
 
-        var issued = prepared.Drafts.Select((d, i) => DraftInvoice.Issue(d, numbers[i], series.Prefix, series.Id, user, now)).ToList();
+        var issued = prepared.Drafts.Select((d, i) => DraftInvoice.Issue(d, numbers[i], seriesOf[i].Prefix, seriesOf[i].Id, user, now)).ToList();
         db.DraftInvoices.AddRange(issued);
         foreach (var draft in issued)
         {
@@ -484,11 +503,11 @@ internal sealed class DraftInvoiceIssuer(
         // The unit's outcome and the request's count go with the Drafts: committed together or not at all.
         var issuedUnit = await db.IssueRequestUnits.FirstAsync(u => u.RequestId == unit.RequestId && u.Seq == unit.Seq, ct);
         var request = await db.IssueRequests.FirstAsync(r => r.Id == unit.RequestId, ct);
-        issuedUnit.Issued(issuanceId, numbers[0], numbers[^1]);
+        issuedUnit.Issued(issuanceId, numbers[0], seriesOf.Select(x => x.Id).Distinct().Count() == 1 ? numbers[^1] : null);
         request.Count(IssueUnitOutcome.Issued);
         await db.SaveChangesAsync(ct);
         db.PrebillEvents.Add(PrebillEvent.Record(prebillId, PrebillEventKind.DraftsIssued, user, now, prebill.Version, null,
-            JsonSerializer.Serialize(new { issuanceId, numbers, seriesId = series.Id, ratesUpdated = false })));
+            JsonSerializer.Serialize(new { issuanceId, numbers, seriesId = seriesOf[0].Id, seriesIds = seriesOf.Select(x => x.Id).Distinct(), ratesUpdated = false })));
         await db.SaveChangesAsync(ct);
         await AtAsync(TestPoint.AfterSave, prebillId);
         await transaction.CommitAsync(ct);

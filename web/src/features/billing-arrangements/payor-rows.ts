@@ -1,3 +1,5 @@
+import type { PickerOption } from "@/components/record-picker";
+
 import type { ContactPoint, PayorCandidate } from "./api";
 import type { PaymentTerms } from "./payment-terms";
 
@@ -23,6 +25,8 @@ export type OverrideRow = {
   discount: string;
   /** The Payor's own Payment Terms; null: the arrangement's. */
   paymentTerms: PaymentTerms | null;
+  /** The Payor's own billing office; null: the arrangement's. */
+  billingOffice: PickerOption | null;
 };
 
 /** The arrangement's values the overrides fall back to. */
@@ -34,10 +38,19 @@ export type ArrangementTerms = {
   standardDiscount: number | null;
   /** Whether other percentage discounts (a Matter subset, a Matter discount) also apply on fees this month. */
   otherPercentageDiscounts: boolean;
+  /** The arrangement's billing office as the form has it ("" while none is chosen). */
+  billingOffice: string;
 };
 
 export const hasOverrides = (o: OverrideRow) =>
-  !!(o.currency.trim() || o.invoiceLanguage || o.coverLetterLanguage || o.discount.trim() || o.paymentTerms);
+  !!(
+    o.currency.trim() ||
+    o.invoiceLanguage ||
+    o.coverLetterLanguage ||
+    o.discount.trim() ||
+    o.paymentTerms ||
+    o.billingOffice
+  );
 
 export function contactFrom(person: PayorCandidate, primary: boolean): ContactRow {
   return {

@@ -153,6 +153,8 @@ test("a Tenant Admin sends a payor's invoice to another person and bills that pa
   await expect(details).toContainText("Efetivo: Português (da regra)");
   await details.getByRole("textbox", { name: /^Desconto \(%\)/ }).fill("20");
   await expect(details).toContainText("Efetivo: 20,00% (deste pagador)");
+  // Its billing office: blank is the arrangement's (the Matter's Office here), numbered in that office's series.
+  await expect(details.getByTestId("effective-billing-office-1")).toContainText("(da regra)");
   const contacts = page.getByRole("region", { name: `Contatos de faturamento: ${holding}` });
   await contacts.getByRole("searchbox", { name: /Adicionar contato/ }).fill(contact);
   await page.getByRole("option", { name: new RegExp(contact) }).click();

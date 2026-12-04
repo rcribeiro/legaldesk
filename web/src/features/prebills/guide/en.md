@@ -253,7 +253,7 @@ If an entry's rate changes after the pre-bill was generated (for example, a corr
 When every matter is marked done, the pre-bill is **Reviewed**. Then:
 
 - **Release for draft invoice** makes it **Ready for draft invoice**: review is closed and billing can issue its [draft invoices](/draft-invoices). It can't be released while it's still being recalculated, or while **Values changed since generated** is pending.
-- **Issue draft invoices** opens a dialog with what will be issued: one draft per payor, each with its net amount, its due date and where the payment terms came from, the series and first number, and the exchange rates kept with their age. You can change a due date (never before today). The drafts are issued in the background, all payors together, and the pre-bill becomes **Draft invoice issued**, with the drafts' numbers linked on its page.
+- **Issue draft invoices** opens a dialog with what will be issued: one draft per payor, each with its net amount, its due date and where the payment terms came from, the series and first number (when a payor has [its own billing office](/billing-arrangements), each row shows its office and the number it will take), and the exchange rates kept with their age. You can change a due date (never before today). The drafts are issued in the background, all payors together, and the pre-bill becomes **Draft invoice issued**, with the drafts' numbers linked on its page.
 - **Recall** takes a pre-bill ready for draft invoice back to **Returned for changes**, with an instruction of what to change. **Return to review** then reopens it in the status its matters have.
 - **Cancel drafts and adjust** cancels every draft of the pre-bill, keeping their numbers, and returns it for changes with your instruction.
 
@@ -264,7 +264,7 @@ A pre-bill ready for draft invoice or returned for changes can still be canceled
 The issue dialog says why and keeps **Issue draft invoices** disabled until it's fixed. Nothing is numbered when an issue is refused:
 
 - **A payor has no address.** Add one to the person's record; the draft keeps the address it was issued with.
-- **No billing office.** The drafts are numbered in the series of the pre-bill's billing office: the [billing office](/billing-arrangements) its arrangement had when the pre-bill was generated, which doesn't change during review. An arrangement without a billing office doesn't even generate a pre-bill; if you see this message, set the billing office on the arrangement, cancel the pre-bill and generate another.
+- **No billing office.** The drafts are numbered in the series of the pre-bill's billing office: the [billing office](/billing-arrangements) its arrangement had when the pre-bill was generated (or, for a payor with its own office, the one that payor had then), which doesn't change during review. An arrangement without a billing office doesn't even generate a pre-bill; if you see this message, set the billing office on the arrangement, cancel the pre-bill and generate another.
 - **The office has no active draft invoice series.** Create one in Administration › Invoice series.
 - **Expenses on the pre-bill.** Pre-bills with expenses can't go to a draft invoice yet.
 - **The payor split came from the migration.** Generate the pre-bill again, so each payor's share is computed from its matters.

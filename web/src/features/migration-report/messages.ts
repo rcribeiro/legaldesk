@@ -105,7 +105,7 @@ export const migrationReportMessages = defineMessages({
     "problem:invoice-office-not-migrated":
       "Escritório com faturas no SISJURI que não foi trazido: traga-o em Tabelas de apoio e rode de novo",
     "problem:payor-billing-office-differs":
-      "Pagador faturado por um escritório próprio no SISJURI: aqui a minuta dele sairia na série do escritório faturador da regra. Veja as pendências dos casos do grupo",
+      "Pagador faturado no SISJURI por um escritório que não foi trazido: traga-o em Tabelas de apoio e rode de novo",
     "problem:numbering-bands-invalid":
       "Escritório com as três numerações separadas ligadas, o que o SISJURI não permite: corrija as preferências",
     "problem:numbering-band-start-invalid":
@@ -627,7 +627,7 @@ export const migrationReportMessages = defineMessages({
     "problem:invoice-office-not-migrated":
       "An office with invoices in SISJURI wasn't brought over: bring it over in Reference lists and run again",
     "problem:payor-billing-office-differs":
-      "A payor was billed from its own office in SISJURI: here its draft invoice would take the arrangement's billing office series. See the data issues of the group's matters",
+      "A payor was billed in SISJURI from an office that wasn't brought over: bring it over in Reference lists and run again",
     "problem:numbering-bands-invalid":
       "An office has all three separate numberings on, which SISJURI doesn't allow: fix the preferences",
     "problem:numbering-band-start-invalid":
@@ -1154,7 +1154,7 @@ export const migrationReportMessages = defineMessages({
     "problem:invoice-office-not-migrated":
       "Una oficina con facturas en SISJURI no fue traída: tráela en Listas de referencia y ejecuta de nuevo",
     "problem:payor-billing-office-differs":
-      "Un pagador se facturaba desde su propia oficina en SISJURI: aquí su borrador tomaría la serie de la oficina de facturación del acuerdo. Revisa las pendientes de los asuntos del grupo",
+      "Un pagador se facturaba en SISJURI desde una oficina que no se trajo: tráela en Listas de referencia y ejecuta de nuevo",
     "problem:numbering-bands-invalid":
       "Una oficina tiene activas las tres numeraciones separadas, lo que SISJURI no permite: corrige las preferencias",
     "problem:numbering-band-start-invalid":

@@ -10,21 +10,26 @@ namespace LegalDesk.Modules.Billing.Application.Invoices;
 public sealed record PayorDue(DateOnly DueDate, PaymentTerms? Terms, string Origin, int? DefaultDays);
 
 /// <summary>
-/// What a Pre-bill's issue needs to date its documents (docs/specs/invoices.md §3.5 "For Issuance"): the billing office, its calendar
-/// (<see cref="IBusinessDays.GetAsync(Guid?, CancellationToken)"/>, never the Tenant's), the Payment Terms of the arrangement and its
-/// Payors, the Client's own days and the Tenant Settings. Read once per Pre-bill (a handful of queries); the issue job and the issue
-/// dialog's preview use the same rules, so the dialog shows the date the job will write.
+/// What a Pre-bill's issue needs to date its documents (docs/specs/invoices.md §3.5 "For Issuance"): each Payor's billing office (frozen
+/// on the Pre-bill per Payor, <see cref="OfficeOf"/>), each office's calendar (<see cref="IBusinessDays.GetAsync(Guid?, CancellationToken)"/>,
+/// never the Tenant's), the Payment Terms of the arrangement and its Payors, the Client's own days and the Tenant Settings. Read once per
+/// Pre-bill (a handful of queries, one calendar per office, cached); the issue job and the issue dialog's preview use the same rules, so
+/// the dialog shows the date the job will write.
 /// </summary>
 internal sealed class IssueTerms
 {
     private readonly BillingArrangement arrangement;
     private readonly ClientPaymentTerms? client;
     private readonly TenantSettingValues values;
+    private readonly IReadOnlyDictionary<Guid, BusinessCalendar> calendars;
 
-    private IssueTerms(Guid? officeId, BusinessCalendar calendar, BillingArrangement arrangement, ClientPaymentTerms? client, TenantSettingValues values, DateOnly issueDate)
+    private IssueTerms(
+        Guid? officeId, BusinessCalendar calendar, IReadOnlyDictionary<Guid, BusinessCalendar> calendars, BillingArrangement arrangement, ClientPaymentTerms? client,
+        TenantSettingValues values, DateOnly issueDate)
     {
         OfficeId = officeId;
         Calendar = calendar;
+        this.calendars = calendars;
         this.arrangement = arrangement;
         this.client = client;
         this.values = values;
@@ -34,16 +39,24 @@ internal sealed class IssueTerms
     /// <summary>The refusal when the Pre-bill has no billing office (a defensive guard): not <c>no-series</c>, since creating a series would not help.</summary>
     public const string NoBillingOffice = "no-billing-office";
 
-    /// <summary>The Pre-bill's billing office (null: the issue is refused <see cref="NoBillingOffice"/>).</summary>
+    /// <summary>The Pre-bill's billing office: the arrangement's, frozen at generation.</summary>
     public Guid? OfficeId { get; }
 
+    /// <summary>The calendar of the Pre-bill's billing office (the Tenant's when it has none).</summary>
     public BusinessCalendar Calendar { get; }
+
+    /// <summary>
+    /// The billing office of a Payor's document (invoices.md §3.3): the one frozen on its row at generation (its own office, else the
+    /// arrangement's), else, on rows from before 2026-12-04, the Pre-bill's. Null: the issue is refused <see cref="NoBillingOffice"/>.
+    /// </summary>
+    public static Guid? OfficeOf(PrebillPayorTotal payor, Prebill prebill) => payor.BillingOfficeId ?? prebill.BillingOfficeId;
 
     /// <summary>Today in the Tenant's time zone (§7 D1).</summary>
     public DateOnly IssueDate { get; }
 
+    /// <param name="offices">The Payors' billing offices (<see cref="OfficeOf"/>), whose calendars <see cref="For"/> dates on.</param>
     public static async Task<IssueTerms> LoadAsync(
-        BillingDbContext db, IBusinessDays businessDays, ITenantSettings settings, Prebill prebill, DateTimeOffset now, CancellationToken ct)
+        BillingDbContext db, IBusinessDays businessDays, ITenantSettings settings, Prebill prebill, IEnumerable<Guid?> offices, DateTimeOffset now, CancellationToken ct)
     {
         var tenant = await businessDays.GetAsync(ct);
         var issueDate = tenant.DayOf(now);
@@ -53,22 +66,35 @@ internal sealed class IssueTerms
         // only a Pre-bill from before that rule: refused, never guessed.
         var officeId = prebill.BillingOfficeId;
         var calendar = officeId is null ? tenant : await businessDays.GetAsync(officeId, ct);
+        var calendars = new Dictionary<Guid, BusinessCalendar>();
+        if (officeId is { } own)
+        {
+            calendars[own] = calendar;
+        }
+
+        foreach (var office in offices.OfType<Guid>().Distinct().Where(o => !calendars.ContainsKey(o)))
+        {
+            calendars[office] = await businessDays.GetAsync(office, ct); // a handful at most: one per office a Payor bills from
+        }
+
         var client = await db.ClientPaymentTerms.AsNoTracking().FirstOrDefaultAsync(t => t.ClientId == prebill.ClientId, ct);
-        return new IssueTerms(officeId, calendar, arrangement, client, await settings.GetAsync(ct), issueDate);
+        return new IssueTerms(officeId, calendar, calendars, arrangement, client, await settings.GetAsync(ct), issueDate);
     }
 
     /// <summary>
     /// The due date of the Payor <paramref name="payorId"/>'s document in <paramref name="currency"/>: its own Payment Terms, else the
-    /// arrangement's, else the default days (the Client's own by currency, else the Tenant's), with <see cref="PaymentTerms.DueDate(DateOnly, PaymentTerms?, int, BusinessCalendar, bool)"/>.
+    /// arrangement's, else the default days (the Client's own by currency, else the Tenant's), with <see cref="PaymentTerms.DueDate(DateOnly, PaymentTerms?, int, BusinessCalendar, bool)"/>
+    /// on the calendar of the Payor's billing office <paramref name="officeId"/> (loaded by <see cref="LoadAsync"/>).
     /// </summary>
-    public PayorDue For(Guid payorId, string currency)
+    public PayorDue For(Guid payorId, string currency, Guid? officeId)
     {
+        var calendar = officeId is { } o && calendars.TryGetValue(o, out var officeCalendar) ? officeCalendar : Calendar;
         var own = arrangement.PayorsInOrder().FirstOrDefault(p => p.Id == payorId)?.PaymentTermsOverride;
         var (terms, origin) = own is not null ? (own, "Payor") : arrangement.PaymentTerms is { } t ? (t, "Arrangement") : ((PaymentTerms?)null, "Default");
         var foreign = !string.Equals(currency, BillingArrangement.DefaultCurrency, StringComparison.OrdinalIgnoreCase);
         var days = PaymentTerms.DefaultDays(foreign, client?.DaysNational, client?.DaysForeign,
             (int)values.Integer(InvoiceSettings.DefaultDueDays), (int)values.Integer(InvoiceSettings.DefaultDueDaysForeign));
-        var due = PaymentTerms.DueDate(IssueDate, terms, days, Calendar, values.Boolean(InvoiceSettings.DueDateNextBusinessDay));
+        var due = PaymentTerms.DueDate(IssueDate, terms, days, calendar, values.Boolean(InvoiceSettings.DueDateNextBusinessDay));
         return new PayorDue(due, terms, origin, terms is null ? days : null);
     }
 

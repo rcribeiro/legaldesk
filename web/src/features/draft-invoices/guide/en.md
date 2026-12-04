@@ -19,9 +19,9 @@ The page shows the draft as it was issued:
 
 ## Numbers and dates
 
-- **Number**: drafts have their own numbering, separate from invoices, with **one continuous sequence per billing office** (Administration › [Invoice series](/invoice-series)). A pre-bill's drafts take consecutive numbers. A number is never reused: a canceled draft keeps its number, and a draft with a zero amount is numbered and issued like any other.
+- **Number**: drafts have their own numbering, separate from invoices, with **one continuous sequence per billing office** (Administration › [Invoice series](/invoice-series)). A pre-bill's drafts take consecutive numbers; a payor with [its own billing office](/billing-arrangements) takes its number from that office's sequence. A number is never reused: a canceled draft keeps its number, and a draft with a zero amount is numbered and issued like any other.
 - **Issue date**: always the day of issue, in the firm's time zone.
-- **Due date**: from the payor's own payment terms; if it has none, the billing arrangement's; if neither, the default days (the client's own, for local or foreign currency, else the firm's in Settings). Default days always end on a business day. For payment terms set by a day of the month or a weekday, the setting **Move a due date that falls on a weekend or holiday to the next business day** decides whether such a date moves. Business days are those **of the billing office's calendar**, with its holidays. Billing can change any draft's due date when issuing, never to a day before the issue date.
+- **Due date**: from the payor's own payment terms; if it has none, the billing arrangement's; if neither, the default days (the client's own, for local or foreign currency, else the firm's in Settings). Default days always end on a business day. For payment terms set by a day of the month or a weekday, the setting **Move a due date that falls on a weekend or holiday to the next business day** decides whether such a date moves. Business days are those **of the billing office's calendar** (the payor's own office, when it has one), with its holidays. Billing can change any draft's due date when issuing, never to a day before the issue date.
 
 ## Approve a draft invoice
 
