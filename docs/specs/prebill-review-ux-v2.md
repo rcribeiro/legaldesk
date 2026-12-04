@@ -248,6 +248,8 @@ The bar has one line at 1366 px:
 - "Valor original 283.052,00 · −3.039,00", the difference against the originals;
 - Σ Trab., Σ Revis., Σ Prod. and Σ Valor.
 
+A total is never cut by its column: each total's cell spans the empty columns beside it in the totals row (a number, end-aligned, to its left, claimed first; a text to its right), so "1.000.000 lançamentos em 200 casos", 1.234.567,50 h and 987.654.321,00 fit at 1280 px in every density without widening the line columns (`totalsCells` in `grid-model.ts`; e2e `prebill-inline.spec.ts` with a summary of a million lines).
+
 **The pager bar** sits under the grid and is always visible:
 
 - "Linhas 1.201–1.219 de 31.512 (filtradas de …)";
@@ -280,7 +282,7 @@ Compact density is 24 px rows at a 12 px font. The order and default widths are 
 | 1 | ☐ | 26 | selection | Space, Shift+↑/↓, click, Ctrl+click | ☐ |
 | 2 | **#** | 52 | the invoice position, with the drag handle ⠿ | drag, Alt+Shift+↑/↓ | — (new) |
 | 3 | marks | 34 | ● edited (amber) · ✓ Billing-Reviewed (green) · ✉ instruction (blue) · ⚑ attention | — | "Editado" tag, status tags |
-| 4 | **Data** | 62 | dd/mm/aa | type a day ("15") or a date; `not-in-period` refused | Data (inline) |
+| 4 | **Data** | 62 | dd/mm/aa | type a day ("15") or a date, or pick it in the calendar under the cell (↓ moves into it; days outside the fee period disabled, the period said); the editor floats over the cell as wide as dd/mm/aaaa; `not-in-period` refused | Data (inline) |
 | 5 | **Cobrar como** | flex ≥118 | `SIGLA Nome`, plus a small "por HTR" when the billed-as differs from the Professional who worked | **combobox in the cell** (search, ↑↓, Enter, Tab) | Profissional (read-only) |
 | 6 | **Cat.** | 50 | Category from the Professional Period of the month (abbreviated; full name in the tooltip) | — | Categoria |
 | 7 | **Tipo de atividade** | flex ≥118 | name. Hints in the combobox: "zera o revisado", "não cobrável" | **combobox in the cell** | Tipo de Atividade (read-only) |

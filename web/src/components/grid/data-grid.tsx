@@ -16,7 +16,15 @@ import {
 import { useRestoredScroll } from "@/components/list/data-page-context";
 import { cn } from "@/lib/utils";
 
-import { HEADER_HEIGHT, moveCell, ROW_HEIGHT, TOTALS_HEIGHT, type CellFocus, type Density } from "./grid-model";
+import {
+  HEADER_HEIGHT,
+  moveCell,
+  ROW_HEIGHT,
+  TOTALS_HEIGHT,
+  totalsCells,
+  type CellFocus,
+  type Density,
+} from "./grid-model";
 
 /** One column of a data grid. Fixed columns have `width` px; a `flex` column takes a share of the room left, never under `width`. */
 export type GridColumn<T> = {
@@ -352,17 +360,24 @@ export function DataGrid<T>({
               className="grid"
               style={{ ...template, height: TOTALS_HEIGHT }}
             >
-              {columns.map((c, i) => (
-                <div
-                  key={c.id}
-                  role="gridcell"
-                  aria-colindex={i + 1}
-                  className={cn("flex min-w-0 items-center overflow-hidden px-1.5 whitespace-nowrap", align(c))}
-                  data-column={c.id}
-                >
-                  {totals[c.id]}
-                </div>
-              ))}
+              {totalsCells(columns, (i) => totals[columns[i]!.id] != null && totals[columns[i]!.id] !== false).map(
+                (cell) => {
+                  const c = columns[cell.owner ?? cell.col]!;
+                  return (
+                    <div
+                      key={c.id + cell.col}
+                      role="gridcell"
+                      aria-colindex={cell.col + 1}
+                      aria-colspan={cell.span > 1 ? cell.span : undefined}
+                      className={cn("flex min-w-0 items-center overflow-hidden px-1.5 whitespace-nowrap", align(c))}
+                      style={cell.span > 1 ? { gridColumn: `span ${cell.span}` } : undefined}
+                      data-column={cell.owner === null ? columns[cell.col]!.id : c.id}
+                    >
+                      {cell.owner === null ? null : totals[c.id]}
+                    </div>
+                  );
+                },
+              )}
             </div>
           </div>
         )}

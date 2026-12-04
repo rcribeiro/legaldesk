@@ -47,6 +47,8 @@ export const editMessages = defineMessages({
     day: "Data",
     dayHelp:
       "Dentro do período de honorários desta pré-fatura, num mês que o contrato cobre para o caso. Pode mudar o valor/hora.",
+    dayPeriod: "No calendário, só os dias do período de honorários ({from} a {to}) podem ser escolhidos.",
+    dayPeriodUntil: "No calendário, só os dias até {to}, o fim do período de honorários, podem ser escolhidos.",
     activityType: "Tipo de atividade",
     activityTypeHelp: "Um tipo marcado para zerar o tempo revisado deixa o lançamento sem valor.",
     billedAs: "Profissional revisado",
@@ -217,6 +219,8 @@ export const editMessages = defineMessages({
     day: "Date",
     dayHelp:
       "Inside this prebill's fee period, in a month the billing arrangement covers for the matter. It may change the rate.",
+    dayPeriod: "Only days in the fee period ({from} to {to}) can be picked in the calendar.",
+    dayPeriodUntil: "Only days up to {to}, the end of the fee period, can be picked in the calendar.",
     activityType: "Activity type",
     activityTypeHelp: "A type set to bill no time leaves the entry at no charge.",
     billedAs: "Billed as",
@@ -387,6 +391,8 @@ export const editMessages = defineMessages({
     day: "Fecha",
     dayHelp:
       "Dentro del período de honorarios de esta prefactura, en un mes que el contrato cubre para el asunto. Puede cambiar la tarifa.",
+    dayPeriod: "En el calendario solo se pueden elegir los días del período de honorarios ({from} al {to}).",
+    dayPeriodUntil: "En el calendario solo se pueden elegir los días hasta el {to}, el fin del período de honorarios.",
     activityType: "Tipo de actividad",
     activityTypeHelp: "Un tipo marcado para no facturar tiempo deja el registro sin cargo.",
     billedAs: "Facturado como",

@@ -39,7 +39,7 @@ export function FieldHelpTip({ help, helpId }: { help: string; helpId: string })
           side="top"
           align="start"
           sideOffset={4}
-          className="z-50 max-w-72 rounded-md border bg-card p-3 text-xs text-card-foreground shadow-[var(--ds-elevation-sm)]"
+          className="z-50 max-w-72 rounded-md border bg-popover p-3 text-xs text-popover-foreground shadow-[var(--ds-elevation-sm)]"
         >
           {help}
         </Popover.Content>

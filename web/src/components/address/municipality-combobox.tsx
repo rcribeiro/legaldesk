@@ -129,7 +129,7 @@ export function MunicipalityCombobox({ uf, text, onTextChange, onSelect, disable
         role="listbox"
         aria-label={m.municipality}
         hidden={!showList}
-        className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-sm border bg-card py-1 text-sm text-card-foreground shadow-xs"
+        className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-sm border bg-popover py-1 text-sm text-popover-foreground shadow-xs"
       >
         {options.map((option, i) => (
           <li

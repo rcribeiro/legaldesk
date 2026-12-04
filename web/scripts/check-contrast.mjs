@@ -1,7 +1,9 @@
 // WCAG 2.2 AA contrast check for the theme tokens in src/theme/tokens.css (light :root and .dark).
 // Text pairs need 4.5:1, UI component boundaries (inputs, focus ring) need 3:1.
+// Also: every surface colour a component names (bg-popover, bg-card, …) is a theme token, and every floating surface is opaque:
+// Tailwind silently drops a class whose colour isn't defined, and a menu or listbox then shows the rows through it.
 // Runs in `npm run lint`.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 const css = readFileSync(new URL("../src/theme/tokens.css", import.meta.url), "utf8");
 
@@ -39,6 +41,12 @@ const UI = 3;
 const PAIRS = [
   ["--foreground", "--background", TEXT],
   ["--card-foreground", "--card", TEXT],
+  // Floating surfaces (menus, listboxes, the calendar, cell notes): their text, hints, errors, the highlighted option and the focus ring.
+  ["--popover-foreground", "--popover", TEXT],
+  ["--muted-foreground", "--popover", TEXT],
+  ["--ds-foreground-danger", "--popover", TEXT],
+  ["--success", "--popover", TEXT],
+  ["--ring", "--popover", UI],
   ["--primary-foreground", "--primary", TEXT],
   ["--primary-foreground", "--primary-hover", TEXT],
   ["--primary-foreground", "--primary-active", TEXT],
@@ -125,7 +133,50 @@ for (const [theme, vars] of Object.entries(themes)) {
     }
   }
 }
+// Surfaces: a `bg-<name>` class needs a `--color-<name>` in index.css (or Tailwind's own transparent/current/inherit). An undefined
+// one (shadcn's bg-popover before the token existed) renders nothing, and the menu over the grid became see-through.
+const indexCss = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+const colours = new Set([...indexCss.matchAll(/--color-([\w-]+):/g)].map((m) => m[1]));
+const BUILT_IN = new Set(["transparent", "current", "inherit", "none"]);
+// Background utilities that aren't colours (position, size, repeat, clip, attachment, origin, blend, gradients).
+const NOT_COLOUR =
+  /^(clip|origin|blend|repeat|no-repeat|fixed|local|scroll|cover|contain|auto|center|top|bottom|left|right|linear|radial|conic|gradient)(-|$)/;
+// Floating surfaces must be fully opaque: no `bg-<token>/<alpha>` on a component that floats over content.
+const FLOATING = /\b(?:fixed|absolute)\b[^"`]*\bz-(?:\d+|\[\d+\])/;
+function* sources(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = new URL(entry.name + (entry.isDirectory() ? "/" : ""), dir);
+    if (entry.isDirectory()) yield* sources(path);
+    else if (/\.tsx?$/.test(entry.name) && !entry.name.endsWith(".test.ts")) yield path;
+  }
+}
+for (const file of sources(new URL("../src/", import.meta.url))) {
+  const text = readFileSync(file, "utf8");
+  const name = file.pathname.slice(new URL("../", import.meta.url).pathname.length);
+  for (const m of text.matchAll(/(?<![\w-])(?:[\w-]+:)*bg-([a-z][a-z0-9-]*)(?:\/\d+)?(?![\w-])/g)) {
+    const token = m[1];
+    if (BUILT_IN.has(token) || NOT_COLOUR.test(token) || colours.has(token)) continue;
+    console.error(
+      `FAIL  ${name}: bg-${token} is not a theme colour (add --color-${token} to src/index.css, or use one that is)`,
+    );
+    failures++;
+  }
+  for (const m of text.matchAll(/(?:className=|cn\()\s*["`]([^"`]*)["`]/g)) {
+    const classes = m[1];
+    if (!FLOATING.test(classes)) continue;
+    const seeThrough =
+      /(?<![\w-])bg-[a-z][a-z0-9-]*\/\d+(?![\w-])|(?<![\w-])bg-transparent(?![\w-])|(?<![\w-])opacity-\d+/.exec(
+        classes,
+      );
+    if (!seeThrough || /bg-\[color-mix/.test(classes)) continue;
+    console.error(
+      `FAIL  ${name}: a floating surface ("${classes.slice(0, 60)}…") is see-through (${seeThrough[0]}): use bg-popover`,
+    );
+    failures++;
+  }
+}
+
 if (failures) process.exit(1);
 console.log(
-  `Theme contrast: ${PAIRS.length} pairs per theme pass WCAG AA${known ? `, except ${known} known exceptions above` : ""}.`,
+  `Theme contrast: ${PAIRS.length} pairs per theme pass WCAG AA${known ? `, except ${known} known exceptions above` : ""}; every surface colour is a theme token and floating surfaces are opaque.`,
 );

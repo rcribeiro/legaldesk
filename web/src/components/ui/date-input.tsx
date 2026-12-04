@@ -172,7 +172,7 @@ export function DateInput({
                 align="end"
                 sideOffset={4}
                 aria-label={m.calendar}
-                className="z-50 rounded-md border bg-card p-3 text-sm text-card-foreground shadow-[var(--ds-elevation-sm)]"
+                className="z-50 rounded-md border bg-popover p-3 text-sm text-popover-foreground shadow-[var(--ds-elevation-sm)]"
                 onOpenAutoFocus={(e) => e.preventDefault()} // the grid focuses its day
                 onCloseAutoFocus={(e) => {
                   if (!picked.current) return; // back to the calendar button
@@ -216,27 +216,41 @@ function todayIso(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-/** A month of days to pick from (the WAI-ARIA date picker grid: arrows a day or a week, Page Up/Down a month, Home/End the week). */
-function CalendarGrid({
+/** The calendar's labels in the User's language (`CalendarGrid` takes them), and the locale its weeks and names follow. */
+export function useCalendarLabels() {
+  const { m, locale } = useI18n(messages);
+  return { labels: m, intl: intlLocaleFor(locale, navigator.languages ?? [navigator.language]) };
+}
+
+/**
+ * A month of days to pick from (the WAI-ARIA date picker grid: arrows a day or a week, Page Up/Down a month, Home/End the week).
+ * `start`: the day it opens on when none is selected (today otherwise). `autoFocus={false}`: the day takes the focus only when the
+ * keyboard moves into the grid (a data grid's day editor keeps typing in its text field).
+ */
+export function CalendarGrid({
   intl,
   selected,
+  start,
   min,
   max,
   labels,
   onPick,
+  autoFocus = true,
 }: {
   intl: string;
   selected: string | null;
+  start?: string;
   min?: string;
   max?: string;
   labels: { calendar: string; previousMonth: string; nextMonth: string };
   onPick: (iso: string) => void;
+  autoFocus?: boolean;
 }) {
   const today = todayIso();
   // The one tab stop is always a day that can be chosen: a typed day in a closed period opens on the first one allowed.
-  const [focus, setFocus] = useState(() => clampDate(selected ?? today, min, max));
+  const [focus, setFocus] = useState(() => clampDate(selected ?? start ?? today, min, max));
   const gridRef = useRef<HTMLTableElement>(null);
-  const moved = useRef(true);
+  const moved = useRef(autoFocus);
   const [year, month] = focus.split("-").map(Number) as [number, number];
   // From the same locale as the typed order: Sunday in en-US and pt-BR, Monday in en-GB and es-AR.
   const firstDay = weekStart(intl);

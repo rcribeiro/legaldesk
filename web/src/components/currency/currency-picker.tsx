@@ -227,7 +227,7 @@ export function CurrencyPicker({
         )}
       </div>
       {open && (
-        <div className="absolute top-full z-20 mt-1 w-full min-w-64 rounded-sm border bg-card text-sm shadow-md">
+        <div className="absolute top-full z-20 mt-1 w-full min-w-64 rounded-sm border bg-popover text-sm text-popover-foreground shadow-md">
           {listed && (
             <ul id={listId} role="listbox" aria-label={ariaLabel ?? placeholder} className="max-h-60 overflow-y-auto">
               {shown.map((o, i) => (

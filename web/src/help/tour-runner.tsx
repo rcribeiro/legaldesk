@@ -113,7 +113,7 @@ export function TourRunner({
         data-testid="guided-tour"
         data-anchor={/^\[data-tour='([\w-]+)'\]$/.exec(step.target)?.[1]}
         data-anchored={rect ? "true" : "false"}
-        className="fixed z-[61] flex flex-col gap-3 rounded-lg border bg-card p-4 text-card-foreground shadow-[var(--ds-elevation-sm)] outline-none"
+        className="fixed z-[61] flex flex-col gap-3 rounded-lg border bg-popover p-4 text-popover-foreground shadow-[var(--ds-elevation-sm)] outline-none"
         style={{ ...position, width }}
       >
         <div className="flex items-start gap-2">

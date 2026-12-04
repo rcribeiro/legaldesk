@@ -4,12 +4,15 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 
+import { CalendarGrid, useCalendarLabels } from "@/components/ui/date-input";
+import { dateOrder, dateText } from "@/components/ui/date-text";
 import { Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
@@ -99,9 +102,111 @@ export function TextCell(props: EditorProps & { inputMode?: "numeric" | "decimal
   );
 }
 
-/** A day: "15" is that day of the line's month, "15/11" or a whole date (the screen reads it with `parseCellDay`). */
-export function DateCell(props: EditorProps) {
-  return <TextCell {...props} inputMode="numeric" maxLength={10} />;
+/**
+ * A day: "15" is that day of the line's month, "15/11" or a whole date (the screen reads it with `parseCellDay`, and passes it as
+ * `parse`), or a day picked in the calendar under it. The editor floats over its cell, as wide as a whole date, so the date is never
+ * cut by the column. ↓ (or Alt+↓) moves into the calendar: arrows a day or a week, Page Up/Down a month, Enter or a click picks the
+ * day and saves; Esc there goes back to the text. Days outside `min`…`max` (the Pre-bill's fee period) can't be picked, and `note`
+ * says why. Enter / Tab save what is typed, Esc in the text cancels, and leaving the editor saves.
+ */
+export function DateCell(
+  props: EditorProps & { parse: (text: string) => string | null; min?: string; max?: string; note?: string },
+) {
+  const { m } = useI18n(gridMessages);
+  const { labels, intl } = useCalendarLabels();
+  const order = dateOrder(intl);
+  const [text, setText] = useState(props.initial);
+  const once = useOnce();
+  const anchor = useRef<HTMLSpanElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const calendarId = useId();
+  const noteId = useId();
+  const typed = props.parse(text);
+  const start = typed ?? props.parse(props.initial) ?? undefined;
+  const commit = (value: string, move: CellMove) => once(() => props.onCommit(value, move));
+
+  return (
+    <>
+      <span ref={anchor} aria-hidden className="pointer-events-none absolute inset-0" />
+      <CellPopover anchor={anchor} place="over" className="p-0" data-testid="cell-date-editor">
+        <div
+          ref={box}
+          // With no room under the cell, the calendar goes above the text field, which stays on the cell.
+          className="flex flex-col group-data-[side=above]:flex-col-reverse"
+          // A click on the calendar keeps typing in the text field (its buttons still act); only the text field takes the focus.
+          onMouseDown={(e) => {
+            if (e.target !== input.current) e.preventDefault();
+          }}
+          onKeyDown={(e) => {
+            if (e.target === input.current) return;
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              input.current?.focus();
+            } else if (e.key === "Tab") {
+              e.preventDefault();
+              commit(text, e.shiftKey ? "prev" : "next");
+            }
+          }}
+          onBlur={(e) => {
+            if (!box.current?.contains(e.relatedTarget as Node | null)) commit(text, "stay");
+          }}
+        >
+          <Input
+            ref={input}
+            aria-label={props.label}
+            aria-description={[props.hint, m.calendarKeys].filter(Boolean).join(" ")}
+            aria-controls={calendarId}
+            title={props.hint}
+            className={cn(EDITOR, "h-(--cell-h) w-full min-w-[12ch]")}
+            value={text}
+            maxLength={10}
+            inputMode="numeric"
+            autoComplete="off"
+            autoFocus
+            onFocus={(e) => focusText(e.currentTarget, props.initial)}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown" && !e.ctrlKey && !e.metaKey) {
+                e.preventDefault();
+                box.current?.querySelector<HTMLButtonElement>("[data-day][tabindex='0']")?.focus();
+                return;
+              }
+              editorKeys(e, once, text, props);
+            }}
+            data-testid={props["data-testid"]}
+          />
+          <div
+            id={calendarId}
+            className="flex flex-col gap-1 border-t p-2"
+            aria-describedby={props.note ? noteId : undefined}
+          >
+            <CalendarGrid
+              // A day typed in another month opens that month.
+              key={start?.slice(0, 7) ?? "none"}
+              intl={intl}
+              selected={typed}
+              start={start}
+              min={props.min}
+              max={props.max}
+              labels={labels}
+              autoFocus={false}
+              onPick={(iso) => commit(dateText(iso, order), "stay")}
+            />
+            {props.note && (
+              <p id={noteId} className="max-w-60 text-[11px] whitespace-normal text-muted-foreground">
+                {props.note}
+              </p>
+            )}
+            <p aria-hidden className="max-w-60 text-[11px] whitespace-normal text-muted-foreground">
+              {m.calendarKeys}
+            </p>
+          </div>
+        </div>
+      </CellPopover>
+    </>
+  );
 }
 
 /**
@@ -277,6 +382,7 @@ export function CellPopover({
   className,
   role,
   label,
+  place: at = "below",
   "data-testid": testId,
 }: {
   anchor: RefObject<HTMLElement | null>;
@@ -284,10 +390,18 @@ export function CellPopover({
   className?: string;
   role?: "alert" | "status" | "dialog";
   label?: string;
+  /** Under the cell (a list, a note), or over it (an editor wider than its column, its first row on the cell). */
+  place?: "below" | "over";
   "data-testid"?: string;
 }) {
   const panel = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState<{ top: number; left: number; minWidth: number } | null>(null);
+  const [place, setPlace] = useState<{
+    top: number;
+    left: number;
+    minWidth: number;
+    height: number;
+    above: boolean;
+  } | null>(null);
 
   useLayoutEffect(() => {
     let frame = 0;
@@ -299,10 +413,17 @@ export function CellPopover({
         const height = panel.current?.offsetHeight ?? 0;
         const width = panel.current?.offsetWidth ?? 0;
         const below = a.bottom + 2;
-        const top = below + height > window.innerHeight && a.top - height - 2 > 0 ? a.top - height - 2 : below;
+        // Over the cell: its first row on the cell, the rest under it; or, with no room below, its last row on the cell (`above`).
+        const above =
+          at === "over"
+            ? a.top + height > window.innerHeight && a.bottom - height > 0
+            : below + height > window.innerHeight && a.top - height - 2 > 0;
+        const top = at === "over" ? (above ? a.bottom - height : a.top) : above ? a.top - height - 2 : below;
         const left = Math.max(4, Math.min(a.left, window.innerWidth - width - 4));
         setPlace((p) =>
-          p && p.top === top && p.left === left && p.minWidth === a.width ? p : { top, left, minWidth: a.width },
+          p && p.top === top && p.left === left && p.minWidth === a.width && p.height === a.height && p.above === above
+            ? p
+            : { top, left, minWidth: a.width, height: a.height, above },
         );
       });
     };
@@ -317,7 +438,7 @@ export function CellPopover({
       window.removeEventListener("resize", measure);
       observer.disconnect();
     };
-  }, [anchor]);
+  }, [anchor, at]);
 
   return createPortal(
     <div
@@ -325,14 +446,25 @@ export function CellPopover({
       role={role}
       aria-label={label}
       className={cn(
-        "fixed z-50 max-w-[min(26rem,calc(100vw-8px))] rounded-sm border bg-card p-2 text-xs text-card-foreground shadow-md",
-        !place && "invisible",
+        "group fixed z-50 max-w-[min(26rem,calc(100vw-8px))] rounded-sm border bg-popover p-2 text-xs text-popover-foreground shadow-md",
+        // Unplaced for one frame: not shown, yet its field can take the focus (an invisible one could not).
+        !place && "pointer-events-none opacity-0",
         className,
       )}
-      style={place ? { top: place.top, left: place.left, minWidth: place.minWidth } : { top: 0, left: 0 }}
+      style={
+        place
+          ? ({
+              top: place.top,
+              left: place.left,
+              minWidth: place.minWidth,
+              "--cell-h": `${place.height}px`,
+            } as CSSProperties)
+          : { top: 0, left: 0 }
+      }
       // React bubbles a portal's events through its owner: a click or a key here never reaches the grid's cell under it.
       onMouseDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
+      data-side={place?.above ? "above" : "below"}
       data-testid={testId}
     >
       {children}

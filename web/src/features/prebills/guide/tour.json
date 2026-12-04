@@ -653,9 +653,9 @@
             "es": "Totales"
           },
           "body": {
-            "pt-BR": "A linha de totais fica sempre no pé da lista: quantos lançamentos o caso tem e a soma do tempo revisado e do valor dos lançamentos cobráveis.",
-            "en": "The totals row stays at the bottom of the list: how many entries the matter has, and the sum of the billable time and amount of the billable entries.",
-            "es": "La fila de totales queda siempre al pie de la lista: cuántos registros tiene el asunto y la suma del tiempo facturable y del valor de los registros facturables."
+            "pt-BR": "A linha de totais fica sempre no pé da lista: quantos lançamentos o caso tem e a soma do tempo revisado e do valor dos lançamentos cobráveis. Um total grande usa as colunas vazias ao lado e nunca aparece cortado.",
+            "en": "The totals row stays at the bottom of the list: how many entries the matter has, and the sum of the billable time and amount of the billable entries. A large total uses the empty columns beside it and is never cut off.",
+            "es": "La fila de totales queda siempre al pie de la lista: cuántos registros tiene el asunto y la suma del tiempo facturable y del valor de los registros facturables. Un total grande usa las columnas vacías a su lado y nunca aparece cortado."
           }
         },
         {
@@ -719,9 +719,9 @@
             "es": "Cambiar en la celda"
           },
           "body": {
-            "pt-BR": "Data, cobrar como, tipo de atividade, descrição e os tempos revisado e produtivo se alteram na própria célula: Enter, F2, duplo clique ou comece a digitar um número. Tab salva e vai à próxima célula, Enter salva e desce, Esc desiste. Um motivo de recusa aparece logo abaixo da célula. Ctrl + D copia o valor da célula para os lançamentos marcados.",
-            "en": "Date, bill as, activity type, narrative and the billable and productive times are changed in the cell itself: Enter, F2, double-click or start typing a number. Tab saves and moves to the next cell, Enter saves and moves down, Esc discards. If a change is refused, the reason shows right under the cell. Ctrl + D copies the cell's value to the checked entries.",
-            "es": "Fecha, facturar como, tipo de actividad, descripción y los tiempos facturable y productivo se cambian en la propia celda: Enter, F2, doble clic o empieza a escribir un número. Tab guarda y pasa a la siguiente celda, Enter guarda y baja, Esc descarta. Si un cambio se rechaza, el motivo aparece justo debajo de la celda. Ctrl + D copia el valor de la celda a los registros marcados."
+            "pt-BR": "Data, cobrar como, tipo de atividade, descrição e os tempos revisado e produtivo se alteram na própria célula: Enter, F2, duplo clique ou comece a digitar um número; a data também tem um calendário sob a célula (↓ entra nele). Tab salva e vai à próxima célula, Enter salva e desce, Esc desiste. Um motivo de recusa aparece logo abaixo da célula. Ctrl + D copia o valor da célula para os lançamentos marcados.",
+            "en": "Date, bill as, activity type, narrative and the billable and productive times are changed in the cell itself: Enter, F2, double-click or start typing a number; the date also has a calendar under the cell (↓ moves into it). Tab saves and moves to the next cell, Enter saves and moves down, Esc discards. If a change is refused, the reason shows right under the cell. Ctrl + D copies the cell's value to the checked entries.",
+            "es": "Fecha, facturar como, tipo de actividad, descripción y los tiempos facturable y productivo se cambian en la propia celda: Enter, F2, doble clic o empieza a escribir un número; la fecha también tiene un calendario bajo la celda (↓ entra en él). Tab guarda y pasa a la siguiente celda, Enter guarda y baja, Esc descarta. Si un cambio se rechaza, el motivo aparece justo debajo de la celda. Ctrl + D copia el valor de la celda a los registros marcados."
           },
           "optional": true
         },
