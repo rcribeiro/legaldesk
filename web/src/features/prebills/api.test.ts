@@ -115,8 +115,9 @@ test("section acts follow the reviewer, the Permissions and the states (prebill-
     hasPrevious: false,
     hasNext: true,
   };
-  const none = { reviewEdit: false, delegate: false, recall: false };
-  const own = sectionActions(review, true, none, "p1");
+  const none = { reviewOwn: false, reviewEdit: false, delegate: false, recall: false };
+  const reviewer = { ...none, reviewOwn: true };
+  const own = sectionActions(review, true, reviewer, "p1");
   assert.deepEqual(
     [own.conclude, own.reopen, own.return, own.delegate, own["next-reviewer"], own["previous-reviewer"], own.assume],
     [true, false, false, true, true, false, false],
@@ -124,11 +125,22 @@ test("section acts follow the reviewer, the Permissions and the states (prebill-
   const other = sectionActions(review, true, none, "p2");
   assert.equal(other.conclude, false);
   assert.equal(sectionActions(review, true, { ...none, reviewEdit: true }, null).conclude, true);
-  assert.equal(sectionWhyNot("next-reviewer", { ...review, hasNext: false }, true, none, "p1"), "noNext");
-  assert.equal(sectionWhyNot("conclude", review, true, none, "p2"), "notReviewer");
-  const done = sectionActions({ ...review, state: "Concluded" }, true, { ...none, recall: true }, "p1");
+  assert.equal(sectionWhyNot("next-reviewer", { ...review, hasNext: false }, true, reviewer, "p1"), "noNext");
+  assert.equal(sectionWhyNot("conclude", review, true, reviewer, "p2"), "notReviewer");
+  // The reviewer on record whose Profile lost "Revisar pré-faturas dos meus casos" acts on nothing, and is told why (owner, 2026-12-04).
+  const revoked = sectionActions(review, true, none, "p1");
+  assert.deepEqual(
+    [revoked.conclude, revoked.delegate, revoked["next-reviewer"], revoked["second-review"]],
+    [false, false, false, false],
+  );
+  assert.equal(sectionWhyNot("conclude", review, true, none, "p1"), "noReviewPermission");
+  assert.equal(sectionWhyNot("delegate", review, true, none, "p1"), "noReviewPermission");
+  const done = sectionActions({ ...review, state: "Concluded" }, true, { ...reviewer, recall: true }, "p1");
   assert.deepEqual([done.conclude, done.reopen, done.return, done.delegate], [false, true, true, false]);
-  assert.equal(sectionActions(review, false, none, "p1").conclude, false);
+  // A second review is asked for on an open section or one just concluded.
+  assert.deepEqual([own["second-review"], done["second-review"]], [true, true]);
+  assert.equal(sectionActions(review, true, { ...none, delegate: true }, "p2")["second-review"], true);
+  assert.equal(sectionActions(review, false, reviewer, "p1").conclude, false);
   assert.equal(isOpenPrebill("ReviewedWithRestrictions"), true);
   assert.equal(isOpenPrebill("Canceled"), false);
 });

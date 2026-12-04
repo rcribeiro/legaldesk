@@ -3,16 +3,17 @@ import { expect, test } from "@playwright/test";
 import { signIn } from "./sign-in";
 
 /**
- * The top of a list page as a lawyer sees it (docs/ux/reference-patterns.md): the page's title, focused after a move by keyboard,
+ * The top of a list page as a coordinator sees it (docs/ux/reference-patterns.md; Coordenador: reviews his Matters on Pre-bills, generates none and
+ * sees no amounts; an Advogado has no Pré-faturas menu since the owner decision of 2026-12-04): the page's title, focused after a move by keyboard,
  * has no focus ring around it; the disabled "Gerar pré-faturas" says why next to it and to screen readers; what the Profile hides
  * shows in a notice, not as loose small text; and the filter controls line up whether or not they have help. Synthetic data only.
  */
 test.use({ viewport: { width: 1366, height: 768 } });
 
-test("Bruno reaches Pré-faturas by keyboard: no ring on its title, a reasoned disabled action, a notice and aligned filters", async ({
+test("Lucas reaches Pré-faturas by keyboard: no ring on its title, a reasoned disabled action, a notice and aligned filters", async ({
   page,
 }) => {
-  await signIn(page, "bruno.lawyer");
+  await signIn(page, "lucas.coordinator");
   // A move by keyboard (menu search, Enter opens the first result) puts focus on the new page's title, as the shell does.
   await page.keyboard.press("Control+k");
   const menuSearch = page.getByPlaceholder("Pesquisar no menu");

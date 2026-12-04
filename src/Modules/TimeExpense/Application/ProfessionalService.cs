@@ -17,7 +17,7 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// </summary>
 internal sealed partial class ProfessionalService(
     TimeExpenseDbContext db, IPersonDirectory persons, IRecordValidator records, TimeExpenseClock clock, IDataIssues dataIssues, MergedPersonRepair repair,
-    IReferenceLists referenceLists)
+    IReferenceLists referenceLists, Platform.Identity.Contracts.IUserDirectory users)
 {
     /// <summary>The fields the Professionals list may be sorted and filtered by (docs/ux/list-parity.md); filtered in memory, see ListAsync.</summary>
     public static readonly ListFields<ProfessionalListItem> Fields = new ListFields<ProfessionalListItem>()
@@ -148,7 +148,18 @@ internal sealed partial class ProfessionalService(
                 || (canSeeTaxId && digits.Length >= 3 && taxIds[r.Id]?.StartsWith(digits, StringComparison.Ordinal) == true));
         }
 
-        return criteria.Filter(rows).ToList();
+        var result = criteria.Filter(rows).ToList();
+        if (q.ReviewsPrebills == true)
+        {
+            // Who may review Pre-bills (docs/specs/prebill-review.md §3.2; owner decision 2026-12-04), for the Delegar and second-review
+            // pickers. Last, over the rows every other filter left (a search narrows it to a few per keystroke): one read of the Tenant's
+            // Profiles and of these Users only.
+            var may = await users.MayEverAsync(result.Where(r => r.Login != null).Select(r => r.Login!).ToList(),
+                [Platform.Identity.Contracts.Permissions.PrebillsReviewOwn, Platform.Identity.Contracts.Permissions.PrebillsReviewEdit], ct);
+            result = result.Where(r => r.Login != null && may.Contains(r.Login.Trim().ToLowerInvariant())).ToList();
+        }
+
+        return result;
     }
 
     /// <summary>The Professional; the Person's CPF only when <paramref name="canSeeTaxId"/> (Tenant Admins, LGPD).</summary>
@@ -589,7 +600,7 @@ public sealed record UpdateProfessional(int Version, ProfessionalData Data, Peri
 
 public sealed record ProfessionalQuery(
     string? Search, ProfessionalStatus? Status, Guid? CategoryId, bool? Partner, bool? WithLogin, bool? WithIssues, int Page, int PageSize,
-    bool? Responsible = null, IReadOnlyList<Guid>? Ids = null);
+    bool? Responsible = null, IReadOnlyList<Guid>? Ids = null, bool? ReviewsPrebills = null);
 
 public sealed record CategoryRef(Guid Id, string Code, string Name);
 

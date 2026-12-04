@@ -464,6 +464,32 @@ public sealed class PrebillMatter
         ReviewerProfessionalId = to;
     }
 
+    /// <summary>
+    /// <b>Pedir segunda revisão</b> (prebill-review §3.2; owner decision 2026-12-04): <paramref name="to"/> is put in the flow
+    /// right after the current step (taken out of any other step first) and becomes the Section Reviewer, so <i>Devolver ao revisor
+    /// anterior</i> goes back to the first reviewer. The section is <i>Em revisão</i>: a concluded one is reopened as <see cref="Reopen"/>
+    /// does; an open one keeps its content version and its return instruction.
+    /// </summary>
+    internal void RequestSecondReview(Guid to)
+    {
+        var flow = Flow().ToList();
+        Guid? current = flow.Count == 0 ? null : flow[Math.Clamp(ReviewerStep, 0, flow.Count - 1)];
+        flow.Remove(to);
+        var at = current is { } c ? flow.IndexOf(c) + 1 : 0;
+        flow.Insert(at, to);
+        ReviewerFlow = FlowText(flow);
+        ReviewerStep = at;
+        ReviewerProfessionalId = to;
+        if (!IsOpen)
+        {
+            Reopen();
+        }
+        else
+        {
+            State = PrebillSectionState.InReview;
+        }
+    }
+
     /// <summary><i>Passar ao próximo revisor</i> (+1) or <i>Devolver ao revisor anterior</i> (−1). False when there is no such step.</summary>
     internal bool Move(int by)
     {
@@ -1089,6 +1115,12 @@ public enum PrebillEventKind
 
     /// <summary><i>Cancelar minuta e ajustar pré-fatura</i> (O2); the reason is the instruction; detail: the numbers cancelled.</summary>
     DraftsCanceled,
+
+    /// <summary>
+    /// <i>Pedir segunda revisão</i> (prebill-review §3.2, owner decision 2026-12-04): the section went to another reviewer after
+    /// the current one; detail: from, to, the section's state before and after; the reason is the request's.
+    /// </summary>
+    SecondReviewRequested,
 }
 
 /// <summary>

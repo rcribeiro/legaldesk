@@ -759,7 +759,7 @@ Each step ships with:
 - e2e tests at 1366×768 and 390 px;
 - query budgets where an endpoint changes.
 
-The eyeball notes say **which demo User** performs each step: `bruno.lawyer` (reviewer), `carla.partner` (partner reviewer) or `diego.billing` (Faturista).
+The eyeball notes say **which demo User** performs each step: `lucas.coordinator` (reviewer without `prebills.view`; `bruno.lawyer` until 2026-12-04, when reviewing started to need `prebills.review-own`, which Advogado doesn't have, `prebill-review.md` §7 O11), `carla.partner` (partner reviewer) or `diego.billing` (Faturista).
 
 | # | PR | Scope | Depends on |
 |---|---|---|---|

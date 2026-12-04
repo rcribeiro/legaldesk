@@ -43,12 +43,20 @@ internal sealed partial class PrebillService(
         actor.Can(LegalDesk.Platform.Identity.Contracts.Permissions.PrebillsView) || actor.Can(LegalDesk.Platform.Identity.Contracts.Permissions.PrebillsReviewEdit)
         || actor.Can(LegalDesk.Platform.Identity.Contracts.Permissions.PrebillsDelegate) || actor.Can(LegalDesk.Platform.Identity.Contracts.Permissions.PrebillsRecall);
 
-    /// <summary>Whether the User may read this Pre-bill (<see cref="MaySeeAll"/>, or a reviewer of one of its sections): 2 queries at most.</summary>
+    /// <summary>
+    /// Whether the User may read this Pre-bill (<see cref="MaySeeAll"/>, or a reviewer of one of its sections whose Active Profile grants
+    /// <c>prebills.review-own</c>, owner decision 2026-12-04): 2 queries at most.
+    /// </summary>
     public async Task<bool> MaySeeAsync(Guid prebillId, Actor actor, CancellationToken ct)
     {
         if (MaySeeAll(actor))
         {
             return true;
+        }
+
+        if (!PrebillReviewerRights.ActsAsReviewer(actor))
+        {
+            return false;
         }
 
         var me = await professionals.OfLoginAsync(actor.Login, ct);
@@ -87,7 +95,8 @@ internal sealed partial class PrebillService(
         var after = Cursor.Parse(q.After);
         // "Minhas revisões" (prebill-review §3.2): the open Pre-bills where the User reviews, or reviewed, a section (in its flow, its
         // reviewer, or delegated away), by the (professional_id, prebill_id) index; a section concluded stays there until forwarded.
-        var me = await professionals.OfLoginAsync(actor.Login, ct);
+        // Only a User whose Active Profile lets them review has "Minhas revisões" (owner decision 2026-12-04).
+        var me = PrebillReviewerRights.ActsAsReviewer(actor) ? await professionals.OfLoginAsync(actor.Login, ct) : null;
         var mine = me is { } m
             ? filtered.Where(p => PrebillStates.Open.Contains(p.State) && db.PrebillReviewers.Any(r => r.ProfessionalId == m && r.PrebillId == p.Id))
             : filtered.Where(p => false);

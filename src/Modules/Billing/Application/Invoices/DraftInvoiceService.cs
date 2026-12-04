@@ -489,9 +489,16 @@ internal sealed class DraftInvoiceService(
         }
 
         var me = await professionals.OfLoginAsync(actor.Login, ct);
-        return me is { } m
+        if (me is not { } m)
+        {
+            return all.Where(d => false);
+        }
+
+        // Through a Pre-bill they reviewed only while their Active Profile lets them review (invoices.md §3.13: "the same visibility rule
+        // as PR §3.2", owner decision 2026-12-04); as the billing attorney, always.
+        return PrebillReviewerRights.ActsAsReviewer(actor)
             ? all.Where(d => d.BillingAttorneyId == m || db.PrebillReviewers.Any(r => r.ProfessionalId == m && r.PrebillId == d.PrebillId))
-            : all.Where(d => false);
+            : all.Where(d => d.BillingAttorneyId == m);
     }
 
     internal static IQueryable<DraftInvoice> Filter(IQueryable<DraftInvoice> query, DraftInvoiceQuery q)

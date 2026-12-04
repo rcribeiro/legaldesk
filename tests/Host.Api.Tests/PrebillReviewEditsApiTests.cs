@@ -420,6 +420,45 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
 
     private static Dictionary<string, int> Versions(string matter, int version) => new() { [matter] = version };
 
+    /// <summary>
+    /// Owner decision 2026-12-04 (§3.2, example 13): flows read every Profile a User holds, acting and seeing only the Active one. Carla holds
+    /// Somente consulta (active) and Sócio revisor: she is put in M1's flow but has no *Minhas revisões* until she switches. When Sócio revisor
+    /// then loses "Revisar pré-faturas dos meus casos" (keeping Ver pré-faturas), her line edits are refused with <c>review-not-permitted</c>
+    /// and her section instructions with 403.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task A_reviewer_acts_only_with_a_reviewing_active_Profile()
+    {
+        var s = await SetupAsync("pr_edits_profiles");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var carla = s.As("carla.partner");
+        await WorkGroupTeam.GiveAsync(s.Admin, [BuiltInProfiles.ReadOnly, BuiltInProfiles.Partner], ["carla.partner"], ct);
+        var readOnly = await WorkGroupTeam.ProfileIdAsync(s.Admin, BuiltInProfiles.ReadOnly, ct);
+        var partner = await WorkGroupTeam.ProfileIdAsync(s.Admin, BuiltInProfiles.Partner, ct);
+        (await carla.PutAsJsonAsync("/api/me/active-profile", new { profileId = readOnly }, ct)).EnsureSuccessStatusCode();
+
+        var prebill = await GenerateAsync(s);
+        var sections = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters", ct))!["items"]!.AsArray();
+        Assert.Equal(s.Carla, (string?)sections.First(x => (string)x!["matterId"]! == s.M1)!["review"]!["reviewerId"]);
+        async Task<int> MineAsync() => (await carla.GetFromJsonAsync<JsonObject>("/api/prebills?tab=mine-to-review", ct))!["items"]!.AsArray().Count;
+        Assert.Equal(0, await MineAsync());
+
+        (await carla.PutAsJsonAsync("/api/me/active-profile", new { profileId = partner }, ct)).EnsureSuccessStatusCode();
+        Assert.Equal(1, await MineAsync());
+        var (first, second) = await TwoLinesAsync(s.Admin, prebill, s.M1);
+        var v1 = await VersionAsync(s.Admin, prebill, s.M1);
+        await ReviewAsync(carla, prebill, new { action = "set-billable-time", lineIds = new[] { first }, sectionVersions = Versions(s.M1, v1), minutes = 30 }, HttpStatusCode.OK);
+
+        await WorkGroupTeam.ChangeAsync(s.Admin, BuiltInProfiles.Partner, [Permissions.PrebillsView], [Permissions.PrebillsReviewOwn], ct);
+        var refused = await ReviewAsync(carla, prebill,
+            new { action = "set-billable-time", lineIds = new[] { second }, sectionVersions = Versions(s.M1, v1 + 1), minutes = 30 }, HttpStatusCode.OK);
+        Assert.Equal(PrebillSectionReview.ReviewNotPermitted, (string)refused["results"]![0]!["code"]!);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await carla.PostAsJsonAsync($"/api/prebills/{prebill}/instructions", new { level = "Matter", matterId = s.M1, text = "Ver honorários" }, ct)).StatusCode);
+        Assert.Equal(0, await MineAsync());
+    }
+
     private static async Task<JsonObject> ReviewAsync(HttpClient client, Guid prebill, object body, HttpStatusCode expected, string? key = null, string? budget = null)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -563,6 +602,8 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         var novice = await ProfessionalAsync("Nina Fictícia", "NI", null, junior); // a Category without a rate in the table
         await WorkGroupTeam.GiveAsync(api, BuiltInProfiles.Partner, ["carla.partner"], ct);
         await WorkGroupTeam.GiveAsync(api, BuiltInProfiles.Lawyer, ["bruno.lawyer", "marina.manager", "gabi.paralegal"], ct);
+        // This firm's lawyers review their Matters on Pre-bills (the built-in Advogado doesn't, owner decision 2026-12-04).
+        await WorkGroupTeam.ChangeAsync(api, BuiltInProfiles.Lawyer, [Permissions.PrebillsReviewOwn], null, ct);
         await WorkGroupTeam.GiveAsync(api, BuiltInProfiles.BillingClerk, ["diego.billing"], ct);
         var client = await Id(api.PostAsJsonAsync("/api/clients", new
         {

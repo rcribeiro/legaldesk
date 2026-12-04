@@ -24,6 +24,11 @@ export const reviewMessages = defineMessages({
     "error.professional-not-found": "Esse profissional não existe mais.",
     "error.professional-inactive": "Esse profissional não trabalha mais no escritório.",
     "error.professional-without-user": "Esse profissional não tem usuário, por isso não pode revisar.",
+    "error.reviewer-not-permitted":
+      "Esse profissional não tem permissão para revisar pré-faturas. Escolha alguém que possa revisar.",
+    "error.review-not-permitted":
+      'Seu perfil ativo não permite revisar pré-faturas. Troque para um perfil com "Revisar pré-faturas dos meus casos" (no menu do perfil, no alto à direita) ou peça um a um administrador.',
+    "error.flow-full": "O fluxo deste caso já tem o máximo de revisores.",
     "error.not-a-professional": "Só quem é profissional do escritório pode assumir um caso.",
     "error.instruction-required": "Diga o que o revisor deve rever.",
     "error.too-many-lines":
@@ -82,7 +87,15 @@ export const reviewMessages = defineMessages({
     instruction: "Instrução ao revisor",
     instructionHelp: "O que o revisor deve rever. Aparece no caso até ele concluir de novo.",
     delegateTo: "Novo revisor",
-    delegateToHelp: "Um profissional ativo com usuário. Se ele já está no fluxo do caso, o caso vai para a etapa dele.",
+    delegateToHelp:
+      "Só aparecem profissionais ativos com permissão para revisar pré-faturas. Se ele já está no fluxo do caso, o caso vai para a etapa dele.",
+    secondReview: "Pedir segunda revisão",
+    secondReviewTitle: "Pedir segunda revisão de {code}",
+    secondReviewBody:
+      "O caso fica Em revisão com o segundo revisor, logo depois de você no fluxo. Isso não conclui o caso: os lançamentos ainda não revisados só são marcados como revisados quando o segundo revisor concluir. Ele conclui o caso ou, se precisar, devolve para você.",
+    secondReviewTo: "Segundo revisor",
+    secondReviewToHelp:
+      "Só aparecem profissionais ativos com permissão para revisar pré-faturas, por exemplo um sócio.",
     delegateReason: "Motivo (opcional)",
     searchProfessional: "Buscar profissional",
     confirm: "Confirmar",
@@ -104,6 +117,8 @@ export const reviewMessages = defineMessages({
     restrictionBanner: "Concluída com restrições: {restriction}",
     whyNotReviewer: "Só o revisor do caso, ou quem pode revisar qualquer pré-fatura, faz isto",
     whyNotDelegate: "Seu perfil não permite delegar casos de outros revisores",
+    whyNoReviewPermission:
+      'Você é o revisor deste caso, mas seu perfil ativo não permite revisar pré-faturas: troque para um perfil com "Revisar pré-faturas dos meus casos" (no menu do perfil, no alto à direita) ou peça um a um administrador',
     whyNotRecall: "Seu perfil não permite devolver casos ao revisor",
     whyConcluded: "O caso está concluído: reabra antes",
     whyOpen: "O caso ainda não foi concluído",
@@ -135,6 +150,10 @@ export const reviewMessages = defineMessages({
     "error.professional-not-found": "This timekeeper no longer exists.",
     "error.professional-inactive": "This timekeeper no longer works at the firm.",
     "error.professional-without-user": "This timekeeper has no user, so they can't review.",
+    "error.reviewer-not-permitted": "This timekeeper isn't allowed to review prebills. Choose someone who is.",
+    "error.review-not-permitted":
+      'Your active profile doesn\'t allow reviewing prebills. Switch to a profile with "Review my matters on prebills" (profile menu, top right) or ask an administrator for one.',
+    "error.flow-full": "This matter's review flow already has the most reviewers allowed.",
     "error.not-a-professional": "Only a timekeeper of the firm can take over a matter.",
     "error.instruction-required": "Say what the reviewer should look at again.",
     "error.too-many-lines":
@@ -194,7 +213,13 @@ export const reviewMessages = defineMessages({
     instructionHelp: "What the reviewer should look at again. It shows on the matter until it is marked done again.",
     delegateTo: "New reviewer",
     delegateToHelp:
-      "An active timekeeper with a user. If they are already in the matter's review flow, the matter moves to their step.",
+      "Only active timekeepers allowed to review prebills are listed. If they are already in the matter's review flow, the matter moves to their step.",
+    secondReview: "Request a second review",
+    secondReviewTitle: "Request a second review of {code}",
+    secondReviewBody:
+      "The matter stays in review with the second reviewer, right after you in the flow. This doesn't mark it done: entries not yet reviewed are marked reviewed only when the second reviewer marks it done. They mark it done or, if needed, send it back to you.",
+    secondReviewTo: "Second reviewer",
+    secondReviewToHelp: "Only active timekeepers allowed to review prebills are listed, such as a partner.",
     delegateReason: "Reason (optional)",
     searchProfessional: "Search timekeeper",
     confirm: "Confirm",
@@ -216,6 +241,8 @@ export const reviewMessages = defineMessages({
     restrictionBanner: "Done with exceptions: {restriction}",
     whyNotReviewer: "Only the matter's reviewer, or someone who may review any prebill, can do this",
     whyNotDelegate: "Your profile doesn't allow reassigning other reviewers' matters",
+    whyNoReviewPermission:
+      "You are this matter's reviewer, but your active profile doesn't allow reviewing prebills: switch to a profile with \"Review my matters on prebills\" (profile menu, top right) or ask an administrator for one",
     whyNotRecall: "Your profile doesn't allow returning matters to their reviewer",
     whyConcluded: "The matter is done: reopen it first",
     whyOpen: "The matter isn't done yet",
@@ -247,6 +274,11 @@ export const reviewMessages = defineMessages({
     "error.professional-not-found": "Ese profesional ya no existe.",
     "error.professional-inactive": "Ese profesional ya no trabaja en la firma.",
     "error.professional-without-user": "Ese profesional no tiene usuario, por eso no puede revisar.",
+    "error.reviewer-not-permitted":
+      "Ese profesional no tiene permiso para revisar prefacturas. Elige a alguien que pueda revisar.",
+    "error.review-not-permitted":
+      'Tu perfil activo no permite revisar prefacturas. Cambia a un perfil con "Revisar mis asuntos en prefacturas" (menú del perfil, arriba a la derecha) o pide uno a un administrador.',
+    "error.flow-full": "El flujo de este asunto ya tiene el máximo de revisores.",
     "error.not-a-professional": "Solo un profesional de la firma puede asumir un asunto.",
     "error.instruction-required": "Di lo que el revisor debe revisar de nuevo.",
     "error.too-many-lines":
@@ -305,7 +337,15 @@ export const reviewMessages = defineMessages({
     instruction: "Instrucción al revisor",
     instructionHelp: "Lo que el revisor debe revisar de nuevo. Aparece en el asunto hasta que lo concluya otra vez.",
     delegateTo: "Nuevo revisor",
-    delegateToHelp: "Un profesional activo con usuario. Si ya está en el flujo del asunto, el asunto pasa a su etapa.",
+    delegateToHelp:
+      "Solo aparecen profesionales activos con permiso para revisar prefacturas. Si ya está en el flujo del asunto, el asunto pasa a su etapa.",
+    secondReview: "Pedir segunda revisión",
+    secondReviewTitle: "Pedir segunda revisión de {code}",
+    secondReviewBody:
+      "El asunto sigue En revisión con el segundo revisor, justo después de ti en el flujo. Esto no concluye el asunto: los registros aún no revisados se marcan como revisados solo cuando el segundo revisor lo concluya. Él concluye el asunto o, si hace falta, te lo devuelve.",
+    secondReviewTo: "Segundo revisor",
+    secondReviewToHelp:
+      "Solo aparecen profesionales activos con permiso para revisar prefacturas, por ejemplo un socio.",
     delegateReason: "Motivo (opcional)",
     searchProfessional: "Buscar profesional",
     confirm: "Confirmar",
@@ -327,6 +367,8 @@ export const reviewMessages = defineMessages({
     restrictionBanner: "Concluida con restricciones: {restriction}",
     whyNotReviewer: "Solo el revisor del asunto, o quien puede revisar cualquier prefactura, hace esto",
     whyNotDelegate: "Tu perfil no permite delegar asuntos de otros revisores",
+    whyNoReviewPermission:
+      'Eres el revisor de este asunto, pero tu perfil activo no permite revisar prefacturas: cambia a un perfil con "Revisar mis asuntos en prefacturas" (menú del perfil, arriba a la derecha) o pide uno a un administrador',
     whyNotRecall: "Tu perfil no permite devolver asuntos al revisor",
     whyConcluded: "El asunto está concluido: reábrelo antes",
     whyOpen: "El asunto aún no está concluido",

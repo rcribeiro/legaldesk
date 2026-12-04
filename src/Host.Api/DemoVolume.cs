@@ -26,8 +26,9 @@ namespace LegalDesk.Host.Api;
 /// revaluation changes nothing. The Pre-bills are then made by a real Pre-bill Batch, which the
 /// worker emits through the Item Stage (set-based emission). Re-runnable: what exists is kept, missing entries are topped up, and an
 /// arrangement that already has an open Pre-bill is skipped unless <c>RESET=1</c>, which cancels those Pre-bills first (their entries
-/// are released and billed again). Section Reviewers come from each Matter's Responsible Partner and Other Reviewers, so Carla, Marina,
-/// Bruno and Lucas each find sections under <i>Minhas revisões</i>; one in ten sections has no reviewer.
+/// are released and billed again). Section Reviewers come from each Matter's Responsible Partner and Other Reviewers who may review
+/// Pre-bills (owner decision 2026-12-04): Carla, Marina and Lucas find sections under <i>Minhas revisões</i>; Bruno (Advogado) is in
+/// routes but skipped, as a lawyer without that Permission is; one in ten sections, and the Valor mínimo Pre-bill, have no reviewer.
 /// </summary>
 internal static class DemoVolume
 {
@@ -151,12 +152,13 @@ internal static class DemoVolume
         var volumeMatters = new List<Guid>();
         for (var m = 1; m <= profile.Matters; m++)
         {
-            // Section Reviewers (spec §3.2: the Responsible Partner, then the Other Reviewers): Carla 4 in 10 (Bruno next), Marina 2, Bruno 2, Lucas 1, none 1.
+            // Section Reviewers (spec §3.2: the Responsible Partner, then the Other Reviewers who may review): Carla 4 in 10 (Bruno, an
+            // Advogado, is in the route but skipped), Marina 2, Lucas 3 (Marina next in 2 of them), none 1.
             (Guid? Partner, Guid? Reviewer) route = (m % 10) switch
             {
                 1 or 2 or 3 or 4 => (carla, bruno),
                 5 or 6 => (marina, null),
-                7 or 8 => (null, bruno),
+                7 or 8 => (marina, lucas),
                 9 => (null, lucas),
                 _ => (null, null),
             };

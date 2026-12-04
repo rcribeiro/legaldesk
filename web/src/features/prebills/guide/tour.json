@@ -573,9 +573,9 @@
             "es": "Delegar"
           },
           "body": {
-            "pt-BR": "Entrega o caso a outro profissional com usuário, com um motivo opcional.",
-            "en": "Hands the matter to another timekeeper with a user, with an optional reason.",
-            "es": "Entrega el asunto a otro profesional con usuario, con un motivo opcional."
+            "pt-BR": "Entrega o caso a outro profissional que pode revisar pré-faturas (só eles aparecem na lista), com um motivo opcional.",
+            "en": "Hands the matter to another timekeeper allowed to review prebills (only they are listed), with an optional reason.",
+            "es": "Entrega el asunto a otro profesional que puede revisar prefacturas (solo ellos aparecen en la lista), con un motivo opcional."
           },
           "optional": true
         },
@@ -587,9 +587,9 @@
             "es": "Más"
           },
           "body": {
-            "pt-BR": "Concluir com restrições, devolver ao revisor anterior, devolver ao revisor, assumir o caso e ligar ou desligar Abrir o próximo caso ao concluir.",
-            "en": "Mark done with exceptions, send back to the previous reviewer, return to reviewer, take over, and turn Open the next matter when I mark one done on or off.",
-            "es": "Concluir con restricciones, devolver al revisor anterior, devolver al revisor, asumir el asunto y activar o desactivar Abrir el siguiente asunto al concluir."
+            "pt-BR": "Concluir com restrições, pedir segunda revisão a outro revisor (por exemplo, um sócio sênior), devolver ao revisor anterior, devolver ao revisor, assumir o caso e ligar ou desligar Abrir o próximo caso ao concluir.",
+            "en": "Mark done with exceptions, request a second review from another reviewer (such as a senior partner), send back to the previous reviewer, return to reviewer, take over, and turn Open the next matter when I mark one done on or off.",
+            "es": "Concluir con restricciones, pedir segunda revisión a otro revisor (por ejemplo, un socio sénior), devolver al revisor anterior, devolver al revisor, asumir el asunto y activar o desactivar Abrir el siguiente asunto al concluir."
           }
         },
         {

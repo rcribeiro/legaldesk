@@ -74,7 +74,13 @@ const SORTS: readonly NavSort[] = ["code", "net", "lines", "edited"];
 export const AUTO_ADVANCE_PREFERENCE = "prebills.auto-advance";
 
 /** The acts after which the workspace opens the User's next section by itself (§5.3). */
-const ADVANCING: readonly SectionAction[] = ["conclude", "next-reviewer", "previous-reviewer", "delegate"];
+const ADVANCING: readonly SectionAction[] = [
+  "conclude",
+  "next-reviewer",
+  "previous-reviewer",
+  "delegate",
+  "second-review",
+];
 
 type Message = { text: string; error: boolean; undo?: { matterId: string; code: string; contentVersion: number } };
 
@@ -113,6 +119,8 @@ export function PrebillPage() {
   const prebill = result.status === "ok" ? result.data : null;
   const seesArrangements = can("billing-arrangements.view") || can("billing-arrangements.edit");
   const reviewAny = can("prebills.review-edit");
+  // The Section Reviewer acts on their sections only with "Revisar pré-faturas dos meus casos" (owner decision 2026-12-04).
+  const reviewOwn = reviewAny || can("prebills.review-own");
   const [search, setSearch] = useSearchParams();
   const tab: Tab = TABS.find((t) => t === search.get("tab")) ?? "review";
   const [query, setQuery] = useState(search.get("q") ?? "");
@@ -824,6 +832,7 @@ export function PrebillPage() {
               />
               {detail.section.review.reviewerId !== null &&
                 detail.section.review.reviewerId === me &&
+                reviewOwn &&
                 isOpenSection(detail.section.review.state) &&
                 inReview && (
                   <p
@@ -884,6 +893,7 @@ export function PrebillPage() {
                     detail={detail}
                     sectionReviewer={
                       isOpenSection(detail.section.review.state) &&
+                      reviewOwn &&
                       me !== null &&
                       detail.section.review.reviewerId === me
                     }

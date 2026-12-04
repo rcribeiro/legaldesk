@@ -207,11 +207,12 @@ public sealed class TeamReviewPermissionsTests(DatabaseFixture database)
                 .ToDictionary(p => (string)p!["builtInKey"]!, p => p!["permissions"]!.AsArray().Select(x => (string)x!).Order(StringComparer.Ordinal).ToArray());
         var profiles = await BuiltInAsync();
         string[] Sorted(params string[] keys) => keys.Order(StringComparer.Ordinal).ToArray();
+        // Both also review their Matters on Pre-bills, a later migration's grant (GrantPrebillsReviewOwn, owner decision 2026-12-04).
         Assert.Equal(Sorted(Permissions.TimeEntriesRecord, Permissions.TimeEntriesApprove, Permissions.TimeEntriesReject, Permissions.TimeEntriesEditTeam,
-            Permissions.TimeEntriesUnlockTeamPeriods), profiles[BuiltInProfiles.Coordinator]);
+            Permissions.TimeEntriesUnlockTeamPeriods, Permissions.PrebillsReviewOwn), profiles[BuiltInProfiles.Coordinator]);
         Assert.Equal(Sorted(Permissions.TimeEntriesRecord, Permissions.TimeEntriesViewAll, Permissions.TimeEntriesApproveAny, Permissions.TimeEntriesApprove,
             Permissions.TimeEntriesReject, Permissions.TimeEntriesEditTeam, Permissions.TimeEntriesUnlockTeamPeriods, Permissions.TimeEntriesUnlockPeriods,
-            Permissions.TimeEntriesManageReclassification), profiles[BuiltInProfiles.PracticeGroupLeader]);
+            Permissions.TimeEntriesManageReclassification, Permissions.PrebillsReviewOwn), profiles[BuiltInProfiles.PracticeGroupLeader]);
         Assert.Contains(Permissions.TimeEntriesApprove, profiles[BuiltInProfiles.Partner]);
         Assert.Contains(Permissions.TimeEntriesEditTeam, profiles[BuiltInProfiles.Secretary]);
         Assert.DoesNotContain(Permissions.TimeEntriesEditTeam, profiles[BuiltInProfiles.Lawyer]);
@@ -254,7 +255,9 @@ public sealed class TeamReviewPermissionsTests(DatabaseFixture database)
         await RunAsync(up: true);
         var again = await BuiltInAsync();
         Assert.Equal(profiles.Keys.Order(), again.Keys.Order());
-        Assert.All(profiles, kv => Assert.Equal(kv.Value, again[kv.Key]));
+        // The two Profiles this seed creates come back as it creates them: the later review-own grant is not its to restore.
+        string[] created = [BuiltInProfiles.Coordinator, BuiltInProfiles.PracticeGroupLeader];
+        Assert.All(profiles, kv => Assert.Equal(created.Contains(kv.Key) ? kv.Value.Where(p => p != Permissions.PrebillsReviewOwn).ToArray() : kv.Value, again[kv.Key]));
         var history = (await admin.GetFromJsonAsync<JsonObject>("/api/access/changes?pageSize=200", ct))!["items"]!.AsArray()
             .Where(h => (string)h!["changedBy"]! == "system" && ((string?)h["detail"] ?? "").Contains("(team-review-2026-12-01", StringComparison.Ordinal))
             .Select(h => ((string?)h!["profileName"], (string?)h["detail"])).ToList();

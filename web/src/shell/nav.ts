@@ -106,9 +106,15 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "prebills",
         icon: "receipt_long",
         tour: "nav-prebills",
-        permission: ["prebills.view", "prebills.review-edit", "prebills.delegate", "prebills.recall"],
-        // A Section Reviewer without prebills.* reaches *Minhas revisões* (docs/specs/prebill-review.md §3.2 "Visibility").
-        professionals: true,
+        // A Section Reviewer reaches *Minhas revisões* with prebills.review-own (docs/specs/prebill-review.md §3.2 "Visibility";
+        // owner decision 2026-12-04: without a review Permission a lawyer has nothing to review there).
+        permission: [
+          "prebills.view",
+          "prebills.review-own",
+          "prebills.review-edit",
+          "prebills.delegate",
+          "prebills.recall",
+        ],
       },
       {
         to: "/prebill-batches",
