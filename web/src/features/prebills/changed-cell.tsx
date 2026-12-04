@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
  */
 export type ChangedColumn<T> = GridColumn<T> & { changed?: (value: T) => string | undefined };
 
-/** A changed cell: the warning surface and an amber corner triangle (colour is never alone: the tooltip and screen readers say it). */
+/** A changed cell: the warning surface and a yellow corner triangle (colour is never alone: the tooltip and screen readers say it). */
 const CHANGED_CELL =
   "bg-warning-surface after:pointer-events-none after:absolute after:top-0 after:right-0 after:border-t-[6px] after:border-l-[6px] after:border-t-[var(--ds-foreground-warning)] after:border-l-transparent after:content-['']";
 

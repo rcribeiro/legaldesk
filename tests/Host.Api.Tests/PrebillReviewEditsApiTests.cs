@@ -8,6 +8,7 @@ using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Jobs.Application;
+using LegalDesk.Platform.Jobs.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.Platform.Tenancy.Contracts;
@@ -282,6 +283,30 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         var back = await Act(diego, new { action = "restore-original", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await V()) });
         Assert.Equal((false, 0), ((bool)back["lines"]![0]!["edited"]!, (int)back["sections"]![0]!["editedLines"]!));
         Assert.NotNull((await LineAsync(s, second)).OriginalNarrativeHash);
+
+        // The value compares as shown, in cents: an original a fraction of a cent away (a rate with more decimals) isn't a change.
+        await Act(diego, new { action = "set-day", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await V()), day = "2026-10-20" });
+        await using (var scope = s.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var id = Guid.Parse(first);
+            await db.PrebillLines.Where(l => l.Id == id).ExecuteUpdateAsync(u => u.SetProperty(l => l.OriginalValue, l => l.Value + 0.004m), ct);
+        }
+
+        var shown = (await diego.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/lines?matterId={s.M1}&kind=Time", ct))!["items"]!.AsArray()
+            .Single(l => (string)l!["id"]! == first)!;
+        Assert.Equal((true, 16), ((bool)shown["edited"]!, (int)shown["changedFields"]!));
+
+        // The layer check sets a drifted count again from the lines (and says it found drift).
+        await using (var scope = s.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            await db.PrebillMatters.Where(m => m.PrebillId == prebill).ExecuteUpdateAsync(u => u.SetProperty(m => m.EditedLines, 5), ct);
+            var check = scope.ServiceProvider.GetServices<IPeriodicJob>().OfType<PrebillLayerCheck>().Single();
+            Assert.Contains(prebill, await check.RunNowAsync(ct));
+        }
+
+        Assert.Equal(1, await NavEditedAsync());
     }
 
     [Fact(Timeout = 180_000)]

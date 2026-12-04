@@ -612,8 +612,8 @@
           },
           "body": {
             "pt-BR": "Um lançamento editado tem uma barra amarela à esquerda, um ● nesta coluna e cada campo alterado em amarelo; passe o mouse para ver o original. Clique no ● para ver o que mudou e voltar um campo, ou o lançamento inteiro, ao original (tecla O). Quando todos os campos voltam ao original, mesmo digitados à mão, a marca some.",
-            "en": "An edited entry has an amber bar on the left, a ● in this column and each changed field in amber; hover to see the original. Click the ● to see what changed and restore one field, or the whole entry (the O key). When every field is back to the original, even typed back by hand, the mark goes away.",
-            "es": "Un registro editado tiene una barra ámbar a la izquierda, un ● en esta columna y cada campo cambiado en ámbar; pasa el mouse para ver el original. Haz clic en el ● para ver qué cambió y volver un campo, o todo el registro, al original (tecla O). Cuando todos los campos vuelven al original, aunque los escribas a mano, la marca desaparece."
+            "en": "An edited entry has a yellow bar on the left, a ● in this column and each changed field in yellow; hover to see the original. Click the ● to see what changed and restore one field, or the whole entry (the O key). When every field is back to the original, even typed back by hand, the mark goes away.",
+            "es": "Un registro editado tiene una barra amarilla a la izquierda, un ● en esta columna y cada campo cambiado en amarillo; pasa el mouse para ver el original. Haz clic en el ● para ver qué cambió y volver un campo, o todo el registro, al original (tecla O). Cuando todos los campos vuelven al original, aunque los escribas a mano, la marca desaparece."
           },
           "optional": true
         },

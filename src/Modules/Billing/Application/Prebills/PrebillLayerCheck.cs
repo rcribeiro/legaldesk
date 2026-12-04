@@ -11,7 +11,8 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// compares the stored groups with its lines, and the stored sections, discount and arrangement-level lines, Payor totals and totals with
 /// a full run of the money function over the groups. It should never find any drift; when it does, it logs an error (the Operations
 /// alert) and repairs: groups rebuilt from the lines, then the re-spread queued, which rewrites what differs. It also queues the
-/// re-spread of a Pre-bill whose dirty generation has no job (a worker died between the commit and the queue), backfills the groups of
+/// re-spread of a Pre-bill whose dirty generation has no job (a worker died between the commit and the queue), sets again a section's
+/// edited-line count that differs from its lines (prebill-review-ux-v2 §8), backfills the groups of
 /// Pre-bills generated before they were kept, and purges the review requests older than 7 days (§3.8.3).
 /// Memory: one Pre-bill at a time; its lines are streamed into their groups (≈ 25,000 at the target), never held.
 /// </summary>
@@ -82,6 +83,7 @@ internal sealed partial class PrebillLayerCheck(
 
     private async Task<bool> CheckAsync(Guid prebillId, Guid arrangementId, string? mathTerms, CancellationToken ct)
     {
+        var editedDrift = await CheckEditedLinesAsync(prebillId, ct);
         var terms = mathTerms is null ? null : PrebillMathTerms.FromJson(mathTerms);
         var fromLines = await GroupsFromLinesAsync(prebillId, terms, ct);
         var stored = await db.PrebillGroups.AsNoTracking().Where(g => g.PrebillId == prebillId)
@@ -106,7 +108,7 @@ internal sealed partial class PrebillLayerCheck(
 
         if (terms is null)
         {
-            return groupsDrift && stored.Count > 0; // generated before the terms were kept: groups only (backfill), never recomputed
+            return editedDrift || (groupsDrift && stored.Count > 0); // generated before the terms were kept: groups only (backfill), never recomputed
         }
 
         var drift = await writer.WriteAsync(prebillId, arrangementId, terms, write: false, RequestedBy, clock.Now, ct);
@@ -147,7 +149,47 @@ internal sealed partial class PrebillLayerCheck(
             await jobs.EnqueueAsync(PrebillRespread.Kind, prebillId, RequestedBy, ct);
         }
 
-        return false;
+        return editedDrift;
+    }
+
+    /// <summary>
+    /// Each section's <c>edited_lines</c> against a count of its edited lines (ux-v2 §8): one grouped count, and when a section differs,
+    /// the counts set again under the drifted sections' locks (position order, ADR-0057) from a count read inside that transaction, so an
+    /// edit either committed before or waits. True when it repaired.
+    /// </summary>
+    private async Task<bool> CheckEditedLinesAsync(Guid prebillId, CancellationToken ct)
+    {
+        var drifted = await EditedLinesDriftAsync(prebillId, ct);
+        if (drifted.Count == 0)
+        {
+            return false;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await PrebillLocks.SectionsAsync(db, prebillId, drifted.Keys, ct);
+        var again = await EditedLinesDriftAsync(prebillId, ct);
+        foreach (var (position, count) in again)
+        {
+            await db.PrebillMatters.Where(m => m.PrebillId == prebillId && m.Position == position).ExecuteUpdateAsync(u => u.SetProperty(m => m.EditedLines, count), ct);
+        }
+
+        await transaction.CommitAsync(ct);
+        if (again.Count > 0)
+        {
+            LogEditedLinesDrift(prebillId, again.Count);
+        }
+
+        return again.Count > 0;
+    }
+
+    /// <summary>The sections whose stored <c>edited_lines</c> differs from their edited lines, with the right count.</summary>
+    private async Task<Dictionary<int, int>> EditedLinesDriftAsync(Guid prebillId, CancellationToken ct)
+    {
+        var counted = await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == prebillId && l.Edited).GroupBy(l => l.MatterPosition)
+            .Select(g => new { Position = g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Position, x => x.Count, ct);
+        var stored = await db.PrebillMatters.AsNoTracking().Where(m => m.PrebillId == prebillId).Select(m => new { m.Position, m.EditedLines }).ToListAsync(ct);
+        return stored.Where(m => m.EditedLines != counted.GetValueOrDefault(m.Position))
+            .ToDictionary(m => m.Position, m => counted.GetValueOrDefault(m.Position));
     }
 
     /// <summary>The groups of the Pre-bill's time lines, streamed in section order (the lines are never held).</summary>
@@ -210,4 +252,7 @@ internal sealed partial class PrebillLayerCheck(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Pre-bill {PrebillId}: stored amounts differ from a full recompute ({Sections} sections, {Payors} Payor totals, totals {Totals}, cap or periods {Cap}); re-spread queued")]
     private partial void LogAmountsDrift(Guid prebillId, int sections, int payors, bool totals, bool cap);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Pre-bill {PrebillId}: stored edited-line counts differ from its lines ({Sections} sections); set again")]
+    private partial void LogEditedLinesDrift(Guid prebillId, int sections);
 }

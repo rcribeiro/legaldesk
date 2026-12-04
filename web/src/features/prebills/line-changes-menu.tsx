@@ -14,7 +14,7 @@ import { lineChanges, originalText, restoreFieldWhyNot, type OriginalFormats, ty
 import { whyNot, type EditContext } from "./line-edits";
 
 /**
- * The edited mark of a line (docs/specs/prebill-review-ux-v2.md §8, §2.4): the amber ● in the marks column opens what changed, each
+ * The edited mark of a line (docs/specs/prebill-review-ux-v2.md §8, §2.4): the yellow ● in the marks column opens what changed, each
  * field with its original ("Data — era 05/10/26") and a ↺ that puts that field back; the last item puts the whole line back (`O`). Every
  * item that can't act says why. Kept small so the detail panel (step 6) can show the same list.
  */

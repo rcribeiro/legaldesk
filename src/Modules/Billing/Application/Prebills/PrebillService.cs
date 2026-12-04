@@ -382,7 +382,7 @@ internal sealed partial class PrebillService(
     /// the original value (revaluations after an edit included); nothing on a line that isn't edited.
     /// </summary>
     private static int Changes(LineRow l, bool amounts) =>
-        !l.Edited ? 0 : (int)(l.ChangedFields | (amounts && l.OriginalValue is { } v && v != l.Value ? PrebillLineChanges.Value : PrebillLineChanges.None));
+        !l.Edited ? 0 : (int)(l.ChangedFields | (amounts && l.OriginalValue is { } v && Money.Round(v) != Money.Round(l.Value) ? PrebillLineChanges.Value : PrebillLineChanges.None));
 
     private sealed record LineRow(
         Guid Id, PrebillLineKind Kind, Guid SourceId, Guid MatterId, int MatterPosition, int LineOrdinal, DateOnly Day, Guid? BilledAsId, Guid? CategoryId,

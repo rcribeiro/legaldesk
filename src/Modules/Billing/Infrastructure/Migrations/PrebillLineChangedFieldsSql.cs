@@ -14,9 +14,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations;
 /// <item><c>edited</c> again from the bits (a line only marked reviewed, or typed back by hand, is no longer edited), then each
 /// section's <c>edited_lines</c>.</item>
 /// </list>
-/// Batched by line id, 10,000 edited lines a statement, so no statement holds more than a batch whatever the Pre-bills' size (the new
-/// columns are added with a constant default, which is metadata only on PostgreSQL 11+ and Oracle 12c+). Only edited lines are read
-/// and written: a full read of <c>prebill_line</c> by its primary key, once.
+/// Batched by line id, 10,000 edited lines an UPDATE, so each statement's work and memory are bounded whatever the Pre-bills' size;
+/// the whole migration is still one transaction, so the rows it changed stay locked until it commits (it runs before the Tenant is
+/// served). The new columns are added with a constant default, which is metadata only on PostgreSQL 11+ and Oracle 12c+. Only edited
+/// lines are read and written: a full read of <c>prebill_line</c> by its primary key, once.
 /// </summary>
 internal static class PrebillLineChangedFieldsSql
 {
