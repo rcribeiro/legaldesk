@@ -133,6 +133,8 @@ export type EditValue = {
   activityTypeId?: string;
   professionalId?: string;
   justification?: string | null;
+  /** With `restore-original`: only these fields go back (the per-field ↺, ux-v2 §2.4); all when absent. */
+  fields?: string[];
 };
 
 /** `POST /api/prebills/{id}/review`'s body: the lines, the section's version as read, the value; every entry's version checked. */
@@ -201,6 +203,8 @@ export type ReviewEditResult = {
     discounts: number | null;
     feesNet: number | null;
     spreadPending: boolean;
+    /** The section's edited lines now (the navigator's count). */
+    editedLines: number | null;
   }[];
   totals: {
     feesGross: number | null;

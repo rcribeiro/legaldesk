@@ -38,6 +38,7 @@ import { intlLocaleFor } from "@/i18n/locale";
 import { cn } from "@/lib/utils";
 
 import {
+  changed,
   convertedValue,
   correctionOf,
   instalmentOf,
@@ -52,8 +53,11 @@ import {
   type PrebillLine,
   type PrebillLinePage,
 } from "./api";
+import { changeMessages } from "./change-messages";
 import { editMessages, type EditMessages } from "./edit-messages";
 import { gridLineMessages, type GridLineMessages } from "./grid-messages";
+import { changeIn, originalText, type OriginalFormats, type RestoreField } from "./line-changes";
+import { LineChangesMenu } from "./line-changes-menu";
 import { LineEditDialog, type DialogAction } from "./line-edit-dialog";
 import {
   billingReview,
@@ -181,6 +185,7 @@ export function LinesGrid({
   const { m: e } = useI18n(editMessages);
   const { m: g } = useI18n(gridLineMessages);
   const { m: gm } = useI18n(gridMessages);
+  const { m: cm, format: cformat } = useI18n(changeMessages);
   const grid = useRef<DataGridHandle>(null);
   const view = useGridView(GRID_KIND, OPTIONAL);
   const shortDate = useMemo(() => {
@@ -338,6 +343,32 @@ export function LinesGrid({
   const targets = selected.size > 0 ? [...selected.values()] : focused ? [focused] : [];
   const sectionWhy = editing ? sectionWhyNot(editing.ctx) : null;
   const canEdit = editing !== undefined && !sectionWhy;
+
+  // The originals of the edited lines in words (ux-v2 §8): an Activity Type is named from the Tenant's list, read once and only when
+  // a line in view changed it.
+  const typeChanged = [...pages.values()].some((p) => p.some((l) => changed(l, "activityType")));
+  const types = useGet<{ id: string; name: string }[]>(typeChanged ? "/api/activity-types" : null);
+  const formats: OriginalFormats = {
+    hours,
+    date: shortDate,
+    money: (value) => money(value, currency),
+    billable: (b) => (b ? cm.billable : cm.nonBillable),
+    activityType: (id) => (types.status === "ok" ? (types.data.find((t) => t.id === id)?.name ?? null) : null),
+    narrative: cm.originalNarrative,
+    unknown: cm.unknown,
+  };
+  const wasOf = (line: PrebillLine, column: string): string | undefined => {
+    const change = changeIn(line, column);
+    return change ? cformat(cm.was, { value: originalText(line, change.field, formats) }) : undefined;
+  };
+
+  /** Back to the original: the whole line(s), or these fields of one line (the per-field ↺). */
+  async function restore(lines: readonly PrebillLine[], fields?: RestoreField[]) {
+    if (!editing) return;
+    const label = e["action.restore-original"];
+    if (!fields && !(await confirmed(lines, label))) return;
+    run("restore-original", lines, fields ? { fields } : {}, label);
+  }
 
   function reasonOf(why: WhyNot | null): string | undefined {
     return why ? e[`why.${why}`] : undefined;
@@ -907,6 +938,16 @@ export function LinesGrid({
     },
     editable: (line) => canEdit && line.kind === "Time",
     edit: renderCell,
+    was: wasOf,
+    marks: (line) => (
+      <LineChangesMenu
+        line={line}
+        formats={formats}
+        editing={editing ? editing.ctx : null}
+        busy={busy}
+        onRestore={(fields) => void restore([line], fields)}
+      />
+    ),
   });
   const col = Math.min(focus.col, columns.length - 1);
   const focusOn = { row: focus.row, col };
@@ -1058,6 +1099,9 @@ export function LinesGrid({
     } else if (key === "n" || key === "N") {
       event.preventDefault();
       void toggleBillable(targets);
+    } else if (key === "o" || key === "O") {
+      event.preventDefault();
+      void restore(targets);
     }
   }
 
@@ -1329,6 +1373,7 @@ export function LinesGrid({
           {shortcuts.map((k) => (
             <li key={k}>{e[`shortcut.${k}`]}</li>
           ))}
+          {canEdit && <li>{cm.shortcut}</li>}
         </ul>
       )}
       {loadingRows ? (
@@ -1351,6 +1396,7 @@ export function LinesGrid({
           rowProps={(line) => ({
             "data-testid": "prebill-line",
             "data-state": line.state,
+            "data-edited": line.edited ? "" : undefined,
             "aria-selected": canEdit ? selected.has(line.id) : undefined,
             className: cn(
               line.edited && "border-l-[3px] border-l-[var(--ds-foreground-warning)]",
@@ -1504,6 +1550,10 @@ type ColumnContext = {
   editable: (line: PrebillLine) => boolean;
   /** An editable column's cell: its editor while editing, what is saving, a refusal or a question under it; else `view`. */
   edit: (line: PrebillLine, index: number, field: CellField, view: ReactNode) => ReactNode;
+  /** "Original: …" when the line's field in this column differs from its original (ux-v2 §8). */
+  was: (line: PrebillLine, column: string) => string | undefined;
+  /** The edited mark of a line: what changed, and the ↺ per field. */
+  marks: (line: PrebillLine) => ReactNode;
 };
 
 const struck = (line: PrebillLine) => (line.state === "NonBillable" ? "line-through text-muted-foreground" : undefined);
@@ -1512,17 +1562,6 @@ const struck = (line: PrebillLine) => (line.state === "NonBillable" ? "line-thro
 function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
   const { g, m, e, format, hours, money, number } = c;
   const lineCurrency = (line: PrebillLine) => line.rateCurrency ?? c.currency;
-  const original = (line: PrebillLine) =>
-    line.edited && line.originalMinutes !== undefined
-      ? line.originalValue !== null && c.amounts
-        ? format(e.originalHint, {
-            minutes: line.originalMinutes === null ? e.followsWorked : hours(line.originalMinutes),
-            value: money(line.originalValue, lineCurrency(line)),
-          })
-        : format(e.originalHintNoValue, {
-            minutes: line.originalMinutes === null ? e.followsWorked : hours(line.originalMinutes),
-          })
-      : undefined;
   // An editable cell says so to the pointer (a text cursor) and hovers like a field.
   const editableClass = (line: PrebillLine, extra?: string) =>
     cn(extra, c.editable(line) && "cursor-text hover:bg-secondary/60") || undefined;
@@ -1556,22 +1595,17 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
     },
     {
       id: "marks",
-      header: <span aria-hidden>●</span>,
+      header: (
+        <span aria-hidden data-tour="lines-marks">
+          ●
+        </span>
+      ),
       title: g["col.marks.title"],
       width: 34,
       align: "center",
       cell: (line) => (
         <span className="flex gap-0.5">
-          {line.edited && (
-            <span
-              className="text-[var(--ds-foreground-warning)]"
-              title={[g.markEdited, original(line)].filter(Boolean).join(" · ")}
-              data-testid="line-edited"
-            >
-              <span aria-hidden>●</span>
-              <span className="sr-only">{g.markEdited}</span>
-            </span>
-          )}
+          {line.edited && c.marks(line)}
           {reviewStates(line.reviewState).billingReview === "Reviewed" && (
             <span className="font-bold text-success" title={g.markReviewed} data-testid="line-reviewed">
               <span aria-hidden>✓</span>
@@ -1594,6 +1628,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
       cellClassName: (line) => editableClass(line),
       cell: (line, index) => c.edit(line, index, "day", c.date(line.day)),
       cellTitle: (line) => c.longDate(line.day),
+      changed: (line) => c.was(line, "day"),
     },
     {
       id: "billedAs",
@@ -1624,6 +1659,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
         line.billedAs && line.workedBy && line.professionalId !== line.billedAsId
           ? format(g.workedByTitle, { billedAs: line.billedAs, worker: line.workedBy })
           : (line.billedAs ?? undefined),
+      changed: (line) => c.was(line, "billedAs"),
     },
     {
       id: "cat",
@@ -1649,6 +1685,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
           </span>,
         ),
       cellTitle: (line) => line.activityType ?? undefined,
+      changed: (line) => c.was(line, "activity"),
     },
     {
       id: "narrative",
@@ -1675,6 +1712,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
         );
       },
       cellTitle: (line) => (line.kind === "Time" ? (line.narrative ?? undefined) : undefined),
+      changed: (line) => c.was(line, "narrative"),
     },
     {
       id: "worked",
@@ -1704,14 +1742,10 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
         );
       },
       cellTitle: (line) =>
-        [
-          line.minutes !== null && line.workedMinutes !== null && line.minutes > line.workedMinutes
-            ? format(g.aboveWorked, { worked: hours(line.workedMinutes) })
-            : null,
-          original(line),
-        ]
-          .filter(Boolean)
-          .join(" · ") || undefined,
+        line.minutes !== null && line.workedMinutes !== null && line.minutes > line.workedMinutes
+          ? format(g.aboveWorked, { worked: hours(line.workedMinutes) })
+          : undefined,
+      changed: (line) => c.was(line, "billable"),
     },
     {
       id: "productive",
@@ -1722,6 +1756,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
       cellClassName: (line) => editableClass(line),
       cell: (line, index) =>
         c.edit(line, index, "productive", <span data-testid="line-productive">{time(line.productiveMinutes)}</span>),
+      changed: (line) => c.was(line, "productive"),
     },
     c.amounts && {
       id: "rate",
@@ -1754,10 +1789,9 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
               amount: money(convertedValue(line.value, line.factor), c.currency),
             }),
           );
-        const o = original(line);
-        if (o) parts.push(o);
         return parts.join(" · ");
       },
+      changed: (line) => c.was(line, "value"),
     },
     {
       id: "situation",
@@ -1772,6 +1806,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
         ) : (
           <span className="text-muted-foreground">{g.billable}</span>
         ),
+      changed: (line) => c.was(line, "situation"),
     },
     c.shown.has("worker") && {
       id: "worker",

@@ -67,7 +67,7 @@ import { workspaceMessages } from "./workspace-messages";
 
 const TABS = ["review", "professionals", "payors", "instructions", "history"] as const;
 type Tab = (typeof TABS)[number];
-const SORTS: readonly NavSort[] = ["code", "net", "lines"];
+const SORTS: readonly NavSort[] = ["code", "net", "lines", "edited"];
 
 /** The User Preference that turns the auto-advance off (docs/specs/prebill-review-ux-v2.md §13.3: on unless "off"). */
 export const AUTO_ADVANCE_PREFERENCE = "prebills.auto-advance";

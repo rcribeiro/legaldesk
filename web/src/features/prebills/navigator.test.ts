@@ -28,6 +28,7 @@ function row(code: string, position: number, extra: Partial<NavRow> = {}): NavRo
     minutes: 60,
     net: position * 100,
     mine: null,
+    editedLines: 0,
     ...extra,
   };
 }
@@ -126,4 +127,19 @@ test("a line edit's answer patches only the touched section's state and totals; 
     patchNavTotals(hidden, [{ matterId: "B", state: "InReview", lines: 1, minutes: 1, feesNet: 5 }]).items[1]!.net,
     null,
   );
+});
+
+test("the edited sort puts the most edited sections first, ties in code order; an edit's answer patches the count", () => {
+  const edited = [row("A", 1, { editedLines: 2 }), row("B", 2, { editedLines: 7 }), row("C", 3, { editedLines: 2 })];
+  assert.deepEqual(
+    navList(edited, "all", "", "edited").map((r) => r.matterId),
+    ["B", "A", "C"],
+  );
+  const nav: SectionNav = { items: edited, reviewers: [], me: "me", next: null, counts: null };
+  const patched = patchNavTotals(nav, [
+    { matterId: "A", state: "InReview", lines: 10, minutes: 60, feesNet: 100, editedLines: 0 },
+  ]);
+  assert.equal(patched.items[0]!.editedLines, 0);
+  const untouched = patchNavTotals(nav, [{ matterId: "B", state: "InReview", lines: 20, minutes: 60, feesNet: 200 }]);
+  assert.equal(untouched.items[1]!.editedLines, 7);
 });

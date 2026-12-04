@@ -433,12 +433,23 @@ export type PrebillLine = {
   instalment: string | null;
   /** In the totals, or kept visible out of them (non-billable on this Pre-bill, struck through). */
   state: "Billable" | "NonBillable";
-  /** Changed by a reviewer since it joined: the originals are set. */
+  /** Differs from its originals now (prebill-review-ux-v2 §8): `changedFields` names what, and the originals are set. */
   edited: boolean;
+  /** Which fields differ from the originals now, a bitmask of {@link CHANGED} (0 when not edited). */
+  changedFields: number;
   /** The Billable Time stored on the entry when the line joined (null: it followed the Worked Time); only when edited. */
   originalMinutes: number | null;
   /** The line's value when it joined; only when edited, with amounts. */
   originalValue: number | null;
+  /** The other originals of an edited line (null otherwise), for the "era …" hints. */
+  originalBillable: boolean | null;
+  originalBilledAsId: string | null;
+  /** The original billed-as Professional, "initials · name". */
+  originalBilledAs: string | null;
+  originalDay: string | null;
+  originalActivityTypeId: string | null;
+  /** The Productive Time stored when the line joined (null: it followed the Worked Time). */
+  originalProductiveMinutes: number | null;
   workedMinutes: number | null;
   productiveMinutes: number | null;
   billable: boolean | null;
@@ -755,6 +766,28 @@ export function monthText(isoMonth: string): string {
 export type NavPart = "current" | "done" | "later";
 
 /** One section in the review workspace's navigator, in position order (pages of ≤ 400, `NAV_PAGE`). */
+/**
+ * The bits of a line's `changedFields` (prebill-review-ux-v2 §8, as the API sends them). `value` is only in the grid's answer: the
+ * value differs from the original value, revaluations after an edit included.
+ */
+export const CHANGED = {
+  billableMinutes: 1,
+  productiveMinutes: 2,
+  billable: 4,
+  billedAs: 8,
+  day: 16,
+  activityType: 32,
+  narrative: 64,
+  value: 128,
+} as const;
+
+export type ChangedField = keyof typeof CHANGED;
+
+/** Whether a line's field differs from its original now. */
+export function changed(line: { changedFields?: number }, field: ChangedField): boolean {
+  return ((line.changedFields ?? 0) & CHANGED[field]) !== 0;
+}
+
 export type NavRow = {
   matterId: string;
   code: string;
@@ -768,6 +801,8 @@ export type NavRow = {
   /** Null without `billing.view-amounts`. */
   net: number | null;
   mine: NavPart | null;
+  /** How many of its lines differ from their originals now ("47 ed.", ux-v2 §8). */
+  editedLines: number;
 };
 
 export type SectionNav = {
@@ -788,7 +823,7 @@ export type NavCounts = { all: number; mine: number; open: number; done: number;
 export const NAV_PAGE = 400;
 
 export type NavSegment = "mine" | "open" | "done" | "all";
-export type NavSort = "code" | "net" | "lines";
+export type NavSort = "code" | "net" | "lines" | "edited";
 
 export const SEGMENTS: readonly NavSegment[] = ["mine", "open", "done", "all"];
 
@@ -813,7 +848,7 @@ export function plain(text: string): string {
 
 /**
  * The navigator's list: the segment, then the search (code, title or Client code), then the sort. Code order is the section
- * order; amount and lines sort the largest first, ties by code order.
+ * order; amount, lines and edited lines sort the largest first, ties by code order.
  */
 export function navList(items: readonly NavRow[], segment: NavSegment, search: string, sort: NavSort): NavRow[] {
   const q = plain(search.trim());
@@ -822,6 +857,7 @@ export function navList(items: readonly NavRow[], segment: NavSegment, search: s
   );
   if (sort === "net") rows.sort((a, b) => (b.net ?? 0) - (a.net ?? 0) || a.position - b.position);
   else if (sort === "lines") rows.sort((a, b) => b.lines - a.lines || a.position - b.position);
+  else if (sort === "edited") rows.sort((a, b) => b.editedLines - a.editedLines || a.position - b.position);
   return rows;
 }
 
@@ -872,7 +908,14 @@ export function navCounts(items: readonly NavRow[]): NavCounts {
  */
 export function patchNavTotals(
   nav: SectionNav,
-  sections: readonly { matterId: string; state: string; lines: number; minutes: number; feesNet: number | null }[],
+  sections: readonly {
+    matterId: string;
+    state: string;
+    lines: number;
+    minutes: number;
+    feesNet: number | null;
+    editedLines?: number | null;
+  }[],
 ): SectionNav {
   if (sections.length === 0) return nav;
   const byMatter = new Map(sections.map((s) => [s.matterId, s]));
@@ -887,6 +930,7 @@ export function patchNavTotals(
         lines: s.lines,
         minutes: s.minutes,
         net: r.net !== null && s.feesNet !== null ? s.feesNet : r.net,
+        editedLines: s.editedLines ?? r.editedLines,
       };
     }),
   };

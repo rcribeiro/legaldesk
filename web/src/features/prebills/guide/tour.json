@@ -173,9 +173,9 @@
             "es": "Los asuntos"
           },
           "body": {
-            "pt-BR": "Todos os casos da pré-fatura, de uma vez. Clique num caso para revisá-lo no centro; Alt+↓ e Alt+↑ passam ao próximo e ao anterior. Com o cursor na lista ou nos lançamentos, a tecla [ esconde e mostra a lista (os atalhos de uma tecla podem ser desligados na Ajuda). Com mais de 400 casos, a lista carrega 400 por vez ao rolar.",
-            "en": "Every matter on the pre-bill, all at once. Click one to review it in the center; Alt+↓ and Alt+↑ go to the next and previous. With the cursor in the list or the entries, the [ key hides and shows the list (one-key shortcuts can be turned off in Help). With more than 400 matters, the list loads 400 at a time as you scroll.",
-            "es": "Todos los asuntos de la prefactura, a la vez. Haz clic en uno para revisarlo en el centro; Alt+↓ y Alt+↑ pasan al siguiente y al anterior. Con el cursor en la lista o en los registros, la tecla [ oculta y muestra la lista (los atajos de una tecla se pueden desactivar en Ayuda). Con más de 400 asuntos, la lista carga 400 por vez al desplazarte."
+            "pt-BR": "Todos os casos da pré-fatura, de uma vez. Clique num caso para revisá-lo no centro; Alt+↓ e Alt+↑ passam ao próximo e ao anterior. Com o cursor na lista ou nos lançamentos, a tecla [ esconde e mostra a lista (os atalhos de uma tecla podem ser desligados na Ajuda). Com mais de 400 casos, a lista carrega 400 por vez ao rolar. Ao lado das linhas e horas de cada caso, \"ed.\" conta os lançamentos que diferem do original; ordene por Mais editados para vê-los primeiro.",
+            "en": "Every matter on the pre-bill, all at once. Click one to review it in the center; Alt+↓ and Alt+↑ go to the next and previous. With the cursor in the list or the entries, the [ key hides and shows the list (one-key shortcuts can be turned off in Help). With more than 400 matters, the list loads 400 at a time as you scroll. Next to each matter's entries and hours, \"ed.\" counts the entries that differ from the original; sort by Most edited to see them first.",
+            "es": "Todos los asuntos de la prefactura, a la vez. Haz clic en uno para revisarlo en el centro; Alt+↓ y Alt+↑ pasan al siguiente y al anterior. Con el cursor en la lista o en los registros, la tecla [ oculta y muestra la lista (los atajos de una tecla se pueden desactivar en Ayuda). Con más de 400 asuntos, la lista carga 400 por vez al desplazarte. Junto a los registros y horas de cada asunto, \"ed.\" cuenta los registros distintos del original; ordena por Más editados para verlos primero."
           }
         },
         {
@@ -451,9 +451,9 @@
             "es": "Los asuntos"
           },
           "body": {
-            "pt-BR": "Todos os casos da pré-fatura, de uma vez. Clique num caso para revisá-lo no centro; Alt+↓ e Alt+↑ passam ao próximo e ao anterior. Com o cursor na lista ou nos lançamentos, a tecla [ esconde e mostra a lista (os atalhos de uma tecla podem ser desligados na Ajuda). Com mais de 400 casos, a lista carrega 400 por vez ao rolar.",
-            "en": "Every matter on the pre-bill, all at once. Click one to review it in the center; Alt+↓ and Alt+↑ go to the next and previous. With the cursor in the list or the entries, the [ key hides and shows the list (one-key shortcuts can be turned off in Help). With more than 400 matters, the list loads 400 at a time as you scroll.",
-            "es": "Todos los asuntos de la prefactura, a la vez. Haz clic en uno para revisarlo en el centro; Alt+↓ y Alt+↑ pasan al siguiente y al anterior. Con el cursor en la lista o en los registros, la tecla [ oculta y muestra la lista (los atajos de una tecla se pueden desactivar en Ayuda). Con más de 400 asuntos, la lista carga 400 por vez al desplazarte."
+            "pt-BR": "Todos os casos da pré-fatura, de uma vez. Clique num caso para revisá-lo no centro; Alt+↓ e Alt+↑ passam ao próximo e ao anterior. Com o cursor na lista ou nos lançamentos, a tecla [ esconde e mostra a lista (os atalhos de uma tecla podem ser desligados na Ajuda). Com mais de 400 casos, a lista carrega 400 por vez ao rolar. Ao lado das linhas e horas de cada caso, \"ed.\" conta os lançamentos que diferem do original; ordene por Mais editados para vê-los primeiro.",
+            "en": "Every matter on the pre-bill, all at once. Click one to review it in the center; Alt+↓ and Alt+↑ go to the next and previous. With the cursor in the list or the entries, the [ key hides and shows the list (one-key shortcuts can be turned off in Help). With more than 400 matters, the list loads 400 at a time as you scroll. Next to each matter's entries and hours, \"ed.\" counts the entries that differ from the original; sort by Most edited to see them first.",
+            "es": "Todos los asuntos de la prefactura, a la vez. Haz clic en uno para revisarlo en el centro; Alt+↓ y Alt+↑ pasan al siguiente y al anterior. Con el cursor en la lista o en los registros, la tecla [ oculta y muestra la lista (los atajos de una tecla se pueden desactivar en Ayuda). Con más de 400 asuntos, la lista carga 400 por vez al desplazarte. Junto a los registros y horas de cada asunto, \"ed.\" cuenta los registros distintos del original; ordena por Más editados para verlos primero."
           }
         },
         {
@@ -602,6 +602,20 @@
             "en": "Every field of an entry on one row: date, bill as, category, activity type, narrative, worked, billable and productive time, rate, amount and status. Click a cell or use the arrows, Home/End and PgUp/PgDn to move as in a spreadsheet; the page fetches entries 100 at a time.",
             "es": "Todos los campos del registro en una fila: fecha, facturar como, categoría, tipo de actividad, descripción, tiempos trabajado, facturable y productivo, tarifa, valor y situación. Haz clic en una celda o usa las flechas, Home/End y PgUp/PgDn para moverte como en una planilla; la pantalla busca los registros de 100 en 100."
           }
+        },
+        {
+          "target": "[data-tour='lines-marks']",
+          "title": {
+            "pt-BR": "O que foi editado",
+            "en": "What was edited",
+            "es": "Qué se editó"
+          },
+          "body": {
+            "pt-BR": "Um lançamento editado tem uma barra amarela à esquerda, um ● nesta coluna e cada campo alterado em amarelo; passe o mouse para ver o original. Clique no ● para ver o que mudou e voltar um campo, ou o lançamento inteiro, ao original (tecla O). Quando todos os campos voltam ao original, mesmo digitados à mão, a marca some.",
+            "en": "An edited entry has an amber bar on the left, a ● in this column and each changed field in amber; hover to see the original. Click the ● to see what changed and restore one field, or the whole entry (the O key). When every field is back to the original, even typed back by hand, the mark goes away.",
+            "es": "Un registro editado tiene una barra ámbar a la izquierda, un ● en esta columna y cada campo cambiado en ámbar; pasa el mouse para ver el original. Haz clic en el ● para ver qué cambió y volver un campo, o todo el registro, al original (tecla O). Cuando todos los campos vuelven al original, aunque los escribas a mano, la marca desaparece."
+          },
+          "optional": true
         },
         {
           "target": "[data-tour='lines-totals']",

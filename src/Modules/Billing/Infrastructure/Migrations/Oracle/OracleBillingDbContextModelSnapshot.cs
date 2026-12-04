@@ -3245,6 +3245,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("CATEGORY_ID");
 
+                    b.Property<int>("ChangedFields")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("NUMBER(10)")
+                        .HasDefaultValue(0)
+                        .HasColumnName("CHANGED_FIELDS");
+
                     b.Property<string>("Day")
                         .IsRequired()
                         .HasColumnType("NVARCHAR2(10)")
@@ -3316,6 +3322,15 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.Property<int?>("OriginalMinutes")
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("ORIGINAL_MINUTES");
+
+                    b.Property<string>("OriginalNarrativeHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)")
+                        .HasColumnName("ORIGINAL_NARRATIVE_HASH");
+
+                    b.Property<int?>("OriginalProductiveMinutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("ORIGINAL_PRODUCTIVE_MINUTES");
 
                     b.Property<decimal?>("OriginalValue")
                         .HasPrecision(24, 10)
@@ -3414,6 +3429,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasPrecision(18, 2)
                         .HasColumnType("DECIMAL(18,2)")
                         .HasColumnName("DISCOUNTS");
+
+                    b.Property<int>("EditedLines")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("EDITED_LINES");
 
                     b.Property<decimal>("Expenses")
                         .HasPrecision(18, 2)

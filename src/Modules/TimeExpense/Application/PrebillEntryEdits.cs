@@ -100,7 +100,8 @@ internal static class PrebillEntryEdits
 
         var billedAs = edit.Action == PrebillEditActions.SetBilledAs
             || (edit.Action == PrebillEditActions.RestoreOriginal && edit.Items.FirstOrDefault(i => i.EntryId == entry.Id)?.Original is { } o
-                && o.BilledAsProfessionalId != entry.BilledAsProfessionalId && (edit.RestoreFields?.Contains(PrebillRestoreFields.BilledAs) ?? true));
+                && o.BilledAsProfessionalId != entry.BilledAsProfessionalId && (edit.RestoreFields?.Contains(PrebillRestoreFields.BilledAs) ?? true)
+                && (edit.OnlyFields?.Contains(PrebillRestoreFields.BilledAs) ?? true));
         if (billedAs)
         {
             return ("billed-as-own-time", "You can't change who your own time is billed as. Ask another reviewer.");
@@ -256,8 +257,9 @@ internal static class PrebillEntryEdits
     {
         var (user, now) = (edit.User, edit.Now);
         bool May(string field) => edit.RestoreFields?.Contains(field) ?? true;
+        bool Wanted(string field) => edit.OnlyFields?.Contains(field) ?? true;
         var changes = new List<FieldChange>();
-        if (entry.BilledAsProfessionalId != original.BilledAsProfessionalId)
+        if (entry.BilledAsProfessionalId != original.BilledAsProfessionalId && Wanted(PrebillRestoreFields.BilledAs))
         {
             if (!May(PrebillRestoreFields.BilledAs))
             {
@@ -274,7 +276,7 @@ internal static class PrebillEntryEdits
             }
         }
 
-        if (entry.WorkedOn != original.Day)
+        if (entry.WorkedOn != original.Day && Wanted(PrebillRestoreFields.Day))
         {
             if (!May(PrebillRestoreFields.Day))
             {
@@ -287,7 +289,7 @@ internal static class PrebillEntryEdits
             }
         }
 
-        if (entry.ActivityTypeId != original.ActivityTypeId)
+        if (entry.ActivityTypeId != original.ActivityTypeId && Wanted(PrebillRestoreFields.ActivityType))
         {
             if (!May(PrebillRestoreFields.ActivityType))
             {
@@ -300,7 +302,7 @@ internal static class PrebillEntryEdits
             }
         }
 
-        if (entry.BillableMinutesSet != original.BillableMinutes)
+        if (entry.BillableMinutesSet != original.BillableMinutes && Wanted(PrebillRestoreFields.BillableMinutes))
         {
             if (!May(PrebillRestoreFields.BillableMinutes))
             {
@@ -313,7 +315,7 @@ internal static class PrebillEntryEdits
             }
         }
 
-        if (entry.Billable != original.Billable)
+        if (entry.Billable != original.Billable && Wanted(PrebillRestoreFields.Billable))
         {
             if (!May(PrebillRestoreFields.Billable))
             {
@@ -326,7 +328,7 @@ internal static class PrebillEntryEdits
             }
         }
 
-        if (texts.Narratives.TryGetValue(entry.Id, out var narrative) && narrative is not null && narrative != entry.Narrative)
+        if (Wanted(PrebillRestoreFields.Narrative) && texts.Narratives.TryGetValue(entry.Id, out var narrative) && narrative is not null && narrative != entry.Narrative)
         {
             if (!May(PrebillRestoreFields.Narrative))
             {
@@ -340,7 +342,7 @@ internal static class PrebillEntryEdits
         }
 
         // Productive Time back too (owner, 2026-12-03: back to original means every field), from the entry's history like the Narrative.
-        if (texts.ProductiveMinutes.TryGetValue(entry.Id, out var productive) && productive != entry.ProductiveMinutesSet)
+        if (Wanted(PrebillRestoreFields.ProductiveMinutes) && texts.ProductiveMinutes.TryGetValue(entry.Id, out var productive) && productive != entry.ProductiveMinutesSet)
         {
             if (!May(PrebillRestoreFields.ProductiveMinutes))
             {

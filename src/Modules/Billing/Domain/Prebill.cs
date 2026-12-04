@@ -326,6 +326,12 @@ public sealed class PrebillMatter
     public int Minutes { get; private set; }
 
     /// <summary>
+    /// How many of its lines are edited now (docs/specs/prebill-review-ux-v2.md §8): the navigator's "47 ed.". Kept by every review edit
+    /// in its own transaction, in the statement that already updates the section row (no trigger, ADR-0003).
+    /// </summary>
+    public int EditedLines { get; private set; }
+
+    /// <summary>
     /// What reviewers edit (its lines, its reviewer discounts, instructions, state): edits send it and are refused <c>stale</c> when it
     /// moved (prebill-review §3.8.2). Only acts that change those bump it.
     /// </summary>
@@ -597,14 +603,22 @@ public sealed class PrebillLine
     /// </summary>
     public PrebillLineState State { get; private set; }
 
-    /// <summary>Changed by a reviewer since it joined the Pre-bill (§3.1): its originals below are set.</summary>
+    /// <summary>
+    /// Differs from its originals now (§3.1 as amended by docs/specs/prebill-review-ux-v2.md §8): <see cref="ChangedFields"/> is not empty.
+    /// Recomputed in every edit transaction, so putting every field back, by <i>Voltar ao original</i> or by hand, clears it. Stored for
+    /// the lines' filter and the section's <see cref="PrebillMatter.EditedLines"/>.
+    /// </summary>
     public bool Edited { get; private set; }
 
+    /// <summary>Which fields differ from the originals now (<see cref="PrebillLineChanges"/>), compared in every edit transaction.</summary>
+    public PrebillLineChanges ChangedFields { get; private set; }
+
     /// <summary>
-    /// The entry's values when the line joined (§3.1 "Originals on the line"), for <i>Voltar ao original</i> and the "valor original" hint.
-    /// Copied at the line's first edit, when they are still the line's and the entry's (an entry on a Pre-bill changes only through it), so
-    /// emission writes nothing more per line. <see cref="OriginalMinutes"/> is the stored Billable Time (null: followed the Worked Time).
-    /// The original Narrative is the <c>before</c> of the entry's first <c>prebill</c> history row since then, never copied.
+    /// The entry's values when the line joined (§3.1 "Originals on the line"), for <i>Voltar ao original</i>, the "era …" hints and the
+    /// comparison above. Copied at the line's first edit, when they are still the line's and the entry's (an entry on a Pre-bill changes
+    /// only through it), so emission writes nothing more per line; kept from then on (they never change). <see cref="OriginalMinutes"/>
+    /// and <see cref="OriginalProductiveMinutes"/> are the stored times (null: followed the Worked Time). The original Narrative is the
+    /// <c>before</c> of the entry's first <c>prebill</c> history row since then, never copied: only its hash, to compare.
     /// </summary>
     public int? OriginalMinutes { get; private set; }
 
@@ -613,6 +627,16 @@ public sealed class PrebillLine
     public DateOnly? OriginalDay { get; private set; }
     public Guid? OriginalActivityTypeId { get; private set; }
     public decimal? OriginalValue { get; private set; }
+    public int? OriginalProductiveMinutes { get; private set; }
+
+    /// <summary>
+    /// The SHA-256 of the original Narrative (<see cref="PrebillLineFacts.HashOf"/>): null on a line whose originals were copied before
+    /// the comparison was kept (its Narrative and Productive Time then count as changed until <i>Voltar ao original</i>).
+    /// </summary>
+    public string? OriginalNarrativeHash { get; private set; }
+
+    /// <summary>Its originals were copied (at its first edit).</summary>
+    public bool HasOriginals => OriginalBilledAsId is not null;
 
     /// <summary>For an instalment: "3/12", its reference period, base value and description (billing-arrangements §4.1).</summary>
     public string? Instalment { get; private set; }
@@ -643,48 +667,139 @@ public sealed class PrebillLine
 
     /// <summary>
     /// A reviewer's edit of the line's entry, recomputed from it (§3.1): the entry's facts and its valuation now. On its first edit the
-    /// line keeps the entry's values from before it (<paramref name="original"/>) and its own value as the originals.
+    /// line keeps the entry's values from before it (<paramref name="before"/>) and its own value as the originals; then it compares
+    /// the entry with them (<see cref="Compare"/>). Returns whether it was edited before.
     /// </summary>
-    internal void Revise(
-        (int? Minutes, bool Billable, Guid BilledAsId, DateOnly Day, Guid ActivityTypeId)? original, int minutes, bool billable, Guid billedAsId, DateOnly day,
-        Guid? categoryId, Guid? invoiceCategoryId, decimal rate, string? rateCurrency, decimal value, string fingerprint, string reviewState)
+    internal bool Revise(
+        PrebillLineFacts before, PrebillLineFacts after, PrebillLineChanges acted, bool backToOriginal, Guid? categoryId, Guid? invoiceCategoryId, decimal rate,
+        string? rateCurrency, decimal value, string fingerprint, string reviewState)
     {
-        if (!Edited && original is { } o)
+        var was = Edited;
+        Keep(before);
+        State = after.Billable ? PrebillLineState.Billable : PrebillLineState.NonBillable;
+        (Minutes, BilledAsId, Day, CategoryId, InvoiceCategoryId, Rate, RateCurrency, Value, Fingerprint, ReviewState) =
+            (after.EffectiveMinutes, after.BilledAsId, after.Day, categoryId, invoiceCategoryId, rate, rateCurrency, value, fingerprint, reviewState);
+        Compare(after, acted, backToOriginal);
+        return was;
+    }
+
+    /// <summary>An edit that changes no amount (Narrative, Productive Time, review state): the review state shown, the originals, the comparison.</summary>
+    internal bool Touch(PrebillLineFacts before, PrebillLineFacts after, PrebillLineChanges acted, bool backToOriginal, string reviewState)
+    {
+        var was = Edited;
+        Keep(before);
+        ReviewState = reviewState;
+        Compare(after, acted, backToOriginal);
+        return was;
+    }
+
+    /// <summary>The originals, at the first edit (the entry's values before it).</summary>
+    private void Keep(PrebillLineFacts before)
+    {
+        if (HasOriginals)
         {
-            (OriginalMinutes, OriginalBillable, OriginalBilledAsId, OriginalDay, OriginalActivityTypeId, OriginalValue) = (o.Minutes, o.Billable, o.BilledAsId, o.Day, o.ActivityTypeId, Value);
+            return;
         }
 
-        Edited = true;
-        State = billable ? PrebillLineState.Billable : PrebillLineState.NonBillable;
-        (Minutes, BilledAsId, Day, CategoryId, InvoiceCategoryId, Rate, RateCurrency, Value, Fingerprint, ReviewState) =
-            (minutes, billedAsId, day, categoryId, invoiceCategoryId, rate, rateCurrency, value, fingerprint, reviewState);
+        (OriginalMinutes, OriginalBillable, OriginalBilledAsId, OriginalDay, OriginalActivityTypeId, OriginalProductiveMinutes, OriginalNarrativeHash, OriginalValue) =
+            (before.BillableMinutes, before.Billable, before.BilledAsId, before.Day, before.ActivityTypeId, before.ProductiveMinutes, before.NarrativeHash, Value);
     }
 
     /// <summary>
-    /// <i>Voltar ao original</i> put every field back (§3.1): the line is no longer edited and drops its originals, which its next edit
-    /// copies again from the entry (the same values).
+    /// Which fields differ from the originals now (ux-v2 §8), and so whether the line is edited. A line whose originals were copied before
+    /// the Narrative's hash was kept can't compare its Narrative and Productive Time: they stay marked once changed (<paramref name="acted"/>)
+    /// until every field is back (<paramref name="backToOriginal"/>), which also starts its comparison from then on.
     /// </summary>
-    internal void BackToOriginal()
+    private void Compare(PrebillLineFacts now, PrebillLineChanges acted, bool backToOriginal)
     {
-        Edited = false;
-        (OriginalMinutes, OriginalBillable, OriginalBilledAsId, OriginalDay, OriginalActivityTypeId) = (null, null, null, null, null);
-        if (OriginalValue == Value)
+        if (backToOriginal && OriginalNarrativeHash is null)
         {
-            OriginalValue = null; // a value that differs (rates changed since) stays on record, unread while the line isn't edited
-        }
-    }
-
-    /// <summary>An edit that changes no amount (Narrative, Productive Time, review state): only the review state shown and the originals.</summary>
-    internal void Touch((int? Minutes, bool Billable, Guid BilledAsId, DateOnly Day, Guid ActivityTypeId)? original, string reviewState)
-    {
-        if (!Edited && original is { } o)
-        {
-            (OriginalMinutes, OriginalBillable, OriginalBilledAsId, OriginalDay, OriginalActivityTypeId, OriginalValue) = (o.Minutes, o.Billable, o.BilledAsId, o.Day, o.ActivityTypeId, Value);
+            (OriginalProductiveMinutes, OriginalNarrativeHash) = (now.ProductiveMinutes, now.NarrativeHash); // equal to the originals now
         }
 
-        Edited = true;
-        ReviewState = reviewState;
+        var changed = PrebillLineChanges.None;
+        // Times compare as they bill: a stored time typed equal to the Worked Time it followed is the original again (LegalDesk 12's tag
+        // is a comparison of values).
+        if (now.EffectiveMinutes != (OriginalMinutes ?? now.WorkedMinutes))
+        {
+            changed |= PrebillLineChanges.BillableMinutes;
+        }
+
+        if (now.Billable != OriginalBillable)
+        {
+            changed |= PrebillLineChanges.Billable;
+        }
+
+        if (now.BilledAsId != OriginalBilledAsId)
+        {
+            changed |= PrebillLineChanges.BilledAs;
+        }
+
+        if (now.Day != OriginalDay)
+        {
+            changed |= PrebillLineChanges.Day;
+        }
+
+        if (OriginalActivityTypeId is { } type && now.ActivityTypeId != type)
+        {
+            changed |= PrebillLineChanges.ActivityType;
+        }
+
+        if (OriginalNarrativeHash is null)
+        {
+            const PrebillLineChanges unknown = PrebillLineChanges.Narrative | PrebillLineChanges.ProductiveMinutes;
+            changed |= (ChangedFields | acted) & unknown;
+        }
+        else
+        {
+            if (now.NarrativeHash != OriginalNarrativeHash)
+            {
+                changed |= PrebillLineChanges.Narrative;
+            }
+
+            if ((now.ProductiveMinutes ?? now.WorkedMinutes) != (OriginalProductiveMinutes ?? now.WorkedMinutes))
+            {
+                changed |= PrebillLineChanges.ProductiveMinutes;
+            }
+        }
+
+        ChangedFields = changed;
+        Edited = changed != PrebillLineChanges.None;
     }
+}
+
+/// <summary>
+/// A Time Entry's facts a line compares with its originals (ux-v2 §8): the stored Billable and Productive Times (null: they follow the
+/// Worked Time), the Billable Time in effect, the Worked Time (which a Pre-bill never changes), the billable flag, billed-as, day,
+/// Activity Type, and the Narrative's hash.
+/// </summary>
+internal readonly record struct PrebillLineFacts(
+    int? BillableMinutes, int EffectiveMinutes, int? ProductiveMinutes, int WorkedMinutes, bool Billable, Guid BilledAsId, DateOnly Day, Guid ActivityTypeId,
+    string NarrativeHash)
+{
+    /// <summary>The SHA-256 of a Narrative (UTF-8, as stored; null as empty), in hex: equal texts, equal hashes.</summary>
+    public static string HashOf(string? narrative) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(narrative ?? "")));
+}
+
+/// <summary>
+/// The fields of a line that differ from its originals (docs/specs/prebill-review-ux-v2.md §8), stored as a bitmask in
+/// <c>prebill_line.changed_fields</c> and sent to the grid as <c>changedFields</c>, whose cells are marked by it.
+/// </summary>
+[Flags]
+public enum PrebillLineChanges
+{
+    None = 0,
+    BillableMinutes = 1,
+    ProductiveMinutes = 2,
+    Billable = 4,
+    BilledAs = 8,
+    Day = 16,
+    ActivityType = 32,
+    Narrative = 64,
+
+    /// <summary>Only in the grid's answer, never stored: the value differs from the original value (revaluations after an edit included).</summary>
+    Value = 128,
 }
 
 /// <summary>Whether a Pre-bill line counts in its totals (docs/specs/prebill-review.md §3.1 <c>prebill_line.state</c>).</summary>

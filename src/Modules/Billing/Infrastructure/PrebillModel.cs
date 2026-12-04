@@ -139,6 +139,10 @@ internal static class PrebillModel
         // leaves to the database (it names only the columns it fills).
         line.Property(l => l.State).HasConversion<string>().HasMaxLength(20).HasDefaultValue(PrebillLineState.Billable).HasSentinel((PrebillLineState)(-1));
         line.Property(l => l.Edited).HasDefaultValue(false);
+        // Which fields differ from the originals (ux-v2 §8); 0 by the column's default for the set-based emission's INSERT … SELECT.
+        line.Property(l => l.ChangedFields).HasDefaultValue(PrebillLineChanges.None);
+        line.Property(l => l.OriginalNarrativeHash).HasMaxLength(64);
+        line.Ignore(l => l.HasOriginals);
         line.Property(l => l.OriginalValue).HasPrecision(24, 10);
         line.Property(l => l.Instalment).HasMaxLength(1000);
 
