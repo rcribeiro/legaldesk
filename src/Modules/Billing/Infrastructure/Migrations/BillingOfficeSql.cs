@@ -7,16 +7,20 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations;
 /// §3.4.2). <b>Frozen:</b> never edit once released. The migration adds the column, runs <see cref="Backfill"/>, then
 /// <see cref="Constraints"/>, then the index: the UPDATEs run before any index or key on the column has to be kept up row by row.
 /// <list type="bullet">
-/// <item>Existing arrangements take the office their invoices would have been issued in until now (the Matter-office chain the issue
-/// used): the Office of the Matter they are presented as, when it has a fees row in force this month; else of the Matter of their oldest
-/// fees row in force; else of their oldest fees row at any time; else of their oldest coverage row of any kind in force, then at any
-/// time. Only Matters that have an Office are considered. An arrangement left without one is set <i>Incomplete</i> at once (its stored
-/// status would otherwise stay <i>Ready</i> until the month turns), and can't bill until a User chooses the office.</item>
+/// <item>Existing arrangements made in the platform take the office their invoices would have been issued in until now (the
+/// Matter-office chain the issue used): the Office of the Matter they are presented as, when it has a fees row in force this month; else
+/// of the Matter of their oldest fees row in force; else of their oldest fees row at any time; else of their oldest coverage row of any
+/// kind in force, then at any time. Only Matters that have an Office are considered. Arrangements the Pre-load brought (a legacy key)
+/// take none here: a migrated Matter's Office is the legacy Caso's own (SISJURI <c>PASTA.ESCRITORIO</c>), not the office it was billed
+/// in, so the next Pre-load run sets theirs from the legacy (<c>ORGNCODIG</c>, <c>ID_ESCRITORIO</c>) or raises its Data Issue. An
+/// arrangement left without one is set <i>Incomplete</i> at once (its stored status would otherwise stay <i>Ready</i> until the month
+/// turns), and can't bill until its office is set.</item>
 /// <item>Pre-bills not canceled freeze an office: the one of their latest Draft Invoice when they have any (issued or <i>Em ajuste</i>:
 /// a re-issue stays in the series it used), else their arrangement's, else the Office of their first section's Matter (by position)
 /// that has one, as the issue's fallback did.</item>
-/// <item>Cross-module keys to Legal's <c>office</c> (ADR-0031) on both columns; on PostgreSQL added <c>NOT VALID</c> then validated
-/// (a share-update lock: writes go on while the rows are checked).</item>
+/// <item>Cross-module keys to Legal's <c>office</c> (ADR-0031) on both columns, added after the data; on PostgreSQL <c>NOT VALID</c>
+/// then validated. EF runs the migration in one transaction there, so the locks are held to its commit either way: this keeps the check
+/// to one pass over each table after the UPDATEs, not a shorter lock; the release's maintenance window covers it.</item>
 /// </list>
 /// Every UPDATE only touches rows still without an office, so a run that stopped part-way (Oracle commits DDL) runs again. Plain UPDATEs
 /// with correlated subqueries over indexed keys, portable as written (ADR-0026); months compare as dates on PostgreSQL and as
@@ -51,14 +55,14 @@ internal static class BillingOfficeSql
             $"WHERE c.arrangement_id = a.id AND m.office_id IS NOT NULL AND {filter("c")} AND NOT EXISTS (SELECT 1 FROM billing_coverage d " +
             $"JOIN matter n ON n.id = d.matter_id WHERE d.arrangement_id = a.id AND n.office_id IS NOT NULL AND {filter("d")} " +
             "AND (d.created_at < c.created_at OR (d.created_at = c.created_at AND d.id < c.id)))) " +
-            "WHERE a.billing_office_id IS NULL AND EXISTS (SELECT 1 FROM billing_coverage e JOIN matter o ON o.id = e.matter_id " +
+            "WHERE a.billing_office_id IS NULL AND a.legacy_source IS NULL AND EXISTS (SELECT 1 FROM billing_coverage e JOIN matter o ON o.id = e.matter_id " +
             $"WHERE e.arrangement_id = a.id AND o.office_id IS NOT NULL AND {filter("e")})";
 
         return
         [
             // 1. The Matter it is presented as, when it bills that Matter's fees this month.
             "UPDATE billing_arrangement a SET billing_office_id = (SELECT m.office_id FROM matter m WHERE m.id = a.presented_as_matter_id) " +
-            "WHERE a.billing_office_id IS NULL AND a.presented_as_matter_id IS NOT NULL AND EXISTS (SELECT 1 FROM billing_coverage c " +
+            "WHERE a.billing_office_id IS NULL AND a.legacy_source IS NULL AND a.presented_as_matter_id IS NOT NULL AND EXISTS (SELECT 1 FROM billing_coverage c " +
             "JOIN matter m ON m.id = c.matter_id WHERE c.arrangement_id = a.id AND c.matter_id = a.presented_as_matter_id AND m.office_id IS NOT NULL " +
             $"AND {Fees("c")} AND {InForce("c")})",
 

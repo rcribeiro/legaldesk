@@ -54,6 +54,8 @@ internal sealed partial class BillingArrangementsPreload
         .. Columns("RCR.PASTA", "COD_CLIENTE", "PASTA", "PASTAMAEFILHO", "CONTRATO", "PASTABELADO", "PASTADESPESA", "COBRARTABELADO", "DESPESAS", "DESCPADRAO",
             "COD_ENDERECO", "MOEDA", "TITULO", "TPCOBHORA", "TPCOBFIXO", "TPCOBNCOBRAR", "TIPOCOBEXCE", "EXCEDENTEFIXO", "VALORLIMITEHORA", "PERCOBEXCEDENTE",
             "LIMHORADESC", "VALORBASE", "VALORATUALIZADO", "MOEDALIMITEHORA", "SALDOINICIALHORA", "VALORLIMITEFAT", "ENC_HONOR", "ENC_DESP", "ORGNCODIG"),
+        // ORGNCODIG (a Payor's own billing office) is only compared with the Caso's (payor-billing-office-differs): archived only until a
+        // per-Payor billing office is built.
         .. Columns("SSJR.CAD_MULTIPAYER_PASTA", "COD_CLIENTE", "PASTA", "COD_ENDERECO", "PERCENTUAL"),
         .. Columns("RCR.COPIAFATURA", "CFANCODCLIENTE", "CFANCODPASTA", "CFANCODENDERECO"),
         // SISJURI's instalments (prebill-emission.md §6.1.1); DATAATUALIZACAO, TIPO_FATURA and EXITO's success-fee rows wait for milestone 3.
@@ -186,14 +188,20 @@ internal sealed partial class BillingArrangementsPreload
 
         // Payor rows and invoice copies of the page's Casos.
         var payorRows = new Dictionary<string, List<(string Address, decimal Share)>>(StringComparer.Ordinal);
+        var payorOffices = new Dictionary<string, List<(string Address, long Office)>>(StringComparer.Ordinal); // a Payor's own billing office, when set
         if (present.Contains("SSJR.CAD_MULTIPAYER_PASTA"))
         {
             await foreach (var values in context.Source.QueryAsync(
-                $"SELECT m.cod_cliente, m.pasta, m.cod_endereco, m.percentual FROM ssjr.cad_multipayer_pasta m WHERE m.cod_cliente IN ({InList(clientTexts)}) ORDER BY m.cod_cliente, m.pasta, m.cod_endereco", ct))
+                $"SELECT m.cod_cliente, m.pasta, m.cod_endereco, m.percentual, m.orgncodig FROM ssjr.cad_multipayer_pasta m WHERE m.cod_cliente IN ({InList(clientTexts)}) ORDER BY m.cod_cliente, m.pasta, m.cod_endereco", ct))
             {
                 var key = CasoKey(Text(values, "COD_CLIENTE")!, Text(values, "PASTA")!);
                 var share = values.GetValueOrDefault("PERCENTUAL") is { } v and not DBNull ? Convert.ToDecimal(v, CultureInfo.InvariantCulture) : 0m;
-                (payorRows.TryGetValue(key, out var list) ? list : payorRows[key] = []).Add((AddressRef(Text(values, "COD_CLIENTE")!, Text(values, "COD_ENDERECO")!), share));
+                var address = AddressRef(Text(values, "COD_CLIENTE")!, Text(values, "COD_ENDERECO")!);
+                (payorRows.TryGetValue(key, out var list) ? list : payorRows[key] = []).Add((address, share));
+                if (values.GetValueOrDefault("ORGNCODIG") is { } o and not DBNull)
+                {
+                    (payorOffices.TryGetValue(key, out var offices) ? offices : payorOffices[key] = []).Add((address, Convert.ToInt64(o, CultureInfo.InvariantCulture)));
+                }
             }
         }
 
@@ -300,6 +308,17 @@ internal sealed partial class BillingArrangementsPreload
             if (legacy.GroupBy(p => LegacyPerson(p.Address), StringComparer.Ordinal).Any(g => g.Count() > 1))
             {
                 Find(group.Mother.Key, MatterPayorIssues.PayorRepeated, string.Join(", ", legacy.Select(l => l.Address)));
+            }
+
+            // A Payor billed from an office of its own (nvl(payor's ORGNCODIG, Caso's) in SISJURI's pd_multipayer, which numbered that
+            // Payor's invoice in its office's series): not built yet, every draft takes the Pre-bill's office (spec §8). Flagged, and
+            // counted by the Readiness Scan, so the firm sees which arrangements it touches before the Cutover.
+            var ownOffices = payorOffices.GetValueOrDefault(group.Mother.Key)?.Where(p => p.Office != group.Mother.BillingOffice).ToList() ?? [];
+            if (ownOffices.Count > 0)
+            {
+                Find(group.Mother.Key, MatterPayorIssues.PayorBillingOfficeDiffers,
+                    string.Join(", ", ownOffices.Select(p => $"{p.Address}:ORGNCODIG={p.Office.ToString(CultureInfo.InvariantCulture)}")));
+                report.Warning("payor-billing-office-differs", group.Mother.Key);
             }
         }
 

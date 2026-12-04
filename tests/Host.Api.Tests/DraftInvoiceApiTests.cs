@@ -303,10 +303,76 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
     }
 
     /// <summary>
+    /// Numbering follows the Pre-bill's frozen billing office (invoices.md §3.4.2), never the Matter's: two offices with a draft series
+    /// each, the arrangement billing from the second while its Matter is in the first. The draft takes the second office's number and the
+    /// first's counter doesn't move; with the arrangement moved to the first office after the issue, the drafts canceled to adjust and
+    /// issued again, the new number is again the second office's.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task Drafts_are_numbered_in_the_Pre_bills_frozen_office_not_the_Matters_nor_the_arrangements_current_one()
+    {
+        var s = await SetupAsync("di_office_series");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var diego = s.As("diego.billing");
+        var (o1, o2) = (Guid.Parse(s.Office), await SecondOfficeAsync(s, firstNumber: 5001));
+
+        var arrangement = Guid.Parse(await OnePayorArrangementAsync(s, "Eva Filial")); // its Matter is in the first office
+        await SetArrangementOfficeAsync(s, arrangement, o2);
+        var prebill = (await GenerateAsync(s, [arrangement.ToString()]))[0];
+        await ConcludeAllAsync(s, prebill);
+        await ForwardAndIssueAsync(s, diego, prebill);
+        Assert.Equal([5001L], await DraftNumbersAsync(diego, prebill));
+        Assert.Equal((731L, 5002L), await DraftCountersAsync(s, o1, o2));
+
+        // The arrangement moves to the first office; the Pre-bill keeps the second: canceled to adjust and issued again, 5002.
+        await SetArrangementOfficeAsync(s, arrangement, o1);
+        await PostAsync(diego, $"/api/prebills/{prebill}/draft-invoices/cancel", new { version = await VersionAsync(s, prebill), instruction = "Conferir" }, HttpStatusCode.OK);
+        await PostAsync(s.Admin, $"/api/prebills/{prebill}/return-to-review", new { version = await VersionAsync(s, prebill) }, HttpStatusCode.OK);
+        await ForwardAndIssueAsync(s, diego, prebill);
+        Assert.Equal([5001L, 5002L], await DraftNumbersAsync(diego, prebill));
+        Assert.Equal((731L, 5003L), await DraftCountersAsync(s, o1, o2));
+        Assert.Equal("DraftIssued", (string)(await diego.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/issue", ct))!["state"]!);
+    }
+
+    /// <summary>
+    /// A Pre-bill without a billing office (one generated before the office was required, left without one) can't be issued: the preview
+    /// shows <c>no-billing-office</c>, the job refuses it with that code before any number is taken, no series moves, and the Pre-bill
+    /// goes back to <i>Encaminhada para minuta</i>.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task A_Pre_bill_without_a_billing_office_is_refused_and_takes_no_number()
+    {
+        var s = await SetupAsync("di_no_office");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var diego = s.As("diego.billing");
+        var (o1, o2) = (Guid.Parse(s.Office), await SecondOfficeAsync(s, firstNumber: 5001));
+        var prebill = (await ForwardedAsync(s, diego, ["Fábio Sem Unidade"]))[0];
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Prebills.Where(p => p.Id == prebill)
+                .ExecuteUpdateAsync(u => u.SetProperty(p => p.BillingOfficeId, (Guid?)null), ct);
+        }
+
+        var preview = await PostAsync(diego, $"/api/prebills/{prebill}/issue/preview", new { }, HttpStatusCode.OK);
+        Assert.Contains("no-billing-office", preview["problems"]!.AsArray().Select(p => (string)p!));
+
+        var job = await IssueAsync(diego, prebill);
+        await RunJobsAsync(s);
+        var request = (await diego.GetFromJsonAsync<JsonObject>($"/api/invoice-jobs/{job}", ct))!;
+        Assert.Equal(("Refused", "no-billing-office"), ((string)request["units"]![0]!["outcome"]!, (string)request["units"]![0]!["code"]!));
+        var view = await IssueViewAsync(diego, prebill);
+        Assert.Equal(("ForwardedDraft", 0), ((string)view["state"]!, view["drafts"]!.AsArray().Count));
+        Assert.Equal((731L, 5001L), await DraftCountersAsync(s, o1, o2));
+    }
+
+    /// <summary>
     /// The <c>ArrangementBillingOffice</c> backfill (<see cref="BillingOfficeSql.Backfill"/>, the migration's own frozen SQL) on the
     /// database the run uses, PostgreSQL or Oracle, over rows reshaped by SQL into one case each: an arrangement presented as a Matter
     /// (its office, not that of an older row of another Matter), one whose older fees row is closed (the Matter in force), one left with
-    /// services and expenses rows only, one whose only Matter has no Office (none, and <i>Incomplete</i> at once), one with no rows; and
+    /// services and expenses rows only, one whose only Matter has no Office (none, and <i>Incomplete</i> at once), one with no rows, one the
+    /// Pre-load brought (none: the Pre-load sets it); and
     /// Pre-bills issued and <i>Em ajuste</i> (the office of their latest Draft Invoice, not their arrangement's), open on an arrangement
     /// without an office (their first section's Matter) and canceled (none). Run again, it changes nothing.
     /// </summary>
@@ -350,6 +416,7 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
         var (current, currentArrangement) = await OwnAsync("Caso vigente", o1);
         var (closed, closedArrangement) = await OwnAsync("Caso encerrado", o2);
         var (officeless, officelessArrangement) = await OwnAsync("Caso sem unidade", o1, openedOn: "2026-02-02");
+        var (_, migratedArrangement) = await OwnAsync("Caso migrado", o1);
 
         await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
         var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
@@ -382,6 +449,9 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
             $"UPDATE billing_coverage SET matter_id = {L(officeless)} WHERE arrangement_id = {Arrangement(withPrebills[2])}",
 
             $"UPDATE prebill SET state = 'Canceled' WHERE id = {L(canceled)}",
+
+            // Brought by the Pre-load: its Matter's Office is the legacy Caso's own, so the next Pre-load run sets its office.
+            $"UPDATE billing_arrangement SET legacy_source = 'ldesk.cad_caso', legacy_id = 'm-sintetico' WHERE id = {L(migratedArrangement)}",
         })
         {
             await db.Database.ExecuteSqlRawAsync(sql, ct);
@@ -413,6 +483,7 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
         Assert.Equal(o1, arrangements[currentArrangement].Office);
         Assert.Equal(o2, arrangements[closedArrangement].Office); // services and expenses rows only
         Assert.Equal((null, "Incomplete"), (arrangements[officelessArrangement].Office, arrangements[officelessArrangement].Status));
+        Assert.Equal((null, "Incomplete"), (arrangements[migratedArrangement].Office, arrangements[migratedArrangement].Status));
         Assert.Equal((null, "Incomplete"), (arrangements[Guid.Parse(withPrebills[2])].Office, arrangements[Guid.Parse(withPrebills[2])].Status));
         Assert.Equal((o2, o2), (arrangements[Guid.Parse(withPrebills[0])].Office, arrangements[Guid.Parse(withPrebills[1])].Office));
 
@@ -423,6 +494,31 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
     }
 
     // ---- Helpers --------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>A second office with its own draft series from <paramref name="firstNumber"/>.</summary>
+    private static async Task<Guid> SecondOfficeAsync(Setup s, long firstNumber)
+    {
+        var office = (string)(await s.Admin.PostAsJsonAsync("/api/reference-lists/offices", new { code = "TST-OF2", name = "Unidade fictícia 2" }, s.Ct)
+            .OkAsync(s.Ct, HttpStatusCode.Created))["id"]!;
+        await s.Admin.PostAsJsonAsync("/api/invoice-series", new { officeId = office, document = "Draft", kind = "Standard", firstNumber }, s.Ct).OkAsync(s.Ct, HttpStatusCode.Created);
+        return Guid.Parse(office);
+    }
+
+    /// <summary>The next numbers of the two offices' draft series.</summary>
+    private static async Task<(long, long)> DraftCountersAsync(Setup s, Guid first, Guid second)
+    {
+        var series = (await s.Admin.GetFromJsonAsync<JsonArray>("/api/invoice-series", s.Ct))!.Where(r => (string)r!["document"]! == "Draft")
+            .ToDictionary(r => Guid.Parse((string)r!["officeId"]!), r => (long)r!["nextNumber"]!);
+        return (series[first], series[second]);
+    }
+
+    /// <summary>Moves the arrangement's billing office behind the API (its office is what changes, nothing else).</summary>
+    private static async Task SetArrangementOfficeAsync(Setup s, Guid arrangement, Guid office)
+    {
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.Where(a => a.Id == arrangement)
+            .ExecuteUpdateAsync(u => u.SetProperty(a => a.BillingOfficeId, (Guid?)office), s.Ct);
+    }
 
     /// <summary>One single-Payor arrangement per name, its Pre-bill generated, concluded and forwarded for draft invoice.</summary>
     private async Task<List<Guid>> ForwardedAsync(Setup s, HttpClient who, string[] names)

@@ -4,6 +4,7 @@ using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Platform.DataIssues.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Billing.Application;
@@ -14,7 +15,8 @@ namespace LegalDesk.Modules.Billing.Application;
 /// Matter's own arrangement with its legacy Payor (§10).
 /// </summary>
 internal sealed class MatterBillingSetup(
-    BillingDbContext db, BillingClock clock, IMatterDirectory matters, IClientDirectory clients, IPersonDirectory persons, MatterRateTermsService rateTerms, ChildCoverage children)
+    BillingDbContext db, BillingClock clock, IMatterDirectory matters, IClientDirectory clients, IPersonDirectory persons, MatterRateTermsService rateTerms, ChildCoverage children,
+    IDataIssues dataIssues)
     : IMatterBillingSetup
 {
     private const string MigrationActor = "migration";
@@ -182,8 +184,11 @@ internal sealed class MatterBillingSetup(
         }
 
         var main = (await persons.AddressesAsync([client.PersonId], ct)).GetValueOrDefault(client.PersonId)?.FirstOrDefault(a => a.Main)?.Id;
+        // A migrated Matter's Office is the legacy Caso's own (SISJURI PASTA.ESCRITORIO), never its office to be billed (ORGNCODIG): its
+        // repaired arrangement gets no billing office, with the Pre-load's Data Issue, until a User or the next Pre-load sets it (spec §8).
         var arrangementId = await CreateOwnAsync(
-            new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, matter.ClientId, client.PersonId, main, OfficeId: matter.OfficeId), CoverageCheck.SystemUser, ct);
+            new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, matter.ClientId, client.PersonId, main, OfficeId: matter.LegacyId is null ? matter.OfficeId : null),
+            CoverageCheck.SystemUser, ct);
 
         // The issue that tells the billing team is saved with the arrangement, in one transaction: if either fails, neither is
         // kept and the next check tries again.
@@ -198,6 +203,11 @@ internal sealed class MatterBillingSetup(
         }
 
         await transaction.CommitAsync(ct);
+        if (arrangementId is { } repaired && matter.LegacyId is not null)
+        {
+            await dataIssues.RaiseMigrationIssueAsync(new DataIssueInput(BillingDataIssues.Arrangement, repaired, BillingDataIssues.BillingOfficeNotMigrated, matter.LegacyId, null), ct);
+        }
+
         return matter.OpenedOn;
     }
 

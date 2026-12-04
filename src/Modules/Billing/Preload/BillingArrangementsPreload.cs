@@ -77,6 +77,7 @@ internal sealed partial class BillingArrangementsPreload(
         new("invoice-cap-per-caso", "spec:billing-methods-m3"), // several Casos with a per-invoice cap on one arrangement: one cap per Pre-bill (§7 question 7)
         new("invoice-cap-multipayer-draw", "spec:billing-methods-m3"), // a balance of a multi-payer limit group: drawn on every Pre-bill (§7 question 7)
         new("correction-stale-legacy", "spec:billing-methods-m3b"), // SISJURI's stored corrected value differs from what the terms give: the platform computes it
+        new("payor-billing-office-differs", "spec:billing-arrangements"), // a Payor billed from its own office in SISJURI: here the Pre-bill's office numbers every draft
     ];
 
     public IReadOnlyCollection<string> MappedColumns { get; } =

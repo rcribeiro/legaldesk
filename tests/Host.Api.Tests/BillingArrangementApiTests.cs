@@ -468,8 +468,11 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database) : Billi
             new[] { $"{duplicateId}:40.00", $"{ownPayor}:60.00" }.Order(StringComparer.Ordinal).ToArray(),
             arrangement["payors"]!.AsArray().Select(p => $"{p!["id"]}:{(decimal)p["share"]!:0.00}").Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(4, arrangement["coverage"]!.AsArray().Count(c => (string)c!["fromMonth"]! == "2025-03-01"));
-        // Its stored status was computed by the migration for this month (the list counts it as ready).
-        var listed = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements?clientId={client["id"]}&status=Ready", ct))!;
+        // Its stored status was computed by the migration for this month. Brought by the Pre-load (a legacy key), it took no billing office
+        // from its Matter (the legacy Caso's own office, not the one it was billed in; ArrangementBillingOffice): Incomplete until the
+        // next Pre-load run sets it.
+        Assert.Null(arrangement["billingOffice"]);
+        var listed = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements?clientId={client["id"]}&status=Incomplete", ct))!;
         Assert.Contains(listed["items"]!.AsArray(), i => (string)i!["id"]! == matterId.ToString());
         await using (var scope = factory.Services.CreateTenantScope("ba_migrate"))
         {

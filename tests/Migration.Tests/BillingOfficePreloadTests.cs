@@ -92,6 +92,45 @@ public sealed class BillingOfficePreloadTests(DatabaseFixture database, LegacyOr
         }
     }
 
+    [Fact]
+    public async Task A_Payor_billed_from_its_own_office_in_SISJURI_is_flagged_and_counted_by_the_scan()
+    {
+        Assert.SkipUnless(LegacyOracleFixture.Enabled, "Set LEGALDESK_TEST_LEGACY=1 to run Pre-load tests (starts the legacy Oracle).");
+        var ct = TestContext.Current.CancellationToken;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:LegalDesk"] = database.ConnectionString,
+            ["Database:Provider"] = database.Provider.ToString(),
+        }.Concat(storage.Settings)).Build();
+        await using var services = PreloadRunner.BuildServices(configuration);
+
+        try
+        {
+            // Client 103's mother Caso (1, billed by SP) has two Payors: address 5 billed by SP too, address 2 by RJ.
+            await LegacyAsync("UPDATE ssjr.cad_multipayer_pasta SET orgncodig = 1 WHERE cod_cliente = 103 AND pasta = 1 AND cod_endereco = 5", ct);
+            await LegacyAsync("UPDATE ssjr.cad_multipayer_pasta SET orgncodig = 2 WHERE cod_cliente = 103 AND pasta = 1 AND cod_endereco = 2", ct);
+
+            // The Readiness Scan counts it and the Migration Report explains it (an Intentional Divergence).
+            var scan = await PreloadRunner.RunAsync(services, "bo_payor_dry", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);
+            var scanned = scan.For("billing-group");
+            Assert.Equal(["103/1"], scanned.Issues.Where(i => i.Code == "payor-billing-office-differs").Select(i => i.LegacyId).ToList());
+            Assert.Contains(scanned.Warnings, w => w.Code == "payor-billing-office-differs" && w.LegacyId == "103/1");
+
+            // The Pre-load raises it on every Matter of the group, naming the Payor's address and office; the group still bills from SP.
+            var report = await PreloadRunner.RunAsync(services, "bo_payor", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+            Assert.DoesNotContain(report.For("billing-group").Problems, p => p.Code == "payor-billing-office-differs");
+            await using var scope = services.CreateTenantScope("bo_payor");
+            var issues = await scope.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
+                .Where(i => i.Entity == "matter" && i.Code == "payor-billing-office-differs" && i.Status == DataIssueStatus.Open).ToListAsync(ct);
+            Assert.Equal(["m-12:103/2:ORGNCODIG=2", "m-20:103/2:ORGNCODIG=2", "m-21:103/2:ORGNCODIG=2"],
+                issues.Select(i => $"{i.LegacyId}:{i.LegacyValue}").Order(StringComparer.Ordinal));
+        }
+        finally
+        {
+            await LegacyAsync("UPDATE ssjr.cad_multipayer_pasta SET orgncodig = NULL WHERE cod_cliente = 103", ct);
+        }
+    }
+
     /// <summary>One statement on the synthetic legacy database (restored by the caller).</summary>
     private async Task LegacyAsync(string sql, CancellationToken ct)
     {
