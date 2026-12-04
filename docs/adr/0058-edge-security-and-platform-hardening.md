@@ -1,6 +1,6 @@
 # Edge security and platform hardening
 
-**Status:** Accepted 2026-12-04 by the product owner: the direction and the timing of the Rollout. The values in "Open questions" are proposals for the owner to confirm; until confirmed, they are targets, not commitments.
+**Status:** Accepted 2026-12-04 by the product owner: the direction and the timing of the Rollout. The values in "Open questions" 1 to 5 and the Semgrep rules licence (6) were approved by the product owner on 2026-12-04; Bot Control (7) is still open.
 
 **Relates to:** ADR-0004 (one artifact for SaaS and on-premises), ADR-0010 and ADR-0036 (Keycloak, Profiles and Permissions), ADR-0011 (data stays in Brazil), ADR-0012 (AWS `sa-east-1`, portable services only), ADR-0018 (everything as code), ADR-0026 (PostgreSQL and Oracle), ADR-0048 (audited Exports). It adds to `docs/PLAN.en.md`, "SaaS operations" › "Reliability, security and LGPD". It supersedes nothing.
 
@@ -74,7 +74,7 @@ The existing limiter is extended. Every policy is a named constant in a `*.Contr
 | `anonymous` | client IP (from the gateway's trusted `X-Forwarded-For`) | every route without a signed-in User: health, public Keycloak-adjacent callbacks, signed download links |
 | `tenant` | Tenant | a ceiling over all of a Tenant's requests, so one Tenant cannot take an instance |
 
-Starting values are proposed in "Open questions" and tuned from the metrics of §9. When the public API ships, API keys get quotas per key and per plan, in the same limiter.
+Starting values are decided in "Open questions" and tuned from the metrics of §9. When the public API ships, API keys get quotas per key and per plan, in the same limiter.
 
 **Per instance for now.** ASP.NET Core's limiter counts in memory, so with N API instances a User can get up to N times the limit. That is acceptable for abuse control: the limit stops floods, not precise accounting, and it needs no new service. A shared store becomes necessary **when the public API launches**, because API quotas are a contract with the customer and must be exact across instances. That store is **Valkey** (BSD-3-Clause), not Redis: Redis 8 is offered under RSALv2, SSPLv1 or AGPLv3, and only the last is OSI; Valkey keeps the original BSD licence and runs on-premises and as ElastiCache.
 
@@ -97,7 +97,7 @@ In the realm file of every environment (`infra/keycloak/realm-*.json`, ADR-0018)
 
 - **Brute-force detection on**, in mixed mode: temporary lockouts that become permanent after repeated rounds (Keycloak ships with it off).
 - **MFA policy per Tenant**: TOTP or WebAuthn, required for Tenant Admins always, and for every User when the Tenant turns it on (a Tenant Setting, ADR-0044, applied through a required action). Tenants that federate to Entra ID or Google keep their provider's MFA.
-- **Token lifetimes** short for access tokens, with refresh by session; session idle and maximum lifetimes bounded. Proposed values in "Open questions".
+- **Token lifetimes** short for access tokens, with refresh by session; session idle and maximum lifetimes bounded. Values decided in "Open questions".
 - **Admin console not exposed publicly**: the gateway routes only the realm's public endpoints (`/realms/...`, `/resources/...`); `/admin` is reachable only from the operations network or a bastion. The Operations Console realm keeps MFA (ADR-0010).
 - Keycloak's realm headers (CSP, `X-Frame-Options`) and password policy set to current guidance (length over complexity, breached-password check where available).
 
@@ -130,7 +130,7 @@ On top of the operational telemetry, a **security event stream**: sign-ins and f
 - **A monthly restore test**: a scripted restore into an isolated account, checked with row counts and a smoke test, recorded with its duration. A backup that has not been restored is not a backup.
 - **No cross-region copy.** AWS has one region in Brazil, `sa-east-1` (34 regions; the only other Latin American one is `mx-central-1`), so a copy to another region would move Tenant data out of Brazil and break ADR-0011. Protection against a region-wide loss is a copy in another **AWS account** in the same region, with its own keys and write-once retention (S3 Object Lock), which also protects against a compromised production account.
 
-The recovery point and recovery time objectives that follow are owner targets, proposed in "Open questions"; they are measured by the monthly restore test.
+The recovery point and recovery time objectives that follow are owner targets, decided in "Open questions"; they are measured by the monthly restore test.
 
 ### 11. Supply chain
 
@@ -139,7 +139,7 @@ The recovery point and recovery time objectives that follow are owner targets, p
 - **cosign** (Apache-2.0) signs every release image; Kyverno admits only signed images (ADR-0004's update tool verifies them on-premises).
 - **Syft** (Apache-2.0) produces an SBOM per image, attached to the release.
 - **Semgrep Community Edition** for static analysis in CI. **CodeQL is not used** because code scanning on private repositories needs a GitHub Code Security licence ([GitHub docs](https://docs.github.com/en/code-security/concepts/code-scanning/about-code-scanning)).
-  - **Licence flag:** the Semgrep engine is LGPL-2.1 (OSI), but the rules Semgrep maintains are under the **Semgrep Rules License v1.0, which is not OSI**: internal business use only, no redistribution, no offering them as a service. Running them in our own CI over our own code is internal use. Per CLAUDE.md, the owner must approve it; until then, CI runs the engine with our own rules and third-party rule sets under OSI licences only.
+  - **Licence flag:** the Semgrep engine is LGPL-2.1 (OSI), but the rules Semgrep maintains are under the **Semgrep Rules License v1.0, which is not OSI**: internal business use only, no redistribution, no offering them as a service. Running them in our own CI over our own code is internal use. The owner approved it on 2026-12-04, for internal use only: the rules are never redistributed or offered as a service. CI runs the engine with the Semgrep-maintained rules plus our own.
 
 ### 12. External penetration test
 
@@ -200,14 +200,14 @@ Timing decided by the product owner on 2026-12-04.
 
 ## Open questions (for the product owner)
 
-Each has a proposed value; none is a commitment until confirmed.
+Items 1 to 6 were decided by the product owner on 2026-12-04; item 7 is still open.
 
-1. **Recovery point objective (RPO).** Proposed: **15 minutes** for a database failure (PITR's logs ship every five minutes; Multi-AZ loses no committed transaction in an Availability Zone failure). For a loss of the whole `sa-east-1` region: the last copy in the second account, proposed **24 hours**.
-2. **Recovery time objective (RTO).** Proposed: **4 hours** to restore one Tenant or the whole database in the region; for a region-wide loss, recovery waits for the region, because ADR-0011 rules out failing over abroad. To be confirmed against the monthly restore test's measured duration.
-3. **PITR retention.** Proposed: **35 days** (the RDS maximum for automated backups), with monthly snapshots in the second account kept **5 years**, matching Export records (ADR-0048).
-4. **Rate-limit starting values.** Proposed: `write` 20 a second, burst 60, per Tenant and User; `export` 5 a minute; `auth-adjacent` 30 a minute; `anonymous` 10 a second per IP; `tenant` sized from load tests before the pilots.
-5. **Token lifetimes.** Proposed: access token **5 minutes**, session idle **30 minutes**, session maximum **10 hours** (one working day), with "remember me" off by default.
-6. **Semgrep rules licence** (§11): approve the Semgrep-maintained rules under the non-OSI Semgrep Rules License v1.0 for internal CI use, or keep to our own and OSI-licensed rules.
+1. **Recovery point objective (RPO). Decided 2026-12-04, as proposed.** Proposed: **15 minutes** for a database failure (PITR's logs ship every five minutes; Multi-AZ loses no committed transaction in an Availability Zone failure). For a loss of the whole `sa-east-1` region: the last copy in the second account, proposed **24 hours**.
+2. **Recovery time objective (RTO). Decided 2026-12-04, as proposed.** Proposed: **4 hours** to restore one Tenant or the whole database in the region; for a region-wide loss, recovery waits for the region, because ADR-0011 rules out failing over abroad. To be confirmed against the monthly restore test's measured duration.
+3. **PITR retention. Decided 2026-12-04, as proposed.** Proposed: **35 days** (the RDS maximum for automated backups), with monthly snapshots in the second account kept **5 years**, matching Export records (ADR-0048).
+4. **Rate-limit starting values. Decided 2026-12-04, as proposed.** Proposed: `write` 20 a second, burst 60, per Tenant and User; `export` 5 a minute; `auth-adjacent` 30 a minute; `anonymous` 10 a second per IP; `tenant` sized from load tests before the pilots.
+5. **Token lifetimes. Decided 2026-12-04, as proposed.** Proposed: access token **5 minutes**, session idle **30 minutes**, session maximum **10 hours** (one working day), with "remember me" off by default.
+6. **Semgrep rules licence** (§11). **Decided 2026-12-04: approved.** The Semgrep-maintained rules under the non-OSI Semgrep Rules License v1.0 run in our own CI over our own code, for internal use only.
 7. **Bot Control** (§2): turn on the paid common level from the first pilot, or only after the first incident.
 
 ## Sources
