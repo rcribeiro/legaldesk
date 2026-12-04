@@ -257,6 +257,15 @@ export const migrationReportMessages = defineMessages({
     "divergence:prebill-valuation-explained": "Diferença só nos valores das horas",
     "divergence:prebill-valuation-explained.help":
       "Toda a diferença vem de lançamentos cujo valor já foi explicado na conferência de valores das horas (arredondamento, valor zero no sistema anterior, valor-hora próprio ou lançamento faturado). A conta da pré-fatura é a mesma.",
+    "divergence:prebill-rate-typed-on-invoice": "Câmbio da fatura diferente da cotação migrada",
+    "divergence:prebill-rate-typed-on-invoice.help":
+      "A fatura ao lado foi emitida no SISJURI com um câmbio diferente da cotação migrada do dia anterior à pré-fatura (o SISJURI deixa alterar o câmbio na fila de impressão). A comparação usou o câmbio da fatura.",
+    "divergence:prebill-correction-not-applied": "Parcela sem a correção que a regra calcula",
+    "divergence:prebill-correction-not-applied.help":
+      "O SISJURI faturou a parcela pelo valor base ou por um valor corrigido antigo, porque ninguém a corrigiu. O LegalDesk corrige sozinho pelas condições do fixo: confira os dois valores antes da virada.",
+    "divergence:prebill-correction-missing-month": "Correção com mês sem índice",
+    "divergence:prebill-correction-missing-month.help":
+      "Falta o índice de um mês que a correção da parcela precisa. O SISJURI contava esse mês como 0%; o LegalDesk não gera a pré-fatura até o índice ser informado.",
     "divergence:prebill-cap-per-caso": "Limite dividido de outro jeito entre os casos",
     "divergence:prebill-cap-per-caso.help":
       "A pré-fatura (ao lado) tinha limite em mais de um caso. O SISJURI aplicava o limite aos honorários de cada caso; aqui o mesmo total cortado ou usado do saldo é dividido entre os casos pelos honorários de cada um. O total da pré-fatura é o mesmo.",
@@ -731,6 +740,15 @@ export const migrationReportMessages = defineMessages({
     "divergence:prebill-valuation-explained": "Differences only in time values",
     "divergence:prebill-valuation-explained.help":
       "The whole difference comes from time entries whose value the time value check already explained (rounding, a zero in the previous system, a personal rate, or a billed entry). The prebill's arithmetic is the same.",
+    "divergence:prebill-rate-typed-on-invoice": "Invoice exchange rate differs from the migrated rate",
+    "divergence:prebill-rate-typed-on-invoice.help":
+      "The invoice shown was issued in SISJURI at an exchange rate other than the migrated rate of the day before the pre-bill (SISJURI lets the rate be changed on the print queue). The comparison used the invoice's rate.",
+    "divergence:prebill-correction-not-applied": "Installment without the adjustment the arrangement computes",
+    "divergence:prebill-correction-not-applied.help":
+      "SISJURI billed the installment at its base amount or at an old adjusted amount, because nobody adjusted it. LegalDesk adjusts it on its own from the flat fee terms: check both amounts before go-live.",
+    "divergence:prebill-correction-missing-month": "Adjustment with a month without an index",
+    "divergence:prebill-correction-missing-month.help":
+      "A month the installment's adjustment needs has no index value. SISJURI counted that month as 0%; LegalDesk doesn't generate the pre-bill until the index is entered.",
     "divergence:prebill-cap-per-caso": "Fee cap split differently among the matters",
     "divergence:prebill-cap-per-caso.help":
       "The prebill (shown) had a fee cap on more than one matter. SISJURI applied the cap to each matter's own fees; here the same total cut or drawn from the carried-over amount is split among the matters by their fees. The prebill's total is the same.",
@@ -1210,6 +1228,15 @@ export const migrationReportMessages = defineMessages({
     "divergence:prebill-valuation-explained": "Diferencias solo en el valor de las horas",
     "divergence:prebill-valuation-explained.help":
       "Toda la diferencia viene de registros de tiempo cuyo valor ya explicó el control del valor de las horas (redondeo, un cero en el sistema anterior, una tarifa propia o un registro facturado). La cuenta de la prefactura es la misma.",
+    "divergence:prebill-rate-typed-on-invoice": "Tipo de cambio de la factura distinto del migrado",
+    "divergence:prebill-rate-typed-on-invoice.help":
+      "La factura indicada se emitió en SISJURI con un tipo de cambio distinto del migrado del día anterior a la prefactura (SISJURI permite cambiarlo en la cola de impresión). La comparación usó el tipo de la factura.",
+    "divergence:prebill-correction-not-applied": "Cuota sin la actualización que calcula el acuerdo",
+    "divergence:prebill-correction-not-applied.help":
+      "SISJURI facturó la cuota por su importe base o por un importe actualizado antiguo, porque nadie la actualizó. LegalDesk la actualiza solo según las condiciones del fijo: revisa ambos importes antes de la migración final.",
+    "divergence:prebill-correction-missing-month": "Actualización con un mes sin índice",
+    "divergence:prebill-correction-missing-month.help":
+      "Falta el índice de un mes que la actualización de la cuota necesita. SISJURI contaba ese mes como 0%; LegalDesk no genera la prefactura hasta que se ingrese el índice.",
     "divergence:prebill-cap-per-caso": "Tope repartido de otra forma entre los asuntos",
     "divergence:prebill-cap-per-caso.help":
       "La prefactura (al lado) tenía tope en más de un asunto. SISJURI aplicaba el tope a los honorarios de cada asunto; aquí el mismo total cortado o usado del saldo se reparte entre los asuntos por los honorarios de cada uno. El total de la prefactura es el mismo.",

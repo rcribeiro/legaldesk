@@ -15,6 +15,12 @@ public interface IExchangeRates
     Task<RateLookup> RateForAsync(string from, string to, DateOnly referenceDate, CancellationToken cancellationToken);
 
     /// <summary>
+    /// The same rule with only <paramref name="sources"/>, in that order, instead of the Tenant setting's: for a comparison with what one
+    /// source holds (the Pre-bill Parity Run compares SISJURI's frozen rates with the migrated <see cref="ExchangeRateSource.Legacy"/> ones).
+    /// </summary>
+    Task<RateLookup> RateForAsync(string from, string to, DateOnly referenceDate, IReadOnlyList<ExchangeRateSource> sources, CancellationToken cancellationToken);
+
+    /// <summary>
     /// A number that changes whenever any rate or index value of the Tenant changes (in that change's transaction): put it in the
     /// key of anything cached from these contracts, so a change takes effect at once on every instance.
     /// </summary>

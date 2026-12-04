@@ -31,7 +31,7 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
 
         var report = await PreloadRunner.RunAsync(services, "prebill_parity", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         var parity = report.For("prebill-parity");
-        Assert.Equal(22L, parity.Read); // 14 open (7299 is closed and not invoiced), 4 invoiced (9006 is canceled) and 4 fixed invoice groups
+        Assert.Equal(23L, parity.Read); // 14 open (7299 is closed and not invoiced), 5 invoiced (9006 is canceled) and 4 fixed invoice groups
 
         await using (var scope = services.CreateTenantScope("prebill_parity"))
         {
@@ -56,6 +56,8 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
                     [7301] = PrebillParityOutcome.Equal,
                     [7302] = PrebillParityOutcome.PayorCent,
                     [7303] = PrebillParityOutcome.LegacyValueTyped,
+                    // In dollars, its entry valued in reais: replayed at the rate its invoice froze (08-rcr-parity-conversion-synthetic.sql).
+                    [7306] = PrebillParityOutcome.Equal,
                     // Fixed units (04-ssjr-instalments-synthetic.sql): LegalDesk 12 is this copy's back-office, so SISJURI's instalments are
                     // archived only and every fixed unit's instalment is missing; SisjuriInstalmentsPreloadTests compares them migrated.
                     [7304] = PrebillParityOutcome.ItemMissing,
@@ -92,6 +94,10 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
             // The checks: the Caso's 10% isn't on its migrated arrangement until the SISJURI arrangement mapping lands.
             Assert.All(units.Values.Where(u => u.Outcome != PrebillParityOutcome.OutOfScope), u => Assert.NotNull(u.TermsDiffer));
         }
+
+        // The invoice's frozen rate against the migrated rates (billing-methods-m3b.md §6.3): none migrated for that day.
+        Assert.Equal((1L, 0L), (parity.Totals.GetValueOrDefault("check:rate-not-migrated"), parity.Totals.GetValueOrDefault("check:rate-typed-on-invoice")));
+        Assert.False(parity.Totals.ContainsKey("out-of-scope:conversion"));
 
         // The report: codes and legacy keys only; explained outcomes are warnings, the rest Issues.
         Assert.Contains("prebill-payor-cent:rcr.pre_fatura:7202", parity.Warnings.Select(w => $"{w.Code}:{w.LegacyId}"));

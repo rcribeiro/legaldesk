@@ -100,6 +100,8 @@ const messages = defineMessages({
     "outcome.prebill-cap-per-caso": "Limite dividido de outro jeito entre os casos",
     "outcome.prebill-review-edit-not-synced": "Revisão do LegalDesk 12 não sincronizada",
     "outcome.prebill-item-missing": "Lançamento não trazido",
+    "outcome.prebill-correction-not-applied": "Parcela sem a correção que a regra calcula",
+    "outcome.prebill-correction-missing-month": "Correção com mês sem índice",
     "outcome.prebill-differs": "Valores diferentes",
   },
   en: {
@@ -145,6 +147,8 @@ const messages = defineMessages({
     "outcome.prebill-cap-per-caso": "Fee cap split differently among the matters",
     "outcome.prebill-review-edit-not-synced": "LegalDesk 12 review not synced",
     "outcome.prebill-item-missing": "Entry not brought over",
+    "outcome.prebill-correction-not-applied": "Installment without the adjustment the arrangement computes",
+    "outcome.prebill-correction-missing-month": "Adjustment with a month without an index",
     "outcome.prebill-differs": "Different amounts",
   },
   es: {
@@ -190,6 +194,8 @@ const messages = defineMessages({
     "outcome.prebill-cap-per-caso": "Tope repartido de otra forma entre los asuntos",
     "outcome.prebill-review-edit-not-synced": "Revisión de LegalDesk 12 no sincronizada",
     "outcome.prebill-item-missing": "Registro no traído",
+    "outcome.prebill-correction-not-applied": "Cuota sin la actualización que calcula el acuerdo",
+    "outcome.prebill-correction-missing-month": "Actualización con un mes sin índice",
     "outcome.prebill-differs": "Montos distintos",
   },
 });
