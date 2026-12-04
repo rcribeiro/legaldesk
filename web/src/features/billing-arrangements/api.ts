@@ -68,10 +68,12 @@ export type ArrangementSummary = {
 
 export type ArrangementPage = {
   items: ArrangementSummary[];
-  total: number;
-  page: number;
+  /** With `counts`, on the first page only (null on later keyset pages). */
+  total: number | null;
+  /** The cursor of the next page (after=), null on the last one: keyset pages, never OFFSET (ADR-0048). */
+  next: string | null;
   pageSize: number;
-  counts: { ready: number; incomplete: number; inactive: number; all: number };
+  counts: { ready: number; incomplete: number; inactive: number; all: number } | null;
 };
 
 export type PersonAddress = { id: string; personId: string; label: string; main: boolean };

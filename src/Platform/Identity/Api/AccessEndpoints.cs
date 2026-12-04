@@ -50,8 +50,9 @@ internal static class AccessEndpoints
                 var outcome => ToHttp(outcome),
             });
 
-        admin.MapGet("/users", async (string? search, Guid? profileId, int? page, int? pageSize, UserProfileService service, CancellationToken ct) =>
-            Results.Ok(await service.ListAsync(search, profileId, page ?? 1, pageSize ?? 50, ct)));
+        // after: the page before's "next" (keyset pages by sign-in name, ADR-0048).
+        admin.MapGet("/users", async (string? search, Guid? profileId, string? after, bool? count, int? pageSize, UserProfileService service, CancellationToken ct) =>
+            Results.Ok(await service.ListAsync(search, profileId, after, pageSize ?? 50, ct, count ?? string.IsNullOrEmpty(after))));
 
         admin.MapGet("/users/{login}", async (string login, UserProfileService service, CancellationToken ct) =>
             await service.GetAsync(login, ct) is { } user ? Results.Ok(user) : Results.NotFound());
@@ -66,8 +67,11 @@ internal static class AccessEndpoints
                 var outcome => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
             });
 
-        admin.MapGet("/changes", async (int? page, int? pageSize, ProfileService service, CancellationToken ct) =>
-            Results.Ok(await service.ChangesAsync(page ?? 1, pageSize ?? 50, ct)));
+        // after: the page before's "next" (keyset pages, newest first, ADR-0048); a cursor that isn't one is 400 invalid-cursor.
+        admin.MapGet("/changes", async (string? after, bool? count, int? pageSize, ProfileService service, CancellationToken ct) =>
+            await service.ChangesAsync(after, pageSize ?? 50, ct, count ?? after is null) is { } page
+                ? Results.Ok(page)
+                : Results.BadRequest(new { message = "Some list filters or sort keys are not valid.", problems = new[] { new { path = "after", code = "invalid-cursor", message = "The page position is not valid for this list; start from the first page." } } }));
     }
 
     private static async Task<AccessActor> ActorAsync(HttpContext http) => AccessActor.From(await http.AccessAsync());

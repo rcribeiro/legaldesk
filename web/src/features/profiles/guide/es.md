@@ -96,6 +96,8 @@ Quien tiene estos permisos no está sujeto a la regla correspondiente. Dáselos 
 
 La pestaña **Usuarios** muestra los usuarios que ya ingresaron a LegalDesk o que recibieron un perfil.
 
+Recorre la lista con **Anterior** y **Siguiente**, en el pie; la posición (por ejemplo "11–20 de 70") muestra dónde estás, y **Por página** define cuántas filas tiene cada página. No hay salto a un número de página: para llegar a un usuario, busca por usuario, nombre o correo.
+
 1. Busca por usuario, nombre o correo, o filtra por perfil.
 2. En **Acciones › Cambiar perfiles**, marca los perfiles del usuario y haz clic en **Guardar**.
 3. Para alguien que no está en la lista, haz clic en **Dar un perfil a un usuario**, ingresa el nombre de usuario con el que ingresa y haz clic en **Continuar**. Si ya tiene perfiles, aparecen marcados para que los cambies.
@@ -107,3 +109,5 @@ Quien ingresa con el rol de administrador del estudio en su cuenta de acceso apa
 ## Historial
 
 La pestaña **Historial** muestra todo cambio de perfiles y de perfiles de usuarios, y todo cambio de perfil activo, con quién lo hizo, cuándo y qué cambió (por ejemplo, "+Puede registrar en un asunto cerrado").
+
+Recorre la lista con **Anterior** y **Siguiente**, en el pie; la posición (por ejemplo "11–20 de 70") muestra dónde estás, y **Por página** define cuántas filas tiene cada página. No hay salto a un número de página: para llegar a un cambio antiguo, sigue con **Siguiente**; los cambios más recientes aparecen primero.

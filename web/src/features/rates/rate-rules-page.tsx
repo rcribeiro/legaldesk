@@ -1,11 +1,19 @@
 import { useState } from "react";
 
 import { useAccess } from "@/auth/access";
-import { EmptyState, FilterBar, ListError, Pagination, ResultCount, StatusTabs } from "@/components/list/list-controls";
+import {
+  EmptyState,
+  FilterBar,
+  ListError,
+  KeysetPager,
+  KeysetRestartNotice,
+  ResultCount,
+  StatusTabs,
+} from "@/components/list/list-controls";
 import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
 import { ExportButton, SortableTh } from "@/components/list/sort-filter";
-import { useListUrl } from "@/components/list/use-list-url";
+import { useCursorRecovery, useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Banner } from "@/components/ui/banner";
@@ -29,14 +37,17 @@ export function RateRulesPage() {
   const { m: lm } = useI18n(listMessages);
   const canEdit = can("rates.edit");
   const { params, sort, conditions, go, setSort, isDefaultSort, clearAll, api } = useListUrl("-startMonth");
-  const page = Number(params.get("page") ?? "1");
+  const keyset = useKeysetUrl();
   const pageSize = Number(params.get("pageSize") ?? "25");
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
   const filters = new URLSearchParams(Object.fromEntries(Object.entries(values).filter(([, v]) => v))).toString();
   const [refresh, setRefresh] = useState(0);
   const result = useApi<RateRulePage>(
-    `/api/rate-rules?page=${page}&pageSize=${pageSize}&${filters}${api}&r=${refresh}`,
+    `/api/rate-rules?pageSize=${pageSize}&${filters}${api}${keyset.api}&r=${refresh}`,
   );
+  // The total and tab counts come with the first page only (ADR-0048): later pages take the first page's.
+  const first = result.status === "ok" ? keyset.withSummary(result.data) : null;
+  const recovery = useCursorRecovery(result, keyset);
   const categories = useApi<RateCategory[]>("/api/rate-tables/categories");
   const [editing, setEditing] = useState<RateRule | "new" | null>(null);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -71,7 +82,7 @@ export function RateRulesPage() {
   const th = (field: string, label: string) => (
     <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
   );
-  const counts = result.status === "ok" ? result.data.counts : null;
+  const counts = first?.counts ?? null;
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="rate-rules-heading">
@@ -79,11 +90,7 @@ export function RateRulesPage() {
         <h1 id="rate-rules-heading" className="mr-auto text-xl font-semibold">
           {m.rules}
         </h1>
-        <ExportButton
-          list="rate-rules"
-          query={`${filters}${api}`.replace(/^&/, "")}
-          count={result.status === "ok" ? result.data.total : null}
-        />
+        <ExportButton list="rate-rules" query={`${filters}${api}`.replace(/^&/, "")} count={first?.total ?? null} />
         {canEdit && (
           <Button onClick={() => setEditing("new")} data-tour="new-rate-rule">
             <Icon name="add" /> {m.newRule}
@@ -119,7 +126,7 @@ export function RateRulesPage() {
       />
       <StatusTabs
         value={values.status ?? ""}
-        onChange={(status) => go({ status, page: "1" })}
+        onChange={(status) => go({ status, page: "" })}
         tabs={[
           { value: "InForce", label: m["status.InForce"], count: counts?.inForce, tone: "success" },
           { value: "Scheduled", label: m["status.Scheduled"], count: counts?.scheduled },
@@ -128,11 +135,12 @@ export function RateRulesPage() {
         ]}
       />
 
-      {result.status === "error" && (
+      <KeysetRestartNotice show={recovery.restarted} />
+      {result.status === "error" && !recovery.invalid && (
         <ListError message={result.message} problems={result.problems} onClear={clearAll} />
       )}
-      <ResultCount count={result.status === "ok" ? result.data.total : null} />
-      {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
+      <ResultCount count={first?.total ?? null} />
+      {result.status === "ok" && counts?.all === 0 && !filtered ? (
         <EmptyState
           icon="tune"
           title={m.emptyTitle}
@@ -168,7 +176,24 @@ export function RateRulesPage() {
             }}
           />
           {result.status === "ok" && (
-            <Pagination page={page} pageSize={pageSize} total={result.data.total} onChange={go} />
+            <KeysetPager
+              from={keyset.from}
+              shown={result.data.items.length}
+              total={first?.total}
+              hasPrevious={keyset.hasPrevious}
+              hasNext={result.data.next !== null}
+              onPrevious={() => keyset.previous(pageSize)}
+              onNext={() => {
+                if (result.data.next)
+                  keyset.next(result.data.next, result.data.items.length, {
+                    total: first?.total,
+                    counts: first?.counts,
+                  });
+              }}
+              label={lm.pages}
+              pageSize={pageSize}
+              onPageSize={(size) => go({ pageSize: String(size), page: "" })}
+            />
           )}
         </>
       )}

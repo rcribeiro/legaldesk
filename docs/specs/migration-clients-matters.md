@@ -125,6 +125,13 @@ The Readiness Scan and the Pre-load sort every finding into one of three kinds:
 - **A Tenant Admin** can also accept an issue as it is, with a reason.
 - **A later Pre-load or the Delta** resolves the issues no longer found, because they were fixed in the legacy system. It reopens issues that were resolved but are found again; an accepted issue stays accepted.
 
+**The Pendências list (`GET /api/data-issues`): volumes and performance.**
+- *Rows per Tenant:* `data_issue` holds about 1 issue per 5 migrated Persons and Matters plus the time entries' issues: tens of thousands typically, **up to about 1,000,000** after the Pre-load of the largest firm, and no more in five years (new issues come only from Pre-loads and the Delta; resolved ones stay as history).
+- *Queries:* on the first page, three plus the owning modules' descriptions of the page's records: counts by entity and code and by status (grouped, index-only on `(status, entity, code)`), and the page; a later page runs only the page and the descriptions (3 commands, query budget `GET /api/data-issues (a later page)`): the browser keeps the first page's total and counts, and a page opened from a link asks `count=true`. The page is a **keyset page** (`ListCriteria.PageAsync`, ADR-0048): the rows after the previous page's last row in the order asked for, ended by the id, so ties (thousands of issues share entity, code and the instant they were raised) never repeat or skip a row; never OFFSET. `after` is the opaque cursor of the page before (`next`), refused with 400 `invalid-cursor` in another order.
+- *Index:* the default order (entity, code, raised at, id; text upper-cased, then as written) has an expression index led by the status the tabs filter by: `ix_data_issue_list_order (status, upper(entity), entity, upper(code), code, raised_at, id)` (`DataIssueListOrder`, both databases; on PostgreSQL in the "C" collation, the byte order lists sort text in, as Oracle's binary sort, so the `ORDER BY` reads in index order). The first page reads 51 index entries; a later page starts its index range at the previous page's entity and filters the rows of that entity before the cursor (about 20 ms per 40,000 skipped on a laptop), never a sort of the whole set. Other orders sort the filtered set once per page (top-N).
+- *Memory:* one page (≤ 100 issues, about 1 KB each) and its records' labels on the server; one page in the browser (Previous/Next with the position, no page numbers).
+- *Tested by:* `DataIssueApiTests` walks six orders 3 rows a page across ties and missing values and compares with one page of all (PostgreSQL and Oracle in CI); query budget `GET /api/data-issues (a later page)`.
+
 ## Reconciliation
 
 After each run, the tool reports per entity:

@@ -10,7 +10,8 @@ import {
   FilterBar,
   ListError,
   ResultCount,
-  Pagination,
+  KeysetPager,
+  KeysetRestartNotice,
   RowActionsTrigger,
   SkeletonRows,
   StatusTabs,
@@ -18,7 +19,7 @@ import {
 import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
 import { ExportButton, SortableTh } from "@/components/list/sort-filter";
-import { useListUrl } from "@/components/list/use-list-url";
+import { useCursorRecovery, useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -40,11 +41,13 @@ import {
 
 type Page = {
   items: { issue: DataIssue; record: { label: string; link: string | null } | null }[];
-  total: number;
-  page: number;
+  /** With the counts, on the first page only (null on later keyset pages). */
+  total: number | null;
+  /** The cursor of the next page (after=), null on the last one: keyset pages, never OFFSET (ADR-0048). */
+  next: string | null;
   pageSize: number;
-  counts: { entity: string; code: string; count: number }[];
-  statusCounts: Record<"Open" | "Resolved" | "Accepted", number>;
+  counts: { entity: string; code: string; count: number }[] | null;
+  statusCounts: Record<"Open" | "Resolved" | "Accepted", number> | null;
 };
 
 const FILTER_KEYS = ["entity", "code", "status"] as const;
@@ -75,17 +78,19 @@ export function DataIssuesPage() {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const page = Number(params.get("page") ?? "1");
+  const keyset = useKeysetUrl();
   const pageSize = Number(params.get("pageSize") ?? "25");
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
   const status = values.status || "Open";
   const query = new URLSearchParams({
-    page: String(page),
     pageSize: String(pageSize),
     ...Object.fromEntries(Object.entries(values).filter(([, v]) => v)),
     status,
   });
-  const result = useApi<Page>(`/api/data-issues?${query}&r=${reload}${listParams}`);
+  const result = useApi<Page>(`/api/data-issues?${query}&r=${reload}${listParams}${keyset.api}`);
+  // The total and counts come with the first page only (ADR-0048): later pages take the first page's.
+  const first = result.status === "ok" ? keyset.withSummary(result.data) : null;
+  const recovery = useCursorRecovery(result, keyset);
   const advanced: FilterField[] = [
     ...(seesCpfs ? [{ key: "legacyValue", label: m.legacyValue, type: "text" as const }] : []),
     { key: "legacyId", label: m.legacyId, type: "text" },
@@ -97,25 +102,21 @@ export function DataIssuesPage() {
   const entityLabel = (e: string) => entityOf(m, e);
   const statusLabel = (s: string) => ({ Open: m.open, Resolved: m.resolved, Accepted: m.accepted })[s] ?? s;
   // One chip per wording (the "truncated-*" codes share one), so the counts read as types of problem.
-  const types =
-    result.status === "ok"
-      ? Object.values(
-          result.data.counts.reduce<Record<string, { key: string; code: string; label: string; count: number }>>(
-            (all, c) => {
-              const key = `${c.entity}:${issueKey(c.code)}`;
-              all[key] ??= {
-                key,
-                code: c.code,
-                label: `${entityLabel(c.entity)} · ${describeIssue(m, c.code).label}`,
-                count: 0,
-              };
-              all[key].count += c.count;
-              return all;
-            },
-            {},
-          ),
-        )
-      : [];
+  const types = first?.counts
+    ? Object.values(
+        first.counts.reduce<Record<string, { key: string; code: string; label: string; count: number }>>((all, c) => {
+          const key = `${c.entity}:${issueKey(c.code)}`;
+          all[key] ??= {
+            key,
+            code: c.code,
+            label: `${entityLabel(c.entity)} · ${describeIssue(m, c.code).label}`,
+            count: 0,
+          };
+          all[key].count += c.count;
+          return all;
+        }, {}),
+      )
+    : [];
 
   // The export holds every status unless one is chosen (a Cutover's clean-up needs them all).
   const exportQuery = `${new URLSearchParams(Object.fromEntries(Object.entries(values).filter(([, v]) => v)))}${listParams}`;
@@ -147,11 +148,7 @@ export function DataIssuesPage() {
           <p className="max-w-3xl text-sm text-muted-foreground">{m.intro}</p>
         </div>
         <span data-tour="data-issues-export">
-          <ExportButton
-            list="data-issues"
-            query={exportQuery}
-            count={result.status === "ok" ? result.data.total : null}
-          />
+          <ExportButton list="data-issues" query={exportQuery} count={first?.total ?? null} />
         </span>
       </div>
 
@@ -166,7 +163,7 @@ export function DataIssuesPage() {
                 key={t.key}
                 type="button"
                 aria-pressed={values.code === t.code}
-                onClick={() => go({ code: values.code === t.code ? "" : t.code, page: "1" })}
+                onClick={() => go({ code: values.code === t.code ? "" : t.code, page: "" })}
                 className={`rounded-[var(--ds-radius-pill)] border px-3 py-1 text-sm ${values.code === t.code ? "bg-secondary font-semibold text-secondary-foreground" : "hover:bg-accent"}`}
               >
                 {t.label} <span className="text-muted-foreground tabular-nums">{t.count.toLocaleString()}</span>
@@ -194,25 +191,24 @@ export function DataIssuesPage() {
 
       <StatusTabs
         value={status}
-        onChange={(s) => go({ status: s, page: "1" })}
+        onChange={(s) => go({ status: s, page: "" })}
         tabs={[
-          { value: "Open", label: m.open, count: result.status === "ok" ? result.data.statusCounts.Open : undefined },
+          { value: "Open", label: m.open, count: first?.statusCounts?.Open },
           {
             value: "Resolved",
             label: m.resolved,
-            count: result.status === "ok" ? result.data.statusCounts.Resolved : undefined,
+            count: first?.statusCounts?.Resolved,
             tone: "success",
           },
           {
             value: "Accepted",
             label: m.accepted,
-            count: result.status === "ok" ? result.data.statusCounts.Accepted : undefined,
+            count: first?.statusCounts?.Accepted,
           },
           {
             value: "All",
             label: lm.all,
-            count:
-              result.status === "ok" ? Object.values(result.data.statusCounts).reduce((a, b) => a + b, 0) : undefined,
+            count: first?.statusCounts ? Object.values(first.statusCounts).reduce((a, b) => a + b, 0) : undefined,
           },
         ]}
       />
@@ -237,10 +233,11 @@ export function DataIssuesPage() {
         </form>
       )}
 
-      {result.status === "error" && (
+      <KeysetRestartNotice show={recovery.restarted} />
+      {result.status === "error" && !recovery.invalid && (
         <ListError message={result.message} problems={result.problems} onClear={clearAll} />
       )}
-      <ResultCount count={result.status === "ok" ? result.data.total : null} />
+      <ResultCount count={first?.total ?? null} />
       {result.status === "ok" && result.data.items.length === 0 && conditions.length > 0 ? (
         <EmptyState icon="search_off" title={lm.noResults} />
       ) : result.status === "ok" && result.data.items.length === 0 ? (
@@ -340,7 +337,25 @@ export function DataIssuesPage() {
             </tbody>
           </DataTable>
           {result.status === "ok" && (
-            <Pagination page={page} pageSize={pageSize} total={result.data.total} onChange={go} />
+            <KeysetPager
+              from={keyset.from}
+              shown={result.data.items.length}
+              total={first?.total}
+              hasPrevious={keyset.hasPrevious}
+              hasNext={result.data.next !== null}
+              onPrevious={() => keyset.previous(pageSize)}
+              onNext={() => {
+                if (result.data.next)
+                  keyset.next(result.data.next, result.data.items.length, {
+                    total: first?.total,
+                    counts: first?.counts,
+                    statusCounts: first?.statusCounts,
+                  });
+              }}
+              label={lm.pages}
+              pageSize={pageSize}
+              onPageSize={(size) => go({ pageSize: String(size), page: "" })}
+            />
           )}
         </>
       )}

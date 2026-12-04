@@ -58,6 +58,8 @@ Una **excepción de tarifa** cambia la tarifa horaria de una **categoría** o de
 
 **Finalizar y eliminar.** Una excepción que ya empezó se **finaliza** en el último mes en que vale; queda en el historial. Solo se pueden eliminar excepciones que todavía no empezaron.
 
+Recorre la lista con **Anterior** y **Siguiente**, en el pie; la posición (por ejemplo "11–20 de 70") muestra dónde estás, y **Por página** define cuántas filas tiene cada página. No hay salto a un número de página: para llegar a una excepción, filtra u ordena por la columna que conoces.
+
 ## Cómo se calcula la tarifa horaria
 
 Para las horas de un profesional en un asunto y un mes, la tarifa horaria sale de estos pasos, en este orden:

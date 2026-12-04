@@ -26,6 +26,7 @@ public class DataIssuesDbContext(DbContextOptions options) : DbContext(options)
         issue.Property(i => i.Note).HasMaxLength(2000);
         issue.HasIndex(i => new { i.Entity, i.RecordId, i.Code }).IsUnique();
         issue.HasIndex(i => new { i.Status, i.Entity, i.Code });
+        // The list's default order also has an expression index, made by the DataIssueListOrder migration (EF can't model it).
     }
 }
 

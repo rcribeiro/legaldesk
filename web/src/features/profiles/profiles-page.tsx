@@ -5,8 +5,16 @@ import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess, type ProfileRef } from "@/auth/access";
-import { EmptyState, FilterBar, Pagination, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
+import {
+  EmptyState,
+  FilterBar,
+  KeysetPager,
+  KeysetRestartNotice,
+  RowActionsTrigger,
+  SkeletonRows,
+} from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
+import { useCursorRecovery, useKeysetUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -279,15 +287,17 @@ function UsersTab() {
   const [params, setParams] = useSearchParams();
   const search = params.get("search") ?? "";
   const profileId = params.get("profileId") ?? "";
-  const page = Number(params.get("page") ?? "1");
+  // Keyset pages by sign-in name, never OFFSET (ADR-0048); any other change starts again at the first page.
+  const keyset = useKeysetUrl();
   const pageSize = Number(params.get("pageSize") ?? "50");
   const [refresh, setRefresh] = useState(0);
   const query = new URLSearchParams(
-    Object.entries({ search, profileId, page: String(page), pageSize: String(pageSize), r: String(refresh) }).filter(
-      ([, v]) => v,
-    ),
+    Object.entries({ search, profileId, pageSize: String(pageSize), r: String(refresh) }).filter(([, v]) => v),
   );
-  const list = useApi<UserPage>(`/api/access/users?${query.toString()}`);
+  const list = useApi<UserPage>(`/api/access/users?${query.toString()}${keyset.api}`);
+  // The total comes with the first page only (ADR-0048): kept while later pages show.
+  const total = list.status === "ok" ? keyset.withSummary(list.data).total : null;
+  const recovery = useCursorRecovery(list, keyset);
   const profiles = useApi<Profile[]>("/api/access/profiles");
   const [editing, setEditing] = useState<Editing | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -297,7 +307,9 @@ function UsersTab() {
   const go = (changes: Record<string, string>) =>
     setParams(
       Object.fromEntries(
-        Object.entries({ ...Object.fromEntries(params), tab: "users", ...changes }).filter(([, v]) => v !== ""),
+        Object.entries({ ...Object.fromEntries(params), tab: "users", after: "", at: "", ...changes }).filter(
+          ([, v]) => v !== "",
+        ),
       ),
     );
   const problemText = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
@@ -434,7 +446,8 @@ function UsersTab() {
       </div>
       {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
       {editor}
-      {list.status === "error" && <p role="alert">{list.message}</p>}
+      <KeysetRestartNotice show={recovery.restarted} />
+      {list.status === "error" && !recovery.invalid && <p role="alert">{list.message}</p>}
       {list.status === "ok" && list.data.items.length === 0 ? (
         <EmptyState icon="group" title={m.usersEmptyTitle} body={m.usersEmptyBody} />
       ) : (
@@ -494,8 +507,21 @@ function UsersTab() {
           </tbody>
         </Table>
       )}
-      {list.status === "ok" && (list.data.total > pageSize || page > 1) && (
-        <Pagination page={page} pageSize={pageSize} total={list.data.total} onChange={go} />
+      {list.status === "ok" && ((total ?? 0) > pageSize || keyset.hasPrevious || list.data.next !== null) && (
+        <KeysetPager
+          from={keyset.from}
+          shown={list.data.items.length}
+          total={total}
+          hasPrevious={keyset.hasPrevious}
+          hasNext={list.data.next !== null}
+          onPrevious={() => keyset.previous(pageSize)}
+          onNext={() => {
+            if (list.data.next) keyset.next(list.data.next, list.data.items.length, { total });
+          }}
+          label={lm.pages}
+          pageSize={pageSize}
+          onPageSize={(size) => go({ pageSize: String(size) })}
+        />
       )}
     </div>
   );
@@ -504,10 +530,14 @@ function UsersTab() {
 function HistoryTab() {
   const { m, dateTime } = useI18n(profileMessages);
   const labels = m as unknown as Record<string, string>;
+  const { m: lm } = useI18n(listMessages);
   const [params, setParams] = useSearchParams();
-  const page = Number(params.get("page") ?? "1");
+  // Keyset pages, newest first, never OFFSET (ADR-0048): the history only grows.
+  const keyset = useKeysetUrl();
   const pageSize = Number(params.get("pageSize") ?? "50");
-  const list = useApi<AccessChangePage>(`/api/access/changes?page=${page}&pageSize=${pageSize}`);
+  const list = useApi<AccessChangePage>(`/api/access/changes?pageSize=${pageSize}${keyset.api}`);
+  const total = list.status === "ok" ? keyset.withSummary(list.data).total : null;
+  const recovery = useCursorRecovery(list, keyset);
   // "+time-entries.closed-matter -clients.edit (default)": Permission keys read as their labels, markers as words.
   const markers: [string, string][] = [
     ["(no longer default)", m.historyNoLongerDefault],
@@ -531,7 +561,8 @@ function HistoryTab() {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">{m.historyIntro}</p>
-      {list.status === "error" && <p role="alert">{list.message}</p>}
+      <KeysetRestartNotice show={recovery.restarted} />
+      {list.status === "error" && !recovery.invalid && <p role="alert">{list.message}</p>}
       {list.status === "ok" && list.data.items.length === 0 ? (
         <EmptyState icon="history" title={m.historyEmpty} />
       ) : (
@@ -562,17 +593,29 @@ function HistoryTab() {
           </tbody>
         </Table>
       )}
-      {list.status === "ok" && (list.data.total > pageSize || page > 1) && (
-        <Pagination
-          page={page}
+      {list.status === "ok" && ((total ?? 0) > pageSize || keyset.hasPrevious || list.data.next !== null) && (
+        <KeysetPager
+          from={keyset.from}
+          shown={list.data.items.length}
+          total={total}
+          hasPrevious={keyset.hasPrevious}
+          hasNext={list.data.next !== null}
+          onPrevious={() => keyset.previous(pageSize)}
+          onNext={() => {
+            if (list.data.next) keyset.next(list.data.next, list.data.items.length, { total });
+          }}
+          label={lm.pages}
           pageSize={pageSize}
-          total={list.data.total}
-          onChange={(changes) =>
+          onPageSize={(size) =>
             setParams(
               Object.fromEntries(
-                Object.entries({ ...Object.fromEntries(params), tab: "history", ...changes }).filter(
-                  ([, v]) => v !== "",
-                ),
+                Object.entries({
+                  ...Object.fromEntries(params),
+                  tab: "history",
+                  after: "",
+                  at: "",
+                  pageSize: String(size),
+                }).filter(([, v]) => v !== ""),
               ),
             )
           }

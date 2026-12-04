@@ -66,8 +66,8 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_access_change");
 
-                    b.HasIndex("OccurredAt")
-                        .HasDatabaseName("ix_access_change_occurred_at");
+                    b.HasIndex("OccurredAt", "Id")
+                        .HasDatabaseName("ix_access_change_occurred_at_id");
 
                     b.ToTable("access_change", null, t =>
                         {

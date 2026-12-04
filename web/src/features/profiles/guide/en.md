@@ -96,6 +96,8 @@ Users with these permissions aren't bound by the matching rule. Give them to who
 
 The **Users** tab lists the users who have signed in to LegalDesk or have been given a role.
 
+Move through the list with **Previous** and **Next** at the bottom; the position (for example "11–20 of 70") shows where you are, and **Per page** sets how many rows each page has. There is no jump to a page number: to reach a user, search by user name, name or email.
+
 1. Search by user name, name or email, or filter by role.
 2. In **Actions › Change roles**, check the user's roles and click **Save**.
 3. For someone who isn't on the list, click **Give a user a role**, enter the user name they sign in with and click **Continue**. If they already have roles, they show up checked for you to change.
@@ -107,3 +109,5 @@ Anyone whose sign-in account carries your firm's administrator role shows as **A
 ## History
 
 The **History** tab shows every change to roles and users' roles, and every switch of active role, with who did it, when and what changed (for example, "+May record time in a closed matter").
+
+Move through the list with **Previous** and **Next** at the bottom; the position (for example "11–20 of 70") shows where you are, and **Per page** sets how many rows each page has. There is no jump to a page number: to reach an older change, keep going with **Next**; the newest changes come first.

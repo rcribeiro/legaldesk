@@ -22,7 +22,7 @@ internal sealed class BillingArrangementExportSource(BillingArrangementService s
     public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
     {
         var q = new ListQueryString(query);
-        var arrangements = new ArrangementQuery(q.Id("clientId"), q.Id("feeTypeId"), q.Id("matterId"), q.Text("search"), q.Enum<ArrangementStatus>("status"), 1, 1);
+        var arrangements = new ArrangementQuery(q.Id("clientId"), q.Id("feeTypeId"), q.Id("matterId"), q.Text("search"), q.Enum<ArrangementStatus>("status"), null, 1);
         if (!BillingArrangementService.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems) || q.Problems.Count > 0)
         {
             return ListExportPlan.Invalid([.. problems, .. q.Problems]);
@@ -131,7 +131,7 @@ internal sealed class RateRuleExportSource(RateRuleService service) : IListExpor
     public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
     {
         var q = new ListQueryString(query);
-        var rules = new RateRuleQuery(q.Enum<RateScope>("scopeKind"), q.Id("scopeId"), q.Id("targetId"), null, q.Enum<RateRuleStatus>("status"), 1, 1);
+        var rules = new RateRuleQuery(q.Enum<RateScope>("scopeKind"), q.Id("scopeId"), q.Id("targetId"), null, q.Enum<RateRuleStatus>("status"), 1);
         if (!RateRuleService.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems) || q.Problems.Count > 0)
         {
             return ListExportPlan.Invalid([.. problems, .. q.Problems]);
