@@ -263,7 +263,7 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | E-billing vendor | — | Plataforma de e-billing | en: e-billing vendor (Legal Tracker, TyMetrix 360°, CounselLink, Collaborati, Brightflag). |
 | Client matter ID | — | ID del asunto en el cliente | LEDES `CLIENT_MATTER_ID`: the Client's own key for the Matter. |
 | Law firm ID | Código do escritório (SISJURI `EBILL_CODESCRITORIO`) | ID del estudio | LEDES `LAW_FIRM_ID`: the firm's tax ID by default. |
-| Expense | Despesa (Cliente / Escritório) | Gasto (de cliente / del estudio) | en: Client cost (disbursement) / Firm expense. |
+| Expense | Despesa (Cliente / Escritório) | Gasto (de cliente / del estudio) | en: *Expense* (GLOSSARY: Expense; "disbursement" and "client cost" are avoided, `docs/specs/expenses.md` §2). LegalDesk 12's *Despesa de Escritório* is a firm's own cost, a Payables record (en: Firm expense), not an Expense. |
 | Expense type | Tipo de Despesa | Tipo de gasto | |
 | Mileage / route | Quilometragem / Localidade / Ida e Volta | Kilometraje / trayecto / ida y vuelta | en: mileage (miles in the US). |
 | Expense classification | Classificação de Despesa | Clasificación contable del gasto | en: GL expense category. |

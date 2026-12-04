@@ -97,6 +97,23 @@ No mês 2, um escritório novo consegue operar todo o ciclo de receita e o núcl
 
 O que define "pronto" no MVP: um escritório fictício de teste completa o Setup Checklist e emite sua primeira Invoice com NFS-e válida em homologação, sem ajuda humana.
 
+### Marcos do faturamento (linha de base de 30/11/2026, revista em 04/12/2026)
+
+A linha de faturamento acima é entregue por etapas. Uma data quer dizer "na main, CI verde, revisado". Cada etapa inclui sua Pre-load do SISJURI v11 / LegalDesk 12 e uma verificação de paridade com o legado na base legada sintética; a paridade com dados reais depende do ambiente de referência isolado (ADR-0015, ADR-0025).
+
+| # | Marco | Linha de base | Agora |
+| --- | --- | --- | --- |
+| M1 | Tabelas de honorários e valorização, Pre-load das tabelas, paridade da valorização | ~4–5/12/2026 | Concluído em 01/12/2026 |
+| M2 | Pré-faturas por hora e honorário fixo, revisão por caso, Pre-load das Regras de faturamento, Parity Report v1 | ~10–12/12 | Em andamento |
+| M3 | Todos os Tipos de honorário conhecidos (Misto, Valor mínimo, limites, parcelas, correção monetária, conversão de moeda), com migração e paridade | ~18–20/12 | Em andamento; êxito adiado pelo dono do produto |
+| M4 | Lotes de pré-faturas (em segundo plano, agendáveis) | ~22/12 | Núcleo na main |
+| M5 | Minuta → Fatura (continuidade da numeração, documento, cancelamento e reemissão), Pre-load do histórico de faturas, paridade dos totais | ~29–30/12 | Em andamento |
+| **5b** | **Despesas** (`docs/specs/expenses.md`): lançamentos de despesa em Tempo e despesas, Tipos de despesa com classe reembolsável ou tributável por unidade do escritório, faturadas na mesma pré-fatura e fatura por padrão (separadas quando a regra de faturamento pede), faixa de numeração só de despesas, revisão das linhas de despesa, Pre-load das despesas do legado e paridade dos totais de despesa faturados | — | **Incluído em 04/12/2026**: ~1,5–2 semanas depois do M5 (início a meados de janeiro de 2027) |
+| M6 | NFS-e Padrão Nacional (+ São Paulo) em homologação | ~meados de jan/2027 | **~1 semana depois** (~fim de janeiro de 2027), após o 5b, porque as despesas tributáveis mudam a base da NFS-e. Dependências externas: certificado, inscrição municipal |
+| M7 | Boleto/PIX, baixa, migração dos títulos em aberto | ~fim de jan/2027 | Sem mudança: não espera o M6 (precisa das faturas emitidas do M5, não da NFS-e), então corre em paralelo com o M6 |
+
+A paridade com os dados reais dos pilotos continua na prontidão dos pilotos (mês 3).
+
 ## Módulo Jurídico e motor de configuração
 
 O módulo Jurídico é o mais usado e o mais configurado do LegalDesk 12. Por isso a flexibilidade dele vira o motor de configuração da plataforma inteira, construído na fundação (ADR-0019, ADR-0020).

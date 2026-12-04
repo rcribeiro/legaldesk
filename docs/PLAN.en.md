@@ -101,6 +101,23 @@ In month 2 a new firm runs its whole revenue cycle and legal core alone, guided 
 
 MVP "done" means: a test firm completes the Setup Checklist and issues its first Invoice with a valid NFS-e in the tax authority's test environment, with no human help.
 
+### Billing milestones (baseline of 2026-11-30, re-baselined 2026-12-04)
+
+The billing row above is delivered in steps. A date means "on main, CI green, reviewed". Each step includes its Pre-load from SISJURI v11 / LegalDesk 12 and a parity check against the legacy on the synthetic legacy database; parity on real data needs the locked-down reference environment (ADR-0015, ADR-0025).
+
+| # | Milestone | Baseline | Now |
+| --- | --- | --- | --- |
+| M1 | Rates and valuation, Pre-load of fee tables, valuation parity | ~4–5 Dec 2026 | Done 1 Dec 2026 |
+| M2 | Pre-bills for hourly and fixed fees, review by Matter, Pre-load of Billing Arrangements, Parity Report v1 | ~10–12 Dec | In progress |
+| M3 | Every known Fee Type (Misto, Valor mínimo, caps, instalments, monetary correction, currency conversion) and its migration and parity | ~18–20 Dec | In progress; success fees deferred by the owner |
+| M4 | Pre-bill Batches (background, schedulable) | ~22 Dec | Core on main |
+| M5 | Draft Invoice → Invoice (numbering continuity, document, cancel and reissue), invoice history Pre-load, invoice-total parity | ~29–30 Dec | In progress |
+| **5b** | **Expenses** (`docs/specs/expenses.md`): expense entries in Time & Expense, Expense Types with a reimbursable or taxable class per Office, billed on the same Pre-bill and Invoice by default (separately when the arrangement says so), expenses-only numbering band, review of expense lines, Pre-load of the legacy expenses and parity of the billed expense totals | — | **Added 4 Dec 2026**: ~1.5–2 weeks after M5 (early to mid-January 2027) |
+| M6 | NFS-e Padrão Nacional (+ São Paulo) in the tax authority's test environment | ~mid-Jan 2027 | **~1 week later** (~late January 2027), after 5b, because the taxable expenses change the NFS-e base. External: certificate, municipal registration |
+| M7 | Boleto/PIX, settlement, migration of open receivables | ~late Jan 2027 | Unchanged: it does not wait for M6 (it needs issued Invoices from M5, not the NFS-e), so it runs in parallel with M6 |
+
+Parity on the pilots' real data stays at pilot readiness (month 3).
+
 ## Legal module and configuration engine
 
 The Legal module is LegalDesk 12's most used and most configured area. Its flexibility becomes the configuration engine of the whole platform, built in the foundation (ADR-0019, ADR-0020).
