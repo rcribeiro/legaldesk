@@ -139,6 +139,8 @@ export function useKeysetUrl() {
     after,
     /** "&after=…" for the API call (with "&count=true" when the first page's counts aren't known), or nothing on the first page. */
     api: after ? `&after=${encodeURIComponent(after)}${summary ? "" : "&count=true"}` : "",
+    /** A later page whose first page's counts aren't known (opened from a link): its API call should ask `count=true`. */
+    needsCount: after !== "" && !summary,
     /** The first row's place (1-based). */
     from,
     hasPrevious: after !== "",
