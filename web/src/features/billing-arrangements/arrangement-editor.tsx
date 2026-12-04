@@ -616,22 +616,22 @@ export function ArrangementEditor() {
               ))}
             </Select>
           </Field>
-          <Field
-            id="arrangement-billing-office"
-            label={m.billingOffice}
-            required
-            error={errors.billingOfficeId}
-            help={m.billingOfficeHelp}
-          >
-            <div data-tour="arrangement-billing-office">
+          {/* The tour anchor wraps the Field: Field gives its id and aria wiring to its direct child, the picker. */}
+          <div data-tour="arrangement-billing-office">
+            <Field
+              id="arrangement-billing-office"
+              label={m.billingOffice}
+              required
+              error={errors.billingOfficeId}
+              help={m.billingOfficeHelp}
+            >
               <ReferencePicker
-                id="arrangement-billing-office"
                 list="offices"
                 value={settings.billingOffice}
                 onPick={(billingOffice) => setSettings({ ...settings, billingOffice })}
               />
-            </div>
-          </Field>
+            </Field>
+          </div>
           <Field id="arrangement-currency" label={m.currency} required error={errors.currency} help={m.currencyHelp}>
             <CurrencyPicker value={settings.currency} onChange={(currency) => setSettings({ ...settings, currency })} />
           </Field>
