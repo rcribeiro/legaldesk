@@ -236,6 +236,7 @@ export function PayorDetails({
         <PayorPaymentTerms
           index={index}
           value={overrides.paymentTerms}
+          officeId={overrides.billingOffice?.id ?? null}
           onChange={(paymentTerms) => onOverrides({ ...overrides, paymentTerms })}
         />
         {[

@@ -46,7 +46,7 @@ Um pagador pode ser faturado por **outro escritório** que não o da regra: abra
 
 Cada pré-fatura guarda, na geração, o escritório de cada pagador. Mudar o escritório do pagador depois vale só para as próximas pré-faturas: ao cancelar as minutas para ajustar e emitir de novo, cada pagador continua na série que a pré-fatura guardou.
 
-Nas regras trazidas do SISJURI, o escritório próprio de um pagador do caso mãe (o escritório do pagador no cadastro de vários pagadores do caso) vira o escritório faturador desse pagador. Se esse escritório não foi trazido, o pagador fica com o escritório da regra, com uma pendência de cadastro nos casos do grupo, e a virada espera até o escritório ser trazido e a carga rodar de novo.
+Nas regras trazidas do SISJURI, o escritório próprio de um pagador do caso mãe (o escritório do pagador no cadastro de vários pagadores do caso) vira o escritório faturador desse pagador. Se esse escritório não foi trazido, o pagador fica com o escritório da regra, com uma pendência de cadastro nos casos do grupo, e a virada espera até o escritório ser trazido e a carga rodar de novo. A virada também espera quando um caso filho de um agrupamento tinha no SISJURI um pagador próprio faturado por outro escritório: aqui o caso filho é faturado com os pagadores da regra do caso mãe, e o caso filho recebe uma pendência de cadastro para a equipe da migração decidir.
 
 ## Moeda
 

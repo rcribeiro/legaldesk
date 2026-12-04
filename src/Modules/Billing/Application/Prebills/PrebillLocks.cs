@@ -74,14 +74,16 @@ internal static class PrebillLocks
     }
 
     /// <summary>
-    /// PostgreSQL 55P03 <c>lock_not_available</c>; Oracle ORA-30006 (WAIT timed out), ORA-00054 (NOWAIT) or ORA-00060 (deadlock: Oracle
+    /// PostgreSQL 55P03 <c>lock_not_available</c> or 40P01 <c>deadlock_detected</c> (an issue of Payors in several offices holds
+    /// several series rows, and a writer that touches several series in one save, such as a Pre-load re-run, may meet them in another
+    /// order: the transaction is rolled back and the unit refused <c>busy</c>, invoices.md §3.3); Oracle ORA-30006 (WAIT timed out), ORA-00054 (NOWAIT) or ORA-00060 (deadlock: Oracle
     /// locks the rows of one <c>FOR UPDATE</c> in no guaranteed order, so two multi-section writes can meet out of order; §3.8.8).
     /// </summary>
     public static bool IsLockTimeout(Exception e)
     {
         for (var x = e; x is not null; x = x.InnerException)
         {
-            if (x is DbException db && (db.SqlState == "55P03" || db.Message.Contains("ORA-30006", StringComparison.Ordinal) || db.Message.Contains("ORA-00054", StringComparison.Ordinal) || db.Message.Contains("ORA-00060", StringComparison.Ordinal)))
+            if (x is DbException db && (db.SqlState is "55P03" or "40P01" || db.Message.Contains("ORA-30006", StringComparison.Ordinal) || db.Message.Contains("ORA-00054", StringComparison.Ordinal) || db.Message.Contains("ORA-00060", StringComparison.Ordinal)))
             {
                 return true;
             }

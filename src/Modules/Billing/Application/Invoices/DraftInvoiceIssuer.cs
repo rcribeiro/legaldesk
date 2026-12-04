@@ -89,9 +89,10 @@ internal sealed class DraftInvoiceIssuer(
             }
 
             var current = await db.IssueRequests.FirstAsync(r => r.Id == request.Id, ct);
-            if (refusal is null && numbers is [var first, ..])
+            if (refusal is null && numbers.Count > 0)
             {
-                unit.Issued(issuanceId!.Value, first, numbers[^1]);
+                var (first, last) = InvoiceNumbering.Range(numbers);
+                unit.Issued(issuanceId!.Value, first, last);
             }
             else
             {
@@ -139,7 +140,7 @@ internal sealed class DraftInvoiceIssuer(
     }
 
     /// <summary>One Pre-bill. Returns its Issuance, the refusal code (null when issued) and the numbers taken.</summary>
-    internal async Task<(Guid? Issuance, string? Refusal, IReadOnlyList<long> Numbers)> RunUnitAsync(Guid requestId, string user, IssueRequestUnit unit, CancellationToken ct)
+    internal async Task<(Guid? Issuance, string? Refusal, IReadOnlyList<(long Number, Guid SeriesId)> Numbers)> RunUnitAsync(Guid requestId, string user, IssueRequestUnit unit, CancellationToken ct)
     {
         Guid? issuanceId = null;
         try
@@ -154,7 +155,10 @@ internal sealed class DraftInvoiceIssuer(
             {
                 // A run that died after its commit: the Drafts of this request's Issuance are the unit's result.
                 var done = started.IssuanceId!.Value;
-                return (done, null, await db.DraftInvoices.AsNoTracking().Where(d => d.IssuanceId == done).OrderBy(d => d.Number).Select(d => d.Number).ToListAsync(ct));
+                // In Payor order, as the commit took them (numbers of several series do not sort together).
+                var drafts = await db.DraftInvoices.AsNoTracking().Where(d => d.IssuanceId == done).OrderBy(d => d.PayorPosition)
+                    .Select(d => new { d.Number, d.SeriesId }).ToListAsync(ct);
+                return (done, null, drafts.Select(d => (d.Number, d.SeriesId)).ToList());
             }
 
             var startedId = started.IssuanceId!.Value;
@@ -431,7 +435,7 @@ internal sealed class DraftInvoiceIssuer(
         return new Prepared(null, prebill.Currency, drafts);
     }
 
-    private sealed record Committed(string? Refusal, IReadOnlyList<long> Numbers);
+    private sealed record Committed(string? Refusal, IReadOnlyList<(long Number, Guid SeriesId)> Numbers);
 
     /// <summary>
     /// Step 6, the only transaction that matters (levels 2, 3, 8, 9 in that order; ≤ 1 s): the state and generation checked again under
@@ -469,22 +473,11 @@ internal sealed class DraftInvoiceIssuer(
         // Each Payor's Draft in its own office's series (§3.3; SISJURI pd_multipayer numbers a Payor billed from another office in that
         // office's series): one take per office, consecutive numbers in Payor order within it, the series rows locked in office order (level
         // 9, "(office, document, kind)"), all in this one transaction, so a refusal of any office rolls back every counter.
-        var numbers = new long[prepared.Drafts.Count];
-        var seriesOf = new InvoiceNumberingSeries[prepared.Drafts.Count];
-        foreach (var office in prepared.Drafts.Select(d => d.OfficeId).Distinct().Order())
+        var (numbers, seriesOf, refusal) = await PrebillLocks.GuardAsync(() =>
+            InvoiceNumbering.TakeManyAsync(db, prepared.Drafts.Select(d => d.OfficeId).ToList(), choice, user, now, ct));
+        if (refusal is not null)
         {
-            var positions = Enumerable.Range(0, prepared.Drafts.Count).Where(i => prepared.Drafts[i].OfficeId == office).ToList();
-            var (taken, series, refusal) = await PrebillLocks.GuardAsync(() => InvoiceNumbering.TakeAsync(db, office, choice, positions.Count, user, now, ct));
-            if (refusal is not null || series is null)
-            {
-                return new(refusal?.Code ?? "no-series", []);
-            }
-
-            for (var k = 0; k < positions.Count; k++)
-            {
-                numbers[positions[k]] = taken[k];
-                seriesOf[positions[k]] = series;
-            }
+            return new(refusal.Code, []);
         }
 
         await AtAsync(TestPoint.AfterTake, prebillId);
@@ -503,7 +496,9 @@ internal sealed class DraftInvoiceIssuer(
         // The unit's outcome and the request's count go with the Drafts: committed together or not at all.
         var issuedUnit = await db.IssueRequestUnits.FirstAsync(u => u.RequestId == unit.RequestId && u.Seq == unit.Seq, ct);
         var request = await db.IssueRequests.FirstAsync(r => r.Id == unit.RequestId, ct);
-        issuedUnit.Issued(issuanceId, numbers[0], seriesOf.Select(x => x.Id).Distinct().Count() == 1 ? numbers[^1] : null);
+        var taken = numbers.Select((n, i) => (n, seriesOf[i].Id)).ToList();
+        var (firstNumber, lastNumber) = InvoiceNumbering.Range(taken);
+        issuedUnit.Issued(issuanceId, firstNumber, lastNumber);
         request.Count(IssueUnitOutcome.Issued);
         await db.SaveChangesAsync(ct);
         db.PrebillEvents.Add(PrebillEvent.Record(prebillId, PrebillEventKind.DraftsIssued, user, now, prebill.Version, null,
@@ -512,7 +507,7 @@ internal sealed class DraftInvoiceIssuer(
         await AtAsync(TestPoint.AfterSave, prebillId);
         await transaction.CommitAsync(ct);
         await AtAsync(TestPoint.AfterCommit, prebillId);
-        return new(null, numbers);
+        return new(null, taken);
     }
 
     /// <summary>

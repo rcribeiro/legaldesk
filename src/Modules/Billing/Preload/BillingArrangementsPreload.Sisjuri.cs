@@ -54,7 +54,7 @@ internal sealed partial class BillingArrangementsPreload
         .. Columns("RCR.PASTA", "COD_CLIENTE", "PASTA", "PASTAMAEFILHO", "CONTRATO", "PASTABELADO", "PASTADESPESA", "COBRARTABELADO", "DESPESAS", "DESCPADRAO",
             "COD_ENDERECO", "MOEDA", "TITULO", "TPCOBHORA", "TPCOBFIXO", "TPCOBNCOBRAR", "TIPOCOBEXCE", "EXCEDENTEFIXO", "VALORLIMITEHORA", "PERCOBEXCEDENTE",
             "LIMHORADESC", "VALORBASE", "VALORATUALIZADO", "MOEDALIMITEHORA", "SALDOINICIALHORA", "VALORLIMITEFAT", "ENC_HONOR", "ENC_DESP", "ORGNCODIG"),
-        // ORGNCODIG: the mother's Payor's own billing office (spec §8); a child's own rows are only compared (payor-billing-office-differs).
+        // ORGNCODIG: the mother's Payor's own billing office (spec §8); a child's own rows are only compared (payor-billing-office-differs, a Problem).
         .. Columns("SSJR.CAD_MULTIPAYER_PASTA", "COD_CLIENTE", "PASTA", "COD_ENDERECO", "PERCENTUAL", "ORGNCODIG"),
         .. Columns("RCR.COPIAFATURA", "CFANCODCLIENTE", "CFANCODPASTA", "CFANCODENDERECO"),
         // SISJURI's instalments (prebill-emission.md §6.1.1); DATAATUALIZACAO, TIPO_FATURA and EXITO's success-fee rows wait for milestone 3.
@@ -316,8 +316,9 @@ internal sealed partial class BillingArrangementsPreload
             // billing-office-not-migrated; and payor-billing-office-differs, which holds the Cutover, owner decision 2026-12-04), with the
             // Data Issue on every member (the mother's Payors are the arrangement's). In a mother/child group, which SISJURI billed Caso by
             // Caso with each one's own Payors, a child's own row whose office differs from the one its Payor bills from here (the mother's row
-            // for the same address, else the mother's office) is only flagged on that child: the child bills with the mother's Payors
-            // (owner decision 2026-12-01; billing-arrangements.md §10 question 3).
+            // for the same address, else the mother's office) can't be represented either: the child bills with the mother's Payors (owner
+            // decision 2026-12-01), so that Payor's documents for the child would take another office's series. Also a Problem (owner
+            // decision 2026-12-04), with the Data Issue on that child.
             static string Show((string Address, long Office) p) => $"{p.Address}:ORGNCODIG={p.Office.ToString(CultureInfo.InvariantCulture)}";
             var motherRows = payorOffices.GetValueOrDefault(group.Mother.Key) ?? [];
             var unmapped = new List<string>();
@@ -329,6 +330,8 @@ internal sealed partial class BillingArrangementsPreload
                 }
             }
 
+            var childDiffers = false;
+
             foreach (var member in group.Members)
             {
                 var values = unmapped;
@@ -336,7 +339,9 @@ internal sealed partial class BillingArrangementsPreload
                 {
                     var childRows = (payorOffices.GetValueOrDefault(member.Key) ?? [])
                         .Where(r => r.Office != (motherRows.Where(m => m.Address == r.Address).Select(m => (long?)m.Office).FirstOrDefault() ?? group.Mother.BillingOffice));
-                    values = [.. unmapped.Concat(childRows.Select(Show)).Distinct(StringComparer.Ordinal)];
+                    var childOwn = childRows.Select(Show).ToList();
+                    childDiffers |= childOwn.Count > 0;
+                    values = [.. unmapped.Concat(childOwn).Distinct(StringComparer.Ordinal)];
                 }
 
                 if (values.Count > 0)
@@ -345,7 +350,7 @@ internal sealed partial class BillingArrangementsPreload
                 }
             }
 
-            if (unmapped.Count > 0)
+            if (unmapped.Count > 0 || childDiffers)
             {
                 report.Problem(MatterPayorIssues.PayorBillingOfficeDiffers, group.Mother.Key);
             }

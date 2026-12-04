@@ -46,7 +46,7 @@ A un pagador lo puede facturar **otra oficina** que no sea la del acuerdo: abre 
 
 Cada prefactura guarda, al generarse, la oficina de cada pagador. Cambiar después la oficina de un pagador vale solo para las próximas prefacturas: al cancelar los borradores para ajustar y emitirlos de nuevo, cada pagador sigue en la serie que guardó la prefactura.
 
-En los acuerdos traídos de SISJURI, la oficina propia de un pagador del asunto principal (la oficina del pagador en el registro de varios pagadores del asunto) pasa a ser la oficina de facturación de ese pagador. Si esa oficina no se trajo, el pagador queda con la oficina del acuerdo, los asuntos del grupo reciben un pendiente de datos y el cambio de sistema espera hasta que la oficina se traiga y la precarga se ejecute de nuevo.
+En los acuerdos traídos de SISJURI, la oficina propia de un pagador del asunto principal (la oficina del pagador en el registro de varios pagadores del asunto) pasa a ser la oficina de facturación de ese pagador. Si esa oficina no se trajo, el pagador queda con la oficina del acuerdo, los asuntos del grupo reciben un pendiente de datos y el cambio de sistema espera hasta que la oficina se traiga y la precarga se ejecute de nuevo. El cambio de sistema también espera cuando un asunto hijo de un grupo tenía en SISJURI un pagador propio facturado por otra oficina: aquí el asunto hijo se factura con los pagadores del acuerdo del asunto principal, y el asunto hijo recibe un pendiente de datos para que el equipo de migración decida.
 
 ## Moneda
 

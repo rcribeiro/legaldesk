@@ -46,7 +46,7 @@ A payor can be billed from **an office other than the arrangement's**: open the 
 
 Each pre-bill keeps every payor's office as it was when the pre-bill was generated. Changing a payor's office later applies to the next pre-bills only: when the drafts are canceled to adjust and issued again, each payor stays in the series the pre-bill kept.
 
-For arrangements brought over from SISJURI, the own office of a payor of the lead matter (the payor's office in the matter's multi-payor record) becomes that payor's billing office. If that office wasn't brought over, the payor keeps the arrangement's office, the group's matters get a data issue, and the cutover waits until the office is brought over and the pre-load runs again.
+For arrangements brought over from SISJURI, the own office of a payor of the lead matter (the payor's office in the matter's multi-payor record) becomes that payor's billing office. If that office wasn't brought over, the payor keeps the arrangement's office, the group's matters get a data issue, and the cutover waits until the office is brought over and the pre-load runs again. The cutover also waits when a child matter of a group had, in SISJURI, a payor of its own billed from another office: here the child matter is billed with the payors of the lead matter's arrangement, and the child matter gets a data issue for the migration team to decide.
 
 ## Currency
 

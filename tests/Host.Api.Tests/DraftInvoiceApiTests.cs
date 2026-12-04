@@ -382,7 +382,9 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
         Assert.Equal([(1, 731L, o1), (1, 732L, o1), (2, 5001L, o2), (2, 5002L, o2)], await DraftsAsync(s, prebill));
         Assert.Equal((733L, 5003L), await DraftCountersAsync(s, o1, o2));
 
-        // A third office without a draft series: the preview says so and the issue takes no number in any office.
+        // A third office without a draft series: the preview says so and the issue takes no number in any office. Office ids are UUID v7,
+        // so this later office sorts after o1 in InvoiceNumbering.OfficeOrder: o1's series is taken first and then rolled back with the
+        // refusal, which is what the unchanged counters below prove.
         var o3 = Guid.Parse((string)(await s.Admin.PostAsJsonAsync("/api/reference-lists/offices", new { code = "TST-OF3", name = "Unidade fictícia 3" }, ct)
             .OkAsync(ct, HttpStatusCode.Created))["id"]!);
         var other = await TwoPayorArrangementAsync(s, "Outro contrato");
@@ -396,6 +398,84 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
         Assert.Equal("no-series", (string)(await diego.GetFromJsonAsync<JsonObject>($"/api/invoice-jobs/{job}", ct))!["units"]![0]!["code"]!);
         Assert.Equal((733L, 5003L), await DraftCountersAsync(s, o1, o2));
         Assert.Empty(await DraftsAsync(s, refused));
+    }
+
+    /// <summary>
+    /// Three Payors whose offices are not adjacent (invoices.md §3.3): the first bills from the arrangement's office, the second from
+    /// another, the third has the arrangement's office as an explicit override. Each office's Drafts take consecutive numbers in Payor
+    /// order, and an override equal to the arrangement's office lands in the same series as no override: 731, 5001, 732.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task Payors_of_one_office_take_consecutive_numbers_in_Payor_order_even_when_another_office_is_between_them()
+    {
+        var s = await SetupAsync("di_payor_office_order");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var diego = s.As("diego.billing");
+        var (o1, o2) = (Guid.Parse(s.Office), await SecondOfficeAsync(s, firstNumber: 5001));
+        var third = await ThirdPayorAsync(s);
+        var arrangement = await PayorsArrangementAsync(s, "Contrato com três pagadores", [(s.ClientPerson, 40m, null), (s.HoldingPerson, 35m, o2), (third, 25m, o1)]);
+
+        var prebill = (await GenerateAsync(s, [arrangement]))[0];
+        await ConcludeAllAsync(s, prebill);
+        ct.ThrowIfCancellationRequested();
+        await ForwardAndIssueAsync(s, diego, prebill);
+        Assert.Equal([(1, 731L, o1), (2, 5001L, o2), (3, 732L, o1)], await DraftsAsync(s, prebill));
+        Assert.Equal((733L, 5002L), await DraftCountersAsync(s, o1, o2));
+    }
+
+    /// <summary>
+    /// Two Pre-bills whose Payors bill from the same two offices in opposite Payor order, issued by two workers at the same moment: the
+    /// series rows are always locked in <c>InvoiceNumbering.OfficeOrder</c>, never in Payor order, so one waits for the other instead of
+    /// deadlocking (a deadlock would end one unit <c>busy</c>), and each office's numbers stay gapless.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task Two_Pre_bills_with_Payor_offices_in_opposite_order_issued_together_both_issue_gapless()
+    {
+        var s = await SetupAsync("di_payor_office_cross");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var diego = s.As("diego.billing");
+        var elisa = s.As("elisa.billingadmin");
+        var (o1, o2) = (Guid.Parse(s.Office), await SecondOfficeAsync(s, firstNumber: 5001));
+        var forward = await PayorsArrangementAsync(s, "Contrato em ordem", [(s.ClientPerson, 60m, o1), (s.HoldingPerson, 40m, o2)]);
+        var backward = await PayorsArrangementAsync(s, "Contrato invertido", [(s.ClientPerson, 60m, o2), (s.HoldingPerson, 40m, o1)]);
+        var p = await GenerateAsync(s, [forward, backward]);
+        foreach (var prebill in p)
+        {
+            await ConcludeAllAsync(s, prebill);
+            await PostAsync(diego, $"/api/prebills/{prebill}/forward", new { version = await VersionAsync(s, prebill) }, HttpStatusCode.OK);
+        }
+
+        // Both units reach the take before either starts it.
+        var arrived = p.ToDictionary(id => id, _ => new TaskCompletionSource());
+        DraftInvoiceIssuer.AtForTests = async (point, id) =>
+        {
+            if (point == DraftInvoiceIssuer.TestPoint.BeforeTake && arrived.TryGetValue(id, out var mine))
+            {
+                mine.TrySetResult();
+                await Task.WhenAll(arrived.Values.Select(a => a.Task)).WaitAsync(TimeSpan.FromSeconds(60), ct);
+            }
+        };
+        try
+        {
+            await IssueAsync(diego, p[0]);
+            await IssueAsync(elisa, p[1]);
+            await RunJobsAsync(s);
+        }
+        finally
+        {
+            DraftInvoiceIssuer.AtForTests = null;
+        }
+
+        var (first, second) = (await DraftsAsync(s, p[0]), await DraftsAsync(s, p[1]));
+        var drafts = first.Concat(second).ToList();
+        Assert.Equal(4, drafts.Count);
+        Assert.Equal([731L, 732L], drafts.Where(d => d.Item3 == o1).Select(d => d.Item2).Order());
+        Assert.Equal([5001L, 5002L], drafts.Where(d => d.Item3 == o2).Select(d => d.Item2).Order());
+        Assert.Equal([(1, o1), (2, o2)], first.Select(d => (d.Item1, d.Item3)));
+        Assert.Equal([(1, o2), (2, o1)], second.Select(d => (d.Item1, d.Item3)));
+        Assert.Equal((733L, 5003L), await DraftCountersAsync(s, o1, o2));
     }
 
     /// <summary>
@@ -732,6 +812,34 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
             discounts = new object[] { new { label = "Desconto contratual", kind = "Percentage", value = 10m } },
         }, ct).OkAsync(ct);
         await EntriesAsync(s, matter, 5, 300);
+        return (string)arrangement["id"]!;
+    }
+
+    /// <summary>A third Client's Person, with an address, to be a Payor.</summary>
+    private static async Task<string> ThirdPayorAsync(Setup s)
+    {
+        var client = await s.Admin.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Terceira Fictícia Ltda", taxId = "11.444.777/0001-61", addresses = new[] { new { street = "Praça Exemplo", municipalityCode = "3550308", main = true } } },
+        }, s.Ct).OkAsync(s.Ct, HttpStatusCode.Created);
+        return (string)client["person"]!["id"]!;
+    }
+
+    /// <summary>A Matter of the office on its own arrangement, with these Payors (in this order) and their own billing offices, and time to bill.</summary>
+    private static async Task<string> PayorsArrangementAsync(Setup s, string title, (string Person, decimal Share, Guid? Office)[] payors)
+    {
+        var matter = await Id(s.Admin.PostAsJsonAsync("/api/matters", new { clientId = s.Client, title, openedOn = "2026-01-05", officeId = s.Office }, s.Ct), s.Ct);
+        var arrangement = await s.Admin.OwnArrangementAsync(matter, s.Ct);
+        await s.Admin.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", new
+        {
+            version = (int)arrangement["version"]!,
+            name = (string)arrangement["name"]!,
+            feeTypeId = (string?)arrangement["feeType"]?["id"],
+            currency = (string)arrangement["currency"]!,
+            invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
+            payors = payors.Select(p => new { personId = p.Person, share = p.Share, overrides = new { billingOfficeId = p.Office } }).ToArray(),
+        }, s.Ct).OkAsync(s.Ct);
+        await EntriesAsync(s, matter, 2, 60);
         return (string)arrangement["id"]!;
     }
 

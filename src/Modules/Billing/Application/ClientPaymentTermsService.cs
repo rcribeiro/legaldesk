@@ -44,6 +44,8 @@ internal sealed class ClientPaymentTermsService(
     /// <summary>
     /// The billing office whose calendar (<c>IBusinessDays.GetAsync(officeId)</c>) counts an arrangement's due dates (invoices.md §3.5): the
     /// arrangement's own (billing-arrangements.md §1), which each Pre-bill freezes at generation. Null when it has none: the firm's calendar.
+    /// A Payor with its own billing office counts on that office's calendar instead (§3.3): the editor passes the office it has in the
+    /// form straight to <c>/api/business-days</c> (web <c>PaymentTermsOffice</c>), since it may not be saved yet.
     /// </summary>
     internal static Task<Guid?> BillingOfficeAsync(BillingDbContext db, Guid arrangementId, CancellationToken ct) =>
         db.Arrangements.AsNoTracking().Where(a => a.Id == arrangementId).Select(a => a.BillingOfficeId).FirstOrDefaultAsync(ct);

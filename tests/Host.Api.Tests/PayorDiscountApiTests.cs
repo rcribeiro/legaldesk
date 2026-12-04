@@ -59,7 +59,10 @@ public sealed class PayorDiscountApiTests(DatabaseFixture database)
         var client = await ClientAsync(api, "Empresa Fictícia Ltda", "11.222.333/0001-81", ct);
         var holdingPerson = (string)(await api.PostAsJsonAsync("/api/persons", new { kind = "Company", name = "Fictícia Holding S.A.", taxId = "12.ABC.345/01DE-35" }, ct)
             .OkAsync(ct, HttpStatusCode.Created))["id"]!;
-        var matter = await api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = (string)client["id"]!, title = "Consultoria Fictícia" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var office = await StaffReferences.OfficeAsync(api);
+        var otherOffice = (string)(await api.PostAsJsonAsync("/api/reference-lists/offices", new { code = "TST-OF2", name = "Unidade fictícia 2" }, ct)
+            .OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        var matter = await api.PostAsJsonAsync("/api/matters", new { officeId = office, clientId = (string)client["id"]!, title = "Consultoria Fictícia" }, ct).OkAsync(ct, HttpStatusCode.Created);
         var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
         var saved = await api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", new
         {
@@ -70,14 +73,15 @@ public sealed class PayorDiscountApiTests(DatabaseFixture database)
             invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
             payors = new object[]
             {
-                new { personId = (string)client["person"]!["id"]!, share = 60m, overrides = new { discount = 5m } },
-                new { personId = holdingPerson, share = 40m, overrides = new { discount = 20m } },
+                new { personId = (string)client["person"]!["id"]!, share = 60m, overrides = new { discount = 5m, billingOfficeId = office } },
+                new { personId = holdingPerson, share = 40m, overrides = new { discount = 20m, billingOfficeId = otherOffice } },
             },
             discounts = new object[] { new { label = "Desconto antigo", kind = "Percentage", value = 10m, toMonth = "2020-01-01" } },
         }, ct).OkAsync(ct);
         Assert.Equal((5m, "Payor"), ((decimal)saved["payors"]![0]!["effective"]!["discount"]!["percent"]!, (string)saved["payors"]![0]!["effective"]!["discount"]!["origin"]!));
 
-        // The holding's Person is merged into the Client's: the survivor keeps its own 5%, the 20% is recorded as discarded.
+        // The holding's Person is merged into the Client's: the survivor keeps its own 5% and its own billing office; the 20% and the other
+        // office are recorded as discarded.
         await api.PostAsJsonAsync("/api/persons/merge", new
         {
             keepId = (string)client["person"]!["id"]!,
@@ -86,9 +90,11 @@ public sealed class PayorDiscountApiTests(DatabaseFixture database)
         }, ct).OkAsync(ct);
         var after = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}", ct))!;
         var payor = Assert.Single(after["payors"]!.AsArray())!;
-        Assert.Equal((100m, 5m), ((decimal)payor["share"]!, (decimal)payor["overrides"]!["discount"]!));
+        Assert.Equal((100m, 5m, office), ((decimal)payor["share"]!, (decimal)payor["overrides"]!["discount"]!, (string)payor["overrides"]!["billingOfficeId"]!));
         var history = (await api.GetFromJsonAsync<JsonArray>($"/api/billing-arrangements/{arrangement["id"]}/history", ct))!;
-        Assert.Contains("discount 20.00% of the merged Payor discarded", (string)history.First(h => (string)h!["kind"]! == "PayorsMerged")!["detail"]!);
+        var merged = (string)history.First(h => (string)h!["kind"]! == "PayorsMerged")!["detail"]!;
+        Assert.Contains("discount 20.00% of the merged Payor discarded", merged);
+        Assert.Contains($"billing office {otherOffice} of the merged Payor discarded; kept {office}", merged);
 
         // Without its own discount, a Payor inherits nothing: the only standard discount has ended.
         var current = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}", ct))!;

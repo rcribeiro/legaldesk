@@ -8,3 +8,11 @@ import { createContext, useContext } from "react";
 export const PaymentTermsArrangement = createContext<string | null>(null);
 
 export const usePaymentTermsArrangement = () => useContext(PaymentTermsArrangement);
+
+/**
+ * A Payor's own billing office, as the form has it (docs/specs/invoices.md §3.5: that Payor's due dates count business days on its
+ * office's calendar). Null: no own office, the arrangement's calendar from GET /api/payment-terms/rules applies.
+ */
+export const PaymentTermsOffice = createContext<string | null>(null);
+
+export const usePaymentTermsOffice = () => useContext(PaymentTermsOffice);

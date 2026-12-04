@@ -17,6 +17,47 @@ public sealed record NumberingRefusal(string Code, Guid? SeriesId);
 internal static class InvoiceNumbering
 {
     /// <summary>
+    /// Level 9's single office order: .NET <see cref="Guid.CompareTo(Guid)"/> of the office ids, ascending, in memory. Never a database
+    /// <c>ORDER BY</c>: PostgreSQL's uuid and Oracle's RAW(16) sort the same ids differently. Every caller that locks more than one
+    /// office's series takes them through <see cref="TakeManyAsync"/>, which uses it (invoices.md §3.3).
+    /// </summary>
+    public static readonly IComparer<Guid> OfficeOrder = Comparer<Guid>.Default;
+
+    /// <summary>
+    /// Numbers for documents of several offices in one transaction (one per Payor, in Payor order): one <see cref="TakeAsync"/> per
+    /// distinct office in <see cref="OfficeOrder"/>, consecutive numbers within an office in the documents' order. The first refusal
+    /// returns at once and the caller rolls the transaction back, so no office's counter moves.
+    /// </summary>
+    /// <returns>Each document's number and series, by position; or the refusal.</returns>
+    public static async Task<(long[] Numbers, InvoiceNumberingSeries[] Series, NumberingRefusal? Refusal)> TakeManyAsync(
+        BillingDbContext db, IReadOnlyList<Guid> officeOf, SeriesChoiceInput choice, string user, DateTimeOffset now, CancellationToken ct)
+    {
+        var numbers = new long[officeOf.Count];
+        var seriesOf = new InvoiceNumberingSeries[officeOf.Count];
+        foreach (var office in officeOf.Distinct().Order(OfficeOrder))
+        {
+            var positions = Enumerable.Range(0, officeOf.Count).Where(i => officeOf[i] == office).ToList();
+            var (taken, series, refusal) = await TakeAsync(db, office, choice, positions.Count, user, now, ct);
+            if (refusal is not null || series is null)
+            {
+                return ([], [], refusal ?? new("no-series", null));
+            }
+
+            for (var k = 0; k < positions.Count; k++)
+            {
+                numbers[positions[k]] = taken[k];
+                seriesOf[positions[k]] = series;
+            }
+        }
+
+        return (numbers, seriesOf, null);
+    }
+
+    /// <summary>A unit's first number and, when every document took the same series, its last (null across series, invoices.md §3.4.2).</summary>
+    public static (long First, long? Last) Range(IReadOnlyList<(long Number, Guid SeriesId)> documents) =>
+        (documents[0].Number, documents.Select(d => d.SeriesId).Distinct().Count() == 1 ? documents[^1].Number : null);
+
+    /// <summary>
     /// Takes <paramref name="count"/> consecutive numbers of the office's series for <paramref name="choice"/>. The caller owns the
     /// transaction and calls <c>SaveChangesAsync</c> with its documents; nothing is saved here.
     /// </summary>

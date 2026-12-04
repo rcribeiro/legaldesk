@@ -670,7 +670,7 @@ public sealed class BillingArrangement : IVersioned
     /// Merged Persons' shares move to the kept Person (ADR-0028 §5, spec rule 13). If both paid, they become one Payor with the
     /// shares added, at the kept Person's own row's address, so each Person still appears once and the shares still add up.
     /// </summary>
-    /// <param name="notes">Receives what the merge discarded (a merged Payor's own discount), for the history.</param>
+    /// <param name="notes">Receives what the merge discarded (a merged Payor's own discount or own billing office), for the history.</param>
     internal bool MovePayors(IReadOnlySet<Guid> merged, Guid kept, List<string>? notes = null)
     {
         // Invoice Contacts are a role of their Person too (ADR-0035 §6): they move to the kept Person with their contact points,
@@ -845,7 +845,8 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
 
     /// <summary>
     /// Takes in a merged Payor's share and contacts. Its own discount is never carried over: applied to the whole merged share,
-    /// it would change what the surviving Payor is billed; a discarded one is returned for the history.
+    /// it would change what the surviving Payor is billed; a discarded one is returned for the history, as is a different own billing
+    /// office when both had one (the surviving Payor's is kept).
     /// </summary>
     internal string? Absorb(ArrangementPayor other)
     {
@@ -856,10 +857,21 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
         InvoiceLanguageOverride ??= other.InvoiceLanguageOverride;
         CoverLetterLanguageOverride ??= other.CoverLetterLanguageOverride;
         PaymentTermsOverrideJson ??= other.PaymentTermsOverrideJson;
+        // A second, different own billing office cannot be kept too (one Payor, one series): the surviving Payor's wins, and the history says so.
+        var officeDropped = other.BillingOfficeOverrideId is { } o && BillingOfficeOverrideId is { } mine && o != mine
+            ? $"billing office {o} of the merged Payor discarded; kept {mine}"
+            : null;
         BillingOfficeOverrideId ??= other.BillingOfficeOverrideId;
-        var discarded = other.DiscountOverride is { } d && d != DiscountOverride
+        var discountDropped = other.DiscountOverride is { } d && d != DiscountOverride
             ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"discount {d:0.00}% of the merged Payor discarded; kept {(DiscountOverride is { } k ? $"{k:0.00}%" : "the arrangement's")}")
             : null;
+        var discarded = (discountDropped, officeDropped) switch
+        {
+            (null, null) => null,
+            ({ } x, null) => x,
+            (null, { } y) => y,
+            ({ } x, { } y) => $"{x}; {y}",
+        };
         var next = _contacts.Count == 0 ? 0 : _contacts.Max(c => c.SortOrder) + 1;
         foreach (var c in other._contacts.Where(c => _contacts.All(mine => mine.PersonId != c.PersonId)).OrderBy(c => c.SortOrder))
         {
