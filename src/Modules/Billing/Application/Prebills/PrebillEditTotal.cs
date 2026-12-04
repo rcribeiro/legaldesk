@@ -165,7 +165,8 @@ internal sealed class PrebillEditTotal(
             var open = section.State is PrebillSectionState.Pending or PrebillSectionState.InReview or PrebillSectionState.Returned;
             var fact = facts.GetValueOrDefault(line.SourceId);
             string? reason =
-                !open || (!reviewAny && (me is null || section.ReviewerProfessionalId != me)) || fact is null ? "section-not-editable"
+                !open || (!reviewAny && (me is null || section.ReviewerProfessionalId != me || !PrebillReviewerRights.ActsAsReviewer(actor))) || fact is null
+                    ? "section-not-editable"
                 : fact.BillingReviewStatus == "Reviewed" ? "reviewed"
                 : me is { } self && fact.ProfessionalId == self && section.ReviewerProfessionalId != self ? "own-time"
                 : fact.ActivityZeroesTime ? "activity-zeroes-time"
