@@ -412,6 +412,7 @@ export function InvoiceSeriesPage() {
                         <DropdownMenuItem
                           onSelect={() => {
                             setErrors({});
+                            setBanner(null);
                             setEditing({
                               series: s,
                               next: String(s.nextNumber),
@@ -425,6 +426,7 @@ export function InvoiceSeriesPage() {
                         <DropdownMenuItem
                           onSelect={() => {
                             setErrors({});
+                            setBanner(null);
                             setRange({ from: "", to: "", reason: "" });
                             setReserving(s);
                           }}
@@ -466,6 +468,8 @@ export function InvoiceSeriesPage() {
           </>
         }
       >
+        {/* The page behind a dialog is hidden from screen readers and covered: the outcome shows here too. */}
+        {editing && banner && <Banner error={banner.error}>{banner.text}</Banner>}
         {editing && (
           <form id="invoice-series-edit-form" className="grid gap-3 sm:grid-cols-2" noValidate onSubmit={saveEdit}>
             <Field
@@ -516,6 +520,7 @@ export function InvoiceSeriesPage() {
         {reserving && (
           <div className="flex flex-col gap-3">
             <p className="text-sm text-muted-foreground">{m.reserveIntro}</p>
+            {banner && <Banner error={banner.error}>{banner.text}</Banner>}
             {reserving.reserved.length > 0 && (
               <ul className="flex flex-col divide-y rounded-md border text-sm">
                 {reserving.reserved.map((r) => (
