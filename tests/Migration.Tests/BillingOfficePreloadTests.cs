@@ -109,20 +109,23 @@ public sealed class BillingOfficePreloadTests(DatabaseFixture database, LegacyOr
             // Client 103's mother Caso (1, billed by SP) has two Payors: address 5 billed by SP too, address 2 by RJ.
             await LegacyAsync("UPDATE ssjr.cad_multipayer_pasta SET orgncodig = 1 WHERE cod_cliente = 103 AND pasta = 1 AND cod_endereco = 5", ct);
             await LegacyAsync("UPDATE ssjr.cad_multipayer_pasta SET orgncodig = 2 WHERE cod_cliente = 103 AND pasta = 1 AND cod_endereco = 2", ct);
+            // A mother/child group, billed Caso by Caso in SISJURI: the child Caso 3 (m-21) has a Payor of its own (address 7) billed by RJ.
+            await LegacyAsync("UPDATE ssjr.cad_multipayer_pasta SET orgncodig = 2 WHERE cod_cliente = 103 AND pasta = 3 AND cod_endereco = 7", ct);
 
             // The Readiness Scan counts it and the Migration Report explains it (an Intentional Divergence).
             var scan = await PreloadRunner.RunAsync(services, "bo_payor_dry", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);
             var scanned = scan.For("billing-group");
-            Assert.Equal(["103/1"], scanned.Issues.Where(i => i.Code == "payor-billing-office-differs").Select(i => i.LegacyId).ToList());
+            Assert.Equal(["103/1", "103/2", "103/3"], scanned.Issues.Where(i => i.Code == "payor-billing-office-differs").Select(i => i.LegacyId).Order(StringComparer.Ordinal));
             Assert.Contains(scanned.Warnings, w => w.Code == "payor-billing-office-differs" && w.LegacyId == "103/1");
 
-            // The Pre-load raises it on every Matter of the group, naming the Payor's address and office; the group still bills from SP.
+            // The Pre-load raises it on every Matter of the group (the mother's Payors are the arrangement's), the child's own Payor on the
+            // child only, naming each Payor's address and office; the group still bills from SP.
             var report = await PreloadRunner.RunAsync(services, "bo_payor", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
             Assert.DoesNotContain(report.For("billing-group").Problems, p => p.Code == "payor-billing-office-differs");
             await using var scope = services.CreateTenantScope("bo_payor");
             var issues = await scope.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
                 .Where(i => i.Entity == "matter" && i.Code == "payor-billing-office-differs" && i.Status == DataIssueStatus.Open).ToListAsync(ct);
-            Assert.Equal(["m-12:103/2:ORGNCODIG=2", "m-20:103/2:ORGNCODIG=2", "m-21:103/2:ORGNCODIG=2"],
+            Assert.Equal(["m-12:103/2:ORGNCODIG=2", "m-20:103/2:ORGNCODIG=2", "m-21:103/2:ORGNCODIG=2, 103/7:ORGNCODIG=2"],
                 issues.Select(i => $"{i.LegacyId}:{i.LegacyValue}").Order(StringComparer.Ordinal));
         }
         finally

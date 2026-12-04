@@ -312,12 +312,25 @@ internal sealed partial class BillingArrangementsPreload
 
             // A Payor billed from an office of its own (nvl(payor's ORGNCODIG, Caso's) in SISJURI's pd_multipayer, which numbered that
             // Payor's invoice in its office's series): not built yet, every draft takes the Pre-bill's office (spec §8). Flagged, and
-            // counted by the Readiness Scan, so the firm sees which arrangements it touches before the Cutover.
-            var ownOffices = payorOffices.GetValueOrDefault(group.Mother.Key)?.Where(p => p.Office != group.Mother.BillingOffice).ToList() ?? [];
-            if (ownOffices.Count > 0)
+            // counted by the Readiness Scan, so the firm sees which arrangements it touches before the Cutover. Compared with the office the
+            // group's Pre-bills take (the mother's): the mother's Payors on every member (they are the arrangement's); in a mother/child group,
+            // which SISJURI billed Caso by Caso with each one's own Payors, also each child's own rows, on that child.
+            List<string> Differing(Caso caso) => payorOffices.GetValueOrDefault(caso.Key)?.Where(p => p.Office != group.Mother.BillingOffice)
+                .Select(p => $"{p.Address}:ORGNCODIG={p.Office.ToString(CultureInfo.InvariantCulture)}").ToList() ?? [];
+            var motherOffices = Differing(group.Mother);
+            var flagged = false;
+            foreach (var member in group.Members)
             {
-                Find(group.Mother.Key, MatterPayorIssues.PayorBillingOfficeDiffers,
-                    string.Join(", ", ownOffices.Select(p => $"{p.Address}:ORGNCODIG={p.Office.ToString(CultureInfo.InvariantCulture)}")));
+                var values = group.MotherChild && member != group.Mother ? motherOffices.Concat(Differing(member)).Distinct(StringComparer.Ordinal).ToList() : motherOffices;
+                if (values.Count > 0)
+                {
+                    Find(member.Key, MatterPayorIssues.PayorBillingOfficeDiffers, string.Join(", ", values));
+                    flagged = true;
+                }
+            }
+
+            if (flagged)
+            {
                 report.Warning("payor-billing-office-differs", group.Mother.Key);
             }
         }
@@ -585,7 +598,8 @@ internal sealed partial class BillingArrangementsPreload
         }
 
         // Data Issues on the Matters: a group's findings on each of its members; a member's own on itself.
-        string[] memberCodes = [MatterPayorIssues.MemberDiffers, MatterPayorIssues.MatterDiscountInvalid, MatterPayorIssues.GroupMemberOwnPayors, MatterPayorIssues.GroupMotherNotMigrated];
+        string[] memberCodes = [MatterPayorIssues.MemberDiffers, MatterPayorIssues.MatterDiscountInvalid, MatterPayorIssues.GroupMemberOwnPayors, MatterPayorIssues.GroupMotherNotMigrated,
+            MatterPayorIssues.PayorBillingOfficeDiffers];
         var issues = new List<DataIssueInput>();
         var records = new List<Guid>();
         foreach (var group in groups)

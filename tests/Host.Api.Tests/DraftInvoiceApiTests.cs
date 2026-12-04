@@ -374,7 +374,7 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
     /// services and expenses rows only, one whose only Matter has no Office (none, and <i>Incomplete</i> at once), one with no rows, one the
     /// Pre-load brought (none: the Pre-load sets it); and
     /// Pre-bills issued and <i>Em ajuste</i> (the office of their latest Draft Invoice, not their arrangement's), open on an arrangement
-    /// without an office (their first section's Matter) and canceled (none). Run again, it changes nothing.
+    /// without an office (their first section's Matter), open on an arrangement the Pre-load brought (none) and canceled (none). Run again, it changes nothing.
     /// </summary>
     [Fact(Timeout = 240_000)]
     public async Task The_billing_office_backfill_takes_each_arrangements_and_Pre_bills_office()
@@ -389,13 +389,13 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
 
         // Pre-bills: issued, issued then its drafts canceled (Em ajuste), open, and one to be canceled.
         var withPrebills = new List<string>();
-        foreach (var name in new[] { "Ana Emitida", "Bia Ajuste", "Caio Aberto", "Duda Cancelado" })
+        foreach (var name in new[] { "Ana Emitida", "Bia Ajuste", "Caio Aberto", "Duda Cancelado", "Gabi Migrada" })
         {
             withPrebills.Add(await OnePayorArrangementAsync(s, name));
         }
 
         var prebills = await GenerateAsync(s, [.. withPrebills]);
-        var (issued, adjusting, open, canceled) = (prebills[0], prebills[1], prebills[2], prebills[3]);
+        var (issued, adjusting, open, canceled, migratedOpen) = (prebills[0], prebills[1], prebills[2], prebills[3], prebills[4]);
         foreach (var p in new[] { issued, adjusting })
         {
             await ConcludeAllAsync(s, p);
@@ -452,6 +452,9 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
 
             // Brought by the Pre-load: its Matter's Office is the legacy Caso's own, so the next Pre-load run sets its office.
             $"UPDATE billing_arrangement SET legacy_source = 'ldesk.cad_caso', legacy_id = 'm-sintetico' WHERE id = {L(migratedArrangement)}",
+
+            // An open Pre-bill of an arrangement the Pre-load brought: never its section's Matter's Office (the legacy Caso's own).
+            $"UPDATE billing_arrangement SET legacy_source = 'ldesk.cad_caso', legacy_id = 'm-sintetico-2' WHERE id = {Arrangement(withPrebills[4])}",
         })
         {
             await db.Database.ExecuteSqlRawAsync(sql, ct);
@@ -491,6 +494,8 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
         Assert.Equal(o1, offices[adjusting]);
         Assert.Equal(o2, offices[open]); // its first section's Matter
         Assert.Null(offices[canceled]);
+        Assert.Null(offices[migratedOpen]); // refused no-billing-office until generated again after the next Pre-load
+        Assert.Equal((null, "Incomplete"), (arrangements[Guid.Parse(withPrebills[4])].Office, arrangements[Guid.Parse(withPrebills[4])].Status));
     }
 
     // ---- Helpers --------------------------------------------------------------------------------------------------------------------

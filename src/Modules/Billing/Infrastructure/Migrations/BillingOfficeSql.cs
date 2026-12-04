@@ -16,8 +16,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations;
 /// arrangement left without one is set <i>Incomplete</i> at once (its stored status would otherwise stay <i>Ready</i> until the month
 /// turns), and can't bill until its office is set.</item>
 /// <item>Pre-bills not canceled freeze an office: the one of their latest Draft Invoice when they have any (issued or <i>Em ajuste</i>:
-/// a re-issue stays in the series it used), else their arrangement's, else the Office of their first section's Matter (by position)
-/// that has one, as the issue's fallback did.</item>
+/// a re-issue stays in the series it used), else their arrangement's, else (on an arrangement made in the platform) the Office of
+/// their first section's Matter (by position) that has one, as the issue's fallback did. An open Pre-bill of an arrangement the
+/// Pre-load brought, still without an office, stays without: its issue is refused <c>no-billing-office</c> until it is generated again
+/// after the next Pre-load run (or a User) sets the arrangement's office.</item>
 /// <item>Cross-module keys to Legal's <c>office</c> (ADR-0031) on both columns, added after the data; on PostgreSQL <c>NOT VALID</c>
 /// then validated. EF runs the migration in one transaction there, so the locks are held to its commit either way: this keeps the check
 /// to one pass over each table after the UPDATEs, not a shorter lock; the release's maintenance window covers it.</item>
@@ -85,12 +87,14 @@ internal static class BillingOfficeSql
             "WHERE p.billing_office_id IS NULL AND p.state <> 'Canceled' AND EXISTS " +
             "(SELECT 1 FROM billing_arrangement b WHERE b.id = p.arrangement_id AND b.billing_office_id IS NOT NULL)",
 
-            // 9. Else the Office of their first section's Matter that has one.
+            // 9. Else, on an arrangement made in the platform, the Office of their first section's Matter that has one. One the Pre-load
+            //    brought stays without: its Matters' Offices are the legacy Casos' own (PASTA.ESCRITORIO), never the office it bills from.
             "UPDATE prebill p SET billing_office_id = (SELECT m.office_id FROM prebill_matter s JOIN matter m ON m.id = s.matter_id " +
             "WHERE s.prebill_id = p.id AND m.office_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM prebill_matter t JOIN matter n ON n.id = t.matter_id " +
             "WHERE t.prebill_id = p.id AND n.office_id IS NOT NULL AND t.position < s.position)) " +
             "WHERE p.billing_office_id IS NULL AND p.state <> 'Canceled' AND EXISTS (SELECT 1 FROM prebill_matter u JOIN matter o ON o.id = u.matter_id " +
-            "WHERE u.prebill_id = p.id AND o.office_id IS NOT NULL)",
+            "WHERE u.prebill_id = p.id AND o.office_id IS NOT NULL) " +
+            "AND NOT EXISTS (SELECT 1 FROM billing_arrangement l WHERE l.id = p.arrangement_id AND l.legacy_source IS NOT NULL)",
         ];
     }
 
