@@ -50,8 +50,9 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
             Assert.Equal((header.FeesGross, header.Discounts, header.FeesNet, header.LineCount, 0L), (totals.FeesGross, totals.Discounts, totals.FeesNet, totals.LineCount, totals.RespreadGeneration));
             Assert.Equal(header.FeesGross, groups.Sum(g => g.Amount));
 
-            // The Professionals tab aggregates the lines: its totals are the groups' (each rate's value rounded once), and every line
-            // kept its entry's Worked Time.
+            // The Professionals tab reads the per-Professional totals generation stored: they are the lines' aggregate, their totals the
+            // groups' (each rate's value rounded once), and every line kept its entry's Worked Time.
+            Assert.Equal(await ProfessionalTotalWrites.FromLinesAsync(db, prebill, ct), await ProfessionalTotalWrites.StoredAsync(db, prebill, ct));
             var service = scope.ServiceProvider.GetRequiredService<PrebillService>();
             var actor = new LegalDesk.Modules.Billing.Application.Actor("ana.admin", LegalDesk.Platform.Identity.Contracts.Permissions.All.Select(p => p.Key).ToHashSet());
             var summary = (await service.ProfessionalsAsync(prebill, null, 100, actor, ct)).Value!;
@@ -75,6 +76,23 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
         Assert.Equal(m1.FeesGross + 600m - before, edited.FeesGross);
         Assert.Equal(2, outcome.Payors.Count);
         Assert.False((await DriftAsync(s, prebill)).Any); // equal to a full run of the money function, to the cent
+        await using (var scope = s.Scope())
+        {
+            // The per-Professional totals moved by the same difference: equal to the lines' aggregate.
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var stored = await ProfessionalTotalWrites.StoredAsync(db, prebill, s.Ct);
+            Assert.Equal(await ProfessionalTotalWrites.FromLinesAsync(db, prebill, s.Ct), stored);
+
+            // A stored row that drifted from the lines: the layer check finds it, logs and rebuilds it from the lines.
+            await db.PrebillProfessionalTotals.Where(t => t.PrebillId == prebill).ExecuteUpdateAsync(u => u.SetProperty(t => t.Minutes, t => t.Minutes + 1), s.Ct);
+        }
+
+        Assert.Contains(prebill, await s.CheckAsync());
+        await using (var scope = s.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            Assert.Equal(await ProfessionalTotalWrites.FromLinesAsync(db, prebill, s.Ct), await ProfessionalTotalWrites.StoredAsync(db, prebill, s.Ct));
+        }
         var (m1After, m2After) = await SectionsAsync(s, prebill);
         Assert.Equal((m2.ContentVersion, m2.AmountsVersion, m2.FeesNet), (m2After.ContentVersion, m2After.AmountsVersion, m2After.FeesNet));
         Assert.Equal(m1.Lines, m1After.Lines);
@@ -483,6 +501,9 @@ public sealed class PrebillRecomputeApiTests(DatabaseFixture database)
             var line = await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == prebillId && l.MatterId == matterId && l.Kind == PrebillLineKind.Time).OrderBy(l => l.Id).FirstAsync(s.Ct);
             var key = PrebillRecompute.KeyOf(terms, line.MatterId, line.BilledAsId!.Value, line.Rate!.Value, line.InvoiceCategoryId, line.RateCurrency ?? header.Currency, line.Factor, line.Day);
             await db.PrebillLines.Where(l => l.Id == line.Id).ExecuteUpdateAsync(u => u.SetProperty(l => l.Minutes, minutes).SetProperty(l => l.Value, value), s.Ct);
+            // The per-Professional totals by difference, as the review edit does (saved by the recompute's save).
+            var counted = ProfessionalLine.Of(line)!;
+            await ProfessionalTotalWrites.ApplyAsync(db, prebillId, [(counted, counted with { Minutes = minutes, Value = value })], DateTimeOffset.UtcNow, s.Ct);
             var outcome = await recompute.ApplyAsync(prebillId, [(new GroupedLine(key, line.Minutes ?? 0, line.Value), new GroupedLine(key, minutes, value))], s.Ct);
             await transaction.CommitAsync(s.Ct);
             await recompute.AfterCommitAsync(prebillId, outcome, "ana.admin", s.Ct);

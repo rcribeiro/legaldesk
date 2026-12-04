@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LegalDesk.Modules.Billing.Application.Prebills;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Platform.Tenancy;
@@ -172,6 +173,13 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         var refusedSummary = await stranger.GetAsync($"/api/prebills/{id}/lines/summary", ct);
         Assert.Equal(HttpStatusCode.Forbidden, refusedSummary.StatusCode);
         Assert.Contains("prebill-not-visible", await refusedSummary.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        // ...nor through an Export: the Pre-bill's lines, its per-Professional summary, or a batch's lines (exports follow the screens).
+        foreach (var (list, query) in new[] { ("prebill-lines", $"prebillId={id}"), ("prebill-professionals", $"prebillId={id}"), ("prebill-lines", $"batchId={Guid.NewGuid()}") })
+        {
+            var refusedExport = await stranger.PostAsJsonAsync("/api/exports", new { list, query }, ct);
+            Assert.Equal(HttpStatusCode.BadRequest, refusedExport.StatusCode);
+            Assert.Contains("prebill-not-visible", await refusedExport.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        }
 
         // Without billing.view-amounts: one row per Professional (40), no rate anywhere, the cursor neither.
         var lawyer = await WithoutAmountsAsync(api, tenant, ct);
@@ -567,6 +575,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         }
 
         await db.SaveChangesAsync(ct);
+        await ProfessionalTotalWrites.RebuildAsync(db, prebill.Id, ct); // as generation stores them (ux-v2 §3.1)
         return prebill.Id;
     }
 }

@@ -284,8 +284,9 @@ internal sealed partial class PrebillService
     /// lines valued at their rate (a fixed fee's consumed time is 0,00 in both), rounded the same way (LegalDesk 12
     /// <c>Sync com Sisjuri.sql:22542-22543</c>). Category and rate are the line's, frozen at generation or by its last edit, never read again.
     /// <para>
-    /// One GROUP BY over the Pre-bill's billable time lines by <c>(prebill_id, …)</c> (≈ 20 ms for 20,000 lines, ≈ 1 s for 1,000,000), then
-    /// the names and Categories: 3 queries, at most a few thousand rows in memory, sorted by Category, name and rate, 25–100 a page. Without
+    /// One GROUP BY over the stored per-Professional totals by <c>(prebill_id, matter_position)</c> (one row per section, Professional,
+    /// Category, rate and exchange rate: ≤ ≈ 25,000 at the target, never the lines), then the names and Categories: 3 queries, at most a
+    /// few thousand rows in memory, sorted by Category, name and rate, 25–100 a page. Without
     /// amounts one row per Professional and Category, so neither a row nor the cursor tells a rate. The cursor is opaque: the last row's
     /// Professional, Category and its place among their rows; one that names no row is refused (400 <c>invalid-cursor</c>).
     /// </para>
@@ -332,23 +333,23 @@ internal sealed partial class PrebillService
     /// <summary>Every row of the per-Professional summary, sorted, with the totals (the tab's pages and its CSV export); null: no such Pre-bill.</summary>
     internal async Task<(List<PrebillProfessionalRow> Rows, PrebillProfessionalTotals Totals)?> ProfessionalRowsAsync(Guid id, bool amounts, CancellationToken ct)
     {
-        // Billed time only: a non-billable line is out of the totals, and a line with no Professional is left out, as before.
-        var groups = await db.PrebillLines.AsNoTracking()
-            .Where(l => l.PrebillId == id && l.BilledAsId != null && l.State == PrebillLineState.Billable
-                && (l.Kind == PrebillLineKind.Time || l.Kind == PrebillLineKind.TimeInFixedFee))
-            .GroupBy(l => new { l.BilledAsId, l.CategoryId, l.Rate, l.RateCurrency, l.Factor })
+        // The stored per-Professional totals of every section (billed time only: a non-billable line, or one with no Professional, is in
+        // none), summed across sections by the database; never the lines.
+        var groups = await db.PrebillProfessionalTotals.AsNoTracking()
+            .Where(t => t.PrebillId == id)
+            .GroupBy(t => new { t.BilledAsId, t.CategoryId, t.Rate, t.RateCurrency, t.Factor })
             .Select(g => new
             {
-                g.Key.BilledAsId,
+                BilledAsId = (Guid?)g.Key.BilledAsId,
                 g.Key.CategoryId,
                 g.Key.Rate,
                 g.Key.RateCurrency,
                 g.Key.Factor,
-                Lines = g.Count(),
-                Minutes = g.Sum(l => l.Minutes ?? 0),
-                Worked = g.Sum(l => l.WorkedMinutes ?? 0),
-                PricedWorked = g.Sum(l => l.Kind == PrebillLineKind.Time ? l.WorkedMinutes ?? 0 : 0),
-                Value = g.Sum(l => l.Value),
+                Lines = g.Sum(t => t.Lines),
+                Minutes = g.Sum(t => t.Minutes),
+                Worked = g.Sum(t => t.WorkedMinutes),
+                PricedWorked = g.Sum(t => t.PricedWorkedMinutes),
+                Value = g.Sum(t => t.ValueSum),
             })
             .ToListAsync(ct);
         if (groups.Count == 0 && !await db.Prebills.AnyAsync(p => p.Id == id, ct))
@@ -375,7 +376,7 @@ internal sealed partial class PrebillService
             .OrderBy(r => r.CategoryName is null).ThenBy(r => r.CategoryName ?? "", compare).ThenBy(r => r.CategoryId)
             .ThenBy(r => r.Name ?? "", compare).ThenBy(r => r.ProfessionalId).ThenByDescending(r => r.Rate).ThenBy(r => r.RateCurrency, StringComparer.Ordinal)
             .ToList();
-        var totals = new PrebillProfessionalTotals(rows.Sum(r => r.Lines), rows.Sum(r => r.Minutes), rows.Sum(r => r.WorkedMinutes),
+        var totals = new PrebillProfessionalTotals(rows.Count, rows.Sum(r => r.Lines), rows.Sum(r => r.Minutes), rows.Sum(r => r.WorkedMinutes),
             amounts ? rows.Sum(r => r.Value!.Value) : null, amounts ? rows.Sum(r => r.WorkedValue!.Value) : null);
         // Each row's share of the total: of the billed value with amounts (LegalDesk 12 has none; owner 2026-12-04), of the Billable Time
         // without, so the share never tells an amount. Percent with two decimals; the rows' shares may not add up to 100 exactly.
@@ -676,8 +677,11 @@ public sealed record PrebillProfessionalRow(
     Guid ProfessionalId, string? Initials, string? Name, decimal? Rate, string? RateCurrency, int Lines, int Minutes, decimal? Value,
     Guid? CategoryId, string? CategoryName, int WorkedMinutes, decimal? WorkedValue, decimal? Share);
 
-/// <summary>The summary's totals over every row (every page); amounts null without <c>billing.view-amounts</c>.</summary>
-public sealed record PrebillProfessionalTotals(int Lines, int Minutes, int WorkedMinutes, decimal? Value, decimal? WorkedValue);
+/// <summary>
+/// The summary's totals over every row (every page; <paramref name="Rows"/>: how many, the rows of its Export); amounts null without
+/// <c>billing.view-amounts</c>.
+/// </summary>
+public sealed record PrebillProfessionalTotals(int Rows, int Lines, int Minutes, int WorkedMinutes, decimal? Value, decimal? WorkedValue);
 
 public sealed record PrebillProfessionalPage(IReadOnlyList<PrebillProfessionalRow> Items, string? Next, int PageSize, PrebillProfessionalTotals Totals);
 

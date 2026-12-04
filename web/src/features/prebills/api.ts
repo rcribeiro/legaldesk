@@ -275,7 +275,6 @@ export type PrebillPayorDetail = {
   contacts: { contactId: string; personId: string; name: string | null; primary: boolean }[];
 };
 
-/** Per billed-as Professional and rate. */
 /**
  * A row of the per-Professional summary (prebill-review-ux-v2 §3.1): `minutes` is the Billable Time ("Revisado"), `workedMinutes` the
  * Worked Time; `value` and `workedValue` are at the row's rate in the Pre-bill's currency; `share` the percent of the total (of the value
@@ -297,8 +296,9 @@ export type PrebillProfessional = {
   share: number | null;
 };
 
-/** The summary's totals over every row of the Pre-bill, sent with each page. */
+/** The summary's totals over every row of the Pre-bill, sent with each page; `rows`: how many rows (the Export's). */
 export type PrebillProfessionalTotals = {
+  rows: number;
   lines: number;
   minutes: number;
   workedMinutes: number;

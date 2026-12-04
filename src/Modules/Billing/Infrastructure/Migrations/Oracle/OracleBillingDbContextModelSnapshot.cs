@@ -3663,6 +3663,73 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.ToTable("PREBILL_PAYOR_TOTAL", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillProfessionalTotal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<Guid>("BilledAsId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("BILLED_AS_ID");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CATEGORY_ID");
+
+                    b.Property<decimal>("Factor")
+                        .HasPrecision(18, 10)
+                        .HasColumnType("DECIMAL(18,10)")
+                        .HasColumnName("FACTOR");
+
+                    b.Property<int>("Lines")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("LINE_COUNT");
+
+                    b.Property<int>("MatterPosition")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("MATTER_POSITION");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("MINUTES");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PREBILL_ID");
+
+                    b.Property<int>("PricedWorkedMinutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("PRICED_WORKED_MINUTES");
+
+                    b.Property<decimal?>("Rate")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("DECIMAL(24,10)")
+                        .HasColumnName("RATE");
+
+                    b.Property<string>("RateCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("NVARCHAR2(3)")
+                        .HasColumnName("RATE_CURRENCY");
+
+                    b.Property<decimal>("ValueSum")
+                        .HasPrecision(38, 10)
+                        .HasColumnType("DECIMAL(38,10)")
+                        .HasColumnName("VALUE_SUM");
+
+                    b.Property<int>("WorkedMinutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("WORKED_MINUTES");
+
+                    b.HasKey("Id")
+                        .HasName("PK_PREBILL_PROFESSIONAL_TOTAL");
+
+                    b.HasIndex("PrebillId", "MatterPosition")
+                        .HasDatabaseName("IX_PREBILL_PROFESSIONAL_TOTAL_PREBILL_ID_MATTER_POSITION");
+
+                    b.ToTable("PREBILL_PROFESSIONAL_TOTAL", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillReviewRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5282,6 +5349,16 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("FK_PREBILL_PAYOR_TOTAL_PREBILL_PREBILL_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillProfessionalTotal", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PREBILL_PROFESSIONAL_TOTAL_PREBILL_PREBILL_ID");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillReviewRequest", b =>

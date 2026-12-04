@@ -332,6 +332,8 @@ internal sealed class PrebillUnitRunner(
         }
 
         await StagedLines.NumberAsync(db, prebill.Id, mixed, ct);
+        // The per-Professional totals from the lines just written (ux-v2 §3.1): one statement, no line in memory.
+        await ProfessionalTotalWrites.InsertAsync(db, prebill.Id, ct);
         if (draft.Staged is { } linked)
         {
             await items.LinkStagedAsync(linked.Count, transaction.GetDbTransaction(), ct);

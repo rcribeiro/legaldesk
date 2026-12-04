@@ -49,7 +49,7 @@ export function ProfessionalsTab({
           <ExportButton
             list="prebill-professionals"
             query={`prebillId=${prebill.id}`}
-            count={rows?.length ? (totals?.lines ?? null) : 0}
+            count={totals?.rows ?? null}
             label={m.export}
           />
         </span>

@@ -171,10 +171,10 @@ internal sealed class PrebillExportSource(PrebillExports exports) : IListExportS
 }
 
 /// <summary>
-/// A Pre-bill's lines (<c>prebillId=</c>) or a batch's (<c>batchId=</c>) as an Export, in the Pre-bill page's order, for
-/// <c>prebills.view</c>; rates and values only with <c>billing.view-amounts</c>.
+/// A Pre-bill's lines (<c>prebillId=</c>) or a batch's (<c>batchId=</c>) as an Export, in the Pre-bill page's order; rates and values only
+/// with <c>billing.view-amounts</c>. Who may export is who may read the Pre-bill (<see cref="PrebillExportVisibility"/>).
 /// </summary>
-internal sealed class PrebillLineExportSource(PrebillExports exports) : IListExportSource
+internal sealed class PrebillLineExportSource(PrebillExports exports, Application.Prebills.PrebillService prebills) : IListExportSource
 {
     public string Key => "prebill-lines";
 
@@ -183,7 +183,7 @@ internal sealed class PrebillLineExportSource(PrebillExports exports) : IListExp
     public IReadOnlyDictionary<string, string> Names { get; } =
         new Dictionary<string, string> { ["pt-BR"] = "Lançamentos da pré-fatura", ["en"] = "Pre-bill entries", ["es"] = "Registros de la prefactura" };
 
-    public IReadOnlyList<string> Permissions => [LegalDesk.Platform.Identity.Contracts.Permissions.PrebillsView];
+    public IReadOnlyList<string> Permissions => PrebillExportVisibility.Permissions;
 
     public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
     {
@@ -200,14 +200,20 @@ internal sealed class PrebillLineExportSource(PrebillExports exports) : IListExp
             return ListExportPlan.Invalid([new ListProblem("prebillId", "one-of", "Choose one Pre-bill or one batch.")]);
         }
 
+        if (await PrebillExportVisibility.RefusedAsync(prebills, prebillId, actor, cancellationToken) is { } refused)
+        {
+            return refused;
+        }
+
         return new(await exports.LinesAsync(prebillId, batchId, actor.Can(PrebillService.ViewAmounts), cancellationToken), []);
     }
 }
 
 /// <summary>
 /// A Pre-bill's per-Professional summary (<c>prebillId=</c>) as an Export, the rows of its Profissionais tab in the same order, with the
-/// totals in none (a spreadsheet adds them); for <c>prebills.view</c>; rate, values and the value share only with
-/// <c>billing.view-amounts</c>, the share of the hours without (prebill-review-ux-v2.md §3.1). At most a few thousand rows, in memory.
+/// totals in none (a spreadsheet adds them), for who may read the Pre-bill (<see cref="PrebillExportVisibility"/>); rate, values and the
+/// value share only with <c>billing.view-amounts</c>, the share of the hours without (prebill-review-ux-v2.md §3.1). At most a few
+/// thousand rows, in memory.
 /// </summary>
 internal sealed class PrebillProfessionalExportSource(Application.Prebills.PrebillService prebills) : IListExportSource
 {
@@ -218,7 +224,7 @@ internal sealed class PrebillProfessionalExportSource(Application.Prebills.Prebi
     public IReadOnlyDictionary<string, string> Names { get; } =
         new Dictionary<string, string> { ["pt-BR"] = "Profissionais da pré-fatura", ["en"] = "Pre-bill timekeepers", ["es"] = "Profesionales de la prefactura" };
 
-    public IReadOnlyList<string> Permissions => [LegalDesk.Platform.Identity.Contracts.Permissions.PrebillsView];
+    public IReadOnlyList<string> Permissions => PrebillExportVisibility.Permissions;
 
     public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
     {
@@ -232,6 +238,11 @@ internal sealed class PrebillProfessionalExportSource(Application.Prebills.Prebi
         if (prebillId is null)
         {
             return ListExportPlan.Invalid([new ListProblem("prebillId", "required", "Choose a Pre-bill.")]);
+        }
+
+        if (await PrebillExportVisibility.RefusedAsync(prebills, prebillId, actor, cancellationToken) is { } refused)
+        {
+            return refused;
         }
 
         var amounts = actor.Can(Application.Prebills.PrebillService.ViewAmounts);
@@ -271,5 +282,26 @@ internal sealed class DraftInvoiceExportSource(Application.Invoices.DraftInvoice
         }
 
         return new(await exports.DraftsAsync(drafts, actor.Can(PrebillService.ViewAmounts), cancellationToken), []);
+    }
+}
+
+/// <summary>
+/// Who may export a Pre-bill's lines or its per-Professional summary: exactly who may read them on screen (the endpoints' <c>Visible</c>
+/// filter, <see cref="Application.Prebills.PrebillService.MaySeeAsync"/>): <c>prebills.view</c> or a review Permission, or a Section
+/// Reviewer of one of its sections. So the sources declare no Permission and refuse here instead; a batch's lines span Pre-bills, so they
+/// need a Permission that sees them all. The worker prepares a large Export again with the same check.
+/// </summary>
+internal static class PrebillExportVisibility
+{
+    public static IReadOnlyList<string> Permissions => [];
+
+    /// <summary>The refusal (<c>prebill-not-visible</c>, as the endpoints answer), or null when <paramref name="actor"/> may read it.</summary>
+    public static async Task<ListExportPlan?> RefusedAsync(Application.Prebills.PrebillService prebills, Guid? prebillId, ExportActor actor, CancellationToken ct)
+    {
+        var who = new Application.Actor(actor.Login, actor.Permissions);
+        var visible = prebillId is { } id ? await prebills.MaySeeAsync(id, who, ct) : Application.Prebills.PrebillService.MaySeeAll(who);
+        return visible
+            ? null
+            : ListExportPlan.Invalid([new ListProblem(prebillId is null ? "batchId" : "prebillId", "prebill-not-visible", "Your profile doesn't allow seeing this prebill.")]);
     }
 }
