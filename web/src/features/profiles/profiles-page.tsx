@@ -5,10 +5,16 @@ import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess, type ProfileRef } from "@/auth/access";
-import { EmptyState, FilterBar, KeysetPager, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
+import {
+  EmptyState,
+  FilterBar,
+  KeysetPager,
+  KeysetRestartNotice,
+  RowActionsTrigger,
+  SkeletonRows,
+} from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
-import { useFirstPage } from "@/components/list/use-first-page";
-import { useKeysetUrl } from "@/components/list/use-list-url";
+import { useCursorRecovery, useKeysetUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -290,7 +296,8 @@ function UsersTab() {
   );
   const list = useApi<UserPage>(`/api/access/users?${query.toString()}${keyset.api}`);
   // The total comes with the first page only (ADR-0048): kept while later pages show.
-  const total = useFirstPage(`${search}|${profileId}|${pageSize}`, list.status === "ok" ? list.data.total : null);
+  const total = list.status === "ok" ? keyset.withSummary(list.data).total : null;
+  const recovery = useCursorRecovery(list, keyset);
   const profiles = useApi<Profile[]>("/api/access/profiles");
   const [editing, setEditing] = useState<Editing | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -439,7 +446,8 @@ function UsersTab() {
       </div>
       {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
       {editor}
-      {list.status === "error" && <p role="alert">{list.message}</p>}
+      <KeysetRestartNotice show={recovery.restarted} />
+      {list.status === "error" && !recovery.invalid && <p role="alert">{list.message}</p>}
       {list.status === "ok" && list.data.items.length === 0 ? (
         <EmptyState icon="group" title={m.usersEmptyTitle} body={m.usersEmptyBody} />
       ) : (
@@ -508,7 +516,7 @@ function UsersTab() {
           hasNext={list.data.next !== null}
           onPrevious={() => keyset.previous(pageSize)}
           onNext={() => {
-            if (list.data.next) keyset.next(list.data.next, list.data.items.length);
+            if (list.data.next) keyset.next(list.data.next, list.data.items.length, { total });
           }}
           label={lm.pages}
           pageSize={pageSize}
@@ -528,7 +536,8 @@ function HistoryTab() {
   const keyset = useKeysetUrl();
   const pageSize = Number(params.get("pageSize") ?? "50");
   const list = useApi<AccessChangePage>(`/api/access/changes?pageSize=${pageSize}${keyset.api}`);
-  const total = useFirstPage(String(pageSize), list.status === "ok" ? list.data.total : null);
+  const total = list.status === "ok" ? keyset.withSummary(list.data).total : null;
+  const recovery = useCursorRecovery(list, keyset);
   // "+time-entries.closed-matter -clients.edit (default)": Permission keys read as their labels, markers as words.
   const markers: [string, string][] = [
     ["(no longer default)", m.historyNoLongerDefault],
@@ -552,7 +561,8 @@ function HistoryTab() {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">{m.historyIntro}</p>
-      {list.status === "error" && <p role="alert">{list.message}</p>}
+      <KeysetRestartNotice show={recovery.restarted} />
+      {list.status === "error" && !recovery.invalid && <p role="alert">{list.message}</p>}
       {list.status === "ok" && list.data.items.length === 0 ? (
         <EmptyState icon="history" title={m.historyEmpty} />
       ) : (
@@ -592,7 +602,7 @@ function HistoryTab() {
           hasNext={list.data.next !== null}
           onPrevious={() => keyset.previous(pageSize)}
           onNext={() => {
-            if (list.data.next) keyset.next(list.data.next, list.data.items.length);
+            if (list.data.next) keyset.next(list.data.next, list.data.items.length, { total });
           }}
           label={lm.pages}
           pageSize={pageSize}

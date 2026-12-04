@@ -153,7 +153,7 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         // Keyset pages in the order asked for, never OFFSET (ADR-0048): a Pre-load can leave about a million issues.
         var keyset = await (q.Criteria ?? Fields.Default).PageAsync(query, db.Database, i => i, q.After, pageSize, ct);
         var items = await DescribeAsync(keyset.Items, q.Has, ct);
-        if (q.After is not null)
+        if (!q.Count)
         {
             // A later page: the counts are the first page's, which the client keeps (two grouped scans saved per page).
             return new DataIssuePage(items, null, keyset.Next, pageSize, null, null);
@@ -293,7 +293,7 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
 /// </summary>
 public sealed record DataIssueQuery(
     string? Entity, string? Code, DataIssueStatus? Status, string? After = null, int PageSize = 50, ListCriteria<DataIssue>? Criteria = null,
-    IReadOnlyCollection<string>? Hidden = null, Func<string, bool>? Has = null);
+    IReadOnlyCollection<string>? Hidden = null, Func<string, bool>? Has = null, bool Count = true);
 
 public sealed record DataIssueItem(DataIssueView Issue, DataIssueRecord? Record);
 

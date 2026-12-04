@@ -6,14 +6,14 @@ import {
   FilterBar,
   ListError,
   KeysetPager,
+  KeysetRestartNotice,
   ResultCount,
   StatusTabs,
 } from "@/components/list/list-controls";
 import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
 import { ExportButton, SortableTh } from "@/components/list/sort-filter";
-import { useFirstPage } from "@/components/list/use-first-page";
-import { useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
+import { useCursorRecovery, useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Banner } from "@/components/ui/banner";
@@ -45,11 +45,9 @@ export function RateRulesPage() {
   const result = useApi<RateRulePage>(
     `/api/rate-rules?pageSize=${pageSize}&${filters}${api}${keyset.api}&r=${refresh}`,
   );
-  // The total and tab counts come with the first page only (ADR-0048): kept while later pages show.
-  const first = useFirstPage(
-    `${pageSize}&${filters}${api}`,
-    result.status === "ok" && result.data.counts ? result.data : null,
-  );
+  // The total and tab counts come with the first page only (ADR-0048): later pages take the first page's.
+  const first = result.status === "ok" ? keyset.withSummary(result.data) : null;
+  const recovery = useCursorRecovery(result, keyset);
   const categories = useApi<RateCategory[]>("/api/rate-tables/categories");
   const [editing, setEditing] = useState<RateRule | "new" | null>(null);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -137,7 +135,8 @@ export function RateRulesPage() {
         ]}
       />
 
-      {result.status === "error" && (
+      <KeysetRestartNotice show={recovery.restarted} />
+      {result.status === "error" && !recovery.invalid && (
         <ListError message={result.message} problems={result.problems} onClear={clearAll} />
       )}
       <ResultCount count={first?.total ?? null} />
@@ -185,7 +184,11 @@ export function RateRulesPage() {
               hasNext={result.data.next !== null}
               onPrevious={() => keyset.previous(pageSize)}
               onNext={() => {
-                if (result.data.next) keyset.next(result.data.next, result.data.items.length);
+                if (result.data.next)
+                  keyset.next(result.data.next, result.data.items.length, {
+                    total: first?.total,
+                    counts: first?.counts,
+                  });
               }}
               label={lm.pages}
               pageSize={pageSize}

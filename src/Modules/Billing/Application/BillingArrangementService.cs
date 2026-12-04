@@ -81,7 +81,7 @@ internal sealed partial class BillingArrangementService(
         // Counts per status for the status tabs, with every other filter applied (docs/ux/reference-patterns.md): one grouped
         // count over an indexed column, on the first page only (a later page's client keeps them); the total is the tab's count.
         ArrangementCounts? counts = null;
-        if (q.After is null)
+        if (q.Count)
         {
             var byStatus = await query.GroupBy(a => a.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
             counts = new ArrangementCounts(byStatus.GetValueOrDefault(ArrangementStatus.Ready), byStatus.GetValueOrDefault(ArrangementStatus.Incomplete),
@@ -1832,7 +1832,7 @@ internal sealed partial class BillingArrangementService(
 
 /// <param name="Ids">Only these arrangements (a filter's chips, resolved by id; at most 100).</param>
 public sealed record ArrangementQuery(
-    Guid? ClientId, Guid? FeeTypeId, Guid? MatterId, string? Search, ArrangementStatus? Status, string? After, int PageSize, IReadOnlyList<Guid>? Ids = null);
+    Guid? ClientId, Guid? FeeTypeId, Guid? MatterId, string? Search, ArrangementStatus? Status, string? After, int PageSize, IReadOnlyList<Guid>? Ids = null, bool Count = true);
 
 public sealed record ArrangementCounts(int Ready, int Incomplete, int Inactive, int All);
 

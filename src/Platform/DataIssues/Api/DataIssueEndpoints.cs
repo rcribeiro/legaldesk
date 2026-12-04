@@ -27,7 +27,7 @@ internal static class DataIssueEndpoints
 
         // status: Open (default), Resolved, Accepted or All.
         // sort and f as in /api/clients (docs/ux/list-parity.md).
-        admin.MapGet("/", async (string? entity, string? code, string? status, string? after, int? pageSize, string? sort, string[]? f, DataIssueService service,
+        admin.MapGet("/", async (string? entity, string? code, string? status, string? after, bool? count, int? pageSize, string? sort, string[]? f, DataIssueService service,
             HttpContext http, CancellationToken ct) =>
         {
             if (!DataIssueService.Fields.TryParse(sort, f, out var criteria, out var problems))
@@ -35,7 +35,8 @@ internal static class DataIssueEndpoints
                 return ListResults.Problems(problems);
             }
 
-            // after: the cursor of the page before (its "next"), keyset pages in the requested order (ADR-0048).
+            // after: the cursor of the page before (its "next"), keyset pages in the requested order (ADR-0048). The total and the
+            // counts come with the first page only (or with count=true, for a page opened from a link).
             if (criteria.CursorProblems(after) is { Count: > 0 } badCursor)
             {
                 return ListResults.Problems(badCursor);
@@ -45,7 +46,7 @@ internal static class DataIssueEndpoints
             return service.LegacyValueProblems(criteria, access.Has) is { Count: > 0 } refused
                 ? ListResults.Problems(refused)
                 : Results.Ok(await service.ListAsync(new DataIssueQuery(entity, code, StatusOf(status), after, pageSize ?? 50, criteria,
-                    service.HiddenFor(access.Has), access.Has), ct));
+                    service.HiddenFor(access.Has), access.Has, count ?? after is null), ct));
         });
 
         admin.MapPost("/{id:guid}/accept", async (Guid id, AcceptRequest request, DataIssueService service, HttpContext http, CancellationToken ct) =>

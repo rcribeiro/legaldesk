@@ -195,7 +195,7 @@ internal sealed class ProfileService(IdentityDbContext db, IdentityClock clock)
     /// The change history, newest first, a keyset page at a time (ADR-0048: never OFFSET; the history only grows):
     /// <paramref name="after"/> is the page before's <see cref="AccessChangePage.Next"/>. Null when the cursor isn't one.
     /// </summary>
-    public async Task<AccessChangePage?> ChangesAsync(string? after, int pageSize, CancellationToken ct)
+    public async Task<AccessChangePage?> ChangesAsync(string? after, int pageSize, CancellationToken ct, bool count = true)
     {
         pageSize = Math.Clamp(pageSize, 1, 200);
         var query = db.Changes.AsNoTracking();
@@ -209,7 +209,7 @@ internal sealed class ProfileService(IdentityDbContext db, IdentityClock clock)
             query = query.Where(x => x.OccurredAt < c.At || (x.OccurredAt == c.At && x.Id.CompareTo(c.Id) < 0));
         }
 
-        int? total = after is null ? await db.Changes.CountAsync(ct) : null; // the first page's, kept by the client
+        int? total = count ? await db.Changes.CountAsync(ct) : null; // on the first page: the next ones keep it
         var rows = await query.OrderByDescending(c => c.OccurredAt).ThenByDescending(c => c.Id).Take(pageSize + 1)
             .Select(c => new AccessChangeView(c.Id, c.OccurredAt, c.ChangedBy, c.Kind, c.ProfileId, c.ProfileName, c.Login, c.Detail))
             .ToListAsync(ct);

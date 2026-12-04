@@ -89,7 +89,7 @@ internal sealed class UserProfileService(IdentityDbContext db, AccessResolver ac
     /// The Tenant's Users by sign-in name, a keyset page at a time (ADR-0048: never OFFSET): <paramref name="after"/> is the page
     /// before's <see cref="UserPage.Next"/>, the last sign-in name it showed (sign-in names are unique).
     /// </summary>
-    public async Task<UserPage> ListAsync(string? search, Guid? profileId, string? after, int pageSize, CancellationToken ct)
+    public async Task<UserPage> ListAsync(string? search, Guid? profileId, string? after, int pageSize, CancellationToken ct, bool count = true)
     {
         pageSize = Math.Clamp(pageSize, 1, 200);
         var query = db.Users.AsNoTracking();
@@ -104,7 +104,7 @@ internal sealed class UserProfileService(IdentityDbContext db, AccessResolver ac
             query = query.Where(u => u.Profiles.Any(x => x.ProfileId == p));
         }
 
-        int? total = string.IsNullOrEmpty(after) ? await query.CountAsync(ct) : null; // the first page's, kept by the client
+        int? total = count ? await query.CountAsync(ct) : null; // on the first page: the next ones keep it
         if (!string.IsNullOrEmpty(after))
         {
             query = query.Where(u => string.Compare(u.Login, after) > 0);

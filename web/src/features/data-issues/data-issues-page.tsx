@@ -11,6 +11,7 @@ import {
   ListError,
   ResultCount,
   KeysetPager,
+  KeysetRestartNotice,
   RowActionsTrigger,
   SkeletonRows,
   StatusTabs,
@@ -18,8 +19,7 @@ import {
 import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
 import { ExportButton, SortableTh } from "@/components/list/sort-filter";
-import { useFirstPage } from "@/components/list/use-first-page";
-import { useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
+import { useCursorRecovery, useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -88,11 +88,9 @@ export function DataIssuesPage() {
     status,
   });
   const result = useApi<Page>(`/api/data-issues?${query}&r=${reload}${listParams}${keyset.api}`);
-  // The total and counts come with the first page only (ADR-0048): kept while later pages show.
-  const first = useFirstPage(
-    `${query}${listParams}`,
-    result.status === "ok" && result.data.counts ? result.data : null,
-  );
+  // The total and counts come with the first page only (ADR-0048): later pages take the first page's.
+  const first = result.status === "ok" ? keyset.withSummary(result.data) : null;
+  const recovery = useCursorRecovery(result, keyset);
   const advanced: FilterField[] = [
     ...(seesCpfs ? [{ key: "legacyValue", label: m.legacyValue, type: "text" as const }] : []),
     { key: "legacyId", label: m.legacyId, type: "text" },
@@ -235,7 +233,8 @@ export function DataIssuesPage() {
         </form>
       )}
 
-      {result.status === "error" && (
+      <KeysetRestartNotice show={recovery.restarted} />
+      {result.status === "error" && !recovery.invalid && (
         <ListError message={result.message} problems={result.problems} onClear={clearAll} />
       )}
       <ResultCount count={first?.total ?? null} />
@@ -346,7 +345,12 @@ export function DataIssuesPage() {
               hasNext={result.data.next !== null}
               onPrevious={() => keyset.previous(pageSize)}
               onNext={() => {
-                if (result.data.next) keyset.next(result.data.next, result.data.items.length);
+                if (result.data.next)
+                  keyset.next(result.data.next, result.data.items.length, {
+                    total: first?.total,
+                    counts: first?.counts,
+                    statusCounts: first?.statusCounts,
+                  });
               }}
               label={lm.pages}
               pageSize={pageSize}

@@ -45,7 +45,7 @@ internal sealed class RateRuleService(
         // client keeps them).
         RateRuleCounts? counts = null;
         int? total = null;
-        if (q.After is null)
+        if (q.Count)
         {
             var inForce = await query.CountAsync(r => r.StartMonth <= month && (r.EndMonth == null || r.EndMonth >= month), ct);
             var scheduled = await query.CountAsync(r => r.StartMonth > month, ct);
@@ -499,7 +499,7 @@ public enum RateRuleStatus
 }
 
 public sealed record RateRuleQuery(
-    RateScope? ScopeKind, Guid? ScopeId, Guid? TargetId, DateOnly? Month, RateRuleStatus? Status, int PageSize, string? After = null);
+    RateScope? ScopeKind, Guid? ScopeId, Guid? TargetId, DateOnly? Month, RateRuleStatus? Status, int PageSize, string? After = null, bool Count = true);
 
 public sealed record RateRef(Guid Id, string Code, string Name);
 

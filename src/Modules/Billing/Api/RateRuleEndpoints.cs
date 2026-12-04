@@ -20,12 +20,12 @@ internal static class RateRuleEndpoints
 
         // sort and f as in /api/clients (docs/ux/list-parity.md); month = rules in force that month; status = the tabs.
         read.MapGet("/", async (RateScope? scopeKind, Guid? scopeId, Guid? targetId, DateOnly? month, RateRuleStatus? status, int? pageSize,
-            string? after, string? sort, string[]? f, RateRuleService service, CancellationToken ct) =>
+            string? after, bool? count, string? sort, string[]? f, RateRuleService service, CancellationToken ct) =>
             !RateRuleService.Fields.TryParse(sort, f, out var criteria, out var problems)
                 ? ListResults.Problems(problems)
                 : criteria.CursorProblems(after) is { Count: > 0 } badCursor // after: the page before's "next" (keyset, ADR-0048)
                     ? ListResults.Problems(badCursor)
-                    : Results.Ok(RateRulePageResponse.From(await service.ListAsync(new RateRuleQuery(scopeKind, scopeId, targetId, month, status, pageSize ?? 25, after), criteria, ct))));
+                    : Results.Ok(RateRulePageResponse.From(await service.ListAsync(new RateRuleQuery(scopeKind, scopeId, targetId, month, status, pageSize ?? 25, after, count ?? after is null), criteria, ct))));
 
         read.MapGet("/{id:guid}", async (Guid id, RateRuleService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } rule ? Results.Ok(RateRuleResponse.From(rule)) : Results.NotFound());

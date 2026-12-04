@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleBillingDbContext))]
-    [Migration("20261204003716_ListKeysetIndexes")]
+    [Migration("20261204030319_ListKeysetIndexes")]
     partial class ListKeysetIndexes
     {
         /// <inheritdoc />
@@ -1397,6 +1397,197 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.ToTable("FIXED_FEE_INSTALMENT", null, t =>
                         {
                             t.HasCheckConstraint("CK_FIXED_FEE_INSTALMENT_STATUS", "STATUS IN ('Pending', 'OnPrebill', 'Billed', 'WrittenOff')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.InvoiceNumberingSeries", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("ACTIVE");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CREATED_BY");
+
+                    b.Property<string>("Document")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("DOCUMENT");
+
+                    b.Property<long>("FirstNumber")
+                        .HasColumnType("NUMBER(19)")
+                        .HasColumnName("FIRST_NUMBER");
+
+                    b.Property<long?>("HighestIssued")
+                        .HasColumnType("NUMBER(19)")
+                        .HasColumnName("HIGHEST_ISSUED");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("KIND");
+
+                    b.Property<long?>("LastNumber")
+                        .HasColumnType("NUMBER(19)")
+                        .HasColumnName("LAST_NUMBER");
+
+                    b.Property<string>("LegacyKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_KEY");
+
+                    b.Property<long>("NextNumber")
+                        .HasColumnType("NUMBER(19)")
+                        .HasColumnName("NEXT_NUMBER");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("OFFICE_ID");
+
+                    b.Property<string>("Prefix")
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("PREFIX");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("UPDATED_AT");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("UPDATED_BY");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION");
+
+                    b.HasKey("Id")
+                        .HasName("PK_INVOICE_SERIES");
+
+                    b.HasIndex("LegacyKey")
+                        .IsUnique()
+                        .HasDatabaseName("IX_INVOICE_SERIES_LEGACY_KEY")
+                        .HasFilter("\"LEGACY_KEY\" IS NOT NULL");
+
+                    b.HasIndex("OfficeId", "Document", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("IX_INVOICE_SERIES_OFFICE_ID_DOCUMENT_KIND");
+
+                    b.ToTable("INVOICE_SERIES", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_INVOICE_SERIES_DOCUMENT", "DOCUMENT IN ('Invoice', 'Draft')");
+
+                            t.HasCheckConstraint("CK_INVOICE_SERIES_FIRST_NUMBER", "FIRST_NUMBER BETWEEN 1 AND 9999999999");
+
+                            t.HasCheckConstraint("CK_INVOICE_SERIES_KIND", "KIND IN ('Standard', 'ForeignCurrency', 'ExpensesOnly', 'FeesOnly')");
+
+                            t.HasCheckConstraint("CK_INVOICE_SERIES_NEXT_NUMBER", "NEXT_NUMBER BETWEEN 1 AND 10000000000");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.InvoiceSeriesChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("ACTION");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CHANGED_BY");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("DETAIL");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("OCCURRED_AT");
+
+                    b.Property<Guid>("SeriesId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("SERIES_ID");
+
+                    b.HasKey("Id")
+                        .HasName("PK_INVOICE_SERIES_CHANGE");
+
+                    b.HasIndex("SeriesId", "OccurredAt")
+                        .HasDatabaseName("IX_INVOICE_SERIES_CHANGE_SERIES_ID_OCCURRED_AT");
+
+                    b.ToTable("INVOICE_SERIES_CHANGE", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.InvoiceSeriesReservedRange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CREATED_BY");
+
+                    b.Property<long>("From")
+                        .HasColumnType("NUMBER(19)")
+                        .HasColumnName("RANGE_FROM");
+
+                    b.Property<string>("LegacyKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_KEY");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("REASON");
+
+                    b.Property<Guid>("SeriesId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("SERIES_ID");
+
+                    b.Property<long>("To")
+                        .HasColumnType("NUMBER(19)")
+                        .HasColumnName("RANGE_TO");
+
+                    b.HasKey("Id")
+                        .HasName("PK_INVOICE_SERIES_RESERVED");
+
+                    b.HasIndex("SeriesId", "From")
+                        .HasDatabaseName("IX_INVOICE_SERIES_RESERVED_SERIES_ID_RANGE_FROM");
+
+                    b.ToTable("INVOICE_SERIES_RESERVED", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_INVOICE_SERIES_RESERVED_RANGE", "RANGE_FROM <= RANGE_TO");
                         });
                 });
 
@@ -4073,6 +4264,16 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasConstraintName("FK_FIXED_FEE_INSTALMENT_BILLING_ARRANGEMENT_ARRANGEMENT_ID");
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.InvoiceSeriesReservedRange", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.InvoiceNumberingSeries", null)
+                        .WithMany("Reserved")
+                        .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_INVOICE_SERIES_RESERVED_INVOICE_SERIES_SERIES_ID");
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.MatterRateTerms", b =>
                 {
                     b.HasOne("LegalDesk.Modules.Billing.Domain.RateTable", null)
@@ -4308,6 +4509,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.Navigation("Coverage");
 
                     b.Navigation("Discounts");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.InvoiceNumberingSeries", b =>
+                {
+                    b.Navigation("Reserved");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateTable", b =>

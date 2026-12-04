@@ -1,12 +1,16 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.DataIssues.Application;
 using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.DataIssues.Infrastructure;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -142,6 +146,14 @@ public sealed class DataIssueApiTests(DatabaseFixture database)
         var second = await admin.MeasuredGetAsync("GET /api/data-issues (a later page)", $"/api/data-issues?pageSize=3&after={cursor}", ct).OkAsync(ct);
         Assert.Null(second["total"]); // a later page: the client keeps the first page's total and counts
         Assert.Null(second["counts"]);
+        // The next page starts an index range on the leading key, one parameter and >=, never "k > @a OR k = @b" (ADR-0048).
+        await using (var scope = factory.Services.CreateTenantScope("di_keyset"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DataIssuesDbContext>();
+            var sql = DataIssueService.Fields.Default.PageQuery(db.Issues.AsNoTracking(), db.Database, i => i.Id, (string)first["next"]!, 25).ToQueryString();
+            Assert.Matches(new Regex(@"upper\([^)]*entity""?\)(\s*COLLATE\s*""C"")?\)?\s*>=\s*[@:]", RegexOptions.IgnoreCase), sql);
+        }
+
         await KeysetWalk.AssertRefusedAsync(admin, $"/api/data-issues?sort=code&after={cursor}", ct);
         await KeysetWalk.AssertRefusedAsync(admin, "/api/data-issues?after=not-a-cursor", ct);
     }

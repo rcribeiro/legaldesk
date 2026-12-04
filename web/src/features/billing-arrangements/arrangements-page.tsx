@@ -10,6 +10,7 @@ import {
   ListError,
   NoAccess,
   KeysetPager,
+  KeysetRestartNotice,
   ResultCount,
   RowActionsTrigger,
   SkeletonRows,
@@ -18,8 +19,7 @@ import {
 import { isForbidden, type FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
 import { ExportButton, SortableTh } from "@/components/list/sort-filter";
-import { useFirstPage } from "@/components/list/use-first-page";
-import { useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
+import { useCursorRecovery, useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -58,11 +58,9 @@ export function ArrangementsPage() {
   const result = useApi<ArrangementPage>(
     `/api/billing-arrangements?pageSize=${pageSize}&${filters}${api}${keyset.api}`,
   );
-  // The total and tab counts come with the first page only (ADR-0048): kept while later pages show.
-  const first = useFirstPage(
-    `${pageSize}&${filters}${api}`,
-    result.status === "ok" && result.data.counts ? result.data : null,
-  );
+  // The total and tab counts come with the first page only (ADR-0048): later pages take the first page's.
+  const first = result.status === "ok" ? keyset.withSummary(result.data) : null;
+  const recovery = useCursorRecovery(result, keyset);
   const feeTypes = useApi<FeeType[]>("/api/fee-types");
   const clientName = useApi<{ code: string; person: { name: string } }>(
     values.clientId ? `/api/clients/${values.clientId}` : null,
@@ -209,7 +207,8 @@ export function ArrangementsPage() {
         ]}
       />
 
-      {result.status === "error" && (
+      <KeysetRestartNotice show={recovery.restarted} />
+      {result.status === "error" && !recovery.invalid && (
         <ListError message={result.message} problems={result.problems} onClear={clearAll} />
       )}
       <ResultCount count={first?.total ?? null} />
@@ -300,7 +299,11 @@ export function ArrangementsPage() {
               hasNext={result.data.next !== null}
               onPrevious={() => keyset.previous(pageSize)}
               onNext={() => {
-                if (result.data.next) keyset.next(result.data.next, result.data.items.length);
+                if (result.data.next)
+                  keyset.next(result.data.next, result.data.items.length, {
+                    total: first?.total,
+                    counts: first?.counts,
+                  });
               }}
               label={lm.pages}
               pageSize={pageSize}
