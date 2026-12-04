@@ -202,7 +202,7 @@ Runs every unit without saving Pre-bills or Billing Issues. Each unit records ou
 |---|---|---|---|---|
 | `prebill-batches.run` | Lotes de pré-faturas: gerar | Start, pause, resume, cancel and re-run own batches; save and share own Batch Filters | yes | Administrador, Faturista, Administrador de faturamento (migration `GrantPrebillBatchesRunToBillingAdmin`, 2026-12-01) |
 | `prebill-batches.schedule` | Lotes de pré-faturas: agendar | Create and change own Batch Schedules | yes | Administrador |
-| `prebill-batches.view-all` | Lotes de pré-faturas: ver todos | See every batch of the Tenant | yes | Administrador, Sócio revisor |
+| `prebill-batches.view-all` | Lotes de pré-faturas: ver todos | See every batch of the Tenant | yes | Administrador (corrected 2026-12-04 by the owner to match the seed `PrebillCoreSql`: the Sócio revisor follows its own Pre-bills through *Minhas revisões*; `docs/specs/workflow-templates.md` §7 O9) |
 | `prebill-batches.manage-all` | Lotes de pré-faturas: gerenciar todos | Pause, resume, cancel and re-run **anyone's** batch; change, suspend or delete anyone's shared Batch Filter or Schedule | **yes** (decided 2026-11-29) | Administrador |
 | `prebill-batches.skip-review` | Lotes de pré-faturas: dispensar revisão | Start or schedule a batch whose Pre-bills start *Encaminhada para minuta* or *para faturar* (§3.3) | **yes** (decided 2026-11-29) | Administrador |
 
