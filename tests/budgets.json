@@ -61,6 +61,7 @@
   "queriesOracle": {
     "POST /api/draft-invoices/{id}/approve": 13,
     "POST /api/prebills/{id}/draft-invoices/cancel": 16,
+    "GET /api/rate-rules (a later page)": 9,
     "POST /api/prebills/{id}/review (200 lines, one section)": 43,
     "POST /api/time-entries/transfer (500 entries)": 23,
     "POST /api/time-entries/{id}/repeat (62 days)": 400,
