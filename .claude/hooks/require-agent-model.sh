@@ -17,7 +17,7 @@ model=${out%%	*}
 type=${out#*	}
 [ -n "$model" ] && exit 0
 case "$type" in
-  billing-builder|backend-reviewer|ux-builder|web-reviewer|mechanical|lookup|fork) exit 0 ;;
+  billing-builder|backend-reviewer|ux-builder|web-reviewer|mechanical|lookup|fable-reviewer|fork) exit 0 ;;
 esac
-echo "Pick a model: use one of the agent types in .claude/agents (billing-builder, backend-reviewer, ux-builder, web-reviewer, mechanical, lookup) or pass model explicitly (see CLAUDE.md, Working agreements)." >&2
+echo "Pick a model: use one of the agent types in .claude/agents (billing-builder, backend-reviewer, ux-builder, web-reviewer, mechanical, lookup, fable-reviewer) or pass model explicitly (see CLAUDE.md, Working agreements)." >&2
 exit 2

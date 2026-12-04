@@ -11,6 +11,7 @@ check 2 "general-purpose, no model" '{"tool_name":"Agent","tool_input":{"subagen
 check 0 "explicit model" '{"tool_name":"Agent","tool_input":{"model":"sonnet","prompt":"x"}}'
 check 0 "our type" '{"tool_name":"Agent","tool_input":{"subagent_type":"billing-builder","prompt":"x"}}'
 check 0 "lookup type" '{"tool_name":"Task","tool_input":{"subagent_type":"lookup","prompt":"x"}}'
+check 0 "fable" '{"tool_name":"Agent","tool_input":{"subagent_type":"fable-reviewer"}}'
 check 0 "fork" '{"tool_name":"Agent","tool_input":{"subagent_type":"fork","prompt":"x"}}'
 check 0 "parse error allows" 'not json'
 [ "$fail" = 0 ] && echo "require-agent-model hook: ok"
