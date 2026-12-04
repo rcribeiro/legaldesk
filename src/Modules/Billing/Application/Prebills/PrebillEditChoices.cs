@@ -8,14 +8,15 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 
 /// <summary>
 /// The review grid's combobox choices for one Pre-bill (docs/specs/prebill-review-ux-v2.md §4.1, §11 "Browser memory"): the active
-/// Activity Types and the Professionals a line may be billed as, with their Category in the month the Pre-bill's fees end. Loaded once
-/// per Pre-bill and kept in a <see cref="BoundedCache"/> keyed by Tenant schema and Pre-bill. They are hints, not rules: a review edit
+/// Activity Types and the Professionals a line may be billed as, with their Category in the month the Pre-bill's fees end. They depend
+/// only on that month, so they are kept in a <see cref="BoundedCache"/> keyed by Tenant schema and month, shared by every Pre-bill of
+/// the month. They are hints, not rules: a review edit
 /// checks the type and the Professional again under its lock and refuses an inactive one in the cell, so an entry a few minutes old
 /// is harmless; the expiry bounds both memory and that age.
 /// </summary>
 internal sealed class PrebillEditChoices(BillingDbContext db, IReviewEditChoices choices, BoundedCache<PrebillEditChoices> cache, ITenantContext tenant)
 {
-    /// <summary>≤ 2,000 Professionals and 200 types are about 150 KB; 16 MB holds a hundred Pre-bills in review at once.</summary>
+    /// <summary>≤ 2,000 Professionals and 200 types are about 150 KB; 16 MB holds a hundred months at once.</summary>
     public const long SizeLimitBytes = 16L * 1024 * 1024;
 
     public static readonly TimeSpan Expiry = TimeSpan.FromMinutes(5);
@@ -30,7 +31,7 @@ internal sealed class PrebillEditChoices(BillingDbContext db, IReviewEditChoices
         }
 
         return await cache.Cache.GetOrLoadAsync(
-            new Key(schema, prebillId, month),
+            new Key(schema, month),
             () => choices.ListAsync(month, CancellationToken.None),
             Expiry,
             SizeOf,
@@ -41,5 +42,5 @@ internal sealed class PrebillEditChoices(BillingDbContext db, IReviewEditChoices
     private static long SizeOf(ReviewEditChoices c) =>
         c.ActivityTypes.Sum(t => 80L + (t.Name.Length * 2)) + c.Professionals.Sum(p => 96L + ((p.Initials.Length + p.Name.Length) * 2));
 
-    private sealed record Key(string Schema, Guid PrebillId, DateOnly Month);
+    private sealed record Key(string Schema, DateOnly Month);
 }

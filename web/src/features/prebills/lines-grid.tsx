@@ -60,8 +60,10 @@ import {
   CELL_FIELDS,
   holds,
   isCellField,
+  changedSince,
   keptFields,
   MAX_SELECTION,
+  mayResendStale,
   parseMinutes,
   readTyped,
   refusals,
@@ -70,6 +72,7 @@ import {
   sectionWhyNot,
   valueOfField,
   whyNot,
+  undoSteps,
   type CellField,
   type EditContext,
   type EditValue,
@@ -376,6 +379,25 @@ export function LinesGrid({
     setSelected(new Map());
   }
 
+  /** Reads again the loaded pages that hold these lines (≤ 5 pages of 100), and puts them in place; the lines now, by id. */
+  async function reread(ids: ReadonlySet<string>): Promise<Map<string, PrebillLine>> {
+    const fresh = new Map<string, PrebillLine>();
+    for (const [key, lines] of pages) {
+      if (!lines.some((l) => ids.has(l.id))) continue;
+      const [position, page] = key.split(":").map(Number) as [number, number];
+      const r = await api.get<PrebillLinePage>(
+        `/api/prebills/${prebillId}/lines?matterPosition=${position}&pageSize=${LINES_PAGE}${pageQuery(page, cursors.get(String(position)) ?? new Map())}`,
+      );
+      if (!r.ok) continue;
+      for (const l of r.data.items) {
+        fresh.set(l.id, l);
+        latest.current.set(l.id, l);
+      }
+      setPages((p) => new Map(p).set(key, r.data.items));
+    }
+    return fresh;
+  }
+
   /** Takes an act's answer in: the lines in place, the section's new version and gross, the page told once the User pauses. */
   function absorb(result: ReviewEditResult) {
     for (const l of result.lines) latest.current.set(l.id, l);
@@ -397,13 +419,15 @@ export function LinesGrid({
   }
 
   /**
-   * Sends one review act. When another reviewer saved in the section meanwhile (409 `stale`), it is sent once more with the version
-   * the answer names: each entry's own version still refuses a line that changed.
+   * Sends one review act. With `resend` (one committed cell on one line), a 409 `stale` (another reviewer saved in the section
+   * meanwhile) is sent once more with the version the answer names: that entry's own version still refuses it if the entry itself
+   * changed (docs/specs/prebill-review.md §3.8.2). Other acts never re-send by themselves: `act` re-reads and asks.
    */
   async function send(
     action: LineEditAction,
     lines: readonly PrebillLine[],
     value: EditValue,
+    resend: boolean,
   ): Promise<ApiResult<ReviewEditResult>> {
     for (let attempt = 0; ; attempt++) {
       const r = await api.post<ReviewEditResult>(
@@ -412,10 +436,8 @@ export function LinesGrid({
         { "Idempotency-Key": crypto.randomUUID() },
       );
       const now = !r.ok && r.code === "stale" ? r.body?.contentVersion : undefined;
-      if (attempt === 0 && typeof now === "number" && now !== sectionVersion.current) {
-        sectionVersion.current = now;
-        continue;
-      }
+      if (typeof now === "number") sectionVersion.current = Math.max(sectionVersion.current, now);
+      if (mayResendStale(resend, lines.length, attempt) && typeof now === "number") continue;
       if (r.ok) absorb(r.data);
       return r;
     }
@@ -426,11 +448,34 @@ export function LinesGrid({
     if (!editing || busy || lines.length === 0) return false;
     setBusy(true);
     const before = sectionGross.current;
-    const r = await send(
-      action,
-      lines.map((l) => latest.current.get(l.id) ?? l),
-      value,
-    );
+    const sent = lines.map((l) => latest.current.get(l.id) ?? l);
+    let r = await send(action, sent, value, false);
+    if (!r.ok && r.code === "stale") {
+      // Another reviewer saved in the section (§3.8.2): read the lines again, say how many changed, re-apply only if asked to.
+      const fresh = await reread(new Set(sent.map((l) => l.id)));
+      editing.onEdited();
+      const changed = changedSince(sent, fresh);
+      const again = await confirm({
+        title: e.staleAskTitle,
+        description: format(changed > 0 ? e.staleAskChanged : e.staleAskNone, {
+          n: String(changed),
+          total: String(sent.length),
+          action: actionLabel,
+        }),
+        confirmLabel: e.reapply,
+      });
+      if (!again) {
+        setBusy(false);
+        setMessage({ text: e.staleKept, error: true });
+        return true;
+      }
+      r = await send(
+        action,
+        sent.map((l) => fresh.get(l.id) ?? l),
+        value,
+        false,
+      );
+    }
     setBusy(false);
     if (!r.ok) {
       if (r.code === "stale") {
@@ -604,12 +649,11 @@ export function LinesGrid({
   /** One cell's value saved through the line's queue (§4.2); with `undo`, the confirmation offers Desfazer back to `before`. */
   function commitValue(line: PrebillLine, field: CellField, value: EditValue, undo = true) {
     if (!editing) return;
-    const before = valueOfField(field, line);
     void commits.commit(line.id, field, displayOf(field, value), async (): Promise<CellOutcome> => {
       const current = latest.current.get(line.id) ?? line;
       if (holds(field, current, value) && !value.justification) return { ok: true };
       const was = sectionGross.current;
-      const r = await send(CELL_FIELDS[field].action, [current], value);
+      const r = await send(CELL_FIELDS[field].action, [current], value, true);
       if (!r.ok) {
         if (r.code === "stale") {
           reload();
@@ -632,18 +676,23 @@ export function LinesGrid({
       }
       const after = r.data.sections[0]?.feesGross ?? null;
       const name = fieldName(field);
+      const saved = r.data.lines.find((l) => l.id === line.id);
+      const back = undo && saved ? undoSteps(field, current, saved) : [];
       setMessage({
         text:
           amounts && was !== null && after !== null && after !== was
             ? format(e.cellSavedAmount, { field: name, before: money(was, currency), after: money(after, currency) })
             : format(e.cellSaved, { field: name }),
         error: false,
-        undo: undo
-          ? () => {
-              setMessage(null);
-              commitValue(latest.current.get(line.id) ?? line, field, before, false);
-            }
-          : undefined,
+        // One Desfazer puts back everything the save changed: each step queued on the line, in order.
+        undo:
+          back.length > 0
+            ? () => {
+                setMessage(null);
+                for (const step of back)
+                  commitValue(latest.current.get(line.id) ?? line, step.field, step.value, false);
+              }
+            : undefined,
       });
       return { ok: true };
     });
@@ -672,7 +721,7 @@ export function LinesGrid({
   function undoReviewAndEdit(line: PrebillLine, field: CellField, seed: string | null) {
     setPrompt(null);
     void commits.commit(line.id, field, displayOf(field, valueOfField(field, line)), async (): Promise<CellOutcome> => {
-      const r = await send("undo-review", [latest.current.get(line.id) ?? line], {});
+      const r = await send("undo-review", [latest.current.get(line.id) ?? line], {}, true);
       if (!r.ok) return { ok: false, message: failureText(r), code: r.code };
       const outcome = r.data.results[0];
       if (outcome && !outcome.ok)

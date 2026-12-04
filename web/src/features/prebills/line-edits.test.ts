@@ -3,14 +3,17 @@ import { test } from "node:test";
 
 import type { PrebillLine } from "./api.ts";
 import {
+  changedSince,
   holds,
   isCellField,
   keptFields,
+  mayResendStale,
   parseMinutes,
   refusals,
   replaceLines,
   readTyped,
   reviewBody,
+  undoSteps,
   valueOfField,
   whyNot,
   type EditContext,
@@ -150,4 +153,42 @@ test("a field's value is what Ctrl+D copies, and a line holding it has nothing t
   assert.equal(holds("activity", l, { activityTypeId: "t1" }), true);
   assert.equal(holds("billable", l, { minutes: 90 }), false);
   assert.equal(holds("day", l, valueOfField("day", l)), true);
+});
+
+test("a stale section is sent again by itself only for one committed cell, once; any other act asks", () => {
+  assert.equal(mayResendStale(true, 1, 0), true);
+  assert.equal(mayResendStale(true, 1, 1), false);
+  assert.equal(mayResendStale(false, 1, 0), false);
+  assert.equal(mayResendStale(false, 200, 0), false);
+  assert.equal(mayResendStale(true, 2, 0), false);
+});
+
+test("the lines that changed since an act was prepared are counted by entry version", () => {
+  const sent = [
+    line({ id: "a", entryVersion: 3 }),
+    line({ id: "b", entryVersion: 5 }),
+    line({ id: "c", entryVersion: 1 }),
+  ];
+  const fresh = new Map([
+    ["a", line({ id: "a", entryVersion: 3 })],
+    ["b", line({ id: "b", entryVersion: 6 })],
+  ]);
+  assert.equal(changedSince(sent, fresh), 2);
+  assert.equal(changedSince(sent.slice(0, 1), fresh), 0);
+});
+
+test("Desfazer puts back the field, and the billable time a zeroing Activity Type took; nothing for an empty narrative", () => {
+  const before = line({ activityTypeId: "t1", minutes: 60, narrative: "x" });
+  const zeroed = line({ activityTypeId: "t0", minutes: 0, narrative: "x" });
+  assert.deepEqual(undoSteps("activity", before, zeroed), [
+    { field: "activity", value: { activityTypeId: "t1" } },
+    { field: "billable", value: { minutes: 60 } },
+  ]);
+  assert.deepEqual(undoSteps("activity", before, line({ activityTypeId: "t2", minutes: 60 })), [
+    { field: "activity", value: { activityTypeId: "t1" } },
+  ]);
+  assert.deepEqual(undoSteps("billable", before, line({ minutes: 30 })), [
+    { field: "billable", value: { minutes: 60 } },
+  ]);
+  assert.deepEqual(undoSteps("narrative", line({ narrative: null }), line({ narrative: "y" })), []);
 });

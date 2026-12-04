@@ -308,3 +308,40 @@ export function readTyped(
     }
   }
 }
+
+/**
+ * Whether a 409 `stale` answer is sent again by itself (docs/specs/prebill-review.md §3.8.2): only a committed cell, on one line, and
+ * only once. That entry's own version still refuses it if the entry itself changed. Any other act re-reads its lines and asks first.
+ */
+export function mayResendStale(singleCell: boolean, lines: number, attempt: number): boolean {
+  return singleCell && lines === 1 && attempt === 0;
+}
+
+/** How many of the lines an act was about to send changed since (another entry version), or are no longer where they were. */
+export function changedSince(sent: readonly PrebillLine[], fresh: ReadonlyMap<string, PrebillLine>): number {
+  let changed = 0;
+  for (const line of sent) {
+    const now = fresh.get(line.id);
+    if (!now || now.entryVersion !== line.entryVersion) changed++;
+  }
+  return changed;
+}
+
+/**
+ * What Desfazer sends after a cell's save, in order, on the line's queue: the field back to `before`, and the Billable Time back too
+ * when the save changed it as well (an Activity Type that zeroes time, §3.4). Empty when there is nothing that can be sent back (a
+ * Narrative that was empty: the edit refuses a blank one), so Desfazer isn't offered.
+ */
+export function undoSteps(
+  field: CellField,
+  before: PrebillLine,
+  after: PrebillLine,
+): { field: CellField; value: EditValue }[] {
+  const value = valueOfField(field, before);
+  if (field === "narrative" && !value.narrative?.trim()) return [];
+  if ((field === "billedAs" && !value.professionalId) || (field === "activity" && !value.activityTypeId)) return [];
+  const steps = [{ field, value }];
+  if (field !== "billable" && field !== "productive" && after.minutes !== before.minutes && before.minutes !== null)
+    steps.push({ field: "billable", value: { minutes: before.minutes } });
+  return steps;
+}

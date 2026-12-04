@@ -166,6 +166,13 @@ export const editMessages = defineMessages({
       "O valor da célula em foco vai para todos os lançamentos marcados, e os totais do caso mudam. Os que não puderem recebê-lo dizem por quê.",
     hintZeroes: "zera o revisado",
     ownBilledAs: "você não altera em nome de quem suas próprias horas são cobradas",
+    staleAskTitle: "Outro revisor alterou este caso",
+    staleAskChanged:
+      "{n} de {total} lançamento(s) mudaram desde que você abriu o caso; a lista foi recarregada. Reaplicar “{action}” mesmo assim?",
+    staleAskNone:
+      "Outro revisor salvou neste caso, mas os {total} lançamento(s) escolhidos não mudaram; a lista foi recarregada. Reaplicar “{action}”?",
+    reapply: "Reaplicar",
+    staleKept: "Nada foi salvo. Confira os lançamentos recarregados e repita, se quiser.",
     confirm: "Confirmar",
   },
   en: {
@@ -327,6 +334,13 @@ export const editMessages = defineMessages({
       "The focused cell's value goes to every checked entry, and the matter's totals change. Entries that can't take it say why.",
     hintZeroes: "bills no time",
     ownBilledAs: "you can't change whom your own time is billed as",
+    staleAskTitle: "Another reviewer changed this matter",
+    staleAskChanged:
+      "{n} of {total} entry(ies) changed since you opened the matter; the list was reloaded. Apply “{action}” again anyway?",
+    staleAskNone:
+      "Another reviewer saved in this matter, but the {total} entry(ies) you chose didn't change; the list was reloaded. Apply “{action}” again?",
+    reapply: "Apply again",
+    staleKept: "Nothing was saved. Check the reloaded entries and try again if you want.",
     confirm: "Confirm",
   },
   es: {
@@ -488,6 +502,13 @@ export const editMessages = defineMessages({
       "El valor de la celda enfocada va a todos los registros marcados y los totales del asunto cambian. Los que no puedan recibirlo dicen por qué.",
     hintZeroes: "no factura tiempo",
     ownBilledAs: "no cambias a nombre de quién se factura tu propio tiempo",
+    staleAskTitle: "Otro revisor cambió este asunto",
+    staleAskChanged:
+      "{n} de {total} registro(s) cambiaron desde que abriste el asunto; la lista se recargó. ¿Volver a aplicar “{action}” de todos modos?",
+    staleAskNone:
+      "Otro revisor guardó en este asunto, pero los {total} registro(s) elegidos no cambiaron; la lista se recargó. ¿Volver a aplicar “{action}”?",
+    reapply: "Volver a aplicar",
+    staleKept: "No se guardó nada. Revisa los registros recargados y repite, si quieres.",
     confirm: "Confirmar",
   },
 });
