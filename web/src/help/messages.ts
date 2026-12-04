@@ -28,8 +28,6 @@ export const helpMessages = defineMessages({
     done: "Concluir",
     skip: "Pular o tour",
     progress: "{step} de {total}",
-    tourUnavailable:
-      "Nada desta página para mostrar com o seu acesso: o tour aponta o que está na tela, e o seu perfil ativo não abre esta página.",
   },
   en: {
     help: "Help",
@@ -57,8 +55,6 @@ export const helpMessages = defineMessages({
     done: "Done",
     skip: "Skip tour",
     progress: "{step} of {total}",
-    tourUnavailable:
-      "Nothing on this page to show with your access: the tour points at what is on screen, and your active role can't open this page.",
   },
   es: {
     help: "Ayuda",
@@ -86,7 +82,5 @@ export const helpMessages = defineMessages({
     done: "Terminar",
     skip: "Omitir el recorrido",
     progress: "{step} de {total}",
-    tourUnavailable:
-      "Nada de esta página para mostrar con tu acceso: el recorrido señala lo que está en pantalla, y tu perfil activo no abre esta página.",
   },
 });

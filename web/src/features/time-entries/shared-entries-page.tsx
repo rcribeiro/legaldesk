@@ -36,7 +36,9 @@ export function SharedEntriesPage() {
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   // The inbox is the signed-in User's Professional's: a User who is none is told so, never shown a 404.
   const me = useMyProfessional();
-  const first = useApi<SharedInbox>(me ? `/api/shared-entries?status=${status}&pageSize=50&r=${refresh}` : null);
+  const first = useApi<SharedInbox>(
+    me && me !== "failed" ? `/api/shared-entries?status=${status}&pageSize=50&r=${refresh}` : null,
+  );
   const label: Record<SharedStatus, string> = {
     Pending: m.pending,
     Accepted: m.accepted,
@@ -46,6 +48,8 @@ export function SharedEntriesPage() {
   const counts = first.status === "ok" ? first.data.counts : {};
 
   if (me === null) return <PageUnavailable reason="no-professional" />;
+  // A failed question is a failure, never "not a Professional".
+  if (me === "failed") return <PageUnavailable reason="failed" />;
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="shared-heading">

@@ -71,7 +71,7 @@ export function VacationsPage() {
   const { m: lm } = useI18n(listMessages);
   const { m: pm } = useI18n(problemMessages);
   const { confirm, dialog } = useConfirm();
-  const { can } = useAccess();
+  const { can, status: accessStatus } = useAccess();
   const [params, setParams] = useSearchParams();
   const professionalId = params.get("professionalId") ?? "";
   const [picked, setPicked] = useState<ProfessionalOption | null>(null);
@@ -86,7 +86,8 @@ export function VacationsPage() {
   const [refresh, setRefresh] = useState(0);
   // A User with no Professional has no vacations of their own: they pick someone (if they may) or are told why.
   const me = useMyProfessional();
-  const noneOfMine = me === null && !professionalId;
+  // A failed question (network, 5xx) is no Professional of one's own either, but the page says it failed, not "not a Professional".
+  const noneOfMine = (me === null || me === "failed") && !professionalId;
   const list = useApi<Vacation[]>(
     // Without ?professionalId=, wait for the answer (the menu asked it already; it is shared).
     noneOfMine || (me === undefined && !professionalId)
@@ -202,7 +203,17 @@ export function VacationsPage() {
     </form>
   );
 
-  if (noneOfMine && !choosesProfessional) return <PageUnavailable reason="no-professional" />;
+  // Decided only once the Active Profile is known: until then `can` says no to everything, and a vacation Leader who is no
+  // Professional would see "not a Professional" flash before the Professional picker.
+  if (noneOfMine && !choosesProfessional) {
+    if (accessStatus === "loading")
+      return (
+        <p role="status" className="text-sm text-muted-foreground">
+          {lm.loading}
+        </p>
+      );
+    return <PageUnavailable reason={me === "failed" ? "failed" : "no-professional"} />;
+  }
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="vacations-heading">

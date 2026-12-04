@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Icon } from "@/components/ui/icon";
 import { Banner } from "@/components/ui/banner";
+import { PageUnavailable } from "@/components/page-unavailable";
 import { listMessages } from "@/components/list/messages";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
@@ -113,7 +114,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const { m: dm } = useI18n(dataIssueMessages);
   const { m: lm } = useI18n(listMessages);
   const { m: am } = useI18n(approvalMessages);
-  const me = useMyProfessional();
+  const myAnswer = useMyProfessional();
+  const me = myAnswer === "failed" ? null : myAnswer;
   const settingsResult = useApi<TimeEntrySettings>("/api/time-entries/settings");
   const settings = settingsResult.status === "ok" ? settingsResult.data : DEFAULT_SETTINGS;
   // How time is billed is a Permission (docs/specs/access-by-permission.md §3.3): every billing detail with view-billing; the
@@ -513,6 +515,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   );
 
   if (me === null && !seesAll && !recordsForOthers) {
+    // A failed question is said as a failure, never as "you can't record time".
+    if (myAnswer === "failed") return <PageUnavailable reason="failed" />;
     return (
       <section className="flex flex-col gap-4" aria-labelledby="time-entries-heading">
         {header}
