@@ -338,6 +338,7 @@ public sealed class DraftInvoice : IVersioned
     /// <summary><b>Registrar aprovação</b>: <i>Aguardando aprovação</i> → <i>Aprovada</i>.</summary>
     internal void Approve(string? approverName, string? note, string user, DateTimeOffset now)
     {
+        Require(DraftInvoiceState.AwaitingApproval);
         State = DraftInvoiceState.Approved;
         ApproverName = approverName;
         ApprovalNote = note;
@@ -348,6 +349,7 @@ public sealed class DraftInvoice : IVersioned
     /// <summary><b>Desfazer aprovação</b>: <i>Aprovada</i> → <i>Aguardando aprovação</i> (the reason goes to the event).</summary>
     internal void UndoApproval()
     {
+        Require(DraftInvoiceState.Approved);
         State = DraftInvoiceState.AwaitingApproval;
         ApproverName = null;
         ApprovalNote = null;
@@ -358,10 +360,20 @@ public sealed class DraftInvoice : IVersioned
     /// <summary>With its Pre-bill (<i>Cancelar minuta e ajustar pré-fatura</i>, O2): its number, amounts and data are kept.</summary>
     internal void Cancel(string reason, string user, DateTimeOffset now)
     {
+        Require(DraftInvoiceState.AwaitingApproval, DraftInvoiceState.Approved);
         State = DraftInvoiceState.Canceled;
         CancelReason = reason;
         CanceledBy = user;
         CanceledAt = now;
+    }
+
+    /// <summary>A second guard behind the services' checks under the Draft's lock: a transition from any other state is a bug.</summary>
+    private void Require(params DraftInvoiceState[] from)
+    {
+        if (!from.Contains(State))
+        {
+            throw new InvalidOperationException($"Draft Invoice {Id} is {State}; this transition needs {string.Join(" or ", from)}.");
+        }
     }
 }
 
@@ -521,11 +533,18 @@ public sealed class IssueRequestUnit
     /// <summary>Due dates the issuer typed per Payor position (JSON <c>{"1":"2027-01-15"}</c>), single Pre-bill only; null: Payment Terms.</summary>
     public string? DueDates { get; private set; }
 
-    internal static IssueRequestUnit Create(Guid requestId, int seq, Guid prebillId, string? dueDates) => new()
+    /// <summary>
+    /// The Pre-bill's version when the issue was asked: the job refuses <c>stale</c> when it changed since (recalled, edited or forwarded
+    /// again while the request waited), so it never issues amounts or due dates nobody looked at (invoices.md §3.4.2).
+    /// </summary>
+    public int PrebillVersion { get; private set; }
+
+    internal static IssueRequestUnit Create(Guid requestId, int seq, Guid prebillId, int prebillVersion, string? dueDates) => new()
     {
         RequestId = requestId,
         Seq = seq,
         PrebillId = prebillId,
+        PrebillVersion = prebillVersion,
         Outcome = IssueUnitOutcome.Pending,
         DueDates = dueDates,
     };

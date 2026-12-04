@@ -225,6 +225,19 @@ Quando todos os casos estão concluídos, a pré-fatura fica **Revisada**. Depoi
 
 Uma pré-fatura encaminhada para minuta ou em ajuste ainda pode ser cancelada; uma com minutas emitidas, só depois de as minutas serem canceladas.
 
+### Quando as minutas não podem ser emitidas
+
+A janela de emissão diz o motivo e mantém **Emitir minutas** desabilitado até que seja resolvido. Nenhum número é usado quando a emissão é recusada:
+
+- **Pagador sem endereço.** Inclua um endereço no cadastro da pessoa; a minuta guarda o endereço com que foi emitida.
+- **Sem escritório de faturamento.** As minutas são numeradas na série do escritório de faturamento da pré-fatura: o escritório do caso cujos honorários a regra de faturamento cobra no período da pré-fatura, ou então o do primeiro caso dela. Informe o escritório no caso.
+- **O escritório não tem série de minutas ativa.** Crie uma em Administração › Séries de faturas.
+- **Despesas na pré-fatura.** Pré-faturas com despesas ainda não podem ir para minuta.
+- **A divisão entre pagadores veio da migração.** Gere a pré-fatura de novo, para que a parte de cada pagador seja calculada a partir dos casos.
+- **Valor líquido negativo para um pagador.** Descontos maiores que os honorários não podem ser faturados; ajuste-os. Um líquido zero é emitido e numerado.
+
+Se a pré-fatura mudar depois do seu clique (alguém a recolher, alterar ou encaminhar de novo antes de as minutas serem emitidas), a emissão é recusada por estar desatualizada: abra a janela de novo e confira os novos valores.
+
 ## Quem pode
 
 - **Ver pré-faturas**: abrir a lista e as pré-faturas.

@@ -225,6 +225,19 @@ When every matter is marked done, the pre-bill is **Reviewed**. Then:
 
 A pre-bill ready for draft invoice or returned for changes can still be canceled; one with issued drafts can't until its drafts are canceled.
 
+### When draft invoices can't be issued
+
+The issue dialog says why and keeps **Issue draft invoices** disabled until it's fixed. Nothing is numbered when an issue is refused:
+
+- **A payor has no address.** Add one to the person's record; the draft keeps the address it was issued with.
+- **No billing office.** The drafts are numbered in the series of the pre-bill's billing office: the office of the matter whose fees the billing arrangement bills in the pre-bill's period, or else its first matter's office. Set the office on the matter.
+- **The office has no active draft invoice series.** Create one in Administration › Invoice series.
+- **Expenses on the pre-bill.** Pre-bills with expenses can't go to a draft invoice yet.
+- **The payor split came from the migration.** Generate the pre-bill again, so each payor's share is computed from its matters.
+- **A payor's net amount is negative.** Discounts larger than the fees can't be invoiced; change them. A net of zero is issued and numbered.
+
+If the pre-bill changes after you click (someone recalls it, edits it or releases it again before the drafts are issued), the issue is refused as out of date: open the dialog again and check the new amounts.
+
 ## Who can
 
 - **View pre-bills**: open the list and the pre-bills.

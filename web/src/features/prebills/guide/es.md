@@ -225,6 +225,19 @@ Cuando todos los asuntos están concluidos, la prefactura queda **Revisada**. Lu
 
 Una prefactura enviada a borrador o en ajuste todavía se puede anular; una con borradores emitidos, solo después de anular sus borradores.
 
+### Cuando no se pueden emitir los borradores
+
+La ventana de emisión dice el motivo y mantiene **Emitir borradores** deshabilitado hasta que se resuelva. No se usa ningún número cuando la emisión se rechaza:
+
+- **Un pagador no tiene dirección.** Agrégala en el registro de la persona; el borrador guarda la dirección con la que se emitió.
+- **Sin oficina de facturación.** Los borradores se numeran en la serie de la oficina de facturación de la prefactura: la oficina del asunto cuyos honorarios la regla de facturación cobra en el período de la prefactura, o si no la de su primer asunto. Indica la oficina en el asunto.
+- **La oficina no tiene una serie de borradores activa.** Crea una en Administración › Series de facturas.
+- **Gastos en la prefactura.** Las prefacturas con gastos todavía no pueden ir a borrador.
+- **La división entre pagadores vino de la migración.** Genera la prefactura de nuevo, para que la parte de cada pagador se calcule a partir de sus asuntos.
+- **Importe neto negativo para un pagador.** Los descuentos mayores que los honorarios no se pueden facturar; ajústalos. Un neto de cero se emite y se numera.
+
+Si la prefactura cambia después de tu clic (alguien la retira, la modifica o la vuelve a enviar antes de que se emitan los borradores), la emisión se rechaza por desactualizada: abre la ventana de nuevo y revisa los nuevos importes.
+
 ## Quién puede
 
 - **Ver prefacturas**: abrir la lista y las prefacturas.

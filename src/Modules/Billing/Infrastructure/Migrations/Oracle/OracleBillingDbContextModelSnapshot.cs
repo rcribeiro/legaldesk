@@ -2288,6 +2288,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("PREBILL_ID");
 
+                    b.Property<int>("PrebillVersion")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("PREBILL_VERSION");
+
                     b.HasKey("RequestId", "Seq")
                         .HasName("PK_ISSUE_REQUEST_UNIT");
 

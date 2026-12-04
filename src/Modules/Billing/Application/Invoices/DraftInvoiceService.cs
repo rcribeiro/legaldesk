@@ -243,7 +243,9 @@ internal sealed class DraftInvoiceService(
 
         var request = IssueRequest.Create(SeriesDocument.Draft, ids.Count, actor.Login, clock.Now);
         db.IssueRequests.Add(request);
-        db.IssueRequestUnits.AddRange(ids.Select((id, i) => IssueRequestUnit.Create(request.Id, i + 1, id, typed)));
+        // Each unit keeps the version its Pre-bill had now: the job refuses it stale if the Pre-bill changes while the request waits.
+        var versions = found.ToDictionary(p => p.Id, p => p.Version);
+        db.IssueRequestUnits.AddRange(ids.Select((id, i) => IssueRequestUnit.Create(request.Id, i + 1, id, versions[id], typed)));
         await db.SaveChangesAsync(ct);
         await jobs.EnqueueAsync(DraftInvoiceIssuer.Kind, request.Id, actor.Login, ct);
         return Outcome<IssueRequestView>.Ok((await RequestAsync(request.Id, actor, ct))!);
@@ -304,6 +306,17 @@ internal sealed class DraftInvoiceService(
             problems.Add("net-not-positive");
         }
 
+        // The job's two other refusals, shown before the click (prebill-review §3.12: expenses are designed in, not built).
+        if (payors.Any(p => p.SplitStored))
+        {
+            problems.Add("legacy-split");
+        }
+
+        if (await db.PrebillMatters.AsNoTracking().AnyAsync(m => m.PrebillId == prebillId && m.Expenses != 0m, ct))
+        {
+            problems.Add("expenses-not-supported");
+        }
+
         SeriesPreview? series = null;
         if (dates.OfficeId is { } officeId)
         {
@@ -327,7 +340,7 @@ internal sealed class DraftInvoiceService(
         }
         else
         {
-            problems.Add("no-series");
+            problems.Add(IssueTerms.NoBillingOffice);
         }
 
         var people = payors.Select(p => p.PersonId).OfType<Guid>().ToList();
@@ -714,7 +727,7 @@ internal sealed class DraftInvoiceService(
         return Outcome<PrebillIssueView>.Ok((await PrebillAsync(prebillId, actor, ct))!);
     }
 
-    /// <summary>Level 2a: the Pre-bill's Draft Invoices, in number order (≤ 500 rows, statements of 500 for Oracle's IN limit).</summary>
+    /// <summary>Level 2a: the Pre-bill's Draft Invoices, locked in number order by one statement (≤ 500 rows: one per Payor of each issue).</summary>
     private async Task DraftLocksAsync(Guid prebillId, CancellationToken ct)
     {
         var sql = db.IsOracle()

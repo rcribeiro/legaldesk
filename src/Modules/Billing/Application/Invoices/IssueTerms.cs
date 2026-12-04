@@ -32,7 +32,10 @@ internal sealed class IssueTerms
         IssueDate = issueDate;
     }
 
-    /// <summary>The billing office (null: none could be found; the issue is refused <c>no-series</c>).</summary>
+    /// <summary>The refusal when no billing office can be found: not <c>no-series</c>, since creating a series would not help.</summary>
+    public const string NoBillingOffice = "no-billing-office";
+
+    /// <summary>The billing office (null: none could be found; the issue is refused <see cref="NoBillingOffice"/>).</summary>
     public Guid? OfficeId { get; }
 
     public BusinessCalendar Calendar { get; }
@@ -46,11 +49,21 @@ internal sealed class IssueTerms
         var tenant = await businessDays.GetAsync(ct);
         var issueDate = tenant.DayOf(now);
         var arrangement = await db.Arrangements.AsNoTracking().FirstAsync(a => a.Id == prebill.ArrangementId, ct);
-        // The Pre-bill's billing office, else the office of the Matter the arrangement bills fees for this month (§3.4.2, §3.5).
-        var officeId = prebill.BillingOfficeId ?? await ClientPaymentTermsService.BillingOfficeAsync(db, matters, prebill.ArrangementId, issueDate, ct);
+        // The Pre-bill's billing office; else the office of the Matter the arrangement bills fees for in the Pre-bill's own period (the
+        // month of FeesTo: a closed engagement's last Pre-bill issued a month later still finds it); else its first section's Matter's
+        // office (§3.4.2, §3.5).
+        var officeId = prebill.BillingOfficeId
+            ?? await ClientPaymentTermsService.BillingOfficeAsync(db, matters, prebill.ArrangementId, prebill.FeesTo, ct)
+            ?? await FirstSectionOfficeAsync(db, matters, prebill.Id, ct);
         var calendar = officeId is null ? tenant : await businessDays.GetAsync(officeId, ct);
         var client = await db.ClientPaymentTerms.AsNoTracking().FirstOrDefaultAsync(t => t.ClientId == prebill.ClientId, ct);
         return new IssueTerms(officeId, calendar, arrangement, client, await settings.GetAsync(ct), issueDate);
+    }
+
+    private static async Task<Guid?> FirstSectionOfficeAsync(BillingDbContext db, IMatterDirectory matters, Guid prebillId, CancellationToken ct)
+    {
+        var matterId = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId).OrderBy(s => s.Position).Select(s => (Guid?)s.MatterId).FirstOrDefaultAsync(ct);
+        return matterId is { } id && (await matters.GetAsync([id], ct)).TryGetValue(id, out var matter) ? matter.OfficeId : null;
     }
 
     /// <summary>

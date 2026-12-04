@@ -25,7 +25,8 @@ namespace LegalDesk.Modules.Billing.Application.Invoices;
 /// (<see cref="InvoiceNumbering.TakeAsync"/>), the Draft Invoices inserted with them, the Pre-bill <i>Minuta emitida</i>.</item>
 /// </list>
 /// A refusal or a lock timeout (<c>busy</c>) sets the Pre-bill back to <i>Encaminhada para minuta</i> and keeps no number; any other
-/// exception is technical and the job runs again, resuming the unit (its <c>preparing</c> rows are deleted and written again).
+/// exception is technical and the job runs again, resuming the unit (its <c>preparing</c> rows are deleted and written again). An issued
+/// unit's outcome is written in the commit transaction itself, so a run that dies after the commit is never reported refused or not run.
 /// </summary>
 internal sealed class DraftInvoiceIssuer(
     BillingDbContext db, IPersonDirectory persons, IMatterDirectory matters, IBusinessDays businessDays, ITenantSettings settings, BillingClock clock,
@@ -36,8 +37,26 @@ internal sealed class DraftInvoiceIssuer(
     /// <summary>Issuance rows saved per <c>SaveChanges</c> (the change tracker is cleared after each; §4 "transactions of ≤ 20,000 rows").</summary>
     public const int RowBatch = 5000;
 
-    /// <summary>Tests only: runs inside the commit transaction after the numbers are taken, before saving (a failure there must keep no number).</summary>
-    internal static Func<Guid, Task>? BeforeCommitForTests { get; set; }
+    /// <summary>The points of the commit a test can hold or fail at (<see cref="AtForTests"/>).</summary>
+    internal static class TestPoint
+    {
+        /// <summary>In the commit transaction, under the Pre-bill's locks, before the series is locked.</summary>
+        public const string BeforeTake = "before-take";
+
+        /// <summary>The numbers taken: the series row is locked until the transaction ends.</summary>
+        public const string AfterTake = "after-take";
+
+        /// <summary>The counter, the Drafts and the unit's outcome written, not yet committed (a failure here must keep no number).</summary>
+        public const string AfterSave = "after-save";
+
+        /// <summary>Committed (a failure here is a run that died after the commit: the retry must report the unit issued).</summary>
+        public const string AfterCommit = "after-commit";
+    }
+
+    /// <summary>Tests only: called at each <see cref="TestPoint"/> with the Pre-bill's id (filter on it: the hook is process-wide).</summary>
+    internal static Func<string, Guid, Task>? AtForTests { get; set; }
+
+    private static Task AtAsync(string point, Guid prebillId) => AtForTests is { } hook ? hook(point, prebillId) : Task.CompletedTask;
 
     string IJobHandler.Kind => Kind;
 
@@ -64,6 +83,11 @@ internal sealed class DraftInvoiceIssuer(
             var (issuanceId, refusal, numbers) = await RunUnitAsync(request.Id, request.RequestedBy, unit, ct);
             db.ChangeTracker.Clear();
             unit = await db.IssueRequestUnits.FirstAsync(u => u.RequestId == request.Id && u.Seq == seq, ct);
+            if (unit.Outcome != IssueUnitOutcome.Pending)
+            {
+                continue; // issued: the commit wrote the outcome and the count with the Drafts
+            }
+
             var current = await db.IssueRequests.FirstAsync(r => r.Id == request.Id, ct);
             if (refusal is null && numbers is [var first, ..])
             {
@@ -120,10 +144,17 @@ internal sealed class DraftInvoiceIssuer(
         Guid? issuanceId = null;
         try
         {
-            var started = await StartAsync(requestId, unit.PrebillId, user, ct);
+            var started = await StartAsync(requestId, unit, user, ct);
             if (started.Refusal is { } refused)
             {
                 return (null, refused, []);
+            }
+
+            if (started.Issued)
+            {
+                // A run that died after its commit: the Drafts of this request's Issuance are the unit's result.
+                var done = started.IssuanceId!.Value;
+                return (done, null, await db.DraftInvoices.AsNoTracking().Where(d => d.IssuanceId == done).OrderBy(d => d.Number).Select(d => d.Number).ToListAsync(ct));
             }
 
             var startedId = started.IssuanceId!.Value;
@@ -135,7 +166,7 @@ internal sealed class DraftInvoiceIssuer(
                 return (issuanceId, code, []);
             }
 
-            var committed = await CommitAsync(unit.PrebillId, startedId, prepared, user, ct);
+            var committed = await CommitAsync(unit, startedId, prepared, user, ct);
             if (committed.Refusal is { } refusal)
             {
                 await FailAsync(unit.PrebillId, startedId, refusal, user, ct);
@@ -157,11 +188,14 @@ internal sealed class DraftInvoiceIssuer(
         }
     }
 
-    private sealed record Started(Guid? IssuanceId, string? Refusal);
+    private sealed record Started(Guid? IssuanceId, string? Refusal, bool Issued = false);
 
-    /// <summary>Step 1 (levels 2, 3): the state and generation checked, every section locked, <i>Emitindo</i> and the Issuance written.</summary>
-    private async Task<Started> StartAsync(Guid requestId, Guid prebillId, string user, CancellationToken ct)
+    /// <summary>
+    /// Step 1 (levels 2, 3): the state, version and generation checked, every section locked, <i>Emitindo</i> and the Issuance written.
+    /// </summary>
+    private async Task<Started> StartAsync(Guid requestId, IssueRequestUnit unit, string user, CancellationToken ct)
     {
+        var prebillId = unit.PrebillId;
         db.ChangeTracker.Clear();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await PrebillLocks.LockTimeoutAsync(db, ct);
@@ -186,9 +220,21 @@ internal sealed class DraftInvoiceIssuer(
             return new(resumed.Id, null);
         }
 
+        if (prebill.State == PrebillState.DraftIssued
+            && await db.Issuances.AsNoTracking().Where(i => i.PrebillId == prebillId && i.RequestId == requestId && i.State == IssuanceState.Done)
+                .Select(i => (Guid?)i.Id).FirstOrDefaultAsync(ct) is { } done)
+        {
+            return new(done, null, Issued: true);
+        }
+
         if (prebill.State != PrebillState.ForwardedDraft)
         {
             return new(null, "invalid-state");
+        }
+
+        if (prebill.Version != unit.PrebillVersion)
+        {
+            return new(null, "stale"); // recalled, edited or forwarded again since the issue was asked
         }
 
         var totals = await db.PrebillTotals.AsNoTracking().FirstOrDefaultAsync(t => t.PrebillId == prebillId, ct);
@@ -287,14 +333,16 @@ internal sealed class DraftInvoiceIssuer(
         // The Issuance must say what the Pre-bill says, to the cent: both are SplitSection of the same stored rows (§3.4.2).
         for (var p = 0; p < payors.Count; p++)
         {
-            if (gross[p] != payors[p].Gross || discounts[p] != payors[p].Discounts)
+            var net = gross[p] - discounts[p];
+            if (gross[p] != payors[p].Gross || discounts[p] != payors[p].Discounts
+                || (payors[p].PayorRate is { } rate ? PrebillConversion.PayorNet(net, rate) : (decimal?)null) != payors[p].NetInPayorCurrency)
             {
                 log.LogError("Issuance {Issuance} of Pre-bill {Prebill}: Payor {Position} splits to {Gross}/{Discounts}, its stored total is {StoredGross}/{StoredDiscounts}.",
                     issuanceId, prebillId, payors[p].PayorPosition, gross[p], discounts[p], payors[p].Gross, payors[p].Discounts);
                 return Prepared.Refused("amounts-mismatch");
             }
 
-            if (gross[p] - discounts[p] < 0m)
+            if (net < 0m)
             {
                 return Prepared.Refused("net-not-positive"); // O7 (a): zero is issued, a negative net never
             }
@@ -304,7 +352,7 @@ internal sealed class DraftInvoiceIssuer(
         var dates = await IssueTerms.LoadAsync(db, matters, businessDays, settings, prebill, issuance.CreatedAt, ct);
         if (dates.OfficeId is not { } officeId)
         {
-            return Prepared.Refused("no-series");
+            return Prepared.Refused(IssueTerms.NoBillingOffice);
         }
 
         var typed = ReadDueDates(unit.DueDates);
@@ -385,8 +433,9 @@ internal sealed class DraftInvoiceIssuer(
     /// Step 6, the only transaction that matters (levels 2, 3, 8, 9 in that order; ≤ 1 s): the state and generation checked again under
     /// their locks, the numbers taken, the documents inserted with them. A refusal rolls back the counter with everything else.
     /// </summary>
-    private async Task<Committed> CommitAsync(Guid prebillId, Guid issuanceId, Prepared prepared, string user, CancellationToken ct)
+    private async Task<Committed> CommitAsync(IssueRequestUnit unit, Guid issuanceId, Prepared prepared, string user, CancellationToken ct)
     {
+        var prebillId = unit.PrebillId;
         db.ChangeTracker.Clear();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await PrebillLocks.LockTimeoutAsync(db, ct);
@@ -405,6 +454,12 @@ internal sealed class DraftInvoiceIssuer(
             return new("recalculating", []);
         }
 
+        if (!await RowsMatchAsync(prebillId, issuanceId, prepared, ct))
+        {
+            return new("amounts-mismatch", []);
+        }
+
+        await AtAsync(TestPoint.BeforeTake, prebillId);
         var now = clock.Now;
         var choice = new SeriesChoiceInput(SeriesDocument.Draft, prepared.Currency, BillingArrangement.DefaultCurrency, true, false, []);
         var (numbers, series, refusal) = await PrebillLocks.GuardAsync(() => InvoiceNumbering.TakeAsync(db, prepared.OfficeId, choice, prepared.Drafts.Count, user, now, ct));
@@ -412,6 +467,8 @@ internal sealed class DraftInvoiceIssuer(
         {
             return new(refusal?.Code ?? "no-series", []);
         }
+
+        await AtAsync(TestPoint.AfterTake, prebillId);
 
         var issued = prepared.Drafts.Select((d, i) => DraftInvoice.Issue(d, numbers[i], series.Prefix, series.Id, user, now)).ToList();
         db.DraftInvoices.AddRange(issued);
@@ -423,17 +480,44 @@ internal sealed class DraftInvoiceIssuer(
 
         issuance.Done(now);
         prebill.DraftsIssued();
-        if (BeforeCommitForTests is { } hook)
-        {
-            await hook(prebillId);
-        }
 
+        // The unit's outcome and the request's count go with the Drafts: committed together or not at all.
+        var issuedUnit = await db.IssueRequestUnits.FirstAsync(u => u.RequestId == unit.RequestId && u.Seq == unit.Seq, ct);
+        var request = await db.IssueRequests.FirstAsync(r => r.Id == unit.RequestId, ct);
+        issuedUnit.Issued(issuanceId, numbers[0], numbers[^1]);
+        request.Count(IssueUnitOutcome.Issued);
         await db.SaveChangesAsync(ct);
         db.PrebillEvents.Add(PrebillEvent.Record(prebillId, PrebillEventKind.DraftsIssued, user, now, prebill.Version, null,
             JsonSerializer.Serialize(new { issuanceId, numbers, seriesId = series.Id, ratesUpdated = false })));
         await db.SaveChangesAsync(ct);
+        await AtAsync(TestPoint.AfterSave, prebillId);
         await transaction.CommitAsync(ct);
+        await AtAsync(TestPoint.AfterCommit, prebillId);
         return new(null, numbers);
+    }
+
+    /// <summary>
+    /// Under the Pre-bill's locks, the Issuance's stored rows say what the Drafts will: per Payor, the sums of its amounts and of its
+    /// discount lines equal the Draft's gross and discounts, and there is one rate row per Pre-bill rate. A run that outlived its lease and
+    /// wrote over a resumed one's rows is refused here instead of issuing totals its rows don't back (§3.4.2). Four short queries.
+    /// </summary>
+    private async Task<bool> RowsMatchAsync(Guid prebillId, Guid issuanceId, Prepared prepared, CancellationToken ct)
+    {
+        var amounts = (await db.IssuanceAmounts.AsNoTracking().Where(a => a.IssuanceId == issuanceId).GroupBy(a => a.PayorPosition)
+            .Select(g => new { Position = g.Key, Gross = g.Sum(a => a.Gross), Discounts = g.Sum(a => a.Discounts) }).ToListAsync(ct)).ToDictionary(a => a.Position);
+        var lines = (await db.IssuanceDiscounts.AsNoTracking().Where(d => d.IssuanceId == issuanceId).GroupBy(d => d.PayorPosition)
+            .Select(g => new { Position = g.Key, Amount = g.Sum(d => d.Amount) }).ToListAsync(ct)).ToDictionary(d => d.Position, d => d.Amount);
+        var rates = await db.IssuanceExchangeRates.AsNoTracking().CountAsync(r => r.IssuanceId == issuanceId, ct);
+        var expectedRates = await db.PrebillExchangeRates.AsNoTracking().CountAsync(r => r.PrebillId == prebillId, ct);
+        var match = rates == expectedRates && prepared.Drafts.All(d =>
+            (amounts.TryGetValue(d.PayorPosition, out var a) ? (a.Gross, a.Discounts) : (0m, 0m)) == (d.Gross, d.Discounts)
+            && lines.GetValueOrDefault(d.PayorPosition) == d.Discounts);
+        if (!match)
+        {
+            log.LogError("Issuance {Issuance} of Pre-bill {Prebill}: its stored rows don't match the Drafts' totals at commit.", issuanceId, prebillId);
+        }
+
+        return match;
     }
 
     /// <summary>A refused or failed unit: the Pre-bill back to <i>Encaminhada para minuta</i>, the Issuance <c>failed</c> without its rows; no number.</summary>
@@ -442,7 +526,7 @@ internal sealed class DraftInvoiceIssuer(
         db.ChangeTracker.Clear();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await PrebillLocks.LockTimeoutAsync(db, ct);
-        await db.Prebills.Where(p => p.Id == prebillId).ExecuteUpdateAsync(u => u.SetProperty(p => p.Version, p => p.Version), ct);
+        await PrebillLocks.GuardAsync(() => db.Prebills.Where(p => p.Id == prebillId).ExecuteUpdateAsync(u => u.SetProperty(p => p.Version, p => p.Version), ct));
         var prebill = await db.Prebills.FirstAsync(p => p.Id == prebillId, ct);
         var issuance = await db.Issuances.FirstAsync(i => i.Id == issuanceId, ct);
         if (issuance.State != IssuanceState.Preparing)

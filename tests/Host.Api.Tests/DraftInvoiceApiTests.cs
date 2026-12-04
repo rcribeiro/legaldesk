@@ -14,10 +14,12 @@ using Microsoft.Extensions.DependencyInjection;
 namespace LegalDesk.Host.Api.Tests;
 
 /// <summary>
-/// Draft Invoices, plan step 3a (docs/specs/invoices.md §3.4, §3.4.2; Examples 1 (draft half), 13 and 15): forward, issue through the
+/// Draft Invoices, plan step 3a (docs/specs/invoices.md §3.4, §3.4.2; Examples 1 (draft half), 8, 13 and 15): forward, issue through the
 /// <c>invoice-issue</c> job (one Draft per Payor, consecutive numbers of the billing office's draft series, issue date today, due date by
-/// the default days), approval and its undo, <i>Cancelar minuta e ajustar</i> and the next issue's new numbers; two issuers at once take
-/// gapless numbers; a commit that fails keeps no number. The clock is fixed at 2027-01-05 (Tuesday) in Brasília. Synthetic data only.
+/// the default days), approval and its undo, <i>Cancelar minuta e ajustar</i> and the next issue's new numbers. Two issuers meet at the
+/// series lock: the second waits, or ends busy past 5 s, and the numbers stay gapless; a commit failing after its writes keeps no number; a
+/// run dying after its commit reports the unit issued; a queued issue of a Pre-bill changed since is refused stale. The clock is fixed at
+/// 2027-01-05 (Tuesday) in Brasília. Synthetic data only.
 /// </summary>
 [Collection(nameof(PrebillCoreApiTests))]
 public sealed class DraftInvoiceApiTests(DatabaseFixture database)
@@ -136,53 +138,206 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
     }
 
     [Fact(Timeout = 240_000)]
-    public async Task Two_issuers_at_once_take_gapless_numbers_and_a_failed_commit_keeps_none()
+    public async Task Two_issuers_meet_at_the_series_lock_wait_or_end_busy_and_take_gapless_numbers()
     {
         var s = await SetupAsync("di_numbers");
         await using var _ = s;
         var ct = TestContext.Current.CancellationToken;
         var diego = s.As("diego.billing");
-        var prebills = await GenerateAsync(s, [await OnePayorArrangementAsync(s, "Cliente A"), await OnePayorArrangementAsync(s, "Cliente B"), await OnePayorArrangementAsync(s, "Cliente C")]);
-        foreach (var p in prebills)
+        var elisa = s.As("elisa.billingadmin");
+        var p = await ForwardedAsync(s, diego, ["Cliente A", "Cliente B", "Cliente C", "Cliente D"]);
+        var hold = new TaskCompletionSource();
+        var holding = new TaskCompletionSource();
+        var waiting = new TaskCompletionSource();
+        var passed = new List<Guid>();
+        DraftInvoiceIssuer.AtForTests = async (point, id) =>
         {
-            await ConcludeAllAsync(s, p);
-            await PostAsync(diego, $"/api/prebills/{p}/forward", new { version = await VersionAsync(s, p) }, HttpStatusCode.OK);
-        }
+            if (point == DraftInvoiceIssuer.TestPoint.BeforeTake && id == p[1])
+            {
+                // The second issuer goes for the series only once the first holds it.
+                waiting.TrySetResult();
+                await holding.Task;
+            }
 
-        // Example 8: the first commit fails after taking its number; it rolls back, the unit is refused and the number is free again.
-        var failing = prebills[0];
-        DraftInvoiceIssuer.BeforeCommitForTests = id => id == failing ? throw new PrebillBusyException(new TimeoutException("simulated")) : Task.CompletedTask;
+            if (point != DraftInvoiceIssuer.TestPoint.AfterTake)
+            {
+                return;
+            }
+
+            lock (passed)
+            {
+                passed.Add(id);
+            }
+
+            if (id == p[0] || id == p[2])
+            {
+                holding.TrySetResult();
+                await hold.Task;
+            }
+        };
         try
         {
-            await PostAsync(diego, $"/api/prebills/{failing}/issue", new { version = await VersionAsync(s, failing) }, HttpStatusCode.Accepted);
-            await RunJobsAsync(s);
+            // 1. The first issuer holds the office's draft series past 5 s: the second waits at its lock, then ends busy with no number.
+            await IssueAsync(diego, p[0]);
+            await IssueAsync(elisa, p[1]);
+            var run = RunJobsAsync(s);
+            await holding.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
+            await waiting.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
+            await UntilAsync(async () => (string?)(await IssueViewAsync(diego, p[1]))["lastIssue"]?["code"] == "busy");
+            hold.SetResult();
+            await run;
+            var busy = await IssueViewAsync(diego, p[1]);
+            Assert.Equal(("ForwardedDraft", "Refused", 0), ((string)busy["state"]!, (string)busy["lastIssue"]!["outcome"]!, busy["drafts"]!.AsArray().Count));
+            Assert.Equal([731L], await DraftNumbersAsync(diego, p[0]));
+
+            // 2. Held for a moment: the second waits at the series lock (it has not taken a number while the first holds it), then takes the next.
+            (hold, holding, waiting) = (new(), new(), new());
+            lock (passed)
+            {
+                passed.Clear();
+            }
+
+            await IssueAsync(diego, p[2]);
+            await IssueAsync(elisa, p[1]);
+            run = RunJobsAsync(s);
+            await holding.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
+            await waiting.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
+            await Task.Delay(TimeSpan.FromSeconds(1), ct);
+            lock (passed)
+            {
+                Assert.Equal([p[2]], passed);
+            }
+
+            hold.SetResult();
+            await run;
+            Assert.Equal([732L], await DraftNumbersAsync(diego, p[2]));
+            Assert.Equal([733L], await DraftNumbersAsync(diego, p[1]));
         }
         finally
         {
-            DraftInvoiceIssuer.BeforeCommitForTests = null;
+            DraftInvoiceIssuer.AtForTests = null;
         }
 
-        var failed = (await diego.GetFromJsonAsync<JsonObject>($"/api/prebills/{failing}/issue", ct))!;
-        Assert.Equal(("ForwardedDraft", "Refused", "busy"), ((string)failed["state"]!, (string)failed["lastIssue"]!["outcome"]!, (string)failed["lastIssue"]!["code"]!));
-        Assert.Empty(failed["drafts"]!.AsArray());
-
-        // Two issuers at once (two requests, two jobs running together) and a bulk one: 731, 732, 733 with no gap and no repeat.
-        var a = diego.PostAsJsonAsync($"/api/prebills/{prebills[1]}/issue", new { version = await VersionAsync(s, prebills[1]) }, ct);
-        var b = s.As("elisa.billingadmin").PostAsJsonAsync("/api/prebills/issue", new { prebillIds = new[] { prebills[2], prebills[0] } }, ct);
-        Assert.All(await Task.WhenAll(a, b), r => Assert.Equal(HttpStatusCode.Accepted, r.StatusCode));
+        // A bulk request takes the next one; the bulk API takes at most IssueRequest.MaxPrebills ids.
+        await PostAsync(elisa, "/api/prebills/issue", new { prebillIds = new[] { p[3] } }, HttpStatusCode.Accepted);
         await RunJobsAsync(s);
-        var numbers = new List<long>();
-        foreach (var p in prebills)
-        {
-            numbers.AddRange(await DraftNumbersAsync(diego, p));
-        }
-
-        Assert.Equal([731L, 732L, 733L], numbers.Order());
-        // The bulk API takes at most IssueRequest.MaxPrebills ids.
+        Assert.Equal([734L], await DraftNumbersAsync(diego, p[3]));
         Assert.Equal(422, (int)(await diego.PostAsJsonAsync("/api/prebills/issue", new { prebillIds = Enumerable.Range(0, 501).Select(_ => Guid.NewGuid()) }, ct)).StatusCode);
     }
 
+    [Fact(Timeout = 240_000)]
+    public async Task A_commit_failing_after_its_writes_keeps_no_number_and_a_run_dying_after_its_commit_reports_the_unit_issued()
+    {
+        var s = await SetupAsync("di_commit");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var diego = s.As("diego.billing");
+        var p = await ForwardedAsync(s, diego, ["Cliente A", "Cliente B"]);
+
+        // Example 8: the counter and the Drafts are written, then the commit fails: all rolls back, the unit is refused, 731 is free again.
+        var failedOnce = 0;
+        var diedOnce = 0;
+        DraftInvoiceIssuer.AtForTests = (point, id) =>
+            point == DraftInvoiceIssuer.TestPoint.AfterSave && id == p[0] && Interlocked.Exchange(ref failedOnce, 1) == 0
+                ? throw new PrebillBusyException(new TimeoutException("simulated"))
+                : point == DraftInvoiceIssuer.TestPoint.AfterCommit && id == p[1] && Interlocked.Exchange(ref diedOnce, 1) == 0
+                    ? throw new InvalidOperationException("simulated: the worker died after the commit")
+                    : Task.CompletedTask;
+        try
+        {
+            await IssueAsync(diego, p[0]);
+            await RunJobsAsync(s);
+            var failed = await IssueViewAsync(diego, p[0]);
+            Assert.Equal(("ForwardedDraft", "Refused", "busy"), ((string)failed["state"]!, (string)failed["lastIssue"]!["outcome"]!, (string)failed["lastIssue"]!["code"]!));
+            Assert.Empty(failed["drafts"]!.AsArray());
+
+            // The run dies right after its commit (a technical failure): the job runs again and finds the unit issued, nothing refused.
+            var job = await IssueAsync(diego, p[1]);
+            await RunJobsAsync(s);
+            Assert.Equal(1, diedOnce);
+            var request = (await diego.GetFromJsonAsync<JsonObject>($"/api/invoice-jobs/{job}", ct))!;
+            Assert.Equal((1, 0), ((int)request["issued"]!, (int)request["refused"]!));
+            var unit = request["units"]![0]!;
+            Assert.Equal(("Issued", 731L, 731L), ((string)unit["outcome"]!, (long)unit["firstNumber"]!, (long)unit["lastNumber"]!));
+            Assert.Equal([731L], await DraftNumbersAsync(diego, p[1]));
+        }
+        finally
+        {
+            DraftInvoiceIssuer.AtForTests = null;
+        }
+
+        await IssueAsync(diego, p[0]);
+        await RunJobsAsync(s);
+        Assert.Equal([732L], await DraftNumbersAsync(diego, p[0]));
+    }
+
+    [Fact(Timeout = 240_000)]
+    public async Task A_queued_issue_is_refused_stale_when_the_Pre_bill_changed_while_it_waited()
+    {
+        var s = await SetupAsync("di_stale");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var diego = s.As("diego.billing");
+        var p = (await ForwardedAsync(s, diego, ["Cliente A"]))[0];
+
+        // Asked at one version, then recalled, returned to review and forwarded again before the job ran: nothing is issued.
+        var job = await IssueAsync(diego, p);
+        await PostAsync(s.Admin, $"/api/prebills/{p}/recall", new { version = await VersionAsync(s, p), instruction = "Conferir as horas" }, HttpStatusCode.OK);
+        await PostAsync(s.Admin, $"/api/prebills/{p}/return-to-review", new { version = await VersionAsync(s, p) }, HttpStatusCode.OK);
+        await PostAsync(s.Admin, $"/api/prebills/{p}/forward", new { version = await VersionAsync(s, p) }, HttpStatusCode.OK);
+        await RunJobsAsync(s);
+        var request = (await diego.GetFromJsonAsync<JsonObject>($"/api/invoice-jobs/{job}", ct))!;
+        Assert.Equal(("Refused", "stale"), ((string)request["units"]![0]!["outcome"]!, (string)request["units"]![0]!["code"]!));
+        var view = await IssueViewAsync(diego, p);
+        Assert.Equal(("ForwardedDraft", 0), ((string)view["state"]!, view["drafts"]!.AsArray().Count));
+
+        // Issued again at the version it has now: the series' next number is still 731.
+        await IssueAsync(diego, p);
+        await RunJobsAsync(s);
+        Assert.Equal([731L], await DraftNumbersAsync(diego, p));
+    }
+
     // ---- Helpers --------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>One single-Payor arrangement per name, its Pre-bill generated, concluded and forwarded for draft invoice.</summary>
+    private async Task<List<Guid>> ForwardedAsync(Setup s, HttpClient who, string[] names)
+    {
+        var arrangements = new List<string>();
+        foreach (var name in names)
+        {
+            arrangements.Add(await OnePayorArrangementAsync(s, name));
+        }
+
+        var prebills = await GenerateAsync(s, [.. arrangements]);
+        foreach (var p in prebills)
+        {
+            await ConcludeAllAsync(s, p);
+            await PostAsync(who, $"/api/prebills/{p}/forward", new { version = await VersionAsync(s, p) }, HttpStatusCode.OK);
+        }
+
+        return prebills;
+    }
+
+    /// <summary>Posts the issue of one Pre-bill at its current version; returns the request's id (<c>/api/invoice-jobs/{id}</c>).</summary>
+    private static async Task<string> IssueAsync(HttpClient who, Guid prebill)
+    {
+        var version = (int)(await IssueViewAsync(who, prebill))["version"]!;
+        return (string)(await PostAsync(who, $"/api/prebills/{prebill}/issue", new { version }, HttpStatusCode.Accepted))["jobId"]!;
+    }
+
+    private static async Task<JsonObject> IssueViewAsync(HttpClient who, Guid prebill) =>
+        (await who.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/issue", TestContext.Current.CancellationToken))!;
+
+    private static async Task UntilAsync(Func<Task<bool>> condition)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        for (var i = 0; i < 300 && !await condition(); i++)
+        {
+            await Task.Delay(100, ct);
+        }
+
+        Assert.True(await condition(), "The condition was not met within 30 s.");
+    }
 
     private static async Task ForwardAndIssueAsync(Setup s, HttpClient who, Guid prebill)
     {

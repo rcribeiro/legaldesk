@@ -183,6 +183,7 @@ public sealed class Prebill : IVersioned
     /// </summary>
     internal void Adjust(string instruction, string user, DateTimeOffset now)
     {
+        Require(PrebillState.ForwardedDraft, PrebillState.DraftIssued);
         State = PrebillState.Adjusting;
         AdjustInstruction = instruction;
         AdjustedBy = user;
@@ -197,13 +198,30 @@ public sealed class Prebill : IVersioned
     }
 
     /// <summary>Issue step 1: <i>Encaminhada para minuta</i> → <i>Emitindo</i>.</summary>
-    internal void StartIssue() => State = PrebillState.Issuing;
+    internal void StartIssue()
+    {
+        Require(PrebillState.ForwardedDraft);
+        State = PrebillState.Issuing;
+    }
 
     /// <summary>A refused or failed issue unit: <i>Emitindo</i> → back to <i>Encaminhada para minuta</i>, nothing issued.</summary>
     internal void IssueFailed() => State = PrebillState.ForwardedDraft;
 
     /// <summary>Issue step 6 committed: <i>Emitindo</i> → <i>Minuta emitida</i>.</summary>
-    internal void DraftsIssued() => State = PrebillState.DraftIssued;
+    internal void DraftsIssued()
+    {
+        Require(PrebillState.Issuing);
+        State = PrebillState.DraftIssued;
+    }
+
+    /// <summary>A second guard behind the services' checks under the header lock: a transition from any other state is a bug.</summary>
+    private void Require(params PrebillState[] from)
+    {
+        if (!from.Contains(State))
+        {
+            throw new InvalidOperationException($"Pre-bill {Id} is {State}; this transition needs {string.Join(" or ", from)}.");
+        }
+    }
 
     internal static Prebill Generate(
         long number, Guid arrangementId, Guid clientId, DateOnly? feesFrom, DateOnly feesTo, string itemKinds, string currency, Guid? billingAttorneyId,

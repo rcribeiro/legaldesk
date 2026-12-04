@@ -2260,6 +2260,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("prebill_id");
 
+                    b.Property<int>("PrebillVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("prebill_version");
+
                     b.HasKey("RequestId", "Seq")
                         .HasName("pk_issue_request_unit");
 
