@@ -63,13 +63,16 @@ internal sealed class ClientService(
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
         var query = Filtered(q, criteria);
 
-        // Counts per status for the status tabs, with every other filter applied (docs/ux/reference-patterns.md).
-        var counts = await query.GroupBy(c => c.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        // Counts per status for the status tabs, with every other filter applied (docs/ux/reference-patterns.md); only when asked
+        // (the first page): the next pages keep the first page's, so a page costs no full pass of the filtered set (ADR-0048).
+        var counts = q.Count
+            ? await query.GroupBy(c => c.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct)
+            : null;
         if (q.Status is { } status)
         {
             query = query.Where(c => c.Status == status);
         }
-        var total = await query.CountAsync(ct);
+        int? total = q.Count ? await query.CountAsync(ct) : null;
         // Keyset pages in the order asked for, never OFFSET (ADR-0048): the rows after the previous page's last one.
         var keyset = await criteria.PageAsync(query, db.Database, ToListItem, q.After, pageSize, ct);
         var items = keyset.Items;
@@ -80,7 +83,7 @@ internal sealed class ClientService(
             ResponsiblePartner = ProfessionalRef.Of(i.ResponsiblePartnerId, people),
             TaxId = q.FullTaxIds ? i.TaxId : TaxId.MaskCpf(i.TaxId), // persons.view-tax-ids (LGPD); a CNPJ is never masked
         }).ToList();
-        return new ClientPage(items, total, keyset.Next, pageSize, StatusCounts.From(counts));
+        return new ClientPage(items, total, keyset.Next, pageSize, counts is null ? null : StatusCounts.From(counts));
     }
 
     /// <summary>
@@ -517,11 +520,14 @@ public sealed record ProfessionalRef(Guid Id, string Initials, string Name)
 /// <summary>A row of the Clients export: the list's row and, with <c>clients.export-contacts</c>, the main contacts.</summary>
 public sealed record ClientExportRow(ClientListItem Item, string? Email, string? Phone, string? SocialProfile);
 
-/// <summary>A page of the Clients list: <paramref name="Next"/> is the cursor of the next page (<c>after=</c>), null on the last one.</summary>
-public sealed record ClientPage(IReadOnlyList<ClientListItem> Items, int Total, string? Next, int PageSize, StatusCounts Counts);
+/// <summary>
+/// A page of the Clients list: <paramref name="Next"/> is the cursor of the next page (<c>after=</c>), null on the last one;
+/// <paramref name="Total"/> and <paramref name="Counts"/> only when counted (the first page, or <c>count=true</c>), null otherwise.
+/// </summary>
+public sealed record ClientPage(IReadOnlyList<ClientListItem> Items, int? Total, string? Next, int PageSize, StatusCounts? Counts);
 
 /// <param name="FullTaxIds">The User sees full CPFs (<c>persons.view-tax-ids</c>): otherwise the list masks them and a search by CPF finds nothing.</param>
-public sealed record ClientQuery(string? Search, OpenStatus? Status, ClientStage? Stage, PersonKind? Kind, string? After, int PageSize, bool? WithIssues = null, bool FullTaxIds = false);
+public sealed record ClientQuery(string? Search, OpenStatus? Status, ClientStage? Stage, PersonKind? Kind, string? After, int PageSize, bool? WithIssues = null, bool FullTaxIds = false, bool Count = true);
 
 /// <summary>How many rows each status tab holds, given the other filters.</summary>
 public sealed record StatusCounts(int Open, int Closed, int All)

@@ -8,6 +8,7 @@ import {
   ListError,
   ResultCount,
   KeysetPager,
+  KeysetRestartNotice,
   RowActionsTrigger,
   SkeletonRows,
   StatusTabs,
@@ -17,7 +18,7 @@ import { accessMessages } from "@/auth/access-messages";
 import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
 import { ExportButton, SortableTh } from "@/components/list/sort-filter";
-import { useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
+import { useCursorRecovery, useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -69,11 +70,12 @@ type MatterPage = {
     /** Only with billing-arrangements.view: the arrangements that bill the Matter this month, with the kinds each bills. */
     billingArrangements?: { id: string; code: string; name: string; active: boolean; kinds: ItemKind[] }[] | null;
   }[];
-  total: number;
+  /** Counted on the first page only (or with count=true): null on the next ones, which keep the first page's. */
+  total: number | null;
   /** The cursor of the next page (after=), null on the last one: keyset pages, never OFFSET (ADR-0048). */
   next: string | null;
   pageSize: number;
-  counts: { open: number; closed: number; all: number };
+  counts: { open: number; closed: number; all: number } | null;
 };
 
 const FILTER_KEYS = ["search", "status", "clientId", "blocked", "active", "confidential", "withIssues"] as const;
@@ -114,6 +116,8 @@ export function MattersPage() {
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
   const filters = new URLSearchParams(Object.fromEntries(Object.entries(values).filter(([, v]) => v))).toString();
   const result = useApi<MatterPage>(`/api/matters?pageSize=${pageSize}&${filters}${api}${keyset.api}`);
+  const page = result.status === "ok" ? keyset.withSummary(result.data) : null;
+  const recovery = useCursorRecovery(result, keyset);
   const partial = result.status === "ok" && result.data.partial === true;
   const clientId = values.clientId ?? "";
   const filtered = FILTER_KEYS.some((k) => k !== "status" && k !== "clientId" && values[k]) || conditions.length > 0;
@@ -148,11 +152,7 @@ export function MattersPage() {
         <h1 id="matters-heading" className="mr-auto text-xl font-semibold">
           {clientId ? m.clientMatters : m.matters}
         </h1>
-        <ExportButton
-          list="matters"
-          query={`${filters}${api}`}
-          count={result.status === "ok" ? result.data.total : null}
-        />
+        <ExportButton list="matters" query={`${filters}${api}`} count={page ? page.total : null} />
         {can("matters.edit") && (
           <Button asChild data-tour="new-matter">
             <Link to={clientId ? `/matters/new?clientId=${clientId}` : "/matters/new"}>
@@ -190,31 +190,32 @@ export function MattersPage() {
           {
             value: "Open",
             label: m.statusOpen,
-            count: result.status === "ok" ? result.data.counts.open : undefined,
+            count: page?.counts?.open,
             atLeast: partial,
             tone: "success",
           },
           {
             value: "Closed",
             label: m.statusClosed,
-            count: result.status === "ok" ? result.data.counts.closed : undefined,
+            count: page?.counts?.closed,
             atLeast: partial,
           },
           {
             value: "",
             label: lm.all,
-            count: result.status === "ok" ? result.data.counts.all : undefined,
+            count: page?.counts?.all,
             atLeast: partial,
           },
         ]}
       />
 
-      {result.status === "error" && (
+      <KeysetRestartNotice show={recovery.restarted} />
+      {result.status === "error" && !recovery.invalid && (
         <ListError message={result.message} problems={result.problems} onClear={clearAll} />
       )}
-      <ResultCount count={result.status === "ok" ? result.data.total : null} atLeast={partial} />
+      <ResultCount count={page ? page.total : null} atLeast={partial} />
       {partial && <p className="text-sm text-muted-foreground">{m.partialSearch}</p>}
-      {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
+      {page?.counts?.all === 0 && !filtered ? (
         <EmptyState
           icon="create_new_folder"
           title={m.firstTitle}
@@ -360,12 +361,13 @@ export function MattersPage() {
             <KeysetPager
               from={keyset.from}
               shown={result.data.items.length}
-              total={result.data.total}
+              total={page?.total}
               hasPrevious={keyset.hasPrevious}
               hasNext={result.data.next !== null}
               onPrevious={() => keyset.previous(pageSize)}
               onNext={() => {
-                if (result.data.next) keyset.next(result.data.next, result.data.items.length);
+                if (result.data.next)
+                  keyset.next(result.data.next, result.data.items.length, { total: page?.total, counts: page?.counts });
               }}
               label={lm.pages}
               pageSize={pageSize}

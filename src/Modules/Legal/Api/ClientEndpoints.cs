@@ -21,7 +21,7 @@ internal static class ClientEndpoints
         var clients = endpoints.MapGroup("/api/clients").RequireAuthorization().WithTags("Clients");
 
         // sort: "name" or "-openedOn" (several with commas); f: "field:operator:value", repeated, all must hold (docs/ux/list-parity.md).
-        clients.MapGet("/", async (string? search, OpenStatus? status, ClientStage? stage, PersonKind? kind, bool? withIssues, string? after, int? pageSize,
+        clients.MapGet("/", async (string? search, OpenStatus? status, ClientStage? stage, PersonKind? kind, bool? withIssues, string? after, bool? count, int? pageSize,
             string? sort, string[]? f, ClientService service, HttpContext http, CancellationToken ct) =>
         {
             if (ClientService.PhoneFilterWithoutDigits(f) is { } noDigits)
@@ -29,7 +29,8 @@ internal static class ClientEndpoints
                 return ListResults.Problems([noDigits]);
             }
 
-            // after: the cursor of the page before (its "next"), keyset pages in the requested order (ADR-0048).
+            // after: the cursor of the page before (its "next"), keyset pages in the requested order (ADR-0048). The total and
+            // the status counts come with the first page only (or with count=true, for a page opened from a link).
             if (!ClientService.Fields.TryParse(sort, ClientService.PhoneFilterDigits(f), out var criteria, out var problems))
             {
                 return ListResults.Problems(problems);
@@ -43,7 +44,7 @@ internal static class ClientEndpoints
             var full = await FullTaxIdsAsync(http);
             return ClientService.TaxIdFieldProblems(criteria, full) is { Count: > 0 } refused
                 ? ListResults.Problems(refused)
-                : Results.Ok(await service.ListAsync(new ClientQuery(search, status, stage, kind, after, pageSize ?? 25, withIssues, full), criteria, ct));
+                : Results.Ok(await service.ListAsync(new ClientQuery(search, status, stage, kind, after, pageSize ?? 25, withIssues, full, count ?? after is null), criteria, ct));
         });
 
         clients.MapGet("/{id:guid}", async (Guid id, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>

@@ -88,5 +88,11 @@ for (const path of ["/clients", "/matters"]) {
     await page.getByRole("button", { name: "Ordenar por Código", exact: true }).click();
     await expect(page).not.toHaveURL(/after=/);
     await expect(position).toHaveText(/^1–10 de [\d.]+$/);
+
+    // A page the list can no longer read (an old or tampered link) goes back to the first page and says so.
+    await page.goto(`${path}?pageSize=10&after=not-a-cursor&at=11`);
+    await expect(page.getByTestId("keyset-restarted")).toBeVisible();
+    await expect(page).not.toHaveURL(/after=/);
+    await expect(position).toHaveText(/^1–10 de [\d.]+$/);
   });
 }

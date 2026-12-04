@@ -24,7 +24,7 @@ internal static class MatterEndpoints
         // sort and f as in /api/clients (docs/ux/list-parity.md).
         // The Billing Arrangements that bill each Matter only with billing-arrangements.view: left out of the rows otherwise, and
         // their filter refused (billing-arrangements.md §7.1).
-        matters.MapGet("/", async (Guid? clientId, string? search, OpenStatus? status, bool? active, bool? blocked, bool? confidential, bool? withIssues, string? after, int? pageSize,
+        matters.MapGet("/", async (Guid? clientId, string? search, OpenStatus? status, bool? active, bool? blocked, bool? confidential, bool? withIssues, string? after, bool? count, int? pageSize,
             string? sort, string[]? f, MatterService service, HttpContext http, CancellationToken ct) =>
         {
             var arrangements = await http.HasPermissionAsync(Permissions.BillingArrangementsView);
@@ -43,11 +43,12 @@ internal static class MatterEndpoints
                     : ListResults.Problems(idProblems);
             }
 
-            // after: the cursor of the page before (its "next"), keyset pages in the requested order (ADR-0048).
+            // after: the cursor of the page before (its "next"), keyset pages in the requested order (ADR-0048). The total and
+            // the status counts come with the first page only (or with count=true, for a page opened from a link).
             return MatterService.Fields.TryParse(sort, rest, out var criteria, out var problems) && (problems = criteria.CursorProblems(after)).Count == 0
                 ? Results.Ok(await service.ListAsync(
                     new MatterQuery(clientId, search, status, active, after, pageSize ?? 25, blocked, confidential, withIssues, ids, reviewers,
-                        await http.HasPermissionAsync(Permissions.PersonsViewTaxIds)), criteria, ct, arrangements))
+                        await http.HasPermissionAsync(Permissions.PersonsViewTaxIds), count ?? after is null), criteria, ct, arrangements))
                 : ListResults.Problems(problems);
         });
 

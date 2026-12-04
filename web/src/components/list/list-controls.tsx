@@ -397,6 +397,16 @@ export function Pagination({
   );
 }
 
+/** Says the list went back to its first page because the page in the link could no longer be read (`useCursorRecovery`). */
+export function KeysetRestartNotice({ show }: { show: boolean }) {
+  const { m } = useI18n(listMessages);
+  return show ? (
+    <p role="status" className="text-sm text-muted-foreground" data-testid="keyset-restarted">
+      {m.pageRestarted}
+    </p>
+  ) : null;
+}
+
 /**
  * Previous/next over keyset pages (never OFFSET, ADR-0048) with the position: "51–100 de 90.000" when the total is known,
  * "51–100" otherwise. On a data page it sits in the footer, always on screen.

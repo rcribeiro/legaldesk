@@ -39,6 +39,18 @@ public sealed partial class ListCriteria<T>
     public async Task<ListKeysetPage<TItem>> PageAsync<TItem>(
         IQueryable<T> query, DatabaseFacade database, Expression<Func<T, TItem>> select, string? after, int pageSize, CancellationToken ct)
     {
+        var rows = await PageQuery(query, database, select, after, pageSize).ToListAsync(ct);
+        var items = rows.Take(pageSize).Select(r => r.Item).ToList();
+        return new ListKeysetPage<TItem>(items, rows.Count > pageSize ? WriteCursor(rows[pageSize - 1].Keys) : null);
+    }
+
+    /// <summary>
+    /// The query <see cref="PageAsync"/> runs: <paramref name="pageSize"/> + 1 rows (the extra one says a next page exists), each
+    /// with its sort keys. Public so a test can read its SQL (the seek must be an index condition, ADR-0048).
+    /// </summary>
+    public IQueryable<ListKeyed<TItem>> PageQuery<TItem>(
+        IQueryable<T> query, DatabaseFacade database, Expression<Func<T, TItem>> select, string? after, int pageSize)
+    {
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
         if (tiebreakers.Count == 0)
         {
@@ -61,9 +73,7 @@ public sealed partial class ListCriteria<T>
                 Expression.Bind(typeof(ListKeyed<TItem>).GetProperty(nameof(ListKeyed<TItem>.Keys))!,
                     Expression.NewArrayInit(typeof(object), keys.Select(k => Expression.Convert(k.Body, typeof(object)))))),
             parameter);
-        var rows = await Order(query, database).Select(keyed).Take(pageSize + 1).ToListAsync(ct);
-        var items = rows.Take(pageSize).Select(r => r.Item).ToList();
-        return new ListKeysetPage<TItem>(items, rows.Count > pageSize ? WriteCursor(rows[pageSize - 1].Keys) : null);
+        return Order(query, database).Select(keyed).Take(pageSize + 1);
     }
 
     /// <summary>The sort a cursor was read in ("-workedOn,createdAt"): a cursor of another order is refused.</summary>
@@ -120,81 +130,97 @@ public sealed partial class ListCriteria<T>
             : key;
 
     /// <summary>
-    /// After the cursor's row: <c>after(k1) OR (k1 = c1 AND (after(k2) OR (k2 = c2 AND …)))</c>, preceded by the bound on the leading
-    /// key (<c>k1 ≥ c1</c> ascending) so the database can seek on its index instead of filtering.
+    /// After the cursor's row: <c>after(k1) OR (k1 = c1 AND (after(k2) OR (k2 = c2 AND …)))</c>, ANDed with a range on the leading
+    /// key alone (<c>k1 &gt;= @c1</c> ascending, <c>k1 &lt;= @c1</c> descending), one parameter and no OR, so the database uses it as
+    /// an index condition and seeks instead of filtering (PostgreSQL can't seek on <c>k1 &gt; @a OR k1 = @b</c>). Each key's value is
+    /// one query parameter, shared by every comparison of that key.
     /// </summary>
     private static Expression Seek(IReadOnlyList<(Expression Body, bool Descending)> keys, object?[] values, string? collation)
     {
+        var bound = values.Select(v => v is null ? null : (Expression)Parameter(v)).ToArray();
         Expression? rest = null;
         for (var i = keys.Count - 1; i >= 0; i--)
         {
             var (key, descending) = keys[i];
-            var after = After(key, descending, values[i], collation);
-            rest = rest is null ? after : Expression.OrElse(after, Expression.AndAlso(Same(key, values[i]), rest));
+            var after = After(key, descending, values[i], bound[i], collation);
+            rest = rest is null ? after : Expression.OrElse(after, Expression.AndAlso(Same(key, bound[i]), rest));
         }
 
         var (lead, leadDescending) = keys[0];
-        var bound = Expression.OrElse(After(lead, leadDescending, values[0], collation), Same(lead, values[0]));
-        return Expression.AndAlso(bound, rest!);
+        return Lead(lead, leadDescending, values[0], bound[0], collation) is { } range ? Expression.AndAlso(range, rest!) : rest!;
+    }
+
+    /// <summary>The leading key's range, from the cursor's value on (inclusive); null when every row qualifies.</summary>
+    private static Expression? Lead(Expression key, bool descending, object? value, Expression? bound, string? collation)
+    {
+        if (value is null || bound is null)
+        {
+            // Nulls are the largest: ascending, only nulls are left; descending, every row is.
+            return descending ? null : IsNull(key);
+        }
+
+        if (value is bool flag)
+        {
+            // Ascending from true, only true (and nulls); descending from false, only false; from the other end, every row.
+            return flag == descending ? null
+                : descending ? Expression.Equal(key, Expression.Constant(false, key.Type))
+                : Expression.OrElse(Expression.Equal(key, Expression.Constant(true, key.Type)), IsNull(key));
+        }
+
+        var range = Compared(key, bound, descending ? ExpressionType.LessThanOrEqual : ExpressionType.GreaterThanOrEqual, collation);
+        return !descending && CanBeNull(key.Type) ? Expression.OrElse(range, IsNull(key)) : range;
     }
 
     /// <summary>Strictly after the value in this key's direction; nulls are the largest value (last ascending, first descending).</summary>
-    private static Expression After(Expression key, bool descending, object? value, string? collation)
+    private static Expression After(Expression key, bool descending, object? value, Expression? bound, string? collation)
     {
-        var nullable = CanBeNull(key.Type);
-        Expression IsNull() => Expression.Equal(key, Expression.Constant(null, key.Type));
-        if (value is null)
+        if (value is null || bound is null)
         {
             // Ascending, nothing comes after null; descending, every value does.
-            return descending ? Expression.Not(IsNull()) : Expression.Constant(false);
+            return descending ? Expression.Not(IsNull(key)) : Expression.Constant(false);
         }
 
-        var compared = Beyond(key, value, greater: !descending, collation);
-        return !descending && nullable ? Expression.OrElse(compared, IsNull()) : compared;
+        if (value is bool flag)
+        {
+            // false < true < null: ascending, after false come true and nulls, after true only nulls; descending (nulls first),
+            // after true comes false, and nothing after false.
+            return descending
+                ? flag ? Expression.Equal(key, Expression.Constant(false, key.Type)) : Expression.Constant(false)
+                : flag ? IsNull(key) : Expression.OrElse(Expression.Equal(key, Expression.Constant(true, key.Type)), IsNull(key));
+        }
+
+        var compared = Compared(key, bound, descending ? ExpressionType.LessThan : ExpressionType.GreaterThan, collation);
+        return !descending && CanBeNull(key.Type) ? Expression.OrElse(compared, IsNull(key)) : compared;
     }
 
-    private static Expression Same(Expression key, object? value) =>
-        value is null
-            ? Expression.Equal(key, Expression.Constant(null, key.Type))
-            : Expression.Equal(key, Typed(value, key.Type));
+    private static Expression IsNull(Expression key) => Expression.Equal(key, Expression.Constant(null, key.Type));
 
-    /// <summary>key &gt; value (or &lt;), in the order the databases sort it: text byte by byte, as <c>Order</c> collates it.</summary>
-    private static Expression Beyond(Expression key, object value, bool greater, string? collation)
+    private static Expression Same(Expression key, Expression? bound) =>
+        bound is null ? IsNull(key) : Expression.Equal(key, Typed(bound, key.Type));
+
+    /// <summary>key against the cursor's value (&gt;, &gt;=, &lt;, &lt;=), in the order the databases sort it: text byte by byte, as <c>Order</c> collates it.</summary>
+    private static Expression Compared(Expression key, Expression bound, ExpressionType comparison, string? collation)
     {
         var type = Nullable.GetUnderlyingType(key.Type) ?? key.Type;
-        Expression Signed(Expression comparison) =>
-            greater ? Expression.GreaterThan(comparison, Expression.Constant(0)) : Expression.LessThan(comparison, Expression.Constant(0));
-
         if (type == typeof(string))
         {
             var left = collation is null
                 ? key
                 : Expression.Call(Collate, Expression.Property(null, typeof(EF), nameof(EF.Functions)), key, Expression.Constant(collation));
-            return Signed(Expression.Call(StringCompare, left, Parameter(value)));
+            return Expression.MakeBinary(comparison, Expression.Call(StringCompare, left, bound), Expression.Constant(0));
         }
 
         if (type == typeof(Guid))
         {
             var guid = key.Type == type ? key : Expression.Property(key, nameof(Nullable<Guid>.Value));
-            return Signed(Expression.Call(guid, GuidCompareTo, Parameter(value)));
+            return Expression.MakeBinary(comparison, Expression.Call(guid, GuidCompareTo, bound), Expression.Constant(0));
         }
 
-        if (type == typeof(bool))
-        {
-            // false < true: after false (ascending) is true; before true (descending) is false; nothing is past the ends.
-            var flag = (bool)value;
-            return greater == flag ? Expression.Constant(false) : Expression.Equal(key, Expression.Constant(!flag, key.Type));
-        }
-
-        var typed = Typed(value, key.Type);
-        return greater ? Expression.GreaterThan(key, typed) : Expression.LessThan(key, typed);
+        return Expression.MakeBinary(comparison, key, Typed(bound, key.Type));
     }
 
-    private static Expression Typed(object value, Type type)
-    {
-        var parameter = Parameter(value);
-        return parameter.Type == type ? parameter : Expression.Convert(parameter, type);
-    }
+    private static Expression Typed(Expression bound, Type type) =>
+        bound.Type == type ? bound : Expression.Convert(bound, type);
 
     private static bool CanBeNull(Type type) => !type.IsValueType || Nullable.GetUnderlyingType(type) is not null;
 }

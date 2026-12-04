@@ -1,8 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using LegalDesk.Modules.Legal.Application;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -65,6 +70,71 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
     }
 
     [Fact]
+    [QueryBudget("GET /api/clients (first page)")]
+    [QueryBudget("GET /api/clients (next page)")]
+    [QueryBudget("GET /api/matters (first page)")]
+    [QueryBudget("GET /api/matters (next page)")]
+    public async Task The_Clients_and_Matters_lists_read_a_page_in_a_fixed_number_of_queries()
+    {
+        // ADR-0048: the first page counts (total and status tabs), the next ones only read their rows after the cursor.
+        var api = await AdminAsync("list_budget");
+        var ct = TestContext.Current.CancellationToken;
+        for (var i = 1; i <= 4; i++)
+        {
+            var client = (string)(await JsonAsync(await api.PostAsJsonAsync("/api/clients", new
+            {
+                person = new { kind = "Foreign", name = $"Cliente {i} Fictício", addresses = new[] { new { street = "Main St", city = "Austin", country = "US", main = true } } },
+                openedOn = "2024-01-02",
+            }, ct), ct, HttpStatusCode.Created))["id"]!;
+            await JsonAsync(await api.PostAsJsonAsync("/api/matters", new { clientId = client, title = $"Assunto {i}", openedOn = "2024-01-02" }, ct), ct, HttpStatusCode.Created);
+        }
+
+        foreach (var list in new[] { "clients", "matters" })
+        {
+            var first = await JsonAsync(await api.MeasuredGetAsync($"GET /api/{list} (first page)", $"/api/{list}?pageSize=2", ct), ct);
+            Assert.Equal(4, (int)first["total"]!);
+            var next = await JsonAsync(await api.MeasuredGetAsync(
+                $"GET /api/{list} (next page)", $"/api/{list}?pageSize=2&after={Uri.EscapeDataString((string)first["next"]!)}", ct), ct);
+            Assert.Equal(2, next["items"]!.AsArray().Count);
+            Assert.Null(next["total"]);
+        }
+    }
+
+    [Fact]
+    public async Task A_keyset_page_seeks_on_the_leading_key_with_one_inclusive_range()
+    {
+        // ADR-0048: the next page's bound on the first sort key is one parameter and >= or <=, never "k < @a OR k = @b", which
+        // PostgreSQL can only filter by (a deep page read most of the table); the ties after it are the OR tail.
+        const string tenant = "list_seek_sql";
+        var ct = TestContext.Current.CancellationToken;
+        var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, ct);
+        }
+
+        var api = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        for (var i = 1; i <= 3; i++)
+        {
+            await JsonAsync(await api.PostAsJsonAsync("/api/clients", new
+            {
+                person = new { kind = "Foreign", name = $"Cliente {i} Fictício", addresses = new[] { new { street = "Main St", city = "Austin", country = "US", main = true } } },
+                openedOn = $"2024-03-0{i}",
+            }, ct), ct, HttpStatusCode.Created);
+        }
+
+        foreach (var (sort, comparison) in new[] { ("-openedOn", "<="), ("openedOn", ">=") })
+        {
+            var cursor = (string)(await JsonAsync(await api.GetAsync($"/api/clients?sort={sort}&pageSize=1", ct), ct))["next"]!;
+            await using var scope = factory.Services.CreateTenantScope(tenant);
+            var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+            Assert.True(ClientService.Fields.TryParse(sort, null, out var criteria, out _));
+            var sql = criteria.PageQuery(db.Clients.AsNoTracking(), db.Database, c => c.Id, cursor, 25).ToQueryString();
+            Assert.Matches(new Regex($@"opened_on""?\)?\s*{comparison}\s*[@:]", RegexOptions.IgnoreCase), sql);
+        }
+    }
+
+    [Fact]
     public async Task Keyset_pages_walk_every_order_without_gaps_or_repeats_across_ties_and_nulls()
     {
         var api = await AdminAsync("list_keyset");
@@ -124,7 +194,18 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         do
         {
             var page = await JsonAsync(await api.GetAsync($"{path}&pageSize=3{(next is null ? "" : $"&after={Uri.EscapeDataString(next)}")}", ct), ct);
-            Assert.Equal(expected, (int)page["total"]!);
+            if (next is null)
+            {
+                Assert.Equal(expected, (int)page["total"]!);
+            }
+            else
+            {
+                // Only the first page counts (the client keeps its total), unless a page opened from a link asks with count=true.
+                Assert.Null(page["total"]);
+                var counted = await JsonAsync(await api.GetAsync($"{path}&pageSize=3&count=true&after={Uri.EscapeDataString(next)}", ct), ct);
+                Assert.Equal(expected, (int)counted["total"]!);
+            }
+
             walked.AddRange(Ids(page));
             next = page["next"]?.GetValue<string>();
             Assert.True(walked.Count <= expected, path);
