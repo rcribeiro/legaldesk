@@ -54,6 +54,7 @@ import {
   type PrebillLinePage,
 } from "./api";
 import { changeMessages } from "./change-messages";
+import { markChanged, type ChangedColumn } from "./changed-cell";
 import { editMessages, type EditMessages } from "./edit-messages";
 import { gridLineMessages, type GridLineMessages } from "./grid-messages";
 import { changeIn, originalText, type OriginalFormats, type RestoreField } from "./line-changes";
@@ -1567,7 +1568,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
     cn(extra, c.editable(line) && "cursor-text hover:bg-secondary/60") || undefined;
   const time = (minutes: number | null) => (minutes === null ? "" : hours(minutes));
 
-  const columns: (GridColumn<PrebillLine> | false)[] = [
+  const columns: (ChangedColumn<PrebillLine> | false)[] = [
     c.selectable && {
       id: "sel",
       header: <span className="sr-only">{g["col.sel"]}</span>,
@@ -1859,7 +1860,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
       cellTitle: (line) => line.id,
     },
   ];
-  return columns.filter((x): x is GridColumn<PrebillLine> => x !== false);
+  return columns.filter((x): x is ChangedColumn<PrebillLine> => x !== false).map(markChanged);
 }
 
 /** What a line bills, in words: time, an instalment, a minimum-fee or cap line with its period. */

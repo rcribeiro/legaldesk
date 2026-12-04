@@ -43,10 +43,10 @@ test.describe("at 1366×768", () => {
     // 1:00 → 0:30: the row is edited, the time cell and the amount are tinted and say their originals; the navigator counts one.
     await setTime(page, first, "0:30");
     await expect(first).toHaveAttribute("data-edited", "");
-    await expect(billable).toHaveAttribute("data-changed", "");
+    await expect(billable.locator("[data-changed]")).toHaveCount(1);
     await expect(billable).toHaveAttribute("title", /Original: 1,00/);
-    await expect(first.locator('[data-column="value"]')).toHaveAttribute("data-changed", "");
-    await expect(first.locator('[data-column="day"]')).not.toHaveAttribute("data-changed", "");
+    await expect(first.locator('[data-column="value"] [data-changed]')).toHaveCount(1);
+    await expect(first.locator('[data-column="day"] [data-changed]')).toHaveCount(0);
     const navRow = page.locator(`[data-testid="nav-row"][data-matter="${matterId}"]`);
     await expect(navRow.getByTestId("nav-edited")).toContainText("1 ed.");
 
@@ -85,7 +85,7 @@ test.describe("at 390 px (a phone)", () => {
     await openSection(browser, page);
     const first = page.getByTestId("prebill-line").first();
     await setTime(page, first, "0:30");
-    await expect(first.locator('[data-column="billable"]')).toHaveAttribute("data-changed", "");
+    await expect(first.locator('[data-column="billable"] [data-changed]')).toHaveCount(1);
     await first.getByTestId("line-edited").click();
     const all = page.getByTestId("line-change-all");
     await expect(all).toBeInViewport();

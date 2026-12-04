@@ -33,16 +33,7 @@ export type GridColumn<T> = {
   cell: (value: T, index: number) => ReactNode;
   cellClassName?: (value: T) => string | undefined;
   cellTitle?: (value: T) => string | undefined;
-  /**
-   * A cell whose value differs from its original (prebill-review-ux-v2 §8): the words for it ("Original: 2,50 h"), added to the cell's
-   * tooltip and read by screen readers; the cell is tinted and gets a corner mark. Undefined when the value is the original.
-   */
-  changed?: (value: T) => string | undefined;
 };
-
-/** A changed cell: the warning surface and an amber corner triangle (colour is never alone: the tooltip and screen readers say it). */
-const CHANGED_CELL =
-  "bg-warning-surface after:pointer-events-none after:absolute after:top-0 after:right-0 after:border-t-[6px] after:border-l-[6px] after:border-t-[var(--ds-foreground-warning)] after:border-l-transparent after:content-['']";
 
 /** What the grid shows at a row: a record, a group's header row (Todos os casos), or nothing yet (a skeleton while its page loads). */
 export type GridSlot<T> =
@@ -321,15 +312,13 @@ export function DataGrid<T>({
               >
                 {columns.map((c, col) => {
                   const isFocusedCell = isFocusedRow && col === focus.col;
-                  const was = c.changed?.(slot.value);
-                  const title = c.cellTitle?.(slot.value);
                   return (
                     <div
                       key={c.id}
                       id={cellId(item.index, col)}
                       role="gridcell"
                       aria-colindex={col + 1}
-                      title={was ? [title, was].filter(Boolean).join(" · ") : title}
+                      title={c.cellTitle?.(slot.value)}
                       onMouseDown={(e) => pointer(e, item.index, col)}
                       className={cn(
                         "relative flex min-w-0 items-center overflow-hidden px-1.5 whitespace-nowrap",
@@ -339,13 +328,10 @@ export function DataGrid<T>({
                           "[&_[data-wrap]]:line-clamp-2 [&_[data-wrap]]:whitespace-normal",
                         isFocusedCell && focused && "outline-2 -outline-offset-2 outline-ring",
                         c.cellClassName?.(slot.value),
-                        was && CHANGED_CELL,
                       )}
                       data-column={c.id}
-                      data-changed={was ? "" : undefined}
                     >
                       {c.cell(slot.value, item.index)}
-                      {was && <span className="sr-only">{` (${was})`}</span>}
                     </div>
                   );
                 })}
