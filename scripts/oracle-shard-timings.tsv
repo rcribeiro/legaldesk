@@ -26,6 +26,7 @@ BillingReviewRulesTests	92
 BrazilianHolidaysTests	0
 BuiltInProfileMatrixTests	52
 BusinessCalendarTests	0
+ChoicesGenerationTests	20
 ClientAbortTests	30
 ClientApiTests	316
 ConfigurationApiTests	577

@@ -45,6 +45,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<TimeEntryApprovalChange> TimeEntryApprovalChanges => Set<TimeEntryApprovalChange>();
     public DbSet<EbillingCodeSet> EbillingCodeSets => Set<EbillingCodeSet>();
     public DbSet<EbillingCode> EbillingCodes => Set<EbillingCode>();
+    public DbSet<ChoicesGeneration> ChoiceGenerations => Set<ChoicesGeneration>();
 
     /// <summary>The Pre-load values migrated entries itself (Billing's Parity Run): it publishes no revaluation.</summary>
     internal bool SuppressOutbox { get; set; }
@@ -60,7 +61,49 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     /// Publishes a valuation change in the same transaction as every Time Entry or Professional Period change that can affect a value
     /// (ADR-0041 §3): Billing's worker revalues; the save never waits for it.
     /// </summary>
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        PublishValuationChanges();
+        if (!ChangesChoices())
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+
+        // An Activity Type, a Professional or a period changed: the review choices' stamp moves in the same transaction.
+        if (Database.CurrentTransaction is not null)
+        {
+            var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            await BumpChoicesGenerationAsync(cancellationToken);
+            return saved;
+        }
+
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+        var count = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        await BumpChoicesGenerationAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return count;
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
+        ChangesChoices()
+            ? throw new InvalidOperationException("Save Activity Types and Professionals with SaveChangesAsync, which moves the choices generation.")
+            : base.SaveChanges(acceptAllChangesOnSuccess);
+
+    /// <summary>
+    /// Moves the review choices' version stamp (<see cref="Domain.ChoicesGeneration"/>) by one, atomically: two concurrent changes
+    /// always end with two different numbers. For changes made outside <see cref="SaveChangesAsync"/> (a bulk update, a Person rename).
+    /// </summary>
+    public Task<int> BumpChoicesGenerationAsync(CancellationToken ct) =>
+        ChoiceGenerations.Where(g => g.Id == Domain.ChoicesGeneration.RowId).ExecuteUpdateAsync(s => s.SetProperty(g => g.Value, g => g.Value + 1), ct);
+
+    private bool ChangesChoices()
+    {
+        ChangeTracker.DetectChanges();
+        return ChangeTracker.Entries().Any(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted
+            && e.Entity is ActivityType or Professional or ProfessionalPeriod);
+    }
+
+    private void PublishValuationChanges()
     {
         if (!SuppressOutbox)
         {
@@ -80,8 +123,6 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
                 Outbox.Add(LegalDesk.Platform.Messaging.Contracts.OutboxMessage.Create(ValuationScope.Kind, scope.ToJson(), now));
             }
         }
-
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
     public DbSet<LegalDesk.Platform.Messaging.Contracts.OutboxMessage> Outbox => Set<LegalDesk.Platform.Messaging.Contracts.OutboxMessage>();
@@ -89,6 +130,12 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         LegalDesk.Platform.Messaging.Contracts.OutboxModel.MapOutbox(modelBuilder, this); // the Messaging module owns the table (ADR-0041 §3)
+
+        var generation = modelBuilder.Entity<ChoicesGeneration>();
+        generation.ToTable(this.PortableTable("choices_generation"));
+        generation.HasKey(g => g.Id);
+        generation.Property(g => g.Id).ValueGeneratedNever();
+        generation.Property(g => g.Value).HasPortableName(this, "generation");
 
         var category = modelBuilder.Entity<Category>();
         category.ToTable(this.PortableTable("category"), t => t.HasRange(this, "daily_limit_minutes", 1m, TimeEntryRules.MinutesPerDay));

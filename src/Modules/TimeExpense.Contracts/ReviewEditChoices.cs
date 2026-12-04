@@ -11,8 +11,9 @@ public interface IReviewEditChoices
     Task<ReviewEditChoices> ListAsync(DateOnly month, CancellationToken cancellationToken);
 
     /// <summary>
-    /// What decides whether cached choices are still current, for a cache key: the latest change to any Activity Type and to any
-    /// Professional (creating, renaming, deactivating or a new period all move it). One query.
+    /// What decides whether cached choices are still current, for a cache key: a version stamp that every change to an Activity Type,
+    /// a Professional or a Professional Period moves in its own transaction, as do a Person merge and (through the outbox, within
+    /// seconds) a Person rename. One query.
     /// </summary>
     Task<string> StampAsync(CancellationToken cancellationToken);
 }

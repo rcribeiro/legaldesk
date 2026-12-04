@@ -42,6 +42,7 @@ internal sealed class MergedPersonRepair(TimeExpenseDbContext db, IPersonDirecto
             .SetProperty(p => p.Version, p => p.Version + 1), ct);
         if (moved > 0)
         {
+            await db.BumpChoicesGenerationAsync(ct); // the review choices show the kept Person's name now
             await RaiseSharedPersonAsync(keptPersonId, ct);
         }
     }

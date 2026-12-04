@@ -76,7 +76,9 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
   await expect(page.getByTestId("line-zero")).toHaveAttribute("title", "Só lançamentos de horas são alterados aqui.");
   await page.getByRole("grid").focus();
   await page.keyboard.press("?");
-  await expect(page.getByTestId("lines-shortcuts")).toContainText("Enter: alterar o tempo revisado");
+  await expect(page.getByTestId("lines-shortcuts")).toContainText(
+    "Enter, F2 ou duplo clique: alterar a célula em foco",
+  );
   await page.getByTestId("nav-all").click();
   await page.getByTestId("all-view-matters").click(); // Casos: the summary, with the link to the batch
 

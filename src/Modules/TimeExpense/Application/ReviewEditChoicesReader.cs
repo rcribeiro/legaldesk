@@ -26,13 +26,7 @@ internal sealed class ReviewEditChoicesReader(TimeExpenseDbContext db, IPersonDi
         return new ReviewEditChoices(types, choices);
     }
 
-    public async Task<string> StampAsync(CancellationToken cancellationToken)
-    {
-        // Both tables are short (≤ 200 types, ≤ 2,000 Professionals) and their rows are never deleted: the latest change over both,
-        // in one query. Creating, renaming, deactivating or a new period sets UpdatedAt.
-        var latest = await db.ActivityTypes.AsNoTracking().Select(t => (DateTimeOffset?)t.UpdatedAt)
-            .Concat(db.Professionals.AsNoTracking().Select(p => (DateTimeOffset?)p.UpdatedAt))
-            .MaxAsync(cancellationToken);
-        return latest is { } at ? at.UtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture) : "none";
-    }
+    public async Task<string> StampAsync(CancellationToken cancellationToken) =>
+        (await db.ChoiceGenerations.AsNoTracking().Where(g => g.Id == ChoicesGeneration.RowId).Select(g => g.Value)
+            .FirstOrDefaultAsync(cancellationToken)).ToString(System.Globalization.CultureInfo.InvariantCulture);
 }

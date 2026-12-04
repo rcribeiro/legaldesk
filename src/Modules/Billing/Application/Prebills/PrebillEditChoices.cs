@@ -10,8 +10,9 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// The review grid's combobox choices for one Pre-bill (docs/specs/prebill-review-ux-v2.md §4.1, §11 "Browser memory"): the active
 /// Activity Types and the Professionals a line may be billed as, with their Category in the month the Pre-bill's fees end. They depend
 /// only on that month and on the Activity Types and Professionals, so they are kept in a <see cref="BoundedCache"/> keyed by Tenant
-/// schema, month and <see cref="IReviewEditChoices.StampAsync"/> (the latest change to either), shared by every Pre-bill of the month:
-/// a new or renamed Activity Type shows at once on every instance, and the expiry only bounds memory. A review edit still checks the
+/// schema, month and <see cref="IReviewEditChoices.StampAsync"/> (Time &amp; Expense's choices generation), shared by every Pre-bill of the month:
+/// a change to an Activity Type or a Professional shows at once on every instance, a Person rename within the outbox's few seconds,
+/// and the expiry only bounds memory. A review edit still checks the
 /// type and the Professional again under its lock.
 /// </summary>
 internal sealed class PrebillEditChoices(BillingDbContext db, IReviewEditChoices choices, BoundedCache<PrebillEditChoices> cache, ITenantContext tenant)
