@@ -11,10 +11,13 @@ import { signIn } from "./sign-in";
  */
 
 async function setTime(page: Page, row: Locator, time: string) {
-  await row.getByTestId("line-minutes").click();
-  await page.getByRole("textbox", { name: /Tempo revisado de/ }).fill(time);
+  // Type-to-edit (build step 4): a digit on the focused Revis. cell opens it; Enter saves.
+  // (Esc first: a click on the cell already focused opens its editor.)
+  await row.locator("[data-column='billable']").click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.type(time);
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("lines-message")).toContainText("Alterar tempo revisado salvo em 1 lançamento(s)");
+  await expect(page.getByTestId("lines-message")).toContainText("Tempo revisado (cobrado) salvo");
 }
 
 async function openSection(browser: Browser, page: Page) {
