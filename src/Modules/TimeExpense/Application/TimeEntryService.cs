@@ -211,6 +211,14 @@ internal sealed partial class TimeEntryService(
             return new TimeEntryPage([], 0, null, pageSize, new TimeEntryTotals(0, seesBillable ? 0 : null), []);
         }
 
+        // The total, the sums and the days only when asked (the first page): the next pages keep the first page's, so a page
+        // costs no full pass of the filtered set (ADR-0048).
+        if (!q.Count)
+        {
+            var next = await criteria.PageAsync(query, db.Database, e => e, q.After, pageSize, ct);
+            return new TimeEntryPage(Shown(await ViewsAsync(next.Items, ct), visibility), null, next.Next, pageSize, null, null);
+        }
+
         var total = await query.CountAsync(ct);
         var sums = await query.GroupBy(e => 1)
             // "Tempo cobrável": the Billable Time of billable entries (docs/specs/time-review-by-matter.md §3.2 rule 6).
@@ -1595,7 +1603,8 @@ public sealed record TimeEntryInput(
     Guid? BilledAsProfessionalId = null, string? Response = null, EbillingInput? Ebilling = null, bool OnReview = false);
 
 public sealed record TimeEntryQuery(
-    Guid? ProfessionalId, Guid? MatterId, Guid? ClientId, DateOnly? From, DateOnly? To, bool? WithIssues, string? After, int PageSize, bool? Team = null);
+    Guid? ProfessionalId, Guid? MatterId, Guid? ClientId, DateOnly? From, DateOnly? To, bool? WithIssues, string? After, int PageSize, bool? Team = null,
+    bool Count = true);
 
 /// <summary>Narrative Suggestions: the Professional's own recent narratives on a Matter, newest first, and the Activity Type's Default Narrative.</summary>
 public sealed record NarrativeSuggestions(IReadOnlyList<string> Items, string? DefaultNarrative);
@@ -1642,9 +1651,13 @@ public sealed record TimeEntryTotals(long Minutes, long? BillableMinutes);
 /// <summary>Minutes recorded on one day (returned when the date range spans at most 62 days).</summary>
 public sealed record TimeEntryDay(DateOnly Date, long Minutes);
 
-/// <summary>A page of the time entries list: <paramref name="Next"/> is the cursor of the next page (<c>after=</c>), null on the last one.</summary>
+/// <summary>
+/// A page of the time entries list: <paramref name="Next"/> is the cursor of the next page (<c>after=</c>), null on the last one;
+/// <paramref name="Total"/>, <paramref name="Totals"/> and <paramref name="Days"/> only when counted (the first page, or
+/// <c>count=true</c>), null otherwise.
+/// </summary>
 public sealed record TimeEntryPage(
-    IReadOnlyList<TimeEntryView> Items, int Total, string? Next, int PageSize, TimeEntryTotals Totals, IReadOnlyList<TimeEntryDay> Days);
+    IReadOnlyList<TimeEntryView> Items, int? Total, string? Next, int PageSize, TimeEntryTotals? Totals, IReadOnlyList<TimeEntryDay>? Days);
 
 /// <summary>
 /// The Cut-off rules with every calendar, the Professionals whose days are checked and the instant a save is checked at. A

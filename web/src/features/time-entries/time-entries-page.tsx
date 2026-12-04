@@ -10,6 +10,7 @@ import { DataPage, DataRegion } from "@/components/list/data-page";
 import {
   EmptyState,
   FilterBar,
+  KeysetRestartNotice,
   ListError,
   ResultCount,
   KeysetPager,
@@ -17,7 +18,7 @@ import {
 } from "@/components/list/list-controls";
 import type { Condition, FilterField } from "@/components/list/list-query";
 import { ExportButton } from "@/components/list/sort-filter";
-import { useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
+import { useCursorRecovery, useKeysetUrl, useListUrl } from "@/components/list/use-list-url";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Icon } from "@/components/ui/icon";
@@ -302,6 +303,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     { key: "ebillingActivity", label: em.entryActivity, type: "text" },
   ];
 
+  // count: a later page counts again when its first page's totals aren't known (a link) or an edit changed them (refresh).
   const query = (range: { from: string; to: string }, size: number, after = "") =>
     new URLSearchParams(
       Object.entries({
@@ -311,6 +313,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         matterId,
         withIssues,
         after,
+        count: after && (keyset.needsCount || refresh > 0) ? "true" : "",
         pageSize: String(size),
         r: String(refresh),
       }).filter(([, v]) => v),
@@ -326,6 +329,9 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const list = useApi<TimeEntryPage>(
     ready && !gridRequested ? `/api/time-entries?${query(range, pageSize, keyset.after)}` : null,
   );
+  // The API counts and sums on the first page only: the next pages keep the first page's (ADR-0048).
+  const listData = list.status === "ok" ? keyset.withSummary(list.data) : null;
+  const recovery = useCursorRecovery(list, keyset);
   // The Week Grid (docs/specs/timesheet-productivity.md §3.6): one Professional's week at a time, at most 200 entries.
   const { m: gm } = useI18n(weekGridMessages);
   const gridProfessional = !teamView && !ranged && !allDates && professionalId ? professionalId : "";
@@ -361,7 +367,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     rightsResult.status === "ok" ? rightsResult.data.items.find((p) => p.id === id) : undefined;
   // With a day chosen, the tiles and totals still show the whole week.
   const week = useApi<TimeEntryPage>(ready && day ? `/api/time-entries?${query({ from, to }, 1)}` : null);
-  const summary = day ? week : list;
+  const summary = day ? (week.status === "ok" ? week.data : null) : listData;
   const editing = useApi<TimeEntry>(entryId ? `/api/time-entries/${entryId}?r=${refresh}` : null);
 
   useEffect(() => {
@@ -494,13 +500,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
           <Icon name="event_repeat" /> {cm.copyLastWeek}
         </Button>
       )}
-      {ready && (
-        <ExportButton
-          list="time-entries"
-          query={query(range, 1)}
-          count={list.status === "ok" ? list.data.total : null}
-        />
-      )}
+      {ready && <ExportButton list="time-entries" query={query(range, 1)} count={listData ? listData.total : null} />}
       {canRecord && me !== undefined && (
         <Button
           data-tour="quick-add"
@@ -634,8 +634,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
           today={today}
           day={day}
           allDates={allDates}
-          days={summary.status === "ok" ? (summary.data.days ?? []) : null}
-          totals={summary.status === "ok" ? summary.data.totals : null}
+          days={summary ? (summary.days ?? []) : null}
+          totals={summary ? summary.totals : null}
           showBillable={showBillable}
           onWeek={(start) => go({ from: start, to: addDays(start, 6), day: "", range: "", page: "1" })}
           onDay={(d) => go({ day: d === day ? "" : d, page: "1" })}
@@ -770,7 +770,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             today={today}
             entries={grid.status === "ok" ? grid.data.items : []}
             status={grid.status}
-            truncated={grid.status === "ok" && grid.data.total > grid.data.items.length}
+            truncated={grid.status === "ok" && (grid.data.total ?? 0) > grid.data.items.length}
             onOpenDay={(d, matter) => go({ view: "", day: d, matterId: matter, page: "1" })}
             incrementMinutes={settings.incrementMinutes}
             isClosed={(d) => isClosed(gridProfessional, d)}
@@ -789,10 +789,11 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         )}
         {!gridView && !monthView && (
           <>
-            {list.status === "error" && (
+            <KeysetRestartNotice show={recovery.restarted} />
+            {list.status === "error" && !recovery.invalid && (
               <ListError message={list.message} problems={list.problems} onClear={clearAll} />
             )}
-            <ResultCount count={list.status === "ok" ? list.data.total : null} />
+            <ResultCount count={listData ? listData.total : null} />
             {list.status === "ok" && list.data.items.length === 0 && conditions.length > 0 ? (
               <EmptyState icon="search_off" title={lm.noResults} />
             ) : list.status === "ok" && list.data.items.length === 0 ? (
@@ -850,16 +851,21 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
                   // Billed-as and billable change on Revisão por caso now (ADR-0053 §7), never from the Timesheet.
                   mayChangeBilledAs={() => false}
                 />
-                {list.status === "ok" && list.data.total > 0 && (
+                {list.status === "ok" && (list.data.items.length > 0 || keyset.hasPrevious) && (
                   <KeysetPager
                     from={keyset.from}
                     shown={list.data.items.length}
-                    total={list.data.total}
+                    total={listData?.total}
                     hasPrevious={keyset.hasPrevious}
                     hasNext={list.data.next !== null}
                     onPrevious={() => keyset.previous(pageSize)}
                     onNext={() => {
-                      if (list.data.next) keyset.next(list.data.next, list.data.items.length);
+                      if (list.data.next)
+                        keyset.next(list.data.next, list.data.items.length, {
+                          total: listData?.total,
+                          totals: listData?.totals,
+                          days: listData?.days,
+                        });
                     }}
                     label={lm.pages}
                     pageSize={pageSize}

@@ -246,6 +246,8 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
     }
 
     [Fact]
+    [QueryBudget("GET /api/time-entries (first page)")]
+    [QueryBudget("GET /api/time-entries (next page)")]
     public async Task Matters_time_entries_professionals_and_categories_sort_and_filter()
     {
         var (api, lawyer) = await UsersAsync("list_others");
@@ -378,6 +380,14 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         {
             await AssertWalkAsync(api, $"/api/time-entries?sort={sort}", 8, ct);
         }
+
+        // The first page counts and sums; the next ones only read their rows (ADR-0048).
+        var firstEntries = await JsonAsync(await api.MeasuredGetAsync("GET /api/time-entries (first page)", "/api/time-entries?pageSize=3", ct), ct);
+        Assert.Equal(8, (int)firstEntries["total"]!);
+        var nextEntries = await JsonAsync(await api.MeasuredGetAsync(
+            "GET /api/time-entries (next page)", $"/api/time-entries?pageSize=3&after={Uri.EscapeDataString((string)firstEntries["next"]!)}", ct), ct);
+        Assert.Equal(3, nextEntries["items"]!.AsArray().Count);
+        Assert.Null(nextEntries["totals"]);
     }
 
     [Fact]

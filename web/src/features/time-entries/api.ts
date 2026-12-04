@@ -133,13 +133,14 @@ export type BillingReviewItemResult = {
 
 export type TimeEntryPage = {
   items: TimeEntry[];
-  total: number;
+  /** Counted on the first page only (or with count=true): null on the next ones, which keep the first page's. */
+  total: number | null;
   /** The cursor of the next page (after=), null on the last one: keyset pages, never OFFSET (ADR-0048). */
   next: string | null;
   pageSize: number;
   /** Worked Time of every entry, and Billable Time of the billable ones. */
-  totals: { minutes: number; billableMinutes: number | null };
-  days?: { date: string; minutes: number }[];
+  totals: { minutes: number; billableMinutes: number | null } | null;
+  days?: { date: string; minutes: number }[] | null;
 };
 
 /**
