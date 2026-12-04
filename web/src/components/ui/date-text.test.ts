@@ -100,3 +100,7 @@ test("the calendar title capitalises only the month", () => {
   assert.equal(monthTitle(INTL_LOCALE.en, 2026, 11), "November 2026");
   assert.equal(monthTitle(INTL_LOCALE.es, 2026, 11), "Noviembre de 2026");
 });
+
+test("capitalizeFirst leaves the other words alone", () => {
+  assert.equal(capitalizeFirst("dezembro de 2026", INTL_LOCALE["pt-BR"]), "Dezembro de 2026");
+});

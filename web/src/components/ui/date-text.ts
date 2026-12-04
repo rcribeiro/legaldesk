@@ -125,5 +125,10 @@ export function monthTitle(intl: string, year: number, month: number): string {
   const text = new Intl.DateTimeFormat(intl, { month: "long", year: "numeric", timeZone: "UTC" }).format(
     new Date(Date.UTC(year, month - 1, 1)),
   );
+  return capitalizeFirst(text, intl);
+}
+
+/** Only the first letter in capitals ("dezembro de 2026" becomes "Dezembro de 2026"); CSS `capitalize` would also change "de". */
+export function capitalizeFirst(text: string, intl: string): string {
   return text.charAt(0).toLocaleUpperCase(intl) + text.slice(1);
 }
