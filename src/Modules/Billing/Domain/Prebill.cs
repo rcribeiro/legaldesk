@@ -465,7 +465,7 @@ public sealed class PrebillMatter
     }
 
     /// <summary>
-    /// <b>Concluir e pedir segunda revisão</b> (prebill-review §3.2; owner decision 2026-12-04): <paramref name="to"/> is put in the flow
+    /// <b>Pedir segunda revisão</b> (prebill-review §3.2; owner decision 2026-12-04): <paramref name="to"/> is put in the flow
     /// right after the current step (taken out of any other step first) and becomes the Section Reviewer, so <i>Devolver ao revisor
     /// anterior</i> goes back to the first reviewer. The section is <i>Em revisão</i>: a concluded one is reopened as <see cref="Reopen"/>
     /// does; an open one keeps its content version and its return instruction.
@@ -1108,7 +1108,7 @@ public enum PrebillEventKind
     DraftsCanceled,
 
     /// <summary>
-    /// <i>Concluir e pedir segunda revisão</i> (prebill-review §3.2, owner decision 2026-12-04): the section went to another reviewer after
+    /// <i>Pedir segunda revisão</i> (prebill-review §3.2, owner decision 2026-12-04): the section went to another reviewer after
     /// the current one; detail: from, to, the section's state before and after; the reason is the request's.
     /// </summary>
     SecondReviewRequested,

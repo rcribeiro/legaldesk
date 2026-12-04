@@ -5,6 +5,7 @@ using LegalDesk.Modules.Billing.Application.Prebills;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Jobs.Application;
 using LegalDesk.Platform.Jobs.Contracts;
 using LegalDesk.Platform.Messaging.Contracts;
@@ -1292,7 +1293,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     [QueryBudget("Pre-bill emission, per unit")]
     public async Task Emission_of_fifty_thousand_valued_lines_stays_within_the_memory_cap()
     {
-        var s = await SetupAsync("pe_volume");
+        var s = await SetupAsync("pe_volume", routed: true);
         await using var _ = s;
         var ct = TestContext.Current.CancellationToken;
 
@@ -1422,7 +1423,8 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
 
     private static async Task<string> Id(Task<HttpResponseMessage> call, CancellationToken ct) => (string)(await call.OkAsync(ct, HttpStatusCode.Created))["id"]!;
 
-    private async Task<Setup> SetupAsync(string tenant)
+    /// <param name="routed">M1 gets a Responsible Partner with a User who may review, so generation reads who may review (prebill-review §3.2).</param>
+    private async Task<Setup> SetupAsync(string tenant, bool routed = false)
     {
         var ct = TestContext.Current.CancellationToken;
         var baseFactory = new ApiFactory(database);
@@ -1439,12 +1441,13 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         var table = await Id(api.PostAsJsonAsync("/api/rate-tables", new { code = "PAD", name = "Padrão", currency = "BRL", effectiveFrom = "2026-01-01" }, ct), ct);
         var created = (await api.GetFromJsonAsync<JsonObject>($"/api/rate-tables/{table}", ct))!;
         await api.PutAsJsonAsync($"/api/rate-tables/{table}/versions/2026-01", new { version = (int)created["version"]!, rates = new[] { new { categoryId = sr, rate = 400m } } }, ct).OkAsync(ct);
-        async Task<string> ProfessionalAsync(string name, string taxId, string initials, string category) => await Id(api.PostAsJsonAsync("/api/professionals", new
+        async Task<string> ProfessionalAsync(string name, string taxId, string initials, string category, string? login = null, bool partner = false) => await Id(api.PostAsJsonAsync("/api/professionals", new
         {
             personId = await Id(api.PostAsJsonAsync("/api/persons", new { kind = "Individual", name, taxId }, ct), ct),
             initials,
+            login,
             startedOn = "2024-01-02",
-            period = new { officeId = await StaffReferences.OfficeAsync(api), practiceGroupId = await StaffReferences.PracticeGroupAsync(api), categoryId = category, partner = false, dailyHours = 8m },
+            period = new { officeId = await StaffReferences.OfficeAsync(api), practiceGroupId = await StaffReferences.PracticeGroupAsync(api), categoryId = category, partner, dailyHours = 8m },
         }, ct), ct);
         var cf = await ProfessionalAsync("Carlos Fictício", "11144477735", "CF", sr);
         var es = await ProfessionalAsync("Estela Fictícia", "52998224725", "ES", est);
@@ -1453,7 +1456,14 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct), ct);
         await api.PutAsJsonAsync($"/api/clients/{client}/rate-default", new { version = 0, rateTableId = table }, ct).OkAsync(ct);
-        var m1 = await Id(api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = client, title = "Consultoria Fictícia", openedOn = "2026-01-05" }, ct), ct);
+        string? partnerId = null;
+        if (routed)
+        {
+            partnerId = await ProfessionalAsync("Carla Fictícia", "39053344705", "CA", sr, "carla.partner", partner: true);
+            await WorkGroupTeam.GiveAsync(api, BuiltInProfiles.Partner, ["carla.partner"], ct);
+        }
+
+        var m1 = await Id(api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = client, title = "Consultoria Fictícia", openedOn = "2026-01-05", responsiblePartnerId = partnerId }, ct), ct);
         var m2 = await Id(api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = client, title = "Contencioso Fictício", openedOn = "2026-01-05" }, ct), ct);
         var m3 = await Id(api.PostAsJsonAsync("/api/matters", new { officeId = await StaffReferences.OfficeAsync(api), clientId = client, title = "Tributário Fictício", openedOn = "2026-01-05" }, ct), ct);
         var activity = await Id(api.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct), ct);

@@ -297,3 +297,52 @@ test("Minhas revisões counts follow a Client filter and come back when it is cl
   await expect(page).not.toHaveURL(/clientId=/);
   await expect.poll(async () => (await shown()) === (await mineCount()) && (await shown()) >= 2).toBe(true);
 });
+
+test("the Matter's partner asks a coordinator for a second review: the section stays in review with him and the history says so", async ({
+  browser,
+  page,
+}) => {
+  test.setTimeout(150_000);
+  // Carla (Sócio revisor) reviews her Matter; Lucas (Coordenador, "Revisar pré-faturas dos meus casos") is the second reviewer (§3.2).
+  const lucas = await browser.newPage();
+  await signIn(lucas, "lucas.coordinator");
+  const lucasMe = await lucas.request.get("/api/professionals/me", {
+    headers: { Authorization: `Bearer ${await accessToken(lucas)}` },
+  });
+  expect(lucasMe.ok(), await lucasMe.text()).toBe(true);
+  const lucasId = String(((await lucasMe.json()) as { id: string }).id);
+  await lucas.close();
+
+  await signIn(page, "carla.partner");
+  const headers = { Authorization: `Bearer ${await accessToken(page)}` };
+  const me = await page.request.get("/api/professionals/me", { headers });
+  expect(me.ok(), await me.text()).toBe(true);
+  const carlaId = String(((await me.json()) as { id: string }).id);
+  const admin = await browser.newPage();
+  await signIn(admin, "ana.admin");
+  const setup = await fixedFeeArrangement(admin, { responsiblePartnerId: carlaId });
+  const prebillId = await generatedPrebill(admin, setup.arrangementId);
+  await admin.close();
+
+  await page.goto(`/prebills/${prebillId}`);
+  await expect(page).toHaveURL(new RegExp(`/prebills/${prebillId}/matters/`));
+  await page.getByTestId("section-more").click();
+  await page.getByTestId("section-second-review").click();
+  const dialog = page.getByRole("dialog", { name: /Pedir segunda revisão de/ });
+  // It says plainly that it concludes nothing, and the picker lists only who may review.
+  await expect(dialog).toContainText("Isso não conclui o caso");
+  await dialog.getByRole("combobox").fill("Lucas");
+  await page.getByRole("option", { name: /Lucas/ }).first().click();
+  await dialog.getByLabel("Motivo").fill("Valor alto");
+  await dialog.getByTestId("section-dialog-confirm").click();
+  await expect(page.getByTestId("workspace-message")).toContainText("Pedir segunda revisão");
+
+  // The section is in review with Lucas, and the Pre-bill's history records the request.
+  const sections = (await (await page.request.get(`/api/prebills/${prebillId}/matters`, { headers })).json()) as {
+    items: { review: { state: string; reviewerId: string | null } }[];
+  };
+  expect(sections.items[0]!.review).toMatchObject({ state: "InReview", reviewerId: lucasId });
+  await page.goto(`/prebills/${prebillId}?show=matters`);
+  await page.getByRole("tab", { name: "Histórico" }).click();
+  await expect(page.getByTestId("prebill-history")).toContainText("Segunda revisão pedida");
+});

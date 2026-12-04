@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 {
-    /// <summary>The event of <i>Concluir e pedir segunda revisão</i> (docs/specs/prebill-review.md §3.2, owner decision 2026-12-04).</summary>
+    /// <summary>The event of <i>Pedir segunda revisão</i> (docs/specs/prebill-review.md §3.2, owner decision 2026-12-04).</summary>
     public partial class PrebillSecondReview : Migration
     {
         /// <inheritdoc />

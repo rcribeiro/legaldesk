@@ -22,6 +22,8 @@ export const editMessages = defineMessages({
     "why.not-in-review": "A pré-fatura não está em revisão.",
     "why.section-concluded": "A revisão deste caso foi concluída: reabra-a para alterar lançamentos.",
     "why.not-reviewer": "Só o revisor deste caso, ou quem revisa qualquer pré-fatura, altera os lançamentos.",
+    "why.no-review-permission":
+      'Você é o revisor deste caso, mas seu perfil ativo não permite revisar pré-faturas: troque para um perfil com "Revisar pré-faturas dos meus casos" (no menu do perfil, no alto à direita) ou peça um a um administrador.',
     "why.no-permission": "Seu perfil não permite esta ação. Peça a um administrador um perfil que permita.",
     noPermissionFor:
       "Seu perfil não permite “{action}”. Peça essa permissão a um administrador, ou peça a alteração a um colega que a tenha.",
@@ -193,6 +195,8 @@ export const editMessages = defineMessages({
     "why.not-in-review": "The prebill isn't in review.",
     "why.section-concluded": "This matter's review is done: reopen it to change its entries.",
     "why.not-reviewer": "Only this matter's reviewer, or someone who reviews any prebill, can change its entries.",
+    "why.no-review-permission":
+      "You are this matter's reviewer, but your active profile doesn't allow reviewing prebills: switch to a profile with \"Review my matters on prebills\" (profile menu, top right) or ask an administrator for one.",
     "why.no-permission": "Your role doesn't allow this action. Ask an administrator for one that does.",
     noPermissionFor:
       "Your role doesn't allow “{action}”. Ask an administrator for that permission, or ask a colleague who has it to make the change.",
@@ -363,6 +367,8 @@ export const editMessages = defineMessages({
     "why.not-in-review": "La prefactura no está en revisión.",
     "why.section-concluded": "La revisión de este asunto está concluida: reábrela para cambiar sus registros.",
     "why.not-reviewer": "Solo el revisor de este asunto, o quien revisa cualquier prefactura, cambia sus registros.",
+    "why.no-review-permission":
+      'Eres el revisor de este asunto, pero tu perfil activo no permite revisar prefacturas: cambia a un perfil con "Revisar mis asuntos en prefacturas" (menú del perfil, arriba a la derecha) o pide uno a un administrador.',
     "why.no-permission": "Tu perfil no permite esta acción. Pide a un administrador un perfil que lo permita.",
     noPermissionFor:
       "Tu perfil no permite “{action}”. Pide ese permiso a un administrador, o pide el cambio a un colega que lo tenga.",

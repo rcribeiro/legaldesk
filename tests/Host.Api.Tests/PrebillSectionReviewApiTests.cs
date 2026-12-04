@@ -23,7 +23,7 @@ namespace LegalDesk.Host.Api.Tests;
 /// return, delegate, take over and move along the flow, one by one and in bulk by filter; the roll-up to <i>Revisada</i> (±) and back;
 /// concluding marks the section's entries Reviewed; <i>Minhas revisões</i> and Section Reviewer visibility without <c>prebills.view</c>.
 /// Who may review (owner decision 2026-12-04): only Users whose Profiles grant <c>prebills.review-own</c> or <c>review-edit</c> enter flows,
-/// receive a delegation or a second review, and act as Section Reviewer; <i>Concluir e pedir segunda revisão</i>.
+/// receive a delegation or a second review, and act as Section Reviewer; <i>Pedir segunda revisão</i>.
 /// Synthetic data: Professionals Carla (Sócio revisor), Bruno (Advogado), Marina (Coordenador), all partners with Users, Xavier (no User),
 /// Diego (Faturista); Matters M1-M3.
 /// </summary>
@@ -171,7 +171,7 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
 
     /// <summary>
     /// Example 13 (owner decision 2026-12-04): only Users who may review enter flows, receive a delegation or a second review, and act as
-    /// the Section Reviewer, checked at each act; <i>Concluir e pedir segunda revisão</i>. Here the built-in Advogado doesn't review.
+    /// the Section Reviewer, checked at each act; <i>Pedir segunda revisão</i>. Here the built-in Advogado doesn't review.
     /// </summary>
     [Fact(Timeout = 240_000)]
     public async Task Only_Users_who_may_review_enter_flows_receive_reviews_and_act()

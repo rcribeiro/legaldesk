@@ -96,15 +96,6 @@ internal sealed partial class ProfessionalService(
         }
 
         var all = await query.ToListAsync(ct);
-        if (q.ReviewsPrebills == true)
-        {
-            // Who may review Pre-bills (docs/specs/prebill-review.md §3.2; owner decision 2026-12-04), for the Delegar and second-review
-            // pickers: one read of the Tenant's Profiles and of these Users.
-            var may = await users.MayEverAsync(all.Where(p => p.Login != null).Select(p => p.Login!).ToList(),
-                [Platform.Identity.Contracts.Permissions.PrebillsReviewOwn, Platform.Identity.Contracts.Permissions.PrebillsReviewEdit], ct);
-            all = all.Where(p => p.Login != null && may.Contains(p.Login.Trim().ToLowerInvariant())).ToList();
-        }
-
         var people = await persons.GetAsync(all.Select(p => p.PersonId).ToList(), ct);
         if (await repair.RepairAsync(people, ct))
         {
@@ -157,7 +148,18 @@ internal sealed partial class ProfessionalService(
                 || (canSeeTaxId && digits.Length >= 3 && taxIds[r.Id]?.StartsWith(digits, StringComparison.Ordinal) == true));
         }
 
-        return criteria.Filter(rows).ToList();
+        var result = criteria.Filter(rows).ToList();
+        if (q.ReviewsPrebills == true)
+        {
+            // Who may review Pre-bills (docs/specs/prebill-review.md §3.2; owner decision 2026-12-04), for the Delegar and second-review
+            // pickers. Last, over the rows every other filter left (a search narrows it to a few per keystroke): one read of the Tenant's
+            // Profiles and of these Users only.
+            var may = await users.MayEverAsync(result.Where(r => r.Login != null).Select(r => r.Login!).ToList(),
+                [Platform.Identity.Contracts.Permissions.PrebillsReviewOwn, Platform.Identity.Contracts.Permissions.PrebillsReviewEdit], ct);
+            result = result.Where(r => r.Login != null && may.Contains(r.Login.Trim().ToLowerInvariant())).ToList();
+        }
+
+        return result;
     }
 
     /// <summary>The Professional; the Person's CPF only when <paramref name="canSeeTaxId"/> (Tenant Admins, LGPD).</summary>

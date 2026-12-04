@@ -265,7 +265,7 @@ internal sealed class PrebillReviewEdits(
             else if (!reviewAny && me is not null && section.ReviewerProfessionalId == me && !PrebillReviewerRights.ActsAsReviewer(actor))
             {
                 // Still its reviewer on record, but the Profile no longer lets them review (owner decision 2026-12-04).
-                refused[w.Id] = (PrebillSectionReview.ReviewNotPermitted, "Your profile doesn't allow reviewing prebills. Ask a Tenant Admin for a profile with \"Review my matters on prebills\".");
+                refused[w.Id] = (PrebillSectionReview.ReviewNotPermitted, PrebillReviewerRights.NoReviewRightMessage);
             }
             else if (!reviewAny && (me is null || section.ReviewerProfessionalId != me))
             {

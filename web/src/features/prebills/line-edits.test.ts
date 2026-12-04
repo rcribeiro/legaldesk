@@ -58,7 +58,10 @@ test("the section's reviewer edits while the section and the Pre-bill are open; 
   assert.equal(whyNot("set-billable-time", [line()], ctx({ prebillState: "Reviewed" })), "not-in-review");
   assert.equal(whyNot("set-day", [line()], ctx({ can: (p) => p !== "time-entries.edit-day" })), "no-permission");
   // Its reviewer on record without "Revisar pré-faturas dos meus casos" edits nothing (owner decision 2026-12-04).
-  assert.equal(whyNot("set-billable-time", [line()], ctx({ can: (p) => p !== "prebills.review-own" })), "not-reviewer");
+  assert.equal(
+    whyNot("set-billable-time", [line()], ctx({ can: (p) => p !== "prebills.review-own" })),
+    "no-review-permission",
+  );
 });
 
 test("a reviewed line is read-only until its review is undone; a zeroing activity refuses time edits", () => {

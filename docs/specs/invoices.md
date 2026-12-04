@@ -480,7 +480,7 @@ New keys in `Permissions` (`Identity.Contracts`), labels in three languages, nam
 | Sócio revisor | yes (own arrangements only, below) | no | no | no | no | no | no |
 | Others | no | | | | | | |
 
-A Sócio revisor sees the Drafts and Invoices of Pre-bills where they were a Section Reviewer or the billing attorney (the same visibility rule as `PR` §3.2), so a partner can follow the Client's approval. LegalDesk 12 has no grants for these actions (its fatura controller is read-only, `BackOfficeFaturaViewsController.cs:67`; its pré-fatura grants are `ALTERAR, EMITIR, CANCELAR, WO`, `BKO/03-permissoes.md:70-80`). The Readiness Scan lists SISJURI users' access to the billing menus per profile for the Tenant Admin (ADR-0036; not mapped automatically).
+A Sócio revisor sees the Drafts and Invoices of Pre-bills where they were a Section Reviewer or the billing attorney (the same visibility rule as `PR` §3.2; as a Section Reviewer only while their Active Profile grants `prebills.review-own` or `prebills.review-edit`, owner decision 2026-12-04, `PR` §7 O11), so a partner can follow the Client's approval. LegalDesk 12 has no grants for these actions (its fatura controller is read-only, `BackOfficeFaturaViewsController.cs:67`; its pré-fatura grants are `ALTERAR, EMITIR, CANCELAR, WO`, `BKO/03-permissoes.md:70-80`). The Readiness Scan lists SISJURI users' access to the billing menus per profile for the Tenant Admin (ADR-0036; not mapped automatically).
 
 ### 3.14 API
 

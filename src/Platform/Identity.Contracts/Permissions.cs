@@ -117,7 +117,7 @@ public static class Permissions
     /// </summary>
     public const string PrebillsReviewOwn = "prebills.review-own";
 
-    /// <summary>Delegate sections reviewed by someone else, and take a section over (<i>Assumir</i>); one's own section needs nothing.</summary>
+    /// <summary>Delegate sections reviewed by someone else, and take a section over (<i>Assumir</i>); one's own section needs <see cref="PrebillsReviewOwn"/> (or <see cref="PrebillsReviewEdit"/>) instead.</summary>
     public const string PrebillsDelegate = "prebills.delegate";
 
     /// <summary>Return a concluded section to its reviewer with an instruction (§3.2); later also recall and <i>Solicitar ajuste</i>.</summary>

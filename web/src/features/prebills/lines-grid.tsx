@@ -387,6 +387,7 @@ export function LinesGrid({
       "activity-zeroes-time": "zeroes-time",
       "section-concluded": "section-concluded",
       "not-section-reviewer": "not-reviewer",
+      "review-not-permitted": "no-review-permission",
       "already-original": "not-edited",
       "review-edit-not-permitted": "no-permission",
     };

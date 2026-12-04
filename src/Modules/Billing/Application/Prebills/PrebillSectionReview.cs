@@ -19,7 +19,7 @@ public enum SectionAction
     PreviousReviewer,
     Assume,
 
-    /// <summary><i>Concluir e pedir segunda revisão</i> (owner decision 2026-12-04): another reviewer reviews the section after the current one.</summary>
+    /// <summary><i>Pedir segunda revisão</i> (owner decision 2026-12-04): another reviewer reviews the section after the current one.</summary>
     SecondReview,
 }
 
@@ -418,7 +418,7 @@ internal sealed class PrebillSectionReview(
         SectionActResult Forbidden(string code, string message) => new(section.MatterId, SectionActStatus.Forbidden, code, message, null, null);
         SectionActResult Conflict(string code, string message) => new(section.MatterId, SectionActStatus.Conflict, code, message, null, null);
         SectionActResult? NoRight() => named && !reviewer
-            ? Forbidden(ReviewNotPermitted, "Your profile doesn't allow reviewing prebills. Ask a Tenant Admin for a profile with \"Review my matters on prebills\".")
+            ? Forbidden(ReviewNotPermitted, PrebillReviewerRights.NoReviewRightMessage)
             : null;
         switch (action)
         {

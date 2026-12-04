@@ -587,9 +587,9 @@
             "es": "Más"
           },
           "body": {
-            "pt-BR": "Concluir com restrições, concluir e pedir segunda revisão a outro revisor (por exemplo, um sócio sênior), devolver ao revisor anterior, devolver ao revisor, assumir o caso e ligar ou desligar Abrir o próximo caso ao concluir.",
-            "en": "Mark done with exceptions, mark done and request a second review from another reviewer (such as a senior partner), send back to the previous reviewer, return to reviewer, take over, and turn Open the next matter when I mark one done on or off.",
-            "es": "Concluir con restricciones, concluir y pedir segunda revisión a otro revisor (por ejemplo, un socio sénior), devolver al revisor anterior, devolver al revisor, asumir el asunto y activar o desactivar Abrir el siguiente asunto al concluir."
+            "pt-BR": "Concluir com restrições, pedir segunda revisão a outro revisor (por exemplo, um sócio sênior), devolver ao revisor anterior, devolver ao revisor, assumir o caso e ligar ou desligar Abrir o próximo caso ao concluir.",
+            "en": "Mark done with exceptions, request a second review from another reviewer (such as a senior partner), send back to the previous reviewer, return to reviewer, take over, and turn Open the next matter when I mark one done on or off.",
+            "es": "Concluir con restricciones, pedir segunda revisión a otro revisor (por ejemplo, un socio sénior), devolver al revisor anterior, devolver al revisor, asumir el asunto y activar o desactivar Abrir el siguiente asunto al concluir."
           }
         },
         {

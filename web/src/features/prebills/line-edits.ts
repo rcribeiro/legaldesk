@@ -58,6 +58,7 @@ export type WhyNot =
   | "not-in-review"
   | "section-concluded"
   | "not-reviewer"
+  | "no-review-permission"
   | "no-permission"
   | "reviewed"
   | "not-reviewed"
@@ -85,9 +86,9 @@ export function sectionWhyNot(ctx: EditContext): WhyNot | null {
   if (!ctx.review || ctx.review.state === "Concluded" || ctx.review.state === "ConcludedWithRestrictions")
     return "section-concluded";
   // Their own section, while their Profile lets them review it (owner decision 2026-12-04).
-  const mine = ctx.me !== null && ctx.review.reviewerId === ctx.me && ctx.can("prebills.review-own");
-  if (!mine && !ctx.reviewAny) return "not-reviewer";
-  return null;
+  const named = ctx.me !== null && ctx.review.reviewerId === ctx.me;
+  if (ctx.reviewAny || (named && ctx.can("prebills.review-own"))) return null;
+  return named ? "no-review-permission" : "not-reviewer";
 }
 
 /** Why `action` can't be taken on `lines` (every one must allow it); null when it can. */
