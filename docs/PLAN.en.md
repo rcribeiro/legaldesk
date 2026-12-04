@@ -114,7 +114,7 @@ The billing row above is delivered in steps. A date means "on main, CI green, re
 | M5 | Draft Invoice → Invoice (numbering continuity, document, cancel and reissue), invoice history Pre-load, invoice-total parity | ~29–30 Dec | In progress |
 | **5b** | **Expenses** (`docs/specs/expenses.md`): expense entries in Time & Expense, Expense Types with a reimbursable or taxable class per Office, billed on the same Pre-bill and Invoice by default (separately when the arrangement says so), expenses-only numbering band, review of expense lines, Pre-load of the legacy expenses and parity of the billed expense totals | — | **Added 4 Dec 2026**: ~1.5–2 weeks after M5 (early to mid-January 2027) |
 | M6 | NFS-e Padrão Nacional (+ São Paulo) in the tax authority's test environment | ~mid-Jan 2027 | **~1 week later** (~late January 2027), after 5b, because the taxable expenses change the NFS-e base. External: certificate, municipal registration |
-| M7 | Boleto/PIX, settlement, migration of open receivables | ~late Jan 2027 | Unchanged: it does not wait for M6 (it needs issued Invoices from M5, not the NFS-e), so it runs in parallel with M6 |
+| M7 | Boleto/PIX, settlement, migration of open receivables | ~late Jan 2027 | Unchanged (decided by the owner on 4 Dec 2026): it does not wait for M6 (it needs issued Invoices from M5, not the NFS-e), so it runs in parallel with M6 |
 
 Parity on the pilots' real data stays at pilot readiness (month 3).
 
