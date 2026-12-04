@@ -188,7 +188,7 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
 
         await ReviewAsync(carla, prebill, new { action = "edit-narrative", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), narrative = "Pesquisa revisada" }, HttpStatusCode.OK);
         var byHand = await ReviewAsync(carla, prebill, new { action = "edit-narrative", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), narrative = "Pesquisa fictícia" }, HttpStatusCode.OK);
-        Assert.Equal((false, 0), ((bool)byHand["lines"]![0]!["edited"]!, (int)byHand["lines"]![0]!["changedFields"]!)); // a comparison (ux-v2 §8)
+        Assert.Equal((false, 0), ((bool)byHand["lines"]![0]!["edited"]!, ((int?)byHand["lines"]![0]!["changedFields"] ?? 0))); // a comparison (ux-v2 §8)
         var restoreRows = await RestoreRowsAsync();
         var noop = await ReviewAsync(diego, prebill, new { action = "restore-original", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)) }, HttpStatusCode.OK);
         Assert.Equal("already-original", (string)noop["results"]![0]!["code"]!);
@@ -218,14 +218,14 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
 
         // Marking reviewed changes no field: not edited.
         var reviewed = await Act(carla, new { action = "mark-reviewed", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await V()) });
-        Assert.Equal((false, 0, 0), ((bool)reviewed["lines"]![0]!["edited"]!, (int)reviewed["lines"]![0]!["changedFields"]!, (int)reviewed["sections"]![0]!["editedLines"]!));
+        Assert.Equal((false, 0, 0), ((bool)reviewed["lines"]![0]!["edited"]!, ((int?)reviewed["lines"]![0]!["changedFields"] ?? 0), (int)reviewed["sections"]![0]!["editedLines"]!));
         await Act(carla, new { action = "undo-review", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await V()) });
 
         // Billable Time and day changed: both named (1 + 16), with the originals; the value too (128); one edited line in the section.
         await Act(carla, new { action = "set-billable-time", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await V()), minutes = 30 });
         var moved = await Act(diego, new { action = "set-day", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await V()), day = "2026-10-20" });
         var line = moved["lines"]![0]!;
-        Assert.Equal((true, 1 | 16 | 128), ((bool)line["edited"]!, (int)line["changedFields"]!));
+        Assert.Equal((true, 1 | 16 | 128), ((bool)line["edited"]!, ((int?)line["changedFields"] ?? 0)));
         Assert.Equal(("2026-10-05", 400m, true), ((string)line["originalDay"]!, (decimal)line["originalValue"]!, (bool)line["originalBillable"]!));
         Assert.Equal("CF · Carlos Fictício", (string)line["originalBilledAs"]!);
         Assert.Equal(1, (int)moved["sections"]![0]!["editedLines"]!);
@@ -233,23 +233,23 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
 
         // Typed back by hand: the time is the Worked Time it followed (60), so only the day is left.
         var typed = await Act(carla, new { action = "set-billable-time", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await V()), minutes = 60 });
-        Assert.Equal(16, (int)typed["lines"]![0]!["changedFields"]!);
+        Assert.Equal(16, ((int?)typed["lines"]![0]!["changedFields"] ?? 0));
 
         // The Narrative and the Productive Time on the other line: two edited lines.
         await Act(carla, new { action = "edit-narrative", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await V()), narrative = "Pesquisa revisada" });
         var productive = await Act(carla, new { action = "set-productive-time", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await V()), minutes = 30 });
-        Assert.Equal((64 | 2, 2), ((int)productive["lines"]![0]!["changedFields"]!, (int)productive["sections"]![0]!["editedLines"]!));
+        Assert.Equal((64 | 2, 2), (((int?)productive["lines"]![0]!["changedFields"] ?? 0), (int)productive["sections"]![0]!["editedLines"]!));
 
         // One field back (the per-field ↺): the day of the first line; it is original again, the section has one edited line.
         var day = await Act(diego, new { action = "restore-original", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await V()), fields = new[] { "workedOn" } });
         Assert.True((bool)day["results"]![0]!["ok"]!, day.ToJsonString());
-        Assert.Equal(("2026-10-05", false, 0, 1), ((string)day["lines"]![0]!["day"]!, (bool)day["lines"]![0]!["edited"]!, (int)day["lines"]![0]!["changedFields"]!,
+        Assert.Equal(("2026-10-05", false, 0, 1), ((string)day["lines"]![0]!["day"]!, (bool)day["lines"]![0]!["edited"]!, ((int?)day["lines"]![0]!["changedFields"] ?? 0),
             (int)day["sections"]![0]!["editedLines"]!));
 
         // Only the Narrative back: the Productive Time stays changed, and isn't "kept" (it wasn't asked for).
         var narrative = await Act(diego, new { action = "restore-original", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await V()), fields = new[] { "narrative" } });
         Assert.Null(narrative["results"]![0]!["kept"]);
-        Assert.Equal(("Pesquisa fictícia", 2), ((string)narrative["lines"]![0]!["narrative"]!, (int)narrative["lines"]![0]!["changedFields"]!));
+        Assert.Equal(("Pesquisa fictícia", 2), ((string)narrative["lines"]![0]!["narrative"]!, ((int?)narrative["lines"]![0]!["changedFields"] ?? 0)));
         Assert.Contains("invalid-fields", (await ReviewAsync(diego, prebill,
             new { action = "set-billable-time", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await V()), minutes = 30, fields = new[] { "narrative" } },
             HttpStatusCode.UnprocessableEntity)).ToJsonString(), StringComparison.Ordinal);

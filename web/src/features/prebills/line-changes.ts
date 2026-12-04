@@ -111,7 +111,7 @@ export function originalText(line: PrebillLine, field: ChangedField, f: Original
       return minutes === null ? f.unknown : f.hours(minutes);
     }
     case "billable":
-      return line.originalBillable === null ? f.unknown : f.billable(line.originalBillable);
+      return line.originalBillable == null ? f.unknown : f.billable(line.originalBillable);
     case "billedAs":
       return line.originalBilledAs ?? f.unknown;
     case "day":

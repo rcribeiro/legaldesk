@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
@@ -733,17 +734,24 @@ public sealed record PrebillLineView(
 
     /// <summary>
     /// The fields that differ from the originals now, a bitmask of <see cref="PrebillLineChanges"/> (ux-v2 §8): Billable Time 1, Productive
-    /// Time 2, billable 4, billed-as 8, day 16, Activity Type 32, Narrative 64, and the value 128 (with amounts). 0 on a line that isn't edited.
+    /// Time 2, billable 4, billed-as 8, day 16, Activity Type 32, Narrative 64, and the value 128 (with amounts). Left out on a line that isn't edited (page bytes, §11).
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int ChangedFields { get; init; }
 
-    /// <summary>The originals of an edited line (null otherwise), for the "era …" hints: billable, billed-as (and its name), day, Activity Type, stored Productive Time.</summary>
+    /// <summary>The originals of an edited line (null otherwise), for the "era …" hints: billable, billed-as (and its name), day, Activity Type, stored Productive Time. Left out when null.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? OriginalBillable { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? OriginalBilledAsId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? OriginalBilledAs { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateOnly? OriginalDay { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? OriginalActivityTypeId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? OriginalProductiveMinutes { get; init; }
 
     public int? WorkedMinutes { get; init; }

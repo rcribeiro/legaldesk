@@ -435,21 +435,21 @@ export type PrebillLine = {
   state: "Billable" | "NonBillable";
   /** Differs from its originals now (prebill-review-ux-v2 §8): `changedFields` names what, and the originals are set. */
   edited: boolean;
-  /** Which fields differ from the originals now, a bitmask of {@link CHANGED} (0 when not edited). */
-  changedFields: number;
+  /** Which fields differ from the originals now, a bitmask of {@link CHANGED} (left out when not edited). */
+  changedFields?: number;
   /** The Billable Time stored on the entry when the line joined (null: it followed the Worked Time); only when edited. */
   originalMinutes: number | null;
   /** The line's value when it joined; only when edited, with amounts. */
   originalValue: number | null;
-  /** The other originals of an edited line (null otherwise), for the "era …" hints. */
-  originalBillable: boolean | null;
-  originalBilledAsId: string | null;
+  /** The other originals of an edited line (left out otherwise, to keep pages small), for the "era …" hints. */
+  originalBillable?: boolean | null;
+  originalBilledAsId?: string | null;
   /** The original billed-as Professional, "initials · name". */
-  originalBilledAs: string | null;
-  originalDay: string | null;
-  originalActivityTypeId: string | null;
-  /** The Productive Time stored when the line joined (null: it followed the Worked Time). */
-  originalProductiveMinutes: number | null;
+  originalBilledAs?: string | null;
+  originalDay?: string | null;
+  originalActivityTypeId?: string | null;
+  /** The Productive Time stored when the line joined (absent: it followed the Worked Time). */
+  originalProductiveMinutes?: number | null;
   workedMinutes: number | null;
   productiveMinutes: number | null;
   billable: boolean | null;
