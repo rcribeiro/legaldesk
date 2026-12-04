@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleBillingDbContext))]
-    [Migration("20261204120846_ArrangementBillingOffice")]
+    [Migration("20261204163329_ArrangementBillingOffice")]
     partial class ArrangementBillingOffice
     {
         /// <inheritdoc />

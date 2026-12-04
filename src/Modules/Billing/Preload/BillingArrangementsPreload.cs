@@ -157,6 +157,8 @@ internal sealed partial class BillingArrangementsPreload(
         // SISJURI's cap consumption and carried balances, on the arrangements whose caps the groups set (billing-methods-m3.md §6).
         await SisjuriCapsAsync(context, ct);
 
+        await CountWithoutOfficeAsync(context, s, rules?.InRule ?? [], ct);
+
         // Currencies with no ISO code (on the arrangements themselves, ADR-0028): raised for the ones flagged now, settled for the others.
         if (!context.DryRun)
         {
@@ -179,6 +181,41 @@ internal sealed partial class BillingArrangementsPreload(
         }
     }
 
+    /// <summary>
+    /// The Readiness Scan's count of arrangements that will have no billing office and so can't bill until a User sets it (owner decision
+    /// 2026-12-04: a firm fixes them before the Cutover): LegalDesk 12 rules with a blank or unknown <c>ID_ESCRITORIO</c>, SISJURI groups
+    /// whose mother has no known <c>ORGNCODIG</c>, and the own arrangements of Matters billed by neither (a LegalDesk 12-only Tenant: all
+    /// of them). The Pre-load reports the actual number: active arrangements billing something with no office.
+    /// </summary>
+    private long _scanWithoutOffice;
+    private readonly HashSet<string> _scanGroupMatters = new(StringComparer.Ordinal);
+
+    private async Task CountWithoutOfficeAsync(PreloadContext context, string s, IReadOnlySet<string> inRule, CancellationToken ct)
+    {
+        var report = context.Report.For("billing-arrangement");
+        if (!context.DryRun)
+        {
+            report.Totals[WithoutBillingOffice] = await db.Arrangements.AsNoTracking()
+                .LongCountAsync(a => a.Active && a.BillingOfficeId == null && db.Coverage.Any(c => c.ArrangementId == a.Id && c.ToMonth == null), ct);
+            return;
+        }
+
+        var own = 0L;
+        await foreach (var values in context.Source.QueryAsync($"SELECT c.id_caso FROM {s}.cad_caso c", ct))
+        {
+            var id = Text(values, "ID_CASO")!;
+            if (!inRule.Contains(id) && !_scanGroupMatters.Contains(id))
+            {
+                own++;
+            }
+        }
+
+        report.Totals[WithoutBillingOffice] = _scanWithoutOffice + own;
+    }
+
+    /// <summary>The Migration Report total of arrangements without a billing office (<see cref="CountWithoutOfficeAsync"/>).</summary>
+    public const string WithoutBillingOffice = "arrangementsWithoutBillingOffice";
+
     /// <summary>The arrangements whose legacy billing office this run checked, and the ones it couldn't give one (legacy key, column and value).</summary>
     private readonly HashSet<Guid> _officeRecords = [];
     private readonly Dictionary<Guid, KeyValuePair<string, string>> _officeIssues = [];
@@ -190,14 +227,14 @@ internal sealed partial class BillingArrangementsPreload(
     /// (a SISJURI provisional Caso, a LegalDesk 12 rule left blank) is not. Either way the arrangement keeps the office it has, and,
     /// still without one, gets the Data Issue <see cref="LegacyOffices.NotMigrated"/> and can't bill until a User sets it.
     /// </summary>
-    private static Guid? BillingOffice(EntityReport report, string legacyKey, string? legacyValue, (Guid? Office, bool Known) found)
+    private static (Guid? Office, bool Known) BillingOffice(EntityReport report, string legacyKey, string? legacyValue, (Guid? Office, bool Known) found)
     {
         if (legacyValue is not null && !found.Known)
         {
             report.Problem(LegacyOffices.NotMigrated, legacyKey);
         }
 
-        return found.Office;
+        return found;
     }
 
     /// <summary>Records the arrangement's office check for the Data Issue sync (<see cref="BillingOffice"/>).</summary>
@@ -498,9 +535,15 @@ internal sealed partial class BillingArrangementsPreload(
             }
 
             report.Totals["rulesToCreate"] = rules.Count;
+            var scanOffices = _offices ??= await LegacyOffices.LoadAsync(context, referenceLists, dryRun: true, ct);
             foreach (var rule in rules)
             {
                 report.CountCreated();
+                if (rule.Office is not { } office || !BillingOffice(report, rule.Id, office, scanOffices.ById(office, dryRun: true)).Known)
+                {
+                    _scanWithoutOffice++; // blank, or an office not to be brought over: no billing office (owner decision 2026-12-04)
+                }
+
                 if (_ld12Currencies.Unmapped(rule.Currency))
                 {
                     report.Problem(LegacyCurrencies.NotIso, rule.Id); // as the Pre-load will (the scan predicts Indicators' mapping)
@@ -692,7 +735,7 @@ internal sealed partial class BillingArrangementsPreload(
                 currency, BillingArrangement.DefaultLanguage, null, Clip(rule.Narrative), Clip(rule.Notes))
             {
                 // The rule's office (spec §8); none, or one not brought over, keeps the arrangement's (a Data Issue while it has none).
-                BillingOfficeId = rule.Office is { } office ? BillingOffice(report, rule.Id, office, offices.ById(office, dryRun: false)) : null,
+                BillingOfficeId = rule.Office is { } office ? BillingOffice(report, rule.Id, office, offices.ById(office, dryRun: false)).Office : null,
             };
             if (existing.TryGetValue(rule.Id, out var arrangement))
             {

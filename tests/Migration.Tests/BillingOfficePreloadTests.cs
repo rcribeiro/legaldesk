@@ -59,6 +59,8 @@ public sealed class BillingOfficePreloadTests(DatabaseFixture database, LegacyOr
             await LegacyAsync("UPDATE rcr.pasta SET orgncodig = 9 WHERE cod_cliente = 102 AND pasta = 1", ct);
             var scan = await PreloadRunner.RunAsync(services, "bo_dry", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);
             Assert.Contains(scan.For("billing-group").Problems, p => p.Code == "billing-office-not-migrated" && p.LegacyId == "102/1");
+            // The scan counts the arrangements that will have no billing office (owner decision 2026-12-04), m-7's group among them.
+            Assert.True(scan.For("billing-arrangement").Totals.GetValueOrDefault("arrangementsWithoutBillingOffice") >= 1);
             var unmapped = await PreloadRunner.RunAsync(services, "bo_unmapped", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
             Assert.Contains(unmapped.For("billing-group").Problems, p => p.Code == "billing-office-not-migrated" && p.LegacyId == "102/1");
             await using (var scope = services.CreateTenantScope("bo_unmapped"))
@@ -70,6 +72,7 @@ public sealed class BillingOfficePreloadTests(DatabaseFixture database, LegacyOr
                     .SingleAsync(i => i.Entity == "billing-arrangement" && i.RecordId == m7.Id && i.Code == "billing-office-not-migrated", ct);
                 Assert.Equal(("102/1", "ORGNCODIG=9", DataIssueStatus.Open), (issue.LegacyId, issue.LegacyValue, issue.Status));
             }
+            Assert.True(unmapped.For("billing-arrangement").Totals.GetValueOrDefault("arrangementsWithoutBillingOffice") >= 1);
 
             // The office is fixed in the legacy: the re-run sets it and settles the Data Issue.
             await LegacyAsync("UPDATE rcr.pasta SET orgncodig = 2 WHERE cod_cliente = 102 AND pasta = 1", ct);

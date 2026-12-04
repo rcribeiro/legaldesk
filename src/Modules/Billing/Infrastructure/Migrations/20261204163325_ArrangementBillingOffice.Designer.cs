@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 {
     [DbContext(typeof(BillingDbContext))]
-    [Migration("20261204120842_ArrangementBillingOffice")]
+    [Migration("20261204163325_ArrangementBillingOffice")]
     partial class ArrangementBillingOffice
     {
         /// <inheritdoc />

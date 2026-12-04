@@ -321,9 +321,15 @@ internal sealed partial class BillingArrangementsPreload
                 }
 
                 // The billing office: one the legacy has no office for is a Problem already (the scan can't see Legal's Offices yet).
-                if (group.Mother.BillingOffice is { } number)
+                if (group.Mother.BillingOffice is not { } number
+                    || !BillingOffice(report, group.Mother.Key, number.ToString(CultureInfo.InvariantCulture), _offices!.ByNumber(number, dryRun: true)).Known)
                 {
-                    BillingOffice(report, group.Mother.Key, number.ToString(CultureInfo.InvariantCulture), _offices!.ByNumber(number, dryRun: true));
+                    _scanWithoutOffice++;
+                }
+
+                foreach (var member in group.Members.Where(m => legacyOf.ContainsKey(m.Key)))
+                {
+                    _scanGroupMatters.Add(legacyOf[member.Key]); // billed by this group, not by its own arrangement
                 }
 
                 // The fixed-fee terms' Data Issues, as the Pre-load will raise them (indexes: the codes the Indicators Pre-load will bring).
@@ -462,7 +468,7 @@ internal sealed partial class BillingArrangementsPreload
             // The billing office from the mother's ORGNCODIG (spec §8), never the Matter's Office (PASTA.ESCRITORIO): none, or one not
             // brought over, keeps the arrangement's.
             var billingOffice = mother.BillingOffice is { } officeNumber
-                ? BillingOffice(report, mother.Key, officeNumber.ToString(CultureInfo.InvariantCulture), _offices!.ByNumber(officeNumber, dryRun: false))
+                ? BillingOffice(report, mother.Key, officeNumber.ToString(CultureInfo.InvariantCulture), _offices!.ByNumber(officeNumber, dryRun: false)).Office
                 : null;
             BillingArrangement arrangement;
             if (members.Count > 1)

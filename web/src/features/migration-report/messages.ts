@@ -150,6 +150,7 @@ export const migrationReportMessages = defineMessages({
     "total:rulesToCreate": "Regras de faturamento a trazer",
     "total:coverageConflicts": "Casos em duas regras (fica a mais recente)",
     "total:mattersWithoutRule": "Casos sem regra (regra própria)",
+    "total:arrangementsWithoutBillingOffice": "Regras sem escritório faturador (não faturam até alguém escolher)",
     "total:open:P": "Pré-faturas abertas: pendentes",
     "total:open:R": "Pré-faturas abertas: revisadas",
     "total:open:D": "Pré-faturas abertas: em desbloqueio",
@@ -668,6 +669,8 @@ export const migrationReportMessages = defineMessages({
     "total:rulesToCreate": "Billing rules to bring over",
     "total:coverageConflicts": "Matters in two rules (the newer one kept)",
     "total:mattersWithoutRule": "Matters in no rule (own arrangement)",
+    "total:arrangementsWithoutBillingOffice":
+      "Arrangements without a billing office (they don't bill until someone sets one)",
     "total:open:P": "Open prebills: pending",
     "total:open:R": "Open prebills: reviewed",
     "total:open:D": "Open prebills: being unlocked",
@@ -1190,6 +1193,8 @@ export const migrationReportMessages = defineMessages({
     "total:rulesToCreate": "Reglas de facturación a traer",
     "total:coverageConflicts": "Asuntos en dos reglas (queda la más reciente)",
     "total:mattersWithoutRule": "Asuntos sin regla (acuerdo propio)",
+    "total:arrangementsWithoutBillingOffice":
+      "Acuerdos sin oficina de facturación (no facturan hasta que alguien la elija)",
     "total:open:P": "Prefacturas abiertas: pendientes",
     "total:open:R": "Prefacturas abiertas: revisadas",
     "total:open:D": "Prefacturas abiertas: en desbloqueo",
