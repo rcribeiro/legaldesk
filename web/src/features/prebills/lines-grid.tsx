@@ -73,6 +73,7 @@ import {
   valueOfField,
   whyNot,
   undoSteps,
+  untilRefused,
   type CellField,
   type EditContext,
   type EditValue,
@@ -647,9 +648,9 @@ export function LinesGrid({
   }
 
   /** One cell's value saved through the line's queue (§4.2); with `undo`, the confirmation offers Desfazer back to `before`. */
-  function commitValue(line: PrebillLine, field: CellField, value: EditValue, undo = true) {
-    if (!editing) return;
-    void commits.commit(line.id, field, displayOf(field, value), async (): Promise<CellOutcome> => {
+  function commitValue(line: PrebillLine, field: CellField, value: EditValue, undo = true): Promise<CellOutcome> {
+    if (!editing) return Promise.resolve({ ok: false, quiet: true, message: "" });
+    return commits.commit(line.id, field, displayOf(field, value), async (): Promise<CellOutcome> => {
       const current = latest.current.get(line.id) ?? line;
       if (holds(field, current, value) && !value.justification) return { ok: true };
       const was = sectionGross.current;
@@ -689,8 +690,10 @@ export function LinesGrid({
           back.length > 0
             ? () => {
                 setMessage(null);
-                for (const step of back)
-                  commitValue(latest.current.get(line.id) ?? line, step.field, step.value, false);
+                // In order; a refused step stops the rest (the time isn't put back if the type couldn't be).
+                void untilRefused(back, (step) =>
+                  commitValue(latest.current.get(line.id) ?? line, step.field, step.value, false),
+                );
               }
             : undefined,
       });

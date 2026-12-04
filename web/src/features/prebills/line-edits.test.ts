@@ -14,6 +14,7 @@ import {
   readTyped,
   reviewBody,
   undoSteps,
+  untilRefused,
   valueOfField,
   whyNot,
   type EditContext,
@@ -191,4 +192,17 @@ test("Desfazer puts back the field, and the billable time a zeroing Activity Typ
     { field: "billable", value: { minutes: 60 } },
   ]);
   assert.deepEqual(undoSteps("narrative", line({ narrative: null }), line({ narrative: "y" })), []);
+});
+
+test("Desfazer's steps stop at the first refused one: the time isn't put back when the type wasn't", async () => {
+  const ran: string[] = [];
+  const run = (answer: boolean) => async (step: string) => {
+    ran.push(step);
+    return { ok: answer && step !== "activity-refused" };
+  };
+  assert.equal(await untilRefused(["activity", "billable"], run(true)), 2);
+  assert.deepEqual(ran, ["activity", "billable"]);
+  ran.length = 0;
+  assert.equal(await untilRefused(["activity-refused", "billable"], run(true)), 0);
+  assert.deepEqual(ran, ["activity-refused"]);
 });

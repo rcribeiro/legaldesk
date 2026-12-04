@@ -345,3 +345,16 @@ export function undoSteps(
     steps.push({ field: "billable", value: { minutes: before.minutes } });
   return steps;
 }
+
+/** Runs the steps one after another and stops at the first one refused; how many were saved. */
+export async function untilRefused<T>(
+  steps: readonly T[],
+  run: (step: T) => Promise<{ ok: boolean }>,
+): Promise<number> {
+  let saved = 0;
+  for (const step of steps) {
+    if (!(await run(step)).ok) break;
+    saved++;
+  }
+  return saved;
+}
