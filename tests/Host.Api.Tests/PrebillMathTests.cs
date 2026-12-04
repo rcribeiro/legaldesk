@@ -380,12 +380,37 @@ public sealed class PrebillMathTests
                 Assert.Equal(
                     r.Payors.Where(p => p.MatterId == m.MatterId).Select(p => (p.Gross, p.Discounts)),
                     split.Select(x => (x.Gross, x.Discounts)));
+                // The Issuance's itemised split (invoices.md §3.2): each line's parts add up to the same Payor amounts, to the cent.
+                var itemised = PrebillPayorSplit.Itemised(m.Gross, [.. stored.Where(d => d.MatterId == m.MatterId)], totals);
+                Assert.Equal(split.Select(x => (x.Gross, x.Discounts)), itemised.Select(x => (x.Gross, x.Discounts.Sum(d => d.Amount))));
             }
 
             Assert.Equal(totals.Select(t => (t.Gross, t.Discounts)), totals.Select((t, i) => (
                 r.Matters.Sum(m => PrebillPayorSplit.Of(m.Gross, [.. stored.Where(d => d.MatterId == m.MatterId)], totals)[i].Gross),
                 r.Matters.Sum(m => PrebillPayorSplit.Of(m.Gross, [.. stored.Where(d => d.MatterId == m.MatterId)], totals)[i].Discounts))));
         }
+    }
+
+    /// <summary>
+    /// invoices.md Example 3: a net of 1.000,01 split 50/50 gives each Payor <c>Money.Round(500,005)</c> = 500,01, Σ 1.000,02; the −0,01
+    /// goes to the largest share, tied, so to the first Payor: 500,00 and 500,01, Σ 1.000,01. The Issuance's itemised split agrees.
+    /// </summary>
+    [Fact]
+    public void Example_3_the_cent_of_a_50_50_split_goes_to_the_first_Payor()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        var prebillId = Guid.NewGuid();
+        var matter = Guid.NewGuid();
+        Guid a = Guid.NewGuid(), b = Guid.NewGuid();
+        var input = new PrebillMathInput([new MathMatter(matter, "0001", [], [1000.01m])], [], [new MathPayor(a, 50m, null), new MathPayor(b, 50m, null)]);
+        var r = PrebillMath.Compute(input);
+        Assert.Equal([500.00m, 500.01m], r.Payors.Select(p => p.Gross));
+        var totals = PrebillPayorTotal.Of(prebillId,
+            r.Payors.Select((p, i) => new PrebillDraftPayorAmount(p.PayorId, i + 1, p.MatterId, "Fees", p.Gross, p.Discounts)),
+            new Dictionary<Guid, SnapshotPayor> { [a] = new(Guid.NewGuid(), 50m, null), [b] = new(Guid.NewGuid(), 50m, null) }, now).ToList();
+        var itemised = PrebillPayorSplit.Itemised(1000.01m, [], totals);
+        Assert.Equal([500.00m, 500.01m], itemised.Select(x => x.Gross));
+        Assert.All(itemised, x => Assert.Empty(x.Discounts));
     }
 
     private static PrebillMathInput RandomInput(Random random)

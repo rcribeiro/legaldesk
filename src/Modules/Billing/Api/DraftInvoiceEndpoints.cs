@@ -1,0 +1,119 @@
+using LegalDesk.Modules.Billing.Application;
+using LegalDesk.Modules.Billing.Application.Invoices;
+using LegalDesk.Modules.Billing.Application.Prebills;
+using LegalDesk.Platform.Identity.Contracts;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace LegalDesk.Modules.Billing.Api;
+
+/// <summary>
+/// Draft Invoices and the Pre-bill's way to them (docs/specs/invoices.md §3.14, plan step 3a, §3.4.2): forward, recall, back to review,
+/// the issue dialog's preview, the issue request and its job, the Minutas list and page, approval and its undo, cancel to adjust.
+/// Every write answers 409 with a code (<c>invalid-state</c>, <c>recalculating</c>, <c>values-changed</c>, <c>busy</c>) or
+/// <c>stale</c>; amounts need <c>billing.view-amounts</c>.
+/// </summary>
+internal static class DraftInvoiceEndpoints
+{
+    public static void Map(IEndpointRouteBuilder endpoints)
+    {
+        var prebills = endpoints.MapGroup("/api/prebills").WithTags("Draft invoices");
+        prebills.MapGet("/{id:guid}/issue", async (Guid id, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            await service.PrebillAsync(id, await ActorAsync(http), ct) is { } view ? Results.Ok(view) : Results.NotFound())
+            .RequireAuthorization().AddEndpointFilter(PrebillEndpoints.Visible);
+        prebills.MapPost("/{id:guid}/forward", async (Guid id, DraftVersionRequest request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            await Busy(async () => StateHttp(await service.ForwardAsync(id, request.Version ?? 0, await ActorAsync(http), ct))))
+            .RequirePermission(Permissions.PrebillsForward);
+        prebills.MapPost("/{id:guid}/recall", async (Guid id, DraftInstructionRequest request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            await Busy(async () => StateHttp(await service.RecallAsync(id, request.Version ?? 0, request.Instruction, await ActorAsync(http), ct))))
+            .RequirePermission(Permissions.PrebillsRecall);
+        prebills.MapPost("/{id:guid}/return-to-review", async (Guid id, DraftVersionRequest request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            await Busy(async () => StateHttp(await service.ReturnToReviewAsync(id, request.Version ?? 0, await ActorAsync(http), ct))))
+            .RequirePermission(Permissions.PrebillsReviewEdit);
+        prebills.MapPost("/{id:guid}/draft-invoices/cancel", async (Guid id, DraftInstructionRequest request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            await Busy(async () => StateHttp(await service.CancelDraftsAsync(id, request.Version ?? 0, request.Instruction, await ActorAsync(http), ct))))
+            .RequirePermission(Permissions.DraftInvoicesCancel);
+        prebills.MapPost("/{id:guid}/issue/preview", async (Guid id, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            await service.PreviewAsync(id, await ActorAsync(http), ct) is { } preview ? Results.Ok(preview) : Results.NotFound())
+            .RequirePermission(Permissions.DraftInvoicesIssue);
+        prebills.MapPost("/{id:guid}/issue", async (Guid id, IssueRequestBody request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            IssueHttp(await service.IssueAsync([id], request.Version, request.DueDates, await ActorAsync(http), ct)))
+            .RequirePermission(Permissions.DraftInvoicesIssue);
+        prebills.MapPost("/issue", async (BulkIssueBody request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            IssueHttp(await service.IssueAsync(request.PrebillIds ?? [], null, null, await ActorAsync(http), ct)))
+            .RequirePermission(Permissions.DraftInvoicesIssue);
+
+        endpoints.MapGet("/api/invoice-jobs/{id:guid}", async (Guid id, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            await service.RequestAsync(id, await ActorAsync(http), ct) is { } view ? Results.Ok(view) : Results.NotFound())
+            .RequireAuthorization().WithTags("Draft invoices");
+
+        var drafts = endpoints.MapGroup("/api/draft-invoices").WithTags("Draft invoices");
+        drafts.MapGet("/", async (string? tab, Guid? clientId, Guid? arrangementId, Guid? officeId, Guid? billingAttorneyId, Guid? prebillId, DateOnly? from, DateOnly? to,
+            long? number, string? after, int? pageSize, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await service.ListAsync(new DraftInvoiceQuery(tab, clientId, arrangementId, officeId, billingAttorneyId, prebillId, from, to, number, after, pageSize ?? 25),
+                await ActorAsync(http), ct)))
+            .RequireAuthorization();
+        drafts.MapGet("/{id:guid}", async (Guid id, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            await service.GetAsync(id, await ActorAsync(http), ct) is { } view ? Results.Ok(view) : Results.NotFound())
+            .RequireAuthorization();
+        drafts.MapGet("/{id:guid}/matters", async (Guid id, int? after, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            await service.MattersAsync(id, after, await ActorAsync(http), ct) is { } page ? Results.Ok(page) : Results.NotFound())
+            .RequireAuthorization();
+        drafts.MapGet("/{id:guid}/history", async (Guid id, Guid? before, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            await service.EventsAsync(id, before, await ActorAsync(http), ct) is { } page ? Results.Ok(page) : Results.NotFound())
+            .RequireAuthorization();
+        drafts.MapPost("/{id:guid}/approve", async (Guid id, DraftApproveRequest request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            await Busy(async () => DraftHttp(await service.ApproveAsync(id, request.Version ?? 0, request.ApproverName, request.Note, await ActorAsync(http), ct))))
+            .RequirePermission(Permissions.DraftInvoicesApprove);
+        drafts.MapPost("/{id:guid}/undo-approval", async (Guid id, DraftReasonRequest request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            await Busy(async () => DraftHttp(await service.UndoApprovalAsync(id, request.Version ?? 0, request.Reason, await ActorAsync(http), ct))))
+            .RequirePermission(Permissions.DraftInvoicesApprove);
+    }
+
+    private static async Task<Actor> ActorAsync(HttpContext http) => new(http.User.Identity?.Name ?? "unknown", (await http.AccessAsync()).Permissions);
+
+    /// <summary>A lock that waited longer than 5 s: 409 <c>busy</c>, nothing saved (prebill-review §3.8.8 "Timeouts").</summary>
+    private static async Task<IResult> Busy(Func<Task<IResult>> act)
+    {
+        try
+        {
+            return await act();
+        }
+        catch (PrebillBusyException)
+        {
+            return Results.Conflict(new { message = "Someone else is saving this prebill; try again.", code = PrebillBusyException.Code });
+        }
+    }
+
+    private static IResult StateHttp(Outcome<PrebillIssueView> outcome) => Http(outcome);
+
+    private static IResult DraftHttp(Outcome<DraftInvoiceView> outcome) => Http(outcome);
+
+    private static IResult IssueHttp(Outcome<IssueRequestView> outcome) => outcome switch
+    {
+        { Value: { } value } => Results.Accepted($"/api/invoice-jobs/{value.Id}", new { jobId = value.Id, request = value }),
+        _ => Http(outcome),
+    };
+
+    private static IResult Http<T>(Outcome<T> outcome) => outcome switch
+    {
+        { NotFound: true } => Results.NotFound(),
+        { Stale: true, Problems: [var p] } => Results.Conflict(new { message = p.Message, code = p.Code }),
+        { Stale: true } => Results.Conflict(new { message = "This changed since you loaded it. Reload it and try again.", code = "stale" }),
+        { Value: { } value } => Results.Ok(value),
+        _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
+    };
+}
+
+internal sealed record DraftVersionRequest(int? Version);
+
+internal sealed record DraftInstructionRequest(int? Version, string? Instruction);
+
+internal sealed record DraftReasonRequest(int? Version, string? Reason);
+
+internal sealed record DraftApproveRequest(int? Version, string? ApproverName, string? Note);
+
+internal sealed record IssueRequestBody(int? Version, Dictionary<int, DateOnly>? DueDates);
+
+internal sealed record BulkIssueBody(IReadOnlyList<Guid>? PrebillIds);

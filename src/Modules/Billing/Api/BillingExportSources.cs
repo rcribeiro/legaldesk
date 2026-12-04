@@ -203,3 +203,32 @@ internal sealed class PrebillLineExportSource(PrebillExports exports) : IListExp
         return new(await exports.LinesAsync(prebillId, batchId, actor.Can(PrebillService.ViewAmounts), cancellationToken), []);
     }
 }
+
+/// <summary>
+/// Draft Invoices as an Export (docs/specs/invoices.md §3.14): the query string of <c>GET /api/draft-invoices</c>, for <c>invoices.view</c>;
+/// amounts only with <c>billing.view-amounts</c>.
+/// </summary>
+internal sealed class DraftInvoiceExportSource(Application.Invoices.DraftInvoiceExports exports) : IListExportSource
+{
+    public string Key => "draft-invoices";
+
+    public string FileStem => "minutas";
+
+    public IReadOnlyDictionary<string, string> Names { get; } =
+        new Dictionary<string, string> { ["pt-BR"] = "Minutas", ["en"] = "Draft invoices", ["es"] = "Borradores de factura" };
+
+    public IReadOnlyList<string> Permissions => [LegalDesk.Platform.Identity.Contracts.Permissions.InvoicesView];
+
+    public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
+    {
+        var q = new ListQueryString(query);
+        var drafts = new Application.Invoices.DraftInvoiceQuery(q.Text("tab"), q.Id("clientId"), q.Id("arrangementId"), q.Id("officeId"), q.Id("billingAttorneyId"),
+            q.Id("prebillId"), q.Date("from"), q.Date("to"), long.TryParse(q.Text("number"), out var n) ? n : null, null, 1);
+        if (q.Problems.Count > 0)
+        {
+            return ListExportPlan.Invalid(q.Problems);
+        }
+
+        return new(await exports.DraftsAsync(drafts, actor.Can(PrebillService.ViewAmounts), cancellationToken), []);
+    }
+}

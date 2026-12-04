@@ -98,3 +98,5 @@ Num escritório que usava o SISJURI, os dois vieram das preferências do SISJURI
 **Vencimento padrão** (em reais e em moeda estrangeira, padrão 30 dias): para um pagador sem condição de vencimento própria, da regra ou do cliente, a fatura vence tantos dias corridos depois da emissão, no próximo dia útil. Um cliente pode ter os seus próprios dias, em reais e em moeda estrangeira, no cartão **Condição de vencimento**; a moeda da fatura escolhe qual vale. No escritório que usava o SISJURI, os dois vêm das preferências de sugestão de vencimento, do escritório e de cada cliente.
 
 **Levar o vencimento que cair em fim de semana ou feriado para o próximo dia útil** (marcado por padrão): quando a condição de vencimento acha um dia do mês ou dia da semana que é sábado, domingo ou feriado do escritório faturador, a fatura vence no próximo dia útil. Desmarque para manter a data achada, como o SISJURI fazia.
+
+**Avisar ao emitir quando a cotação tiver mais de (dias)** (7 por padrão): a janela que emite as minutas avisa quando uma cotação congelada na pré-fatura é mais antiga que isso. O aviso nunca bloqueia a emissão; 0 o desliga.

@@ -17,6 +17,21 @@ public enum PrebillState
 
     /// <summary><i>Revisada com restrições</i>: every section concluded, at least one with restrictions.</summary>
     ReviewedWithRestrictions,
+
+    /// <summary><i>Encaminhada para minuta</i>: review ended; waits for its Draft Invoices to be issued (prebill-review §3.3, invoices.md §3.4.2).</summary>
+    ForwardedDraft,
+
+    /// <summary><i>Emitindo</i> (transient): an issue job holds it; nothing edits it (invoices.md §3.1).</summary>
+    Issuing,
+
+    /// <summary><i>Minuta emitida</i>: its Draft Invoices were issued, one per Payor.</summary>
+    DraftIssued,
+
+    /// <summary>
+    /// <i>Em ajuste</i>: recalled or its Draft Invoices cancelled (O2), with the instruction shown as a banner; every line and entry stays
+    /// linked. <i>Retornar à revisão</i> takes it back to review (invoices.md §3.4.2).
+    /// </summary>
+    Adjusting,
 }
 
 /// <summary>Groups of <see cref="PrebillState"/> the write paths and jobs ask about.</summary>
@@ -34,6 +49,13 @@ public static class PrebillStates
     /// The roll-up of an open Pre-bill from its sections (prebill-review §3.3): <i>Revisada</i> when no section is open, with
     /// restrictions when at least one was concluded with them; otherwise <i>Em revisão</i>.
     /// </summary>
+    /// <summary>
+    /// The states <i>Cancelar</i> accepts (prebill-review §3.3: "any state up to Encaminhada"): under review, forwarded for a Draft
+    /// Invoice, or back for adjustment. Never while issuing or once a document was issued.
+    /// </summary>
+    public static bool IsCancellable(PrebillState state) =>
+        IsOpen(state) || state is PrebillState.ForwardedDraft or PrebillState.Adjusting;
+
     public static PrebillState RollUp(int openSections, int restrictedSections) =>
         openSections > 0 ? PrebillState.InReview : restrictedSections > 0 ? PrebillState.ReviewedWithRestrictions : PrebillState.Reviewed;
 }
@@ -131,9 +153,75 @@ public sealed class Prebill : IVersioned
     public string? CanceledBy { get; private set; }
     public DateTimeOffset? CanceledAt { get; private set; }
     public string? CancelReason { get; private set; }
+
+    /// <summary>Who forwarded it, and when (prebill-review §3.3 <i>Encaminhar</i>).</summary>
+    public string? ForwardedBy { get; private set; }
+
+    public DateTimeOffset? ForwardedAt { get; private set; }
+
+    /// <summary>The instruction of <i>Recolher</i> or <i>Cancelar minuta e ajustar</i> (≤ 2,000), shown as the <i>Em ajuste</i> banner.</summary>
+    public string? AdjustInstruction { get; private set; }
+
+    public string? AdjustedBy { get; private set; }
+    public DateTimeOffset? AdjustedAt { get; private set; }
     public int Version { get; private set; }
 
     void IVersioned.IncrementVersion() => Version++;
+
+    /// <summary><b>Encaminhar para minuta</b>: <i>Revisada</i> (±) → <i>Encaminhada para minuta</i> (invoices.md §3.4.2).</summary>
+    internal void ForwardForDraft(string user, DateTimeOffset now)
+    {
+        State = PrebillState.ForwardedDraft;
+        ForwardedBy = user;
+        ForwardedAt = now;
+        AdjustInstruction = null;
+    }
+
+    /// <summary>
+    /// <b>Recolher</b> (from <i>Encaminhada para minuta</i>) or <b>Cancelar minuta e ajustar</b> (from <i>Minuta emitida</i>): → <i>Em
+    /// ajuste</i> with the instruction; every line and entry stays linked.
+    /// </summary>
+    internal void Adjust(string instruction, string user, DateTimeOffset now)
+    {
+        Require(PrebillState.ForwardedDraft, PrebillState.DraftIssued);
+        State = PrebillState.Adjusting;
+        AdjustInstruction = instruction;
+        AdjustedBy = user;
+        AdjustedAt = now;
+    }
+
+    /// <summary><b>Retornar à revisão</b>: <i>Em ajuste</i> → the roll-up of its sections (<i>Em revisão</i>, or <i>Revisada</i> (±) when all are concluded).</summary>
+    internal void ReturnToReview(PrebillState rolledUp)
+    {
+        State = rolledUp;
+        AdjustInstruction = null;
+    }
+
+    /// <summary>Issue step 1: <i>Encaminhada para minuta</i> → <i>Emitindo</i>.</summary>
+    internal void StartIssue()
+    {
+        Require(PrebillState.ForwardedDraft);
+        State = PrebillState.Issuing;
+    }
+
+    /// <summary>A refused or failed issue unit: <i>Emitindo</i> → back to <i>Encaminhada para minuta</i>, nothing issued.</summary>
+    internal void IssueFailed() => State = PrebillState.ForwardedDraft;
+
+    /// <summary>Issue step 6 committed: <i>Emitindo</i> → <i>Minuta emitida</i>.</summary>
+    internal void DraftsIssued()
+    {
+        Require(PrebillState.Issuing);
+        State = PrebillState.DraftIssued;
+    }
+
+    /// <summary>A second guard behind the services' checks under the header lock: a transition from any other state is a bug.</summary>
+    private void Require(params PrebillState[] from)
+    {
+        if (!from.Contains(State))
+        {
+            throw new InvalidOperationException($"Pre-bill {Id} is {State}; this transition needs {string.Join(" or ", from)}.");
+        }
+    }
 
     internal static Prebill Generate(
         long number, Guid arrangementId, Guid clientId, DateOnly? feesFrom, DateOnly feesTo, string itemKinds, string currency, Guid? billingAttorneyId,
@@ -204,7 +292,7 @@ public sealed class Prebill : IVersioned
         return true;
     }
 
-    /// <summary>An open Pre-bill (<see cref="PrebillStates.Open"/>) → <i>Cancelada</i> with a reason (spec §3.2). The caller releases the items in the same transaction.</summary>
+    /// <summary>A Pre-bill <see cref="PrebillStates.IsCancellable"/> → <i>Cancelada</i> with a reason (spec §3.2). The caller releases the items in the same transaction.</summary>
     internal void Cancel(string reason, string user, DateTimeOffset now)
     {
         State = PrebillState.Canceled;
@@ -848,6 +936,27 @@ public enum PrebillEventKind
     /// amounts before and after; the reason is the justification of a cut. Its request key finds the entries' history rows.
     /// </summary>
     Edited,
+
+    /// <summary><i>Encaminhada para minuta</i> (invoices.md §3.4.2); detail: before and after.</summary>
+    Forwarded,
+
+    /// <summary><i>Recolher</i>: back for adjustment before issue; the reason is the instruction.</summary>
+    Recalled,
+
+    /// <summary><i>Retornar à revisão</i> from <i>Em ajuste</i>; detail: the state it went back to.</summary>
+    ReturnedToReview,
+
+    /// <summary>An issue unit started (<i>Emitindo</i>); detail: the Issuance and request.</summary>
+    Issuing,
+
+    /// <summary>Its Draft Invoices were issued; detail: numbers, Issuance, rates kept or updated.</summary>
+    DraftsIssued,
+
+    /// <summary>An issue unit was refused or failed and nothing was issued; the reason is the code.</summary>
+    IssueFailed,
+
+    /// <summary><i>Cancelar minuta e ajustar pré-fatura</i> (O2); the reason is the instruction; detail: the numbers cancelled.</summary>
+    DraftsCanceled,
 }
 
 /// <summary>

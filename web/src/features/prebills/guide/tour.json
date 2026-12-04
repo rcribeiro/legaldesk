@@ -339,6 +339,20 @@
             "en": "Cancel the pre-bill (asks for a reason) and open the batch that generated it. An action you can't take says why.",
             "es": "Cancelar la prefactura (pide el motivo) y abrir el lote que la generó. Una acción que no puedes hacer dice por qué."
           }
+        },
+        {
+          "target": "[data-tour='prebill-issue']",
+          "title": {
+            "pt-BR": "Para as minutas",
+            "en": "On to the draft invoices",
+            "es": "Hacia los borradores"
+          },
+          "body": {
+            "pt-BR": "Revisada, a pré-fatura é encaminhada para minuta e quem fatura emite uma minuta por pagador. Aqui também ficam Recolher, Retornar à revisão e Cancelar minutas e ajustar.",
+            "en": "Once reviewed, the pre-bill is released for draft invoice and billing issues one draft per payor. Recall, Return to review and Cancel drafts and adjust are here too.",
+            "es": "Revisada, la prefactura se envía a borrador y facturación emite un borrador por pagador. Aquí también están Retirar, Volver a revisión y Anular borradores y ajustar."
+          },
+          "optional": true
         }
       ]
     },

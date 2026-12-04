@@ -1131,6 +1131,217 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.ToTable("billing_coverage_check_request", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.DraftInvoice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Addressee")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("addressee");
+
+                    b.Property<DateOnly?>("ApprovalDue")
+                        .HasColumnType("date")
+                        .HasColumnName("approval_due");
+
+                    b.Property<string>("ApprovalNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("approval_note");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("approved_by");
+
+                    b.Property<string>("ApproverName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("approver_name");
+
+                    b.Property<Guid>("ArrangementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("arrangement_id");
+
+                    b.Property<Guid?>("BillingAttorneyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("billing_attorney_id");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<DateTimeOffset?>("CanceledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("canceled_at");
+
+                    b.Property<string>("CanceledBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("canceled_by");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<decimal>("Discounts")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("discounts");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
+                    b.Property<decimal>("Gross")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("gross");
+
+                    b.Property<Guid>("IssuanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("issuance_id");
+
+                    b.Property<DateOnly>("IssueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("issue_date");
+
+                    b.Property<decimal>("Net")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("net");
+
+                    b.Property<decimal?>("NetPayorCurrency")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("net_payor_currency");
+
+                    b.Property<long>("Number")
+                        .HasColumnType("bigint")
+                        .HasColumnName("draft_number");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<string>("PayorCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("payor_currency");
+
+                    b.Property<Guid>("PayorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payor_id");
+
+                    b.Property<string>("PayorName")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("payor_name");
+
+                    b.Property<int>("PayorPosition")
+                        .HasColumnType("integer")
+                        .HasColumnName("payor_position");
+
+                    b.Property<decimal?>("PayorRate")
+                        .HasPrecision(18, 10)
+                        .HasColumnType("numeric(18,10)")
+                        .HasColumnName("payor_rate");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_id");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("prebill_id");
+
+                    b.Property<long>("PrebillNumber")
+                        .HasColumnType("bigint")
+                        .HasColumnName("prebill_number");
+
+                    b.Property<string>("Prefix")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("prefix");
+
+                    b.Property<Guid>("SeriesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("series_id");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("state");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_draft_invoice");
+
+                    b.HasIndex("IssuanceId")
+                        .HasDatabaseName("ix_draft_invoice_issuance_id");
+
+                    b.HasIndex("IssueDate", "Id")
+                        .HasDatabaseName("ix_draft_invoice_issue_date_id");
+
+                    b.HasIndex("PrebillId", "Number")
+                        .HasDatabaseName("ix_draft_invoice_prebill_id_draft_number");
+
+                    b.HasIndex("SeriesId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_draft_invoice_series_id_draft_number");
+
+                    b.HasIndex("ArrangementId", "IssueDate", "Id")
+                        .HasDatabaseName("ix_draft_invoice_arrangement_id_issue_date_id");
+
+                    b.HasIndex("BillingAttorneyId", "IssueDate", "Id")
+                        .HasDatabaseName("ix_draft_invoice_billing_attorney_id_issue_date_id");
+
+                    b.HasIndex("ClientId", "IssueDate", "Id")
+                        .HasDatabaseName("ix_draft_invoice_client_id_issue_date_id");
+
+                    b.HasIndex("OfficeId", "IssueDate", "Id")
+                        .HasDatabaseName("ix_draft_invoice_office_id_issue_date_id");
+
+                    b.HasIndex("State", "ApprovalDue", "Id")
+                        .HasDatabaseName("ix_draft_invoice_state_approval_due_id");
+
+                    b.HasIndex("State", "IssueDate", "Id")
+                        .HasDatabaseName("ix_draft_invoice_state_issue_date_id");
+
+                    b.ToTable("draft_invoice", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DRAFT_INVOICE_STATE", "state IN ('AwaitingApproval', 'Approved', 'Invoiced', 'Canceled')");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.EbillingProfile", b =>
                 {
                     b.Property<Guid>("ClientId")
@@ -1438,6 +1649,62 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.InvoiceEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("by");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("detail");
+
+                    b.Property<string>("Document")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("document");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_invoice_event");
+
+                    b.HasIndex("DocumentId", "At", "Id")
+                        .HasDatabaseName("ix_invoice_event_document_id_at_id");
+
+                    b.ToTable("invoice_event", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_INVOICE_EVENT_DOCUMENT", "document IN ('Invoice', 'Draft')");
+
+                            t.HasCheckConstraint("CK_INVOICE_EVENT_KIND", "kind IN ('Issued', 'Approved', 'ApprovalUndone', 'Canceled')");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.InvoiceNumberingSeries", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1632,6 +1899,383 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.Issuance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Document")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("document");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("failure_code");
+
+                    b.Property<DateOnly>("IssueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("issue_date");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("prebill_id");
+
+                    b.Property<bool>("RatesUpdated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("rates_updated");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("state");
+
+                    b.HasKey("Id")
+                        .HasName("pk_issuance");
+
+                    b.HasIndex("RequestId")
+                        .HasDatabaseName("ix_issuance_request_id");
+
+                    b.HasIndex("PrebillId", "CreatedAt")
+                        .HasDatabaseName("ix_issuance_prebill_id_created_at");
+
+                    b.ToTable("issuance", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ISSUANCE_DOCUMENT", "document IN ('Invoice', 'Draft')");
+
+                            t.HasCheckConstraint("CK_ISSUANCE_STATE", "state IN ('Preparing', 'Done', 'Failed')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.IssuanceAmount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Discounts")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("discounts");
+
+                    b.Property<decimal>("Gross")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("gross");
+
+                    b.Property<Guid>("IssuanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("issuance_id");
+
+                    b.Property<string>("ItemKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("item_kind");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matter_id");
+
+                    b.Property<int>("MatterPosition")
+                        .HasColumnType("integer")
+                        .HasColumnName("matter_position");
+
+                    b.Property<decimal>("Net")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("net");
+
+                    b.Property<Guid>("PayorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payor_id");
+
+                    b.Property<int>("PayorPosition")
+                        .HasColumnType("integer")
+                        .HasColumnName("payor_position");
+
+                    b.HasKey("Id")
+                        .HasName("pk_issuance_amount");
+
+                    b.HasIndex("IssuanceId", "PayorPosition", "MatterPosition", "ItemKind")
+                        .IsUnique()
+                        .HasDatabaseName("ix_issuance_amount_issuance_id_payor_position_matter_position_");
+
+                    b.ToTable("issuance_amount", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.IssuanceDiscount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<decimal>("Base")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("base");
+
+                    b.Property<Guid>("DiscountLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("discount_line_id");
+
+                    b.Property<Guid>("IssuanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("issuance_id");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("label");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matter_id");
+
+                    b.Property<int>("MatterPosition")
+                        .HasColumnType("integer")
+                        .HasColumnName("matter_position");
+
+                    b.Property<int>("PayorPosition")
+                        .HasColumnType("integer")
+                        .HasColumnName("payor_position");
+
+                    b.Property<decimal?>("Percent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("discount_percent");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("source");
+
+                    b.HasKey("Id")
+                        .HasName("pk_issuance_discount");
+
+                    b.HasIndex("IssuanceId", "PayorPosition", "MatterPosition", "Position")
+                        .HasDatabaseName("ix_issuance_discount_issuance_id_payor_position_matter_positio");
+
+                    b.ToTable("issuance_discount", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.IssuanceExchangeRate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Bulletin")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("bulletin");
+
+                    b.Property<string>("FromCurrency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("from_currency");
+
+                    b.Property<Guid>("IssuanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("issuance_id");
+
+                    b.Property<int>("LookbackDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("lookback_days");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(18, 10)
+                        .HasColumnType("numeric(18,10)")
+                        .HasColumnName("rate");
+
+                    b.Property<DateOnly>("RateDate")
+                        .HasColumnType("date")
+                        .HasColumnName("rate_date");
+
+                    b.Property<DateOnly>("ReferenceDate")
+                        .HasColumnType("date")
+                        .HasColumnName("reference_date");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("ToCurrency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("to_currency");
+
+                    b.Property<bool>("Updated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("updated");
+
+                    b.HasKey("Id")
+                        .HasName("pk_issuance_exchange_rate");
+
+                    b.HasIndex("IssuanceId")
+                        .HasDatabaseName("ix_issuance_exchange_rate_issuance_id");
+
+                    b.ToTable("issuance_exchange_rate", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.IssueRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Document")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("document");
+
+                    b.Property<string>("EndCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("end_code");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<int>("Issued")
+                        .HasColumnType("integer")
+                        .HasColumnName("issued");
+
+                    b.Property<int>("Refused")
+                        .HasColumnType("integer")
+                        .HasColumnName("refused");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("requested_by");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("state");
+
+                    b.Property<int>("Total")
+                        .HasColumnType("integer")
+                        .HasColumnName("total");
+
+                    b.HasKey("Id")
+                        .HasName("pk_issue_request");
+
+                    b.HasIndex("RequestedBy", "CreatedAt")
+                        .HasDatabaseName("ix_issue_request_requested_by_created_at");
+
+                    b.ToTable("issue_request", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ISSUE_REQUEST_DOCUMENT", "document IN ('Invoice', 'Draft')");
+
+                            t.HasCheckConstraint("CK_ISSUE_REQUEST_STATE", "state IN ('Queued', 'Running', 'Done', 'Ended')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.IssueRequestUnit", b =>
+                {
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("integer")
+                        .HasColumnName("seq");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("DueDates")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("due_dates");
+
+                    b.Property<long?>("FirstNumber")
+                        .HasColumnType("bigint")
+                        .HasColumnName("first_number");
+
+                    b.Property<Guid?>("IssuanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("issuance_id");
+
+                    b.Property<long?>("LastNumber")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_number");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("outcome");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("prebill_id");
+
+                    b.Property<int>("PrebillVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("prebill_version");
+
+                    b.HasKey("RequestId", "Seq")
+                        .HasName("pk_issue_request_unit");
+
+                    b.HasIndex("PrebillId")
+                        .HasDatabaseName("ix_issue_request_unit_prebill_id");
+
+                    b.ToTable("issue_request_unit", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ISSUE_REQUEST_UNIT_OUTCOME", "outcome IN ('Pending', 'Issued', 'Refused')");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.MatterRateTerms", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1726,6 +2370,20 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("AdjustInstruction")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("adjust_instruction");
+
+                    b.Property<DateTimeOffset?>("AdjustedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("adjusted_at");
+
+                    b.Property<string>("AdjustedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("adjusted_by");
+
                     b.Property<Guid>("ArrangementId")
                         .HasColumnType("uuid")
                         .HasColumnName("arrangement_id");
@@ -1803,6 +2461,15 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.Property<DateOnly>("FeesTo")
                         .HasColumnType("date")
                         .HasColumnName("fees_to");
+
+                    b.Property<DateTimeOffset?>("ForwardedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("forwarded_at");
+
+                    b.Property<string>("ForwardedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("forwarded_by");
 
                     b.Property<DateTimeOffset>("GeneratedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1901,7 +2568,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.ToTable("prebill", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PREBILL_STATE", "state IN ('InReview', 'Canceled', 'Reviewed', 'ReviewedWithRestrictions')");
+                            t.HasCheckConstraint("CK_PREBILL_STATE", "state IN ('InReview', 'Canceled', 'Reviewed', 'ReviewedWithRestrictions', 'ForwardedDraft', 'Issuing', 'DraftIssued', 'Adjusting')");
                         });
                 });
 
@@ -2245,7 +2912,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.ToTable("prebill_event", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PREBILL_EVENT_KIND", "kind IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction', 'SectionConcluded', 'SectionReopened', 'SectionReturned', 'ReviewerChanged', 'RolledUp', 'Edited')");
+                            t.HasCheckConstraint("CK_PREBILL_EVENT_KIND", "kind IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction', 'SectionConcluded', 'SectionReopened', 'SectionReturned', 'ReviewerChanged', 'RolledUp', 'Edited', 'Forwarded', 'Recalled', 'ReturnedToReview', 'Issuing', 'DraftsIssued', 'IssueFailed', 'DraftsCanceled')");
                         });
                 });
 
@@ -4267,6 +4934,37 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasConstraintName("fk_client_rate_default_rate_table_rate_table_id");
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.DraftInvoice", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.BillingArrangement", null)
+                        .WithMany()
+                        .HasForeignKey("ArrangementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_draft_invoice_billing_arrangement_arrangement_id");
+
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Issuance", null)
+                        .WithMany()
+                        .HasForeignKey("IssuanceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_draft_invoice_issuance_issuance_id");
+
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_draft_invoice_prebill_prebill_id");
+
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.InvoiceNumberingSeries", null)
+                        .WithMany()
+                        .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_draft_invoice_invoice_series_series_id");
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.FixedFeeInstalment", b =>
                 {
                     b.HasOne("LegalDesk.Modules.Billing.Domain.BillingArrangement", null)
@@ -4285,6 +4983,63 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_invoice_series_reserved_invoice_series_series_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.Issuance", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_issuance_prebill_prebill_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.IssuanceAmount", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Issuance", null)
+                        .WithMany()
+                        .HasForeignKey("IssuanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_issuance_amount_issuance_issuance_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.IssuanceDiscount", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Issuance", null)
+                        .WithMany()
+                        .HasForeignKey("IssuanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_issuance_discount_issuance_issuance_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.IssuanceExchangeRate", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Issuance", null)
+                        .WithMany()
+                        .HasForeignKey("IssuanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_issuance_exchange_rate_issuance_issuance_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.IssueRequestUnit", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_issue_request_unit_prebill_prebill_id");
+
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.IssueRequest", null)
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_issue_request_unit_issue_request_request_id");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.MatterRateTerms", b =>

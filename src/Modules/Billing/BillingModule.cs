@@ -79,6 +79,10 @@ public static class BillingModule
         services.AddScoped<ClientLeadDaysService>();
         services.AddScoped<InvoiceSeriesService>(); // invoices.md §3.3
         services.AddScoped<ClientPaymentTermsService>(); // invoices.md §3.5
+        services.AddScoped<Application.Invoices.DraftInvoiceService>(); // invoices.md §3.4.2 (plan step 3a)
+        services.AddJobHandler<Application.Invoices.DraftInvoiceIssuer>();
+        services.AddScoped<Application.Invoices.DraftInvoiceExports>();
+        services.AddListExportSource<Api.DraftInvoiceExportSource>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.PaymentTermsPreload>(); // invoices.md §6.2
         services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, InvoiceSettings>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.InvoiceSeriesPreload>(); // invoices.md §6.3
@@ -142,6 +146,7 @@ public static class BillingModule
         PrebillInstructionEndpoints.Map(endpoints);
         InvoiceSeriesEndpoints.Map(endpoints);
         PaymentTermsEndpoints.Map(endpoints);
+        DraftInvoiceEndpoints.Map(endpoints);
         return endpoints;
     }
 }

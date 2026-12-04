@@ -35,6 +35,9 @@ internal static class PrebillModel
         prebill.Property(p => p.GeneratedBy).HasMaxLength(200);
         prebill.Property(p => p.CanceledBy).HasMaxLength(200);
         prebill.Property(p => p.CancelReason).HasMaxLength(Prebill.ReasonMaxLength);
+        prebill.Property(p => p.ForwardedBy).HasMaxLength(200);
+        prebill.Property(p => p.AdjustInstruction).HasMaxLength(Prebill.ReasonMaxLength);
+        prebill.Property(p => p.AdjustedBy).HasMaxLength(200);
         prebill.Property(p => p.Version).IsConcurrencyToken();
         prebill.HasIndex(p => p.BatchUnitId).IsUnique(); // ADR-0047 §4: a unit never generates twice; NULLs never collide
         prebill.HasIndex(p => p.BatchId);

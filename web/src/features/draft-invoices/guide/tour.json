@@ -1,0 +1,175 @@
+{
+  "feature": "draft-invoices",
+  "pages": ["/draft-invoices", "/draft-invoices/:id"],
+  "sections": {
+    "/draft-invoices": {
+      "pt-BR": "lista-de-minutas",
+      "en": "list-of-draft-invoices",
+      "es": "lista-de-borradores"
+    },
+    "/draft-invoices/:id": {
+      "pt-BR": "pagina-da-minuta",
+      "en": "draft-invoice-page",
+      "es": "pagina-del-borrador"
+    }
+  },
+  "tours": [
+    {
+      "id": "list",
+      "routes": ["/draft-invoices"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-draft-invoices']",
+          "title": {
+            "pt-BR": "Minutas",
+            "en": "Draft invoices",
+            "es": "Borradores de factura"
+          },
+          "body": {
+            "pt-BR": "As minutas que o cliente aprova antes da fatura: uma por pagador de cada pré-fatura emitida.",
+            "en": "The drafts the client approves before the invoice: one per payor of each issued pre-bill.",
+            "es": "Los borradores que el cliente aprueba antes de la factura: uno por pagador de cada prefactura emitida."
+          }
+        },
+        {
+          "target": "[data-tour='status-tabs']",
+          "title": {
+            "pt-BR": "Por situação",
+            "en": "By status",
+            "es": "Por estado"
+          },
+          "body": {
+            "pt-BR": "Aguardando aprovação, aprovadas, faturadas e canceladas, cada uma com sua contagem.",
+            "en": "Awaiting approval, approved, billed and canceled, each with its count.",
+            "es": "Pendientes de aprobación, aprobados, facturados y anulados, cada uno con su cantidad."
+          }
+        },
+        {
+          "target": "[data-tour='drafts-filters']",
+          "title": {
+            "pt-BR": "Filtrar",
+            "en": "Filter",
+            "es": "Filtrar"
+          },
+          "body": {
+            "pt-BR": "Filtre por cliente, data de emissão ou número. Os filtros ficam no endereço da página.",
+            "en": "Filter by client, issue date or number. Filters stay in the page's address.",
+            "es": "Filtra por cliente, fecha de emisión o número. Los filtros quedan en la dirección de la página."
+          }
+        },
+        {
+          "target": "[data-tour='drafts-list']",
+          "title": {
+            "pt-BR": "Minutas",
+            "en": "Draft invoices",
+            "es": "Borradores"
+          },
+          "body": {
+            "pt-BR": "Clique no número para abrir a minuta, ou na pré-fatura de onde ela veio.",
+            "en": "Click the number to open the draft, or the pre-bill it came from.",
+            "es": "Haz clic en el número para abrir el borrador, o en la prefactura de la que vino."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='drafts-export']",
+          "title": {
+            "pt-BR": "Exportar",
+            "en": "Export",
+            "es": "Exportar"
+          },
+          "body": {
+            "pt-BR": "Baixa as minutas da aba aberta com os mesmos filtros.",
+            "en": "Downloads the drafts of the open tab with the same filters.",
+            "es": "Descarga los borradores de la pestaña abierta con los mismos filtros."
+          },
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "page",
+      "routes": ["/draft-invoices/:id"],
+      "steps": [
+        {
+          "target": "[data-tour='draft-header']",
+          "title": {
+            "pt-BR": "A minuta",
+            "en": "The draft invoice",
+            "es": "El borrador"
+          },
+          "body": {
+            "pt-BR": "Cliente, pré-fatura de origem e regra de faturamento.",
+            "en": "Client, source pre-bill and billing arrangement.",
+            "es": "Cliente, prefactura de origen y acuerdo de facturación."
+          }
+        },
+        {
+          "target": "[data-tour='draft-approval']",
+          "title": {
+            "pt-BR": "Aprovação",
+            "en": "Approval",
+            "es": "Aprobación"
+          },
+          "body": {
+            "pt-BR": "Registre a aprovação do cliente, ou desfaça uma aprovação registrada por engano.",
+            "en": "Record the client's approval, or undo one recorded by mistake.",
+            "es": "Registra la aprobación del cliente, o deshaz una registrada por error."
+          }
+        },
+        {
+          "target": "[data-tour='draft-addressee']",
+          "title": {
+            "pt-BR": "Destinatário",
+            "en": "Addressee",
+            "es": "Destinatario"
+          },
+          "body": {
+            "pt-BR": "Os dados do pagador como estavam na emissão, com a condição de pagamento usada no vencimento.",
+            "en": "The payor's details as they were at issue, with the payment terms used for the due date.",
+            "es": "Los datos del pagador como estaban en la emisión, con la condición de pago usada para el vencimiento."
+          }
+        },
+        {
+          "target": "[data-tour='draft-totals']",
+          "title": {
+            "pt-BR": "Valores",
+            "en": "Amounts",
+            "es": "Importes"
+          },
+          "body": {
+            "pt-BR": "Emissão, vencimento, bruto, descontos e líquido.",
+            "en": "Issue and due dates, gross, discounts and net.",
+            "es": "Emisión, vencimiento, bruto, descuentos y neto."
+          }
+        },
+        {
+          "target": "[data-tour='draft-matters']",
+          "title": {
+            "pt-BR": "Casos",
+            "en": "Matters",
+            "es": "Asuntos"
+          },
+          "body": {
+            "pt-BR": "A parte de cada caso nos valores deste pagador.",
+            "en": "Each matter's share of this payor's amounts.",
+            "es": "La parte de cada asunto en los importes de este pagador."
+          }
+        },
+        {
+          "target": "[data-tour='draft-history']",
+          "title": {
+            "pt-BR": "Histórico",
+            "en": "History",
+            "es": "Historial"
+          },
+          "body": {
+            "pt-BR": "Quem emitiu, aprovou ou cancelou, quando e por quê.",
+            "en": "Who issued, approved or canceled, when and why.",
+            "es": "Quién emitió, aprobó o anuló, cuándo y por qué."
+          }
+        }
+      ]
+    }
+  ]
+}

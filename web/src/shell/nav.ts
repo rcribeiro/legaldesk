@@ -118,6 +118,14 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: ["prebill-batches.run", "prebill-batches.view-all"],
       },
       {
+        to: "/draft-invoices",
+        label: "draftInvoices",
+        icon: "request_page",
+        tour: "nav-draft-invoices",
+        // View follows edit (docs/specs/invoices.md §3.13): a Draft Invoice Permission also opens the list.
+        permission: ["invoices.view", "draft-invoices.issue", "draft-invoices.approve", "draft-invoices.cancel"],
+      },
+      {
         to: "/billing-issues",
         label: "billingIssues",
         icon: "assignment_late",

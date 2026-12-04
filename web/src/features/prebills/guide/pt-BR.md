@@ -214,6 +214,30 @@ Se o valor-hora de algum lançamento muda depois que a pré-fatura foi gerada (p
 
 **Cancelar pré-fatura** pede o motivo (até 2.000 caracteres). Os lançamentos voltam a ficar disponíveis para a próxima geração, as parcelas voltam a pendentes e os períodos de valor mínimo voltam a ser cobrados na próxima geração. O que ela reservou do limite geral volta para o limite, e o que ela levou ou usou do saldo a faturar volta como era. A pré-fatura cancelada fica em **Canceladas**, com o histórico, e não volta: a próxima geração cria uma nova. As pendências de faturamento não mudam.
 
+## Encaminhar para minuta
+
+Quando todos os casos estão concluídos, a pré-fatura fica **Revisada**. Depois:
+
+- **Encaminhar para minuta** a deixa **Encaminhada para minuta**: a revisão fica fechada e quem fatura pode emitir as [minutas](/draft-invoices). Ela não pode ser encaminhada enquanto ainda está sendo recalculada, nem com **Valores mudaram desde a geração** pendente.
+- **Emitir minutas** abre uma janela com o que será emitido: uma minuta por pagador, cada uma com o valor líquido, o vencimento e de onde veio a condição de pagamento, a série e o primeiro número, e as cotações mantidas com a sua idade. Você pode mudar um vencimento (nunca para antes de hoje). As minutas são emitidas em segundo plano, todos os pagadores juntos, e a pré-fatura passa a **Minuta emitida**, com os números das minutas na página.
+- **Recolher** leva uma pré-fatura encaminhada para minuta a **Em ajuste**, com a instrução do que ajustar. **Retornar à revisão** a reabre, na situação que os casos tiverem.
+- **Cancelar minutas e ajustar** cancela todas as minutas da pré-fatura, guardando os números, e a deixa em ajuste com a sua instrução.
+
+Uma pré-fatura encaminhada para minuta ou em ajuste ainda pode ser cancelada; uma com minutas emitidas, só depois de as minutas serem canceladas.
+
+### Quando as minutas não podem ser emitidas
+
+A janela de emissão diz o motivo e mantém **Emitir minutas** desabilitado até que seja resolvido. Nenhum número é usado quando a emissão é recusada:
+
+- **Pagador sem endereço.** Inclua um endereço no cadastro da pessoa; a minuta guarda o endereço com que foi emitida.
+- **Sem escritório de faturamento.** As minutas são numeradas na série do escritório de faturamento da pré-fatura: o escritório do caso cujos honorários a regra de faturamento cobra no período da pré-fatura, ou então o do primeiro caso dela. Informe o escritório no caso.
+- **O escritório não tem série de minutas ativa.** Crie uma em Administração › Séries de faturas.
+- **Despesas na pré-fatura.** Pré-faturas com despesas ainda não podem ir para minuta.
+- **A divisão entre pagadores veio da migração.** Gere a pré-fatura de novo, para que a parte de cada pagador seja calculada a partir dos casos.
+- **Valor líquido negativo para um pagador.** Descontos maiores que os honorários não podem ser faturados; ajuste-os. Um líquido zero é emitido e numerado.
+
+Se a pré-fatura mudar depois do seu clique (alguém a recolher, alterar ou encaminhar de novo antes de as minutas serem emitidas), a emissão é recusada por estar desatualizada: abra a janela de novo e confira os novos valores.
+
 ## Quem pode
 
 - **Ver pré-faturas**: abrir a lista e as pré-faturas.
@@ -224,4 +248,5 @@ Se o valor-hora de algum lançamento muda depois que a pré-fatura foi gerada (p
 - **Delegar revisão de outros**: delegar casos de outros revisores e **Assumir**.
 - **Recolher e devolver pré-faturas**: **Devolver ao revisor** um caso concluído, com uma instrução.
 - **Cancelar pré-faturas**: separado da revisão, como no LegalDesk 12.
+- **Encaminhar pré-faturas**: **Encaminhar para minuta**. **Emitir minutas** e **Cancelar minutas** emitem as minutas de uma pré-fatura encaminhada e as cancelam para ajustá-la; **Recolher e devolver pré-faturas** também recolhe uma pré-fatura encaminhada, e **Revisar qualquer pré-fatura** a retorna à revisão.
 - **Ver valores de faturamento**: sem essa permissão, a tela mostra horas, casos e situações, mas nenhum valor.

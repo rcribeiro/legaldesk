@@ -4,11 +4,24 @@ import { useAccess } from "@/auth/access";
 import type { PrebillState, SectionReview, SectionWhyNot } from "./api";
 import type { ReviewMessages } from "./review-messages";
 
-/** The label of a Pre-bill state the review adds (*Revisada* ±); null for the others. */
+/** The label of a Pre-bill state the review and the draft invoices add (*Revisada* ±, *Encaminhada para minuta*, …); null for the others. */
 export function reviewedLabel(m: ReviewMessages, state: PrebillState): string | null {
   if (state === "Reviewed") return m.stateReviewed;
   if (state === "ReviewedWithRestrictions") return m.stateReviewedWithRestrictions;
+  if (state === "ForwardedDraft") return m.stateForwardedDraft;
+  if (state === "Issuing") return m.stateIssuing;
+  if (state === "DraftIssued") return m.stateDraftIssued;
+  if (state === "Adjusting") return m.stateAdjusting;
   return null;
+}
+
+/** A Pre-bill state's badge tone: waiting on someone (review, adjust) is a warning; canceled is neutral. */
+export function prebillTone(state: PrebillState): "warning" | "success" | "neutral" {
+  return state === "InReview" || state === "Adjusting" || state === "Issuing"
+    ? "warning"
+    : state === "Canceled"
+      ? "neutral"
+      : "success";
 }
 
 /** The Permissions the section acts read, from the Active Profile. */

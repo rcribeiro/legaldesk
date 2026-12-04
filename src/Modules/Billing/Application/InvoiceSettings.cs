@@ -20,12 +20,19 @@ internal sealed class InvoiceSettings : ITenantSettingsProvider
     /// </summary>
     public const string DueDateNextBusinessDay = "billing.dueDateNextBusinessDay";
 
+    /// <summary>
+    /// Keeping a Pre-bill's frozen Exchange Rate older than this many days asks for confirmation at issue (prebill-review §3.10 item 6, §7 D3;
+    /// default 7; 0 = never).
+    /// </summary>
+    public const string ExchangeRateAgeWarningDays = "billing.exchangeRateAgeWarningDays";
+
     public IReadOnlyList<TenantSettingDefinition> Definitions { get; } =
     [
         new(DefaultDueDays, TenantSettingType.Integer, Default: 30L, Min: 0, Max: PaymentTermsMax),
         new(DefaultDueDaysForeign, TenantSettingType.Integer, Default: 30L, Min: 0, Max: PaymentTermsMax),
         new(DraftApprovalRequired, TenantSettingType.Boolean, Default: true),
         new(DueDateNextBusinessDay, TenantSettingType.Boolean, Default: true),
+        new(ExchangeRateAgeWarningDays, TenantSettingType.Integer, Default: 7L, Min: 0, Max: 365),
     ];
 
     private const int PaymentTermsMax = Domain.PaymentTerms.MaxDays;
