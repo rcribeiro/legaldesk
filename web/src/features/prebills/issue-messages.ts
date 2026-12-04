@@ -67,7 +67,7 @@ export const issueMessages = defineMessages({
     "problem.recalculating": "a pré-fatura ainda está sendo recalculada; tente em alguns segundos.",
     "problem.values-changed": "valores mudaram desde a geração; gere a pré-fatura de novo antes de encaminhá-la.",
     "problem.busy": "outra pessoa está salvando esta pré-fatura; tente de novo.",
-    "problem.stale": "a pré-fatura mudou desde que você a abriu; atualizamos a tela.",
+    "problem.stale": "a pré-fatura mudou desde que a emissão foi pedida; confira os valores atuais e emita de novo.",
     "problem.no-payors": "a pré-fatura não tem pagadores.",
     "problem.no-series":
       "não há série de minutas ativa para o escritório de faturamento (Administração › Séries de faturas).",
@@ -146,7 +146,7 @@ export const issueMessages = defineMessages({
     "problem.recalculating": "the pre-bill is still being recalculated; try again in a few seconds.",
     "problem.values-changed": "values changed since it was generated; generate the pre-bill again before releasing it.",
     "problem.busy": "someone else is saving this pre-bill; try again.",
-    "problem.stale": "the pre-bill changed since you opened it; we refreshed the page.",
+    "problem.stale": "the pre-bill changed after the issue was requested; check its current amounts and issue again.",
     "problem.no-payors": "the pre-bill has no payors.",
     "problem.no-series": "the billing office has no active draft invoice series (Administration › Invoice series).",
     "problem.series-exhausted": "the office's draft invoice series reached its last number.",
@@ -226,7 +226,8 @@ export const issueMessages = defineMessages({
     "problem.values-changed":
       "los valores cambiaron desde la generación; genera la prefactura de nuevo antes de enviarla.",
     "problem.busy": "otra persona está guardando esta prefactura; inténtalo de nuevo.",
-    "problem.stale": "la prefactura cambió desde que la abriste; actualizamos la pantalla.",
+    "problem.stale":
+      "la prefactura cambió después de que se pidió la emisión; revisa sus importes actuales y emite de nuevo.",
     "problem.no-payors": "la prefactura no tiene pagadores.",
     "problem.no-series":
       "la oficina de facturación no tiene una serie de borradores activa (Administración › Series de facturas).",
