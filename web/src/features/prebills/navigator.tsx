@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 
 import { GridFilter } from "@/components/list/grid-filter";
+import { ListError } from "@/components/list/list-controls";
+import type { ApiProblem } from "@/api/http";
 import type { Condition, FilterField, SortKey } from "@/components/list/list-query";
 import { SortButton } from "@/components/list/sort-filter";
 import { Input } from "@/components/ui/form";
@@ -43,6 +45,7 @@ export function Navigator({
   more,
   loadingMore,
   onMore,
+  refused = null,
   current,
   segment,
   sort,
@@ -55,6 +58,7 @@ export function Navigator({
   onSegment,
   onSort,
   onConditions,
+  onClearView,
   onSearch,
   onPick,
 }: {
@@ -69,6 +73,8 @@ export function Navigator({
   more: boolean;
   loadingMore: boolean;
   onMore: () => void;
+  /** The server refused the sort or filter (a large Pre-bill): said in words, with "Limpar filtros", instead of a skeleton. */
+  refused?: { message: string; problems: ApiProblem[] } | null;
   /** The open section's Matter, or null on "Todos os casos". */
   current: string | null;
   segment: NavSegment;
@@ -84,6 +90,8 @@ export function Navigator({
   onSegment: (segment: NavSegment) => void;
   onSort: (sort: SortKey[]) => void;
   onConditions: (conditions: Condition[]) => void;
+  /** Drops the sort and the filter at once ("Limpar filtros" on a refused view). */
+  onClearView: () => void;
   onSearch: (text: string) => void;
   /** After a row or "Todos os casos" is chosen (the phone closes its drawer). */
   onPick?: () => void;
@@ -333,7 +341,13 @@ export function Navigator({
             </li>
           );
         })}
-        {list === null && <li className="m-2 h-8 animate-pulse rounded-sm bg-muted" />}
+        {refused ? (
+          <li className="px-3 py-3 text-xs" data-testid="nav-refused">
+            <ListError message={refused.message} problems={refused.problems} onClear={onClearView} />
+          </li>
+        ) : (
+          list === null && <li className="m-2 h-8 animate-pulse rounded-sm bg-muted" />
+        )}
         {list !== null && list.length === 0 && !more && (
           <li className="px-3 py-3 text-xs text-muted-foreground" data-testid="nav-empty">
             {emptyText}

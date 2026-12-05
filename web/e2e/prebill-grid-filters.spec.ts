@@ -82,3 +82,36 @@ test("the navigator and Profissionais sort by column and filter with chips, kept
   // The navigator's own filter is still in the address beside the tab's.
   await expect(page).toHaveURL(/nf=client/);
 });
+
+/**
+ * Todos os casos › Lançamentos under a navigator filter that keeps one of the two Matters: its totals row is the kept Matter's, never
+ * the whole Pre-bill's stored totals (ux-v2 §6 "Other grids"). The Pre-bill has two identical sections, so the filtered billable time
+ * is half the unfiltered one.
+ */
+test("the entries' totals row follows a navigator filter that keeps one of two Matters", async ({ page }) => {
+  test.setTimeout(180_000);
+  await signIn(page, "ana.admin");
+  const { prebillId, matterIds } = await hourlyPrebill(page, { matters: 2 });
+  await page.goto(`/prebills/${prebillId}?view=all`);
+  await expect(page.getByTestId("nav-row")).toHaveCount(2);
+  const lines = page.getByTestId("grid-totals-lines");
+  const billable = page.getByTestId("grid-totals-billable");
+  await expect(lines).toContainText("2 casos");
+  const whole = (await billable.textContent()) ?? "";
+  expect(whole).not.toBe("");
+
+  // The first Matter only (a link with the filter; the dialog offers the same through its fields).
+  await page.goto(`/prebills/${prebillId}?view=all&nf=${encodeURIComponent("position:eq:1")}`);
+  await expect(page.getByTestId("nav-row")).toHaveCount(1);
+  await expect(page.getByTestId("nav-row")).toHaveAttribute("data-matter", matterIds[0]!);
+  await expect(lines).toContainText("1 caso");
+  await expect(billable).not.toHaveText(whole);
+
+  // A link whose sort the server refuses says so with a way out, never an endless skeleton or an empty list.
+  await page.goto(`/prebills/${prebillId}?tab=professionals&psort=nonsense`);
+  const refused = page.getByTestId("professionals-refused");
+  await expect(refused.getByRole("alert")).toContainText("filtro ou uma ordenação que a lista não aceita");
+  await refused.getByRole("button", { name: "Limpar filtros" }).click();
+  await expect(page).not.toHaveURL(/psort=/);
+  await expect(page.getByTestId("prebill-professional").first()).toBeVisible();
+});

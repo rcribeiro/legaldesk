@@ -1,4 +1,5 @@
 import { GridFilter } from "@/components/list/grid-filter";
+import { ListError } from "@/components/list/list-controls";
 import type { FilterField } from "@/components/list/list-query";
 import { SortButton } from "@/components/list/sort-filter";
 import { Badge } from "@/components/ui/badge";
@@ -275,7 +276,7 @@ function SectionPayorList({
           <GridFilter compact fields={fields} conditions={view.conditions} onChange={view.setConditions} />
         </div>
       )}
-      {!pages.loading && pages.items.length === 0 && view.active && (
+      {!pages.loading && !pages.error && pages.items.length === 0 && view.active && (
         <p className="text-xs text-muted-foreground" data-testid="payors-empty-filter">
           {p.payorsEmptyFilter}
         </p>
@@ -317,7 +318,15 @@ function SectionPayorList({
           </li>
         ))}
       </ul>
-      {pages.error && <p className="text-sm text-destructive">{m.partError}</p>}
+      {pages.error &&
+        (view.active ? (
+          // A sort or filter the server refuses (a link from another version): words and "Limpar filtros", never "no Payor matches".
+          <div className="text-xs" data-testid="payors-refused">
+            <ListError message={`HTTP ${pages.errorStatus ?? 0}`} onClear={view.clear} />
+          </div>
+        ) : (
+          <p className="text-sm text-destructive">{m.partError}</p>
+        ))}
       {pages.hasMore && (
         <Button variant="outline" size="sm" className="self-start" disabled={pages.loading} onClick={pages.more}>
           {m.loadMore}

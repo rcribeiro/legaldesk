@@ -225,9 +225,9 @@
             "es": "Filtrar los asuntos"
           },
           "body": {
-            "pt-BR": "Filtrar mostra só os casos de um cliente, de um sócio responsável, de um revisor, numa situação, com lançamentos editados ou numa faixa de valor. Cada condição vira um chip; Todos os casos segue o filtro.",
-            "en": "Filter shows only the matters of a client, responsible partner or reviewer, in a status, with edited entries or in an amount range. Each condition becomes a chip; All matters follows the filter.",
-            "es": "Filtrar muestra solo los asuntos de un cliente, socio responsable o revisor, en una situación, con registros editados o en un rango de valor. Cada condición se vuelve un chip; Todos los asuntos sigue el filtro."
+            "pt-BR": "Filtrar mostra só os casos de um cliente, de um sócio responsável, de um revisor, numa situação, com lançamentos editados ou numa faixa de valor. Cada condição vira um chip; Todos os casos › Lançamentos segue o filtro (a vista Casos ainda não).",
+            "en": "Filter shows only the matters of a client, responsible attorney or reviewer, in a status, with edited entries or in an amount range. Each condition becomes a chip; All matters › Entries follows the filter (the Matters view doesn't yet).",
+            "es": "Filtrar muestra solo los asuntos de un cliente, socio responsable o revisor, en una situación, con registros editados o en un rango de valor. Cada condición se vuelve un chip; Todos los asuntos › Registros sigue el filtro (la vista Asuntos todavía no)."
           }
         },
         {

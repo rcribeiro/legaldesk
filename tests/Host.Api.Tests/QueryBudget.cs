@@ -75,6 +75,20 @@ public static class QueryBudgets
         Measured.GetOrAdd($"{TestContext.Current.Test!.UniqueID}|{key}", _ => new ConcurrentQueue<int>()).Enqueue((count + units - 1) / units);
     }
 
+    /// <summary>
+    /// Sends a GET and returns how many database commands the API ran for it, recorded under no budget: for a cost the test bounds
+    /// itself (a scan's cost per chunk, multiplied out to its cap).
+    /// </summary>
+    public static async Task<(HttpResponseMessage Response, int Commands)> CountedGetAsync(this HttpClient client, string path, CancellationToken ct)
+    {
+        QueryCounter.Start();
+        var id = Guid.NewGuid().ToString("N");
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add(Header, id);
+        var response = await client.SendAsync(request, ct);
+        return (response, QueryCounter.OfRequest(id));
+    }
+
     public static Task<HttpResponseMessage> MeasuredGetAsync(this HttpClient client, string key, string path, CancellationToken ct) =>
         client.MeasuredAsync(key, new HttpRequestMessage(HttpMethod.Get, path), ct);
 

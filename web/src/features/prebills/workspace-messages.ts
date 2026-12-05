@@ -145,7 +145,7 @@ export const workspaceMessages = defineMessages({
     "sort.client": "Client",
     "sort.edited": "Edited",
     "filter.client": "Client",
-    "filter.partner": "Responsible partner",
+    "filter.partner": "Responsible attorney",
     "filter.reviewer": "Reviewer",
     "filter.state": "Review status",
     "filter.edited": "Has edited entries",

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { useApiClient } from "@/api/http";
+import { type ApiProblem, useApiClient } from "@/api/http";
 
 import { navCounts, type NavCounts, type NavRow, type NavSegment, type SectionNav } from "./api";
 
@@ -29,6 +29,11 @@ export type SectionNavState = {
   clients: NonNullable<SectionNav["clients"]>;
   /** The whole Pre-bill's segment counts and the User's progress. */
   counts: NavCounts | null;
+  /**
+   * The server refused this sort or filter (400, e.g. a link with a field it does not know or a cursor of another sort): its
+   * message and problems, shown with "Limpar filtros" instead of an endless skeleton. Null otherwise.
+   */
+  refused: { message: string; problems: ApiProblem[] } | null;
   /** Whether more rows follow on the server (a large Pre-bill). */
   more: boolean;
   loadingMore: boolean;
@@ -58,6 +63,7 @@ export function useSectionNav(
   const [failed, setFailed] = useState(false);
   const [list, setList] = useState<ServerList | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [refusal, setRefusal] = useState<{ key: string; message: string; problems: ApiProblem[] } | null>(null);
   const base = `/api/prebills/${prebillId}/sections/nav`;
 
   const [read, setRead] = useState(0); // which server answer `nav` is (a patch keeps it)
@@ -92,7 +98,11 @@ export function useSectionNav(
     params.set("segment", segment);
     if (query) params.set("q", query);
     void api.get<SectionNav>(`${base}?${params}`, controller.signal).then((r) => {
-      if (controller.signal.aborted || !r.ok) return;
+      if (controller.signal.aborted) return;
+      if (!r.ok) {
+        if (r.status !== 0) setRefusal({ key, message: refusalMessage(r), problems: r.problems });
+        return;
+      }
       setList({
         key,
         items: r.data.items,
@@ -137,7 +147,10 @@ export function useSectionNav(
     const from = current;
     void api.get<SectionNav>(`${base}?${params}`).then((r) => {
       setLoadingMore(false);
-      if (!r.ok) return;
+      if (!r.ok) {
+        if (r.status !== 0) setRefusal({ key: from.key, message: refusalMessage(r), problems: r.problems });
+        return;
+      }
       setList((l) => {
         const at = l?.key === from.key ? l : from;
         if (at.key !== from.key) return l;
@@ -177,9 +190,15 @@ export function useSectionNav(
     reviewers: current ? current.reviewers : (nav?.reviewers ?? []),
     clients: current ? current.clients : (nav?.clients ?? []),
     counts,
-    more: current !== null && (current.next !== null || current.cursor !== null),
+    refused: partial && refusal?.key === key ? { message: refusal.message, problems: refusal.problems } : null,
+    more: refusal?.key !== key && current !== null && (current.next !== null || current.cursor !== null),
     loadingMore,
     loadMore,
     patch,
   };
+}
+
+/** "HTTP 400" / "HTTP 403" let `ListError` choose its words (a refused filter, no access); any other failure keeps the API's text. */
+function refusalMessage(r: { status: number; message: string }): string {
+  return r.status === 400 || r.status === 403 ? `HTTP ${r.status}` : r.message;
 }

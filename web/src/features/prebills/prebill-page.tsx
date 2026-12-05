@@ -617,6 +617,7 @@ export function PrebillPage() {
         more={navState.more}
         loadingMore={navState.loadingMore}
         onMore={navState.loadMore}
+        refused={navState.refused}
         current={matterId}
         segment={segment}
         sort={navQuery.sort}
@@ -629,6 +630,7 @@ export function PrebillPage() {
         onSegment={(s) => setParam("seg", s)}
         onSort={navQuery.setSort}
         onConditions={navQuery.setConditions}
+        onClearView={navQuery.clear}
         onSearch={(text) => {
           setQuery(text);
           setParam("q", text.trim() || null);
@@ -1161,7 +1163,7 @@ export function PrebillPage() {
                 scope={{
                   kind: "all",
                   sections: grouped,
-                  everything: !partial && segment === "all" && !query.trim(),
+                  everything: !partial && segment === "all" && !query.trim() && navQuery.conditions.length === 0,
                   reviewerName: (who) => {
                     const p = who ? navState.reviewers.find((x) => x.id === who) : undefined;
                     return p ? (p.name ?? p.initials) : null;

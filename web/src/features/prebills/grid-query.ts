@@ -56,6 +56,20 @@ export function useGridQuery(prefix: "n" | "p" | "y") {
       ),
     [prefix, setSearch],
   );
+  /** Drops both the sort and the filter in one change (two separate calls would each start from the same address). */
+  const clear = useCallback(
+    () =>
+      setSearch(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.delete(`${prefix}sort`);
+          next.delete(`${prefix}f`);
+          return next;
+        },
+        { replace: true },
+      ),
+    [prefix, setSearch],
+  );
   /** The pair as API parameters ("sort=…&f=…"), empty when neither is set. */
   const api = useMemo(() => {
     const out = new URLSearchParams();
@@ -64,5 +78,5 @@ export function useGridQuery(prefix: "n" | "p" | "y") {
     for (const c of conditions) out.append("f", formatCondition(c));
     return out.toString();
   }, [sort, conditions]);
-  return { sort, conditions, setSort, setConditions, api, active: api !== "" };
+  return { sort, conditions, setSort, setConditions, clear, api, active: api !== "" };
 }

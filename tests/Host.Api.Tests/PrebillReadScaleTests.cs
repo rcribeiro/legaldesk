@@ -191,6 +191,10 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.Equal(dear["items"]!.AsArray().Sum(p => (decimal)p!["share"]!), (decimal)dear["totals"]!["share"]!);
         Assert.Null(dear["next"]);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/professionals?sort=nonsense", ct)).StatusCode);
+        // A cursor written for another sort names a place in another order: refused, never read as a place in this one.
+        var otherSort = await admin.GetAsync($"/api/prebills/{id}/professionals?sort=professional&after={byValue["next"]}", ct);
+        Assert.Equal(HttpStatusCode.BadRequest, otherSort.StatusCode);
+        Assert.Contains("invalid-cursor", await otherSort.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
 
         // The totals row's summary: a User who may not see the Pre-bill gets 403 (no count gives it away)...
         var stranger = api.CreateClient().As("bruno.lawyer", tenant, "user");
@@ -349,6 +353,26 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         }
 
         Assert.Equal(Enumerable.Range(1, Many).Reverse(), sorted);
+        // Tied values (every section has one line and is Pending): the keyset goes on by position inside the tie, never repeating or
+        // skipping a section across pages.
+        foreach (var tied in new[] { "lines", "-state" })
+        {
+            var walk = new List<int>();
+            var tiedPage = await MeasureAsync(admin, key, "nav", $"/api/prebills/{id}/sections/nav?sort={tied}", ct);
+            while (true)
+            {
+                walk.AddRange(tiedPage["items"]!.AsArray().Select(s => (int)s!["position"]!));
+                if ((string?)tiedPage["cursor"] is not { } cursor)
+                {
+                    break;
+                }
+
+                tiedPage = await MeasureAsync(admin, key, "nav", $"/api/prebills/{id}/sections/nav?sort={tied}&cursor={cursor}", ct);
+            }
+
+            Assert.Equal(Enumerable.Range(1, Many), walk);
+        }
+
         // Filtered on its columns: one page, in the order asked.
         var dear = await MeasureAsync(admin, key, "nav", $"/api/prebills/{id}/sections/nav?f=net:gt:2000&f=state:in:Pending&sort=-lines,position", ct);
         Assert.Equal(Enumerable.Range(1001, 200), dear["items"]!.AsArray().Select(s => (int)s!["position"]!));
@@ -364,6 +388,20 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         var others = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/sections/nav?f=client:notIn:{clientId}&sort=-net", ct))!;
         Assert.Empty(others["items"]!.AsArray());
         Assert.Null((string?)others["cursor"]);
+        // The Client and partner scan's cost, outside the page budget but bounded: one chunk (sections 1,001–1,200) against three (all
+        // 1,200) gives the commands per 400 sections read; at the scan cap (5,000 sections, 13 chunks) it stays within 8 + 2 per chunk.
+        var (oneChunk, ofOne) = await admin.CountedGetAsync($"/api/prebills/{id}/sections/nav?f=client:notIn:{clientId}&f=net:gt:2000", ct);
+        var (threeChunks, ofThree) = await admin.CountedGetAsync($"/api/prebills/{id}/sections/nav?f=client:notIn:{clientId}", ct);
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (oneChunk.StatusCode, threeChunks.StatusCode));
+        oneChunk.Dispose();
+        threeChunks.Dispose();
+        var perChunk = (ofThree - ofOne) / 2;
+        var chunksAtCap = (PrebillService.NavSearchScan + PrebillNavPage - 1) / PrebillNavPage;
+        var atCap = ofOne + (chunksAtCap - 1) * perChunk;
+        TestContext.Current.TestOutputHelper?.WriteLine($"Client scan: {ofOne} commands for 1 chunk, {ofThree} for 3, {perChunk} per chunk, {atCap} at the cap");
+        Assert.Equal(ofThree - ofOne, 2 * perChunk); // linear in the sections read: nothing per row
+        Assert.InRange(perChunk, 1, 2);
+        Assert.True(atCap <= QueryBudgets.Of(key) + 2 * chunksAtCap, $"The Client scan at its cap would run {atCap} commands.");
         // Refused: a sort the server can't do over a large Pre-bill (by name), a cursor of another order, an unknown field.
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/sections/nav?sort=reviewer", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/sections/nav?sort=lines&cursor={(string)ofNet!}", ct)).StatusCode);
@@ -521,9 +559,9 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
     private static void AssertNoAmount(string cursor)
     {
         var text = System.Text.Encoding.UTF8.GetString(Microsoft.AspNetCore.WebUtilities.Base64UrlTextEncoder.Decode(cursor));
-        // Two ids and a position, nothing else; the amounts (rates 400 and 350) could only hide in the position part, never in the ids'
-        // hex, which may contain any digits.
-        var match = System.Text.RegularExpressions.Regex.Match(text, "^[0-9a-f]{32}\\.(?:[0-9a-f]{32}|-)\\.([0-9]+)$");
+        // Two ids, a position and the sort's field names, nothing else; the amounts (rates 400 and 350) could only hide in the position
+        // part, never in the ids' hex, which may contain any digits.
+        var match = System.Text.RegularExpressions.Regex.Match(text, "^[0-9a-f]{32}\\.(?:[0-9a-f]{32}|-)\\.([0-9]+)\\.[A-Za-z,-]*$");
         Assert.True(match.Success, text);
         Assert.DoesNotContain("400", match.Groups[1].Value, StringComparison.Ordinal);
         Assert.DoesNotContain("350", match.Groups[1].Value, StringComparison.Ordinal);

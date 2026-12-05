@@ -1,7 +1,7 @@
 import { GridFilter } from "@/components/list/grid-filter";
 import type { FilterField } from "@/components/list/list-query";
 import { ExportButton, SortableTh } from "@/components/list/sort-filter";
-import { EmptyState, KeysetPager, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
+import { EmptyState, KeysetPager, ListError, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
@@ -80,7 +80,15 @@ export function ProfessionalsTab({
   const share = (value: number | null) => (value === null ? "—" : `${number(value, 2)} %`);
   const columns = (amounts ? 9 : 6) + (editTotal ? 1 : 0);
 
-  if (keyset.page.status === "error") return <p className="text-sm text-destructive">{pm.partError}</p>;
+  if (keyset.page.status === "error")
+    // A sort or filter the server refuses (a link from another version, a value column without amounts): words and a way out.
+    return view.active ? (
+      <div className="text-sm" data-testid="professionals-refused">
+        <ListError message={`HTTP ${keyset.page.httpStatus}`} onClear={view.clear} />
+      </div>
+    ) : (
+      <p className="text-sm text-destructive">{pm.partError}</p>
+    );
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">

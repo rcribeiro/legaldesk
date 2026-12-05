@@ -47,14 +47,16 @@ export function useAppendPages<T>(path: string | null, first?: Page<T>) {
   const initial = useGet<Page<T>>(first || path === null ? null : path);
   const [more, setMore] = useState<Page<T>[]>([]);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<number | null>(null); // the HTTP status of a failed "more"
   const head = first ?? (initial.status === "ok" ? initial.data : null);
   const pages = head ? [head, ...more] : [];
   const last = pages.at(-1);
   return {
     items: pages.flatMap((p) => p.items),
     loading: busy || (!head && path !== null && initial.status === "loading"),
-    error: failed || initial.status === "error",
+    error: failed !== null || initial.status === "error",
+    /** The HTTP status of the failure (0: no answer), so a refused filter (400) can be told apart; null without one. */
+    errorStatus: initial.status === "error" ? initial.httpStatus : failed,
     hasMore: last?.next != null,
     more: () => {
       const after = last?.next;
@@ -63,7 +65,7 @@ export function useAppendPages<T>(path: string | null, first?: Page<T>) {
       void api.get<Page<T>>(`${path}${path.includes("?") ? "&" : "?"}after=${encodeURIComponent(after)}`).then((r) => {
         setBusy(false);
         if (r.ok) setMore((m) => [...m, r.data]);
-        else setFailed(true);
+        else setFailed(r.status);
       });
     },
   };
