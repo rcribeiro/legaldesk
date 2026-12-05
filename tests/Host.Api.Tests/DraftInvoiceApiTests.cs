@@ -480,8 +480,9 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
     }
 
     /// <summary>
-    /// invoices.md §3.4.3 item i: a run that outlived its lease (attempt 1, held before its first chunk of Issuance rows) meets the
-    /// newer run (attempt 2) that resumed the same Issuance and issued it: the older run stops at its next write, adds no row, and the
+    /// invoices.md §3.4.3 item i: a run that outlived its lease (attempt 1, held inside its chunk of Issuance rows: written under its
+    /// fence, not committed) meets the newer run (attempt 2), whose stamp waits for that chunk, deletes its rows and issues: the older run
+    /// stops at its next write (its commit), and the
     /// Draft is numbered once with rows that add up to it.
     /// </summary>
     [Fact(Timeout = 240_000)]
@@ -498,7 +499,7 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
         var holds = 0;
         s.Checkpoints.At = async (point, id) =>
         {
-            if (point == IssueCheckpoint.BeforeRows && id == p[0] && Interlocked.Increment(ref holds) == 1)
+            if (point == IssueCheckpoint.InRows && id == p[0] && Interlocked.Increment(ref holds) == 1)
             {
                 held.SetResult();
                 await release.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
@@ -510,15 +511,15 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
             var olderRun = Task.Run(async () => await UnitAsync(older, requestId, attempt: 1), ct);
             await held.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
 
-            await using (var newer = s.Factory.Services.CreateTenantScope(s.Tenant))
-            {
-                var (issuance, refusal, numbers) = await UnitAsync(newer, requestId, attempt: 2);
-                Assert.Null(refusal);
-                Assert.Equal([731L], numbers.Select(n => n.Number));
-                Assert.NotNull(issuance);
-            }
-
+            await using var newer = s.Factory.Services.CreateTenantScope(s.Tenant);
+            var newerRun = Task.Run(async () => await UnitAsync(newer, requestId, attempt: 2), ct);
+            await Task.Delay(TimeSpan.FromSeconds(1), ct); // the newer run's stamp is waiting for the older chunk's row lock
+            Assert.False(newerRun.IsCompleted);
             release.SetResult();
+            var (issuance, refusal, numbers) = await newerRun;
+            Assert.Null(refusal);
+            Assert.Equal([731L], numbers.Select(n => n.Number));
+            Assert.NotNull(issuance);
             await Assert.ThrowsAsync<IssueFencedException>(() => olderRun);
         }
         finally
@@ -534,6 +535,131 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
         var draft = await db.DraftInvoices.AsNoTracking().SingleAsync(d => d.PrebillId == p[0], ct);
         Assert.Equal(draft.Gross, await db.IssuanceAmounts.Where(a => a.IssuanceId == issued.Id).SumAsync(a => a.Gross, ct));
         Assert.Equal(1, await db.IssuanceAmounts.CountAsync(a => a.IssuanceId == issued.Id, ct));
+    }
+
+    /// <summary>
+    /// invoices.md §3.4.3 items i and vi, Fable F3 and F4: the job ends (timed out) while a run is still writing a chunk of Issuance rows.
+    /// Failing the unit waits for the Issuance's row, so the chunk commits first and its rows are deleted with the others: the Issuance
+    /// ends failed with no row, the Pre-bill back to Encaminhada para minuta, the unit refused not-run and the request ended with its count.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task A_job_ending_while_a_chunk_is_written_fails_the_Issuance_without_rows_and_ends_the_request()
+    {
+        var s = await SetupAsync("di_end_chunk");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var diego = s.As("diego.billing");
+        var p = await ForwardedAsync(s, diego, ["Cliente A"]);
+        var job = await IssueAsync(diego, p[0]);
+        var requestId = Guid.Parse(job);
+        var held = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        var holds = 0;
+        s.Checkpoints.At = async (point, id) =>
+        {
+            if (point == IssueCheckpoint.InRows && id == p[0] && Interlocked.Increment(ref holds) == 1)
+            {
+                held.SetResult();
+                await release.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
+            }
+        };
+        try
+        {
+            await using var running = s.Factory.Services.CreateTenantScope(s.Tenant);
+            var run = Task.Run(async () => await UnitAsync(running, requestId, attempt: 1), ct);
+            await held.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
+
+            await using var ending = s.Factory.Services.CreateTenantScope(s.Tenant);
+            var issuer = ending.ServiceProvider.GetServices<LegalDesk.Platform.Jobs.Contracts.IJobHandler>().OfType<DraftInvoiceIssuer>().Single();
+            var end = Task.Run(() => issuer.EndedAsync(new LegalDesk.Platform.Jobs.Contracts.JobEnd(Guid.NewGuid(), requestId, LegalDesk.Platform.Jobs.Contracts.JobOutcome.TimedOut, "timeout"), ct), ct);
+            await Task.Delay(TimeSpan.FromSeconds(1), ct); // waiting for the Issuance's row, which the chunk holds
+            Assert.False(end.IsCompleted);
+            release.SetResult();
+            await end;
+            var (_, refusal, numbers) = await run;
+            Assert.Empty(numbers);
+            Assert.NotNull(refusal);
+        }
+        finally
+        {
+            s.Checkpoints.At = null;
+        }
+
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        var failed = await db.Issuances.AsNoTracking().SingleAsync(i => i.PrebillId == p[0], ct);
+        Assert.Equal((IssuanceState.Failed, "not-finished"), (failed.State, failed.FailureCode));
+        Assert.Equal(0, await db.IssuanceAmounts.CountAsync(a => a.IssuanceId == failed.Id, ct));
+        var request = (await diego.GetFromJsonAsync<JsonObject>($"/api/invoice-jobs/{job}", ct))!;
+        Assert.Equal(("Ended", 0, 1), ((string)request["state"]!, (int)request["issued"]!, (int)request["refused"]!));
+        Assert.Equal(("Refused", "not-run"), ((string)request["units"]![0]!["outcome"]!, (string)request["units"]![0]!["code"]!));
+        var view = await IssueViewAsync(diego, p[0]);
+        Assert.Equal(("ForwardedDraft", 0), ((string)view["state"]!, view["drafts"]!.AsArray().Count));
+    }
+
+    /// <summary>
+    /// invoices.md §3.4.3 item ii, whatever the workers' clocks say (Fable F1): after a Draft numbered on Wednesday 6 January, a worker
+    /// whose clock still reads Tuesday 23:59 dates its unit Tuesday at the start, and the commit re-dates it to Wednesday (the series'
+    /// last date), never leaving a higher number dated earlier; a unit dated Wednesday and resumed by a worker still on Tuesday keeps
+    /// Wednesday, never dated back.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task A_worker_whose_clock_is_behind_never_dates_a_higher_number_earlier_nor_dates_a_unit_back()
+    {
+        var s = await SetupAsync("di_skew");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var diego = s.As("diego.billing");
+        var p = await ForwardedAsync(s, diego, ["Cliente A", "Cliente B", "Cliente C"]);
+        var wednesday = new DateTimeOffset(2027, 1, 6, 0, 0, 30, TimeSpan.FromHours(-3)).ToUniversalTime();
+        var tuesdayLate = new DateTimeOffset(2027, 1, 5, 23, 59, 50, TimeSpan.FromHours(-3)).ToUniversalTime();
+
+        s.Clock.Now = wednesday;
+        await IssueAsync(diego, p[0]);
+        await RunJobsAsync(s);
+
+        s.Clock.Now = tuesdayLate; // a worker behind: its start dates Tuesday
+        await IssueAsync(diego, p[1]);
+        await RunJobsAsync(s);
+
+        s.Clock.Now = wednesday;
+        var failedOnce = 0;
+        s.Checkpoints.At = (point, id) =>
+        {
+            if (point == IssueCheckpoint.AfterSave && id == p[2] && Interlocked.Exchange(ref failedOnce, 1) == 0)
+            {
+                s.Clock.Now = tuesdayLate; // the unit dated Wednesday is resumed by a worker still on Tuesday
+                throw new InvalidOperationException("simulated: the commit fails once, the unit resumes");
+            }
+
+            return Task.CompletedTask;
+        };
+        try
+        {
+            await IssueAsync(diego, p[2]);
+            await RunJobsAsync(s);
+        }
+        finally
+        {
+            s.Checkpoints.At = null;
+        }
+
+        var drafts = new List<(long Number, string Date)>();
+        foreach (var prebill in p)
+        {
+            var draft = (await IssueViewAsync(diego, prebill))["drafts"]![0]!;
+            drafts.Add(((long)draft["number"]!, (string)draft["issueDate"]!));
+        }
+
+        Assert.Equal([(731L, "2027-01-06"), (732L, "2027-01-06"), (733L, "2027-01-06")], drafts);
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        var issuances = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Issuances.AsNoTracking()
+            .Where(i => i.State == IssuanceState.Done).ToDictionaryAsync(i => i.PrebillId, ct);
+        Assert.Null(issuances[p[0]].RedatedAt);
+        Assert.NotNull(issuances[p[1]].RedatedAt); // Tuesday → Wednesday at its commit
+        Assert.Null(issuances[p[2]].RedatedAt);    // kept Wednesday when resumed on Tuesday
+        var series = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().InvoiceSeries.AsNoTracking().SingleAsync(ct);
+        Assert.Equal(new DateOnly(2027, 1, 6), series.LastIssueDate);
     }
 
     /// <summary>
@@ -663,8 +789,23 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
         var evening = new DateTimeOffset(2027, 1, 5, 23, 59, 0, TimeSpan.FromHours(-3)).ToUniversalTime();
         s.Clock.Now = evening;
         var commits = 0;
-        s.Checkpoints.At = (point, _) =>
+        var inFlight = new HashSet<Guid>();
+        var overlap = 0;
+        s.Checkpoints.At = (point, id) =>
         {
+            lock (inFlight)
+            {
+                if (point == IssueCheckpoint.BeforeRows)
+                {
+                    inFlight.Add(id);
+                    overlap = Math.Max(overlap, inFlight.Count);
+                }
+                else if (point == IssueCheckpoint.AfterCommit)
+                {
+                    inFlight.Remove(id);
+                }
+            }
+
             if (point == IssueCheckpoint.AfterCommit && Interlocked.Increment(ref commits) == 10)
             {
                 s.Clock.Now = evening.AddMinutes(2);
@@ -701,6 +842,9 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
         }
 
         Assert.Equal([new DateOnly(2027, 1, 5), new DateOnly(2027, 1, 6)], drafts.Select(d => d.IssueDate).Distinct().Order());
+        Assert.True(overlap >= 2, "The two jobs never had units in flight at the same time.");
+        Assert.True(await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Issuances.AnyAsync(i => i.RedatedAt != null, ct),
+            "No unit was in flight when the day turned: the re-date was not exercised.");
     }
 
     /// <summary>Runs one unit of the request directly, as a job run of <paramref name="attempt"/> would.</summary>
@@ -1206,7 +1350,14 @@ public sealed class DraftInvoiceApiTests(DatabaseFixture database)
     /// <summary>Fixed at <see cref="Now"/> unless a test moves it (the midnight cases).</summary>
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
-        public DateTimeOffset Now { get; set; } = now;
+        private long ticks = now.UtcTicks;
+
+        /// <summary>Read and written atomically (checkpoint threads move it while both jobs read it), always in UTC.</summary>
+        public DateTimeOffset Now
+        {
+            get => new(Interlocked.Read(ref ticks), TimeSpan.Zero);
+            set => Interlocked.Exchange(ref ticks, value.UtcTicks);
+        }
 
         public override DateTimeOffset GetUtcNow() => Now;
     }

@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 {
     [DbContext(typeof(BillingDbContext))]
-    [Migration("20261205033537_IssueRunFence")]
+    [Migration("20261205051048_IssueRunFence")]
     partial class IssueRunFence
     {
         /// <inheritdoc />
@@ -1754,6 +1754,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("kind");
+
+                    b.Property<DateOnly?>("LastIssueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("last_issue_date");
 
                     b.Property<long?>("LastNumber")
                         .HasColumnType("bigint")

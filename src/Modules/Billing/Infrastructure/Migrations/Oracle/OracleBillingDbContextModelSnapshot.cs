@@ -1776,6 +1776,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(20)")
                         .HasColumnName("KIND");
 
+                    b.Property<string>("LastIssueDate")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("LAST_ISSUE_DATE");
+
                     b.Property<long?>("LastNumber")
                         .HasColumnType("NUMBER(19)")
                         .HasColumnName("LAST_NUMBER");

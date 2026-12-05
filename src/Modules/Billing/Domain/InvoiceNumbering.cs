@@ -63,6 +63,22 @@ public sealed class InvoiceNumberingSeries : IVersioned
     /// <summary>The highest number issued in this series (here or in the legacy system), null when none: the floor of <see cref="NextNumber"/>.</summary>
     public long? HighestIssued { get; private set; }
 
+    /// <summary>
+    /// The latest issue date of a document numbered in this series by the platform, null before the first (invoices.md §3.4.3 item ii):
+    /// written with the numbers, under the series lock. A unit dated earlier is re-dated to it, so along the series a higher number never
+    /// has an earlier date, whatever each worker's clock says.
+    /// </summary>
+    public DateOnly? LastIssueDate { get; private set; }
+
+    /// <summary>Raises <see cref="LastIssueDate"/> to <paramref name="issueDate"/> (never lowers it).</summary>
+    internal void Dated(DateOnly issueDate)
+    {
+        if (LastIssueDate is not { } last || issueDate > last)
+        {
+            LastIssueDate = issueDate;
+        }
+    }
+
     /// <summary>Printed and exported before the number ("SP-"), never part of its uniqueness.</summary>
     public string? Prefix { get; private set; }
 

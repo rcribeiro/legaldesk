@@ -30,6 +30,15 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 type: "integer",
                 nullable: false,
                 defaultValue: 0);
+
+            migrationBuilder.AddColumn<DateOnly>(
+                name: "last_issue_date",
+                table: "invoice_series",
+                type: "date",
+                nullable: true);
+
+            // The series' high-water date starts at the latest Draft numbered in it (invoices.md §3.4.3 item ii); ISO text on Oracle sorts as dates.
+            migrationBuilder.Sql("UPDATE invoice_series SET last_issue_date = (SELECT MAX(d.issue_date) FROM draft_invoice d WHERE d.series_id = invoice_series.id)");
         }
 
         /// <inheritdoc />
@@ -46,6 +55,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
             migrationBuilder.DropColumn(
                 name: "run_attempt",
                 table: "issuance");
+
+            migrationBuilder.DropColumn(
+                name: "last_issue_date",
+                table: "invoice_series");
         }
     }
 }

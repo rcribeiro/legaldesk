@@ -1752,6 +1752,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("kind");
 
+                    b.Property<DateOnly?>("LastIssueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("last_issue_date");
+
                     b.Property<long?>("LastNumber")
                         .HasColumnType("bigint")
                         .HasColumnName("last_number");

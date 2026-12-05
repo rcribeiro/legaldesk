@@ -79,8 +79,9 @@ internal static class PrebillLocks
         });
 
     /// <summary>
-    /// Oracle only: takes one row of <paramref name="table"/> (<c>PREBILL</c> or <c>ISSUANCE</c>) by its id, waiting at most 5 s
-    /// (ORA-30006 is <see cref="PrebillBusyException"/> through <see cref="GuardAsync"/>).
+    /// Oracle only: takes one row of <paramref name="table"/> (<c>PREBILL</c> or <c>ISSUANCE</c>) by its id, waiting at most 5 s. A wait
+    /// that times out throws the provider's ORA-30006; callers inside <see cref="GuardAsync"/> get <see cref="PrebillBusyException"/>,
+    /// others (the issue job's resume stamp) let it be a technical failure on purpose.
     /// </summary>
     public static async Task OracleWaitAsync(BillingDbContext db, string table, Guid id, CancellationToken ct)
     {

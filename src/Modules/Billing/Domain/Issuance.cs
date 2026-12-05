@@ -79,9 +79,6 @@ public sealed class Issuance
         RunAttempt = runAttempt,
     };
 
-    /// <summary>A run resumes a <c>preparing</c> Issuance a dead or stopped run left: from now on only it may write the Issuance's rows.</summary>
-    internal void Stamp(int runAttempt) => RunAttempt = runAttempt;
-
     /// <summary>
     /// The commit found the day changed since the start (a unit across midnight, or resumed the next day): the Issuance takes the day
     /// its numbers will be taken on, so a higher number never has an earlier date in its series (invoices.md §3.3, §3.4.3 item ii).
@@ -514,18 +511,6 @@ public sealed class IssueRequest
 
     internal void Running() => State = IssueRequestState.Running;
 
-    internal void Count(IssueUnitOutcome outcome)
-    {
-        if (outcome == IssueUnitOutcome.Issued)
-        {
-            Issued++;
-        }
-        else if (outcome == IssueUnitOutcome.Refused)
-        {
-            Refused++;
-        }
-    }
-
     internal void Finish(DateTimeOffset now)
     {
         State = IssueRequestState.Done;
@@ -574,8 +559,6 @@ public sealed class IssueRequestUnit
 
     /// <summary>Starts of one unit before it is refused <c>failed</c>.</summary>
     public const int MaxAttempts = 3;
-
-    internal void Starting() => Attempts++;
 
     internal static IssueRequestUnit Create(Guid requestId, int seq, Guid prebillId, int prebillVersion, string? dueDates) => new()
     {

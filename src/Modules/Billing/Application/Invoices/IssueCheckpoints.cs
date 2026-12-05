@@ -27,6 +27,12 @@ internal static class IssueCheckpoint
 
     /// <summary>A chunk of Issuance rows about to be written (step 3), outside any Pre-bill lock.</summary>
     public const string BeforeRows = "before-rows";
+
+    /// <summary>A chunk of Issuance rows written under its fence, not yet committed: the Issuance's row is held.</summary>
+    public const string InRows = "in-rows";
+
+    /// <summary>A failing unit holds the Pre-bill's header and the Issuance's row, before its rows are deleted.</summary>
+    public const string FailLocked = "fail-locked";
 }
 
 internal sealed class NoIssueCheckpoints : IIssueCheckpoints

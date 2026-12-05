@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleBillingDbContext))]
-    [Migration("20261205033541_IssueRunFence")]
+    [Migration("20261205051051_IssueRunFence")]
     partial class IssueRunFence
     {
         /// <inheritdoc />
@@ -1778,6 +1778,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasMaxLength(20)
                         .HasColumnType("NVARCHAR2(20)")
                         .HasColumnName("KIND");
+
+                    b.Property<string>("LastIssueDate")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("LAST_ISSUE_DATE");
 
                     b.Property<long?>("LastNumber")
                         .HasColumnType("NUMBER(19)")
