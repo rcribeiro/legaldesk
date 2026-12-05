@@ -9,6 +9,7 @@ using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.TestSupport;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -653,13 +654,14 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
 
         // The timeout path: totals that take longer than their limit answer "unavailable" (200), and the answer is kept briefly, so
         // asking again doesn't run the aggregate again; never kept as totals.
-        var limit = PrebillService.LineFilterTimeout;
-        PrebillService.LineFilterTimeout = TimeSpan.FromTicks(1);
-        try
+        // On a host of its own whose limit is one tick, so no other test's totals are touched.
+        await using (var slowHost = api.WithWebHostBuilder(b => b.ConfigureTestServices(services => services.AddSingleton(new PrebillLineFilterOptions { Timeout = TimeSpan.FromTicks(1) }))))
         {
-            var slow = await MeasureAsync(admin, totals, "lines-summary", $"/api/prebills/{id}/lines/summary?f=value:lt:375", ct);
+            var slowAdmin = slowHost.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+            Assert.Equal(HttpStatusCode.OK, (await slowAdmin.GetAsync("/api/me/access", ct)).StatusCode);
+            var slow = (await slowAdmin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/lines/summary?f=value:lt:375", ct))!;
             Assert.True((bool)slow["unavailable"]!);
-            var (repeat, commands) = await admin.CountedGetAsync($"/api/prebills/{id}/lines/summary?f=value:lt:375", ct);
+            var (repeat, commands) = await slowAdmin.CountedGetAsync($"/api/prebills/{id}/lines/summary?f=value:lt:375", ct);
             using (repeat)
             {
                 Assert.True((bool)JsonNode.Parse(await repeat.Content.ReadAsStringAsync(ct))!["unavailable"]!);
@@ -667,10 +669,10 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
 
             Assert.True(commands <= 2, $"A kept 'unavailable' ran {commands} commands.");
         }
-        finally
-        {
-            PrebillService.LineFilterTimeout = limit;
-        }
+
+        // "Editado no campo" counts toward the cap of 20 conditions.
+        var many = string.Concat(Enumerable.Range(0, 20).Select(n => "&f=edited:eq:true")) + "&f=changedFields:in:day";
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1{many}", ct)).StatusCode);
     }
 
     private const int PrebillNavPage = 400;

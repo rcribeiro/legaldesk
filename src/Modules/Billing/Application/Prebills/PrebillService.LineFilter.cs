@@ -20,7 +20,7 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 internal sealed partial class PrebillService
 {
     /// <summary>The statement timeout of a filtered totals row (ux-v2 §11): a slower filter answers "unavailable; refine it".</summary>
-    public static TimeSpan LineFilterTimeout { get; internal set; } = TimeSpan.FromSeconds(5);
+    private TimeSpan LineFilterTimeout => filterOptions.Timeout;
 
     /// <summary>The field "Editada no campo" (ux-v2 §6): <c>changedFields:in|notIn:day,narrative…</c>, one condition over the line's bit mask.</summary>
     public const string ChangedFieldsName = "changedFields";
@@ -134,6 +134,12 @@ internal sealed partial class PrebillService
                 also.Add(changed.Test);
                 alsoKeys.Add(changed.Key);
             }
+        }
+
+        // "Editado no campo" counts toward the platform's cap on conditions like any other.
+        if (conditions.Count + also.Count > ListFields<PrebillLine>.MaxConditions)
+        {
+            found.Add(new("f", "too-many-conditions", $"At most {ListFields<PrebillLine>.MaxConditions} conditions."));
         }
 
         if (!LineFields(prebillId, true).TryParse(sort, conditions, out var criteria, out var listProblems))
@@ -353,3 +359,10 @@ public sealed record LineQuery(
 
 /// <summary>A lines request's sort, conditions and join as sent.</summary>
 public sealed record LineQuerySource(string? Sort, string[] F, string? Join);
+
+/// <summary>The entries filter's limits (ux-v2 §11), one per host; tests lower the timeout on their own host only.</summary>
+public sealed class PrebillLineFilterOptions
+{
+    /// <summary>How long the filtered totals may take before they answer "unavailable".</summary>
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(5);
+}

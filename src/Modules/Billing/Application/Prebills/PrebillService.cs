@@ -20,7 +20,7 @@ internal sealed partial class PrebillService(
     BillingDbContext db, IClientDirectory clients, IMatterDirectory matters, IPersonDirectory persons, IPrebillItems items, IProfessionalDirectory professionals,
     ICategoryDirectory categories, BillingClock clock, IPrebillItemProgress itemProgress,
     LegalDesk.Platform.Tenancy.Contracts.Caching.BoundedCache<PrebillLineSummaries> summaries, LegalDesk.Platform.Tenancy.Contracts.ITenantContext tenant,
-    LegalDesk.Platform.Tenancy.Contracts.ITenantScopeFactory scopes)
+    LegalDesk.Platform.Tenancy.Contracts.ITenantScopeFactory scopes, PrebillLineFilterOptions filterOptions)
 {
     /// <summary>The Tenant's Pre-bill numbers (<c>billing_counter</c>).</summary>
     public const string NumberKey = "prebill";

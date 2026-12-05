@@ -101,6 +101,7 @@ public static class BillingModule
 
         // Pre-bills and their batches (ADR-0047, ADR-0055; docs/specs/prebill-emission.md §3.10). Emission itself is plan step 7.
         services.AddScoped<Application.Prebills.PrebillService>();
+        services.TryAddSingleton(new Application.Prebills.PrebillLineFilterOptions());
         services.AddScoped<Application.Prebills.PrebillInstructions>();
         services.AddScoped<Application.Prebills.PrebillExports>();
         services.AddListExportSource<Api.PrebillExportSource>();
