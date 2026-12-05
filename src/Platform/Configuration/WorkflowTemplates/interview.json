@@ -1,0 +1,545 @@
+{
+  "$schema": "./workflow-template-interview.schema.json",
+  "version": 2,
+  "pending": {
+    "prebill-batches.skip-review": "prebill-batches.md plan step 12",
+    "time-entries.write-off": "prebill-review.md plan step 9",
+    "invoices.issue": "invoices.md plan step 4",
+    "invoices.send": "invoices.md plan step 6",
+    "invoices.reissue": "invoices.md plan step 7",
+    "invoices.cancel": "invoices.md plan step 7",
+    "payments.*": "receivables plan (M6)",
+    "receivables.*": "receivables plan (M6)"
+  },
+  "questions": [
+    {
+      "key": "generates",
+      "text": {
+        "pt-BR": "Quem gera as pré-faturas?",
+        "en": "Who generates prebills?",
+        "es": "¿Quién genera las prefacturas?"
+      },
+      "pendingNote": null,
+      "pendingKeys": [],
+      "answers": [
+        {
+          "key": "billing-staff",
+          "text": {
+            "pt-BR": "A equipe de faturamento",
+            "en": "The billing staff",
+            "es": "El equipo de facturación"
+          },
+          "explanation": {
+            "pt-BR": "Uma equipe dedicada gera e emite; os sócios revisam.",
+            "en": "A dedicated team generates and issues; partners review.",
+            "es": "Un equipo dedicado genera y emite; los socios revisan."
+          },
+          "template": "centralized-billing",
+          "adjustments": {}
+        },
+        {
+          "key": "lawyers",
+          "text": {
+            "pt-BR": "Os próprios advogados e sócios",
+            "en": "The lawyers and partners themselves",
+            "es": "Los propios abogados y socios"
+          },
+          "explanation": {
+            "pt-BR": "Quem trabalha nos casos também fatura.",
+            "en": "Whoever works the matters also bills them.",
+            "es": "Quien trabaja en los asuntos también factura."
+          },
+          "template": "small-firm",
+          "adjustments": {}
+        }
+      ]
+    },
+    {
+      "key": "reviews",
+      "text": {
+        "pt-BR": "Quem revisa a pré-fatura de cada caso?",
+        "en": "Who reviews each matter's prebill?",
+        "es": "¿Quién revisa la prefactura de cada asunto?"
+      },
+      "pendingNote": null,
+      "pendingKeys": [],
+      "answers": [
+        {
+          "key": "partners",
+          "text": {
+            "pt-BR": "Sócios e gestores (Sócio revisor, Gerente jurídico, Coordenador)",
+            "en": "Partners and managers (Reviewing partner, Practice group leader, Supervising attorney)",
+            "es": "Socios y gestores (Socio revisor, Gerente jurídico, Coordinador)"
+          },
+          "explanation": {
+            "pt-BR": "O advogado não revisa pré-faturas.",
+            "en": "Lawyers don't review prebills.",
+            "es": "El abogado no revisa prefacturas."
+          },
+          "template": null,
+          "adjustments": {
+            "centralized-billing": [],
+            "small-firm": [
+              {
+                "profile": "lawyer",
+                "add": [],
+                "remove": [
+                  "prebills.review-own",
+                  "prebills.review-edit",
+                  "prebills.lower-total",
+                  "prebills.raise-total",
+                  "prebills.delegate"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "key": "matter-lawyers",
+          "text": {
+            "pt-BR": "O advogado ou sócio responsável pelo caso",
+            "en": "The responsible lawyer or partner",
+            "es": "El abogado o socio responsable del asunto"
+          },
+          "explanation": {
+            "pt-BR": "Cada um revisa só os casos em que está na revisão.",
+            "en": "Each reviews only the matters they are routed to.",
+            "es": "Cada uno revisa solo los asuntos en los que está en la revisión."
+          },
+          "template": null,
+          "adjustments": {
+            "centralized-billing": [
+              {
+                "profile": "lawyer",
+                "add": [
+                  "prebills.review-own",
+                  "time-entries.view-billing",
+                  "time-entries.billing-review",
+                  "time-entries.edit-billable-time",
+                  "time-entries.edit-narrative",
+                  "time-entries.set-billable",
+                  "time-entries.transfer",
+                  "time-entries.edit-day",
+                  "time-entries.record-on-review",
+                  "time-entries.change-activity-type",
+                  "time-entries.write-off",
+                  "time-entries.edit-productive-time"
+                ],
+                "remove": []
+              }
+            ],
+            "small-firm": [
+              {
+                "profile": "lawyer",
+                "add": [],
+                "remove": [
+                  "prebills.review-edit"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "key": "any-lawyer",
+          "text": {
+            "pt-BR": "Qualquer advogado ou sócio",
+            "en": "Any lawyer or partner",
+            "es": "Cualquier abogado o socio"
+          },
+          "explanation": {
+            "pt-BR": "Qualquer advogado pode revisar qualquer pré-fatura.",
+            "en": "Any lawyer may review any prebill.",
+            "es": "Cualquier abogado puede revisar cualquier prefactura."
+          },
+          "template": null,
+          "adjustments": {
+            "centralized-billing": [
+              {
+                "profile": "lawyer",
+                "add": [
+                  "prebills.review-own",
+                  "time-entries.view-billing",
+                  "time-entries.billing-review",
+                  "time-entries.edit-billable-time",
+                  "time-entries.edit-narrative",
+                  "time-entries.set-billable",
+                  "time-entries.transfer",
+                  "time-entries.edit-day",
+                  "time-entries.record-on-review",
+                  "time-entries.change-activity-type",
+                  "time-entries.write-off",
+                  "time-entries.edit-productive-time",
+                  "prebills.review-edit",
+                  "prebills.view"
+                ],
+                "remove": []
+              }
+            ],
+            "small-firm": []
+          }
+        }
+      ]
+    },
+    {
+      "key": "reviewRequired",
+      "text": {
+        "pt-BR": "Toda pré-fatura precisa ser revisada antes da fatura?",
+        "en": "Must every prebill be reviewed before invoicing?",
+        "es": "¿Toda prefactura debe revisarse antes de facturar?"
+      },
+      "pendingNote": {
+        "pt-BR": "Vale quando a dispensa de revisão estiver disponível.",
+        "en": "Takes effect when skipping review becomes available.",
+        "es": "Vale cuando la omisión de revisión esté disponible."
+      },
+      "pendingKeys": [
+        "prebill-batches.skip-review"
+      ],
+      "answers": [
+        {
+          "key": "yes",
+          "text": {
+            "pt-BR": "Sim, sempre; só o Administrador pode dispensar",
+            "en": "Yes, always; only the Administrator may skip it",
+            "es": "Sí, siempre; solo el Administrador puede omitirla"
+          },
+          "explanation": {
+            "pt-BR": "Nenhum outro perfil dispensa a revisão.",
+            "en": "No other role can skip review.",
+            "es": "Ningún otro perfil omite la revisión."
+          },
+          "template": null,
+          "adjustments": {
+            "centralized-billing": [
+              {
+                "profile": "billing-clerk",
+                "add": [],
+                "remove": [
+                  "prebill-batches.skip-review"
+                ]
+              }
+            ],
+            "small-firm": [
+              {
+                "profile": "partner",
+                "add": [],
+                "remove": [
+                  "prebill-batches.skip-review"
+                ]
+              },
+              {
+                "profile": "lawyer",
+                "add": [],
+                "remove": [
+                  "prebill-batches.skip-review"
+                ]
+              },
+              {
+                "profile": "billing-clerk",
+                "add": [],
+                "remove": [
+                  "prebill-batches.skip-review"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "key": "optional",
+          "text": {
+            "pt-BR": "Não, quem gera pode dispensar a revisão",
+            "en": "No, whoever generates may skip review",
+            "es": "No, quien genera puede omitir la revisión"
+          },
+          "explanation": {
+            "pt-BR": "Quem gera um lote pode mandá-lo direto para faturar.",
+            "en": "Whoever generates a batch may send it straight to billing.",
+            "es": "Quien genera un lote puede enviarlo directo a facturar."
+          },
+          "template": null,
+          "adjustments": {
+            "centralized-billing": [
+              {
+                "profile": "billing-clerk",
+                "add": [
+                  "prebill-batches.skip-review"
+                ],
+                "remove": []
+              },
+              {
+                "profile": "billing-admin",
+                "add": [
+                  "prebill-batches.skip-review"
+                ],
+                "remove": []
+              }
+            ],
+            "small-firm": [
+              {
+                "profile": "partner",
+                "add": [
+                  "prebill-batches.skip-review"
+                ],
+                "remove": []
+              },
+              {
+                "profile": "lawyer",
+                "add": [
+                  "prebill-batches.skip-review"
+                ],
+                "remove": []
+              },
+              {
+                "profile": "billing-clerk",
+                "add": [
+                  "prebill-batches.skip-review"
+                ],
+                "remove": []
+              },
+              {
+                "profile": "billing-admin",
+                "add": [
+                  "prebill-batches.skip-review"
+                ],
+                "remove": []
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "key": "issues",
+      "text": {
+        "pt-BR": "Quem emite minutas e faturas?",
+        "en": "Who issues draft invoices and invoices?",
+        "es": "¿Quién emite borradores y facturas?"
+      },
+      "pendingNote": null,
+      "pendingKeys": [],
+      "answers": [
+        {
+          "key": "billing-staff",
+          "text": {
+            "pt-BR": "A equipe de faturamento",
+            "en": "The billing staff",
+            "es": "El equipo de facturación"
+          },
+          "explanation": {
+            "pt-BR": "Sócios e advogados encaminham; o faturamento emite.",
+            "en": "Partners and lawyers forward; billing staff issue.",
+            "es": "Socios y abogados envían; facturación emite."
+          },
+          "template": null,
+          "adjustments": {
+            "centralized-billing": [],
+            "small-firm": [
+              {
+                "profile": "partner",
+                "add": [],
+                "remove": [
+                  "draft-invoices.issue",
+                  "draft-invoices.approve",
+                  "draft-invoices.cancel",
+                  "invoices.issue",
+                  "invoices.send",
+                  "invoices.reissue",
+                  "invoices.cancel"
+                ]
+              },
+              {
+                "profile": "lawyer",
+                "add": [],
+                "remove": [
+                  "draft-invoices.issue",
+                  "draft-invoices.approve",
+                  "draft-invoices.cancel",
+                  "invoices.issue",
+                  "invoices.send"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "key": "partners",
+          "text": {
+            "pt-BR": "Os sócios",
+            "en": "Partners",
+            "es": "Los socios"
+          },
+          "explanation": {
+            "pt-BR": "O advogado encaminha; o sócio emite.",
+            "en": "Lawyers forward; partners issue.",
+            "es": "El abogado envía; el socio emite."
+          },
+          "template": null,
+          "adjustments": {
+            "centralized-billing": [
+              {
+                "profile": "partner",
+                "add": [
+                  "invoices.view",
+                  "prebills.view",
+                  "prebills.forward",
+                  "draft-invoices.issue",
+                  "draft-invoices.approve",
+                  "invoices.issue",
+                  "invoices.send"
+                ],
+                "remove": []
+              }
+            ],
+            "small-firm": [
+              {
+                "profile": "lawyer",
+                "add": [],
+                "remove": [
+                  "draft-invoices.issue",
+                  "draft-invoices.approve",
+                  "draft-invoices.cancel",
+                  "invoices.issue",
+                  "invoices.send"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "key": "lawyers",
+          "text": {
+            "pt-BR": "Advogados e sócios",
+            "en": "Lawyers and partners",
+            "es": "Abogados y socios"
+          },
+          "explanation": {
+            "pt-BR": "Quem revisa também emite.",
+            "en": "Whoever reviews also issues.",
+            "es": "Quien revisa también emite."
+          },
+          "template": null,
+          "adjustments": {
+            "centralized-billing": [
+              {
+                "profile": "partner",
+                "add": [
+                  "invoices.view",
+                  "prebills.view",
+                  "prebills.forward",
+                  "draft-invoices.issue",
+                  "draft-invoices.approve",
+                  "invoices.issue",
+                  "invoices.send"
+                ],
+                "remove": []
+              },
+              {
+                "profile": "lawyer",
+                "add": [
+                  "invoices.view",
+                  "prebills.view",
+                  "prebills.forward",
+                  "draft-invoices.issue",
+                  "draft-invoices.approve",
+                  "invoices.issue",
+                  "invoices.send"
+                ],
+                "remove": []
+              }
+            ],
+            "small-firm": []
+          }
+        }
+      ]
+    },
+    {
+      "key": "finance",
+      "text": {
+        "pt-BR": "Os advogados e sócios também vão registrar recebimentos e fazer a cobrança?",
+        "en": "Will lawyers and partners also record payments and handle collections?",
+        "es": "¿Los abogados y socios también registrarán cobros y harán la cobranza?"
+      },
+      "pendingNote": {
+        "pt-BR": "Vale quando recebimentos e cobrança estiverem disponíveis.",
+        "en": "Takes effect when payments and collections become available.",
+        "es": "Vale cuando cobros y cobranza estén disponibles."
+      },
+      "pendingKeys": [
+        "payments.*",
+        "receivables.*"
+      ],
+      "answers": [
+        {
+          "key": "no",
+          "text": {
+            "pt-BR": "Não, há equipe financeira",
+            "en": "No, there is finance staff",
+            "es": "No, hay equipo financiero"
+          },
+          "explanation": {
+            "pt-BR": "A equipe financeira cuida dos recebimentos.",
+            "en": "Finance staff handle payments.",
+            "es": "El equipo financiero se ocupa de los cobros."
+          },
+          "template": null,
+          "adjustments": {
+            "centralized-billing": [],
+            "small-firm": []
+          }
+        },
+        {
+          "key": "yes",
+          "text": {
+            "pt-BR": "Sim",
+            "en": "Yes",
+            "es": "Sí"
+          },
+          "explanation": {
+            "pt-BR": "Sócios e advogados também registram recebimentos.",
+            "en": "Partners and lawyers also record payments.",
+            "es": "Socios y abogados también registran cobros."
+          },
+          "template": null,
+          "adjustments": {
+            "centralized-billing": [
+              {
+                "profile": "partner",
+                "add": [
+                  "payments.*",
+                  "receivables.*"
+                ],
+                "remove": []
+              },
+              {
+                "profile": "lawyer",
+                "add": [
+                  "payments.*",
+                  "receivables.*"
+                ],
+                "remove": []
+              }
+            ],
+            "small-firm": [
+              {
+                "profile": "partner",
+                "add": [
+                  "payments.*",
+                  "receivables.*"
+                ],
+                "remove": []
+              },
+              {
+                "profile": "lawyer",
+                "add": [
+                  "payments.*",
+                  "receivables.*"
+                ],
+                "remove": []
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

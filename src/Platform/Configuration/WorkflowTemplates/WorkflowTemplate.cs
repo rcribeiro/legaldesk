@@ -80,6 +80,48 @@ public sealed class WorkflowTemplate
     /// <summary>The non-pending template-eligible Settings and their values.</summary>
     public IReadOnlyDictionary<string, JsonElement> Settings { get; }
 
+    /// <summary>
+    /// The (built-in Profile, Permission) items an interview answer set rather than the file (docs/specs/workflow-templates.md §3.10):
+    /// their baseline is recorded with the <c>interview</c> origin. Empty for a plain template.
+    /// </summary>
+    public IReadOnlySet<(string Profile, string Permission)> InterviewItems { get; private init; } = FrozenSet<(string, string)>.Empty;
+
+    /// <summary>This template with an interview's adjustments applied to its grants (each already in scope, shipped and not a no-op).</summary>
+    public WorkflowTemplate WithAdjustments(IEnumerable<InterviewAdjustment> adjustments)
+    {
+        var grants = Grants.ToDictionary(g => g.Key, g => g.Value.ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+        var items = new HashSet<(string, string)>();
+        foreach (var a in adjustments)
+        {
+            var set = grants[a.Profile];
+            foreach (var p in a.Add)
+            {
+                set.Add(p);
+                items.Add((a.Profile, p));
+            }
+
+            foreach (var p in a.Remove)
+            {
+                set.Remove(p);
+                items.Add((a.Profile, p));
+            }
+        }
+
+        return new WorkflowTemplate(this, grants.ToFrozenDictionary(g => g.Key, g => (IReadOnlySet<string>)g.Value.ToFrozenSet(StringComparer.Ordinal), StringComparer.Ordinal))
+        {
+            InterviewItems = items.ToFrozenSet(),
+        };
+    }
+
+    private WorkflowTemplate(WorkflowTemplate source, IReadOnlyDictionary<string, IReadOnlySet<string>> grants)
+    {
+        File = source.File;
+        Content = source.Content;
+        Scope = source.Scope;
+        Grants = grants;
+        Settings = source.Settings;
+    }
+
     /// <summary>Whether the template grants <paramref name="permission"/> to the built-in Profile <paramref name="builtInKey"/>.</summary>
     public bool Has(string builtInKey, string permission) => Grants.TryGetValue(builtInKey, out var set) && set.Contains(permission);
 
@@ -125,7 +167,7 @@ public sealed class WorkflowTemplateCatalog
         var assembly = typeof(WorkflowTemplateCatalog).Assembly;
         return assembly.GetManifestResourceNames()
             .Where(n => n.StartsWith(ResourcePrefix, StringComparison.Ordinal) && n.EndsWith(".json", StringComparison.Ordinal)
-                && !n.EndsWith(".schema.json", StringComparison.Ordinal))
+                && !n.EndsWith(".schema.json", StringComparison.Ordinal) && n != WorkflowTemplateInterview.ResourceName)
             .Order(StringComparer.Ordinal)
             .Select(n => Read(assembly, n))
             .ToList();

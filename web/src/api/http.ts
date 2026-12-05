@@ -68,9 +68,12 @@ async function send<T>(
 const apiClient = {
   /** GET; pass `signal` to cancel it (an aborted request resolves as a failure with status 0). */
   get: <T>(path: string, signal?: AbortSignal) => send<T>("GET", path, undefined, signal),
-  /** POST; `headers` adds request headers, e.g. an `Idempotency-Key` so a repeated create returns the first result. */
-  post: <T>(path: string, body: unknown = {}, headers?: Record<string, string>) =>
-    send<T>("POST", path, body, undefined, headers),
+  /**
+   * POST; `headers` adds request headers, e.g. an `Idempotency-Key` so a repeated create returns the first result; pass `signal`
+   * to cancel a read sent as a POST (an aborted request resolves as a failure with status 0).
+   */
+  post: <T>(path: string, body: unknown = {}, headers?: Record<string, string>, signal?: AbortSignal) =>
+    send<T>("POST", path, body, signal, headers),
   put: <T>(path: string, body: unknown) => send<T>("PUT", path, body),
   /** DELETE; a 204 (no content) is a success with no data, else `T` is what the API answers. */
   del: <T = void>(path: string) => send<T>("DELETE", path),

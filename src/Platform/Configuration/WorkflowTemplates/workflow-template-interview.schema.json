@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://legaldesk.example/schemas/workflow-template-interview.schema.json",
+  "title": "Workflow Template interview (Assistente de escolha)",
+  "description": "Five questions whose answers pick a Workflow Template and add adjustments to its grants (docs/specs/workflow-templates.md §3.10). Reviewed in a PR like code; every released change increments version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "pending", "questions"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "type": "integer", "minimum": 1 },
+    "pending": {
+      "description": "Keys (or families) the answers name that are not shipped yet, each with what ships them. Left out of plans until they ship.",
+      "type": "object",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "questions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/question" } }
+  },
+  "$defs": {
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "text", "pendingNote", "pendingKeys", "answers"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z][a-zA-Z]+$" },
+        "text": { "$ref": "#/$defs/text" },
+        "pendingNote": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/text" }] },
+        "pendingKeys": { "type": "array", "items": { "$ref": "#/$defs/permission" } },
+        "answers": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/answer" } }
+      }
+    },
+    "answer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "text", "explanation", "template", "adjustments"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z][a-z-]+$" },
+        "text": { "$ref": "#/$defs/text" },
+        "explanation": { "$ref": "#/$defs/text" },
+        "template": { "type": ["string", "null"] },
+        "adjustments": {
+          "description": "Per template key, the grants this answer adds to or removes from built-in Profiles.",
+          "type": "object",
+          "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/grants" } }
+        }
+      }
+    },
+    "grants": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile", "add", "remove"],
+      "properties": {
+        "profile": { "type": "string", "pattern": "^[a-z][a-z-]+$", "not": { "const": "administrator" } },
+        "add": { "type": "array", "items": { "$ref": "#/$defs/permission" }, "uniqueItems": true },
+        "remove": { "type": "array", "items": { "$ref": "#/$defs/permission" }, "uniqueItems": true }
+      }
+    },
+    "permission": { "type": "string", "pattern": "^[a-z][a-z-]*\\.([a-z-]+|\\*)$" },
+    "text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pt-BR", "en", "es"],
+      "properties": {
+        "pt-BR": { "type": "string", "minLength": 1 },
+        "en": { "type": "string", "minLength": 1 },
+        "es": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

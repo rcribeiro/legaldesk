@@ -8,7 +8,11 @@
       "steps": [
         {
           "target": "[data-tour='workflow-template-state']",
-          "title": { "pt-BR": "Modelo aplicado", "en": "Applied template", "es": "Modelo aplicado" },
+          "title": {
+            "pt-BR": "Modelo aplicado",
+            "en": "Applied template",
+            "es": "Modelo aplicado"
+          },
           "body": {
             "pt-BR": "Aqui você vê qual modelo o escritório aplicou, quando e por quem, e quantos ajustes o escritório fez desde então.",
             "en": "See which template your firm applied, when and by whom, and how many adjustments your firm made since.",
@@ -16,8 +20,25 @@
           }
         },
         {
+          "target": "[data-tour='workflow-template-interview']",
+          "title": {
+            "pt-BR": "Responder 5 perguntas",
+            "en": "Answer 5 questions",
+            "es": "Responder 5 preguntas"
+          },
+          "body": {
+            "pt-BR": "Se preferir, responda cinco perguntas sobre quem gera, revisa e emite: o LegalDesk sugere o modelo e os ajustes, e você confere tudo na prévia.",
+            "en": "If you prefer, answer five questions about who generates, reviews and issues: LegalDesk suggests the template and adjustments, and you check everything in the preview.",
+            "es": "Si prefieres, responde cinco preguntas sobre quién genera, revisa y emite: LegalDesk sugiere el modelo y los ajustes, y revisas todo en la vista previa."
+          }
+        },
+        {
           "target": "[data-tour='workflow-template-cards']",
-          "title": { "pt-BR": "Os modelos", "en": "The templates", "es": "Los modelos" },
+          "title": {
+            "pt-BR": "Os modelos",
+            "en": "The templates",
+            "es": "Los modelos"
+          },
           "body": {
             "pt-BR": "Cada cartão diz como o escritório fatura com aquele modelo e quem gera, revisa e emite.",
             "en": "Each card says how your firm bills with that template and who generates, reviews and issues.",
@@ -26,7 +47,11 @@
         },
         {
           "target": "[data-tour='workflow-template-details']",
-          "title": { "pt-BR": "Ver detalhes", "en": "See details", "es": "Ver detalles" },
+          "title": {
+            "pt-BR": "Ver detalhes",
+            "en": "See details",
+            "es": "Ver detalles"
+          },
           "body": {
             "pt-BR": "Abre as permissões de cada perfil no modelo, com os mesmos nomes da tela de Perfis.",
             "en": "Opens each role's permissions in the template, with the same names as the Roles page.",
@@ -35,7 +60,11 @@
         },
         {
           "target": "[data-tour='workflow-template-choose']",
-          "title": { "pt-BR": "Escolher o modelo", "en": "Choose the template", "es": "Elegir el modelo" },
+          "title": {
+            "pt-BR": "Escolher o modelo",
+            "en": "Choose the template",
+            "es": "Elegir el modelo"
+          },
           "body": {
             "pt-BR": "Mostra antes cada alteração; você desmarca o que não quiser e só então aplica.",
             "en": "Shows every change first; you uncheck what you don't want and only then apply.",
@@ -45,7 +74,11 @@
         {
           "target": "[data-tour='workflow-template-custom']",
           "optional": true,
-          "title": { "pt-BR": "Ajustes do escritório", "en": "Firm adjustments", "es": "Ajustes del estudio" },
+          "title": {
+            "pt-BR": "Ajustes do escritório",
+            "en": "Firm adjustments",
+            "es": "Ajustes del estudio"
+          },
           "body": {
             "pt-BR": "O que o escritório mudou à mão, ou trouxe do sistema anterior, começa desmarcado: o modelo só desfaz se você marcar.",
             "en": "What your firm changed by hand, or brought from the previous system, starts unchecked: the template undoes it only if you check it.",
@@ -54,7 +87,11 @@
         },
         {
           "target": "[data-tour='workflow-template-history']",
-          "title": { "pt-BR": "Histórico", "en": "History", "es": "Historial" },
+          "title": {
+            "pt-BR": "Histórico",
+            "en": "History",
+            "es": "Historial"
+          },
           "body": {
             "pt-BR": "Cada aplicação, com quem aplicou, quando, o que foi aplicado e o que foi mantido.",
             "en": "Every application, with who applied it, when, what was applied and what was kept.",
