@@ -53,10 +53,7 @@ internal sealed class PrebillExports(
             query = query.Where(p => p.State == state);
         }
 
-        if (q.Tab == PrebillService.ReviewedTab)
-        {
-            query = query.Where(p => p.State == PrebillState.Reviewed || p.State == PrebillState.ReviewedWithRestrictions);
-        }
+        query = PrebillService.InTab(query, q.Tab);
 
         if (q.ClientId is { } clientId)
         {

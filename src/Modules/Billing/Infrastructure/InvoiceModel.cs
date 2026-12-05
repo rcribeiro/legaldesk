@@ -146,6 +146,7 @@ internal static class InvoiceModel
         invoice.HasIndex(i => new { i.OfficeId, i.IssueDate, i.Id });
         invoice.HasIndex(i => new { i.BillingAttorneyId, i.IssueDate, i.Id });
         invoice.HasIndex(i => new { i.DueDate, i.Id });
+        invoice.HasIndex(i => new { i.Number, i.Id }); // the list sorted by number (§3.4.5), keyset
         invoice.HasIndex(i => new { i.PrebillId, i.Number });
         // One Invoice per Payor of an Issuance: never fires (the header lock and state hold any second issue), a structural guard.
         invoice.HasIndex(i => new { i.IssuanceId, i.PayorPosition }).IsUnique();

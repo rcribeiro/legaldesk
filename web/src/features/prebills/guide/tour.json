@@ -131,6 +131,20 @@
             "en": "Create a spreadsheet of the current filter's pre-bills.",
             "es": "Genera una planilla con las prefacturas del filtro actual."
           }
+        },
+        {
+          "target": "[data-tour='prebills-bulk-issue']",
+          "title": {
+            "pt-BR": "Emitir várias",
+            "en": "Issue many",
+            "es": "Emitir varias"
+          },
+          "body": {
+            "pt-BR": "Na aba Encaminhadas, emite as minutas ou as faturas de todas as pré-faturas do filtro, de uma vez.",
+            "en": "On the Ready to issue tab, issues the draft invoices or invoices of every pre-bill in the filter, at once.",
+            "es": "En la pestaña Enviadas, emite los borradores o las facturas de todas las prefacturas del filtro, de una vez."
+          },
+          "optional": true
         }
       ]
     },

@@ -37,6 +37,7 @@ import {
   type PrebillPage,
   type PrebillRow,
 } from "./api";
+import { BulkIssue } from "./bulk-issue";
 import { CancelPrebillDialog } from "./cancel-dialog";
 import { GenerateDialog } from "./generate-dialog";
 import { prebillMessages } from "./messages";
@@ -96,8 +97,15 @@ export function PrebillsPage() {
   }
   const [reload, setReload] = useState(0);
   const after = cursorStack.current(cursors);
-  const tabQuery = (t: string) =>
-    t === "Mine" ? { tab: "mine-to-review" } : t === "Reviewed" ? { tab: "reviewed" } : { state: t === "All" ? "" : t };
+  // Tabs the API names (prebill-review §3.14, invoices.md §3.4.5); the others are one state, or every one.
+  const TAB_PARAMS: Record<string, string> = {
+    Mine: "mine-to-review",
+    Reviewed: "reviewed",
+    Forwarded: "forwarded",
+    DraftIssued: "draft-issued",
+    Invoiced: "invoiced",
+  };
+  const tabQuery = (t: string) => (TAB_PARAMS[t] ? { tab: TAB_PARAMS[t] } : { state: t === "All" ? "" : t });
   const query = new URLSearchParams(
     Object.entries({
       ...tabQuery(tab),
@@ -115,7 +123,7 @@ export function PrebillsPage() {
   const exportQuery = new URLSearchParams(
     Object.entries({
       state: tab === "InReview" || tab === "Canceled" ? tab : "",
-      tab: tab === "Reviewed" ? "reviewed" : "",
+      tab: tab !== "Mine" ? (TAB_PARAMS[tab] ?? "") : "",
       clientId: values.clientId,
       arrangementId: values.arrangementId,
       batchId: values.batchId,
@@ -153,7 +161,13 @@ export function PrebillsPage() {
           ? shownCounts.canceled
           : tab === "Reviewed"
             ? shownCounts.reviewed
-            : shownCounts.all
+            : tab === "Forwarded"
+              ? shownCounts.forwarded
+              : tab === "DraftIssued"
+                ? shownCounts.draftIssued
+                : tab === "Invoiced"
+                  ? shownCounts.invoiced
+                  : shownCounts.all
     : null;
 
   const [generating, setGenerating] = useState(false);
@@ -296,12 +310,29 @@ export function PrebillsPage() {
                 { value: "Mine", label: r.tabMine, count: shownCounts?.mineToReview },
                 { value: "InReview", label: m.tabInReview, count: shownCounts?.inReview },
                 { value: "Reviewed", label: r.tabReviewed, count: shownCounts?.reviewed },
+                { value: "Forwarded", label: m.tabForwarded, count: shownCounts?.forwarded },
+                { value: "DraftIssued", label: m.tabDraftIssued, count: shownCounts?.draftIssued, tone: "success" },
+                { value: "Invoiced", label: m.tabInvoiced, count: shownCounts?.invoiced, tone: "success" },
                 { value: "Canceled", label: m.tabCanceled, count: shownCounts?.canceled, tone: "neutral" },
                 { value: "All", label: m.tabAll, count: shownCounts?.all },
               ]
             : [{ value: "Mine", label: r.tabMine, count: shownCounts?.mineToReview }]
         }
       />
+
+      {tab === "Forwarded" && shownCounts && (
+        <BulkIssue
+          forwardedInvoice={shownCounts.forwardedInvoice}
+          forwardedDraft={shownCounts.forwardedDraft}
+          filter={{
+            clientId: values.clientId || undefined,
+            arrangementId: values.arrangementId || undefined,
+            batchId: values.batchId || undefined,
+            feesTo: values.feesTo || undefined,
+          }}
+          onChanged={() => setReload((n) => n + 1)}
+        />
+      )}
 
       {result.status === "error" && (
         <ListError message={m.loadError} onClear={() => setParams(new URLSearchParams(), { replace: true })} />

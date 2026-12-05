@@ -46,7 +46,7 @@ internal sealed class DraftInvoiceIssuer(
     public const string IssueDateChanged = "issue-date-changed";
 
     /// <summary>
-    /// The unit's date is more than a day ahead of the database's clock (§3.4.4, review of 4a): a worker whose clock runs far ahead would
+    /// The unit's date is past the database's day 5 minutes from now (§3.4.4, review of 4a): a worker whose clock runs ahead would
     /// otherwise move its series' last issue date forward for good, and every later document of that series would wait for that day.
     /// </summary>
     public const string ClockAhead = "clock-ahead";
@@ -667,7 +667,7 @@ internal sealed class DraftInvoiceIssuer(
         // tomorrow, or into the next month, while the database is still on today.
         if (dated > tenantCalendar.DayOf(databaseNow + ClockAheadTolerance))
         {
-            log.LogError("Issuance {Issuance} of Pre-bill {Prebill}: dated {Dated}, more than a day ahead of the database clock.", issuanceId, prebillId, dated);
+            log.LogError("Issuance {Issuance} of Pre-bill {Prebill}: dated {Dated}, past the database's day 5 minutes from now (this worker's clock runs ahead).", issuanceId, prebillId, dated);
             return new(ClockAhead, []);
         }
 

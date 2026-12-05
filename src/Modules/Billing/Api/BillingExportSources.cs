@@ -160,7 +160,8 @@ internal sealed class PrebillExportSource(PrebillExports exports) : IListExportS
     {
         var q = new ListQueryString(query);
         var prebills = new PrebillQuery(q.Enum<PrebillState>("state"), q.Id("clientId"), q.Id("arrangementId"), q.Id("batchId"), q.Id("billingAttorneyId"),
-            q.Date("feesTo"), null, 1, Tab: q.Text("tab") == PrebillService.ReviewedTab ? PrebillService.ReviewedTab : null);
+            q.Date("feesTo"), null, 1, Tab: q.Text("tab") is PrebillService.ReviewedTab or PrebillService.ForwardedTab or PrebillService.DraftIssuedTab
+                or PrebillService.InvoicedTab ? q.Text("tab") : null);
         if (q.Problems.Count > 0)
         {
             return ListExportPlan.Invalid(q.Problems);
@@ -310,5 +311,38 @@ internal static class PrebillExportVisibility
         return visible
             ? null
             : ListExportPlan.Invalid([new ListProblem(prebillId is null ? "batchId" : "prebillId", "prebill-not-visible", "Your profile doesn't allow seeing this prebill.")]);
+    }
+}
+
+/// <summary>
+/// Invoices as an Export (docs/specs/invoices.md §3.4.5): the query string of <c>GET /api/invoices</c> (tab, sort, filters). Who sees which
+/// Invoice is the list's rule (§3.13), so the source declares no Permission and the rows are the ones the screen shows that User.
+/// </summary>
+internal sealed class InvoiceExportSource(Application.Invoices.InvoiceService service) : IListExportSource
+{
+    public string Key => "invoices";
+
+    public string FileStem => "faturas";
+
+    public IReadOnlyDictionary<string, string> Names { get; } =
+        new Dictionary<string, string> { ["pt-BR"] = "Faturas", ["en"] = "Invoices", ["es"] = "Facturas" };
+
+    public IReadOnlyList<string> Permissions => [];
+
+    public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
+    {
+        var q = new ListQueryString(query);
+        if (!Application.Invoices.InvoiceService.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems) || q.Problems.Count > 0)
+        {
+            return ListExportPlan.Invalid([.. problems, .. q.Problems]);
+        }
+
+        var who = new Actor(actor.Login, actor.Permissions);
+        if (Application.Invoices.InvoiceService.NotPermitted(criteria, who) is { Count: > 0 } refused)
+        {
+            return ListExportPlan.Invalid(refused);
+        }
+
+        return new(await service.ExportAsync(new Application.Invoices.InvoiceQuery(InvoiceEndpoints.Tab(q.Text("tab")), null, 1), criteria, who, cancellationToken), []);
     }
 }

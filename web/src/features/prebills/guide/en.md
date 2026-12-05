@@ -11,6 +11,8 @@ Under **Billing › Pre-bills**, the tabs separate the pre-bills, each with its 
 - **My reviews**: the pre-bills, not canceled, where you review or reviewed a matter, also after you mark it done. It shows for users with the permission **Review my matters on prebills**. Users who can't see every pre-bill see only this tab.
 - **In review**: those with matters still in review (the list opens on it).
 - **Reviewed**: those with every matter done, with or without restrictions.
+- **Ready to issue**: those released for draft invoice or to invoice, waiting to be issued. On this tab, **Issue…** issues many at once ([see how](#issue-many-pre-bills-at-once)).
+- **Draft invoice issued** and **Invoiced**: those that already have draft invoices or [invoices](/invoices).
 - **Canceled** and **All**.
 
 Filter by client, arrangement or **Period through**; [generate new pre-bills](#generate-pre-bills) with **Generate pre-bills** and [export](#export) the list with **Export** (on every tab but **My reviews**). Click a pre-bill's number to open it.
@@ -333,6 +335,10 @@ When a reviewed pre-bill doesn't need a draft, **Release to invoice** makes it *
 - **Recall** also takes a pre-bill ready to invoice back to **Returned for changes**, with an instruction of what to change.
 
 An invoice number is final, and in a series a higher number never has an earlier issue date. Invoices are dated the day they are issued, by the server's clock (in the last few minutes before midnight, an invoice may already take the next day, when its series has already numbered that day). If the day turns while they are being issued, they take the new day, but an invoice currently never moves into the next month: then the issue is refused, without using a number, and you just issue again in the new month. An invoiced pre-bill can't be canceled.
+
+### Issue many pre-bills at once
+
+On the list's **Ready to issue** tab, filter the pre-bills (by client, arrangement, batch or period) and choose **Issue…**. The dialog shows how many are ready to invoice and how many are ready for draft invoice; choose **Invoices** or **Draft invoices** and confirm. Exactly the pre-bills the dialog counted are issued: if someone releases or recalls a pre-bill meanwhile, the issue doesn't start, the counts are updated and you check them before issuing again. Up to 5,000 pre-bills fit at once; for more, filter and issue in parts. The issue runs in the background and the bar says, at the end, how many were issued and how many refused; open a refused one to see why.
 
 ## Who can
 

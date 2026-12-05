@@ -48,6 +48,8 @@ type Series = {
   prefix: string | null;
   active: boolean;
   migrated: boolean;
+  /** Its range overlaps another invoice series of its office (a Pre-load against a series added here). */
+  overlaps: boolean;
   reserved: ReservedRange[];
 };
 type HistoryRow = { id: string; occurredAt: string; changedBy: string; action: string; detail: string | null };
@@ -394,6 +396,11 @@ export function InvoiceSeriesPage() {
                         className="ml-1 align-middle text-muted-foreground"
                         label={m.migrated}
                       />
+                    )}
+                    {s.overlaps && (
+                      <span className="ml-2" title={m.overlapsHelp}>
+                        <Badge tone="danger">{m.overlaps}</Badge>
+                      </span>
                     )}
                   </Td>
                   <Td className="py-1.5 text-right font-mono font-semibold">{show(s.nextNumber, s.prefix)}</Td>

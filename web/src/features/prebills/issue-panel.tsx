@@ -31,7 +31,7 @@ type IssueView = {
   adjustedAt: string | null;
   lastIssue: { requestId: string; requestState: string; outcome: string; code: string | null } | null;
   drafts: { id: string; number: number; prefix: string | null; state: string; payorName: string | null }[];
-  /** Its Invoices (invoices.md §3.4.4); the Faturas page comes with plan step 4b-2, so they are listed, not linked. */
+  /** Its Invoices (invoices.md §3.4.4), each linked to its page (§3.4.5). */
   invoices: { id: string; number: number; prefix: string | null; state: string; payorName: string | null }[];
 };
 
@@ -336,9 +336,14 @@ export function IssuePanel({
           <span className="flex flex-wrap items-center gap-2" data-testid="prebill-invoices">
             <span className="text-muted-foreground">{m.invoices}:</span>
             {v.invoices.map((d) => (
-              <span key={d.id} className="tabular-nums" title={d.payorName ?? undefined}>
+              <Link
+                key={d.id}
+                to={`/invoices/${d.id}`}
+                className="text-[var(--ds-foreground-brand)] tabular-nums hover:underline"
+                title={d.payorName ?? undefined}
+              >
                 {documentNumber(d)}
-              </span>
+              </Link>
             ))}
           </span>
         )}

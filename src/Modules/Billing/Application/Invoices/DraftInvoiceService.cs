@@ -276,6 +276,56 @@ internal sealed class DraftInvoiceService(
         return Outcome<IssueRequestView>.Ok((await RequestAsync(request.Id, actor, ct))!);
     }
 
+    /// <summary>The most Pre-bills one bulk issue by filter takes (§3.4.5): ten requests of <see cref="IssueRequest.MaxPrebills"/>.</summary>
+    public const int MaxByFilter = 5_000;
+
+    /// <summary>
+    /// The bulk <i>Emitir</i> of the Pre-bills list's <i>Encaminhadas</i> tab over its filter (§3.4.5): the Pre-bills
+    /// <paramref name="visible"/> (the list's filters and visibility) holds in the state that issues <paramref name="document"/>, refused
+    /// <c>counts-changed</c> when they are not the <paramref name="expectedCount"/> the User saw, <c>too-many</c> above
+    /// <see cref="MaxByFilter"/>; else one request of ≤ 500 Pre-bills each (one job each), written in one transaction.
+    /// </summary>
+    public async Task<Outcome<BulkIssueView>> IssueByFilterAsync(
+        SeriesDocument document, IQueryable<Prebill> visible, int expectedCount, Actor actor, CancellationToken ct)
+    {
+        var state = PrebillStates.ForwardedFor(document);
+        var forwarded = visible.Where(p => p.State == state);
+        var count = await forwarded.CountAsync(ct);
+        if (count == 0)
+        {
+            return new(default, [new FieldProblem("", "nothing-to-issue", "No prebill matching these filters is released for these documents.")], Stale: true);
+        }
+
+        if (count > MaxByFilter)
+        {
+            return Outcome<BulkIssueView>.Invalid("filter", "too-many", $"Narrow the filters: at most {MaxByFilter} prebills at a time.");
+        }
+
+        if (count != expectedCount)
+        {
+            return new(default, [new FieldProblem("", "counts-changed", $"{count} prebills now match these filters, not {expectedCount}. Check them and issue again.")], Stale: true);
+        }
+
+        // In the list's order (newest first), keyset on the id within it is not needed: ≤ 5,000 rows of (id, version) read once (≈ 200 KB).
+        var found = await forwarded.OrderByDescending(p => p.GeneratedAt).ThenByDescending(p => p.Id).Select(p => new { p.Id, p.Version }).ToListAsync(ct);
+        var requests = new List<IssueRequest>();
+        foreach (var chunk in found.Chunk(IssueRequest.MaxPrebills))
+        {
+            var request = IssueRequest.Create(document, chunk.Length, actor.Login, clock.Now);
+            requests.Add(request);
+            db.IssueRequests.Add(request);
+            db.IssueRequestUnits.AddRange(chunk.Select((p, i) => IssueRequestUnit.Create(request.Id, i + 1, p.Id, p.Version, null)));
+        }
+
+        await db.SaveChangesAsync(ct);
+        foreach (var request in requests)
+        {
+            await jobs.EnqueueAsync(DraftInvoiceIssuer.Kind, request.Id, actor.Login, ct);
+        }
+
+        return Outcome<BulkIssueView>.Ok(new BulkIssueView(requests.Select(r => r.Id).ToList(), found.Count));
+    }
+
     /// <summary>An issue request and how each of its Pre-bills ended (≤ 500 units, read whole).</summary>
     public async Task<IssueRequestView?> RequestAsync(Guid requestId, Actor actor, CancellationToken ct)
     {
@@ -872,6 +922,9 @@ public sealed record PrebillIssueView(
 public sealed record PrebillInvoiceRow(
     Guid Id, long Number, string? Prefix, SeriesKind SeriesKind, InvoiceState State, string? PayorName, int PayorPosition, string Currency, decimal? Net,
     DateOnly DueDate, DateOnly IssueDate);
+
+/// <summary>A bulk issue by filter (§3.4.5): its requests (each one job, followed at <c>/api/invoice-jobs/{id}</c>) and how many Pre-bills they hold.</summary>
+public sealed record BulkIssueView(IReadOnlyList<Guid> JobIds, int Total);
 
 public sealed record IssueRequestUnitView(int Seq, Guid PrebillId, long PrebillNumber, IssueUnitOutcome Outcome, string? Code, long? FirstNumber, long? LastNumber);
 

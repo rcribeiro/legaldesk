@@ -137,6 +137,14 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: ["invoices.view", "draft-invoices.issue", "draft-invoices.approve", "draft-invoices.cancel"],
       },
       {
+        to: "/invoices",
+        label: "invoices",
+        icon: "receipt",
+        tour: "nav-invoices",
+        // View follows edit (docs/specs/invoices.md §3.13): issuing Invoices also opens the list.
+        permission: ["invoices.view", "invoices.issue"],
+      },
+      {
         to: "/billing-issues",
         label: "billingIssues",
         icon: "assignment_late",

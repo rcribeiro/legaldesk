@@ -35,6 +35,25 @@ internal sealed partial class PrebillService(
     /// <summary>The list's tab <i>Revisadas</i>: both roll-up states.</summary>
     public const string ReviewedTab = "reviewed";
 
+    /// <summary>The list's tab <i>Encaminhadas</i> (invoices.md §3.4.5): both forwarded states, where the bulk <i>Emitir</i> works.</summary>
+    public const string ForwardedTab = "forwarded";
+
+    /// <summary>The list's tab <i>Minuta emitida</i>.</summary>
+    public const string DraftIssuedTab = "draft-issued";
+
+    /// <summary>The list's tab <i>Faturadas</i>.</summary>
+    public const string InvoicedTab = "invoiced";
+
+    /// <summary>The Pre-bills a tab other than <i>Minhas revisões</i> shows, or null for that tab or none.</summary>
+    internal static IQueryable<Prebill> InTab(IQueryable<Prebill> query, string? tab) => tab switch
+    {
+        ReviewedTab => query.Where(p => p.State == PrebillState.Reviewed || p.State == PrebillState.ReviewedWithRestrictions),
+        ForwardedTab => query.Where(p => p.State == PrebillState.ForwardedDraft || p.State == PrebillState.ForwardedInvoice),
+        DraftIssuedTab => query.Where(p => p.State == PrebillState.DraftIssued),
+        InvoicedTab => query.Where(p => p.State == PrebillState.Invoiced),
+        _ => query,
+    };
+
     /// <summary>
     /// Sees every Pre-bill: <c>prebills.view</c>, or a review Permission ("view follows edit", access-by-permission §3.5). Others see
     /// only the Pre-bills where they are, or were, a Section Reviewer (prebill-review §3.2 "Visibility").
@@ -63,9 +82,9 @@ internal sealed partial class PrebillService(
         return me is { } m && await db.PrebillReviewers.AnyAsync(r => r.ProfessionalId == m && r.PrebillId == prebillId, ct);
     }
 
-    public async Task<PrebillPage> ListAsync(PrebillQuery q, Actor actor, CancellationToken ct)
+    /// <summary>The Pre-bills matching the list's filters (Client, arrangement, batch, billing attorney, fees to), before visibility and tab.</summary>
+    internal IQueryable<Prebill> Filtered(PrebillQuery q)
     {
-        var pageSize = Math.Clamp(q.PageSize, 25, 100);
         var filtered = db.Prebills.AsNoTracking();
         if (q.ClientId is { } clientId)
         {
@@ -92,7 +111,16 @@ internal sealed partial class PrebillService(
             filtered = filtered.Where(p => p.FeesTo == feesTo);
         }
 
-        var after = Cursor.Parse(q.After);
+        return filtered;
+    }
+
+    /// <summary>
+    /// The Pre-bills the User sees with these filters (<see cref="MaySeeAll"/>, or those they review), with the <i>Minhas revisões</i>
+    /// query and the User's Professional when they may review.
+    /// </summary>
+    internal async Task<(IQueryable<Prebill> Visible, IQueryable<Prebill> Mine, Guid? Me)> VisibleAsync(PrebillQuery q, Actor actor, CancellationToken ct)
+    {
+        var filtered = Filtered(q);
         // "Minhas revisões" (prebill-review §3.2): the open Pre-bills where the User reviews, or reviewed, a section (in its flow, its
         // reviewer, or delegated away), by the (professional_id, prebill_id) index; a section concluded stays there until forwarded.
         // Only a User whose Active Profile lets them review has "Minhas revisões" (owner decision 2026-12-04).
@@ -100,11 +128,14 @@ internal sealed partial class PrebillService(
         var mine = me is { } m
             ? filtered.Where(p => PrebillStates.Open.Contains(p.State) && db.PrebillReviewers.Any(r => r.ProfessionalId == m && r.PrebillId == p.Id))
             : filtered.Where(p => false);
-        if (!MaySeeAll(actor))
-        {
-            filtered = mine; // a Section Reviewer without prebills.view sees only the Pre-bills they review
-        }
+        return (MaySeeAll(actor) ? filtered : mine, mine, me); // a Section Reviewer without prebills.view sees only the Pre-bills they review
+    }
 
+    public async Task<PrebillPage> ListAsync(PrebillQuery q, Actor actor, CancellationToken ct)
+    {
+        var pageSize = Math.Clamp(q.PageSize, 25, 100);
+        var (filtered, mine, me) = await VisibleAsync(q, actor, ct);
+        var after = Cursor.Parse(q.After);
         PrebillCounts? counts = null;
         if (after is null)
         {
@@ -114,11 +145,18 @@ internal sealed partial class PrebillService(
                 byState.Where(s => s.Key == PrebillState.Canceled).Sum(s => s.Count),
                 byState.Sum(s => s.Count),
                 byState.Where(s => s.Key == PrebillState.Reviewed || s.Key == PrebillState.ReviewedWithRestrictions).Sum(s => s.Count),
-                me is null ? 0 : await mine.CountAsync(ct));
+                me is null ? 0 : await mine.CountAsync(ct))
+            {
+                Forwarded = byState.Where(s => s.Key == PrebillState.ForwardedDraft || s.Key == PrebillState.ForwardedInvoice).Sum(s => s.Count),
+                ForwardedDraft = byState.Where(s => s.Key == PrebillState.ForwardedDraft).Sum(s => s.Count),
+                ForwardedInvoice = byState.Where(s => s.Key == PrebillState.ForwardedInvoice).Sum(s => s.Count),
+                DraftIssued = byState.Where(s => s.Key == PrebillState.DraftIssued).Sum(s => s.Count),
+                Invoiced = byState.Where(s => s.Key == PrebillState.Invoiced).Sum(s => s.Count),
+            };
         }
 
         var query = q.Tab == MineToReview ? mine
-            : q.Tab == ReviewedTab ? filtered.Where(p => p.State == PrebillState.Reviewed || p.State == PrebillState.ReviewedWithRestrictions)
+            : q.Tab is ReviewedTab or ForwardedTab or DraftIssuedTab or InvoicedTab ? InTab(filtered, q.Tab)
             : q.State is { } state ? filtered.Where(p => p.State == state) : filtered;
         if (after is { } c)
         {
@@ -690,7 +728,19 @@ internal sealed partial class PrebillService(
 public sealed record PrebillQuery(PrebillState? State, Guid? ClientId, Guid? ArrangementId, Guid? BatchId, Guid? BillingAttorneyId, DateOnly? FeesTo, string? After, int PageSize, string? Tab = null);
 
 /// <summary>Counts per tab: <paramref name="Reviewed"/> both roll-up states; <paramref name="MineToReview"/> the <i>Minhas revisões</i> tab.</summary>
-public sealed record PrebillCounts(int InReview, int Canceled, int All, int Reviewed = 0, int MineToReview = 0);
+public sealed record PrebillCounts(int InReview, int Canceled, int All, int Reviewed = 0, int MineToReview = 0)
+{
+    /// <summary>The <i>Encaminhadas</i> tab: both forwarded states; with each one's count, for the bulk issue's document (invoices.md §3.4.5).</summary>
+    public int Forwarded { get; init; }
+
+    public int ForwardedDraft { get; init; }
+
+    public int ForwardedInvoice { get; init; }
+
+    public int DraftIssued { get; init; }
+
+    public int Invoiced { get; init; }
+}
 
 /// <summary>
 /// The sections of a Pre-bill per state (prebill-review §3.15 cards): <paramref name="WithoutReviewer"/> <i>Sem revisor</i>,

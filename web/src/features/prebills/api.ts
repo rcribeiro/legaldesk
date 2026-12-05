@@ -209,7 +209,19 @@ export type PrebillPage = {
   next: string | null;
   pageSize: number;
   /** With the first page only (no `after`). */
-  counts: { inReview: number; canceled: number; all: number; reviewed: number; mineToReview: number } | null;
+  counts: {
+    inReview: number;
+    canceled: number;
+    all: number;
+    reviewed: number;
+    mineToReview: number;
+    /** *Encaminhadas*: both forwarded states, and each one (invoices.md §3.4.5). */
+    forwarded: number;
+    forwardedDraft: number;
+    forwardedInvoice: number;
+    draftIssued: number;
+    invoiced: number;
+  } | null;
 };
 
 export type PrebillTotals = { feesGross: number; discounts: number; feesNet: number; expenses: number; total: number };

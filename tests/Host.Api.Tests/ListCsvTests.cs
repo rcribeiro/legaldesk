@@ -162,6 +162,8 @@ public sealed class ListCsvTests
             .. Enum.GetValues<LegalDesk.Modules.Billing.Domain.RateCombine>().Cast<Enum>(),
             .. Enum.GetValues<LegalDesk.Modules.Billing.Domain.PrebillState>().Cast<Enum>(),
             .. Enum.GetValues<LegalDesk.Modules.Billing.Domain.PrebillLineKind>().Cast<Enum>(),
+            .. Enum.GetValues<LegalDesk.Modules.Billing.Domain.InvoiceState>().Cast<Enum>(),
+            .. Enum.GetValues<LegalDesk.Modules.Billing.Domain.SeriesKind>().Cast<Enum>(),
         ];
         Assert.Empty(values.Where(v => !ListCsvLanguage.KnowsValue(v)).Select(v => $"{v.GetType().Name}.{v}"));
     }

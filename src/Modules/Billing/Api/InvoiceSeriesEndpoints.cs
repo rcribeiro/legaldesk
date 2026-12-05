@@ -41,6 +41,7 @@ internal static class InvoiceSeriesEndpoints
     private static IResult ToHttp(Outcome<InvoiceSeriesView> outcome, bool created = false) => outcome switch
     {
         { NotFound: true } => Results.NotFound(),
+        { Stale: true, Problems: [var p] } => Results.Conflict(new { message = p.Message, code = p.Code }),
         { Stale: true } => Results.Conflict(new { message = "This series changed since you loaded it. Reload it and try again." }),
         { Value: { } series } => created ? Results.Created($"/api/invoice-series/{series.Id}", series) : Results.Ok(series),
         _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
