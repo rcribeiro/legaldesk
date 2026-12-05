@@ -311,6 +311,8 @@ La ventana de emisión dice el motivo y mantiene **Emitir borradores** deshabili
 
 Si la prefactura cambia después de tu clic (alguien la retira, la modifica o la vuelve a enviar antes de que se emitan los borradores), la emisión se rechaza por desactualizada: abre la ventana de nuevo y revisa los nuevos importes.
 
+Cuando se emiten varias prefacturas juntas, cada una se emite o se rechaza por sí sola: si una falla por un error del sistema, se intenta dos veces más y, si sigue fallando, queda rechazada (**la emisión falló**) sin usar ningún número, y las demás siguen con normalidad. Vuelve a emitirla más tarde; si falla otra vez, avisa a soporte.
+
 ## Quién puede
 
 - **Ver prefacturas**: abrir la lista y las prefacturas.

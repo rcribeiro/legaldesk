@@ -51,6 +51,53 @@ internal static class PrebillLocks
             return await db.Arrangements.Where(a => a.Id == arrangementId).ExecuteUpdateAsync(u => u.SetProperty(a => a.UpdatedAt, a => a.UpdatedAt), ct);
         });
 
+    /// <summary>
+    /// Level 2 for the issue job (invoices.md §3.4.3 item v): the Pre-bill's header, by a no-op update; returns 0 when it doesn't exist.
+    /// On Oracle the row is first taken with <c>FOR UPDATE WAIT 5</c>, since an <c>UPDATE</c> there waits for a lock until the command
+    /// timeout, which the job raises to 5 minutes: without it a lock wait in the job would be a 5-minute stall instead of <c>busy</c>.
+    /// Request paths keep the plain no-op update, bounded by the request's own command timeout.
+    /// </summary>
+    public static Task<int> HeaderAsync(BillingDbContext db, Guid prebillId, CancellationToken ct) =>
+        GuardAsync(async () =>
+        {
+            await LockTimeoutAsync(db, ct);
+            await OracleWaitAsync(db, "PREBILL", prebillId, ct);
+            return await db.Prebills.Where(p => p.Id == prebillId).ExecuteUpdateAsync(u => u.SetProperty(p => p.Version, p => p.Version), ct);
+        });
+
+    /// <summary>Level 8: the Pre-bill's totals row, by a no-op update (Oracle: <c>FOR UPDATE WAIT 5</c> first, as <see cref="HeaderAsync"/>).</summary>
+    public static Task<int> TotalsAsync(BillingDbContext db, Guid prebillId, CancellationToken ct) =>
+        GuardAsync(async () =>
+        {
+            await LockTimeoutAsync(db, ct);
+            if (db.IsOracle())
+            {
+                await db.Database.ExecuteSqlRawAsync("SELECT PREBILL_ID FROM PREBILL_TOTALS WHERE PREBILL_ID = {0} FOR UPDATE WAIT 5", [prebillId], ct);
+            }
+
+            return await db.PrebillTotals.Where(t => t.PrebillId == prebillId).ExecuteUpdateAsync(u => u.SetProperty(t => t.CleanGeneration, t => t.CleanGeneration), ct);
+        });
+
+    /// <summary>
+    /// Oracle only: takes one row of <paramref name="table"/> (<c>PREBILL</c> or <c>ISSUANCE</c>) by its id, waiting at most 5 s
+    /// (ORA-30006 is <see cref="PrebillBusyException"/> through <see cref="GuardAsync"/>).
+    /// </summary>
+    public static async Task OracleWaitAsync(BillingDbContext db, string table, Guid id, CancellationToken ct)
+    {
+        if (!db.IsOracle())
+        {
+            return;
+        }
+
+        var sql = table switch
+        {
+            "PREBILL" => "SELECT ID FROM PREBILL WHERE ID = {0} FOR UPDATE WAIT 5",
+            "ISSUANCE" => "SELECT ID FROM ISSUANCE WHERE ID = {0} FOR UPDATE WAIT 5",
+            _ => throw new ArgumentOutOfRangeException(nameof(table), table, "No row lock is defined for this table."),
+        };
+        await db.Database.ExecuteSqlRawAsync(sql, [id], ct);
+    }
+
     /// <summary>PostgreSQL: this transaction waits at most 5 s for any row lock (Oracle says it per statement).</summary>
     public static async Task LockTimeoutAsync(BillingDbContext db, CancellationToken ct)
     {

@@ -20,7 +20,7 @@ A página mostra a minuta como foi emitida:
 ## Números e datas
 
 - **Número**: as minutas têm numeração própria, separada das faturas, com **uma sequência contínua por escritório de faturamento** (Administração › [Séries de faturas](/invoice-series)). As minutas de uma pré-fatura recebem números seguidos; um pagador com [escritório faturador próprio](/billing-arrangements) recebe o número da sequência desse escritório. Um número nunca é reaproveitado: a minuta cancelada guarda o seu número, e a minuta de valor zero é numerada e emitida como as outras.
-- **Emissão**: sempre o dia da emissão, no fuso horário do escritório.
+- **Emissão**: sempre o dia da emissão, no fuso horário do escritório. Uma emissão que começa antes da meia-noite e recebe o número depois dela é datada do novo dia, com o vencimento recalculado a partir dele: assim um número maior nunca tem data anterior à de um número menor da mesma série.
 - **Vencimento**: pela condição de pagamento do próprio pagador; se ele não tiver, pela da regra de faturamento; se nenhuma, pelos dias padrão (os do cliente, para moeda nacional ou estrangeira, senão os do escritório em Configurações). Os dias padrão sempre terminam num dia útil. Para condições por dia do mês ou dia da semana, a configuração **Levar o vencimento que cair em fim de semana ou feriado para o próximo dia útil** decide se essa data muda. Os dias úteis são os **do calendário do escritório de faturamento** (o próprio do pagador, quando ele tem um), com os seus feriados. Quem fatura pode mudar o vencimento de cada minuta ao emitir, nunca para antes da emissão.
 
 ## Aprovar uma minuta

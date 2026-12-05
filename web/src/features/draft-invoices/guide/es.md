@@ -20,7 +20,7 @@ La página muestra el borrador tal como se emitió:
 ## Números y fechas
 
 - **Número**: los borradores tienen su propia numeración, separada de las facturas, con **una secuencia continua por oficina de facturación** (Administración › [Series de facturas](/invoice-series)). Los borradores de una prefactura reciben números seguidos; un pagador con [oficina de facturación propia](/billing-arrangements) toma su número de la secuencia de esa oficina. Un número nunca se reutiliza: el borrador anulado conserva su número, y un borrador de importe cero se numera y emite como los demás.
-- **Emisión**: siempre el día de la emisión, en la zona horaria del estudio.
+- **Emisión**: siempre el día de la emisión, en la zona horaria del estudio. Una emisión que empieza antes de la medianoche y recibe su número después se fecha el nuevo día, con el vencimiento calculado de nuevo a partir de él: así un número mayor nunca tiene fecha anterior a la de un número menor de la misma serie.
 - **Vencimiento**: según la condición de pago del propio pagador; si no tiene, la del acuerdo de facturación; si ninguna, los días por defecto (los del cliente, para moneda local o extranjera, si no los del estudio en Configuración). Los días por defecto siempre terminan en un día hábil. Para condiciones por día del mes o día de la semana, la configuración **Pasar el vencimiento que cae en fin de semana o feriado al siguiente día hábil** decide si esa fecha se mueve. Los días hábiles son los **del calendario de la oficina de facturación** (la propia del pagador, cuando la tiene), con sus feriados. Facturación puede cambiar el vencimiento de cada borrador al emitir, nunca a un día anterior a la emisión.
 
 ## Aprobar un borrador

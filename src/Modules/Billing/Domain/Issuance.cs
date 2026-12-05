@@ -54,7 +54,19 @@ public sealed class Issuance
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? EndedAt { get; private set; }
 
-    internal static Issuance Start(Guid prebillId, Guid requestId, SeriesDocument document, DateOnly issueDate, string user, DateTimeOffset now) => new()
+    /// <summary>
+    /// The attempt of the <c>invoice-issue</c> job whose run owns it (invoices.md §3.4.3 item i): stamped when a run starts or resumes it.
+    /// The worker's claim raises the attempt, so a run that outlived its lease finds a higher stamp and stops without writing.
+    /// </summary>
+    public int RunAttempt { get; private set; }
+
+    /// <summary>When a re-date at commit set <see cref="IssueDate"/>; null: the start (<see cref="CreatedAt"/>) did.</summary>
+    public DateTimeOffset? RedatedAt { get; private set; }
+
+    /// <summary>The instant <see cref="IssueDate"/> is the day of: the due dates are computed from it.</summary>
+    public DateTimeOffset DatedAt => RedatedAt ?? CreatedAt;
+
+    internal static Issuance Start(Guid prebillId, Guid requestId, SeriesDocument document, DateOnly issueDate, string user, DateTimeOffset now, int runAttempt = 0) => new()
     {
         Id = Guid.CreateVersion7(now),
         PrebillId = prebillId,
@@ -64,7 +76,21 @@ public sealed class Issuance
         IssueDate = issueDate,
         CreatedBy = user,
         CreatedAt = now,
+        RunAttempt = runAttempt,
     };
+
+    /// <summary>A run resumes a <c>preparing</c> Issuance a dead or stopped run left: from now on only it may write the Issuance's rows.</summary>
+    internal void Stamp(int runAttempt) => RunAttempt = runAttempt;
+
+    /// <summary>
+    /// The commit found the day changed since the start (a unit across midnight, or resumed the next day): the Issuance takes the day
+    /// its numbers will be taken on, so a higher number never has an earlier date in its series (invoices.md §3.3, §3.4.3 item ii).
+    /// </summary>
+    internal void Redate(DateOnly issueDate, DateTimeOffset now)
+    {
+        IssueDate = issueDate;
+        RedatedAt = now;
+    }
 
     internal void Done(DateTimeOffset now)
     {
@@ -538,6 +564,18 @@ public sealed class IssueRequestUnit
     /// again while the request waited), so it never issues amounts or due dates nobody looked at (invoices.md §3.4.2).
     /// </summary>
     public int PrebillVersion { get; private set; }
+
+    /// <summary>
+    /// How many times a run started this unit (invoices.md §3.4.3 item vi): counted before each start, in its own transaction, so a
+    /// unit that keeps failing technically (or kills its worker) is refused <c>failed</c> after <see cref="MaxAttempts"/> and the
+    /// request's other units still run.
+    /// </summary>
+    public int Attempts { get; private set; }
+
+    /// <summary>Starts of one unit before it is refused <c>failed</c>.</summary>
+    public const int MaxAttempts = 3;
+
+    internal void Starting() => Attempts++;
 
     internal static IssueRequestUnit Create(Guid requestId, int seq, Guid prebillId, int prebillVersion, string? dueDates) => new()
     {

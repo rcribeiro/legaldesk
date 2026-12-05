@@ -311,6 +311,8 @@ The issue dialog says why and keeps **Issue draft invoices** disabled until it's
 
 If the pre-bill changes after you click (someone recalls it, edits it or releases it again before the drafts are issued), the issue is refused as out of date: open the dialog again and check the new amounts.
 
+When several pre-bills are issued together, each one is issued or refused on its own: if one fails because of a system error, it is tried twice more and, if it still fails, it is refused (**the issue failed**) without using a number, while the others go on as usual. Issue it again later; if it fails again, contact support.
+
 ## Who can
 
 - **View pre-bills**: open the list and the pre-bills.

@@ -1949,9 +1949,17 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("rates_updated");
 
+                    b.Property<DateTimeOffset?>("RedatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("redated_at");
+
                     b.Property<Guid>("RequestId")
                         .HasColumnType("uuid")
                         .HasColumnName("request_id");
+
+                    b.Property<int>("RunAttempt")
+                        .HasColumnType("integer")
+                        .HasColumnName("run_attempt");
 
                     b.Property<string>("State")
                         .IsRequired()
@@ -2234,6 +2242,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.Property<int>("Seq")
                         .HasColumnType("integer")
                         .HasColumnName("seq");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
 
                     b.Property<string>("Code")
                         .HasMaxLength(60)

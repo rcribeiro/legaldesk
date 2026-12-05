@@ -1975,9 +1975,17 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(1)")
                         .HasColumnName("RATES_UPDATED");
 
+                    b.Property<DateTimeOffset?>("RedatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("REDATED_AT");
+
                     b.Property<Guid>("RequestId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("REQUEST_ID");
+
+                    b.Property<int>("RunAttempt")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("RUN_ATTEMPT");
 
                     b.Property<string>("State")
                         .IsRequired()
@@ -2262,6 +2270,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.Property<int>("Seq")
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("SEQ");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("ATTEMPTS");
 
                     b.Property<string>("Code")
                         .HasMaxLength(60)

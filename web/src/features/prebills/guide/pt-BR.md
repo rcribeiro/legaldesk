@@ -311,6 +311,8 @@ A janela de emissão diz o motivo e mantém **Emitir minutas** desabilitado até
 
 Se a pré-fatura mudar depois do seu clique (alguém a recolher, alterar ou encaminhar de novo antes de as minutas serem emitidas), a emissão é recusada por estar desatualizada: abra a janela de novo e confira os novos valores.
 
+Quando várias pré-faturas são emitidas juntas, cada uma é emitida ou recusada sozinha: se uma falhar por um erro do sistema, ela é tentada mais duas vezes e, se ainda falhar, fica recusada (**a emissão falhou**), sem usar número, e as outras seguem normalmente. Emita-a de novo depois; se falhar outra vez, avise o suporte.
+
 ## Quem pode
 
 - **Ver pré-faturas**: abrir a lista e as pré-faturas.

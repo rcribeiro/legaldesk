@@ -85,6 +85,7 @@ export const issueMessages = defineMessages({
       "a pré-fatura não tem escritório faturador. Informe o escritório faturador na regra, cancele esta pré-fatura e gere outra.",
     "problem.not-finished": "a emissão parou antes de terminar; nenhum número foi usado. Tente de novo.",
     "problem.failed": "a emissão falhou; nenhum número foi usado. Tente de novo ou avise o suporte.",
+    "problem.issue-date-changed": "o dia mudou durante a emissão; nenhum número foi usado. Tente de novo.",
     "problem.other": "não foi possível emitir ({code}).",
     actionError: "Não foi possível concluir. Tente de novo.",
   },
@@ -165,6 +166,7 @@ export const issueMessages = defineMessages({
       "the pre-bill has no billing office. Set the billing office on the arrangement, cancel this pre-bill and generate another.",
     "problem.not-finished": "the issue stopped before it finished; no number was used. Try again.",
     "problem.failed": "the issue failed; no number was used. Try again or contact support.",
+    "problem.issue-date-changed": "the day changed while issuing; no number was used. Try again.",
     "problem.other": "they couldn't be issued ({code}).",
     actionError: "That didn't work. Try again.",
   },
@@ -249,6 +251,7 @@ export const issueMessages = defineMessages({
       "la prefactura no tiene oficina de facturación. Indica la oficina de facturación en el acuerdo, anula esta prefactura y genera otra.",
     "problem.not-finished": "la emisión se detuvo antes de terminar; no se usó ningún número. Inténtalo de nuevo.",
     "problem.failed": "la emisión falló; no se usó ningún número. Inténtalo de nuevo o avisa a soporte.",
+    "problem.issue-date-changed": "el día cambió durante la emisión; no se usó ningún número. Inténtalo de nuevo.",
     "problem.other": "no se pudieron emitir ({code}).",
     actionError: "No se pudo completar. Inténtalo de nuevo.",
   },
@@ -275,6 +278,7 @@ const PROBLEMS = [
   "no-billing-office",
   "not-finished",
   "failed",
+  "issue-date-changed",
 ] as const;
 
 /** The sentence for a refusal code the API sends; an unknown code is named, never hidden. */
