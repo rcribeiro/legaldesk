@@ -129,7 +129,7 @@ Modules with no tables of their own yet: Automation, Audit, Receivables & Payabl
 | [matter](legal.md#matter) | Legal | 35 | 9 |
 | [matter_rate_terms](billing.md#matter_rate_terms) | Billing | 14 | 2 |
 | [matter_review_route](time-expense.md#matter_review_route) | Time & Expense | 5 | 2 |
-| [matter_reviewer](legal.md#matter_reviewer) | Legal | 6 | 2 |
+| [matter_reviewer](legal.md#matter_reviewer) | Legal | 7 | 2 |
 | [matter_search_term](legal.md#matter_search_term) | Legal | 4 | 2 |
 | [matter_status_change](legal.md#matter_status_change) | Legal | 6 | 1 |
 | [migration_report_acceptance](migration.md#migration_report_acceptance) | Migration | 7 | 1 |
@@ -191,7 +191,7 @@ Modules with no tables of their own yet: Automation, Audit, Receivables & Payabl
 | [tenant](tenancy.md#tenant) | Tenancy | 5 | 0 |
 | [tenant_setting_change](configuration.md#tenant_setting_change) | Configuration | 8 | 0 |
 | [tenant_user](identity.md#tenant_user) | Identity | 8 | 1 |
-| [time_entry](time-expense.md#time_entry) | Time & Expense | 44 | 4 |
+| [time_entry](time-expense.md#time_entry) | Time & Expense | 45 | 4 |
 | [time_entry_approval_history](time-expense.md#time_entry_approval_history) | Time & Expense | 11 | 0 |
 | [time_entry_cutoff_use](time-expense.md#time_entry_cutoff_use) | Time & Expense | 9 | 0 |
 | [time_entry_rejection_reason](time-expense.md#time_entry_rejection_reason) | Time & Expense | 2 | 2 |
