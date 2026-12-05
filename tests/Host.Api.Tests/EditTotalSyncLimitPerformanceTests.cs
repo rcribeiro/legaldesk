@@ -19,11 +19,12 @@ namespace LegalDesk.Host.Api.Tests;
 /// <summary>
 /// What a synchronous Edit Total costs at its limit, and above it once the path allows (docs/specs/prebill-review.md §3.5 rule 9; the
 /// owner's question of 2026-12-05: can the limit go above 500?). One synthetic Pre-bill of Matter sections of the sizes below (20
-/// Professionals, October 2026, entries of 6 to 30 minutes at 400,00/h, Billing Increment 6), created through the API so it runs the
+/// Professionals, October 2026, entries of 12 to 60 minutes at 400,00/h, Billing Increment 6, so that halving every entry is a whole number of increments), created through the API so it runs the
 /// same on PostgreSQL and Oracle. With the limit raised to the largest size (<see cref="EditTotalLimits"/>), the Faturista previews and
 /// applies a cut by half of each section and undoes it. Each request's wall time and answer size go to the output (the apply holds its
 /// section's lock for its transaction). Every size is measured before anything is asserted, so a failure at one size still reports the
-/// others. Then the layers must equal a full recompute. Runs with <c>LEGALDESK_PERF=1</c> (Performance workflow, suite
+/// others. Every line must change and the target be met exactly; at ≤ 500 lines the best run of preview, apply and undo must each
+/// take ≤ 1 s (§4). Then the layers must equal a full recompute. Runs with <c>LEGALDESK_PERF=1</c> (Performance workflow, suite
 /// <c>edit-total</c>, on demand on both databases).
 /// </summary>
 public sealed class EditTotalSyncLimitPerformanceTests(DatabaseFixture database)
@@ -133,7 +134,7 @@ public sealed class EditTotalSyncLimitPerformanceTests(DatabaseFixture database)
                     matterId = matters[m],
                     activityTypeId = activity,
                     workedOn = new DateOnly(2026, 10, 1).AddDays(n / Professionals % 31).ToString("yyyy-MM-dd"),
-                    minutes = 6 + (n % 5 * 6),
+                    minutes = 12 + (n % 5 * 12),
                     narrative = "Trabalho fictício",
                     billable = true,
                 }, ct).OkAsync(ct, HttpStatusCode.Created);
@@ -145,13 +146,14 @@ public sealed class EditTotalSyncLimitPerformanceTests(DatabaseFixture database)
 
         var diego = factory.CreateClient().As("diego.billing", tenant, "user");
         var failures = new List<string>();
+        var timings = new List<(int Size, long Preview, long Apply, long Undo)>();
         for (var m = 0; m < Sizes.Length; m++)
         {
             var size = Sizes[m];
             try
             {
-                // The current gross, from a first preview (it also warms the session); then the measured preview of a cut by half (a
-                // 10% cut rounds back to the same time on entries of 6 to 30 minutes, half up: nothing would change).
+                // The current gross, from a first preview (it also warms the session); then the measured preview of a cut by half: every
+                // entry (12 to 60 minutes) halves to a whole number of increments, so every line is written and the target is met exactly.
                 var (_, first, _) = await EditTotalAsync(diego, prebill, new { scope = "section", matterId = matters[m], target = 0m, preview = true }, null, ct);
                 var gross = (decimal)first["grossBefore"]!;
                 var target = decimal.Round(gross * 0.5m, 2);
@@ -169,7 +171,8 @@ public sealed class EditTotalSyncLimitPerformanceTests(DatabaseFixture database)
                 Report($"{size,5:N0} lines: preview {previewMs,6:N0} ms ({previewBytes / 1024.0:N0} KB), apply {applyMs,6:N0} ms ({applyBytes / 1024.0:N0} KB), "
                     + $"undo {undo.ElapsedMilliseconds,6:N0} ms; adjusted {(int)applied["adjusted"]!:N0}, gross {gross:N2} → {(decimal)applied["grossAfter"]!:N2}, "
                     + $"residue {(decimal)applied["residue"]!:N2}");
-                Assert.Equal((decimal)applied["grossAfter"]! - target, (decimal)applied["residue"]!);
+                timings.Add((size, previewMs, applyMs, undo.ElapsedMilliseconds));
+                Assert.Equal((size, 0m), ((int)applied["adjusted"]!, (decimal)applied["residue"]!));
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -188,6 +191,15 @@ public sealed class EditTotalSyncLimitPerformanceTests(DatabaseFixture database)
         }
 
         Assert.Empty(failures);
+
+        // §4's target: ≤ 1 s for 500 lines, for each of preview, apply and undo. The best run of each size is asserted, so one slow
+        // sample on a shared runner doesn't fail the job; a regression that slows every run does. Larger sizes are reported only.
+        foreach (var bySize in timings.Where(t => t.Size <= PrebillReviewEdits.MaxLines).GroupBy(t => t.Size))
+        {
+            Assert.True(bySize.Min(t => t.Preview) <= 1_000, $"{bySize.Key} lines: preview {bySize.Min(t => t.Preview)} ms");
+            Assert.True(bySize.Min(t => t.Apply) <= 1_000, $"{bySize.Key} lines: apply {bySize.Min(t => t.Apply)} ms");
+            Assert.True(bySize.Min(t => t.Undo) <= 1_000, $"{bySize.Key} lines: undo {bySize.Min(t => t.Undo)} ms");
+        }
     }
 
     /// <summary>One <c>POST …/edit-total</c>: its wall time, its answer and the answer's size in bytes. Not 200 throws with the body.</summary>
