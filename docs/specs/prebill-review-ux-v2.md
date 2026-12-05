@@ -758,6 +758,64 @@ Rows per Tenant: `prebill_line` holds every line of every open Pre-bill, about 1
 - **Server memory per request:** one page (≤ 100 lines) or one aggregate row; Descrição chunks of 1,000 ids (16 KB) at a time.
 - **Tests (as built, 8b1):** `PrebillReadScaleTests.Filtered_lines_and_their_totals_stay_inside_the_sections_ranges` on both databases (6,000 lines over 300 sections): every field kind, E and OU, a sorted keyset walk, refusals (400 for an unknown field, a bad join or a cursor of another sort; 422 `filter-needs-section` for a filter without a section, which the web never sends, so its "this link has a filter… Limpar filtros" keys on 400 only), sorted walks with ties (value, state, edited) in pages of 3, a walk over a filter nothing meets, "Editado no campo" as one condition, the 5 s timeout path (`PrebillLineFilterOptions.Timeout` lowered on a test host of its own), the cap of 20 conditions counting "Editado no campo" and its 30 s "unavailable", the summary over every section and one, its cache hit and its invalidation after a line edit, budgets; and `PrebillReviewEditsApiTests.Filtered_totals_follow_review_edits_and_instructions`: a real review edit and a real instruction change the cached totals at once, and "Editado no campo" `in`/`notIn` under E and OU. The 100,000-line section measurement comes with 8b2. Planned: a 100,000-line section filtered by every field kind (counts asserted against an in-memory evaluation of the same conditions), the scan cap and cursor walk on a filter that matches nothing, the summary's cache hit and invalidation after an edit, the timeout path (a test hook lowers it), budgets; `ListCoverageTests`-style test that every §6 field is in `ListFields<PrebillLine>` and the web builder.
 
+**The Time Entry's facts and the names on the Pre-bill (step 8b2; volumes written 2026-12-05 before any code):**
+
+Decided 2026-12-05: the Time Entry facts copied onto the line (coordinator, decision 1) and the names copied onto the section (owner, option B). Both copies are a **read-only mirror for sorting and filtering**. Nothing reads them as the source of truth: the lines page, the panel, the PDF and the issue keep reading the Time Entry and the directories. Review edits keep writing to the Time Entry (prebill-review.md O1) and refresh the mirror in the same transaction.
+
+- **Line facts (`prebill_line`, new columns, both migrations):**
+  - Columns: `worked_by_id uuid`, `activity_type_id uuid`, `productive_minutes int`, `billing_reviewed bool`, `approval varchar(10)` (`Pending`, `Approved`, `Rejected`, with `HasAllowedValues`).
+  - Size: ≈ 40 B a line, ≈ 40 MB per million lines. No index: every filter stays inside the Pre-bill's `(prebill_id, matter_position, line_ordinal)` range, as in 8b1.
+  - **Generation** writes them from the `PrebillTimeItem` page it already reads. That needs `ActivityTypeId` and `ProductiveMinutes` added to the record, from the same query: no query more, same insert.
+  - **Review edits** (`PrebillEntryEdits`, `POST …/review`): the act already saves the line's `minutes`, `changed_fields` and `edited` in its transaction. The facts it changes (activity type, productive time, billing review) go into the same UPDATE, so no extra statement and the budgets stay 42 / 43.
+  - **Billing Review by section** (`IPrebillItems` marking a section's entries Reviewed, `PrebillItems.cs` "mark reviewed") runs under the section's lock. Billing sets `billing_reviewed` on the same lines with one UPDATE by `(prebill_id, matter_position)` in that transaction.
+  - **Who else can change these facts while an entry is on a Pre-bill: nobody.**
+    - `TimeEntry.Locked` is true while `OnPreBill`, and every Time & Expense edit refuses a locked entry (`entry-locked`).
+    - Time Approval refuses it too (`TimeApprovalService`, "billed, written off, reviewed or on a pre-bill: its approval can't change"). So the Time Approval callback the decision allowed for is not needed: approval is frozen while the line exists, and the copy taken at generation stays true.
+    - The only writers are Billing's own review acts above.
+    - A Person merge moves Professionals to another Person but keeps the Professional ids the lines hold.
+    - `ArchitectureTests` gets a rule: only `PrebillEntryEdits` and `PrebillItems` may set those Time Entry fields on an entry with `OnPreBill`. A test changes each fact through every path and compares the mirror with the entry.
+  - **Backfill** for open Pre-bills (both databases): a migration step through `IPrebillItems` in chunks of 1,000 source ids per query, 500 per Oracle `IN`. That is ≈ 1,000 queries per million lines, in the worker. A Pre-bill being backfilled filters its lines by these fields only when done (a flag on `prebill`); until then the fields say why.
+- **New filter fields:**
+  - Profissional que trabalhou, Tipo de atividade, Tempo produtivo, Marcada como revisada, Aprovação: each a column of the line.
+  - Escritório and Grupo jurídico: the Professional Period of the line's month, resolved to the set of Professional ids per value through `IProfessionalDirectory` (≤ 2,000 Professionals) and matched against `worked_by_id`, with an `IN` chunked by 500.
+  - Built-in "Não revisados": `billingReviewed:eq:false`.
+- **Descrição:** only inside one section (≤ 100,000 lines), never copied.
+  - Billing reads the section's lines that pass the other conditions in keyset chunks of 1,000. It asks Time & Expense which of those entries' `narrative_search` contains the text (`IPrebillItems.NarrativeMatchesAsync`: one primary-key `IN` of ≤ 1,000 ids, by 500 on Oracle) and keeps the matches until the page is full.
+  - Cost: 2 queries per 1,000 lines read, at most 200 for a 100,000-line section, outside the page budget. The request answers by its 5 s budget with the rows found and the cursor to go on. Measured in `PrebillReadScaleTests` (100,000-line section).
+  - Its summary is not cached: the count is "x+ encontrados" until the walk ends.
+- **Names on the section (`prebill_matter`, new columns):**
+  - Columns: `client_id`, `client_name`, `matter_code`, `matter_title`, `responsible_attorney_id`, `responsible_attorney_name`, `reviewer_name`, each normalized for search as Localities do (`ListText.SearchKey`).
+  - Size: ≈ 200 B a section, ≤ 4 MB for a 20,000-section Pre-bill.
+  - Written at generation from the Matter directory and Persons reads the unit already makes (no query more).
+  - **Refresh while the Pre-bill is open:**
+    - A Person rename already publishes `person-names-changed` through the outbox. Billing handles it with one UPDATE per renamed Person over open Pre-bills' sections by `client_id` / `responsible_attorney_id`, by index.
+    - Legal adds `matter-changed` (code, title, Client, Responsible Attorney), published in the Matter save's transaction (ADR-0041 §3). Billing handles it with one UPDATE by `matter_id` (index exists) over open Pre-bills.
+    - A reviewer change is Billing's own act and writes `reviewer_name` in it.
+    - Identical pending messages coalesce. The mirror trails a rename by the outbox's delay (seconds), which only affects the sort order.
+  - **Then enabled on large Pre-bills:**
+    - Sorts by Caso (code), Cliente, Revisor and Sócio responsável by name.
+    - Cliente and Sócio responsável filter as columns, replacing the 8a directory scan with its 5,000-section cap.
+    - Search by name over `prebill_matter`.
+  - No index on the names: the same measured argument as the other columns (20,000 sections, p95 ≤ 74 ms in CI with no index). The test is extended to the name sorts.
+- **Budgets:**
+  - Lines page: 4 (unchanged; new predicates in the same query, plus the Escritório and Grupo resolution through `IProfessionalDirectory`, only when those fields are used: at most 1 query more, inside a raised key "(Escritório/Grupo)" that this section justifies).
+  - Filtered summary: 3 (unchanged).
+  - Navigator: 8, or fewer once the directory scan goes.
+  - `POST …/review`: 42 / 43 (unchanged).
+- **Folded from #328's review:**
+  - The §11 20,000-section numbers are corrected to match the CI log exactly (PostgreSQL medians 13–27 ms, p95 11–74 ms; Oracle p95 10–21 ms).
+  - `oracle-shard-timings.tsv` gets PrebillReadScaleTests ≈ 417 s.
+  - The reviewer-filter case asserts that every item belongs to that reviewer.
+- **Tests:**
+  - Both databases.
+  - The mirror equals the entry after each review act and after the section's Billing Review.
+  - A Time Approval attempt on a pre-billed entry is refused, so the mirror can't diverge.
+  - Every new field kind.
+  - Descrição in a 100,000-line section within its read bound.
+  - The names refreshed after `person-names-changed` and `matter-changed`.
+  - The backfill is idempotent.
+  - Budgets.
+
 **Invoice order (new):**
 
 - `prebill_line.position numeric(20,10) not null`, set to `line_ordinal` at generation (no extra write: same insert).
@@ -829,7 +887,7 @@ The eyeball notes say **which demo User** performs each step: `lucas.coordinator
 | 7b | **Bulk acts that need new billing work** — waits on [prebill-review.md](prebill-review.md) plan steps 9 (remove, defer, write-off, transfer, add; O7/O8) and 11 (bulk by filter in the background, preview, act undo); scheduled with billing-builder | W.O.… `W`, Acumular `A`, Transferir…, Retirar da pré-fatura, Copiar como novo lançamento, "Selecionar todas do filtro" / Ctrl+A over the filter, the shared server preview (> 20 lines), Ctrl+Z for section acts | 7a, prebill-review 9 and 11 |
 | 8a | **Sort and filter of the other grids** (split 2026-12-05, coordinator) | column sort (click, reverse, clear; Shift+click adds) and the filter with chips on the navigator, Profissionais and the Caso tab's Payors, state in the URL; server-side over the whole Pre-bill (§11 "Sort and filter of the other grids") | 3 |
 | 8b1 | **Advanced filter of entries: the line's own fields** (split approved 2026-12-05) | filter grammar on the lines endpoints over the fields `prebill_line` holds (§11 "Advanced filter of entries"), both databases; the builder dialog, Situação quick multi-select, chips, URL state; saved filters (User Preferences) with three built-ins; filtered `lines/summary` (`BoundedCache` keyed by the sections' versions, 5 s timeout); filtered keyset paging, one section at a time; the entries' view sort inside a section; a Profissionais row click filtering the entries | 8a |
-| 8b2 | **Advanced filter of entries: the Time Entry's fields** | the fact columns copied onto `prebill_line` (migration + backfill on both databases, generation, review edits, the Time Approval callback), Profissional que trabalhou, Tipo de atividade, Tempo produtivo, Marcada como revisada, Aprovação, Escritório, Grupo jurídico; Descrição inside a section through `IPrebillItems` (or the alternative of §11, if the coordinator chooses it) | 8b1 |
+| 8b2 | **Advanced filter of entries: the Time Entry's fields and the names** | §11 "The Time Entry's facts and the names on the Pre-bill": the fact columns copied onto `prebill_line` as a read-only mirror (migration + backfill on both databases, generation, review edits; no Time Approval callback, since approval is locked on a Pre-bill), Profissional que trabalhou, Tipo de atividade, Tempo produtivo, Marcada como revisada (and the "Não revisados" built-in), Aprovação, Escritório, Grupo jurídico; Descrição inside a section through `IPrebillItems`; the names snapshot on `prebill_matter` (owner option B) with its refresh, and the name sorts and filters on large Pre-bills; #328's review nits | 8b1 |
 | 8b3 | **The Casos view follows the navigator filter** | the Todos os casos › Casos list and its bulk acts take the navigator's filter (closing 8a's deferral; the guides' note removed) | 8a |
 | 9 | **Invoice order** | `position` column + index (both migrations), move API (≤ 500, midpoint + renormalize), restore, "usar esta ordem na fatura" (background > 500), drag handle + Alt+Shift+↑/↓ + "Mover para…", view-sort banner; PDF reads `position` | 3 |
 | 10 | **Phone and tablet** | cards at < 760 px, navigator drawer, bottom-sheet editing, sticky pager; tours for both sizes | 2–7 |
