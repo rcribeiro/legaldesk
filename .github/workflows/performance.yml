@@ -131,4 +131,9 @@ jobs:
         run: dotnet test --project tests/Host.Api.Tests --no-build -- --filter-class "*EditTotalSyncLimitPerformanceTests" --output Detailed
         env:
           LEGALDESK_PERF: "1"
+          LEGALDESK_PERF_REPORT: ${{ runner.temp }}/edit-total.md
           LEGALDESK_TEST_DATABASE: ${{ matrix.database == 'oracle' && 'oracle' || '' }}
+
+      - name: Timings
+        if: always()
+        run: if [ -f "$RUNNER_TEMP/edit-total.md" ]; then cat "$RUNNER_TEMP/edit-total.md" | tee -a "$GITHUB_STEP_SUMMARY"; fi

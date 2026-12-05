@@ -45,8 +45,8 @@ public sealed class EditTotalSyncLimitPerformanceTests(DatabaseFixture database)
         Assert.SkipUnless(Enabled, "Set LEGALDESK_PERF=1 to run the performance suite.");
         var ct = TestContext.Current.CancellationToken;
         var output = TestContext.Current.TestOutputHelper;
-        // The test output shows only on failure, so in CI the lines also go to the job's summary page.
-        var summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
+        // The test output shows only on failure, so the lines also go to LEGALDESK_PERF_REPORT, which CI prints and puts on its summary.
+        var summary = Environment.GetEnvironmentVariable("LEGALDESK_PERF_REPORT");
         void Report(string line)
         {
             output?.WriteLine(line);
