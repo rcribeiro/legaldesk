@@ -1,0 +1,36 @@
+# Invoices
+
+An **invoice** is the firm's billing document. Each invoice comes from a [pre-bill](/prebills) that was reviewed and released for invoicing: billing issues the invoices and LegalDesk creates **one invoice per payor** of the pre-bill, all at once, and the pre-bill becomes **Billed**. They're under **Billing › Invoices**.
+
+## List of invoices
+
+The tabs split invoices by status, each with its count: **Issued**, **Canceled** and **All**. Above the list, the **tab totals** add up the invoices in the tab and the chosen filters, one total per currency: the net amount and, under it, the gross fees and the discounts. When the filters find more than 50,000 invoices, the counts show as "50,000+" and the screen asks for a filter (for example by issue date) before it shows the totals.
+
+Under **Advanced filter**, filter by number, series kind, billing office, client, billing arrangement, billing attorney, issue date, due date, currency, amounts, status or pre-bill number. Filters show as chips and stay in the page's address. Click **Number**, **Issue date** or **Due date** to sort; the list starts with the newest invoices. **Export** downloads every invoice in the open tab, with the same filters and order.
+
+The payor's name isn't a filter: filter by client. Amounts only show if your profile can see billing amounts; otherwise the amount columns, amount filters and totals are hidden.
+
+## Invoice page
+
+The page shows the invoice as it was issued:
+
+- **Header**: number (with the series prefix), series and billing office, status, client, billing arrangement and a link to the pre-bill.
+- **Bill to**: the payor's name, tax ID, address, purchase order, billing contacts and payment terms **as they were at issue**. Changing the record later doesn't change an issued invoice.
+- **Amounts**: issue date, due date, gross fees, discounts and net amount, in the pre-bill's currency and, for a payor billed in another currency, also in that currency, with the rate used.
+- **Matters**: this payor's amount on each matter and the discounts applied. The entries (hours and installments) are on the pre-bill, at their full amount, before the split among payors.
+- **History**: who issued or canceled it, and when.
+
+## Numbers and dates
+
+Each billing office has **one continuous invoice numbering**, under Administration › [Invoice number series](/invoice-series): a pre-bill's invoices get consecutive numbers, and a number is never reused. The issue date is always the day the invoice was issued, and a higher number never has an earlier date than a lower number of the same series.
+
+## Who can
+
+| Action                           | Permission                                                                                                              |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| See every invoice                | View invoices and draft invoices, Issue invoices, Issue draft invoices, Record draft approvals or Cancel draft invoices |
+| Release a pre-bill for invoicing | Release prebills                                                                                                        |
+| Issue invoices                   | Issue invoices                                                                                                          |
+| See amounts and totals           | View billing amounts                                                                                                    |
+
+Without these permissions, you see the invoices for which you are the billing attorney and, while your active profile reviews pre-bills (Review my matters on prebills or Review any prebill), the invoices of the pre-bills you review. You open them from the pre-bill's page; **Billing › Invoices** shows in the menu only with one of the permissions above.

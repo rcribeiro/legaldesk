@@ -8,6 +8,7 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Jobs.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -46,7 +47,7 @@ internal sealed class DraftInvoiceIssuer(
     public const string IssueDateChanged = "issue-date-changed";
 
     /// <summary>
-    /// The unit's date is more than a day ahead of the database's clock (§3.4.4, review of 4a): a worker whose clock runs far ahead would
+    /// The unit's date is past the database's day 5 minutes from now (§3.4.4, review of 4a): a worker whose clock runs ahead would
     /// otherwise move its series' last issue date forward for good, and every later document of that series would wait for that day.
     /// </summary>
     public const string ClockAhead = "clock-ahead";
@@ -59,6 +60,12 @@ internal sealed class DraftInvoiceIssuer(
 
     /// <summary>A unit started more than <see cref="IssueRequestUnit.MaxAttempts"/> times, each ending in a technical failure.</summary>
     public const string Failed = "failed";
+
+    /// <summary>
+    /// The office's other series already used the number this series gives next (two series of one office whose ranges overlap, e.g.
+    /// both created at the same instant, §3.3, §6.6): the office's unique index refused it, nothing was kept and no number used.
+    /// </summary>
+    public const string NumberTaken = "number-taken";
 
     /// <summary>A job's end (<see cref="EndedAsync"/>) may fail any unit's Issuance: no run of the job is left to own it.</summary>
     private const int AnyRun = int.MaxValue;
@@ -315,6 +322,19 @@ internal sealed class DraftInvoiceIssuer(
             }
 
             return (issuanceId, PrebillBusyException.Code, []);
+        }
+        catch (DbUpdateException e) when (DbErrors.UniqueIndexOf(e) is { } index && index.Contains("OFFICE_ID_INVOICE_NUMBER", StringComparison.Ordinal))
+        {
+            // The commit rolled back: the unit is refused by name, not retried into "failed" (the overlap stays until the series is fixed).
+            db.ChangeTracker.Clear();
+            log.LogWarning("Issue request {Request}: unit {Seq} (Pre-bill {Prebill}) refused: another series of its office already used the next number.",
+                requestId, unit.Seq, unit.PrebillId);
+            if (issuanceId is { } id)
+            {
+                await FailAsync(unit.PrebillId, id, NumberTaken, user, attempt, ct);
+            }
+
+            return (issuanceId, NumberTaken, []);
         }
     }
 
@@ -667,7 +687,7 @@ internal sealed class DraftInvoiceIssuer(
         // tomorrow, or into the next month, while the database is still on today.
         if (dated > tenantCalendar.DayOf(databaseNow + ClockAheadTolerance))
         {
-            log.LogError("Issuance {Issuance} of Pre-bill {Prebill}: dated {Dated}, more than a day ahead of the database clock.", issuanceId, prebillId, dated);
+            log.LogError("Issuance {Issuance} of Pre-bill {Prebill}: dated {Dated}, past the database's day 5 minutes from now (this worker's clock runs ahead).", issuanceId, prebillId, dated);
             return new(ClockAhead, []);
         }
 

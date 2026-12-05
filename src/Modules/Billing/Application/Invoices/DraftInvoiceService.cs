@@ -11,6 +11,7 @@ using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Jobs.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using P = LegalDesk.Platform.Identity.Contracts.Permissions;
 
 namespace LegalDesk.Modules.Billing.Application.Invoices;
@@ -23,7 +24,7 @@ namespace LegalDesk.Modules.Billing.Application.Invoices;
 /// </summary>
 internal sealed class DraftInvoiceService(
     BillingDbContext db, IJobQueue jobs, IClientDirectory clients, IMatterDirectory matters, IPersonDirectory persons, IProfessionalDirectory professionals,
-    IBusinessDays businessDays, ITenantSettings settings, IReferenceLists referenceLists, BillingClock clock)
+    IBusinessDays businessDays, ITenantSettings settings, IReferenceLists referenceLists, BillingClock clock, InvoiceLimits limits)
 {
     public const int InstructionMaxLength = Prebill.ReasonMaxLength;
 
@@ -271,9 +272,75 @@ internal sealed class DraftInvoiceService(
         // Each unit keeps the version its Pre-bill had now: the job refuses it stale if the Pre-bill changes while the request waits.
         var versions = found.ToDictionary(p => p.Id, p => p.Version);
         db.IssueRequestUnits.AddRange(ids.Select((id, i) => IssueRequestUnit.Create(request.Id, i + 1, id, versions[id], typed)));
-        await db.SaveChangesAsync(ct);
-        await jobs.EnqueueAsync(DraftInvoiceIssuer.Kind, request.Id, actor.Login, ct);
+        await SaveWithJobsAsync([request], actor, ct);
         return Outcome<IssueRequestView>.Ok((await RequestAsync(request.Id, actor, ct))!);
+    }
+
+    /// <summary>
+    /// The bulk <i>Emitir</i> of the Pre-bills list's <i>Encaminhadas</i> tab over its filter (§3.4.5): the Pre-bills
+    /// <paramref name="visible"/> (the list's filters and visibility) holds in the state that issues <paramref name="document"/>, read once
+    /// (at most <see cref="InvoiceLimits.BulkIssueMax"/> + 1 ids and versions) and every answer decided from that read: <c>nothing-to-issue</c>,
+    /// <c>too-many</c> above the limit, <c>counts-changed</c> when they are not the <paramref name="expectedCount"/> the User saw (a count,
+    /// not a set: every Pre-bill taken matches the filter and is forwarded for the document, and each unit is re-checked under its lock),
+    /// <c>already-issuing</c> when one of them is a pending unit of a request still queued or running; else requests of
+    /// <see cref="InvoiceLimits.BulkIssueChunk"/> Pre-bills, their units and their jobs written in one transaction.
+    /// </summary>
+    public async Task<Outcome<BulkIssueView>> IssueByFilterAsync(
+        SeriesDocument document, IQueryable<Prebill> visible, int expectedCount, Actor actor, CancellationToken ct)
+    {
+        var state = PrebillStates.ForwardedFor(document);
+        var forwarded = visible.Where(p => p.State == state);
+        // In the list's order (newest first); ≤ 5,001 rows of (id, version) read once (≈ 200 KB).
+        var found = await forwarded.OrderByDescending(p => p.GeneratedAt).ThenByDescending(p => p.Id)
+            .Select(p => new { p.Id, p.Version }).Take(limits.BulkIssueMax + 1).ToListAsync(ct);
+        if (found.Count == 0)
+        {
+            return new(default, [new FieldProblem("", "nothing-to-issue", "No prebill matching these filters is released for these documents.")], Stale: true);
+        }
+
+        if (found.Count > limits.BulkIssueMax)
+        {
+            return Outcome<BulkIssueView>.Invalid("filter", "too-many", $"Narrow the filters: at most {limits.BulkIssueMax} prebills at a time.");
+        }
+
+        if (found.Count != expectedCount)
+        {
+            return new(default, [new FieldProblem("", "counts-changed", $"{found.Count} prebills now match these filters, not {expectedCount}. Check them and issue again.")], Stale: true);
+        }
+
+        // Another issue still has some of them pending (two Users issuing the same filter): refused up front, rather than thousands of
+        // unit refusals. One semi-join by the unit's prebill_id index; two requests saved at the same instant still pass, and then
+        // each unit is refused under its Pre-bill's lock as before.
+        var busy = await forwarded.CountAsync(p => db.IssueRequestUnits.Any(u => u.PrebillId == p.Id && u.Outcome == IssueUnitOutcome.Pending
+            && db.IssueRequests.Any(r => r.Id == u.RequestId && (r.State == IssueRequestState.Queued || r.State == IssueRequestState.Running))), ct);
+        if (busy > 0)
+        {
+            return new(default, [new FieldProblem("", "already-issuing", $"{busy} of these prebills are already being issued. Wait for that issue to finish.")], Stale: true);
+        }
+
+        var requests = new List<IssueRequest>();
+        foreach (var chunk in found.Chunk(limits.BulkIssueChunk))
+        {
+            var request = IssueRequest.Create(document, chunk.Length, actor.Login, clock.Now);
+            requests.Add(request);
+            db.IssueRequests.Add(request);
+            db.IssueRequestUnits.AddRange(chunk.Select((p, i) => IssueRequestUnit.Create(request.Id, i + 1, p.Id, p.Version, null)));
+        }
+
+        await SaveWithJobsAsync(requests, actor, ct);
+        return Outcome<BulkIssueView>.Ok(new BulkIssueView(requests.Select(r => r.Id).ToList(), found.Count));
+    }
+
+    /// <summary>
+    /// Saves the tracked requests and their units and queues one issue job per request in the same transaction (§3.4.2): a request
+    /// never exists without its job, nor a job without its request.
+    /// </summary>
+    private async Task SaveWithJobsAsync(IReadOnlyList<IssueRequest> requests, Actor actor, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.SaveChangesAsync(ct);
+        await jobs.EnqueueManyAsync(DraftInvoiceIssuer.Kind, requests.Select(r => r.Id).ToList(), actor.Login, transaction.GetDbTransaction(), ct);
+        await transaction.CommitAsync(ct);
     }
 
     /// <summary>An issue request and how each of its Pre-bills ended (≤ 500 units, read whole).</summary>
@@ -872,6 +939,9 @@ public sealed record PrebillIssueView(
 public sealed record PrebillInvoiceRow(
     Guid Id, long Number, string? Prefix, SeriesKind SeriesKind, InvoiceState State, string? PayorName, int PayorPosition, string Currency, decimal? Net,
     DateOnly DueDate, DateOnly IssueDate);
+
+/// <summary>A bulk issue by filter (§3.4.5): its requests (each one job, followed at <c>/api/invoice-jobs/{id}</c>) and how many Pre-bills they hold.</summary>
+public sealed record BulkIssueView(IReadOnlyList<Guid> JobIds, int Total);
 
 public sealed record IssueRequestUnitView(int Seq, Guid PrebillId, long PrebillNumber, IssueUnitOutcome Outcome, string? Code, long? FirstNumber, long? LastNumber);
 

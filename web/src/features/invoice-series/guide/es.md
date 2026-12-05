@@ -26,6 +26,8 @@ Los borradores tienen una sola serie por oficina, separada de las facturas.
 
 En la migración, cada serie empieza justo después del último número que usó el sistema anterior en esa oficina, con los mismos rangos reservados y las mismas numeraciones separadas (moneda extranjera, gastos, honorarios). Esas series muestran el ícono de **traída del sistema anterior**. Hasta el cambio de sistema, cada nueva carga solo hace avanzar el próximo número, nunca retroceder, y mantiene el último número permitido que cambiaste.
 
+Si un rango traído del sistema anterior tiene números en común con una serie creada aquí, las dos aparecen con la marca **Rango superpuesto**. Antes de emitir facturas, indica, en la serie que empieza antes, un **último número permitido** menor que el primer número de la otra.
+
 ## Rangos reservados
 
 Un **rango reservado** es un intervalo de números que la serie salta, por ejemplo números que el estudio usa en facturas hechas a mano. Si el próximo número cae en un rango, la factura recibe el primer número después de él. En **Acciones › Rangos reservados**, ingresa el número inicial y final y, si quieres, el motivo. Dos rangos de la misma serie no pueden superponerse. Un rango que la serie todavía no alcanzó se puede quitar; después de que la serie lo pasó, queda, para que el historial explique los números saltados.

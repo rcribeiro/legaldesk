@@ -309,9 +309,12 @@ export async function generatedPrebill(
  * A synthetic issued Draft Invoice (docs/specs/invoices.md §3.4.2), set up through the API with an administrator's session: a
  * fixed-fee Pre-bill whose Matter is in the demo Office SP-DEMO (so its billing office has a draft series, created here when the
  * Tenant has none), every section concluded, released for a draft invoice, issued, and the issue job followed to its end.
- * With `issue: false` it stops once released, for specs that issue from the screen. Synthetic data only.
+ * With `issue: false` it stops once released, for specs that issue from the screen; with `document: "invoice"` it releases the
+ * Pre-bill to invoice and issues its Invoice instead (plan step 4b, an Invoice series created likewise). Synthetic data only.
  */
-export async function issuedDraft(page: Page, options: { issue?: boolean } = {}) {
+export async function issuedDraft(page: Page, options: { issue?: boolean; document?: "draft" | "invoice" } = {}) {
+  const document = options.document ?? "draft";
+  const seriesDocument = document === "invoice" ? "Invoice" : "Draft";
   const headers = { Authorization: `Bearer ${await accessToken(page)}` };
   const json = async (response: Awaited<ReturnType<Page["request"]["get"]>>, what: string) => {
     expect(response.ok(), `${what}: HTTP ${response.status()} ${await response.text()}`).toBe(true);
@@ -325,11 +328,13 @@ export async function issuedDraft(page: Page, options: { issue?: boolean } = {})
   const list = await page.request.get("/api/invoice-series", { headers });
   expect(list.ok(), await list.text()).toBe(true);
   const rows = (await list.json()) as { officeId: string; document: string; kind: string; active: boolean }[];
-  if (!rows.some((r) => r.officeId === officeId && r.document === "Draft" && r.kind === "Standard" && r.active)) {
+  if (
+    !rows.some((r) => r.officeId === officeId && r.document === seriesDocument && r.kind === "Standard" && r.active)
+  ) {
     // Another spec may create it at the same time: a refusal is fine as long as the series then exists.
     await page.request.post("/api/invoice-series", {
       headers,
-      data: { officeId, document: "Draft", kind: "Standard", firstNumber: 1 },
+      data: { officeId, document: seriesDocument, kind: "Standard", firstNumber: 1 },
     });
   }
   const { arrangementId, clientName } = await fixedFeeArrangement(page, { officeId });
@@ -352,21 +357,25 @@ export async function issuedDraft(page: Page, options: { issue?: boolean } = {})
       state: string;
       version: number;
       drafts: { id: string; number: number }[];
+      invoices: { id: string; number: number }[];
     };
   await expect.poll(async () => (await issue()).state).toMatch(/^Reviewed/);
   await json(
     await page.request.post(`/api/prebills/${prebillId}/forward`, {
       headers,
-      data: { version: (await issue()).version },
+      data: { version: (await issue()).version, document },
     }),
     "forward",
   );
-  if (options.issue === false) return { prebillId, clientName, draftId: null };
+  if (options.issue === false) return { prebillId, clientName, draftId: null, invoiceId: null };
   const queued = await page.request.post(`/api/prebills/${prebillId}/issue`, {
     headers,
-    data: { version: (await issue()).version },
+    data: { version: (await issue()).version, document },
   });
   expect(queued.status(), await queued.text()).toBe(202);
-  await expect.poll(async () => (await issue()).state, { timeout: 60_000, intervals: [1000] }).toBe("DraftIssued");
-  return { prebillId, clientName, draftId: (await issue()).drafts[0]!.id };
+  await expect
+    .poll(async () => (await issue()).state, { timeout: 60_000, intervals: [1000] })
+    .toBe(document === "invoice" ? "Invoiced" : "DraftIssued");
+  const done = await issue();
+  return { prebillId, clientName, draftId: done.drafts[0]?.id ?? null, invoiceId: done.invoices[0]?.id ?? null };
 }

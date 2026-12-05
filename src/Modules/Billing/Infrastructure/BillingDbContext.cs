@@ -294,6 +294,9 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
         instalment.HasIndex(i => new { i.ArrangementId, i.DueDate, i.Number }) // the arrangement's list, keyset
             .HasDatabaseName(this.IsOracle() ? "IX_FIXED_FEE_INSTALMENT_LIST" : "ix_fixed_fee_instalment_list");
         instalment.HasIndex(i => i.MatterId);
+        // The Pre-bill whose Invoices billed it (invoices.md §3.4 step 6); a cancel that releases it clears it (§3.7).
+        instalment.HasOne<Prebill>().WithMany().HasForeignKey(i => i.BilledPrebillId).OnDelete(DeleteBehavior.Restrict);
+        instalment.HasIndex(i => i.BilledPrebillId);
         instalment.HasIndex(i => new { i.ArrangementId, i.Number }).IsUnique() // one number per arrangement (the Pre-load numbers per arrangement)
             .HasDatabaseName(this.IsOracle() ? "UX_FIXED_FEE_INSTALMENT_NUMBER" : "ux_fixed_fee_instalment_number");
         instalment.Property(i => i.Number).HasPortableName(this, "instalment_number");

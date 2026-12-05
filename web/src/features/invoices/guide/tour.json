@@ -1,0 +1,175 @@
+{
+  "feature": "invoices",
+  "pages": ["/invoices", "/invoices/:id"],
+  "sections": {
+    "/invoices": {
+      "pt-BR": "lista-de-faturas",
+      "en": "list-of-invoices",
+      "es": "lista-de-facturas"
+    },
+    "/invoices/:id": {
+      "pt-BR": "pagina-da-fatura",
+      "en": "invoice-page",
+      "es": "pagina-de-la-factura"
+    }
+  },
+  "tours": [
+    {
+      "id": "list",
+      "routes": ["/invoices"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-invoices']",
+          "title": {
+            "pt-BR": "Faturas",
+            "en": "Invoices",
+            "es": "Facturas"
+          },
+          "body": {
+            "pt-BR": "As faturas emitidas: uma por pagador de cada pré-fatura faturada.",
+            "en": "Issued invoices: one per payor of each billed pre-bill.",
+            "es": "Las facturas emitidas: una por pagador de cada prefactura facturada."
+          }
+        },
+        {
+          "target": "[data-tour='status-tabs']",
+          "title": {
+            "pt-BR": "Por situação",
+            "en": "By status",
+            "es": "Por estado"
+          },
+          "body": {
+            "pt-BR": "Emitidas, canceladas e todas, cada uma com sua contagem.",
+            "en": "Issued, canceled and all, each with its count.",
+            "es": "Emitidas, anuladas y todas, cada una con su cantidad."
+          }
+        },
+        {
+          "target": "[data-tour='invoices-filters']",
+          "title": {
+            "pt-BR": "Filtrar",
+            "en": "Filter",
+            "es": "Filtrar"
+          },
+          "body": {
+            "pt-BR": "No filtro avançado, escolha cliente, escritório, emissão, vencimento, valores e mais. Os filtros ficam no endereço da página.",
+            "en": "In the advanced filter, pick client, office, issue date, due date, amounts and more. Filters stay in the page's address.",
+            "es": "En el filtro avanzado, elige cliente, oficina, emisión, vencimiento, importes y más. Los filtros quedan en la dirección de la página."
+          }
+        },
+        {
+          "target": "[data-tour='invoices-totals']",
+          "title": {
+            "pt-BR": "Totais da aba",
+            "en": "Tab totals",
+            "es": "Totales de la pestaña"
+          },
+          "body": {
+            "pt-BR": "O valor líquido das faturas da aba e dos filtros, um total por moeda.",
+            "en": "The net amount of the invoices in the tab and filters, one total per currency.",
+            "es": "El importe neto de las facturas de la pestaña y los filtros, un total por moneda."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='invoices-list']",
+          "title": {
+            "pt-BR": "Faturas",
+            "en": "Invoices",
+            "es": "Facturas"
+          },
+          "body": {
+            "pt-BR": "Clique no número para abrir a fatura, ou em Número, Emissão e Vencimento para ordenar. Em Ações, abra também a pré-fatura.",
+            "en": "Click the number to open the invoice, or Number, Issue date and Due date to sort. Under Actions, open the pre-bill too.",
+            "es": "Haz clic en el número para abrir la factura, o en Número, Emisión y Vencimiento para ordenar. En Acciones, abre también la prefactura."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='invoices-export']",
+          "title": {
+            "pt-BR": "Exportar",
+            "en": "Export",
+            "es": "Exportar"
+          },
+          "body": {
+            "pt-BR": "Baixa todas as faturas da aba, com os mesmos filtros e a mesma ordem.",
+            "en": "Downloads every invoice in the tab, with the same filters and order.",
+            "es": "Descarga todas las facturas de la pestaña, con los mismos filtros y el mismo orden."
+          }
+        }
+      ]
+    },
+    {
+      "id": "page",
+      "routes": ["/invoices/:id"],
+      "steps": [
+        {
+          "target": "[data-tour='invoice-header']",
+          "title": {
+            "pt-BR": "A fatura",
+            "en": "The invoice",
+            "es": "La factura"
+          },
+          "body": {
+            "pt-BR": "Número, série, escritório, cliente e o link para a pré-fatura de onde ela veio.",
+            "en": "Number, series, office, client and the link to the pre-bill it came from.",
+            "es": "Número, serie, oficina, cliente y el enlace a la prefactura de donde vino."
+          }
+        },
+        {
+          "target": "[data-tour='invoice-addressee']",
+          "title": {
+            "pt-BR": "Destinatário",
+            "en": "Bill to",
+            "es": "Destinatario"
+          },
+          "body": {
+            "pt-BR": "Os dados do pagador como estavam na emissão.",
+            "en": "The payor's details as they were at issue.",
+            "es": "Los datos del pagador como estaban en la emisión."
+          }
+        },
+        {
+          "target": "[data-tour='invoice-values']",
+          "title": {
+            "pt-BR": "Valores",
+            "en": "Amounts",
+            "es": "Importes"
+          },
+          "body": {
+            "pt-BR": "Emissão, vencimento e valores, também na moeda do pagador quando ela é outra.",
+            "en": "Issue date, due date and amounts, also in the payor's currency when it differs.",
+            "es": "Emisión, vencimiento e importes, también en la moneda del pagador cuando es otra."
+          }
+        },
+        {
+          "target": "[data-tour='invoice-matters']",
+          "title": {
+            "pt-BR": "Casos",
+            "en": "Matters",
+            "es": "Asuntos"
+          },
+          "body": {
+            "pt-BR": "O valor deste pagador em cada caso. Os lançamentos estão na pré-fatura.",
+            "en": "This payor's amount on each matter. The entries are on the pre-bill.",
+            "es": "El importe de este pagador en cada asunto. Los registros están en la prefactura."
+          }
+        },
+        {
+          "target": "[data-tour='invoice-history']",
+          "title": {
+            "pt-BR": "Histórico",
+            "en": "History",
+            "es": "Historial"
+          },
+          "body": {
+            "pt-BR": "Quem emitiu ou cancelou a fatura, e quando.",
+            "en": "Who issued or canceled the invoice, and when.",
+            "es": "Quién emitió o anuló la factura, y cuándo."
+          }
+        }
+      ]
+    }
+  ]
+}

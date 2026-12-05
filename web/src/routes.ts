@@ -39,6 +39,8 @@ export const PAGES = {
   "/prebill-batches/:id": "features/prebills/batch-page",
   "/draft-invoices": "features/draft-invoices/draft-invoices-page",
   "/draft-invoices/:id": "features/draft-invoices/draft-invoice-page",
+  "/invoices": "features/invoices/invoices-page",
+  "/invoices/:id": "features/invoices/invoice-page",
   "/rates/tables": "features/rates/rate-tables-page",
   "/rates/tables/:id": "features/rates/rate-table-page",
   "/rates/rules": "features/rates/rate-rules-page",

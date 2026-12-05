@@ -44,8 +44,18 @@ internal static class DraftInvoiceEndpoints
         prebills.MapPost("/{id:guid}/issue", async (Guid id, IssueRequestBody request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
             await IssueAsync(request.Document, http, (document, actor) => service.IssueAsync(document, [id], request.Version, request.DueDates, actor, ct)))
             .RequirePermission(Permissions.DraftInvoicesIssue, Permissions.InvoicesIssue);
-        prebills.MapPost("/issue", async (BulkIssueBody request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
-            await IssueAsync(request.Document, http, (document, actor) => service.IssueAsync(document, request.PrebillIds ?? [], null, null, actor, ct)))
+        // A selection (prebillIds, ≤ 500) or the Encaminhadas tab's filter with the count the User saw (§3.4.5, ≤ 5,000 in requests of 500).
+        prebills.MapPost("/issue", async (BulkIssueBody request, DraftInvoiceService service, PrebillService list, HttpContext http, CancellationToken ct) =>
+            request.Filter is not { } filter
+                ? await IssueAsync(request.Document, http, (document, actor) => service.IssueAsync(document, request.PrebillIds ?? [], null, null, actor, ct))
+                : request.PrebillIds is { Count: > 0 } || request.ExpectedCount is not { } expected
+                    ? Results.UnprocessableEntity(new { message = "Issue a selection or a filter with the count you saw.", problems = new[] { new { path = "filter", code = "invalid", message = "Send prebillIds, or filter with expectedCount." } } })
+                    : await IssueByFilterAsync(request.Document, http, async (document, actor) =>
+                    {
+                        var query = new PrebillQuery(null, filter.ClientId, filter.ArrangementId, filter.BatchId, filter.BillingAttorneyId, filter.FeesTo, null, 1);
+                        var (visible, _, _) = await list.VisibleAsync(query, actor, ct);
+                        return await service.IssueByFilterAsync(document, visible, expected, actor, ct);
+                    }))
             .RequirePermission(Permissions.DraftInvoicesIssue, Permissions.InvoicesIssue);
 
         endpoints.MapGet("/api/invoice-jobs/{id:guid}", async (Guid id, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
@@ -98,6 +108,26 @@ internal static class DraftInvoiceEndpoints
             : Results.Json(new { message = "Your profile doesn't allow issuing these documents.", code = "forbidden" }, statusCode: StatusCodes.Status403Forbidden);
     }
 
+    private static async Task<IResult> IssueByFilterAsync(string? document, HttpContext http, Func<SeriesDocument, Actor, Task<Outcome<BulkIssueView>>> issue)
+    {
+        if (Document(document) is not { } kind)
+        {
+            return Results.UnprocessableEntity(new { message = "Issue draft invoices or invoices.", problems = new[] { new { path = "document", code = "invalid", message = "Use draft or invoice." } } });
+        }
+
+        var actor = await ActorAsync(http);
+        if (!actor.Can(DraftInvoiceService.IssuePermission(kind)))
+        {
+            return Results.Json(new { message = "Your profile doesn't allow issuing these documents.", code = "forbidden" }, statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        return await issue(kind, actor) switch
+        {
+            { Value: { } value } => Results.Accepted("/api/invoice-jobs", value),
+            var outcome => Http(outcome),
+        };
+    }
+
     /// <summary>A lock that waited longer than 5 s: 409 <c>busy</c>, nothing saved (prebill-review §3.8.8 "Timeouts").</summary>
     private static async Task<IResult> Busy(Func<Task<IResult>> act)
     {
@@ -143,4 +173,7 @@ internal sealed record ForwardRequest(int? Version, string? Document);
 
 internal sealed record IssueRequestBody(int? Version, Dictionary<int, DateOnly>? DueDates, string? Document);
 
-internal sealed record BulkIssueBody(IReadOnlyList<Guid>? PrebillIds, string? Document);
+internal sealed record BulkIssueBody(IReadOnlyList<Guid>? PrebillIds, string? Document, BulkIssueFilter? Filter = null, int? ExpectedCount = null);
+
+/// <summary>The Pre-bills list's filters a bulk issue by filter takes (§3.4.5); the state is the document's forwarded state.</summary>
+internal sealed record BulkIssueFilter(Guid? ClientId, Guid? ArrangementId, Guid? BatchId, Guid? BillingAttorneyId, DateOnly? FeesTo);

@@ -2,6 +2,7 @@ using System.Globalization;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Billing.Application;
@@ -12,7 +13,11 @@ public sealed record ReservedRangeView(Guid Id, long From, long To, string? Reas
 /// <summary>An Invoice Numbering Series as the API shows it, with its office's name and its reserved ranges (≤ 100 per series).</summary>
 public sealed record InvoiceSeriesView(
     Guid Id, int Version, Guid OfficeId, string OfficeName, bool OfficeActive, SeriesDocument Document, SeriesKind Kind, long FirstNumber,
-    long NextNumber, long? LastNumber, long? HighestIssued, long MinimumNext, string? Prefix, bool Active, bool Migrated, IReadOnlyList<ReservedRangeView> Reserved);
+    long NextNumber, long? LastNumber, long? HighestIssued, long MinimumNext, string? Prefix, bool Active, bool Migrated, IReadOnlyList<ReservedRangeView> Reserved)
+{
+    /// <summary>Its range overlaps another Invoice series of its office (a Pre-load against an admin's series, §3.3): the list flags it.</summary>
+    public bool Overlaps { get; init; }
+}
 
 /// <summary>A change of a series, newest first.</summary>
 public sealed record InvoiceSeriesChangeView(Guid Id, DateTimeOffset OccurredAt, string ChangedBy, string Action, string? Detail);
@@ -39,7 +44,8 @@ internal sealed class InvoiceSeriesService(BillingDbContext db, BillingClock clo
     {
         var rows = await db.InvoiceSeries.AsNoTracking().Include(s => s.Reserved).ToListAsync(ct);
         var offices = await referenceLists.GetAsync(ReferenceList.Office, rows.Select(r => r.OfficeId).Distinct().ToList(), ct);
-        return rows.Select(r => View(r, offices.GetValueOrDefault(r.OfficeId)))
+        var overlapping = Overlaps(rows);
+        return rows.Select(r => View(r, offices.GetValueOrDefault(r.OfficeId)) with { Overlaps = overlapping.Contains(r.Id) })
             .OrderBy(v => v.OfficeName, StringComparer.Create(CultureInfo.GetCultureInfo("pt-BR"), CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace))
             .ThenBy(v => v.Document).ThenBy(v => v.Kind).ToList();
     }
@@ -53,7 +59,9 @@ internal sealed class InvoiceSeriesService(BillingDbContext db, BillingClock clo
         }
 
         var offices = await referenceLists.GetAsync(ReferenceList.Office, [row.OfficeId], ct);
-        return View(row, offices.GetValueOrDefault(row.OfficeId));
+        var overlaps = row.Document == SeriesDocument.Invoice
+            && Overlaps(await db.InvoiceSeries.AsNoTracking().Where(s => s.OfficeId == row.OfficeId && s.Document == SeriesDocument.Invoice).ToListAsync(ct)).Contains(row.Id);
+        return View(row, offices.GetValueOrDefault(row.OfficeId)) with { Overlaps = overlaps };
     }
 
     /// <summary>A page of a series' history, newest first; <paramref name="before"/> is the last row of the previous page (keyset, ADR-0048).</summary>
@@ -97,6 +105,37 @@ internal sealed class InvoiceSeriesService(BillingDbContext db, BillingClock clo
                     ["to"] = (other.LastNumber ?? InvoiceNumberingSeries.MaxNumber).ToString(CultureInfo.InvariantCulture),
                 });
     }
+
+    /// <summary>
+    /// Locks the office's series rows in id order (≤ a handful), waiting at most 5 s, so two saves that check its Invoice ranges for
+    /// overlaps run one after the other (§3.3, review of 4b-1); false when the wait timed out. The first series of an office has no row
+    /// to lock: two created at the same instant are kept apart by the unique <c>invoice (office_id, invoice_number)</c> (an issue that would
+    /// repeat a number fails, never writes it) and reported by the Cutover check (§6.6).
+    /// </summary>
+    private async Task<bool> LockOfficeAsync(Guid officeId, CancellationToken ct)
+    {
+        try
+        {
+            if (db.IsOracle())
+            {
+                await db.Database.ExecuteSqlAsync($"SELECT ID FROM INVOICE_SERIES WHERE OFFICE_ID = {officeId} ORDER BY ID FOR UPDATE WAIT 5", ct);
+            }
+            else
+            {
+                await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '5s'", ct);
+                await db.Database.ExecuteSqlAsync($"SELECT id FROM invoice_series WHERE office_id = {officeId} ORDER BY id FOR UPDATE", ct);
+            }
+
+            return true;
+        }
+        catch (Exception e) when (Prebills.PrebillLocks.IsLockTimeout(e))
+        {
+            return false;
+        }
+    }
+
+    private static Outcome<InvoiceSeriesView> Busy() =>
+        new(default, [new FieldProblem("", "busy", "Someone else is saving this office's series; try again.")], Stale: true);
 
     public async Task<Outcome<InvoiceSeriesView>> CreateAsync(InvoiceSeriesNew data, Actor actor, CancellationToken ct)
     {
@@ -143,10 +182,18 @@ internal sealed class InvoiceSeriesService(BillingDbContext db, BillingClock clo
             return Outcome<InvoiceSeriesView>.Invalid("kind", "duplicate-series", "This office already has this series.");
         }
 
-        if (document == SeriesDocument.Invoice
-            && await OverlapAsync(data.OfficeId!.Value, null, data.FirstNumber!.Value, data.LastNumber, ct) is { } overlap)
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (document == SeriesDocument.Invoice)
         {
-            return Outcome<InvoiceSeriesView>.Invalid([overlap with { Path = data.LastNumber is null ? "lastNumber" : "firstNumber" }]);
+            if (!await LockOfficeAsync(data.OfficeId!.Value, ct))
+            {
+                return Busy();
+            }
+
+            if (await OverlapAsync(data.OfficeId!.Value, null, data.FirstNumber!.Value, data.LastNumber, ct) is { } overlap)
+            {
+                return Outcome<InvoiceSeriesView>.Invalid([overlap with { Path = data.LastNumber is null ? "lastNumber" : "firstNumber" }]);
+            }
         }
 
         var now = clock.Now;
@@ -157,6 +204,12 @@ internal sealed class InvoiceSeriesService(BillingDbContext db, BillingClock clo
         try
         {
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        catch (DbUpdateException e) when (Prebills.PrebillLocks.IsLockTimeout(e))
+        {
+            // The insert waited on another save's lock past the 5 s timeout: busy, not a duplicate.
+            return Busy();
         }
         catch (DbUpdateException)
         {
@@ -194,10 +247,18 @@ internal sealed class InvoiceSeriesService(BillingDbContext db, BillingClock clo
 
         CheckCeiling(data.LastNumber, next, problems);
         CheckPrefix(data.Prefix, problems);
-        if (problems.Count == 0 && series.Document == SeriesDocument.Invoice && data.LastNumber != series.LastNumber
-            && await OverlapAsync(series.OfficeId, series.Id, series.FirstNumber, data.LastNumber, ct) is { } overlap)
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (problems.Count == 0 && series.Document == SeriesDocument.Invoice && data.LastNumber != series.LastNumber)
         {
-            problems.Add(overlap);
+            if (!await LockOfficeAsync(series.OfficeId, ct))
+            {
+                return Busy();
+            }
+
+            if (await OverlapAsync(series.OfficeId, series.Id, series.FirstNumber, data.LastNumber, ct) is { } overlap)
+            {
+                problems.Add(overlap);
+            }
         }
 
         if (problems.Count > 0)
@@ -213,6 +274,7 @@ internal sealed class InvoiceSeriesService(BillingDbContext db, BillingClock clo
             try
             {
                 await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -352,6 +414,10 @@ internal sealed class InvoiceSeriesService(BillingDbContext db, BillingClock clo
             problems.Add(new("prefix", "too-long", $"At most {InvoiceNumberingSeries.PrefixMaxLength} characters."));
         }
     }
+
+    /// <summary>The ids of the Invoice series whose range overlaps another of their office's.</summary>
+    private static HashSet<Guid> Overlaps(IReadOnlyCollection<InvoiceNumberingSeries> rows) =>
+        InvoiceNumberingSeries.Overlapping(rows).SelectMany(p => new[] { p.A.Id, p.B.Id }).ToHashSet();
 
     private static InvoiceSeriesView View(InvoiceNumberingSeries s, ReferenceEntrySummary? office) => new(
         s.Id, s.Version, s.OfficeId, office?.Name ?? "", office?.Active ?? false, s.Document, s.Kind, s.FirstNumber, s.NextNumber, s.LastNumber,

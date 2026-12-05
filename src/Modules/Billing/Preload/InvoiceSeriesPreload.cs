@@ -65,6 +65,9 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
         // An office's RCR.FATURA rows dated after the day of the Pre-load: kept as they are, but never the series' last issue date, so the
         // platform's first Invoices are not held to a future day (invoices.md §3.4.4).
         new("legacy-invoice-future-dated", "spec:invoices"),
+        // Two Invoice series of one office whose ranges overlap after the run (SISJURI bands against a series a Tenant Admin added or
+        // changed): loaded as they are; the firm moves one range in Séries de faturas before issuing (invoices.md §3.3, §6.6).
+        new("series-overlap", "spec:invoices"),
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -243,6 +246,15 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
                     db.InvoiceSeriesChanges.Add(InvoiceSeriesChange.Of(series.Id, "reserved", string.Create(CultureInfo.InvariantCulture, $"{range.From}–{range.To}"), User, now));
                 }
             }
+        }
+
+        // An office's Invoice series never overlap (§3.3): the admin screen refuses it, but a band loaded here can meet a series a Tenant
+        // Admin added; reported per pair, by office code and kinds, and flagged in the series list.
+        var officeCodes = wanted.GroupBy(w => w.Office).ToDictionary(g => g.Key, g => g.First().Code);
+        foreach (var (a, b) in InvoiceNumberingSeries.Overlapping(existing))
+        {
+            var office = officeCodes.TryGetValue(a.OfficeId, out var c) ? Show(c) : a.OfficeId.ToString();
+            report.Warning("series-overlap", $"{office}/{a.Kind}/{b.Kind}");
         }
 
         await db.SaveChangesAsync(ct);

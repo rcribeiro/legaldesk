@@ -137,6 +137,20 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: ["invoices.view", "draft-invoices.issue", "draft-invoices.approve", "draft-invoices.cancel"],
       },
       {
+        to: "/invoices",
+        label: "invoices",
+        icon: "receipt",
+        tour: "nav-invoices",
+        // Who sees every Invoice (docs/specs/invoices.md §3.13, DraftInvoiceService.MaySeeAll): view, or any issue or Draft Permission.
+        permission: [
+          "invoices.view",
+          "invoices.issue",
+          "draft-invoices.issue",
+          "draft-invoices.approve",
+          "draft-invoices.cancel",
+        ],
+      },
+      {
         to: "/billing-issues",
         label: "billingIssues",
         icon: "assignment_late",

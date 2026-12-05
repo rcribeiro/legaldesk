@@ -1637,6 +1637,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_fixed_fee_instalment");
 
+                    b.HasIndex("BilledPrebillId")
+                        .HasDatabaseName("ix_fixed_fee_instalment_billed_prebill_id");
+
                     b.HasIndex("MatterId")
                         .HasDatabaseName("ix_fixed_fee_instalment_matter_id");
 
@@ -1835,6 +1838,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.HasIndex("IssueDate", "Id")
                         .HasDatabaseName("ix_invoice_issue_date_id");
+
+                    b.HasIndex("Number", "Id")
+                        .HasDatabaseName("ix_invoice_invoice_number_id");
 
                     b.HasIndex("OfficeId", "Number")
                         .IsUnique()
@@ -5312,6 +5318,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_fixed_fee_instalment_billing_arrangement_arrangement_id");
+
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("BilledPrebillId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_fixed_fee_instalment_prebills_billed_prebill_id");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.Invoice", b =>

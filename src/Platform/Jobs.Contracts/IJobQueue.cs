@@ -13,6 +13,13 @@ public interface IJobQueue
     /// <summary>Queues a job that no worker claims for <paramref name="delay"/> from the database's time (a backoff). Returns the job's id.</summary>
     Task<Guid> EnqueueAsync(string kind, Guid subjectId, string requestedBy, TimeSpan delay, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Queues one job per subject in the caller's <paramref name="transaction"/> (one save): they exist only if it commits, so a
+    /// request and its job are written together. Returns the jobs' ids in the subjects' order.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> EnqueueManyAsync(
+        string kind, IReadOnlyList<Guid> subjectIds, string requestedBy, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken);
+
     /// <summary>Whether a job of <paramref name="kind"/> about <paramref name="subjectId"/> is queued or running.</summary>
     Task<bool> ActiveForSubjectAsync(string kind, Guid subjectId, CancellationToken cancellationToken);
 

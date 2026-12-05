@@ -26,6 +26,8 @@ Draft invoices have a single series per office, separate from invoices.
 
 At migration, each series starts right after the last number the previous system used at that office, with the same reserved ranges and the same separate numberings (foreign currency, expenses, fees). These series show the **brought over from the previous system** icon. Until go-live, each new load only moves the next number forward, never back, and keeps a last number allowed that you changed.
 
+If a range brought over from the previous system shares numbers with a series created here, both show the **Overlapping range** mark. Before issuing invoices, give the series that starts first a **last number allowed** below the other one's first number.
+
 ## Reserved ranges
 
 A **reserved range** is a span of numbers the series skips, for example numbers the firm uses on invoices made by hand. If the next number falls in a range, the invoice gets the first number after it. Under **Actions › Reserved ranges**, enter the first and last number and, if you like, the reason. Two ranges of one series can't overlap. A range the series hasn't reached yet can be removed; once the series has passed it, it stays, so the history explains the skipped numbers.

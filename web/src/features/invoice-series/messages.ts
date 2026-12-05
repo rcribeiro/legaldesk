@@ -38,6 +38,9 @@ export const invoiceSeriesMessages = defineMessages({
     active: "Ativa",
     inactive: "Inativa",
     migrated: "Trazida do sistema anterior",
+    overlaps: "Faixa sobreposta",
+    overlapsHelp:
+      "A faixa desta série se sobrepõe à de outra série de faturas do escritório. Antes de emitir faturas, informe na série que começa antes um último número permitido abaixo do primeiro número da outra.",
     save: "Salvar",
     cancel: "Cancelar",
     close: "Fechar",
@@ -128,6 +131,9 @@ export const invoiceSeriesMessages = defineMessages({
     active: "Active",
     inactive: "Inactive",
     migrated: "Brought over from the previous system",
+    overlaps: "Overlapping range",
+    overlapsHelp:
+      "This series' range overlaps another invoice series of the office. Before issuing invoices, give the series that starts first a last number allowed below the other one's first number.",
     save: "Save",
     cancel: "Cancel",
     close: "Close",
@@ -218,6 +224,9 @@ export const invoiceSeriesMessages = defineMessages({
     active: "Activa",
     inactive: "Inactiva",
     migrated: "Traída del sistema anterior",
+    overlaps: "Rango superpuesto",
+    overlapsHelp:
+      "El rango de esta serie se superpone con el de otra serie de facturas de la oficina. Antes de emitir facturas, indica en la serie que empieza antes un último número permitido menor que el primer número de la otra.",
     save: "Guardar",
     cancel: "Cancelar",
     close: "Cerrar",

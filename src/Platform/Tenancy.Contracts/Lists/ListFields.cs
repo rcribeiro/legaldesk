@@ -119,6 +119,13 @@ public sealed class ListFields<T>
     public ListFields<T> Number(string name, Expression<Func<T, decimal>> value, bool sortable = true, bool filterable = true) =>
         Add(new(name, ListFieldKind.Number, value, sortable, filterable));
 
+    public ListFields<T> Number(string name, Expression<Func<T, decimal?>> value, bool sortable = true, bool filterable = true) =>
+        Add(new(name, ListFieldKind.Number, value, sortable, filterable));
+
+    /// <summary>A whole number beyond <see cref="int"/> (an Invoice number, up to 10 digits).</summary>
+    public ListFields<T> Number(string name, Expression<Func<T, long>> value, bool sortable = true, bool filterable = true) =>
+        Add(new(name, ListFieldKind.Number, value, sortable, filterable));
+
     public ListFields<T> Date(string name, Expression<Func<T, DateOnly>> value, bool sortable = true, bool filterable = true) =>
         Add(new(name, ListFieldKind.Date, value, sortable, filterable));
 
@@ -293,6 +300,8 @@ public sealed class ListFields<T>
         {
             ListFieldKind.Number when type == typeof(int) =>
                 int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var i) ? i : null,
+            ListFieldKind.Number when type == typeof(long) =>
+                long.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var l) ? l : null,
             ListFieldKind.Number =>
                 decimal.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var d) ? d : null,
             ListFieldKind.Date =>

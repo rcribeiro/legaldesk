@@ -11,6 +11,8 @@ Em **Faturamento › Pré-faturas**, as abas separam as pré-faturas, cada uma c
 - **Minhas revisões**: as pré-faturas não canceladas em que você revisa ou revisou algum caso, mesmo depois de concluí-lo. Aparece para quem tem a permissão **Revisar pré-faturas dos meus casos**. Quem não pode ver todas as pré-faturas vê só esta aba.
 - **Em revisão**: as que ainda têm casos sendo revisados (a lista abre nela).
 - **Revisadas**: as que têm todos os casos concluídos, com ou sem restrições.
+- **Encaminhadas**: as encaminhadas para minuta ou para faturar, que esperam a emissão. Nesta aba, **Emitir…** emite várias de uma vez ([veja como](#emitir-varias-pre-faturas-de-uma-vez)).
+- **Minuta emitida** e **Faturadas**: as que já têm minutas ou [faturas](/invoices).
 - **Canceladas** e **Todas**.
 
 Filtre por cliente, por regra ou por **Período até**; [gere novas pré-faturas](#gerar-pre-faturas) com **Gerar pré-faturas** e [exporte](#exportar) a lista com **Exportar** (em todas as abas menos **Minhas revisões**). Clique no número de uma pré-fatura para abri-la.
@@ -333,6 +335,10 @@ Quando a pré-fatura revisada não precisa de minuta, **Encaminhar para faturar*
 - **Recolher** também leva uma pré-fatura encaminhada para faturar a **Em ajuste**, com a instrução do que ajustar.
 
 O número de uma fatura é definitivo, e numa série um número maior nunca tem data de emissão anterior. A emissão é com a data do dia pelo relógio do servidor (nos últimos minutos antes da meia-noite, a fatura pode já levar o dia seguinte, quando a série já numerou esse dia). Se o dia virar enquanto as faturas são emitidas, elas levam o novo dia, mas hoje uma fatura nunca passa para o mês seguinte: nesse caso a emissão é recusada, sem usar número, e basta emitir de novo no novo mês. Uma pré-fatura faturada não pode ser cancelada.
+
+### Emitir várias pré-faturas de uma vez
+
+Na aba **Encaminhadas** da lista, filtre as pré-faturas (por cliente, regra, lote ou período) e escolha **Emitir…**. A janela mostra quantas estão encaminhadas para faturar e quantas para minuta; escolha **Faturas** ou **Minutas** e confirme. A emissão só começa se os filtros ainda encontram o mesmo número de pré-faturas que a janela mostrou: se alguém encaminhar ou recolher uma pré-fatura nesse meio-tempo, a emissão não começa, as contagens são atualizadas e você confere antes de emitir de novo. Toda pré-fatura emitida atende aos seus filtros e está encaminhada para o documento escolhido; uma recolhida depois que você confirma é recusada, não emitida. Se algumas dessas pré-faturas já estão sendo emitidas por outra pessoa, a emissão não começa e avisa; espere essa emissão terminar. Cabem até 5.000 pré-faturas de uma vez; para mais, filtre e emita por partes. A emissão corre em segundo plano e a barra diz, no fim, quantas foram emitidas e quantas recusadas; abra uma recusada para ver o motivo.
 
 ## Quem pode
 

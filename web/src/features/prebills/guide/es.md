@@ -11,6 +11,8 @@ En **Facturación › Prefacturas**, las pestañas separan las prefacturas, cada
 - **Mis revisiones**: las prefacturas no canceladas en las que revisas o revisaste algún asunto, incluso después de concluirlo. Aparece para quien tiene el permiso **Revisar mis asuntos en prefacturas**. Quien no puede ver todas las prefacturas ve solo esta pestaña.
 - **En revisión**: las que aún tienen asuntos en revisión (la lista abre en ella).
 - **Revisadas**: las que tienen todos los asuntos concluidos, con o sin restricciones.
+- **Enviadas**: las enviadas a borrador o a facturar, que esperan la emisión. En esta pestaña, **Emitir…** emite varias de una vez ([mira cómo](#emitir-varias-prefacturas-de-una-vez)).
+- **Borrador emitido** y **Facturadas**: las que ya tienen borradores o [facturas](/invoices).
 - **Canceladas** y **Todas**.
 
 Filtra por cliente, por acuerdo o por **Período hasta**; [genera nuevas prefacturas](#generar-prefacturas) con **Generar prefacturas** y [exporta](#exportar) la lista con **Exportar** (en todas las pestañas menos **Mis revisiones**). Haz clic en el número de una prefactura para abrirla.
@@ -333,6 +335,10 @@ Cuando la prefactura revisada no necesita borrador, **Enviar a facturar** la dej
 - **Retirar** también lleva una prefactura enviada a facturar a **En ajuste**, con la instrucción de qué ajustar.
 
 El número de una factura es definitivo, y en una serie un número mayor nunca tiene una fecha de emisión anterior. La emisión es con la fecha del día según el reloj del servidor (en los últimos minutos antes de la medianoche, una factura puede llevar ya el día siguiente, cuando su serie ya numeró ese día). Si el día cambia mientras se emiten las facturas, llevan el nuevo día, pero hoy una factura nunca pasa al mes siguiente: en ese caso la emisión se rechaza, sin usar número, y basta con emitir de nuevo en el nuevo mes. Una prefactura facturada no se puede anular.
+
+### Emitir varias prefacturas de una vez
+
+En la pestaña **Enviadas** de la lista, filtra las prefacturas (por cliente, acuerdo, lote o período) y elige **Emitir…**. La ventana muestra cuántas están enviadas a facturar y cuántas a borrador; elige **Facturas** o **Borradores** y confirma. La emisión empieza solo si los filtros aún encuentran la misma cantidad de prefacturas que mostró la ventana: si alguien envía o retira una prefactura mientras tanto, la emisión no empieza, las cantidades se actualizan y las revisas antes de emitir de nuevo. Toda prefactura emitida cumple tus filtros y está enviada para el documento que elegiste; una retirada después de que confirmas se rechaza, no se emite. Si algunas de estas prefacturas ya las está emitiendo otra persona, la emisión no empieza y lo avisa; espera a que esa emisión termine. Caben hasta 5.000 prefacturas de una vez; para más, filtra y emite por partes. La emisión corre en segundo plano y la barra dice, al final, cuántas se emitieron y cuántas se rechazaron; abre una rechazada para ver el motivo.
 
 ## Quién puede
 

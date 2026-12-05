@@ -32,6 +32,26 @@ public enum SeriesKind
 /// </summary>
 public sealed class InvoiceNumberingSeries : IVersioned
 {
+    /// <summary>The pairs of one office's Invoice series whose <c>[first, last]</c> ranges overlap (no last = up to the maximum).</summary>
+    public static IEnumerable<(InvoiceNumberingSeries A, InvoiceNumberingSeries B)> Overlapping(IReadOnlyCollection<InvoiceNumberingSeries> series)
+    {
+        foreach (var office in series.Where(s => s.Document == SeriesDocument.Invoice).GroupBy(s => s.OfficeId))
+        {
+            var sorted = office.OrderBy(s => s.FirstNumber).ThenBy(s => s.Kind).ToList();
+            for (var i = 0; i < sorted.Count; i++)
+            {
+                for (var j = i + 1; j < sorted.Count; j++)
+                {
+                    if (sorted[j].FirstNumber <= (sorted[i].LastNumber ?? InvoiceNumberingSeries.MaxNumber))
+                    {
+                        yield return (sorted[i], sorted[j]);
+                    }
+                }
+            }
+        }
+    }
+
+
     /// <summary>Numbers are positive and fit the 20 characters of LEDES INVOICE_NUMBER with a 10-character prefix.</summary>
     public const long MaxNumber = 9_999_999_999;
     public const int PrefixMaxLength = 10;

@@ -1,7 +1,9 @@
+using System.Data.Common;
 using LegalDesk.Platform.Jobs.Contracts;
 using LegalDesk.Platform.Jobs.Domain;
 using LegalDesk.Platform.Jobs.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace LegalDesk.Platform.Jobs.Application;
 
@@ -17,6 +19,28 @@ internal sealed class JobQueue(JobsDbContext db) : IJobQueue
         db.Jobs.Add(job);
         await db.SaveChangesAsync(cancellationToken);
         return job.Id;
+    }
+
+    public async Task<IReadOnlyList<Guid>> EnqueueManyAsync(
+        string kind, IReadOnlyList<Guid> subjectIds, string requestedBy, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        // A context of this module on the caller's connection and transaction (the scoped one may hold a connection of its own).
+        var connection = transaction.Connection ?? throw new ArgumentException("The transaction has no connection.", nameof(transaction));
+        await using var context = (JobsDbContext)Activator.CreateInstance(db.GetType(), db.GetService<IDbContextOptions>())!;
+        context.Database.SetDbConnection(connection, contextOwnsConnection: false);
+        await context.Database.UseTransactionAsync(transaction, cancellationToken);
+        try
+        {
+            var now = await DatabaseTime.NowAsync(context, cancellationToken);
+            var queued = subjectIds.Select(id => Job.Queue(kind, id, requestedBy, now, now)).ToList();
+            context.Jobs.AddRange(queued);
+            await context.SaveChangesAsync(cancellationToken);
+            return queued.Select(j => j.Id).ToList();
+        }
+        finally
+        {
+            await context.Database.UseTransactionAsync(null, CancellationToken.None);
+        }
     }
 
     public async Task<JobCancel> CancelAsync(Guid jobId, CancellationToken cancellationToken)

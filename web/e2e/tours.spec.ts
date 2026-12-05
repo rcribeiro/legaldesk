@@ -127,6 +127,10 @@ async function recordFor(page: Page, route: string): Promise<string> {
       test.setTimeout(180_000); // the worker generates the Pre-bill and issues its Draft Invoice
       return route.replace(":id", (await issuedDraft(page)).draftId!);
     }
+    case "/invoices/:id": {
+      test.setTimeout(180_000); // the worker generates the Pre-bill and issues its Invoice
+      return route.replace(":id", (await issuedDraft(page, { document: "invoice" })).invoiceId!);
+    }
     case "/prebills/:id/matters/:matterId": {
       test.setTimeout(150_000); // the worker generates it
       const { arrangementId } = await fixedFeeArrangement(page);

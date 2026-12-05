@@ -86,6 +86,9 @@ public static class BillingModule
         services.TryAddSingleton<Application.Invoices.IDatabaseClock, Application.Invoices.DatabaseClock>();
         services.AddScoped<Application.Invoices.DraftInvoiceExports>();
         services.AddListExportSource<Api.DraftInvoiceExportSource>();
+        services.AddScoped<Application.Invoices.InvoiceService>(); // invoices.md §3.4.5 (plan step 4b-2)
+        services.TryAddSingleton(new Application.Invoices.InvoiceLimits());
+        services.AddListExportSource<Api.InvoiceExportSource>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.PaymentTermsPreload>(); // invoices.md §6.2
         services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, InvoiceSettings>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.InvoiceSeriesPreload>(); // invoices.md §6.3
@@ -155,6 +158,7 @@ public static class BillingModule
         InvoiceSeriesEndpoints.Map(endpoints);
         PaymentTermsEndpoints.Map(endpoints);
         DraftInvoiceEndpoints.Map(endpoints);
+        InvoiceEndpoints.Map(endpoints);
         return endpoints;
     }
 }

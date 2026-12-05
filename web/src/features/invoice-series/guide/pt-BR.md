@@ -26,6 +26,8 @@ As minutas têm uma série só por escritório, separada das faturas.
 
 Na migração, cada série começa logo depois do último número usado pelo sistema anterior naquele escritório, com as mesmas faixas reservadas e as mesmas numerações separadas (moeda estrangeira, despesas, honorários). Essas séries aparecem com o ícone de **trazida do sistema anterior**. Até a virada, cada nova carga só faz o próximo número avançar, nunca voltar, e mantém o último número permitido que você mudou.
 
+Se uma faixa trazida do sistema anterior tiver números em comum com uma série criada aqui, as duas aparecem com a marca **Faixa sobreposta**. Antes de emitir faturas, informe, na série que começa antes, um **último número permitido** abaixo do primeiro número da outra.
+
 ## Faixas reservadas
 
 Uma **faixa reservada** é um intervalo de números que a série pula, por exemplo números que o escritório usa em faturas feitas à mão. Se o próximo número cair numa faixa, a fatura recebe o primeiro número depois dela. Em **Ações › Faixas reservadas**, informe o número inicial e final e, se quiser, o motivo. Duas faixas da mesma série não podem se sobrepor. Uma faixa que a série ainda não alcançou pode ser removida; depois que a série passou por ela, ela fica, para que o histórico explique os números pulados.
