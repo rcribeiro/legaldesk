@@ -78,13 +78,12 @@ internal sealed partial class PrebillService
 /// <paramref name="Sections"/> gives each section's rows, in position order, so the grouped view places its header rows.
 /// <para>
 /// Over a filter (ux-v2 §11, step 8b1) the same answer adds up the matching lines themselves: <paramref name="Value"/> is the sum of
-/// their values rounded once to cents, <paramref name="WorkedMinutes"/> their Worked Time, <paramref name="Sections"/> only the
+/// their values rounded once to cents (the billable ones, as <paramref name="Minutes"/>), <paramref name="Sections"/> only the
 /// sections with matches; <paramref name="Unavailable"/> when the sum took longer than its 5 s timeout.
 /// </para>
 /// </summary>
 public sealed record PrebillLinesSummary(
     int Rows, int Lines, int Minutes, decimal? Value, IReadOnlyList<PrebillSectionRows> Sections,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? WorkedMinutes = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Unavailable = false);
 
 /// <summary>The marker of the filtered totals' cache (<c>billing.prebill-lines-summary</c>, ux-v2 §11).</summary>

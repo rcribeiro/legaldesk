@@ -4,6 +4,7 @@ using System.Text;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Modules.Billing.Application.Prebills;
 
@@ -21,16 +22,19 @@ internal sealed partial class PrebillService
     /// <summary>The statement timeout of a filtered totals row (ux-v2 §11): a slower filter answers "unavailable; refine it".</summary>
     public static TimeSpan LineFilterTimeout { get; internal set; } = TimeSpan.FromSeconds(5);
 
-    /// <summary>Which edited field each <c>changed…</c> condition tests (ux-v2 §6 "Editada no campo").</summary>
+    /// <summary>The field "Editada no campo" (ux-v2 §6): <c>changedFields:in|notIn:day,narrative…</c>, one condition over the line's bit mask.</summary>
+    public const string ChangedFieldsName = "changedFields";
+
+    /// <summary>The edited fields <see cref="ChangedFieldsName"/> names, each a bit of <c>changed_fields</c>.</summary>
     internal static readonly IReadOnlyDictionary<string, PrebillLineChanges> ChangedFieldNames = new Dictionary<string, PrebillLineChanges>(StringComparer.Ordinal)
     {
-        ["changedBillableMinutes"] = PrebillLineChanges.BillableMinutes,
-        ["changedProductiveMinutes"] = PrebillLineChanges.ProductiveMinutes,
-        ["changedBillable"] = PrebillLineChanges.Billable,
-        ["changedBilledAs"] = PrebillLineChanges.BilledAs,
-        ["changedDay"] = PrebillLineChanges.Day,
-        ["changedActivityType"] = PrebillLineChanges.ActivityType,
-        ["changedNarrative"] = PrebillLineChanges.Narrative,
+        ["billableMinutes"] = PrebillLineChanges.BillableMinutes,
+        ["productiveMinutes"] = PrebillLineChanges.ProductiveMinutes,
+        ["billable"] = PrebillLineChanges.Billable,
+        ["billedAs"] = PrebillLineChanges.BilledAs,
+        ["day"] = PrebillLineChanges.Day,
+        ["activityType"] = PrebillLineChanges.ActivityType,
+        ["narrative"] = PrebillLineChanges.Narrative,
     };
 
     /// <summary>
@@ -52,10 +56,6 @@ internal sealed partial class PrebillService
             .Boolean("edited", l => l.Edited)
             .Boolean("aboveWorked", l => (l.Minutes ?? 0) > (l.WorkedMinutes ?? 0), sortable: false)
             .Boolean("instruction", l => instructions.Any(i => i.LineId == l.Id), sortable: false);
-        foreach (var (name, flag) in ChangedFieldNames)
-        {
-            fields.Boolean(name, ChangedTest(flag), sortable: false);
-        }
 
         if (amounts)
         {
@@ -65,8 +65,41 @@ internal sealed partial class PrebillService
         return fields.ThenBy(l => l.LineOrdinal);
     }
 
-    /// <summary><c>(changed_fields &amp; flag) &lt;&gt; 0</c>: a bit test, BITAND on Oracle.</summary>
-    private static Expression<Func<PrebillLine, bool>> ChangedTest(PrebillLineChanges flag) => l => (l.ChangedFields & flag) != 0;
+    /// <summary>
+    /// "Editada no campo" as one condition, whatever the join (ux-v2 §6: options on one field are OU'd): <c>in</c> keeps a line edited
+    /// in any of the fields, <c>(changed_fields &amp; mask) &lt;&gt; 0</c>; <c>notIn</c> a line edited in none of them, <c>= 0</c>. A bit
+    /// test, BITAND on Oracle.
+    /// </summary>
+    private static Expression<Func<PrebillLine, bool>> ChangedTest(PrebillLineChanges mask, bool any) =>
+        any ? l => (l.ChangedFields & mask) != 0 : l => (l.ChangedFields & mask) == 0;
+
+    /// <summary>Reads a <c>changedFields:in|notIn:names</c> condition; null with a problem when it is not one.</summary>
+    private static (Expression<Func<PrebillLine, bool>> Test, string Key)? ParseChanged(string raw, List<ListProblem> found)
+    {
+        var parts = raw.Split(':', 3);
+        var names = parts.Length == 3 ? parts[2].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : [];
+        var mask = PrebillLineChanges.None;
+        foreach (var name in names)
+        {
+            if (!ChangedFieldNames.TryGetValue(name, out var flag))
+            {
+                mask = PrebillLineChanges.None;
+                break;
+            }
+
+            mask |= flag;
+        }
+
+        if (parts.Length < 2 || parts[1] is not ("in" or "notIn") || mask == PrebillLineChanges.None)
+        {
+            found.Add(new("f", "invalid-filter",
+                $"'{raw}' is not a valid filter: use {ChangedFieldsName}:in:<fields> or notIn, the fields among {string.Join(", ", ChangedFieldNames.Keys)}."));
+            return null;
+        }
+
+        var any = parts[1] == "in";
+        return (ChangedTest(mask, any), $"{ChangedFieldsName}:{parts[1]}:{(int)mask}");
+    }
 
     /// <summary>
     /// Reads a lines request's <paramref name="sort"/>, conditions <paramref name="f"/> and <paramref name="join"/> (<c>and</c>, the
@@ -87,7 +120,22 @@ internal sealed partial class PrebillService
             found.Add(new("join", "invalid-join", "Join the conditions with 'and' or 'or'."));
         }
 
-        var conditions = (f ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+        var conditions = new List<string>();
+        var also = new List<Expression<Func<PrebillLine, bool>>>();
+        var alsoKeys = new List<string>();
+        foreach (var raw in (f ?? []).Where(x => !string.IsNullOrWhiteSpace(x)))
+        {
+            if (!raw.StartsWith(ChangedFieldsName + ":", StringComparison.Ordinal))
+            {
+                conditions.Add(raw);
+            }
+            else if (ParseChanged(raw, found) is { } changed)
+            {
+                also.Add(changed.Test);
+                alsoKeys.Add(changed.Key);
+            }
+        }
+
         if (!LineFields(prebillId, true).TryParse(sort, conditions, out var criteria, out var listProblems))
         {
             found.AddRange(listProblems);
@@ -103,12 +151,27 @@ internal sealed partial class PrebillService
             return null;
         }
 
-        return criteria.Sort.Count == 0 && criteria.Conditions.Count == 0 ? LineQuery.None : new LineQuery(criteria, or == true);
+        return criteria.Sort.Count == 0 && criteria.Conditions.Count == 0 && also.Count == 0
+            ? LineQuery.None
+            : new LineQuery(criteria, or == true, also, alsoKeys) { Source = new LineQuerySource(sort, [.. (f ?? [])], join) };
     }
 
     /// <summary>The section's lines that meet the query's conditions (every one, or any with OU).</summary>
-    private static IQueryable<PrebillLine> Filtered(IQueryable<PrebillLine> lines, LineQuery query) =>
-        query.Or ? query.Criteria!.FilterAny(lines) : query.Criteria!.Filter(lines);
+    private static IQueryable<PrebillLine> Filtered(IQueryable<PrebillLine> lines, LineQuery query)
+    {
+        if (query.Or)
+        {
+            return query.Criteria!.FilterAny(lines, query.Also);
+        }
+
+        var filtered = query.Criteria!.Filter(lines);
+        foreach (var test in query.Also)
+        {
+            filtered = filtered.Where(test);
+        }
+
+        return filtered;
+    }
 
     /// <summary>
     /// One filtered or sorted page of a section's lines (ux-v2 §11): in the invoice order, the next lines past the cursor that meet
@@ -163,7 +226,7 @@ internal sealed partial class PrebillService
         if (versions.Count == 0)
         {
             return await db.Prebills.AnyAsync(p => p.Id == id, ct)
-                ? Outcome<PrebillLinesSummary>.Ok(new PrebillLinesSummary(0, 0, 0, actor.Can(ViewAmounts) ? 0m : null, [], WorkedMinutes: 0))
+                ? Outcome<PrebillLinesSummary>.Ok(new PrebillLinesSummary(0, 0, 0, actor.Can(ViewAmounts) ? 0m : null, []))
                 : Outcome<PrebillLinesSummary>.Missing();
         }
 
@@ -180,25 +243,54 @@ internal sealed partial class PrebillService
             stamp.Append('|').Append(c.Field.Name).Append(':').Append(c.Operator).Append(':').Append(string.Join(',', c.Values.Select(v => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture))));
         }
 
+        foreach (var k in query.AlsoKeys)
+        {
+            stamp.Append('|').Append(k);
+        }
+
         var key = new SummaryKey(tenant.SchemaName, id, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(stamp.ToString()))));
         var listed = versions.Select(v => v.Position).ToList();
-        try
+        var slug = tenant.Slug ?? throw new InvalidOperationException("No Tenant is set.");
+        // Two levels (#327 review): the attempt, kept 30 s, holds what the last load answered, "unavailable" included, so a filter that
+        // times out is not run again at once by every remount; the totals, kept 10 min, only when they were found. The load runs on
+        // its own scope and connection, so a caller that gives up (the grid remounts on every filter change) never disposes the
+        // context another waiting caller shares; the caller's own cancellation ends only its wait.
+        var size = (PrebillLinesSummary s) => 200L + (s.Sections.Count * 24L);
+        return Outcome<PrebillLinesSummary>.Ok(await summaries.Cache.GetOrLoadAsync(new SummaryAttempt(key), async () =>
         {
-            return Outcome<PrebillLinesSummary>.Ok(await summaries.Cache.GetOrLoadAsync(
-                key, () => AggregateAsync(id, listed, query, amounts), SummaryExpiry, s => 200L + (s.Sections.Count * 24L), ct));
-        }
-        catch (Exception e) when (IsTimeout(e))
-        {
-            return Outcome<PrebillLinesSummary>.Ok(new PrebillLinesSummary(0, 0, 0, null, [], Unavailable: true));
-        }
+            try
+            {
+                return await summaries.Cache.GetOrLoadAsync(key, () => AggregateAsync(slug, id, listed, query, amounts), SummaryExpiry, size, CancellationToken.None);
+            }
+            catch (SummaryTimeoutException)
+            {
+                return new PrebillLinesSummary(0, 0, 0, null, [], Unavailable: true);
+            }
+        }, AttemptExpiry, size, ct));
     }
 
     internal static readonly TimeSpan SummaryExpiry = TimeSpan.FromMinutes(10);
 
+    /// <summary>How long a filter's last answer, "unavailable" included, is kept before the totals are asked again.</summary>
+    internal static readonly TimeSpan AttemptExpiry = TimeSpan.FromSeconds(30);
+
     /// <summary>≈ 200 B an entry plus 24 B a section; 1 MB holds thousands of filters.</summary>
     public const long SummarySizeLimitBytes = 1024L * 1024;
 
-    private async Task<PrebillLinesSummary> AggregateAsync(Guid id, List<int> positions, LineQuery query, bool amounts)
+    /// <summary>
+    /// The aggregate on its own Tenant scope: the query is read again there, since its conditions (the instruction's EXISTS) are bound
+    /// to the context that built them.
+    /// </summary>
+    private async Task<PrebillLinesSummary> AggregateAsync(string slug, Guid id, List<int> positions, LineQuery query, bool amounts)
+    {
+        await using var scope = scopes.CreateTenantScope(slug);
+        var own = scope.ServiceProvider.GetRequiredService<PrebillService>();
+        var source = query.Source ?? throw new InvalidOperationException("A filtered query keeps what it was read from.");
+        var again = own.ParseLineQuery(id, source.Sort, source.F, source.Join, true, out _) ?? throw new InvalidOperationException("The query was read before.");
+        return await own.AggregateHereAsync(id, positions, again, amounts);
+    }
+
+    private async Task<PrebillLinesSummary> AggregateHereAsync(Guid id, List<int> positions, LineQuery query, bool amounts)
     {
         var lines = db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == id);
         if (positions.Count < MaxSummaryPositions)
@@ -206,8 +298,10 @@ internal sealed partial class PrebillService
             lines = lines.Where(l => positions.Contains(l.MatterPosition));
         }
 
-        var previous = db.Database.GetCommandTimeout();
-        db.Database.SetCommandTimeout(LineFilterTimeout);
+        // The timeout is a cancellation of the statement (both providers send the database a cancel), with the command timeout, in
+        // whole seconds, as a backstop; neither is the caller's, which only stops waiting.
+        db.Database.SetCommandTimeout(TimeSpan.FromSeconds(Math.Max(1, Math.Ceiling(LineFilterTimeout.TotalSeconds))));
+        using var timeout = new CancellationTokenSource(LineFilterTimeout);
         try
         {
             var groups = await Filtered(lines, query).GroupBy(l => l.MatterPosition).Select(g => new
@@ -216,35 +310,46 @@ internal sealed partial class PrebillService
                 Rows = g.Count(),
                 Lines = g.Sum(l => l.State == PrebillLineState.Billable ? 1 : 0),
                 Minutes = g.Sum(l => l.State == PrebillLineState.Billable ? l.Minutes ?? 0 : 0),
-                Worked = g.Sum(l => l.WorkedMinutes ?? 0),
                 Value = g.Sum(l => l.State == PrebillLineState.Billable ? l.Value * l.Factor : 0m),
-            }).ToListAsync(CancellationToken.None);
+            }).ToListAsync(timeout.Token);
             var listed = positions.Count < MaxSummaryPositions ? groups : groups.Where(g => positions.Contains(g.Position)).ToList();
             listed.Sort((a, b) => a.Position.CompareTo(b.Position));
             return new PrebillLinesSummary(
                 listed.Sum(g => g.Rows), listed.Sum(g => g.Lines), listed.Sum(g => g.Minutes), amounts ? Money.Round(listed.Sum(g => g.Value)) : null,
-                [.. listed.Select(g => new PrebillSectionRows(g.Position, g.Rows))], WorkedMinutes: listed.Sum(g => g.Worked));
+                [.. listed.Select(g => new PrebillSectionRows(g.Position, g.Rows))]);
         }
-        finally
+        catch (Exception e) when (timeout.IsCancellationRequested || IsTimeout(e))
         {
-            db.Database.SetCommandTimeout(previous);
+            throw new SummaryTimeoutException(e);
         }
     }
 
-    /// <summary>A statement cancelled by its timeout: Npgsql's timeout, Oracle's ORA-01013, or the provider's own cancellation.</summary>
+    /// <summary>The totals took longer than <see cref="LineFilterTimeout"/>: never kept as totals, answered as unavailable.</summary>
+    private sealed class SummaryTimeoutException(Exception inner) : Exception("The filtered totals timed out.", inner);
+
+    /// <summary>A statement stopped by the command timeout (the backstop): Npgsql's timeout or Oracle's ORA-01013.</summary>
     private static bool IsTimeout(Exception e) =>
-        e is TimeoutException or OperationCanceledException
+        e is TimeoutException
         || e.InnerException is TimeoutException
         || e.Message.Contains("ORA-01013", StringComparison.Ordinal)
         || (e.InnerException is { } inner && inner.Message.Contains("ORA-01013", StringComparison.Ordinal));
 
     private sealed record SummaryKey(string Schema, Guid Prebill, string Hash);
+
+    private sealed record SummaryAttempt(SummaryKey Key);
 }
 
 /// <summary>A lines request's view: the conditions and sort (<see cref="Criteria"/>, null for none), joined by OU when <see cref="Or"/>.</summary>
-public sealed record LineQuery(ListCriteria<PrebillLine>? Criteria, bool Or)
+public sealed record LineQuery(
+    ListCriteria<PrebillLine>? Criteria, bool Or, IReadOnlyList<Expression<Func<PrebillLine, bool>>> Also, IReadOnlyList<string> AlsoKeys)
 {
-    public static readonly LineQuery None = new(null, false);
+    public static readonly LineQuery None = new(null, false, [], []);
+
+    /// <summary>What the query was read from, to read it again on another context (the shared totals' own scope).</summary>
+    public LineQuerySource? Source { get; init; }
 
     public bool Active => Criteria is not null;
 }
+
+/// <summary>A lines request's sort, conditions and join as sent.</summary>
+public sealed record LineQuerySource(string? Sort, string[] F, string? Join);

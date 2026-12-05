@@ -570,6 +570,52 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         Assert.Equal(0, await MineAsync());
     }
 
+    /// <summary>
+    /// The filtered totals and lines follow the real acts (prebill-review-ux-v2 §11; #327 review): a review edit and an instruction
+    /// each bump their section's version, so the cached totals of a filter change at once; "Editado no campo" over several fields is
+    /// one condition (any of them with <c>in</c>, none of them with <c>notIn</c>) whatever the filter's E or OU.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task Filtered_totals_follow_review_edits_and_instructions()
+    {
+        var s = await SetupAsync("pr_filtered");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var prebill = await GenerateAsync(s);
+        var carla = s.As("carla.partner");
+        var (first, _) = await TwoLinesAsync(s.Admin, prebill, s.M1);
+        async Task<int> Rows(string filter) =>
+            (int)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/lines/summary?{filter}", ct))!["rows"]!;
+
+        // Six lines of 60 minutes: none under 45 minutes, none with an instruction, none edited.
+        Assert.Equal((0, 0, 0, 6), (await Rows("f=billableMinutes:lt:45"), await Rows("f=instruction:eq:true"),
+            await Rows("f=changedFields:in:billableMinutes,day"), await Rows("f=changedFields:notIn:billableMinutes,day")));
+
+        // A review edit: the cached totals of the same filter change at once.
+        var v1 = await VersionAsync(s.Admin, prebill, s.M1);
+        await ReviewAsync(carla, prebill, new { action = "set-billable-time", lineIds = new[] { first }, sectionVersions = Versions(s.M1, v1), minutes = 30 }, HttpStatusCode.OK);
+        Assert.Equal(1, await Rows("f=billableMinutes:lt:45"));
+
+        // One condition over the bit mask, whatever the join: in = edited in any of them; notIn = in none of them.
+        Assert.Equal(1, await Rows("f=changedFields:in:billableMinutes,day"));
+        Assert.Equal(1, await Rows("f=changedFields:in:day,billableMinutes&f=day:eq:1999-01-01&join=or"));
+        Assert.Equal(0, await Rows("f=changedFields:in:billableMinutes,day&f=day:eq:1999-01-01"));
+        Assert.Equal(5, await Rows("f=changedFields:notIn:billableMinutes,day"));
+        Assert.Equal(5, await Rows("f=changedFields:notIn:billableMinutes,day&f=day:eq:1999-01-01&join=or"));
+        Assert.Equal(6, await Rows("f=changedFields:notIn:narrative,day"));
+
+        // An instruction on the line: its section's version moves, so "with an instruction" counts it.
+        var url = $"/api/prebills/{prebill}/instructions";
+        using (var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(new { level = "Line", lineIds = new[] { first }, text = "Conferir horas" }) })
+        {
+            request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            using var created = await s.Admin.SendAsync(request, ct);
+            Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync(ct));
+        }
+
+        Assert.Equal(1, await Rows("f=instruction:eq:true"));
+    }
+
     private static async Task<JsonObject> ReviewAsync(HttpClient client, Guid prebill, object body, HttpStatusCode expected, string? key = null, string? budget = null)
     {
         var ct = TestContext.Current.CancellationToken;

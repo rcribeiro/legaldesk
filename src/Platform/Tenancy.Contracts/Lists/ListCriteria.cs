@@ -51,18 +51,23 @@ public sealed partial class ListCriteria<T>
     /// Keeps the rows that meet at least one condition (an advanced filter's "OU", one level), in the database; with no condition,
     /// every row.
     /// </summary>
-    public IQueryable<T> FilterAny(IQueryable<T> query)
+    public IQueryable<T> FilterAny(IQueryable<T> query) => FilterAny(query, []);
+
+    /// <summary>
+    /// <see cref="FilterAny(IQueryable{T})"/> with more conditions of the caller's own (<paramref name="also"/>: a condition the
+    /// whitelist can't express as one field, e.g. a bit mask), each one more term of the same OU.
+    /// </summary>
+    public IQueryable<T> FilterAny(IQueryable<T> query, IReadOnlyList<Expression<Func<T, bool>>> also)
     {
-        if (Conditions.Count == 0)
+        if (Conditions.Count == 0 && also.Count == 0)
         {
             return query;
         }
 
         var row = Expression.Parameter(typeof(T), "row");
         Expression? any = null;
-        foreach (var condition in Conditions)
+        foreach (var predicate in Conditions.Select(c => Predicate(c, inMemory: false)).Concat(also))
         {
-            var predicate = Predicate(condition, inMemory: false);
             var body = new ParameterSwap(predicate.Parameters[0], row).Visit(predicate.Body);
             any = any is null ? body : Expression.OrElse(any, body);
         }

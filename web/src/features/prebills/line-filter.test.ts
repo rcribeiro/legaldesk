@@ -4,18 +4,25 @@ import { test } from "node:test";
 import { apiCondition, freeSlot, linesApi, savedFilters, SAVED_FILTER_PREFIX } from "./line-filter.ts";
 
 test("hours in the address are sent in whole minutes", () => {
-  assert.deepEqual(apiCondition({ field: "billableHours", op: "gt", value: "1.5" }), ["billableMinutes:gt:90"]);
-  assert.deepEqual(apiCondition({ field: "workedHours", op: "between", value: "0.25,2" }), [
-    "workedMinutes:between:15,120",
-  ]);
+  assert.equal(apiCondition({ field: "billableHours", op: "gt", value: "1.5" }), "billableMinutes:gt:90");
+  assert.equal(apiCondition({ field: "workedHours", op: "between", value: "0.25,2" }), "workedMinutes:between:15,120");
 });
 
-test("Editado no campo becomes one changed… condition per field", () => {
-  assert.deepEqual(apiCondition({ field: "changedField", op: "in", value: "changedDay,changedNarrative,bogus" }), [
-    "changedDay:eq:true",
-    "changedNarrative:eq:true",
-  ]);
-  assert.deepEqual(apiCondition({ field: "changedField", op: "notIn", value: "changedDay" }), ["changedDay:eq:false"]);
+test("Editado no campo stays one condition over its fields, whatever the join", () => {
+  assert.equal(
+    apiCondition({ field: "changedFields", op: "in", value: "day,narrative" }),
+    "changedFields:in:day,narrative",
+  );
+  assert.equal(
+    linesApi(
+      [
+        { field: "changedFields", op: "notIn", value: "day,narrative" },
+        { field: "edited", op: "eq", value: "true" },
+      ],
+      "or",
+    ),
+    "f=changedFields%3AnotIn%3Aday%2Cnarrative&f=edited%3Aeq%3Atrue&join=or",
+  );
 });
 
 test("the view's API parameters: OU only with more than one condition, the sort in minutes", () => {

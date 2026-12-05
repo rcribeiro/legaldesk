@@ -106,7 +106,8 @@ export function LinesFilterBar({
       ? m.saveWhyEmpty
       : !slot
         ? format(m.saveWhyFull, { n: String(MAX_SAVED_FILTERS) })
-        : JSON.stringify({ name: "", conditions: current, join: query.join }).length > MAX_SAVED_LENGTH - 100
+        : // the name (≤ 60 characters, ≤ 120 once escaped) still has to fit, so saving never fails silently
+          JSON.stringify({ name: "", conditions: current, join: query.join }).length > MAX_SAVED_LENGTH - 130
           ? m.saveWhyLong
           : undefined;
 

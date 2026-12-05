@@ -571,10 +571,14 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         var both = await MeasureAsync(admin, lines, "lines", $"/api/prebills/{id}/lines?matterPosition=1&f=day:eq:2026-10-01&f=day:eq:2026-10-02", ct);
         Assert.Empty(Days(both));
         // The other kinds: a bit test of the edited fields, an EXISTS over the instructions, a comparison of two columns, the state.
-        foreach (var (filter, count) in new[] { ("changedDay:eq:false", 20), ("instruction:eq:false", 20), ("aboveWorked:eq:true", 0), ("state:in:Billable", 20), ("edited:eq:true", 0), ("billableMinutes:between:60,60", 20) })
+        foreach (var (filter, count) in new[] { ("changedFields:notIn:day,narrative", 20), ("changedFields:in:day,narrative", 0), ("instruction:eq:false", 20), ("aboveWorked:eq:true", 0), ("state:in:Billable", 20), ("edited:eq:true", 0), ("billableMinutes:between:60,60", 20) })
         {
             var page = await MeasureAsync(admin, lines, "lines", $"/api/prebills/{id}/lines?matterPosition=2&pageSize=100&f={filter}", ct);
             Assert.True(count == page["items"]!.AsArray().Count, filter);
+            if (count == 0)
+            {
+                Assert.Null((string?)page["next"]); // a filter nothing meets ends at once, no cursor
+            }
         }
 
         // A view sort: keyset pages of 5 by day descending (each line of the section has its own day), every line once.
@@ -591,6 +595,35 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.Equal(20, walked.Select(w => w.Id).Distinct().Count());
         Assert.Equal(walked.Select(w => w.Day).OrderDescending(StringComparer.Ordinal), walked.Select(w => w.Day));
 
+        // Sorts with ties (#327 review): the value (400 and 350 alternate: a decimal cursor), the state and the edited flag (all one
+        // value: a text and a boolean key), each walked in pages of 3; the line's place breaks the ties, so every line comes once.
+        foreach (var (sort, key) in new[] { ("value", "value"), ("-value", "value"), ("state", "state"), ("-edited", "edited") })
+        {
+            var seen = new List<(string Key, string Id)>();
+            string? next = null;
+            do
+            {
+                var page = await MeasureAsync(admin, lines, "lines", $"/api/prebills/{id}/lines?matterPosition=4&pageSize=3&sort={sort}{(next is null ? "" : $"&after={Uri.EscapeDataString(next)}")}", ct);
+                seen.AddRange(page["items"]!.AsArray().Select(l => (l![key]!.ToJsonString(), (string)l["id"]!)));
+                next = (string?)page["next"];
+            }
+            while (next is not null);
+            Assert.True(seen.Select(w => w.Id).Distinct().Count() == 20, sort);
+            if (key == "value")
+            {
+                var values = seen.Select(w => decimal.Parse(w.Key, System.Globalization.CultureInfo.InvariantCulture)).ToList();
+                Assert.Equal(sort[0] == '-' ? values.OrderDescending() : values.Order(), values);
+                Assert.Equal(2, values.Distinct().Count());
+            }
+            else
+            {
+                Assert.Single(seen.Select(w => w.Key).Distinct()); // one tie over the whole section
+            }
+        }
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1&f=changedFields:in:nonsense", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1&f=changedFields:eq:day", ct)).StatusCode);
+
         // Refused: an unknown field, a join that is neither, a filter without a section, a cursor of another order.
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1&f=narrative:contains:x", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1&f=edited:eq:true&join=xor", ct)).StatusCode);
@@ -599,8 +632,8 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
 
         // The totals over every section: one aggregate, then the cache (one query for the versions).
         var all = await MeasureAsync(admin, totals, "lines-summary", $"/api/prebills/{id}/lines/summary?f=value:gt:375", ct);
-        Assert.Equal((Sections * 10, Sections * 10, Sections * 10 * 60, Sections * 10 * 75, Sections * 10 * 400m, Sections),
-            ((int)all["rows"]!, (int)all["lines"]!, (int)all["minutes"]!, (int)all["workedMinutes"]!, (decimal)all["value"]!, all["sections"]!.AsArray().Count));
+        Assert.Equal((Sections * 10, Sections * 10, Sections * 10 * 60, Sections * 10 * 400m, Sections),
+            ((int)all["rows"]!, (int)all["lines"]!, (int)all["minutes"]!, (decimal)all["value"]!, all["sections"]!.AsArray().Count));
         var again = await MeasureAsync(admin, totals, "lines-summary", $"/api/prebills/{id}/lines/summary?f=value:gt:375", ct);
         Assert.Equal(JsonSerializer.Serialize(all), JsonSerializer.Serialize(again));
         var one = await MeasureAsync(admin, totals, "lines-summary", $"/api/prebills/{id}/lines/summary?positions=1&f=value:gt:375", ct);
@@ -617,6 +650,27 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         var changed = await MeasureAsync(admin, totals, "lines-summary", $"/api/prebills/{id}/lines/summary?f=value:gt:375", ct);
         Assert.Equal((Sections * 10 * 60) + 60, (int)changed["minutes"]!);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines/summary?f=nonsense:eq:1", ct)).StatusCode);
+
+        // The timeout path: totals that take longer than their limit answer "unavailable" (200), and the answer is kept briefly, so
+        // asking again doesn't run the aggregate again; never kept as totals.
+        var limit = PrebillService.LineFilterTimeout;
+        PrebillService.LineFilterTimeout = TimeSpan.FromTicks(1);
+        try
+        {
+            var slow = await MeasureAsync(admin, totals, "lines-summary", $"/api/prebills/{id}/lines/summary?f=value:lt:375", ct);
+            Assert.True((bool)slow["unavailable"]!);
+            var (repeat, commands) = await admin.CountedGetAsync($"/api/prebills/{id}/lines/summary?f=value:lt:375", ct);
+            using (repeat)
+            {
+                Assert.True((bool)JsonNode.Parse(await repeat.Content.ReadAsStringAsync(ct))!["unavailable"]!);
+            }
+
+            Assert.True(commands <= 2, $"A kept 'unavailable' ran {commands} commands.");
+        }
+        finally
+        {
+            PrebillService.LineFilterTimeout = limit;
+        }
     }
 
     private const int PrebillNavPage = 400;

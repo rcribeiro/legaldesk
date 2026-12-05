@@ -1404,9 +1404,20 @@ export function LinesGrid({
           </span>
         ),
         narrative: (
-          <span className="w-full truncate text-right font-normal text-muted-foreground" title={g.totalsHint}>
-            {/* With the panel beside the grid the Descrição column narrows: the short label fits it, the full one is the tooltip. */}
-            {fit >= 3 ? g.totalsHintShort : g.totalsHint}
+          <span
+            className="w-full truncate text-right font-normal text-muted-foreground"
+            title={filtered ? g.totalsFilteredTitle : g.totalsHint}
+            data-testid="grid-totals-hint"
+          >
+            {/* With the panel beside the grid the Descrição column narrows: the short label fits it, the full one is the tooltip.
+                Under a filter the row says it is the filter's total, rounded once, so it isn't read as the matter's (#327 review). */}
+            {filtered
+              ? fit >= 3
+                ? g.totalsFilteredShort
+                : g.totalsFiltered
+              : fit >= 3
+                ? g.totalsHintShort
+                : g.totalsHint}
           </span>
         ),
         billable: <span data-testid="grid-totals-billable">{hours(summaryData.minutes)}</span>,
@@ -1872,6 +1883,22 @@ export function LinesGrid({
             rangeText={(from, to, total) => format(g.range, { from, to, total })}
             onGo={goToLine}
             tour="lines-pager"
+            reach={
+              viewApi
+                ? {
+                    // Under a filter or a view sort a page is read only after the one before it: a jump reaches at most
+                    // FILTER_REACH pages past the last one whose cursor is known, in its section.
+                    can: (line) => {
+                      const slot = layout.at(layout.indexOfLine(line));
+                      if (slot?.kind !== "row") return true;
+                      const known = cursors.get(String(sections[slot.group]));
+                      const furthest = known ? Math.max(0, ...known.keys()) : 0;
+                      return Math.floor(slot.offset / LINES_PAGE) <= furthest + FILTER_REACH;
+                    },
+                    why: g.filterReach,
+                  }
+                : undefined
+            }
           />
         </DataFooter>
       )}
@@ -2053,6 +2080,9 @@ function ActButton({
 }
 
 /** `value` once it has stayed the same for `ms` (a live region that speaks when the selection rests). */
+/** How many pages past the furthest one read a jump may go under a filter (each one request, in order). */
+const FILTER_REACH = 5;
+
 /** The grid's sortable columns and the view-sort field each sorts by (line-filter.ts `LINE_SORTS`). */
 const GRID_SORT: Record<string, string> = {
   day: "day",

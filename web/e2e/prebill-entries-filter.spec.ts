@@ -44,6 +44,8 @@ test("the entries filter by situation and condition, sort in a matter, save a fi
   await expect(totals).toHaveText("9 lançamentos");
   await expect(page.getByTestId("prebill-line")).toHaveCount(9);
   await expect(page.getByTestId("pager-page")).toHaveText("Página 1 de 1");
+  // The row says it is the filter's total, rounded once (it can differ by cents from the matter's).
+  await expect(page.getByTestId("grid-totals-hint")).toContainText("Total do filtro");
 
   // OU with "Revisado acima do trabalhado" (none is) keeps the same 9; a column header sorts them, in the address.
   await page.goto(`/prebills/${prebillId}/matters/${matterId}?lf=day:eq:2025-03-01&lf=aboveWorked:eq:true&ljoin=or`);

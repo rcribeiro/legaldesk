@@ -47,6 +47,12 @@ export const gridLineMessages = defineMessages({
     totalsMattersOne: "1 caso",
     totalsHint: "Totais dos lançamentos cobráveis",
     totalsHintShort: "Cobráveis",
+    totalsFiltered: "Total do filtro (lançamentos cobráveis)",
+    totalsFilteredShort: "Total do filtro",
+    totalsFilteredTitle:
+      "Soma dos lançamentos cobráveis que atendem ao filtro, arredondada uma vez aos centavos: pode diferir por centavos do total do caso, que arredonda por grupo.",
+    filterReach:
+      "Com filtro, a lista lê as páginas em ordem: avance com › ou role até perto da linha; Ir para a linha alcança até 5 páginas além das já lidas.",
     totalsLoading: "calculando…",
     totalsUnavailable: "totais indisponíveis; recarregue a página",
     filterCounting: "Procurando os lançamentos que atendem ao filtro…",
@@ -117,6 +123,12 @@ export const gridLineMessages = defineMessages({
     totalsMattersOne: "1 matter",
     totalsHint: "Totals of the billable entries",
     totalsHintShort: "Billable",
+    totalsFiltered: "Filter total (billable entries)",
+    totalsFilteredShort: "Filter total",
+    totalsFilteredTitle:
+      "Sum of the billable entries that meet the filter, rounded once to the cent: it can differ by cents from the matter's total, which rounds by group.",
+    filterReach:
+      "With a filter the list reads its pages in order: move on with › or scroll near the line; Go to line reaches up to 5 pages past those already read.",
     totalsLoading: "calculating…",
     totalsUnavailable: "totals unavailable; reload the page",
     filterCounting: "Finding the entries that meet the filter…",
@@ -188,6 +200,12 @@ export const gridLineMessages = defineMessages({
     totalsMattersOne: "1 asunto",
     totalsHint: "Totales de los registros facturables",
     totalsHintShort: "Facturables",
+    totalsFiltered: "Total del filtro (registros facturables)",
+    totalsFilteredShort: "Total del filtro",
+    totalsFilteredTitle:
+      "Suma de los registros facturables que cumplen el filtro, redondeada una vez a los centavos: puede diferir en centavos del total del asunto, que redondea por grupo.",
+    filterReach:
+      "Con un filtro la lista lee sus páginas en orden: avanza con › o desplázate cerca de la línea; Ir a la línea alcanza hasta 5 páginas más allá de las ya leídas.",
     totalsLoading: "calculando…",
     totalsUnavailable: "totales no disponibles; recarga la página",
     filterCounting: "Buscando los registros que cumplen el filtro…",

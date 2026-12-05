@@ -306,7 +306,7 @@
             "es": "Filtrar los registros"
           },
           "body": {
-            "pt-BR": "Escolha a situação (todos, faturáveis ou não faturáveis) ou clique em Filtrar (ou tecle F) para montar condições: data, cobrar como, categoria, tempos, valor, editado e em qual campo, revisado acima do trabalhado, com instrução. As condições valem todas (E) ou basta uma (OU); cada uma vira um chip. Os totais e o rodapé contam só os lançamentos do filtro.",
+            "pt-BR": "Escolha a situação (todos, cobráveis ou não cobráveis) ou clique em Filtrar (ou tecle F) para montar condições: data, cobrar como, categoria, tempos, valor, editado e em qual campo, revisado acima do trabalhado, com instrução. As condições valem todas (E) ou basta uma (OU); cada uma vira um chip. Os totais e o rodapé contam só os lançamentos do filtro.",
             "en": "Pick a status (all, billable or non-billable) or click Filter (or press F) to build conditions: date, bill as, classification, times, amount, edited and in which field, billed above worked, with an instruction. Every condition must hold (AND) or any one is enough (OR); each becomes a chip. The totals and the footer count only the filtered entries.",
             "es": "Elige la situación (todos, facturables o no facturables) o haz clic en Filtrar (o pulsa F) para armar condiciones: fecha, facturar como, categoría, tiempos, valor, editado y en qué campo, facturable por encima de lo trabajado, con instrucción. Se cumplen todas (Y) o basta una (O); cada una se vuelve un chip. Los totales y el pie cuentan solo los registros del filtro."
           },
@@ -928,7 +928,7 @@
             "es": "Filtrar los registros"
           },
           "body": {
-            "pt-BR": "Escolha a situação (todos, faturáveis ou não faturáveis) ou clique em Filtrar (ou tecle F) para montar condições: data, cobrar como, categoria, tempos, valor, editado e em qual campo, revisado acima do trabalhado, com instrução. As condições valem todas (E) ou basta uma (OU); cada uma vira um chip. Os totais e o rodapé contam só os lançamentos do filtro.",
+            "pt-BR": "Escolha a situação (todos, cobráveis ou não cobráveis) ou clique em Filtrar (ou tecle F) para montar condições: data, cobrar como, categoria, tempos, valor, editado e em qual campo, revisado acima do trabalhado, com instrução. As condições valem todas (E) ou basta uma (OU); cada uma vira um chip. Os totais e o rodapé contam só os lançamentos do filtro.",
             "en": "Pick a status (all, billable or non-billable) or click Filter (or press F) to build conditions: date, bill as, classification, times, amount, edited and in which field, billed above worked, with an instruction. Every condition must hold (AND) or any one is enough (OR); each becomes a chip. The totals and the footer count only the filtered entries.",
             "es": "Elige la situación (todos, facturables o no facturables) o haz clic en Filtrar (o pulsa F) para armar condiciones: fecha, facturar como, categoría, tiempos, valor, editado y en qué campo, facturable por encima de lo trabajado, con instrucción. Se cumplen todas (Y) o basta una (O); cada una se vuelve un chip. Los totales y el pie cuentan solo los registros del filtro."
           }

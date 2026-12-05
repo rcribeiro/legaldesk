@@ -14,41 +14,35 @@ type Join = "and" | "or";
 /** The fields typed in hours in the address and sent in minutes. */
 const HOURS: Record<string, string> = { billableHours: "billableMinutes", workedHours: "workedMinutes" };
 
-/** The edited fields "Editado no campo" offers, each a `changed…` condition of the API. */
+/**
+ * The edited fields "Editado no campo" (`changedFields`) offers. The API reads the field as one condition over the line's bit mask,
+ * whatever the filter's E or OU: `in` keeps a line edited in any of them, `notIn` one edited in none.
+ */
 export const CHANGED_FIELDS = [
-  "changedBillableMinutes",
-  "changedProductiveMinutes",
-  "changedBillable",
-  "changedBilledAs",
-  "changedDay",
-  "changedActivityType",
-  "changedNarrative",
+  "billableMinutes",
+  "productiveMinutes",
+  "billable",
+  "billedAs",
+  "day",
+  "activityType",
+  "narrative",
 ] as const;
 export type ChangedField = (typeof CHANGED_FIELDS)[number];
 
-/** One condition as the API reads it: hours to whole minutes; "Editado no campo" to its `changed…:eq:true`. */
-export function apiCondition(c: Condition): string[] {
+/** One condition as the API reads it: hours to whole minutes; the rest as it is. */
+export function apiCondition(c: Condition): string {
   const minutes = HOURS[c.field];
   if (minutes) {
     const values = c.value.split(",").map((v) => (v.trim() === "" ? "" : String(Math.round(Number(v) * 60))));
-    return [formatCondition({ field: minutes, op: c.op, value: values.join(",") })];
+    return formatCondition({ field: minutes, op: c.op, value: values.join(",") });
   }
-  if (c.field === "changedField") {
-    const fields = c.value
-      .split(",")
-      .filter((v): v is ChangedField => (CHANGED_FIELDS as readonly string[]).includes(v));
-    return fields.map((f) => `${f}:eq:${c.op === "notIn" ? "false" : "true"}`);
-  }
-  return [formatCondition(c)];
+  return formatCondition(c);
 }
 
-/**
- * The view as API parameters (`f=…&join=or&sort=…`), empty when there is none. "Editado no campo" with several fields asks for any of
- * them when the filter is OU, and for each of them when it is E (as the dialog reads it).
- */
+/** The view as API parameters (`f=…&join=or&sort=…`), empty when there is none; one `f` per chip. */
 export function linesApi(conditions: readonly Condition[], join: Join, sort: readonly SortKey[] = []): string {
   const out = new URLSearchParams();
-  const sent = conditions.flatMap(apiCondition);
+  const sent = conditions.map(apiCondition);
   for (const f of sent) out.append("f", f);
   if (join === "or" && sent.length > 1) out.set("join", "or");
   const text = formatSort(sort.map((k) => ({ ...k, field: HOURS[k.field] ?? k.field })));
@@ -183,7 +177,7 @@ export function lineFields(
     },
     { key: "edited", label: t.edited, type: "boolean" },
     {
-      key: "changedField",
+      key: "changedFields",
       label: t.changedField,
       type: "enum",
       options: CHANGED_FIELDS.map((f) => ({ value: f, label: t.changed[f] })),
