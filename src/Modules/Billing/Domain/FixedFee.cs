@@ -201,6 +201,16 @@ public sealed class FixedFeeInstalment : IVersioned
     /// <summary>A billed legacy instalment's invoice (number and office), kept for the Invoices slice.</summary>
     public string? LegacyInvoiceKey { get; private set; }
 
+    /// <summary>The Pre-bill whose Invoices billed it on the platform (invoices.md §3.4 step 6); null while pending, on a Pre-bill, or
+    /// billed in the legacy.</summary>
+    public Guid? BilledPrebillId { get; private set; }
+
+    /// <summary>
+    /// The platform decides its status, so a Pre-load re-run never writes the legacy's over it (ADR-0017): on one of our Pre-bills, or
+    /// billed by one of our Invoices (the legacy still shows it pending, and a re-run would otherwise offer it to be billed twice).
+    /// </summary>
+    public bool OwnedByPlatform => Status == InstalmentStatus.OnPrebill || BilledPrebillId is not null;
+
     public string CreatedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public string UpdatedBy { get; private set; }
@@ -266,6 +276,17 @@ public sealed class FixedFeeInstalment : IVersioned
         Touch(user, now);
     }
 
+    /// <summary>Its Pre-bill was invoiced (invoices.md §3.4 step 6; SISJURI <c>FAT_CONDVENCIMENTOS.SITUACAO = 'F'</c>): locked for good.</summary>
+    internal void MarkBilled(Guid prebillId, string user, DateTimeOffset now)
+    {
+        if (Status == InstalmentStatus.OnPrebill)
+        {
+            Status = InstalmentStatus.Billed;
+            BilledPrebillId = prebillId;
+            Touch(user, now);
+        }
+    }
+
     /// <param name="restore">The Pre-bill wrote a corrected value (its line has the trace): the value the instalment held before it is
     /// given back, a migrated one included; null leaves the stored value as it is.</param>
     public void Release(string user, DateTimeOffset now, (decimal? Before, bool Wrote)? restore = null)
@@ -294,9 +315,14 @@ public sealed class FixedFeeInstalment : IVersioned
         Touch(user, now);
     }
 
-    /// <summary>The Pre-load: a legacy instalment as SISJURI or LegalDesk 12 has it (ADR-0017).</summary>
+    /// <summary>The Pre-load: a legacy instalment as SISJURI or LegalDesk 12 has it (ADR-0017); never one <see cref="OwnedByPlatform"/>.</summary>
     public void ApplyLegacy(string source, string id, InstalmentStatus status, bool approved, decimal? correctedValue, string? invoiceKey)
     {
+        if (OwnedByPlatform)
+        {
+            throw new InvalidOperationException($"Instalment {Id} is the platform's ({Status}); the Pre-load must not apply the legacy's status.");
+        }
+
         LegacySource = source;
         LegacyId = id;
         Status = status;

@@ -31,10 +31,16 @@ type IssueView = {
   adjustedAt: string | null;
   lastIssue: { requestId: string; requestState: string; outcome: string; code: string | null } | null;
   drafts: { id: string; number: number; prefix: string | null; state: string; payorName: string | null }[];
+  /** Its Invoices (invoices.md §3.4.4); the Faturas page comes with plan step 4b-2, so they are listed, not linked. */
+  invoices: { id: string; number: number; prefix: string | null; state: string; payorName: string | null }[];
 };
+
+/** What an issue makes: Draft Invoices from *Encaminhada para minuta*, Invoices from *Encaminhada para faturar*. */
+type IssueDocument = "Draft" | "Invoice";
 
 type RequestView = {
   id: string;
+  document: IssueDocument;
   state: "Queued" | "Running" | "Done" | "Ended";
   units: {
     outcome: "Pending" | "Issued" | "Refused";
@@ -46,6 +52,7 @@ type RequestView = {
 };
 
 type Preview = {
+  document?: IssueDocument;
   issueDate: string;
   version: number;
   series: { prefix: string | null; firstNumber: number } | null;
@@ -74,20 +81,23 @@ type Preview = {
   problems: string[];
 };
 
-/** Shown from *Revisada* on: the review is done and the Pre-bill heads to its Draft Invoices. */
+/** Shown from *Revisada* on: the review is done and the Pre-bill heads to its Draft Invoices or Invoices. */
 const SHOWN: PrebillState[] = [
   "Reviewed",
   "ReviewedWithRestrictions",
   "ForwardedDraft",
+  "ForwardedInvoice",
   "Issuing",
   "DraftIssued",
+  "Invoiced",
   "Adjusting",
 ];
 
 /**
- * The Pre-bill's way to its Draft Invoices (docs/specs/invoices.md §3.4.2), one bar under the header: *Encaminhar para minuta*,
- * *Recolher*, *Retornar à revisão*, *Emitir minutas* (a dialog with the job's own numbers and due dates) and *Cancelar minutas e
- * ajustar*, each saying why when disabled, and the Draft Invoices issued. `onChanged` reloads the page after every act.
+ * The Pre-bill's way to its documents (docs/specs/invoices.md §3.4.2, §3.4.4), one bar under the header: *Encaminhar para minuta* or
+ * *para faturar*, *Recolher*, *Retornar à revisão*, *Emitir minutas* or *Emitir faturas* (a dialog with the job's own numbers and due
+ * dates) and *Cancelar minutas e ajustar*, each saying why when disabled, and the documents issued. `onChanged` reloads the page after
+ * every act.
  */
 export function IssuePanel({
   prebill,
@@ -125,6 +135,7 @@ export function IssuePanel({
       if (!r.ok && r.status === 404) return;
       if (r.ok && (r.data.state === "Done" || r.data.state === "Ended")) {
         const unit = r.data.units[0];
+        const invoices = r.data.document === "Invoice";
         setJob(null);
         setBanner(
           unit?.outcome === "Issued"
@@ -132,15 +143,22 @@ export function IssuePanel({
                 kind: "ok",
                 text:
                   unit.lastNumber === null
-                    ? m.issuedOkOffices
-                    : format(m.issuedOk, {
+                    ? invoices
+                      ? m.issuedInvoicesOkOffices
+                      : m.issuedOkOffices
+                    : format(invoices ? m.issuedInvoicesOk : m.issuedOk, {
                         numbers:
                           unit.firstNumber === unit.lastNumber
                             ? String(unit.firstNumber)
                             : `${unit.firstNumber}–${unit.lastNumber}`,
                       }),
               }
-            : { kind: "error", text: format(m.issueRefused, { reason: problemText(m, unit?.code, format) }) },
+            : {
+                kind: "error",
+                text: format(invoices ? m.issueInvoicesRefused : m.issueRefused, {
+                  reason: problemText(m, unit?.code, format),
+                }),
+              },
         );
         changed.current();
         return;
@@ -166,9 +184,9 @@ export function IssuePanel({
     onChanged();
   };
 
-  async function post(path: string, ok: string) {
+  async function post(path: string, ok: string, body: Record<string, unknown> = {}) {
     setBusy(true);
-    const r = await api.post(path, { version: v.version }).finally(() => setBusy(false));
+    const r = await api.post(path, { version: v.version, ...body }).finally(() => setBusy(false));
     done(ok)(r);
   }
 
@@ -176,6 +194,7 @@ export function IssuePanel({
   const canRecall = can("prebills.recall");
   const canReturn = can("prebills.review-edit");
   const canIssue = can("draft-invoices.issue");
+  const canIssueInvoices = can("invoices.issue");
   const canCancel = can("draft-invoices.cancel");
   const reviewed = state === "Reviewed" || state === "ReviewedWithRestrictions";
 
@@ -195,36 +214,66 @@ export function IssuePanel({
           {v.adjustedBy && v.adjustedAt && format(m.adjustingBy, { by: v.adjustedBy, at: dateTime(v.adjustedAt) })}
         </p>
       )}
-      {state === "ForwardedDraft" && v.forwardedBy && v.forwardedAt && (
+      {(state === "ForwardedDraft" || state === "ForwardedInvoice") && v.forwardedBy && v.forwardedAt && (
         <p className="text-xs text-muted-foreground">
           {format(m.forwardedBy, { by: v.forwardedBy, at: dateTime(v.forwardedAt) })}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
         {reviewed && (
-          <span title={canForward ? m.forwardHelp : m.noPermissionForward}>
-            <Button
-              size="sm"
-              disabled={!canForward || busy}
-              onClick={() => void post(`/api/prebills/${v.prebillId}/forward`, m.forwarded)}
-              data-testid="prebill-forward"
-            >
-              <Icon name="forward" size="sm" /> {m.forward}
-            </Button>
-          </span>
-        )}
-        {state === "ForwardedDraft" && (
           <>
-            <span title={canIssue ? m.issueHelp : m.noPermissionIssue}>
+            <span title={canForward ? m.forwardHelp : m.noPermissionForward}>
               <Button
                 size="sm"
-                disabled={!canIssue || !!job}
-                onClick={() => setDialog("issue")}
-                data-testid="prebill-issue-open"
+                disabled={!canForward || busy}
+                onClick={() => void post(`/api/prebills/${v.prebillId}/forward`, m.forwarded, { document: "draft" })}
+                data-testid="prebill-forward"
               >
-                <Icon name="request_page" size="sm" /> {m.issue}
+                <Icon name="forward" size="sm" /> {m.forward}
               </Button>
             </span>
+            <span title={canForward ? m.forwardInvoiceHelp : m.noPermissionForward}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!canForward || busy}
+                onClick={() =>
+                  void post(`/api/prebills/${v.prebillId}/forward`, m.forwardedInvoice, { document: "invoice" })
+                }
+                data-testid="prebill-forward-invoice"
+                data-tour="prebill-forward-invoice"
+              >
+                <Icon name="receipt_long" size="sm" /> {m.forwardInvoice}
+              </Button>
+            </span>
+          </>
+        )}
+        {(state === "ForwardedDraft" || state === "ForwardedInvoice") && (
+          <>
+            {state === "ForwardedDraft" ? (
+              <span title={canIssue ? m.issueHelp : m.noPermissionIssue}>
+                <Button
+                  size="sm"
+                  disabled={!canIssue || !!job}
+                  onClick={() => setDialog("issue")}
+                  data-testid="prebill-issue-open"
+                >
+                  <Icon name="request_page" size="sm" /> {m.issue}
+                </Button>
+              </span>
+            ) : (
+              <span title={canIssueInvoices ? m.issueInvoicesHelp : m.noPermissionIssueInvoices}>
+                <Button
+                  size="sm"
+                  disabled={!canIssueInvoices || !!job}
+                  onClick={() => setDialog("issue")}
+                  data-testid="prebill-issue-invoices-open"
+                  data-tour="prebill-issue-invoices"
+                >
+                  <Icon name="receipt_long" size="sm" /> {m.issueInvoices}
+                </Button>
+              </span>
+            )}
             <span title={canRecall ? undefined : m.noPermissionRecall}>
               <Button
                 size="sm"
@@ -265,7 +314,7 @@ export function IssuePanel({
         )}
         {(job || state === "Issuing") && (
           <span role="status" className="text-muted-foreground">
-            {m.issuing}
+            {m.issuingAny}
           </span>
         )}
         {v.drafts.length > 0 && (
@@ -280,6 +329,16 @@ export function IssuePanel({
               >
                 {documentNumber(d)}
               </Link>
+            ))}
+          </span>
+        )}
+        {v.invoices.length > 0 && (
+          <span className="flex flex-wrap items-center gap-2" data-testid="prebill-invoices">
+            <span className="text-muted-foreground">{m.invoices}:</span>
+            {v.invoices.map((d) => (
+              <span key={d.id} className="tabular-nums" title={d.payorName ?? undefined}>
+                {documentNumber(d)}
+              </span>
             ))}
           </span>
         )}
@@ -331,6 +390,7 @@ export function IssuePanel({
       {dialog === "issue" && (
         <IssueDialog
           prebill={prebill}
+          document={state === "ForwardedInvoice" ? "Invoice" : "Draft"}
           onClose={() => setDialog(null)}
           onQueued={(jobId) => {
             setDialog(null);
@@ -349,17 +409,19 @@ export function IssuePanel({
 }
 
 /**
- * *Emitir minutas* (docs/specs/invoices.md §3.4 "The issue dialog"): the numbers the job will write (per Payor the net, due date and
- * where its terms came from, the first number of the series, the rates kept and their age) and the problems that would refuse it.
- * A due date may be changed (never before today, the issue date).
+ * *Emitir minutas* or *Emitir faturas* (docs/specs/invoices.md §3.4 "The issue dialog"): the numbers the job will write (per Payor the
+ * net, due date and where its terms came from, the first number of the series, the rates kept and their age) and the problems that
+ * would refuse it. A due date may be changed (never before today, the issue date).
  */
 function IssueDialog({
   prebill,
+  document,
   onClose,
   onQueued,
   onRefused,
 }: {
   prebill: { id: string; number: number };
+  document: IssueDocument;
   onClose: () => void;
   onQueued: (jobId: string) => void;
   onRefused: (r: ApiResult<unknown>) => void;
@@ -394,6 +456,7 @@ function IssueDialog({
     const r = await api
       .post<{ jobId: string }>(`/api/prebills/${prebill.id}/issue`, {
         version: preview.version,
+        document: document === "Invoice" ? "invoice" : "draft",
         dueDates: Object.keys(typed).length ? typed : null,
       })
       .finally(() => setBusy(false));
@@ -414,12 +477,13 @@ function IssueDialog({
     return office ? entryLabel(office, locale) : "—";
   };
 
+  const invoices = document === "Invoice";
   return (
     <Dialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={format(m.issueTitle, { number: String(prebill.number) })}
-      description={m.issueBody}
+      title={format(invoices ? m.issueInvoicesTitle : m.issueTitle, { number: String(prebill.number) })}
+      description={invoices ? m.issueInvoicesBody : m.issueBody}
       closeLabel={m.close}
       className="max-w-3xl"
       tour="prebill-issue-dialog"
@@ -434,12 +498,12 @@ function IssueDialog({
             onClick={() => void submit()}
             data-testid="prebill-issue-confirm"
           >
-            {format(m.confirmIssue, { n: count(preview?.documents ?? 0) })}
+            {format(invoices ? m.confirmIssueInvoices : m.confirmIssue, { n: count(preview?.documents ?? 0) })}
           </Button>
         </>
       }
     >
-      {!preview && !error && <p role="status">{m.previewLoading}</p>}
+      {!preview && !error && <p role="status">{invoices ? m.invoicesPreviewLoading : m.previewLoading}</p>}
       {error && (
         <p role="alert" className="text-destructive">
           {error}

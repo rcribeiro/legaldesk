@@ -1,17 +1,36 @@
 import { defineMessages } from "@/i18n/locale";
 
 /**
- * A Pre-bill's way to its Draft Invoices (docs/specs/invoices.md §3.4, §3.4.2; docs/terminology.md): pt-BR as SISJURI and
- * LegalDesk 12 say it ("Encaminhar para minuta", "Recolher", "Emitir minuta", "Em ajuste"); en as North American billing software
- * ("Release for draft invoice", "Recall", "Issue draft invoices", "Returned for changes"); es as South America (tú).
+ * A Pre-bill's way to its Draft Invoices and Invoices (docs/specs/invoices.md §3.4, §3.4.2, §3.4.4; docs/terminology.md): pt-BR as
+ * SISJURI and LegalDesk 12 say it ("Encaminhar para minuta", "Encaminhar para faturar", "Recolher", "Emitir minuta", "Em ajuste"); en
+ * as North American billing software ("Release for draft invoice", "Release to invoice", "Recall", "Issue invoices", "Returned for
+ * changes"); es as South America (tú).
  */
 export const issueMessages = defineMessages({
   "pt-BR": {
-    panelLabel: "Minutas da pré-fatura",
+    panelLabel: "Minutas e faturas da pré-fatura",
     forward: "Encaminhar para minuta",
     forwardHelp: "A pré-fatura revisada fica pronta para quem fatura emitir as minutas. A revisão fica fechada.",
     forwarded: "Pré-fatura encaminhada para minuta.",
     forwardedBy: "Encaminhada por {by} em {at}.",
+    forwardInvoice: "Encaminhar para faturar",
+    forwardInvoiceHelp:
+      "A pré-fatura revisada fica pronta para quem fatura emitir as faturas, sem minuta. A revisão fica fechada.",
+    forwardedInvoice: "Pré-fatura encaminhada para faturar.",
+    issueInvoices: "Emitir faturas",
+    issueInvoicesHelp:
+      "Uma fatura por pagador, numerada na série de faturas do escritório de faturamento, com emissão hoje.",
+    issueInvoicesTitle: "Emitir as faturas da pré-fatura {number}",
+    issueInvoicesBody:
+      "Confira os pagadores, os valores e os vencimentos. Você pode mudar o vencimento de cada fatura; a emissão é hoje e o número é definitivo.",
+    issuedInvoicesOk: "Faturas emitidas: {numbers}.",
+    issuedInvoicesOkOffices:
+      "Faturas emitidas, cada uma na série do escritório do seu pagador: veja os números abaixo.",
+    issueInvoicesRefused: "As faturas não foram emitidas: {reason}",
+    invoicesPreviewLoading: "Calculando as faturas…",
+    confirmIssueInvoices: "Emitir {n} fatura(s)",
+    invoices: "Faturas",
+    noPermissionIssueInvoices: "Seu perfil não permite emitir faturas",
     recall: "Recolher",
     recallTitle: "Recolher a pré-fatura {number}?",
     recallBody:
@@ -29,7 +48,7 @@ export const issueMessages = defineMessages({
     issueTitle: "Emitir as minutas da pré-fatura {number}",
     issueBody:
       "Confira os pagadores, os valores e os vencimentos. Você pode mudar o vencimento de cada minuta; a emissão é hoje.",
-    issuing: "Emitindo as minutas…",
+    issuingAny: "Emitindo…",
     issuedOk: "Minutas emitidas: {numbers}.",
     issuedOkOffices: "Minutas emitidas, cada uma na série do escritório do seu pagador: veja os números abaixo.",
     payorDraftNumber: "Escritório {office}, número {number}",
@@ -58,25 +77,25 @@ export const issueMessages = defineMessages({
       "Todas as minutas desta pré-fatura ficam canceladas, com os números guardados, e a pré-fatura volta para Em ajuste. Diga o que ajustar.",
     canceledDrafts: "Minutas canceladas; a pré-fatura está em ajuste.",
     documents: "Minutas",
-    noPermissionForward: "Seu perfil não permite encaminhar pré-faturas para minuta",
+    noPermissionForward: "Seu perfil não permite encaminhar pré-faturas",
     noPermissionRecall: "Seu perfil não permite recolher pré-faturas",
     noPermissionReturn: "Seu perfil não permite retornar pré-faturas à revisão",
     noPermissionIssue: "Seu perfil não permite emitir minutas",
     noPermissionCancel: "Seu perfil não permite cancelar minutas",
     back: "Voltar",
     close: "Fechar",
-    "problem.invalid-state": "a pré-fatura não está encaminhada para minuta.",
+    "problem.invalid-state": "a pré-fatura não está na situação que esta ação pede; recarregue a página.",
     "problem.recalculating": "a pré-fatura ainda está sendo recalculada; tente em alguns segundos.",
     "problem.values-changed": "valores mudaram desde a geração; gere a pré-fatura de novo antes de encaminhá-la.",
     "problem.busy": "outra pessoa está salvando esta pré-fatura; tente de novo.",
     "problem.stale": "a pré-fatura mudou desde que a emissão foi pedida; confira os valores atuais e emita de novo.",
     "problem.no-payors": "a pré-fatura não tem pagadores.",
     "problem.no-series":
-      "não há série de minutas ativa para o escritório de faturamento (Administração › Séries de faturas).",
-    "problem.series-exhausted": "a série de minutas do escritório chegou ao último número.",
+      "não há série ativa deste documento para o escritório de faturamento (Administração › Séries de faturas).",
+    "problem.series-exhausted": "a série do escritório chegou ao último número.",
     "problem.net-not-positive": "há pagador com valor líquido negativo.",
     "problem.payor-without-address": "há pagador sem endereço; inclua um endereço no cadastro da pessoa.",
-    "problem.expenses-not-supported": "despesas na pré-fatura ainda não podem ir para minuta.",
+    "problem.expenses-not-supported": "despesas na pré-fatura ainda não podem ir para minuta nem fatura.",
     "problem.legacy-split": "a divisão entre pagadores veio da migração; gere a pré-fatura de novo.",
     "problem.amounts-mismatch": "os valores não conferem com os da pré-fatura; avise o suporte.",
     "problem.due-date-before-issue": "um vencimento é anterior à emissão.",
@@ -85,16 +104,36 @@ export const issueMessages = defineMessages({
       "a pré-fatura não tem escritório faturador. Informe o escritório faturador na regra, cancele esta pré-fatura e gere outra.",
     "problem.not-finished": "a emissão parou antes de terminar; nenhum número foi usado. Tente de novo.",
     "problem.failed": "a emissão falhou; nenhum número foi usado. Tente de novo ou avise o suporte.",
-    "problem.issue-date-changed": "o dia mudou durante a emissão; nenhum número foi usado. Tente de novo.",
+    "problem.issue-date-changed":
+      "o dia mudou durante a emissão (uma fatura nunca passa para o mês seguinte); nenhum número foi usado. Tente de novo.",
+    "problem.clock-ahead":
+      "a data de emissão ficou à frente do relógio do servidor; nenhum número foi usado. Avise o suporte.",
+    "problem.draft-required": "a regra de faturamento pede minuta antes da fatura: encaminhe para minuta.",
     "problem.other": "não foi possível emitir ({code}).",
     actionError: "Não foi possível concluir. Tente de novo.",
   },
   en: {
-    panelLabel: "Pre-bill draft invoices",
+    panelLabel: "Pre-bill draft invoices and invoices",
     forward: "Release for draft invoice",
     forwardHelp: "The reviewed pre-bill becomes ready for billing to issue its draft invoices. Review is closed.",
     forwarded: "Pre-bill released for draft invoice.",
     forwardedBy: "Released by {by} on {at}.",
+    forwardInvoice: "Release to invoice",
+    forwardInvoiceHelp:
+      "The reviewed pre-bill becomes ready for billing to issue its invoices, without a draft. Review is closed.",
+    forwardedInvoice: "Pre-bill released to invoice.",
+    issueInvoices: "Issue invoices",
+    issueInvoicesHelp: "One invoice per payor, numbered in the billing office's invoice series, issued today.",
+    issueInvoicesTitle: "Issue the invoices of pre-bill {number}",
+    issueInvoicesBody:
+      "Check the payors, amounts and due dates. You can change each invoice's due date; the issue date is today and the number is final.",
+    issuedInvoicesOk: "Invoices issued: {numbers}.",
+    issuedInvoicesOkOffices: "Invoices issued, each in its payor's billing office series: see the numbers below.",
+    issueInvoicesRefused: "The invoices weren't issued: {reason}",
+    invoicesPreviewLoading: "Working out the invoices…",
+    confirmIssueInvoices: "Issue {n} invoice(s)",
+    invoices: "Invoices",
+    noPermissionIssueInvoices: "Your profile doesn't allow issuing invoices",
     recall: "Recall",
     recallTitle: "Recall pre-bill {number}?",
     recallBody:
@@ -112,7 +151,7 @@ export const issueMessages = defineMessages({
     issueTitle: "Issue the draft invoices of pre-bill {number}",
     issueBody:
       "Check the payors, amounts and due dates. You can change each draft's due date; the issue date is today.",
-    issuing: "Issuing the draft invoices…",
+    issuingAny: "Issuing…",
     issuedOk: "Draft invoices issued: {numbers}.",
     issuedOkOffices: "Draft invoices issued, each in its payor's billing office series: see the numbers below.",
     payorDraftNumber: "Office {office}, number {number}",
@@ -140,24 +179,24 @@ export const issueMessages = defineMessages({
       "Every draft invoice of this pre-bill is canceled, its number kept, and the pre-bill goes to Returned for changes. Say what must change.",
     canceledDrafts: "Draft invoices canceled; the pre-bill is returned for changes.",
     documents: "Draft invoices",
-    noPermissionForward: "Your profile doesn't allow releasing pre-bills for draft invoice",
+    noPermissionForward: "Your profile doesn't allow releasing pre-bills",
     noPermissionRecall: "Your profile doesn't allow recalling pre-bills",
     noPermissionReturn: "Your profile doesn't allow returning pre-bills to review",
     noPermissionIssue: "Your profile doesn't allow issuing draft invoices",
     noPermissionCancel: "Your profile doesn't allow canceling draft invoices",
     back: "Back",
     close: "Close",
-    "problem.invalid-state": "the pre-bill isn't ready for draft invoice.",
+    "problem.invalid-state": "the pre-bill isn't in the status this needs; reload the page.",
     "problem.recalculating": "the pre-bill is still being recalculated; try again in a few seconds.",
     "problem.values-changed": "values changed since it was generated; generate the pre-bill again before releasing it.",
     "problem.busy": "someone else is saving this pre-bill; try again.",
     "problem.stale": "the pre-bill changed after the issue was requested; check its current amounts and issue again.",
     "problem.no-payors": "the pre-bill has no payors.",
-    "problem.no-series": "the billing office has no active draft invoice series (Administration › Invoice series).",
-    "problem.series-exhausted": "the office's draft invoice series reached its last number.",
+    "problem.no-series": "the billing office has no active series for this document (Administration › Invoice series).",
+    "problem.series-exhausted": "the office's series reached its last number.",
     "problem.net-not-positive": "a payor has a negative net amount.",
     "problem.payor-without-address": "a payor has no address; add one to the person's record.",
-    "problem.expenses-not-supported": "expenses on the pre-bill can't go to a draft invoice yet.",
+    "problem.expenses-not-supported": "expenses on the pre-bill can't go to a draft invoice or an invoice yet.",
     "problem.legacy-split": "the payor split came from the migration; generate the pre-bill again.",
     "problem.amounts-mismatch": "the amounts don't match the pre-bill's; contact support.",
     "problem.due-date-before-issue": "a due date is before the issue date.",
@@ -166,17 +205,38 @@ export const issueMessages = defineMessages({
       "the pre-bill has no billing office. Set the billing office on the arrangement, cancel this pre-bill and generate another.",
     "problem.not-finished": "the issue stopped before it finished; no number was used. Try again.",
     "problem.failed": "the issue failed; no number was used. Try again or contact support.",
-    "problem.issue-date-changed": "the day changed while issuing; no number was used. Try again.",
+    "problem.issue-date-changed":
+      "the day changed while issuing (an invoice never moves into the next month); no number was used. Try again.",
+    "problem.clock-ahead": "the issue date got ahead of the server's clock; no number was used. Contact support.",
+    "problem.draft-required": "the billing arrangement requires a draft invoice first: release it for draft invoice.",
     "problem.other": "they couldn't be issued ({code}).",
     actionError: "That didn't work. Try again.",
   },
   es: {
-    panelLabel: "Borradores de la prefactura",
+    panelLabel: "Borradores y facturas de la prefactura",
     forward: "Enviar a borrador",
     forwardHelp:
       "La prefactura revisada queda lista para que facturación emita los borradores. La revisión queda cerrada.",
     forwarded: "Prefactura enviada a borrador.",
     forwardedBy: "Enviada por {by} el {at}.",
+    forwardInvoice: "Enviar a facturar",
+    forwardInvoiceHelp:
+      "La prefactura revisada queda lista para que facturación emita las facturas, sin borrador. La revisión queda cerrada.",
+    forwardedInvoice: "Prefactura enviada a facturar.",
+    issueInvoices: "Emitir facturas",
+    issueInvoicesHelp:
+      "Una factura por pagador, numerada en la serie de facturas de la oficina de facturación, emitida hoy.",
+    issueInvoicesTitle: "Emitir las facturas de la prefactura {number}",
+    issueInvoicesBody:
+      "Revisa los pagadores, importes y vencimientos. Puedes cambiar el vencimiento de cada factura; la emisión es hoy y el número es definitivo.",
+    issuedInvoicesOk: "Facturas emitidas: {numbers}.",
+    issuedInvoicesOkOffices:
+      "Facturas emitidas, cada una en la serie de la oficina de su pagador: mira los números abajo.",
+    issueInvoicesRefused: "Las facturas no se emitieron: {reason}",
+    invoicesPreviewLoading: "Calculando las facturas…",
+    confirmIssueInvoices: "Emitir {n} factura(s)",
+    invoices: "Facturas",
+    noPermissionIssueInvoices: "Tu perfil no permite emitir facturas",
     recall: "Retirar",
     recallTitle: "¿Retirar la prefactura {number}?",
     recallBody:
@@ -194,7 +254,7 @@ export const issueMessages = defineMessages({
     issueTitle: "Emitir los borradores de la prefactura {number}",
     issueBody:
       "Revisa los pagadores, importes y vencimientos. Puedes cambiar el vencimiento de cada borrador; la emisión es hoy.",
-    issuing: "Emitiendo los borradores…",
+    issuingAny: "Emitiendo…",
     issuedOk: "Borradores emitidos: {numbers}.",
     issuedOkOffices: "Borradores emitidos, cada uno en la serie de la oficina de su pagador: mira los números abajo.",
     payorDraftNumber: "Oficina {office}, número {number}",
@@ -222,14 +282,14 @@ export const issueMessages = defineMessages({
       "Todos los borradores de esta prefactura quedan anulados, con sus números guardados, y la prefactura pasa a En ajuste. Indica qué ajustar.",
     canceledDrafts: "Borradores anulados; la prefactura está en ajuste.",
     documents: "Borradores",
-    noPermissionForward: "Tu perfil no permite enviar prefacturas a borrador",
+    noPermissionForward: "Tu perfil no permite enviar prefacturas",
     noPermissionRecall: "Tu perfil no permite retirar prefacturas",
     noPermissionReturn: "Tu perfil no permite volver prefacturas a revisión",
     noPermissionIssue: "Tu perfil no permite emitir borradores",
     noPermissionCancel: "Tu perfil no permite anular borradores",
     back: "Volver",
     close: "Cerrar",
-    "problem.invalid-state": "la prefactura no está enviada a borrador.",
+    "problem.invalid-state": "la prefactura no está en el estado que esto pide; recarga la página.",
     "problem.recalculating": "la prefactura aún se está recalculando; inténtalo en unos segundos.",
     "problem.values-changed":
       "los valores cambiaron desde la generación; genera la prefactura de nuevo antes de enviarla.",
@@ -238,11 +298,11 @@ export const issueMessages = defineMessages({
       "la prefactura cambió después de que se pidió la emisión; revisa sus importes actuales y emite de nuevo.",
     "problem.no-payors": "la prefactura no tiene pagadores.",
     "problem.no-series":
-      "la oficina de facturación no tiene una serie de borradores activa (Administración › Series de facturas).",
-    "problem.series-exhausted": "la serie de borradores de la oficina llegó a su último número.",
+      "la oficina de facturación no tiene una serie activa para este documento (Administración › Series de facturas).",
+    "problem.series-exhausted": "la serie de la oficina llegó a su último número.",
     "problem.net-not-positive": "hay un pagador con importe neto negativo.",
     "problem.payor-without-address": "hay un pagador sin dirección; agrégala en el registro de la persona.",
-    "problem.expenses-not-supported": "los gastos de la prefactura aún no pueden ir a un borrador.",
+    "problem.expenses-not-supported": "los gastos de la prefactura aún no pueden ir a un borrador ni a una factura.",
     "problem.legacy-split": "la división entre pagadores vino de la migración; genera la prefactura de nuevo.",
     "problem.amounts-mismatch": "los importes no coinciden con los de la prefactura; avisa a soporte.",
     "problem.due-date-before-issue": "un vencimiento es anterior a la emisión.",
@@ -251,7 +311,11 @@ export const issueMessages = defineMessages({
       "la prefactura no tiene oficina de facturación. Indica la oficina de facturación en el acuerdo, anula esta prefactura y genera otra.",
     "problem.not-finished": "la emisión se detuvo antes de terminar; no se usó ningún número. Inténtalo de nuevo.",
     "problem.failed": "la emisión falló; no se usó ningún número. Inténtalo de nuevo o avisa a soporte.",
-    "problem.issue-date-changed": "el día cambió durante la emisión; no se usó ningún número. Inténtalo de nuevo.",
+    "problem.issue-date-changed":
+      "el día cambió durante la emisión (una factura nunca pasa al mes siguiente); no se usó ningún número. Inténtalo de nuevo.",
+    "problem.clock-ahead":
+      "la fecha de emisión quedó por delante del reloj del servidor; no se usó ningún número. Avisa a soporte.",
+    "problem.draft-required": "el acuerdo de facturación pide un borrador antes de la factura: envíala a borrador.",
     "problem.other": "no se pudieron emitir ({code}).",
     actionError: "No se pudo completar. Inténtalo de nuevo.",
   },
@@ -279,6 +343,8 @@ const PROBLEMS = [
   "not-finished",
   "failed",
   "issue-date-changed",
+  "clock-ahead",
+  "draft-required",
 ] as const;
 
 /** The sentence for a refusal code the API sends; an unknown code is named, never hidden. */

@@ -75,6 +75,29 @@ internal sealed class InvoiceSeriesService(BillingDbContext db, BillingClock clo
         return (rows.Take(HistoryPageSize).ToList(), rows.Count > HistoryPageSize);
     }
 
+    /// <summary>
+    /// An office's Invoice numbers are continuous per office (invoices.md §3.3, D3; SISJURI -20051, ATU:10817-10834): the ranges
+    /// <c>[first, last]</c> of its Invoice series (active or not; no last = up to the maximum) never overlap, so two series never give
+    /// one number twice and the unique <c>invoice (office_id, invoice_number)</c> never fires. A handful of rows by the office.
+    /// </summary>
+    private async Task<FieldProblem?> OverlapAsync(Guid officeId, Guid? self, long first, long? last, CancellationToken ct)
+    {
+        var top = last ?? InvoiceNumberingSeries.MaxNumber;
+        var other = await db.InvoiceSeries.AsNoTracking()
+            .Where(s => s.OfficeId == officeId && s.Document == SeriesDocument.Invoice && s.Id != self
+                && s.FirstNumber <= top && first <= (s.LastNumber ?? InvoiceNumberingSeries.MaxNumber))
+            .OrderBy(s => s.FirstNumber).Select(s => new { s.Kind, s.FirstNumber, s.LastNumber }).FirstOrDefaultAsync(ct);
+        return other is null
+            ? null
+            : new FieldProblem("lastNumber", "series-overlaps", "This range overlaps another invoice series of the office: give each series its own range.",
+                new Dictionary<string, string>
+                {
+                    ["kind"] = other.Kind.ToString(),
+                    ["from"] = other.FirstNumber.ToString(CultureInfo.InvariantCulture),
+                    ["to"] = (other.LastNumber ?? InvoiceNumberingSeries.MaxNumber).ToString(CultureInfo.InvariantCulture),
+                });
+    }
+
     public async Task<Outcome<InvoiceSeriesView>> CreateAsync(InvoiceSeriesNew data, Actor actor, CancellationToken ct)
     {
         var problems = new List<FieldProblem>();
@@ -118,6 +141,12 @@ internal sealed class InvoiceSeriesService(BillingDbContext db, BillingClock clo
         if (await db.InvoiceSeries.AnyAsync(s => s.OfficeId == data.OfficeId && s.Document == document && s.Kind == kind, ct))
         {
             return Outcome<InvoiceSeriesView>.Invalid("kind", "duplicate-series", "This office already has this series.");
+        }
+
+        if (document == SeriesDocument.Invoice
+            && await OverlapAsync(data.OfficeId!.Value, null, data.FirstNumber!.Value, data.LastNumber, ct) is { } overlap)
+        {
+            return Outcome<InvoiceSeriesView>.Invalid([overlap with { Path = data.LastNumber is null ? "lastNumber" : "firstNumber" }]);
         }
 
         var now = clock.Now;
@@ -165,6 +194,12 @@ internal sealed class InvoiceSeriesService(BillingDbContext db, BillingClock clo
 
         CheckCeiling(data.LastNumber, next, problems);
         CheckPrefix(data.Prefix, problems);
+        if (problems.Count == 0 && series.Document == SeriesDocument.Invoice && data.LastNumber != series.LastNumber
+            && await OverlapAsync(series.OfficeId, series.Id, series.FirstNumber, data.LastNumber, ct) is { } overlap)
+        {
+            problems.Add(overlap);
+        }
+
         if (problems.Count > 0)
         {
             return Outcome<InvoiceSeriesView>.Invalid(problems);

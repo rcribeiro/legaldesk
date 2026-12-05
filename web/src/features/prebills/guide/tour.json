@@ -478,6 +478,34 @@
             "es": "Revisada, la prefactura se envía a borrador y facturación emite un borrador por pagador. Aquí también están Retirar, Volver a revisión y Anular borradores y ajustar."
           },
           "optional": true
+        },
+        {
+          "target": "[data-tour='prebill-forward-invoice']",
+          "title": {
+            "pt-BR": "Faturar sem minuta",
+            "en": "Invoice without a draft",
+            "es": "Facturar sin borrador"
+          },
+          "body": {
+            "pt-BR": "Quando o cliente não precisa aprovar uma minuta, encaminhe para faturar: quem fatura emite uma fatura por pagador, com número definitivo.",
+            "en": "When the client doesn't need to approve a draft, release it to invoice: billing issues one invoice per payor, with a final number.",
+            "es": "Cuando el cliente no necesita aprobar un borrador, envíala a facturar: facturación emite una factura por pagador, con número definitivo."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='prebill-issue-invoices']",
+          "title": {
+            "pt-BR": "Emitir faturas",
+            "en": "Issue invoices",
+            "es": "Emitir facturas"
+          },
+          "body": {
+            "pt-BR": "Confira pagadores, valores e vencimentos na janela e emita: as faturas saem numeradas na série do escritório faturador, com a data de hoje.",
+            "en": "Check payors, amounts and due dates in the dialog and issue: the invoices are numbered in the billing office's series, dated today.",
+            "es": "Revisa pagadores, importes y vencimientos en la ventana y emite: las facturas salen numeradas en la serie de la oficina de facturación, con la fecha de hoy."
+          },
+          "optional": true
         }
       ]
     },

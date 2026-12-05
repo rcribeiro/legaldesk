@@ -37,6 +37,7 @@ public sealed class InvoiceSeriesPreloadTests(DatabaseFixture database, LegacyOr
         Assert.Contains(entity.Warnings, w => w.Code == "foreign-expenses-band-not-mapped" && w.LegacyId == "2");
         Assert.Contains(entity.Warnings, w => w.Code == "reserved-range-invalid" && w.LegacyId == "2/9700/9600");
         Assert.Single(entity.Warnings, w => w.Code == "reserved-range-overlap" && w.LegacyId == "2/9590/9610");
+        Assert.Single(entity.Warnings, w => w.Code == "legacy-invoice-future-dated" && w.LegacyId == "2");
 
         // Office 2's series only (07-invoice-numbering-synthetic.sql): other synthetic files number office 1 for their own steps.
         async Task<List<InvoiceNumberingSeries>> SeriesAsync()
@@ -61,6 +62,11 @@ public sealed class InvoiceSeriesPreloadTests(DatabaseFixture database, LegacyOr
         Assert.Equal((900_000L, 1_399_999L, 900_120L, 900_121L), (foreign.FirstNumber, foreign.LastNumber!.Value, foreign.HighestIssued!.Value, foreign.NextNumber));
         Assert.Empty(foreign.Reserved);
         Assert.Equal((812L, 813L), (draft.HighestIssued!.Value, draft.NextNumber)); // 900 is a proof copy
+        // The latest day each band issued on, never the future-dated 9551 (2099): the platform's first Invoice is never dated before it.
+        Assert.Equal(new DateOnly(2025, 2, 10), standard.LastIssueDate);
+        Assert.Equal(new DateOnly(2025, 2, 11), foreign.LastIssueDate);
+        Assert.Null(expenses.LastIssueDate);
+        Assert.Null(draft.LastIssueDate); // RCR.FATURAMINUTA keeps no issue date the step reads
         Assert.All(series, s => Assert.NotNull(s.LegacyKey));
 
         // A Tenant Admin moved the standard series up and lowered its ceiling (with its history line, as the service writes it); a
@@ -72,6 +78,8 @@ public sealed class InvoiceSeriesPreloadTests(DatabaseFixture database, LegacyOr
             var changes = row.Change(10_000, 400_000, "SP-", active: true, "test", DateTimeOffset.UtcNow);
             db.InvoiceSeriesChanges.Add(InvoiceSeriesChange.Of(row.Id, "changed", string.Join("; ", changes), "test", DateTimeOffset.UtcNow));
             await db.SaveChangesAsync(ct);
+            // A series loaded before the last legacy invoice: the re-run raises its last issue date, with a history line.
+            await db.InvoiceSeries.Where(s => s.Id == foreign.Id).ExecuteUpdateAsync(u => u.SetProperty(s => s.LastIssueDate, (DateOnly?)new DateOnly(2025, 1, 2)), ct);
         }
 
         await PreloadRunner.RunAsync(services, "series_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
@@ -81,5 +89,13 @@ public sealed class InvoiceSeriesPreloadTests(DatabaseFixture database, LegacyOr
         Assert.Equal((10_000L, "SP-", 400_000L), (standardAgain.NextNumber, standardAgain.Prefix, standardAgain.LastNumber!.Value));
         Assert.Equal(2, standardAgain.Reserved.Count);
         Assert.Equal(813L, again.Single(s => s.Id == draft.Id).NextNumber);
+        Assert.Equal(new DateOnly(2025, 2, 10), standardAgain.LastIssueDate);
+        Assert.Equal(new DateOnly(2025, 2, 11), again.Single(s => s.Id == foreign.Id).LastIssueDate);
+        await using (var tenant = services.CreateTenantScope("series_preload"))
+        {
+            var history = await tenant.ServiceProvider.GetRequiredService<BillingDbContext>().InvoiceSeriesChanges.AsNoTracking()
+                .Where(c => c.SeriesId == foreign.Id && c.Action == "preloaded").Select(c => c.Detail).ToListAsync(ct);
+            Assert.Contains("last issue date 2025-01-02 → 2025-02-11", history);
+        }
     }
 }

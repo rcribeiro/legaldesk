@@ -29,7 +29,8 @@ internal sealed class DraftInvoiceService(
 
     /// <summary>Sees every Draft Invoice: <c>invoices.view</c>, or a Draft Invoice Permission ("view follows edit").</summary>
     public static bool MaySeeAll(Actor actor) =>
-        actor.Can(P.InvoicesView) || actor.Can(P.DraftInvoicesIssue) || actor.Can(P.DraftInvoicesApprove) || actor.Can(P.DraftInvoicesCancel);
+        actor.Can(P.InvoicesView) || actor.Can(P.DraftInvoicesIssue) || actor.Can(P.DraftInvoicesApprove) || actor.Can(P.DraftInvoicesCancel)
+        || actor.Can(P.InvoicesIssue);
 
     // ---- The Pre-bill's way to its Draft Invoices -------------------------------------------------------------------------------------
 
@@ -52,18 +53,35 @@ internal sealed class DraftInvoiceService(
         var drafts = await db.DraftInvoices.AsNoTracking().Where(d => d.PrebillId == prebillId).OrderBy(d => d.Number)
             .Select(d => new { d.Id, d.Number, d.Prefix, d.State, d.PayorName, d.PayorPosition, d.Currency, d.Net, d.DueDate, d.IssueDate })
             .Take(500).ToListAsync(ct);
+        // Its Invoices (§3.4.4), by the (prebill_id, number) index; one per Payor, ≤ 500. Only a Faturada Pre-bill has any (until the
+        // cancels of plan step 7), so the other states skip the query.
+        var invoices = prebill.State != PrebillState.Invoiced ? [] : await db.Invoices.AsNoTracking().Where(i => i.PrebillId == prebillId).OrderBy(i => i.Number)
+            .Select(i => new { i.Id, i.Number, i.Prefix, i.SeriesKind, i.State, i.PayorName, i.PayorPosition, i.Currency, i.Net, i.DueDate, i.IssueDate })
+            .Take(500).ToListAsync(ct);
         return new PrebillIssueView(prebillId, prebill.State, prebill.Version, prebill.ForwardedBy, prebill.ForwardedAt, prebill.AdjustInstruction, prebill.AdjustedBy,
             prebill.AdjustedAt, last,
-            drafts.Select(d => new PrebillDraftRow(d.Id, d.Number, d.Prefix, d.State, d.PayorName, d.PayorPosition, d.Currency, amounts ? d.Net : null, d.DueDate, d.IssueDate)).ToList());
+            drafts.Select(d => new PrebillDraftRow(d.Id, d.Number, d.Prefix, d.State, d.PayorName, d.PayorPosition, d.Currency, amounts ? d.Net : null, d.DueDate, d.IssueDate)).ToList())
+        {
+            Invoices = invoices.Select(i => new PrebillInvoiceRow(i.Id, i.Number, i.Prefix, i.SeriesKind, i.State, i.PayorName, i.PayorPosition, i.Currency,
+                amounts ? i.Net : null, i.DueDate, i.IssueDate)).ToList(),
+        };
     }
 
-    /// <summary><b>Encaminhar para minuta</b> (§3.4.2): <i>Revisada</i> (±) → <i>Encaminhada para minuta</i>; levels 2, then every section.</summary>
-    public Task<Outcome<PrebillIssueView>> ForwardAsync(Guid prebillId, int version, Actor actor, CancellationToken ct) =>
+    /// <summary>
+    /// <b>Encaminhar para minuta</b> (§3.4.2) or <b>para faturar</b> (§3.4.4): <i>Revisada</i> (±) → <i>Encaminhada para minuta</i> or
+    /// <i>para faturar</i>; levels 2, then every section. An arrangement that asks for a Draft first is never forwarded <i>para faturar</i>.
+    /// </summary>
+    public Task<Outcome<PrebillIssueView>> ForwardAsync(Guid prebillId, int version, SeriesDocument document, Actor actor, CancellationToken ct) =>
         ChangeStateAsync(prebillId, version, actor, allSections: true, ct, async (prebill, totals, now) =>
         {
             if (prebill.State is not (PrebillState.Reviewed or PrebillState.ReviewedWithRestrictions))
             {
-                return ("invalid-state", "Only a reviewed prebill can be released for a draft invoice.");
+                return ("invalid-state", "Only a reviewed prebill can be released for a draft invoice or an invoice.");
+            }
+
+            if (document == SeriesDocument.Invoice && PrebillSnapshot.DraftRequired(prebill.Snapshot))
+            {
+                return (DraftInvoiceIssuer.DraftRequired, "This billing arrangement asks for a draft invoice first: release it for a draft invoice.");
             }
 
             if (totals is { Recalculating: true })
@@ -77,14 +95,14 @@ internal sealed class DraftInvoiceService(
             }
 
             var before = prebill.State;
-            prebill.ForwardForDraft(actor.Login, now);
+            prebill.Forward(document, actor.Login, now);
             await db.SaveChangesAsync(ct);
             db.PrebillEvents.Add(PrebillEvent.Record(prebill.Id, PrebillEventKind.Forwarded, actor.Login, now, prebill.Version, null,
-                JsonSerializer.Serialize(new { before = before.ToString(), after = nameof(PrebillState.ForwardedDraft) })));
+                JsonSerializer.Serialize(new { before = before.ToString(), after = prebill.State.ToString() })));
             return (null, null);
         });
 
-    /// <summary><b>Recolher</b> (§3.4.2): <i>Encaminhada para minuta</i> → <i>Em ajuste</i> with an instruction; nothing is released.</summary>
+    /// <summary><b>Recolher</b> (§3.4.2): <i>Encaminhada para minuta</i> or <i>para faturar</i> → <i>Em ajuste</i> with an instruction; nothing is released.</summary>
     public Task<Outcome<PrebillIssueView>> RecallAsync(Guid prebillId, int version, string? instruction, Actor actor, CancellationToken ct)
     {
         instruction = instruction?.Trim();
@@ -95,15 +113,16 @@ internal sealed class DraftInvoiceService(
 
         return ChangeStateAsync(prebillId, version, actor, allSections: true, ct, async (prebill, _, now) =>
         {
-            if (prebill.State != PrebillState.ForwardedDraft)
+            if (!PrebillStates.IsForwarded(prebill.State))
             {
-                return ("invalid-state", "Only a prebill released for a draft invoice and not yet issued can be recalled.");
+                return ("invalid-state", "Only a prebill released for a draft invoice or an invoice and not yet issued can be recalled.");
             }
 
+            var before = prebill.State;
             prebill.Adjust(instruction!, actor.Login, now);
             await db.SaveChangesAsync(ct);
             db.PrebillEvents.Add(PrebillEvent.Record(prebill.Id, PrebillEventKind.Recalled, actor.Login, now, prebill.Version, instruction,
-                JsonSerializer.Serialize(new { before = nameof(PrebillState.ForwardedDraft), after = nameof(PrebillState.Adjusting) })));
+                JsonSerializer.Serialize(new { before = before.ToString(), after = nameof(PrebillState.Adjusting) })));
             return (null, null);
         });
     }
@@ -192,11 +211,15 @@ internal sealed class DraftInvoiceService(
 
     // ---- Issue ------------------------------------------------------------------------------------------------------------------------
 
+    /// <summary>The Permission that issues <paramref name="document"/> (§3.13): <c>draft-invoices.issue</c> or <c>invoices.issue</c>.</summary>
+    public static string IssuePermission(SeriesDocument document) => document == SeriesDocument.Invoice ? P.InvoicesIssue : P.DraftInvoicesIssue;
+
     /// <summary>
-    /// Queues an issue of Draft Invoices (§3.4, §3.4.2): one request, one unit per Pre-bill, one job. A single Pre-bill is checked here
+    /// Queues an issue of Draft Invoices or Invoices (§3.4, §3.4.2, §3.4.4): one request, one unit per Pre-bill, one job. A single Pre-bill is checked here
     /// (state and version: 409 at once) and may carry typed due dates per Payor position; a bulk request is checked by each unit.
     /// </summary>
-    public async Task<Outcome<IssueRequestView>> IssueAsync(IReadOnlyList<Guid> prebillIds, int? version, IReadOnlyDictionary<int, DateOnly>? dueDates, Actor actor, CancellationToken ct)
+    public async Task<Outcome<IssueRequestView>> IssueAsync(
+        SeriesDocument document, IReadOnlyList<Guid> prebillIds, int? version, IReadOnlyDictionary<int, DateOnly>? dueDates, Actor actor, CancellationToken ct)
     {
         var ids = prebillIds.Distinct().ToList();
         if (ids.Count == 0 || ids.Count > IssueRequest.MaxPrebills)
@@ -235,13 +258,15 @@ internal sealed class DraftInvoiceService(
                 return Outcome<IssueRequestView>.Conflict();
             }
 
-            if (one.State != PrebillState.ForwardedDraft)
+            if (one.State != PrebillStates.ForwardedFor(document))
             {
-                return RefusedIssue("invalid-state", "Only a prebill released for a draft invoice can have its draft invoices issued.");
+                return document == SeriesDocument.Invoice
+                    ? RefusedIssue("invalid-state", "Only a prebill released for an invoice can have its invoices issued.")
+                    : RefusedIssue("invalid-state", "Only a prebill released for a draft invoice can have its draft invoices issued.");
             }
         }
 
-        var request = IssueRequest.Create(SeriesDocument.Draft, ids.Count, actor.Login, clock.Now);
+        var request = IssueRequest.Create(document, ids.Count, actor.Login, clock.Now);
         db.IssueRequests.Add(request);
         // Each unit keeps the version its Pre-bill had now: the job refuses it stale if the Pre-bill changes while the request waits.
         var versions = found.ToDictionary(p => p.Id, p => p.Version);
@@ -284,9 +309,16 @@ internal sealed class DraftInvoiceService(
 
         var amounts = actor.Can(PrebillService.ViewAmounts);
         var problems = new List<string>();
-        if (prebill.State != PrebillState.ForwardedDraft)
+        // The document the Pre-bill's state issues: an Invoice from para faturar, else a Draft (the state problem says the rest).
+        var document = prebill.State == PrebillState.ForwardedInvoice ? SeriesDocument.Invoice : SeriesDocument.Draft;
+        if (prebill.State != PrebillStates.ForwardedFor(document))
         {
             problems.Add("invalid-state");
+        }
+
+        if (document == SeriesDocument.Invoice && PrebillSnapshot.DraftRequired(prebill.Snapshot))
+        {
+            problems.Add(DraftInvoiceIssuer.DraftRequired);
         }
 
         if (await db.PrebillTotals.AsNoTracking().AnyAsync(t => t.PrebillId == prebillId && t.RespreadGeneration != t.CleanGeneration, ct))
@@ -330,8 +362,13 @@ internal sealed class DraftInvoiceService(
             used.Add(prebillOffice); // no Payor rows: the Pre-bill's office still says whether a series exists
         }
 
-        var seriesRows = await db.InvoiceSeries.AsNoTracking().Include(s => s.Reserved)
-            .Where(s => used.Contains(s.OfficeId) && s.Document == SeriesDocument.Draft && s.Kind == SeriesKind.Standard && s.Active).ToListAsync(ct);
+        // Each office's series for the document, the Series Kind chosen as the commit will (InvoiceSeries.Choose, §3.3).
+        var choice = new SeriesChoiceInput(document, prebill.Currency, BillingArrangement.DefaultCurrency, true, false, []);
+        var seriesRows = (await db.InvoiceSeries.AsNoTracking().Include(s => s.Reserved)
+                .Where(s => used.Contains(s.OfficeId) && s.Document == document && s.Active).ToListAsync(ct))
+            .GroupBy(s => s.OfficeId)
+            .Select(g => InvoiceSeries.Choose(choice with { ActiveKinds = g.Select(s => s.Kind).ToList() }) is { } kind ? g.First(s => s.Kind == kind) : null)
+            .OfType<InvoiceNumberingSeries>().ToList();
         var officeNames = await referenceLists.GetAsync(ReferenceList.Office, used, ct);
         var seriesList = new List<SeriesPreview>();
         var numberAt = new Dictionary<int, (long Number, string? Prefix)>();
@@ -360,6 +397,7 @@ internal sealed class DraftInvoiceService(
 
             seriesList.Add(new SeriesPreview(row.Id, office, row.Prefix, allocation.Numbers.FirstOrDefault())
             {
+                Kind = row.Kind,
                 Office = officeNames.TryGetValue(office, out var entry) ? OfficeRef.From(entry) : null,
             });
         }
@@ -398,6 +436,7 @@ internal sealed class DraftInvoiceService(
             warn > 0 && rateRows.Any(r => r.AgeDays > warn), problems.Distinct().ToList())
         {
             AllSeries = seriesList,
+            Document = document,
         };
     }
 
@@ -824,7 +863,15 @@ public sealed record PrebillDraftRow(Guid Id, long Number, string? Prefix, Draft
 
 public sealed record PrebillIssueView(
     Guid PrebillId, PrebillState State, int Version, string? ForwardedBy, DateTimeOffset? ForwardedAt, string? AdjustInstruction, string? AdjustedBy,
-    DateTimeOffset? AdjustedAt, IssueUnitView? LastIssue, IReadOnlyList<PrebillDraftRow> Drafts);
+    DateTimeOffset? AdjustedAt, IssueUnitView? LastIssue, IReadOnlyList<PrebillDraftRow> Drafts)
+{
+    /// <summary>The Pre-bill's Invoices (§3.4.4), in number order.</summary>
+    public IReadOnlyList<PrebillInvoiceRow> Invoices { get; init; } = [];
+}
+
+public sealed record PrebillInvoiceRow(
+    Guid Id, long Number, string? Prefix, SeriesKind SeriesKind, InvoiceState State, string? PayorName, int PayorPosition, string Currency, decimal? Net,
+    DateOnly DueDate, DateOnly IssueDate);
 
 public sealed record IssueRequestUnitView(int Seq, Guid PrebillId, long PrebillNumber, IssueUnitOutcome Outcome, string? Code, long? FirstNumber, long? LastNumber);
 
@@ -836,6 +883,9 @@ public sealed record SeriesPreview(Guid SeriesId, Guid OfficeId, string? Prefix,
 {
     /// <summary>The office, for the dialog to name it when the Payors bill from more than one.</summary>
     public OfficeRef? Office { get; init; }
+
+    /// <summary>The Series Kind chosen (§3.3): always standard for Drafts.</summary>
+    public SeriesKind Kind { get; init; } = SeriesKind.Standard;
 }
 
 public sealed record IssuePreviewPayor(
@@ -855,8 +905,11 @@ public sealed record IssuePreview(
     Guid PrebillId, PrebillState State, int Version, DateOnly IssueDate, Guid? OfficeId, SeriesPreview? Series, int Documents, IReadOnlyList<IssuePreviewPayor> Payors,
     IReadOnlyList<IssuePreviewRate> Rates, int RateAgeWarningDays, bool OldRate, IReadOnlyList<string> Problems)
 {
-    /// <summary>Every office's draft series the Payors take, in office order; <see cref="Series"/> is the Pre-bill's office's (or the first).</summary>
+    /// <summary>Every office's series the Payors take, in office order; <see cref="Series"/> is the Pre-bill's office's (or the first).</summary>
     public IReadOnlyList<SeriesPreview> AllSeries { get; init; } = [];
+
+    /// <summary>What the Pre-bill's state issues: Draft Invoices, or Invoices from <i>Encaminhada para faturar</i>.</summary>
+    public SeriesDocument Document { get; init; } = SeriesDocument.Draft;
 }
 
 public sealed record DraftInvoiceQuery(

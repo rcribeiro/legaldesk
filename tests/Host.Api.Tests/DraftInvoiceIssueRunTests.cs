@@ -14,7 +14,7 @@ namespace LegalDesk.Host.Api.Tests;
 
 /// <summary>
 /// The issue path's runs, clocks and scale (docs/specs/invoices.md §3.4.3): fencing an older run, the job ending mid-unit, workers'
-/// clocks behind or across midnight, a unit failing on every start, and two jobs numbering 200 Drafts at once. One Tenant serves the
+/// clocks behind or across midnight, a unit failing on every start, and two jobs numbering 200 Drafts or 200 Invoices at once. One Tenant serves the
 /// class (<see cref="DraftInvoiceIssueRunTenant"/>): each test gets its own office, whose draft series starts at 731, so its numbers,
 /// dates and series are its own; the clock and checkpoints are reset before each. Split from <see cref="DraftInvoiceApiTests"/> so the
 /// Oracle shards can spread them and the Tenant is provisioned once. Synthetic data only.
@@ -199,7 +199,7 @@ public sealed class DraftInvoiceIssueRunTests(DraftInvoiceIssueRunTenant tenant)
         Assert.NotNull(issuances[p[1]].RedatedAt); // Tuesday → Wednesday at its commit
         Assert.Null(issuances[p[2]].RedatedAt);    // kept Wednesday when resumed on Tuesday
         var series = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().InvoiceSeries.AsNoTracking()
-            .SingleAsync(x => x.OfficeId == Guid.Parse(s.Office), ct);
+            .SingleAsync(x => x.OfficeId == Guid.Parse(s.Office) && x.Document == SeriesDocument.Draft, ct);
         Assert.Equal(new DateOnly(2027, 1, 6), series.LastIssueDate);
     }
 
@@ -295,33 +295,36 @@ public sealed class DraftInvoiceIssueRunTests(DraftInvoiceIssueRunTenant tenant)
     }
 
     /// <summary>
-    /// invoices.md §4 "How it is tested", §3.4.3 item iii: two issue jobs run at once over 20 Pre-bills of ten Payors each (200 Drafts in
-    /// one office's series) while the day turns at midnight half way: the numbers are one contiguous range with no repeat, each
-    /// Pre-bill's Drafts are consecutive in Payor order, and along the series a higher number never has an earlier issue date.
+    /// invoices.md §4 "How it is tested", §3.4.3 item iii, §3.4.4: two issue jobs run at once over 20 Pre-bills of ten Payors each (200
+    /// Drafts, or 200 Invoices, in one office's series) while the day turns at midnight half way: the numbers are one contiguous range
+    /// with no repeat, each Pre-bill's documents are consecutive in Payor order, and along the series a higher number never has an earlier
+    /// issue date.
     /// </summary>
-    [Fact(Timeout = 600_000)]
-    public async Task Two_concurrent_issue_jobs_across_midnight_number_200_drafts_gapless_and_chronological()
+    [Theory(Timeout = 600_000)]
+    [InlineData("draft")]
+    [InlineData("invoice")]
+    public async Task Two_concurrent_issue_jobs_across_midnight_number_200_documents_gapless_and_chronological(string document)
     {
-        var s = await tenant.ForTestAsync("SCL");
+        var s = await tenant.ForTestAsync("SC" + document[0]);
         var ct = TestContext.Current.CancellationToken;
         var (diego, elisa) = (s.As("diego.billing"), s.As("elisa.billingadmin"));
         var payors = new List<string> { s.ClientPerson, s.HoldingPerson };
         for (var i = 0; i < 8; i++)
         {
-            payors.Add(await PayorPersonAsync(s, $"Pagador Fictício {i:D2}", 200 + i));
+            payors.Add(await PayorPersonAsync(s, $"Pagador Fictício {document} {i:D2}", (document == "invoice" ? 210 : 200) + i)); // CPFs of its own per run
         }
 
         var arrangements = new List<string>();
         for (var a = 0; a < 20; a++)
         {
-            arrangements.Add(await PayorsArrangementAsync(s, $"Contrato {a:D2}", [.. payors.Select(person => (person, 10m, (Guid?)null))]));
+            arrangements.Add(await PayorsArrangementAsync(s, $"Contrato {document} {a:D2}", [.. payors.Select(person => (person, 10m, (Guid?)null))]));
         }
 
         var p = await GenerateAsync(s, [.. arrangements]);
         foreach (var prebill in p)
         {
             await ConcludeAllAsync(s, prebill);
-            await PostAsync(diego, $"/api/prebills/{prebill}/forward", new { version = await VersionAsync(s, prebill) }, HttpStatusCode.OK);
+            await PostAsync(diego, $"/api/prebills/{prebill}/forward", new { version = await VersionAsync(s, prebill), document }, HttpStatusCode.OK);
         }
 
         var evening = new DateTimeOffset(2027, 1, 5, 23, 59, 0, TimeSpan.FromHours(-3)).ToUniversalTime();
@@ -353,8 +356,8 @@ public sealed class DraftInvoiceIssueRunTests(DraftInvoiceIssueRunTenant tenant)
         };
         try
         {
-            await PostAsync(diego, "/api/prebills/issue", new { prebillIds = p.Where((_, i) => i % 2 == 0) }, HttpStatusCode.Accepted);
-            await PostAsync(elisa, "/api/prebills/issue", new { prebillIds = p.Where((_, i) => i % 2 == 1) }, HttpStatusCode.Accepted);
+            await PostAsync(diego, "/api/prebills/issue", new { prebillIds = p.Where((_, i) => i % 2 == 0), document }, HttpStatusCode.Accepted);
+            await PostAsync(elisa, "/api/prebills/issue", new { prebillIds = p.Where((_, i) => i % 2 == 1), document }, HttpStatusCode.Accepted);
             await RunJobsAsync(s);
         }
         finally
@@ -363,8 +366,13 @@ public sealed class DraftInvoiceIssueRunTests(DraftInvoiceIssueRunTenant tenant)
         }
 
         await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
-        var drafts = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().DraftInvoices.AsNoTracking().Where(d => p.Contains(d.PrebillId))
-            .Select(d => new { d.PrebillId, d.PayorPosition, d.Number, d.IssueDate }).ToListAsync(ct);
+        var billing = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        var drafts = document == "invoice"
+            ? await billing.Invoices.AsNoTracking().Where(d => p.Contains(d.PrebillId)).Select(d => new { d.PrebillId, d.PayorPosition, d.Number, d.IssueDate }).ToListAsync(ct)
+            : await billing.DraftInvoices.AsNoTracking().Where(d => p.Contains(d.PrebillId)).Select(d => new { d.PrebillId, d.PayorPosition, d.Number, d.IssueDate }).ToListAsync(ct);
+        Assert.Equal(document == "invoice" ? 0 : 200, await billing.DraftInvoices.CountAsync(d => p.Contains(d.PrebillId), ct));
+        Assert.All(await billing.Prebills.AsNoTracking().Where(x => p.Contains(x.Id)).Select(x => x.State).ToListAsync(ct),
+            state => Assert.Equal(document == "invoice" ? PrebillState.Invoiced : PrebillState.DraftIssued, state));
         Assert.Equal(200, drafts.Count);
         var byNumber = drafts.OrderBy(d => d.Number).ToList();
         Assert.Equal(Enumerable.Range(731, 200).Select(n => (long)n), byNumber.Select(d => d.Number));
@@ -444,7 +452,7 @@ public sealed class DraftInvoiceIssueRunTests(DraftInvoiceIssueRunTenant tenant)
 public sealed class DraftInvoiceIssueRunTenant(DatabaseFixture database) : IAsyncLifetime
 {
     private DraftInvoiceHarness.Setup? setup;
-    private static readonly int[] Days = [5, 7, 12, 14, 19, 21, 26, 28];
+    private static readonly int[] Days = [5, 7, 12, 14, 19, 21, 26, 28, 1];
     private int tests = -1;
 
     public async ValueTask InitializeAsync() => setup = await DraftInvoiceHarness.SetupAsync(database, "di_issue_run");
@@ -457,17 +465,26 @@ public sealed class DraftInvoiceIssueRunTenant(DatabaseFixture database) : IAsyn
         }
     }
 
-    /// <summary>A test's own office with its draft series from 731; the clock back at <see cref="DraftInvoiceHarness.Now"/>, no checkpoint.</summary>
+    /// <summary>A test's own office with its draft and invoice series from 731; the clock back at <see cref="DraftInvoiceHarness.Now"/>, no checkpoint.</summary>
     internal async Task<DraftInvoiceHarness.Setup> ForTestAsync(string code)
     {
         var s = setup!;
         s.Clock.Now = DraftInvoiceHarness.Now;
         s.Checkpoints.At = null;
+        s.DatabaseClock.Behind = TimeSpan.Zero;
         var office = (string)(await s.Admin.PostAsJsonAsync("/api/reference-lists/offices", new { code = "IR-" + code, name = "Unidade fictícia " + code }, s.Ct)
             .OkAsync(s.Ct, HttpStatusCode.Created))["id"]!;
-        await s.Admin.PostAsJsonAsync("/api/invoice-series", new { officeId = office, document = "Draft", kind = "Standard", firstNumber = 731 }, s.Ct)
-            .OkAsync(s.Ct, HttpStatusCode.Created);
+        foreach (var document in new[] { "Draft", "Invoice" })
+        {
+            await s.Admin.PostAsJsonAsync("/api/invoice-series", new { officeId = office, document, kind = "Standard", firstNumber = 731 }, s.Ct)
+                .OkAsync(s.Ct, HttpStatusCode.Created);
+        }
+
         // Two weekdays of October per test, so the shared Professional's days stay under 24 hours (the scale test records 20 h a day).
-        return s with { Office = office, FirstDay = Days[Interlocked.Increment(ref tests) % Days.Length] };
+        // Never reused: a day shared with another test could pass 24 h and fail far from the cause; add a day for a new test.
+        var n = Interlocked.Increment(ref tests);
+        return n < Days.Length
+            ? s with { Office = office, FirstDay = Days[n] }
+            : throw new InvalidOperationException($"DraftInvoiceIssueRunTests has more tests than days in Days ({Days.Length}): add a day.");
     }
 }

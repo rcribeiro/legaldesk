@@ -101,6 +101,56 @@ internal static class InvoiceModel
         draft.HasIndex(d => new { d.PrebillId, d.Number });
         draft.HasIndex(d => d.IssuanceId);
 
+        // Invoices (§3.1, §3.4.4): as the Draft, numbered in the Series Kind Choose picked; the §4 list indexes. client_id and office_id
+        // reference Legal's tables (ADR-0031: raw SQL in the InvoicesFromPrebill migration).
+        var invoice = modelBuilder.Entity<Invoice>();
+        invoice.ToTable(context.PortableTable("invoice"), t =>
+        {
+            t.HasAllowedValues<InvoiceState>(context, "state");
+            // CK_INVOICE_SERIES_KIND is invoice_series.kind's (Oracle names constraints per schema).
+            t.HasAllowedValues<SeriesKind>(context, "series_kind", "CK_INVOICE_KIND_OF_SERIES");
+        });
+        invoice.Property(i => i.Id).ValueGeneratedNever();
+        invoice.Property(i => i.Number).HasPortableName(context, "invoice_number"); // NUMBER is reserved on Oracle
+        invoice.Property(i => i.Prefix).HasMaxLength(InvoiceNumberingSeries.PrefixMaxLength);
+        invoice.Property(i => i.SeriesKind).HasConversion<string>().HasMaxLength(20);
+        invoice.Property(i => i.PayorName).HasMaxLength(300);
+        invoice.Property(i => i.State).HasConversion<string>().HasMaxLength(20);
+        invoice.Property(i => i.Currency).HasMaxLength(3);
+        invoice.Property(i => i.PayorCurrency).HasMaxLength(3);
+        invoice.Property(i => i.PayorRate).HasPrecision(18, 10);
+        Money(invoice.Property(i => i.Gross));
+        Money(invoice.Property(i => i.Discounts));
+        Money(invoice.Property(i => i.Net));
+        Money(invoice.Property(i => i.NetPayorCurrency));
+        invoice.JsonColumn(i => i.Addressee, context, "addressee");
+        invoice.Property(i => i.LegacyKey).HasMaxLength(100);
+        invoice.Property(i => i.CanceledBy).HasMaxLength(200);
+        invoice.Property(i => i.CancelReason).HasMaxLength(Invoice.TextMaxLength);
+        invoice.Property(i => i.CreatedBy).HasMaxLength(200);
+        invoice.Property(i => i.Version).IsConcurrencyToken();
+        invoice.HasOne<Prebill>().WithMany().HasForeignKey(i => i.PrebillId).OnDelete(DeleteBehavior.Restrict);
+        invoice.HasOne<Issuance>().WithMany().HasForeignKey(i => i.IssuanceId).OnDelete(DeleteBehavior.Restrict);
+        invoice.HasOne<InvoiceNumberingSeries>().WithMany().HasForeignKey(i => i.SeriesId).OnDelete(DeleteBehavior.Restrict);
+        invoice.HasOne<BillingArrangement>().WithMany().HasForeignKey(i => i.ArrangementId).OnDelete(DeleteBehavior.Restrict);
+        // Gapless and unique per series (§3.3): the integrity check, never expected to fire.
+        invoice.HasIndex(i => new { i.SeriesId, i.Number }).IsUnique();
+        // Continuous per billing office (§3.3, D3): never one number twice in an office, whatever series took it (SISJURI -20051,
+        // ATU:10817-10834). The series admin keeps an office's Invoice series' ranges apart (series-overlaps), so it never fires.
+        invoice.HasIndex(i => new { i.OfficeId, i.Number }).IsUnique();
+        // The Faturas list (§4, plan step 4b-2): keyset (issue date desc, id) per tab and filter; counts per state.
+        invoice.HasIndex(i => new { i.State, i.IssueDate, i.Id });
+        invoice.HasIndex(i => new { i.IssueDate, i.Id });
+        invoice.HasIndex(i => new { i.ClientId, i.IssueDate, i.Id });
+        invoice.HasIndex(i => new { i.ArrangementId, i.IssueDate, i.Id });
+        invoice.HasIndex(i => new { i.OfficeId, i.IssueDate, i.Id });
+        invoice.HasIndex(i => new { i.BillingAttorneyId, i.IssueDate, i.Id });
+        invoice.HasIndex(i => new { i.DueDate, i.Id });
+        invoice.HasIndex(i => new { i.PrebillId, i.Number });
+        // One Invoice per Payor of an Issuance: never fires (the header lock and state hold any second issue), a structural guard.
+        invoice.HasIndex(i => new { i.IssuanceId, i.PayorPosition }).IsUnique();
+        invoice.HasIndex(i => i.LegacyKey).IsUnique(); // the history Pre-load (plan step 9); a platform Invoice has none (NULLs never collide on either database)
+
         var invoiceEvent = modelBuilder.Entity<InvoiceEvent>();
         invoiceEvent.ToTable(context.PortableTable("invoice_event"), t =>
         {

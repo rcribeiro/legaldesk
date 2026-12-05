@@ -76,7 +76,10 @@ internal static class CapLedgerWrites
     public static IReadOnlyList<CapLedgerEntry> Reversal(Guid prebillId, IReadOnlyList<CapLedgerEntry> moved, string user, DateTimeOffset now)
     {
         var rows = new List<CapLedgerEntry>();
-        foreach (var group in moved.GroupBy(e => (e.ArrangementId, e.Currency, Kind: e.Kind == CapLedgerKind.Release ? CapLedgerKind.Reserve : e.Kind)))
+        // A Consume row moved nothing (the reservation it records is already counted): the reversal of an invoiced Pre-bill (plan step 7)
+        // gives back the reservation itself.
+        foreach (var group in moved.Where(e => e.Kind != CapLedgerKind.Consume)
+                     .GroupBy(e => (e.ArrangementId, e.Currency, Kind: e.Kind == CapLedgerKind.Release ? CapLedgerKind.Reserve : e.Kind)))
         {
             var net = group.Sum(e => e.Amount);
             if (net != 0m)

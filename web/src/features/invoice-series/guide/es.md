@@ -18,6 +18,8 @@ En Brasil, el estudio jurídico emite **factura** (_fatura_), nunca _duplicata_:
 4. Ingresa el **primer número**. Opcionalmente, el **último número permitido** (la serie no emite por encima de él, y la emisión se rechaza hasta que alguien suba el límite) y un **prefijo** de hasta 10 caracteres, como _SP-_, que sale en la factura y en el archivo LEDES antes del número.
 5. Haz clic en **Guardar**: la pantalla lo confirma y muestra la serie en la lista.
 
+Una oficina nunca repite un número de factura, en ninguna de sus series. Por eso las series de facturas de una oficina no pueden tener números en común: antes de crear una serie opcional, indica en la estándar un **último número permitido** menor que el primer número de la nueva. Una serie nueva, o un último número cambiado, que tendría números de otra serie de la oficina se rechaza, y la pantalla dice con qué rango.
+
 Los borradores tienen una sola serie por oficina, separada de las facturas.
 
 ## Continuar la numeración del sistema anterior

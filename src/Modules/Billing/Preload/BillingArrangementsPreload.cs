@@ -1000,8 +1000,8 @@ internal sealed partial class BillingArrangementsPreload(
                 if (byLegacyKey.Remove(row.Id, out var instalment))
                 {
                     // Until one of our Pre-bills takes it, the legacy decides its status on every run (ADR-0017): an invoice canceled or a
-                    // write-off undone in the legacy makes it pending again. One on our Pre-bill is ours.
-                    if (instalment.Status != InstalmentStatus.OnPrebill)
+                    // write-off undone in the legacy makes it pending again. One on our Pre-bill, or billed by our Invoices, is ours.
+                    if (!instalment.OwnedByPlatform)
                     {
                         if (instalment.ArrangementId != arrangement.Id)
                         {

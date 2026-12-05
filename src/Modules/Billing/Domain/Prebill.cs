@@ -32,6 +32,12 @@ public enum PrebillState
     /// linked. <i>Retornar à revisão</i> takes it back to review (invoices.md §3.4.2).
     /// </summary>
     Adjusting,
+
+    /// <summary><i>Encaminhada para faturar</i>: review ended; waits for its Invoices to be issued (invoices.md §3.1, §3.4.4).</summary>
+    ForwardedInvoice,
+
+    /// <summary><i>Faturada</i>: its Invoices were issued, one per Payor (invoices.md §3.1).</summary>
+    Invoiced,
 }
 
 /// <summary>Groups of <see cref="PrebillState"/> the write paths and jobs ask about.</summary>
@@ -54,7 +60,14 @@ public static class PrebillStates
     /// Invoice, or back for adjustment. Never while issuing or once a document was issued.
     /// </summary>
     public static bool IsCancellable(PrebillState state) =>
-        IsOpen(state) || state is PrebillState.ForwardedDraft or PrebillState.Adjusting;
+        IsOpen(state) || state is PrebillState.ForwardedDraft or PrebillState.ForwardedInvoice or PrebillState.Adjusting;
+
+    /// <summary>Forwarded and waiting for its documents: <i>Encaminhada para minuta</i> or <i>para faturar</i>.</summary>
+    public static bool IsForwarded(PrebillState state) => state is PrebillState.ForwardedDraft or PrebillState.ForwardedInvoice;
+
+    /// <summary>The forwarded state that issues <paramref name="document"/>.</summary>
+    public static PrebillState ForwardedFor(SeriesDocument document) =>
+        document == SeriesDocument.Invoice ? PrebillState.ForwardedInvoice : PrebillState.ForwardedDraft;
 
     public static PrebillState RollUp(int openSections, int restrictedSections) =>
         openSections > 0 ? PrebillState.InReview : restrictedSections > 0 ? PrebillState.ReviewedWithRestrictions : PrebillState.Reviewed;
@@ -168,10 +181,13 @@ public sealed class Prebill : IVersioned
 
     void IVersioned.IncrementVersion() => Version++;
 
-    /// <summary><b>Encaminhar para minuta</b>: <i>Revisada</i> (±) → <i>Encaminhada para minuta</i> (invoices.md §3.4.2).</summary>
-    internal void ForwardForDraft(string user, DateTimeOffset now)
+    /// <summary>
+    /// <b>Encaminhar para minuta</b> or <b>para faturar</b>: <i>Revisada</i> (±) → <i>Encaminhada para minuta</i> or <i>para faturar</i>
+    /// (invoices.md §3.4.2, §3.4.4).
+    /// </summary>
+    internal void Forward(SeriesDocument document, string user, DateTimeOffset now)
     {
-        State = PrebillState.ForwardedDraft;
+        State = PrebillStates.ForwardedFor(document);
         ForwardedBy = user;
         ForwardedAt = now;
         AdjustInstruction = null;
@@ -183,7 +199,7 @@ public sealed class Prebill : IVersioned
     /// </summary>
     internal void Adjust(string instruction, string user, DateTimeOffset now)
     {
-        Require(PrebillState.ForwardedDraft, PrebillState.DraftIssued);
+        Require(PrebillState.ForwardedDraft, PrebillState.ForwardedInvoice, PrebillState.DraftIssued);
         State = PrebillState.Adjusting;
         AdjustInstruction = instruction;
         AdjustedBy = user;
@@ -197,21 +213,28 @@ public sealed class Prebill : IVersioned
         AdjustInstruction = null;
     }
 
-    /// <summary>Issue step 1: <i>Encaminhada para minuta</i> → <i>Emitindo</i>.</summary>
-    internal void StartIssue()
+    /// <summary>Issue step 1: <i>Encaminhada para minuta</i> or <i>para faturar</i> → <i>Emitindo</i>.</summary>
+    internal void StartIssue(SeriesDocument document)
     {
-        Require(PrebillState.ForwardedDraft);
+        Require(PrebillStates.ForwardedFor(document));
         State = PrebillState.Issuing;
     }
 
-    /// <summary>A refused or failed issue unit: <i>Emitindo</i> → back to <i>Encaminhada para minuta</i>, nothing issued.</summary>
-    internal void IssueFailed() => State = PrebillState.ForwardedDraft;
+    /// <summary>A refused or failed issue unit: <i>Emitindo</i> → back to the forwarded state it issued from, nothing issued.</summary>
+    internal void IssueFailed(SeriesDocument document) => State = PrebillStates.ForwardedFor(document);
 
     /// <summary>Issue step 6 committed: <i>Emitindo</i> → <i>Minuta emitida</i>.</summary>
     internal void DraftsIssued()
     {
         Require(PrebillState.Issuing);
         State = PrebillState.DraftIssued;
+    }
+
+    /// <summary>Issue step 6 committed: <i>Emitindo</i> → <i>Faturada</i>.</summary>
+    internal void InvoicesIssued()
+    {
+        Require(PrebillState.Issuing);
+        State = PrebillState.Invoiced;
     }
 
     /// <summary>A second guard behind the services' checks under the header lock: a transition from any other state is a bug.</summary>
@@ -1121,6 +1144,9 @@ public enum PrebillEventKind
     /// the current one; detail: from, to, the section's state before and after; the reason is the request's.
     /// </summary>
     SecondReviewRequested,
+
+    /// <summary>Its Invoices were issued (<i>Faturada</i>, invoices.md §3.4.4); detail: numbers, Issuance, series, issue date.</summary>
+    InvoicesIssued,
 }
 
 /// <summary>

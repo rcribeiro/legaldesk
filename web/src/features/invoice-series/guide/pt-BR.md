@@ -18,6 +18,8 @@ O escritório de advocacia emite **fatura**, nunca duplicata: o Código de Étic
 4. Informe o **primeiro número**. Opcionalmente, o **último número permitido** (acima dele a série não emite, e a emissão é recusada até alguém aumentar o limite) e um **prefixo** de até 10 caracteres, como _SP-_, que sai na fatura e no arquivo LEDES antes do número.
 5. Clique em **Salvar**: a tela confirma e mostra a série na lista.
 
+Um escritório nunca repete um número de fatura, em nenhuma das suas séries. Por isso as séries de faturas de um escritório não podem ter números em comum: antes de criar uma série opcional, informe na padrão um **último número permitido** abaixo do primeiro número da nova. Uma série nova, ou um último número alterado, que teria números de outra série do escritório é recusado, e a tela diz com qual faixa.
+
 As minutas têm uma série só por escritório, separada das faturas.
 
 ## Continuar a numeração do sistema anterior

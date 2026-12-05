@@ -98,7 +98,7 @@ public static class ViewFollowsEdit
             Permissions.PrebillsCancel, "prebills.lower-total", "prebills.raise-total");
         Add(Permissions.InvoicesView,
             Permissions.DraftInvoicesIssue, Permissions.DraftInvoicesApprove, Permissions.DraftInvoicesCancel,
-            "invoices.issue", "invoices.send", "invoices.reissue", "invoices.cancel");
+            Permissions.InvoicesIssue, "invoices.send", "invoices.reissue", "invoices.cancel");
         Add(Permissions.TimeEntriesViewBilling,
             Permissions.TimeEntriesBillingReview, Permissions.TimeEntriesBillingReviewAny, Permissions.TimeEntriesEditBillableTime,
             Permissions.TimeEntriesEditNarrative, Permissions.TimeEntriesTransfer, Permissions.TimeEntriesEditDay,

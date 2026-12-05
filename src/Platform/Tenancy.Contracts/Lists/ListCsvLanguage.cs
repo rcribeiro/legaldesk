@@ -346,6 +346,8 @@ public sealed class ListCsvLanguage
         ["LegalDesk.Modules.Billing.Domain.PrebillState.Issuing"] = ["Emitindo", "Issuing", "Emitiendo"],
         ["LegalDesk.Modules.Billing.Domain.PrebillState.DraftIssued"] = ["Minuta emitida", "Draft invoice issued", "Borrador emitido"],
         ["LegalDesk.Modules.Billing.Domain.PrebillState.Adjusting"] = ["Em ajuste", "Returned for changes", "En ajuste"],
+        ["LegalDesk.Modules.Billing.Domain.PrebillState.ForwardedInvoice"] = ["Encaminhada para faturar", "Ready to invoice", "Enviada a facturar"],
+        ["LegalDesk.Modules.Billing.Domain.PrebillState.Invoiced"] = ["Faturada", "Invoiced", "Facturada"],
         ["LegalDesk.Modules.Billing.Domain.DraftInvoiceState.AwaitingApproval"] = ["Aguardando aprovação", "Awaiting approval", "Pendiente de aprobación"],
         ["LegalDesk.Modules.Billing.Domain.DraftInvoiceState.Approved"] = ["Aprovada", "Approved", "Aprobado"],
         ["LegalDesk.Modules.Billing.Domain.DraftInvoiceState.Invoiced"] = ["Faturada", "Billed", "Facturado"],

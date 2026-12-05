@@ -88,6 +88,8 @@ export const invoiceSeriesMessages = defineMessages({
     "problem.series-would-reuse": "O próximo número só pode aumentar: no mínimo {minimum}.",
     "problem.last-below-next": "O último número permitido precisa ser maior ou igual ao próximo número.",
     "problem.range-overlaps": "Esta faixa se sobrepõe à faixa {from} a {to}.",
+    "problem.series-overlaps":
+      "Os números se sobrepõem aos de outra série de faturas do escritório ({from} a {to}): um escritório nunca repete um número de fatura. Dê a cada série a sua faixa, informando o último número permitido.",
     "problem.range-invalid": "O número final não pode ser menor que o inicial.",
     "problem.range-passed": "A série já passou desta faixa; ela não pode ser removida.",
     "problem.too-many-ranges": "Uma série tem no máximo 100 faixas reservadas.",
@@ -177,6 +179,8 @@ export const invoiceSeriesMessages = defineMessages({
     "problem.series-would-reuse": "The next number can only go up: at least {minimum}.",
     "problem.last-below-next": "The last number allowed must be at least the next number.",
     "problem.range-overlaps": "This range overlaps the range {from} to {to}.",
+    "problem.series-overlaps":
+      "These numbers overlap another invoice series of the office ({from} to {to}): an office never repeats an invoice number. Give each series its own range by setting the last number allowed.",
     "problem.range-invalid": "The last number can't be lower than the first.",
     "problem.range-passed": "The series already passed this range; it can't be removed.",
     "problem.too-many-ranges": "A series has at most 100 reserved ranges.",
@@ -265,6 +269,8 @@ export const invoiceSeriesMessages = defineMessages({
     "problem.series-would-reuse": "El próximo número solo puede subir: como mínimo {minimum}.",
     "problem.last-below-next": "El último número permitido debe ser mayor o igual al próximo número.",
     "problem.range-overlaps": "Este rango se superpone al rango {from} a {to}.",
+    "problem.series-overlaps":
+      "Los números se superponen a los de otra serie de facturas de la oficina ({from} a {to}): una oficina nunca repite un número de factura. Da a cada serie su rango, indicando el último número permitido.",
     "problem.range-invalid": "El número final no puede ser menor que el inicial.",
     "problem.range-passed": "La serie ya pasó este rango; no se puede quitar.",
     "problem.too-many-ranges": "Una serie tiene como máximo 100 rangos reservados.",

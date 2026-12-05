@@ -361,8 +361,8 @@ internal sealed partial class BillingArrangementsPreload
             if (existing.TryGetValue(row.Key, out var instalment))
             {
                 // Until one of our Pre-bills takes it, SISJURI decides its status on every run (ADR-0017): an invoice canceled sets it back to
-                // N with no invoice (OBJ:777-782), a write-off undone too (ATU:7158-7160). One on our Pre-bill is ours.
-                if (instalment.Status != InstalmentStatus.OnPrebill)
+                // N with no invoice (OBJ:777-782), a write-off undone too (ATU:7158-7160). One on our Pre-bill, or billed by our Invoices, is ours.
+                if (!instalment.OwnedByPlatform)
                 {
                     if (instalment.ArrangementId != arrangementId)
                     {

@@ -78,6 +78,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options), Le
     public DbSet<IssuanceDiscount> IssuanceDiscounts => Set<IssuanceDiscount>();
     public DbSet<IssuanceExchangeRate> IssuanceExchangeRates => Set<IssuanceExchangeRate>();
     public DbSet<DraftInvoice> DraftInvoices => Set<DraftInvoice>();
+    public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceEvent> InvoiceEvents => Set<InvoiceEvent>();
     public DbSet<IssueRequest> IssueRequests => Set<IssueRequest>();
     public DbSet<IssueRequestUnit> IssueRequestUnits => Set<IssueRequestUnit>();

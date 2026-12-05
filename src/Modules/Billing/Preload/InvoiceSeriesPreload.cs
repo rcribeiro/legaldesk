@@ -44,7 +44,7 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
 
     public IReadOnlyCollection<string> MappedColumns { get; } =
     [
-        "RCR.FATURA.ORGNCODIG", "RCR.FATURA.NUMERO", "RCR.FATURA.MOEDA",
+        "RCR.FATURA.ORGNCODIG", "RCR.FATURA.NUMERO", "RCR.FATURA.MOEDA", "RCR.FATURA.DATA_EMI",
         "RCR.FATURAMINUTA.ORGNCODIG", "RCR.FATURAMINUTA.NUMERO", "RCR.FATURAMINUTA.CONFERENCIA",
         "SSJR.FAT_EXCESSAO_NUMFAT.ORGNCODIG", "SSJR.FAT_EXCESSAO_NUMFAT.NUMERO_INICIAL", "SSJR.FAT_EXCESSAO_NUMFAT.NUMERO_FINAL",
     ];
@@ -62,6 +62,9 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
         new("reserved-range-invalid", "spec:invoices"),
         // A FAT_EXCESSAO_NUMFAT row overlapping another range of the same series (or one a Tenant Admin added): loaded, numbers skipped once.
         new("reserved-range-overlap", "spec:invoices"),
+        // An office's RCR.FATURA rows dated after the day of the Pre-load: kept as they are, but never the series' last issue date, so the
+        // platform's first Invoices are not held to a future day (invoices.md §3.4.4).
+        new("legacy-invoice-future-dated", "spec:invoices"),
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -132,7 +135,8 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
             }
         }
 
-        var wanted = new List<(Guid Office, long Code, SeriesDocument Document, SeriesKind Kind, long First, long? Last, long? Highest, IReadOnlyList<NumberRange> Reserved)>();
+        var today = clock.Today;
+        var wanted = new List<(Guid Office, long Code, SeriesDocument Document, SeriesKind Kind, long First, long? Last, long? Highest, IReadOnlyList<NumberRange> Reserved, DateOnly? LastDate)>();
         foreach (var code in codes)
         {
             report.CountRead();
@@ -149,7 +153,13 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
             {
                 var highest = await MaxAsync(context, code, band.First, band.Last, reservedTable, ct);
                 var touching = ranges.Where(x => x.To >= band.First && (band.Last is not { } l || x.From <= l)).ToList();
-                wanted.Add((officeId, code, SeriesDocument.Invoice, band.Kind, band.First, band.Last, highest, touching));
+                var lastDate = await LatestDateAsync(context, code, band.First, band.Last, today, ct);
+                wanted.Add((officeId, code, SeriesDocument.Invoice, band.Kind, band.First, band.Last, highest, touching, lastDate));
+            }
+
+            if (await CountFutureAsync(context, code, today, ct) > 0)
+            {
+                report.Warning("legacy-invoice-future-dated", Show(code));
             }
 
             if (reservedTable && await CountInReservedAsync(context, code, ct) > 0)
@@ -159,7 +169,7 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
 
             if (drafts.TryGetValue(code, out var draftMax))
             {
-                wanted.Add((officeId, code, SeriesDocument.Draft, SeriesKind.Standard, 1, null, draftMax, []));
+                wanted.Add((officeId, code, SeriesDocument.Draft, SeriesKind.Standard, 1, null, draftMax, [], null)); // RCR.FATURAMINUTA keeps no issue date the step reads
             }
         }
 
@@ -181,6 +191,8 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
             var legacyKey = $"sisjuri:{Show(w.Code)}/{w.Document}/{w.Kind}";
             var series = existing.FirstOrDefault(s => s.OfficeId == w.Office && s.Document == w.Document && s.Kind == w.Kind);
             var next = Next(w.First, w.Highest, w.Reserved);
+            var updated = false;
+            var created = series is null;
             if (series is null)
             {
                 series = InvoiceNumberingSeries.Create(w.Office, w.Document, w.Kind, w.First, w.Last, prefix: null, User, now, legacyKey);
@@ -195,6 +207,25 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
             {
                 db.InvoiceSeriesChanges.Add(InvoiceSeriesChange.Of(series.Id, "preloaded", Detail(w.Highest, series.NextNumber), User, now));
                 report.CountUpdated();
+                updated = true;
+            }
+
+            // The latest day the band issued on (§3.4.3 item ii): the platform's first Invoice of the series is never dated before it. Raised
+            // only (Dated never lowers it), so a run after the platform issued keeps the platform's day. A raise on an existing series is
+            // recorded in its history and counted, like any other change of the run.
+            if (w.LastDate is { } lastDate)
+            {
+                var before = series.LastIssueDate;
+                series.Dated(lastDate);
+                if (!created && series.LastIssueDate != before)
+                {
+                    db.InvoiceSeriesChanges.Add(InvoiceSeriesChange.Of(series.Id, "preloaded",
+                        string.Create(CultureInfo.InvariantCulture, $"last issue date {before:yyyy-MM-dd} → {lastDate:yyyy-MM-dd}"), User, now));
+                    if (!updated)
+                    {
+                        report.CountUpdated();
+                    }
+                }
             }
 
             foreach (var range in w.Reserved)
@@ -297,6 +328,35 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The latest issue day of the band's invoices (any situation, reserved ranges included: they were issued on that day too), never after
+    /// <paramref name="today"/>; null when none.
+    /// </summary>
+    private static async Task<DateOnly?> LatestDateAsync(PreloadContext context, long code, long first, long? last, DateOnly today, CancellationToken ct)
+    {
+        var sql = FormattableString.Invariant(
+                $"SELECT TO_CHAR(MAX(TRUNC(a.data_emi)), 'YYYY-MM-DD') AS ultima FROM rcr.fatura a WHERE a.orgncodig = {code} AND a.numero >= {first}") +
+            (last is { } l ? FormattableString.Invariant($" AND a.numero <= {l}") : "") +
+            $" AND TRUNC(a.data_emi) <= DATE '{today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}'";
+        await foreach (var r in context.Source.QueryAsync(sql, ct))
+        {
+            return Text(r, "ULTIMA") is { Length: > 0 } text ? DateOnly.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
+        }
+
+        return null;
+    }
+
+    private static async Task<long> CountFutureAsync(PreloadContext context, long code, DateOnly today, CancellationToken ct)
+    {
+        await foreach (var r in context.Source.QueryAsync(string.Create(CultureInfo.InvariantCulture,
+            $"SELECT {Num("COUNT(*)", "quantos")} FROM rcr.fatura a WHERE a.orgncodig = {code} AND TRUNC(a.data_emi) > DATE '{today:yyyy-MM-dd}'"), ct))
+        {
+            return Long(r, "QUANTOS");
+        }
+
+        return 0;
     }
 
     private static async Task<long> CountInReservedAsync(PreloadContext context, long code, CancellationToken ct)

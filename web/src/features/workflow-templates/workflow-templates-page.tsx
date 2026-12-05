@@ -30,7 +30,7 @@ import { PreviewDialog } from "./preview-dialog";
 const STEPS: { label: "stepGenerate" | "stepReview" | "stepIssue"; anyOf: string[] }[] = [
   { label: "stepGenerate", anyOf: ["prebill-batches.run"] },
   { label: "stepReview", anyOf: ["prebills.review-own", "prebills.review-edit"] },
-  { label: "stepIssue", anyOf: ["draft-invoices.issue"] },
+  { label: "stepIssue", anyOf: ["draft-invoices.issue", "invoices.issue"] },
 ];
 
 /**

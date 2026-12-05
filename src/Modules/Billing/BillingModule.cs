@@ -83,6 +83,7 @@ public static class BillingModule
         services.AddScoped<Application.Invoices.DraftInvoiceService>(); // invoices.md §3.4.2 (plan step 3a)
         services.AddJobHandler<Application.Invoices.DraftInvoiceIssuer>();
         services.TryAddSingleton<Application.Invoices.IIssueCheckpoints, Application.Invoices.NoIssueCheckpoints>();
+        services.TryAddSingleton<Application.Invoices.IDatabaseClock, Application.Invoices.DatabaseClock>();
         services.AddScoped<Application.Invoices.DraftInvoiceExports>();
         services.AddListExportSource<Api.DraftInvoiceExportSource>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.PaymentTermsPreload>(); // invoices.md §6.2

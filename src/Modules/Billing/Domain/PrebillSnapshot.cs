@@ -131,6 +131,29 @@ public static class PrebillSnapshot
         return payors;
     }
 
+    /// <summary>
+    /// Whether the arrangement asked for a Draft Invoice before its Invoice (invoices.md §3.1, <c>draftRequired</c>): such a Pre-bill is
+    /// never invoiced straight from <i>para faturar</i>. Absent (every snapshot before plan step 3c writes it) or unreadable: false.
+    /// </summary>
+    public static bool DraftRequired(string? snapshot)
+    {
+        if (string.IsNullOrEmpty(snapshot))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(snapshot);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("draftRequired", out var required) && required.ValueKind == JsonValueKind.True;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>The Payor at <paramref name="position"/> as the snapshot keeps it, in camelCase; null when there is none.</summary>
     public static JsonNode? PayorAt(string snapshot, int position)
     {
