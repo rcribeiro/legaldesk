@@ -75,8 +75,8 @@ preview: $(ENV_FILE) web/node_modules ## Serve the web app's production build on
 	$(TOOL) npm --prefix web run bundle
 	WEB_SCRIPT=preview $(COMPOSE) up -d --wait web
 
-tilt: $(ENV_FILE) ## Optional dev dashboard (Tilt, http://localhost:10350): the same compose stack with logs, restarts and buttons for migrate, seed, realm-sync, lint and test. Use instead of `make up`, not with it
-	tilt up
+tilt: $(ENV_FILE) ## Optional dev dashboard (Tilt, http://localhost:10350): the same compose stack with logs, restarts and buttons for migrate, seed, realm-sync, lint and test. Runs in the dev container; use instead of `make up`, not with it
+	$(TOOL) tilt up --host 0.0.0.0 --stream
 
 realm-sync: ## Apply infra/keycloak/realm-dev.json to the running Keycloak realm (keeps users and sessions)
 	@COMPOSE="$(COMPOSE)" bash scripts/realm-sync.sh

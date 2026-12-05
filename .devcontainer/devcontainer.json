@@ -11,7 +11,8 @@
   "features": {
     "ghcr.io/devcontainers/features/docker-outside-of-docker:1.10.3": { "moby": false }
   },
-  "runArgs": ["--add-host=host.docker.internal:host-gateway"],
+  // 10350 is the Tilt dashboard (`make tilt`), published on the host's loopback only.
+  "runArgs": ["--add-host=host.docker.internal:host-gateway", "-p", "127.0.0.1:10350:10350"],
   "containerEnv": {
     // Services from compose.yaml are published on the host; reach them from here.
     "LEGALDESK_SERVICES_HOST": "host.docker.internal",
