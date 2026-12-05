@@ -613,6 +613,8 @@ export type PrebillEvent = {
   version: number;
   reason: string | null;
   detail: string | null;
+  /** The event's id: a stable key for the list. */
+  id: string;
 };
 
 /** The history, newest first, by keyset (prebill-review §3.14). */

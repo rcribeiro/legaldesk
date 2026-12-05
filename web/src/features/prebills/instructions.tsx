@@ -77,8 +77,10 @@ export function InstructionsPanel({
   const base = `/api/prebills/${prebillId}/instructions`;
   // The tab (not a section's panel) sorts and filters on the server (ux-v2 §6 "Other grids", step 8c); the state is in the address.
   const view = useGridQuery("i");
-  const filtered = !matterId && view.active;
-  const path = matterId ? `${base}?matterId=${matterId}` : filtered ? `${base}?${view.api}` : base;
+  const arranged = !matterId && view.active;
+  // Only a filter condition can leave the list empty for want of a match: a sort alone keeps the "write the first one" state.
+  const filtered = arranged && view.conditions.length > 0;
+  const path = matterId ? `${base}?matterId=${matterId}` : arranged ? `${base}?${view.api}` : base;
   const list = useInstructionPages(path, version);
   const fields: FilterField[] = [
     {
@@ -347,8 +349,9 @@ export function InstructionsPanel({
         </div>
       )}
       {list.error &&
-        (filtered ? (
-          <ListError message={m.loadError} onClear={view.clear} />
+        (arranged ? (
+          // A sort or filter the server refuses (400) or a list the User may not read (403) gets its own words and a way out.
+          <ListError message={`HTTP ${list.errorStatus ?? 0}`} onClear={view.clear} />
         ) : (
           <p className="text-sm text-destructive">{m.loadError}</p>
         ))}
@@ -499,12 +502,16 @@ function useInstructionPages(path: string, saved: number) {
   const version = `${saved}|${path}`;
   const [more, setMore] = useState<{ version: string; pages: Page<PrebillInstruction>[] }>({ version, pages: [] });
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<{ version: string; status: number } | null>(null); // a failed "more" of this path
+  const moreFailed = failed?.version === version ? failed.status : null;
   const pages = first.status === "ok" ? [first.data, ...(more.version === version ? more.pages : [])] : [];
   const last = pages.at(-1);
   return {
     items: pages.flatMap((p) => p.items),
     loading: busy || first.status === "loading",
-    error: first.status === "error",
+    error: first.status === "error" || moreFailed !== null,
+    /** The HTTP status of the failure (0: no answer), so a refused sort or filter (400) can be told apart. */
+    errorStatus: first.status === "error" ? first.httpStatus : moreFailed,
     hasMore: last?.next != null,
     more: () => {
       const after = last?.next;
@@ -515,6 +522,7 @@ function useInstructionPages(path: string, saved: number) {
         .then((r) => {
           setBusy(false);
           if (r.ok) setMore((m) => ({ version, pages: [...(m.version === version ? m.pages : []), r.data] }));
+          else setFailed({ version, status: r.status });
         });
     },
   };

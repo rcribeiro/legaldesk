@@ -258,9 +258,10 @@ internal sealed partial class PrebillService
         Guid id, ListCriteria<PrebillPayorListRow> criteria, string? after, int pageSize, Actor actor, CancellationToken ct)
     {
         pageSize = Math.Clamp(pageSize, 10, 100);
-        if (!PositionCursor.TryParse(after, out var from))
+        var signature = string.Join(',', criteria.Sort.Select(k => (k.Descending ? "-" : "") + k.Field.Name));
+        if (!ArrangedCursor.TryParse(after, signature, out var from))
         {
-            return InvalidCursor<PrebillPayorPage>();
+            return InvalidCursor<PrebillPayorPage>(); // not one of ours, or written for another sort (§11: 400)
         }
 
         var totals = await db.PrebillPayorTotals.AsNoTracking().Where(t => t.PrebillId == id).ToListAsync(ct);
@@ -271,11 +272,21 @@ internal sealed partial class PrebillService
 
         var amounts = actor.Can(ViewAmounts);
         var names = await PersonNamesAsync(totals.Where(t => t.PersonId is not null).Select(t => t.PersonId!.Value), ct);
-        var kept = criteria.Filter(totals.Select(t => new PrebillPayorListRow(PayorView(t, names, amounts), t.BillingOfficeId)));
-        var ordered = (criteria.Sort.Count > 0 ? criteria.Order(kept, ListText.Comparer) : kept.OrderBy(r => r.View.Position)).ToList();
-        var start = from is { } a ? ordered.FindIndex(r => r.View.Position == a) is var at and >= 0 ? at + 1 : ordered.Count : 0;
+        // Every Payor in the view's order, then the filter: a cursor whose Payor no longer meets the filter (a review edit changed its
+        // net) still says where the next page starts, the first Payor after it in that order that does.
+        var rows = totals.Select(t => new PrebillPayorListRow(PayorView(t, names, amounts), t.BillingOfficeId)).ToList();
+        var all = (criteria.Sort.Count > 0 ? criteria.Order(rows, ListText.Comparer) : rows.OrderBy(r => r.View.Position)).ToList();
+        var kept = criteria.Filter(rows).Select(r => r.View.Position).ToHashSet();
+        var ordered = all.Where(r => kept.Contains(r.View.Position)).ToList();
+        var start = 0;
+        if (from is { } a)
+        {
+            var at = all.FindIndex(r => r.View.Position == a);
+            start = at < 0 ? ordered.Count : all.Take(at + 1).Count(r => kept.Contains(r.View.Position));
+        }
+
         var page = ordered.Skip(start).Take(pageSize).Select(r => r.View).ToList();
-        var next = start + pageSize < ordered.Count ? PositionCursor.Of(page[^1].Position) : null;
+        var next = start + pageSize < ordered.Count ? ArrangedCursor.Of(signature, page[^1].Position) : null;
         return Outcome<PrebillPayorPage>.Ok(new PrebillPayorPage(page, next, pageSize) { Rows = ordered.Count });
     }
 
@@ -769,6 +780,32 @@ internal sealed partial class PrebillService
     }
 
     /// <summary>A keyset cursor on a position alone (a section's Payors, a Payor's Matters), opaque to the client.</summary>
+    /// <summary>A sorted or filtered Pagadores page's cursor: the sort it was written for and the last Payor's position.</summary>
+    private static class ArrangedCursor
+    {
+        public static string Of(string signature, int position) => OpaqueCursor.Encode($"{signature}|{position.ToString(CultureInfo.InvariantCulture)}");
+
+        public static bool TryParse(string? text, string signature, out int? position)
+        {
+            position = null;
+            if (string.IsNullOrEmpty(text))
+            {
+                return true;
+            }
+
+            var decoded = OpaqueCursor.Decode(text);
+            var bar = decoded?.LastIndexOf('|') ?? -1;
+            if (bar < 0 || decoded![..bar] != signature
+                || !int.TryParse(decoded[(bar + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var p))
+            {
+                return false;
+            }
+
+            position = p;
+            return true;
+        }
+    }
+
     private static class PositionCursor
     {
         public static string Of(int position) => OpaqueCursor.Encode(position.ToString(CultureInfo.InvariantCulture));

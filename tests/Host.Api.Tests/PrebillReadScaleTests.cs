@@ -175,6 +175,14 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.All(big["items"]!.AsArray(), p => Assert.True((decimal)p!["share"]! >= bigShare));
         Assert.True((int)big["rows"]! >= 11);
         Assert.Equal(Payors, (int)(await MeasureAsync(admin, "GET /api/prebills/{id}/payors", "payors", $"/api/prebills/{id}/payors?sort=-net", ct))["rows"]!);
+        // The cursor keeps its sort: one written for another sort is refused (400). When its Payor no longer meets the filter (a
+        // review edit changed its net), the page goes on with the next Payor in that order that does, never ends early.
+        var ten = await MeasureAsync(admin, "GET /api/prebills/{id}/payors", "payors", $"/api/prebills/{id}/payors?sort=-net&pageSize=10", ct);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/payors?sort=-share,payor&after={ten["next"]}", ct)).StatusCode);
+        var tenthNet = ((decimal)ten["items"]![9]!["net"]!).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var goesOn = await MeasureAsync(admin, "GET /api/prebills/{id}/payors", "payors", $"/api/prebills/{id}/payors?sort=-net&pageSize=10&f=net:lt:{tenthNet}&after={ten["next"]}", ct);
+        var twenty = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/payors?sort=-net&pageSize=20", ct))!;
+        Assert.Equal(twenty["items"]!.AsArray().Skip(10).Select(p => (int)p!["position"]!), goesOn["items"]!.AsArray().Select(p => (int)p!["position"]!));
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/payors?f=position:eq:1", ct)).StatusCode);
         var detail = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/payors/10", ct))!;
         Assert.Equal(2, detail["contacts"]!.AsArray().Count);
@@ -267,6 +275,28 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         var older = await MeasureAsync(admin, "GET /api/prebills/{id}/history", "history", $"/api/prebills/{id}/history?sort=at&after={oldest["next"]}", ct);
         var times = oldest["items"]!.AsArray().Concat(older["items"]!.AsArray()).Select(e => (DateTimeOffset)e!["at"]!).ToList();
         Assert.Equal(times.Order(), times);
+        // Every event once, ties included (three events share each second): the oldest-first walk is the newest-first walk reversed,
+        // compared by event id.
+        async Task<List<(string Id, DateTimeOffset At)>> WalkAsync(string query)
+        {
+            var seen = new List<(string, DateTimeOffset)>();
+            string? next = null;
+            do
+            {
+                var page = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/history?{query}{(next is null ? "" : $"&after={Uri.EscapeDataString(next)}")}", ct))!;
+                seen.AddRange(page["items"]!.AsArray().Select(e => ((string)e!["id"]!, (DateTimeOffset)e["at"]!)));
+                next = (string?)page["next"];
+            }
+            while (next is not null);
+            return seen;
+        }
+
+        var ascending = await WalkAsync("sort=at&pageSize=7");
+        var descending = await WalkAsync("pageSize=7");
+        Assert.Equal(ascending.Count, ascending.Select(e => e.Id).Distinct().Count());
+        Assert.True(ascending.Count >= Events, $"{ascending.Count} events");
+        Assert.Equal(descending.Select(e => e.Id).OrderBy(x => x, StringComparer.Ordinal), ascending.Select(e => e.Id).OrderBy(x => x, StringComparer.Ordinal));
+        Assert.Equal(ascending.Select(e => e.At).Order(), ascending.Select(e => e.At));
         var kind = (string)oldest["items"]![0]!["kind"]!;
         var ofKind = await MeasureAsync(admin, "GET /api/prebills/{id}/history", "history", $"/api/prebills/{id}/history?f=kind:in:{kind}", ct);
         Assert.Equal([kind], ofKind["items"]!.AsArray().Select(e => (string)e!["kind"]!).Distinct());
@@ -1034,7 +1064,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         db.PrebillPayorTotals.AddRange(PrebillPayorTotal.Of(prebill.Id, amounts, PrebillSnapshot.Payors(snapshot), now));
         for (var e = 0; e < Events; e++)
         {
-            db.PrebillEvents.Add(PrebillEvent.Record(prebill.Id, PrebillEventKind.ValuesChanged, "ana.admin", now.AddSeconds(e), 1, null, """{"lines":2,"before":-40.00,"after":-55.10}"""));
+            db.PrebillEvents.Add(PrebillEvent.Record(prebill.Id, PrebillEventKind.ValuesChanged, "ana.admin", now.AddSeconds(e / 3), 1, null, """{"lines":2,"before":-40.00,"after":-55.10}"""));
         }
 
         await db.SaveChangesAsync(ct);

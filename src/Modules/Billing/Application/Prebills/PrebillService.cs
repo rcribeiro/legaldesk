@@ -533,7 +533,7 @@ internal sealed partial class PrebillService(
         }
 
         var rows = await query.OrderByDescending(e => e.At).ThenByDescending(e => e.Id).Take(pageSize + 1)
-            .Select(e => new { e.Id, View = new PrebillEventView(e.Kind, e.At, e.By, e.Version, e.Reason, e.Detail) }).ToListAsync(ct);
+            .Select(e => new { e.Id, View = new PrebillEventView(e.Kind, e.At, e.By, e.Version, e.Reason, e.Detail, e.Id) }).ToListAsync(ct);
         if (rows.Count == 0 && !await db.Prebills.AnyAsync(p => p.Id == id, ct))
         {
             return Outcome<PrebillEventPage>.Missing();
@@ -565,7 +565,7 @@ internal sealed partial class PrebillService(
         }
 
         var query = criteria.Filter(db.PrebillEvents.AsNoTracking().Where(e => e.PrebillId == id));
-        var page = await criteria.PageAsync(query, db.Database, e => new PrebillEventView(e.Kind, e.At, e.By, e.Version, e.Reason, e.Detail), after, pageSize, ct);
+        var page = await criteria.PageAsync(query, db.Database, e => new PrebillEventView(e.Kind, e.At, e.By, e.Version, e.Reason, e.Detail, e.Id), after, pageSize, ct);
         if (page.Items.Count == 0 && after is null && !await db.Prebills.AnyAsync(p => p.Id == id, ct))
         {
             return Outcome<PrebillEventPage>.Missing();
@@ -920,6 +920,6 @@ public sealed record PrebillLineView(
 
 public sealed record PrebillLinePage(IReadOnlyList<PrebillLineView> Items, string? Next, int PageSize);
 
-public sealed record PrebillEventView(PrebillEventKind Kind, DateTimeOffset At, string By, int Version, string? Reason, string? Detail);
+public sealed record PrebillEventView(PrebillEventKind Kind, DateTimeOffset At, string By, int Version, string? Reason, string? Detail, Guid Id);
 
 public sealed record PrebillEventPage(IReadOnlyList<PrebillEventView> Items, string? Next, int PageSize);

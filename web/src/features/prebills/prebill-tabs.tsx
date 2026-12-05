@@ -480,7 +480,7 @@ export function PayorsTab({ prebill, amount }: Shared) {
     ) : (
       <p className="text-sm text-destructive">{m.partError}</p>
     );
-  if (rows && rows.length === 0 && !keyset.hasPrevious && !view.active)
+  if (rows && rows.length === 0 && !keyset.hasPrevious && view.conditions.length === 0)
     return <EmptyState icon="group_off" title={m.payorsEmpty} />;
   return (
     <div className="flex flex-col gap-2">
@@ -524,7 +524,7 @@ export function PayorsTab({ prebill, amount }: Shared) {
           </tbody>
         </Table>
       )}
-      <Pager m={m} keyset={keyset} total={view.active ? (page?.rows ?? null) : prebill.payors} />
+      <Pager m={m} keyset={keyset} total={page?.rows ?? prebill.payors} />
     </div>
   );
 }
@@ -721,7 +721,8 @@ export function HistoryTab({ prebill, version }: { prebill: Prebill; version: nu
       <HistoryList
         key={`${prebill.id}-${version}-${view.api}`}
         path={`/api/prebills/${prebill.id}/history${view.api ? `?${view.api}` : ""}`}
-        filtered={view.active}
+        arranged={view.active}
+        filtered={view.conditions.length > 0}
         clear={view.clear}
         m={m}
         dateTime={dateTime}
@@ -732,12 +733,16 @@ export function HistoryTab({ prebill, version }: { prebill: Prebill; version: nu
 
 function HistoryList({
   path,
+  arranged,
   filtered,
   clear,
   m,
   dateTime,
 }: {
   path: string;
+  /** Sorted or filtered: a refused link gets its words and a way out. */
+  arranged: boolean;
+  /** Filtered by a condition: an empty list means no match. */
   filtered: boolean;
   clear: () => void;
   m: PrebillMessages;
@@ -746,8 +751,8 @@ function HistoryList({
   const history = useAppendPages<PrebillEvent>(path);
   if (history.error)
     // A sort or filter the server refuses (a link from another version): words and a way out.
-    return filtered ? (
-      <ListError message={m.partError} onClear={clear} />
+    return arranged ? (
+      <ListError message={`HTTP ${history.errorStatus ?? 0}`} onClear={clear} />
     ) : (
       <p className="text-sm text-destructive">{m.partError}</p>
     );
@@ -760,9 +765,10 @@ function HistoryList({
   return (
     <div className="flex flex-col gap-2">
       <ol className="flex flex-col gap-2 text-sm" data-testid="prebill-history">
-        {history.items.map((e, n) => (
-          <li key={n} className="border-l-2 pl-3">
+        {history.items.map((e) => (
+          <li key={e.id} className="border-l-2 pl-3">
             <span className="font-semibold">{m[`event.${e.kind}`]}</span>{" "}
+            {e.kind === "Forwarded" && <ForwardedTo detail={e.detail} />}
             <span className="text-muted-foreground">
               {dateTime(e.at)} · {e.by}
             </span>
@@ -778,6 +784,20 @@ function HistoryList({
       )}
     </div>
   );
+}
+
+/** Where a *Forwarded* event sent the Pre-bill, from its detail's `after` state: to a Draft Invoice or straight to invoicing. */
+function ForwardedTo({ detail }: { detail: string | null }) {
+  const { m } = useI18n(reviewMessages);
+  let after: string | undefined;
+  try {
+    after = detail ? (JSON.parse(detail) as { after?: string }).after : undefined;
+  } catch {
+    return null;
+  }
+  const label =
+    after === "ForwardedDraft" ? m.stateForwardedDraft : after === "ForwardedInvoice" ? m.stateForwardedInvoice : null;
+  return label ? <span className="text-muted-foreground">({label}) </span> : null;
 }
 
 /** What an *Edited* event changed, in words: the action and how many entries ("Zerar · 3 lançamentos"). */
