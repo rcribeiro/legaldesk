@@ -14,6 +14,16 @@ Development happens in Linux (the dev container and CI are Linux): Windows 11 wi
 
 Software: Docker Engine or Docker Desktop 24+ (Docker Desktop with the WSL2 backend and WSL integration on Windows; free for Legal Desk), Docker Compose v2.24+, Git 2.34+, GNU Make, curl, jq, unzip, the GitHub CLI 2.40+, and the Dev Containers CLI 0.60+ (or VS Code with "Dev Containers"). .NET, Node and Playwright come inside the dev container: install none of them on the host. Where the numbers come from, how to run lean on 16 GB, and the planned cloud development environments with their cost: [LOCAL-DEV.md](LOCAL-DEV.md).
 
+## Cloud development environments (planned)
+
+For engineers whose PC is below the recommended spec. Estimates per developer per month at 8 vCPU / 32 GB, 8 h/day, 21 days (US East list prices, 2026-12-05); assumptions and sources in [LOCAL-DEV.md](LOCAL-DEV.md#cloud-development-environments-planned).
+
+| Option | Estimate |
+| --- | --- |
+| GitHub Codespaces, 8-core | about US$125 |
+| AWS EC2 dev VM (m7i.2xlarge, auto-stop) | about US$76 |
+| Kubernetes dev namespaces with Tilt | about US$81 |
+
 ## 1. Windows only: WSL2 and Docker Desktop (admin, once)
 
 `wsl --install -d Ubuntu-24.04` in an admin PowerShell, reboot, create your Linux user; then install Docker Desktop with "WSL integration" on for Ubuntu. Optional: VS Code with the "WSL" and "Dev Containers" extensions.
