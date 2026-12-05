@@ -138,6 +138,11 @@ namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("old_value");
 
+                    b.Property<string>("Source")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("source");
+
                     b.Property<int>("VersionNumber")
                         .HasColumnType("integer")
                         .HasColumnName("version_number");
@@ -147,6 +152,9 @@ namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations
 
                     b.HasIndex("VersionNumber")
                         .HasDatabaseName("ix_tenant_setting_change_version_number");
+
+                    b.HasIndex("Key", "VersionNumber")
+                        .HasDatabaseName("ix_tenant_setting_change_setting_key_version_number");
 
                     b.ToTable("tenant_setting_change", (string)null);
                 });
@@ -177,6 +185,123 @@ namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations
                         .HasName("pk_user_preference");
 
                     b.ToTable("user_preference", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Platform.Configuration.WorkflowTemplates.WorkflowTemplateApplication", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AppliedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("applied_at");
+
+                    b.Property<string>("AppliedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("applied_by");
+
+                    b.Property<int>("ConfigurationVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("configuration_version");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(301)
+                        .HasColumnType("character varying(301)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("InterviewAnswers")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("interview_answers");
+
+                    b.Property<int?>("InterviewVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("interview_version");
+
+                    b.Property<string>("ItemsApplied")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("items_applied");
+
+                    b.Property<string>("ItemsKept")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("items_kept");
+
+                    b.Property<string>("ResultingState")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("resulting_state");
+
+                    b.Property<string>("TemplateContent")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("template_content");
+
+                    b.Property<string>("TemplateKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("template_key");
+
+                    b.Property<int>("TemplateVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("template_version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_workflow_template_application");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_workflow_template_application_idempotency_key");
+
+                    b.HasIndex("AppliedAt", "Id")
+                        .HasDatabaseName("ix_workflow_template_application_applied_at_id");
+
+                    b.ToTable("workflow_template_application", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Platform.Configuration.WorkflowTemplates.WorkflowTemplateBaseline", b =>
+                {
+                    b.Property<string>("Subject")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("Item")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("item");
+
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("application_id");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("origin");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("baseline_value");
+
+                    b.HasKey("Subject", "Item")
+                        .HasName("pk_workflow_template_baseline");
+
+                    b.ToTable("workflow_template_baseline", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_WORKFLOW_TEMPLATE_BASELINE_ORIGIN", "origin IN ('Template', 'Interview', 'Preload')");
+                        });
                 });
 #pragma warning restore 612, 618
         }

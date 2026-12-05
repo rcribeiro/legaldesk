@@ -23,7 +23,12 @@ public enum TenantSettingType
 /// </summary>
 /// <param name="Key">Unique name, <c>module.camelCase</c>, e.g. <c>timeExpense.billingIncrementMinutes</c>.</param>
 /// <param name="Default">A <c>long</c>, <c>bool</c>, <c>string</c>, <c>Guid</c> or null, matching <paramref name="Type"/>.</param>
-public sealed record TenantSettingDefinition(string Key, TenantSettingType Type, object? Default = null, long? Min = null, long? Max = null);
+/// <param name="TemplateEligible">
+/// A Workflow Template may set it (ADR-0059 §4): a billing-flow switch, never firm policy such as the Billing Increment, the Cut-off,
+/// numbering or rounding. Every template file must then say its value (or leave it untouched), checked in CI.
+/// </param>
+public sealed record TenantSettingDefinition(
+    string Key, TenantSettingType Type, object? Default = null, long? Min = null, long? Max = null, bool TemplateEligible = false);
 
 /// <summary>
 /// A module's Tenant Settings: their definitions, and the checks the Configuration module can't make itself (records that
@@ -62,6 +67,13 @@ public interface ITenantSettings
     /// </summary>
     Task<TenantSettingsChange> ChangeAsync(
         int? basedOn, IReadOnlyDictionary<string, JsonElement> values, string user, string? comment, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The Pre-load's change: as <see cref="ChangeAsync"/> without a version check, and each template-eligible setting in
+    /// <paramref name="values"/> is recorded as a value the firm chose in the legacy system, whatever it is (even the default), so a
+    /// Workflow Template never overrides it by default (ADR-0059 §3, §8).
+    /// </summary>
+    Task<TenantSettingsChange> PreloadAsync(IReadOnlyDictionary<string, JsonElement> values, string user, string? comment, CancellationToken cancellationToken);
 }
 
 /// <summary>The outcome of <see cref="ITenantSettings.ChangeAsync"/>: the published version, or why nothing was published.</summary>

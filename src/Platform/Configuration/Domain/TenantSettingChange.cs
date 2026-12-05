@@ -7,6 +7,8 @@ namespace LegalDesk.Platform.Configuration.Domain;
 /// </summary>
 public sealed class TenantSettingChange
 {
+    public const int SourceMaxLength = 100;
+
     private TenantSettingChange()
     {
         Key = ChangedBy = "";
@@ -23,7 +25,10 @@ public sealed class TenantSettingChange
     public string ChangedBy { get; private set; }
     public DateTimeOffset ChangedAt { get; private set; }
 
-    public static TenantSettingChange Create(int version, string key, string? oldValue, string? newValue, string user, DateTimeOffset now) => new()
+    /// <summary>Why, when not a hand edit: <c>workflow-template:&lt;key&gt;@&lt;version&gt;</c> (ADR-0059 §2); null otherwise.</summary>
+    public string? Source { get; private set; }
+
+    public static TenantSettingChange Create(int version, string key, string? oldValue, string? newValue, string user, DateTimeOffset now, string? source = null) => new()
     {
         Id = Guid.CreateVersion7(now),
         VersionNumber = version,
@@ -32,5 +37,6 @@ public sealed class TenantSettingChange
         NewValue = newValue,
         ChangedBy = user,
         ChangedAt = now,
+        Source = source,
     };
 }

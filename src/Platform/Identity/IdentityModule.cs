@@ -57,6 +57,7 @@ public static class IdentityModule
         services.AddScoped<IAuthorizationHandler, PermissionHandler>();
         services.AddScoped<ProfileService>();
         services.AddScoped<UserProfileService>();
+        services.AddScoped<IProfileGrants, ProfileGrants>();
         services.AddScoped<IProfileAssignments>(sp => sp.GetRequiredService<UserProfileService>());
         services.AddScoped<ISignIns>(sp => sp.GetRequiredService<UserProfileService>());
         services.AddScoped<IUserDirectory, UserDirectory>();

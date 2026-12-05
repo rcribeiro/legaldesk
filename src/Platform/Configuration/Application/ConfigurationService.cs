@@ -156,14 +156,61 @@ internal sealed class ConfigurationService(
     public async Task<IReadOnlyList<TenantSettingChange>> SettingsHistoryAsync(CancellationToken cancellationToken) =>
         await db.SettingChanges.AsNoTracking().OrderByDescending(c => c.VersionNumber).ThenBy(c => c.Key).ToListAsync(cancellationToken);
 
-    public async Task<TenantSettingsChange> ChangeAsync(
-        int? basedOn, IReadOnlyDictionary<string, JsonElement> values, string user, string? comment, CancellationToken cancellationToken)
+    public Task<TenantSettingsChange> ChangeAsync(
+        int? basedOn, IReadOnlyDictionary<string, JsonElement> values, string user, string? comment, CancellationToken cancellationToken) =>
+        ChangeCoreAsync(basedOn, values, user, comment, source: null, preload: false, inCallersTransaction: false, cancellationToken);
+
+    public Task<TenantSettingsChange> PreloadAsync(IReadOnlyDictionary<string, JsonElement> values, string user, string? comment, CancellationToken cancellationToken) =>
+        ChangeCoreAsync(null, values, user, comment, source: null, preload: true, inCallersTransaction: false, cancellationToken);
+
+    /// <summary>
+    /// A Workflow Template's Settings, inside the caller's transaction on this context (ADR-0059 §2): locks the published version (the
+    /// configuration publish lock, after the Profiles and the access generation), checks it is still <paramref name="basedOn"/>, and
+    /// publishes with <paramref name="source"/> on each audit row. Nothing is saved when no value changes. The caller commits and then
+    /// calls <see cref="ForgetCache"/>.
+    /// </summary>
+    internal Task<TenantSettingsChange> ChangeInTransactionAsync(
+        int basedOn, IReadOnlyDictionary<string, JsonElement> values, string user, string comment, string source, CancellationToken cancellationToken) =>
+        ChangeCoreAsync(basedOn, values, user, comment, source, preload: false, inCallersTransaction: true, cancellationToken);
+
+    /// <summary>The published configuration version, read without the cache (inside a transaction, after its lock).</summary>
+    internal async Task<int> PublishedNumberAsync(CancellationToken cancellationToken) =>
+        await Published().Select(v => v.Number).FirstOrDefaultAsync(cancellationToken) ?? 0;
+
+    /// <summary>The published Tenant Settings, read without the cache.</summary>
+    internal async Task<TenantSettingValues> PublishedSettingsAsync(CancellationToken cancellationToken)
     {
+        var published = await Published().AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+        return validator.SettingsOf(published?.Number ?? 0, published?.Document ?? ConfigurationDocument.Empty);
+    }
+
+    internal void ForgetCache() => cache.Remove(CacheKey);
+
+    private async Task<TenantSettingsChange> ChangeCoreAsync(
+        int? basedOn, IReadOnlyDictionary<string, JsonElement> values, string user, string? comment, string? source, bool preload, bool inCallersTransaction,
+        CancellationToken cancellationToken)
+    {
+        if (inCallersTransaction)
+        {
+            // The configuration publish lock: the published row, by a no-op UPDATE (portable, ADR-0026). With no published version yet,
+            // the unique version number still refuses a concurrent publish.
+            await Published().ExecuteUpdateAsync(u => u.SetProperty(v => v.Revision, v => v.Revision), cancellationToken);
+        }
+
         var current = await Published().FirstOrDefaultAsync(cancellationToken);
         var number = current?.Number ?? 0;
         if (basedOn is { } b && b != number)
         {
             return TenantSettingsChange.Conflict($"Version {number} was published after you loaded the settings (version {b}). Reload them and try again.");
+        }
+
+        var now = clock.GetUtcNow();
+        if (preload)
+        {
+            // Every template-eligible value the Pre-load maps is the firm's legacy choice, even one equal to the default (ADR-0059 §8).
+            await WorkflowTemplates.WorkflowTemplateModel.RecordPreloadAsync(db, values
+                .Where(v => v.Value.ValueKind != JsonValueKind.Null && validator.Settings.TryGetValue(v.Key, out var d) && d.TemplateEligible)
+                .Select(v => (v.Key, v.Value.GetRawText())), now, cancellationToken);
         }
 
         var document = current?.Document ?? ConfigurationDocument.Empty;
@@ -184,6 +231,11 @@ internal sealed class ConfigurationService(
         var diff = ConfigurationValidator.SettingsDiff(document, changed);
         if (diff.Count == 0)
         {
+            if (preload)
+            {
+                await db.SaveChangesAsync(cancellationToken); // the baselines alone
+            }
+
             return TenantSettingsChange.Published(number, changed: false);
         }
 
@@ -195,15 +247,21 @@ internal sealed class ConfigurationService(
         }
 
         var next = await NextNumberAsync(cancellationToken);
-        var now = clock.GetUtcNow();
         var version = ConfigurationVersion.NewDraft(changed, number, user, now);
         current?.Supersede();
         version.Publish(next, user, now, comment ?? "Tenant Settings changed");
         db.Versions.Add(version); // inserted already published, like a rollback: any draft is left as it is
-        Audit(next, diff, user, now);
+        Audit(next, diff, user, now, source);
         try
         {
-            await SaveAndForgetCacheAsync(cancellationToken);
+            if (inCallersTransaction)
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            else
+            {
+                await SaveAndForgetCacheAsync(cancellationToken);
+            }
         }
         catch (DbUpdateException)
         {
@@ -223,8 +281,8 @@ internal sealed class ConfigurationService(
     public async Task<ConfigurationDocument?> GetVersionAsync(int number, CancellationToken cancellationToken) =>
         (await db.Versions.AsNoTracking().FirstOrDefaultAsync(v => v.Number == number, cancellationToken))?.Document;
 
-    private void Audit(int version, IReadOnlyList<(string Key, string? Before, string? After)> diff, string user, DateTimeOffset now) =>
-        db.SettingChanges.AddRange(diff.Select(d => TenantSettingChange.Create(version, d.Key, d.Before, d.After, user, now)));
+    private void Audit(int version, IReadOnlyList<(string Key, string? Before, string? After)> diff, string user, DateTimeOffset now, string? source = null) =>
+        db.SettingChanges.AddRange(diff.Select(d => TenantSettingChange.Create(version, d.Key, d.Before, d.After, user, now, source)));
 
     private IQueryable<ConfigurationVersion> Published() => db.Versions.Where(v => v.Status == ConfigurationStatus.Published);
 

@@ -24,7 +24,7 @@ internal sealed class BillingSettings : ITenantSettingsProvider
     public const string HoldPrebillsUntilTimeReviewed = "billing.holdPrebillsUntilTimeReviewed";
 
     public IReadOnlyList<TenantSettingDefinition> Definitions { get; } =
-        [new(ValuationRounding, TenantSettingType.Text, TwoDecimals), new(HoldPrebillsUntilTimeReviewed, TenantSettingType.Boolean, false)];
+        [new(ValuationRounding, TenantSettingType.Text, TwoDecimals), new(HoldPrebillsUntilTimeReviewed, TenantSettingType.Boolean, false, TemplateEligible: true)]; // ADR-0059 §4
 
     public Task<IReadOnlyList<ConfigurationProblem>> ValidateAsync(TenantSettingValues values, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
     {

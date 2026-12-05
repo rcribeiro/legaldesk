@@ -63,11 +63,19 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("profile_name");
 
+                    b.Property<string>("Source")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("source");
+
                     b.HasKey("Id")
                         .HasName("pk_access_change");
 
                     b.HasIndex("OccurredAt", "Id")
                         .HasDatabaseName("ix_access_change_occurred_at_id");
+
+                    b.HasIndex("ProfileId", "OccurredAt")
+                        .HasDatabaseName("ix_access_change_profile_id_occurred_at");
 
                     b.ToTable("access_change", null, t =>
                         {

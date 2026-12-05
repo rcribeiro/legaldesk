@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://legaldesk.example/schemas/workflow-template.schema.json",
+  "title": "Workflow Template (Modelo de operação)",
+  "description": "A starting set of Permission grants for the built-in Profiles and of template-eligible Tenant Settings (ADR-0059; docs/specs/workflow-templates.md §3.1). Reviewed in a PR like code; every released change increments version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["key", "version", "name", "summary", "scope", "outOfScope", "pending", "grants", "settings"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "key": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,39}$" },
+    "version": { "type": "integer", "minimum": 1 },
+    "name": { "$ref": "#/$defs/text" },
+    "summary": { "$ref": "#/$defs/text" },
+    "scope": {
+      "description": "The Permissions this template governs. A family wildcard (prebills.*) covers the catalogue keys of that family.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/permission" },
+      "uniqueItems": true
+    },
+    "outOfScope": {
+      "description": "Every other Permission of the catalogue: never changed by this template.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/permission" },
+      "uniqueItems": true
+    },
+    "pending": {
+      "description": "Keys decided in a Spec but not shipped yet, each with the PR or plan step that ships it. Ignored when applying.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9.-]+$" },
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "grants": {
+      "description": "For each built-in Profile (by built_in_key, never the Administrator), the full set of in-scope Permissions it grants.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z-]+$", "not": { "const": "administrator" } },
+      "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/permission" }, "uniqueItems": true }
+    },
+    "settings": {
+      "description": "Values of template-eligible Tenant Settings. A Setting not listed is not touched.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9]*\\.[a-zA-Z0-9]+$" },
+      "additionalProperties": { "type": ["boolean", "integer", "string"] }
+    }
+  },
+  "$defs": {
+    "permission": { "type": "string", "pattern": "^[a-z][a-z-]*\\.([a-z-]+|\\*)$" },
+    "text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pt-BR", "en", "es"],
+      "properties": {
+        "pt-BR": { "type": "string", "minLength": 1 },
+        "en": { "type": "string", "minLength": 1 },
+        "es": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

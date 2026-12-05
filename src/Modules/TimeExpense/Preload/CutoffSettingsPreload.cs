@@ -102,7 +102,7 @@ internal sealed class CutoffSettingsPreload(ITenantSettings settings) : IPreload
             return;
         }
 
-        var result = await settings.ChangeAsync(null, values, "migration", "Pre-load: LegalDesk 12 cut-off preferences", ct);
+        var result = await settings.PreloadAsync(values, "migration", "Pre-load: LegalDesk 12 cut-off preferences", ct);
         if (result.ConflictMessage is not null)
         {
             report.Problem("settings-changed-during-run", "settings");

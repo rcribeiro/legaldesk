@@ -18,6 +18,7 @@ public enum AccessChangeKind
 public sealed class AccessChange
 {
     public const int DetailMaxLength = 4000;
+    public const int SourceMaxLength = 100;
 
     private AccessChange()
     {
@@ -43,15 +44,21 @@ public sealed class AccessChange
     /// <summary>What changed, e.g. <c>+time-entries.closed-matter -clients.edit</c> or <c>+Faturista -Advogado</c>.</summary>
     public string? Detail { get; private set; }
 
-    public static AccessChange Record(AccessChangeKind kind, string by, DateTimeOffset now, Guid? profileId = null, string? profileName = null, string? login = null, string? detail = null) => new()
-    {
-        Id = Guid.CreateVersion7(now),
-        OccurredAt = now,
-        ChangedBy = by,
-        Kind = kind,
-        ProfileId = profileId,
-        ProfileName = profileName,
-        Login = login,
-        Detail = detail is { Length: > DetailMaxLength } ? detail[..(DetailMaxLength - 1)] + "…" : detail,
-    };
+    /// <summary>Why the change happened when it wasn't a hand edit, e.g. <c>workflow-template:small-firm@1</c> (ADR-0059 §2); null otherwise.</summary>
+    public string? Source { get; private set; }
+
+    public static AccessChange Record(
+        AccessChangeKind kind, string by, DateTimeOffset now, Guid? profileId = null, string? profileName = null, string? login = null, string? detail = null,
+        string? source = null) => new()
+        {
+            Id = Guid.CreateVersion7(now),
+            OccurredAt = now,
+            ChangedBy = by,
+            Kind = kind,
+            ProfileId = profileId,
+            ProfileName = profileName,
+            Login = login,
+            Detail = detail is { Length: > DetailMaxLength } ? detail[..(DetailMaxLength - 1)] + "…" : detail,
+            Source = source is { Length: > SourceMaxLength } ? source[..SourceMaxLength] : source,
+        };
 }

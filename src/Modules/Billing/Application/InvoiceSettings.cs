@@ -30,7 +30,7 @@ internal sealed class InvoiceSettings : ITenantSettingsProvider
     [
         new(DefaultDueDays, TenantSettingType.Integer, Default: 30L, Min: 0, Max: PaymentTermsMax),
         new(DefaultDueDaysForeign, TenantSettingType.Integer, Default: 30L, Min: 0, Max: PaymentTermsMax),
-        new(DraftApprovalRequired, TenantSettingType.Boolean, Default: true),
+        new(DraftApprovalRequired, TenantSettingType.Boolean, Default: true, TemplateEligible: true), // ADR-0059 §4
         new(DueDateNextBusinessDay, TenantSettingType.Boolean, Default: true),
         new(ExchangeRateAgeWarningDays, TenantSettingType.Integer, Default: 7L, Min: 0, Max: 365),
     ];
