@@ -158,6 +158,7 @@ TaxIdMaskingTests	115
 TeamReviewPermissionsTests	180
 TenantProvisioningTests	284
 TimeApprovalApiTests	63
+TimeEntriesPreloadOwnedTests	90
 TimeEntriesPreloadRerunTests	59
 TimeEntryApiTests	371
 TimeEntryBatchApiTests	539
