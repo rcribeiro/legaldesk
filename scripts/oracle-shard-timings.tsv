@@ -120,7 +120,8 @@ PrebillAmountGateTests	0
 PrebillConversionApiTests	93
 PrebillCoreApiTests	175
 PrebillEditTotalApiTests	22
-PrebillEmissionApiTests	980
+PrebillEmissionApiTests	480
+PrebillEmissionVolumeTests	500
 PrebillEmissionPerformanceTests	0
 PrebillHoldTests	86
 PrebillInstructionsApiTests	42
