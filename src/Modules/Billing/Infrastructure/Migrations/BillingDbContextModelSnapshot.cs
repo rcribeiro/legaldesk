@@ -2703,35 +2703,15 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("character varying(3)")
                         .HasColumnName("currency");
 
-                    b.Property<decimal>("Discounts")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("discounts");
-
                     b.Property<string>("EngineVersion")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("engine_version");
 
-                    b.Property<decimal>("Expenses")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("expenses");
-
                     b.Property<DateOnly?>("FeesFrom")
                         .HasColumnType("date")
                         .HasColumnName("fees_from");
-
-                    b.Property<decimal>("FeesGross")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("fees_gross");
-
-                    b.Property<decimal>("FeesNet")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("fees_net");
 
                     b.Property<DateOnly>("FeesTo")
                         .HasColumnType("date")
@@ -2770,10 +2750,6 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("item_status_generation");
 
-                    b.Property<int>("LineCount")
-                        .HasColumnType("integer")
-                        .HasColumnName("line_count");
-
                     b.Property<bool>("LineFacts")
                         .HasColumnType("boolean")
                         .HasColumnName("line_facts");
@@ -2785,10 +2761,6 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.Property<int>("MatterCount")
                         .HasColumnType("integer")
                         .HasColumnName("matter_count");
-
-                    b.Property<int>("Minutes")
-                        .HasColumnType("integer")
-                        .HasColumnName("minutes");
 
                     b.Property<long>("Number")
                         .HasColumnType("bigint")
@@ -2804,11 +2776,6 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
                         .HasColumnName("state");
-
-                    b.Property<decimal>("Total")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("total");
 
                     b.Property<bool>("ValuesChanged")
                         .HasColumnType("boolean")
