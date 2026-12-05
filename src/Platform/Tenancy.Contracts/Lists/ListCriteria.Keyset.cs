@@ -76,6 +76,12 @@ public sealed partial class ListCriteria<T>
         return Order(query, database).Select(keyed).Take(pageSize + 1);
     }
 
+    /// <summary>
+    /// The cursor of the rows after <paramref name="row"/>, a row of <see cref="PageQuery"/>: for a reader that keeps only some of a
+    /// page's rows (a match through another module) and must go on from the last one it looked at.
+    /// </summary>
+    public string CursorAfter<TItem>(ListKeyed<TItem> row) => WriteCursor(row.Keys);
+
     /// <summary>The sort a cursor was read in ("-workedOn,createdAt"): a cursor of another order is refused.</summary>
     private string Signature => string.Join(',', Sort.Select(k => (k.Descending ? "-" : "") + k.Field.Name));
 

@@ -50,11 +50,12 @@ public interface IMatterDirectory
 
 /// <summary>
 /// A Matter as other modules see it. <paramref name="ClosedOn"/> is set while the Matter is closed; <paramref name="Active"/>
-/// false only hides it from pickers. <paramref name="ParentMatterId"/> is the legal Parent Matter (ADR-0024; Rate Rules inherit along it, ADR-0039 §2). <paramref name="Code"/> is the Matter Code (ADR-0049), how every screen writes the Matter. <paramref name="OfficeId"/> is the Matter's Office (filled by <c>GetAsync</c>).
+/// false only hides it from pickers. <paramref name="ParentMatterId"/> is the legal Parent Matter (ADR-0024; Rate Rules inherit along it, ADR-0039 §2). <paramref name="Code"/> is the Matter Code (ADR-0049), how every screen writes the Matter. <paramref name="OfficeId"/> is the Matter's Office and <paramref name="ResponsiblePartnerId"/> its Responsible Partner (both filled by <c>GetAsync</c>).
 /// </summary>
 public sealed record MatterSummary(
     Guid Id, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, bool Closed, DateOnly? ClosedOn,
-    bool TimeEntriesBlocked, bool Active, DateOnly OpenedOn = default, string Code = "", Guid? ParentMatterId = null, Guid? OfficeId = null, string? LegacyId = null);
+    bool TimeEntriesBlocked, bool Active, DateOnly OpenedOn = default, string Code = "", Guid? ParentMatterId = null, Guid? OfficeId = null, string? LegacyId = null,
+    Guid? ResponsiblePartnerId = null);
 
 /// <summary>A Matter's role a Professional holds on its review route (ADR-0053 §3).</summary>
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<MatterReviewRole>))]

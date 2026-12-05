@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Billing.Application.Prebills;
@@ -124,7 +125,8 @@ internal sealed partial class PrebillService
     }
 
     /// <summary>A section's Payors after the first page, by keyset on position, 50 a page. 4 queries.</summary>
-    public async Task<Outcome<PrebillSectionPayorPage>> SectionPayorsAsync(Guid id, Guid matterId, string? after, Actor actor, CancellationToken ct)
+    public async Task<Outcome<PrebillSectionPayorPage>> SectionPayorsAsync(
+        Guid id, Guid matterId, string? after, Actor actor, CancellationToken ct, ListCriteria<PrebillSectionPayorRow>? criteria = null)
     {
         if (!PositionCursor.TryParse(after, out var from))
         {
@@ -134,8 +136,35 @@ internal sealed partial class PrebillService
         var section = await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id && s.MatterId == matterId).Select(SectionColumns).FirstOrDefaultAsync(ct);
         return section is null
             ? Outcome<PrebillSectionPayorPage>.Missing()
-            : Outcome<PrebillSectionPayorPage>.Ok((await SectionPayorsCoreAsync(id, section, from, actor.Can(ViewAmounts), ct)).Payors);
+            : Outcome<PrebillSectionPayorPage>.Ok((await SectionPayorsCoreAsync(id, section, from, actor.Can(ViewAmounts), ct, criteria)).Payors);
     }
+
+    /// <summary>
+    /// The Caso tab's Payors sort and filter (ux-v2 §6 "Other grids", §11): in memory over the Pre-bill's Payor totals, which the
+    /// request already reads to split the section (hundreds at most). Escritório de cobrança filters but does not sort (its names are
+    /// the Reference Lists'); the net only with <c>billing.view-amounts</c>.
+    /// </summary>
+    private static ListFields<PrebillSectionPayorRow> SectionPayorFieldsOf(bool amounts)
+    {
+        var fields = new ListFields<PrebillSectionPayorRow>()
+            .Text("payor", r => r.Name)
+            .Number("share", r => r.Share ?? 0m)
+            .Reference("billingOffice", r => r.BillingOfficeId);
+        if (amounts)
+        {
+            fields = fields.Number("net", r => r.Net ?? 0m);
+        }
+
+        return fields.ThenBy(r => r.Position);
+    }
+
+    private static readonly ListFields<PrebillSectionPayorRow> SectionPayorFieldsWithAmounts = SectionPayorFieldsOf(amounts: true);
+
+    private static readonly ListFields<PrebillSectionPayorRow> SectionPayorFieldsWithoutAmounts = SectionPayorFieldsOf(amounts: false);
+
+    /// <summary>The Payor fields a User may sort and filter the Caso tab by: the net only with amounts.</summary>
+    public static ListFields<PrebillSectionPayorRow> SectionPayorFieldsFor(bool amounts) =>
+        amounts ? SectionPayorFieldsWithAmounts : SectionPayorFieldsWithoutAmounts;
 
     /// <summary>
     /// The Payors' totals, sorted by position or net (net only with <c>billing.view-amounts</c>), by keyset over
@@ -288,10 +317,12 @@ internal sealed partial class PrebillService
     /// Category, rate and exchange rate: ≤ ≈ 25,000 at the target, never the lines), then the names and Categories: 3 queries, at most a
     /// few thousand rows in memory, sorted by Category, name and rate, 25–100 a page. Without
     /// amounts one row per Professional and Category, so neither a row nor the cursor tells a rate. The cursor is opaque: the last row's
-    /// Professional, Category and its place among their rows; one that names no row is refused (400 <c>invalid-cursor</c>).
+    /// Professional, Category, its place among their rows and the sort it was written for; one that names no row, or comes from another
+    /// sort, is refused (400 <c>invalid-cursor</c>).
     /// </para>
     /// </summary>
-    public async Task<Outcome<PrebillProfessionalPage>> ProfessionalsAsync(Guid id, string? after, int pageSize, Actor actor, CancellationToken ct)
+    public async Task<Outcome<PrebillProfessionalPage>> ProfessionalsAsync(
+        Guid id, string? after, int pageSize, Actor actor, CancellationToken ct, ListCriteria<PrebillProfessionalRow>? criteria = null)
     {
         pageSize = Math.Clamp(pageSize, 25, 100);
         if (!ProfessionalCursor.TryParse(after, out var cursor))
@@ -299,36 +330,122 @@ internal sealed partial class PrebillService
             return InvalidCursor<PrebillProfessionalPage>();
         }
 
-        if (await ProfessionalRowsAsync(id, actor.Can(ViewAmounts), ct) is not { } all)
+        var amounts = actor.Can(ViewAmounts);
+        if (await ProfessionalRowsAsync(id, amounts, ct) is not { } all)
         {
             return Outcome<PrebillProfessionalPage>.Missing();
         }
 
+        var (rows, totals) = ArrangeProfessionals(all, criteria, amounts);
+        var order = SortSignature(criteria);
         var start = 0;
         if (cursor is { } c)
         {
-            var at = all.Rows.FindIndex(r => Same(r, c));
-            if (at < 0 || at + c.Ordinal >= all.Rows.Count || !Same(all.Rows[at + c.Ordinal], c))
+            // A cursor of another sort points at a place in another order: refused rather than read as a place in this one.
+            if (c.Sort != order)
             {
                 return InvalidCursor<PrebillProfessionalPage>();
             }
 
-            start = at + c.Ordinal + 1;
+            // The cursor's row: the Ordinal-th row of its Professional and Category in this order (a sort may part them).
+            var at = -1;
+            for (int i = 0, seen = 0; i < rows.Count; i++)
+            {
+                if (Same(rows[i], c) && seen++ == c.Ordinal)
+                {
+                    at = i;
+                    break;
+                }
+            }
+
+            if (at < 0)
+            {
+                return InvalidCursor<PrebillProfessionalPage>();
+            }
+
+            start = at + 1;
         }
 
-        var page = all.Rows.Skip(start).Take(pageSize).ToList();
+        var page = rows.Skip(start).Take(pageSize).ToList();
         string? next = null;
-        if (start + pageSize < all.Rows.Count)
+        if (start + pageSize < rows.Count)
         {
-            var last = all.Rows[start + page.Count - 1];
-            var first = all.Rows.FindIndex(r => r.ProfessionalId == last.ProfessionalId && r.CategoryId == last.CategoryId);
-            next = new ProfessionalCursor(last.ProfessionalId, last.CategoryId, start + page.Count - 1 - first).ToString();
+            var lastAt = start + page.Count - 1;
+            var last = rows[lastAt];
+            var ordinal = 0;
+            for (var i = 0; i < lastAt; i++)
+            {
+                ordinal += rows[i].ProfessionalId == last.ProfessionalId && rows[i].CategoryId == last.CategoryId ? 1 : 0;
+            }
+
+            next = new ProfessionalCursor(last.ProfessionalId, last.CategoryId, ordinal, order).ToString();
         }
 
-        return Outcome<PrebillProfessionalPage>.Ok(new PrebillProfessionalPage(page, next, pageSize, all.Totals));
+        return Outcome<PrebillProfessionalPage>.Ok(new PrebillProfessionalPage(page, next, pageSize, totals));
 
         static bool Same(PrebillProfessionalRow r, ProfessionalCursor c) => r.ProfessionalId == c.ProfessionalId && r.CategoryId == c.CategoryId;
     }
+
+    /// <summary>
+    /// The Profissionais tab's sort and filter (ux-v2 §6 "Other grids", §11): in memory over the bounded rows, never the lines. A
+    /// row is a billed-as Professional, so <c>professional</c> (its name) is also the "Cobrar como"; <c>hours</c> is the Billable Time. Rate and
+    /// values only with <c>billing.view-amounts</c> (<see cref="ProfessionalFieldsFor"/>).
+    /// </summary>
+    private static ListFields<PrebillProfessionalRow> ProfessionalFieldsOf(bool amounts)
+    {
+        var fields = new ListFields<PrebillProfessionalRow>()
+            .Text("professional", r => r.Name)
+            .Text("category", r => r.CategoryName)
+            .Number("lines", r => r.Lines)
+            .Number("workedHours", r => r.WorkedMinutes / 60m)
+            .Number("hours", r => r.Minutes / 60m)
+            .Number("share", r => r.Share ?? 0m);
+        if (amounts)
+        {
+            fields = fields.Number("rate", r => r.Rate ?? 0m).Number("workedValue", r => r.WorkedValue ?? 0m).Number("value", r => r.Value ?? 0m);
+        }
+
+        return fields.ThenBy(r => r.ProfessionalId).ThenBy(r => r.CategoryId).ThenBy(r => r.Rate).ThenBy(r => r.RateCurrency);
+    }
+
+    private static readonly ListFields<PrebillProfessionalRow> ProfessionalFieldsWithAmounts = ProfessionalFieldsOf(amounts: true);
+
+    private static readonly ListFields<PrebillProfessionalRow> ProfessionalFieldsWithoutAmounts = ProfessionalFieldsOf(amounts: false);
+
+    /// <summary>The Profissionais fields a User may sort and filter by: rate and values only with amounts.</summary>
+    public static ListFields<PrebillProfessionalRow> ProfessionalFieldsFor(bool amounts) =>
+        amounts ? ProfessionalFieldsWithAmounts : ProfessionalFieldsWithoutAmounts;
+
+    /// <summary>
+    /// The rows in the requested order (the tab's own order when none) with the conditions applied, and their totals: the whole
+    /// Pre-bill's without a condition, the kept rows' with one (their shares summed).
+    /// </summary>
+    internal static (List<PrebillProfessionalRow> Rows, PrebillProfessionalTotals Totals) ArrangeProfessionals(
+        (List<PrebillProfessionalRow> Rows, PrebillProfessionalTotals Totals) all, ListCriteria<PrebillProfessionalRow>? criteria, bool amounts)
+    {
+        if (criteria is null || (criteria.Sort.Count == 0 && criteria.Conditions.Count == 0))
+        {
+            return all;
+        }
+
+        IEnumerable<PrebillProfessionalRow> rows = criteria.Filter(all.Rows);
+        if (criteria.Sort.Count > 0)
+        {
+            rows = criteria.Order(rows, ListText.Comparer);
+        }
+
+        var kept = rows.ToList();
+        if (criteria.Conditions.Count == 0)
+        {
+            return (kept, all.Totals);
+        }
+
+        return (kept, ProfessionalTotalsOf(kept, amounts) with { Share = kept.Sum(r => r.Share ?? 0m) });
+    }
+
+    private static PrebillProfessionalTotals ProfessionalTotalsOf(IReadOnlyList<PrebillProfessionalRow> rows, bool amounts) =>
+        new(rows.Count, rows.Sum(r => r.Lines), rows.Sum(r => r.Minutes), rows.Sum(r => r.WorkedMinutes),
+            amounts ? rows.Sum(r => r.Value!.Value) : null, amounts ? rows.Sum(r => r.WorkedValue!.Value) : null);
 
     /// <summary>Every row of the per-Professional summary, sorted, with the totals (the tab's pages and its CSV export); null: no such Pre-bill.</summary>
     internal async Task<(List<PrebillProfessionalRow> Rows, PrebillProfessionalTotals Totals)?> ProfessionalRowsAsync(Guid id, bool amounts, CancellationToken ct)
@@ -376,8 +493,7 @@ internal sealed partial class PrebillService
             .OrderBy(r => r.CategoryName is null).ThenBy(r => r.CategoryName ?? "", compare).ThenBy(r => r.CategoryId)
             .ThenBy(r => r.Name ?? "", compare).ThenBy(r => r.ProfessionalId).ThenByDescending(r => r.Rate).ThenBy(r => r.RateCurrency, StringComparer.Ordinal)
             .ToList();
-        var totals = new PrebillProfessionalTotals(rows.Count, rows.Sum(r => r.Lines), rows.Sum(r => r.Minutes), rows.Sum(r => r.WorkedMinutes),
-            amounts ? rows.Sum(r => r.Value!.Value) : null, amounts ? rows.Sum(r => r.WorkedValue!.Value) : null);
+        var totals = ProfessionalTotalsOf(rows, amounts);
         // Each row's share of the total: of the billed value with amounts (LegalDesk 12 has none; owner 2026-12-04), of the Billable Time
         // without, so the share never tells an amount. Percent with two decimals; the rows' shares may not add up to 100 exactly.
         rows = [.. rows.Select(r => r with
@@ -461,23 +577,36 @@ internal sealed partial class PrebillService
     }
 
     private async Task<(PrebillSectionPayorPage Payors, List<PrebillDiscount> Lines)> SectionPayorsCoreAsync(
-        Guid id, SectionData section, int? after, bool amounts, CancellationToken ct)
+        Guid id, SectionData section, int? after, bool amounts, CancellationToken ct, ListCriteria<PrebillSectionPayorRow>? criteria = null)
     {
         var payors = await db.PrebillPayorTotals.AsNoTracking().Where(t => t.PrebillId == id).OrderBy(t => t.PayorPosition).ToListAsync(ct);
-        var page = payors.Where(t => after is null || t.PayorPosition > after).Take(PayorsPage + 1).ToList();
-        var hasMore = page.Count > PayorsPage;
-        page = page.Take(PayorsPage).ToList();
+        // With a sort or a filter every Payor is described (the same queries, over all of them), then ordered and paged in memory.
+        var arranged = criteria is { } k && (k.Sort.Count > 0 || k.Conditions.Count > 0);
+        var page = arranged ? payors : payors.Where(t => after is null || t.PayorPosition > after).Take(PayorsPage + 1).ToList();
+        var hasMore = !arranged && page.Count > PayorsPage;
+        page = arranged ? page : page.Take(PayorsPage).ToList();
+        // A page names its ≤ 50 Payors in an IN list; an arranged view reads the section's rows for every Payor without one (the
+        // Pre-bill's Payors are all of them, hundreds at most: an IN list that long would pass Oracle's 1,000 limit and gain nothing).
         var pageIds = page.Select(t => t.PayorId).ToList();
-        var lines = await db.PrebillDiscounts.AsNoTracking()
-            .Where(d => d.PrebillId == id && d.MatterId == section.MatterId && (d.PayorId == null || pageIds.Contains(d.PayorId.Value)))
-            .OrderBy(d => d.Position).ThenBy(d => d.Month).ToListAsync(ct);
+        var discountRows = db.PrebillDiscounts.AsNoTracking().Where(d => d.PrebillId == id && d.MatterId == section.MatterId);
+        if (!arranged)
+        {
+            discountRows = discountRows.Where(d => d.PayorId == null || pageIds.Contains(d.PayorId.Value));
+        }
+
+        var lines = await discountRows.OrderBy(d => d.Position).ThenBy(d => d.Month).ToListAsync(ct);
         // While the Pre-bill still has its stored Payor × Matter rows (generated before 2026-12-02, not yet retired, or out of review),
         // they are what was generated: the page reads them for its Payors. Otherwise the split on read (§3.8.9).
         var split = new (decimal Gross, decimal Discounts)[payors.Count];
         if (payors.Any(t => t.SplitStored))
         {
-            var stored = (await db.PrebillPayorAmounts.AsNoTracking()
-                .Where(a => a.PrebillId == id && a.MatterId == section.MatterId && pageIds.Contains(a.PayorId)).ToListAsync(ct)).ToLookup(a => a.PayorPosition);
+            var amountsOf = db.PrebillPayorAmounts.AsNoTracking().Where(a => a.PrebillId == id && a.MatterId == section.MatterId);
+            if (!arranged)
+            {
+                amountsOf = amountsOf.Where(a => pageIds.Contains(a.PayorId));
+            }
+
+            var stored = (await amountsOf.ToListAsync(ct)).ToLookup(a => a.PayorPosition);
             for (var p = 0; p < payors.Count; p++)
             {
                 split[p] = (stored[payors[p].PayorPosition].Sum(a => a.Gross), stored[payors[p].PayorPosition].Sum(a => a.Discounts));
@@ -490,14 +619,31 @@ internal sealed partial class PrebillService
 
         var names = await PersonNamesAsync(page.Where(t => t.PersonId is not null).Select(t => t.PersonId!.Value), ct);
         var own = lines.Where(l => l.PayorId is not null).ToLookup(l => l.PayorId!.Value);
+        var placeOf = new Dictionary<int, int>(payors.Count); // a Payor's place in `payors` (and `split`), by position
+        for (var p = 0; p < payors.Count; p++)
+        {
+            placeOf[payors[p].PayorPosition] = p;
+        }
+
         var rows = page.Select(t =>
         {
-            var (gross, discounts) = split[payors.IndexOf(t)];
+            var (gross, discounts) = split[placeOf[t.PayorPosition]];
             var view = PayorView(t, names, amounts);
             return new PrebillSectionPayorRow(view.Position, view.PayorId, view.PersonId, view.Name, view.Share, view.OwnDiscountPercent,
                 amounts ? gross : null, amounts ? discounts : null, amounts ? gross - discounts : null,
                 own[t.PayorId].Select(l => DiscountView(l, amounts)).ToList(), t.BillingOfficeId);
         }).ToList();
+        if (arranged)
+        {
+            IEnumerable<PrebillSectionPayorRow> kept = criteria!.Filter(rows);
+            var ordered = (criteria.Sort.Count > 0 ? criteria.Order(kept, ListText.Comparer) : kept).ToList();
+            // The cursor is the last Payor shown: the page goes on after its place in this order (none: past the end).
+            var start = after is { } a ? ordered.FindIndex(r => r.Position == a) is var at and >= 0 ? at + 1 : ordered.Count : 0;
+            rows = ordered.Skip(start).Take(PayorsPage).ToList();
+            hasMore = start + PayorsPage < ordered.Count;
+            return (new PrebillSectionPayorPage(rows, hasMore ? PositionCursor.Of(rows[^1].Position) : null, PayorsPage), lines);
+        }
+
         return (new PrebillSectionPayorPage(rows, hasMore ? PositionCursor.Of(page[^1].PayorPosition) : null, PayorsPage), lines);
     }
 
@@ -589,10 +735,18 @@ internal sealed partial class PrebillService
     }
 
     /// <summary>The last row of a Professionals page: its Professional, Category and its place among their rows. No rate, no amount.</summary>
-    private readonly record struct ProfessionalCursor(Guid ProfessionalId, Guid? CategoryId, int Ordinal)
+    /// <summary>The sort a Profissionais cursor was written for (<c>"-value,professional"</c>; empty: the default order).</summary>
+    private static string SortSignature(ListCriteria<PrebillProfessionalRow>? criteria) =>
+        criteria is null ? "" : string.Join(',', criteria.Sort.Select(k => (k.Descending ? "-" : "") + k.Field.Name));
+
+    /// <summary>
+    /// The last Profissionais row shown: its Professional and Category, which of their rows it is in this order (a sort may part
+    /// them, one per rate), and the sort it was written for, so a cursor from another sort is refused.
+    /// </summary>
+    private readonly record struct ProfessionalCursor(Guid ProfessionalId, Guid? CategoryId, int Ordinal, string Sort)
     {
         public override string ToString() =>
-            OpaqueCursor.Encode($"{ProfessionalId:N}.{CategoryId?.ToString("N") ?? "-"}.{Ordinal.ToString(CultureInfo.InvariantCulture)}");
+            OpaqueCursor.Encode($"{ProfessionalId:N}.{CategoryId?.ToString("N") ?? "-"}.{Ordinal.ToString(CultureInfo.InvariantCulture)}.{Sort}");
 
         public static bool TryParse(string? text, out ProfessionalCursor? cursor)
         {
@@ -602,11 +756,11 @@ internal sealed partial class PrebillService
                 return true;
             }
 
-            if (OpaqueCursor.Decode(text)?.Split('.') is [var id, var category, var ordinal] && Guid.TryParseExact(id, "N", out var g)
+            if (OpaqueCursor.Decode(text)?.Split('.') is [var id, var category, var ordinal, var sort] && Guid.TryParseExact(id, "N", out var g)
                 && (category == "-" || Guid.TryParseExact(category, "N", out _))
                 && int.TryParse(ordinal, NumberStyles.None, CultureInfo.InvariantCulture, out var o))
             {
-                cursor = new ProfessionalCursor(g, category == "-" ? null : Guid.ParseExact(category, "N"), o);
+                cursor = new ProfessionalCursor(g, category == "-" ? null : Guid.ParseExact(category, "N"), o, sort);
                 return true;
             }
 
@@ -685,7 +839,8 @@ public sealed record PrebillProfessionalRow(
 /// The summary's totals over every row (every page; <paramref name="Rows"/>: how many, the rows of its Export); amounts null without
 /// <c>billing.view-amounts</c>.
 /// </summary>
-public sealed record PrebillProfessionalTotals(int Rows, int Lines, int Minutes, int WorkedMinutes, decimal? Value, decimal? WorkedValue);
+/// <summary>The Profissionais totals. <paramref name="Share"/> is set only under a filter: the kept rows' shares summed (null: 100 %).</summary>
+public sealed record PrebillProfessionalTotals(int Rows, int Lines, int Minutes, int WorkedMinutes, decimal? Value, decimal? WorkedValue, decimal? Share = null);
 
 public sealed record PrebillProfessionalPage(IReadOnlyList<PrebillProfessionalRow> Items, string? Next, int PageSize, PrebillProfessionalTotals Totals);
 

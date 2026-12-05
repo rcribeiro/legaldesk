@@ -40,6 +40,7 @@ export function SortableTh({
   align = "left",
   className,
   isDefault = false,
+  title,
 }: {
   field: string;
   label: string;
@@ -49,8 +50,9 @@ export function SortableTh({
   isDefault?: boolean;
   align?: "left" | "right";
   className?: string;
+  /** What the column means (the header's tooltip), when it needs saying. */
+  title?: string;
 }) {
-  const { m, format } = useI18n(listMessages);
   const at = sort.findIndex((k) => k.field === field);
   const key = at >= 0 ? sort[at] : undefined;
   return (
@@ -59,31 +61,77 @@ export function SortableTh({
       className={cn("p-0", className)}
       data-sort-field={field}
     >
-      <button
-        type="button"
-        title={m.sortHint}
-        aria-label={format(m.sortBy, { name: label })}
-        onClick={(e) => onSort(nextSort(sort, field, e.shiftKey, isDefault))}
-        className={cn(
-          "flex w-full items-center gap-1 px-3 py-2 font-semibold outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset",
-          align === "right" ? "justify-end text-right" : "text-left",
-          key && "text-foreground",
-        )}
-      >
-        <span aria-hidden="true">{label}</span>
-        <Icon
-          name={key ? (key.descending ? "arrow_downward" : "arrow_upward") : "unfold_more"}
-          size="sm"
-          className={key ? undefined : "opacity-50"}
-        />
-        {key && sort.length > 1 && (
-          <span className="text-[10px] tabular-nums">
-            <span aria-hidden="true">{at + 1}</span>
-            <span className="sr-only">, {format(m.sortOrder, { n: at + 1 })}</span>
-          </span>
-        )}
-      </button>
+      <SortButton
+        field={field}
+        label={label}
+        sort={sort}
+        onSort={onSort}
+        isDefault={isDefault}
+        title={title}
+        className={cn("w-full px-3 py-2", align === "right" ? "justify-end text-right" : "text-left")}
+      />
     </Th>
+  );
+}
+
+/**
+ * The sorting button of a column, also on its own where a list has no table header (the Pre-bill navigator): a click sorts by
+ * the column, again reverses it, a third time clears it; Shift+click adds it as the next sort key. The arrow shows the direction
+ * and, with several keys, the number its place. `disabledReason` disables it and says why (a tooltip and the accessible name).
+ */
+export function SortButton({
+  field,
+  label,
+  sort,
+  onSort,
+  isDefault = false,
+  className,
+  title,
+  disabledReason,
+}: {
+  field: string;
+  label: string;
+  sort: SortKey[];
+  onSort: (keys: SortKey[]) => void;
+  isDefault?: boolean;
+  className?: string;
+  title?: string;
+  disabledReason?: string;
+}) {
+  const { m, format } = useI18n(listMessages);
+  const at = sort.findIndex((k) => k.field === field);
+  const key = at >= 0 ? sort[at] : undefined;
+  const hint = disabledReason ?? (title ? `${title} ${m.sortHint}` : m.sortHint);
+  return (
+    <button
+      type="button"
+      title={hint}
+      aria-label={format(m.sortBy, { name: label }) + (disabledReason ? ` (${disabledReason})` : "")}
+      aria-disabled={disabledReason ? true : undefined}
+      data-sort-button={field}
+      onClick={(e) => {
+        if (!disabledReason) onSort(nextSort(sort, field, e.shiftKey, isDefault));
+      }}
+      className={cn(
+        "flex items-center gap-1 font-semibold outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset",
+        key && "text-foreground",
+        disabledReason && "cursor-not-allowed opacity-60 hover:text-inherit",
+        className,
+      )}
+    >
+      <span aria-hidden="true">{label}</span>
+      <Icon
+        name={key ? (key.descending ? "arrow_downward" : "arrow_upward") : "unfold_more"}
+        size="sm"
+        className={key ? undefined : "opacity-50"}
+      />
+      {key && sort.length > 1 && (
+        <span className="text-[10px] tabular-nums">
+          <span aria-hidden="true">{at + 1}</span>
+          <span className="sr-only">, {format(m.sortOrder, { n: at + 1 })}</span>
+        </span>
+      )}
+    </button>
   );
 }
 

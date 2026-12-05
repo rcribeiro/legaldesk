@@ -352,6 +352,8 @@ export type PrebillProfessionalTotals = {
   workedMinutes: number;
   value: number | null;
   workedValue: number | null;
+  /** Under a filter only: the kept rows' shares summed (absent: 100 %). */
+  share?: number | null;
 };
 
 /** A Payor's totals on the Pre-bill (`prebill_payor_total`): share and own discount are terms; amounts null without the Permission. */
@@ -871,6 +873,9 @@ export type NavRow = {
   mine: NavPart | null;
   /** How many of its lines differ from their originals now ("47 ed.", ux-v2 §8). */
   editedLines: number;
+  /** The Matter's Client and Responsible Partner (the filter's Cliente and Sócio responsável); absent when unknown. */
+  clientId?: string;
+  responsiblePartnerId?: string;
 };
 
 export type SectionNav = {
@@ -882,6 +887,10 @@ export type SectionNav = {
   next?: number | null;
   /** The whole Pre-bill's counts, on the first page of a list (no `after`, no search). */
   counts?: NavCounts | null;
+  /** On a sorted or filtered page of a large Pre-bill, where to go on (`?cursor=`); null on the last. */
+  cursor?: string | null;
+  /** The Clients the rows name, once each. */
+  clients?: { id: string; code: string; name: string }[];
 };
 
 /** The navigator's counts over the whole Pre-bill (the server's, for a Pre-bill larger than one page). */
@@ -891,7 +900,6 @@ export type NavCounts = { all: number; mine: number; open: number; done: number;
 export const NAV_PAGE = 400;
 
 export type NavSegment = "mine" | "open" | "done" | "all";
-export type NavSort = "code" | "net" | "lines" | "edited";
 
 export const SEGMENTS: readonly NavSegment[] = ["mine", "open", "done", "all"];
 
@@ -915,18 +923,21 @@ export function plain(text: string): string {
 }
 
 /**
- * The navigator's list: the segment, then the search (code, title or Client code), then the sort. Code order is the section
- * order; amount, lines and edited lines sort the largest first, ties by code order.
+ * The navigator's list: the segment, then the search (code, title or Client code), then `arrange`, the filter and sort of its
+ * columns (nav-query.ts); without it, the section order.
  */
-export function navList(items: readonly NavRow[], segment: NavSegment, search: string, sort: NavSort): NavRow[] {
+export function navList(
+  items: readonly NavRow[],
+  segment: NavSegment,
+  search: string,
+  arrange: (rows: NavRow[]) => NavRow[] = (rows) => rows,
+): NavRow[] {
   const q = plain(search.trim());
-  const rows = items.filter(
-    (r) => inSegment(r, segment) && (q === "" || plain(`${r.code} ${r.title} ${r.clientCode}`).includes(q)),
+  return arrange(
+    items.filter(
+      (r) => inSegment(r, segment) && (q === "" || plain(`${r.code} ${r.title} ${r.clientCode}`).includes(q)),
+    ),
   );
-  if (sort === "net") rows.sort((a, b) => (b.net ?? 0) - (a.net ?? 0) || a.position - b.position);
-  else if (sort === "lines") rows.sort((a, b) => b.lines - a.lines || a.position - b.position);
-  else if (sort === "edited") rows.sort((a, b) => b.editedLines - a.editedLines || a.position - b.position);
-  return rows;
 }
 
 /** The User's progress in a Pre-bill (§2.1 "3 de 7 feitas"): sections they concluded or passed on, of every section they have a part in. */

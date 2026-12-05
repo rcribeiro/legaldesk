@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +22,81 @@ internal sealed partial class PrebillService
     /// <summary>The most sections one search request reads (ten pages of names) before it answers with where to go on.</summary>
     public const int NavSearchScan = 5_000;
 
-    public async Task<PrebillSectionNav?> NavigatorAsync(Guid id, Actor actor, CancellationToken ct, int? after = null, string? segment = null, string? q = null)
+    /// <summary>
+    /// The navigator's sort and filter on a large Pre-bill (ux-v2 §6 "Other grids", §11): the columns of <c>prebill_matter</c>, in the
+    /// Pre-bill's <c>(prebill_id, position)</c> range; <c>position</c> is the Pre-bill's order and the tiebreak. Client and Responsible
+    /// Partner are not columns here: <see cref="NavMatchFields"/> match them through the Matter directory. <c>net</c> needs amounts.
+    /// </summary>
+    public static readonly ListFields<PrebillMatter> NavFields = new ListFields<PrebillMatter>()
+        .Number("position", s => s.Position)
+        .Enum("state", s => s.State)
+        .Reference("reviewer", s => s.ReviewerProfessionalId)
+        .Number("lines", s => s.Lines)
+        .Number("editedLines", s => s.EditedLines)
+        .Boolean("edited", s => s.EditedLines > 0, sortable: false)
+        .Number("net", s => s.FeesNet)
+        .ThenBy(s => s.Position);
+
+    /// <summary>The navigator's conditions read through the Matter directory: the Matter's Client and its Responsible Partner.</summary>
+    public static readonly IReadOnlyList<string> NavMatchFields = ["client", "partner"];
+
+    /// <summary>
+    /// The navigator's sort and filter from the request: the column conditions for <see cref="NavFields"/>, the Client and partner
+    /// conditions (<c>client:in|notIn:ids</c>, <c>partner:in|notIn:ids</c> or <c>partner:empty|notEmpty</c>) apart, and the cursor of a
+    /// sorted or filtered page. Problems are a 400.
+    /// </summary>
+    public static NavQuery? ParseNavQuery(string? sort, string[]? f, string? cursor, bool amounts, out IReadOnlyList<ListProblem> problems)
+    {
+        var found = new List<ListProblem>();
+        var matches = new List<NavMatch>();
+        var others = new List<string>();
+        foreach (var raw in (f ?? []).Where(x => !string.IsNullOrWhiteSpace(x)))
+        {
+            var parts = raw.Split(':', 3);
+            if (!NavMatchFields.Contains(parts[0]))
+            {
+                others.Add(raw);
+                continue;
+            }
+
+            var op = parts.Length > 1 ? parts[1] : "";
+            if (op is "empty" or "notEmpty" && parts[0] == "partner")
+            {
+                matches.Add(new NavMatch(parts[0], op, new HashSet<Guid>()));
+                continue;
+            }
+
+            var ids = parts.Length == 3
+                ? parts[2].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(v => Guid.TryParse(v, out var g) ? g : (Guid?)null).ToList()
+                : [];
+            if (op is not ("in" or "notIn") || ids.Count == 0 || ids.Count > ListFields<PrebillMatter>.MaxValues || ids.Any(g => g is null))
+            {
+                found.Add(new("f", "invalid-filter", $"'{raw}' is not a valid filter: use {parts[0]}:in:<ids> or notIn (at most {ListFields<PrebillMatter>.MaxValues})."));
+                continue;
+            }
+
+            matches.Add(new NavMatch(parts[0], op, ids.Select(g => g!.Value).ToHashSet()));
+        }
+
+        if (!NavFields.TryParse(sort, others, out var criteria, out var listProblems))
+        {
+            found.AddRange(listProblems);
+        }
+        else if (!amounts && (criteria.Sort.Any(k => k.Field.Name == "net") || criteria.Conditions.Any(c => c.Field.Name == "net")))
+        {
+            found.Add(new("sort", "needs-amounts", "Sorting or filtering by amount needs the permission to see amounts."));
+        }
+        else if (criteria.CursorProblems(cursor) is { Count: > 0 } bad)
+        {
+            found.AddRange(bad.Select(p => p with { Path = "cursor" }));
+        }
+
+        problems = found;
+        return found.Count == 0 ? new NavQuery(criteria, matches, cursor) : null;
+    }
+
+    public async Task<PrebillSectionNav?> NavigatorAsync(Guid id, Actor actor, CancellationToken ct, int? after = null, string? segment = null, string? q = null,
+        NavQuery? query = null)
     {
         var seg = segment is "mine" or "open" or "done" ? segment : "all";
         var me = await professionals.OfLoginAsync(actor.Login, ct);
@@ -29,8 +104,13 @@ internal sealed partial class PrebillService
         List<NavData> rows;
         int? next = null;
         PrebillNavCounts? counts = null;
+        string? cursor = null;
         IReadOnlyDictionary<Guid, Legal.Contracts.MatterSummary> info;
-        if (key is not null)
+        if (query is { Active: true })
+        {
+            (rows, cursor, info) = await NavQueryAsync(id, me, seg, key, query, ct);
+        }
+        else if (key is not null)
         {
             (rows, next, info) = await NavSearchAsync(id, me, seg, after, key, ct);
         }
@@ -60,17 +140,113 @@ internal sealed partial class PrebillService
             return null;
         }
 
-        var reviewers = await ReviewerNamesAsync(rows.Select(r => r.ReviewerId), ct);
+        // The reviewers and the Responsible Partners are named in one call (the filter's Sócio responsável, ux-v2 §6).
+        var reviewers = await ReviewerNamesAsync(rows.Select(r => r.ReviewerId)
+            .Concat(rows.Select(r => info.GetValueOrDefault(r.MatterId)?.ResponsiblePartnerId)), ct);
         var amounts = actor.Can(ViewAmounts);
         var items = rows.Select(r =>
         {
             var m = info.GetValueOrDefault(r.MatterId);
             return new PrebillNavRow(r.MatterId, m?.Code ?? "", m?.Title ?? "", m?.ClientCode ?? "", r.Position, r.State, r.ReviewerId,
-                r.Lines, r.Minutes, amounts ? r.Net : null, me is { } who ? PartOf(who, r) : null, r.EditedLines);
+                r.Lines, r.Minutes, amounts ? r.Net : null, me is { } who ? PartOf(who, r) : null, r.EditedLines,
+                m?.ClientId, m?.ResponsiblePartnerId);
         }).ToList();
+        var clients = info.Values.GroupBy(m => m.ClientId).Select(g => new PrebillNavClient(g.Key, g.First().ClientCode, g.First().ClientName))
+            .OrderBy(c => c.Code, StringComparer.Ordinal).ToList();
         return new PrebillSectionNav(items,
             reviewers.Select(p => new PrebillNavReviewer(p.Key, p.Value.Initials, p.Value.Name)).OrderBy(p => p.Name, StringComparer.Ordinal).ToList(), me,
-            next, counts);
+            next, counts, cursor, clients);
+    }
+
+    private static readonly System.Linq.Expressions.Expression<Func<PrebillMatter, NavData>> NavColumns =
+        s => new NavData(s.MatterId, s.Position, s.State, s.ReviewerProfessionalId, s.ReviewerFlow, s.ReviewerStep, s.Lines, s.Minutes, s.FeesNet, s.EditedLines);
+
+    /// <summary>
+    /// A sorted or filtered page of a large Pre-bill's navigator (§11): a keyset page of ≤ <see cref="NavPage"/> sections in the
+    /// requested order with the column conditions (one query, then the names). With a search or a Client or partner condition, the
+    /// sections are read 400 at a time with their Matters, as the search does, until a page of matches is full or
+    /// <see cref="NavSearchScan"/> sections were read; the cursor then says where to go on (the last section looked at).
+    /// </summary>
+    private async Task<(List<NavData> Rows, string? Cursor, IReadOnlyDictionary<Guid, Legal.Contracts.MatterSummary> Info)> NavQueryAsync(
+        Guid id, Guid? me, string seg, string? key, NavQuery query, CancellationToken ct)
+    {
+        var criteria = query.Criteria;
+        var source = criteria.Filter(NavSections(id, me, seg));
+        if (key is null && query.Matches.Count == 0)
+        {
+            var page = await criteria.PageAsync(source, db.Database, NavColumns, query.Cursor, NavPage, ct);
+            var rows = page.Items.ToList();
+            var names = rows.Count == 0 ? new Dictionary<Guid, Legal.Contracts.MatterSummary>() : await matters.GetAsync(rows.Select(r => r.MatterId).ToList(), ct);
+            return (rows, page.Next, names);
+        }
+
+        var found = new List<NavData>();
+        var info = new Dictionary<Guid, Legal.Contracts.MatterSummary>();
+        var after = query.Cursor;
+        var scanned = 0;
+        while (true)
+        {
+            var chunk = await criteria.PageQuery(source, db.Database, NavColumns, after, NavPage).ToListAsync(ct);
+            var read = chunk.Take(NavPage).ToList();
+            var more = chunk.Count > NavPage;
+            if (read.Count == 0)
+            {
+                return (found, null, info);
+            }
+
+            var names = await matters.GetAsync(read.Select(r => r.Item.MatterId).ToList(), ct);
+            for (var i = 0; i < read.Count; i++)
+            {
+                var r = read[i];
+                if (names.TryGetValue(r.Item.MatterId, out var m) && NavMatches(m, key, query.Matches))
+                {
+                    found.Add(r.Item);
+                    info[r.Item.MatterId] = m;
+                    if (found.Count == NavPage)
+                    {
+                        return (found, i == read.Count - 1 && !more ? null : criteria.CursorAfter(r), info);
+                    }
+                }
+            }
+
+            scanned += read.Count;
+            if (!more)
+            {
+                return (found, null, info);
+            }
+
+            after = criteria.CursorAfter(read[^1]);
+            if (scanned >= NavSearchScan)
+            {
+                return (found, after, info);
+            }
+        }
+    }
+
+    private static bool NavMatches(Legal.Contracts.MatterSummary m, string? key, IReadOnlyList<NavMatch> matches)
+    {
+        if (key is not null && !(ListText.SearchKey($"{m.Code} {m.Title} {m.ClientCode}") ?? "").Contains(key, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        foreach (var match in matches)
+        {
+            Guid? value = match.Field == "client" ? m.ClientId : m.ResponsiblePartnerId;
+            var ok = match.Operator switch
+            {
+                "in" => value is { } v && match.Ids.Contains(v),
+                "notIn" => value is not { } w || !match.Ids.Contains(w),
+                "empty" => value is null,
+                _ => value is not null,
+            };
+            if (!ok)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -124,8 +300,7 @@ internal sealed partial class PrebillService
         while (true)
         {
             var chunk = await NavSections(id, me, seg).Where(s => s.Position > from).OrderBy(s => s.Position).Take(NavPage)
-                .Select(s => new NavData(s.MatterId, s.Position, s.State, s.ReviewerProfessionalId, s.ReviewerFlow, s.ReviewerStep, s.Lines, s.Minutes, s.FeesNet, s.EditedLines))
-                .ToListAsync(ct);
+                .Select(NavColumns).ToListAsync(ct);
             if (chunk.Count == 0)
             {
                 return (found, null, info);
@@ -229,11 +404,25 @@ internal sealed partial class PrebillService
 /// The navigator's answer (prebill-review-ux-v2 §2.1): one page of sections in position order, the reviewers named once, and the
 /// User's own Professional (null: none), which the screen compares with each <see cref="PrebillNavRow.ReviewerId"/>.
 /// <paramref name="Next"/> is the position to ask after (<c>?after=</c>) when more sections follow; null when this is the last page.
+/// <paramref name="Clients"/> names the rows' Clients once. <paramref name="Cursor"/> replaces <paramref name="Next"/> on a sorted or filtered page (<c>?cursor=</c>).
 /// <paramref name="Counts"/> come with the first page of a list (no <c>after</c>, no search): the whole Pre-bill's segments and the
 /// User's progress, whatever the page holds.
 /// </summary>
+/// <summary>
+/// The navigator's sort and filter (ux-v2 §6 "Other grids"): the column criteria, the Client and partner conditions and the cursor of a
+/// sorted or filtered page. Not active (the plain pages by position) when none is given.
+/// </summary>
+public sealed record NavQuery(ListCriteria<PrebillMatter> Criteria, IReadOnlyList<NavMatch> Matches, string? Cursor)
+{
+    public bool Active => Criteria.Sort.Count > 0 || Criteria.Conditions.Count > 0 || Matches.Count > 0 || Cursor is not null;
+}
+
+/// <summary>A navigator condition on the Matter (<c>client</c> or <c>partner</c>): in, notIn, empty or notEmpty.</summary>
+public sealed record NavMatch(string Field, string Operator, IReadOnlySet<Guid> Ids);
+
 public sealed record PrebillSectionNav(
-    IReadOnlyList<PrebillNavRow> Items, IReadOnlyList<PrebillNavReviewer> Reviewers, Guid? Me, int? Next = null, PrebillNavCounts? Counts = null);
+    IReadOnlyList<PrebillNavRow> Items, IReadOnlyList<PrebillNavReviewer> Reviewers, Guid? Me, int? Next = null, PrebillNavCounts? Counts = null,
+    string? Cursor = null, IReadOnlyList<PrebillNavClient>? Clients = null);
 
 /// <summary>
 /// The navigator's counts over the whole Pre-bill: every section, the User's to review now (Meus), the open and the concluded ones,
@@ -248,6 +437,11 @@ public sealed record PrebillNavCounts(int All, int Mine, int Open, int Done, int
 /// </summary>
 public sealed record PrebillNavRow(
     Guid MatterId, string Code, string Title, string ClientCode, int Position, PrebillSectionState State, Guid? ReviewerId, int Lines, int Minutes,
-    decimal? Net, string? Mine, int EditedLines = 0);
+    decimal? Net, string? Mine, int EditedLines = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ClientId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ResponsiblePartnerId = null);
+
+/// <summary>A Client the navigator's rows name, once per answer (the filter's Cliente, ux-v2 §6).</summary>
+public sealed record PrebillNavClient(Guid Id, string Code, string Name);
 
 public sealed record PrebillNavReviewer(Guid Id, string? Initials, string? Name);

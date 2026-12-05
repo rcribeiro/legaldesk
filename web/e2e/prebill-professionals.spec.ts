@@ -33,7 +33,7 @@ test("the Faturista reads the timekeeper summary with category, rate, worked and
     "Total revisado",
     "% do valor",
   ])
-    await expect(table.getByRole("columnheader", { name: header, exact: true })).toBeVisible();
+    await expect(table.getByRole("columnheader", { name: `Ordenar por ${header}`, exact: true })).toBeVisible();
   const row = page.getByTestId("prebill-professional");
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Categoria H");

@@ -3,6 +3,11 @@ import { defineMessages } from "@/i18n/locale";
 /** Text of the shared list chrome (docs/ux/reference-patterns.md, "List pages"). */
 export const listMessages = defineMessages({
   "pt-BR": {
+    gridFilter: "Filtrar",
+    gridFilterCount: "Filtrar ({count})",
+    gridFilterTitle: "Filtrar a lista",
+    gridFilterHint: "Mostra só as linhas que atendem às condições. Cada condição vira um chip; o ✕ do chip a remove.",
+    close: "Fechar",
     search: "Pesquisar",
     nameOrCode: "Nome ou código",
     clear: "Limpar pesquisa",
@@ -81,6 +86,11 @@ export const listMessages = defineMessages({
     badList: "Este endereço tem um filtro ou uma ordenação que a lista não aceita. Limpe os filtros e tente de novo.",
   },
   en: {
+    gridFilter: "Filter",
+    gridFilterCount: "Filter ({count})",
+    gridFilterTitle: "Filter the list",
+    gridFilterHint: "Shows only the rows that meet the conditions. Each condition becomes a chip; its ✕ removes it.",
+    close: "Close",
     search: "Search",
     nameOrCode: "Name or code",
     clear: "Clear search",
@@ -158,6 +168,12 @@ export const listMessages = defineMessages({
     badList: "This link has a filter or sort the list doesn't accept. Clear the filters and try again.",
   },
   es: {
+    gridFilter: "Filtrar",
+    gridFilterCount: "Filtrar ({count})",
+    gridFilterTitle: "Filtrar la lista",
+    gridFilterHint:
+      "Muestra solo las filas que cumplen las condiciones. Cada condición se vuelve un chip; su ✕ la quita.",
+    close: "Cerrar",
     search: "Buscar",
     nameOrCode: "Nombre o código",
     clear: "Borrar búsqueda",
