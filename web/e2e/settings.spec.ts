@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
-import { cleanupStack, deactivateFromList } from "./cleanup";
+import { deactivateFromList, test } from "./cleanup";
 import { accessToken, signIn } from "./sign-in";
 
 // Each save carries the configuration version it read and a stale one is refused (ADR-0044), so the specs that save
@@ -9,38 +9,36 @@ test.describe.configure({ mode: "default" });
 
 // Tenant Settings (ADR-0044) on the shared demo Tenant: the spec saves the default Billing Increment (10) only, so specs
 // running in parallel keep rounding to 10 minutes.
-test("a Tenant Admin saves the time entry settings, and a category gets a daily hour limit", async ({ page }) => {
+test("a Tenant Admin saves the time entry settings, and a category gets a daily hour limit", async ({
+  page,
+  cleanup,
+}) => {
   await signIn(page, "ana.admin");
   const run = String(Date.now() % 100_000_000);
-  const cleanup = cleanupStack();
-  try {
-    await page.getByRole("link", { name: "Configurações", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Configurações" })).toBeVisible();
-    const increment = page.getByRole("textbox", { name: "Unidade de tempo (minutos)" });
-    await expect(increment).not.toBeDisabled();
+  await page.getByRole("link", { name: "Configurações", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Configurações" })).toBeVisible();
+  const increment = page.getByRole("textbox", { name: "Unidade de tempo (minutos)" });
+  await expect(increment).not.toBeDisabled();
 
-    await increment.fill("0");
-    await page.getByRole("button", { name: "Salvar", exact: true }).click();
-    await expect(page.getByText("Informe um número inteiro de 1 a 60.")).toBeVisible();
+  await increment.fill("0");
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByText("Informe um número inteiro de 1 a 60.")).toBeVisible();
 
-    await increment.fill("10");
-    await page.getByRole("button", { name: "Salvar", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText("Configurações salvas");
-    await expect(page.getByLabel("Caso de férias")).toBeVisible();
+  await increment.fill("10");
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Configurações salvas");
+  await expect(page.getByLabel("Caso de férias")).toBeVisible();
 
-    // Categories: a Daily Hour Limit typed as h:mm.
-    await page.getByRole("link", { name: "Categorias", exact: true }).click();
-    await page.getByRole("button", { name: "Nova categoria" }).click();
-    await page.getByRole("textbox", { name: "Sigla", exact: true }).fill(`L${run}`.slice(0, 10));
-    await page.getByRole("textbox", { name: "Nome", exact: true }).fill(`Estagiário E2E ${run}`);
-    await page.getByRole("textbox", { name: "Limite de horas por dia" }).fill("6");
-    await page.getByRole("button", { name: "Salvar", exact: true }).click();
-    await expect(page.getByText("Categoria salva.")).toBeVisible();
-    cleanup.add(() => deactivateFromList(page, "/professionals/categories", `L${run}`.slice(0, 10)));
-    await expect(page.getByRole("row", { name: new RegExp(`Estagiário E2E ${run}`) })).toContainText("6:00");
-  } finally {
-    await cleanup.run();
-  }
+  // Categories: a Daily Hour Limit typed as h:mm.
+  await page.getByRole("link", { name: "Categorias", exact: true }).click();
+  await page.getByRole("button", { name: "Nova categoria" }).click();
+  await page.getByRole("textbox", { name: "Sigla", exact: true }).fill(`L${run}`.slice(0, 10));
+  await page.getByRole("textbox", { name: "Nome", exact: true }).fill(`Estagiário E2E ${run}`);
+  await page.getByRole("textbox", { name: "Limite de horas por dia" }).fill("6");
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByText("Categoria salva.")).toBeVisible();
+  cleanup.add(() => deactivateFromList(page, "/professionals/categories", `L${run}`.slice(0, 10)));
+  await expect(page.getByRole("row", { name: new RegExp(`Estagiário E2E ${run}`) })).toContainText("6:00");
 });
 
 // The timesheet Cut-off (ADR-0042) on the shared demo Tenant: a rolling close of 60 business days (closing only days other
