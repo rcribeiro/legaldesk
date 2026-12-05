@@ -20,6 +20,7 @@ export function GridPager({
   rangeText,
   onGo,
   tour,
+  reach,
 }: {
   total: number;
   /** The first and last lines on screen (0-based). */
@@ -32,6 +33,11 @@ export function GridPager({
   /** Go to a line (0-based): the grid scrolls to it and focuses it. */
   onGo: (line: number) => void;
   tour?: string;
+  /**
+   * Which lines one jump can reach (0-based), and why the others can't: a filtered list is read page after page by cursor, so a jump
+   * far past the pages read so far would walk hundreds of requests (prebill-review-ux-v2 §11). Every line when absent.
+   */
+  reach?: { can: (line: number) => boolean; why: string };
 }) {
   const { m, format, count } = useI18n(gridMessages);
   const inputId = useId();
@@ -44,7 +50,9 @@ export function GridPager({
     ? rangeText(count(from), count(to), count(total))
     : format(m.range, { from: count(from), to: count(to), total: count(total) });
   const goPage = (p: number) => onGo(Math.max(0, Math.min(total - 1, (p - 1) * GRID_PAGE)));
-  const invalidText = format(m.goToInvalid, { total: count(total) });
+  const [far, setFar] = useState(false);
+  const invalidText = far ? (reach?.why ?? "") : format(m.goToInvalid, { total: count(total) });
+  const lastWhy = reach && total > 0 && !reach.can(total - 1) ? reach.why : undefined;
   return (
     <div
       className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
@@ -97,10 +105,11 @@ export function GridPager({
         <Button
           variant="ghost"
           size="sm"
-          aria-label={m.last}
-          title={m.last}
-          disabled={page >= pages}
+          aria-label={lastWhy ? `${m.last} (${lastWhy})` : m.last}
+          title={lastWhy ?? m.last}
+          disabled={page >= pages || lastWhy !== undefined}
           onClick={() => onGo(Math.max(0, total - 1))}
+          data-testid="pager-last"
         >
           <Icon name="last_page" size="sm" />
         </Button>
@@ -118,6 +127,7 @@ export function GridPager({
           onChange={(e) => {
             setText(e.target.value);
             setInvalid(false);
+            setFar(false);
           }}
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
@@ -125,6 +135,11 @@ export function GridPager({
             const line = parseLineNumber(text, total);
             if (line === null) {
               setInvalid(true);
+              return;
+            }
+            if (reach && !reach.can(line - 1)) {
+              setInvalid(true);
+              setFar(true);
               return;
             }
             setText("");

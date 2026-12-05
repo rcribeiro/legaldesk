@@ -570,6 +570,8 @@ export type LinesSummary = {
   minutes: number;
   value: number | null;
   sections: { position: number; rows: number }[];
+  /** Under a filter: the sum took longer than its 5 s timeout; refine the filter. */
+  unavailable?: boolean;
 };
 
 /** The summary of these sections ("1,2,3"), or of every section with none. */

@@ -16,7 +16,7 @@ internal sealed partial class PrebillService
     public const int MaxSummaryPositions = 500;
 
     /// <param name="positions">The sections to add up (the navigator's listed ones), "1,2,3"; null or empty: every section.</param>
-    public async Task<Outcome<PrebillLinesSummary>> LinesSummaryAsync(Guid id, string? positions, Actor actor, CancellationToken ct)
+    public async Task<Outcome<PrebillLinesSummary>> LinesSummaryAsync(Guid id, string? positions, Actor actor, CancellationToken ct, LineQuery? view = null)
     {
         List<int>? list = null;
         if (!string.IsNullOrWhiteSpace(positions))
@@ -39,6 +39,11 @@ internal sealed partial class PrebillService
             }
 
             list = [.. list.Distinct()];
+        }
+
+        if (view is { Active: true })
+        {
+            return await FilteredSummaryAsync(id, list, view, actor, ct);
         }
 
         var sections = db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == id);
@@ -71,7 +76,17 @@ internal sealed partial class PrebillService
 /// non-billable ones included; <paramref name="Lines"/>, <paramref name="Minutes"/> (Billable Time) and <paramref name="Value"/>
 /// (gross fees, only with <c>billing.view-amounts</c>) are the stored totals, which count only the lines in the totals.
 /// <paramref name="Sections"/> gives each section's rows, in position order, so the grouped view places its header rows.
+/// <para>
+/// Over a filter (ux-v2 §11, step 8b1) the same answer adds up the matching lines themselves: <paramref name="Value"/> is the sum of
+/// their values rounded once to cents (the billable ones, as <paramref name="Minutes"/>), <paramref name="Sections"/> only the
+/// sections with matches; <paramref name="Unavailable"/> when the sum took longer than its 5 s timeout.
+/// </para>
 /// </summary>
-public sealed record PrebillLinesSummary(int Rows, int Lines, int Minutes, decimal? Value, IReadOnlyList<PrebillSectionRows> Sections);
+public sealed record PrebillLinesSummary(
+    int Rows, int Lines, int Minutes, decimal? Value, IReadOnlyList<PrebillSectionRows> Sections,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Unavailable = false);
+
+/// <summary>The marker of the filtered totals' cache (<c>billing.prebill-lines-summary</c>, ux-v2 §11).</summary>
+internal sealed class PrebillLineSummaries;
 
 public sealed record PrebillSectionRows(int Position, int Rows);
