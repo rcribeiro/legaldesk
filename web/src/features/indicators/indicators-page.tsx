@@ -10,6 +10,7 @@ import { listMessages } from "@/components/list/messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { capitalizeFirst } from "@/components/ui/date-text";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
@@ -637,7 +638,7 @@ function IndexesTab({
                   const v = byMonth[month];
                   return (
                     <tr key={month} className="hover:bg-muted">
-                      <Td className="capitalize">{monthYear(month)}</Td>
+                      <Td>{capitalizeFirst(monthYear(month), locale)}</Td>
                       <Td className="text-right tabular-nums">
                         {canEdit ? (
                           <Field

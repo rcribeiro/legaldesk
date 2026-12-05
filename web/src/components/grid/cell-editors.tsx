@@ -129,7 +129,14 @@ export function DateCell(
   return (
     <>
       <span ref={anchor} aria-hidden className="pointer-events-none absolute inset-0" />
-      <CellPopover anchor={anchor} place="over" className="p-0" data-testid="cell-date-editor">
+      <CellPopover
+        anchor={anchor}
+        place="over"
+        role="dialog"
+        label={`${props.label} · ${m.dateEditor}`}
+        className="p-0"
+        data-testid="cell-date-editor"
+      >
         <div
           ref={box}
           // With no room under the cell, the calendar goes above the text field, which stays on the cell.

@@ -5,6 +5,8 @@
 // Runs in `npm run lint`.
 import { readdirSync, readFileSync } from "node:fs";
 
+import { seeThroughSurfaces } from "./floating-surfaces.mjs";
+
 const css = readFileSync(new URL("../src/theme/tokens.css", import.meta.url), "utf8");
 
 function block(selector) {
@@ -141,8 +143,7 @@ const BUILT_IN = new Set(["transparent", "current", "inherit", "none"]);
 // Background utilities that aren't colours (position, size, repeat, clip, attachment, origin, blend, gradients).
 const NOT_COLOUR =
   /^(clip|origin|blend|repeat|no-repeat|fixed|local|scroll|cover|contain|auto|center|top|bottom|left|right|linear|radial|conic|gradient)(-|$)/;
-// Floating surfaces must be fully opaque: no `bg-<token>/<alpha>` on a component that floats over content.
-const FLOATING = /\b(?:fixed|absolute)\b[^"`]*\bz-(?:\d+|\[\d+\])/;
+// Floating surfaces must be fully opaque (rules in floating-surfaces.mjs, cases in floating-surfaces.test.mjs).
 function* sources(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = new URL(entry.name + (entry.isDirectory() ? "/" : ""), dir);
@@ -161,16 +162,9 @@ for (const file of sources(new URL("../src/", import.meta.url))) {
     );
     failures++;
   }
-  for (const m of text.matchAll(/(?:className=|cn\()\s*["`]([^"`]*)["`]/g)) {
-    const classes = m[1];
-    if (!FLOATING.test(classes)) continue;
-    const seeThrough =
-      /(?<![\w-])bg-[a-z][a-z0-9-]*\/\d+(?![\w-])|(?<![\w-])bg-transparent(?![\w-])|(?<![\w-])opacity-\d+/.exec(
-        classes,
-      );
-    if (!seeThrough || /bg-\[color-mix/.test(classes)) continue;
+  for (const { classes, reason } of seeThroughSurfaces(text, name)) {
     console.error(
-      `FAIL  ${name}: a floating surface ("${classes.slice(0, 60)}…") is see-through (${seeThrough[0]}): use bg-popover`,
+      `FAIL  ${name}: a floating surface ("${classes.slice(0, 60)}…") is see-through (${reason}): use bg-popover`,
     );
     failures++;
   }
