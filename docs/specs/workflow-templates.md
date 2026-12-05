@@ -217,7 +217,7 @@ Only Sócio revisor and Advogado differ from Faturamento centralizado. A changed
 | `draft-invoices.issue`, `draft-invoices.approve` | **✓** | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Sóc +Adv |
 | `draft-invoices.cancel` | **✓** | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Sóc +Adv |
 | `invoices.issue`, `invoices.send` | **✓** | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Sóc +Adv |
-| `invoices.reissue` | **✓** | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Sóc |
+| `invoices.reissue` | **✓** | – | – | – | – | – | – | ✓ | ✓ | – | – | +Sóc |
 | `invoices.cancel` | **✓** | – | – | – | – | – | – | ✓ | ✓ | – | – | +Sóc |
 
 **Template-eligible Settings:**
