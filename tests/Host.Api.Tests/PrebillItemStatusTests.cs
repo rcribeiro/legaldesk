@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using LegalDesk.Modules.Billing.Application.Invoices;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
@@ -46,9 +47,14 @@ public sealed class PrebillItemStatusTests(DatabaseFixture database)
         Assert.Equal(Entries, entries.Count);
         Assert.All(entries, e => Assert.Equal((BillingStatus.Billed, (Guid?)first, true), (e.BillingStatus, e.InvoiceRef, e.OnPreBill)));
         Assert.Equal(Entries, await HistoryAsync(s, "billed"));
+        Assert.All(await ValuationsAsync(s, prebill), v => Assert.Equal((ValuationState.Current, (DateTimeOffset?)null), (v.State, v.FrozenAt)));
 
+        // Billing's done handler freezes the valuations (ADR-0041 §5), then records the generation done.
         await DrainAsync(s, PrebillItemStatusDone.Kind);
         Assert.Equal((1, 1), await GenerationAsync(s, prebill));
+        var frozen = await ValuationsAsync(s, prebill);
+        Assert.Equal(Entries, frozen.Count);
+        Assert.All(frozen, v => Assert.True(v.State == ValuationState.Frozen && v.FrozenAt is not null));
         var done = (await diego.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["itemStatus"]!;
         Assert.Equal((1, 1, (int?)null), ((int)done["generation"]!, (int)done["done"]!, (int?)done["progress"]));
 
@@ -68,6 +74,34 @@ public sealed class PrebillItemStatusTests(DatabaseFixture database)
         await ForwardAndIssueAsync(s, diego, prebill);
         Assert.Equal((0, 0), await GenerationAsync(s, prebill));
         Assert.All(await EntryStatesAsync(s, prebill), e => Assert.Equal((BillingStatus.Unbilled, (Guid?)null), (e.BillingStatus, e.InvoiceRef)));
+    }
+
+    [Fact(Timeout = 300_000)]
+    public async Task An_issue_while_a_generation_is_still_marking_is_refused_at_the_request_and_at_the_job_s_start()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SetupAsync(database, "pis_marking");
+        var diego = s.As("diego.billing");
+        await s.Admin.PostAsJsonAsync("/api/invoice-series", new { officeId = s.Office, document = "Invoice", kind = "Standard", firstNumber = 1001 }, ct)
+            .OkAsync(ct, HttpStatusCode.Created);
+        var prebill = (await GenerateAsync(s, [await TimeArrangementAsync(s)]))[0];
+        await ConcludeAllAsync(s, prebill);
+        await PostAsync(diego, $"/api/prebills/{prebill}/forward", new { version = await VersionAsync(s, prebill), document = "invoice" }, HttpStatusCode.OK);
+
+        // A generation not yet done, set behind the API (the Invoice cancels that start one come with step 7): refused at once.
+        await StartAsync(s, prebill, 0);
+        Assert.Equal(DraftInvoiceIssuer.ItemsStillMarking,
+            await ConflictAsync(diego, $"/api/prebills/{prebill}/issue", new { version = (int)(await IssueViewAsync(diego, prebill))["version"]!, document = "invoice" }));
+
+        // Done, the request passes; a generation started between the request and the job refuses the unit, and the Pre-bill goes back.
+        await DoneAsync(s, prebill, 1);
+        var job = await IssueAsync(diego, prebill, "invoice");
+        await StartAsync(s, prebill, 1);
+        await RunJobsAsync(s);
+        Assert.Contains(DraftInvoiceIssuer.ItemsStillMarking, (await diego.GetFromJsonAsync<JsonObject>($"/api/invoice-jobs/{job}", ct))!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Equal("ForwardedInvoice", (string)(await IssueViewAsync(diego, prebill))["state"]!);
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        Assert.False(await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Invoices.AnyAsync(i => i.PrebillId == prebill, ct));
     }
 
     /// <summary>
@@ -153,6 +187,23 @@ public sealed class PrebillItemStatusTests(DatabaseFixture database)
             _ => (BillingStatus.Unbilled, (Guid?)null, false),
         };
         Assert.All(await EntryStatesAsync(s, prebill), e => Assert.Equal(expected, (e.BillingStatus, e.InvoiceRef, e.OnPreBill)));
+        var state = last.Target == PrebillItemTargets.Billed ? ValuationState.Frozen : ValuationState.Current;
+        Assert.All(await ValuationsAsync(s, prebill), v => Assert.Equal((state, state == ValuationState.Frozen), (v.State, v.FrozenAt is not null)));
+    }
+
+    /// <summary>The Pre-bill's time entries' valuations (one per entry, written when the entries were valued).</summary>
+    private static async Task<List<TimeEntryValuation>> ValuationsAsync(Setup s, Guid prebill)
+    {
+        var ids = (await EntryStatesAsync(s, prebill)).Select(e => e.Id).ToList();
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        return await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Valuations.AsNoTracking().Where(v => ids.Contains(v.TimeEntryId)).ToListAsync(s.Ct);
+    }
+
+    private static async Task DoneAsync(Setup s, Guid prebill, int generation)
+    {
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Prebills.Where(p => p.Id == prebill)
+            .ExecuteUpdateAsync(u => u.SetProperty(p => p.ItemStatusDone, generation), s.Ct);
     }
 
     /// <summary>An act's commit as Billing writes it: <i>g</i> + 1 (behind the API: the Invoice cancels that start the other targets come later).</summary>
@@ -192,6 +243,7 @@ public sealed class PrebillItemStatusTests(DatabaseFixture database)
         await s.Admin.PostAsJsonAsync("/api/invoice-series", new { officeId = s.Office, document = "Invoice", kind = "Standard", firstNumber = 1001 }, s.Ct)
             .OkAsync(s.Ct, HttpStatusCode.Created);
         var prebill = (await GenerateAsync(s, [await TimeArrangementAsync(s)]))[0];
+        await ValuedAsync(s);
         await ConcludeAllAsync(s, prebill);
         await PostAsync(diego, $"/api/prebills/{prebill}/forward", new { version = await VersionAsync(s, prebill), document = "invoice" }, HttpStatusCode.OK);
         await IssueAsync(diego, prebill, "invoice");
@@ -199,6 +251,9 @@ public sealed class PrebillItemStatusTests(DatabaseFixture database)
         Assert.Equal("Invoiced", (string)(await IssueViewAsync(diego, prebill))["state"]!);
         return prebill;
     }
+
+    /// <summary>The entries' valuations written before the issue, so only the done handler can freeze them.</summary>
+    private static Task ValuedAsync(Setup s) => DrainAsync(s, "valuation");
 
     private static async Task<(int Generation, int Done)> GenerationAsync(Setup s, Guid prebill)
     {

@@ -10,15 +10,8 @@ public partial class PrebillItemStatus : Migration
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.AlterColumn<string>(
-            name: "ACTION",
-            table: "TIME_ENTRY_APPROVAL_HISTORY",
-            type: "NVARCHAR2(32)",
-            maxLength: 32,
-            nullable: false,
-            oldClrType: typeof(string),
-            oldType: "NVARCHAR2(20)",
-            oldMaxLength: 20);
+        // Plain DDL: the provider's AlterColumn misses a Tenant schema reached through CURRENT_SCHEMA (ORA-01403, see PrebillStoredLayers).
+        migrationBuilder.Sql("ALTER TABLE TIME_ENTRY_APPROVAL_HISTORY MODIFY (ACTION NVARCHAR2(32))");
 
         migrationBuilder.AddColumn<Guid>(
             name: "INVOICE_REF",
@@ -57,14 +50,6 @@ public partial class PrebillItemStatus : Migration
             name: "INVOICE_REF",
             table: "TIME_ENTRY");
 
-        migrationBuilder.AlterColumn<string>(
-            name: "ACTION",
-            table: "TIME_ENTRY_APPROVAL_HISTORY",
-            type: "NVARCHAR2(20)",
-            maxLength: 20,
-            nullable: false,
-            oldClrType: typeof(string),
-            oldType: "NVARCHAR2(32)",
-            oldMaxLength: 32);
+        migrationBuilder.Sql("ALTER TABLE TIME_ENTRY_APPROVAL_HISTORY MODIFY (ACTION NVARCHAR2(20))");
     }
 }

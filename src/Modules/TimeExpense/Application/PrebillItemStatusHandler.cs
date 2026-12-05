@@ -27,7 +27,8 @@ public sealed class PrebillItemSyncOptions
 internal sealed class PrebillItemStatusHandler(TimeExpenseDbContext db, IPrebillLineSources lines, PrebillItemSyncOptions options, TimeProvider clock)
     : IOutboxHandler
 {
-    public const string User = "system:invoice-issue";
+    /// <summary>Who changed the entries, by the act behind the target: an Invoice issue, or an Invoice cancel (step 7).</summary>
+    public static string UserFor(string target) => target == PrebillItemTargets.Billed ? "system:invoice-issue" : "system:invoice-cancel";
 
     public string Kind => PrebillItemStatus.Kind;
 
@@ -39,6 +40,7 @@ internal sealed class PrebillItemStatusHandler(TimeExpenseDbContext db, IPrebill
             throw new FormatException($"Unknown item-status target '{status.Target}'.");
         }
 
+        var user = UserFor(status.Target);
         await EnsureRowAsync(status, cancellationToken);
         var batch = 0;
         while (true)
@@ -63,7 +65,7 @@ internal sealed class PrebillItemStatusHandler(TimeExpenseDbContext db, IPrebill
                 var ids = await lines.TimeEntriesAsync(status.PrebillId, sync.AfterEntryId, options.BatchSize, cancellationToken);
                 if (ids.Count > 0)
                 {
-                    await ApplyAsync(ids, status, now, cancellationToken);
+                    await ApplyAsync(ids, status, user, now, cancellationToken);
                     sync.Advance(ids[^1], ids.Count, now);
                 }
 
@@ -76,7 +78,7 @@ internal sealed class PrebillItemStatusHandler(TimeExpenseDbContext db, IPrebill
             if (sync.Finished)
             {
                 // Every line went through: Billing records the generation done (again, harmlessly, on a redelivery).
-                db.Outbox.Add(OutboxMessage.Create(PrebillItemStatusDone.Kind, new PrebillItemStatusDone(status.PrebillId, status.Generation).ToJson(), now));
+                db.Outbox.Add(OutboxMessage.Create(PrebillItemStatusDone.Kind, new PrebillItemStatusDone(status.PrebillId, status.Generation, status.Target).ToJson(), now));
             }
 
             await db.SaveChangesAsync(cancellationToken);
@@ -123,15 +125,27 @@ internal sealed class PrebillItemStatusHandler(TimeExpenseDbContext db, IPrebill
         db.ChangeTracker.Clear();
     }
 
-    private Task LockAsync(Guid prebillId, CancellationToken ct) => db.IsOracle()
-        ? db.Database.ExecuteSqlAsync($"SELECT PREBILL_ID FROM PREBILL_ITEM_SYNC WHERE PREBILL_ID = {prebillId} FOR UPDATE", ct)
-        : db.Database.ExecuteSqlAsync($"SELECT prebill_id FROM prebill_item_sync WHERE prebill_id = {prebillId} FOR UPDATE", ct);
+    /// <summary>
+    /// The Pre-bill's sync row, at most 5 s (WAIT 5 on Oracle, <c>lock_timeout</c> on PostgreSQL, as every worker lock, §3.4.3 item v):
+    /// only a second run of the same message (a lost lease) waits here, and a timeout fails this run, which the dispatcher retries.
+    /// </summary>
+    private async Task LockAsync(Guid prebillId, CancellationToken ct)
+    {
+        if (db.IsOracle())
+        {
+            await db.Database.ExecuteSqlAsync($"SELECT PREBILL_ID FROM PREBILL_ITEM_SYNC WHERE PREBILL_ID = {prebillId} FOR UPDATE WAIT 5", ct);
+            return;
+        }
+
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '5s'", ct);
+        await db.Database.ExecuteSqlAsync($"SELECT prebill_id FROM prebill_item_sync WHERE prebill_id = {prebillId} FOR UPDATE", ct);
+    }
 
     /// <summary>
     /// One batch: the entries still on a Pre-bill whose status is not the target's, read then updated with the same filter (the entries
     /// are locked to the Pre-bill, so no User changes them between the two), 500 ids a statement; one history row each.
     /// </summary>
-    private async Task ApplyAsync(IReadOnlyList<Guid> ids, PrebillItemStatus status, DateTimeOffset now, CancellationToken ct)
+    private async Task ApplyAsync(IReadOnlyList<Guid> ids, PrebillItemStatus status, string user, DateTimeOffset now, CancellationToken ct)
     {
         var (action, after) = status.Target switch
         {
@@ -161,7 +175,7 @@ internal sealed class PrebillItemStatusHandler(TimeExpenseDbContext db, IPrebill
                 .SetProperty(e => e.BillingStatus, after)
                 .SetProperty(e => e.InvoiceRef, reference)
                 .SetProperty(e => e.OnPreBill, onPrebill)
-                .SetProperty(e => e.UpdatedBy, User)
+                .SetProperty(e => e.UpdatedBy, user)
                 .SetProperty(e => e.UpdatedAt, now)
                 .SetProperty(e => e.Version, e => e.Version + 1), ct);
             db.TimeEntryApprovalChanges.AddRange(rows.Select(r => TimeEntryApprovalChange.OfBilling(r.Id, action, r.ApprovalStatus,
@@ -169,7 +183,7 @@ internal sealed class PrebillItemStatusHandler(TimeExpenseDbContext db, IPrebill
                 new FieldChange("billingStatus", r.BillingStatus.ToString(), after.ToString()),
                 new FieldChange("invoiceRef", r.InvoiceRef?.ToString(), reference?.ToString()),
                 new FieldChange("prebillItemStatus", null, $"{status.PrebillId}/{status.Generation}"),
-            ], null, User, now)));
+            ], null, user, now)));
         }
     }
 }

@@ -34,10 +34,11 @@ public sealed record PrebillItemStatus(Guid PrebillId, int Generation, string Ta
 }
 
 /// <summary>
-/// Time &amp; Expense finished applying <see cref="Generation"/> to every Time Entry of the Pre-bill (§3.4.1): Billing then records it as
-/// done when it is still the Pre-bill's current generation.
+/// Time &amp; Expense finished applying <see cref="Generation"/> (of <see cref="Target"/>) to every Time Entry of the Pre-bill (§3.4.1):
+/// Billing then freezes (billed) or thaws the entries' valuations (ADR-0041 §5) and records the generation done when it is still the
+/// Pre-bill's current one.
 /// </summary>
-public sealed record PrebillItemStatusDone(Guid PrebillId, int Generation)
+public sealed record PrebillItemStatusDone(Guid PrebillId, int Generation, string Target)
 {
     public const string Kind = "prebill-item-status-done";
 

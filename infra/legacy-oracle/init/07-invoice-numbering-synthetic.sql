@@ -28,7 +28,10 @@ INSERT INTO ssjr.cad_preferencia VALUES (21, 'NUMINIFATINTER', '0', 'S', 'Númer
 INSERT INTO ssjr.cad_preferencia VALUES (22, 'DIFNUMFATDESP', 'N', 'S', 'Numeração diferenciada para faturas de despesas');
 INSERT INTO ssjr.cad_preferencia VALUES (23, 'DIFNUMFATHON', 'N', 'S', 'Numeração diferenciada para faturas de honorários');
 INSERT INTO ssjr.cad_preferencia VALUES (24, 'NUMINIFATDESP', '0', 'S', 'Número inicial das faturas de despesas');
--- The firm dates invoices by its month closing (UTILFECHAMENTOFAT, firm-wide): the Readiness Scan warns legacy-month-closing-dates.
+-- The firm dates invoices by its month closing (UTILFECHAMENTOFAT, firm-wide): the Pre-load and the Readiness Scan warn
+-- legacy-month-closing-dates. Deliberately 'S', unlike the reference copy ('N'): a step that reads this preference later (cancel
+-- dates, the invoice history Pre-load) sees 'S' here and must test 'N' and absent on its own (InvoiceSeriesConformanceTests does
+-- for this warning).
 INSERT INTO ssjr.cad_preferencia VALUES (25, 'UTILFECHAMENTOFAT', 'S', 'S', 'Utiliza fechamento de faturamento');
 INSERT INTO ssjr.cad_prefexcecao VALUES (20, '2', NULL, 'S');
 INSERT INTO ssjr.cad_prefexcecao VALUES (21, '2', NULL, '900000');

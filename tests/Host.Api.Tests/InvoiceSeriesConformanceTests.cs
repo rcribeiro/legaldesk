@@ -107,4 +107,21 @@ public sealed class InvoiceSeriesConformanceTests
         Assert.Equal<(SeriesKind, long, long?)>([(SeriesKind.Standard, 1, (long?)null), (SeriesKind.Standard, -1, (long?)null)],
             Bands(("DIFNUMFATINTER", "S"), ("NUMINIFATINTER", "900000"), ("DIFNUMFATDESP", "S"), ("NUMINIFATDESP", "0")));
     }
+
+    [Fact]
+    public void Month_closing_dates_are_reported_only_when_the_firm_or_an_office_uses_them()
+    {
+        static bool Uses(string? general, params (long Office, string Value)[] offices) =>
+            LegalDesk.Modules.Billing.Preload.InvoiceSeriesPreload.UsesMonthClosing((general, offices.ToDictionary(o => o.Office, o => o.Value)));
+
+        Assert.False(LegalDesk.Modules.Billing.Preload.InvoiceSeriesPreload.UsesMonthClosing(null)); // the preference absent
+        Assert.False(Uses(null));
+        Assert.False(Uses("N"));
+        Assert.False(Uses(" n "));
+        Assert.False(Uses(""));
+        Assert.True(Uses("S"));
+        Assert.True(Uses(" s "));
+        Assert.True(Uses("N", (2, "S"))); // one office's exception only
+        Assert.False(Uses("N", (2, "N")));
+    }
 }

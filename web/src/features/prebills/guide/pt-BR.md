@@ -334,7 +334,7 @@ Quando a pré-fatura revisada não precisa de minuta, **Encaminhar para faturar*
 - Ao emitir, as parcelas de honorário fixo, os períodos de valor mínimo e os períodos de excedente (regra mista) da pré-fatura ficam faturados e não voltam em outra pré-fatura; o que ela reservou do limite geral passa a ser consumo do limite, sem mudar o que resta.
 - **Recolher** também leva uma pré-fatura encaminhada para faturar a **Em ajuste**, com a instrução do que ajustar.
 
-O número de uma fatura é definitivo, e numa série um número maior nunca tem data de emissão anterior. A emissão é com a data do dia pelo relógio do servidor (nos últimos minutos antes da meia-noite, a fatura pode já levar o dia seguinte, quando a série já numerou esse dia). Se o dia virar enquanto as faturas são emitidas, elas levam o novo dia, mas uma fatura nunca passa para o mês seguinte, que é o mês do fechamento do escritório: nesse caso a emissão é recusada, sem usar número, e basta emitir de novo no novo mês. Uma pré-fatura faturada não pode ser cancelada.
+O número de uma fatura é definitivo, e numa série um número maior nunca tem data de emissão anterior. A emissão é com a data do dia pelo relógio do servidor (nos últimos minutos antes da meia-noite, a fatura pode já levar o dia seguinte, quando a série já numerou esse dia). Se o dia virar enquanto as faturas são emitidas, elas levam o novo dia, mas uma fatura nunca passa para o mês seguinte, que é outro mês para o fechamento do escritório: nesse caso a emissão é recusada, sem usar número, e basta emitir de novo no novo mês. Uma pré-fatura faturada não pode ser cancelada.
 
 ### Emitir várias pré-faturas de uma vez
 

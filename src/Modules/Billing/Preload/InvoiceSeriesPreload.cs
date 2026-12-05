@@ -103,7 +103,7 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
 
         var offices = await OfficesAsync(context, codes, ct);
         var preferences = await PreferencesAsync(context, ct);
-        if (preferences.TryGetValue(MonthClosing, out var closing) && string.Equals(closing.General?.Trim(), "S", StringComparison.OrdinalIgnoreCase))
+        if (UsesMonthClosing(preferences.TryGetValue(MonthClosing, out var closing) ? closing : null))
         {
             report.Warning("legacy-month-closing-dates", MonthClosing);
         }
@@ -280,6 +280,16 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
     /// The office's bands from its preferences (ATU:10562-10790): standard always, each other band from its first number up to the next
     /// band's first number − 1. All three together is refused by SISJURI (-20051, ATU:10788-10789): a Problem here.
     /// </summary>
+    /// <summary>
+    /// Whether SISJURI dated some office's invoices by its month closing: <c>UTILFECHAMENTOFAT</c> is <c>'S'</c> (any case, padded) for
+    /// the firm or in an office exception. Absent, <c>'N'</c> or anything else: dated the day they were issued, as here.
+    /// </summary>
+    internal static bool UsesMonthClosing((string? General, Dictionary<long, string> ByOffice)? preference)
+    {
+        static bool Yes(string? value) => string.Equals(value?.Trim(), "S", StringComparison.OrdinalIgnoreCase);
+        return preference is { } p && (Yes(p.General) || p.ByOffice.Values.Any(Yes));
+    }
+
     internal static List<Band> Bands(long code, Dictionary<string, (string? General, Dictionary<long, string> ByOffice)> preferences, EntityReport report)
     {
         string? Pref(string name) =>
