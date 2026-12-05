@@ -23,17 +23,24 @@ test("the entries filter by situation and condition, sort in a matter, save a fi
   await page.getByTestId("lines-state-NonBillable").click();
   await expect(page).toHaveURL(/lf=state%3Ain%3ANonBillable/);
   await expect(page.getByTestId("lines-filter-empty")).toContainText("Nenhum lançamento atende ao filtro");
-  await page.getByTestId("lines-state-").click();
+  await page.getByTestId("lines-state-all").click();
   await expect(totals).toHaveText("250 lançamentos");
 
-  // A day from the builder: only the 1st's 9 entries, counted by the totals row and the pager.
+  // The builder: worked time above 1 h (each entry has 0.5 h) keeps none; the chip's ✕ removes it.
   const bar = page.locator("[data-tour='lines-filter']");
   await bar.getByTestId("grid-filter").click();
   const dialog = page.getByRole("dialog", { name: "Filtrar a lista" });
-  await dialog.getByRole("combobox", { name: "Condição 1: Campo" }).selectOption({ label: "Data" });
-  await dialog.getByLabel("Condição 1: Valor", { exact: true }).fill("01/03/2025");
+  await dialog.getByRole("combobox", { name: "Condição 1: Campo" }).selectOption({ label: "Tempo trabalhado (h)" });
+  await dialog.getByRole("combobox", { name: "Condição 1: Operador" }).selectOption({ label: "é maior que" });
+  await dialog.getByLabel("Condição 1: Valor", { exact: true }).fill("1");
   await dialog.getByRole("button", { name: "Aplicar filtro" }).click();
-  await expect(page).toHaveURL(/lf=day%3Aeq%3A2025-03-01/);
+  await expect(page).toHaveURL(/lf=workedHours%3Agt%3A1/);
+  await expect(page.getByTestId("lines-filter-empty")).toBeVisible();
+  await page.getByRole("button", { name: /Remover filtro Tempo trabalhado/ }).click();
+  await expect(totals).toHaveText("250 lançamentos");
+
+  // A day from the address: only the 1st's 9 entries, counted by the totals row and the pager.
+  await page.goto(`/prebills/${prebillId}/matters/${matterId}?lf=day:eq:2025-03-01`);
   await expect(totals).toHaveText("9 lançamentos");
   await expect(page.getByTestId("prebill-line")).toHaveCount(9);
   await expect(page.getByTestId("pager-page")).toHaveText("Página 1 de 1");
