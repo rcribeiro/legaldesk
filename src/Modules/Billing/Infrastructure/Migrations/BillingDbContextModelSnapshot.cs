@@ -1228,6 +1228,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("gross");
 
+                    b.Property<Guid?>("InvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invoice_id");
+
                     b.Property<Guid>("IssuanceId")
                         .HasColumnType("uuid")
                         .HasColumnName("issuance_id");
@@ -1311,6 +1315,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_draft_invoice");
+
+                    b.HasIndex("InvoiceId")
+                        .HasDatabaseName("ix_draft_invoice_invoice_id");
 
                     b.HasIndex("IssuanceId")
                         .HasDatabaseName("ix_draft_invoice_issuance_id");
@@ -1868,6 +1875,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.HasIndex("State", "IssueDate", "Id")
                         .HasDatabaseName("ix_invoice_state_issue_date_id");
 
+                    b.HasIndex(new[] { "PrebillId", "PayorPosition" }, "UX_INVOICE_LIVE_PAYOR")
+                        .IsUnique()
+                        .HasDatabaseName("UX_INVOICE_LIVE_PAYOR")
+                        .HasFilter("state = 'Issued' AND legacy_key IS NULL");
+
                     b.ToTable("invoice", null, t =>
                         {
                             t.HasCheckConstraint("CK_INVOICE_KIND_OF_SERIES", "series_kind IN ('Standard', 'ForeignCurrency', 'ExpensesOnly', 'FeesOnly')");
@@ -1928,7 +1940,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_INVOICE_EVENT_DOCUMENT", "document IN ('Invoice', 'Draft')");
 
-                            t.HasCheckConstraint("CK_INVOICE_EVENT_KIND", "kind IN ('Issued', 'Approved', 'ApprovalUndone', 'Canceled')");
+                            t.HasCheckConstraint("CK_INVOICE_EVENT_KIND", "kind IN ('Issued', 'Approved', 'ApprovalUndone', 'Canceled', 'Invoiced')");
                         });
                 });
 
@@ -2136,6 +2148,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("AmountsIssuanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("amounts_issuance_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -2193,6 +2209,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_issuance");
+
+                    b.HasIndex("AmountsIssuanceId")
+                        .HasDatabaseName("ix_issuance_amounts_issuance_id");
 
                     b.HasIndex("RequestId")
                         .HasDatabaseName("ix_issuance_request_id");
@@ -2418,6 +2437,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("EndedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("ended_at");
+
+                    b.Property<bool>("FromDrafts")
+                        .HasColumnType("boolean")
+                        .HasColumnName("from_drafts");
 
                     b.Property<int>("Issued")
                         .HasColumnType("integer")
@@ -5296,6 +5319,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_draft_invoice_billing_arrangement_arrangement_id");
 
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Invoice", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_draft_invoice_invoices_invoice_id");
+
                     b.HasOne("LegalDesk.Modules.Billing.Domain.Issuance", null)
                         .WithMany()
                         .HasForeignKey("IssuanceId")
@@ -5377,6 +5406,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.Issuance", b =>
                 {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Issuance", null)
+                        .WithMany()
+                        .HasForeignKey("AmountsIssuanceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_issuance_issuance_amounts_issuance_id");
+
                     b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
                         .WithMany()
                         .HasForeignKey("PrebillId")

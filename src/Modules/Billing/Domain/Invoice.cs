@@ -22,6 +22,9 @@ public sealed class Invoice : IVersioned
 {
     public const int TextMaxLength = 2000;
 
+    /// <summary>The unique index of one live Invoice per Pre-bill and Payor (invoices.md §8, plan step 4d), named alike on both databases.</summary>
+    public const string LiveIndex = "UX_INVOICE_LIVE_PAYOR";
+
     private Invoice()
     {
         Currency = Addressee = CreatedBy = "";

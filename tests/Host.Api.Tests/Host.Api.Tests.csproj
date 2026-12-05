@@ -18,6 +18,7 @@
     <Content Include="../conformance/correction.json" LinkBase="conformance" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../conformance/invoice-series.json" LinkBase="conformance" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../conformance/due-dates.json" LinkBase="conformance" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../conformance/payor-line-shares.json" LinkBase="conformance" CopyToOutputDirectory="PreserveNewest" />
     <!-- Query budgets per request ([QueryBudget], QueryBudget.cs). -->
     <Content Include="../budgets.json" Link="budgets.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

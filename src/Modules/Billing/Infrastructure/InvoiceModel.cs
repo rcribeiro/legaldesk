@@ -28,6 +28,10 @@ internal static class InvoiceModel
         issuance.HasOne<Prebill>().WithMany().HasForeignKey(i => i.PrebillId).OnDelete(DeleteBehavior.Restrict);
         issuance.HasIndex(i => new { i.PrebillId, i.CreatedAt });
         issuance.HasIndex(i => i.RequestId);
+        // Invoices from Draft Invoices (plan step 4d) reuse the Drafts' Issuance's rows: read by key from the unit's own Issuance. EF gives
+        // the foreign key its index (ix_issuance_amounts_issuance_id), which the delete of a Drafts' Issuance needs.
+        issuance.HasOne<Issuance>().WithMany().HasForeignKey(i => i.AmountsIssuanceId).OnDelete(DeleteBehavior.Restrict);
+        issuance.Ignore(i => i.AmountsId);
 
         var amount = modelBuilder.Entity<IssuanceAmount>();
         amount.ToTable(context.PortableTable("issuance_amount"));
@@ -100,6 +104,7 @@ internal static class InvoiceModel
         draft.HasIndex(d => new { d.State, d.ApprovalDue, d.Id }); // Prazo vencido (plan step 3c)
         draft.HasIndex(d => new { d.PrebillId, d.Number });
         draft.HasIndex(d => d.IssuanceId);
+        draft.HasOne<Invoice>().WithMany().HasForeignKey(d => d.InvoiceId).OnDelete(DeleteBehavior.Restrict); // the Invoice that replaced it (4d)
 
         // Invoices (§3.1, §3.4.4): as the Draft, numbered in the Series Kind Choose picked; the §4 list indexes. client_id and office_id
         // reference Legal's tables (ADR-0031: raw SQL in the InvoicesFromPrebill migration).
@@ -151,6 +156,13 @@ internal static class InvoiceModel
         // One Invoice per Payor of an Issuance: never fires (the header lock and state hold any second issue), a structural guard.
         invoice.HasIndex(i => new { i.IssuanceId, i.PayorPosition }).IsUnique();
         invoice.HasIndex(i => i.LegacyKey).IsUnique(); // the history Pre-load (plan step 9); a platform Invoice has none (NULLs never collide on either database)
+        // One live Invoice per Pre-bill and Payor (§8, plan step 4d): unique over the platform's Emitida rows only. Partial on PostgreSQL;
+        // on Oracle (no partial indexes) the InvoicesFromDrafts migration creates it function-based, both keys null on every other row.
+        if (!context.IsOracle())
+        {
+            invoice.HasIndex(i => new { i.PrebillId, i.PayorPosition }, Invoice.LiveIndex).IsUnique()
+                .HasFilter("state = 'Issued' AND legacy_key IS NULL").HasDatabaseName(Invoice.LiveIndex);
+        }
 
         var invoiceEvent = modelBuilder.Entity<InvoiceEvent>();
         invoiceEvent.ToTable(context.PortableTable("invoice_event"), t =>

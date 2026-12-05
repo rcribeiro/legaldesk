@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
+import { useApiClient } from "@/api/http";
 import { useAccess } from "@/auth/access";
 import { DataPage } from "@/components/list/data-page";
 import { DataTable } from "@/components/list/data-table";
@@ -15,6 +16,8 @@ import {
 import { listMessages } from "@/components/list/messages";
 import { ExportButton } from "@/components/list/sort-filter";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DateInput } from "@/components/ui/date-input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Field, Input } from "@/components/ui/form";
@@ -33,10 +36,14 @@ import { draftMessages } from "./messages";
 
 const FILTER_KEYS = ["tab", "clientId", "from", "to", "number"] as const;
 const PAGE_SIZE = 25;
+/** At most this many Draft Invoices are issued as Invoices in one request (the server's bound). */
+const ISSUE_MAX = 500;
 
 /**
  * Faturamento › Minutas (docs/specs/invoices.md §3.14): status tabs with counts, filters as chips kept in the URL, keyset pages newest
  * first, row "Ações" (Abrir, Ver pré-fatura) and the Export. Amounts only with `billing.view-amounts` (the API sends null otherwise).
+ * With `invoices.issue`, a selection of Drafts awaiting approval or approved is issued as Invoices (*Emitir faturas*, plan step 4d:
+ * each one's Pre-bill's Drafts together), in the background.
  */
 export function DraftInvoicesPage() {
   const navigate = useNavigate();
@@ -50,6 +57,13 @@ export function DraftInvoicesPage() {
   >;
   const tab = (values.tab || "awaiting") as DraftTab;
   const amounts = can("billing.view-amounts");
+  const canIssue = can("invoices.issue");
+  const api = useApiClient();
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [issuing, setIssuing] = useState(false);
+  const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [reload, setReload] = useState(0);
 
   function go(changes: Record<string, string>) {
     const next = new URLSearchParams(params);
@@ -67,10 +81,11 @@ export function DraftInvoicesPage() {
   if (shownFor !== filterKey) {
     setShownFor(filterKey);
     setCursors([]);
+    setSelected(new Set());
   }
   const after = cursorStack.current(cursors) ?? "";
   const path = `/api/draft-invoices?${draftQuery(filters, { tab, pageSize: String(PAGE_SIZE), after })}`;
-  const result = useGet<DraftInvoicePage>(path);
+  const result = useGet<DraftInvoicePage>(path, reload);
   const clientName = useApi<{ code: string; person: { name: string } }>(
     values.clientId ? `/api/clients/${values.clientId}` : null,
   );
@@ -103,6 +118,45 @@ export function DraftInvoicesPage() {
     </span>
   );
 
+  function issuable(state: string) {
+    return state === "AwaitingApproval" || state === "Approved";
+  }
+
+  function toggle(id: string, on: boolean) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  async function issueSelected() {
+    const ok = await confirm({
+      title: format(m.issueManyTitle, { n: String(selected.size) }),
+      description: m.issueBody,
+      confirmLabel: m.issueInvoices,
+    });
+    if (!ok) return;
+    setIssuing(true);
+    const r = await api
+      .post("/api/draft-invoices/issue-invoices", { draftIds: [...selected] })
+      .finally(() => setIssuing(false));
+    const code = r.ok ? undefined : (r.code ?? r.problems[0]?.code);
+    setBanner(
+      r.ok
+        ? { kind: "ok", text: m.issueQueued }
+        : {
+            kind: "error",
+            text:
+              code === "draft-not-approved" || code === "invalid-state" || code === "items-still-marking"
+                ? m[`issueError.${code}`]
+                : m.actionError,
+          },
+    );
+    if (r.ok) setSelected(new Set());
+    setReload((n) => n + 1);
+  }
   return (
     <DataPage aria-labelledby="drafts-heading">
       <div className="flex flex-wrap items-center gap-3">
@@ -170,6 +224,33 @@ export function DraftInvoicesPage() {
         </div>
       )}
 
+      {canIssue && selected.size > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-md border p-2 text-sm" data-tour="drafts-issue-bar">
+          <span>{format(m.selectedCount, { n: String(selected.size) })}</span>
+          <span title={selected.size > ISSUE_MAX ? format(m.tooManySelected, { max: String(ISSUE_MAX) }) : undefined}>
+            <Button
+              size="sm"
+              disabled={issuing || selected.size > ISSUE_MAX}
+              onClick={() => void issueSelected()}
+              data-testid="drafts-issue-invoices"
+            >
+              <Icon name="receipt_long" size="sm" /> {m.issueInvoices}
+            </Button>
+          </span>
+          <Button size="sm" variant="outline" onClick={() => setSelected(new Set())}>
+            {m.clearSelection}
+          </Button>
+        </div>
+      )}
+      {banner && (
+        <p
+          role={banner.kind === "error" ? "alert" : "status"}
+          className={banner.kind === "error" ? "text-sm text-destructive" : "text-sm text-success"}
+        >
+          {banner.text}
+        </p>
+      )}
+
       <StatusTabs
         value={tab}
         onChange={(t) => go({ tab: t === "awaiting" ? "" : t })}
@@ -196,6 +277,11 @@ export function DraftInvoicesPage() {
           <DataTable data-tour="drafts-list">
             <thead>
               <tr>
+                {canIssue && (
+                  <Th className="w-8">
+                    <span className="sr-only">{m.selectColumn}</span>
+                  </Th>
+                )}
                 <Th>{m.number}</Th>
                 <Th>
                   {m.client} / {m.payor}
@@ -211,10 +297,23 @@ export function DraftInvoicesPage() {
               </tr>
             </thead>
             <tbody>
-              {result.status === "loading" && <SkeletonRows columns={amounts ? 8 : 7} />}
+              {result.status === "loading" && <SkeletonRows columns={(amounts ? 8 : 7) + (canIssue ? 1 : 0)} />}
               {result.status === "ok" &&
                 result.data.items.map((row) => (
                   <tr key={row.id} className="hover:bg-muted" data-testid="draft-row">
+                    {canIssue && (
+                      <Td>
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-[var(--primary)]"
+                          aria-label={format(m.selectDraft, { number: documentNumber(row) })}
+                          title={issuable(row.state) ? undefined : m.notIssuable}
+                          disabled={!issuable(row.state)}
+                          checked={selected.has(row.id)}
+                          onChange={(e) => toggle(row.id, e.target.checked)}
+                        />
+                      </Td>
+                    )}
                     <Td>
                       <Link
                         to={`/draft-invoices/${row.id}`}
@@ -283,6 +382,7 @@ export function DraftInvoicesPage() {
           nextLabel={m.older}
         />
       )}
+      {confirmDialog}
     </DataPage>
   );
 }

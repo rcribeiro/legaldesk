@@ -277,12 +277,9 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
     internal sealed record Band(SeriesKind Kind, long First, long? Last);
 
     /// <summary>
-    /// The office's bands from its preferences (ATU:10562-10790): standard always, each other band from its first number up to the next
-    /// band's first number − 1. All three together is refused by SISJURI (-20051, ATU:10788-10789): a Problem here.
-    /// </summary>
-    /// <summary>
-    /// Whether SISJURI dated some office's invoices by its month closing: <c>UTILFECHAMENTOFAT</c> is <c>'S'</c> (any case, padded) for
-    /// the firm or in an office exception. Absent, <c>'N'</c> or anything else: dated the day they were issued, as here.
+    /// Whether SISJURI dated the firm's invoices by its month closing: <c>UTILFECHAMENTOFAT</c> is <c>'S'</c> (any case, padded). SISJURI
+    /// reads it firm-wide (<c>cad_fn_pref</c> without an office); an office exception <c>'S'</c> also warns, harmlessly. Absent, <c>'N'</c>
+    /// or anything else: dated the day they were issued, as here.
     /// </summary>
     internal static bool UsesMonthClosing((string? General, Dictionary<long, string> ByOffice)? preference)
     {
@@ -290,6 +287,10 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
         return preference is { } p && (Yes(p.General) || p.ByOffice.Values.Any(Yes));
     }
 
+    /// <summary>
+    /// The office's bands from its preferences (ATU:10562-10790): standard always, each other band from its first number up to the next
+    /// band's first number − 1. All three together is refused by SISJURI (-20051, ATU:10788-10789): a Problem here.
+    /// </summary>
     internal static List<Band> Bands(long code, Dictionary<string, (string? General, Dictionary<long, string> ByOffice)> preferences, EntityReport report)
     {
         string? Pref(string name) =>

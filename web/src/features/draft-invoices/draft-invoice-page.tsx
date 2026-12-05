@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 
+import { useApiClient } from "@/api/http";
 import { useAccess } from "@/auth/access";
 import { DataPage } from "@/components/list/data-page";
 import { EmptyState, SkeletonRows } from "@/components/list/list-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useGet } from "@/features/prebills/use-get";
@@ -21,7 +23,8 @@ const TEXT_MAX = 2000;
 /**
  * A Draft Invoice (docs/specs/invoices.md §3.14 "Draft Invoice page"): its header and state, the Payor data frozen at issue, the
  * amounts and the rates kept, its Matters (keyset pages) and its history; *Registrar aprovação* and *Desfazer aprovação* with
- * `draft-invoices.approve`. Every act confirms with a banner; a refusal says why.
+ * `draft-invoices.approve`; *Emitir fatura* from approved Drafts with `invoices.issue` (plan step 4d: the Pre-bill's Drafts together, one
+ * Invoice each). Every act confirms with a banner; a refusal says why.
  */
 export function DraftInvoicePage() {
   const { id = "" } = useParams();
@@ -41,6 +44,9 @@ export function DraftInvoicePage() {
   );
   const [dialog, setDialog] = useState<"approve" | "undo" | null>(null);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const api = useApiClient();
+  const [issuing, setIssuing] = useState(false);
 
   if (result.status === "error") return <EmptyState icon="search_off" title={m.notFound} />;
   if (result.status === "loading") {
@@ -62,6 +68,38 @@ export function DraftInvoicePage() {
       ? m.notAwaiting
       : undefined;
   const undoReason = !canApprove ? m.noApprovePermission : d.state !== "Approved" ? m.notApproved : undefined;
+  const issueReason = !can("invoices.issue")
+    ? m.noIssuePermission
+    : d.state !== "Approved" && d.state !== "AwaitingApproval"
+      ? m.notIssuable
+      : d.issueBlockedBy === "draft-not-approved"
+        ? m["issueError.draft-not-approved"]
+        : undefined;
+  async function issueInvoices() {
+    const ok = await confirm({
+      title: format(m.issueTitle, { prebill: String(d.prebillNumber) }),
+      description: m.issueBody,
+      confirmLabel: m.issueInvoice,
+    });
+    if (!ok) return;
+    setIssuing(true);
+    const r = await api
+      .post("/api/draft-invoices/issue-invoices", { draftIds: [d.id] })
+      .finally(() => setIssuing(false));
+    const code = r.ok ? undefined : (r.code ?? r.problems[0]?.code);
+    setBanner(
+      r.ok
+        ? { kind: "ok", text: m.issueQueued }
+        : {
+            kind: "error",
+            text:
+              code === "draft-not-approved" || code === "invalid-state" || code === "items-still-marking"
+                ? m[`issueError.${code}`]
+                : m.actionError,
+          },
+    );
+    setReload((n) => n + 1);
+  }
   const amount = (value: number | null, currency = d.currency) => (value === null ? m.hidden : money(value, currency));
   const terms = d.addressee?.paymentTerms;
   const termsOrigin =
@@ -106,6 +144,26 @@ export function DraftInvoicePage() {
           {d.arrangement && ` · ${d.arrangement.code}`}
         </p>
         <div className="ml-auto flex gap-2" data-tour="draft-approval">
+          {d.invoiceId ? (
+            <Link
+              to={`/invoices/${d.invoiceId}`}
+              className="self-center text-sm text-[var(--ds-foreground-brand)] hover:underline"
+              data-testid="draft-invoice-link"
+            >
+              <Icon name="receipt_long" size="sm" /> {m.viewInvoice}
+            </Link>
+          ) : (
+            <span title={issueReason} data-tour="draft-issue-invoice">
+              <Button
+                size="sm"
+                disabled={!!issueReason || issuing}
+                onClick={() => void issueInvoices()}
+                data-testid="draft-issue-invoice"
+              >
+                <Icon name="receipt_long" size="sm" /> {m.issueInvoice}
+              </Button>
+            </span>
+          )}
           <span title={approveReason}>
             <Button
               size="sm"
@@ -302,7 +360,11 @@ export function DraftInvoicePage() {
             history.data.items.map((e) => (
               <li key={e.id}>
                 <span className="text-muted-foreground tabular-nums">{dateTime(e.at)}</span> · {e.by} ·{" "}
-                {e.kind === "Issued" || e.kind === "Approved" || e.kind === "ApprovalUndone" || e.kind === "Canceled"
+                {e.kind === "Issued" ||
+                e.kind === "Approved" ||
+                e.kind === "ApprovalUndone" ||
+                e.kind === "Canceled" ||
+                e.kind === "Invoiced"
                   ? m[`event.${e.kind}`]
                   : e.kind}
                 {e.reason && <span className="text-muted-foreground">: {e.reason}</span>}
@@ -316,6 +378,7 @@ export function DraftInvoicePage() {
         )}
       </section>
 
+      {confirmDialog}
       {dialog === "approve" && (
         <ActionDialog
           title={format(m.approveTitle, { number: docNumber })}

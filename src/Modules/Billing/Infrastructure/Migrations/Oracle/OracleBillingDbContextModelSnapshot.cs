@@ -1244,6 +1244,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("DECIMAL(18,2)")
                         .HasColumnName("GROSS");
 
+                    b.Property<Guid?>("InvoiceId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("INVOICE_ID");
+
                     b.Property<Guid>("IssuanceId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("ISSUANCE_ID");
@@ -1328,6 +1332,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.HasKey("Id")
                         .HasName("PK_DRAFT_INVOICE");
+
+                    b.HasIndex("InvoiceId")
+                        .HasDatabaseName("IX_DRAFT_INVOICE_INVOICE_ID");
 
                     b.HasIndex("IssuanceId")
                         .HasDatabaseName("IX_DRAFT_INVOICE_ISSUANCE_ID");
@@ -1957,7 +1964,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         {
                             t.HasCheckConstraint("CK_INVOICE_EVENT_DOCUMENT", "DOCUMENT IN ('Invoice', 'Draft')");
 
-                            t.HasCheckConstraint("CK_INVOICE_EVENT_KIND", "KIND IN ('Issued', 'Approved', 'ApprovalUndone', 'Canceled')");
+                            t.HasCheckConstraint("CK_INVOICE_EVENT_KIND", "KIND IN ('Issued', 'Approved', 'ApprovalUndone', 'Canceled', 'Invoiced')");
                         });
                 });
 
@@ -2166,6 +2173,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("ID");
 
+                    b.Property<Guid?>("AmountsIssuanceId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("AMOUNTS_ISSUANCE_ID");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("CREATED_AT");
@@ -2224,6 +2235,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.HasKey("Id")
                         .HasName("PK_ISSUANCE");
+
+                    b.HasIndex("AmountsIssuanceId")
+                        .HasDatabaseName("IX_ISSUANCE_AMOUNTS_ISSUANCE_ID");
 
                     b.HasIndex("RequestId")
                         .HasDatabaseName("IX_ISSUANCE_REQUEST_ID");
@@ -2451,6 +2465,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.Property<DateTimeOffset?>("EndedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("ENDED_AT");
+
+                    b.Property<bool>("FromDrafts")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("FROM_DRAFTS");
 
                     b.Property<int>("Issued")
                         .HasColumnType("NUMBER(10)")
@@ -5360,6 +5378,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .IsRequired()
                         .HasConstraintName("FK_DRAFT_INVOICE_BILLING_ARRANGEMENT_ARRANGEMENT_ID");
 
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Invoice", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_DRAFT_INVOICE_INVOICES_INVOICE_ID");
+
                     b.HasOne("LegalDesk.Modules.Billing.Domain.Issuance", null)
                         .WithMany()
                         .HasForeignKey("IssuanceId")
@@ -5441,6 +5465,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.Issuance", b =>
                 {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Issuance", null)
+                        .WithMany()
+                        .HasForeignKey("AmountsIssuanceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_ISSUANCE_ISSUANCE_AMOUNTS_ISSUANCE_ID");
+
                     b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
                         .WithMany()
                         .HasForeignKey("PrebillId")

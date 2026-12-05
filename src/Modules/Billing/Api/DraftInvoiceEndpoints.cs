@@ -77,6 +77,10 @@ internal static class DraftInvoiceEndpoints
         drafts.MapGet("/{id:guid}/history", async (Guid id, Guid? before, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
             await service.EventsAsync(id, before, await ActorAsync(http), ct) is { } page ? Results.Ok(page) : Results.NotFound())
             .RequireAuthorization();
+        // Emitir fatura from approved Draft Invoices (§3.4, plan step 4d): the Pre-bills of these Drafts, or these Pre-bills (≤ 500).
+        drafts.MapPost("/issue-invoices", async (IssueFromDraftsBody request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
+            await IssueAsync("invoice", http, (_, actor) => service.IssueFromDraftsAsync(request.PrebillIds, request.DraftIds, request.Version, request.DueDates, actor, ct)))
+            .RequirePermission(Permissions.InvoicesIssue);
         drafts.MapPost("/{id:guid}/approve", async (Guid id, DraftApproveRequest request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
             await Busy(async () => DraftHttp(await service.ApproveAsync(id, request.Version ?? 0, request.ApproverName, request.Note, await ActorAsync(http), ct))))
             .RequirePermission(Permissions.DraftInvoicesApprove);
@@ -174,6 +178,9 @@ internal sealed record ForwardRequest(int? Version, string? Document);
 internal sealed record IssueRequestBody(int? Version, Dictionary<int, DateOnly>? DueDates, string? Document);
 
 internal sealed record BulkIssueBody(IReadOnlyList<Guid>? PrebillIds, string? Document, BulkIssueFilter? Filter = null, int? ExpectedCount = null);
+
+/// <summary><i>Emitir fatura</i> from approved Draft Invoices (plan step 4d): Draft ids (their Pre-bills) or Pre-bill ids; a version and due dates for one.</summary>
+internal sealed record IssueFromDraftsBody(IReadOnlyList<Guid>? PrebillIds, IReadOnlyList<Guid>? DraftIds, int? Version, Dictionary<int, DateOnly>? DueDates);
 
 /// <summary>The Pre-bills list's filters a bulk issue by filter takes (§3.4.5); the state is the document's forwarded state.</summary>
 internal sealed record BulkIssueFilter(Guid? ClientId, Guid? ArrangementId, Guid? BatchId, Guid? BillingAttorneyId, DateOnly? FeesTo);

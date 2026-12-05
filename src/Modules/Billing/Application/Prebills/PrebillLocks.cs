@@ -65,6 +65,21 @@ internal static class PrebillLocks
             return await db.Prebills.Where(p => p.Id == prebillId).ExecuteUpdateAsync(u => u.SetProperty(p => p.Version, p => p.Version), ct);
         });
 
+    /// <summary>
+    /// Level 2a (invoices.md §3.4 step 6, plan step 4d): the Pre-bill's live Draft Invoices, in number order, so an issue from them and a
+    /// <i>Desfazer aprovação</i> never interleave. At most 5 s (<c>busy</c>), as every Pre-bill lock.
+    /// </summary>
+    public static Task<int> DraftsAsync(BillingDbContext db, Guid prebillId, CancellationToken ct) =>
+        GuardAsync(async () =>
+        {
+            await LockTimeoutAsync(db, ct);
+            return db.IsOracle()
+                ? await db.Database.ExecuteSqlRawAsync(
+                    "SELECT ID FROM DRAFT_INVOICE WHERE PREBILL_ID = {0} AND STATE IN ('AwaitingApproval', 'Approved') ORDER BY DRAFT_NUMBER FOR UPDATE WAIT 5", [prebillId], ct)
+                : await db.Database.ExecuteSqlRawAsync(
+                    "SELECT id FROM draft_invoice WHERE prebill_id = {0} AND state IN ('AwaitingApproval', 'Approved') ORDER BY draft_number FOR UPDATE", [prebillId], ct);
+        });
+
     /// <summary>Level 8: the Pre-bill's totals row, by a no-op update (Oracle: <c>FOR UPDATE WAIT 5</c> first, as <see cref="HeaderAsync"/>).</summary>
     public static Task<int> TotalsAsync(BillingDbContext db, Guid prebillId, CancellationToken ct) =>
         GuardAsync(async () =>
