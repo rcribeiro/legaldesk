@@ -2,6 +2,48 @@
 
 Details behind [ONBOARDING](ONBOARDING.md): what the demo Tenant contains, how to seed it at volume, how memory is kept low and how to fix common local-stack problems.
 
+## Hardware: where the numbers come from
+
+Measured on 2026-12-05 on a 16-thread WSL2 machine with the stack up (`docker stats --no-stream`, `docker system df`):
+
+- **The stack at rest** (`make up seed`): api 1.5 GB, worker 0.9 GB, Keycloak 0.7 GB, PostgreSQL 0.2 GB, web 0.2 GB, SeaweedFS 0.15 GB, Mailpit 0.03 GB: **about 3.6 GB**, under 5% CPU when idle. The limits in `compose.yaml` cap the sum at 10 GB.
+- **A build or test run** in the dev container peaks at about 1.5 GB for a build (four MSBuild nodes) and about 4.5 GB for a full `make test`, using 3 to 4 cores for the minutes it runs. The minimum is the stack plus one such job at a time with the repo's lean settings ([how](#running-on-a-machine-with-16-gb)). The recommended size also runs `make e2e` (Chromium, about 1 GB more) and a second job, such as a reviewer's, with the editor and Claude Code open.
+- **On Windows**, WSL2's VM shares the PC with Windows (4 to 6 GB of its own): set `memory=` in `%UserProfile%\.wslconfig` to about 75% of the PC's RAM.
+- **Disk:** images 7 GB (the dev container 4.5 GB; PostgreSQL, Keycloak, SeaweedFS, Node and the .NET SDK 3 GB), volumes about 1 GB (the legacy Oracle for the migration tool, `make legacy`, adds 6.5 GB of image and 3 GB of data), NuGet cache 0.6 GB, `node_modules` 0.3 GB, Playwright's browser 0.7 GB, the repository 0.6 GB, builds 0.4 GB per worktree.
+
+## Cloud development environments (planned)
+
+A cloud workstation per engineer is planned for those whose PC is below the recommended spec. Nothing is built yet. Estimates from list prices on 2026-12-05, US East, before taxes and discounts, for the recommended size (8 vCPU, 32 GB RAM) at 8 hours a day for 21 days (168 hours a month):
+
+| Option | Compute | Storage | Per developer per month |
+| --- | --- | --- | --- |
+| [GitHub Codespaces](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces) 8-core (32 GB), US$0.72/h | US$121 | 64 GB at US$0.07/GB-month = US$4.5 (billed while stopped too) | about US$125 |
+| AWS EC2 dev VM, m7i.2xlarge (8 vCPU, 32 GiB), US$0.4032/h on demand ([EC2 pricing](https://aws.amazon.com/ec2/pricing/on-demand/)), auto-stopped outside working hours | US$68 | 100 GB gp3 at US$0.08/GB-month = US$8 ([EBS pricing](https://aws.amazon.com/ebs/pricing/)) | about US$76 |
+| Kubernetes dev namespaces with [Tilt](https://tilt.dev), a shared EKS cluster that scales to zero off-hours, one 8 vCPU / 32 GiB node per developer | US$68 + EKS control plane at US$0.10/h shared by eight = US$9 ([EKS pricing](https://aws.amazon.com/eks/pricing/)) | 50 GB of volumes = US$4 | about US$81 (about US$47 if two developers share a node, at 4 vCPU / 16 GB each) |
+
+The EKS control plane costs US$0.60/h for a Kubernetes version in extended support. Reserved instances or Savings Plans lower EC2 and EKS compute by 30% or more. The Kubernetes option needs the Helm charts and the cluster (ADR-0004, ADR-0018), which are not built yet.
+
+## Demo Users
+
+`make up seed` gives the `demo` Tenant one User per built-in Profile, all with the password `DEMO_USER_PASSWORD` from `.env.local`.
+
+| Login | Profile | Use it to |
+| --- | --- | --- |
+| `ana.admin` | Administrador | configure the Tenant, Users and Profiles |
+| `bruno.lawyer` | Advogado | record time as a lawyer |
+| `carla.partner` | Sócio revisor | review as a Responsible Partner |
+| `diego.billing` | Faturista | prepare Pre-bills and Invoices |
+| `elisa.billingadmin` | Administrador de faturamento | administer billing |
+| `fabio.finance` | Administrador financeiro | see the finance side |
+| `gabi.paralegal` | Paralegal | record time as a paralegal |
+| `heitor.trainee` | Estagiário | record time as a trainee |
+| `iris.secretary` | Secretariado | record time for Carla |
+| `joao.readonly` | Somente consulta | see what a read-only User sees |
+| `lucas.coordinator` | Coordenador | lead a Work Group |
+| `marina.manager` | Gerente jurídico | approve time, with no billing data |
+
+Sign in and open Administração › Perfis to see what each Profile allows.
+
 ## Demo Tenant records
 
 The records: Office "São Paulo (demonstração)"; Clients Construtora Horizonte and Distribuidora Aurora, two Matters each, Carla the Responsible Partner of three; Billing Arrangements with two Payors (60/40) on one Matter, one Matter's expenses billed by a separate arrangement, and two Matters' fees billed by one shared arrangement; the Work Groups "Equipe da Carla (demonstração)" (Carla leads Bruno, Gabriela and Heitor) and "Equipe do Lucas (demonstração)" (Lucas leads Gabriela and Heitor); Time Entries on the last four business days, one of Gabriela's open entries billed as Bruno (the billed-as marker on the review screens; a re-run picks or records another when that one went onto a Pre-bill); the Rate Table `DEMO-BRL` (BRL, from 01/2026, a rate for every Category of the Tenant: a Category added later gets the Advogado's rate on the next `make seed`), the default of both Clients and on every one of their Matters' Rate Terms, so hourly pre-bills value their time; one more Matter each billed with a minimum (Horizonte, "Consultoria tributária – valor mínimo", R$ 3.000,00 a month from 11/2026) and with an overall cap (Aurora, "Auditoria trabalhista – limite geral", R$ 5.000,00, with 14 hours of Bruno's last month, so that month's batch shows the cap line); the vacation settings (Complementary Time Client "Escritório Demonstração – tempo interno", its Vacation Matter "Férias", billed as no charge, and the Activity Type "Férias"); the Activity Type "Reunião" with a Default Narrative; and the national holidays of 2026 and 2027, as Feriados do escritório › Importar feriados adds them.

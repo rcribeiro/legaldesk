@@ -89,7 +89,7 @@ for (const f of DOCS) {
 }
 
 // 4. every docs/ file reachable from the hub
-const walk = (d) => readdirSync(join(root, d)).flatMap((n) => {
+const walk = (d) => readdirSync(join(root, d)).filter((n) => !n.startsWith(".") && n !== "node_modules").flatMap((n) => {
   const p = `${d}/${n}`;
   return statSync(join(root, p)).isDirectory() ? walk(p) : [p];
 });
