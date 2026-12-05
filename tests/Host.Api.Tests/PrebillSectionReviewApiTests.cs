@@ -19,7 +19,7 @@ namespace LegalDesk.Host.Api.Tests;
 
 /// <summary>
 /// Sections and reviewers (docs/specs/prebill-review.md §3.2, §3.3, plan step 7; Examples 9 and 12): generation copies each section's
-/// reviewer flow (Responsible Partner, Matter Reviewer, Other Reviewers with a User); conclude, conclude with restrictions, reopen,
+/// reviewer flow (Matter Reviewer, Responsible Partner, Other Reviewers with a User); conclude, conclude with restrictions, reopen,
 /// return, delegate, take over and move along the flow, one by one and in bulk by filter; the roll-up to <i>Revisada</i> (±) and back;
 /// concluding marks the section's entries Reviewed; <i>Minhas revisões</i> and Section Reviewer visibility without <c>prebills.view</c>.
 /// Who may review (owner decision 2026-12-04): only Users whose Profiles grant <c>prebills.review-own</c> or <c>review-edit</c> enter flows,
@@ -558,8 +558,9 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
             clientId = client,
             title = "Tributário Fictício",
             openedOn = "2026-01-05",
-            responsiblePartnerId = marina,
-            reviewerProfessionalId = bruno,
+            // Flow (Matter Reviewer, Responsible Partner, Other Reviewers; owner decision 2026-12-05): Marina → Bruno → (Xavier) → Carla.
+            responsiblePartnerId = bruno,
+            reviewerProfessionalId = marina,
             otherReviewerIds = new[] { xavier, carla },
         }, ct), ct);
         var activity = await Id(api.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct), ct);

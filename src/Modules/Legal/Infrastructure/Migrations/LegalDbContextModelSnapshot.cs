@@ -582,13 +582,20 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("character varying(60)")
                         .HasColumnName("legacy_source");
 
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
                     b.HasKey("MatterId", "ProfessionalId")
                         .HasName("pk_matter_reviewer");
 
                     b.HasIndex("ProfessionalId")
                         .HasDatabaseName("ix_matter_reviewer_professional_id1");
 
-                    b.ToTable("matter_reviewer", (string)null);
+                    b.ToTable("matter_reviewer", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MATTER_REVIEWER_POSITION", "position BETWEEN 0 AND 9999");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterSearchTerm", b =>

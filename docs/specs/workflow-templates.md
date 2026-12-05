@@ -149,7 +149,7 @@ The Expenses cells of Administrador de faturamento and Administrador financeiro 
 **Rules for every template:**
 1. **The billing flow it enables.**
    - The Faturista generates (`prebill-batches.run`).
-   - Each Pre-bill section's flow is the Matter's Responsible Partner, Matter Reviewer and Other Reviewers who hold `prebills.review-own` or `prebills.review-edit` (`PR` §3.2, O11).
+   - Each Pre-bill section's flow is the Matter's Matter Reviewer, Responsible Partner and Other Reviewers (in that order, ADR-0060 §1) who hold `prebills.review-own` or `prebills.review-edit` (`PR` §3.2, O11).
    - A partner reviews several of their Matters on one Pre-bill, hands a section to another partner (Delegar, which needs `review-own` for one's own section), or asks for a second review (*Pedir segunda revisão*), always to someone who holds `review-own`.
    - The Faturista forwards, and billing staff issue Draft Invoices and Invoices.
    - A **senior lawyer** reviews only when given a Profile that holds `prebills.review-own`: Coordenador, or `review-own` added to a Profile of the Tenant's own (§7 O6).

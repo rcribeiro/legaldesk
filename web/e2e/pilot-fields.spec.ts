@@ -67,8 +67,7 @@ test("the timekeepers list shows and filters by office and practice group", asyn
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-// A Matter's Other Reviewers (docs/specs/time-review-by-matter.md §3.1): added on the Matter, kept on save, and found by the
-// list's "Revisor (qualquer papel)" filter.
+// A Matter's Other Reviewers (docs/specs/time-review-by-matter.md §3.1): added on the Matter, reordered, kept on save in order.
 test("a Tenant Admin adds an additional reviewer to a matter", async ({ page }) => {
   await signIn(page, "ana.admin");
   const stamp = String(Date.now() % 100_000_000);
@@ -82,13 +81,28 @@ test("a Tenant Admin adds an additional reviewer to a matter", async ({ page }) 
   await page.getByRole("link", { name: "Novo caso" }).click();
   await page.getByRole("textbox", { name: "Título" }).fill("Caso com revisores");
   await pick(page, "Outros revisores", "LUC");
-  const reviewers = page.getByRole("list", { name: "Outros revisores" });
-  await expect(reviewers).toContainText("LUC");
+  await pick(page, "Outros revisores", "GAB");
+  const reviewers = page.getByRole("list", { name: "Outros revisores, na ordem da revisão" });
+  await expect(reviewers.getByRole("listitem")).toHaveText([/1\.\s*LUC/, /2\.\s*GAB/]);
+  // The order counts on Pre-bills (prebill-review.md §3.2): GAB moves up, and the saved Matter keeps it.
+  await page.getByRole("button", { name: "Subir GAB na ordem" }).click();
+  await expect(reviewers.getByRole("listitem")).toHaveText([/1\.\s*GAB/, /2\.\s*LUC/]);
+  // From the keyboard (WCAG 2.2 SC 2.1.1, 2.4.3): focus stays on the moved row, on its other arrow once it reaches an end, and its
+  // new place is announced.
+  await expect(page.getByRole("button", { name: "Descer GAB na ordem" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(reviewers.getByRole("listitem")).toHaveText([/1\.\s*LUC/, /2\.\s*GAB/]);
+  await expect(page.getByRole("button", { name: "Subir GAB na ordem" })).toBeFocused();
+  await expect(page.getByTestId("other-reviewers-moved")).toHaveText("GAB: 2º de 2");
+  await page.keyboard.press("Enter");
+  await expect(reviewers.getByRole("listitem")).toHaveText([/1\.\s*GAB/, /2\.\s*LUC/]);
+  await expect(page.getByRole("button", { name: "Descer GAB na ordem" })).toBeFocused();
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Caso com revisores");
   await page.reload();
-  await expect(page.getByRole("list", { name: "Outros revisores" })).toContainText("LUC");
+  await expect(reviewers.getByRole("listitem")).toHaveText([/1\.\s*GAB/, /2\.\s*LUC/]);
 
+  await page.getByRole("button", { name: "Tirar GAB dos outros revisores" }).click();
   await page.getByRole("button", { name: "Tirar LUC dos outros revisores" }).click();
-  await expect(page.getByRole("list", { name: "Outros revisores" })).toHaveCount(0);
+  await expect(reviewers).toHaveCount(0);
 });

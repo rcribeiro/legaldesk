@@ -254,7 +254,8 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         matter.HasMany(m => m.OtherReviewers).WithOne().HasForeignKey(r => r.MatterId).OnDelete(DeleteBehavior.Cascade);
         matter.Navigation(m => m.OtherReviewers).UsePropertyAccessMode(PropertyAccessMode.Field);
         var reviewer = modelBuilder.Entity<MatterReviewer>();
-        reviewer.ToTable(this.PortableTable("matter_reviewer"));
+        // position: the stored order of a Matter's Other Reviewers (prebill-review.md §3.2), read with the Matter (≤ 20 rows), so no index.
+        reviewer.ToTable(this.PortableTable("matter_reviewer"), t => t.HasRange(this, "position", 0m, 9_999m));
         reviewer.HasKey(r => new { r.MatterId, r.ProfessionalId });
         reviewer.Property(r => r.ProfessionalId).ReferencesProfessional();
         reviewer.HasIndex(r => r.ProfessionalId); // the Matters list's reviewerAny filter and the Matter review route (Spec §4)

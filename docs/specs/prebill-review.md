@@ -193,7 +193,7 @@ They serve "Voltar ao original" and the "valor original" hint (LegalDesk 12 keep
 
 **Section Reviewer and the reviewer flow** (LegalDesk 12 `FAT_PREFATURA_REVISORES` with `ORDEM` and `REVISANDO`, `LD/Model/Models/PreFaturaRevisores.cs:16, 64, 97`).
 
-Generation copies an **ordered reviewer flow** for each section: the Matter's **Responsible Partner**, then its **Matter Reviewer**, then its **Other Reviewers** in their stored order, each once (*Owner decision 2026-12-02*, settling §7 O2). Each must be an active Professional with a User **whose Profiles grant `prebills.review-own` or `prebills.review-edit`** (*Owner decision 2026-12-04*, §7 O11: "a lawyer is usually not able to review a Pre-bill unless they have a reviewer permission for that"); the others are left out, and the next one in the route takes their place. Whether a User holds it is read from all the Profiles they hold, not only the Active Profile, since they may switch to the reviewing one. The first in the flow is the Section Reviewer. A section with nobody in its flow has no reviewer. Only `prebills.review-edit` holders act on it, and the Pre-bill page shows it in the filter *Sem revisor*. The Other Reviewers of the Matter (`TR` §3.1) see the section under "Meus casos" but edit only if it is delegated to them or they hold `prebills.review-edit`. LegalDesk 12 also lets only the current reviewer edit (`REVJS:1794-1799`), and BackOffice does the same (`BKO/10-estados-e-regras.md:50-64`).
+Generation copies an **ordered reviewer flow** for each section: the Matter's **Matter Reviewer**, then its **Responsible Partner**, then its **Other Reviewers** in their stored order (`matter_reviewer.position`), each once (*Owner decision 2026-12-05, Q1*, reversing the 2026-12-02 order that put the Responsible Partner first; it follows SISJURI `NVL(revisor, socio_responsavel)`, `OBJ:9417`, and LegalDesk 12 `SYNC:5177`). When the Matter route gives nobody who may review, the flow comes from the next source of §3.2.1 (ADR-0060). Each must be an active Professional with a User **whose Profiles grant `prebills.review-own` or `prebills.review-edit`** (*Owner decision 2026-12-04*, §7 O11: "a lawyer is usually not able to review a Pre-bill unless they have a reviewer permission for that"); the others are left out, and the next one in the route takes their place. Whether a User holds it is read from all the Profiles they hold, not only the Active Profile, since they may switch to the reviewing one. The first in the flow is the Section Reviewer. A section with nobody in its flow has no reviewer. Only `prebills.review-edit` holders act on it, and the Pre-bill page shows it in the filter *Sem revisor*. The Other Reviewers of the Matter (`TR` §3.1) see the section under "Meus casos" but edit only if it is delegated to them or they hold `prebills.review-edit`. LegalDesk 12 also lets only the current reviewer edit (`REVJS:1794-1799`), and BackOffice does the same (`BKO/10-estados-e-regras.md:50-64`).
 
 **Who may act on a section's lines:**
 
@@ -230,6 +230,42 @@ Concluding acts on **its own section only**: SISJURI's `fnAlteraRevisaoCaso` upd
 - A User whose Professional is the Section Reviewer of any section of a Pre-bill, and whose Active Profile grants `prebills.review-own`, sees that Pre-bill, all its sections read-only and theirs editable, even without `prebills.view`. LegalDesk 12's `byRevisor` filter works this way (`LD/WebAPI/Controllers/OData/PreFaturaViewsController.cs:63-77`). Without `prebills.review-own` (and without `prebills.view` or another review Permission) the Pre-bill is not visible to them, and the menu *Pré-faturas* is hidden.
 - The Pre-bills list gets a tab **Minhas revisões**: Pre-bills with a section of mine that is not concluded. It needs `prebills.review-own` (or `prebills.review-edit`); without it the tab counts nothing.
 - Amounts still need `billing.view-amounts` (`RV` §3). Without it, a reviewer edits times, texts and states but sees no money, and Edit Total is not offered.
+
+### 3.2.1 Where a section's reviewers come from (owner decisions 2026-12-05, ADR-0060)
+
+*Decided by the product owner on 2026-12-05 (Option B of the reviewer analysis; answers Q1 to Q6).* Each item below is built by the step of §8 named in brackets.
+
+**Resolution order.** At generation each section takes its flow from the **first** source that gives at least one active Professional whose User may review (§3.2). A source whose people may all not review counts as empty, and the next one is tried:
+
+| # | Source | Flow | Reviewer Origin |
+|---|---|---|---|
+| 1 | The Matter's route | Matter Reviewer → Responsible Partner → Other Reviewers in their stored order | `matter` |
+| 2 | A child Matter's parent Matter's route (Q4) | the same, read from the parent | `parent-matter` |
+| 3 | The reviewer list of the Billing Arrangement whose Pre-bill it is (ADR-0047) | the list's order | `arrangement` |
+| 4 | The Client's Responsible Partner | one step | `client` |
+| 5 | The firm default reviewer, Tenant Setting `billing.defaultPrebillReviewerId` | one step | `firm-default` |
+| 6 | nobody | *Sem revisor* (§3.2) | `none` |
+
+- **Each source replaces the ones after it; none is appended** (Q2): the arrangement list is used instead of the Matter route, not as a final sign-off after it. *Pedir segunda revisão* (§3.2) covers a sign-off by hand.
+- **The origin is stored on the section** (`prebill_matter.reviewer_origin`, CHECK) and shown as a chip next to the reviewer ("pelo revisor do caso", "pelo caso pai", "pela regra", "pelo sócio do cliente", "pelo padrão do escritório"). Where *Cancelar e gerar de novo* copies the canceled Pre-bill's flows (§3.3), their origin goes with them.
+- **Within a source, people who may not review are left out** and the next in that source takes their place (§3.2, unchanged).
+- **Delegation, second review, next and previous** work on the copied flow, whatever its origin.
+
+**The firm default reviewer** [R2]. A Tenant Setting of type `Id`: one active Professional with a User who may review (otherwise `reviewer-not-permitted` when saving it). **It is required before the first Pre-bill Batch** (Q3): while it is unset, requesting a Pre-bill Batch, or generating a Pre-bill another way, is refused with `default-reviewer-required` ("Defina o revisor padrão de pré-faturas em Administração › Configurações antes de gerar pré-faturas"), and the Tenant Settings screen explains, next to the field, why it is needed. A saved default who later loses the Permission or leaves stays saved, and the settings screen shows a warning.
+
+**Warn, never block a section** (Q3) [R2]. Generation never skips an arrangement over reviewers. The batch's unit rows and its summary warn with the list of sections that reached nobody (Pre-bill number, Matter code), each linking to the section. The Pre-bill page keeps the filter *Sem revisor*.
+
+**The arrangement's reviewer list** [R3]. An ordered list of up to 10 Professionals on the Billing Arrangement (`billing-arrangements.md` §1.4), each an active Professional with a User who may review (422 `reviewer-not-permitted` on save, `too-many-reviewers` above 10, `duplicate-reviewer`). A saved member who later loses the Permission stays saved and is skipped at generation; the arrangement shows a warning. Changes are history rows of the arrangement.
+
+**Child Matters** (Q4) [R3]. Their own route, then the parent Matter's route, then the arrangement (which is the parent's, `billing-arrangements.md` §2 rule 16), then the Client's Responsible Partner, then the firm default. Only the direct parent is read (a child's parent is never itself a child, rule 16).
+
+**"Quem revisará a pré-fatura" on the Matter** [R4]. The Matter's billing card shows, per arrangement that covers it this month, the flow generation would copy today, with its origin and a warning for each person on the route who may not review ("Bruno não pode revisar pré-faturas: o perfil não tem a permissão"). The Responsible Partner, Matter Reviewer and Other Reviewers pickers mark people who may not review with a badge. A Matter save is never refused over Profiles (ADR-0060 §4).
+
+**Substituir revisor** [R5]. A holder of `prebills.delegate` and `matters.edit` (and `billing-arrangements.edit` for arrangement lists, `configuration.manage` for the default) replaces Professional X by Y in Matter routes (each role), arrangement lists and the firm default. Y must be an active Professional with a User who may review. A preview counts what would change per place ("12 casos como revisor do caso, 3 como outro revisor, 2 regras"), then the change runs: ≤ 500 records inline, more in the Worker in chunks of 500, each chunk one transaction with history rows. Where Y already is on a Matter route in another role, X is only removed. Open Pre-bills are not changed (their flows were copied).
+
+**A reviewer who loses the Permission or leaves** (Q6) [R6]. They stay the reviewer on record on open Pre-bills (§3.2, unchanged). New filter *Revisor sem permissão* on the Pre-bill page: sections whose current reviewer is inactive, has no User, or whose User's Profiles no longer grant `prebills.review-own` or `prebills.review-edit`. Bulk on those sections: *Passar ao próximo que pode revisar* (skips steps who may not review; a section with no such step is left and counted) and *Delegar* (§3.2). The Pre-bills list shows the same count per Pre-bill.
+
+**Pre-load** (Q5) [R7]. §6.
 
 ### 3.3 Pre-bill states and transitions
 
@@ -1052,6 +1088,23 @@ Response size budgets are asserted alongside (the bytes above).
   
   A regression fails the job.
 
+### 4.1 Reviewer resolution (§3.2.1, ADR-0060)
+
+| Table | Typical | Target / largest | Tenant in 5 years |
+|---|---|---|---|
+| `matter_reviewer` (+ `position`) | 0–2 per Matter | ≤ 20 per Matter | ≈ 600,000 (300,000 Matters) |
+| `billing_arrangement_reviewer` (arrangement, position, Professional) | 0–2 per arrangement | ≤ 10 | ≤ 4,000,000 (2,000,000 arrangements); index (`professional_id`) for *Substituir revisor* |
+| `prebill_matter.reviewer_origin` | one text column per section | | as `prebill_matter` |
+
+- **Generation, per Pre-bill** (the stress case is 25,000 sections; 500 is the target Pre-bill): Matter routes 2 queries per 500 Matters (`IMatterDirectory.ReviewersAsync`, `ORDER BY matter_id, position, professional_id`, primary key); parents' routes 2 per 500 parents, only when child Matters are present; the arrangement's list 1 query; the Client's Responsible Partner 1; the firm default 0 (`ITenantSettings`, cached); Professionals 1 per 500 distinct people; who may review 1 Identity read. ≈ 105 indexed queries for 25,000 sections, ≈ 1–2 s on PostgreSQL, inside the unit's transaction. Memory: routes ≈ 200 B per Matter, ≈ 5 MB at 25,000. No query per section.
+- **Writes:** one `prebill_reviewer` row per flow member (≈ 2 per section), batched by EF, as today.
+- **Matter save** gains no query for the order (the rows are loaded with the Matter, ≤ 20). The arrangement editor gains at most 1 query (its list, ≤ 10 rows). Budgets: the generation unit gets a `[QueryBudget("prebills.generate.reviewers")]` case (500 sections, 3 arrangements' worth of routes, child Matters included).
+- **"Quem revisará a pré-fatura":** one request per Matter page, ≤ 8 queries (the Matter's route, parent, covering arrangements this month, their lists, the Client, Professionals, who may review).
+- **Batch warnings:** the sections that reached nobody are counted while assigning (no extra query) and stored on the unit (≤ 200 listed, the rest counted).
+- **Substituir revisor:** preview = 4 counting queries on indexed `professional_id` columns (`matter`, `matter_reviewer`, `billing_arrangement_reviewer`, the setting); the change runs in chunks of 500 keyed by id (keyset, never OFFSET), ≤ 500 inline (≤ 5 s), more in the Worker.
+- **Filter *Revisor sem permissão*:** the set of Professionals who may review is read once per request (≤ a few thousand ids), then the sections filter is `reviewer_id NOT IN (…)` chunked by 500, on the existing (`prebill_id`, `reviewer_id`) index.
+- **Tests:** a Host.Api test per source of the table in §3.2.1; the query budget above; Oracle in CI.
+
 ## 5. Acceptance Examples
 
 Synthetic data. Billing Increment 6 minutes, raw rounding mode, BRL unless said. Amounts are hand-checked.
@@ -1164,7 +1217,9 @@ There are no review records to migrate: open legacy pre-bills are not migrated (
   | `PREFAT_TAMANHO_PAGINACAO_*` (`I04:4775-4787`) | dropped: UI page sizes are not settings |
   | `PREFAT_REQUERER_OBSERVACAO_AO_MARCAR_INDEVIDO` | dropped: no *indevido* state (BackOffice dropped it too, `BKO/12-decisoes.md:9`) |
 
-- **Reviewer flows** (`FAT_PREFATURA_REVISORES`): none are migrated, since they belong to the open legacy pre-bills, which are not (ADR-0055 §6). The flows of the platform's Pre-bills are copied at generation from the migrated Matter routes (Responsible Partner, Matter Reviewer, Other Reviewers), keeping only Users who may review (§3.2). So a migrated reviewer can never be dropped from a migrated flow; a route member who may not review is left out of each new flow, and a section left with nobody shows under *Sem revisor* for the billing team. *Next step* (not built; owner to confirm): the Readiness Scan, once Profiles are aligned, lists the Matters whose route has no User who may review, so the Tenant Admin fixes Profiles before the first Pre-bill Batch; a Data Issue is not used, because the record is valid and only the Profile decides.
+- **Arrangement reviewer lists** (§3.2.1, Q5; owner decision 2026-12-05): each migrated arrangement's list is seeded with LegalDesk 12's rule billing partner (`CAD_REGRA_FATURAMENTO.ID_PROFISSIONAL_RESP`, `BODDL:4123`) when that Professional was migrated, is active and has a User who may review; otherwise the list stays empty. A rerun replaces only a seeded entry, never one added on the platform. The Migration Report counts `arrangement-reviewers` seeded and skipped by reason (`professional-not-migrated`, `inactive`, `no-user`, `may-not-review`), with arrangement codes and legacy ids only (ADR-0025). Since Profiles are aligned after the Pre-load, the step can be run again once they are. The Readiness Scan counts Matters whose route has nobody who may review and how many of them the seeded list, the Client's Responsible Partner or the firm default would cover.
+- **Other Reviewers' order**: the Pre-load keeps LegalDesk 12's `ORDEM_REVISAO` (numeric values in numeric order, then other text, then none), then the legacy id, as `matter_reviewer.position`; rows added on the platform follow the migrated ones.
+- **Reviewer flows** (`FAT_PREFATURA_REVISORES`): none are migrated, since they belong to the open legacy pre-bills, which are not (ADR-0055 §6). The flows of the platform's Pre-bills are copied at generation from the migrated Matter routes (Matter Reviewer, then Responsible Partner, then the Other Reviewers in their stored order, which the Pre-load fills from `ORDEM_REVISAO`), keeping only Users who may review (§3.2, ADR-0060 §1). So a migrated reviewer can never be dropped from a migrated flow; a route member who may not review is left out of each new flow, and a section left with nobody shows under *Sem revisor* for the billing team. *Next step* (not built; owner to confirm): the Readiness Scan, once Profiles are aligned, lists the Matters whose route has no User who may review, so the Tenant Admin fixes Profiles before the first Pre-bill Batch; a Data Issue is not used, because the record is valid and only the Profile decides.
 - **Profiles:** the Readiness Scan lists, per LegalDesk 12 Profile, its `PreFaturaView` actions (`EditarTotalCaso`, `MarcarTimesheetWO`, `DelegarRevisao`, …) next to the platform Permissions that match, for the Tenant Admin (ADR-0036).
 - **Exchange rate setting:** "Data do câmbio" for migrated arrangements is `issue-date` (SISJURI's issue-date rule, `M3B` §3.4).
 
@@ -1176,7 +1231,7 @@ Product owner (each a default above; former O3 and O6 were settled by the owner'
 - **O1.** Review edits write back to the Time Entry, with cancel and regenerate keeping them, rather than staying on the line (ADR-0057 §1).
   - Legacy disagrees: SISJURI writes back at once (`REVR:1325-1330`); LegalDesk 12 classic at conclusion (`SYNC:23700-23727`); BackOffice never (`BKO/10-estados-e-regras.md:84-88`).
   - **O1b.** Does the Section Reviewer also need the per-action `time-entries.*` Permission, or nothing at all, as BackOffice (`BKO/10-estados-e-regras.md:50-64`)? Default: the per-action Permission.
-- **O2.** The reviewer flow follows LegalDesk 12 (`FAT_PREFATURA_REVISORES.ORDEM`, `PreFaturaRevisores.cs:16, 64, 97`; next and previous, `REVJS:2478, 2524`). The order proposed here (Matter Reviewer or Responsible Partner first, then Other Reviewers in their order) is an assumption: the repository shows how LegalDesk 12 walks the list, but not where the list's order is filled from (no insert into `FAT_PREFATURA_REVISORES` in `LD/Banco de dados/Oracle`). Confirm the order with a LegalDesk 12 user.
+- **O2.** **Answered 2026-12-05 (owner, ADR-0060):** Matter Reviewer, then Responsible Partner, then Other Reviewers in their stored order, with the fallbacks of §3.2.1. The original question follows, for history. The reviewer flow follows LegalDesk 12 (`FAT_PREFATURA_REVISORES.ORDEM`, `PreFaturaRevisores.cs:16, 64, 97`; next and previous, `REVJS:2478, 2524`). The order proposed here (Matter Reviewer or Responsible Partner first, then Other Reviewers in their order) is an assumption: the repository shows how LegalDesk 12 walks the list, but not where the list's order is filled from (no insert into `FAT_PREFATURA_REVISORES` in `LD/Banco de dados/Oracle`). Confirm the order with a LegalDesk 12 user.
 - **O4.** Concluding a section marks its Pending entries Reviewed (`SYNC:32675-32676, 23088`).
 - **O5.** The built-in grants of §3.13, notably Faturista with `review-edit`, `lower-total`, `forward` and the time-entry review actions.
 - **O7.** A write-off stands after the Pre-bill is canceled. BackOffice keeps "não cobrável" on cancel (`BKO/10-estados-e-regras.md:77-82`) but has no write-off release yet (`BKO/09-wo.md:9-27`).
@@ -1318,3 +1373,13 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
 13. **Instructions and invoice texts; cancel and regenerate carries review work** *(feature)*. Example 11 (rest).
 14. **Forward, request adjustment, recall, Atualizar / Manter valores** *(feature)*: `prebills.forward`, the guards, valuation freeze and thaw. Example 10. *Partly shipped (2026-12-03) with invoices.md plan step 3a (§3.4.2):* `prebills.forward`, *Encaminhar para minuta* (from *Revisada* ±, refused `recalculating` and `values-changed`), *Recolher* to *Em ajuste* with an instruction and *Retornar à revisão*, locking 2 then every section; forward *para faturar*, *Solicitar ajuste* by a Section Reviewer, valuation freeze and thaw and *Atualizar / Manter valores* stay here.
 15. **Exchange rate at issue** *(feature, milestone 5, with the Draft Invoice / Invoice slices)*: arrangement "Data do câmbio" (list fields), `billing.exchangeRateAgeWarningDays`, the issue dialog, the recompute with caps re-reserved. Example 7.
+
+**Reviewer resolution (ADR-0060, §3.2.1), owner decisions 2026-12-05.** Each step ships both migrations, its guide sections in pt-BR, en and es, tour steps, budgets and e2e.
+
+- **R1. Ordered Other Reviewers and the Q1 order** *(fix)*: `matter_reviewer.position`, read in order everywhere; the Pre-load keeps the legacy order; the Matter editor reorders them; flows put the Matter Reviewer first. This Spec section and ADR-0060.
+- **R2. The fallback chain and the firm default** *(feature)*: Client's Responsible Partner and firm default steps, `billing.defaultPrebillReviewerId` required before the first batch (`default-reviewer-required`), `reviewer_origin` and its chip, batch warnings, demo seed with no *Sem revisor* sections.
+- **R3. The arrangement's reviewer list** *(feature)*: table, API, 422 for ineligible people, *Revisão* tab, the arrangement and parent-Matter steps.
+- **R4. "Quem revisará a pré-fatura" on the Matter** *(feature)*, with the pickers' badges.
+- **R5. Substituir revisor** *(feature)*, with a preview.
+- **R6. Filter *Revisor sem permissão* and bulk move** *(feature)*.
+- **R7. Readiness Scan counts and Pre-load seeding** *(feature)*.

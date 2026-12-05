@@ -588,13 +588,20 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(60)")
                         .HasColumnName("LEGACY_SOURCE");
 
+                    b.Property<int>("Position")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("POSITION");
+
                     b.HasKey("MatterId", "ProfessionalId")
                         .HasName("PK_MATTER_REVIEWER");
 
                     b.HasIndex("ProfessionalId")
                         .HasDatabaseName("IX_MATTER_REVIEWER_PROFESSIONAL_ID1");
 
-                    b.ToTable("MATTER_REVIEWER", (string)null);
+                    b.ToTable("MATTER_REVIEWER", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MATTER_REVIEWER_POSITION", "POSITION BETWEEN 0 AND 9999");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterSearchTerm", b =>

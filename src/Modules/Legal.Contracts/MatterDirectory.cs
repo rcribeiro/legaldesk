@@ -21,7 +21,7 @@ public interface IMatterDirectory
 
     /// <summary>
     /// Who reviews these Matters' time now (ADR-0053 §3, the Matter route): the Responsible Partner, the Matter Reviewer and the
-    /// Other Reviewers, read from the Matters themselves (one query on <c>matter</c> and one on <c>matter_reviewer</c> per 500
+    /// Other Reviewers (in their stored order), read from the Matters themselves (one query on <c>matter</c> and one on <c>matter_reviewer</c> per 500
     /// Matters). Authorization of review actions reads this, never a read model. Ids that are no Matter are left out.
     /// </summary>
     Task<IReadOnlyDictionary<Guid, MatterReviewers>> ReviewersAsync(IReadOnlyCollection<Guid> matterIds, CancellationToken cancellationToken);
@@ -101,6 +101,30 @@ public sealed record MatterReviewers(
         foreach (var other in OtherReviewerIds.Where(o => o != ResponsiblePartnerId && o != ReviewerProfessionalId).Distinct())
         {
             yield return (other, MatterReviewRole.Other);
+        }
+    }
+
+    /// <summary>
+    /// The order a Pre-bill section's reviewer flow follows on this route (docs/specs/prebill-review.md §3.2; owner decision
+    /// 2026-12-05, Q1, reversing 2026-12-02): the Matter Reviewer, then the Responsible Partner, then the Other Reviewers in their
+    /// stored order, each once. SISJURI's section reviewer is <c>NVL(revisor, socio_responsavel)</c> and LegalDesk 12 fills its
+    /// Matter Reviewer the same way, so the Matter Reviewer comes first.
+    /// </summary>
+    public IEnumerable<Guid> PrebillFlowOrder()
+    {
+        if (ReviewerProfessionalId is { } reviewer)
+        {
+            yield return reviewer;
+        }
+
+        if (ResponsiblePartnerId is { } responsible && responsible != ReviewerProfessionalId)
+        {
+            yield return responsible;
+        }
+
+        foreach (var other in OtherReviewerIds.Where(o => o != ResponsiblePartnerId && o != ReviewerProfessionalId).Distinct())
+        {
+            yield return other;
         }
     }
 }
