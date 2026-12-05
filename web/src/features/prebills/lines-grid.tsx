@@ -1413,7 +1413,7 @@ export function LinesGrid({
         )}
         <div className="ml-auto flex items-center gap-1">
           {narrow && (
-            <span className="hidden text-xs text-muted-foreground xl:inline" data-testid="lines-narrow">
+            <span className="sr-only" data-testid="lines-narrow">
               {pm.narrowColumns}
             </span>
           )}
@@ -1423,7 +1423,8 @@ export function LinesGrid({
               size="sm"
               aria-pressed={panel.open}
               aria-controls="workspace-detail-panel"
-              title={pm.toggleHint}
+              aria-label={pm.toggle}
+              title={narrow ? `${pm.toggleHint}. ${pm.narrowColumns}` : pm.toggleHint}
               onClick={panel.onToggle}
               data-testid="lines-details"
               data-tour="lines-details"

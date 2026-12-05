@@ -197,46 +197,43 @@ function SectionPayors({
   };
   return (
     <div className="flex flex-col gap-2">
-      <table className="w-full text-sm" data-testid="prebill-payor-amounts">
-        <thead>
-          <tr className="text-xs text-muted-foreground">
-            <th className="text-left font-normal">{m.payorsTitle}</th>
-            <th className="text-right font-normal">{m.share}</th>
-            {amounts && <th className="text-right font-normal">{m.gross}</th>}
-            {amounts && <th className="text-right font-normal">{m.discounts}</th>}
-            {amounts && <th className="text-right font-normal">{m.net}</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {pages.items.map((row) => (
-            <tr key={row.payorId} className="align-top">
-              <td>
-                {payorLabel(row, (n) => format(m.payorN, { n: String(n) }))}
-                {officeOf(row.billingOfficeId) && (
-                  <span className="block text-xs text-muted-foreground" data-testid="case-payor-office">
-                    {p.billingOffice}: {officeOf(row.billingOfficeId)}
-                  </span>
-                )}
-                {row.discountLines.length > 0 && (
-                  <DiscountList
-                    lines={row.discountLines}
-                    m={m}
-                    format={format}
-                    number={number}
-                    amount={amounts ? amount : null}
-                  />
-                )}
-              </td>
-              <td className="text-right tabular-nums">
+      {/* One block per Payor: the panel is narrow, so the amounts sit under the name instead of in five columns. */}
+      <ul className="flex flex-col divide-y divide-border" data-testid="prebill-payor-amounts">
+        {pages.items.map((row) => (
+          <li key={row.payorId} className="py-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="min-w-0 font-medium">{payorLabel(row, (n) => format(m.payorN, { n: String(n) }))}</span>
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 {row.share === null ? "—" : `${number(row.share, row.share % 1 === 0 ? 0 : 2)}%`}
-              </td>
-              {amounts && <td className="text-right tabular-nums">{amount(row.gross)}</td>}
-              {amounts && <td className="text-right tabular-nums">{amount(row.discounts)}</td>}
-              {amounts && <td className="text-right tabular-nums">{amount(row.net)}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </span>
+            </div>
+            {officeOf(row.billingOfficeId) && (
+              <p className="text-xs text-muted-foreground" data-testid="case-payor-office">
+                {p.billingOffice}: {officeOf(row.billingOfficeId)}
+              </p>
+            )}
+            {amounts && (
+              <dl className="mt-0.5 grid grid-cols-[auto_1fr] gap-x-3 text-xs">
+                <dt className="text-muted-foreground">{m.gross}</dt>
+                <dd className="text-right tabular-nums">{amount(row.gross)}</dd>
+                <dt className="text-muted-foreground">{m.discounts}</dt>
+                <dd className="text-right tabular-nums">{amount(row.discounts)}</dd>
+                <dt className="text-muted-foreground">{m.net}</dt>
+                <dd className="text-right font-semibold tabular-nums">{amount(row.net)}</dd>
+              </dl>
+            )}
+            {row.discountLines.length > 0 && (
+              <DiscountList
+                lines={row.discountLines}
+                m={m}
+                format={format}
+                number={number}
+                amount={amounts ? amount : null}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
       {pages.error && <p className="text-sm text-destructive">{m.partError}</p>}
       {pages.hasMore && (
         <Button variant="outline" size="sm" className="self-start" disabled={pages.loading} onClick={pages.more}>

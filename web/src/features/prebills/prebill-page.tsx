@@ -173,7 +173,9 @@ export function PrebillPage() {
   const [dialog, setDialog] = useState<"cancel" | "regenerate" | "retry" | null>(null);
   const [regenerateKey] = useState(() => crypto.randomUUID());
   const [retry, setRetry] = useState<string | null>(null);
-  const [navHidden, setNavHidden] = useState(false);
+  // null: the navigator follows the screen (hidden while the detail panel is open below 1500 px, so the grid keeps its width);
+  // true/false once the User hides or shows it ([ or the menu button).
+  const [navChoice, setNavChoice] = useState<boolean | null>(null);
   const [navDrawer, setNavDrawer] = useState(false);
   // The detail panel (§2.4): remembered per User; unset, open on wide screens. Its Lançamento tab is filled by the grid (a portal).
   const wide = useWide();
@@ -181,6 +183,7 @@ export function PrebillPage() {
   const panelOpen = panelPreference === "on" || (panelPreference !== "off" && wide);
   const [panelTab, setPanelTab] = useState<PanelTab>("line");
   const [lineHost, setLineHost] = useState<HTMLDivElement | null>(null);
+  const navHidden = navChoice ?? (panelOpen && !wide);
   const togglePanel = () => preferences.set(DETAIL_PANEL_PREFERENCE, panelOpen ? "off" : "on");
   const autoAdvance = preferences.values[AUTO_ADVANCE_PREFERENCE] !== "off";
   const singleKeys = preferences.values[SINGLE_KEY_PREFERENCE] !== "off";
@@ -281,7 +284,7 @@ export function PrebillPage() {
         if (target.closest("[role=dialog]") && !target.closest("#workspace-nav-drawer")) return;
         e.preventDefault();
         if (window.matchMedia?.("(min-width: 1024px)").matches === false) toggleDrawer(!navDrawer);
-        else setNavHidden((h) => !h);
+        else setNavChoice(!navHidden);
       }
     }
     window.addEventListener("keydown", onKeys, true);
@@ -704,7 +707,7 @@ export function PrebillPage() {
             variant="ghost"
             size="sm"
             className="mb-1 hidden lg:inline-flex"
-            onClick={() => setNavHidden((h) => !h)}
+            onClick={() => setNavChoice(!navHidden)}
             aria-pressed={!navHidden}
             title={navHidden ? w.toggleNavShow : w.toggleNavHide}
             aria-label={navHidden ? w.toggleNavShow : w.toggleNavHide}
