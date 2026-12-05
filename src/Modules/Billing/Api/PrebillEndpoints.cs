@@ -55,14 +55,32 @@ internal static class PrebillEndpoints
             .RequireAuthorization().AddEndpointFilter(Visible);
         // The review workspace's navigator (prebill-review-ux-v2 §2.1, §11): keyset pages of ≤ 400 sections, compact; the first
         // carries the whole Pre-bill's counts. segment = mine | open | done | all; q searches code, title and Client.
-        prebills.MapGet("/{id:guid}/sections/nav", async (Guid id, int? after, string? segment, string? q, PrebillService service, HttpContext http, CancellationToken ct) =>
-            await service.NavigatorAsync(id, await ActorAsync(http), ct, after, segment, q) is { } nav ? Results.Ok(nav) : Results.NotFound())
+        // sort and f (ux-v2 §6 "Other grids"): the list grammar over the section columns, client and partner through the Matter
+        // directory; cursor goes on from a sorted or filtered page.
+        prebills.MapGet("/{id:guid}/sections/nav", async (Guid id, int? after, string? segment, string? q, string? sort, string[]? f, string? cursor,
+            PrebillService service, HttpContext http, CancellationToken ct) =>
+        {
+            var actor = await ActorAsync(http);
+            var query = PrebillService.ParseNavQuery(sort, f, cursor, actor.Can(PrebillService.ViewAmounts), out var problems);
+            if (query is null)
+            {
+                return ListResults.Problems(problems);
+            }
+
+            return await service.NavigatorAsync(id, actor, ct, after, segment, q, query) is { } nav ? Results.Ok(nav) : Results.NotFound();
+        })
             .RequireAuthorization().AddEndpointFilter(Visible);
         prebills.MapGet("/{id:guid}/matters/{matterId:guid}", async (Guid id, Guid matterId, PrebillService service, HttpContext http, CancellationToken ct) =>
             await service.SectionAsync(id, matterId, await ActorAsync(http), ct) is { } section ? Results.Ok(section) : Results.NotFound())
             .RequireAuthorization().AddEndpointFilter(Visible);
-        prebills.MapGet("/{id:guid}/matters/{matterId:guid}/payors", async (Guid id, Guid matterId, string? after, PrebillService service, HttpContext http, CancellationToken ct) =>
-            Read(await service.SectionPayorsAsync(id, matterId, after, await ActorAsync(http), ct)))
+        prebills.MapGet("/{id:guid}/matters/{matterId:guid}/payors", async (Guid id, Guid matterId, string? after, string? sort, string[]? f,
+            PrebillService service, HttpContext http, CancellationToken ct) =>
+        {
+            var actor = await ActorAsync(http);
+            return PrebillService.SectionPayorFieldsFor(actor.Can(PrebillService.ViewAmounts)).TryParse(sort, f, out var criteria, out var problems)
+                ? Read(await service.SectionPayorsAsync(id, matterId, after, actor, ct, criteria))
+                : ListResults.Problems(problems);
+        })
             .RequireAuthorization().AddEndpointFilter(Visible);
         prebills.MapGet("/{id:guid}/payors", async (Guid id, string? sort, string? dir, string? after, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
             Read(await service.PayorsAsync(id, sort, dir, after, pageSize ?? PrebillService.PayorsPage, await ActorAsync(http), ct)))
@@ -73,8 +91,13 @@ internal static class PrebillEndpoints
         prebills.MapGet("/{id:guid}/payors/{position:int}/matters", async (Guid id, int position, string? after, PrebillService service, HttpContext http, CancellationToken ct) =>
             Read(await service.PayorMattersAsync(id, position, after, await ActorAsync(http), ct)))
             .RequireAuthorization().AddEndpointFilter(Visible);
-        prebills.MapGet("/{id:guid}/professionals", async (Guid id, string? after, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
-            Read(await service.ProfessionalsAsync(id, after, pageSize ?? 50, await ActorAsync(http), ct)))
+        prebills.MapGet("/{id:guid}/professionals", async (Guid id, string? after, int? pageSize, string? sort, string[]? f, PrebillService service, HttpContext http, CancellationToken ct) =>
+        {
+            var actor = await ActorAsync(http);
+            return PrebillService.ProfessionalFieldsFor(actor.Can(PrebillService.ViewAmounts)).TryParse(sort, f, out var criteria, out var problems)
+                ? Read(await service.ProfessionalsAsync(id, after, pageSize ?? 50, actor, ct, criteria))
+                : ListResults.Problems(problems);
+        })
             .RequireAuthorization().AddEndpointFilter(Visible);
         prebills.MapPost("/{id:guid}/cancel", async (Guid id, CancelPrebillRequest request, PrebillService service, HttpContext http, CancellationToken ct) =>
             await service.CancelAsync(id, request.Version ?? 0, request.Reason, await ActorAsync(http), ct) switch

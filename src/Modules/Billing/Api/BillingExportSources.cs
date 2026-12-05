@@ -246,7 +246,14 @@ internal sealed class PrebillProfessionalExportSource(Application.Prebills.Prebi
         }
 
         var amounts = actor.Can(Application.Prebills.PrebillService.ViewAmounts);
-        var rows = (await prebills.ProfessionalRowsAsync(prebillId.Value, amounts, cancellationToken))?.Rows ?? [];
+        // The tab's sort and filter (psort, pf on the screen), so the file holds the rows the User sees (ux-v2 §6 "Other grids").
+        if (!Application.Prebills.PrebillService.ProfessionalFieldsFor(amounts).TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems))
+        {
+            return ListExportPlan.Invalid(problems);
+        }
+
+        var all = await prebills.ProfessionalRowsAsync(prebillId.Value, amounts, cancellationToken);
+        var rows = all is { } found ? Application.Prebills.PrebillService.ArrangeProfessionals(found, criteria, amounts).Rows : [];
         return new(ListExport.Of(rows.Count, () => rows.ToAsyncEnumerable(), [
             ("category", r => r.CategoryName), ("initials", r => r.Initials), ("professional_name", r => r.Name),
             ("rate", r => r.Rate), ("rate_currency", r => r.RateCurrency), ("lines", r => r.Lines),

@@ -5,7 +5,15 @@ import { useApiClient } from "@/api/http";
 import { navCounts, type NavCounts, type NavRow, type NavSegment, type SectionNav } from "./api";
 
 /** The rows of one server-filtered list (a large Pre-bill): its segment and search, the pages read so far, where to go on. */
-type ServerList = { key: string; items: NavRow[]; reviewers: SectionNav["reviewers"]; next: number | null };
+type ServerList = {
+  key: string;
+  items: NavRow[];
+  reviewers: SectionNav["reviewers"];
+  clients: NonNullable<SectionNav["clients"]>;
+  next: number | null;
+  /** A sorted or filtered list goes on with the server's cursor instead of a position. */
+  cursor: string | null;
+};
 
 export type SectionNavState = {
   /** The Pre-bill's first answer (every section when it fits in one page), patched by acts and edits; null while loading. */
@@ -15,8 +23,10 @@ export type SectionNavState = {
   partial: boolean;
   /** On a large Pre-bill, the segment's (and search's) rows read so far, in position order; null otherwise. */
   serverRows: NavRow[] | null;
-  /** The reviewers named by every row shown. */
+  /** The reviewers and Responsible Partners named by every row shown. */
   reviewers: SectionNav["reviewers"];
+  /** The Clients named by every row shown. */
+  clients: NonNullable<SectionNav["clients"]>;
   /** The whole Pre-bill's segment counts and the User's progress. */
   counts: NavCounts | null;
   /** Whether more rows follow on the server (a large Pre-bill). */
@@ -32,13 +42,16 @@ export type SectionNavState = {
  * Pre-bill of up to 400, and the screen then counts, sorts and searches in the browser. A larger Pre-bill answers with its first
  * page, a `next` position and the whole Pre-bill's counts: then each segment and search is asked of the server, and the list grows
  * one keyset page at a time as the User scrolls (never OFFSET, ADR-0048), so the browser holds only what was shown.
- * `version` reads everything again (after an act that the answer alone cannot describe).
+ * `version` reads everything again (after an act that the answer alone cannot describe). `columns` is the navigator's sort and
+ * filter as API parameters (`sort=…&f=…`, ux-v2 §6 "Other grids"): on a large Pre-bill the server applies them; up to 400 sections
+ * the browser does (nav-query.ts) and they are not sent.
  */
 export function useSectionNav(
   prebillId: string,
   version: number,
   segment: NavSegment,
   search: string,
+  columns = "",
 ): SectionNavState {
   const api = useApiClient();
   const [nav, setNav] = useState<SectionNav | null>(null);
@@ -68,18 +81,26 @@ export function useSectionNav(
     const t = setTimeout(() => setQuery(search.trim()), 300);
     return () => clearTimeout(t);
   }, [search]);
-  const key = `${segment}|${query}|${read}`;
-  const plainAll = segment === "all" && query === "";
+  const key = `${segment}|${query}|${columns}|${read}`;
+  const plainAll = segment === "all" && query === "" && columns === "";
 
   // A segment or a search on a large Pre-bill: its first page from the server.
   useEffect(() => {
     if (!partial || plainAll) return;
     const controller = new AbortController();
-    const params = new URLSearchParams({ segment });
+    const params = new URLSearchParams(columns);
+    params.set("segment", segment);
     if (query) params.set("q", query);
     void api.get<SectionNav>(`${base}?${params}`, controller.signal).then((r) => {
       if (controller.signal.aborted || !r.ok) return;
-      setList({ key, items: r.data.items, reviewers: r.data.reviewers, next: r.data.next ?? null });
+      setList({
+        key,
+        items: r.data.items,
+        reviewers: r.data.reviewers,
+        clients: r.data.clients ?? [],
+        next: r.data.next ?? null,
+        cursor: r.data.cursor ?? null,
+      });
     });
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the key names segment, query and the answer read
@@ -93,15 +114,25 @@ export function useSectionNav(
         : list?.key === key
           ? list
           : plainAll && nav
-            ? { key, items: nav.items, reviewers: nav.reviewers, next: nav.next ?? null }
+            ? {
+                key,
+                items: nav.items,
+                reviewers: nav.reviewers,
+                clients: nav.clients ?? [],
+                next: nav.next ?? null,
+                cursor: null,
+              }
             : null,
     [partial, list, key, plainAll, nav],
   );
 
   const loadMore = useCallback(() => {
-    if (!current || current.next === null || loadingMore) return;
+    if (!current || (current.next === null && current.cursor === null) || loadingMore) return;
     setLoadingMore(true);
-    const params = new URLSearchParams({ segment, after: String(current.next) });
+    const params = new URLSearchParams(columns);
+    params.set("segment", segment);
+    if (current.cursor !== null) params.set("cursor", current.cursor);
+    else params.set("after", String(current.next));
     if (query) params.set("q", query);
     const from = current;
     void api.get<SectionNav>(`${base}?${params}`).then((r) => {
@@ -111,15 +142,18 @@ export function useSectionNav(
         const at = l?.key === from.key ? l : from;
         if (at.key !== from.key) return l;
         const known = new Set(at.reviewers.map((x) => x.id));
+        const knownClients = new Set(at.clients.map((x) => x.id));
         return {
           ...at,
           items: [...at.items, ...r.data.items],
           reviewers: [...at.reviewers, ...r.data.reviewers.filter((x) => !known.has(x.id))],
+          clients: [...at.clients, ...(r.data.clients ?? []).filter((x) => !knownClients.has(x.id))],
           next: r.data.next ?? null,
+          cursor: r.data.cursor ?? null,
         };
       });
     });
-  }, [api, base, current, loadingMore, segment, query]);
+  }, [api, base, current, loadingMore, segment, query, columns]);
 
   const me = nav?.me ?? null;
   const patch = useCallback(
@@ -141,8 +175,9 @@ export function useSectionNav(
     partial,
     serverRows: current ? current.items : null,
     reviewers: current ? current.reviewers : (nav?.reviewers ?? []),
+    clients: current ? current.clients : (nav?.clients ?? []),
     counts,
-    more: current !== null && current.next !== null,
+    more: current !== null && (current.next !== null || current.cursor !== null),
     loadingMore,
     loadMore,
     patch,

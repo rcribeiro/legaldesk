@@ -1,3 +1,6 @@
+import { GridFilter } from "@/components/list/grid-filter";
+import type { FilterField } from "@/components/list/list-query";
+import { SortButton } from "@/components/list/sort-filter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { entryLabel, type ReferenceEntryPage } from "@/features/reference-lists/reference-lists";
@@ -16,6 +19,7 @@ import {
 import { InstructionsPanel } from "./instructions";
 import { prebillMessages, type PrebillMessages } from "./messages";
 import { panelMessages } from "./panel-messages";
+import { useGridQuery } from "./grid-query";
 import { useGet } from "./use-get";
 import { useAppendPages } from "./use-keyset";
 
@@ -171,25 +175,76 @@ function DiscountList({
   );
 }
 
-/** Each Payor's part of this Matter: the first 50 came with the section; *Carregar mais* asks the server for the next 50. */
-function SectionPayors({
-  path,
-  first,
-  amounts,
-  amount,
-}: {
+/**
+ * Each Payor's part of this Matter: the first 50 came with the section; *Carregar mais* asks the server for the next 50. With two
+ * Payors or more they sort by Pagador, Parcela or Líquido and filter by those and the billing office (ux-v2 §6 "Other grids"): the
+ * server orders every Payor of the Pre-bill and pages them (`ysort`, `yf` in the address).
+ */
+function SectionPayors(props: {
   path: string;
   first: PrebillSectionDetail["payors"];
   amounts: boolean;
   amount: (value: number | null) => string;
 }) {
+  const view = useGridQuery("y");
+  // A new view starts again from its first page (the pages read so far belong to the old one).
+  return (
+    <SectionPayorList
+      key={view.api}
+      {...props}
+      path={view.active ? `${props.path}?${view.api}` : props.path}
+      first={view.active ? undefined : props.first}
+      view={view}
+    />
+  );
+}
+
+function SectionPayorList({
+  path,
+  first,
+  amounts,
+  amount,
+  view,
+}: {
+  path: string;
+  first: PrebillSectionDetail["payors"] | undefined;
+  amounts: boolean;
+  amount: (value: number | null) => string;
+  view: ReturnType<typeof useGridQuery>;
+}) {
   const { m, format, number, locale } = useI18n(prebillMessages);
   const { m: p } = useI18n(panelMessages);
   const pages = useAppendPages<PrebillSectionPayor>(path, first);
-  // The billing offices' names: a firm has a few dozen offices, read once and only when a Payor names one.
+  // The billing offices' names: a firm has a few dozen offices, read once and only when a Payor names one (or the filter does).
   const offices = useGet<ReferenceEntryPage>(
-    pages.items.some((x) => x.billingOfficeId) ? "/api/reference-lists/offices?pageSize=100&sort=name" : null,
+    pages.items.some((x) => x.billingOfficeId) || view.conditions.some((c) => c.field === "billingOffice")
+      ? "/api/reference-lists/offices?pageSize=100&sort=name"
+      : null,
   );
+  const officeEntries = offices.status === "ok" ? offices.data.items : [];
+  // Sorting and filtering make sense with two Payors or more (or once a view is set, so it can be undone).
+  const several = pages.items.length > 1 || pages.hasMore || view.active;
+  const fields: FilterField[] = [
+    { key: "payor", label: p["payorSort.payor"], type: "text" },
+    { key: "share", label: p["payorFilter.share"], type: "number" },
+    ...(officeEntries.length > 0
+      ? [
+          {
+            key: "billingOffice",
+            label: p.billingOffice,
+            type: "reference" as const,
+            nullable: true,
+            options: officeEntries.map((o) => ({ value: o.id, label: entryLabel(o, locale) })),
+          },
+        ]
+      : []),
+    ...(amounts ? [{ key: "net", label: p["payorFilter.net"], type: "number" as const }] : []),
+  ];
+  const columns = [
+    { field: "payor", label: p["payorSort.payor"] },
+    { field: "share", label: p["payorSort.share"] },
+    ...(amounts ? [{ field: "net", label: p["payorSort.net"] }] : []),
+  ];
   const officeOf = (id: string | null | undefined) => {
     if (!id) return null;
     const entry = offices.status === "ok" ? offices.data.items.find((o) => o.id === id) : undefined;
@@ -197,6 +252,34 @@ function SectionPayors({
   };
   return (
     <div className="flex flex-col gap-2">
+      {several && (
+        <div className="flex flex-col gap-1" data-tour="section-payors-view">
+          <div
+            role="group"
+            aria-label={p.payorSortLabel}
+            className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground"
+            data-testid="payor-sort"
+          >
+            <span aria-hidden>{p.payorSortLabel}:</span>
+            {columns.map((col) => (
+              <SortButton
+                key={col.field}
+                field={col.field}
+                label={col.label}
+                sort={view.sort}
+                onSort={view.setSort}
+                className="font-normal"
+              />
+            ))}
+          </div>
+          <GridFilter compact fields={fields} conditions={view.conditions} onChange={view.setConditions} />
+        </div>
+      )}
+      {!pages.loading && pages.items.length === 0 && view.active && (
+        <p className="text-xs text-muted-foreground" data-testid="payors-empty-filter">
+          {p.payorsEmptyFilter}
+        </p>
+      )}
       {/* One block per Payor: the panel is narrow, so the amounts sit under the name instead of in five columns. */}
       <ul className="flex flex-col divide-y divide-border" data-testid="prebill-payor-amounts">
         {pages.items.map((row) => (

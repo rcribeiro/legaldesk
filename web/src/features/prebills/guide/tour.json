@@ -194,14 +194,40 @@
         {
           "target": "[data-tour='workspace-nav-search']",
           "title": {
-            "pt-BR": "Buscar e ordenar",
-            "en": "Search and sort",
-            "es": "Buscar y ordenar"
+            "pt-BR": "Buscar",
+            "en": "Search",
+            "es": "Buscar"
           },
           "body": {
-            "pt-BR": "Ache um caso pelo código, pelo título ou pelo cliente. Logo abaixo, ordene por código, valor ou linhas.",
-            "en": "Find a matter by number, title or client. Just below, sort by number, amount or lines.",
-            "es": "Encuentra un asunto por código, título o cliente. Justo abajo, ordena por código, valor o líneas."
+            "pt-BR": "Ache um caso pelo código, pelo título ou pelo cliente.",
+            "en": "Find a matter by number, title or client.",
+            "es": "Encuentra un asunto por código, título o cliente."
+          }
+        },
+        {
+          "target": "[data-tour='workspace-nav-sort']",
+          "title": {
+            "pt-BR": "Ordenar os casos",
+            "en": "Sort the matters",
+            "es": "Ordenar los asuntos"
+          },
+          "body": {
+            "pt-BR": "Clique numa coluna para ordenar por ela; de novo inverte, e a terceira vez volta à ordem da pré-fatura. Shift+clique junta mais uma coluna, como no LegalDesk 12.",
+            "en": "Click a column to sort by it; click again to reverse, and a third time to go back to the pre-bill's order. Shift+click adds another column.",
+            "es": "Haz clic en una columna para ordenar por ella; otra vez invierte, y la tercera vuelve al orden de la prefactura. Shift+clic suma otra columna."
+          }
+        },
+        {
+          "target": "[data-tour='workspace-nav-filter']",
+          "title": {
+            "pt-BR": "Filtrar os casos",
+            "en": "Filter the matters",
+            "es": "Filtrar los asuntos"
+          },
+          "body": {
+            "pt-BR": "Filtrar mostra só os casos de um cliente, de um sócio responsável, de um revisor, numa situação, com lançamentos editados ou numa faixa de valor. Cada condição vira um chip; Todos os casos segue o filtro.",
+            "en": "Filter shows only the matters of a client, responsible partner or reviewer, in a status, with edited entries or in an amount range. Each condition becomes a chip; All matters follows the filter.",
+            "es": "Filtrar muestra solo los asuntos de un cliente, socio responsable o revisor, en una situación, con registros editados o en un rango de valor. Cada condición se vuelve un chip; Todos los asuntos sigue el filtro."
           }
         },
         {
@@ -395,6 +421,20 @@
             "pt-BR": "Na aba Profissionais: categoria, valor-hora, horas trabalhadas e revisadas, o valor de cada uma e a parte de cada profissional no total, com a linha de total da pré-fatura inteira.",
             "en": "On the Timekeepers tab: classification, rate, hours worked and billable hours, the amount of each and each timekeeper's share of the total, with a total row for the whole pre-bill.",
             "es": "En la pestaña Profesionales: categoría, tarifa, horas trabajadas y facturables, el importe de cada una y la parte de cada profesional en el total, con la fila de total de toda la prefactura."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='prebill-professionals-filter']",
+          "title": {
+            "pt-BR": "Filtrar e ordenar profissionais",
+            "en": "Filter and sort timekeepers",
+            "es": "Filtrar y ordenar profesionales"
+          },
+          "body": {
+            "pt-BR": "Clique no nome de uma coluna para ordenar; Filtrar mostra só os profissionais que atendem às condições, e a linha de total passa a somar só eles.",
+            "en": "Click a column name to sort; Filter shows only the timekeepers that meet the conditions, and the total row then adds up only those.",
+            "es": "Haz clic en el nombre de una columna para ordenar; Filtrar muestra solo los profesionales que cumplen las condiciones, y la fila de total suma solo esos."
           },
           "optional": true
         },
@@ -767,6 +807,20 @@
             "pt-BR": "Os totais do caso, os descontos, a parte de cada pagador e o escritório que fatura para ele, o fluxo de revisão e as instruções e o texto da fatura do caso.",
             "en": "The matter's totals, discounts, each payor's part and the office that bills it, the review route, and the matter's instructions and invoice text.",
             "es": "Los totales del asunto, los descuentos, la parte de cada pagador y la oficina que le factura, el flujo de revisión y las instrucciones y el texto de la factura del asunto."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='section-payors-view']",
+          "title": {
+            "pt-BR": "Ordenar e filtrar pagadores",
+            "en": "Sort and filter payors",
+            "es": "Ordenar y filtrar pagadores"
+          },
+          "body": {
+            "pt-BR": "Com dois pagadores ou mais, ordene por pagador, parcela ou líquido e filtre por eles ou pelo escritório faturador.",
+            "en": "With two payors or more, sort by payor, share or net and filter by them or the billing office.",
+            "es": "Con dos pagadores o más, ordena por pagador, porcentaje o neto y filtra por ellos o por la oficina de facturación."
           },
           "optional": true
         },

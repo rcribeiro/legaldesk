@@ -13,6 +13,7 @@ import {
   type SectionNav,
   type SectionReview,
 } from "./api.ts";
+import { navArrange, navFields, navNames } from "./nav-query.ts";
 
 /** Synthetic sections: A (mine, open), B (someone else's), C (mine, open, bigger), D (concluded, done by me). */
 function row(code: string, position: number, extra: Partial<NavRow> = {}): NavRow {
@@ -40,30 +41,32 @@ const items = [
   row("D", 4, { state: "Concluded", reviewerId: "me", mine: "done" }),
 ];
 const nav: SectionNav = { items, reviewers: [], me: "me" };
+/** The largest first by one column (a header clicked twice), ties in section order. */
+const by = (field: string) => navArrange([{ field, descending: true }], [], navFields(navNames([], [])));
 
 test("the navigator's segments, search (accents ignored) and sorts", () => {
   assert.deepEqual(
-    navList(items, "mine", "", "code").map((r) => r.matterId),
+    navList(items, "mine", "").map((r) => r.matterId),
     ["A", "C"],
   );
   assert.deepEqual(
-    navList(items, "open", "", "code").map((r) => r.matterId),
+    navList(items, "open", "").map((r) => r.matterId),
     ["A", "B", "C"],
   );
   assert.deepEqual(
-    navList(items, "done", "", "code").map((r) => r.matterId),
+    navList(items, "done", "").map((r) => r.matterId),
     ["D"],
   );
   assert.deepEqual(
-    navList(items, "all", "CASO B acao", "code").map((r) => r.matterId),
+    navList(items, "all", "CASO B acao").map((r) => r.matterId),
     ["B"],
   );
   assert.deepEqual(
-    navList(items, "all", "", "net").map((r) => r.matterId),
+    navList(items, "all", "", by("net")).map((r) => r.matterId),
     ["D", "C", "B", "A"],
   );
   assert.deepEqual(
-    navList(items, "all", "", "lines").map((r) => r.matterId),
+    navList(items, "all", "", by("lines")).map((r) => r.matterId),
     ["C", "D", "B", "A"],
   );
 });
@@ -73,7 +76,7 @@ test("my progress counts the sections I have a part in", () => {
 });
 
 test("after concluding, the next own section in the list's order opens; none left gives null", () => {
-  const list = navList(items, "all", "", "code");
+  const list = navList(items, "all", "");
   assert.equal(nextOwn(list, items, "A")?.matterId, "C");
   assert.equal(nextOwn(list, items, "C")?.matterId, "A"); // wraps round
   const concluded: SectionReview = {
@@ -92,14 +95,14 @@ test("after concluding, the next own section in the list's order opens; none lef
   let patched = patchNav(nav, "A", concluded, "conclude");
   assert.equal(patched.items[0]!.mine, "done");
   patched = patchNav(patched, "C", concluded, "conclude");
-  assert.equal(nextOwn(navList(patched.items, "all", "", "code"), patched.items, "C"), null);
+  assert.equal(nextOwn(navList(patched.items, "all", ""), patched.items, "C"), null);
   // Sent back to an earlier step: it comes back to me later.
   const back = patchNav(nav, "A", { ...concluded, state: "InReview", reviewerId: "other" }, "previous-reviewer");
   assert.equal(back.items[0]!.mine, "later");
 });
 
 test("Alt+↓ and Alt+↑ step through the list and stop at its ends", () => {
-  const list = navList(items, "open", "", "code");
+  const list = navList(items, "open", "");
   assert.equal(stepInList(list, "A", 1)?.matterId, "B");
   assert.equal(stepInList(list, "A", -1), null);
   assert.equal(stepInList(list, null, 1)?.matterId, "A");
@@ -132,7 +135,7 @@ test("a line edit's answer patches only the touched section's state and totals; 
 test("the edited sort puts the most edited sections first, ties in code order; an edit's answer patches the count", () => {
   const edited = [row("A", 1, { editedLines: 2 }), row("B", 2, { editedLines: 7 }), row("C", 3, { editedLines: 2 })];
   assert.deepEqual(
-    navList(edited, "all", "", "edited").map((r) => r.matterId),
+    navList(edited, "all", "", by("editedLines")).map((r) => r.matterId),
     ["B", "A", "C"],
   );
   const nav: SectionNav = { items: edited, reviewers: [], me: "me", next: null, counts: null };
@@ -142,4 +145,45 @@ test("the edited sort puts the most edited sections first, ties in code order; a
   assert.equal(patched.items[0]!.editedLines, 0);
   const untouched = patchNavTotals(nav, [{ matterId: "B", state: "InReview", lines: 20, minutes: 60, feesNet: 200 }]);
   assert.equal(untouched.items[1]!.editedLines, 7);
+});
+
+test("the navigator's columns filter and sort over the whole list: Client, partner by name, state in its lifecycle", () => {
+  const list = [
+    row("A", 1, { state: "Concluded", clientId: "c1", responsiblePartnerId: "p2", editedLines: 0 }),
+    row("B", 2, { state: "Pending", clientId: "c2", responsiblePartnerId: "p1", editedLines: 3 }),
+    row("C", 3, { state: "InReview", clientId: "c1", editedLines: 1 }),
+  ];
+  const fields = navFields(
+    navNames(
+      [
+        { id: "p1", initials: "ZZ", name: "Zélia" },
+        { id: "p2", initials: "AA", name: "Ana" },
+      ],
+      [],
+    ),
+  );
+  const ids = (rows: NavRow[]) => rows.map((r) => r.matterId);
+  const arrange = (
+    sort: { field: string; descending: boolean }[],
+    f: { field: string; op: "in" | "eq" | "empty"; value: string }[],
+  ) => navArrange(sort, f, fields);
+  assert.deepEqual(ids(navList(list, "all", "", arrange([], [{ field: "client", op: "in", value: "c1" }]))), [
+    "A",
+    "C",
+  ]);
+  assert.deepEqual(ids(navList(list, "all", "", arrange([], [{ field: "edited", op: "eq", value: "true" }]))), [
+    "B",
+    "C",
+  ]);
+  assert.deepEqual(ids(navList(list, "all", "", arrange([], [{ field: "partner", op: "empty", value: "" }]))), ["C"]);
+  assert.deepEqual(ids(navList(list, "all", "", arrange([{ field: "partner", descending: false }], []))), [
+    "A",
+    "B",
+    "C",
+  ]);
+  assert.deepEqual(ids(navList(list, "all", "", arrange([{ field: "state", descending: false }], []))), [
+    "B",
+    "C",
+    "A",
+  ]);
 });

@@ -125,6 +125,16 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.Equal(50, section["payors"]!["items"]!.AsArray().Count);
         var more = await MeasureAsync(admin, "GET /api/prebills/{id}/matters/{matterId}/payors", "section-payors", $"/api/prebills/{id}/matters/{matterId}/payors?after={section["payors"]!["next"]}", ct);
         Assert.Equal(51, (int)more["items"]![0]!["position"]!);
+        // The Caso tab's Payors sorted (ux-v2 §6 "Other grids"): every Payor in memory, the same budget; the cursor goes on in that order.
+        var byShare = await MeasureAsync(admin, "GET /api/prebills/{id}/matters/{matterId}/payors", "section-payors", $"/api/prebills/{id}/matters/{matterId}/payors?sort=-net,payor", ct);
+        var byShareRest = await MeasureAsync(admin, "GET /api/prebills/{id}/matters/{matterId}/payors", "section-payors", $"/api/prebills/{id}/matters/{matterId}/payors?sort=-net,payor&after={byShare["next"]}", ct);
+        var payorNets = byShare["items"]!.AsArray().Concat(byShareRest["items"]!.AsArray()).Select(p => (decimal)p!["net"]!).ToList();
+        Assert.Equal(100, payorNets.Count);
+        Assert.Equal(payorNets.OrderDescending(), payorNets);
+        var shareFrom = (decimal)byShare["items"]![0]!["share"]!;
+        var sharing = await MeasureAsync(admin, "GET /api/prebills/{id}/matters/{matterId}/payors", "section-payors", $"/api/prebills/{id}/matters/{matterId}/payors?f=share:gte:{shareFrom.ToString(System.Globalization.CultureInfo.InvariantCulture)}", ct);
+        Assert.All(sharing["items"]!.AsArray(), p => Assert.True((decimal)p!["share"]! >= shareFrom));
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/matters/{matterId}/payors?f=position:eq:1", ct)).StatusCode); // not a Payor field
         var own = section["payors"]!["items"]!.AsArray().Single(p => (int)p!["position"]! == 10)!;
         Assert.Equal(20m, (decimal)own["ownDiscountPercent"]!);
         Assert.Single(own["discountLines"]!.AsArray());
@@ -168,6 +178,20 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.Equal(JsonSerializer.Serialize(totals), JsonSerializer.Serialize(rest["totals"]));
         Assert.InRange(professionals["items"]!.AsArray().Concat(rest["items"]!.AsArray()).Sum(p => (decimal)p!["share"]!), 99.5m, 100.5m);
 
+        // Sorted and filtered (ux-v2 §6 "Other grids"): in memory over the same rows, no query more; the cursor walks the sorted rows,
+        // and a filter's totals are the kept rows' (their shares summed).
+        var byValue = await MeasureAsync(admin, "GET /api/prebills/{id}/professionals", "professionals", $"/api/prebills/{id}/professionals?sort=-value,professional", ct);
+        var byValueRest = await MeasureAsync(admin, "GET /api/prebills/{id}/professionals", "professionals", $"/api/prebills/{id}/professionals?sort=-value,professional&after={byValue["next"]}", ct);
+        var values = byValue["items"]!.AsArray().Concat(byValueRest["items"]!.AsArray()).Select(p => (decimal)p!["value"]!).ToList();
+        Assert.Equal(80, values.Count);
+        Assert.Equal(values.OrderDescending(), values);
+        var dear = await MeasureAsync(admin, "GET /api/prebills/{id}/professionals", "professionals", $"/api/prebills/{id}/professionals?f=rate:gt:375", ct);
+        Assert.All(dear["items"]!.AsArray(), p => Assert.Equal(400m, (decimal)p!["rate"]!));
+        Assert.Equal((40, dear["items"]!.AsArray().Sum(p => (int)p!["minutes"]!)), ((int)dear["totals"]!["rows"]!, (int)dear["totals"]!["minutes"]!));
+        Assert.Equal(dear["items"]!.AsArray().Sum(p => (decimal)p!["share"]!), (decimal)dear["totals"]!["share"]!);
+        Assert.Null(dear["next"]);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/professionals?sort=nonsense", ct)).StatusCode);
+
         // The totals row's summary: a User who may not see the Pre-bill gets 403 (no count gives it away)...
         var stranger = api.CreateClient().As("bruno.lawyer", tenant, "user");
         var refusedSummary = await stranger.GetAsync($"/api/prebills/{id}/lines/summary", ct);
@@ -194,6 +218,12 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.Equal((null, null), ((decimal?)hidden["totals"]!["value"], (decimal?)hidden["totals"]!["workedValue"]));
         Assert.All(hidden["items"]!.AsArray(), p => Assert.NotNull((decimal?)p!["share"])); // of the hours: tells no amount
         AssertNoAmount((string)hidden["next"]!);
+        // Nor may they sort or filter by an amount: the fields aren't theirs (a 400, not an order that would tell the amounts).
+        foreach (var path in new[] { "professionals?sort=-value", "professionals?f=rate:gt:375", "sections/nav?sort=net", $"matters/{matterId}/payors?sort=net" })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await lawyer.GetAsync($"/api/prebills/{id}/{path}", ct)).StatusCode);
+        }
+
         var hiddenRest = (await lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/professionals?pageSize=25&after={hidden["next"]}", ct))!;
         Assert.Equal((15, (string?)null), (hiddenRest["items"]!.AsArray().Count, (string?)hiddenRest["next"]));
         Assert.Equal(40, hidden["items"]!.AsArray().Concat(hiddenRest["items"]!.AsArray()).Select(p => (string)p!["professionalId"]!).Distinct().Count());
@@ -256,7 +286,9 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
             var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
             var prebill = Prebill.Generate(990003, Guid.Parse((string)arrangement["id"]!), Guid.Parse((string)client["id"]!), null, new DateOnly(2026, 10, 31), "Fees", "BRL",
                 null, null, "{}", "prebill-math/2", null, null, "ana.admin", now);
-            var sections = Enumerable.Range(1, Many).Select(n => PrebillMatter.Create(prebill.Id, Guid.NewGuid(), n, 1000m + n, 0m, 0m, 1, 60, now)).ToList();
+            // Section 700 is a real Matter, so the Client filter (through the Matter directory) has one to find.
+            var real = Guid.Parse((string)matter["id"]!);
+            var sections = Enumerable.Range(1, Many).Select(n => PrebillMatter.Create(prebill.Id, n == 700 ? real : Guid.NewGuid(), n, 1000m + n, 0m, 0m, 1, 60, now)).ToList();
             prebill.Totals(sections, Many, Many * 60);
             db.Prebills.Add(prebill);
             db.PrebillMatters.AddRange(sections);
@@ -299,6 +331,43 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         var searched = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/sections/nav?q=inexistente", ct))!;
         Assert.Empty(searched["items"]!.AsArray());
         Assert.Null((int?)searched["next"]);
+
+        // Sorted by the server (ux-v2 §6 "Other grids", §11): keyset pages in the requested order through the cursor, each in the budget.
+        var sorted = new List<int>();
+        var byNet = await MeasureAsync(admin, key, "nav", $"/api/prebills/{id}/sections/nav?sort=-net", ct);
+        var ofNet = (string?)byNet["cursor"];
+        while (true)
+        {
+            sorted.AddRange(byNet["items"]!.AsArray().Select(s => (int)s!["position"]!));
+            Assert.Null((int?)byNet["next"]);
+            if ((string?)byNet["cursor"] is not { } cursor)
+            {
+                break;
+            }
+
+            byNet = await MeasureAsync(admin, key, "nav", $"/api/prebills/{id}/sections/nav?sort=-net&cursor={cursor}", ct);
+        }
+
+        Assert.Equal(Enumerable.Range(1, Many).Reverse(), sorted);
+        // Filtered on its columns: one page, in the order asked.
+        var dear = await MeasureAsync(admin, key, "nav", $"/api/prebills/{id}/sections/nav?f=net:gt:2000&f=state:in:Pending&sort=-lines,position", ct);
+        Assert.Equal(Enumerable.Range(1001, 200), dear["items"]!.AsArray().Select(s => (int)s!["position"]!));
+        Assert.Null((string?)dear["cursor"]);
+        // The Client through the Matter directory: the sections are read 400 at a time until the page is full or the scan cap.
+        var clientId = (string)client["id"]!;
+        var ofClient = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/sections/nav?f=client:in:{clientId}", ct))!;
+        var found = Assert.Single(ofClient["items"]!.AsArray())!;
+        Assert.Equal((700, clientId), ((int)found["position"]!, (string)found["clientId"]!));
+        Assert.Equal("Empresa Fictícia de Massa", (string)Assert.Single(ofClient["clients"]!.AsArray())!["name"]!);
+        Assert.Null((string?)ofClient["cursor"]);
+        // The other sections name no Matter here (synthetic ids), so nothing else matches: the scan reads all 1,200 and ends.
+        var others = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/sections/nav?f=client:notIn:{clientId}&sort=-net", ct))!;
+        Assert.Empty(others["items"]!.AsArray());
+        Assert.Null((string?)others["cursor"]);
+        // Refused: a sort the server can't do over a large Pre-bill (by name), a cursor of another order, an unknown field.
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/sections/nav?sort=reviewer", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/sections/nav?sort=lines&cursor={(string)ofNet!}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/sections/nav?f=client:in:x", ct)).StatusCode);
     }
 
     private const int PrebillNavPage = 400;

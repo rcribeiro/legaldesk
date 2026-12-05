@@ -1,4 +1,6 @@
-import { ExportButton } from "@/components/list/sort-filter";
+import { GridFilter } from "@/components/list/grid-filter";
+import type { FilterField } from "@/components/list/list-query";
+import { ExportButton, SortableTh } from "@/components/list/sort-filter";
 import { EmptyState, KeysetPager, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -9,6 +11,7 @@ import { useI18n } from "@/i18n/i18n";
 import type { Prebill, PrebillProfessional, PrebillProfessionalTotals } from "./api";
 import { editTotalMessages } from "./edit-total-messages";
 import { prebillMessages } from "./messages";
+import { useGridQuery } from "./grid-query";
 import { professionalsMessages } from "./professionals-messages";
 import { useKeyset } from "./use-keyset";
 
@@ -20,6 +23,9 @@ const PAGE = 50;
  * per Category and billed-as Professional, and per rate with `billing.view-amounts`, the entries, Worked and Billable Time, their values
  * at the rate and each row's share; the totals row is the whole Pre-bill's (the server sends it with every page). Without amounts the
  * rate and money columns are left out and the share is of the hours, with a line saying why. 50 a page, keyset; CSV of every row.
+ * A header click sorts by the column (again reverses, a third time clears; Shift+click adds one), and "Filtrar" adds conditions
+ * shown as chips (ux-v2 §6 "Other grids"): the server sorts and filters the whole Pre-bill's rows, the totals row then sums the
+ * rows kept, and the Export takes the same view. The state is in the address (`psort`, `pf`).
  */
 export function ProfessionalsTab({
   prebill,
@@ -42,9 +48,31 @@ export function ProfessionalsTab({
   const { m: et } = useI18n(editTotalMessages);
   const { m: lm } = useI18n(listMessages);
   const amounts = prebill.totals !== null;
+  const view = useGridQuery("p");
   const keyset = useKeyset<PrebillProfessional, { totals?: PrebillProfessionalTotals }>(
-    `/api/prebills/${prebill.id}/professionals?pageSize=${PAGE}`,
+    `/api/prebills/${prebill.id}/professionals?pageSize=${PAGE}${view.api ? `&${view.api}` : ""}`,
     version,
+  );
+  const filtered = view.conditions.length > 0;
+  const fields: FilterField[] = [
+    { key: "professional", label: m.professional, type: "text" },
+    { key: "category", label: m.category, type: "text", nullable: true },
+    ...(amounts ? [{ key: "rate", label: m.rate, type: "number" as const }] : []),
+    { key: "lines", label: m.linesTitle, type: "number" },
+    { key: "workedHours", label: m.workedHours, type: "number" },
+    { key: "hours", label: m.hours, type: "number" },
+    ...(amounts ? [{ key: "value", label: m.value, type: "number" as const }] : []),
+    { key: "share", label: m.share, type: "number" },
+  ];
+  const th = (field: string, label: string, title?: string, right = true) => (
+    <SortableTh
+      field={field}
+      label={label}
+      title={title}
+      sort={view.sort}
+      onSort={view.setSort}
+      align={right ? "right" : "left"}
+    />
   );
   const page = keyset.page.status === "ok" ? keyset.page.data : null;
   const rows = page?.items ?? null;
@@ -56,49 +84,47 @@ export function ProfessionalsTab({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
+        <GridFilter
+          fields={fields}
+          conditions={view.conditions}
+          onChange={view.setConditions}
+          tour="prebill-professionals-filter"
+        />
         <p className="text-sm text-muted-foreground" data-testid="professionals-no-amounts">
           {amounts ? null : m.noAmounts}
         </p>
         <span data-tour="prebill-professionals-export">
           <ExportButton
             list="prebill-professionals"
-            query={`prebillId=${prebill.id}`}
+            query={`prebillId=${prebill.id}${view.api ? `&${view.api}` : ""}`}
             count={totals?.rows ?? null}
             label={m.export}
           />
         </span>
       </div>
       {rows && rows.length === 0 && !keyset.hasPrevious ? (
-        <EmptyState icon="person_off" title={m.empty} body={m.emptyBody} />
+        filtered ? (
+          <EmptyState icon="filter_alt_off" title={m.emptyFilter} body={m.emptyFilterBody} />
+        ) : (
+          <EmptyState icon="person_off" title={m.empty} body={m.emptyBody} />
+        )
       ) : (
         <Table scroll="page" data-testid="prebill-professionals" data-tour="prebill-professionals-table">
           <thead>
             <tr>
-              <Th>{m.category}</Th>
-              <Th>{m.professional}</Th>
-              {amounts && <Th className="text-right">{m.rate}</Th>}
-              <Th className="text-right" title={m.linesTitle}>
-                {m.lines}
-              </Th>
-              <Th className="text-right" title={m.workedTitle}>
-                {m.worked}
-              </Th>
-              {amounts && (
-                <Th className="text-right" title={m.workedValueTitle}>
-                  {m.workedValue}
-                </Th>
+              {th("category", m.category, undefined, false)}
+              {th("professional", m.professional, undefined, false)}
+              {amounts && th("rate", m.rate)}
+              {th("lines", m.lines, m.linesTitle)}
+              {th("workedHours", m.worked, m.workedTitle)}
+              {amounts && th("workedValue", m.workedValue, m.workedValueTitle)}
+              {th("hours", m.billable, m.billableTitle)}
+              {amounts && th("value", m.value, m.valueTitle)}
+              {th(
+                "share",
+                amounts ? m.shareOfValue : m.shareOfHours,
+                amounts ? m.shareOfValueTitle : m.shareOfHoursTitle,
               )}
-              <Th className="text-right" title={m.billableTitle}>
-                {m.billable}
-              </Th>
-              {amounts && (
-                <Th className="text-right" title={m.valueTitle}>
-                  {m.value}
-                </Th>
-              )}
-              <Th className="text-right" title={amounts ? m.shareOfValueTitle : m.shareOfHoursTitle}>
-                {amounts ? m.shareOfValue : m.shareOfHours}
-              </Th>
               {editTotal && (
                 <Th>
                   <span className="sr-only">{lm.actions}</span>
@@ -144,14 +170,18 @@ export function ProfessionalsTab({
           </tbody>
           {totals && rows && rows.length > 0 && (
             <tfoot>
-              <tr className="border-t-2 font-semibold" data-testid="prebill-professionals-total" title={m.totalTitle}>
-                <Td colSpan={amounts ? 3 : 2}>{m.total}</Td>
+              <tr
+                className="border-t-2 font-semibold"
+                data-testid="prebill-professionals-total"
+                title={filtered ? m.totalFilteredTitle : m.totalTitle}
+              >
+                <Td colSpan={amounts ? 3 : 2}>{filtered ? m.totalFiltered : m.total}</Td>
                 <Td className="text-right tabular-nums">{count(totals.lines)}</Td>
                 <Td className="text-right tabular-nums">{hours(totals.workedMinutes)}</Td>
                 {amounts && <Td className="text-right tabular-nums">{amount(totals.workedValue)}</Td>}
                 <Td className="text-right tabular-nums">{hours(totals.minutes)}</Td>
                 {amounts && <Td className="text-right tabular-nums">{amount(totals.value)}</Td>}
-                <Td className="text-right tabular-nums">{share(100)}</Td>
+                <Td className="text-right tabular-nums">{share(totals.share ?? 100)}</Td>
                 {editTotal && <Td />}
               </tr>
             </tfoot>

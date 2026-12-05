@@ -37,7 +37,6 @@ import {
   type NavRow,
   type EditChoices,
   type NavSegment,
-  type NavSort,
   type Prebill,
   type PrebillBatch,
   type PrebillLine,
@@ -71,12 +70,13 @@ import { useWidth } from "./use-width";
 import { panelMessages } from "./panel-messages";
 import { SectionDetails } from "./section-details";
 import { useGet } from "./use-get";
+import { useGridQuery } from "./grid-query";
+import { navArrange, navFields, navNames } from "./nav-query";
 import { useSectionNav } from "./use-section-nav";
 import { workspaceMessages } from "./workspace-messages";
 
 const TABS = ["review", "professionals", "payors", "instructions", "history"] as const;
 type Tab = (typeof TABS)[number];
-const SORTS: readonly NavSort[] = ["code", "net", "lines", "edited"];
 
 /** The User Preference that turns the auto-advance off (docs/specs/prebill-review-ux-v2.md §13.3: on unless "off"). */
 export const AUTO_ADVANCE_PREFERENCE = "prebills.auto-advance";
@@ -223,17 +223,24 @@ export function PrebillPage() {
   // The segment waits for the first answer when the address doesn't name one (Meus for a reviewer, A revisar for review-edit).
   const [firstSegment, setFirstSegment] = useState<NavSegment | null>(null);
   const segment: NavSegment = segParam ?? firstSegment ?? "all";
-  const sort: NavSort = SORTS.find((s) => s === search.get("sort")) ?? "code";
-  const navState = useSectionNav(id, navVersion, segment, query);
+  // The navigator's column sort and filter (ux-v2 §6 "Other grids"): in the address; the browser applies them up to 400 sections,
+  // the server above.
+  const navQuery = useGridQuery("n");
+  const navState = useSectionNav(id, navVersion, segment, query, navQuery.api);
   const nav = navState.nav;
   const partial = navState.partial;
   if (nav && navState.counts && firstSegment === null) {
     setFirstSegment(navState.counts.mine > 0 ? "mine" : reviewAny ? "open" : "all"); // once, from the first answer
   }
-  // Up to 400 sections the browser filters, searches and sorts; above that the rows are the server's, in position order.
+  const names = useMemo(() => navNames(navState.reviewers, navState.clients), [navState.reviewers, navState.clients]);
+  const arrange = useMemo(
+    () => navArrange(navQuery.sort, navQuery.conditions, navFields(names)),
+    [navQuery.sort, navQuery.conditions, names],
+  );
+  // Up to 400 sections the browser filters, searches and sorts; above that the rows are the server's, in its order.
   const list = useMemo<NavRow[] | null>(
-    () => (partial ? navState.serverRows : nav ? navList(nav.items, segment, query, sort) : null),
-    [partial, navState.serverRows, nav, segment, query, sort],
+    () => (partial ? navState.serverRows : nav ? navList(nav.items, segment, query, arrange) : null),
+    [partial, navState.serverRows, nav, segment, query, arrange],
   );
   const rows = list ?? [];
   // Todos os casos › Lançamentos groups the listed sections' lines: the first page of the list (≤ 400 sections), whose summary is
@@ -245,10 +252,11 @@ export function PrebillPage() {
   /** The navigator's state (segment, sort, search) stays in the address, so a link reproduces the view. */
   const keep = useMemo(() => {
     const kept = new URLSearchParams();
-    for (const k of ["seg", "sort", "q"]) {
+    for (const k of ["seg", "nsort", "q"]) {
       const v = search.get(k);
       if (v) kept.set(k, v);
     }
+    for (const v of search.getAll("nf")) kept.append("nf", v);
     const text = kept.toString();
     return text ? `?${text}` : "";
   }, [search]);
@@ -446,7 +454,7 @@ export function PrebillPage() {
     const stillMine = all.some((row) => row.matterId === from && row.mine === "current");
     if (autoAdvance && ADVANCING.includes(action) && !stillMine) {
       let target: { matterId: string; code: string } | null = nextOwn(
-        partial ? shown : navList(all, segment, query, sort),
+        partial ? shown : navList(all, segment, query, arrange),
         all,
         from,
       );
@@ -611,13 +619,16 @@ export function PrebillPage() {
         onMore={navState.loadMore}
         current={matterId}
         segment={segment}
-        sort={sort}
+        sort={navQuery.sort}
+        conditions={navQuery.conditions}
+        names={names}
         search={query}
         currency={prebill.currency}
         hrefOf={hrefOf}
         allHref={allHref}
         onSegment={(s) => setParam("seg", s)}
-        onSort={(s) => setParam("sort", s === "code" ? null : s)}
+        onSort={navQuery.setSort}
+        onConditions={navQuery.setConditions}
         onSearch={(text) => {
           setQuery(text);
           setParam("q", text.trim() || null);
