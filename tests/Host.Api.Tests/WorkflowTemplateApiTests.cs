@@ -42,7 +42,7 @@ public sealed class WorkflowTemplateApiTests(DatabaseFixture database)
         var first = await ApplyAsync(admin, Centralized, empty, [], ct);
         Assert.Equal((0, 0), ((int)first["permissionsChanged"]!, (int)first["kept"]!));
         list = await WorkGroupTeam.JsonAsync(await admin.GetAsync("/api/workflow-templates", ct), ct);
-        Assert.Equal((Centralized, 1, "ana.admin", 0), ((string)list["applied"]!["templateKey"]!, (int)list["applied"]!["templateVersion"]!, (string)list["applied"]!["appliedBy"]!, (int)list["applied"]!["adjustments"]!));
+        Assert.Equal((Centralized, Released(Centralized), "ana.admin", 0), ((string)list["applied"]!["templateKey"]!, (int)list["applied"]!["templateVersion"]!, (string)list["applied"]!["appliedBy"]!, (int)list["applied"]!["adjustments"]!));
 
         // Example 2: small firm; every item ticked, on the partner and the lawyer only, no Setting; the lawyer may generate Pre-bills.
         var small = await PreviewAsync(admin, Small, ct);
@@ -61,7 +61,7 @@ public sealed class WorkflowTemplateApiTests(DatabaseFixture database)
 
         // The Profiles history says why: one row per Profile, with the template as its source.
         var changes = (await admin.GetFromJsonAsync<JsonObject>("/api/access/changes", ct))!["items"]!.AsArray();
-        Assert.Equal(2, changes.Count(c => (string?)c!["source"] == "workflow-template:small-firm@1"));
+        Assert.Equal(2, changes.Count(c => (string?)c!["source"] == $"workflow-template:small-firm@{Released(Small)}"));
 
         // Example 3: a hand change is a firm adjustment, unticked; applying without it keeps it.
         await WorkGroupTeam.ChangeAsync(admin, BuiltInProfiles.Partner, [], [Permissions.DraftInvoicesCancel], ct);
@@ -219,7 +219,7 @@ public sealed class WorkflowTemplateApiTests(DatabaseFixture database)
     [Fact]
     public async Task A_newer_version_of_the_applied_template_shows_and_changes_nothing_until_applied()
     {
-        // Example 12: a release ships small-firm version 2; the Tenant applied version 1.
+        // Example 12: a release ships small-firm version 3; the Tenant applied version 2.
         var ct = TestContext.Current.CancellationToken;
         const string tenant = "wt_version";
         await using var factory = new ApiFactory(database);
@@ -230,20 +230,20 @@ public sealed class WorkflowTemplateApiTests(DatabaseFixture database)
 
         var files = WorkflowTemplateCatalog.EmbeddedFiles();
         var version2 = files.Select(f => f.Contains("\"key\": \"small-firm\"", StringComparison.Ordinal)
-            ? f.Replace("\"version\": 1,", "\"version\": 2,", StringComparison.Ordinal)
+            ? f.Replace("\"version\": 2,", "\"version\": 3,", StringComparison.Ordinal)
             : f).ToList();
         await using var release = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton(new WorkflowTemplateCatalog(version2))));
         var admin2 = release.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
         var before = await StateAsync(admin2, ct);
         var list = await WorkGroupTeam.JsonAsync(await admin2.GetAsync("/api/workflow-templates", ct), ct);
-        Assert.Equal((1, true), ((int)list["applied"]!["templateVersion"]!, (bool)list["applied"]!["newerVersion"]!));
+        Assert.Equal((2, true), ((int)list["applied"]!["templateVersion"]!, (bool)list["applied"]!["newerVersion"]!));
         Assert.Equal(before, await StateAsync(admin2, ct));
 
         var newer = await PreviewAsync(admin2, Small, ct);
-        Assert.Equal(2, (int)newer["templateVersion"]!);
+        Assert.Equal(3, (int)newer["templateVersion"]!);
         await ApplyAsync(admin2, Small, newer, Selected(newer), ct);
         list = await WorkGroupTeam.JsonAsync(await admin2.GetAsync("/api/workflow-templates", ct), ct);
-        Assert.Equal((2, false), ((int)list["applied"]!["templateVersion"]!, (bool)list["applied"]!["newerVersion"]!));
+        Assert.Equal((3, false), ((int)list["applied"]!["templateVersion"]!, (bool)list["applied"]!["newerVersion"]!));
     }
 
     [Fact]
@@ -286,9 +286,12 @@ public sealed class WorkflowTemplateApiTests(DatabaseFixture database)
         var settings = (await admin.GetFromJsonAsync<JsonObject>("/api/configuration/settings", ct))!;
         Assert.False((bool)settings["values"]!["billing.draftApprovalRequired"]!);
         var audit = (await admin.GetFromJsonAsync<JsonArray>("/api/configuration/settings/history", ct))!;
-        Assert.Equal("workflow-template:test-off@1", (string?)audit.First(a => (string)a!["key"]! == "billing.draftApprovalRequired")!["source"]);
+        Assert.Equal($"workflow-template:test-off@{Released(Centralized)}", (string?)audit.First(a => (string)a!["key"]! == "billing.draftApprovalRequired")!["source"]);
         Assert.Empty((await PreviewAsync(admin, "test-off", ct))["items"]!.AsArray());
     }
+
+    /// <summary>The released version of a template, so the tests don't change when a key ships and the version is raised.</summary>
+    private static int Released(string key) => new WorkflowTemplateCatalog(WorkflowTemplateCatalog.EmbeddedFiles()).Find(key)!.Version;
 
     private static async Task<HttpClient> StartAsync(WebApplicationFactory<Program> factory, string tenant, CancellationToken ct)
     {

@@ -1,7 +1,7 @@
 {
   "$schema": "./workflow-template.schema.json",
   "key": "small-firm",
-  "version": 1,
+  "version": 2,
   "name": {
     "pt-BR": "Escritório enxuto",
     "en": "Small firm",
@@ -109,8 +109,6 @@
     "prebill-batches.schedule": "prebill-batches.md plan (schedules)",
     "prebill-batches.manage-all": "prebill-batches.md plan (manage-all)",
     "prebill-batches.skip-review": "prebill-batches.md plan step 12",
-    "prebills.lower-total": "prebill-review.md plan step 10 (PR #313)",
-    "prebills.raise-total": "prebill-review.md plan step 10 (PR #313)",
     "time-entries.write-off": "prebill-review.md plan step 9",
     "expenses.record": "expenses.md plan",
     "expenses.record-for-others": "expenses.md plan",
