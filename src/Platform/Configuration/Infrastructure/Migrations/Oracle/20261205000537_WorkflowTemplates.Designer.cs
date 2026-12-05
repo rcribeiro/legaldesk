@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleConfigurationDbContext))]
-    [Migration("20261204234319_WorkflowTemplates")]
+    [Migration("20261205000537_WorkflowTemplates")]
     partial class WorkflowTemplates
     {
         /// <inheritdoc />
@@ -238,6 +238,11 @@ namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations.Oracle
                         .HasColumnType("CLOB")
                         .HasColumnName("ITEMS_KEPT");
 
+                    b.Property<string>("ResultingState")
+                        .IsRequired()
+                        .HasColumnType("CLOB")
+                        .HasColumnName("RESULTING_STATE");
+
                     b.Property<string>("TemplateContent")
                         .IsRequired()
                         .HasColumnType("CLOB")
@@ -271,6 +276,8 @@ namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations.Oracle
                             t.HasCheckConstraint("CK_WORKFLOW_TEMPLATE_APPLICATION_ITEMS_APPLIED", "ITEMS_APPLIED IS JSON");
 
                             t.HasCheckConstraint("CK_WORKFLOW_TEMPLATE_APPLICATION_ITEMS_KEPT", "ITEMS_KEPT IS JSON");
+
+                            t.HasCheckConstraint("CK_WORKFLOW_TEMPLATE_APPLICATION_RESULTING_STATE", "RESULTING_STATE IS JSON");
 
                             t.HasCheckConstraint("CK_WORKFLOW_TEMPLATE_APPLICATION_TEMPLATE_CONTENT", "TEMPLATE_CONTENT IS JSON");
                         });

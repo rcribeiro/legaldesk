@@ -105,6 +105,42 @@ public sealed class WorkflowTemplateFileTests
         }
     }
 
+    /// <summary>
+    /// What each released template version applies (its shipped scope, grants and Settings), fingerprinted. A change to what a version
+    /// applies (a key moved out of <c>pending</c>, a grant edited) needs a new <c>version</c>, so Tenants get the banner and the
+    /// Notification of §3.7: add the new version's fingerprint here, never change an existing one.
+    /// </summary>
+    private static readonly Dictionary<string, string> Released = new(StringComparer.Ordinal)
+    {
+        ["centralized-billing@1"] = "9E061E7D4A9A4677D55081200AD1B824BF02C32F340365EC3595DBBE91DA33E4",
+        ["small-firm@1"] = "6265B3F3C90C4436CAA8B68B7D966CCBE23194566B18293C80D1D776EEDB756A",
+    };
+
+    [Theory]
+    [MemberData(nameof(Keys))]
+    public void What_a_released_version_applies_never_changes_without_a_new_version(string key)
+    {
+        var template = new WorkflowTemplateCatalog(Files).Find(key)!;
+        var text = new System.Text.StringBuilder();
+        text.AppendJoin(' ', template.Scope.Order(StringComparer.Ordinal)).Append('\n');
+        foreach (var (profile, granted) in template.Grants.OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            text.Append(profile).Append(':').AppendJoin(' ', granted.Order(StringComparer.Ordinal)).Append('\n');
+        }
+
+        foreach (var (setting, value) in template.Settings.OrderBy(s => s.Key, StringComparer.Ordinal))
+        {
+            text.Append(setting).Append('=').Append(value.GetRawText()).Append('\n');
+        }
+
+        var fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text.ToString())));
+        var release = $"{key}@{template.Version}";
+        Assert.True(Released.TryGetValue(release, out var expected),
+            $"{release} is not recorded: if it is a new version, add [\"{release}\"] = \"{fingerprint}\".");
+        Assert.True(expected == fingerprint,
+            $"What {release} applies changed: raise its \"version\" and record the new version's fingerprint {fingerprint}.");
+    }
+
     [Fact]
     public void Small_firm_differs_from_centralized_billing_only_on_partner_and_lawyer()
     {

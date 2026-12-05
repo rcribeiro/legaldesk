@@ -10,12 +10,13 @@ using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
 
 /// <summary>
-/// Workflow Templates: preview, apply and their audit (ADR-0059; docs/specs/workflow-templates.md §3.5-§3.6, §5 Examples 1-8, 13-14).
+/// Workflow Templates: preview, apply and their audit (ADR-0059; docs/specs/workflow-templates.md §3.5-§3.6, §5 Examples 1-8, 12-14).
 /// Synthetic Tenants and Users only.
 /// </summary>
 public sealed class WorkflowTemplateApiTests(DatabaseFixture database)
@@ -137,6 +138,112 @@ public sealed class WorkflowTemplateApiTests(DatabaseFixture database)
         var afterDelete = await PreviewAsync(admin, Centralized, ct);
         Assert.Contains(afterDelete["notices"]!.AsArray(), n => (string)n!["code"]! == "built-in-deleted" && (string?)n["builtInKey"] == BuiltInProfiles.BillingClerk);
         Assert.DoesNotContain(afterDelete["items"]!.AsArray(), i => (string?)i!["profile"]?["builtInKey"] is null or BuiltInProfiles.BillingClerk);
+        var rest = await ApplyAsync(admin, Centralized, afterDelete, Selected(afterDelete), ct);
+        Assert.Equal(2, (int)rest["profilesChanged"]!);
+        Assert.Empty((await PreviewAsync(admin, Centralized, ct))["items"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task A_refused_apply_writes_nothing_and_an_open_Profile_editor_gets_409_after_an_apply()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string tenant = "wt_rollback";
+        var small = new WorkflowTemplateCatalog(WorkflowTemplateCatalog.EmbeddedFiles()).Find(Small)!.Content;
+        string Variant(string key, string value) => small
+            .Replace("\"billing.draftApprovalRequired\": true", $"\"billing.draftApprovalRequired\": {value}", StringComparison.Ordinal)
+            .Replace("\"key\": \"small-firm\"", $"\"key\": \"{key}\"", StringComparison.Ordinal);
+        await using var factory = new ApiFactory(database);
+        await using var withTest = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton(new WorkflowTemplateCatalog(
+            [.. WorkflowTemplateCatalog.EmbeddedFiles(), Variant("test-bad", "\"nope\""), Variant("test-mix", "false")]))));
+        var admin = await StartAsync(withTest, tenant, ct);
+
+        // An invalid Setting is refused after the grants were written: the whole apply rolls back (ADR-0059 §2, one transaction).
+        var seeded = await StateAsync(admin, ct);
+        var bad = await PreviewAsync(admin, "test-bad", ct);
+        Assert.Contains(bad["items"]!.AsArray(), i => (string)i!["id"]! == "setting:billing.draftApprovalRequired");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.PostAsJsonAsync("/api/workflow-templates/test-bad/apply", Body(bad, Selected(bad)), ct)).StatusCode);
+        Assert.Equal(seeded, await StateAsync(admin, ct));
+
+        // A configuration published after the preview: 409 stale, after the grants were written; nothing stays.
+        var mix = await PreviewAsync(admin, "test-mix", ct);
+        var settings = (await admin.GetFromJsonAsync<JsonObject>("/api/configuration/settings", ct))!;
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/configuration/settings",
+            new { basedOn = (int)settings["version"]!, values = new Dictionary<string, object> { ["billing.instalmentLeadDays"] = 60 } }, ct)).StatusCode);
+        var stale = await admin.PostAsJsonAsync("/api/workflow-templates/test-mix/apply", Body(mix, Selected(mix)), ct);
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal(seeded with { ConfigurationVersion = seeded.ConfigurationVersion + 1 }, await StateAsync(admin, ct));
+
+        // A Profile editor opened before an apply gets 409 on save: the apply incremented the Profile's version.
+        var lawyer = await WorkGroupTeam.ProfileIdAsync(admin, BuiltInProfiles.Lawyer, ct);
+        var editor = (await admin.GetFromJsonAsync<JsonObject>($"/api/access/profiles/{lawyer}", ct))!;
+        var preview = await PreviewAsync(admin, Small, ct);
+        var key = Guid.NewGuid().ToString();
+        await ApplyAsync(admin, Small, preview, Selected(preview), ct, key);
+        var save = await admin.PutAsJsonAsync($"/api/access/profiles/{lawyer}", new
+        {
+            version = (int)editor["version"]!,
+            name = (string)editor["name"]!,
+            description = (string?)editor["description"],
+            isDefault = (bool)editor["isDefault"]!,
+            permissions = editor["permissions"]!.AsArray().Select(p => (string)p!).ToArray(),
+        }, ct);
+        Assert.Equal(HttpStatusCode.Conflict, save.StatusCode);
+
+        // The same Idempotency-Key sent to another template is refused, never answered with the first template's application.
+        var back = await PreviewAsync(admin, Centralized, ct);
+        using (var reused = new HttpRequestMessage(HttpMethod.Post, $"/api/workflow-templates/{Centralized}/apply") { Content = JsonContent.Create(Body(back, Selected(back))) })
+        {
+            reused.Headers.Add("Idempotency-Key", key);
+            var answer = await admin.SendAsync(reused, ct);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, answer.StatusCode);
+            Assert.Contains("idempotency-key-reused", await answer.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        }
+
+        // View follows edit: taking away the lawyer's view of Pre-bills while their Pre-bill edits stay is refused, and nothing is written.
+        var afterSmall = await StateAsync(admin, ct);
+        var view = back["items"]!.AsArray().Single(i => (string)i!["id"]! == "revoke:lawyer:prebills.view")!;
+        Assert.NotEmpty(view["requires"]!.AsArray());
+        var refused = await admin.PostAsJsonAsync($"/api/workflow-templates/{Centralized}/apply", Body(back, [(string)view["id"]!]), ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Contains("view-follows-edit", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        Assert.Equal(afterSmall, await StateAsync(admin, ct));
+
+        // The application records the resulting in-scope state (ADR-0059 §2).
+        await using var scope = withTest.Services.CreateTenantScope(tenant);
+        var db = scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Configuration.Infrastructure.ConfigurationDbContext>();
+        var state = JsonNode.Parse((await db.Set<WorkflowTemplateApplication>().SingleAsync(ct)).ResultingState)!;
+        Assert.Contains(Permissions.PrebillBatchesRun, state["profiles"]![BuiltInProfiles.Lawyer]!.AsArray().Select(p => (string)p!));
+        Assert.True((bool)state["settings"]!["billing.draftApprovalRequired"]!);
+    }
+
+    [Fact]
+    public async Task A_newer_version_of_the_applied_template_shows_and_changes_nothing_until_applied()
+    {
+        // Example 12: a release ships small-firm version 2; the Tenant applied version 1.
+        var ct = TestContext.Current.CancellationToken;
+        const string tenant = "wt_version";
+        await using var factory = new ApiFactory(database);
+        var admin = await StartAsync(factory, tenant, ct);
+        var preview = await PreviewAsync(admin, Small, ct);
+        await ApplyAsync(admin, Small, preview, Selected(preview), ct);
+        Assert.False((bool)(await WorkGroupTeam.JsonAsync(await admin.GetAsync("/api/workflow-templates", ct), ct))["applied"]!["newerVersion"]!);
+
+        var files = WorkflowTemplateCatalog.EmbeddedFiles();
+        var version2 = files.Select(f => f.Contains("\"key\": \"small-firm\"", StringComparison.Ordinal)
+            ? f.Replace("\"version\": 1,", "\"version\": 2,", StringComparison.Ordinal)
+            : f).ToList();
+        await using var release = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton(new WorkflowTemplateCatalog(version2))));
+        var admin2 = release.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        var before = await StateAsync(admin2, ct);
+        var list = await WorkGroupTeam.JsonAsync(await admin2.GetAsync("/api/workflow-templates", ct), ct);
+        Assert.Equal((1, true), ((int)list["applied"]!["templateVersion"]!, (bool)list["applied"]!["newerVersion"]!));
+        Assert.Equal(before, await StateAsync(admin2, ct));
+
+        var newer = await PreviewAsync(admin2, Small, ct);
+        Assert.Equal(2, (int)newer["templateVersion"]!);
+        await ApplyAsync(admin2, Small, newer, Selected(newer), ct);
+        list = await WorkGroupTeam.JsonAsync(await admin2.GetAsync("/api/workflow-templates", ct), ct);
+        Assert.Equal((2, false), ((int)list["applied"]!["templateVersion"]!, (bool)list["applied"]!["newerVersion"]!));
     }
 
     [Fact]
@@ -220,6 +327,18 @@ public sealed class WorkflowTemplateApiTests(DatabaseFixture database)
         }
 
         return await WorkGroupTeam.JsonAsync(await client.SendAsync(request, ct), ct);
+    }
+
+    /// <summary>What a refused apply must leave untouched: the grants, the Profiles history, the access generation, the applications and the configuration.</summary>
+    private sealed record TenantState(string Grants, int AccessChanges, long AccessGeneration, int Applications, int ConfigurationVersion);
+
+    private static async Task<TenantState> StateAsync(HttpClient admin, CancellationToken ct)
+    {
+        var grants = string.Join('|', (await GrantsAsync(admin, ct)).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}:{g.Value}"));
+        var changes = (int)(await admin.GetFromJsonAsync<JsonObject>("/api/access/changes", ct))!["total"]!;
+        var preview = await PreviewAsync(admin, Centralized, ct);
+        var applications = (int)(await WorkGroupTeam.JsonAsync(await admin.GetAsync("/api/workflow-templates/applications", ct), ct))["total"]!;
+        return new(grants, changes, (long)preview["versions"]!["accessGeneration"]!, applications, (int)preview["versions"]!["configurationVersion"]!);
     }
 
     /// <summary>Every built-in Profile's grants, by key.</summary>

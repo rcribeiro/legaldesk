@@ -13,7 +13,7 @@ public sealed class WorkflowTemplateApplication
 
     private WorkflowTemplateApplication()
     {
-        TemplateKey = AppliedBy = ItemsApplied = ItemsKept = TemplateContent = "";
+        TemplateKey = AppliedBy = ItemsApplied = ItemsKept = TemplateContent = ResultingState = "";
     }
 
     public Guid Id { get; private set; }
@@ -31,6 +31,12 @@ public sealed class WorkflowTemplateApplication
     /// <summary>JSON: the template file as applied.</summary>
     public string TemplateContent { get; private set; }
 
+    /// <summary>
+    /// JSON: the resulting in-scope state (ADR-0059 §2), <c>{ profiles: { builtInKey: [Permission] }, settings: { key: value } }</c>: each
+    /// built-in Profile's in-scope Permissions and each template Setting's value after the apply.
+    /// </summary>
+    public string ResultingState { get; private set; }
+
     /// <summary>The configuration version in effect after the apply.</summary>
     public int ConfigurationVersion { get; private set; }
 
@@ -43,7 +49,7 @@ public sealed class WorkflowTemplateApplication
     public string? IdempotencyKey { get; private set; }
 
     public static WorkflowTemplateApplication Record(
-        WorkflowTemplate template, string user, DateTimeOffset now, string itemsApplied, string itemsKept, int configurationVersion, string? idempotencyKey) => new()
+        WorkflowTemplate template, string user, DateTimeOffset now, string itemsApplied, string itemsKept, string resultingState, int configurationVersion, string? idempotencyKey) => new()
         {
             Id = Guid.CreateVersion7(now),
             TemplateKey = template.Key,
@@ -53,6 +59,7 @@ public sealed class WorkflowTemplateApplication
             ItemsApplied = itemsApplied,
             ItemsKept = itemsKept,
             TemplateContent = template.Content,
+            ResultingState = resultingState,
             ConfigurationVersion = configurationVersion,
             IdempotencyKey = idempotencyKey,
         };
@@ -131,6 +138,7 @@ internal static class WorkflowTemplateModel
         application.JsonColumn(a => a.ItemsApplied, context, "items_applied");
         application.JsonColumn(a => a.ItemsKept, context, "items_kept");
         application.JsonColumn(a => a.TemplateContent, context, "template_content");
+        application.JsonColumn(a => a.ResultingState, context, "resulting_state");
         application.JsonColumn(a => a.InterviewAnswers, context, "interview_answers");
         application.Property(a => a.IdempotencyKey).HasMaxLength(WorkflowTemplateApplication.IdempotencyKeyMaxLength);
         application.HasIndex(a => new { a.AppliedAt, a.Id }); // the history, newest first, a keyset page at a time (ADR-0048)

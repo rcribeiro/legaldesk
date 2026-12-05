@@ -3,6 +3,7 @@ using LegalDesk.Platform.Configuration.Application;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Configuration.Infrastructure;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -58,6 +59,7 @@ internal sealed class WorkflowTemplateService(
     WorkflowTemplateCatalog catalog, TimeProvider clock)
 {
     private const int PageSize = 25;
+    private const string IdempotencyIndex = "IX_WORKFLOW_TEMPLATE_APPLICATION_IDEMPOTENCY_KEY";
 
     public async Task<TemplatesView> ListAsync(ProfileGrantsActor actor, CancellationToken ct)
     {
@@ -101,9 +103,9 @@ internal sealed class WorkflowTemplateService(
         }
 
         var composite = idempotencyKey is null ? null : $"{actor.Login}:{idempotencyKey}";
-        if (composite is not null && await Applications().FirstOrDefaultAsync(a => a.IdempotencyKey == composite, ct) is { } done)
+        if (composite is not null && await ReplayAsync(composite, key, ct) is { } replay)
         {
-            return Answer(done); // a retry gets the first answer
+            return replay; // a retry gets the first answer
         }
 
         if (request.Version is null || request.AccessGeneration is null || request.ConfigurationVersion is null || request.ProfileVersions is null)
@@ -185,7 +187,7 @@ internal sealed class WorkflowTemplateService(
         // 4. The application row and the baselines.
         var kept = preview.Items.Where(i => !selected.Contains(i.Id)).ToList();
         var application = WorkflowTemplateApplication.Record(
-            template, actor.Login, now, Serialize(chosen), Serialize(kept), configurationVersion, composite);
+            template, actor.Login, now, Serialize(chosen), Serialize(kept), ResultingState(template, input, chosen), configurationVersion, composite);
         db.Add(application);
         await RecordBaselinesAsync(template, input, kept, application.Id, now, ct);
         try
@@ -193,9 +195,16 @@ internal sealed class WorkflowTemplateService(
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
-        catch (DbUpdateException) when (composite is not null)
+        catch (DbUpdateException e) when (DbErrors.UniqueIndexOf(e) is { } index)
         {
-            return new(ApplyOutcome.Stale, Message: "This apply was sent twice at the same time."); // the idempotency key's unique index
+            await transaction.RollbackAsync(CancellationToken.None);
+            if (composite is not null && index == IdempotencyIndex && await ReplayAsync(composite, key, ct) is { } first)
+            {
+                return first; // the same apply sent twice at once: the first one committed
+            }
+
+            // A baseline row written concurrently (a Pre-load recording its Settings): the state moved since the preview.
+            return new(ApplyOutcome.Stale, Message: "The profiles or settings changed since the preview.");
         }
 
         configuration.ForgetCache();
@@ -282,6 +291,43 @@ internal sealed class WorkflowTemplateService(
         {
             Set(WorkflowTemplateBaseline.SettingsSubject, key, value.GetRawText());
         }
+    }
+
+    /// <summary>
+    /// The first answer to a retried apply (same sign-in and <c>Idempotency-Key</c>); the same key sent to another template is refused,
+    /// never answered with the other template's application.
+    /// </summary>
+    private async Task<ApplyResult?> ReplayAsync(string composite, string key, CancellationToken ct) =>
+        await Applications().FirstOrDefaultAsync(a => a.IdempotencyKey == composite, ct) switch
+        {
+            null => null,
+            { } done when string.Equals(done.TemplateKey, key, StringComparison.Ordinal) => Answer(done),
+            _ => Invalid("Idempotency-Key", "idempotency-key-reused", "This Idempotency-Key was already used to apply another template."),
+        };
+
+    /// <summary>Each built-in Profile's in-scope Permissions and each template Setting's value after the apply (ADR-0059 §2).</summary>
+    private static string ResultingState(WorkflowTemplate template, PlannerInput input, IReadOnlyList<PreviewItem> chosen)
+    {
+        var profiles = new SortedDictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var profile in input.Profiles.Profiles.Where(p => template.Grants.ContainsKey(p.BuiltInKey)))
+        {
+            var granted = profile.Granted.Where(template.Scope.Contains).ToHashSet(StringComparer.Ordinal);
+            foreach (var item in chosen.Where(i => i.Profile?.BuiltInKey == profile.BuiltInKey))
+            {
+                _ = item.Kind == PreviewItemKind.Grant ? granted.Add(item.Permission!) : granted.Remove(item.Permission!);
+            }
+
+            profiles[profile.BuiltInKey] = granted.Order(StringComparer.Ordinal).ToList();
+        }
+
+        var settings = new SortedDictionary<string, JsonElement?>(StringComparer.Ordinal);
+        foreach (var key in template.Settings.Keys.Where(input.SettingDefinitions.ContainsKey))
+        {
+            settings[key] = chosen.FirstOrDefault(i => i.Setting == key)?.Target
+                ?? (input.Settings.All.TryGetValue(key, out var value) ? value : null);
+        }
+
+        return JsonSerializer.Serialize(new { profiles, settings }, ConfigurationDbContext.Json);
     }
 
     private static string Serialize(IEnumerable<PreviewItem> items) => JsonSerializer.Serialize(

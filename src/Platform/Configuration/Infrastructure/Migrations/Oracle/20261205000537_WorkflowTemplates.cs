@@ -29,6 +29,7 @@ public partial class WorkflowTemplates : Migration
                 ITEMS_APPLIED = table.Column<string>(type: "CLOB", nullable: false),
                 ITEMS_KEPT = table.Column<string>(type: "CLOB", nullable: false),
                 TEMPLATE_CONTENT = table.Column<string>(type: "CLOB", nullable: false),
+                RESULTING_STATE = table.Column<string>(type: "CLOB", nullable: false),
                 CONFIGURATION_VERSION = table.Column<int>(type: "NUMBER(10)", nullable: false),
                 INTERVIEW_VERSION = table.Column<int>(type: "NUMBER(10)", nullable: true),
                 INTERVIEW_ANSWERS = table.Column<string>(type: "CLOB", nullable: true),
@@ -40,6 +41,7 @@ public partial class WorkflowTemplates : Migration
                 table.CheckConstraint("CK_WORKFLOW_TEMPLATE_APPLICATION_INTERVIEW_ANSWERS", "INTERVIEW_ANSWERS IS JSON");
                 table.CheckConstraint("CK_WORKFLOW_TEMPLATE_APPLICATION_ITEMS_APPLIED", "ITEMS_APPLIED IS JSON");
                 table.CheckConstraint("CK_WORKFLOW_TEMPLATE_APPLICATION_ITEMS_KEPT", "ITEMS_KEPT IS JSON");
+                table.CheckConstraint("CK_WORKFLOW_TEMPLATE_APPLICATION_RESULTING_STATE", "RESULTING_STATE IS JSON");
                 table.CheckConstraint("CK_WORKFLOW_TEMPLATE_APPLICATION_TEMPLATE_CONTENT", "TEMPLATE_CONTENT IS JSON");
             });
 

@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations
 {
     [DbContext(typeof(ConfigurationDbContext))]
-    [Migration("20261204234316_WorkflowTemplates")]
+    [Migration("20261205000534_WorkflowTemplates")]
     partial class WorkflowTemplates
     {
         /// <inheritdoc />
@@ -232,6 +232,11 @@ namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("items_kept");
+
+                    b.Property<string>("ResultingState")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("resulting_state");
 
                     b.Property<string>("TemplateContent")
                         .IsRequired()

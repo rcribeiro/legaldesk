@@ -230,6 +230,11 @@ namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("items_kept");
 
+                    b.Property<string>("ResultingState")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("resulting_state");
+
                     b.Property<string>("TemplateContent")
                         .IsRequired()
                         .HasColumnType("jsonb")

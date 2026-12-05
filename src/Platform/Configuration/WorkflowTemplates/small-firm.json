@@ -249,8 +249,7 @@
       "draft-invoices.approve",
       "draft-invoices.cancel",
       "invoices.issue",
-      "invoices.send",
-      "invoices.reissue"
+      "invoices.send"
     ],
     "paralegal": [
       "expenses.record"

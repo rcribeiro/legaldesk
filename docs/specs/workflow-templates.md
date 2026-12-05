@@ -217,7 +217,7 @@ Only Sócio revisor and Advogado differ from Faturamento centralizado. A changed
 | `draft-invoices.issue`, `draft-invoices.approve` | **✓** | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Sóc +Adv |
 | `draft-invoices.cancel` | **✓** | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Sóc +Adv |
 | `invoices.issue`, `invoices.send` | **✓** | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Sóc +Adv |
-| `invoices.reissue` | **✓** | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Sóc +Adv |
+| `invoices.reissue` | **✓** | – | – | **✓** | – | – | – | ✓ | ✓ | – | – | +Sóc |
 | `invoices.cancel` | **✓** | – | – | – | – | – | – | ✓ | ✓ | – | – | +Sóc |
 
 **Template-eligible Settings:**
@@ -298,6 +298,7 @@ Route `/admin/workflow-template` in `web/src/routes.ts`, menu Administração, a
 - `applied_by` (sign-in), `applied_at`;
 - `items_applied`, `items_kept`: JSON, each `{ profile, permission | setting, from, to }`;
 - `template_content`: JSON, the file as applied;
+- `resulting_state`: JSON, the resulting in-scope state (ADR-0059 §2): for each built-in Profile in the plan its in-scope Permissions after the apply, and each template Setting's value after it;
 - `configuration_version`;
 - `interview_version`, `interview_answers`: JSON, null when the template was chosen without the interview (§3.10).
 Index `(applied_at, id)`. The table is append-only: no update, no delete.
@@ -341,13 +342,13 @@ Index `(applied_at, id)`. The table is append-only: no update, no delete.
 | Q2 `any-lawyer` | centralizado: as `matter-lawyers`, plus on Adv + `prebills.review-edit`, `prebills.view` · enxuto: none |
 | Q3 `yes` | − `prebill-batches.skip-review` on every built-in Profile the chosen template grants it to: centralizado Fat; enxuto Sóc, Adv, Fat. The summary says "Ninguém além do Administrador poderá dispensar a revisão" |
 | Q3 `optional` | + `prebill-batches.skip-review` on the built-in Profiles to which the chosen template grants `prebill-batches.run`: centralizado Fat (already) and AdmF; enxuto Sóc, Adv, Fat (already) and AdmF |
-| Q4 `billing-staff` | centralizado: none · enxuto: on Sóc − `draft-invoices.issue`, `.approve`, `.cancel`, `invoices.issue`, `.send`, `.reissue`, `.cancel`; on Adv the same except `invoices.cancel` (not granted). Both keep `invoices.view` and `prebills.forward` |
-| Q4 `partners` | centralizado: on Sóc + `invoices.view`, `prebills.forward`, `draft-invoices.issue`, `.approve`, `invoices.issue`, `.send` · enxuto: on Adv − `draft-invoices.issue`, `.approve`, `.cancel`, `invoices.issue`, `.send`, `.reissue`; Adv keeps `invoices.view` (to follow the Client's invoices) and `prebills.forward` (finishes the review and sends it on) |
+| Q4 `billing-staff` | centralizado: none · enxuto: on Sóc − `draft-invoices.issue`, `.approve`, `.cancel`, `invoices.issue`, `.send`, `.reissue`, `.cancel`; on Adv the same except `invoices.reissue` and `invoices.cancel` (not granted). Both keep `invoices.view` and `prebills.forward` |
+| Q4 `partners` | centralizado: on Sóc + `invoices.view`, `prebills.forward`, `draft-invoices.issue`, `.approve`, `invoices.issue`, `.send` · enxuto: on Adv − `draft-invoices.issue`, `.approve`, `.cancel`, `invoices.issue`, `.send`; Adv keeps `invoices.view` (to follow the Client's invoices) and `prebills.forward` (finishes the review and sends it on) |
 | Q4 `lawyers` | centralizado: on Sóc and Adv + `invoices.view`, `prebills.forward`, `draft-invoices.issue`, `.approve`, `invoices.issue`, `.send` · enxuto: none |
 | Q5 `yes` | + the operational `payments.*` and `receivables.*` on Sóc and Adv when they ship (pending until then; the answer is stored and the interview's new version proposes them) |
 | Q5 `no` | none |
 
-The summary step says "Sugerimos **Escritório enxuto** com 3 ajustes (8 permissões)": one adjustment per answer that changes something, each listing its Permissions in user words; **Ver prévia** opens §3.5's dialog. Adjustments are items like the template's, ticked unless they would undo a custom change.
+The summary step says "Sugerimos **Escritório enxuto** com 3 ajustes (7 permissões)": one adjustment per answer that changes something, each listing its Permissions in user words; **Ver prévia** opens §3.5's dialog. Adjustments are items like the template's, ticked unless they would undo a custom change.
 
 **Records and baseline.** The application row stores `interview_version` and `interview_answers` (JSON `{ question: answer }`). Adjustment items get baseline `origin = interview`. How an `interview` row counts depends on what is being applied:
 - **a plain template** (no answers): an `interview` row is a custom change, like `preload`, so re-applying the template never undoes an answer by default (Example 17);
@@ -440,13 +441,13 @@ Synthetic Tenant, built-in Profiles as seeded. Users: `ana.admin` (Administrador
 13. **Privileged built-in.** The Tenant added `profiles.manage` to Sócio revisor. `marina.manager`, a Tenant Admin acting with a custom Profile that holds `profiles.manage` and `configuration.manage`, previews `small-firm`: Sócio revisor's items are disabled with "Perfil privilegiado: só quem atua como Administrador pode alterá-lo"; an API call selecting them gets 403 `administrator-only` and nothing is written. `ana.admin` (Administrador) applies them.
 14. **Migrated Setting kept.** The Pre-load mapped `APROVACAOMINUTA = S` → `billing.draftApprovalRequired` on (equal to the default) with a `preload` baseline. A template whose value were off shows that item as "valor do sistema anterior", unticked. (Both shipped templates keep it on, so this runs with a test template.)
 15. **Permission added by a release.** Release 1.2 adds `receivables.record`; its migration grants it to the Administrador financeiro (ADR-0036 §4). A Tenant that applied `small-firm` version 2 previews version 3: the Administrador financeiro's grant is not marked as an adjustment (no baseline row, so the baseline is Faturamento centralizado's value, which the migration granted), and the additions for Sócio revisor and Advogado are ticked.
-16. **Interview picks enxuto with adjustments.** On a fresh Tenant, `ana.admin` answers Q1 `lawyers`, Q2 `matter-lawyers`, Q3 `optional`, Q4 `partners`, Q5 `no`. The summary says "Sugerimos Escritório enxuto com 3 ajustes (8 permissões)":
+16. **Interview picks enxuto with adjustments.** On a fresh Tenant, `ana.admin` answers Q1 `lawyers`, Q2 `matter-lawyers`, Q3 `optional`, Q4 `partners`, Q5 `no`. The summary says "Sugerimos Escritório enxuto com 3 ajustes (7 permissões)":
     - Q2: − Revisar qualquer pré-fatura on Advogado (reviews only their Matters);
     - Q3: + Lotes de pré-faturas: dispensar revisão on Administrador de faturamento;
-    - Q4: − Emitir minutas, − Registrar aprovação de minutas, − Cancelar minutas, − Emitir faturas, − Enviar faturas e minutas ao cliente, − Reemitir faturas on Advogado, who keeps Ver faturas e minutas and Encaminhar pré-faturas.
+    - Q4: − Emitir minutas, − Registrar aprovação de minutas, − Cancelar minutas, − Emitir faturas, − Enviar faturas e minutas ao cliente on Advogado, who keeps Ver faturas e minutas and Encaminhar pré-faturas.
     The preview shows the enxuto items plus these; applying records the answers, and the history shows them.
 17. **Answers never undone silently.** After example 16, applying plain `small-firm` shows "+ Revisar qualquer pré-fatura" on Advogado as "ajuste do escritório (respostas do assistente)", unticked.
-18. **A new answer supersedes the old one.** After example 16, `ana.admin` runs the interview again and changes only Q4 to `lawyers`. The preview shows "+ Emitir faturas" and the other five Q4 items on Advogado **ticked**; the Q2 and Q3 items don't appear (unchanged). Had she also removed "Encaminhar pré-faturas" from Advogado by hand in between, that item would show as an adjustment, unticked.
+18. **A new answer supersedes the old one.** After example 16, `ana.admin` runs the interview again and changes only Q4 to `lawyers`. The preview shows "+ Emitir faturas" and the other four Q4 items on Advogado **ticked**; the Q2 and Q3 items don't appear (unchanged). Had she also removed "Encaminhar pré-faturas" from Advogado by hand in between, that item would show as an adjustment, unticked.
 
 ## 6. Pre-load
 
@@ -486,6 +487,7 @@ All answered by the owner on 2026-12-04 (kept as history).
   - Checked: LegalDesk 12 keeps the pré-fatura grants apart, `ALTERAR, EMITIR, CANCELAR, WO` (`BKO/03-permissoes.md:70-80`, `IN` §3.13), and "o revisor atual não cancela" (`BKO/10-estados-e-regras.md:40`).
   - **Recommendation:** the Advogado generates, reviews any Pre-bill, forwards, recalls and issues and sends Draft Invoices and Invoices. They also register Clients and Matters and see billing data. Only the Sócio revisor cancels or reissues Invoices, cancels Pre-bills, changes Billing Arrangements, Fee Types and rates, manages everyone's batches and schedules, and reviews any Matter's time (`billing-review-any`) (§3.3).
   - *Decided 2026-12-04 by the owner.* As recommended.
+  - *Correction 2026-12-04 (review of the engine PR):* the §3.3 table, the §3.10 Q4 rows and Examples 16 and 18 had given `invoices.reissue` to the Advogado, against this decision and Example 2. They now follow O5: only the Sócio revisor reissues.
 - **O6. A "senior lawyer" Profile for the second review in Faturamento centralizado.**
   - Checked: LegalDesk 12 ships no lawyer or billing profiles; each customer builds its own `SIS_PERFIL` rows (ADR-0036 Context), and *Coordenador* is the usual firm profile for team leads (`docs/legacy/timesheet-policies-research.md` §1, `AP` §2). Its pré-fatura grants are per action, not per seniority (`BKO/03-permissoes.md:70-80`).
   - **Recommendation:** no new built-in Profile. Give the senior lawyer Coordenador, or add `prebills.review-own` to a Profile of the Tenant's own.

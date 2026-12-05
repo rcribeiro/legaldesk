@@ -30,6 +30,7 @@ namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations
                     items_applied = table.Column<string>(type: "jsonb", nullable: false),
                     items_kept = table.Column<string>(type: "jsonb", nullable: false),
                     template_content = table.Column<string>(type: "jsonb", nullable: false),
+                    resulting_state = table.Column<string>(type: "jsonb", nullable: false),
                     configuration_version = table.Column<int>(type: "integer", nullable: false),
                     interview_version = table.Column<int>(type: "integer", nullable: true),
                     interview_answers = table.Column<string>(type: "jsonb", nullable: true),
