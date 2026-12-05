@@ -241,7 +241,7 @@ public sealed class InvoiceFromDraftsTests(DatabaseFixture database)
     /// record who skipped the approval. Without the Permission, or without naming every such Draft, the strict refusal stays.
     /// </summary>
     [Fact(Timeout = 300_000)]
-    [QueryBudget(IssueBudget)]
+    [QueryBudget(AnywayBudget)]
     public async Task Issuing_anyway_invoices_the_confirmed_unapproved_drafts_and_records_who_skipped_approval()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -281,7 +281,7 @@ public sealed class InvoiceFromDraftsTests(DatabaseFixture database)
         await PostAsync(elisa, "/api/draft-invoices/issue-invoices", new { prebillIds = new[] { prebill, Guid.NewGuid() }, unapprovedConfirmed = new[] { drafts[1].Id } },
             HttpStatusCode.UnprocessableEntity);
 
-        await PostAsync(elisa, "/api/draft-invoices/issue-invoices", anyway, HttpStatusCode.Accepted, IssueBudget);
+        await PostAsync(elisa, "/api/draft-invoices/issue-invoices", anyway, HttpStatusCode.Accepted, AnywayBudget);
         await RunJobsAsync(s);
 
         Assert.Equal("Invoiced", (string)(await IssueViewAsync(elisa, prebill))["state"]!);
@@ -303,10 +303,11 @@ public sealed class InvoiceFromDraftsTests(DatabaseFixture database)
     [Theory(Timeout = 300_000)]
     [InlineData("revoked")]
     [InlineData("profile-removed")]
+    [InlineData("revoked-nothing-skipped")]
     public async Task Issuing_anyway_is_refused_at_the_commit_when_the_issuer_lost_the_permission(string how)
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var s = await SetupAsync(database, how == "revoked" ? "ifd_lost_perm" : "ifd_lost_profile");
+        await using var s = await SetupAsync(database, how switch { "revoked" => "ifd_lost_perm", "profile-removed" => "ifd_lost_profile", _ => "ifd_lost_none" });
         var diego = s.As("diego.billing");
         var elisa = s.As("elisa.billingadmin");
         await InvoiceSeriesAsync(s);
@@ -319,9 +320,16 @@ public sealed class InvoiceFromDraftsTests(DatabaseFixture database)
             if (point == IssueCheckpoint.BeforeCommit && id == prebill && !fired)
             {
                 fired = true;
-                if (how == "revoked")
+                if (how != "profile-removed")
                 {
                     await WorkGroupTeam.ChangeAsync(s.Admin, BuiltInProfiles.BillingAdmin, [], [Permissions.InvoicesIssueUnapproved], ct);
+                }
+
+                if (how == "revoked-nothing-skipped")
+                {
+                    // The named Draft is approved before the commit: nothing is skipped, so the Permission is no longer needed.
+                    var v = (int)(await diego.GetFromJsonAsync<JsonObject>($"/api/draft-invoices/{drafts[1].Id}", ct))!["version"]!;
+                    await PostAsync(diego, $"/api/draft-invoices/{drafts[1].Id}/approve", new { version = v, approverName = "Compras do cliente" }, HttpStatusCode.OK);
                 }
                 else
                 {
@@ -342,6 +350,14 @@ public sealed class InvoiceFromDraftsTests(DatabaseFixture database)
         }
 
         Assert.True(fired);
+        if (how == "revoked-nothing-skipped")
+        {
+            Assert.Equal("Invoiced", (string)(await IssueViewAsync(diego, prebill))["state"]!);
+            await using var done = s.Factory.Services.CreateTenantScope(s.Tenant);
+            Assert.False(await done.ServiceProvider.GetRequiredService<BillingDbContext>().InvoiceEvents.AnyAsync(e => e.Kind == InvoiceEventKind.ApprovalSkipped, ct));
+            return;
+        }
+
         Assert.Contains(DraftInvoiceIssuer.PermissionLost, (await diego.GetFromJsonAsync<JsonObject>($"/api/invoice-jobs/{job}", ct))!.ToJsonString(), StringComparison.Ordinal);
         Assert.Equal("DraftIssued", (string)(await IssueViewAsync(diego, prebill))["state"]!);
         await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
@@ -440,6 +456,25 @@ public sealed class InvoiceFromDraftsTests(DatabaseFixture database)
             // The Invoice unit (the Drafts' own unit ran once): started twice, its list kept by the resume.
             Assert.Equal(2, await db.IssueRequestUnits.AsNoTracking().Where(u => u.PrebillId == prebill && u.UnapprovedConfirmed != null).Select(u => u.Attempts).SingleAsync(ct));
         }
+    }
+
+    /// <summary>A User holding both Permissions with no Active Profile (the tenant-admin bootstrap alone) is told to choose one (§3.4.6).</summary>
+    [Fact(Timeout = 300_000)]
+    public async Task Issuing_anyway_without_an_active_profile_asks_to_choose_one()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SetupAsync(database, "ifd_no_profile");
+        var diego = s.As("diego.billing");
+        await InvoiceSeriesAsync(s);
+        var prebill = await DraftsIssuedAsync(s, diego);
+        var drafts = await DraftsAsync(s, prebill);
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        var service = scope.ServiceProvider.GetRequiredService<DraftInvoiceService>();
+        var actor = new LegalDesk.Modules.Billing.Application.Actor("ana.admin",
+            new HashSet<string>([Permissions.InvoicesIssue, Permissions.InvoicesIssueUnapproved, Permissions.InvoicesView]), ProfileId: null);
+        var outcome = await service.IssueFromDraftsAsync([prebill], null, null, null, actor, ct, [drafts[1].Id]);
+        Assert.True(outcome.Forbidden);
+        Assert.Equal(DraftInvoiceService.NoActiveProfile, Assert.Single(outcome.Problems).Code);
     }
 
     [Fact]
@@ -633,6 +668,9 @@ public sealed class InvoiceFromDraftsTests(DatabaseFixture database)
     }
 
     private const string IssueBudget = "POST /api/draft-invoices/issue-invoices";
+
+    /// <summary>The same request with <c>unapprovedConfirmed</c>: it also records the sign-in (§3.4.6).</summary>
+    private const string AnywayBudget = "POST /api/draft-invoices/issue-invoices (issue anyway)";
 
     private static async Task DrainAsync(Setup s, string kind)
     {

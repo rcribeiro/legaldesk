@@ -50,7 +50,7 @@ When your firm requires approval and a draft invoice of the prebill still awaits
 - the invoices carry the draft invoices' amounts, as in a normal issue;
 - it is recorded under your name: the prebill's history shows **Invoices issued without client approval**, and each of those draft invoices' history shows **Billed without client approval**.
 
-If another draft invoice loses its approval after you opened the page, the issue is refused without using a number: check the refreshed list and confirm again. The issue is also refused, without using a number, if the permission is taken from your role before it finishes. **Issue invoices** on the draft invoices list never issues without approval; open a draft invoice of the prebill instead. With more than 100 draft invoices awaiting approval on one prebill, record the approvals before issuing.
+If another draft invoice loses its approval after you opened the page, the issue is refused without using a number: check the refreshed list and confirm again. The issue is also refused, without using a number, if the permission is taken from your role before it finishes. To issue anyway you must be acting as a role (see **Switch role**, at the top of the page). **Issue invoices** on the draft invoices list never issues without approval; open a draft invoice of the prebill instead. With more than 100 draft invoices awaiting approval on one prebill, record the approvals before issuing.
 
 ## Cancel draft invoices and adjust
 

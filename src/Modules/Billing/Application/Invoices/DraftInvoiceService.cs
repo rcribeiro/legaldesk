@@ -212,6 +212,9 @@ internal sealed class DraftInvoiceService(
 
     // ---- Issue ------------------------------------------------------------------------------------------------------------------------
 
+    /// <summary><i>Emitir mesmo assim</i> by a User with no Active Profile (§3.4.6): 403, they choose a Profile first.</summary>
+    public const string NoActiveProfile = "no-active-profile";
+
     /// <summary>The Permission that issues <paramref name="document"/> (§3.13): <c>draft-invoices.issue</c> or <c>invoices.issue</c>.</summary>
     public static string IssuePermission(SeriesDocument document) => document == SeriesDocument.Invoice ? P.InvoicesIssue : P.DraftInvoicesIssue;
 
@@ -232,9 +235,16 @@ internal sealed class DraftInvoiceService(
         // Emitir mesmo assim (§3.4.6): one Pre-bill, from its Drafts, naming at most 100 of them, by a User holding both Permissions
         // with an Active Profile the commit can check again (checked here too, whatever the caller).
         var confirmed = (unapprovedConfirmed ?? []).Distinct().ToList();
-        if (confirmed.Count > 0 && (!actor.Can(P.InvoicesIssue) || !actor.Can(P.InvoicesIssueUnapproved) || actor.ProfileId is null))
+        if (confirmed.Count > 0 && (!actor.Can(P.InvoicesIssue) || !actor.Can(P.InvoicesIssueUnapproved)))
         {
             return Outcome<IssueRequestView>.Forbid();
+        }
+
+        if (confirmed.Count > 0 && actor.ProfileId is null)
+        {
+            // The worker checks the issuer again with this Profile at the commit: a User with no Active Profile (the tenant-admin
+            // bootstrap alone) chooses one first.
+            return new(default, [new FieldProblem("", NoActiveProfile, "Choose an active role before issuing invoices without approval.")], Forbidden: true);
         }
 
         if (confirmed.Count > 0 && (!fromDrafts || ids.Count != 1))
