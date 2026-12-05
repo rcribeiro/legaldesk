@@ -17,6 +17,8 @@ Under **Billing › Pre-bills**, the tabs separate the pre-bills, each with its 
 
 Filter by client, arrangement or **Period through**; [generate new pre-bills](#generate-pre-bills) with **Generate pre-bills** and [export](#export) the list with **Export** (on every tab but **My reviews**). Click a pre-bill's number to open it.
 
+To find a pre-bill by number, type it in **Number** (for example `98`) or a range (`90-120`) and press Enter; the filter shows as a chip and stays in the page's address, and the export uses the same filter. Click the **Number** column heading to sort by number (again for highest first; a third time goes back to newest first).
+
 In the client and arrangement filters, type part of the name or code and pick from the list; filters that have help show an ⓘ next to their name. If your role can't generate pre-bills, **Generate pre-bills** is disabled with the reason next to it. If it can't view amounts, a notice at the top of the list says so and the amount columns don't show.
 
 ## Generate pre-bills
@@ -343,12 +345,17 @@ The issue dialog says why and keeps **Issue draft invoices** disabled until it's
 
 - **A payor has no address.** Add one to the person's record; the draft keeps the address it was issued with.
 - **No billing office.** The drafts are numbered in the series of the pre-bill's billing office: the [billing office](/billing-arrangements) its arrangement had when the pre-bill was generated (or, for a payor with its own office, the one that payor had then), which doesn't change during review. An arrangement without a billing office doesn't even generate a pre-bill; if you see this message, set the billing office on the arrangement, cancel the pre-bill and generate another.
-- **The office has no active draft invoice series.** Create one in Administration › Invoice series.
+- **The office has no active draft invoice series** (or invoice series, when issuing invoices). The message names the office and the document, and **Create this office's series** opens Administration › Invoice number series filtered by that office, with the new series filled in: check it and save. If your profile doesn't manage series, the message says to ask whoever does.
+
+### Billing office
+
+The pre-bill's header shows its **Billing office** (code and name): the draft invoices and invoices are numbered in its series. A payor with its own billing office is numbered in that office's series, and the issue dialog shows each payor's office. When the pre-bill is reviewed or ready to issue and one of these offices has no active series for the document, the page says so before you click and **Issue** is disabled with the reason; nothing is numbered until the series exists.
+
 - **Expenses on the pre-bill.** Pre-bills with expenses can't go to a draft invoice yet.
 - **The payor split came from the migration.** Generate the pre-bill again, so each payor's share is computed from its matters.
 - **A payor's net amount is negative.** Discounts larger than the fees can't be invoiced; change them. A net of zero is issued and numbered.
 
-If the pre-bill changes after you click (someone recalls it, edits it or releases it again before the drafts are issued), the issue is refused as out of date: open the dialog again and check the new amounts.
+If the pre-bill changes after you click (someone recalls it, edits it or releases it again before the drafts are issued), the issue is refused as out of date: open the dialog again and check the new amounts. While the issue runs, the page shows **Issuing…**; if it stays queued for over 30 seconds without starting, the page says background processing may be stopped, and nothing was issued.
 
 When several pre-bills are issued together, each one is issued or refused on its own: if one fails because of a system error, it is tried twice more and, if it still fails, it is refused (**the issue failed**) without using a number, while the others go on as usual. Issue it again later; if it fails again, contact support.
 
@@ -365,6 +372,8 @@ An invoice number is final, and in a series a higher number never has an earlier
 ### Issue many pre-bills at once
 
 On the list's **Ready to issue** tab, filter the pre-bills (by client, arrangement, batch or period) and choose **Issue…**. The dialog shows how many are ready to invoice and how many are ready for draft invoice; choose **Invoices** or **Draft invoices** and confirm. The issue starts only if the filters still find the same number of pre-bills the dialog showed: if someone releases or recalls a pre-bill meanwhile, the issue doesn't start, the counts are updated and you check them before issuing again. Every pre-bill issued is one that matches your filters and is released for the document you chose; one recalled after you confirm is refused, not issued. If some of these pre-bills are already being issued by someone else, the issue doesn't start and says so; wait for that issue to finish. Up to 5,000 pre-bills fit at once; for more, filter and issue in parts. The issue runs in the background and the bar says, at the end, how many were issued and how many refused; open a refused one to see why.
+
+Before you confirm, the dialog checks the pre-bills and says how many can be issued now and how many would be refused, by reason, with the numbers of a few to open: an office with no active series for the document (with the link to create it), pre-bills already being issued by another issue, or still being recalculated. If none can be issued, the button is disabled with the reason. While the issue is queued, the notice shows its progress; if it sits in the queue for over 30 seconds without starting, it says background processing may be stopped. At the end, the notice says how many were issued and how many refused, groups the refused ones by reason and links each one.
 
 ## Who can
 

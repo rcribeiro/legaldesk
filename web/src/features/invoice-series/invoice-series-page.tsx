@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
@@ -13,7 +14,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/component
 import { Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
-import { entryLabel, type ReferenceEntryPage } from "@/features/reference-lists/reference-lists";
+import { entryLabel, type ReferenceEntry, type ReferenceEntryPage } from "@/features/reference-lists/reference-lists";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
@@ -98,7 +99,37 @@ export function InvoiceSeriesPage() {
   const [banner, setBanner] = useState<{ error: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const officeOptions = offices.status === "ok" ? offices.data.items : [];
+  // Opened from a Pre-bill whose office has no series (?office=&document=, docs/specs/invoices.md §3.4.5): only that office's series,
+  // and when it lacks an active one of the document, the new series form filled in for it.
+  const [params, setParams] = useSearchParams();
+  const officeFilter = params.get("office");
+  const documentFilter: SeriesDocument = params.get("document") === "Draft" ? "Draft" : "Invoice";
+  // The office is read on its own: the picker's first 100 active offices may not include it.
+  const filteredEntry = useApi<ReferenceEntry>(officeFilter ? `/api/reference-lists/offices/${officeFilter}` : null);
+  const filteredOffice = filteredEntry.status === "ok" && filteredEntry.data.active ? filteredEntry.data : undefined;
+  const listed = offices.status === "ok" ? offices.data.items : [];
+  const officeOptions =
+    filteredOffice && !listed.some((o) => o.id === filteredOffice.id) ? [...listed, filteredOffice] : listed;
+  const officeName = filteredEntry.status === "ok" ? entryLabel(filteredEntry.data, locale) : "…";
+  const missing =
+    !!officeFilter &&
+    list.status === "ok" &&
+    !list.data.some(
+      (x) =>
+        x.officeId === officeFilter &&
+        x.active &&
+        x.document === documentFilter &&
+        (documentFilter === "Draft" || x.kind === "Standard"),
+    );
+  const [prefilled, setPrefilled] = useState<string | null>(null);
+  // Adjusted while rendering (React's pattern for state that follows other state): once per office and document.
+  const prefillKey = `${officeFilter}|${documentFilter}`;
+  if (missing && filteredOffice && prefilled !== prefillKey) {
+    setPrefilled(prefillKey);
+    setErrors({});
+    setCreating({ ...EMPTY, officeId: filteredOffice.id, document: documentFilter });
+  }
+  const rows = list.status === "ok" ? list.data.filter((x) => !officeFilter || x.officeId === officeFilter) : [];
   const kindLabel = (s: Pick<Series, "document" | "kind">) =>
     s.document === "Draft" ? m["document.Draft"] : `${m["document.Invoice"]} · ${m[`kind.${s.kind}`]}`;
   const show = (n: number | null, prefix?: string | null) => (n === null ? "—" : `${prefix ?? ""}${n}`);
@@ -262,6 +293,34 @@ export function InvoiceSeriesPage() {
       </div>
       <p className="text-sm text-muted-foreground">{m.intro}</p>
       {noOffices && <Banner error={false}>{m.noOffices}</Banner>}
+      {officeFilter && (
+        <div
+          className="flex flex-wrap items-center gap-2 text-sm"
+          data-testid="invoice-series-office-filter"
+          data-tour="invoice-series-office-filter"
+        >
+          <span className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs">
+            {format(m.officeFilter, { office: officeName })}
+            <button
+              type="button"
+              aria-label={m.clearOfficeFilter}
+              title={m.clearOfficeFilter}
+              className="ml-1 rounded-full hover:bg-muted"
+              onClick={() => setParams(new URLSearchParams(), { replace: true })}
+            >
+              <Icon name="close" size="sm" />
+            </button>
+          </span>
+          {list.status === "ok" && (
+            <span role="status" className={missing ? "text-[var(--ds-foreground-warning)]" : "text-muted-foreground"}>
+              {format(missing ? m.officeMissing : m.officeHas, {
+                office: officeName,
+                document: m[`document.${documentFilter}`].toLowerCase(),
+              })}
+            </span>
+          )}
+        </div>
+      )}
       {banner && <Banner error={banner.error}>{banner.text}</Banner>}
 
       {creating && (
@@ -360,7 +419,7 @@ export function InvoiceSeriesPage() {
       {list.status === "error" && (
         <ListError message={list.message} problems={list.problems} onClear={() => setRefresh((r) => r + 1)} />
       )}
-      {list.status === "ok" && list.data.length === 0 && !creating ? (
+      {list.status === "ok" && rows.length === 0 && !creating ? (
         <EmptyState icon="pin" title={m.emptyTitle} body={m.emptyBody} action={newButton} />
       ) : (
         <Table data-tour="invoice-series-list" className="text-sm">
@@ -384,7 +443,7 @@ export function InvoiceSeriesPage() {
             {list.status === "error" ? null : list.status !== "ok" ? (
               <SkeletonRows columns={8} />
             ) : (
-              list.data.map((s) => (
+              rows.map((s) => (
                 <tr key={s.id} className={s.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
                   <Td className="py-1.5 font-semibold">{s.officeName}</Td>
                   <Td className="py-1.5">

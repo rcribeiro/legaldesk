@@ -39,7 +39,8 @@ internal sealed class DraftInvoiceService(
     public async Task<PrebillIssueView?> PrebillAsync(Guid prebillId, Actor actor, CancellationToken ct)
     {
         var prebill = await db.Prebills.AsNoTracking().Where(p => p.Id == prebillId)
-            .Select(p => new { p.State, p.ForwardedBy, p.ForwardedAt, p.AdjustInstruction, p.AdjustedBy, p.AdjustedAt, p.Version }).FirstOrDefaultAsync(ct);
+            .Select(p => new { p.State, p.ForwardedBy, p.ForwardedAt, p.AdjustInstruction, p.AdjustedBy, p.AdjustedAt, p.Version, p.BillingOfficeId, p.Currency })
+            .FirstOrDefaultAsync(ct);
         if (prebill is null)
         {
             return null;
@@ -59,14 +60,72 @@ internal sealed class DraftInvoiceService(
         var invoices = prebill.State != PrebillState.Invoiced ? [] : await db.Invoices.AsNoTracking().Where(i => i.PrebillId == prebillId).OrderBy(i => i.Number)
             .Select(i => new { i.Id, i.Number, i.Prefix, i.SeriesKind, i.State, i.PayorName, i.PayorPosition, i.Currency, i.Net, i.DueDate, i.IssueDate })
             .Take(500).ToListAsync(ct);
+        // Where it will be forwarded or issued from: its Payors' billing offices and whether each has an active series of each document
+        // (invoices.md §3.3), so the buttons say up front what the issue would refuse (no-series). Only in the states that forward or issue.
+        var offices = prebill.State is PrebillState.Reviewed or PrebillState.ReviewedWithRestrictions or PrebillState.ForwardedDraft or PrebillState.ForwardedInvoice
+            ? await IssueOfficesAsync(prebillId, prebill.BillingOfficeId, prebill.Currency, ct)
+            : [];
         return new PrebillIssueView(prebillId, prebill.State, prebill.Version, prebill.ForwardedBy, prebill.ForwardedAt, prebill.AdjustInstruction, prebill.AdjustedBy,
             prebill.AdjustedAt, last,
             drafts.Select(d => new PrebillDraftRow(d.Id, d.Number, d.Prefix, d.State, d.PayorName, d.PayorPosition, d.Currency, amounts ? d.Net : null, d.DueDate, d.IssueDate)).ToList())
         {
             Invoices = invoices.Select(i => new PrebillInvoiceRow(i.Id, i.Number, i.Prefix, i.SeriesKind, i.State, i.PayorName, i.PayorPosition, i.Currency,
                 amounts ? i.Net : null, i.DueDate, i.IssueDate)).ToList(),
+            Offices = offices,
         };
     }
+
+    /// <summary>
+    /// A Pre-bill's billing offices (each Payor's, <see cref="IssueTerms.OfficeOf"/>; the Pre-bill's when it has no Payor rows), named,
+    /// with their Payor count and whether each has an active series that would number a Draft and an Invoice in the Pre-bill's currency
+    /// (<see cref="InvoiceSeries.Choose"/>, as the commit chooses). Three small queries: one grouped over the Pre-bill's ≤ 500 Payor rows,
+    /// the offices' active series (a handful), and the office names.
+    /// </summary>
+    private async Task<IReadOnlyList<IssueOfficeView>> IssueOfficesAsync(Guid prebillId, Guid? prebillOffice, string currency, CancellationToken ct)
+    {
+        var byOffice = await db.PrebillPayorTotals.AsNoTracking().Where(t => t.PrebillId == prebillId)
+            .GroupBy(t => t.BillingOfficeId).Select(g => new { Office = g.Key, Count = g.Count() }).ToListAsync(ct);
+        var counts = new Dictionary<Guid, int>();
+        foreach (var row in byOffice)
+        {
+            if ((row.Office ?? prebillOffice) is { } office)
+            {
+                counts[office] = counts.GetValueOrDefault(office) + row.Count;
+            }
+        }
+
+        if (counts.Count == 0 && prebillOffice is { } own)
+        {
+            counts[own] = 0;
+        }
+
+        if (counts.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = counts.Keys.ToList();
+        var kinds = await SeriesKindsAsync(ids, null, ct);
+        var names = await referenceLists.GetAsync(ReferenceList.Office, ids, ct);
+        return ids.OrderBy(id => names.TryGetValue(id, out var n) ? n.Code ?? n.Name : "", StringComparer.Ordinal)
+            .Select(id => new IssueOfficeView(id, names.TryGetValue(id, out var entry) ? OfficeRef.From(entry) : null, counts[id],
+                HasSeries(kinds, id, SeriesDocument.Draft, currency), HasSeries(kinds, id, SeriesDocument.Invoice, currency)))
+            .ToList();
+    }
+
+    /// <summary>The active Series Kinds of these offices, per office and document (one query; ≤ 4 kinds × 2 documents per office).</summary>
+    private async Task<ILookup<(Guid Office, SeriesDocument Document), SeriesKind>> SeriesKindsAsync(
+        IReadOnlyCollection<Guid> offices, SeriesDocument? document, CancellationToken ct)
+    {
+        var rows = await db.InvoiceSeries.AsNoTracking()
+            .Where(s => offices.Contains(s.OfficeId) && s.Active && (document == null || s.Document == document))
+            .Select(s => new { s.OfficeId, s.Document, s.Kind }).ToListAsync(ct);
+        return rows.ToLookup(r => (r.OfficeId, r.Document), r => r.Kind);
+    }
+
+    /// <summary>Whether the office has a series that numbers this document in this currency (fees, as the preview assumes).</summary>
+    private static bool HasSeries(ILookup<(Guid Office, SeriesDocument Document), SeriesKind> kinds, Guid office, SeriesDocument document, string currency) =>
+        InvoiceSeries.Choose(new SeriesChoiceInput(document, currency, BillingArrangement.DefaultCurrency, true, false, kinds[(office, document)].ToList())) is not null;
 
     /// <summary>
     /// <b>Encaminhar para minuta</b> (§3.4.2) or <b>para faturar</b> (§3.4.4): <i>Revisada</i> (±) → <i>Encaminhada para minuta</i> or
@@ -431,6 +490,84 @@ internal sealed class DraftInvoiceService(
     }
 
     /// <summary>
+    /// The bulk <i>Emitir</i> dialog's check before the click (§3.4.5, "known refusals"): of the Pre-bills <paramref name="visible"/> holds in
+    /// the state that issues <paramref name="document"/>, how many each issue would refuse for a reason known now, and why: a billing office
+    /// with no active series for the document (<c>no-series</c>, per office), no billing office, a pending unit of another issue
+    /// (<c>already-issuing</c>), entries still being marked by a previous issue (<c>items-still-marking</c>) or amounts still being
+    /// recalculated (<c>recalculating</c>); each with up to <see cref="RefusalExamples"/> Pre-bills to open. Reads at most
+    /// <see cref="InvoiceLimits.BulkIssueMax"/> + 1 Pre-bills (id and number), their distinct billing offices (one row per Pre-bill and
+    /// office: a few thousand), the offices' active series, and three semi-joins by index; writes nothing. Above the limit it answers the
+    /// count only (the issue refuses <c>too-many</c> anyway).
+    /// </summary>
+    public async Task<BulkIssueCheck> CheckByFilterAsync(SeriesDocument document, IQueryable<Prebill> visible, CancellationToken ct)
+    {
+        var state = PrebillStates.ForwardedFor(document);
+        var forwarded = visible.Where(p => p.State == state);
+        var found = await forwarded.OrderByDescending(p => p.GeneratedAt).ThenByDescending(p => p.Id)
+            .Select(p => new { p.Id, p.Number }).Take(limits.BulkIssueMax + 1).ToListAsync(ct);
+        if (found.Count == 0 || found.Count > limits.BulkIssueMax)
+        {
+            return new BulkIssueCheck(document, found.Count, 0, []);
+        }
+
+        var numbers = found.ToDictionary(p => p.Id, p => p.Number);
+        // Each Pre-bill's billing offices: its Payors' (frozen per Payor row), else its own when a row has none or it has no rows.
+        var places = await (from p in forwarded
+                            from t in db.PrebillPayorTotals.Where(t => t.PrebillId == p.Id).DefaultIfEmpty()
+                            select new { p.Id, Office = t != null && t.BillingOfficeId != null ? t.BillingOfficeId : p.BillingOfficeId, p.Currency })
+            .Distinct().ToListAsync(ct);
+        var offices = places.Select(x => x.Office).OfType<Guid>().Distinct().ToList();
+        var kinds = await SeriesKindsAsync(offices, document, ct);
+        var refused = new Dictionary<(string Code, Guid? Office), List<Guid>>();
+        void Refuse(string code, Guid? office, Guid prebill)
+        {
+            if (!refused.TryGetValue((code, office), out var list))
+            {
+                refused[(code, office)] = list = [];
+            }
+
+            if (!list.Contains(prebill))
+            {
+                list.Add(prebill);
+            }
+        }
+
+        foreach (var place in places.Where(x => numbers.ContainsKey(x.Id)))
+        {
+            if (place.Office is not { } office)
+            {
+                Refuse(IssueTerms.NoBillingOffice, null, place.Id);
+            }
+            else if (!HasSeries(kinds, office, document, place.Currency))
+            {
+                Refuse("no-series", office, place.Id);
+            }
+        }
+
+        var busy = await forwarded.Where(p => db.IssueRequestUnits.Any(u => u.PrebillId == p.Id && u.Outcome == IssueUnitOutcome.Pending
+            && db.IssueRequests.Any(r => r.Id == u.RequestId && (r.State == IssueRequestState.Queued || r.State == IssueRequestState.Running))))
+            .Select(p => p.Id).Take(limits.BulkIssueMax).ToListAsync(ct);
+        busy.ForEach(id => Refuse("already-issuing", null, id));
+        var marking = await forwarded.Where(p => p.ItemStatusDone < p.ItemStatusGeneration).Select(p => p.Id).Take(limits.BulkIssueMax).ToListAsync(ct);
+        marking.ForEach(id => Refuse(DraftInvoiceIssuer.ItemsStillMarking, null, id));
+        var recalculating = await forwarded.Where(p => db.PrebillTotals.Any(t => t.PrebillId == p.Id && t.RespreadGeneration != t.CleanGeneration))
+            .Select(p => p.Id).Take(limits.BulkIssueMax).ToListAsync(ct);
+        recalculating.ForEach(id => Refuse("recalculating", null, id));
+
+        var names = await referenceLists.GetAsync(ReferenceList.Office, refused.Keys.Select(k => k.Office).OfType<Guid>().Distinct().ToList(), ct);
+        var refusals = refused
+            .Select(r => new BulkIssueRefusal(r.Key.Code, r.Value.Count,
+                r.Key.Office is { } o ? names.TryGetValue(o, out var entry) ? OfficeRef.From(entry) : new OfficeRef(o, null, "—", null, null, false) : null,
+                r.Value.Where(numbers.ContainsKey).OrderBy(id => numbers[id]).Take(RefusalExamples).Select(id => new PrebillLink(id, numbers[id])).ToList()))
+            .OrderByDescending(r => r.Count).ThenBy(r => r.Code, StringComparer.Ordinal).ToList();
+        var refusedAny = refused.Values.SelectMany(v => v).Distinct().Count();
+        return new BulkIssueCheck(document, found.Count, found.Count - refusedAny, refusals);
+    }
+
+    /// <summary>The Pre-bills a known refusal names for the User to open (the rest are counted).</summary>
+    public const int RefusalExamples = 5;
+
+    /// <summary>
     /// Saves the tracked requests and their units and queues one issue job per request in the same transaction (§3.4.2): a request
     /// never exists without its job, nor a job without its request.
     /// </summary>
@@ -537,13 +674,16 @@ internal sealed class DraftInvoiceService(
             .OfType<InvoiceNumberingSeries>().ToList();
         var officeNames = await referenceLists.GetAsync(ReferenceList.Office, used, ct);
         var seriesList = new List<SeriesPreview>();
+        var missing = new List<OfficeRef>();
         var numberAt = new Dictionary<int, (long Number, string? Prefix)>();
         foreach (var office in used.Order())
         {
             var row = seriesRows.FirstOrDefault(r => r.OfficeId == office);
             if (row is null)
             {
+                // Named in the dialog, with a way to create the series for that office (Administração › Séries de faturas).
                 problems.Add("no-series");
+                missing.Add(officeNames.TryGetValue(office, out var named) ? OfficeRef.From(named) : new OfficeRef(office, null, "—", null, null, false));
                 continue;
             }
 
@@ -584,6 +724,7 @@ internal sealed class DraftInvoiceService(
                 due.DueDate, due.Origin, PaymentTermsCodec.Summary(due.Terms), due.DefaultDays, hasAddress)
             {
                 OfficeId = offices[i],
+                Office = offices[i] is { } o && officeNames.TryGetValue(o, out var office) ? OfficeRef.From(office) : null,
                 Number = numberAt.TryGetValue(p.PayorPosition, out var n) ? n.Number : null,
                 Prefix = numberAt.TryGetValue(p.PayorPosition, out var x) ? x.Prefix : null,
             };
@@ -603,6 +744,7 @@ internal sealed class DraftInvoiceService(
         {
             AllSeries = seriesList,
             Document = document,
+            MissingSeries = missing,
         };
     }
 
@@ -1055,11 +1197,32 @@ public sealed record PrebillIssueView(
 {
     /// <summary>The Pre-bill's Invoices (§3.4.4), in number order.</summary>
     public IReadOnlyList<PrebillInvoiceRow> Invoices { get; init; } = [];
+
+    /// <summary>
+    /// Its billing offices (each Payor's, §3.3) and whether each has an active series for a Draft and an Invoice; filled while it can be
+    /// forwarded or issued (<i>Revisada</i>, <i>Encaminhada</i>), else empty.
+    /// </summary>
+    public IReadOnlyList<IssueOfficeView> Offices { get; init; } = [];
 }
+
+/// <summary>A billing office of a Pre-bill: its Payors there, and whether it has an active series that numbers a Draft and an Invoice.</summary>
+public sealed record IssueOfficeView(Guid OfficeId, OfficeRef? Office, int Payors, bool DraftSeries, bool InvoiceSeries);
 
 public sealed record PrebillInvoiceRow(
     Guid Id, long Number, string? Prefix, SeriesKind SeriesKind, InvoiceState State, string? PayorName, int PayorPosition, string Currency, decimal? Net,
     DateOnly DueDate, DateOnly IssueDate);
+
+/// <summary>
+/// The bulk issue's check (§3.4.5): of <paramref name="Total"/> Pre-bills forwarded for <paramref name="Document"/>, how many
+/// <paramref name="WillIssue"/> as far as is known now, and each known refusal.
+/// </summary>
+public sealed record BulkIssueCheck(SeriesDocument Document, int Total, int WillIssue, IReadOnlyList<BulkIssueRefusal> Refusals);
+
+/// <summary>A known refusal: its code, how many Pre-bills, the office it concerns (<c>no-series</c>) and a few of them to open.</summary>
+public sealed record BulkIssueRefusal(string Code, int Count, OfficeRef? Office, IReadOnlyList<PrebillLink> Prebills);
+
+/// <summary>A Pre-bill to link to: its id and number.</summary>
+public sealed record PrebillLink(Guid Id, long Number);
 
 /// <summary>A bulk issue by filter (§3.4.5): its requests (each one job, followed at <c>/api/invoice-jobs/{id}</c>) and how many Pre-bills they hold.</summary>
 public sealed record BulkIssueView(IReadOnlyList<Guid> JobIds, int Total);
@@ -1086,6 +1249,9 @@ public sealed record IssuePreviewPayor(
     /// <summary>The billing office of this Payor's Draft (invoices.md §3.3), and the number (with its series prefix) it would take.</summary>
     public Guid? OfficeId { get; init; }
 
+    /// <summary>That office, named (code and name), for the dialog to show where each Payor's document is numbered.</summary>
+    public OfficeRef? Office { get; init; }
+
     public long? Number { get; init; }
     public string? Prefix { get; init; }
 }
@@ -1101,6 +1267,9 @@ public sealed record IssuePreview(
 
     /// <summary>What the Pre-bill's state issues: Draft Invoices, or Invoices from <i>Encaminhada para faturar</i>.</summary>
     public SeriesDocument Document { get; init; } = SeriesDocument.Draft;
+
+    /// <summary>The billing offices with no active series for <see cref="Document"/> (the <c>no-series</c> problem), named.</summary>
+    public IReadOnlyList<OfficeRef> MissingSeries { get; init; } = [];
 }
 
 public sealed record DraftInvoiceQuery(

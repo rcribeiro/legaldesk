@@ -13,13 +13,14 @@ import {
   KeysetPager,
 } from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
-import { ExportButton } from "@/components/list/sort-filter";
+import { parseSort, formatSort } from "@/components/list/list-query";
+import { ExportButton, SortableTh } from "@/components/list/sort-filter";
 import { DateInput } from "@/components/ui/date-input";
 import { DisabledReason } from "@/components/ui/disabled-reason";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Field } from "@/components/ui/form";
+import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Notice } from "@/components/ui/notice";
 import { Td, Th } from "@/components/ui/table";
@@ -41,6 +42,7 @@ import { BulkIssue } from "./bulk-issue";
 import { CancelPrebillDialog } from "./cancel-dialog";
 import { GenerateDialog } from "./generate-dialog";
 import { prebillMessages } from "./messages";
+import { numberCondition } from "./number-filter";
 import { pickers } from "./pickers";
 import { reviewMessages } from "./review-messages";
 import { prebillTone, reviewedLabel } from "./review";
@@ -48,7 +50,8 @@ import { SearchPicker } from "./search-picker";
 import { workspaceMessages } from "./workspace-messages";
 
 /** Filters kept in the URL (docs/ux/reference-patterns.md): state tab, Client, arrangement, batch, period end. */
-const FILTER_KEYS = ["state", "clientId", "arrangementId", "batchId", "feesTo"] as const;
+/** Filters kept in the URL: …, the number ("98" or "90-120") and the order (`sort=number` or `-number`; none: newest first). */
+const FILTER_KEYS = ["state", "clientId", "arrangementId", "batchId", "feesTo", "number", "sort"] as const;
 
 const PAGE_SIZE = 25;
 
@@ -106,6 +109,10 @@ export function PrebillsPage() {
     Invoiced: "invoiced",
   };
   const tabQuery = (t: string) => (TAB_PARAMS[t] ? { tab: TAB_PARAMS[t] } : { state: t === "All" ? "" : t });
+  // The number filter as the list's condition (`f=number:eq:98`), and the order by number when chosen.
+  const numberF = numberCondition(values.number) ?? "";
+  const sortKeys = parseSort(values.sort).filter((k) => k.field === "number");
+  const listExtras = { f: numberF, sort: formatSort(sortKeys) };
   const query = new URLSearchParams(
     Object.entries({
       ...tabQuery(tab),
@@ -113,6 +120,7 @@ export function PrebillsPage() {
       arrangementId: values.arrangementId,
       batchId: values.batchId,
       feesTo: values.feesTo,
+      ...listExtras,
       pageSize: String(PAGE_SIZE),
       after: after ?? "",
     }).filter(([, v]) => v),
@@ -128,6 +136,7 @@ export function PrebillsPage() {
       arrangementId: values.arrangementId,
       batchId: values.batchId,
       feesTo: values.feesTo,
+      ...listExtras,
     }).filter(([, v]) => v),
   ).toString();
   const clientName = useApi<{ code: string; person: { name: string } }>(
@@ -142,7 +151,7 @@ export function PrebillsPage() {
   // Counts come with the first page only; later pages keep the first page's (spec §3.11).
   const [counts, setCounts] = useState<{ key: string; value: NonNullable<PrebillPage["counts"]> } | null>(null);
   // The counts don't depend on the tab: they stay while the User switches tabs or pages.
-  const countsFor = `${values.clientId}|${values.arrangementId}|${values.batchId}|${values.feesTo}`;
+  const countsFor = `${values.clientId}|${values.arrangementId}|${values.batchId}|${values.feesTo}|${numberF}`;
   const countsKey = `${countsFor}|${reload}`;
   // Only the answer to this request: the previous one stays on screen while this one loads, and its counts are another filter's.
   const fresh = answerFor(result, path, reload);
@@ -181,7 +190,14 @@ export function PrebillsPage() {
       ? format(m.periodFromTo, { from: date(row.feesFrom), to: date(row.feesTo) })
       : format(m.periodUpTo, { to: date(row.feesTo) });
   const amount = (value: number | null, currency: string) => (value === null ? m.hidden : money(value, currency));
-  const filtered = !!(values.clientId || values.arrangementId || values.batchId || values.feesTo);
+  const filtered = !!(values.clientId || values.arrangementId || values.batchId || values.feesTo || numberF);
+  const [numberText, setNumberText] = useState(values.number);
+  const [numberShownFor, setNumberShownFor] = useState(values.number);
+  if (numberShownFor !== values.number) {
+    setNumberShownFor(values.number);
+    setNumberText(values.number);
+  }
+  const numberInvalid = numberCondition(numberText) === null;
 
   const chip = (key: string, label: string, text: string) => (
     <span
@@ -266,6 +282,27 @@ export function PrebillsPage() {
             />
           </Field>
         )}
+        <Field
+          id="prebills-number-filter"
+          label={m.numberFilter}
+          help={m.numberFilterHelp}
+          quietHelp
+          error={numberInvalid ? m.numberFilterInvalid : undefined}
+          className="w-36"
+        >
+          <Input
+            inputMode="numeric"
+            placeholder="98, 90-120"
+            value={numberText}
+            onChange={(e) => setNumberText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && numberCondition(numberText) !== null) go({ number: numberText.trim() });
+            }}
+            onBlur={() => numberCondition(numberText) !== null && go({ number: numberText.trim() })}
+            data-testid="prebills-number-filter"
+            data-tour="prebills-number-filter"
+          />
+        </Field>
         <Field id="prebills-fees-to-filter" label={m.feesToFilter} help={m.feesToFilterHelp} quietHelp className="w-44">
           <DateInput value={values.feesTo} onChange={(e) => go({ feesTo: e.target.value })} />
         </Field>
@@ -298,6 +335,7 @@ export function PrebillsPage() {
             </span>
           )}
           {values.feesTo && chip("feesTo", m.feesToFilter, date(values.feesTo))}
+          {numberF && chip("number", m.numberFilter, values.number)}
         </div>
       )}
 
@@ -329,6 +367,7 @@ export function PrebillsPage() {
             arrangementId: values.arrangementId || undefined,
             batchId: values.batchId || undefined,
             feesTo: values.feesTo || undefined,
+            f: numberF ? [numberF] : undefined,
           }}
           onChanged={() => setReload((n) => n + 1)}
         />
@@ -350,7 +389,13 @@ export function PrebillsPage() {
           <DataTable data-tour="prebills-list">
             <thead>
               <tr>
-                <Th>{m.number}</Th>
+                <SortableTh
+                  field="number"
+                  label={m.number}
+                  title={m.numberSortHelp}
+                  sort={sortKeys}
+                  onSort={(keys) => go({ sort: formatSort(keys.filter((k) => k.field === "number")) })}
+                />
                 <Th>
                   {m.client} / {m.arrangement}
                 </Th>

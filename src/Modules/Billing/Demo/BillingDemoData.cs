@@ -1,4 +1,6 @@
 using LegalDesk.Modules.Billing.Application;
+using LegalDesk.Modules.Billing.Application.Invoices;
+using LegalDesk.Modules.Billing.Application.Prebills;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
@@ -387,6 +389,100 @@ public sealed class BillingDemoData(IServiceProvider services)
         return (state, units.Select(u => (u.Outcome, u.ErrorCode, u.Note)).ToList());
     }
 
+    /// <summary>
+    /// The office's active Standard series of <paramref name="document"/>, made from number 1 when the office has none of that document and
+    /// kind (an inactive one is kept as the Tenant left it, and null returned). Through the series admin's service.
+    /// </summary>
+    public async Task<Guid?> EnsureSeriesAsync(Guid officeId, SeriesDocument document, string? prefix, CancellationToken ct)
+    {
+        var found = await Db.InvoiceSeries.AsNoTracking().Where(s => s.OfficeId == officeId && s.Document == document && s.Kind == SeriesKind.Standard)
+            .Select(s => new { s.Id, s.Active }).FirstOrDefaultAsync(ct);
+        if (found is not null)
+        {
+            return found.Active ? found.Id : null;
+        }
+
+        return Check(await services.GetRequiredService<InvoiceSeriesService>()
+            .CreateAsync(new InvoiceSeriesNew(officeId, document, SeriesKind.Standard, 1, null, prefix), Seed, ct), $"{document} series").Id;
+    }
+
+    /// <summary>
+    /// Every office with an active draft series gets an active standard Invoice series too (the eyeball test of 2026-12-05: a demo office
+    /// that issues Drafts but no Invoices made the Invoice issue refuse <c>no-series</c>). Returns the offices given one.
+    /// </summary>
+    public async Task<IReadOnlyList<Guid>> EnsureInvoiceSeriesWhereDraftsAsync(CancellationToken ct)
+    {
+        var offices = await Db.InvoiceSeries.AsNoTracking().Where(s => s.Document == SeriesDocument.Draft && s.Active)
+            .Where(s => !Db.InvoiceSeries.Any(i => i.OfficeId == s.OfficeId && i.Document == SeriesDocument.Invoice && i.Kind == SeriesKind.Standard))
+            .Select(s => s.OfficeId).Distinct().ToListAsync(ct);
+        foreach (var office in offices)
+        {
+            await EnsureSeriesAsync(office, SeriesDocument.Invoice, null, ct);
+        }
+
+        return offices;
+    }
+
+    /// <summary>
+    /// The Matter's own arrangement with these Payors, each billed from its own office when given (invoices.md §3.3, the Payor's
+    /// <see cref="PayorOverrides.BillingOfficeId"/>), set when the Payors or their offices differ.
+    /// </summary>
+    public async Task<Guid> EnsurePayorOfficesAsync(Guid matterId, IReadOnlyList<(Guid PersonId, decimal Share, Guid? OfficeId)> payors, CancellationToken ct)
+    {
+        var id = await Db.Coverage.AsNoTracking().Where(c => c.MatterId == matterId && c.ItemKind == ItemKind.Fees && c.ToMonth == null)
+            .Select(c => (Guid?)c.ArrangementId).FirstOrDefaultAsync(ct)
+            ?? throw new InvalidOperationException($"Demo seed: the Matter {matterId} has no arrangement for its fees.");
+        var arrangement = await Db.Arrangements.AsNoTracking().FirstAsync(a => a.Id == id, ct);
+        var same = arrangement.FeeTypeId is not null && arrangement.Payors.Count == payors.Count
+            && payors.All(p => arrangement.Payors.Any(x => x.PersonId == p.PersonId && x.Share == p.Share && x.BillingOfficeOverrideId == p.OfficeId));
+        if (same)
+        {
+            return id;
+        }
+
+        var data = new ArrangementData(arrangement.Name, arrangement.FeeTypeId ?? await HourlyAsync(ct), arrangement.Currency, arrangement.InvoiceLanguage,
+            arrangement.CoverLetterLanguage, arrangement.Narrative, arrangement.Notes);
+        Check(await Arrangements.UpdateAsync(id, arrangement.Version, data,
+                payors.Select(p => new PayorData(p.PersonId, null, p.Share, Overrides: p.OfficeId is { } o ? new PayorOverrides(BillingOfficeId: o) : null)).ToList(), Seed, ct),
+            $"payors of {arrangement.Name}");
+        return id;
+    }
+
+    /// <summary>The arrangement's latest Pre-bill that is not canceled, if any.</summary>
+    public async Task<DemoPrebill?> LatestPrebillAsync(Guid arrangementId, CancellationToken ct) =>
+        await Db.Prebills.AsNoTracking().Where(p => p.ArrangementId == arrangementId && p.State != PrebillState.Canceled).OrderByDescending(p => p.Number)
+            .Select(p => new DemoPrebill(p.Id, p.Number, p.ArrangementId, p.LineCount, p.MatterCount, p.Currency, p.Total, p.Version) { State = p.State })
+            .FirstOrDefaultAsync(ct);
+
+    /// <summary>
+    /// Concludes every section of the Pre-bill as <paramref name="reviewerLogin"/> (their Section Reviewer), through the review service.
+    /// Returns the codes of the sections it refused (empty when all were concluded); <c>recalculating</c> asks the caller to try again.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ConcludeSectionsAsync(Guid prebillId, string reviewerLogin, CancellationToken ct)
+    {
+        var open = await Db.PrebillMatters.AsNoTracking()
+            .Where(s => s.PrebillId == prebillId && s.State != PrebillSectionState.Concluded && s.State != PrebillSectionState.ConcludedWithRestrictions)
+            .OrderBy(s => s.Position).Select(s => s.MatterId).Take(PrebillSectionReview.MaxBulk).ToListAsync(ct);
+        if (open.Count == 0)
+        {
+            return [];
+        }
+
+        var outcome = await services.GetRequiredService<PrebillSectionReview>().BulkAsync(prebillId, SectionAction.Conclude,
+            new SectionSelection(open, null, null, open.Count), new SectionActRequest(), Seed with { Login = reviewerLogin }, ct);
+        return outcome.Value is { } done
+            ? done.Items.Where(i => !i.Ok).Select(i => i.Code ?? "refused").ToList()
+            : outcome.Problems.Select(p => p.Code).DefaultIfEmpty(outcome.Stale ? "stale" : "refused").ToList();
+    }
+
+    /// <summary>Forwards a reviewed Pre-bill for <paramref name="document"/> as <paramref name="login"/>; returns the refusal code, or null when forwarded.</summary>
+    public async Task<string?> ForwardAsync(Guid prebillId, SeriesDocument document, string login, CancellationToken ct)
+    {
+        var version = await Db.Prebills.AsNoTracking().Where(p => p.Id == prebillId).Select(p => p.Version).FirstAsync(ct);
+        var outcome = await services.GetRequiredService<DraftInvoiceService>().ForwardAsync(prebillId, version, document, Seed with { Login = login }, ct);
+        return outcome.Value is not null && outcome.Problems.Count == 0 ? null : outcome.Problems.Select(p => p.Code).FirstOrDefault() ?? "stale";
+    }
+
     private async Task<Guid> HourlyAsync(CancellationToken ct) =>
         await Db.FeeTypes.AsNoTracking().Where(t => t.Method == BillingMethod.Hourly && t.Active).OrderBy(t => t.Code).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct)
         ?? throw new InvalidOperationException("Demo seed: the Tenant has no active hourly Fee Type.");
@@ -398,4 +494,7 @@ public sealed class BillingDemoData(IServiceProvider services)
 }
 
 /// <summary>An open Pre-bill as the volume seed reports it.</summary>
-public sealed record DemoPrebill(Guid Id, long Number, Guid ArrangementId, int Lines, int Matters, string Currency, decimal Total, int Version);
+public sealed record DemoPrebill(Guid Id, long Number, Guid ArrangementId, int Lines, int Matters, string Currency, decimal Total, int Version)
+{
+    public PrebillState State { get; init; } = PrebillState.InReview;
+}

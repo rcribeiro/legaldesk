@@ -79,6 +79,19 @@
           }
         },
         {
+          "target": "[data-tour='prebills-number-filter']",
+          "title": {
+            "pt-BR": "Número",
+            "en": "Number",
+            "es": "Número"
+          },
+          "body": {
+            "pt-BR": "Digite o número de uma pré-fatura (98) ou uma faixa (90-120). Clique no título Número da tabela para ordenar por ele.",
+            "en": "Type a pre-bill number (98) or a range (90-120). Click the Number column heading to sort by it.",
+            "es": "Escribe el número de una prefactura (98) o un rango (90-120). Haz clic en el título Número de la tabla para ordenar por él."
+          }
+        },
+        {
           "target": "[data-tour='status-tabs']",
           "title": {
             "pt-BR": "Minhas revisões, em revisão, revisadas",
@@ -145,6 +158,20 @@
             "es": "En la pestaña Enviadas, emite los borradores o las facturas de todas las prefacturas del filtro, de una vez."
           },
           "optional": true
+        },
+        {
+          "target": "[data-tour='prebills-bulk-issue-check']",
+          "optional": true,
+          "title": {
+            "pt-BR": "O que será emitido",
+            "en": "What will be issued",
+            "es": "Qué se emitirá"
+          },
+          "body": {
+            "pt-BR": "Antes de confirmar, a janela diz quantas pré-faturas podem ser emitidas e quais seriam recusadas, por motivo, com o caminho para resolver.",
+            "en": "Before you confirm, the dialog says how many pre-bills can be issued and which would be refused, by reason, with how to fix each.",
+            "es": "Antes de confirmar, la ventana dice cuántas prefacturas se pueden emitir y cuáles serían rechazadas, por motivo, con cómo resolverlo."
+          }
         }
       ]
     },
@@ -163,6 +190,19 @@
             "pt-BR": "O cliente, a regra de faturamento e o período da pré-fatura. Ao lado, os totais e quantos casos já foram concluídos.",
             "en": "The pre-bill's client, billing arrangement and period. Next to them, its totals and how many matters are done.",
             "es": "El cliente, el acuerdo de facturación y el período de la prefactura. Al lado, los totales y cuántos asuntos ya se concluyeron."
+          }
+        },
+        {
+          "target": "[data-tour='prebill-billing-office']",
+          "title": {
+            "pt-BR": "Escritório faturador",
+            "en": "Billing office",
+            "es": "Oficina de facturación"
+          },
+          "body": {
+            "pt-BR": "O escritório de onde saem as minutas e as faturas: cada documento é numerado na série desse escritório.",
+            "en": "The office the draft invoices and invoices are issued from: each document is numbered in that office's series.",
+            "es": "La oficina desde la que se emiten los borradores y las facturas: cada documento se numera en la serie de esa oficina."
           }
         },
         {
@@ -630,6 +670,20 @@
             "es": "Cuando el cliente no necesita aprobar un borrador, envíala a facturar: facturación emite una factura por pagador, con número definitivo."
           },
           "optional": true
+        },
+        {
+          "target": "[data-tour='prebill-series-gaps']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Escritório sem série",
+            "en": "Office without a series",
+            "es": "Oficina sin serie"
+          },
+          "body": {
+            "pt-BR": "Um escritório desta pré-fatura não tem série ativa para o documento: a emissão fica bloqueada até a série existir. O link abre Séries de faturas já preenchida.",
+            "en": "An office of this pre-bill has no active series for the document: issuing stays blocked until it exists. The link opens Invoice number series already filled in.",
+            "es": "Una oficina de esta prefactura no tiene serie activa para el documento: la emisión queda bloqueada hasta que exista. El enlace abre Series de facturas ya completada."
+          }
         },
         {
           "target": "[data-tour='prebill-issue-invoices']",

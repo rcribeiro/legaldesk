@@ -17,6 +17,8 @@ En **Facturación › Prefacturas**, las pestañas separan las prefacturas, cada
 
 Filtra por cliente, por acuerdo o por **Período hasta**; [genera nuevas prefacturas](#generar-prefacturas) con **Generar prefacturas** y [exporta](#exportar) la lista con **Exportar** (en todas las pestañas menos **Mis revisiones**). Haz clic en el número de una prefactura para abrirla.
 
+Para encontrar una prefactura por su número, escríbelo en **Número** (por ejemplo `98`) o un rango (`90-120`) y presiona Enter; el filtro aparece como etiqueta y queda en la dirección de la página, y la exportación usa el mismo filtro. Haz clic en el título **Número** de la tabla para ordenar por número (otra vez, de mayor a menor; una tercera vez vuelve a las más recientes primero).
+
 En los filtros de cliente y de acuerdo, escribe parte del nombre o del código y elige en la lista; los filtros que tienen ayuda muestran un ⓘ junto al nombre. Si tu perfil no permite generar prefacturas, **Generar prefacturas** queda desactivado con el motivo al lado. Si no permite ver valores, un aviso arriba de la lista lo dice y las columnas de valores no aparecen.
 
 ## Generar prefacturas
@@ -343,12 +345,17 @@ La ventana de emisión dice el motivo y mantiene **Emitir borradores** deshabili
 
 - **Un pagador no tiene dirección.** Agrégala en el registro de la persona; el borrador guarda la dirección con la que se emitió.
 - **Sin oficina de facturación.** Los borradores se numeran en la serie de la oficina de facturación de la prefactura: la [oficina de facturación](/billing-arrangements) que tenía su acuerdo cuando se generó la prefactura (o, para un pagador con oficina propia, la que ese pagador tenía entonces), que no cambia en la revisión. Un acuerdo sin oficina de facturación ni siquiera genera prefactura; si ves este aviso, indica la oficina de facturación en el acuerdo, anula la prefactura y genera otra.
-- **La oficina no tiene una serie de borradores activa.** Crea una en Administración › Series de facturas.
+- **La oficina no tiene una serie de borradores activa** (o de facturas, al emitir facturas). El aviso dice qué oficina y qué documento, y **Crear la serie de esta oficina** abre Administración › Series de facturas filtrada por esa oficina, con la nueva serie completada: revísala y guarda. Si tu perfil no administra series, el aviso dice que se lo pidas a quien las administra.
+
+### Oficina de facturación
+
+El encabezado de la prefactura muestra su **Oficina de facturación** (código y nombre): los borradores y las facturas se numeran en su serie. Un pagador con oficina de facturación propia se numera en la serie de su oficina, y la ventana de emisión muestra la oficina de cada pagador. Cuando la prefactura está revisada o enviada y una de estas oficinas no tiene serie activa del documento, la página lo avisa antes del clic y **Emitir** queda desactivado con el motivo; no se numera nada hasta que la serie exista.
+
 - **Gastos en la prefactura.** Las prefacturas con gastos todavía no pueden ir a borrador.
 - **La división entre pagadores vino de la migración.** Genera la prefactura de nuevo, para que la parte de cada pagador se calcule a partir de sus asuntos.
 - **Importe neto negativo para un pagador.** Los descuentos mayores que los honorarios no se pueden facturar; ajústalos. Un neto de cero se emite y se numera.
 
-Si la prefactura cambia después de tu clic (alguien la retira, la modifica o la vuelve a enviar antes de que se emitan los borradores), la emisión se rechaza por desactualizada: abre la ventana de nuevo y revisa los nuevos importes.
+Si la prefactura cambia después de tu clic (alguien la retira, la modifica o la vuelve a enviar antes de que se emitan los borradores), la emisión se rechaza por desactualizada: abre la ventana de nuevo y revisa los nuevos importes. Mientras la emisión corre, la página muestra **Emitiendo…**; si queda más de 30 segundos en cola sin empezar, la página avisa que el procesamiento en segundo plano puede estar detenido, y no se emitió nada.
 
 Cuando se emiten varias prefacturas juntas, cada una se emite o se rechaza por sí sola: si una falla por un error del sistema, se intenta dos veces más y, si sigue fallando, queda rechazada (**la emisión falló**) sin usar ningún número, y las demás siguen con normalidad. Vuelve a emitirla más tarde; si falla otra vez, avisa a soporte.
 
@@ -365,6 +372,8 @@ El número de una factura es definitivo, y en una serie un número mayor nunca t
 ### Emitir varias prefacturas de una vez
 
 En la pestaña **Enviadas** de la lista, filtra las prefacturas (por cliente, acuerdo, lote o período) y elige **Emitir…**. La ventana muestra cuántas están enviadas a facturar y cuántas a borrador; elige **Facturas** o **Borradores** y confirma. La emisión empieza solo si los filtros aún encuentran la misma cantidad de prefacturas que mostró la ventana: si alguien envía o retira una prefactura mientras tanto, la emisión no empieza, las cantidades se actualizan y las revisas antes de emitir de nuevo. Toda prefactura emitida cumple tus filtros y está enviada para el documento que elegiste; una retirada después de que confirmas se rechaza, no se emite. Si algunas de estas prefacturas ya las está emitiendo otra persona, la emisión no empieza y lo avisa; espera a que esa emisión termine. Caben hasta 5.000 prefacturas de una vez; para más, filtra y emite por partes. La emisión corre en segundo plano y la barra dice, al final, cuántas se emitieron y cuántas se rechazaron; abre una rechazada para ver el motivo.
+
+Antes de confirmar, la ventana revisa las prefacturas y dice cuántas se pueden emitir ahora y cuántas serían rechazadas, por motivo, con el número de algunas para abrir: oficina sin serie activa del documento (con el enlace para crearla), prefacturas que otra emisión ya está emitiendo, o que todavía se están recalculando. Si ninguna se puede emitir, el botón queda desactivado con el motivo. Mientras la emisión está en cola, el aviso muestra el avance; si pasa más de 30 segundos en cola sin empezar, dice que el procesamiento en segundo plano puede estar detenido. Al final, el aviso dice cuántas se emitieron y cuántas se rechazaron, agrupa las rechazadas por motivo y enlaza cada una.
 
 ## Quién puede
 

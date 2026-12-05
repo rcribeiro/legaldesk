@@ -38,6 +38,7 @@ CutoffRulesTests	0
 DashboardApiTests	646
 DataIssueApiTests	274
 DatasetScopeParityCoverageTests	0
+DemoIssueTests	60
 DemoSeedTests	395
 DemoVolumeTests	0
 DraftInvoiceApiTests	328
@@ -67,6 +68,7 @@ InvoiceFromDraftsTests	900
 InvoiceListApiTests	92
 InvoiceSeriesApiTests	190
 InvoiceSeriesConformanceTests	0
+IssueRefusalsApiTests	150
 JobRunnerTests	242
 ListCsvTests	0
 ListQueryApiTests	311

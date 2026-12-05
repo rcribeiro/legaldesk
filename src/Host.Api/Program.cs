@@ -78,6 +78,8 @@ if (args.Length > 0 && args[0] is "migrate" or "seed")
     {
         await provisioner.ProvisionAsync(DemoTenant.Slug, DemoTenant.Name, CancellationToken.None);
         await DemoTenant.SeedAsync(app.Services, CancellationToken.None);
+        // Series for every demo office and a Pre-bill ready to issue Drafts from two offices (the worker emits it).
+        await DemoIssue.SeedAsync(app.Services, CancellationToken.None);
     }
 
     return;

@@ -22,6 +22,10 @@ Um escritório nunca repete um número de fatura, em nenhuma das suas séries. P
 
 As minutas têm uma série só por escritório, separada das faturas.
 
+### A partir de uma pré-fatura
+
+Quando uma pré-fatura não pode ser emitida porque o escritório não tem série ativa, o aviso dela traz **Criar a série deste escritório**. O link abre esta página mostrando só as séries daquele escritório, com uma etiqueta **Escritório: …**, e diz se ainda falta a série. Se falta, o formulário de nova série já vem com o escritório e o documento preenchidos: informe o primeiro número (continuando a numeração do sistema anterior, se for o caso) e salve. O × da etiqueta volta a mostrar todos os escritórios.
+
 ## Continuar a numeração do sistema anterior
 
 Na migração, cada série começa logo depois do último número usado pelo sistema anterior naquele escritório, com as mesmas faixas reservadas e as mesmas numerações separadas (moeda estrangeira, despesas, honorários). Essas séries aparecem com o ícone de **trazida do sistema anterior**. Até a virada, cada nova carga só faz o próximo número avançar, nunca voltar, e mantém o último número permitido que você mudou.

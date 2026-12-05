@@ -47,6 +47,7 @@ import {
   type SectionNav,
   SEGMENTS,
 } from "./api";
+import { BillingOfficeLabel } from "./billing-office";
 import { CancelPrebillDialog } from "./cancel-dialog";
 import { editTotalWhyNot, type EditTotalScope, type EditTotalWhy } from "./edit-total";
 import { EditTotalDialog, type EditTotalApplied } from "./edit-total-dialog";
@@ -764,6 +765,8 @@ export function PrebillPage() {
                 ? format(m.periodFromTo, { from: date(prebill.feesFrom), to: date(prebill.feesTo) })
                 : format(m.periodUpTo, { to: date(prebill.feesTo) })}
             </span>
+            <span aria-hidden>·</span>
+            <BillingOfficeLabel officeId={prebill.billingOfficeId} />
           </p>
           <dl
             className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs md:ml-auto"
