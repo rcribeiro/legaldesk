@@ -121,7 +121,7 @@ internal sealed partial class PrebillService
         return new PrebillSectionDetail(SectionRow(section, info, amounts, reviewers),
             lines.Where(l => l.PayorId is null).Select(l => DiscountView(l, amounts)).ToList(), payors,
             flow.Select((p, i) => new PrebillFlowStep(i, p, reviewers.GetValueOrDefault(p)?.Initials, reviewers.GetValueOrDefault(p)?.Name, i == section.ReviewerStep)).ToList(),
-            section.ConcludedBy, section.ConcludedAt, section.ReturnedBy, section.ReturnedAt, lineRows);
+            section.ConcludedBy, section.ConcludedAt, section.ReturnedBy, section.ReturnedAt, lineRows, section.ReviewerOrigin);
     }
 
     /// <summary>A section's Payors after the first page, by keyset on position, 50 a page. 4 queries.</summary>
@@ -575,7 +575,8 @@ internal sealed partial class PrebillService
 
     private static readonly System.Linq.Expressions.Expression<Func<PrebillMatter, SectionData>> SectionColumns =
         s => new SectionData(s.MatterId, s.Position, s.Lines, s.Minutes, s.FeesGross, s.Discounts, s.FeesNet,
-            s.State, s.ReviewerProfessionalId, s.ReviewerFlow, s.ReviewerStep, s.Restriction, s.ReturnInstruction, s.ContentVersion, s.ConcludedBy, s.ConcludedAt, s.ReturnedBy, s.ReturnedAt);
+            s.State, s.ReviewerProfessionalId, s.ReviewerFlow, s.ReviewerStep, s.Restriction, s.ReturnInstruction, s.ContentVersion, s.ConcludedBy, s.ConcludedAt, s.ReturnedBy, s.ReturnedAt,
+            s.ReviewerOrigin);
 
     /// <summary>
     /// The Casos tab's filter (prebill-review §3.14): <paramref name="state"/> a section state, or <c>open</c> (not concluded);
@@ -748,7 +749,7 @@ internal sealed partial class PrebillService
     private sealed record SectionData(
         Guid MatterId, int Position, int Lines, int Minutes, decimal FeesGross, decimal Discounts, decimal FeesNet, PrebillSectionState State, Guid? ReviewerProfessionalId,
         string? ReviewerFlow, int ReviewerStep, string? Restriction, string? ReturnInstruction, int ContentVersion, string? ConcludedBy, DateTimeOffset? ConcludedAt,
-        string? ReturnedBy, DateTimeOffset? ReturnedAt);
+        string? ReturnedBy, DateTimeOffset? ReturnedAt, ReviewerOrigin ReviewerOrigin = ReviewerOrigin.None);
 
     /// <summary>A page link the server did not write, or one that names no row any more: 400, never a silent restart.</summary>
     internal static Outcome<T> InvalidCursor<T>() =>
@@ -917,7 +918,8 @@ public sealed record PrebillSectionPayorPage(IReadOnlyList<PrebillSectionPayorRo
 
 public sealed record PrebillSectionDetail(
     PrebillSectionRow Section, IReadOnlyList<PrebillDiscountView> DiscountLines, PrebillSectionPayorPage Payors, IReadOnlyList<PrebillFlowStep> Flow,
-    string? ConcludedBy, DateTimeOffset? ConcludedAt, string? ReturnedBy, DateTimeOffset? ReturnedAt, int LineRows = 0);
+    string? ConcludedBy, DateTimeOffset? ConcludedAt, string? ReturnedBy, DateTimeOffset? ReturnedAt, int LineRows = 0,
+    ReviewerOrigin ReviewerOrigin = ReviewerOrigin.None);
 
 public sealed record PrebillContactView(Guid ContactId, Guid PersonId, string? Name, bool Primary);
 

@@ -13,7 +13,7 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// once; the worker expands and runs it. The batch page polls <c>GET /api/prebill-batches/{id}</c>, whose counts come from one
 /// grouped query over the units (ADR-0047 §9).
 /// </summary>
-internal sealed class PrebillBatchService(BillingDbContext db, IJobQueue queue, BillingClock clock)
+internal sealed class PrebillBatchService(BillingDbContext db, IJobQueue queue, BillingClock clock, LegalDesk.Platform.Configuration.Contracts.ITenantSettings settings)
 {
     public const string NumberKey = "prebill-batch";
 
@@ -65,6 +65,14 @@ internal sealed class PrebillBatchService(BillingDbContext db, IJobQueue queue, 
         if (problems.Count > 0)
         {
             return Outcome<PrebillBatchView>.Invalid(problems);
+        }
+
+        // The Default Pre-bill Reviewer is required before a batch is requested (owner decision 2026-12-05, Q3; ADR-0060 §3): it is the
+        // last source a section's reviewer comes from, so no Pre-bill is generated while the firm hasn't named one. Re-runs of a batch
+        // (failures, Billing Issues) follow one that already passed this check.
+        if ((await settings.GetAsync(ct)).Id(PrebillReviewerSettings.DefaultReviewer) is null)
+        {
+            return Outcome<PrebillBatchView>.Invalid("settings", PrebillReviewerSettings.Required, PrebillReviewerSettings.RequiredMessage);
         }
 
         var criterion = request.All == true ? PrebillBatchCriterion.All : request.ArrangementIds?.Count > 0 ? PrebillBatchCriterion.Arrangements : PrebillBatchCriterion.Clients;
@@ -127,14 +135,15 @@ internal sealed class PrebillBatchService(BillingDbContext db, IJobQueue queue, 
         }
 
         var outcomes = await db.PrebillBatchUnits.AsNoTracking().Where(u => u.BatchId == id).GroupBy(u => u.Outcome)
-            .Select(g => new { g.Key, Count = g.Count(), Weight = g.Sum(u => u.Weight) }).ToListAsync(ct);
+            .Select(g => new { g.Key, Count = g.Count(), Weight = g.Sum(u => u.Weight), WithoutReviewer = g.Sum(u => u.SectionsWithoutReviewer) }).ToListAsync(ct);
         var notCovered = await NotCoveredAsync(batch, ct);
         var counts = Enum.GetValues<PrebillUnitOutcome>().ToDictionary(o => o, o => outcomes.Where(x => x.Key == o).Sum(x => x.Count));
         var totalWeight = outcomes.Sum(o => o.Weight);
         var doneWeight = outcomes.Where(o => o.Key is not (PrebillUnitOutcome.Queued or PrebillUnitOutcome.Running)).Sum(o => o.Weight);
         return new PrebillBatchView(
             batch.Id, batch.Number, batch.State, batch.Criterion, batch.SelectedIds, batch.FeesFrom, batch.FeesTo, batch.ItemKinds.Split(','), batch.ParentId,
-            batch.RequestedBy, batch.RequestedAt, batch.FinishedAt, batch.CanceledBy, counts, outcomes.Sum(o => o.Count), totalWeight, doneWeight, notCovered);
+            batch.RequestedBy, batch.RequestedAt, batch.FinishedAt, batch.CanceledBy, counts, outcomes.Sum(o => o.Count), totalWeight, doneWeight, notCovered,
+            outcomes.Sum(o => o.WithoutReviewer));
     }
 
     /// <summary>
@@ -193,7 +202,9 @@ internal sealed class PrebillBatchService(BillingDbContext db, IJobQueue queue, 
         return new PrebillBatchPage(items, next, pageSize, counts);
     }
 
-    public async Task<PrebillUnitPage?> UnitsAsync(Guid id, PrebillUnitOutcome? outcome, string? after, int pageSize, Actor actor, CancellationToken ct)
+    /// <param name="withoutReviewer">Only units whose Pre-bill has sections with nobody who may review (ADR-0060 §3, the batch's warning).</param>
+    public async Task<PrebillUnitPage?> UnitsAsync(
+        Guid id, PrebillUnitOutcome? outcome, string? after, int pageSize, Actor actor, CancellationToken ct, bool withoutReviewer = false)
     {
         var batch = await db.PrebillBatches.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id, ct);
         if (batch is null || !MaySee(batch, actor))
@@ -206,6 +217,11 @@ internal sealed class PrebillBatchService(BillingDbContext db, IJobQueue queue, 
         if (outcome is { } o)
         {
             query = query.Where(u => u.Outcome == o);
+        }
+
+        if (withoutReviewer)
+        {
+            query = query.Where(u => u.SectionsWithoutReviewer > 0);
         }
 
         if (UnitCursor.Parse(after) is { } c)
@@ -223,7 +239,7 @@ internal sealed class PrebillBatchService(BillingDbContext db, IJobQueue queue, 
         var next = rows.Count > pageSize ? new UnitCursor(page[^1].Weight, page[^1].Id).ToString() : null;
         return new PrebillUnitPage(page.Select(u => new PrebillUnitView(
             u.Id, arrangements.GetValueOrDefault(u.ArrangementId), u.ClientId, u.Outcome, u.Weight, u.Attempts, u.PrebillId,
-            u.PrebillId is { } p ? numbers.GetValueOrDefault(p) : null, u.OtherBatchId, u.ErrorCode, u.Note, u.Issues, u.FinishedAt)).ToList(), next, pageSize);
+            u.PrebillId is { } p ? numbers.GetValueOrDefault(p) : null, u.OtherBatchId, u.ErrorCode, u.Note, u.Issues, u.FinishedAt, u.SectionsWithoutReviewer)).ToList(), next, pageSize);
     }
 
     /// <summary>
@@ -303,11 +319,11 @@ public sealed record StartBatch(
 public sealed record PrebillBatchView(
     Guid Id, long Number, PrebillBatchState State, PrebillBatchCriterion Criterion, IReadOnlyList<Guid> Selection, DateOnly? FeesFrom, DateOnly FeesTo,
     IReadOnlyList<string> ItemKinds, Guid? ParentId, string RequestedBy, DateTimeOffset RequestedAt, DateTimeOffset? FinishedAt, string? CanceledBy,
-    IReadOnlyDictionary<PrebillUnitOutcome, int> Outcomes, int Units, int Weight, int WeightDone, int NotCoveredIssues);
+    IReadOnlyDictionary<PrebillUnitOutcome, int> Outcomes, int Units, int Weight, int WeightDone, int NotCoveredIssues, int SectionsWithoutReviewer = 0);
 
 public sealed record PrebillUnitView(
     Guid Id, ArrangementRef? Arrangement, Guid ClientId, PrebillUnitOutcome Outcome, int Weight, int Attempts, Guid? PrebillId, long? PrebillNumber,
-    Guid? OtherBatchId, string? ErrorCode, string? Note, int Issues, DateTimeOffset? FinishedAt);
+    Guid? OtherBatchId, string? ErrorCode, string? Note, int Issues, DateTimeOffset? FinishedAt, int SectionsWithoutReviewer = 0);
 
 public sealed record PrebillBatchCounts(int Running, int Finished, int Canceled, int All);
 

@@ -3045,6 +3045,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("prebill_id");
 
+                    b.Property<int>("SectionsWithoutReviewer")
+                        .HasColumnType("integer")
+                        .HasColumnName("sections_without_reviewer");
+
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("started_at");
@@ -3750,6 +3754,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("character varying(1400)")
                         .HasColumnName("reviewer_flow");
 
+                    b.Property<string>("ReviewerOrigin")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("reviewer_origin");
+
                     b.Property<Guid?>("ReviewerProfessionalId")
                         .HasColumnType("uuid")
                         .HasColumnName("reviewer_professional_id");
@@ -3786,6 +3796,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.ToTable("prebill_matter", null, t =>
                         {
+                            t.HasCheckConstraint("CK_PREBILL_MATTER_REVIEWER_ORIGIN", "reviewer_origin IN ('Matter', 'ParentMatter', 'Arrangement', 'Client', 'FirmDefault', 'None')");
+
                             t.HasCheckConstraint("CK_PREBILL_MATTER_STATE", "state IN ('Pending', 'InReview', 'Returned', 'Concluded', 'ConcludedWithRestrictions')");
                         });
                 });

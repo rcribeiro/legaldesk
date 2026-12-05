@@ -28,7 +28,8 @@ namespace LegalDesk.Host.Api;
 /// arrangement that already has an open Pre-bill is skipped unless <c>RESET=1</c>, which cancels those Pre-bills first (their entries
 /// are released and billed again). Section Reviewers come from each Matter's Responsible Partner and Other Reviewers who may review
 /// Pre-bills (owner decision 2026-12-04): Carla, Marina and Lucas find sections under <i>Minhas revisões</i>; Bruno (Advogado) is in
-/// routes but skipped, as a lawyer without that Permission is; one in ten sections, and the Valor mínimo Pre-bill, have no reviewer.
+/// routes but skipped, as a lawyer without that Permission is; one in ten sections, and the Valor mínimo Pre-bill, have nobody on their route
+/// and go to the Default Pre-bill Reviewer, Carla (ADR-0060), so no section is <i>Sem revisor</i>.
 /// </summary>
 internal static class DemoVolume
 {
@@ -153,7 +154,7 @@ internal static class DemoVolume
         for (var m = 1; m <= profile.Matters; m++)
         {
             // Section Reviewers (spec §3.2: the Responsible Partner, then the Other Reviewers who may review): Carla 4 in 10 (Bruno, an
-            // Advogado, is in the route but skipped), Marina 2, Lucas 3 (Marina next in 2 of them), none 1.
+            // Advogado, is in the route but skipped), Marina 2, Lucas 3 (Marina next in 2 of them), nobody 1 (the firm default, Carla).
             (Guid? Partner, Guid? Reviewer) route = (m % 10) switch
             {
                 1 or 2 or 3 or 4 => (carla, bruno),

@@ -13,5 +13,8 @@ public interface IClientDirectory
     Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken cancellationToken);
 }
 
-/// <summary>A Client as other modules see it: its code, its Person's name and its Person (e.g. a new arrangement's default Payor).</summary>
-public sealed record ClientSummary(Guid Id, string Code, string Name, Guid PersonId);
+/// <summary>
+/// A Client as other modules see it: its code, its Person's name and its Person (e.g. a new arrangement's default Payor), and its
+/// Responsible Partner (a Pre-bill section's reviewer when nothing before it gives one, ADR-0060; filled by <c>GetAsync</c>).
+/// </summary>
+public sealed record ClientSummary(Guid Id, string Code, string Name, Guid PersonId, Guid? ResponsiblePartnerId = null);

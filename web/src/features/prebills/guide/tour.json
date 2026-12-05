@@ -730,6 +730,20 @@
           }
         },
         {
+          "target": "[data-tour='workspace-reviewer-origin']",
+          "optional": true,
+          "title": {
+            "pt-BR": "De onde veio o revisor",
+            "en": "Where the reviewer came from",
+            "es": "De dónde vino el revisor"
+          },
+          "body": {
+            "pt-BR": "Quando ninguém do caso pode revisar pré-faturas, o caso vai para o caso pai, o sócio do cliente ou o revisor padrão do escritório; esta etiqueta diz qual.",
+            "en": "When nobody on the matter may review pre-bills, the matter goes to the parent matter, the client's responsible attorney or the firm's default reviewer; this tag says which.",
+            "es": "Cuando nadie del asunto puede revisar prefacturas, el asunto va al asunto padre, al socio del cliente o al revisor predeterminado del estudio; esta etiqueta dice cuál."
+          }
+        },
+        {
           "target": "[data-tour='workspace-your-turn']",
           "title": {
             "pt-BR": "É a sua vez",
@@ -1215,6 +1229,20 @@
             "pt-BR": "A tela se atualiza sozinha enquanto o lote está em andamento.",
             "en": "The page refreshes itself while the batch is running.",
             "es": "La pantalla se actualiza sola mientras el lote está en curso."
+          }
+        },
+        {
+          "target": "[data-tour='batch-without-reviewer']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Casos sem revisor",
+            "en": "Matters with no reviewer",
+            "es": "Asuntos sin revisor"
+          },
+          "body": {
+            "pt-BR": "Quantos casos das pré-faturas do lote ficaram sem ninguém que possa revisá-los. O link na linha de cada regra abre a pré-fatura filtrada.",
+            "en": "How many matters on the batch's pre-bills have nobody who may review them. The link on each arrangement's row opens the pre-bill filtered.",
+            "es": "Cuántos asuntos de las prefacturas del lote quedaron sin nadie que pueda revisarlos. El enlace en la fila de cada acuerdo abre la prefactura filtrada."
           }
         },
         {

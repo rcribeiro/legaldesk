@@ -160,6 +160,13 @@ public sealed class PrebillBatchUnit : LegalDesk.Platform.Tenancy.Contracts.IVer
     public string? Note { get; private set; }
 
     public int Issues { get; private set; }
+
+    /// <summary>
+    /// Sections of its Pre-bill left with nobody who may review (<i>Sem revisor</i>; ADR-0060 §3): a warning, never a refusal. The batch
+    /// page lists the units that have some, each linking to its Pre-bill's <i>Sem revisor</i> filter.
+    /// </summary>
+    public int SectionsWithoutReviewer { get; private set; }
+
     public DateTimeOffset? StartedAt { get; private set; }
     public DateTimeOffset? FinishedAt { get; private set; }
 
@@ -201,9 +208,12 @@ public sealed class PrebillBatchUnit : LegalDesk.Platform.Tenancy.Contracts.IVer
         StartedAt ??= now;
     }
 
-    internal void End(PrebillUnitOutcome outcome, DateTimeOffset now, Guid? prebillId = null, string? note = null, int issues = 0, string? errorCode = null)
+    internal void End(
+        PrebillUnitOutcome outcome, DateTimeOffset now, Guid? prebillId = null, string? note = null, int issues = 0, string? errorCode = null,
+        int sectionsWithoutReviewer = 0)
     {
         Outcome = outcome;
+        SectionsWithoutReviewer = sectionsWithoutReviewer;
         PrebillId = prebillId;
         Note = note is { Length: > NoteMaxLength } ? note[..NoteMaxLength] : note;
         Issues = issues;

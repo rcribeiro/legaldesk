@@ -307,6 +307,7 @@ public sealed class PrebillConversionApiTests(DatabaseFixture database)
             }
 
             var api = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+            await PrebillDefaultReviewer.SetAsync(api, ct); // required before a Pre-bill Batch (ADR-0060 §3)
             Assert.Equal(HttpStatusCode.OK, (await api.GetAsync("/api/me/access", ct)).StatusCode);
             var w = new World(baseFactory, factory, options, api, tenant, ct);
             await w.BuildAsync();

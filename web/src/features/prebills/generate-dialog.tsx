@@ -117,6 +117,7 @@ export function GenerateDialog({
       .finally(() => setBusy(false));
     if (!r.ok) {
       if (r.status === 409) setFailure(m.inBatch);
+      else if (r.problems.some((p) => p.code === "default-reviewer-required")) setFailure(m.defaultReviewerRequired);
       else if (r.status === 422) setErrors(problemsToErrors(r.problems));
       else setFailure(m.actionError);
       return;

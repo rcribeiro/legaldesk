@@ -203,8 +203,9 @@ internal static class PrebillEndpoints
         batches.MapGet("/{id:guid}", async (Guid id, PrebillBatchService service, HttpContext http, CancellationToken ct) =>
             await service.GetAsync(id, await ActorAsync(http), ct) is { } batch ? Results.Ok(batch) : Results.NotFound())
             .RequireAuthorization();
-        batches.MapGet("/{id:guid}/units", async (Guid id, PrebillUnitOutcome? outcome, string? after, int? pageSize, PrebillBatchService service, HttpContext http, CancellationToken ct) =>
-            await service.UnitsAsync(id, outcome, after, pageSize ?? 50, await ActorAsync(http), ct) is { } page ? Results.Ok(page) : Results.NotFound())
+        batches.MapGet("/{id:guid}/units", async (
+                Guid id, PrebillUnitOutcome? outcome, string? after, int? pageSize, bool? withoutReviewer, PrebillBatchService service, HttpContext http, CancellationToken ct) =>
+            await service.UnitsAsync(id, outcome, after, pageSize ?? 50, await ActorAsync(http), ct, withoutReviewer == true) is { } page ? Results.Ok(page) : Results.NotFound())
             .RequireAuthorization();
         batches.MapPost("/{id:guid}/cancel", async (Guid id, PrebillBatchService service, HttpContext http, CancellationToken ct) =>
             BatchHttp(await service.CancelAsync(id, await ActorAsync(http), ct))).RequirePermission(Permissions.PrebillBatchesRun);

@@ -629,7 +629,12 @@ export function PrebillPage() {
     if (!res.ok) {
       const text = format(m.regenerateFailed, {
         number: String(prebill.number),
-        reason: res.status === 409 ? m.inBatch : m.actionError,
+        reason:
+          res.status === 409
+            ? m.inBatch
+            : res.problems.some((p) => p.code === "default-reviewer-required")
+              ? m.defaultReviewerRequired
+              : m.actionError,
       });
       setBanner({ kind: "error", text });
       setRetry(text);
@@ -1038,6 +1043,7 @@ export function PrebillPage() {
                 section={detail.section}
                 review={detail.section.review}
                 flow={detail.flow}
+                origin={detail.reviewerOrigin}
                 me={me}
                 next={nextInList ? { code: nextInList.code } : null}
                 autoAdvance={autoAdvance}

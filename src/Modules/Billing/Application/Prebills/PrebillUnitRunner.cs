@@ -122,7 +122,7 @@ internal sealed class PrebillUnitRunner(
                     unit.End(PrebillUnitOutcome.BillingIssues, now, issues: 1, note: BillingIssue.NotReconciled);
                     break;
                 case PrebillGenerated generated:
-                    var prebill = await WriteAsync(batch, unit, arrangement, generated.Draft, transaction, now, ct);
+                    var (prebill, withoutReviewer) = await WriteAsync(batch, unit, arrangement, generated.Draft, transaction, now, ct);
                     await valuesChanged.AtCommitAsync(prebill, ct);
                     if (BeforeCommitForTests is { } hook)
                     {
@@ -130,7 +130,7 @@ internal sealed class PrebillUnitRunner(
                     }
 
                     await ResolveIssuesAsync(arrangement.Id, batch, now, ct);
-                    unit.End(PrebillUnitOutcome.Generated, now, prebill.Id);
+                    unit.End(PrebillUnitOutcome.Generated, now, prebill.Id, sectionsWithoutReviewer: withoutReviewer);
                     written = prebill.Id;
                     break;
                 case PrebillIssuesFound { Issues.Count: 0 }:
@@ -186,7 +186,7 @@ internal sealed class PrebillUnitRunner(
     /// The Pre-bill and its rows (spec §3.4 step 9). The items are linked first (each one locked and version-checked); the number is
     /// taken last, so the counter's row lock is held only while the rows are written.
     /// </summary>
-    private async Task<Prebill> WriteAsync(
+    private async Task<(Prebill Prebill, int SectionsWithoutReviewer)> WriteAsync(
         PrebillBatch batch, PrebillBatchUnit unit, BillingArrangement arrangement, PrebillDraft draft, IDbContextTransaction transaction, DateTimeOffset now, CancellationToken ct)
     {
         await items.LinkAsync(draft.TimeEntries, transaction.GetDbTransaction(), ct);
@@ -229,8 +229,8 @@ internal sealed class PrebillUnitRunner(
             return PrebillMatter.Create(prebill.Id, s.MatterId, s.Position, s.FeesGross, s.Discounts, s.Expenses, own.Lines, own.Minutes, now);
         }).ToList();
         prebill.Totals(sections, perMatter.Values.Sum(m => m.Lines), perMatter.Values.Sum(m => m.Minutes));
-        // Who reviews each section (prebill-review §3.2): the Matters' routes as they are now, copied.
-        await reviewerFlows.AssignAsync(prebill.Id, sections, clock.Today, ct);
+        // Who reviews each section (prebill-review §3.2.1, ADR-0060): the first source that gives someone who may review, copied.
+        var withoutReviewer = await reviewerFlows.AssignAsync(prebill.Id, arrangement.ClientId, sections, clock.Today, ct);
         db.Prebills.Add(prebill);
         db.PrebillMatters.AddRange(sections);
         // Discount lines: the first batch with the header, the rest in batches below (25,000 at the target, with Payors' own discounts).
@@ -341,7 +341,7 @@ internal sealed class PrebillUnitRunner(
 
         var detail = JsonSerializer.Serialize(new { batch = batch.Number, matters = sections.Count, lines = prebill.LineCount, minutes = prebill.Minutes });
         db.PrebillEvents.Add(PrebillEvent.Record(prebill.Id, PrebillEventKind.Generated, batch.RequestedBy, now, prebill.Version, detail: detail));
-        return prebill;
+        return (prebill, withoutReviewer);
     }
 
     /// <summary>

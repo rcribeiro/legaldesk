@@ -93,6 +93,12 @@ Num escritório que usava o SISJURI, os dois vieram das preferências do SISJURI
 
 **Emitir pré-fatura com o limite esgotado** (desligado por padrão): numa regra por hora com limite geral que já foi todo faturado (ou está reservado em pré-faturas abertas), ligado, a pré-fatura sai zerada, com a linha **Excedente do limite do contrato** tirando os honorários, e as horas ficam faturadas; desligado, a regra fica com a pendência **Limite do contrato esgotado** e as horas continuam a faturar. Num escritório que usava o SISJURI, vem da preferência de emitir pré-fatura com o limite total excedido.
 
+## Revisão de pré-faturas
+
+O **revisor padrão de pré-faturas** revisa o caso de uma pré-fatura quando ninguém mais pode revisá-lo. Na geração, cada caso vai para o primeiro que pode revisar pré-faturas, nesta ordem: o revisor do caso, o sócio responsável e os outros revisores do caso; o caso pai (para um caso filho); o sócio responsável do cliente; e, por último, este revisor padrão. Só aparecem para escolha profissionais ativos com usuário cujo perfil tem **Revisar pré-faturas dos meus casos** ou **Revisar qualquer pré-fatura**.
+
+**É obrigatório antes da primeira pré-fatura.** Enquanto não estiver definido, a geração de pré-faturas é recusada, com uma mensagem que traz aqui. Assim nenhum caso fica sem alguém que possa revisá-lo. Se o revisor padrão perder a permissão ou sair do escritório, ele continua salvo, a tela mostra um aviso e os casos que dependeriam dele aparecem como **Sem revisor**: escolha outro.
+
 ## Faturas
 
 **Vencimento padrão** (em reais e em moeda estrangeira, padrão 30 dias): para um pagador sem condição de vencimento própria, da regra ou do cliente, a fatura vence tantos dias corridos depois da emissão, no próximo dia útil. Um cliente pode ter os seus próprios dias, em reais e em moeda estrangeira, no cartão **Condição de vencimento**; a moeda da fatura escolhe qual vale. No escritório que usava o SISJURI, os dois vêm das preferências de sugestão de vencimento, do escritório e de cada cliente.

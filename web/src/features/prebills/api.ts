@@ -303,7 +303,12 @@ export type PrebillSectionDetail = {
   returnedAt: string | null;
   /** Every line of the section, non-billable ones included: the lines grid's length. */
   lineRows: number;
+  /** Where the flow came from at generation (ADR-0060): the first source that gave someone who may review. */
+  reviewerOrigin?: ReviewerOrigin;
 };
+
+/** Where a section's reviewer flow came from (glossary: Reviewer Origin; ADR-0060). */
+export type ReviewerOrigin = "Matter" | "ParentMatter" | "Arrangement" | "Client" | "FirmDefault" | "None";
 
 /** The sections per state on the summary (prebill-review §3.15 cards). */
 export type SectionCounts = {
@@ -639,6 +644,8 @@ export type PrebillBatch = {
   weight: number;
   weightDone: number;
   notCoveredIssues: number;
+  /** Sections of this batch's Pre-bills that reached nobody who may review (ADR-0060 §3). */
+  sectionsWithoutReviewer?: number;
 };
 
 export type PrebillBatchRow = Pick<
@@ -680,6 +687,8 @@ export type PrebillUnit = {
   errorCode: string | null;
   note: string | null;
   issues: number;
+  /** Sections of this unit's Pre-bill that reached nobody who may review (ADR-0060 §3). */
+  sectionsWithoutReviewer?: number;
   finishedAt: string | null;
 };
 

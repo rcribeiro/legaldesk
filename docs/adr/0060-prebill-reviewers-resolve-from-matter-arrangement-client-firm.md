@@ -31,7 +31,7 @@ Separately, the Other Reviewers had no stored order: `matter_reviewer` had no po
 
    Each section records where its flow came from (**Reviewer Origin**: Matter, parent Matter, arrangement, Client, firm default, none), shown on the section. Delegation, second review, next and previous keep working on the copied flow, and where *Cancelar e gerar de novo* copies the canceled Pre-bill's flows, their origin goes with them.
 
-3. **Warn, never block a section** (Q3). Generation never skips an arrangement because a section reached nobody. The firm default reviewer is, however, **required before the first Pre-bill Batch**: while it is unset, requesting a batch (or a single Pre-bill) is refused with `default-reviewer-required`, and the Tenant Settings screen says why it is needed. Each batch's result lists the sections that reached nobody.
+3. **Warn, never block a section** (Q3). Generation never skips an arrangement because a section reached nobody. The firm default reviewer is, however, **required before the first Pre-bill Batch**: while it is unset, requesting a batch (or a single Pre-bill) is refused with `default-reviewer-required`, and the Tenant Settings screen says why it is needed. Each batch's result counts, per Pre-bill, the sections that reached nobody and links to them.
 
 4. **Saving.** The arrangement's reviewer list and the firm default accept only active Professionals with a User who may review (422 `reviewer-not-permitted`). A Matter save is never refused over Profiles; the Matter shows "Quem revisará a pré-fatura" with warnings, and its pickers mark people who may not review.
 

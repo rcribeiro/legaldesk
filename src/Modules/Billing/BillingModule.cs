@@ -99,6 +99,7 @@ public static class BillingModule
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.FixedFeeSettingsPreload>();
         services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, FixedFeeSettings>();
         services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, CapSettings>();
+        services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, Application.Prebills.PrebillReviewerSettings>(); // ADR-0060
 
         // Pre-bills and their batches (ADR-0047, ADR-0055; docs/specs/prebill-emission.md §3.10). Emission itself is plan step 7.
         services.AddScoped<Application.Prebills.PrebillService>();

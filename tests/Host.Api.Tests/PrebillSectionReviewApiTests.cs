@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using LegalDesk.Modules.Billing.Application.Prebills;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Jobs.Application;
@@ -179,18 +180,29 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         var s = await SetupAsync("pr_reviewers", lawyersReview: false);
         await using var _ = s;
         var ct = TestContext.Current.CancellationToken;
+        // The Default Pre-bill Reviewer is now an Advogado: still the setting on record (ADR-0060 §5), but nobody M2 can fall back to.
+        await WorkGroupTeam.GiveAsync(s.Admin, BuiltInProfiles.Lawyer, [PrebillDefaultReviewer.Login], ct);
         var prebill = await GenerateAsync(s);
         var carla = s.As("carla.partner");
         var bruno = s.As("bruno.lawyer");
         var marina = s.As("marina.manager");
         var diego = s.As("diego.billing");
 
-        // Generation skipped Bruno (Advogado): M1 Carla; M2 nobody (Sem revisor); M3 Marina → Carla (Bruno and Xavier left out).
+        // Generation skipped Bruno (Advogado): M1 Carla; M2 nobody, not even the firm default (Sem revisor); M3 Marina → Carla (Bruno and Xavier left out).
         var sections = await SectionsAsync(s.Admin, prebill);
         Assert.Equal([s.Carla, null, s.Marina], sections.Select(x => (string?)x["review"]!["reviewerId"]));
         var detail = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters/{s.M3}", ct))!;
         Assert.Equal([s.Marina, s.Carla], detail["flow"]!.AsArray().Select(f => (string)f!["professionalId"]!));
         Assert.Single(await SectionsAsync(s.Admin, prebill, "?reviewer=none"));
+        var batchId = (string)(await s.Admin.GetFromJsonAsync<JsonObject>("/api/prebill-batches?tab=finished&pageSize=5", ct))!["items"]![0]!["id"]!;
+        var batch = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batchId}", ct))!;
+        Assert.Equal(1, (int)batch["sectionsWithoutReviewer"]!);
+        var units = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batchId}/units?withoutReviewer=true", ct))!["items"]!.AsArray();
+        Assert.Equal(1, (int)Assert.Single(units)!["sectionsWithoutReviewer"]!);
+        foreach (var (matter, origin) in new[] { (s.M1, "Matter"), (s.M2, "None"), (s.M3, "Matter") })
+        {
+            Assert.Equal(origin, (string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters/{matter}", ct))!["reviewerOrigin"]!);
+        }
 
         // Bruno sees no Pre-bill and has no Minhas revisões.
         Assert.Equal(HttpStatusCode.Forbidden, (await bruno.GetAsync($"/api/prebills/{prebill}", ct)).StatusCode);
@@ -284,6 +296,94 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         {
             Assert.True(granted.Contains(key) == permissions.Contains(Permissions.PrebillsReviewOwn), key);
         }
+    }
+
+    /// <summary>
+    /// ADR-0060 §2: M2's route (Bruno, an Advogado) gives nobody who may review, so it goes to the Client's Responsible Partner (Marina)
+    /// before the firm default; the section says where its reviewer came from, and the batch counts no section without one.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    [QueryBudget("Pre-bill reviewer resolution, per Pre-bill")]
+    public async Task A_section_whose_route_cannot_review_goes_to_the_Clients_Responsible_Partner()
+    {
+        var s = await SetupAsync("pr_reviewer_client", lawyersReview: false);
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var client = Guid.Parse((string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/matters/{s.M2}", ct))!["client"]!["id"]!);
+        await using (var scope = s.Scope())
+        {
+            var legal = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.Legal.Infrastructure.LegalDbContext>();
+            await legal.Clients.Where(c => c.Id == client).ExecuteUpdateAsync(u => u.SetProperty(c => c.ResponsiblePartnerId, Guid.Parse(s.Marina)), ct);
+        }
+
+        var prebill = await GenerateAsync(s);
+        var m2 = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters/{s.M2}", ct))!;
+        Assert.Equal("Client", (string)m2["reviewerOrigin"]!);
+        Assert.Equal([s.Marina], m2["flow"]!.AsArray().Select(f => (string)f!["professionalId"]!));
+        Assert.Equal("Matter", (string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters/{s.M1}", ct))!["reviewerOrigin"]!);
+        Assert.Empty(await SectionsAsync(s.Admin, prebill, "?reviewer=none"));
+        var batchId = (string)(await s.Admin.GetFromJsonAsync<JsonObject>("/api/prebill-batches?tab=finished&pageSize=5", ct))!["items"]![0]!["id"]!;
+        var batch = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batchId}", ct))!;
+        Assert.Equal(0, (int)batch["sectionsWithoutReviewer"]!);
+
+        // Resolution is set-based (ADR-0060 §7): a fixed number of commands per Pre-bill, whatever its sections (up to 500 Matters).
+        await using (var scope = s.Scope())
+        {
+            var settings = scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Configuration.Contracts.ITenantSettings>();
+            await settings.GetAsync(ct); // cached, as on a unit that already read its settings
+            var flows = scope.ServiceProvider.GetRequiredService<PrebillReviewerFlows>();
+            var sections = new[] { s.M1, s.M2, s.M3 }.Select((m, i) => PrebillMatter.Create(prebill, Guid.Parse(m), i + 1, 0m, 0m, 0m, 0, 0, DateTimeOffset.UtcNow)).ToList();
+            await QueryBudgets.MeasuredWorkAsync("Pre-bill reviewer resolution, per Pre-bill",
+                async () => Assert.Equal(0, await flows.AssignAsync(prebill, client, sections, new DateOnly(2026, 10, 31), ct)));
+            Assert.Equal([ReviewerOrigin.Matter, ReviewerOrigin.Client, ReviewerOrigin.Matter], sections.Select(x => x.ReviewerOrigin));
+        }
+    }
+
+    /// <summary>
+    /// ADR-0060 §3: no Pre-bill Batch before the Default Pre-bill Reviewer is set; it takes only active Professionals with a User who
+    /// may review, and refusing the setting changes nothing.
+    /// </summary>
+    [Fact(Timeout = 120_000)]
+    public async Task Batches_wait_for_the_Default_Pre_bill_Reviewer_who_must_be_able_to_review()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string tenant = "pr_default_reviewer";
+        await using var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, ct);
+        }
+
+        var admin = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        var refused = await PostAsync(admin, "/api/prebill-batches", new { arrangementIds = new[] { Guid.NewGuid() }, feesTo = "2026-10-31" }, (HttpStatusCode)422);
+        Assert.Equal(PrebillReviewerSettings.Required, (string)refused["problems"]![0]!["code"]!);
+
+        async Task<string> RefusedAsync(object value)
+        {
+            var settings = (await admin.GetFromJsonAsync<JsonObject>("/api/configuration/settings", ct))!;
+            var response = await admin.PutAsJsonAsync("/api/configuration/settings", new
+            {
+                basedOn = (int)settings["version"]!,
+                values = new Dictionary<string, object?> { [PrebillReviewerSettings.DefaultReviewer] = value },
+            }, ct);
+            Assert.Equal((HttpStatusCode)422, response.StatusCode);
+            return (string)(await response.Content.ReadFromJsonAsync<JsonObject>(ct))!["problems"]![0]!["code"]!;
+        }
+
+        Assert.Equal("not-found", await RefusedAsync(Guid.NewGuid()));
+        var category = await Id(admin.PostAsJsonAsync("/api/professional-categories", new { code = "SR", name = "Sócio" }, ct), ct);
+        var noLogin = await Id(admin.PostAsJsonAsync("/api/professionals", new
+        {
+            personId = await Id(admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Xavier Fictício", taxId = Cpf(1) }, ct), ct),
+            initials = "XV",
+            startedOn = "2024-01-02",
+            period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = true, dailyHours = 8m },
+        }, ct), ct);
+        Assert.Equal(PrebillReviewerRights.NotPermitted, await RefusedAsync(noLogin));
+        Assert.Null((await admin.GetFromJsonAsync<JsonObject>("/api/configuration/settings", ct))!["values"]![PrebillReviewerSettings.DefaultReviewer]);
+
+        await PrebillDefaultReviewer.SetAsync(admin, ct);
+        await PostAsync(admin, "/api/prebill-batches", new { arrangementIds = new[] { Guid.NewGuid() }, feesTo = "2026-10-31" }, HttpStatusCode.Accepted);
     }
 
     [Fact(Timeout = 180_000)]
@@ -440,6 +540,26 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         return string.IsNullOrEmpty(text) ? [] : JsonNode.Parse(text)!.AsObject();
     }
 
+    [Fact]
+    public void Resolution_takes_the_first_source_with_someone_who_may_review()
+    {
+        // ADR-0060 §2 and Q4: the Matter's route, its parent's, the Client's Responsible Partner, the firm default, nobody.
+        Guid lawyer = Guid.NewGuid(), partner = Guid.NewGuid(), parentReviewer = Guid.NewGuid(), clientPartner = Guid.NewGuid(), firm = Guid.NewGuid();
+        var parent = new MatterReviewers(Guid.NewGuid(), "0001", Guid.NewGuid(), lawyer, parentReviewer, []);
+        var child = new MatterReviewers(Guid.NewGuid(), "0001-01", parent.ClientId, lawyer, null, [lawyer], parent.MatterId);
+        var routes = new Dictionary<Guid, MatterReviewers> { [parent.MatterId] = parent, [child.MatterId] = child };
+        Func<IEnumerable<Guid>, List<Guid>> Who(params Guid[] may) => c => c.Where(may.Contains).ToList();
+
+        Assert.Equal((partner.ToString(), ReviewerOrigin.Matter), Flatten(PrebillReviewerFlows.Resolve(child with { ResponsiblePartnerId = partner }, routes, clientPartner, firm, Who(partner, parentReviewer, clientPartner, firm))));
+        Assert.Equal((parentReviewer.ToString(), ReviewerOrigin.ParentMatter), Flatten(PrebillReviewerFlows.Resolve(child, routes, clientPartner, firm, Who(parentReviewer, clientPartner, firm))));
+        Assert.Equal((clientPartner.ToString(), ReviewerOrigin.Client), Flatten(PrebillReviewerFlows.Resolve(child, routes, clientPartner, firm, Who(clientPartner, firm))));
+        Assert.Equal((firm.ToString(), ReviewerOrigin.FirmDefault), Flatten(PrebillReviewerFlows.Resolve(child, routes, clientPartner, firm, Who(firm))));
+        Assert.Equal((firm.ToString(), ReviewerOrigin.FirmDefault), Flatten(PrebillReviewerFlows.Resolve(null, routes, null, firm, Who(firm))));
+        Assert.Equal(("", ReviewerOrigin.None), Flatten(PrebillReviewerFlows.Resolve(child, routes, clientPartner, firm, Who())));
+
+        static (string, ReviewerOrigin) Flatten((List<Guid> Flow, ReviewerOrigin Origin) r) => (string.Join(',', r.Flow), r.Origin);
+    }
+
     private static async Task<List<JsonObject>> SectionsAsync(HttpClient client, Guid prebill, string query = "") =>
         (await client.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters{query}", TestContext.Current.CancellationToken))!["items"]!.AsArray()
             .Select(x => x!.AsObject()).ToList();
@@ -508,6 +628,7 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         }
 
         var api = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        await PrebillDefaultReviewer.SetAsync(api, ct); // required before a Pre-bill Batch (ADR-0060 §3)
         Assert.Equal(HttpStatusCode.OK, (await api.GetAsync("/api/me/access", ct)).StatusCode);
         var sr = await Id(api.PostAsJsonAsync("/api/professional-categories", new { code = "SR", name = "Sócio" }, ct), ct);
         var table = await Id(api.PostAsJsonAsync("/api/rate-tables", new { code = "PAD", name = "Padrão", currency = "BRL", effectiveFrom = "2026-01-01" }, ct), ct);

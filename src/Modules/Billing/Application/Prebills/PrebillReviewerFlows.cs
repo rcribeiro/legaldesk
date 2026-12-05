@@ -2,39 +2,103 @@ using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Contracts;
+using LegalDesk.Platform.Configuration.Contracts;
 
 namespace LegalDesk.Modules.Billing.Application.Prebills;
 
 /// <summary>
-/// Each section's ordered reviewer flow, copied at generation (docs/specs/prebill-review.md §3.2; LegalDesk 12
-/// <c>FAT_PREFATURA_REVISORES</c> with <c>ORDEM</c>): the Matter's Matter Reviewer, then its Responsible Partner, then its Other
-/// Reviewers in their stored order (owner decision 2026-12-05, Q1, reversing 2026-12-02; <see cref="MatterReviewers.PrebillFlowOrder"/>),
-/// each once, only active Professionals with a User who may review (<c>prebills.review-own</c> or <c>prebills.review-edit</c> in any
-/// of their Profiles; owner decision 2026-12-04): the others are left out and the next in the route takes their place. The first is
-/// the Section Reviewer; a section whose flow is empty has none and shows under <i>Sem revisor</i>. Two queries for the Matters' routes (per 500 Matters), one per 500 Professionals, and one read of who may
-/// review (the Tenant's Profiles and those Users) for the whole Pre-bill, whatever the number of sections or lines.
+/// Each section's ordered reviewer flow, copied at generation (docs/specs/prebill-review.md §3.2, §3.2.1; ADR-0060; LegalDesk 12
+/// <c>FAT_PREFATURA_REVISORES</c> with <c>ORDEM</c>), from the first source that gives at least one active Professional with a User who
+/// may review (<c>prebills.review-own</c> or <c>prebills.review-edit</c> in any of their Profiles; owner decision 2026-12-04):
+/// <list type="number">
+/// <item>the Matter's route: Matter Reviewer, Responsible Partner, Other Reviewers in their stored order (<see cref="MatterReviewers.PrebillFlowOrder"/>);</item>
+/// <item>for a child Matter, its parent Matter's route, in the same order;</item>
+/// <item>the Client's Responsible Partner;</item>
+/// <item>the Default Pre-bill Reviewer (<see cref="PrebillReviewerSettings.DefaultReviewer"/>);</item>
+/// <item>nobody: the section shows under <i>Sem revisor</i>.</item>
+/// </list>
+/// Within a source, people who may not review are left out and the next takes their place. The first is the Section Reviewer, and the
+/// section records its <see cref="ReviewerOrigin"/>. Set-based: two queries for the Matters' routes per 500 Matters, the same for their
+/// parents when there are child Matters, one for the Client, none for the setting (cached), one per 500 Professionals and one read of
+/// who may review for the whole Pre-bill, whatever the number of sections or lines.
 /// </summary>
-internal sealed class PrebillReviewerFlows(BillingDbContext db, IMatterDirectory matters, IProfessionalDirectory professionals, PrebillReviewerRights rights)
+internal sealed class PrebillReviewerFlows(
+    BillingDbContext db, IMatterDirectory matters, IClientDirectory clients, IProfessionalDirectory professionals, PrebillReviewerRights rights,
+    ITenantSettings settings)
 {
-    /// <summary>Sets every section's flow and adds the visibility rows (<see cref="PrebillReviewer"/>) to the context, unsaved.</summary>
-    public async Task AssignAsync(Guid prebillId, IReadOnlyList<PrebillMatter> sections, DateOnly on, CancellationToken ct)
+    /// <summary>
+    /// Sets every section's flow and origin and adds the visibility rows (<see cref="PrebillReviewer"/>) to the context, unsaved.
+    /// Returns how many sections were left with nobody.
+    /// </summary>
+    public async Task<int> AssignAsync(Guid prebillId, Guid clientId, IReadOnlyList<PrebillMatter> sections, DateOnly on, CancellationToken ct)
     {
         if (sections.Count == 0)
         {
-            return;
+            return 0;
         }
 
-        var routes = await matters.ReviewersAsync(sections.Select(s => s.MatterId).Distinct().ToList(), ct);
-        var people = routes.Values.SelectMany(r => r.PrebillFlowOrder()).Distinct().ToList();
-        var withUser = people.Count == 0 ? new HashSet<Guid>()
+        var routes = (await matters.ReviewersAsync(sections.Select(s => s.MatterId).Distinct().ToList(), ct)).ToDictionary();
+        var parentIds = routes.Values.Select(r => r.ParentMatterId).OfType<Guid>().Where(p => !routes.ContainsKey(p)).Distinct().ToList();
+        if (parentIds.Count > 0)
+        {
+            foreach (var (id, parent) in await matters.ReviewersAsync(parentIds, ct))
+            {
+                routes[id] = parent;
+            }
+        }
+
+        var clientPartner = (await clients.GetAsync([clientId], ct)).GetValueOrDefault(clientId)?.ResponsiblePartnerId;
+        var firmDefault = (await settings.GetAsync(ct)).Id(PrebillReviewerSettings.DefaultReviewer);
+
+        var people = routes.Values.SelectMany(r => r.PrebillFlowOrder()).Concat(new[] { clientPartner, firmDefault }.OfType<Guid>()).Distinct().ToList();
+        var mayReview = people.Count == 0 ? new HashSet<Guid>()
             : await rights.WhoMayReviewAsync((await professionals.GetAsync(people, on, ct)).Values.Where(p => p.Login is not null && p.Active), ct);
+
+        List<Guid> Eligible(IEnumerable<Guid> candidates) => candidates.Where(mayReview.Contains).Take(PrebillMatter.MaxFlow).ToList();
+        var withoutReviewer = 0;
         foreach (var section in sections)
         {
-            var flow = routes.TryGetValue(section.MatterId, out var route)
-                ? route.PrebillFlowOrder().Where(withUser.Contains).Take(PrebillMatter.MaxFlow).ToList()
-                : [];
-            section.AssignFlow(flow);
+            var (flow, origin) = Resolve(routes.GetValueOrDefault(section.MatterId), routes, clientPartner, firmDefault, Eligible);
+            section.AssignFlow(flow, origin);
             db.PrebillReviewers.AddRange(flow.Select(p => PrebillReviewer.Of(prebillId, section.Position, p)));
+            if (flow.Count == 0)
+            {
+                withoutReviewer++;
+            }
         }
+
+        return withoutReviewer;
+    }
+
+    /// <summary>The first source of ADR-0060 §2 that gives someone who may review (<paramref name="eligible"/> filters a source).</summary>
+    internal static (List<Guid> Flow, ReviewerOrigin Origin) Resolve(
+        MatterReviewers? route, IReadOnlyDictionary<Guid, MatterReviewers> routes, Guid? clientPartner, Guid? firmDefault,
+        Func<IEnumerable<Guid>, List<Guid>> eligible)
+    {
+        if (route is not null)
+        {
+            if (eligible(route.PrebillFlowOrder()) is { Count: > 0 } own)
+            {
+                return (own, ReviewerOrigin.Matter);
+            }
+
+            if (route.ParentMatterId is { } parentId && routes.GetValueOrDefault(parentId) is { } parent
+                && eligible(parent.PrebillFlowOrder()) is { Count: > 0 } fromParent)
+            {
+                return (fromParent, ReviewerOrigin.ParentMatter);
+            }
+        }
+
+        if (clientPartner is { } partner && eligible([partner]) is { Count: > 0 } fromClient)
+        {
+            return (fromClient, ReviewerOrigin.Client);
+        }
+
+        if (firmDefault is { } fallback && eligible([fallback]) is { Count: > 0 } fromFirm)
+        {
+            return (fromFirm, ReviewerOrigin.FirmDefault);
+        }
+
+        return ([], ReviewerOrigin.None);
     }
 }
