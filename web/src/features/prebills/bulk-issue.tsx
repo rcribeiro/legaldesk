@@ -16,6 +16,8 @@ import { SeriesGapNote } from "./billing-office";
 import type { SeriesDocument } from "./office";
 import { bulkIssueMessages, bulkIssueText } from "./bulk-issue-messages";
 import { issueMessages, problemText } from "./issue-messages";
+import { issueWait, type IssueWait, type WorkerSeen } from "./issue-wait";
+import { IssueWaitNote } from "./issue-wait-note";
 
 type Document = "invoice" | "draft";
 type Unit = {
@@ -25,7 +27,15 @@ type Unit = {
   outcome: "Pending" | "Issued" | "Refused";
   code: string | null;
 };
-type Job = { state: string; issued: number; refused: number; total: number; units: Unit[] };
+type Job = {
+  state: string;
+  issued: number;
+  refused: number;
+  total: number;
+  createdAt: string;
+  worker?: WorkerSeen | null;
+  units: Unit[];
+};
 type Refusal = { code: string; count: number; office: EntryRef | null; prebills: { id: string; number: number }[] };
 type Check = { total: number; willIssue: number; refusals: Refusal[] };
 /** How the issue ended: its counts, and the refused Pre-bills grouped by reason. */
@@ -37,8 +47,6 @@ type Outcome = {
 
 /** The refused Pre-bills a reason links to (the rest are counted): a notice stays short whatever the issue's size. */
 const LINKS_PER_REASON = 20;
-/** A request still queued after this long says the worker may be stopped (nothing was issued). */
-const STALLED_AFTER_SECONDS = 30;
 
 /** The Pre-bills list's filters the bulk issue takes; the state is the chosen document's forwarded state. */
 export type BulkIssueFilter = {
@@ -96,7 +104,7 @@ export function BulkIssue({
   const [jobs, setJobs] = useState<{ ids: string[]; total: number; document: Document; refusals: Refusal[] } | null>(
     null,
   );
-  const [progress, setProgress] = useState<{ done: number; stalled: boolean } | null>(null);
+  const [progress, setProgress] = useState<{ done: number; wait: IssueWait | null } | null>(null);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [outcome, setOutcome] = useState<{ value: Outcome; document: Document; refusals: Refusal[] } | null>(null);
   const changed = useRef(onChanged);
@@ -125,7 +133,6 @@ export function BulkIssue({
     if (!jobs) return;
     let stop = false;
     let failures = 0;
-    const started = Date.now();
     const tick = async () => {
       const answers = await Promise.all(jobs.ids.map((id) => api.get<Job>(`/api/invoice-jobs/${id}`)));
       if (stop) return;
@@ -151,7 +158,11 @@ export function BulkIssue({
       }
       setProgress({
         done: ok.reduce((n, j) => n + j.issued + j.refused, 0),
-        stalled: ok.every((j) => j.state === "Queued") && Date.now() - started > STALLED_AFTER_SECONDS * 1000,
+        // Nothing taken yet: queued since when, and whether a worker visits the queue (the server's heartbeat).
+        wait:
+          ok.length > 0 && ok.every((j) => j.state === "Queued")
+            ? issueWait("Queued", ok[0]!.createdAt, ok[0]!.worker)
+            : null,
       });
       setTimeout(() => void tick(), 2000);
     };
@@ -176,7 +187,7 @@ export function BulkIssue({
     setOutcome(null);
     if (r.ok) {
       setBanner(null);
-      setProgress({ done: 0, stalled: false });
+      setProgress({ done: 0, wait: null });
       setJobs({ ids: r.data.jobIds, total: r.data.total, document, refusals: shownCheck?.value?.refusals ?? [] });
       changed.current();
       return;
@@ -250,14 +261,13 @@ export function BulkIssue({
       </DisabledReason>
       {jobs && progress && (
         <Notice
-          icon={progress.stalled ? "hourglass_disabled" : "hourglass_top"}
+          icon={progress.wait?.status === "queued" && progress.wait.warning ? "hourglass_disabled" : "hourglass_top"}
           data-testid="prebills-bulk-issue-progress"
         >
-          {progress.stalled
-            ? t(m, "stalled", { seconds: String(STALLED_AFTER_SECONDS) })
-            : progress.done === 0
-              ? t(m, "started", { count: count(jobs.total) })
-              : t(m, "running", { done: count(progress.done), total: count(jobs.total) })}
+          {progress.done === 0
+            ? t(m, "started", { count: count(jobs.total) })
+            : t(m, "running", { done: count(progress.done), total: count(jobs.total) })}
+          {progress.wait && <IssueWaitNote wait={progress.wait} testId="prebills-bulk-issue-wait" />}
         </Notice>
       )}
       {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}

@@ -112,6 +112,28 @@ namespace LegalDesk.Platform.Jobs.Infrastructure.Migrations.Oracle
                             t.HasCheckConstraint("CK_WORKER_JOB_STATE", "STATE IN ('Queued', 'Running', 'Succeeded', 'Failed', 'Canceled')");
                         });
                 });
+
+            modelBuilder.Entity("LegalDesk.Platform.Jobs.Domain.WorkerBeat", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("ID");
+
+                    b.Property<DateTimeOffset>("SeenAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("SEEN_AT");
+
+                    b.Property<string>("Worker")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("WORKER");
+
+                    b.HasKey("Id")
+                        .HasName("PK_WORKER_HEARTBEAT");
+
+                    b.ToTable("WORKER_HEARTBEAT", (string)null);
+                });
 #pragma warning restore 612, 618
         }
     }

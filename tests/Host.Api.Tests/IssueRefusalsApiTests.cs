@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using LegalDesk.Platform.Jobs.Contracts;
+using LegalDesk.Platform.Tenancy;
 using LegalDesk.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
 using static LegalDesk.Host.Api.Tests.DraftInvoiceHarness;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -83,5 +86,50 @@ public sealed class IssueRefusalsApiTests(DatabaseFixture database)
         // An unknown operator or sort key is refused.
         Assert.Equal(HttpStatusCode.BadRequest, (await s.Admin.GetAsync("/api/prebills?f=number:contains:9", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await s.Admin.GetAsync("/api/prebills?sort=client", ct)).StatusCode);
+    }
+
+    /// <summary>
+    /// The owner's issue of 2026-12-05 sat queued for an hour while the worker was down, the screen said <i>Emitindo</i>, and a second
+    /// click queued two more requests. A queued issue now says since when and whether a worker visits the queue (its heartbeat), the
+    /// list says <i>na fila</i> rather than issuing, and a second issue of the same Pre-bill is refused until the first ends.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task A_queued_issue_says_whether_a_worker_takes_it_and_a_second_click_queues_nothing()
+    {
+        await using var s = await DraftInvoiceHarness.SetupAsync(database, "inv_queued");
+        var ct = TestContext.Current.CancellationToken;
+        var diego = s.As("diego.billing");
+        var prebill = (await ForwardedAsync(s, diego, ["Dora Fictícia"]))[0];
+        var requestId = await IssueAsync(diego, prebill);
+
+        // Queued and no worker ever stamped the Tenant's heartbeat: the view says so, the request too.
+        var view = await IssueViewAsync(diego, prebill);
+        Assert.Equal(("Queued", "Pending"), ((string)view["lastIssue"]!["requestState"]!, (string)view["lastIssue"]!["outcome"]!));
+        Assert.NotNull(view["lastIssue"]!["requestedAt"]);
+        Assert.Equal((false, null), ((bool)view["worker"]!["responding"]!, (string?)view["worker"]!["seenAt"]));
+        var request = (await diego.GetFromJsonAsync<JsonObject>($"/api/invoice-jobs/{requestId}", ct))!;
+        Assert.Equal(("Queued", false), ((string)request["state"]!, (bool)request["worker"]!["responding"]!));
+
+        // The list says it waits in the queue, not that it is being issued.
+        var number = (long)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["number"]!;
+        var row = (await diego.GetFromJsonAsync<JsonObject>($"/api/prebills?tab=forwarded&f=number:eq:{number}", ct))!["items"]![0]!;
+        Assert.Equal(("ForwardedDraft", "Queued"), ((string)row["state"]!, (string)row["issue"]!["state"]!));
+
+        // A second click is refused while the first waits: one request, never a second one queued.
+        var version = (int)view["version"]!;
+        Assert.Equal("already-issuing", await ConflictAsync(diego, $"/api/prebills/{prebill}/issue", new { version, document = "draft" }));
+
+        // A worker visits the queue: the heartbeat says it responds; it then issues, and nothing waits any more.
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            await scope.ServiceProvider.GetServices<IPeriodicJob>().Single(j => j.Name == "worker-heartbeat").RunAsync(ct);
+        }
+
+        Assert.True((bool)(await IssueViewAsync(diego, prebill))["worker"]!["responding"]!);
+        await RunJobsAsync(s);
+        view = await IssueViewAsync(diego, prebill);
+        Assert.Equal(("DraftIssued", null), ((string)view["state"]!, view["worker"]));
+        row = (await diego.GetFromJsonAsync<JsonObject>($"/api/prebills?state=DraftIssued&f=number:eq:{number}", ct))!["items"]![0]!;
+        Assert.Null(row["issue"]);
     }
 }

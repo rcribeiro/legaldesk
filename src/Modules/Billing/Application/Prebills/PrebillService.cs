@@ -237,10 +237,27 @@ internal sealed partial class PrebillService(
                 .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
         }
 
+        // The page's Pre-bills with an issue still waiting or running (invoices.md §3.4.5): "Na fila desde 16:11" or "Emitindo", so the
+        // list never says an issue runs while nobody picked it up. Only forwarded or issuing rows can have one; one query by the unit's
+        // prebill_id index over ≤ 100 ids.
+        var waiting = page.Where(p => p.State is PrebillState.ForwardedDraft or PrebillState.ForwardedInvoice or PrebillState.DraftIssued or PrebillState.Issuing)
+            .Select(p => p.Id).ToList();
+        var pending = waiting.Count == 0 ? [] : await (
+                from u in db.IssueRequestUnits.AsNoTracking()
+                join r in db.IssueRequests.AsNoTracking() on u.RequestId equals r.Id
+                where waiting.Contains(u.PrebillId) && u.Outcome == IssueUnitOutcome.Pending
+                    && (r.State == IssueRequestState.Queued || r.State == IssueRequestState.Running)
+                select new { u.PrebillId, r.State, r.CreatedAt }).ToListAsync(ct);
+        var issues = pending.GroupBy(x => x.PrebillId).ToDictionary(
+            g => g.Key,
+            g => g.Any(x => x.State == IssueRequestState.Running)
+                ? new PendingIssue(IssueRequestState.Running, g.Min(x => x.CreatedAt))
+                : new PendingIssue(IssueRequestState.Queued, g.Min(x => x.CreatedAt)));
         var list = page.Select(p => new PrebillRow(
             p.Id, p.Number, p.State, Client(p.ClientId, clientNames), arrangements.GetValueOrDefault(p.ArrangementId), p.FeesFrom, p.FeesTo, p.Currency,
             p.MatterCount, p.LineCount, p.Minutes, amounts ? p.FeesNet : null, amounts ? p.Total : null, p.BatchId, p.GeneratedAt, p.GeneratedBy, p.Version,
-            mineOpen is null ? null : mineOpen.GetValueOrDefault(p.Id))).ToList();
+            mineOpen is null ? null : mineOpen.GetValueOrDefault(p.Id))
+        { Issue = issues.GetValueOrDefault(p.Id) }).ToList();
         var next = rows.Count <= pageSize ? null
             : byNumber is null ? new Cursor(page[^1].GeneratedAt, page[^1].Id).ToString()
             : NumberCursorPrefix + page[^1].Number.ToString(CultureInfo.InvariantCulture);
@@ -889,7 +906,14 @@ public sealed record PrebillClient(Guid Id, string Code, string Name);
 public sealed record PrebillRow(
     Guid Id, long Number, PrebillState State, PrebillClient? Client, ArrangementRef? Arrangement, DateOnly? FeesFrom, DateOnly FeesTo, string Currency,
     int Matters, int Lines, int Minutes, decimal? FeesNet, decimal? Total, Guid? BatchId, DateTimeOffset GeneratedAt, string GeneratedBy, int Version,
-    int? MineOpen = null);
+    int? MineOpen = null)
+{
+    /// <summary>An issue of this Pre-bill still queued (since when) or running; null when none waits.</summary>
+    public PendingIssue? Issue { get; init; }
+}
+
+/// <summary>An issue that hasn't ended: <see cref="IssueRequestState.Queued"/> (no worker took it yet) or running, queued at <paramref name="QueuedAt"/>.</summary>
+public sealed record PendingIssue(IssueRequestState State, DateTimeOffset QueuedAt);
 
 public sealed record PrebillPage(IReadOnlyList<PrebillRow> Items, string? Next, int PageSize, PrebillCounts? Counts);
 

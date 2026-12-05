@@ -48,8 +48,6 @@ export const issueMessages = defineMessages({
     issueTitle: "Emitir as minutas da pré-fatura {number}",
     issueBody:
       "Confira os pagadores, os valores e os vencimentos. Você pode mudar o vencimento de cada minuta; a emissão é hoje.",
-    issueStalled:
-      "A emissão ainda está na fila, há mais de 30 segundos, e nada foi emitido. O processamento em segundo plano pode estar parado; se continuar assim, avise o suporte.",
     issuingAny: "Emitindo…",
     issuedOk: "Minutas emitidas: {numbers}.",
     issuedOkOffices: "Minutas emitidas, cada uma na série do escritório do seu pagador: veja os números abaixo.",
@@ -165,8 +163,6 @@ export const issueMessages = defineMessages({
     issueTitle: "Issue the draft invoices of pre-bill {number}",
     issueBody:
       "Check the payors, amounts and due dates. You can change each draft's due date; the issue date is today.",
-    issueStalled:
-      "The issue is still queued, for over 30 seconds, and nothing was issued. Background processing may be stopped; if it stays like this, contact support.",
     issuingAny: "Issuing…",
     issuedOk: "Draft invoices issued: {numbers}.",
     issuedOkOffices: "Draft invoices issued, each in its payor's billing office series: see the numbers below.",
@@ -281,8 +277,6 @@ export const issueMessages = defineMessages({
     issueTitle: "Emitir los borradores de la prefactura {number}",
     issueBody:
       "Revisa los pagadores, importes y vencimientos. Puedes cambiar el vencimiento de cada borrador; la emisión es hoy.",
-    issueStalled:
-      "La emisión sigue en cola, hace más de 30 segundos, y no se emitió nada. El procesamiento en segundo plano puede estar detenido; si sigue así, avisa a soporte.",
     issuingAny: "Emitiendo…",
     issuedOk: "Borradores emitidos: {numbers}.",
     issuedOkOffices: "Borradores emitidos, cada uno en la serie de la oficina de su pagador: mira los números abajo.",

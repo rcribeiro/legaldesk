@@ -32,8 +32,6 @@ export const bulkIssueMessages = defineMessages({
     refusalCount: "{count} pré-fatura(s): {reason}",
     started: "Emissão na fila para {count} pré-fatura(s). Você pode continuar trabalhando; o resultado aparece aqui.",
     running: "Emissão em andamento: {done} de {total} pré-fatura(s) processadas.",
-    stalled:
-      "A emissão ainda não começou: está na fila há mais de {seconds} segundos e nada foi emitido. O processamento em segundo plano pode estar parado; se continuar assim, avise o suporte.",
     finished: "Emissão concluída: {issued} pré-fatura(s) emitida(s), {refused} recusada(s).",
     finishedAll: "Emissão concluída: {issued} pré-fatura(s) emitida(s).",
     finishedNone: "Nada foi emitido: as {refused} pré-fatura(s) foram recusadas.",
@@ -74,8 +72,6 @@ export const bulkIssueMessages = defineMessages({
     refusalCount: "{count} pre-bill(s): {reason}",
     started: "Issue queued for {count} pre-bill(s). You can keep working; the result shows here.",
     running: "Issue in progress: {done} of {total} pre-bill(s) processed.",
-    stalled:
-      "The issue hasn't started: it has been queued for over {seconds} seconds and nothing was issued. Background processing may be stopped; if it stays like this, contact support.",
     finished: "Issue finished: {issued} pre-bill(s) issued, {refused} refused.",
     finishedAll: "Issue finished: {issued} pre-bill(s) issued.",
     finishedNone: "Nothing was issued: all {refused} pre-bill(s) were refused.",
@@ -117,8 +113,6 @@ export const bulkIssueMessages = defineMessages({
     refusalCount: "{count} prefactura(s): {reason}",
     started: "Emisión en cola para {count} prefactura(s). Puedes seguir trabajando; el resultado aparece aquí.",
     running: "Emisión en curso: {done} de {total} prefactura(s) procesadas.",
-    stalled:
-      "La emisión todavía no empezó: lleva más de {seconds} segundos en cola y no se emitió nada. El procesamiento en segundo plano puede estar detenido; si sigue así, avisa a soporte.",
     finished: "Emisión terminada: {issued} prefactura(s) emitida(s), {refused} rechazada(s).",
     finishedAll: "Emisión terminada: {issued} prefactura(s) emitida(s).",
     finishedNone: "No se emitió nada: las {refused} prefactura(s) fueron rechazadas.",
@@ -163,7 +157,6 @@ export const bulkIssueParams = {
   refusalCount: ["count", "reason"],
   started: ["count"],
   running: ["done", "total"],
-  stalled: ["seconds"],
   finished: ["issued", "refused"],
   finishedAll: ["issued"],
   finishedNone: ["refused"],

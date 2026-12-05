@@ -24,7 +24,7 @@ namespace LegalDesk.Modules.Billing.Application.Invoices;
 /// </summary>
 internal sealed class DraftInvoiceService(
     BillingDbContext db, IJobQueue jobs, IClientDirectory clients, IMatterDirectory matters, IPersonDirectory persons, IProfessionalDirectory professionals,
-    IBusinessDays businessDays, ITenantSettings settings, IReferenceLists referenceLists, BillingClock clock, InvoiceLimits limits)
+    IBusinessDays businessDays, ITenantSettings settings, IReferenceLists referenceLists, BillingClock clock, InvoiceLimits limits, IWorkerHeartbeat heartbeat)
 {
     public const int InstructionMaxLength = Prebill.ReasonMaxLength;
 
@@ -36,7 +36,8 @@ internal sealed class DraftInvoiceService(
     // ---- The Pre-bill's way to its Draft Invoices -------------------------------------------------------------------------------------
 
     /// <summary>The issue panel of a Pre-bill's page: why it is where it is, its last issue and its documents.</summary>
-    public async Task<PrebillIssueView?> PrebillAsync(Guid prebillId, Actor actor, CancellationToken ct)
+    /// <param name="offices">Also its billing offices and their series (the page's read; an act's answer leaves them out, the page reads again).</param>
+    public async Task<PrebillIssueView?> PrebillAsync(Guid prebillId, Actor actor, CancellationToken ct, bool offices = false)
     {
         var prebill = await db.Prebills.AsNoTracking().Where(p => p.Id == prebillId)
             .Select(p => new { p.State, p.ForwardedBy, p.ForwardedAt, p.AdjustInstruction, p.AdjustedBy, p.AdjustedAt, p.Version, p.BillingOfficeId, p.Currency })
@@ -62,7 +63,7 @@ internal sealed class DraftInvoiceService(
             .Take(500).ToListAsync(ct);
         // Where it will be forwarded or issued from: its Payors' billing offices and whether each has an active series of each document
         // (invoices.md §3.3), so the buttons say up front what the issue would refuse (no-series). Only in the states that forward or issue.
-        var offices = prebill.State is PrebillState.Reviewed or PrebillState.ReviewedWithRestrictions or PrebillState.ForwardedDraft or PrebillState.ForwardedInvoice
+        var officeViews = offices && prebill.State is PrebillState.Reviewed or PrebillState.ReviewedWithRestrictions or PrebillState.ForwardedDraft or PrebillState.ForwardedInvoice
             ? await IssueOfficesAsync(prebillId, prebill.BillingOfficeId, prebill.Currency, ct)
             : [];
         return new PrebillIssueView(prebillId, prebill.State, prebill.Version, prebill.ForwardedBy, prebill.ForwardedAt, prebill.AdjustInstruction, prebill.AdjustedBy,
@@ -71,7 +72,9 @@ internal sealed class DraftInvoiceService(
         {
             Invoices = invoices.Select(i => new PrebillInvoiceRow(i.Id, i.Number, i.Prefix, i.SeriesKind, i.State, i.PayorName, i.PayorPosition, i.Currency,
                 amounts ? i.Net : null, i.DueDate, i.IssueDate)).ToList(),
-            Offices = offices,
+            Offices = officeViews,
+            // While its issue waits or runs, whether a worker is visiting the queue, so the page says the truth (eyeball 2026-12-05).
+            Worker = last is { Outcome: IssueUnitOutcome.Pending, RequestState: IssueRequestState.Queued or IssueRequestState.Running } ? await heartbeat.ReadAsync(ct) : null,
         };
     }
 
@@ -333,10 +336,27 @@ internal sealed class DraftInvoiceService(
             typed = JsonSerializer.Serialize(dueDates.ToDictionary(d => d.Key.ToString(CultureInfo.InvariantCulture), d => d.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
         }
 
-        var found = await db.Prebills.AsNoTracking().Where(p => ids.Contains(p.Id)).Select(p => new { p.Id, p.State, p.Version, Marking = p.ItemStatusDone < p.ItemStatusGeneration }).ToListAsync(ct);
+        // Pending: a request for it still waits or runs (a second click while the worker was down queued three requests for one Pre-bill
+        // on 2026-12-05; each later one was refused by its unit, but nothing should be queued twice). A semi-join by the unit's
+        // prebill_id index in the same statement; two requests saved at the same instant still pass, and their units are refused
+        // under the lock as before.
+        var found = await db.Prebills.AsNoTracking().Where(p => ids.Contains(p.Id)).Select(p => new
+        {
+            p.Id,
+            p.State,
+            p.Version,
+            Marking = p.ItemStatusDone < p.ItemStatusGeneration,
+            Pending = db.IssueRequestUnits.Any(u => u.PrebillId == p.Id && u.Outcome == IssueUnitOutcome.Pending
+                && db.IssueRequests.Any(r => r.Id == u.RequestId && (r.State == IssueRequestState.Queued || r.State == IssueRequestState.Running))),
+        }).ToListAsync(ct);
         if (found.Count != ids.Count)
         {
             return Outcome<IssueRequestView>.Missing();
+        }
+
+        if (found.Any(p => p.Pending))
+        {
+            return RefusedIssue("already-issuing", "This prebill is already being issued: wait for that issue to finish.");
         }
 
         if (ids.Count == 1)
@@ -399,7 +419,7 @@ internal sealed class DraftInvoiceService(
         var versions = found.ToDictionary(p => p.Id, p => p.Version);
         db.IssueRequestUnits.AddRange(ids.Select((id, i) => IssueRequestUnit.Create(request.Id, i + 1, id, versions[id], typed, confirmed, actor.ProfileId)));
         await SaveWithJobsAsync([request], actor, ct);
-        return Outcome<IssueRequestView>.Ok((await RequestAsync(request.Id, actor, ct))!);
+        return Outcome<IssueRequestView>.Ok((await RequestAsync(request.Id, actor, ct, worker: false))!);
     }
 
     /// <summary>
@@ -580,7 +600,8 @@ internal sealed class DraftInvoiceService(
     }
 
     /// <summary>An issue request and how each of its Pre-bills ended (≤ 500 units, read whole).</summary>
-    public async Task<IssueRequestView?> RequestAsync(Guid requestId, Actor actor, CancellationToken ct)
+    /// <param name="worker">Also read the worker heartbeat while it waits or runs (the screen's follow; not the answer to the click).</param>
+    public async Task<IssueRequestView?> RequestAsync(Guid requestId, Actor actor, CancellationToken ct, bool worker = true)
     {
         var request = await db.IssueRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == requestId, ct);
         if (request is null || (request.RequestedBy != actor.Login && !MaySeeAll(actor)))
@@ -594,7 +615,10 @@ internal sealed class DraftInvoiceService(
                            orderby u.Seq
                            select new IssueRequestUnitView(u.Seq, u.PrebillId, p.Number, u.Outcome, u.Code, u.FirstNumber, u.LastNumber)).ToListAsync(ct);
         return new IssueRequestView(request.Id, request.Document, request.State, request.Total, request.Issued, request.Refused, request.RequestedBy, request.CreatedAt,
-            request.EndedAt, request.EndCode, units);
+            request.EndedAt, request.EndCode, units)
+        {
+            Worker = worker && request.State is IssueRequestState.Queued or IssueRequestState.Running ? await heartbeat.ReadAsync(ct) : null,
+        };
     }
 
     /// <summary>
@@ -1203,6 +1227,9 @@ public sealed record PrebillIssueView(
     /// forwarded or issued (<i>Revisada</i>, <i>Encaminhada</i>), else empty.
     /// </summary>
     public IReadOnlyList<IssueOfficeView> Offices { get; init; } = [];
+
+    /// <summary>While <see cref="LastIssue"/> is pending in a queued or running request: when a worker last visited the queue.</summary>
+    public WorkerSeen? Worker { get; init; }
 }
 
 /// <summary>A billing office of a Pre-bill: its Payors there, and whether it has an active series that numbers a Draft and an Invoice.</summary>
@@ -1231,7 +1258,11 @@ public sealed record IssueRequestUnitView(int Seq, Guid PrebillId, long PrebillN
 
 public sealed record IssueRequestView(
     Guid Id, SeriesDocument Document, IssueRequestState State, int Total, int Issued, int Refused, string RequestedBy, DateTimeOffset CreatedAt, DateTimeOffset? EndedAt,
-    string? EndCode, IReadOnlyList<IssueRequestUnitView> Units);
+    string? EndCode, IReadOnlyList<IssueRequestUnitView> Units)
+{
+    /// <summary>While the request is queued or running: when a worker last visited the queue (a queued request nobody picks up).</summary>
+    public WorkerSeen? Worker { get; init; }
+}
 
 public sealed record SeriesPreview(Guid SeriesId, Guid OfficeId, string? Prefix, long FirstNumber)
 {

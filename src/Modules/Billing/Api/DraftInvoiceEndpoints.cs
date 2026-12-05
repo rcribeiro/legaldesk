@@ -22,7 +22,7 @@ internal static class DraftInvoiceEndpoints
     {
         var prebills = endpoints.MapGroup("/api/prebills").WithTags("Draft invoices");
         prebills.MapGet("/{id:guid}/issue", async (Guid id, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
-            await service.PrebillAsync(id, await ActorAsync(http), ct) is { } view ? Results.Ok(view) : Results.NotFound())
+            await service.PrebillAsync(id, await ActorAsync(http), ct, offices: true) is { } view ? Results.Ok(view) : Results.NotFound())
             .RequireAuthorization().AddEndpointFilter(PrebillEndpoints.Visible);
         prebills.MapPost("/{id:guid}/forward", async (Guid id, ForwardRequest request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
             Document(request.Document) is not { } document

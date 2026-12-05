@@ -20,6 +20,9 @@ import { SeriesGapNote } from "./billing-office";
 import { useOfficeLabel, type IssueOffice } from "./office";
 import { officeMessages } from "./office-messages";
 import { issueMessages, problemText } from "./issue-messages";
+import { issueWait, type IssueWait, type WorkerSeen } from "./issue-wait";
+import { issueWaitMessages } from "./issue-wait-messages";
+import { IssueWaitNote } from "./issue-wait-note";
 import { useGet } from "./use-get";
 
 const INSTRUCTION_MAX = 2000;
@@ -33,7 +36,15 @@ type IssueView = {
   adjustInstruction: string | null;
   adjustedBy: string | null;
   adjustedAt: string | null;
-  lastIssue: { requestId: string; requestState: string; outcome: string; code: string | null } | null;
+  lastIssue: {
+    requestId: string;
+    requestState: string;
+    outcome: string;
+    code: string | null;
+    requestedAt: string;
+  } | null;
+  /** While its last issue waits or runs: when a worker last visited the queue (the server's clock). */
+  worker?: WorkerSeen | null;
   drafts: { id: string; number: number; prefix: string | null; state: string; payorName: string | null }[];
   /** Its Invoices (invoices.md §3.4.4), each linked to its page (§3.4.5). */
   invoices: { id: string; number: number; prefix: string | null; state: string; payorName: string | null }[];
@@ -48,6 +59,8 @@ type RequestView = {
   id: string;
   document: IssueDocument;
   state: "Queued" | "Running" | "Done" | "Ended";
+  createdAt: string;
+  worker?: WorkerSeen | null;
   units: {
     outcome: "Pending" | "Issued" | "Refused";
     code: string | null;
@@ -120,6 +133,7 @@ export function IssuePanel({
   const api = useApiClient();
   const { can } = useAccess();
   const { m, format, dateTime } = useI18n(issueMessages);
+  const { m: wm, time } = useI18n(issueWaitMessages);
   const { m: om } = useI18n(officeMessages);
   const officeLabel = useOfficeLabel();
   const shown = SHOWN.includes(prebill.state);
@@ -127,8 +141,8 @@ export function IssuePanel({
   const [dialog, setDialog] = useState<"recall" | "cancel" | "issue" | null>(null);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [job, setJob] = useState<string | null>(null);
-  // The followed request still *Queued* after 30 s: the worker may be stopped (eyeball test of 2026-12-05), said instead of waiting.
-  const [stalled, setStalled] = useState<string | null>(null);
+  // The followed request as last read: queued (since when, and whether a worker visits the queue) or running (eyeball 2026-12-05).
+  const [live, setLive] = useState<{ id: string; wait: IssueWait | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const changed = useRef(onChanged);
   useEffect(() => {
@@ -136,17 +150,18 @@ export function IssuePanel({
   });
 
   // The issue job: poll its request until every unit ran (a few seconds for one Pre-bill); after a reload, the Pre-bill's running one.
-  const following =
-    job ?? (view.status === "ok" && view.data.state === "Issuing" ? (view.data.lastIssue?.requestId ?? null) : null);
+  const last = view.status === "ok" ? view.data.lastIssue : null;
+  const lastPending =
+    !!last && last.outcome === "Pending" && (last.requestState === "Queued" || last.requestState === "Running");
+  const following = job ?? (lastPending ? last.requestId : null);
   useEffect(() => {
     if (!following) return;
     let stop = false;
     let failures = 0;
-    const started = Date.now();
     const tick = async () => {
       const r = await api.get<RequestView>(`/api/invoice-jobs/${following}`);
       if (stop) return;
-      setStalled(r.ok && r.data.state === "Queued" && Date.now() - started > 30_000 ? following : null);
+      if (r.ok) setLive({ id: following, wait: issueWait(r.data.state, r.data.createdAt, r.data.worker) });
       // Someone else's request the User may not read: stop following; the page shows *Emitindo* until it is reloaded.
       if (!r.ok && r.status === 404) return;
       // The server failing 5 times running: stop following and say so (the issue goes on in the background).
@@ -196,6 +211,18 @@ export function IssuePanel({
 
   if (!shown || view.status !== "ok") return null;
   const v = view.data;
+  // What the page says about the issue that hasn't ended: the followed request as last read, else the view's last issue.
+  const wait =
+    live && live.id === following
+      ? live.wait
+      : lastPending && last
+        ? issueWait(last.requestState, last.requestedAt, v.worker)
+        : null;
+  const pendingReason = !wait
+    ? undefined
+    : wait.status === "running"
+      ? wm.pendingRunning
+      : format(wm.pendingQueued, { time: time(wait.since) });
   const state = v.state;
   const refusal = (r: ApiResult<unknown>, ok: string) =>
     r.ok
@@ -288,7 +315,7 @@ export function IssuePanel({
         {(state === "ForwardedDraft" || state === "ForwardedInvoice") && (
           <>
             {state === "ForwardedDraft" ? (
-              <DisabledReason reason={canIssue ? issueBlocked : m.noPermissionIssue}>
+              <DisabledReason reason={canIssue ? (pendingReason ?? issueBlocked) : m.noPermissionIssue}>
                 <Button
                   size="sm"
                   title={m.issueHelp}
@@ -301,7 +328,7 @@ export function IssuePanel({
               </DisabledReason>
             ) : (
               <DisabledReason
-                reason={canIssueInvoices ? issueBlocked : m.noPermissionIssueInvoices}
+                reason={canIssueInvoices ? (pendingReason ?? issueBlocked) : m.noPermissionIssueInvoices}
                 data-tour="prebill-issue-invoices"
               >
                 <Button
@@ -353,15 +380,14 @@ export function IssuePanel({
             </Button>
           </span>
         )}
-        {(job || state === "Issuing") && (
-          <span role="status" className="text-muted-foreground">
-            {m.issuingAny}
-          </span>
-        )}
-        {following && stalled === following && (
-          <span role="status" className="text-[var(--ds-foreground-warning)]" data-testid="prebill-issue-stalled">
-            {m.issueStalled}
-          </span>
+        {wait ? (
+          <IssueWaitNote wait={wait} testId="prebill-issue-wait" />
+        ) : (
+          state === "Issuing" && (
+            <span role="status" className="text-muted-foreground">
+              {m.issuingAny}
+            </span>
+          )
         )}
         {v.drafts.length > 0 && (
           <span className="flex flex-wrap items-center gap-2" data-testid="prebill-drafts">

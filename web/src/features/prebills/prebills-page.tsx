@@ -42,6 +42,7 @@ import { BulkIssue } from "./bulk-issue";
 import { CancelPrebillDialog } from "./cancel-dialog";
 import { GenerateDialog } from "./generate-dialog";
 import { prebillMessages } from "./messages";
+import { issueWaitMessages } from "./issue-wait-messages";
 import { numberCondition } from "./number-filter";
 import { pickers } from "./pickers";
 import { reviewMessages } from "./review-messages";
@@ -65,6 +66,7 @@ export function PrebillsPage() {
   const { can, access } = useAccess();
   const { m, format, date, dateTime, money, locale, count } = useI18n(prebillMessages);
   const { m: lm } = useI18n(listMessages);
+  const { m: qm, time: qtime } = useI18n(issueWaitMessages);
   const [params, setParams] = useSearchParams();
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""])) as Record<
     (typeof FILTER_KEYS)[number],
@@ -455,6 +457,13 @@ export function PrebillsPage() {
                     {amounts && <Td className="text-right tabular-nums">{amount(row.total, row.currency)}</Td>}
                     <Td>
                       <Badge tone={prebillTone(row.state)}>{stateLabel(row.state)}</Badge>
+                      {row.issue && (
+                        <span className="block text-xs text-muted-foreground" data-testid="prebill-row-issue">
+                          {row.issue.state === "Running"
+                            ? qm.running
+                            : format(qm.queuedSince, { time: qtime(row.issue.queuedAt) })}
+                        </span>
+                      )}
                     </Td>
                     <Td className="text-sm">
                       <span className="tabular-nums">{dateTime(row.generatedAt)}</span>

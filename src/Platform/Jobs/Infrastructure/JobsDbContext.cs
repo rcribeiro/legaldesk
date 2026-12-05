@@ -9,6 +9,8 @@ public class JobsDbContext(DbContextOptions options) : DbContext(options)
 {
     public DbSet<Job> Jobs => Set<Job>();
 
+    public DbSet<WorkerBeat> WorkerBeats => Set<WorkerBeat>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var job = modelBuilder.Entity<Job>();
@@ -23,6 +25,11 @@ public class JobsDbContext(DbContextOptions options) : DbContext(options)
         job.HasIndex(j => new { j.Kind, j.State }); // the per-Tenant cap
         job.HasIndex(j => j.SubjectId);
         job.HasIndex(j => new { j.RequestedBy, j.Kind, j.State }); // per-User limits
+
+        var beat = modelBuilder.Entity<WorkerBeat>();
+        beat.ToTable(this.PortableTable("worker_heartbeat"));
+        beat.Property(b => b.Id).ValueGeneratedNever();
+        beat.Property(b => b.Worker).HasMaxLength(WorkerBeat.WorkerMaxLength);
     }
 }
 

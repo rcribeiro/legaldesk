@@ -15,6 +15,7 @@
 - **Outcome:** success; a technical exception retried after 5 s, 30 s, 2 min, then Failed; `JobFailedException(code)` fails at once; a timeout fails with `timeout`; a cancel ends Canceled; a worker that stops puts its job back in the queue without counting the attempt; a worker that dies lets the lease expire and another claims it (counted; after the last attempt it fails with `too-many-attempts`).
 - **Fairness:** each pass visits the Tenants round-robin, starting one job per Tenant per round, until the worker's slots (8, `Jobs:WorkerConcurrency`) are full. Light kinds (`JobLimits.Light`: notification e-mails) also have 2 reserved slots (`Jobs:ReservedConcurrency`), so e-mails go out while long Exports fill the others.
 - **Periodic jobs** (`IPeriodicJob`): clean-up work run for each Tenant at an interval, idempotent (several workers may run it), in a loop of their own so a slow clean-up never delays starting jobs.
+- **Worker heartbeat (2026-12-05):** the first periodic job, `worker-heartbeat`, stamps the Tenant's `worker_heartbeat` row (one row: the database's clock and the worker's host and process) every 15 s. `IWorkerHeartbeat` (`Jobs.Contracts`) reads it with the database's clock: a worker *responds* when the stamp is at most 2 min old. Screens that show a queued job read it to say truthfully that no worker is visiting the queue (the issue screens, invoices.md §3.4.5), instead of waiting; on 2026-12-05 the local worker sat on a failed rebuild and issues stayed queued for an hour while the screen said *Emitindo*. Diagnostics only: no job depends on it.
 
 ## 2. Notifications
 
@@ -33,9 +34,11 @@
 | `worker_job` | 3,000 a year (Exports, e-mails) | 60,000 a year (+ batch units when they use it) | 1,000,000 rows (kept; a retention job is planned with the queue screen) |
 | `notification` | 5,000 a year | 100,000 a year | 25,000 rows at any time per 100 Users (90-day retention) |
 | `notification_preference` | Users × kinds (hundreds) | thousands | thousands |
+| `worker_heartbeat` | 1 row | 1 row | 1 row (updated every 15 s by each worker: 4 small updates a minute per worker and Tenant) |
 
 **Queries and indexes.**
 - Claim candidates: `state, next_attempt_at` (`IX_worker_job_state_next_attempt_at`), at most 20 rows; per-Tenant running count: `kind, state`; per-User active count: `requested_by, kind, state`; subject lookup: `subject_id`.
+- Heartbeat: the single row by primary key (update every 15 s; read with the clock, 2 statements, only while a screen follows a queued or running issue).
 - Bell: `recipient, created_at` (newest 50; unread count on the same index). Clean-up: `created_at`.
 
 **Pagination.** The bell shows the newest 50 only. The queue is read 20 candidates at a time.
