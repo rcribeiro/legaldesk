@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { activeItem, filterNav, HOME, isSearchShortcut, NAV_GROUPS, normalize, searchShortcut } from "./nav.ts";
+import {
+  activeItem,
+  disabledReason,
+  filterNav,
+  HOME,
+  isSearchShortcut,
+  NAV_GROUPS,
+  normalize,
+  searchShortcut,
+} from "./nav.ts";
 
 const labels: Record<string, string> = {
   legal: "Jurídico",
@@ -31,7 +40,7 @@ test("normalize drops accents, case and extra spaces", () => {
 });
 
 test("an empty search shows every item the User may see", () => {
-  assert.equal(names(filterNav(NAV_GROUPS, "", labelOf, admin, true)).length, 32); // + Minutas, Lotes de pré-faturas, Férias, Lançamentos vinculados, Termos de substituição, Cotações e índices, Séries de faturas
+  assert.equal(names(filterNav(NAV_GROUPS, "", labelOf, admin, true)).length, 33); // + Modelo de operação, Minutas, Lotes de pré-faturas, Férias, Lançamentos vinculados, Termos de substituição, Cotações e índices, Séries de faturas
   assert.deepEqual(names(filterNav(NAV_GROUPS, "perfis", labelOf, (p) => p === "profiles.manage")), ["profiles"]);
   assert.deepEqual(names(filterNav(NAV_GROUPS, "", labelOf, lawyer)), [
     "clients",
@@ -86,4 +95,13 @@ test("the active item is the longest matching path, child routes included", () =
 test("the search shortcut reads ⌘K on Apple platforms and Ctrl+K elsewhere", () => {
   assert.equal(searchShortcut("MacIntel").label, "⌘K");
   assert.equal(searchShortcut("Win32").label, "Ctrl+K");
+});
+
+test("Modelo de operação needs both Permissions: shown disabled with the reason to a User who holds one", () => {
+  const item = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.to === "/admin/workflow-template")!;
+  const configurator = (p: string) => p === "configuration.manage";
+  assert.ok(names(filterNav(NAV_GROUPS, "", labelOf, configurator)).includes("workflowTemplate"));
+  assert.equal(disabledReason(item, configurator), "workflowTemplateNeedsBoth");
+  assert.equal(disabledReason(item, admin), null);
+  assert.ok(!names(filterNav(NAV_GROUPS, "", labelOf, lawyer)).includes("workflowTemplate"));
 });

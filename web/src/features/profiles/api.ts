@@ -48,6 +48,8 @@ export type AccessChange = {
   profileName: string | null;
   login: string | null;
   detail: string | null;
+  /** Why it changed when it wasn't this screen, e.g. `workflow-template:small-firm@1`. */
+  source?: string | null;
 };
 
 /** A keyset page (ADR-0048): `next` is the cursor of the next page (after=), null on the last one. */

@@ -100,6 +100,9 @@ const ProfileEditor = lazy(() =>
   import("@/features/profiles/profile-editor").then((m) => ({ default: m.ProfileEditor })),
 );
 const ProfilesPage = lazy(() => import("@/features/profiles/profiles-page").then((m) => ({ default: m.ProfilesPage })));
+const WorkflowTemplatesPage = lazy(() =>
+  import("@/features/workflow-templates/workflow-templates-page").then((m) => ({ default: m.WorkflowTemplatesPage })),
+);
 const SettingsPage = lazy(() =>
   import("@/features/tenant-settings/settings-page").then((m) => ({ default: m.SettingsPage })),
 );
@@ -196,6 +199,7 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/profiles/new": <ProfileEditor />,
   "/profiles/:id": <ProfileEditor />,
   "/settings": <SettingsPage />,
+  "/admin/workflow-template": <WorkflowTemplatesPage />,
   "/firm-holidays": <FirmHolidaysPage />,
   "/invoice-series": <InvoiceSeriesPage />,
   "/indicators": <IndicatorsPage />,

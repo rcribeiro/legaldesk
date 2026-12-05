@@ -7,6 +7,7 @@ import { useAccess } from "@/auth/access";
 import { WidgetSkeleton } from "@/components/charts/visuals-skeleton";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { WorkflowTemplateBanner } from "@/features/workflow-templates/home-banner";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
@@ -95,6 +96,7 @@ function HomeDashboard() {
 
   return (
     <div className="flex flex-col gap-6">
+      <WorkflowTemplateBanner />
       <div className="flex flex-wrap items-end gap-3">
         <div className="mr-auto flex flex-col gap-1">
           <h1 data-testid="dashboard-greeting">

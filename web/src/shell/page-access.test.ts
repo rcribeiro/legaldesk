@@ -3,10 +3,11 @@ import { test } from "node:test";
 
 import { PAGES, type PagePath } from "../routes.ts";
 import { NAV_GROUPS } from "./nav.ts";
-import { missingPermissions, PAGE_PERMISSIONS } from "./page-access.ts";
+import { missingPermissions, PAGE_ALL_PERMISSIONS, PAGE_PERMISSIONS } from "./page-access.ts";
 
 test("every gated page is a page of the route table", () => {
-  for (const path of Object.keys(PAGE_PERMISSIONS)) assert.ok(path in PAGES, path);
+  for (const path of [...Object.keys(PAGE_PERMISSIONS), ...Object.keys(PAGE_ALL_PERMISSIONS)])
+    assert.ok(path in PAGES, path);
 });
 
 test("a menu item never leads to a page its Users can't open", () => {
@@ -29,6 +30,17 @@ test("any one of the page's Permissions opens it", () => {
   );
   assert.equal(
     missingPermissions("/clients", () => false),
+    null,
+  );
+});
+
+test("a page that needs every one of its Permissions names the ones missing", () => {
+  assert.deepEqual(
+    missingPermissions("/admin/workflow-template", (p) => p === "configuration.manage"),
+    ["profiles.manage"],
+  );
+  assert.equal(
+    missingPermissions("/admin/workflow-template", () => true),
     null,
   );
 });

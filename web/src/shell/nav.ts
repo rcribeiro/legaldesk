@@ -15,6 +15,11 @@ export type NavItem = {
   professionals?: boolean;
   /** Only Users who are a Professional (a page about one's own time that has nothing for anyone else). */
   onlyProfessionals?: boolean;
+  /**
+   * The page needs every Permission of `permission`, not any one: a User who holds only some sees the item disabled, with this
+   * message key as the reason (docs/ux/reference-patterns.md, "Disabled actions explain why").
+   */
+  allRequiredReason?: string;
 };
 
 export type NavGroup = { id: string; label: string; icon: string; items: NavItem[] };
@@ -166,6 +171,14 @@ export const NAV_GROUPS: NavGroup[] = [
         tour: "nav-profiles",
         permission: "profiles.manage",
       },
+      {
+        to: "/admin/workflow-template",
+        label: "workflowTemplate",
+        icon: "account_tree",
+        tour: "nav-workflow-template",
+        permission: ["profiles.manage", "configuration.manage"],
+        allRequiredReason: "workflowTemplateNeedsBoth",
+      },
       { to: "/settings", label: "settings", icon: "tune", tour: "nav-settings", permission: "configuration.manage" },
       {
         to: "/firm-holidays",
@@ -309,6 +322,13 @@ export function filterNav(
       return { ...group, items };
     })
     .filter((group) => group.items.length > 0);
+}
+
+/** Why a visible menu item can't be opened (a message key), or null: it needs every Permission and the User lacks some. */
+export function disabledReason(item: NavItem, can: (permission: Permission) => boolean): string | null {
+  if (!item.allRequiredReason || !item.permission) return null;
+  const all = Array.isArray(item.permission) ? item.permission : [item.permission];
+  return all.every(can) ? null : item.allRequiredReason;
 }
 
 /** Whether a key press should open the menu search: Ctrl+K / Cmd+K anywhere, or "/" outside a text field. */

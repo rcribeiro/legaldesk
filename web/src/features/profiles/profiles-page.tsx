@@ -26,6 +26,8 @@ import { Banner } from "@/components/ui/banner";
 import { useI18n } from "@/i18n/i18n";
 import { cn } from "@/lib/utils";
 import { useApi } from "@/useApi";
+import { workflowTemplateMessages } from "@/features/workflow-templates/messages";
+import { templateSource } from "@/features/workflow-templates/source";
 
 import type { AccessChangePage, Profile, TenantUser, UserPage } from "./api";
 import { profileMessages } from "./messages";
@@ -548,6 +550,14 @@ function HistoryTab() {
     ["(team-review-2026-12-01-undone)", m.historyTeamReviewUndone],
     ["(team-review-2026-12-01)", m.historyTeamReview],
   ];
+  const { m: wm, format: wformat } = useI18n(workflowTemplateMessages);
+  // "pelo modelo Escritório enxuto (versão 1)": a change a Workflow Template made.
+  const sourceText = (source: string | null | undefined) => {
+    const template = templateSource(source);
+    if (!template) return null;
+    const name = wm[`templateName.${template.key}` as keyof typeof wm] ?? template.key;
+    return wformat(wm.sourceText, { name, version: String(template.version) });
+  };
   const detail = (text: string | null) =>
     markers
       .reduce((t, [marker, label]) => t.split(marker).join(`(${label})`), text ?? "")
@@ -586,7 +596,10 @@ function HistoryTab() {
                   <Td className="text-sm">{c.changedBy}</Td>
                   <Td className="text-sm">{labels[`kind.${c.kind}`]}</Td>
                   <Td className="text-sm">{c.login ?? c.profileName}</Td>
-                  <Td className="hidden text-sm text-muted-foreground md:table-cell">{detail(c.detail)}</Td>
+                  <Td className="hidden text-sm text-muted-foreground md:table-cell">
+                    {detail(c.detail)}
+                    {sourceText(c.source) && <span className="block text-xs">{sourceText(c.source)}</span>}
+                  </Td>
                 </tr>
               ))
             )}

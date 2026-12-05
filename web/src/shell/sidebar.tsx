@@ -13,7 +13,16 @@ import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 import { cn } from "@/lib/utils";
 
-import { activeItem, filterNav, HOME, isSearchShortcut, NAV_GROUPS, searchShortcut, type NavItem } from "./nav";
+import {
+  activeItem,
+  disabledReason,
+  filterNav,
+  HOME,
+  isSearchShortcut,
+  NAV_GROUPS,
+  searchShortcut,
+  type NavItem,
+} from "./nav";
 import { usePreferences } from "./preferences-context";
 import { useIsProfessional } from "./use-is-professional";
 
@@ -109,7 +118,37 @@ export function Sidebar({
     preferences.set(CLOSED_GROUPS_PREFERENCE, [...next].join(",") || null);
   };
 
-  const itemLink = (item: NavItem, indent: boolean) => (
+  const itemLink = (item: NavItem, indent: boolean) => {
+    const reason = disabledReason(item, can);
+    if (reason)
+      // Visible but not openable: the User holds some of the Permissions the page needs; the reason shows under the name and is
+      // read with it (docs/ux/reference-patterns.md, "Disabled actions explain why"), and the item still takes the focus.
+      return (
+        <span
+          key={item.to}
+          role="link"
+          aria-disabled="true"
+          tabIndex={0}
+          data-tour={item.tour}
+          aria-describedby={`nav-reason-${item.tour}`}
+          className={cn(
+            "flex min-h-11 cursor-not-allowed items-start gap-2 py-1 pr-3 text-sm text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset",
+            indent ? "pl-[50px]" : "pl-0",
+          )}
+        >
+          <Icon name="lock" className="mt-0.5" />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate">{label(item.label)}</span>
+            <span id={`nav-reason-${item.tour}`} className="text-xs whitespace-normal">
+              {label(reason)}
+            </span>
+          </span>
+        </span>
+      );
+    return itemLinkEnabled(item, indent);
+  };
+
+  const itemLinkEnabled = (item: NavItem, indent: boolean) => (
     <Link
       key={item.to}
       to={item.to}
@@ -193,9 +232,10 @@ export function Sidebar({
               aria-controls="app-nav-list"
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && results[0]) {
+                const first = results.find((item) => !disabledReason(item, can));
+                if (e.key === "Enter" && first) {
                   e.preventDefault();
-                  navigate(results[0].to);
+                  navigate(first.to);
                   onCloseDrawer();
                 } else if (e.key === "Escape") {
                   setQuery("");
@@ -239,11 +279,19 @@ export function Sidebar({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent side="right" align="start" aria-label={label(group.label)}>
                       <p className="px-2 py-1 text-xs font-semibold">{label(group.label)}</p>
-                      {group.items.map((item) => (
-                        <DropdownMenuItem key={item.to} onSelect={() => navigate(item.to)}>
-                          <Icon name={item.icon} /> {label(item.label)}
-                        </DropdownMenuItem>
-                      ))}
+                      {group.items.map((item) => {
+                        const reason = disabledReason(item, can);
+                        return (
+                          <DropdownMenuItem
+                            key={item.to}
+                            disabled={!!reason}
+                            title={reason ? label(reason) : undefined}
+                            onSelect={() => navigate(item.to)}
+                          >
+                            <Icon name={reason ? "lock" : item.icon} /> {label(item.label)}
+                          </DropdownMenuItem>
+                        );
+                      })}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 );
