@@ -31,15 +31,14 @@ test("the billing administrator checks two lines, zeroes them with Del, undoes i
   const { prebillId, matterId } = await hourlyPrebill(admin);
   await admin.close();
 
-  // Elisa (Administrador de faturamento), as the detail panel's spec: the panel choice is a User Preference, and these tests open it.
-  await signIn(page, "elisa.billingadmin");
+  // Ana (Administrador): no other spec toggles her detail panel, a User Preference, so it follows the width (open from 1500 px).
+  await signIn(page, "ana.admin");
   const url = `/prebills/${prebillId}/matters/${matterId}`;
   await page.goto(url);
   const lines = page.getByTestId("prebill-line");
   await expect(lines).toHaveCount(2);
   const [first, second] = [lines.nth(0), lines.nth(1)];
-  // Closed at this width unless chosen (the choice is remembered; another test may have left it open).
-  if (await page.getByTestId("detail-panel").isVisible()) await page.getByTestId("lines-details").click();
+  await expect(page.getByTestId("detail-panel")).toHaveCount(0);
   await expect(page.getByTestId("selection-bar")).toHaveCount(0);
 
   // Space checks the focused line, ↓ and Space the next: the toolbar becomes the selection bar with what the two lines bill.
@@ -106,9 +105,10 @@ test("the billing administrator checks two lines, zeroes them with Del, undoes i
   await expect(dialog).toHaveCount(0);
   await expect(message).toContainText("Instrução adicionada a 2 lançamentos.");
 
-  // Keys typed in the panel's Descrição stay text: R and Delete there act on no line.
-  const panel = page.getByTestId("detail-panel");
-  if (!(await panel.isVisible())) await page.getByTestId("lines-details").click();
+  // Keys typed in the panel's Descrição stay text: R and Delete there act on no line. At 1600 px the panel is open by default (no
+  // click: the choice would be saved as a User Preference other tests could see).
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await expect(page.getByTestId("detail-panel")).toBeVisible();
   const narrative = page.locator("#detail-narrative-text");
   await narrative.click();
   await page.keyboard.press("End");
@@ -119,8 +119,7 @@ test("the billing administrator checks two lines, zeroes them with Del, undoes i
   await expect(second.getByTestId("line-minutes")).toHaveText("1,00");
   await expect(second.getByTestId("line-reviewed")).toHaveCount(0);
   await page.keyboard.press("Escape");
-  // Closed again: the choice is remembered for the next test.
-  if (await page.getByTestId("detail-panel").isVisible()) await page.getByTestId("lines-details").click();
+  await page.setViewportSize({ width: 1366, height: 768 });
   await expect(page.getByTestId("detail-panel")).toHaveCount(0);
 
   // ✕ clears the selection and gives the focus back to the grid; the toolbar of the focused line is back.
@@ -141,7 +140,8 @@ test("the selection bar keeps to one row at 1280, at 1366 and at 1600 with the p
   const { prebillId, matterId } = await hourlyPrebill(admin);
   await admin.close();
 
-  await signIn(page, "elisa.billingadmin");
+  // Ana's panel follows the width (no spec saves her choice): closed at 1280 and 1366, open at 1600.
+  await signIn(page, "ana.admin");
   for (const [width, withPanel] of [
     [1280, false],
     [1366, false],
@@ -149,16 +149,12 @@ test("the selection bar keeps to one row at 1280, at 1366 and at 1600 with the p
   ] as const) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(`/prebills/${prebillId}/matters/${matterId}`);
-    await expect(page.getByTestId("prebill-line")).toHaveCount(2);
-    const panel = page.getByTestId("detail-panel");
-    if ((await panel.isVisible()) !== withPanel) await page.getByTestId("lines-details").click();
+    await expect(page.getByTestId("prebill-line")).toHaveCount(2, { timeout: 30_000 });
+    await expect(page.getByTestId("detail-panel")).toHaveCount(withPanel ? 1 : 0);
     await checkTwo(page);
     const bar = page.getByTestId("selection-bar");
     const height = (await bar.boundingBox())!.height;
     const button = (await bar.getByTestId("line-zero").boundingBox())!.height;
     expect(height, `the bar wraps at ${String(width)} px`).toBeLessThan(button * 2);
   }
-  // Closed again: the choice is remembered for the next test.
-  await page.getByTestId("lines-details").click();
-  await expect(page.getByTestId("detail-panel")).toHaveCount(0);
 });
