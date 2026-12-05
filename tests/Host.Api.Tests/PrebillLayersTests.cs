@@ -141,16 +141,16 @@ public sealed class PrebillLayersTests
 
     /// <summary>
     /// A group's amount over its months (prebill-review.md §3.1 <c>prebill_group.amount</c>): Round(Σ × factor) of the whole group, spread
-    /// by the months' exact sums with the leftover-cent rule, ties to the earliest month (BA §3 step 7): 0,005 + 0,005 rounds to 0,01,
-    /// which goes to September.
+    /// by the months' exact sums with the leftover-cent rule (BA §3 step 7): 0,003 in each of three months is 0,009, which rounds to 0,01;
+    /// each month's part rounds to 0,00, and the leftover cent goes to the largest month, ties to the earliest: January.
     /// </summary>
     [Fact]
     public void A_group_amount_spreads_over_its_months_with_ties_to_the_earliest()
     {
-        var september = new PrebillGroupKey(Guid.NewGuid(), Guid.NewGuid(), 0.3m, null, "BRL", 1m, Months[0], null);
-        var october = september with { Month = Months[1] };
-        var amounts = PrebillGroups.Amounts([new StoredGroup(october, 1, 1, 0.005m), new StoredGroup(september, 1, 1, 0.005m)]);
-        Assert.Equal((0.01m, 0m), (amounts[september], amounts[october]));
+        var january = new PrebillGroupKey(Guid.NewGuid(), Guid.NewGuid(), 0.3m, null, "BRL", 1m, new(2027, 1, 1), null);
+        var (february, march) = (january with { Month = new(2027, 2, 1) }, january with { Month = new(2027, 3, 1) });
+        var amounts = PrebillGroups.Amounts([new StoredGroup(march, 1, 1, 0.003m), new StoredGroup(january, 1, 1, 0.003m), new StoredGroup(february, 1, 1, 0.003m)]);
+        Assert.Equal((0.01m, 0m, 0m), (amounts[january], amounts[february], amounts[march]));
     }
 
     /// <summary>The period a day's time is rounded in (billing-methods-m3.md §3.3): the period holding the day, first and last day included.</summary>
