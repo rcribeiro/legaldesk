@@ -46,6 +46,10 @@ Clone into the Linux filesystem (`~/src`), never under `/mnt/c/...`: Windows dri
 
 Type `/bootstrap`: it checks your prerequisites, builds the dev container, starts the stack (`make up seed`), runs the smoke tests and lists the next tasks. Everyday: `make up seed`, `make lint test e2e` (what CI runs), `make help`. Services and ports: the table in [CLAUDE.md](../CLAUDE.md).
 
+## Optional: Tilt dashboard
+
+`make tilt` (inside the dev container, which has Tilt) starts the same Compose stack as `make up` with a dashboard at http://localhost:10350: logs and restarts per service, grouped as infra (PostgreSQL, Keycloak, Mailpit, SeaweedFS) and app (api, worker, web), plus manual buttons for migrate, seed, realm-sync, lint and test. Use it instead of `make up`, not together. Stop with Ctrl+C, then `make down`. The `Tiltfile` can later point at a Kubernetes dev namespace.
+
 ## Accounts (ask the programme lead)
 
 Membership of the GitHub organization and its team, a Legal Desk Claude Code seat, the Legal Desk Linear workspace, and AWS SSO for the dev account (week 2).

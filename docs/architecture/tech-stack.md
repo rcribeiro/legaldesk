@@ -276,6 +276,7 @@ The application is well advanced and runs locally on the full stack. Production 
 - **Platform services:** Profiles and Permissions, the configuration engine with Tenant Settings, Firm Holidays and business days, Exports, Data Issues, the Home Dashboard.
 - **Migration tooling:** the Pre-load from SISJURI and LegalDesk 12 with the Legacy Archive and the Migration Report, tested against a synthetic legacy Oracle.
 - **Running it:** the local Docker Compose stack (PostgreSQL, Keycloak with its themed image, SeaweedFS, Mailpit, API, worker, web), and CI on both databases.
+- **Optional dev dashboard:** [Tilt](https://tilt.dev) (Apache-2.0) drives the same Compose stack with logs, restarts and buttons for migrate, seed, lint and test (`make tilt`, `Tiltfile`). The same Tiltfile is meant to target a Kubernetes dev namespace once the Helm charts exist (ADR-0004, ADR-0018).
 
 **Still to build before the first SaaS customer**
 

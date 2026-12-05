@@ -49,7 +49,7 @@ SLOT = $(if $(CI),,$(if $(shell command -v flock 2>/dev/null),mkdir -p $(dir $(D
 # The docs generators (db-diagram, docs-index) need only Node: use the host's when it has one, else the dev container's.
 NODE = $(if $(shell command -v node 2>/dev/null),node,$(TOOL) node)
 
-.PHONY: db-diagram docs-index mutation test-shard test-web test-oracle-shard help up preview realm-sync down logs build test test-performance lint format seed seed-volume migrate e2e reset legacy legacy-structure legacy-settings
+.PHONY: tilt db-diagram docs-index mutation test-shard test-web test-oracle-shard help up preview realm-sync down logs build test test-performance lint format seed seed-volume migrate e2e reset legacy legacy-structure legacy-settings
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -74,6 +74,9 @@ preview: $(ENV_FILE) web/node_modules ## Serve the web app's production build on
 	@# `bundle` is vite build alone: `npm run build` also runs `tsc -b`, which is not a CI gate.
 	$(TOOL) npm --prefix web run bundle
 	WEB_SCRIPT=preview $(COMPOSE) up -d --wait web
+
+tilt: $(ENV_FILE) ## Optional dev dashboard (Tilt, http://localhost:10350): the same compose stack with logs, restarts and buttons for migrate, seed, realm-sync, lint and test. Use instead of `make up`, not with it
+	tilt up
 
 realm-sync: ## Apply infra/keycloak/realm-dev.json to the running Keycloak realm (keeps users and sessions)
 	@COMPOSE="$(COMPOSE)" bash scripts/realm-sync.sh

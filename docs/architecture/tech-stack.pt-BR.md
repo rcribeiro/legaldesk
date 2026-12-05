@@ -276,6 +276,7 @@ A aplicação está bem avançada e roda localmente com o ambiente completo. A i
 - **Serviços da plataforma:** Perfis e Permissões, o motor de configuração com as Configurações do Tenant, Feriados do escritório e dias úteis, Exportações, Pendências de cadastro, o Dashboard inicial.
 - **Ferramentas de migração:** a Pré-carga a partir do SISJURI e do LegalDesk 12, com o Arquivo do sistema anterior e o Relatório de migração, testada contra um Oracle legado sintético.
 - **Execução:** o ambiente local em Docker Compose (PostgreSQL, Keycloak com imagem tematizada, SeaweedFS, Mailpit, API, worker, web) e o CI nos dois bancos.
+- **Painel opcional de desenvolvimento:** o [Tilt](https://tilt.dev) (Apache-2.0) comanda o mesmo Compose, com logs, reinício e botões de migrate, seed, lint e test (`make tilt`, `Tiltfile`). O mesmo Tiltfile deve apontar para um namespace Kubernetes de desenvolvimento quando os charts Helm existirem (ADR-0004, ADR-0018).
 
 **Falta construir antes do primeiro cliente SaaS**
 
