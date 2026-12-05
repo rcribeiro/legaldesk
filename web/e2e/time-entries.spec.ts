@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { cleanupStack, closeLater, deactivateFromList } from "./cleanup";
+import { cleanupStack, closeLater, closeRecord, deactivateFromList } from "./cleanup";
 import { ensureOwnProfessional, randomCnpj, randomCpf, signIn } from "./sign-in";
 
 /** "h:mm" as minutes. */
@@ -557,6 +557,7 @@ test("an entry is copied to another matter from its Actions menu", async ({ page
           openedOn: "2024-01-02",
         });
         const type = await call("POST", "/api/activity-types", { name: `Atividade casos E2E ${stamp}` });
+        const otherId = other.ok ? ((await other.json()) as { id: string }).id : "";
         const me = await call("GET", "/api/professionals/me");
         if (!other.ok || !type.ok || !me.ok) return `setup failed: ${other.status} ${type.status} ${me.status}`;
         const entry = await call("POST", "/api/time-entries", {
@@ -567,11 +568,12 @@ test("an entry is copied to another matter from its Actions menu", async ({ page
           minutes: 60,
           narrative,
         });
-        return entry.ok ? "ok" : `entry failed: ${entry.status}`;
+        return entry.ok ? `ok:${otherId}` : `entry failed: ${entry.status}`;
       },
       { stamp, matterId, target, narrative, day: isoDay(-1) },
     );
-    expect(created).toBe("ok");
+    expect(created).toMatch(/^ok:/);
+    cleanup.add(() => closeRecord(page, `/matters/${created.slice(3)}`));
 
     await page.goto(`/time-entries?day=${isoDay(-1)}&from=${isoDay(-1)}`);
     const row = page.getByRole("row", { name: new RegExp(narrative) });
