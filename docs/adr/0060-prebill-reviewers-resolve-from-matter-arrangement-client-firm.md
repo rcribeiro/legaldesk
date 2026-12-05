@@ -39,7 +39,7 @@ Separately, the Other Reviewers had no stored order: `matter_reviewer` had no po
 
 6. **Pre-load** (Q5). The arrangement's reviewer list is seeded from LegalDesk 12's rule billing partner (`CAD_REGRA_FATURAMENTO.ID_PROFISSIONAL_RESP`) when that person's migrated User may review; otherwise it stays empty. The Migration Report counts seeded and skipped arrangements, with codes and legacy ids only (ADR-0025).
 
-7. **Performance.** Resolution stays set-based: per Pre-bill, two queries per 500 Matters for routes, the same per 500 parents when there are child Matters, one for the arrangement's list, one for the Client, none for the Tenant Setting (cached), one per 500 Professionals and one read of who may review. About 105 indexed queries for 25,000 sections. Budgets are asserted by `[QueryBudget]` tests.
+7. **Performance.** Resolution stays set-based: per Pre-bill, two queries per 500 Matters for routes, the same per 500 parents when there are child Matters, one for the arrangement's list, one for the Client (only when some section's routes give nobody), none for the Tenant Setting (cached), one per 500 Professionals and one read of who may review. About 105 indexed queries for 25,000 sections. Budgets are asserted by `[QueryBudget]` tests.
 
 ## Consequences
 
