@@ -20,15 +20,15 @@ export const editTotalMessages = defineMessages({
     "menu.prebill": "Editar total da pré-fatura…",
     headerButton: "Editar total",
     "intro.line":
-      "Digite quanto este lançamento deve valer. O valor vira tempo revisado, pelo valor-hora do lançamento, arredondado ao incremento de cobrança do escritório. O tempo trabalhado não muda.",
+      "Digite quanto este lançamento deve valer. O valor vira tempo revisado, pelo valor-hora do lançamento, arredondado à unidade de tempo do escritório. O tempo trabalhado não muda.",
     "intro.selection":
-      "Digite quanto os {n} lançamentos marcados devem somar. A diferença é distribuída só entre eles, na proporção do valor de cada um; os lançamentos não marcados não mudam. Cada tempo revisado é arredondado ao incremento de cobrança, e o tempo trabalhado não muda.",
+      "Digite quanto os {n} lançamentos marcados devem somar. A diferença é distribuída só entre eles, na proporção do valor de cada um; os lançamentos não marcados não mudam. Cada tempo revisado é arredondado à unidade de tempo, e o tempo trabalhado não muda.",
     "intro.section":
-      "Digite quanto os honorários por tempo do caso {code} devem somar. A diferença é distribuída por todos os lançamentos de horas do caso, na proporção do valor de cada um. Cada tempo revisado é arredondado ao incremento de cobrança, e o tempo trabalhado não muda.",
+      "Digite quanto os honorários por tempo do caso {code} devem somar. A diferença é distribuída por todos os lançamentos de horas do caso, na proporção do valor de cada um. Cada tempo revisado é arredondado à unidade de tempo, e o tempo trabalhado não muda.",
     "intro.professional":
       "Digite quanto as horas de {name} desta linha (categoria e valor-hora) devem somar, em todos os casos da pré-fatura. A diferença é distribuída só entre esses lançamentos, na proporção do valor de cada um; os de outros profissionais não mudam. O tempo trabalhado não muda.",
     "intro.prebill":
-      "Digite quanto os honorários por tempo da pré-fatura devem somar. A diferença é distribuída por todos os lançamentos de horas de todos os casos, na proporção do valor de cada um. Cada tempo revisado é arredondado ao incremento de cobrança, e o tempo trabalhado não muda.",
+      "Digite quanto os honorários por tempo da pré-fatura devem somar. A diferença é distribuída por todos os lançamentos de horas de todos os casos, na proporção do valor de cada um. Cada tempo revisado é arredondado à unidade de tempo, e o tempo trabalhado não muda.",
     "intro.kept": "Lançamentos que não podem mudar ficam como estão e aparecem na prévia, com o motivo.",
     current: "Total atual (honorários por tempo)",
     currentUnknown: "Não foi possível ler o total atual: ele aparece na prévia.",
@@ -90,7 +90,7 @@ export const editTotalMessages = defineMessages({
     "why.none-selected": "Marque lançamentos na lista.",
     "why.too-many": "Marque no máximo 500 lançamentos, ou edite o total do caso.",
     "why.too-large":
-      "Aqui há {n} lançamentos, e Editar total ajusta até 500 de uma vez. Edite o total de um caso, ou marque até 500 lançamentos e edite o total das selecionadas.",
+      "Aqui há {n} lançamentos, e Editar total ajusta até 500 de uma vez. Edite o total de um caso, ou marque até 500 lançamentos e use “Editar total das selecionadas”.",
     "why.not-time": "Só lançamentos de horas têm o total editado.",
     "why.one-line": "Foque um lançamento só (ou marque um só).",
     "why.reviewed": "O lançamento está marcado como revisado: desfaça a revisão para alterá-lo.",
@@ -204,7 +204,7 @@ export const editTotalMessages = defineMessages({
     "why.none-selected": "Check entries in the list.",
     "why.too-many": "Check at most 500 entries, or adjust the matter total.",
     "why.too-large":
-      "There are {n} entries here, and Adjust total changes up to 500 at once. Adjust a matter's total, or check up to 500 entries and adjust their total.",
+      "There are {n} entries here, and Adjust total changes up to 500 at once. Adjust a matter's total, or check up to 500 entries and use “Adjust total of selected”.",
     "why.not-time": "Only time entries have their total adjusted.",
     "why.one-line": "Focus one entry only (or check just one).",
     "why.reviewed": "The entry is marked reviewed: undo the review to change it.",
@@ -248,15 +248,15 @@ export const editTotalMessages = defineMessages({
     "menu.prebill": "Ajustar total de la prefactura…",
     headerButton: "Ajustar total",
     "intro.line":
-      "Escribe cuánto debe valer este registro. El valor se convierte en tiempo facturable, según la tarifa del registro, redondeado al incremento de facturación del estudio. El tiempo trabajado no cambia.",
+      "Escribe cuánto debe valer este registro. El valor se convierte en tiempo facturable, según la tarifa del registro, redondeado a la unidad de tiempo del estudio. El tiempo trabajado no cambia.",
     "intro.selection":
-      "Escribe cuánto deben sumar los {n} registros marcados. La diferencia se reparte solo entre ellos, en proporción al valor de cada uno; los registros que no marcaste no cambian. Cada tiempo facturable se redondea al incremento de facturación, y el tiempo trabajado no cambia.",
+      "Escribe cuánto deben sumar los {n} registros marcados. La diferencia se reparte solo entre ellos, en proporción al valor de cada uno; los registros que no marcaste no cambian. Cada tiempo facturable se redondea a la unidad de tiempo, y el tiempo trabajado no cambia.",
     "intro.section":
-      "Escribe cuánto deben sumar los honorarios por tiempo del asunto {code}. La diferencia se reparte entre todos los registros de horas del asunto, en proporción al valor de cada uno. Cada tiempo facturable se redondea al incremento de facturación, y el tiempo trabajado no cambia.",
+      "Escribe cuánto deben sumar los honorarios por tiempo del asunto {code}. La diferencia se reparte entre todos los registros de horas del asunto, en proporción al valor de cada uno. Cada tiempo facturable se redondea a la unidad de tiempo, y el tiempo trabajado no cambia.",
     "intro.professional":
       "Escribe cuánto deben sumar las horas de {name} de esta fila (categoría y tarifa), en todos los asuntos de la prefactura. La diferencia se reparte solo entre esos registros, en proporción al valor de cada uno; los de otros profesionales no cambian. El tiempo trabajado no cambia.",
     "intro.prebill":
-      "Escribe cuánto deben sumar los honorarios por tiempo de la prefactura. La diferencia se reparte entre todos los registros de horas de todos los asuntos, en proporción al valor de cada uno. Cada tiempo facturable se redondea al incremento de facturación, y el tiempo trabajado no cambia.",
+      "Escribe cuánto deben sumar los honorarios por tiempo de la prefactura. La diferencia se reparte entre todos los registros de horas de todos los asuntos, en proporción al valor de cada uno. Cada tiempo facturable se redondea a la unidad de tiempo, y el tiempo trabajado no cambia.",
     "intro.kept": "Los registros que no pueden cambiar quedan como están y aparecen en la vista previa, con el motivo.",
     current: "Total actual (honorarios por tiempo)",
     currentUnknown: "No se pudo leer el total actual: aparece en la vista previa.",
@@ -318,7 +318,7 @@ export const editTotalMessages = defineMessages({
     "why.none-selected": "Marca registros en la lista.",
     "why.too-many": "Marca como máximo 500 registros, o ajusta el total del asunto.",
     "why.too-large":
-      "Aquí hay {n} registros, y Ajustar total cambia hasta 500 a la vez. Ajusta el total de un asunto, o marca hasta 500 registros y ajusta su total.",
+      "Aquí hay {n} registros, y Ajustar total cambia hasta 500 a la vez. Ajusta el total de un asunto, o marca hasta 500 registros y usa “Ajustar total de los seleccionados”.",
     "why.not-time": "Solo los registros de horas tienen el total ajustado.",
     "why.one-line": "Enfoca un solo registro (o marca solo uno).",
     "why.reviewed": "El registro está marcado como revisado: deshaz la revisión para cambiarlo.",

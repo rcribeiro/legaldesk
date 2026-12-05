@@ -127,7 +127,7 @@ type Message = {
 };
 
 /** The Edit Total dialog open: its scope, its title and what the screen knows of the scope's gross. */
-type EditTotalOpen = { scope: EditTotalScope; title: string; current: number | null };
+type EditTotalOpen = { scope: EditTotalScope; title: string };
 
 /**
  * The Pre-bill review workspace (docs/specs/prebill-review-ux-v2.md §2, §5), at `/prebills/:id` and
@@ -551,15 +551,12 @@ export function PrebillPage() {
   /** Edit Total over the grid's checked lines, or its focused one (the value of one line). */
   function openLinesTotal(scope: "line" | "selection", lines: readonly PrebillLine[], matter: string) {
     const ids = lines.map((l) => l.id);
-    const sum = lines.reduce<number | null>((t, l) => (t === null || l.value === null ? null : t + l.value), 0);
     setEditTotal({
       scope:
         scope === "line"
           ? { scope: "line", matterId: matter, lineIds: [ids[0]!] }
           : { scope: "selection", matterId: matter, lineIds: ids },
       title: scope === "line" ? et["title.line"] : format(et["title.selection"], { n: String(ids.length) }),
-      // Summed in cents: the screen's figure only, the server's preview says the exact gross.
-      current: sum === null ? null : Math.round(sum * 100) / 100,
     });
   }
 
@@ -828,7 +825,7 @@ export function PrebillPage() {
           <span data-tour="prebill-edit-total" className="pb-1">
             <EditTotalHeaderButton
               why={prebillTotalWhy}
-              onOpen={() => setEditTotal({ scope: { scope: "prebill" }, title: et["title.prebill"], current: null })}
+              onOpen={() => setEditTotal({ scope: { scope: "prebill" }, title: et["title.prebill"] })}
             >
               <Icon name="calculate" size="sm" /> <span className="hidden xl:inline">{et.headerButton}</span>
               <span className="sr-only xl:hidden">{et["menu.prebill"]}</span>
@@ -1064,7 +1061,6 @@ export function PrebillPage() {
                     setEditTotal({
                       scope: { scope: "section", matterId: detail.section.matterId, code: detail.section.matterCode },
                       title: format(et["title.section"], { code: detail.section.matterCode }),
-                      current: null,
                     }),
                 }}
               />
@@ -1346,7 +1342,6 @@ export function PrebillPage() {
                           rate: row.rate,
                         },
                         title: format(et["title.professional"], { name }),
-                        current: row.value,
                       });
                     },
                   }}
@@ -1383,7 +1378,6 @@ export function PrebillPage() {
           currency={prebill.currency}
           scope={editTotal.scope}
           title={editTotal.title}
-          current={editTotal.current}
           netBefore={prebill.totals?.feesNet ?? null}
           onClose={() => setEditTotal(null)}
           onApplied={editTotalApplied}

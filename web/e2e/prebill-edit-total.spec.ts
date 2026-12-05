@@ -8,7 +8,8 @@ import { signIn } from "./sign-in";
  * totals, opens the matter's Mais › Editar total do caso…, previews R$ 400,00 for a matter of two 1-hour entries at R$ 400,00 (each
  * goes to half an hour: 30 minutes is a whole number of any usual Billing Increment, so the total lands on the target), applies it,
  * sees the confirmation with Desfazer and undoes it: both entries are back to an hour. The dialogs of the matter and of the
- * whole Pre-bill open with the current total already shown (owner, 2026-12-05). An hourly arrangement set up through the API
+ * whole Pre-bill open with the current total already shown (owner, 2026-12-05), and someone who can't edit totals reads why from
+ * the header button without hovering. An hourly arrangement set up through the API
  * with an administrator's session, in March 2025, with unique names. Synthetic data only.
  */
 test("the Faturista lowers a matter's total with a preview, applies it and undoes it", async ({ browser, page }) => {
@@ -65,4 +66,23 @@ test("the Faturista lowers a matter's total with a preview, applies it and undoe
   await expect(whole).toContainText("todos os lançamentos de horas de todos os casos");
   await whole.getByRole("button", { name: "Cancelar" }).click();
   await expect(whole).toBeHidden();
+
+  // Someone who sees the Pre-bill but can't edit totals (the Administrador financeiro): the header button stays focusable, says why
+  // to screen readers, and Enter opens the reason in a popover named after the button; Esc closes it and focus goes back.
+  const finance = await browser.newPage();
+  await signIn(finance, "fabio.finance");
+  await finance.goto(`/prebills/${prebillId}/matters/${matterId}`);
+  const locked = finance.getByTestId("prebill-edit-total");
+  await expect(locked).toHaveAttribute("aria-disabled", "true");
+  await expect(locked).toHaveAccessibleDescription(/\S/);
+  await locked.focus();
+  await finance.keyboard.press("Enter");
+  const why = finance.getByRole("dialog", { name: /Editar total/ });
+  await expect(why).toBeVisible();
+  await expect(why).toHaveAttribute("data-testid", "prebill-edit-total-why");
+  await expect(why).not.toBeEmpty();
+  await finance.keyboard.press("Escape");
+  await expect(why).toBeHidden();
+  await expect(locked).toBeFocused();
+  await finance.close();
 });

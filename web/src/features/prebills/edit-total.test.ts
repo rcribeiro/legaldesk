@@ -5,7 +5,7 @@ import type { Permission } from "@/auth/access";
 
 import type { PrebillLine } from "./api.ts";
 import {
-  currentTotalPath,
+  currentTotalBody,
   directionWhyNot,
   editTotalBody,
   editTotalCode,
@@ -211,14 +211,29 @@ test("refusals: the answer's code or its first problem's; the refused lines of a
   assert.deepEqual(refusedLines(undefined), []);
 });
 
-test("the current total is read from the server for a Matter and the Pre-bill only", () => {
-  assert.equal(
-    currentTotalPath("p1", { scope: "section", matterId: "m 1", code: "0001" }),
-    "/api/prebills/p1/edit-total/current?scope=section&matterId=m%201",
+test("the current total is read from the server for every scope, with Edit Total's body and no target", () => {
+  assert.deepEqual(currentTotalBody({ scope: "section", matterId: "m1", code: "0001" }), {
+    scope: "section",
+    matterId: "m1",
+  });
+  assert.deepEqual(currentTotalBody({ scope: "prebill" }), { scope: "prebill" });
+  assert.deepEqual(currentTotalBody({ scope: "selection", matterId: "m", lineIds: ["a", "b"] }), {
+    scope: "selection",
+    lineIds: ["a", "b"],
+  });
+  assert.deepEqual(currentTotalBody({ scope: "line", matterId: "m", lineIds: ["a"] }), {
+    scope: "line",
+    lineIds: ["a"],
+  });
+  assert.deepEqual(
+    currentTotalBody({ scope: "professional", professionalId: "x", name: "Ana", categoryId: "c", rate: 400 }),
+    {
+      scope: "professional",
+      professionalId: "x",
+      categoryId: "c",
+      rate: 400,
+    },
   );
-  assert.equal(currentTotalPath("p1", { scope: "prebill" }), "/api/prebills/p1/edit-total/current?scope=prebill");
-  assert.equal(currentTotalPath("p1", { scope: "selection", matterId: "m", lineIds: ["a", "b"] }), null);
-  assert.equal(currentTotalPath("p1", { scope: "professional", professionalId: "x", name: "Ana" }), null);
 });
 
 test("each scope opens with its own words", () => {

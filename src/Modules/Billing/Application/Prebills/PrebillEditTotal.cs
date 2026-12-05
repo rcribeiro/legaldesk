@@ -40,10 +40,18 @@ public sealed record EditTotalView(
     IReadOnlyList<PayorTotalChange> Payors, Guid? EventId);
 
 /// <summary>
-/// A scope's time fees gross before any change (<c>GET …/edit-total/current</c>): what the dialog shows as it opens. <see cref="Gross"/>
-/// is null when the scope has more than 500 lines (<see cref="TooMany"/>), which Edit Total refuses.
+/// A scope's time fees gross before any change (<c>POST …/edit-total/current</c>): what the dialog shows as it opens. <see cref="Gross"/>
+/// is null when the scope has more than 500 lines (<see cref="TooMany"/>), which Edit Total refuses; <see cref="Lines"/> is then its
+/// stored count, or 501 when only the lines' read found it too large.
 /// </summary>
 public sealed record EditTotalCurrentView(string Scope, string Currency, int Lines, bool TooMany, decimal? Gross);
+
+/// <summary>
+/// The synchronous Edit Total's size limit (docs/specs/prebill-review.md §3.5 rule 9): a scope above it is refused with
+/// <c>too-many-lines</c>. 500 in production, the limit of the review path it runs through (<see cref="PrebillReviewEdits.MaxLines"/>);
+/// only tests change it (a small limit to reach the refusal, the performance case a larger one to measure it).
+/// </summary>
+public sealed record EditTotalLimits(int SyncMaxLines = PrebillReviewEdits.MaxLines);
 
 /// <summary>How an Edit Total or an undo ended.</summary>
 public sealed record EditTotalOutcome(
@@ -62,9 +70,10 @@ public sealed record EditTotalOutcome(
 /// </summary>
 internal sealed class PrebillEditTotal(
     BillingDbContext db, IPrebillItems items, IProfessionalDirectory professionals, IMatterDirectory matters, PrebillReviewEdits edits, PrebillReviewRequests requests,
-    ITenantSettings settings)
+    ITenantSettings settings, EditTotalLimits limits)
 {
-    public const int MaxLines = PrebillReviewEdits.MaxLines;
+    /// <summary>The most time lines one synchronous Edit Total takes (<see cref="EditTotalLimits"/>; 500 in production).</summary>
+    public int MaxLines => limits.SyncMaxLines;
     public const string SourceEditTotal = "edit-total";
     public const string SourceUndo = PrebillEdit.UndoSource;
 
@@ -288,21 +297,18 @@ internal sealed class PrebillEditTotal(
 
     /// <summary>
     /// The scope's time fees gross before any change, for the dialog to show as it opens (docs/specs/prebill-review.md §3.5, "As built",
-    /// 2026-12-05): a Matter section or the whole Pre-bill, from the stored rounding groups (<c>prebill_group</c>), never from the lines.
-    /// Each rounding group is summed over its months and rounded once, as <see cref="Gross"/> rounds the lines, so it is the
-    /// <c>grossBefore</c> a preview answers. A scope above <see cref="MaxLines"/> lines answers its count and no gross: Edit Total
-    /// refuses it anyway. Two queries: the header with the scope's row (its line count), and the groups' sums.
+    /// 2026-12-05): the <c>grossBefore</c> a preview of the same scope answers, in the Pre-bill's currency, so the browser never adds
+    /// amounts up. A Matter section or the whole Pre-bill reads its stored rounding groups (<c>prebill_group</c>), never its lines: each
+    /// rounding group summed over its months and rounded once, as <see cref="Gross"/> rounds the lines. A line, a selection (≤ 500 ids)
+    /// or a Professional's row reads its lines (≤ 501, as the preview does) and runs <see cref="Gross"/> itself. A scope above
+    /// <see cref="MaxLines"/> lines answers <c>tooMany</c> and no gross (with its count when the stored rows give it): Edit Total
+    /// refuses it anyway. The request's target is not read.
     /// </summary>
-    public async Task<(EditTotalOutcome? Problem, EditTotalCurrentView? View)> CurrentAsync(Guid prebillId, string? scope, Guid? matterId, Actor actor, CancellationToken ct)
+    public async Task<(EditTotalOutcome? Problem, EditTotalCurrentView? View)> CurrentAsync(Guid prebillId, EditTotalRequest request, Actor actor, CancellationToken ct)
     {
-        if (scope is not ("section" or "prebill"))
+        if (Validate(request with { Target = 0m, Justification = null }) is { } invalid)
         {
-            return (Problem("scope", "invalid-scope", "Choose section or prebill."), null);
-        }
-
-        if (scope == "section" && matterId is null)
-        {
-            return (Problem("matterId", "required", "Choose the Matter."), null);
+            return (invalid, null);
         }
 
         if (!actor.Can(Permissions.BillingViewAmounts))
@@ -310,39 +316,80 @@ internal sealed class PrebillEditTotal(
             return (Forbidden("amounts-not-permitted", "Seeing a total needs a profile that sees billing amounts."), null);
         }
 
-        // One query: the header's currency with the scope's row (the section's position and lines, or the Pre-bill's line count).
-        var head = await db.Prebills.AsNoTracking().Where(h => h.Id == prebillId).Select(h => new
+        var scope = request.Scope!;
+        var matterId = request.MatterId;
+        if (scope is "section" or "prebill")
         {
-            h.Currency,
-            Section = db.PrebillMatters.Where(s => s.PrebillId == prebillId && s.MatterId == matterId).Select(s => new { s.Position, s.Lines }).FirstOrDefault(),
-            PrebillLines = db.PrebillTotals.Where(t => t.PrebillId == prebillId).Select(t => (int?)t.LineCount).FirstOrDefault(),
-        }).FirstOrDefaultAsync(ct);
-        if (head is null || (scope == "section" && head.Section is null))
+            // One query: the header's currency with the scope's row (the section's position and lines, or the Pre-bill's line count).
+            var head = await db.Prebills.AsNoTracking().Where(h => h.Id == prebillId).Select(h => new
+            {
+                h.Currency,
+                Section = db.PrebillMatters.Where(s => s.PrebillId == prebillId && s.MatterId == matterId).Select(s => new { s.Position, s.Lines }).FirstOrDefault(),
+                PrebillLines = db.PrebillTotals.Where(t => t.PrebillId == prebillId).Select(t => (int?)t.LineCount).FirstOrDefault(),
+            }).FirstOrDefaultAsync(ct);
+            if (head is null || (scope == "section" && head.Section is null))
+            {
+                return (new(ReviewEditStatus.NotFound), null);
+            }
+
+            var (position, lineCount) = scope == "section" ? ((int?)head.Section!.Position, head.Section.Lines) : (null, head.PrebillLines ?? 0);
+            if (lineCount > MaxLines)
+            {
+                return (null, new EditTotalCurrentView(scope, head.Currency, lineCount, true, null));
+            }
+
+            var groups = db.PrebillGroups.AsNoTracking().Where(g => g.PrebillId == prebillId);
+            if (position is { } p)
+            {
+                groups = groups.Where(g => g.MatterPosition == p);
+            }
+
+            // One row per rounding group (the key without the month), at most one per line: the scope has ≤ 500 lines here.
+            var sums = await groups
+                .GroupBy(g => new { g.MatterId, g.BilledAsId, g.Rate, g.InvoiceCategoryId, g.RateCurrency, g.Factor, g.RoundingPeriod })
+                .Select(g => new { g.Key.Factor, Value = g.Sum(x => x.ValueSum) })
+                .ToListAsync(ct);
+            return (null, new EditTotalCurrentView(scope, head.Currency, lineCount, false, sums.Sum(g => Money.Round(g.Value * g.Factor))));
+        }
+
+        var header = await db.Prebills.AsNoTracking().Where(h => h.Id == prebillId).Select(h => new { h.Currency, h.MathTerms }).FirstOrDefaultAsync(ct);
+        if (header is null)
         {
             return (new(ReviewEditStatus.NotFound), null);
         }
 
-        var currency = head.Currency;
-        var (position, lineCount) = scope == "section" ? ((int?)head.Section!.Position, head.Section.Lines) : (null, head.PrebillLines ?? 0);
-
-        if (lineCount > MaxLines)
+        if (header.MathTerms is null)
         {
-            return (null, new EditTotalCurrentView(scope, currency, lineCount, true, null));
+            return (new(ReviewEditStatus.Conflict, Code: PrebillRecompute.TermsMissing, Message: "This prebill's terms are missing: generate it again."), null);
         }
 
-        var groups = db.PrebillGroups.AsNoTracking().Where(g => g.PrebillId == prebillId);
-        if (position is { } p)
+        // A line or a selection is ≤ 500 ids (validated): its lines by id, with no scope read first. A Professional's row needs its
+        // positions and size from the stored per-Professional rows, as the preview reads them.
+        IReadOnlyList<int>? positions = null;
+        if (scope == "professional")
         {
-            groups = groups.Where(g => g.MatterPosition == p);
+            var professional = await ScopeAsync(prebillId, request, ct);
+            if (professional.TooMany)
+            {
+                return (null, new EditTotalCurrentView(scope, header.Currency, professional.Lines ?? MaxLines + 1, true, null));
+            }
+
+            if (professional.Sections.Count == 0)
+            {
+                return (null, new EditTotalCurrentView(scope, header.Currency, 0, false, 0m));
+            }
+
+            positions = professional.Positions;
         }
 
-        // One row per rounding group (the key without the month), at most one per line: the scope has ≤ 500 lines here.
-        var sums = await groups
-            .GroupBy(g => new { g.MatterId, g.BilledAsId, g.Rate, g.InvoiceCategoryId, g.RateCurrency, g.Factor, g.RoundingPeriod })
-            .Select(g => new { g.Key.Factor, Value = g.Sum(x => x.ValueSum) })
-            .ToListAsync(ct);
-        var gross = sums.Sum(g => Money.Round(g.Value * g.Factor));
-        return (null, new EditTotalCurrentView(scope, currency, lineCount, false, gross));
+        var lines = await ScopeLines(prebillId, request, positions).Take(MaxLines + 1).Select(l => new ScopeLine(
+            l.Id, l.SourceId, l.MatterId, l.MatterPosition, l.Day, l.BilledAsId, l.InvoiceCategoryId, l.Minutes ?? 0, l.Rate, l.RateCurrency, l.Value, l.Factor)).ToListAsync(ct);
+        if (lines.Count > MaxLines)
+        {
+            return (null, new EditTotalCurrentView(scope, header.Currency, lines.Count, true, null));
+        }
+
+        return (null, new EditTotalCurrentView(scope, header.Currency, lines.Count, false, Gross(PrebillMathTerms.FromJson(header.MathTerms), header.Currency, lines, l => l.Value)));
     }
 
     /// <summary>
@@ -519,9 +566,9 @@ internal sealed class PrebillEditTotal(
                 }
 
                 var counts = await totals.GroupBy(t => t.MatterPosition).Select(g => new { Position = g.Key, Lines = g.Sum(t => t.Lines) }).ToListAsync(ct);
-                if (counts.Sum(x => x.Lines) > MaxLines)
+                if (counts.Sum(x => x.Lines) is var professionalLines && professionalLines > MaxLines)
                 {
-                    return Huge;
+                    return Huge with { Lines = professionalLines };
                 }
 
                 positions = [.. counts.Select(x => x.Position).Order()];
@@ -555,10 +602,10 @@ internal sealed class PrebillEditTotal(
         return new(positions, read, false);
     }
 
-    private static EditTotalOutcome TooMany() => Problem("scope", "too-many-lines",
+    private EditTotalOutcome TooMany() => Problem("scope", "too-many-lines",
         $"Edit Total changes at most {MaxLines} lines at once. Narrow it to a Matter, a Professional or a selection of lines.");
 
-    private static EditTotalOutcome? Validate(EditTotalRequest r)
+    private EditTotalOutcome? Validate(EditTotalRequest r)
     {
         if (r.Scope is not { } scope || !Scopes.Contains(scope))
         {
@@ -593,7 +640,7 @@ internal sealed class PrebillEditTotal(
     private sealed record ScopeSection(int Position, Guid MatterId, int ContentVersion, Guid? ReviewerProfessionalId, PrebillSectionState State);
 
     /// <summary>The scope's section positions (null: no narrowing), its sections by position, and whether it is too large.</summary>
-    private sealed record EditTotalScope(IReadOnlyList<int>? Positions, IReadOnlyDictionary<int, ScopeSection> Sections, bool TooMany);
+    private sealed record EditTotalScope(IReadOnlyList<int>? Positions, IReadOnlyDictionary<int, ScopeSection> Sections, bool TooMany, int? Lines = null);
 
     private static readonly EditTotalScope Empty = new([], new Dictionary<int, ScopeSection>(), false);
 

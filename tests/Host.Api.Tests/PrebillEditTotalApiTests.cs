@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LegalDesk.Host.Api.Tests;
 
@@ -30,7 +31,7 @@ namespace LegalDesk.Host.Api.Tests;
 public sealed class PrebillEditTotalApiTests(DatabaseFixture database)
 {
     private const string Budget = "POST /api/prebills/{id}/edit-total (one section)";
-    private const string CurrentBudget = "GET /api/prebills/{id}/edit-total/current";
+    private const string CurrentBudget = "POST /api/prebills/{id}/edit-total/current";
 
     [Fact(Timeout = 240_000)]
     [QueryBudget(Budget)]
@@ -56,8 +57,8 @@ public sealed class PrebillEditTotalApiTests(DatabaseFixture database)
 
         // The dialog opens with the scope's total before any change, from the stored groups: the preview's grossBefore (measured after
         // Carla's first request, which also warms her session's caches).
-        Assert.Equal((2200m, 3, false), await CurrentAsync(carla, prebill, $"scope=section&matterId={s.M3}"));
-        Assert.Equal((2600m, 4, false), await CurrentAsync(carla, prebill, "scope=prebill"));
+        Assert.Equal((2200m, 3, false), await CurrentAsync(carla, prebill, new { scope = "section", matterId = s.M3 }));
+        Assert.Equal((2600m, 4, false), await CurrentAsync(carla, prebill, new { scope = "prebill" }));
 
         // Applying: the entries keep the revised time (Worked Time stays), each with a history row naming Edit Total; the layers equal a full run.
         var versions = preview["sectionVersions"]!;
@@ -122,8 +123,8 @@ public sealed class PrebillEditTotalApiTests(DatabaseFixture database)
         Assert.Equal(2, ((JsonArray)whole["protected"]!).Count);
         Assert.Equal([78, 60, 60], await BillableMinutesAsync(s));
         Assert.Equal(1980m, await GrossAsync(s, prebill));
-        Assert.Equal((1980m, 4, false), await CurrentAsync(diego, prebill, "scope=prebill"));
-        Assert.Equal((1580m, 3, false), await CurrentAsync(diego, prebill, $"scope=section&matterId={s.M3}"));
+        Assert.Equal((1980m, 4, false), await CurrentAsync(diego, prebill, new { scope = "prebill" }));
+        Assert.Equal((1580m, 3, false), await CurrentAsync(diego, prebill, new { scope = "section", matterId = s.M3 }));
 
         // M2 was only checked (its meeting fed P): locked and its version compared, but nothing of it written, so other reviewers aren't made stale.
         Assert.Equal(m2Before, await SectionVersionsAsync(s, prebill, s.M2));
@@ -179,6 +180,13 @@ public sealed class PrebillEditTotalApiTests(DatabaseFixture database)
         var bruno = await EditTotalAsync(carla, prebill, new { scope = "professional", professionalId = s.Bruno, rate = 400m, target = 1100m, preview = true }, HttpStatusCode.OK);
         Assert.Equal((1200m, 1120m, 2, true), ((decimal)bruno["grossBefore"]!, (decimal)bruno["grossAfter"]!, ((JsonArray)bruno["protected"]!).Count, (bool)bruno["justificationRequired"]!));
         Assert.Equal([(60, 48, 320m)], Changes(bruno));
+
+        // Every scope opens with the server's figure, the preview's grossBefore: the Professional's row (his 3 lines), one line (A, 30 min
+        // at 600,00) and a selection (A and B, 60 min at 400,00), read from their lines and rounded per rounding group as the preview does.
+        Assert.Equal((1200m, 3, false), await CurrentAsync(carla, prebill, new { scope = "professional", professionalId = s.Bruno, rate = 400m }));
+        var lineB = (string)bruno["changes"]![0]!["lineId"]!;
+        Assert.Equal((300m, 1, false), await CurrentAsync(carla, prebill, new { scope = "line", matterId = s.M3, lineIds = new[] { lineA } }));
+        Assert.Equal((700m, 2, false), await CurrentAsync(carla, prebill, new { scope = "selection", matterId = s.M3, lineIds = new[] { lineA, lineB } }));
         Assert.Equal("nothing-to-adjust", Problem(await EditTotalAsync(carla, prebill,
             new { scope = "professional", professionalId = s.Bruno, rate = 600m, target = 100m, preview = true }, HttpStatusCode.UnprocessableEntity)));
 
@@ -187,15 +195,44 @@ public sealed class PrebillEditTotalApiTests(DatabaseFixture database)
             new { scope = "section", matterId = s.M3, target = 100m, preview = true }, HttpStatusCode.Forbidden))["code"]!);
         Assert.Equal("too-many", Problem(await EditTotalAsync(carla, prebill,
             new { scope = "selection", lineIds = Enumerable.Range(0, 501).Select(_ => Guid.NewGuid()).ToArray(), target = 1m, preview = true }, HttpStatusCode.UnprocessableEntity)));
+
+        // The current total's refusals: an unknown scope or a missing Matter (422), a Matter not on the Pre-bill (404), more than 500 ids.
+        Assert.Equal("invalid-scope", Problem(await CurrentResponseAsync(carla, prebill, new { scope = "matter" }).OkAsync(ct, HttpStatusCode.UnprocessableEntity)));
+        Assert.Equal("required", Problem(await CurrentResponseAsync(carla, prebill, new { scope = "section" }).OkAsync(ct, HttpStatusCode.UnprocessableEntity)));
+        Assert.Equal(HttpStatusCode.NotFound, (await CurrentResponseAsync(carla, prebill, new { scope = "section", matterId = Guid.NewGuid() })).StatusCode);
+        Assert.Equal("too-many", Problem(await CurrentResponseAsync(carla, prebill,
+            new { scope = "selection", lineIds = Enumerable.Range(0, 501).Select(_ => Guid.NewGuid()).ToArray() }).OkAsync(ct, HttpStatusCode.UnprocessableEntity)));
+
+        // A User who sees the Pre-bill but not billing amounts gets no total.
+        var profile = await s.Admin.PostAsJsonAsync("/api/access/profiles", new { name = "Pré-faturas sem valores", permissions = new[] { "prebills.view" } }, ct)
+            .OkAsync(ct, HttpStatusCode.Created);
+        await s.Admin.PutAsJsonAsync("/api/access/users/gabi.paralegal/profiles", new { profileIds = new[] { (string)profile["id"]! } }, ct).OkAsync(ct);
+        var unseen = await CurrentResponseAsync(s.As("gabi.paralegal"), prebill, new { scope = "prebill" });
+        Assert.Equal(HttpStatusCode.Forbidden, unseen.StatusCode);
+        Assert.Contains("amounts-not-permitted", await unseen.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
+        // Above the synchronous limit (2 here, 500 in production) a scope answers its count and no gross: Edit Total refuses it anyway.
+        await using var limited = s.Factory.WithWebHostBuilder(b => b.ConfigureTestServices(services => services.Replace(ServiceDescriptor.Singleton(new EditTotalLimits(2)))));
+        var small = limited.CreateClient().As("carla.partner", s.Tenant, "user");
+        Assert.Equal(((decimal?)null, 3, true), await CurrentAsync(small, prebill, new { scope = "section", matterId = s.M3 }, measured: false));
+        Assert.Equal(((decimal?)null, 4, true), await CurrentAsync(small, prebill, new { scope = "prebill" }, measured: false));
+        Assert.Equal(((decimal?)null, 3, true), await CurrentAsync(small, prebill, new { scope = "professional", professionalId = s.Bruno }, measured: false));
+        Assert.Equal("too-many-lines", Problem(await EditTotalAsync(small, prebill, new { scope = "section", matterId = s.M3, target = 100m, preview = true }, HttpStatusCode.UnprocessableEntity)));
     }
 
-    /// <summary><c>GET …/edit-total/current</c> under its query budget: the gross, the scope's line count and whether it is too large.</summary>
-    private static async Task<(decimal? Gross, int Lines, bool TooMany)> CurrentAsync(HttpClient client, Guid prebill, string query)
+    /// <summary><c>POST …/edit-total/current</c> under its query budget: the gross, the scope's line count and whether it is too large.</summary>
+    private static async Task<(decimal? Gross, int Lines, bool TooMany)> CurrentAsync(HttpClient client, Guid prebill, object body, bool measured = true)
     {
         var ct = TestContext.Current.CancellationToken;
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/prebills/{prebill}/edit-total/current?{query}");
-        var answer = await client.MeasuredAsync(CurrentBudget, request, ct).OkAsync(ct);
+        var answer = await CurrentResponseAsync(client, prebill, body, measured).OkAsync(ct);
         return ((decimal?)answer["gross"], (int)answer["lines"]!, (bool)answer["tooMany"]!);
+    }
+
+    private static async Task<HttpResponseMessage> CurrentResponseAsync(HttpClient client, Guid prebill, object body, bool measured = false)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/prebills/{prebill}/edit-total/current") { Content = JsonContent.Create(body) };
+        return measured ? await client.MeasuredAsync(CurrentBudget, request, ct) : await client.SendAsync(request, ct);
     }
 
     private static async Task ReviewAsync(HttpClient client, Guid prebill, object body)

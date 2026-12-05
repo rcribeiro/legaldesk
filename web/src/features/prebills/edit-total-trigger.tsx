@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Popover } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,8 @@ import { Icon } from "@/components/ui/icon";
 /**
  * The Pre-bill header's *Editar total* (owner, 2026-12-05: "I couldn't tell why it was greyed out"). Available, it opens the dialog.
  * Unavailable, it stays focusable (`aria-disabled`, dimmed) and a click, Enter or Space opens a popover with the reason, so the
- * reason never depends on hovering; screen readers get it as the button's description. The header has no room for an inline note.
+ * reason never depends on hovering; screen readers get it as the button's description (`aria-describedby`), and the popover is named
+ * after the button. The header has no room for an inline note.
  */
 export function EditTotalHeaderButton({
   why,
@@ -18,6 +19,7 @@ export function EditTotalHeaderButton({
   onOpen: () => void;
   children: ReactNode;
 }) {
+  const id = useId();
   if (!why)
     return (
       <Button variant="outline" size="sm" onClick={onOpen} data-testid="prebill-edit-total">
@@ -30,8 +32,9 @@ export function EditTotalHeaderButton({
         <Button
           variant="outline"
           size="sm"
+          id={`${id}-button`}
           aria-disabled="true"
-          aria-description={why}
+          aria-describedby={`${id}-why`}
           className="opacity-50"
           data-testid="prebill-edit-total"
         >
@@ -39,11 +42,16 @@ export function EditTotalHeaderButton({
           <Icon name="lock" size="sm" />
         </Button>
       </Popover.Trigger>
+      {/* Outside the button, so the button's name (which also names the popover) stays its label. */}
+      <span id={`${id}-why`} className="sr-only">
+        {why}
+      </span>
       <Popover.Portal>
         <Popover.Content
           side="bottom"
           align="end"
           sideOffset={4}
+          aria-labelledby={`${id}-button`}
           className="z-50 max-w-80 rounded-md border bg-popover p-3 text-xs text-popover-foreground shadow-[var(--ds-elevation-sm)]"
           data-testid="prebill-edit-total-why"
         >
