@@ -55,6 +55,7 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         Assert.Equal((600m, "InReview", v1 + 1), ((decimal)cut["sections"]![0]!["feesGross"]!, (string)cut["sections"]![0]!["state"]!, (int)cut["sections"]![0]!["contentVersion"]!));
         Assert.Equal(2200m, (decimal)cut["totals"]!["feesGross"]!);
         Assert.Equal(2200m, await GrossAsync(s, prebill));
+        Assert.Equal(2200m, await SummaryAgreesAsync(s, prebill)); // the summary's totals are live, not as generated (2400)
         await using (var scope = s.Scope())
         {
             var te = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
@@ -98,6 +99,7 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         var off = await ReviewAsync(diego, prebill, new { action = "set-billable", lineIds = new[] { second }, sectionVersions = Versions(s.M1, v1 + 3), billable = false }, HttpStatusCode.OK, null, Budget);
         Assert.Equal(("NonBillable", 200m), ((string)off["lines"]![0]!["state"]!, (decimal)off["sections"]![0]!["feesGross"]!));
         Assert.Equal(1800m, await GrossAsync(s, prebill));
+        Assert.Equal(1800m, await SummaryAgreesAsync(s, prebill));
         var csv = await s.Admin.ExportStringAsync("prebill-lines", $"prebillId={prebill}", ct);
         Assert.Contains(ExportClient.Headers("line_state", "edited"), csv.Split('\n')[0], StringComparison.Ordinal);
         Assert.Contains(ExportClient.V(PrebillLineState.NonBillable), csv, StringComparison.Ordinal);
@@ -106,6 +108,7 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         // An Activity Type that zeroes Billable Time, then time edits on that line are refused.
         var courtesy = await ReviewAsync(carla, prebill, new { action = "set-activity-type", lineIds = new[] { first }, sectionVersions = Versions(s.M1, v1 + 4), activityTypeId = s.Courtesy }, HttpStatusCode.OK);
         Assert.Equal((0, 0m, true), ((int)courtesy["lines"]![0]!["minutes"]!, (decimal)courtesy["lines"]![0]!["value"]!, (bool)courtesy["lines"]![0]!["activityZeroesTime"]!));
+        Assert.Equal(1600m, await SummaryAgreesAsync(s, prebill));
         var zeroed = await ReviewAsync(carla, prebill, new { action = "set-billable-time", lineIds = new[] { first }, sectionVersions = Versions(s.M1, v1 + 5), minutes = 60 }, HttpStatusCode.OK);
         Assert.Equal("activity-zeroes-time", (string)zeroed["results"]![0]!["code"]!);
 
@@ -448,7 +451,9 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         }
 
         await ReviewAsync(carla, prebill, new { action = "set-billable-time", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), minutes = 30 }, HttpStatusCode.OK);
+        await SummaryAgreesAsync(s, prebill);
         await ReviewAsync(diego, prebill, new { action = "set-billed-as", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), professionalId = s.Carla }, HttpStatusCode.OK);
+        await SummaryAgreesAsync(s, prebill);
         await ReviewAsync(diego, prebill, new { action = "set-activity-type", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), activityTypeId = s.Courtesy }, HttpStatusCode.OK);
         await ReviewAsync(carla, prebill, new { action = "edit-narrative", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), narrative = "Pesquisa revisada" }, HttpStatusCode.OK);
 
@@ -745,6 +750,8 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         await using var scope = s.Scope();
         return (await scope.ServiceProvider.GetRequiredService<BillingDbContext>().PrebillTotals.AsNoTracking().FirstAsync(t => t.PrebillId == prebill, s.Ct)).FeesGross;
     }
+
+    private static Task<decimal> SummaryAgreesAsync(Setup s, Guid prebill) => PrebillSummaryChecks.AgreesAsync(s.Admin, s.Scope, prebill, s.Ct);
 
     private static async Task<LayerDrift> DriftAsync(Setup s, Guid prebillId)
     {

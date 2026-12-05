@@ -342,8 +342,11 @@ public sealed class BillingDemoData(IServiceProvider services)
 
     /// <summary>The open (in review) Pre-bills of these arrangements: how a re-run of the volume seed knows what it already made.</summary>
     public async Task<IReadOnlyList<DemoPrebill>> OpenPrebillsAsync(IReadOnlyCollection<Guid> arrangementIds, CancellationToken ct) =>
-        await Db.Prebills.AsNoTracking().Where(p => arrangementIds.Contains(p.ArrangementId) && p.State == PrebillState.InReview).OrderBy(p => p.Number)
-            .Select(p => new DemoPrebill(p.Id, p.Number, p.ArrangementId, p.LineCount, p.MatterCount, p.Currency, p.Total, p.Version)).ToListAsync(ct);
+        await LegalDesk.Modules.Billing.Application.Prebills.PrebillLiveTotals.Join(
+                Db, Db.Prebills.AsNoTracking().Where(p => arrangementIds.Contains(p.ArrangementId) && p.State == PrebillState.InReview))
+            .OrderBy(x => x.Prebill.Number)
+            .Select(x => new DemoPrebill(x.Prebill.Id, x.Prebill.Number, x.Prebill.ArrangementId, x.Totals == null ? 0 : x.Totals.LineCount, x.Prebill.MatterCount,
+                x.Prebill.Currency, x.Totals == null ? 0m : x.Totals.Total, x.Prebill.Version)).ToListAsync(ct);
 
     /// <summary>Cancels a Pre-bill through the service the screens use (its entries are released): <c>make seed-volume RESET=1</c>.</summary>
     public async Task CancelPrebillAsync(DemoPrebill prebill, CancellationToken ct) =>

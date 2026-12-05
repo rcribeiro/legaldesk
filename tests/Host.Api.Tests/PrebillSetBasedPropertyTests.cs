@@ -688,7 +688,8 @@ public sealed class PrebillSetBasedPropertyTests(DatabaseFixture database)
             }
 
             var p = await db.Prebills.AsNoTracking().SingleAsync(x => x.Id == prebillId, ct);
-            var read = new List<string> { "generated", $"prebill {p.ArrangementId} {p.FeesGross} {p.Discounts} {p.FeesNet} {p.LineCount} {p.Minutes} {p.MatterCount} {p.MathTerms}" };
+            var t = await db.PrebillTotals.AsNoTracking().SingleAsync(x => x.PrebillId == prebillId, ct);
+            var read = new List<string> { "generated", $"prebill {p.ArrangementId} {t.FeesGross} {t.Discounts} {t.FeesNet} {t.LineCount} {t.Minutes} {p.MatterCount} {p.MathTerms}" };
             read.AddRange((await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == p.Id).ToListAsync(ct))
                 .Select(l => $"line {l.MatterPosition}#{l.LineOrdinal} {l.Kind} {(l.Kind is PrebillLineKind.Time or PrebillLineKind.TimeInFixedFee or PrebillLineKind.Instalment ? l.SourceId : "(new id)")} {l.MatterId} {l.Day} {l.Value} {l.Minutes} {l.Rate} {l.RateCurrency} {l.CategoryId} {l.InvoiceCategoryId} {l.Factor} {l.Fingerprint} {l.ReviewState} {l.Instalment} {l.WorkedMinutes} {l.WorkedById} {l.ActivityTypeId} {l.ProductiveMinutes}")
                 .Order(StringComparer.Ordinal));

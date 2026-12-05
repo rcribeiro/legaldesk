@@ -57,6 +57,7 @@ public sealed class PrebillEditTotalApiTests(DatabaseFixture database)
         var applied = await EditTotalAsync(carla, prebill, new { scope = "section", matterId = s.M3, target = 2000m, sectionVersions = versions }, HttpStatusCode.OK, "k-1", Budget);
         Assert.Equal((2000m, 0m), ((decimal)applied["grossAfter"]!, (decimal)applied["residue"]!));
         Assert.Equal(2400m, await GrossAsync(s, prebill));
+        Assert.Equal(2400m, await PrebillSummaryChecks.AgreesAsync(s.Admin, s.Scope, prebill, s.Ct)); // the summary is live, not as generated (2600)
         Assert.Equal([108, 78, 60], await BillableMinutesAsync(s));
         await using (var scope = s.Scope())
         {
@@ -115,6 +116,7 @@ public sealed class PrebillEditTotalApiTests(DatabaseFixture database)
         Assert.Equal(2, ((JsonArray)whole["protected"]!).Count);
         Assert.Equal([78, 60, 60], await BillableMinutesAsync(s));
         Assert.Equal(1980m, await GrossAsync(s, prebill));
+        Assert.Equal(1980m, await PrebillSummaryChecks.AgreesAsync(s.Admin, s.Scope, prebill, s.Ct));
 
         // M2 was only checked (its meeting fed P): locked and its version compared, but nothing of it written, so other reviewers aren't made stale.
         Assert.Equal(m2Before, await SectionVersionsAsync(s, prebill, s.M2));

@@ -132,16 +132,10 @@ public sealed class Prebill : IVersioned
     /// <summary>The arrangement's terms as the unit read them (JSON, spec §3.3). Never changed after generation.</summary>
     public string Snapshot { get; private set; }
 
-    public decimal FeesGross { get; private set; }
-    public decimal Discounts { get; private set; }
-    public decimal FeesNet { get; private set; }
-    public decimal Expenses { get; private set; }
-    public decimal Total { get; private set; }
+    // Amounts, lines and minutes live only in the Pre-bill's totals row (PrebillTotalsRow, prebill-review §3.1, §3.8.8): edits change
+    // them there without locking the header, so a copy here would go stale. Read them from prebill_totals.
 
-    /// <summary>Lines and minutes, for the list without reading the lines.</summary>
-    public int LineCount { get; private set; }
-
-    public int Minutes { get; private set; }
+    /// <summary>Its sections: fixed at generation (a review edit never adds or removes one).</summary>
     public int MatterCount { get; private set; }
 
     /// <summary>The version of the money function that computed it (spec §3.6).</summary>
@@ -313,17 +307,14 @@ public sealed class Prebill : IVersioned
             LineFacts = true,
         };
 
-    /// <summary>Totals are sums of the stored, rounded amounts of the sections; never rounded again (spec §3.6 step 7).</summary>
-    internal void Totals(IReadOnlyCollection<PrebillMatter> sections, int lines, int minutes)
+    /// <summary>
+    /// Its totals row as generated: sums of the stored, rounded amounts of the sections, never rounded again (spec §3.6 step 7). The
+    /// header keeps only the section count; edits change the row returned (prebill-review §3.8.2), which the caller saves with it.
+    /// </summary>
+    internal PrebillTotalsRow Totals(IReadOnlyCollection<PrebillMatter> sections, int lines, int minutes)
     {
-        FeesGross = sections.Sum(s => s.FeesGross);
-        Discounts = sections.Sum(s => s.Discounts);
-        FeesNet = sections.Sum(s => s.FeesNet);
-        Expenses = sections.Sum(s => s.Expenses);
-        Total = FeesNet + Expenses;
-        LineCount = lines;
-        Minutes = minutes;
         MatterCount = sections.Count;
+        return PrebillTotalsRow.Of(Id, sections, lines, minutes);
     }
 
     /// <summary>

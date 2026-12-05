@@ -169,7 +169,8 @@ public sealed class PrebillSetBasedTests(DatabaseFixture database)
             var read = new List<string>();
             foreach (var p in open)
             {
-                read.Add($"prebill {p.ArrangementId} {p.FeesGross} {p.Discounts} {p.FeesNet} {p.LineCount} {p.Minutes} {p.MatterCount} {p.MathTerms is not null}");
+                var t = await db.PrebillTotals.AsNoTracking().SingleAsync(x => x.PrebillId == p.Id, ct);
+                read.Add($"prebill {p.ArrangementId} {t.FeesGross} {t.Discounts} {t.FeesNet} {t.LineCount} {t.Minutes} {p.MatterCount} {p.MathTerms is not null}");
                 read.AddRange((await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == p.Id).ToListAsync(ct))
                     .Select(l => $"line {l.Kind} {l.SourceId} {l.MatterId} {l.MatterPosition} {l.Day} {l.Value} {l.Minutes} {l.Rate} {l.RateCurrency} {l.CategoryId} {l.InvoiceCategoryId} {l.Factor} {l.Fingerprint} {l.ReviewState} {l.Instalment} {l.WorkedMinutes} {l.WorkedById} {l.ActivityTypeId} {l.ProductiveMinutes}")
                     .Order(StringComparer.Ordinal));

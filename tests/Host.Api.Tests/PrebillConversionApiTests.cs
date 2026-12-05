@@ -623,7 +623,8 @@ public sealed class PrebillConversionApiTests(DatabaseFixture database)
             }
 
             var p = await db.Prebills.AsNoTracking().SingleAsync(x => x.Id == prebillId, ct);
-            var read = new List<string> { "generated", $"prebill {p.FeesGross} {p.Discounts} {p.FeesNet} {p.LineCount} {p.Minutes} {p.MathTerms}" };
+            var t = await db.PrebillTotals.AsNoTracking().SingleAsync(x => x.PrebillId == prebillId, ct);
+            var read = new List<string> { "generated", $"prebill {t.FeesGross} {t.Discounts} {t.FeesNet} {t.LineCount} {t.Minutes} {p.MathTerms}" };
             read.AddRange((await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == p.Id).ToListAsync(ct))
                 .Select(l => $"line {l.MatterPosition}#{l.LineOrdinal} {l.Kind} {(l.Kind == PrebillLineKind.Time ? l.SourceId : "")} {l.Day} {l.Value} {l.Minutes} {l.Rate} {l.RateCurrency} {l.Factor} {l.Instalment}")
                 .Order(StringComparer.Ordinal));
