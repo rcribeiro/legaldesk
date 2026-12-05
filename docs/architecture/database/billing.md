@@ -199,7 +199,7 @@ erDiagram
     uuid client_id FK
     uuid billing_office_id FK "null"
     uuid batch_unit_id UK "null"
-    etc more_columns "33 more"
+    etc more_columns "34 more"
   }
   prebill_arrangement_claim {
     uuid arrangement_id PK, FK
@@ -250,7 +250,7 @@ erDiagram
   prebill_line {
     uuid id PK
     uuid prebill_id FK
-    etc more_columns "30 more"
+    etc more_columns "33 more"
   }
   prebill_matter {
     uuid id PK
@@ -1248,6 +1248,7 @@ Checks:
 | `forwarded_by` | character varying(200) | yes |  |  |
 | `item_status_done` | integer |  |  |  |
 | `item_status_generation` | integer |  |  |  |
+| `line_facts` | boolean |  |  |  |
 
 Unique: `batch_unit_id`; `prebill_number`.
 
@@ -1467,6 +1468,9 @@ Checks:
 | `original_narrative_hash` | character varying(64) | yes |  |  |
 | `original_productive_minutes` | integer | yes |  |  |
 | `worked_minutes` | integer | yes |  |  |
+| `activity_type_id` | uuid | yes |  |  |
+| `productive_minutes` | integer | yes |  |  |
+| `worked_by_id` | uuid | yes |  |  |
 
 Unique: `prebill_id, matter_position, line_ordinal`; `prebill_id, source_id`.
 
