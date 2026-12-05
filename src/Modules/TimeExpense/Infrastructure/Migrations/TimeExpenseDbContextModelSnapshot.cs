@@ -1310,6 +1310,11 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("invoice_ref");
 
+                    b.Property<string>("LegacyFingerprint")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("legacy_fingerprint");
+
                     b.Property<string>("LegacyId")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
