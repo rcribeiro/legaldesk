@@ -23,7 +23,7 @@ else
 TOOL =
 endif
 
-# Memory on an 11 GB laptop (docs/ONBOARDING.md, "Memory"). Locally, every dotnet process (MSBuild, the compiler
+# Memory on a 16 GB machine (docs/LOCAL-DEV.md, "Running on a machine with 16 GB"). Locally, every dotnet process (MSBuild, the compiler
 # server, test hosts) uses workstation GC and gives memory back sooner, MSBuild nodes exit after each build instead of
 # lingering for hours, the solution builds with 4 nodes rather than one per core (peak ~1.4 GB instead of ~3.5 GB, no
 # slower), and the build servers are shut down after test and lint. Same builds, same tests; CI (GitHub Actions sets
@@ -129,6 +129,7 @@ lint: web/node_modules ## Check formatting and lint rules (dotnet format, ESLint
 	$(TOOL) npm --prefix web run lint
 	sh scripts/test-agent-model-hook.sh
 	$(NODE) scripts/docs-index.mjs --check
+	$(NODE) scripts/check-docs.mjs
 
 format: web/node_modules ## Fix formatting (dotnet format, Prettier)
 	$(DOTNET) format LegalDesk.sln

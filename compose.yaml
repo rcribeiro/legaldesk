@@ -1,7 +1,7 @@
 # LegalDesk 2027: local services. Start with `make up`.
 # Every image is pinned to an exact version.
 #
-# Memory (docs/ONBOARDING.md, "Memory"): the whole stack shares an 11 GB laptop with the dev container, so every
+# Memory (docs/LOCAL-DEV.md, "Running on a machine with 16 GB"): the whole stack shares a 16 GB machine with the dev container, so every
 # long-running service has a mem_limit (a runaway build or JVM is OOM-killed inside its own container instead of
 # taking the machine down), and oom_score_adj makes the kernel pick a rebuildable app container before PostgreSQL
 # or Keycloak when the machine as a whole runs out. Development only: production sizing is in the deployment.

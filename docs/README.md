@@ -6,7 +6,8 @@ The ADR and Spec indexes and the database pages are **generated** and checked by
 
 ## Getting started
 
-- [Onboarding](ONBOARDING.md): install, the local stack, demo Users, [memory on an 11 GB laptop](ONBOARDING.md#memory-an-11-gb-laptop), [troubleshooting](ONBOARDING.md#troubleshooting-the-local-stack).
+- [Onboarding](ONBOARDING.md): requirements, install, the local stack, demo Users.
+- [Local development reference](LOCAL-DEV.md): the demo Tenant's records, [memory on a 16 GB machine](LOCAL-DEV.md#running-on-a-machine-with-16-gb), [troubleshooting](LOCAL-DEV.md#troubleshooting-the-local-stack).
 - [CLAUDE.md](../CLAUDE.md): the rules every engineer and agent follows, the stack and the code map.
 - [Glossary](../GLOSSARY.md): the domain words to use in code, tests, docs and conversation.
 - Agent types and their models: [`.claude/agents/`](../.claude/agents/).

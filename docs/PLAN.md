@@ -470,7 +470,7 @@ Ao fim da semana 2, o módulo de ouro (Clients e Matters) roda de ponta a ponta 
 - [ ] Nomear o patrocinador TOTVS; o engenheiro de plataforma e o Especialista de Domínio começam; confirmar a entrada do engenheiro de domínio até a semana 3; liberar o designer por 2 semanas
 - [ ] Anunciar o congelamento de funcionalidades do legado
 - [ ] Contratar GitHub (Team), Linear e assinaturas Claude Code; confirmar a versão do Telerik Reporting; criar a organização AWS da Legal Desk
-- [ ] Criar o repositório `legaldesk` no GitHub pessoal do responsável pelo programa (migra para o GitHub Enterprise da Legal Desk quando contratado) a partir de `C:\ProjetosSisjuriNext` (glossário, 22 ADRs, `CLAUDE.md`, guia de onboarding e skill `/bootstrap` prontos); o engenheiro segue `docs/ONBOARDING.md` e roda `/bootstrap` no Claude Code
+- [ ] Criar o repositório `legaldesk` na organização GitHub Enterprise da Legal Desk a partir de `C:\ProjetosSisjuriNext` (glossário, 22 ADRs, `CLAUDE.md`, guia de onboarding e skill `/bootstrap` prontos); o engenheiro segue `docs/ONBOARDING.md` e roda `/bootstrap` no Claude Code
 - [ ] Dev Container + Docker Compose, `CLAUDE.md`, esqueleto do monólito modular, pipeline de CI
 - [ ] Designer: corrigir a cor de marca e exportar os tokens do juriTIs DS Core para o tema shadcn
 - [ ] Escolher os 2 Pilot Customers no TOTVS Cloud e iniciar o aditivo/DPA para uso de dados anonimizados
