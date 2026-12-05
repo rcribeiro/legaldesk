@@ -330,6 +330,7 @@ public sealed class DraftInvoiceIssueRunTests(DraftInvoiceIssueRunTenant tenant)
         var evening = new DateTimeOffset(2027, 1, 5, 23, 59, 0, TimeSpan.FromHours(-3)).ToUniversalTime();
         s.Clock.Now = evening;
         var commits = 0;
+        var turned = 0;
         var inFlight = new HashSet<Guid>();
         var overlap = 0;
         s.Checkpoints.At = (point, id) =>
@@ -347,7 +348,15 @@ public sealed class DraftInvoiceIssueRunTests(DraftInvoiceIssueRunTenant tenant)
                 }
             }
 
-            if (point == IssueCheckpoint.AfterCommit && Interlocked.Increment(ref commits) == 10)
+            if (point == IssueCheckpoint.AfterCommit)
+            {
+                Interlocked.Increment(ref commits);
+            }
+
+            // The day turns at the take of the first unit after 10 commits: that unit was dated on the 5th at its start and its commit
+            // reads the clock after this checkpoint, so it is always re-dated, however the two jobs interleave (a turn between units, as
+            // at the 10th commit before, could miss every started unit under load).
+            if (point == IssueCheckpoint.BeforeTake && Volatile.Read(ref commits) >= 10 && Interlocked.Exchange(ref turned, 1) == 0)
             {
                 s.Clock.Now = evening.AddMinutes(2);
             }

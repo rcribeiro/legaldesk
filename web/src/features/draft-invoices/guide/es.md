@@ -35,7 +35,7 @@ Con los borradores aprobados, abre uno de ellos y elige **Emitir factura**. Los 
 
 - cada factura lleva **los mismos importes** del borrador y los datos del pagador como estaban en él;
 - el número viene de la serie de **facturas** de la oficina (distinta de la secuencia de los borradores), y la fecha es la del día de la emisión;
-- el vencimiento se recalcula desde la nueva fecha, con la misma condición de pago; los tipos de cambio son los del borrador;
+- el vencimiento se recalcula desde la nueva fecha, con la condición de pago vigente en la emisión (un cambio hecho después del borrador vale para la factura); los tipos de cambio son los del borrador;
 - los borradores pasan a **Facturado**, y la página de cada uno muestra **Ver factura**.
 
 En la lista de borradores, marca los borradores pendientes de aprobación o aprobados (hasta 500 a la vez) y elige **Emitir facturas**: cada prefactura marcada tiene sus borradores emitidos juntos, en segundo plano.

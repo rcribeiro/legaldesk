@@ -28,7 +28,8 @@ internal static class InvoiceModel
         issuance.HasOne<Prebill>().WithMany().HasForeignKey(i => i.PrebillId).OnDelete(DeleteBehavior.Restrict);
         issuance.HasIndex(i => new { i.PrebillId, i.CreatedAt });
         issuance.HasIndex(i => i.RequestId);
-        // Invoices from Draft Invoices (plan step 4d) reuse the Drafts' Issuance's rows: read by key from the unit's own Issuance, no index.
+        // Invoices from Draft Invoices (plan step 4d) reuse the Drafts' Issuance's rows: read by key from the unit's own Issuance. EF gives
+        // the foreign key its index (ix_issuance_amounts_issuance_id), which the delete of a Drafts' Issuance needs.
         issuance.HasOne<Issuance>().WithMany().HasForeignKey(i => i.AmountsIssuanceId).OnDelete(DeleteBehavior.Restrict);
         issuance.Ignore(i => i.AmountsId);
 

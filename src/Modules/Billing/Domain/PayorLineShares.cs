@@ -13,8 +13,10 @@ public static class PayorLineShares
     public readonly record struct Line(Guid Id, DateOnly Day, decimal Value);
 
     /// <summary>
-    /// The line that takes the remainder: the largest value, ties to the earliest day, then the lowest id (<see cref="Guid.CompareTo(Guid)"/>,
-    /// the order the Issuance stores it in). It depends only on the lines, so the Issuance can keep it per section for every Payor.
+    /// The line that takes the remainder: the largest value, ties to the earliest day, then the lowest id by <see cref="Guid.CompareTo(Guid)"/>.
+    /// That order agrees with PostgreSQL's <c>uuid</c> but not with Oracle's <c>RAW(16)</c> bytes: choose the line here (or store it), never
+    /// with <c>ORDER BY id</c> in SQL. It depends only on the lines, so the Issuance can keep it per section for every Payor. Lines of mixed
+    /// signs adding up to (nearly) zero give unbounded shares; their rule is the Domain Expert's before the first reader ships.
     /// </summary>
     public static int RemainderIndex(IReadOnlyList<Line> lines)
     {

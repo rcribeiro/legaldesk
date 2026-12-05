@@ -311,14 +311,15 @@ internal sealed class DraftInvoiceService(
                 return Outcome<IssueRequestView>.Invalid("draftIds", "count", $"Issue between 1 and {IssueRequest.MaxPrebills} draft invoices at a time.");
             }
 
+            // Every asked Draft must be one the User sees, else 404 (as every bulk path): none is dropped silently.
             var visible = await VisibleAsync(actor, ct);
-            var prebills = await visible.Where(d => asked.Contains(d.Id)).Select(d => d.PrebillId).Distinct().ToListAsync(ct);
-            if (prebills.Count == 0)
+            var found = await visible.Where(d => asked.Contains(d.Id)).Select(d => new { d.Id, d.PrebillId }).ToListAsync(ct);
+            if (found.Count != asked.Count)
             {
                 return Outcome<IssueRequestView>.Missing();
             }
 
-            ids.AddRange(prebills);
+            ids.AddRange(found.Select(d => d.PrebillId).Distinct().Where(p => !ids.Contains(p)));
         }
 
         return await IssueAsync(SeriesDocument.Invoice, ids, version, dueDates, actor, ct, fromDrafts: true);
@@ -715,7 +716,14 @@ internal sealed class DraftInvoiceService(
             .Select(a => new ArrangementRef(a.Id, a.Code, a.Name, a.Active)).FirstOrDefaultAsync(ct);
         var rates = await db.IssuanceExchangeRates.AsNoTracking().Where(r => r.IssuanceId == draft.IssuanceId).OrderBy(r => r.FromCurrency)
             .Select(r => new IssuanceRateView(r.FromCurrency, r.ToCurrency, amounts ? r.Rate : null, r.RateDate, r.Source, r.Bulletin, r.Updated)).ToListAsync(ct);
-        var siblings = await db.DraftInvoices.AsNoTracking().CountAsync(d => d.IssuanceId == draft.IssuanceId, ct);
+        // The Issuance's Drafts in one read: how many, and how many still await approval (they block Emitir fatura when it is required).
+        var issued = await db.DraftInvoices.AsNoTracking().Where(d => d.IssuanceId == draft.IssuanceId).GroupBy(d => 1)
+            .Select(g => new { Count = g.Count(), Awaiting = g.Count(d => d.State == DraftInvoiceState.AwaitingApproval) }).FirstOrDefaultAsync(ct);
+        var siblings = issued?.Count ?? 0;
+        var live = draft.State is DraftInvoiceState.AwaitingApproval or DraftInvoiceState.Approved;
+        var blockedBy = live && issued?.Awaiting > 0 && (await settings.GetAsync(ct)).Boolean(InvoiceSettings.DraftApprovalRequired)
+            ? DraftInvoiceIssuer.DraftNotApproved
+            : null;
         var matterCount = await db.IssuanceAmounts.AsNoTracking().CountAsync(a => a.IssuanceId == draft.IssuanceId && a.PayorPosition == draft.PayorPosition, ct);
         return new DraftInvoiceView(
             draft.Id, draft.Number, draft.Prefix, draft.State, draft.PrebillId, draft.PrebillNumber,
@@ -726,6 +734,7 @@ internal sealed class DraftInvoiceService(
             draft.CanceledBy, draft.CanceledAt, draft.CancelReason, rates, siblings, matterCount, draft.CreatedBy, draft.CreatedAt, draft.Version)
         {
             InvoiceId = draft.InvoiceId,
+            IssueBlockedBy = blockedBy,
         };
     }
 
@@ -1057,6 +1066,12 @@ public sealed record DraftInvoiceView(
 {
     /// <summary>The Invoice issued from it (<i>Faturada</i>, plan step 4d).</summary>
     public Guid? InvoiceId { get; init; }
+
+    /// <summary>
+    /// Why <i>Emitir fatura</i> would be refused now (plan step 4d): <c>draft-not-approved</c> when the Tenant requires approval and a
+    /// Draft of the same issue still awaits it; null otherwise (the request and the commit check again).
+    /// </summary>
+    public string? IssueBlockedBy { get; init; }
 }
 
 public sealed record DraftDiscountRow(string Label, string Source, decimal? Percent, decimal? Amount);

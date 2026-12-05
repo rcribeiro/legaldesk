@@ -35,7 +35,7 @@ Once the draft invoices are approved, open one of them and choose **Issue invoic
 
 - each invoice has **the same amounts** as its draft invoice and the payor details as they were on it;
 - the number comes from the office's **invoice** series (not the draft invoice sequence), and the date is the day of the issue;
-- the due date is recalculated from the new date, under the same payment terms; the exchange rates are the draft invoice's;
+- the due date is recalculated from the new date, under the payment terms in force at the issue (a change made after the draft invoice applies to the invoice); the exchange rates are the draft invoice's;
 - the draft invoices become **Billed**, and each one's page shows **View invoice**.
 
 In the list of draft invoices, check the draft invoices awaiting approval or approved (up to 500 at a time) and choose **Issue invoices**: each checked prebill has its draft invoices issued together, in the background.

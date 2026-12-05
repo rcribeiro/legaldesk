@@ -35,7 +35,7 @@ Com as minutas aprovadas, abra uma delas e escolha **Emitir fatura**. As minutas
 
 - cada fatura leva **os mesmos valores** da minuta e os dados do pagador como estavam nela;
 - o número vem da série de **faturas** do escritório (diferente da sequência das minutas), e a data é a do dia da emissão;
-- o vencimento é recalculado a partir da nova data, pela mesma condição de pagamento; as cotações são as da minuta;
+- o vencimento é recalculado a partir da nova data, pela condição de pagamento em vigor na emissão (uma mudança feita depois da minuta vale para a fatura); as cotações são as da minuta;
 - as minutas passam a **Faturada**, e a página de cada uma mostra **Ver fatura**.
 
 Na lista de minutas, marque as minutas aguardando aprovação ou aprovadas (até 500 por vez) e escolha **Emitir faturas**: cada pré-fatura marcada tem as suas minutas emitidas juntas, em segundo plano.

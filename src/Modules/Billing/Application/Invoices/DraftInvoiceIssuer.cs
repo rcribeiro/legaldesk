@@ -113,10 +113,11 @@ internal sealed class DraftInvoiceIssuer(
         db.Database.SetCommandTimeout(TimeSpan.FromMinutes(5));
         var seqs = await db.IssueRequestUnits.AsNoTracking().Where(u => u.RequestId == request.Id && u.Outcome == IssueUnitOutcome.Pending)
             .OrderBy(u => u.Seq).Select(u => u.Seq).ToListAsync(ct);
+        var fromDrafts = request.FromDrafts;
         foreach (var seq in seqs)
         {
             ct.ThrowIfCancellationRequested();
-            var (issuanceId, refusal, numbers) = await RunCountedAsync(request.Id, request.RequestedBy, request.Document, seq, run.Attempt, ct);
+            var (issuanceId, refusal, numbers) = await RunCountedAsync(request.Id, request.RequestedBy, request.Document, fromDrafts, seq, run.Attempt, ct);
             db.ChangeTracker.Clear();
             // Written only while the unit is still pending: an issued unit's commit wrote its own outcome, and a refusal never overwrites
             // it (§3.4.3 item vi, "bookkeeping").
@@ -231,7 +232,7 @@ internal sealed class DraftInvoiceIssuer(
     /// even count the start end the run, as before: the job runs again later.
     /// </summary>
     private async Task<(Guid? Issuance, string? Refusal, IReadOnlyList<(long Number, Guid SeriesId)> Numbers)> RunCountedAsync(
-        Guid requestId, string user, SeriesDocument document, int seq, int attempt, CancellationToken ct)
+        Guid requestId, string user, SeriesDocument document, bool fromDrafts, int seq, int attempt, CancellationToken ct)
     {
         while (true)
         {
@@ -259,7 +260,7 @@ internal sealed class DraftInvoiceIssuer(
 
             try
             {
-                return await RunUnitAsync(requestId, user, document, unit, attempt, ct);
+                return await RunUnitAsync(requestId, user, document, unit, attempt, ct, fromDrafts);
             }
             catch (Exception e) when (e is not IssueFencedException && !ct.IsCancellationRequested)
             {
@@ -272,12 +273,11 @@ internal sealed class DraftInvoiceIssuer(
 
     /// <summary>One Pre-bill. Returns its Issuance, the refusal code (null when issued) and the numbers taken.</summary>
     internal async Task<(Guid? Issuance, string? Refusal, IReadOnlyList<(long Number, Guid SeriesId)> Numbers)> RunUnitAsync(
-        Guid requestId, string user, SeriesDocument document, IssueRequestUnit unit, int attempt, CancellationToken ct)
+        Guid requestId, string user, SeriesDocument document, IssueRequestUnit unit, int attempt, CancellationToken ct, bool fromDrafts = false)
     {
         Guid? issuanceId = null;
         try
         {
-            var fromDrafts = await db.IssueRequests.AsNoTracking().Where(r => r.Id == requestId).Select(r => r.FromDrafts).FirstAsync(ct);
             var started = await StartAsync(requestId, unit, document, fromDrafts, user, attempt, ct);
             if (started.Refusal is { } refused)
             {
@@ -445,12 +445,20 @@ internal sealed class DraftInvoiceIssuer(
         Guid? amountsFrom = null;
         if (fromDrafts)
         {
-            var sources = await db.DraftInvoices.AsNoTracking()
+            var live = await db.DraftInvoices.AsNoTracking()
                 .Where(d => d.PrebillId == prebillId && (d.State == DraftInvoiceState.AwaitingApproval || d.State == DraftInvoiceState.Approved))
-                .Select(d => d.IssuanceId).Distinct().ToListAsync(ct);
+                .Select(d => new { d.IssuanceId, d.State }).ToListAsync(ct);
+            var sources = live.Select(d => d.IssuanceId).Distinct().ToList();
             if (sources.Count != 1)
             {
                 return new(null, "invalid-state");
+            }
+
+            // Unlocked, before the Pre-bill goes Emitindo: a bulk request refuses an unapproved Pre-bill here, without an Issuance or a
+            // trip through Emitindo; the commit checks again under the Drafts' locks and stays the authority.
+            if (live.Any(d => d.State != DraftInvoiceState.Approved) && (await settings.GetAsync(ct)).Boolean(InvoiceSettings.DraftApprovalRequired))
+            {
+                return new(null, DraftNotApproved);
             }
 
             amountsFrom = sources[0];
@@ -703,8 +711,16 @@ internal sealed class DraftInvoiceIssuer(
                 ["summary"] = PaymentTermsCodec.Summary(rule.Terms),
                 ["defaultDays"] = rule.DefaultDays,
             };
+            // The new terms' summary may be longer than the Draft's: the same guard as at the Draft's issue (contacts go first).
+            var json = addressee.ToJsonString();
+            if (json.Length > DraftInvoice.AddresseeMaxLength)
+            {
+                addressee.Remove("contacts");
+                json = addressee.ToJsonString();
+            }
+
             data.Add(new DraftInvoiceData(source, prebill.Id, d.PrebillNumber, d.ArrangementId, d.ClientId, d.OfficeId, d.PayorId, d.PayorPosition, d.PersonId,
-                d.PayorName, d.BillingAttorneyId, issuance.IssueDate, due, null, d.Currency, d.Gross, d.Discounts, d.PayorCurrency, d.PayorRate, addressee.ToJsonString()));
+                d.PayorName, d.BillingAttorneyId, issuance.IssueDate, due, null, d.Currency, d.Gross, d.Discounts, d.PayorCurrency, d.PayorRate, json));
         }
 
         return new Prepared(null, drafts[0].Currency, data);
@@ -755,7 +771,9 @@ internal sealed class DraftInvoiceIssuer(
             await PrebillLocks.DraftsAsync(db, prebillId, ct);
             sourceDrafts = await db.DraftInvoices.Where(d => d.PrebillId == prebillId && d.State != DraftInvoiceState.Canceled && d.State != DraftInvoiceState.Invoiced)
                 .OrderBy(d => d.PayorPosition).ToListAsync(ct);
-            if (sourceDrafts.Count != prepared.Drafts.Count || sourceDrafts.Select(d => d.PayorPosition).Order().SequenceEqual(prepared.Drafts.Select(d => d.PayorPosition).Order()) is false)
+            // Structural, not only by the state machine: every Draft is of the Issuance whose amounts it issues.
+            if (sourceDrafts.Count != prepared.Drafts.Count || sourceDrafts.Any(d => d.IssuanceId != issuance.AmountsIssuanceId)
+                || sourceDrafts.Select(d => d.PayorPosition).Order().SequenceEqual(prepared.Drafts.Select(d => d.PayorPosition).Order()) is false)
             {
                 return new("invalid-state", []);
             }
@@ -777,7 +795,7 @@ internal sealed class DraftInvoiceIssuer(
         // run's chunk of rows waits for this transaction, then finds the Issuance no longer preparing.
         await FenceAsync(issuanceId, attempt, ct);
 
-        if (!await RowsMatchAsync(prebillId, issuance.AmountsId, prepared, ct))
+        if (!await RowsMatchAsync(prebillId, issuance.AmountsId, prepared, ct, everyPayor: issuance.AmountsIssuanceId is not null))
         {
             return new("amounts-mismatch", []);
         }
@@ -837,10 +855,11 @@ internal sealed class DraftInvoiceIssuer(
             var invoices = prepared.Drafts.Select((d, i) => Invoice.Issue(d, numbers[i], seriesOf[i].Prefix, seriesOf[i].Id, seriesOf[i].Kind, user, now)).ToList();
             db.Invoices.AddRange(invoices);
             documents.AddRange(invoices.Select(x => (x.Id, x.Number)));
+            var byPosition = invoices.ToDictionary(x => x.PayorPosition);
             foreach (var draft in sourceDrafts)
             {
                 // Faturada, pointing to its Payor's Invoice (plan step 4d).
-                var replacing = invoices.Single(x => x.PayorPosition == draft.PayorPosition);
+                var replacing = byPosition[draft.PayorPosition];
                 draft.Invoiced(replacing.Id);
                 db.InvoiceEvents.Add(InvoiceEvent.Record(draft.Id, SeriesDocument.Draft, InvoiceEventKind.Invoiced, user, now, null,
                     JsonSerializer.Serialize(new { issuanceId, invoiceId = replacing.Id, number = replacing.Number })));
@@ -943,7 +962,7 @@ internal sealed class DraftInvoiceIssuer(
     /// discount lines equal the Draft's gross and discounts, and there is one rate row per Pre-bill rate. A run that outlived its lease and
     /// wrote over a resumed one's rows is refused here instead of issuing totals its rows don't back (§3.4.2). Four short queries.
     /// </summary>
-    private async Task<bool> RowsMatchAsync(Guid prebillId, Guid issuanceId, Prepared prepared, CancellationToken ct)
+    private async Task<bool> RowsMatchAsync(Guid prebillId, Guid issuanceId, Prepared prepared, CancellationToken ct, bool everyPayor = false)
     {
         var amounts = (await db.IssuanceAmounts.AsNoTracking().Where(a => a.IssuanceId == issuanceId).GroupBy(a => a.PayorPosition)
             .Select(g => new { Position = g.Key, Gross = g.Sum(a => a.Gross), Discounts = g.Sum(a => a.Discounts) }).ToListAsync(ct)).ToDictionary(a => a.Position);
@@ -951,7 +970,10 @@ internal sealed class DraftInvoiceIssuer(
             .Select(g => new { Position = g.Key, Amount = g.Sum(d => d.Amount) }).ToListAsync(ct)).ToDictionary(d => d.Position, d => d.Amount);
         var rates = await db.IssuanceExchangeRates.AsNoTracking().CountAsync(r => r.IssuanceId == issuanceId, ct);
         var expectedRates = await db.PrebillExchangeRates.AsNoTracking().CountAsync(r => r.PrebillId == prebillId, ct);
-        var match = rates == expectedRates && prepared.Drafts.All(d =>
+        // Each issued Payor's totals are its rows'; from Drafts (everyPayor), also no Payor with rows in the Drafts' Issuance is left
+        // without its live Draft.
+        var positions = prepared.Drafts.Select(d => d.PayorPosition).ToHashSet();
+        var match = rates == expectedRates && (!everyPayor || amounts.Keys.All(positions.Contains)) && prepared.Drafts.All(d =>
             (amounts.TryGetValue(d.PayorPosition, out var a) ? (a.Gross, a.Discounts) : (0m, 0m)) == (d.Gross, d.Discounts)
             && lines.GetValueOrDefault(d.PayorPosition) == d.Discounts);
         if (!match)

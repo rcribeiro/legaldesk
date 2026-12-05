@@ -72,7 +72,9 @@ export function DraftInvoicePage() {
     ? m.noIssuePermission
     : d.state !== "Approved" && d.state !== "AwaitingApproval"
       ? m.notIssuable
-      : undefined;
+      : d.issueBlockedBy === "draft-not-approved"
+        ? m["issueError.draft-not-approved"]
+        : undefined;
   async function issueInvoices() {
     const ok = await confirm({
       title: format(m.issueTitle, { prebill: String(d.prebillNumber) }),
