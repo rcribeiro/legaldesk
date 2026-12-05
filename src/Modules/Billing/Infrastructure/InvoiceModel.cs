@@ -24,6 +24,7 @@ internal static class InvoiceModel
         issuance.Property(i => i.State).HasConversion<string>().HasMaxLength(20);
         issuance.Property(i => i.FailureCode).HasMaxLength(Issuance.CodeMaxLength);
         issuance.Property(i => i.CreatedBy).HasMaxLength(200);
+        issuance.Ignore(i => i.DatedAt);
         issuance.HasOne<Prebill>().WithMany().HasForeignKey(i => i.PrebillId).OnDelete(DeleteBehavior.Restrict);
         issuance.HasIndex(i => new { i.PrebillId, i.CreatedAt });
         issuance.HasIndex(i => i.RequestId);
