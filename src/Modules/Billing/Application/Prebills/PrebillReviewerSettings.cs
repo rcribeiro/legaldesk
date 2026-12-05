@@ -1,5 +1,6 @@
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.Configuration.Contracts;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Modules.Billing.Application.Prebills;
 
@@ -10,7 +11,8 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// active and has a User whose Profiles may review (<c>reviewer-not-permitted</c>); a saved one who later loses that shows as a warning
 /// on the settings screen (the screen validates every key) and is skipped at generation.
 /// </summary>
-internal sealed class PrebillReviewerSettings(IProfessionalDirectory professionals, PrebillReviewerRights rights, BillingClock clock) : ITenantSettingsProvider
+internal sealed class PrebillReviewerSettings(
+    IProfessionalDirectory professionals, PrebillReviewerRights rights, BillingClock clock, IServiceProvider services) : ITenantSettingsProvider
 {
     public const string DefaultReviewer = "billing.defaultPrebillReviewerId";
 
@@ -26,6 +28,9 @@ internal sealed class PrebillReviewerSettings(IProfessionalDirectory professiona
     public const string IneligibleMessage =
         "The default pre-bill reviewer can no longer review (inactive, without a user, or without the permission to review pre-bills): choose another in Administration › Settings › Pre-bill review before generating pre-bills.";
 
+    /// <summary>A change that clears a saved <see cref="DefaultReviewer"/>: it can be replaced, never removed (ADR-0060 §3).</summary>
+    public const string NotRemovable = "default-reviewer-not-removable";
+
     public IReadOnlyList<TenantSettingDefinition> Definitions { get; } = [new(DefaultReviewer, TenantSettingType.Id)];
 
     public async Task<IReadOnlyList<ConfigurationProblem>> ValidateAsync(TenantSettingValues values, IReadOnlyCollection<string> keys, CancellationToken ct)
@@ -35,10 +40,15 @@ internal sealed class PrebillReviewerSettings(IProfessionalDirectory professiona
             return [];
         }
 
-        // Required before the first batch and never cleared after (review of #343): a change that sends no Professional is refused.
+        // Required before the first batch and never cleared after (review of #343). Unset and never set: the "required" warning the
+        // settings screen shows. A change clearing the published one: refused as not removable. The published values come from the
+        // configuration service that is validating (resolved here, not injected, since it depends on the providers).
         if (values.Id(DefaultReviewer) is not { } id)
         {
-            return [new($"settings.{DefaultReviewer}", Required, "Choose the default pre-bill reviewer: it can be replaced, not removed.")];
+            var published = await services.GetRequiredService<ITenantSettings>().GetAsync(ct);
+            return published.Id(DefaultReviewer) is null
+                ? [new($"settings.{DefaultReviewer}", Required, "Choose the default pre-bill reviewer before the first pre-bill batch.")]
+                : [new($"settings.{DefaultReviewer}", NotRemovable, "The default pre-bill reviewer can be replaced, not removed.")];
         }
 
         return await EligibilityAsync(id, ct) switch

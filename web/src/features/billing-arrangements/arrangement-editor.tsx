@@ -57,6 +57,8 @@ import {
 } from "./discount-rows";
 import { DiscountsEditor, PresentationEditor } from "./discounts-editor";
 import { PayorsEditor, type PayorRow } from "./payors-editor";
+import { PrebillReviewersEditor } from "./prebill-reviewers-editor";
+import { prebillReviewersMessages } from "./prebill-reviewers-messages";
 import { firmMonth } from "./firm-month";
 import { ArrangementPaymentTerms } from "./arrangement-payment-terms";
 import { PaymentTermsArrangement } from "./payment-terms-calendar";
@@ -153,6 +155,7 @@ export function ArrangementEditor() {
   const { can } = useAccess();
   const { m: am } = useI18n(accessMessages);
   const { m, locale, date, dateTime, format, number } = useI18n(billingMessages);
+  const { m: rm } = useI18n(prebillReviewersMessages);
   const { m: ptm } = useI18n(paymentTermsMessages);
   const { m: pm } = useI18n(problemMessages);
   const canEdit = can("billing-arrangements.edit");
@@ -228,6 +231,7 @@ export function ArrangementEditor() {
       presentation: m.presentation,
       payors: m.payors,
       invoiceContacts: m.invoiceContacts,
+      prebillReviewers: rm.title,
     },
     kinds: {
       Fees: m["kind.Fees"],
@@ -857,6 +861,18 @@ export function ArrangementEditor() {
             }}
           />
         </div>
+      )}
+
+      {loaded && (
+        <PrebillReviewersEditor
+          arrangementId={loaded.id}
+          canEdit={canEdit}
+          onSaved={(text) => {
+            setBanner({ kind: "ok", text });
+            setRefresh((n) => n + 1);
+            void api.get<Arrangement>(`/api/billing-arrangements/${loaded.id}`).then((r) => r.ok && show(r.data));
+          }}
+        />
       )}
 
       {loaded && (

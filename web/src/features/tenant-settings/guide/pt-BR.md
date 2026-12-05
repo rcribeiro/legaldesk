@@ -95,7 +95,7 @@ Num escritório que usava o SISJURI, os dois vieram das preferências do SISJURI
 
 ## Revisão de pré-faturas
 
-O **revisor padrão de pré-faturas** revisa o caso de uma pré-fatura quando ninguém mais pode revisá-lo. Na geração, cada caso vai para o primeiro que pode revisar pré-faturas, nesta ordem: o revisor do caso, o sócio responsável e os outros revisores do caso; o caso pai (para um caso filho); o sócio responsável do cliente; e, por último, este revisor padrão. Só aparecem para escolha profissionais ativos com usuário cujo perfil tem **Revisar pré-faturas dos meus casos** ou **Revisar qualquer pré-fatura**.
+O **revisor padrão de pré-faturas** revisa o caso de uma pré-fatura quando ninguém mais pode revisá-lo. Na geração, cada caso vai para o primeiro que pode revisar pré-faturas, nesta ordem: o revisor do caso, o sócio responsável e os outros revisores do caso; o caso pai (para um caso filho); os revisores da pré-fatura da regra de faturamento; o sócio responsável do cliente; e, por último, este revisor padrão. Só aparecem para escolha profissionais ativos com usuário cujo perfil tem **Revisar pré-faturas dos meus casos** ou **Revisar qualquer pré-fatura**.
 
 **É obrigatório antes da primeira pré-fatura.** Enquanto não estiver definido, a geração de pré-faturas é recusada, com uma mensagem que traz aqui. Assim nenhum caso fica sem alguém que possa revisá-lo. Ele pode ser trocado, mas não removido. Se o revisor padrão perder a permissão ou sair do escritório, ele continua salvo e a tela mostra um aviso, mas ele passa a contar como não definido: a geração de pré-faturas é recusada até você escolher outro.
 

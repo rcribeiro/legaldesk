@@ -214,6 +214,15 @@ O escritório nunca deve perder faturamento porque um caso ficou sem regra. Por 
 
 Use **Inativar**, informe o **último mês** que a regra fatura e o motivo. A abrangência termina nesse mês; lançamentos de meses seguintes precisam de outra regra. **Ativar** de novo não reabre a abrangência encerrada.
 
+## Revisores da pré-fatura
+
+Na pré-fatura, cada caso é revisado pelo fluxo do próprio caso: o revisor do caso, o sócio responsável e os outros revisores, só os que podem revisar pré-faturas. Quando ninguém do caso pode (nem do caso pai, para um caso filho), o caso vai para os **revisores da pré-fatura** desta regra, na ordem da lista. Eles **substituem** o fluxo do caso; não são uma revisão final depois dele. Sem ninguém aqui que possa revisar, o caso vai para o sócio responsável do cliente e, por último, para o revisor padrão do escritório (Configurações › Revisão de pré-faturas).
+
+- Até 10 profissionais ativos cujo perfil tem **Revisar pré-faturas dos meus casos** ou **Revisar qualquer pré-fatura**; a busca só mostra esses.
+- Mude a ordem com as setas e clique em **Salvar revisores**. A lista é salva à parte do resto da regra, e a mudança entra no histórico.
+- Quem perder a permissão ou sair do escritório continua na lista com o aviso **Não pode revisar pré-faturas** e é pulado na geração: tire-o ou troque-o.
+- Vale para as próximas pré-faturas; as que já estão em revisão mantêm o fluxo com que foram geradas.
+
 ## Histórico
 
 Toda alteração fica registrada na regra, com quem, quando, o motivo (quando pedido) e os valores antes e depois, uma alteração por linha e no idioma da tela: dados da regra ("Nome: … → …"), pagadores com seus percentuais e abrangência pelo código do caso, com o desconto do caso quando houver ("Honorários do caso 63/2: sem cobertura → a partir de 11/2026"). Alterações registradas antes deste formato aparecem como foram gravadas.

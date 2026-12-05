@@ -346,13 +346,66 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
             var settings = scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Configuration.Contracts.ITenantSettings>();
             await settings.GetAsync(ct); // cached, as on a unit that already read its settings
             var flows = scope.ServiceProvider.GetRequiredService<PrebillReviewerFlows>();
+            var arrangement = Guid.Parse((string)(await s.Admin.OwnArrangementAsync(s.M1, ct))["id"]!); // its list is empty: read, then the Client
             var sections = new[] { s.M1, s.M2, s.M3, m4 }.Select((m, i) => PrebillMatter.Create(prebill, Guid.Parse(m), i + 1, 0m, 0m, 0m, 0, 0, DateTimeOffset.UtcNow)).ToList();
             // The Matters' summaries are read, as on a unit whose emission already read them (the sections' names reuse that read).
             await scope.ServiceProvider.GetRequiredService<UnitMatterSummaries>().GetAsync([.. sections.Select(x => x.MatterId)], ct);
             await QueryBudgets.MeasuredWorkAsync("Pre-bill reviewer resolution, per Pre-bill",
-                async () => Assert.Equal(0, await flows.AssignAsync(prebill, client, sections, new DateOnly(2026, 10, 31), ct)));
+                async () => Assert.Equal(0, await flows.AssignAsync(prebill, arrangement, client, sections, new DateOnly(2026, 10, 31), ct)));
             Assert.Equal([ReviewerOrigin.Matter, ReviewerOrigin.Client, ReviewerOrigin.Matter, ReviewerOrigin.ParentMatter], sections.Select(x => x.ReviewerOrigin));
         }
+    }
+
+    /// <summary>
+    /// ADR-0060 §2.3 and §4 (Q2): the arrangement's Pre-bill Reviewers take only people who may review, in order; a section whose route
+    /// gives nobody (M2: Bruno, an Advogado) goes to that list before the Client's Responsible Partner, replacing the route.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task A_section_whose_route_cannot_review_goes_to_the_arrangements_reviewers()
+    {
+        var s = await SetupAsync("pr_reviewer_arrangement", lawyersReview: false);
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var arrangement = (string)(await s.Admin.OwnArrangementAsync(s.M1, ct))["id"]!;
+        var path = $"/api/billing-arrangements/{arrangement}/prebill-reviewers";
+        var empty = (await s.Admin.GetFromJsonAsync<JsonObject>(path, ct))!;
+        Assert.Empty(empty["reviewers"]!.AsArray());
+        var version = (int)empty["version"]!;
+
+        async Task<List<string>> RefusedAsync(params string[] ids)
+        {
+            var response = await s.Admin.PutAsJsonAsync(path, new { version, professionalIds = ids }, ct);
+            Assert.Equal((HttpStatusCode)422, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<JsonObject>(ct))!["problems"]!.AsArray().Select(p => (string)p!["code"]!).ToList();
+        }
+
+        Assert.Equal([PrebillReviewerRights.NotPermitted], await RefusedAsync(s.Marina, s.Bruno));
+        Assert.Equal(["duplicate-reviewer"], await RefusedAsync(s.Marina, s.Marina));
+        Assert.Contains("too-many-reviewers", await RefusedAsync(Enumerable.Repeat(s.Marina, 11).ToArray()));
+        Assert.Equal(["not-found"], await RefusedAsync(Guid.NewGuid().ToString()));
+
+        var saved = await PostLikePutAsync(s.Admin, path, new { version, professionalIds = new[] { s.Diego, s.Marina } }, ct);
+        Assert.Equal([s.Diego, s.Marina], saved["reviewers"]!.AsArray().Select(r => (string)r!["professionalId"]!));
+        Assert.True((int)saved["version"]! > version);
+        Assert.Equal(HttpStatusCode.Conflict, (await s.Admin.PutAsJsonAsync(path, new { version, professionalIds = new[] { s.Marina } }, ct)).StatusCode);
+
+        var prebill = await GenerateAsync(s);
+        var m2 = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters/{s.M2}", ct))!;
+        Assert.Equal("Arrangement", (string)m2["reviewerOrigin"]!);
+        Assert.Equal([s.Diego, s.Marina], m2["flow"]!.AsArray().Select(f => (string)f!["professionalId"]!));
+        Assert.Equal("Matter", (string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters/{s.M1}", ct))!["reviewerOrigin"]!);
+
+        // Marina loses the Permission: she stays on the list, marked (ADR-0060 §5).
+        await WorkGroupTeam.ChangeAsync(s.Admin, BuiltInProfiles.Coordinator, [Permissions.PrebillsView], [Permissions.PrebillsReviewOwn], ct);
+        var marked = (await s.Admin.GetFromJsonAsync<JsonObject>(path, ct))!["reviewers"]!.AsArray();
+        Assert.Equal([true, false], marked.Select(r => (bool)r!["mayReview"]!));
+    }
+
+    private static async Task<JsonObject> PostLikePutAsync(HttpClient client, string path, object body, CancellationToken ct)
+    {
+        var response = await client.PutAsJsonAsync(path, body, ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<JsonObject>(ct))!;
     }
 
     /// <summary>
@@ -406,7 +459,7 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
         await PostAsync(admin, "/api/prebill-batches", new { arrangementIds = new[] { Guid.NewGuid() }, feesTo = "2026-10-31" }, HttpStatusCode.Accepted);
 
         // Once set it can be replaced, never cleared.
-        Assert.Equal(PrebillReviewerSettings.Required, await RefusedAsync(null!));
+        Assert.Equal(PrebillReviewerSettings.NotRemovable, await RefusedAsync(null!));
 
         // A default who can no longer review (here an Advogado now) counts as none: batches are refused up front, with the reason.
         await WorkGroupTeam.GiveAsync(admin, BuiltInProfiles.Lawyer, [PrebillDefaultReviewer.Login], ct);
@@ -699,19 +752,22 @@ public sealed class PrebillSectionReviewApiTests(DatabaseFixture database)
     [Fact]
     public void Resolution_takes_the_first_source_with_someone_who_may_review()
     {
-        // ADR-0060 §2 and Q4: the Matter's route, its parent's, the Client's Responsible Partner, the firm default, nobody.
+        // ADR-0060 §2, Q2 and Q4: the Matter's route, its parent's, the arrangement's list (in order, replacing the route), the Client's
+        // Responsible Partner, the firm default, nobody.
         Guid lawyer = Guid.NewGuid(), partner = Guid.NewGuid(), parentReviewer = Guid.NewGuid(), clientPartner = Guid.NewGuid(), firm = Guid.NewGuid();
         var parent = new MatterReviewers(Guid.NewGuid(), "0001", Guid.NewGuid(), lawyer, parentReviewer, []);
         var child = new MatterReviewers(Guid.NewGuid(), "0001-01", parent.ClientId, lawyer, null, [lawyer], parent.MatterId);
         var routes = new Dictionary<Guid, MatterReviewers> { [parent.MatterId] = parent, [child.MatterId] = child };
         Func<IEnumerable<Guid>, List<Guid>> Who(params Guid[] may) => c => c.Where(may.Contains).ToList();
 
-        Assert.Equal((partner.ToString(), ReviewerOrigin.Matter), Flatten(PrebillReviewerFlows.Resolve(child with { ResponsiblePartnerId = partner }, routes, clientPartner, firm, Who(partner, parentReviewer, clientPartner, firm))));
-        Assert.Equal((parentReviewer.ToString(), ReviewerOrigin.ParentMatter), Flatten(PrebillReviewerFlows.Resolve(child, routes, clientPartner, firm, Who(parentReviewer, clientPartner, firm))));
-        Assert.Equal((clientPartner.ToString(), ReviewerOrigin.Client), Flatten(PrebillReviewerFlows.Resolve(child, routes, clientPartner, firm, Who(clientPartner, firm))));
-        Assert.Equal((firm.ToString(), ReviewerOrigin.FirmDefault), Flatten(PrebillReviewerFlows.Resolve(child, routes, clientPartner, firm, Who(firm))));
-        Assert.Equal((firm.ToString(), ReviewerOrigin.FirmDefault), Flatten(PrebillReviewerFlows.Resolve(null, routes, null, firm, Who(firm))));
-        Assert.Equal(("", ReviewerOrigin.None), Flatten(PrebillReviewerFlows.Resolve(child, routes, clientPartner, firm, Who())));
+        Assert.Equal((partner.ToString(), ReviewerOrigin.Matter), Flatten(PrebillReviewerFlows.Resolve(child with { ResponsiblePartnerId = partner }, routes, [], clientPartner, firm, Who(partner, parentReviewer, clientPartner, firm))));
+        Assert.Equal((parentReviewer.ToString(), ReviewerOrigin.ParentMatter), Flatten(PrebillReviewerFlows.Resolve(child, routes, [], clientPartner, firm, Who(parentReviewer, clientPartner, firm))));
+        Guid listFirst = Guid.NewGuid(), listSecond = Guid.NewGuid();
+        Assert.Equal(($"{listSecond},{listFirst}", ReviewerOrigin.Arrangement), Flatten(PrebillReviewerFlows.Resolve(child, routes, [lawyer, listSecond, listFirst], clientPartner, firm, Who(listFirst, listSecond, clientPartner, firm))));
+        Assert.Equal((clientPartner.ToString(), ReviewerOrigin.Client), Flatten(PrebillReviewerFlows.Resolve(child, routes, [], clientPartner, firm, Who(clientPartner, firm))));
+        Assert.Equal((firm.ToString(), ReviewerOrigin.FirmDefault), Flatten(PrebillReviewerFlows.Resolve(child, routes, [], clientPartner, firm, Who(firm))));
+        Assert.Equal((firm.ToString(), ReviewerOrigin.FirmDefault), Flatten(PrebillReviewerFlows.Resolve(null, routes, [], null, firm, Who(firm))));
+        Assert.Equal(("", ReviewerOrigin.None), Flatten(PrebillReviewerFlows.Resolve(child, routes, [], clientPartner, firm, Who())));
 
         static (string, ReviewerOrigin) Flatten((List<Guid> Flow, ReviewerOrigin Origin) r) => (string.Join(',', r.Flow), r.Origin);
     }

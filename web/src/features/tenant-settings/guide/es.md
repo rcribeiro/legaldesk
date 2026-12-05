@@ -95,7 +95,7 @@ En un estudio que usaba SISJURI, ambos vinieron de las preferencias de SISJURI (
 
 ## Revisión de prefacturas
 
-El **revisor predeterminado de prefacturas** revisa el asunto de una prefactura cuando nadie más puede revisarlo. Al generar, cada asunto va al primero que puede revisar prefacturas, en este orden: el revisor del asunto, el socio responsable y los otros revisores del asunto; el asunto padre (para un asunto hijo); el socio responsable del cliente; y, por último, este revisor predeterminado. Solo se pueden elegir profesionales activos con usuario cuyo perfil tiene **Revisar mis asuntos en prefacturas** o **Revisar cualquier prefactura**.
+El **revisor predeterminado de prefacturas** revisa el asunto de una prefactura cuando nadie más puede revisarlo. Al generar, cada asunto va al primero que puede revisar prefacturas, en este orden: el revisor del asunto, el socio responsable y los otros revisores del asunto; el asunto padre (para un asunto hijo); los revisores de la prefactura del acuerdo de facturación; el socio responsable del cliente; y, por último, este revisor predeterminado. Solo se pueden elegir profesionales activos con usuario cuyo perfil tiene **Revisar mis asuntos en prefacturas** o **Revisar cualquier prefactura**.
 
 **Es obligatorio antes de la primera prefactura.** Mientras no esté definido, la generación de prefacturas se rechaza, con un mensaje que trae aquí. Así ningún asunto queda sin alguien que pueda revisarlo. Se puede cambiar, pero no quitar. Si el revisor predeterminado pierde el permiso o deja el estudio, sigue guardado y la pantalla muestra un aviso, pero cuenta como no definido: la generación de prefacturas se rechaza hasta que elijas a otro.
 
