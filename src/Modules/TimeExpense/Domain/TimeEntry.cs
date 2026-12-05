@@ -137,6 +137,12 @@ public sealed class TimeEntry : IVersioned
     public bool OnPreBill { get; private set; }
 
     /// <summary>
+    /// The Invoice that billed it (docs/specs/invoices.md §3.4 step 7, §6: SISJURI <c>TIME_SHEET_FATURA</c>): the first by number of the
+    /// Issuance, set with <see cref="BillingStatus.Billed"/> by the item-status consumer and cleared when an Invoice cancel takes it back.
+    /// </summary>
+    public Guid? InvoiceRef { get; private set; }
+
+    /// <summary>
     /// A billed, written-off, reviewed or pre-billed entry can't be changed or deleted here, nor change approval. The one seam
     /// Billing's states reach: when Pre-bills and write-offs are built, they set these fields and every rule follows.
     /// </summary>

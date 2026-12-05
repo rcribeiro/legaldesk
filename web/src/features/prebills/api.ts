@@ -481,6 +481,8 @@ export type Prebill = {
   cancelReason: string | null;
   version: number;
   sectionStates: SectionCounts | null;
+  /** docs/specs/invoices.md §3.4.1: the entries' status after an act; `progress` (0-99) while `done` < `generation`. */
+  itemStatus?: { generation: number; done: number; progress: number | null } | null;
 };
 
 export type PrebillLine = {

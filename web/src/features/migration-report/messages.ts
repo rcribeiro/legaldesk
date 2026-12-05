@@ -125,6 +125,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:series-overlap": "Séries de faturas com faixas sobrepostas",
     "divergence:series-overlap.help":
       "Duas séries de faturas deste escritório (escritório/tipo/tipo ao lado) têm faixas de números que se sobrepõem, em geral uma faixa do sistema anterior e uma série criada aqui. Foram trazidas como estão. Antes de emitir faturas, informe, na série que começa antes, um último número permitido abaixo do primeiro número da outra, em Administração › Séries de faturas, onde aparecem marcadas como Faixa sobreposta.",
+    "divergence:legacy-month-closing-dates": "Faturas datadas pelo fechamento do mês",
+    "divergence:legacy-month-closing-dates.help":
+      "O sistema anterior usa o fechamento do mês para datar as faturas (preferência UTILFECHAMENTOFAT ligada): ele as datava no último dia do mês de faturamento mais antigo ainda aberto. Aqui as faturas levam a data do dia em que são emitidas. Feche no sistema anterior os meses já faturados antes da virada, e combine com o escritório se as faturas devem levar a data do dia.",
     "divergence:legacy-invoice-future-dated": "Faturas com data de emissão futura",
     "divergence:legacy-invoice-future-dated.help":
       "Este escritório (código ao lado) tem faturas no sistema anterior com data de emissão depois do dia da migração. Elas foram trazidas como estão, mas não contam como a última data da série: as primeiras faturas emitidas aqui levam a data do dia. Confira a data dessas faturas no sistema anterior.",
@@ -653,6 +656,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:series-overlap": "Invoice number series with overlapping ranges",
     "divergence:series-overlap.help":
       "Two invoice number series of this office (office/kind/kind beside) have number ranges that overlap, usually a range from the previous system and a series created here. They were brought over as they are. Before issuing invoices, give the series that starts first a last number allowed below the other one's first number, under Administration › Invoice number series, where they are marked Overlapping range.",
+    "divergence:legacy-month-closing-dates": "Invoices dated by the month-end close",
+    "divergence:legacy-month-closing-dates.help":
+      "The previous system uses its month-end close to date invoices (preference UTILFECHAMENTOFAT on): it dated them on the last day of the oldest billing month still open. Here invoices take the date of the day they are issued. Close the months already billed in the previous system before the cutover, and agree with the firm that invoices take the day's date.",
     "divergence:legacy-invoice-future-dated": "Invoices with a future issue date",
     "divergence:legacy-invoice-future-dated.help":
       "This office (code beside) has invoices in the previous system with an issue date after the day of the migration. They were brought over as they are, but they don't count as the series' latest date: the first invoices issued here take that day's date. Check those invoices' dates in the previous system.",
@@ -1186,6 +1192,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:series-overlap": "Series de facturas con rangos superpuestos",
     "divergence:series-overlap.help":
       "Dos series de facturas de esta oficina (oficina/tipo/tipo al lado) tienen rangos de números que se superponen, por lo general un rango del sistema anterior y una serie creada aquí. Se trajeron tal como estaban. Antes de emitir facturas, indica en la serie que empieza antes un último número permitido menor que el primer número de la otra, en Administración › Series de facturas, donde aparecen marcadas como Rango superpuesto.",
+    "divergence:legacy-month-closing-dates": "Facturas fechadas por el cierre del mes",
+    "divergence:legacy-month-closing-dates.help":
+      "El sistema anterior usa el cierre del mes para fechar las facturas (preferencia UTILFECHAMENTOFAT activada): las fechaba el último día del mes de facturación más antiguo aún abierto. Aquí las facturas llevan la fecha del día en que se emiten. Cierra en el sistema anterior los meses ya facturados antes de la migración, y acuerda con la oficina que las facturas lleven la fecha del día.",
     "divergence:legacy-invoice-future-dated": "Facturas con fecha de emisión futura",
     "divergence:legacy-invoice-future-dated.help":
       "Esta oficina (código al lado) tiene facturas en el sistema anterior con fecha de emisión posterior al día de la migración. Se trajeron tal como están, pero no cuentan como la última fecha de la serie: las primeras facturas emitidas aquí llevan la fecha del día. Revisa la fecha de esas facturas en el sistema anterior.",

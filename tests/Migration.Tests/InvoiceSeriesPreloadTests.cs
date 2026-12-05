@@ -38,6 +38,7 @@ public sealed class InvoiceSeriesPreloadTests(DatabaseFixture database, LegacyOr
         Assert.Contains(entity.Warnings, w => w.Code == "reserved-range-invalid" && w.LegacyId == "2/9700/9600");
         Assert.Single(entity.Warnings, w => w.Code == "reserved-range-overlap" && w.LegacyId == "2/9590/9610");
         Assert.Single(entity.Warnings, w => w.Code == "legacy-invoice-future-dated" && w.LegacyId == "2");
+        Assert.Single(entity.Warnings, w => w.Code == "legacy-month-closing-dates" && w.LegacyId == "UTILFECHAMENTOFAT");
         Assert.DoesNotContain(entity.Warnings, w => w.Code == "series-overlap" && w.LegacyId.StartsWith("2/", StringComparison.Ordinal));
 
         // Office 2's series only (07-invoice-numbering-synthetic.sql): other synthetic files number office 1 for their own steps.

@@ -2730,6 +2730,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("item_kinds");
 
+                    b.Property<int>("ItemStatusDone")
+                        .HasColumnType("integer")
+                        .HasColumnName("item_status_done");
+
+                    b.Property<int>("ItemStatusGeneration")
+                        .HasColumnType("integer")
+                        .HasColumnName("item_status_generation");
+
                     b.Property<int>("LineCount")
                         .HasColumnType("integer")
                         .HasColumnName("line_count");

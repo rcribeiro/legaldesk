@@ -106,6 +106,8 @@ export const prebillMessages = defineMessages({
     expenses: "Despesas",
     valuesChanged: "Valores mudaram desde a geração: {amount}",
     valuesChangedNoAmount: "Valores mudaram desde a geração.",
+    itemsMarking:
+      "Os lançamentos desta pré-fatura estão sendo marcados como faturados ({progress}%). Isso leva alguns minutos nas pré-faturas grandes; a página se atualiza sozinha.",
     valuesChangedHelp:
       "O valor-hora de algum lançamento mudou depois que esta pré-fatura foi gerada. A pré-fatura não muda sozinha: para usar os valores novos, cancele-a e gere de novo.",
     regenerate: "Cancelar e gerar de novo",
@@ -415,6 +417,8 @@ export const prebillMessages = defineMessages({
     expenses: "Expenses",
     valuesChanged: "Values changed since generated: {amount}",
     valuesChangedNoAmount: "Values changed since generated.",
+    itemsMarking:
+      "This pre-bill's entries are being marked as billed ({progress}%). On large pre-bills this takes a few minutes; the page refreshes by itself.",
     valuesChangedHelp:
       "A time entry's rate changed after this pre-bill was generated. The pre-bill doesn't change on its own: to use the new values, cancel it and generate it again.",
     regenerate: "Cancel and generate again",
@@ -725,6 +729,8 @@ export const prebillMessages = defineMessages({
     expenses: "Gastos",
     valuesChanged: "Los valores cambiaron desde la generación: {amount}",
     valuesChangedNoAmount: "Los valores cambiaron desde la generación.",
+    itemsMarking:
+      "Los registros de esta prefactura se están marcando como facturados ({progress}%). En prefacturas grandes tarda unos minutos; la página se actualiza sola.",
     valuesChangedHelp:
       "La tarifa de algún registro cambió después de generar esta prefactura. La prefactura no cambia sola: para usar los valores nuevos, cancélala y genérala de nuevo.",
     regenerate: "Cancelar y generar de nuevo",

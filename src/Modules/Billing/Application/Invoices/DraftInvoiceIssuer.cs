@@ -2,12 +2,14 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LegalDesk.Modules.Billing.Application.Prebills;
+using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Jobs.Contracts;
+using LegalDesk.Platform.Messaging.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -60,6 +62,9 @@ internal sealed class DraftInvoiceIssuer(
 
     /// <summary>A unit started more than <see cref="IssueRequestUnit.MaxAttempts"/> times, each ending in a technical failure.</summary>
     public const string Failed = "failed";
+
+    /// <summary>The previous act's item-status generation is still being applied to the Pre-bill's Time Entries (§3.4.1).</summary>
+    public const string ItemsStillMarking = "items-still-marking";
 
     /// <summary>
     /// The office's other series already used the number this series gives next (two series of one office whose ranges overlap, e.g.
@@ -298,7 +303,7 @@ internal sealed class DraftInvoiceIssuer(
                     && IssueDateRule.MayRedate(document, committed.DatedOn!.Value, target))
                 {
                     // Past midnight since the start, or the series already numbered a later day: dated forward and materialised again,
-                    // due dates included (§3.4.3 item ii); an Invoice never into another month (IssueDateRule, provisional).
+                    // due dates included (§3.4.3 item ii); an Invoice never into another month (IssueDateRule, §7 Q1).
                     await RedateAsync(unit.PrebillId, startedId, target, attempt, ct);
                     continue;
                 }
@@ -380,7 +385,7 @@ internal sealed class DraftInvoiceIssuer(
             if (resumedOn > resumed.IssueDate && !IssueDateRule.MayRedate(document, resumed.IssueDate, resumedOn))
             {
                 // An Invoice resumed in the next month: refused here, before its rows are written again only for the commit to refuse
-                // it (IssueDateRule, provisional); the caller fails it, no number kept.
+                // it (IssueDateRule, §7 Q1); the caller fails it, no number kept.
                 await transaction.CommitAsync(ct);
                 return new(resumed.Id, IssueDateChanged);
             }
@@ -639,6 +644,13 @@ internal sealed class DraftInvoiceIssuer(
             return new("invalid-state", []);
         }
 
+        // The previous act's item status must be applied before this one starts the next generation (§3.4.1). Nothing issues a Pre-bill
+        // twice today, so this only guards the order once the Invoice cancels (step 7) start generations of their own.
+        if (prebill.ItemsMarking)
+        {
+            return new(ItemsStillMarking, []);
+        }
+
         await PrebillLocks.SectionsAsync(db, prebillId, await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == prebillId).Select(s => s.Position).ToListAsync(ct), ct);
         await PrebillLocks.TotalsAsync(db, prebillId, ct);
         if (await db.PrebillTotals.AsNoTracking().AnyAsync(t => t.PrebillId == prebillId && t.RespreadGeneration != t.CleanGeneration, ct))
@@ -712,6 +724,12 @@ internal sealed class DraftInvoiceIssuer(
             documents.AddRange(invoices.Select(x => (x.Id, x.Number)));
             await InvoicedEffectsAsync(prebill, user, now, ct);
             prebill.InvoicesIssued();
+            // Its Time Entries → Billed after the commit, by Time & Expense (§3.4 step 7, §3.4.1): the next generation and its message,
+            // in this transaction. They point to the Issuance's first Invoice by number (SISJURI TIME_SHEET_FATURA keeps one per Payor).
+            var generation = prebill.StartItemStatus();
+            var first = invoices.MinBy(x => x.Number)!;
+            db.Outbox.Add(OutboxMessage.Create(PrebillItemStatus.Kind,
+                new PrebillItemStatus(prebillId, generation, PrebillItemTargets.Billed, first.Id).ToJson(), now));
         }
         else
         {

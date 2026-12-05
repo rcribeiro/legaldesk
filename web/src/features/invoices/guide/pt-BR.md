@@ -4,7 +4,7 @@ A **fatura** é o documento de cobrança do escritório. Cada fatura vem de uma 
 
 ## Lista de faturas
 
-As abas separam as faturas por situação, cada uma com sua contagem: **Emitidas**, **Canceladas** e **Todas**. Acima da lista, os **totais da aba** somam as faturas da aba e dos filtros escolhidos, um total por moeda: o valor líquido e, abaixo, os honorários brutos e os descontos. Quando os filtros encontram mais de 50.000 faturas, as contagens aparecem como "50.000+" e a tela pede um filtro (por exemplo, pela data de emissão) antes de mostrar os totais.
+As abas separam as faturas por situação, cada uma com sua contagem: **Emitidas**, **Canceladas** e **Todas**. Acima da lista, os **totais da aba** somam as faturas da aba e dos filtros escolhidos, um total por moeda: o valor líquido e, abaixo, os honorários brutos e os descontos. Quando os filtros encontram mais de 50.000 faturas, **Todas** mostra "50.000+", as outras abas ficam sem contagem e a tela pede um filtro (por exemplo, pela data de emissão) antes de mostrar os totais.
 
 Em **Filtro avançado**, filtre por número, tipo de série, escritório de faturamento, cliente, regra de faturamento, responsável pelo faturamento, emissão, vencimento, moeda, valores, situação ou número da pré-fatura. Os filtros aparecem como etiquetas e ficam no endereço da página. Clique em **Número**, **Emissão** ou **Vencimento** para ordenar; a lista começa pelas faturas mais recentes. **Exportar** baixa todas as faturas da aba aberta, com os mesmos filtros e a mesma ordem.
 
