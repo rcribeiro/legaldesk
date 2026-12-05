@@ -1232,8 +1232,9 @@ export function LinesGrid({
           </span>
         ),
         narrative: (
-          <span className="w-full text-right font-normal text-muted-foreground" title={g.totalsHint}>
-            {g.totalsHint}
+          <span className="w-full truncate text-right font-normal text-muted-foreground" title={g.totalsHint}>
+            {/* With the panel beside the grid the Descrição column narrows: the short label fits it, the full one is the tooltip. */}
+            {fit >= 3 ? g.totalsHintShort : g.totalsHint}
           </span>
         ),
         billable: <span data-testid="grid-totals-billable">{hours(summaryData.minutes)}</span>,

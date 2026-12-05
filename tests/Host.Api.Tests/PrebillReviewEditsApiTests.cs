@@ -436,6 +436,17 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         var (first, _) = await TwoLinesAsync(s.Admin, prebill, s.M1);
         var number = (long)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["number"]!;
 
+        // Before the Pre-bill, the entry was transferred from M2 to M1 in time review (a row as TimeEntryService writes it), so a page
+        // names a Matter too: the read the budget's worst case needs.
+        await using (var scope = s.Scope())
+        {
+            var te = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
+            var entryId = (await LineAsync(s, first)).SourceId;
+            te.TimeEntryApprovalChanges.Add(TimeEntryApprovalChange.OfBilling(entryId, "transfer", ApprovalStatus.Approved,
+                [new FieldChange("matterId", Guid.Parse(s.M2), Guid.Parse(s.M1))], null, "lucas.coordinator", DateTimeOffset.UtcNow, ReviewKind.Quality));
+            await te.SaveChangesAsync(ct);
+        }
+
         await ReviewAsync(carla, prebill, new { action = "set-billable-time", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), minutes = 30 }, HttpStatusCode.OK);
         await ReviewAsync(diego, prebill, new { action = "set-billed-as", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), professionalId = s.Carla }, HttpStatusCode.OK);
         await ReviewAsync(diego, prebill, new { action = "set-activity-type", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), activityTypeId = s.Courtesy }, HttpStatusCode.OK);
@@ -463,10 +474,17 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         // Who made each change shows by name when they are a Professional (Carla and Diego are).
         Assert.Equal(["Carla Fictícia", "Diego Fictício"], items.Select(i => (string)i!["changedByName"]!));
 
-        // The worst page for the budget: Carla (visibility through her section) reading the four acts at once, naming billed-as
-        // Professionals, Activity Types and two Users.
-        var all = (await PageAsync(carla, "?pageSize=4"))["items"]!.AsArray();
-        Assert.Equal(["edit-narrative", "set-activity-type", "set-billed-as", "set-billable-time"], all.Select(i => (string)i!["action"]!));
+        // The worst page for the budget: Bruno, a Section Reviewer without prebills.view (visibility through M2's reviewers: his
+        // Professional, then the Pre-bill's reviewers), reading the four acts and the transfer at once, naming billed-as Professionals,
+        // Activity Types, Users and Matters.
+        var bruno = s.As("bruno.lawyer");
+        await bruno.GetAsync($"/api/prebills/{prebill}", ct).OkAsync(ct); // his first request records him as a User; not this endpoint's work
+        var all = (await PageAsync(bruno, "?pageSize=5"))["items"]!.AsArray();
+        Assert.Equal(["edit-narrative", "set-activity-type", "set-billed-as", "set-billable-time", "transfer"], all.Select(i => (string)i!["action"]!));
+        var moved = Assert.Single(all[4]!["changes"]!.AsArray())!;
+        Assert.Equal("matterId", (string)moved["field"]!);
+        Assert.NotNull((string?)moved["beforeLabel"]); // M2's code
+        Assert.NotNull((string?)moved["afterLabel"]); // M1's code
 
         // The next page, by its link: the billed-as change with both names, then the cut.
         var more = await PageAsync(s.Admin, $"?pageSize=2&after={page["next"]}");
