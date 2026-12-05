@@ -18,6 +18,7 @@ import { usePreferences } from "@/shell/preferences-context";
 
 import type { useGridQuery } from "./grid-query";
 import {
+  APPROVAL_STATES,
   BUILT_IN_FILTERS,
   CHANGED_FIELDS,
   freeSlot,
@@ -25,6 +26,7 @@ import {
   MAX_SAVED_FILTERS,
   MAX_SAVED_LENGTH,
   savedFilters,
+  type ApprovalState,
   type ChangedField,
 } from "./line-filter";
 import { lineFilterMessages } from "./line-filter-messages";
@@ -40,6 +42,8 @@ export function LinesFilterBar({
   categories,
   professionals,
   matters,
+  lineFacts,
+  activityTypes,
   openRef,
 }: {
   query: ReturnType<typeof useGridQuery>;
@@ -48,6 +52,9 @@ export function LinesFilterBar({
   professionals: readonly { id: string; initials: string; name: string }[];
   /** Todos os casos: the listed Matters (the "Caso" field); null in one section. */
   matters: readonly { id: string; label: string }[] | null;
+  /** The Pre-bill's lines carry the entry's facts (step 8b2a); false on older Pre-bills, which say why they don't offer them. */
+  lineFacts: boolean;
+  activityTypes: readonly { id: string; name: string }[];
   openRef?: MutableRefObject<(() => void) | null>;
 }) {
   const { m, format } = useI18n(lineFilterMessages);
@@ -76,10 +83,19 @@ export function LinesFilterBar({
           >,
           aboveWorked: m.aboveWorked,
           instruction: m.instruction,
+          workedBy: m.workedBy,
+          activityType: m.activityType,
+          productiveHours: m.productiveHours,
+          billingReviewed: m.billingReviewed,
+          approval: m.approval,
+          approvalStates: Object.fromEntries(APPROVAL_STATES.map((s) => [s, m[`approval.${s}`]])) as Record<
+            ApprovalState,
+            string
+          >,
         },
-        { amounts, categories, professionals, matters },
+        { amounts, categories, professionals, matters, lineFacts, activityTypes },
       ),
-    [m, amounts, categories, professionals, matters],
+    [m, amounts, categories, professionals, matters, lineFacts, activityTypes],
   );
   const saved = savedFilters(preferences.values);
   const slot = freeSlot(preferences.values);
@@ -147,7 +163,13 @@ export function LinesFilterBar({
             <DropdownMenuContent align="start" className="max-w-80">
               <p className="px-2 py-1 text-xs font-semibold text-muted-foreground">{m.builtIn}</p>
               {BUILT_IN_FILTERS.map((f) => (
-                <DropdownMenuItem key={f.id} onSelect={() => apply(f.conditions, f.join)} data-testid="lines-built-in">
+                <DropdownMenuItem
+                  key={f.id}
+                  disabled={f.facts && !lineFacts}
+                  reason={f.facts && !lineFacts ? m.factsMissing : undefined}
+                  onSelect={() => apply(f.conditions, f.join)}
+                  data-testid="lines-built-in"
+                >
                   {m[`builtIn.${f.id}`]}
                 </DropdownMenuItem>
               ))}
@@ -183,6 +205,12 @@ export function LinesFilterBar({
           </DropdownMenu>
         }
       />
+      {!lineFacts && (
+        <span className="flex items-center gap-1 text-muted-foreground" data-testid="lines-facts-missing">
+          <Icon name="info" size="sm" />
+          {m.factsMissing}
+        </span>
+      )}
       <Dialog
         open={naming}
         onOpenChange={setNaming}

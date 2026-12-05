@@ -616,6 +616,102 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         Assert.Equal(1, await Rows("f=instruction:eq:true"));
     }
 
+    /// <summary>
+    /// The line's mirror of its Time Entry's facts (ux-v2 §11 "The Time Entry's facts", step 8b2a) equals the entry after generation,
+    /// after every review act that changes one of them and after the section's Billing Review by Conclude; Time Approval can't change a
+    /// pre-billed entry, so it can't diverge. The new fields filter by the mirror, and a Pre-bill generated before it refuses them.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task The_lines_mirror_their_entries_facts_through_every_act()
+    {
+        var s = await SetupAsync("pr_mirror");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var prebill = await GenerateAsync(s);
+        var carla = s.As("carla.partner");
+        var (first, second) = await TwoLinesAsync(s.Admin, prebill, s.M1);
+        async Task<int> Rows(string filter) =>
+            (int)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/lines/summary?{filter}", ct))!["rows"]!;
+        async Task Act(object body) => await ReviewAsync(carla, prebill, body, HttpStatusCode.OK);
+
+        // Generation: every line carries its entry's facts, and the Pre-bill says so.
+        Assert.Empty(await MirrorDriftAsync(s, prebill));
+        Assert.True((bool)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["lineFacts"]!);
+        Assert.Equal((6, 6, 0, 6), (await Rows($"f=workedBy:in:{s.Worker}"), await Rows($"f=activityType:in:{s.Activity}"),
+            await Rows("f=productiveMinutes:lt:45"), await Rows("f=billingReviewed:eq:false")));
+
+        // Each act that changes a mirrored fact, then the mirror is compared with the entries again.
+        await Act(new { action = "set-activity-type", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), activityTypeId = s.Courtesy });
+        Assert.Empty(await MirrorDriftAsync(s, prebill));
+        await Act(new { action = "set-productive-time", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), minutes = 30 });
+        Assert.Empty(await MirrorDriftAsync(s, prebill));
+        await Act(new { action = "mark-reviewed", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)) });
+        Assert.Empty(await MirrorDriftAsync(s, prebill));
+        Assert.Equal((1, 1, 1, 5), (await Rows($"f=activityType:in:{s.Courtesy}"), await Rows("f=productiveMinutes:lt:45"),
+            await Rows("f=billingReviewed:eq:true"), await Rows("f=billingReviewed:eq:false")));
+        await Act(new { action = "undo-review", lineIds = new[] { second }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)) });
+        Assert.Empty(await MirrorDriftAsync(s, prebill));
+        await Act(new { action = "restore-original", lineIds = new[] { first, second }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)) });
+        Assert.Empty(await MirrorDriftAsync(s, prebill));
+        Assert.Equal(0, await Rows("f=productiveMinutes:lt:45"));
+
+        // Time Approval refuses a pre-billed entry: the copy taken at generation stays true.
+        await using (var scope = s.Scope())
+        {
+            var source = (await LineAsync(s, first)).SourceId;
+            var entry = await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.AsNoTracking().FirstAsync(e => e.Id == source, ct);
+            using var refused = await s.Admin.PostAsJsonAsync($"/api/time-entries/{entry.Id}/approval", new { action = entry.ApprovalStatus == ApprovalStatus.Approved ? "Undo" : "Approve", version = entry.Version }, ct);
+            var text = await refused.Content.ReadAsStringAsync(ct);
+            Assert.False(refused.IsSuccessStatusCode, text);
+            Assert.Contains("entry-locked", text, StringComparison.Ordinal);
+        }
+
+        // Conclude marks the section's entries Reviewed in Time & Expense; the lines' review state follows in the same transaction.
+        await PostOkAsync(carla, $"/api/prebills/{prebill}/sections/{s.M1}/conclude", new { contentVersion = await VersionAsync(s.Admin, prebill, s.M1) });
+        Assert.Empty(await MirrorDriftAsync(s, prebill));
+        Assert.Equal(2, await Rows($"f=billingReviewed:eq:true"));
+        var approved = await Rows("f=approval:in:Approved");
+        Assert.Equal(6, approved + await Rows("f=approval:notIn:Approved"));
+        Assert.Equal(approved, await Rows("f=approval:in:Rejected,Approved"));
+
+        // A Pre-bill generated before the lines kept the facts refuses those fields with a reason (422); the others still filter.
+        await using (var scope = s.Scope())
+        {
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Prebills.Where(p => p.Id == prebill).ExecuteUpdateAsync(u => u.SetProperty(p => p.LineFacts, false), ct);
+        }
+
+        foreach (var url in new[] { $"/api/prebills/{prebill}/lines/summary?f=billingReviewed:eq:false", $"/api/prebills/{prebill}/lines?matterId={s.M1}&f=approval:in:Approved",
+            $"/api/prebills/{prebill}/lines?matterId={s.M1}&sort=productiveMinutes" })
+        {
+            using var old = await s.Admin.GetAsync(url, ct);
+            var text = await old.Content.ReadAsStringAsync(ct);
+            Assert.True(old.StatusCode == HttpStatusCode.UnprocessableEntity && text.Contains(PrebillService.LineFactsMissing, StringComparison.Ordinal), $"{url}: {(int)old.StatusCode} {text}");
+        }
+
+        Assert.Equal(6, await Rows("f=billableMinutes:gt:0"));
+        Assert.Equal("invalid-filter", (string)(await (await s.Admin.GetAsync($"/api/prebills/{prebill}/lines/summary?f=approval:in:Maybe", ct)).Content.ReadFromJsonAsync<JsonObject>(ct))!["problems"]![0]!["code"]!);
+    }
+
+    /// <summary>The time lines whose mirrored facts differ from their Time Entry's (ux-v2 §11, step 8b2a): their entry ids.</summary>
+    private static async Task<List<Guid>> MirrorDriftAsync(Setup s, Guid prebill)
+    {
+        await using var scope = s.Scope();
+        var lines = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().PrebillLines.AsNoTracking()
+            .Where(l => l.PrebillId == prebill && (l.Kind == PrebillLineKind.Time || l.Kind == PrebillLineKind.TimeInFixedFee))
+            .Select(l => new { l.SourceId, l.WorkedById, l.ActivityTypeId, l.ProductiveMinutes, l.ReviewState }).ToListAsync(s.Ct);
+        Assert.NotEmpty(lines);
+        var ids = lines.Select(l => l.SourceId).ToList();
+        var entries = await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.AsNoTracking().Where(e => ids.Contains(e.Id)).ToDictionaryAsync(e => e.Id, s.Ct);
+        return [.. lines.Where(l => entries[l.SourceId] is var e && (l.WorkedById != e.ProfessionalId || l.ActivityTypeId != e.ActivityTypeId
+            || l.ProductiveMinutes != (e.ProductiveMinutesSet ?? e.WorkedMinutes) || l.ReviewState != $"{e.ApprovalStatus}/{e.BillingReviewStatus}")).Select(l => l.SourceId)];
+    }
+
+    private static async Task PostOkAsync(HttpClient client, string url, object body)
+    {
+        using var response = await client.PostAsJsonAsync(url, body, TestContext.Current.CancellationToken);
+        Assert.True(response.IsSuccessStatusCode, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
+    }
+
     private static async Task<JsonObject> ReviewAsync(HttpClient client, Guid prebill, object body, HttpStatusCode expected, string? key = null, string? budget = null)
     {
         var ct = TestContext.Current.CancellationToken;

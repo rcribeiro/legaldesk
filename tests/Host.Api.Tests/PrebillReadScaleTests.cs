@@ -518,6 +518,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         // The reviewer filter (a column condition: the sort by reviewer is by name, refused above 400 sections), sorted by amount.
         var (ofReviewer, reviewerP95, reviewerMedian) = await TimeAsync($"/api/prebills/{id}/sections/nav?f=reviewer:in:{reviewers[3]}&sort=-net");
         Assert.Equal(PrebillNavPage, ofReviewer["items"]!.AsArray().Count);
+        Assert.All(ofReviewer["items"]!.AsArray(), x => Assert.Equal(reviewers[3].ToString(), (string?)x!["reviewerId"]));
         report.Add($"f=reviewer:in:x&sort=-net: median {reviewerMedian:F0} ms, p95 {reviewerP95:F0} ms");
         Assert.True(reviewerP95 < NavSortP95, $"reviewer filter: p95 {reviewerP95:F0} ms over {NavSortP95} ms.");
         foreach (var line in report)

@@ -69,6 +69,13 @@ internal sealed class PrebillSectionReview(
     BillingDbContext db, IPrebillItems items, IProfessionalDirectory professionals, PrebillService reads, PrebillReviewRequests requests, BillingClock clock,
     PrebillReviewOptions options, PrebillRespreadKick kick, PrebillReviewerRights rights)
 {
+    /// <summary>The review state's parts as the lines keep them (<c>approval/billingReview</c>, <see cref="PrebillLine.ReviewState"/>).</summary>
+    private const string PendingReview = "Pending";
+
+    private const string ReviewedReview = "Reviewed";
+
+    private const string RejectedApproval = "Rejected";
+
     public const int MaxBulk = 500;
 
     /// <summary>The most lines one bulk conclusion marks Reviewed in the request (<see cref="PrebillReviewOptions.MaxBulkConcludeLines"/>).</summary>
@@ -323,6 +330,16 @@ internal sealed class PrebillSectionReview(
                     .Where(l => l.PrebillId == prebillId && l.MatterPosition == position && (l.Kind == PrebillLineKind.Time || l.Kind == PrebillLineKind.TimeInFixedFee))
                     .Select(l => l.SourceId).ToListAsync(ct);
                 marked = entries.Count == 0 ? 0 : await items.MarkReviewedAsync(entries, $"prebill-conclude:{header.Number}", actor.Login, now, transaction.GetDbTransaction(), ct);
+                if (marked > 0)
+                {
+                    // The lines' mirror of the entries' review state (ux-v2 §11, step 8b2a) follows in the same transaction: the same rows
+                    // Time & Expense just marked (Pending and not Rejected), "approval/Pending" → "approval/Reviewed".
+                    await db.PrebillLines
+                        .Where(l => l.PrebillId == prebillId && l.MatterPosition == position && (l.Kind == PrebillLineKind.Time || l.Kind == PrebillLineKind.TimeInFixedFee)
+                            && l.ReviewState != null && l.ReviewState.EndsWith("/" + PendingReview) && !l.ReviewState.StartsWith(RejectedApproval + "/"))
+                        .ExecuteUpdateAsync(u => u.SetProperty(l => l.ReviewState, l => l.ReviewState!.Replace("/" + PendingReview, "/" + ReviewedReview)), ct);
+                }
+
                 break;
             case SectionAction.Reopen:
                 section.Reopen();

@@ -55,7 +55,12 @@ internal sealed partial class PrebillService
             .Enum("state", l => l.State)
             .Boolean("edited", l => l.Edited)
             .Boolean("aboveWorked", l => (l.Minutes ?? 0) > (l.WorkedMinutes ?? 0), sortable: false)
-            .Boolean("instruction", l => instructions.Any(i => i.LineId == l.Id), sortable: false);
+            .Boolean("instruction", l => instructions.Any(i => i.LineId == l.Id), sortable: false)
+            // The entry's facts mirrored on the line (step 8b2a): only on Pre-bills with LineFacts (FactFields).
+            .Reference("workedBy", l => l.WorkedById)
+            .Reference("activityType", l => l.ActivityTypeId)
+            .Number("productiveMinutes", l => l.ProductiveMinutes ?? 0)
+            .Boolean("billingReviewed", l => l.ReviewState != null && l.ReviewState.EndsWith("/" + ReviewedState), sortable: false);
 
         if (amounts)
         {
@@ -72,6 +77,53 @@ internal sealed partial class PrebillService
     /// </summary>
     private static Expression<Func<PrebillLine, bool>> ChangedTest(PrebillLineChanges mask, bool any) =>
         any ? l => (l.ChangedFields & mask) != 0 : l => (l.ChangedFields & mask) == 0;
+
+    /// <summary>The fields that read the entry's facts mirrored on the line (step 8b2a), refused on a Pre-bill without <see cref="Prebill.LineFacts"/>.</summary>
+    private static readonly HashSet<string> FactFields = ["workedBy", "activityType", "productiveMinutes", "billingReviewed", ApprovalName];
+
+    /// <summary>The problem code of a filter on the entry's facts over a Pre-bill generated before its lines kept them.</summary>
+    internal const string LineFactsMissing = "line-facts-missing";
+
+    private const string LineFactsMissingMessage =
+        "This Pre-bill was generated before its lines kept these fields; cancel it and generate it again to filter by them.";
+
+    /// <summary>
+    /// The query reads the entry's facts and this Pre-bill's lines don't carry them (<see cref="Prebill.LineFacts"/> false). One query,
+    /// only when the query uses those fields (the screen doesn't offer them then; this guards the API).
+    /// </summary>
+    private async Task<bool> FactsMissingAsync(Guid id, LineQuery view, CancellationToken ct) =>
+        view.Facts && await db.Prebills.AsNoTracking().AnyAsync(p => p.Id == id && !p.LineFacts, ct);
+
+    /// <summary>The Billing Review state a line's <see cref="PrebillLine.ReviewState"/> ends with (<c>approval/billingReview</c>).</summary>
+    private const string ReviewedState = "Reviewed";
+
+    /// <summary>The Time Approval condition: <c>approval:in|notIn:Pending,Approved,Rejected</c>, over the review state's first part.</summary>
+    internal const string ApprovalName = "approval";
+
+    private static readonly string[] ApprovalStates = ["Pending", "Approved", "Rejected"];
+
+    /// <summary>
+    /// Reads an <c>approval:in|notIn:states</c> condition as one test (options on one field are OU'd, as <c>changedFields</c>): the review
+    /// state starts with any of the states and a slash (<c>LIKE 'Approved/%'</c>), or with none of them. A line that isn't time has none
+    /// and matches neither. Null with a problem when it is not one.
+    /// </summary>
+    private static (Expression<Func<PrebillLine, bool>> Test, string Key)? ParseApproval(string raw, List<ListProblem> found)
+    {
+        var parts = raw.Split(':', 3);
+        var states = parts.Length == 3 ? parts[2].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct().Order(StringComparer.Ordinal).ToArray() : [];
+        if (parts.Length < 2 || parts[1] is not ("in" or "notIn") || states.Length == 0 || states.Any(s => !ApprovalStates.Contains(s)))
+        {
+            found.Add(new("f", "invalid-filter", $"'{raw}' is not a valid filter: use {ApprovalName}:in:<states> or notIn, the states among {string.Join(", ", ApprovalStates)}."));
+            return null;
+        }
+
+        var line = Expression.Parameter(typeof(PrebillLine), "l");
+        var state = Expression.Property(line, nameof(PrebillLine.ReviewState));
+        var startsWith = typeof(string).GetMethod(nameof(string.StartsWith), [typeof(string)])!;
+        var any = states.Select(s => (Expression)Expression.Call(state, startsWith, Expression.Constant(s + "/"))).Aggregate(Expression.OrElse);
+        var body = Expression.AndAlso(Expression.NotEqual(state, Expression.Constant(null, typeof(string))), parts[1] == "in" ? any : Expression.Not(any));
+        return (Expression.Lambda<Func<PrebillLine, bool>>(body, line), $"{ApprovalName}:{parts[1]}:{string.Join(',', states)}");
+    }
 
     /// <summary>Reads a <c>changedFields:in|notIn:names</c> condition; null with a problem when it is not one.</summary>
     private static (Expression<Func<PrebillLine, bool>> Test, string Key)? ParseChanged(string raw, List<ListProblem> found)
@@ -125,7 +177,15 @@ internal sealed partial class PrebillService
         var alsoKeys = new List<string>();
         foreach (var raw in (f ?? []).Where(x => !string.IsNullOrWhiteSpace(x)))
         {
-            if (!raw.StartsWith(ChangedFieldsName + ":", StringComparison.Ordinal))
+            if (raw.StartsWith(ApprovalName + ":", StringComparison.Ordinal))
+            {
+                if (ParseApproval(raw, found) is { } approval)
+                {
+                    also.Add(approval.Test);
+                    alsoKeys.Add(approval.Key);
+                }
+            }
+            else if (!raw.StartsWith(ChangedFieldsName + ":", StringComparison.Ordinal))
             {
                 conditions.Add(raw);
             }
@@ -159,7 +219,12 @@ internal sealed partial class PrebillService
 
         return criteria.Sort.Count == 0 && criteria.Conditions.Count == 0 && also.Count == 0
             ? LineQuery.None
-            : new LineQuery(criteria, or == true, also, alsoKeys) { Source = new LineQuerySource(sort, [.. (f ?? [])], join) };
+            : new LineQuery(criteria, or == true, also, alsoKeys)
+            {
+                Source = new LineQuerySource(sort, [.. (f ?? [])], join),
+                Facts = alsoKeys.Any(k => k.StartsWith(ApprovalName + ":", StringComparison.Ordinal))
+                    || criteria.Conditions.Any(c => FactFields.Contains(c.Field.Name)) || criteria.Sort.Any(k => FactFields.Contains(k.Field.Name)),
+            };
     }
 
     /// <summary>The section's lines that meet the query's conditions (every one, or any with OU).</summary>
@@ -355,6 +420,9 @@ public sealed record LineQuery(
     public LineQuerySource? Source { get; init; }
 
     public bool Active => Criteria is not null;
+
+    /// <summary>Reads the entry's facts mirrored on the lines (step 8b2a): only on a Pre-bill with <see cref="Prebill.LineFacts"/>.</summary>
+    public bool Facts { get; init; }
 }
 
 /// <summary>A lines request's sort, conditions and join as sent.</summary>

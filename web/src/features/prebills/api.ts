@@ -483,6 +483,8 @@ export type Prebill = {
   sectionStates: SectionCounts | null;
   /** docs/specs/invoices.md §3.4.1: the entries' status after an act; `progress` (0-99) while `done` < `generation`. */
   itemStatus?: { generation: number; done: number; progress: number | null } | null;
+  /** Its lines carry the Time Entry's facts the entries' filter reads (step 8b2a); false on Pre-bills generated before. */
+  lineFacts?: boolean;
 };
 
 export type PrebillLine = {

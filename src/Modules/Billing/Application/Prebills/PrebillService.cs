@@ -276,6 +276,7 @@ internal sealed partial class PrebillService(
             issues, prebill.BatchId, prebill.GeneratedBy, prebill.GeneratedAt, prebill.CanceledBy, prebill.CanceledAt, prebill.CancelReason, prebill.Version, sectionStates)
         {
             ItemStatus = await ItemStatusAsync(prebill, ct),
+            LineFacts = prebill.LineFacts,
         };
     }
 
@@ -348,6 +349,11 @@ internal sealed partial class PrebillService(
 
         if (view is { Active: true })
         {
+            if (await FactsMissingAsync(id, view, ct))
+            {
+                return Outcome<PrebillLinePage>.Invalid("f", LineFactsMissing, LineFactsMissingMessage);
+            }
+
             return await FilteredLinesAsync(id, matterPosition!.Value, view, after, pageSize, actor, ct);
         }
 
@@ -811,6 +817,9 @@ public sealed record PrebillView(
 {
     /// <summary>The item-status generation (invoices.md §3.4.1): the screens wait while <c>done</c> is below <c>generation</c>.</summary>
     public PrebillItemStatusView? ItemStatus { get; init; }
+
+    /// <summary>Its lines carry the entry's facts the filter reads (step 8b2a); false on older Pre-bills, whose filter doesn't offer them.</summary>
+    public bool LineFacts { get; init; }
 }
 
 /// <summary>

@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { apiCondition, freeSlot, linesApi, savedFilters, SAVED_FILTER_PREFIX } from "./line-filter.ts";
+import {
+  apiCondition,
+  BUILT_IN_FILTERS,
+  FACT_FIELDS,
+  freeSlot,
+  lineFields,
+  linesApi,
+  savedFilters,
+  SAVED_FILTER_PREFIX,
+  type LineFieldText,
+} from "./line-filter.ts";
 
 test("hours in the address are sent in whole minutes", () => {
   assert.equal(apiCondition({ field: "billableHours", op: "gt", value: "1.5" }), "billableMinutes:gt:90");
@@ -55,4 +65,35 @@ test("saved filters: one per preference, values that are not filters skipped, th
   assert.equal(freeSlot({}), `${SAVED_FILTER_PREFIX}1`);
   const full = Object.fromEntries(Array.from({ length: 20 }, (_, n) => [`${SAVED_FILTER_PREFIX}${n + 1}`, "x"]));
   assert.equal(freeSlot(full), null);
+});
+
+test("the Time Entry's facts: Productive Time in minutes, approval as one condition, offered only with lineFacts", () => {
+  assert.equal(apiCondition({ field: "productiveHours", op: "lt", value: "0.75" }), "productiveMinutes:lt:45");
+  assert.equal(linesApi([], "and", [{ field: "productiveHours", descending: false }]), "sort=productiveMinutes");
+  assert.equal(
+    linesApi([{ field: "approval", op: "in", value: "Approved,Rejected" }], "and"),
+    "f=approval%3Ain%3AApproved%2CRejected",
+  );
+  const text = new Proxy({}, { get: (_, key) => (key === "changed" || key === "approvalStates" ? {} : String(key)) });
+  const options = {
+    amounts: false,
+    categories: [],
+    professionals: [],
+    matters: null,
+    activityTypes: [{ id: "a", name: "Audiência" }],
+  };
+  const keys = (lineFacts: boolean) => lineFields(text as LineFieldText, { ...options, lineFacts }).map((f) => f.key);
+  assert.deepEqual(
+    keys(true).filter((k) => FACT_FIELDS.has(k)),
+    ["workedBy", "activityType", "productiveHours", "billingReviewed", "approval"],
+  );
+  assert.deepEqual(
+    keys(false).filter((k) => FACT_FIELDS.has(k)),
+    [],
+  );
+  // "Não revisados" reads the facts; the other built-in filters don't.
+  assert.deepEqual(
+    BUILT_IN_FILTERS.filter((f) => f.facts).map((f) => f.conditions),
+    [["billingReviewed:eq:false"]],
+  );
 });

@@ -364,7 +364,7 @@ internal sealed partial class EmissionGenerator(
                     var kept = valuations.GetValueOrDefault(item.Id);
                     draftLines.Add(new PrebillDraftLine(PrebillLineKind.TimeInFixedFee, item.Id, item.MatterId, item.WorkedOn, 0m, 1m, item.BillableMinutes,
                         kept?.Rate, kept?.Currency, item.BilledAsProfessionalId, kept?.CategoryId, kept?.InvoiceCategoryId, null, kept?.Fingerprint, ReviewState(item),
-                        WorkedMinutes: item.WorkedMinutes));
+                        WorkedMinutes: item.WorkedMinutes, WorkedById: item.ProfessionalId, ActivityTypeId: item.ActivityTypeId, ProductiveMinutes: item.ProductiveMinutes));
                     BilledIn(monthsByMatter, item.MatterId, item.WorkedOn);
                     versions.Add(new PrebillItemVersion(item.Id, item.Version));
                     continue;
@@ -414,7 +414,7 @@ internal sealed partial class EmissionGenerator(
 
                 draftLines.Add(new PrebillDraftLine(PrebillLineKind.Time, item.Id, item.MatterId, item.WorkedOn, valued.Value, 1m, item.BillableMinutes,
                     valued.Rate, valued.Currency, item.BilledAsProfessionalId, valued.CategoryId, valued.InvoiceCategoryId, null, valued.Fingerprint, ReviewState(item),
-                    WorkedMinutes: item.WorkedMinutes));
+                    WorkedMinutes: item.WorkedMinutes, WorkedById: item.ProfessionalId, ActivityTypeId: item.ActivityTypeId, ProductiveMinutes: item.ProductiveMinutes));
                 // A minimum's time is rounded per period, so each period's hours are what the money function bills for it (spec §3.3).
                 var key = new PrebillGroupKey(item.MatterId, item.BilledAsProfessionalId, valued.Rate, valued.InvoiceCategoryId, valued.Currency ?? arrangement.Currency, 1m,
                     Months.Start(item.WorkedOn), period >= 0 ? minimumPeriods[period].Period.From : null);

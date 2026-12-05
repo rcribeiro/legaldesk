@@ -2765,6 +2765,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("line_count");
 
+                    b.Property<bool>("LineFacts")
+                        .HasColumnType("boolean")
+                        .HasColumnName("line_facts");
+
                     b.Property<string>("MathTerms")
                         .HasColumnType("jsonb")
                         .HasColumnName("math_terms");
@@ -3466,6 +3470,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("ActivityTypeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("activity_type_id");
+
                     b.Property<Guid?>("BilledAsId")
                         .HasColumnType("uuid")
                         .HasColumnName("billed_as_id");
@@ -3569,6 +3577,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("prebill_id");
 
+                    b.Property<int?>("ProductiveMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("productive_minutes");
+
                     b.Property<decimal?>("Rate")
                         .HasPrecision(24, 10)
                         .HasColumnType("numeric(24,10)")
@@ -3604,6 +3616,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasPrecision(24, 10)
                         .HasColumnType("numeric(24,10)")
                         .HasColumnName("line_value");
+
+                    b.Property<Guid?>("WorkedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("worked_by_id");
 
                     b.Property<int?>("WorkedMinutes")
                         .HasColumnType("integer")
