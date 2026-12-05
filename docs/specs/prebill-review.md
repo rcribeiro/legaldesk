@@ -247,7 +247,7 @@ Concluding acts on **its own section only**: SISJURI's `fnAlteraRevisaoCaso` upd
 | 6 | nobody | *Sem revisor* (§3.2) | `none` |
 
 - **Each source replaces the ones after it; none is appended** (Q2): the arrangement list is used instead of the Matter route, not as a final sign-off after it. *Pedir segunda revisão* (§3.2) covers a sign-off by hand.
-- **The origin is stored on the section** (`prebill_matter.reviewer_origin`, CHECK) and shown as a chip next to the reviewer ("pelo revisor do caso", "pelo caso pai", "pela regra", "pelo sócio do cliente", "pelo padrão do escritório"). *Cancelar e gerar de novo* copies the old flow with its origin (§3.3).
+- **The origin is stored on the section** (`prebill_matter.reviewer_origin`, CHECK) and shown as a chip next to the reviewer ("pelo revisor do caso", "pelo caso pai", "pela regra", "pelo sócio do cliente", "pelo padrão do escritório"). Where *Cancelar e gerar de novo* copies the canceled Pre-bill's flows (§3.3), their origin goes with them.
 - **Within a source, people who may not review are left out** and the next in that source takes their place (§3.2, unchanged).
 - **Delegation, second review, next and previous** work on the copied flow, whatever its origin.
 
