@@ -1,7 +1,7 @@
 {
   "$schema": "./workflow-template.schema.json",
   "key": "small-firm",
-  "version": 3,
+  "version": 4,
   "name": {
     "pt-BR": "Escritório enxuto",
     "en": "Small firm",
@@ -67,6 +67,7 @@
     "draft-invoices.approve",
     "draft-invoices.cancel",
     "invoices.issue",
+    "invoices.issue-unapproved",
     "invoices.send",
     "invoices.reissue",
     "invoices.cancel"
@@ -347,6 +348,7 @@
       "draft-invoices.approve",
       "draft-invoices.cancel",
       "invoices.issue",
+      "invoices.issue-unapproved",
       "invoices.send",
       "invoices.reissue",
       "invoices.cancel"

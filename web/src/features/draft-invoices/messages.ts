@@ -121,6 +121,17 @@ export const draftMessages = defineMessages({
     "issueError.items-still-marking":
       "Os lançamentos desta pré-fatura ainda estão sendo atualizados. Tente em alguns minutos.",
     "event.Invoiced": "Faturada",
+    issueAnyway: "Emitir mesmo assim",
+    issueAnywayTitle: "Emitir as faturas da pré-fatura {prebill} sem a aprovação do cliente?",
+    issueAnywayBody: "Estas minutas ainda aguardam a aprovação do cliente, que o escritório exige:",
+    issueAnywayRecord:
+      "As faturas saem com os valores das minutas. A emissão sem aprovação fica registrada no histórico da pré-fatura e de cada uma dessas minutas, com o seu nome.",
+    issueAnywayTooMany: "Mais de {max} minutas aguardam aprovação: registre as aprovações antes de emitir",
+    "issueError.anyway-forbidden":
+      "Seu perfil não permite mais emitir faturas de minutas não aprovadas. Atualizamos a tela.",
+    "issueError.anyway-changed":
+      "Outra minuta desta pré-fatura passou a aguardar aprovação. Atualizamos a tela; confira a lista e confirme de novo.",
+    "event.ApprovalSkipped": "Faturada sem aprovação do cliente",
     approvedBy: "Aprovada por {by} em {at}",
     approvedByClient: "Aprovada no cliente por {name}",
     canceledBy: "Cancelada por {by} em {at}: {reason}",
@@ -241,6 +252,17 @@ export const draftMessages = defineMessages({
       "The prebill or its draft invoices changed status. We refreshed the page; check and try again.",
     "issueError.items-still-marking": "This prebill's entries are still being updated. Try again in a few minutes.",
     "event.Invoiced": "Billed",
+    issueAnyway: "Issue anyway",
+    issueAnywayTitle: "Issue the invoices of prebill {prebill} without client approval?",
+    issueAnywayBody: "These draft invoices still await the client's approval, which your firm requires:",
+    issueAnywayRecord:
+      "The invoices carry the draft invoices' amounts. Issuing without approval is recorded in the history of the prebill and of each of these draft invoices, under your name.",
+    issueAnywayTooMany: "More than {max} draft invoices await approval: record their approvals before issuing",
+    "issueError.anyway-forbidden":
+      "Your role no longer allows issuing invoices from unapproved draft invoices. We refreshed the page.",
+    "issueError.anyway-changed":
+      "Another draft invoice of this prebill now awaits approval. We refreshed the page; check the list and confirm again.",
+    "event.ApprovalSkipped": "Billed without client approval",
     approvedBy: "Approved by {by} on {at}",
     approvedByClient: "Approved at the client by {name}",
     canceledBy: "Canceled by {by} on {at}: {reason}",
@@ -364,6 +386,17 @@ export const draftMessages = defineMessages({
     "issueError.items-still-marking":
       "Los registros de esta prefactura todavía se están actualizando. Inténtalo en unos minutos.",
     "event.Invoiced": "Facturado",
+    issueAnyway: "Emitir de todos modos",
+    issueAnywayTitle: "¿Emitir las facturas de la prefactura {prebill} sin la aprobación del cliente?",
+    issueAnywayBody: "Estos borradores aún esperan la aprobación del cliente, que el estudio exige:",
+    issueAnywayRecord:
+      "Las facturas salen con los importes de los borradores. La emisión sin aprobación queda registrada en el historial de la prefactura y de cada uno de estos borradores, con tu nombre.",
+    issueAnywayTooMany: "Más de {max} borradores esperan aprobación: registra las aprobaciones antes de emitir",
+    "issueError.anyway-forbidden":
+      "Tu perfil ya no permite emitir facturas de borradores no aprobados. Actualizamos la pantalla.",
+    "issueError.anyway-changed":
+      "Otro borrador de esta prefactura pasó a esperar aprobación. Actualizamos la pantalla; revisa la lista y confirma de nuevo.",
+    "event.ApprovalSkipped": "Facturado sin aprobación del cliente",
     approvedBy: "Aprobado por {by} el {at}",
     approvedByClient: "Aprobado en el cliente por {name}",
     canceledBy: "Anulado por {by} el {at}: {reason}",

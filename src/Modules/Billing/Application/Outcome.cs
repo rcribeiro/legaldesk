@@ -18,7 +18,8 @@ public sealed record Outcome<T>(T? Value, IReadOnlyList<FieldProblem> Problems, 
 }
 
 /// <summary>Who is acting: the signed-in User's sign-in name, and the Permissions of their Active Profile (ADR-0036).</summary>
-public sealed record Actor(string Login, IReadOnlySet<string>? Permissions = null)
+/// <param name="ProfileId">The Active Profile, when work done later as this User must be checked again (<c>IAccess.AsProfileAsync</c>).</param>
+public sealed record Actor(string Login, IReadOnlySet<string>? Permissions = null, Guid? ProfileId = null)
 {
     public bool Can(string permission) => Permissions?.Contains(permission) == true;
 }

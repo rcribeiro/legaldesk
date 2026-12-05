@@ -87,6 +87,14 @@ public static class Permissions
     /// </summary>
     public const string InvoicesIssue = "invoices.issue";
 
+    /// <summary>
+    /// Issue Invoices from Draft Invoices that still await the Client's approval when the Tenant requires it (invoices.md §3.4.6, owner
+    /// decision 2026-12-05, option B; SISJURI asks "emitir a fatura mesmo assim?"). Acts only together with <see cref="InvoicesIssue"/>,
+    /// one Pre-bill at a time, after a confirmation naming those Drafts; recorded on the Pre-bill and each Draft. Administrador de
+    /// faturamento.
+    /// </summary>
+    public const string InvoicesIssueUnapproved = "invoices.issue-unapproved";
+
     /// <summary>Record the Client's approval of a Draft Invoice, and undo it (invoices.md §3.1).</summary>
     public const string DraftInvoicesApprove = "draft-invoices.approve";
 
@@ -284,6 +292,7 @@ public static class Permissions
         new(DraftInvoicesApprove, PermissionArea.Billing),
         new(DraftInvoicesCancel, PermissionArea.Billing),
         new(InvoicesIssue, PermissionArea.Billing),
+        new(InvoicesIssueUnapproved, PermissionArea.Billing),
         new(InvoiceSeriesManage, PermissionArea.Billing),
         new(TimeEntriesRecord, PermissionArea.Time),
         new(TimeEntriesViewAll, PermissionArea.Time),

@@ -592,7 +592,16 @@ export type PrebillEvent = {
     | "ReviewerChanged"
     | "SecondReviewRequested"
     | "RolledUp"
-    | "Edited";
+    | "Edited"
+    | "Forwarded"
+    | "Recalled"
+    | "ReturnedToReview"
+    | "Issuing"
+    | "DraftsIssued"
+    | "IssueFailed"
+    | "DraftsCanceled"
+    | "InvoicesIssued"
+    | "ApprovalSkipped";
   at: string;
   by: string;
   version: number;

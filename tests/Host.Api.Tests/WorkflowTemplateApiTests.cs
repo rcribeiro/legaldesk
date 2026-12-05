@@ -219,7 +219,7 @@ public sealed class WorkflowTemplateApiTests(DatabaseFixture database)
     [Fact]
     public async Task A_newer_version_of_the_applied_template_shows_and_changes_nothing_until_applied()
     {
-        // Example 12: a release ships small-firm version 4; the Tenant applied version 3.
+        // Example 12: a release ships small-firm version 5; the Tenant applied version 4.
         var ct = TestContext.Current.CancellationToken;
         const string tenant = "wt_version";
         await using var factory = new ApiFactory(database);
@@ -230,20 +230,20 @@ public sealed class WorkflowTemplateApiTests(DatabaseFixture database)
 
         var files = WorkflowTemplateCatalog.EmbeddedFiles();
         var version2 = files.Select(f => f.Contains("\"key\": \"small-firm\"", StringComparison.Ordinal)
-            ? f.Replace("\"version\": 3,", "\"version\": 4,", StringComparison.Ordinal)
+            ? f.Replace("\"version\": 4,", "\"version\": 5,", StringComparison.Ordinal)
             : f).ToList();
         await using var release = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton(new WorkflowTemplateCatalog(version2))));
         var admin2 = release.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
         var before = await StateAsync(admin2, ct);
         var list = await WorkGroupTeam.JsonAsync(await admin2.GetAsync("/api/workflow-templates", ct), ct);
-        Assert.Equal((3, true), ((int)list["applied"]!["templateVersion"]!, (bool)list["applied"]!["newerVersion"]!));
+        Assert.Equal((4, true), ((int)list["applied"]!["templateVersion"]!, (bool)list["applied"]!["newerVersion"]!));
         Assert.Equal(before, await StateAsync(admin2, ct));
 
         var newer = await PreviewAsync(admin2, Small, ct);
-        Assert.Equal(4, (int)newer["templateVersion"]!);
+        Assert.Equal(5, (int)newer["templateVersion"]!);
         await ApplyAsync(admin2, Small, newer, Selected(newer), ct);
         list = await WorkGroupTeam.JsonAsync(await admin2.GetAsync("/api/workflow-templates", ct), ct);
-        Assert.Equal((4, false), ((int)list["applied"]!["templateVersion"]!, (bool)list["applied"]!["newerVersion"]!));
+        Assert.Equal((5, false), ((int)list["applied"]!["templateVersion"]!, (bool)list["applied"]!["newerVersion"]!));
     }
 
     [Fact]

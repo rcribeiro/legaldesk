@@ -108,6 +108,8 @@ export const issueMessages = defineMessages({
     "problem.failed": "a emissão falhou; nenhum número foi usado. Tente de novo ou avise o suporte.",
     "problem.draft-not-approved":
       "nem todas as minutas desta pré-fatura estão aprovadas, e o escritório exige a aprovação do cliente; nenhum número foi usado. Registre as aprovações e emita de novo.",
+    "problem.permission-lost":
+      "quem pediu a emissão sem aprovação não tem mais essa permissão no perfil usado; nenhum número foi usado. Registre as aprovações ou peça a quem tem a permissão.",
     "problem.invoice-exists": "esta pré-fatura já tem uma fatura emitida para este pagador; nenhum número foi usado.",
     "problem.items-still-marking":
       "os lançamentos desta pré-fatura ainda estão sendo atualizados pela emissão anterior; nenhum número foi usado. Tente em alguns minutos.",
@@ -217,6 +219,8 @@ export const issueMessages = defineMessages({
     "problem.failed": "the issue failed; no number was used. Try again or contact support.",
     "problem.draft-not-approved":
       "not every draft invoice of this prebill is approved, and the firm requires client approval; no number was used. Record the approvals and issue again.",
+    "problem.permission-lost":
+      "whoever asked to issue without approval no longer has that permission in the role they used; no number was used. Record the approvals or ask someone who has the permission.",
     "problem.invoice-exists": "this prebill already has an issued invoice for this payor; no number was used.",
     "problem.items-still-marking":
       "this pre-bill's entries are still being updated by the previous issue; no number was used. Try again in a few minutes.",
@@ -331,6 +335,8 @@ export const issueMessages = defineMessages({
     "problem.failed": "la emisión falló; no se usó ningún número. Inténtalo de nuevo o avisa a soporte.",
     "problem.draft-not-approved":
       "no todos los borradores de esta prefactura están aprobados, y la firma exige la aprobación del cliente; no se usó ningún número. Registra las aprobaciones y emite de nuevo.",
+    "problem.permission-lost":
+      "quien pidió emitir sin aprobación ya no tiene ese permiso en el perfil usado; no se usó ningún número. Registra las aprobaciones o pide a quien tenga el permiso.",
     "problem.invoice-exists":
       "esta prefactura ya tiene una factura emitida para este pagador; no se usó ningún número.",
     "problem.items-still-marking":
@@ -375,6 +381,7 @@ const PROBLEMS = [
   "draft-required",
   "draft-not-approved",
   "invoice-exists",
+  "permission-lost",
 ] as const;
 
 /** The sentence for a refusal code the API sends; an unknown code is named, never hidden. */

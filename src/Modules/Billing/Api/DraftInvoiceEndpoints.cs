@@ -78,8 +78,19 @@ internal static class DraftInvoiceEndpoints
             await service.EventsAsync(id, before, await ActorAsync(http), ct) is { } page ? Results.Ok(page) : Results.NotFound())
             .RequireAuthorization();
         // Emitir fatura from approved Draft Invoices (§3.4, plan step 4d): the Pre-bills of these Drafts, or these Pre-bills (≤ 500).
-        drafts.MapPost("/issue-invoices", async (IssueFromDraftsBody request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
-            await IssueAsync("invoice", http, (_, actor) => service.IssueFromDraftsAsync(request.PrebillIds, request.DraftIds, request.Version, request.DueDates, actor, ct)))
+        // Emitir mesmo assim (§3.4.6): naming the Drafts awaiting approval the issuer confirmed needs invoices.issue-unapproved too.
+        // The worker checks the issuer again at the commit (AsProfileAsync), so the sign-in is recorded first, as an Export's.
+        drafts.MapPost("/issue-invoices", async (IssueFromDraftsBody request, DraftInvoiceService service, ISignIns signIns, HttpContext http, CancellationToken ct) =>
+        {
+            var anyway = request.UnapprovedConfirmed is { Count: > 0 };
+            if (anyway)
+            {
+                await signIns.RecordAsync(http.User, ct);
+            }
+
+            return await IssueAsync("invoice", http, (_, actor) => service.IssueFromDraftsAsync(request.PrebillIds, request.DraftIds, request.Version, request.DueDates, actor, ct,
+                request.UnapprovedConfirmed), anyway ? Permissions.InvoicesIssueUnapproved : null);
+        })
             .RequirePermission(Permissions.InvoicesIssue);
         drafts.MapPost("/{id:guid}/approve", async (Guid id, DraftApproveRequest request, DraftInvoiceService service, HttpContext http, CancellationToken ct) =>
             await Busy(async () => DraftHttp(await service.ApproveAsync(id, request.Version ?? 0, request.ApproverName, request.Note, await ActorAsync(http), ct))))
@@ -89,7 +100,11 @@ internal static class DraftInvoiceEndpoints
             .RequirePermission(Permissions.DraftInvoicesApprove);
     }
 
-    private static async Task<Actor> ActorAsync(HttpContext http) => new(http.User.Identity?.Name ?? "unknown", (await http.AccessAsync()).Permissions);
+    private static async Task<Actor> ActorAsync(HttpContext http)
+    {
+        var access = await http.AccessAsync();
+        return new(http.User.Identity?.Name ?? "unknown", access.Permissions, access.ActiveProfile?.Id);
+    }
 
     /// <summary><c>draft</c> (the default, as before step 4b) or <c>invoice</c>; anything else is null.</summary>
     private static SeriesDocument? Document(string? value) => value?.ToLowerInvariant() switch
@@ -99,7 +114,8 @@ internal static class DraftInvoiceEndpoints
         _ => null,
     };
 
-    private static async Task<IResult> IssueAsync(string? document, HttpContext http, Func<SeriesDocument, Actor, Task<Outcome<IssueRequestView>>> issue)
+    private static async Task<IResult> IssueAsync(
+        string? document, HttpContext http, Func<SeriesDocument, Actor, Task<Outcome<IssueRequestView>>> issue, string? alsoNeeds = null)
     {
         if (Document(document) is not { } kind)
         {
@@ -107,6 +123,12 @@ internal static class DraftInvoiceEndpoints
         }
 
         var actor = await ActorAsync(http);
+        if (alsoNeeds is not null && !actor.Can(alsoNeeds))
+        {
+            return Results.Json(new { message = "Your profile doesn't allow issuing invoices from draft invoices awaiting approval.", code = "forbidden" },
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
         return actor.Can(DraftInvoiceService.IssuePermission(kind))
             ? IssueHttp(await issue(kind, actor))
             : Results.Json(new { message = "Your profile doesn't allow issuing these documents.", code = "forbidden" }, statusCode: StatusCodes.Status403Forbidden);
@@ -152,6 +174,8 @@ internal static class DraftInvoiceEndpoints
     private static IResult IssueHttp(Outcome<IssueRequestView> outcome) => outcome switch
     {
         { Value: { } value } => Results.Accepted($"/api/invoice-jobs/{value.Id}", new { jobId = value.Id, request = value }),
+        { Forbidden: true } => Results.Json(new { message = "Your profile doesn't allow issuing invoices from draft invoices awaiting approval.", code = "forbidden" },
+            statusCode: StatusCodes.Status403Forbidden),
         _ => Http(outcome),
     };
 
@@ -180,7 +204,9 @@ internal sealed record IssueRequestBody(int? Version, Dictionary<int, DateOnly>?
 internal sealed record BulkIssueBody(IReadOnlyList<Guid>? PrebillIds, string? Document, BulkIssueFilter? Filter = null, int? ExpectedCount = null);
 
 /// <summary><i>Emitir fatura</i> from approved Draft Invoices (plan step 4d): Draft ids (their Pre-bills) or Pre-bill ids; a version and due dates for one.</summary>
-internal sealed record IssueFromDraftsBody(IReadOnlyList<Guid>? PrebillIds, IReadOnlyList<Guid>? DraftIds, int? Version, Dictionary<int, DateOnly>? DueDates);
+/// <summary><c>unapprovedConfirmed</c>: the Drafts awaiting approval the issuer confirmed issuing anyway (§3.4.6), one Pre-bill only.</summary>
+internal sealed record IssueFromDraftsBody(
+    IReadOnlyList<Guid>? PrebillIds, IReadOnlyList<Guid>? DraftIds, int? Version, Dictionary<int, DateOnly>? DueDates, IReadOnlyList<Guid>? UnapprovedConfirmed);
 
 /// <summary>The Pre-bills list's filters a bulk issue by filter takes (§3.4.5); the state is the document's forwarded state.</summary>
 internal sealed record BulkIssueFilter(Guid? ClientId, Guid? ArrangementId, Guid? BatchId, Guid? BillingAttorneyId, DateOnly? FeesTo);

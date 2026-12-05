@@ -140,9 +140,9 @@
             "es": "Emitir factura"
           },
           "body": {
-            "pt-BR": "Com as minutas aprovadas, as minutas desta pré-fatura viram faturas juntas, com os mesmos valores, numeradas na série de faturas.",
-            "en": "Once approved, this prebill's draft invoices become invoices together, with the same amounts, numbered in the invoice series.",
-            "es": "Con los borradores aprobados, los borradores de esta prefactura se convierten en facturas juntos, con los mismos importes, numerados en la serie de facturas."
+            "pt-BR": "Com as minutas aprovadas, as minutas desta pré-fatura viram faturas juntas, com os mesmos valores, numeradas na série de faturas. Com a permissão de emitir sem aprovação, o botão vira Emitir mesmo assim e a confirmação lista as minutas que ainda aguardam o cliente.",
+            "en": "Once approved, this prebill's draft invoices become invoices together, with the same amounts, numbered in the invoice series. With the permission to issue without approval, the button becomes Issue anyway and the confirmation lists the draft invoices still awaiting the client.",
+            "es": "Con los borradores aprobados, los borradores de esta prefactura se convierten en facturas juntos, con los mismos importes, numerados en la serie de facturas. Con el permiso para emitir sin aprobación, el botón pasa a Emitir de todos modos y la confirmación lista los borradores que aún esperan al cliente."
           }
         },
         {

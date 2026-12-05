@@ -42,18 +42,30 @@ En la lista de borradores, marca los borradores pendientes de aprobación o apro
 
 Si la firma exige la aprobación del borrador por el cliente (configuración **Exigir la aprobación del borrador por el cliente**), todos los borradores de la prefactura deben estar **Aprobados**; una aprobación deshecha antes de que termine la emisión hace que la emisión se rechace, sin usar número, y la prefactura vuelve a **Borrador emitido**. Sin esa exigencia, los borradores pendientes de aprobación también se convierten en facturas. Una prefactura tiene como máximo una factura emitida por pagador.
 
+### Emitir de todos modos, sin la aprobación del cliente
+
+Cuando el estudio exige la aprobación y algún borrador de la prefactura todavía espera al cliente, **Emitir factura** no está disponible. Quien tiene el permiso **Emitir facturas de borradores no aprobados** (por defecto, el perfil Administrador de faturamento y el Administrador, que tiene todos los permisos) ve en su lugar **Emitir de todos modos**:
+
+- la confirmación lista, por número y pagador, todos los borradores de la prefactura que esperan aprobación; revísala antes de confirmar;
+- las facturas salen con los mismos importes de los borradores, como en una emisión normal;
+- queda registrado con tu nombre: el historial de la prefactura muestra **Facturas emitidas sin aprobación del cliente**, y el de cada uno de esos borradores, **Facturado sin aprobación del cliente**.
+
+Si otro borrador pierde su aprobación después de que abriste la página, la emisión se rechaza sin usar número: revisa la lista actualizada y confirma de nuevo. La emisión también se rechaza, sin usar número, si se quita el permiso de tu perfil antes de que termine. **Emitir facturas** en la lista de borradores nunca emite sin aprobación; para eso, abre un borrador de la prefactura. Con más de 100 borradores esperando aprobación en la misma prefactura, registra las aprobaciones antes de emitir.
+
 ## Anular borradores y ajustar
 
 Si el cliente pide cambios, abre la prefactura y elige **Anular borradores y ajustar**. **Todos** los borradores de esa prefactura quedan anulados (sus números se conservan) y la prefactura pasa a **En ajuste** con tu instrucción. Luego, **Volver a revisión** la reabre para ajustarla, enviarla de nuevo y emitir nuevos borradores con nuevos números.
 
 ## Quién puede
 
-| Acción                              | Permiso                                                      |
-| ----------------------------------- | ------------------------------------------------------------ |
-| Ver todos los borradores            | Ver facturas y borradores, o cualquier permiso de borradores |
-| Enviar una prefactura a borrador    | Enviar prefacturas                                           |
-| Emitir borradores                   | Emitir borradores                                            |
-| Registrar o deshacer una aprobación | Registrar aprobaciones de borradores                         |
-| Anular borradores y ajustar         | Anular borradores                                            |
+| Acción                                               | Permiso                                                      |
+| ---------------------------------------------------- | ------------------------------------------------------------ |
+| Ver todos los borradores                             | Ver facturas y borradores, o cualquier permiso de borradores |
+| Enviar una prefactura a borrador                     | Enviar prefacturas                                           |
+| Emitir borradores                                    | Emitir borradores                                            |
+| Registrar o deshacer una aprobación                  | Registrar aprobaciones de borradores                         |
+| Emitir las facturas de los borradores                | Emitir facturas                                              |
+| Emitir de todos modos, sin la aprobación del cliente | Emitir facturas y Emitir facturas de borradores no aprobados |
+| Anular borradores y ajustar                          | Anular borradores                                            |
 
 Sin estos permisos, ves los borradores de las prefacturas que revisas, o de las que eres el abogado responsable de la facturación.

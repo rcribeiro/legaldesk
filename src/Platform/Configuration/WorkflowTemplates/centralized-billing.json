@@ -1,7 +1,7 @@
 {
   "$schema": "./workflow-template.schema.json",
   "key": "centralized-billing",
-  "version": 3,
+  "version": 4,
   "name": {
     "pt-BR": "Faturamento centralizado",
     "en": "Centralized billing",
@@ -67,6 +67,7 @@
     "draft-invoices.approve",
     "draft-invoices.cancel",
     "invoices.issue",
+    "invoices.issue-unapproved",
     "invoices.send",
     "invoices.reissue",
     "invoices.cancel"
@@ -279,6 +280,7 @@
       "draft-invoices.approve",
       "draft-invoices.cancel",
       "invoices.issue",
+      "invoices.issue-unapproved",
       "invoices.send",
       "invoices.reissue",
       "invoices.cancel"

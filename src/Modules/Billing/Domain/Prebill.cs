@@ -1181,6 +1181,12 @@ public enum PrebillEventKind
 
     /// <summary>Its Invoices were issued (<i>Faturada</i>, invoices.md §3.4.4); detail: numbers, Issuance, series, issue date.</summary>
     InvoicesIssued,
+
+    /// <summary>
+    /// Its Invoices were issued from Draft Invoices still awaiting the Client's approval, which the Tenant requires (<i>Emitir mesmo
+    /// assim</i>, invoices.md §3.4.6): by whom; detail: the Issuance and those Drafts' numbers. Written with <see cref="InvoicesIssued"/>.
+    /// </summary>
+    ApprovalSkipped,
 }
 
 /// <summary>

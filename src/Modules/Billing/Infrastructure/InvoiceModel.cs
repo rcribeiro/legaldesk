@@ -197,6 +197,7 @@ internal static class InvoiceModel
         unit.Property(u => u.Outcome).HasConversion<string>().HasMaxLength(20);
         unit.Property(u => u.Code).HasMaxLength(Issuance.CodeMaxLength);
         unit.Property(u => u.DueDates).HasMaxLength(4000);
+        unit.Property(u => u.UnapprovedConfirmed).HasMaxLength(4000);
         unit.HasOne<IssueRequest>().WithMany().HasForeignKey(u => u.RequestId).OnDelete(DeleteBehavior.Cascade);
         unit.HasOne<Prebill>().WithMany().HasForeignKey(u => u.PrebillId).OnDelete(DeleteBehavior.Restrict);
         unit.HasIndex(u => u.PrebillId);
