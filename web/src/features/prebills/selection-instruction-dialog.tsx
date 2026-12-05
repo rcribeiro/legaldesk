@@ -25,11 +25,12 @@ export function SelectionInstructionDialog({
   onDone: (text: string, error: boolean) => void;
 }) {
   const api = useApiClient();
-  const { m: s, format } = useI18n(selectionMessages);
+  const { m: s, format, count } = useI18n(selectionMessages);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const n = String(lineIds.length);
+  const one = lineIds.length === 1;
+  const n = count(lineIds.length);
 
   async function add() {
     if (!text.trim()) {
@@ -47,14 +48,14 @@ export function SelectionInstructionDialog({
       setError(s.instructionFailed);
       return;
     }
-    onDone(format(s.instructionSaved, { n }), false);
+    onDone(one ? s.instructionSavedOne : format(s.instructionSaved, { n }), false);
   }
 
   return (
     <Dialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={format(s.instructionTitle, { n })}
+      title={one ? s.instructionTitleOne : format(s.instructionTitle, { n })}
       description={s.instructionHelp}
       closeLabel={s.instructionCancel}
       footer={
@@ -63,7 +64,8 @@ export function SelectionInstructionDialog({
             {s.instructionCancel}
           </Button>
           <Button disabled={busy} onClick={() => void add()} data-testid="selection-instruction-add">
-            {s.instructionAdd}
+            {/* The count on the button is the confirmation for many lines (prebill-review-ux-v2 §11). */}
+            {one ? s.instructionAddOne : format(s.instructionAdd, { n })}
           </Button>
         </>
       }

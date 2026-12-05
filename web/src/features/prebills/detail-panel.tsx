@@ -183,6 +183,8 @@ export type LinePanelProps = {
   category: (id: string | null) => string;
   /** Why the User can't write this section's instructions (undefined: they can). */
   instructionsWhy: string | undefined;
+  /** Bumped when instructions were added elsewhere (the selection bar's Instrução…): the list is read again, nothing else resets. */
+  instructionsRead?: number;
   onRestore: (fields?: RestoreField[]) => void;
   /** Saves the Narrative through the line's queue, as its cell does. */
   onNarrative: (text: string) => Promise<CellOutcome>;
@@ -220,6 +222,7 @@ function LineDetails({
   date,
   category,
   instructionsWhy,
+  instructionsRead = 0,
   onRestore,
   onNarrative,
 }: LinePanelProps & { line: PrebillLine }) {
@@ -362,6 +365,7 @@ function LineDetails({
           lineId={line.id}
           why={instructionsWhy}
           settled={settled}
+          read={instructionsRead}
         />
       )}
       {time && (
@@ -469,6 +473,7 @@ function LineInstructions({
   lineId,
   why,
   settled,
+  read,
 }: {
   prebillId: string;
   matterId: string;
@@ -476,6 +481,8 @@ function LineInstructions({
   why: string | undefined;
   /** The focus rested on the line: read its instructions (§11). */
   settled: boolean;
+  /** Instructions added from elsewhere: read the list again. */
+  read: number;
 }) {
   const api = useApiClient();
   const { m: p, format, dateTime } = useI18n(panelMessages);
@@ -491,7 +498,7 @@ function LineInstructions({
         {p.instructions}
       </h3>
       <InstructionList
-        key={version}
+        key={`${version}-${read}`}
         path={settled ? path : null}
         empty={p.instructionsEmpty}
         by={(i) => format(p.instructionBy, { by: i.createdBy, at: dateTime(i.createdAt) })}
