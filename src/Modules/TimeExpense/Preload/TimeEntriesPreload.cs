@@ -34,7 +34,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
     /// <summary>Every LegalDesk 12 column this step reads (docs/specs/time-entries.md); the rest is archived only.</summary>
     public IReadOnlyCollection<string> MappedColumns { get; } =
     [
-        .. Columns("CAD_TIPOATIVIDADE", "ID_TIPOATIVIDADE", "DESCRICAO", "ATIVO", "DESCRICAO_PADRAO", "ZERA_TEMPO_REVISADO"),
+        .. Columns("CAD_TIPOATIVIDADE", "ID_TIPOATIVIDADE", "DESCRICAO", "ATIVO", "DESCRICAO_PADRAO", "ZERA_TEMPO_REVISADO", "PARTICIPACAO_CLI"),
         .. Columns("FAT_TIMESHEET", "ID_TIMESHEET", "ID_CASO", "DATA", "ID_PROFISSIONAL_TRAB", "ID_PROFISSIONAL_REV", "ID_TIPOATIVIDADE",
             "HORA_TRABALHADA", "HORA_REVISADA", "HORA_PRODUTIVA", "DESCRICAO", "OBSERVACAO", "COBRAVEL", "SITUACAO", "REVISAO_FATURAMENTO", "ID_PREFATURA", "ID_REVISAO_FIXO",
             "FLUXO_APROVACAO", "MOTIVO_REPROVACAO", "ID_PROFISSIONAL_REPROVACAO", "DATA_REPROVACAO", "DATA_REENVIO_REVISAO", "JUSTIFICATIVA_PROFISSIONAL",
@@ -171,7 +171,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         var report = context.Report.For("activity-type");
         var existing = await db.ActivityTypes.Where(t => t.LegacySource == ActivityTypeSource).ToDictionaryAsync(t => t.LegacyId!, ct);
         var result = new Dictionary<string, Guid>(StringComparer.Ordinal);
-        await foreach (var values in context.Source.QueryAsync($"SELECT a.id_tipoatividade, a.descricao, a.ativo, a.descricao_padrao, a.zera_tempo_revisado FROM {s}.cad_tipoatividade a ORDER BY a.id_tipoatividade", ct))
+        await foreach (var values in context.Source.QueryAsync($"SELECT a.id_tipoatividade, a.descricao, a.ativo, a.descricao_padrao, a.zera_tempo_revisado, a.participacao_cli FROM {s}.cad_tipoatividade a ORDER BY a.id_tipoatividade", ct))
         {
             var row = new Row(values);
             report.CountRead();
@@ -179,7 +179,10 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
             // DESCRICAO is NOT NULL VARCHAR2(100) in LegalDesk 12, as long as the name here.
             var data = new ActivityTypeData(row.Text("DESCRICAO") ?? legacyId[..Math.Min(legacyId.Length, ActivityType.NameMaxLength)], row.Text("ATIVO") != "N",
                 row.Text("DESCRICAO_PADRAO"), // the Default Narrative (docs/specs/timesheet-productivity.md §3.5); per-language texts stay archived
-                row.Text("ZERA_TEMPO_REVISADO") == "S"); // zeroes Billable Time when given on a Pre-bill (prebill-review.md §3.4)
+                row.Text("ZERA_TEMPO_REVISADO") == "S", // zeroes Billable Time when given on a Pre-bill (prebill-review.md §3.4)
+                                                        // LegalDesk 12's "participação do cliente" (NOT NULL, default 'S'): only 'S' keeps the type's lines out of Edit Total,
+                                                        // as AlteraValorCaso reads it (prebill-review.md §3.5 rule 1, §6).
+                row.Text("PARTICIPACAO_CLI") == "S");
             if (existing.TryGetValue(legacyId, out var type))
             {
                 type.Update(data, Actor, clock.Now);

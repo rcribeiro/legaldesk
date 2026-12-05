@@ -10,7 +10,12 @@ using Microsoft.EntityFrameworkCore;
 namespace LegalDesk.Modules.Billing.Application.Prebills;
 
 /// <summary>A section an act edits, with the <c>content_version</c> the client last read (prebill-review §3.8.2).</summary>
-public sealed record SectionEdit(int Position, int ContentVersion);
+/// <param name="CheckOnly">
+/// Locked and checked against <paramref name="ContentVersion"/> but not changed by the act: it is left out of
+/// <see cref="PrebillRecompute.Sections"/> and of what <see cref="PrebillRecompute.ApplyAsync"/> and <see cref="PrebillRecompute.TouchAsync"/>
+/// write (no new version, no recompute). Edit Total's sections whose lines all keep their time (prebill-review §3.5 rule 2).
+/// </param>
+public sealed record SectionEdit(int Position, int ContentVersion, bool CheckOnly = false);
 
 /// <summary>The header's fields an act reads under its sections' locks (§3.8.8: re-read, never locked).</summary>
 public sealed record LockedHeader(
@@ -100,8 +105,10 @@ internal sealed class PrebillRecompute(BillingDbContext db, IJobQueue jobs, Bill
             return new RecomputeRefused(TermsMissing);
         }
 
-        locked = (prebillId, positions, header.MathTerms);
-        Sections = rows;
+        // Check-only sections stay locked to the end of the transaction but take no part in the act's writes.
+        var checkOnly = sections.Where(s => s.CheckOnly).Select(s => s.Position).Except(sections.Where(s => !s.CheckOnly).Select(s => s.Position)).ToHashSet();
+        locked = (prebillId, [.. positions.Where(p => !checkOnly.Contains(p))], header.MathTerms);
+        Sections = [.. rows.Where(r => !checkOnly.Contains(r.Position))];
         return null;
     }
 

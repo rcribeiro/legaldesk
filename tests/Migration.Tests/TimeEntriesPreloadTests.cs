@@ -62,6 +62,8 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal(("Pesquisa de jurisprudência fictícia", null), (types["act-1"].DefaultNarrative, types["act-2"].DefaultNarrative)); // DESCRICAO_PADRAO
         Assert.Equal(("Pesquisa", true), (types["act-1"].Name, types["act-1"].Active));
         Assert.False(types["act-2"].Active);
+        // PARTICIPACAO_CLI (NOT NULL, default 'S' in LegalDesk 12): 'S' keeps the type's lines out of Edit Total (prebill-review.md §3.5, §6).
+        Assert.True(types["act-1"].ProtectedFromTotalEdit && types["act-2"].ProtectedFromTotalEdit);
         var professionals = await db.Professionals.AsNoTracking().ToDictionaryAsync(p => p.LegacyId!, p => p.Id, ct);
         var matters = await tenant.ServiceProvider.GetRequiredService<LegalDbContext>().Matters.AsNoTracking()
             .Where(m => m.LegacyId != null).ToDictionaryAsync(m => m.LegacyId!, m => m.Id, ct);

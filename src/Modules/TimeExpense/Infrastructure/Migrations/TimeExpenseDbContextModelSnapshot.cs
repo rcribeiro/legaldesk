@@ -68,6 +68,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name_search");
 
+                    b.Property<bool>("ProtectedFromTotalEdit")
+                        .HasColumnType("boolean")
+                        .HasColumnName("protected_from_total_edit");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");

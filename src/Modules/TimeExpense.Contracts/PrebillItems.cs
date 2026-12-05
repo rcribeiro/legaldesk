@@ -73,7 +73,31 @@ public interface IPrebillItems
     /// <c>prebills.review-edit</c>, the per-action Permission) is the caller's check; one's own time is checked here. ≤ 500 entries.
     /// </summary>
     Task<IReadOnlyList<PrebillEditResult>> ReviewEditAsync(PrebillEdit edit, DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// What Edit Total needs of these entries to tell which lines it may adjust (docs/specs/prebill-review.md §3.5 rule 1): the worker,
+    /// the Billing Review status, the Worked and Billable Time, the version, and whether the Activity Type is protected from Edit Total
+    /// or zeroes Billable Time. Read without a lock, in IN lists of 500; ≤ 500 ids. Ids that are no Time Entry are left out.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, PrebillTotalEditFacts>> TotalEditFactsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    /// <summary>The Tenant's Billing Increment in minutes (ADR-0044, <c>timeExpense.billingIncrementMinutes</c>): the unit Edit Total rounds time to.</summary>
+    Task<int> BillingIncrementAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The Billable Time changes one act wrote on Pre-bill <paramref name="prebillNumber"/> (its history rows of kind <c>Prebill</c> with <paramref name="requestKey"/>, by the
+    /// <c>(request_key)</c> index), for undo (docs/specs/prebill-review.md §3.8.7): each entry's stored Billable Time before and after
+    /// (null: following the Worked Time) and whether a later history row changed the entry since (then the undo is refused).
+    /// </summary>
+    Task<IReadOnlyList<PrebillActEntry>> ActEntriesAsync(long prebillNumber, string requestKey, CancellationToken cancellationToken);
 }
+
+/// <summary>An entry as Edit Total classifies it (docs/specs/prebill-review.md §3.5 rule 1).</summary>
+public sealed record PrebillTotalEditFacts(
+    Guid EntryId, Guid ProfessionalId, string BillingReviewStatus, int WorkedMinutes, int BillableMinutes, int Version, bool ActivityProtected, bool ActivityZeroesTime);
+
+/// <summary>One entry of a past act: its stored Billable Time before and after the act, and whether it changed again since.</summary>
+public sealed record PrebillActEntry(Guid EntryId, int? MinutesBefore, int? MinutesAfter, bool ChangedSince);
 
 /// <summary>The edits a Pre-bill reviewer makes on its entries (docs/specs/prebill-review.md §3.14 actions).</summary>
 public static class PrebillEditActions
@@ -115,6 +139,18 @@ public sealed record PrebillEdit(
     /// are left as they are and are not <see cref="PrebillEditResult.Kept"/>. All of them when null.
     /// </summary>
     public IReadOnlySet<string>? OnlyFields { get; init; }
+
+    /// <summary>
+    /// The act the change comes from when it is not a plain edit (<c>edit-total</c>, <c>undo</c>): written into each history row's
+    /// changes as <c>source</c> (docs/specs/prebill-review.md §5 example 1). The minutes are then taken as given: Edit Total already
+    /// rounded them to the Billing Increment, and undo puts back values that were stored. An <see cref="UndoSource"/> act needs no
+    /// justification for a cut below the Worked Time (<c>timeExpense.justifyBillableCuts</c>): it restores the time the entry had before
+    /// the act it undoes, so it cuts nothing that wasn't already there (§3.8.7).
+    /// </summary>
+    public string? Source { get; init; }
+
+    /// <summary>The <see cref="Source"/> of an undo (§3.8.7).</summary>
+    public const string UndoSource = "undo";
 }
 
 /// <summary>The fields <c>restore-original</c> puts back (docs/specs/prebill-review.md §3.4 "Back to original").</summary>
@@ -130,7 +166,17 @@ public static class PrebillRestoreFields
 }
 
 /// <summary>An entry of the act, with the version the User read (null: not checked) and, for <c>restore-original</c>, its originals.</summary>
-public sealed record PrebillEditItem(Guid EntryId, int? Version = null, PrebillEntryOriginal? Original = null);
+public sealed record PrebillEditItem(Guid EntryId, int? Version = null, PrebillEntryOriginal? Original = null)
+{
+    /// <summary>
+    /// For <c>set-billable-time</c>: this entry's own Billable Time instead of <see cref="PrebillEdit.Minutes"/> (Edit Total gives each
+    /// line its share, and undo each its time before; null follows the Worked Time again). Used only when <see cref="SetsMinutes"/>.
+    /// </summary>
+    public int? Minutes { get; init; }
+
+    /// <summary>Whether <see cref="Minutes"/> is this entry's own value.</summary>
+    public bool SetsMinutes { get; init; }
+}
 
 /// <summary>
 /// The entry's values when its line joined the Pre-bill (docs/specs/prebill-review.md §3.1 "Originals on the line"); the Narrative is

@@ -44,6 +44,13 @@ public sealed class ActivityType : IVersioned
     /// </summary>
     public bool ZeroesBillableTime { get; private set; }
 
+    /// <summary>
+    /// Time of this type keeps its Billable Time when a Pre-bill reviewer edits a total (<i>Não ajustar ao editar total</i>;
+    /// docs/specs/prebill-review.md §3.5 rule 1): Edit Total spreads the difference over the other lines only. LegalDesk 12's
+    /// "participação do cliente" (<c>CAD_TIPOATIVIDADE.PARTICIPACAO_CLI</c>, read by <c>Calculations.cs</c> <c>AlteraValorCaso</c>).
+    /// </summary>
+    public bool ProtectedFromTotalEdit { get; private set; }
+
     /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.cad_tipoatividade</c>; null for rows created here.</summary>
     public string? LegacySource { get; private set; }
 
@@ -74,6 +81,7 @@ public sealed class ActivityType : IVersioned
         Active = data.Active;
         DefaultNarrative = string.IsNullOrWhiteSpace(data.DefaultNarrative) ? null : data.DefaultNarrative.Trim();
         ZeroesBillableTime = data.ZeroesBillableTime;
+        ProtectedFromTotalEdit = data.ProtectedFromTotalEdit;
         UpdatedBy = user;
         UpdatedAt = now;
     }
@@ -85,4 +93,4 @@ public sealed class ActivityType : IVersioned
     }
 }
 
-public sealed record ActivityTypeData(string Name, bool Active, string? DefaultNarrative = null, bool ZeroesBillableTime = false);
+public sealed record ActivityTypeData(string Name, bool Active, string? DefaultNarrative = null, bool ZeroesBillableTime = false, bool ProtectedFromTotalEdit = false);
