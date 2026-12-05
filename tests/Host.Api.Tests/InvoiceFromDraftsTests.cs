@@ -7,6 +7,7 @@ using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Messaging.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.TestSupport;
@@ -250,7 +251,20 @@ public sealed class InvoiceFromDraftsTests(DatabaseFixture database)
         await InvoiceSeriesAsync(s);
         var prebill = await DraftsIssuedAsync(s, diego);
         var drafts = await DraftsAsync(s, prebill);
+
+        // Both await approval: a list naming only one is refused at the request (the other was never confirmed).
+        var omitted = await PostAsync(elisa, "/api/draft-invoices/issue-invoices", new { draftIds = new[] { drafts[0].Id }, unapprovedConfirmed = new[] { drafts[1].Id } },
+            HttpStatusCode.Conflict);
+        Assert.Equal(DraftInvoiceIssuer.DraftNotApproved, (string)omitted["code"]!);
+        Assert.Contains("confirm again", (string)omitted["message"]!, StringComparison.Ordinal);
+        // More than 100 ids: 422 count.
+        var count = await PostAsync(elisa, "/api/draft-invoices/issue-invoices",
+            new { draftIds = new[] { drafts[0].Id }, unapprovedConfirmed = Enumerable.Range(0, 101).Select(_ => Guid.NewGuid()).ToArray() }, HttpStatusCode.UnprocessableEntity);
+        Assert.Equal("count", (string)count["problems"]![0]!["code"]!);
         await ApproveAsync(diego, drafts[0].Id);
+
+        // A User who can't issue anyway is not sent the other Payors' names.
+        Assert.Null((await diego.GetFromJsonAsync<JsonObject>($"/api/draft-invoices/{drafts[0].Id}", ct))!["unapprovedDrafts"]);
 
         // The Draft page names the Drafts the confirmation will list (only those awaiting approval).
         var view = (await elisa.GetFromJsonAsync<JsonObject>($"/api/draft-invoices/{drafts[0].Id}", ct))!;
@@ -279,7 +293,165 @@ public sealed class InvoiceFromDraftsTests(DatabaseFixture database)
         Assert.Equal([(drafts[1].Id, "elisa.billingadmin")], skipped.Select(e => (e.DocumentId, e.By)));
         var onPrebill = await db.PrebillEvents.AsNoTracking().SingleAsync(e => e.PrebillId == prebill && e.Kind == PrebillEventKind.ApprovalSkipped, ct);
         Assert.Equal("elisa.billingadmin", onPrebill.By);
-        Assert.Equal(drafts[1].Number, (long)JsonNode.Parse(onPrebill.Detail!)!["drafts"]![0]!);
+        Assert.Equal((drafts[1].Prefix ?? "") + drafts[1].Number, (string)JsonNode.Parse(onPrebill.Detail!)!["drafts"]![0]!);
+    }
+
+    /// <summary>
+    /// The issuer is checked again at the commit, before its first lock, with the request's Active Profile (§3.4.6): the Permission taken
+    /// from the Profile, or the Profile taken from the User, refuses <c>permission-lost</c>; nothing issued, no number used.
+    /// </summary>
+    [Theory(Timeout = 300_000)]
+    [InlineData("revoked")]
+    [InlineData("profile-removed")]
+    public async Task Issuing_anyway_is_refused_at_the_commit_when_the_issuer_lost_the_permission(string how)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SetupAsync(database, how == "revoked" ? "ifd_lost_perm" : "ifd_lost_profile");
+        var diego = s.As("diego.billing");
+        var elisa = s.As("elisa.billingadmin");
+        await InvoiceSeriesAsync(s);
+        var prebill = await DraftsIssuedAsync(s, diego);
+        var drafts = await DraftsAsync(s, prebill);
+        await ApproveAsync(diego, drafts[0].Id);
+        var fired = false;
+        s.Checkpoints.At = async (point, id) =>
+        {
+            if (point == IssueCheckpoint.BeforeCommit && id == prebill && !fired)
+            {
+                fired = true;
+                if (how == "revoked")
+                {
+                    await WorkGroupTeam.ChangeAsync(s.Admin, BuiltInProfiles.BillingAdmin, [], [Permissions.InvoicesIssueUnapproved], ct);
+                }
+                else
+                {
+                    await WorkGroupTeam.GiveAsync(s.Admin, BuiltInProfiles.BillingClerk, ["elisa.billingadmin"], ct);
+                }
+            }
+        };
+        string job;
+        try
+        {
+            job = (string)(await PostAsync(elisa, "/api/draft-invoices/issue-invoices", new { prebillIds = new[] { prebill }, unapprovedConfirmed = new[] { drafts[1].Id } },
+                HttpStatusCode.Accepted))["jobId"]!;
+            await RunJobsAsync(s);
+        }
+        finally
+        {
+            s.Checkpoints.At = null;
+        }
+
+        Assert.True(fired);
+        Assert.Contains(DraftInvoiceIssuer.PermissionLost, (await diego.GetFromJsonAsync<JsonObject>($"/api/invoice-jobs/{job}", ct))!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Equal("DraftIssued", (string)(await IssueViewAsync(diego, prebill))["state"]!);
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        Assert.False(await db.Invoices.AnyAsync(i => i.PrebillId == prebill, ct));
+        Assert.Equal(1001L, await db.InvoiceSeries.AsNoTracking().Where(x => x.Document == SeriesDocument.Invoice).Select(x => x.NextNumber).SingleAsync(ct));
+        Assert.False(await db.InvoiceEvents.AnyAsync(e => e.Kind == InvoiceEventKind.ApprovalSkipped, ct));
+    }
+
+    /// <summary>
+    /// The confirmed list against approvals (§3.4.6): a named Draft approved before the commit is invoiced as approved (no
+    /// <c>ApprovalSkipped</c>); <i>Registrar aprovação</i> of a named Draft sent while the commit holds the Drafts waits and is refused, and
+    /// the Draft is invoiced as confirmed unapproved; a unit that fails once at the commit and resumes keeps its list and issues.
+    /// </summary>
+    [Theory(Timeout = 300_000)]
+    [InlineData("approved-before-commit")]
+    [InlineData("approve-while-locked")]
+    [InlineData("resumed")]
+    public async Task Issuing_anyway_against_approvals_and_a_resumed_unit(string scenario)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SetupAsync(database, scenario switch { "approved-before-commit" => "ifd_any_appr", "approve-while-locked" => "ifd_any_lock", _ => "ifd_any_resume" });
+        var diego = s.As("diego.billing");
+        var elisa = s.As("elisa.billingadmin");
+        await InvoiceSeriesAsync(s);
+        var prebill = await DraftsIssuedAsync(s, diego);
+        var drafts = await DraftsAsync(s, prebill);
+        await ApproveAsync(diego, drafts[0].Id);
+        var version = (int)(await diego.GetFromJsonAsync<JsonObject>($"/api/draft-invoices/{drafts[1].Id}", ct))!["version"]!;
+        var approve = () => diego.PostAsJsonAsync($"/api/draft-invoices/{drafts[1].Id}/approve", new { version, approverName = "Compras do cliente" }, ct);
+        Task<HttpResponseMessage>? late = null;
+        var waited = false;
+        var fired = false;
+        s.Checkpoints.At = async (point, id) =>
+        {
+            if (id != prebill || fired)
+            {
+                return;
+            }
+
+            if (scenario == "approved-before-commit" && point == IssueCheckpoint.BeforeCommit)
+            {
+                fired = true;
+                (await approve()).EnsureSuccessStatusCode();
+            }
+            else if (scenario == "approve-while-locked" && point == IssueCheckpoint.AfterTake)
+            {
+                fired = true;
+                late = approve();
+                await Task.WhenAny(late, Task.Delay(1_500, ct));
+                waited = !late.IsCompleted;
+            }
+            else if (scenario == "resumed" && point == IssueCheckpoint.BeforeCommit)
+            {
+                fired = true;
+                throw new InvalidOperationException("simulated: the commit fails once, the unit resumes");
+            }
+        };
+        try
+        {
+            await PostAsync(elisa, "/api/draft-invoices/issue-invoices", new { prebillIds = new[] { prebill }, unapprovedConfirmed = new[] { drafts[1].Id } }, HttpStatusCode.Accepted);
+            await RunJobsAsync(s);
+        }
+        finally
+        {
+            s.Checkpoints.At = null;
+        }
+
+        Assert.True(fired);
+        Assert.Equal("Invoiced", (string)(await IssueViewAsync(diego, prebill))["state"]!);
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        Assert.Equal([1001L, 1002L], await db.Invoices.AsNoTracking().Where(i => i.PrebillId == prebill).OrderBy(i => i.Number).Select(i => i.Number).ToListAsync(ct));
+        var skipped = await db.InvoiceEvents.AsNoTracking().Where(e => e.Kind == InvoiceEventKind.ApprovalSkipped).Select(e => e.DocumentId).ToListAsync(ct);
+        var onPrebill = await db.PrebillEvents.AsNoTracking().CountAsync(e => e.PrebillId == prebill && e.Kind == PrebillEventKind.ApprovalSkipped, ct);
+        if (scenario == "approved-before-commit")
+        {
+            Assert.Empty(skipped);
+            Assert.Equal(0, onPrebill);
+            Assert.All(await DraftsAsync(s, prebill), d => Assert.NotNull(d.ApprovedAt));
+        }
+        else
+        {
+            Assert.Equal([drafts[1].Id], skipped);
+            Assert.Equal(1, onPrebill);
+        }
+
+        if (scenario == "approve-while-locked")
+        {
+            Assert.True(waited, "Registrar aprovação did not wait for the commit's lock on the Draft.");
+            Assert.Equal(HttpStatusCode.Conflict, (await late!).StatusCode);
+        }
+
+        if (scenario == "resumed")
+        {
+            // The Invoice unit (the Drafts' own unit ran once): started twice, its list kept by the resume.
+            Assert.Equal(2, await db.IssueRequestUnits.AsNoTracking().Where(u => u.PrebillId == prebill && u.UnapprovedConfirmed != null).Select(u => u.Attempts).SingleAsync(ct));
+        }
+    }
+
+    [Fact]
+    public void The_prebill_event_names_the_skipped_drafts_that_fit_and_counts_the_rest()
+    {
+        var all = Enumerable.Range(0, 100).Select(i => "PREFIXO-10" + (900_000_000_000L + i)).ToList();
+        var detail = JsonNode.Parse(DraftInvoiceIssuer.SkippedDetail(Guid.NewGuid(), all))!;
+        var kept = detail["drafts"]!.AsArray().Count;
+        Assert.True(detail.ToJsonString().Length <= 2000);
+        Assert.Equal(100, kept + (int)detail["more"]!);
+        Assert.True(kept > 0);
+        Assert.Equal(0, (int)JsonNode.Parse(DraftInvoiceIssuer.SkippedDetail(Guid.NewGuid(), all[..3]))!["more"]!);
     }
 
     /// <summary>

@@ -229,8 +229,14 @@ internal sealed class DraftInvoiceService(
             return Outcome<IssueRequestView>.Invalid("prebillIds", "count", $"Issue between 1 and {IssueRequest.MaxPrebills} prebills at a time.");
         }
 
-        // Emitir mesmo assim (§3.4.6): one Pre-bill, from its Drafts, naming at most 100 of them (the endpoint checked the Permission).
+        // Emitir mesmo assim (§3.4.6): one Pre-bill, from its Drafts, naming at most 100 of them, by a User holding both Permissions
+        // with an Active Profile the commit can check again (checked here too, whatever the caller).
         var confirmed = (unapprovedConfirmed ?? []).Distinct().ToList();
+        if (confirmed.Count > 0 && (!actor.Can(P.InvoicesIssue) || !actor.Can(P.InvoicesIssueUnapproved) || actor.ProfileId is null))
+        {
+            return Outcome<IssueRequestView>.Forbid();
+        }
+
         if (confirmed.Count > 0 && (!fromDrafts || ids.Count != 1))
         {
             return Outcome<IssueRequestView>.Invalid("unapprovedConfirmed", "single-only", "Invoices can be issued without approval only for one prebill at a time.");
@@ -294,6 +300,10 @@ internal sealed class DraftInvoiceService(
                         ? RefusedIssue(DraftInvoiceIssuer.DraftNotApproved, "Every draft invoice of this prebill must be approved before its invoices are issued.")
                         : RefusedIssue(DraftInvoiceIssuer.DraftNotApproved, "Another draft invoice of this prebill now awaits approval. Review the list and confirm again.");
                 }
+
+                // Only the Drafts awaiting approval now are kept: a named Draft approved since the page was read is issued as approved, and
+                // an undo of its approval before the commit refuses the unit (it was never confirmed unapproved).
+                confirmed = live.Where(d => d.State == DraftInvoiceState.AwaitingApproval && confirmed.Contains(d.Id)).Select(d => d.Id).ToList();
             }
             else
             {
@@ -318,7 +328,7 @@ internal sealed class DraftInvoiceService(
         db.IssueRequests.Add(request);
         // Each unit keeps the version its Pre-bill had now: the job refuses it stale if the Pre-bill changes while the request waits.
         var versions = found.ToDictionary(p => p.Id, p => p.Version);
-        db.IssueRequestUnits.AddRange(ids.Select((id, i) => IssueRequestUnit.Create(request.Id, i + 1, id, versions[id], typed, confirmed)));
+        db.IssueRequestUnits.AddRange(ids.Select((id, i) => IssueRequestUnit.Create(request.Id, i + 1, id, versions[id], typed, confirmed, actor.ProfileId)));
         await SaveWithJobsAsync([request], actor, ct);
         return Outcome<IssueRequestView>.Ok((await RequestAsync(request.Id, actor, ct))!);
     }
@@ -754,9 +764,10 @@ internal sealed class DraftInvoiceService(
         var blockedBy = live && issued?.Awaiting > 0 && (await settings.GetAsync(ct)).Boolean(InvoiceSettings.DraftApprovalRequired)
             ? DraftInvoiceIssuer.DraftNotApproved
             : null;
-        // Emitir mesmo assim (§3.4.6): the Drafts awaiting approval the confirmation names, only while they block (≤ 101 read).
+        // Emitir mesmo assim (§3.4.6): the Drafts awaiting approval the confirmation names, only while they block and only for a User
+        // who may issue anyway (≤ 101 read); nobody else gets the other Payors' names, and approve and undo pay no extra query.
         IReadOnlyList<UnapprovedDraft>? unapproved = null;
-        if (blockedBy is not null)
+        if (blockedBy is not null && actor.Can(P.InvoicesIssue) && actor.Can(P.InvoicesIssueUnapproved))
         {
             unapproved = await db.DraftInvoices.AsNoTracking().Where(d => d.IssuanceId == draft.IssuanceId && d.State == DraftInvoiceState.AwaitingApproval)
                 .OrderBy(d => d.PayorPosition).Take(IssueRequestUnit.MaxUnapprovedConfirmed + 1)

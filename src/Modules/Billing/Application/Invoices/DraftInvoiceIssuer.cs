@@ -8,6 +8,7 @@ using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.Configuration.Contracts;
+using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Jobs.Contracts;
 using LegalDesk.Platform.Messaging.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
@@ -38,7 +39,7 @@ namespace LegalDesk.Modules.Billing.Application.Invoices;
 /// </summary>
 internal sealed class DraftInvoiceIssuer(
     BillingDbContext db, IPersonDirectory persons, IBusinessDays businessDays, ITenantSettings settings, BillingClock clock,
-    IIssueCheckpoints checkpoints, IDatabaseClock databaseClock, ILogger<DraftInvoiceIssuer> log) : IJobHandler
+    IIssueCheckpoints checkpoints, IDatabaseClock databaseClock, IAccess access, ILogger<DraftInvoiceIssuer> log) : IJobHandler
 {
     public const string Kind = "invoice-issue";
 
@@ -77,6 +78,15 @@ internal sealed class DraftInvoiceIssuer(
     /// its lock at the commit (its approval was undone since the request): nothing issued, no number used (§3.4 step 6, level 2a).
     /// </summary>
     public const string DraftNotApproved = "draft-not-approved";
+
+    /// <summary>
+    /// <i>Emitir mesmo assim</i> (§3.4.6): at the commit the issuer no longer holds <c>invoices.issue</c> and <c>invoices.issue-unapproved</c>
+    /// with the Active Profile of the request (revoked, or the Profile taken away): nothing issued, no number used.
+    /// </summary>
+    public const string PermissionLost = "permission-lost";
+
+    /// <summary>The Pre-bill event's detail holds at most 2,000 characters; the Drafts it names beyond that are counted only.</summary>
+    private const int PrebillEventDetailMax = 2000;
 
     /// <summary>
     /// The Pre-bill already has an <i>Emitida</i> Invoice for one of these Payors (one live Invoice per Pre-bill and Payor, §8): the
@@ -503,6 +513,19 @@ internal sealed class DraftInvoiceIssuer(
         return new(issuance.Id, null);
     }
 
+    /// <summary>The Pre-bill's <c>ApprovalSkipped</c> detail: the Issuance and the Drafts' numbers that fit, then how many more.</summary>
+    internal static string SkippedDetail(Guid issuanceId, IReadOnlyList<string> drafts)
+    {
+        for (var kept = drafts.Count; ; kept--)
+        {
+            var json = JsonSerializer.Serialize(new { issuanceId, drafts = drafts.Take(kept), more = drafts.Count - kept });
+            if (json.Length <= PrebillEventDetailMax || kept == 0)
+            {
+                return json;
+            }
+        }
+    }
+
     /// <summary>What the commit writes: one per Payor, in Payor order, each with its billing office, and the series choice.</summary>
     private sealed record Prepared(string? Refusal, string Currency, IReadOnlyList<DraftInvoiceData> Drafts, string? Detail = null)
     {
@@ -743,6 +766,17 @@ internal sealed class DraftInvoiceIssuer(
     {
         var prebillId = unit.PrebillId;
         await AtAsync(IssueCheckpoint.BeforeCommit, prebillId);
+        if (unit.UnapprovedConfirmed is not null)
+        {
+            // Emitir mesmo assim (§3.4.6): the issuer still holds both Permissions with the request's Active Profile, read before any lock
+            // (an Identity read, like an Export's, ADR-0048 §8). The confirmed list alone never skips approval.
+            var snapshot = unit.IssuerProfileId is { } profileId ? await access.AsProfileAsync(user, profileId, ct) : null;
+            if (snapshot is null || !snapshot.Has(Permissions.InvoicesIssue) || !snapshot.Has(Permissions.InvoicesIssueUnapproved))
+            {
+                return new(PermissionLost, []);
+            }
+        }
+
         db.ChangeTracker.Clear();
         var tenantCalendar = await businessDays.GetAsync(ct); // before any lock: cached, but never read while the series is held
         var approvalRequired = (await settings.GetAsync(ct)).Boolean(InvoiceSettings.DraftApprovalRequired);
@@ -935,9 +969,10 @@ internal sealed class DraftInvoiceIssuer(
             })));
         if (skipped.Count > 0)
         {
-            // Who issued without the Client's approval, and which Drafts (§3.4.6): ≤ 100 numbers, well inside the event's detail.
+            // Who issued without the Client's approval, and which Drafts (§3.4.6), as the confirmation names them (prefix and number);
+            // each Draft's own ApprovalSkipped event has its id. Past the detail's 2,000 characters the rest is counted (`more`).
             db.PrebillEvents.Add(PrebillEvent.Record(prebillId, PrebillEventKind.ApprovalSkipped, user, now, prebill.Version, null,
-                JsonSerializer.Serialize(new { issuanceId, drafts = skipped.Select(d => d.Number) })));
+                SkippedDetail(issuanceId, skipped.Select(d => (d.Prefix ?? "") + d.Number.ToString(CultureInfo.InvariantCulture)).ToList())));
         }
 
         await db.SaveChangesAsync(ct);

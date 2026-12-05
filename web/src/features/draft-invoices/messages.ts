@@ -127,6 +127,8 @@ export const draftMessages = defineMessages({
     issueAnywayRecord:
       "As faturas saem com os valores das minutas. A emissão sem aprovação fica registrada no histórico da pré-fatura e de cada uma dessas minutas, com o seu nome.",
     issueAnywayTooMany: "Mais de {max} minutas aguardam aprovação: registre as aprovações antes de emitir",
+    "issueError.anyway-forbidden":
+      "Seu perfil não permite mais emitir faturas de minutas não aprovadas. Atualizamos a tela.",
     "issueError.anyway-changed":
       "Outra minuta desta pré-fatura passou a aguardar aprovação. Atualizamos a tela; confira a lista e confirme de novo.",
     "event.ApprovalSkipped": "Faturada sem aprovação do cliente",
@@ -256,6 +258,8 @@ export const draftMessages = defineMessages({
     issueAnywayRecord:
       "The invoices carry the draft invoices' amounts. Issuing without approval is recorded in the history of the prebill and of each of these draft invoices, under your name.",
     issueAnywayTooMany: "More than {max} draft invoices await approval: record their approvals before issuing",
+    "issueError.anyway-forbidden":
+      "Your role no longer allows issuing invoices from unapproved draft invoices. We refreshed the page.",
     "issueError.anyway-changed":
       "Another draft invoice of this prebill now awaits approval. We refreshed the page; check the list and confirm again.",
     "event.ApprovalSkipped": "Billed without client approval",
@@ -388,6 +392,8 @@ export const draftMessages = defineMessages({
     issueAnywayRecord:
       "Las facturas salen con los importes de los borradores. La emisión sin aprobación queda registrada en el historial de la prefactura y de cada uno de estos borradores, con tu nombre.",
     issueAnywayTooMany: "Más de {max} borradores esperan aprobación: registra las aprobaciones antes de emitir",
+    "issueError.anyway-forbidden":
+      "Tu perfil ya no permite emitir facturas de borradores no aprobados. Actualizamos la pantalla.",
     "issueError.anyway-changed":
       "Otro borrador de esta prefactura pasó a esperar aprobación. Actualizamos la pantalla; revisa la lista y confirma de nuevo.",
     "event.ApprovalSkipped": "Facturado sin aprobación del cliente",

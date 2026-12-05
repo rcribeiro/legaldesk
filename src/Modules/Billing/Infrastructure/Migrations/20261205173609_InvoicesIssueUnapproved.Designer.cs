@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 {
     [DbContext(typeof(BillingDbContext))]
-    [Migration("20261205171314_InvoicesIssueUnapproved")]
+    [Migration("20261205173609_InvoicesIssueUnapproved")]
     partial class InvoicesIssueUnapproved
     {
         /// <inheritdoc />
@@ -2514,6 +2514,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.Property<Guid?>("IssuanceId")
                         .HasColumnType("uuid")
                         .HasColumnName("issuance_id");
+
+                    b.Property<Guid?>("IssuerProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("issuer_profile_id");
 
                     b.Property<long?>("LastNumber")
                         .HasColumnType("bigint")

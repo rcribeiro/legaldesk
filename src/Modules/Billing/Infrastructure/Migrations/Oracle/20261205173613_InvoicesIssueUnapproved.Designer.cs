@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleBillingDbContext))]
-    [Migration("20261205171319_InvoicesIssueUnapproved")]
+    [Migration("20261205173613_InvoicesIssueUnapproved")]
     partial class InvoicesIssueUnapproved
     {
         /// <inheritdoc />
@@ -2542,6 +2542,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.Property<Guid?>("IssuanceId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("ISSUANCE_ID");
+
+                    b.Property<Guid?>("IssuerProfileId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ISSUER_PROFILE_ID");
 
                     b.Property<long?>("LastNumber")
                         .HasColumnType("NUMBER(19)")

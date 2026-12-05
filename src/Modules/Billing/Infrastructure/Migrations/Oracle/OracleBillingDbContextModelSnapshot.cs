@@ -2540,6 +2540,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("ISSUANCE_ID");
 
+                    b.Property<Guid?>("IssuerProfileId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ISSUER_PROFILE_ID");
+
                     b.Property<long?>("LastNumber")
                         .HasColumnType("NUMBER(19)")
                         .HasColumnName("LAST_NUMBER");

@@ -18,6 +18,12 @@ public partial class InvoicesIssueUnapproved : Migration
             name: "CK_INVOICE_EVENT_KIND",
             table: "INVOICE_EVENT");
 
+        migrationBuilder.AddColumn<Guid>(
+            name: "ISSUER_PROFILE_ID",
+            table: "ISSUE_REQUEST_UNIT",
+            type: "RAW(16)",
+            nullable: true);
+
         migrationBuilder.AddColumn<string>(
             name: "UNAPPROVED_CONFIRMED",
             table: "ISSUE_REQUEST_UNIT",
@@ -50,6 +56,10 @@ public partial class InvoicesIssueUnapproved : Migration
         migrationBuilder.DropCheckConstraint(
             name: "CK_INVOICE_EVENT_KIND",
             table: "INVOICE_EVENT");
+
+        migrationBuilder.DropColumn(
+            name: "ISSUER_PROFILE_ID",
+            table: "ISSUE_REQUEST_UNIT");
 
         migrationBuilder.DropColumn(
             name: "UNAPPROVED_CONFIRMED",

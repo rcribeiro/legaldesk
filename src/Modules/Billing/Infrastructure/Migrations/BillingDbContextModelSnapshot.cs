@@ -2512,6 +2512,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("issuance_id");
 
+                    b.Property<Guid?>("IssuerProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("issuer_profile_id");
+
                     b.Property<long?>("LastNumber")
                         .HasColumnType("bigint")
                         .HasColumnName("last_number");

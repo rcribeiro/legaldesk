@@ -44,13 +44,13 @@ Se o escritório exige a aprovação da minuta pelo cliente (configuração **Ex
 
 ### Emitir mesmo assim, sem a aprovação do cliente
 
-Quando o escritório exige a aprovação e alguma minuta da pré-fatura ainda aguarda o cliente, **Emitir fatura** fica indisponível. Quem tem a permissão **Emitir faturas de minutas não aprovadas** (por padrão, só o Administrador de faturamento) vê no lugar **Emitir mesmo assim**:
+Quando o escritório exige a aprovação e alguma minuta da pré-fatura ainda aguarda o cliente, **Emitir fatura** fica indisponível. Quem tem a permissão **Emitir faturas de minutas não aprovadas** (por padrão, o Administrador de faturamento e o Administrador, que tem todas as permissões) vê no lugar **Emitir mesmo assim**:
 
 - a confirmação lista, por número e pagador, todas as minutas da pré-fatura que aguardam aprovação; confira antes de confirmar;
 - as faturas saem com os mesmos valores das minutas, como numa emissão normal;
 - fica registrado com o seu nome: o histórico da pré-fatura mostra **Faturas emitidas sem aprovação do cliente**, e o de cada uma dessas minutas, **Faturada sem aprovação do cliente**.
 
-Se outra minuta perder a aprovação depois que você abriu a página, a emissão é recusada sem usar número: confira a lista atualizada e confirme de novo. **Emitir faturas** na lista de minutas nunca emite sem aprovação; para isso, abra uma minuta da pré-fatura. Com mais de 100 minutas aguardando aprovação na mesma pré-fatura, registre as aprovações antes de emitir.
+Se outra minuta perder a aprovação depois que você abriu a página, a emissão é recusada sem usar número: confira a lista atualizada e confirme de novo. A emissão também é recusada, sem usar número, se a permissão for retirada do seu perfil antes de terminar. **Emitir faturas** na lista de minutas nunca emite sem aprovação; para isso, abra uma minuta da pré-fatura. Com mais de 100 minutas aguardando aprovação na mesma pré-fatura, registre as aprovações antes de emitir.
 
 ## Cancelar minutas e ajustar
 

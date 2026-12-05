@@ -609,16 +609,24 @@ public sealed class IssueRequestUnit
     /// <summary>Drafts one confirmation may name: 100 ids fit the column's 4,000 characters.</summary>
     public const int MaxUnapprovedConfirmed = 100;
 
-    internal static IssueRequestUnit Create(Guid requestId, int seq, Guid prebillId, int prebillVersion, string? dueDates, IReadOnlyCollection<Guid>? unapprovedConfirmed = null) => new()
-    {
-        RequestId = requestId,
-        Seq = seq,
-        PrebillId = prebillId,
-        PrebillVersion = prebillVersion,
-        Outcome = IssueUnitOutcome.Pending,
-        DueDates = dueDates,
-        UnapprovedConfirmed = unapprovedConfirmed is { Count: > 0 } ? System.Text.Json.JsonSerializer.Serialize(unapprovedConfirmed.Order()) : null,
-    };
+    /// <summary>
+    /// With <see cref="UnapprovedConfirmed"/>: the issuer's Active Profile at the request. The commit checks again, before its first lock,
+    /// that the issuer still holds <c>invoices.issue</c> and <c>invoices.issue-unapproved</c> with it, else <c>permission-lost</c> (§3.4.6).
+    /// </summary>
+    public Guid? IssuerProfileId { get; private set; }
+
+    internal static IssueRequestUnit Create(
+        Guid requestId, int seq, Guid prebillId, int prebillVersion, string? dueDates, IReadOnlyCollection<Guid>? unapprovedConfirmed = null, Guid? issuerProfileId = null) => new()
+        {
+            RequestId = requestId,
+            Seq = seq,
+            PrebillId = prebillId,
+            PrebillVersion = prebillVersion,
+            Outcome = IssueUnitOutcome.Pending,
+            DueDates = dueDates,
+            UnapprovedConfirmed = unapprovedConfirmed is { Count: > 0 } ? System.Text.Json.JsonSerializer.Serialize(unapprovedConfirmed.Order()) : null,
+            IssuerProfileId = unapprovedConfirmed is { Count: > 0 } ? issuerProfileId : null,
+        };
 
     /// <summary>The ids of <see cref="UnapprovedConfirmed"/>; empty when none.</summary>
     public IReadOnlySet<Guid> ConfirmedUnapproved() =>

@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+﻿using System;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
@@ -17,6 +18,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
             migrationBuilder.DropCheckConstraint(
                 name: "CK_INVOICE_EVENT_KIND",
                 table: "invoice_event");
+
+            migrationBuilder.AddColumn<Guid>(
+                name: "issuer_profile_id",
+                table: "issue_request_unit",
+                type: "uuid",
+                nullable: true);
 
             migrationBuilder.AddColumn<string>(
                 name: "unapproved_confirmed",
@@ -50,6 +57,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
             migrationBuilder.DropCheckConstraint(
                 name: "CK_INVOICE_EVENT_KIND",
                 table: "invoice_event");
+
+            migrationBuilder.DropColumn(
+                name: "issuer_profile_id",
+                table: "issue_request_unit");
 
             migrationBuilder.DropColumn(
                 name: "unapproved_confirmed",
