@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 import type { Condition, FilterField } from "./list-query";
 import { listMessages } from "./messages";
-import { AdvancedFilterPanel } from "./sort-filter";
+import { AdvancedFilterPanel, type Join } from "./sort-filter";
 import { useConditionText } from "./use-list-url";
 
 /**
@@ -24,10 +24,20 @@ export function GridFilter({
   tour,
   className,
   compact = false,
+  join,
+  extra,
+  openRef,
 }: {
   fields: FilterField[];
   conditions: Condition[];
-  onChange: (conditions: Condition[]) => void;
+  /** `join` is the E/OU the dialog chose, when the grid offers OU (`join` given). */
+  onChange: (conditions: Condition[], join?: Join) => void;
+  /** Offers E/OU in the dialog and names it on the chips' row; absent: every condition. */
+  join?: Join;
+  /** Shown after the chips (e.g. the saved filters' menu). */
+  extra?: React.ReactNode;
+  /** Opens the dialog from outside (a key such as `F`). */
+  openRef?: React.MutableRefObject<(() => void) | null>;
   tour?: string;
   className?: string;
   /** A narrow column: smaller button and chips. */
@@ -39,10 +49,17 @@ export function GridFilter({
   const conditionText = useConditionText(fields);
   const known = conditions.filter((c) => fields.some((f) => f.key === c.field));
   const refocus = () => requestAnimationFrame(() => button.current?.focus({ preventScroll: true }));
-  const apply = (next: Condition[]) => {
-    onChange(next);
+  const apply = (next: Condition[], nextJoin: Join | undefined = join) => {
+    onChange(next, nextJoin);
     refocus();
   };
+  useEffect(() => {
+    if (!openRef) return;
+    openRef.current = () => setOpen(true);
+    return () => {
+      openRef.current = null;
+    };
+  }, [openRef]);
   if (fields.length === 0) return null;
   return (
     <div
@@ -63,6 +80,11 @@ export function GridFilter({
         <Icon name="filter_list" size="sm" />
         {known.length ? format(m.gridFilterCount, { count: known.length }) : m.gridFilter}
       </Button>
+      {join === "or" && known.length > 1 && (
+        <span className="text-muted-foreground" data-testid="grid-filter-any">
+          {m.joinAny}:
+        </span>
+      )}
       {known.map((c, i) => {
         const label = conditionText.text(c);
         return (
@@ -93,6 +115,7 @@ export function GridFilter({
           <Icon name="delete_sweep" size="sm" /> {m.clearFilters}
         </button>
       )}
+      {extra}
       <Dialog
         open={open}
         onOpenChange={(o) => {
@@ -109,10 +132,11 @@ export function GridFilter({
             id="grid-filter-panel"
             fields={fields}
             conditions={known}
+            join={join}
             onCancel={() => setOpen(false)}
-            onApply={(next) => {
+            onApply={(next, nextJoin) => {
               setOpen(false);
-              apply(next);
+              apply(next, join === undefined ? undefined : nextJoin);
             }}
           />
         )}

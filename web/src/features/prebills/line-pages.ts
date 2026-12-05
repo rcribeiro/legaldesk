@@ -114,3 +114,29 @@ export function splitRead<L extends { matterPosition: number }>(
   }
   return result;
 }
+
+/**
+ * The next request under a filter or a view sort (docs/specs/prebill-review-ux-v2.md §11): the matching lines have no place to seek
+ * to (never OFFSET, ADR-0048), so a page is read only after the one before it, by its cursor. For the first page in view not loaded,
+ * the nearest page at or before it whose cursor is known is read; the pages between come one after another as the grid asks again.
+ * Never across sections. Null when nothing more can be read.
+ */
+export function viewRead(
+  wanted: readonly LinePage[],
+  loaded: (key: string) => boolean,
+  cursors: ReadonlyMap<string, ReadonlyMap<number, string>>,
+): LineRead | null {
+  for (const first of wanted) {
+    if (loaded(first.key)) continue;
+    const known = cursors.get(String(first.position));
+    let page = first.page;
+    while (page > 0 && !known?.has(page)) page--;
+    const key = pageKey(first.position, page);
+    if (page !== first.page && loaded(key)) continue; // that page had no next: nothing past it
+    return {
+      kind: "section",
+      page: { key, position: first.position, page, start: first.start - (first.page - page) * LINES_PAGE },
+    };
+  }
+  return null;
+}

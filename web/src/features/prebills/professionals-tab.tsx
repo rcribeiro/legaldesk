@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/component
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
+import { Link } from "react-router";
 
 import type { Prebill, PrebillProfessional, PrebillProfessionalTotals } from "./api";
 import { editTotalMessages } from "./edit-total-messages";
@@ -44,7 +45,7 @@ export function ProfessionalsTab({
   editTotal?: { why: (row: PrebillProfessional) => string | undefined; open: (row: PrebillProfessional) => void };
 }) {
   const { m: pm } = useI18n(prebillMessages);
-  const { m, count, number } = useI18n(professionalsMessages);
+  const { m, count, number, format } = useI18n(professionalsMessages);
   const { m: et } = useI18n(editTotalMessages);
   const { m: lm } = useI18n(listMessages);
   const amounts = prebill.totals !== null;
@@ -146,7 +147,19 @@ export function ProfessionalsTab({
               // One row per Category and Professional without amounts, and per rate with them: the place on the page keeps keys unique.
               <tr key={`${p.professionalId}:${p.categoryId ?? "-"}:${n}`} data-testid="prebill-professional">
                 <Td className="text-sm">{p.categoryName ?? m.categoryNone}</Td>
-                <Td>{p.name ? `${p.initials ?? ""} · ${p.name}` : "—"}</Td>
+                <Td>
+                  {/* The row's entries: Todos os casos › Lançamentos filtered to this billed-as Professional and Category (§6, 8b1). */}
+                  <Link
+                    to={entriesOf(prebill.id, p)}
+                    className="text-[var(--ds-foreground-brand)] hover:underline"
+                    title={format(m.entriesOf, { name: p.name ?? "—" })}
+                    aria-label={format(m.entriesOf, { name: p.name ?? "—" })}
+                    data-testid="professional-entries"
+                    data-tour={n === 0 ? "prebill-professional-entries" : undefined}
+                  >
+                    {p.name ? `${p.initials ?? ""} · ${p.name}` : "—"}
+                  </Link>
+                </Td>
                 {amounts && (
                   <Td className="text-right tabular-nums">{amount(p.rate, p.rateCurrency ?? prebill.currency)}</Td>
                 )}
@@ -211,4 +224,12 @@ export function ProfessionalsTab({
       )}
     </div>
   );
+}
+
+/** Todos os casos › Lançamentos with the entries of one row: its billed-as Professional and its Category (or none). */
+function entriesOf(prebillId: string, p: PrebillProfessional): string {
+  const query = new URLSearchParams([["view", "all"]]);
+  query.append("lf", `billedAs:in:${p.professionalId}`);
+  query.append("lf", p.categoryId ? `category:in:${p.categoryId}` : "category:empty:");
+  return `/prebills/${prebillId}?${query}`;
 }

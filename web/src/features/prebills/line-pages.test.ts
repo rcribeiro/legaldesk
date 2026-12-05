@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { GroupLayout } from "../../components/grid/grid-model.ts";
 
-import { nextRead, pagesInView, pagesToKeepNear, splitRead } from "./line-pages.ts";
+import { nextRead, pageKey, pagesInView, pagesToKeepNear, splitRead, viewRead } from "./line-pages.ts";
 
 test("one section: the pages of 100 under the rows in view", () => {
   const layout = new GroupLayout([250], false);
@@ -82,4 +82,23 @@ test("a read across sections stops at a gap in positions, a large section or 200
   // A section that came back short is left for its own read.
   const split = splitRead([{ matterPosition: 1 }, { matterPosition: 2 }], [page(1), page(2)], (p) => (p === 1 ? 1 : 2));
   assert.deepEqual([...split.keys()], ["1:0"]);
+});
+
+test("under a filter: the first page not loaded is read by its cursor, or the nearest known one before it", () => {
+  const wanted = [3, 4].map((page) => ({ key: pageKey(2, page), position: 2, page, start: 1000 + page * 100 }));
+  const cursors = new Map([["2", new Map([[1, "c1"]])]]);
+  // Page 0 is loaded and page 1 has its cursor; page 3 has none yet, so page 1 is read first, then 2 by 1's next.
+  const loaded = new Set([pageKey(2, 0)]);
+  const read = viewRead(wanted, (k) => loaded.has(k), cursors);
+  assert.deepEqual(read, { kind: "section", page: { key: pageKey(2, 1), position: 2, page: 1, start: 1100 } });
+  // Once a page with no next is loaded, nothing past it is asked for.
+  loaded.add(pageKey(2, 1));
+  assert.equal(
+    viewRead(wanted, (k) => loaded.has(k), cursors),
+    null,
+  );
+  // With its own cursor, the page itself is read.
+  cursors.get("2")!.set(3, "c3");
+  const third = viewRead(wanted, (k) => loaded.has(k), cursors);
+  assert.equal(third?.kind === "section" ? third.page.key : null, pageKey(2, 3));
 });

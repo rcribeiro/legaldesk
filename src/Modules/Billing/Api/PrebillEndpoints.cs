@@ -32,12 +32,24 @@ internal static class PrebillEndpoints
             await service.GetAsync(id, await ActorAsync(http), ct, reviewer) is { } prebill ? Results.Ok(prebill) : Results.NotFound())
             .RequireAuthorization().AddEndpointFilter(Visible);
         // Lines of one section by its position (or Matter id), keyset ≤ 200 (prebill-review §3.14).
-        prebills.MapGet("/{id:guid}/lines", async (Guid id, Guid? matterId, int? matterPosition, PrebillLineKind? kind, string? after, int? at, int? fromPosition, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
-            Read(await service.LinesAsync(id, matterId, matterPosition, kind, after, pageSize ?? 50, await ActorAsync(http), ct, at, fromPosition)))
+        // With sort, f and join (ux-v2 §6, §11, step 8b1): one section's lines filtered and sorted in the list grammar.
+        prebills.MapGet("/{id:guid}/lines", async (Guid id, Guid? matterId, int? matterPosition, PrebillLineKind? kind, string? after, int? at, int? fromPosition, int? pageSize,
+            string? sort, string[]? f, string? join, PrebillService service, HttpContext http, CancellationToken ct) =>
+        {
+            var actor = await ActorAsync(http);
+            var view = service.ParseLineQuery(id, sort, f, join, actor.Can(PrebillService.ViewAmounts), out var problems);
+            return view is null
+                ? ListResults.Problems(problems)
+                : Read(await service.LinesAsync(id, matterId, matterPosition, kind, after, pageSize ?? 50, actor, ct, at, fromPosition, view));
+        })
             .RequireAuthorization().AddEndpointFilter(Visible);
         // The lines grid's totals row and each section's row count (prebill-review-ux-v2 §2.5, §11): positions=1,2,3 (≤ 500), or all.
-        prebills.MapGet("/{id:guid}/lines/summary", async (Guid id, string? positions, PrebillService service, HttpContext http, CancellationToken ct) =>
-            Read(await service.LinesSummaryAsync(id, positions, await ActorAsync(http), ct)))
+        prebills.MapGet("/{id:guid}/lines/summary", async (Guid id, string? positions, string[]? f, string? join, PrebillService service, HttpContext http, CancellationToken ct) =>
+        {
+            var actor = await ActorAsync(http);
+            var view = service.ParseLineQuery(id, null, f, join, actor.Can(PrebillService.ViewAmounts), out var problems);
+            return view is null ? ListResults.Problems(problems) : Read(await service.LinesSummaryAsync(id, positions, actor, ct, view));
+        })
             .RequireAuthorization().AddEndpointFilter(Visible);
         // One line's history for the review panel (prebill-review-ux-v2 §2.4, §11): keyset pages of ≤ 50 (20 by default), newest first.
         prebills.MapGet("/{id:guid}/lines/{lineId:guid}/history", async (Guid id, Guid lineId, string? after, int? pageSize, PrebillService service, CancellationToken ct) =>

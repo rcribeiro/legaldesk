@@ -18,7 +18,8 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// </summary>
 internal sealed partial class PrebillService(
     BillingDbContext db, IClientDirectory clients, IMatterDirectory matters, IPersonDirectory persons, IPrebillItems items, IProfessionalDirectory professionals,
-    ICategoryDirectory categories, BillingClock clock)
+    ICategoryDirectory categories, BillingClock clock, LegalDesk.Platform.Tenancy.Contracts.Caching.BoundedCache<PrebillLineSummaries> summaries,
+    LegalDesk.Platform.Tenancy.Contracts.ITenantContext tenant)
 {
     /// <summary>The Tenant's Pre-bill numbers (<c>billing_counter</c>).</summary>
     public const string NumberKey = "prebill";
@@ -253,8 +254,13 @@ internal sealed partial class PrebillService(
     /// §11: Todos os casos reads many small sections in one page); the same seek. Only without a section, <paramref name="after"/> or
     /// <paramref name="at"/>.
     /// </param>
-    public async Task<Outcome<PrebillLinePage>> LinesAsync(Guid id, Guid? matterId, int? matterPosition, PrebillLineKind? kind, string? after, int pageSize, Actor actor, CancellationToken ct, int? at = null, int? fromPosition = null)
+    public async Task<Outcome<PrebillLinePage>> LinesAsync(Guid id, Guid? matterId, int? matterPosition, PrebillLineKind? kind, string? after, int pageSize, Actor actor, CancellationToken ct, int? at = null, int? fromPosition = null, LineQuery? view = null)
     {
+        if (view is { Active: true } && (matterId is null && matterPosition is null || at is not null || fromPosition is not null || kind is not null))
+        {
+            return Outcome<PrebillLinePage>.Invalid("f", "filter-needs-section", "A filtered or sorted read names one section, with no place, kind or first section.");
+        }
+
         if (at is not null && (at < 0 || !string.IsNullOrEmpty(after) || (matterId is null && matterPosition is null)))
         {
             return Outcome<PrebillLinePage>.Invalid("at", "invalid-at", "A place in the list needs a section and no page link.");
@@ -266,8 +272,9 @@ internal sealed partial class PrebillService(
         }
 
         pageSize = Math.Clamp(pageSize, 1, 200);
-        var cursor = LineCursor.Parse(after);
-        if (cursor is null && !string.IsNullOrEmpty(after))
+        // A view's cursor is its own (a sorted page's keys): read by the filtered path below.
+        var cursor = view is { Active: true } ? null : LineCursor.Parse(after);
+        if (cursor is null && !string.IsNullOrEmpty(after) && view is not { Active: true })
         {
             return InvalidCursor<PrebillLinePage>();
         }
@@ -279,6 +286,11 @@ internal sealed partial class PrebillService(
             {
                 return await db.Prebills.AnyAsync(p => p.Id == id, ct) ? Outcome<PrebillLinePage>.Ok(new PrebillLinePage([], null, pageSize)) : Outcome<PrebillLinePage>.Missing();
             }
+        }
+
+        if (view is { Active: true })
+        {
+            return await FilteredLinesAsync(id, matterPosition!.Value, view, after, pageSize, actor, ct);
         }
 
         var query = db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == id);
@@ -331,10 +343,13 @@ internal sealed partial class PrebillService(
         return await ViewsAsync([.. rows.OrderBy(r => r.MatterPosition).ThenBy(r => r.LineOrdinal)], actor, ct);
     }
 
-    private static IQueryable<LineRow> Project(IQueryable<PrebillLine> query) => query.Select(l => new LineRow(
+    private static IQueryable<LineRow> Project(IQueryable<PrebillLine> query) => query.Select(LineColumns);
+
+    /// <summary>The columns of a line the page reads (<see cref="Project"/>), as an expression a keyset page can carry.</summary>
+    private static readonly System.Linq.Expressions.Expression<Func<PrebillLine, LineRow>> LineColumns = l => new LineRow(
         l.Id, l.Kind, l.SourceId, l.MatterId, l.MatterPosition, l.LineOrdinal, l.Day, l.BilledAsId, l.CategoryId, l.InvoiceCategoryId, l.Minutes, l.Rate, l.RateCurrency,
         l.Value, l.Factor, l.ReviewState, l.Instalment, l.State, l.Edited, l.OriginalMinutes, l.OriginalValue, l.ChangedFields, l.OriginalBillable, l.OriginalBilledAsId,
-        l.OriginalDay, l.OriginalActivityTypeId, l.OriginalProductiveMinutes));
+        l.OriginalDay, l.OriginalActivityTypeId, l.OriginalProductiveMinutes);
 
     /// <summary>
     /// The page's views: the entries' Narrative, Activity Type, times, review states and version (read from the entry, which changes
