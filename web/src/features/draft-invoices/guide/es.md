@@ -50,7 +50,7 @@ Cuando el estudio exige la aprobación y algún borrador de la prefactura todav�
 - las facturas salen con los mismos importes de los borradores, como en una emisión normal;
 - queda registrado con tu nombre: el historial de la prefactura muestra **Facturas emitidas sin aprobación del cliente**, y el de cada uno de esos borradores, **Facturado sin aprobación del cliente**.
 
-Si otro borrador pierde su aprobación después de que abriste la página, la emisión se rechaza sin usar número: revisa la lista actualizada y confirma de nuevo. La emisión también se rechaza, sin usar número, si se quita el permiso de tu perfil antes de que termine. Para emitir de todos modos debes actuar con un perfil (mira **Cambiar de perfil**, arriba en la página). **Emitir facturas** en la lista de borradores nunca emite sin aprobación; para eso, abre un borrador de la prefactura. Con más de 100 borradores esperando aprobación en la misma prefactura, registra las aprobaciones antes de emitir.
+Si otro borrador pierde su aprobación después de que abriste la página, la emisión se rechaza sin usar número: revisa la lista actualizada y confirma de nuevo. La emisión también se rechaza, sin usar número, si se quita el permiso de tu perfil antes de que termine. **Emitir facturas** en la lista de borradores nunca emite sin aprobación; para eso, abre un borrador de la prefactura. Con más de 100 borradores esperando aprobación en la misma prefactura, registra las aprobaciones antes de emitir.
 
 ## Anular borradores y ajustar
 

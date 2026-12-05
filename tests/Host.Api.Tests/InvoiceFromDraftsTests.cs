@@ -322,6 +322,7 @@ public sealed class InvoiceFromDraftsTests(DatabaseFixture database)
                 fired = true;
                 if (how != "profile-removed")
                 {
+                    // The Profile stays the User's (the snapshot is read) but loses the Permission.
                     await WorkGroupTeam.ChangeAsync(s.Admin, BuiltInProfiles.BillingAdmin, [], [Permissions.InvoicesIssueUnapproved], ct);
                 }
 
@@ -331,8 +332,9 @@ public sealed class InvoiceFromDraftsTests(DatabaseFixture database)
                     var v = (int)(await diego.GetFromJsonAsync<JsonObject>($"/api/draft-invoices/{drafts[1].Id}", ct))!["version"]!;
                     await PostAsync(diego, $"/api/draft-invoices/{drafts[1].Id}/approve", new { version = v, approverName = "Compras do cliente" }, HttpStatusCode.OK);
                 }
-                else
+                else if (how == "profile-removed")
                 {
+                    // The User keeps only Faturista: the request's Profile is no longer theirs.
                     await WorkGroupTeam.GiveAsync(s.Admin, BuiltInProfiles.BillingClerk, ["elisa.billingadmin"], ct);
                 }
             }
@@ -354,9 +356,13 @@ public sealed class InvoiceFromDraftsTests(DatabaseFixture database)
         {
             Assert.Equal("Invoiced", (string)(await IssueViewAsync(diego, prebill))["state"]!);
             await using var done = s.Factory.Services.CreateTenantScope(s.Tenant);
-            Assert.False(await done.ServiceProvider.GetRequiredService<BillingDbContext>().InvoiceEvents.AnyAsync(e => e.Kind == InvoiceEventKind.ApprovalSkipped, ct));
+            var issued = done.ServiceProvider.GetRequiredService<BillingDbContext>();
+            Assert.Equal([1001L, 1002L], await issued.Invoices.AsNoTracking().Where(i => i.PrebillId == prebill).OrderBy(i => i.Number).Select(i => i.Number).ToListAsync(ct));
+            Assert.False(await issued.InvoiceEvents.AnyAsync(e => e.Kind == InvoiceEventKind.ApprovalSkipped, ct));
+            Assert.False(await issued.PrebillEvents.AnyAsync(e => e.PrebillId == prebill && e.Kind == PrebillEventKind.ApprovalSkipped, ct));
             return;
         }
+
 
         Assert.Contains(DraftInvoiceIssuer.PermissionLost, (await diego.GetFromJsonAsync<JsonObject>($"/api/invoice-jobs/{job}", ct))!.ToJsonString(), StringComparison.Ordinal);
         Assert.Equal("DraftIssued", (string)(await IssueViewAsync(diego, prebill))["state"]!);
@@ -458,7 +464,10 @@ public sealed class InvoiceFromDraftsTests(DatabaseFixture database)
         }
     }
 
-    /// <summary>A User holding both Permissions with no Active Profile (the tenant-admin bootstrap alone) is told to choose one (§3.4.6).</summary>
+    /// <summary>
+    /// A caller holding both Permissions with no Active Profile is told to choose one (§3.4.6). Not reachable over HTTP: the access
+    /// resolver always gives a User with any Permission an Active Profile (AccessResolver), so this guards non-HTTP callers of the service.
+    /// </summary>
     [Fact(Timeout = 300_000)]
     public async Task Issuing_anyway_without_an_active_profile_asks_to_choose_one()
     {

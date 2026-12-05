@@ -50,7 +50,7 @@ Quando o escritório exige a aprovação e alguma minuta da pré-fatura ainda ag
 - as faturas saem com os mesmos valores das minutas, como numa emissão normal;
 - fica registrado com o seu nome: o histórico da pré-fatura mostra **Faturas emitidas sem aprovação do cliente**, e o de cada uma dessas minutas, **Faturada sem aprovação do cliente**.
 
-Se outra minuta perder a aprovação depois que você abriu a página, a emissão é recusada sem usar número: confira a lista atualizada e confirme de novo. A emissão também é recusada, sem usar número, se a permissão for retirada do seu perfil antes de terminar. Para emitir mesmo assim, você precisa estar atuando com um perfil (veja **Trocar de perfil**, no alto da página). **Emitir faturas** na lista de minutas nunca emite sem aprovação; para isso, abra uma minuta da pré-fatura. Com mais de 100 minutas aguardando aprovação na mesma pré-fatura, registre as aprovações antes de emitir.
+Se outra minuta perder a aprovação depois que você abriu a página, a emissão é recusada sem usar número: confira a lista atualizada e confirme de novo. A emissão também é recusada, sem usar número, se a permissão for retirada do seu perfil antes de terminar. **Emitir faturas** na lista de minutas nunca emite sem aprovação; para isso, abra uma minuta da pré-fatura. Com mais de 100 minutas aguardando aprovação na mesma pré-fatura, registre as aprovações antes de emitir.
 
 ## Cancelar minutas e ajustar
 
