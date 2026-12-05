@@ -350,6 +350,60 @@ internal sealed class PrebillItems(TimeExpenseDbContext db, LegalDesk.Platform.C
         })];
     }
 
+    public async Task<PrebillEntryHistory> HistoryAsync(Guid entryId, PrebillHistoryCursor? after, int pageSize, CancellationToken ct)
+    {
+        pageSize = Math.Clamp(pageSize, 1, PrebillEntryHistory.MaxPage);
+        var query = db.TimeEntryApprovalChanges.AsNoTracking().Where(c => c.TimeEntryId == entryId);
+        if (after is { } a)
+        {
+            query = query.Where(c => c.ChangedAt < a.At || (c.ChangedAt == a.At && c.Id.CompareTo(a.Id) < 0));
+        }
+
+        var rows = await query.OrderByDescending(c => c.ChangedAt).ThenByDescending(c => c.Id).Take(pageSize + 1)
+            .Select(c => new { c.Id, c.Kind, c.Action, c.Status, c.Reasons, c.Text, c.ChangedBy, c.ChangedAt, c.Changes })
+            .ToListAsync(ct);
+        var more = rows.Count > pageSize;
+        var page = rows.Take(pageSize).Select(r =>
+            new PrebillEntryHistoryRow(r.Id, r.Kind.ToString(), r.Action, r.Status.ToString(), r.Reasons, r.Text, r.ChangedBy, r.ChangedAt, r.Changes)).ToList();
+
+        // The Activity Types the page names (before or after a change of type): their names, one query only when there is one.
+        var typeIds = page.SelectMany(r => IdsOf(r.Changes, PrebillRestoreFields.ActivityType)).Distinct().ToList();
+        var names = typeIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await db.ActivityTypes.AsNoTracking().Where(t => typeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+        return new PrebillEntryHistory(page, more, names);
+    }
+
+    /// <summary>The ids a history row's change of <paramref name="field"/> names, before and after.</summary>
+    private static IEnumerable<Guid> IdsOf(string? changes, string field)
+    {
+        if (changes is null)
+        {
+            yield break;
+        }
+
+        using var json = System.Text.Json.JsonDocument.Parse(changes);
+        var found = new List<Guid>(2);
+        foreach (var change in json.RootElement.EnumerateArray())
+        {
+            if (change.TryGetProperty("field", out var f) && f.GetString() == field)
+            {
+                foreach (var side in new[] { "before", "after" })
+                {
+                    if (change.TryGetProperty(side, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String && v.TryGetGuid(out var id))
+                    {
+                        found.Add(id);
+                    }
+                }
+            }
+        }
+
+        foreach (var id in found)
+        {
+            yield return id;
+        }
+    }
+
     /// <summary>The Pre-bill number a <see cref="ReviewKind.Prebill"/> history row names (its <c>prebill</c> change); null when none.</summary>
     private static long? PrebillOf(string? changes)
     {

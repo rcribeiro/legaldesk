@@ -90,6 +90,30 @@ public interface IPrebillItems
     /// (null: following the Worked Time) and whether a later history row changed the entry since (then the undo is refused).
     /// </summary>
     Task<IReadOnlyList<PrebillActEntry>> ActEntriesAsync(long prebillNumber, string requestKey, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// One page of a Time Entry's history, newest first, for the review panel's line history (docs/specs/prebill-review-ux-v2.md §2.4,
+    /// §11 "Detail panel"): every row of the entry's review history (quality, billing and Pre-bill), by keyset on (changed at, id)
+    /// descending over the <c>(time_entry_id, changed_at)</c> index, never OFFSET; at most <see cref="PrebillEntryHistory.MaxPage"/> rows.
+    /// The Activity Types the rows name come with their names, in one more query only when a row names one.
+    /// </summary>
+    Task<PrebillEntryHistory> HistoryAsync(Guid entryId, PrebillHistoryCursor? after, int pageSize, CancellationToken cancellationToken);
+}
+
+/// <summary>The last history row of a page: when it was written and its id.</summary>
+public sealed record PrebillHistoryCursor(DateTimeOffset At, Guid Id);
+
+/// <summary>
+/// One history row of an entry: its kind (<c>Quality</c>, <c>Billing</c>, <c>Prebill</c>), the action, the approval status it left, the
+/// rejection reasons' names, the note or justification, who and when, and the fields changed as JSON <c>[{ field, before, after }]</c>.
+/// </summary>
+public sealed record PrebillEntryHistoryRow(
+    Guid Id, string Kind, string Action, string Status, string? Reasons, string? Text, string ChangedBy, DateTimeOffset ChangedAt, string? Changes);
+
+/// <summary>A page of an entry's history; <paramref name="More"/> when older rows follow; the names of the Activity Types it names.</summary>
+public sealed record PrebillEntryHistory(IReadOnlyList<PrebillEntryHistoryRow> Rows, bool More, IReadOnlyDictionary<Guid, string> ActivityTypeNames)
+{
+    public const int MaxPage = 50;
 }
 
 /// <summary>An entry as Edit Total classifies it (docs/specs/prebill-review.md §3.5 rule 1).</summary>

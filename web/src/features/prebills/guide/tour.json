@@ -660,17 +660,87 @@
           }
         },
         {
-          "target": "[data-tour='section-details-toggle']",
+          "target": "[data-tour='lines-details']",
           "title": {
-            "pt-BR": "Totais, pagadores e instruções",
-            "en": "Totals, payors and instructions",
-            "es": "Totales, pagadores e instrucciones"
+            "pt-BR": "Painel de detalhes",
+            "en": "Details panel",
+            "es": "Panel de detalles"
           },
           "body": {
-            "pt-BR": "Os totais, os descontos e a parte de cada pagador neste caso, e as instruções ao faturamento e o texto da fatura do caso.",
-            "en": "The matter's totals, discounts and each payor's part, and its billing instructions and invoice text.",
-            "es": "Los totales, los descuentos y la parte de cada pagador en este asunto, y sus instrucciones a facturación y texto de la factura."
+            "pt-BR": "Abre e fecha, à direita da grade, o painel com tudo do lançamento em foco e do caso (tecla I). Em telas largas ele já vem aberto; a sua escolha fica guardada.",
+            "en": "Opens and closes, to the right of the grid, the panel with everything about the focused entry and the matter (I key). On wide screens it starts open; your choice is remembered.",
+            "es": "Abre y cierra, a la derecha de la grilla, el panel con todo sobre el registro enfocado y el asunto (tecla I). En pantallas anchas ya viene abierto; tu elección queda guardada."
           }
+        },
+        {
+          "target": "[data-tour='detail-fields']",
+          "title": {
+            "pt-BR": "Campos e originais",
+            "en": "Fields and originals",
+            "es": "Campos y originales"
+          },
+          "body": {
+            "pt-BR": "Cada campo do lançamento em foco; o que difere do original mostra \"era …\" e um ↺ que volta só aquele campo.",
+            "en": "Every field of the focused entry; what differs from the original shows \"was …\" and a ↺ that restores just that field.",
+            "es": "Cada campo del registro enfocado; lo que difiere del original muestra \"era …\" y un ↺ que vuelve solo ese campo."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='detail-narrative']",
+          "title": {
+            "pt-BR": "Descrição inteira",
+            "en": "Full narrative",
+            "es": "Descripción completa"
+          },
+          "body": {
+            "pt-BR": "A descrição completa, para editar com espaço; Ctrl+Enter salva no lançamento de horas.",
+            "en": "The whole narrative, with room to edit it; Ctrl+Enter saves it to the time entry.",
+            "es": "La descripción completa, para editarla con espacio; Ctrl+Enter la guarda en el registro de horas."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='detail-instructions']",
+          "title": {
+            "pt-BR": "Instruções do lançamento",
+            "en": "Entry instructions",
+            "es": "Instrucciones del registro"
+          },
+          "body": {
+            "pt-BR": "O que o faturamento deve fazer com este lançamento; escreva e clique em Adicionar instrução.",
+            "en": "What billing should do with this entry; type it and click Add instruction.",
+            "es": "Qué debe hacer facturación con este registro; escríbelo y haz clic en Agregar instrucción."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='detail-history']",
+          "title": {
+            "pt-BR": "Histórico do lançamento",
+            "en": "Entry history",
+            "es": "Historial del registro"
+          },
+          "body": {
+            "pt-BR": "Quem mudou o quê, de quanto para quanto e em qual pré-fatura, do mais novo para o mais antigo.",
+            "en": "Who changed what, from what to what and on which prebill, newest first.",
+            "es": "Quién cambió qué, de cuánto a cuánto y en qué prefactura, del más nuevo al más antiguo."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='detail-tab-case']",
+          "title": {
+            "pt-BR": "Aba Caso",
+            "en": "Matter tab",
+            "es": "Pestaña Asunto"
+          },
+          "body": {
+            "pt-BR": "Os totais do caso, os descontos, a parte de cada pagador e o escritório que fatura para ele, o fluxo de revisão e as instruções e o texto da fatura do caso.",
+            "en": "The matter's totals, discounts, each payor's part and the office that bills it, the review route, and the matter's instructions and invoice text.",
+            "es": "Los totales del asunto, los descuentos, la parte de cada pagador y la oficina que le factura, el flujo de revisión y las instrucciones y el texto de la factura del asunto."
+          },
+          "optional": true
         },
         {
           "target": "[data-tour='section-lines']",

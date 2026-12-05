@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router";
 
 import { useApiClient, type ApiResult } from "@/api/http";
@@ -89,6 +90,8 @@ import {
 } from "./line-edits";
 import { nextRead, pagesInView, pagesToKeepNear, pageKey, splitRead } from "./line-pages";
 import { CorrectionMemory } from "./correction-memory";
+import { LinePanel } from "./detail-panel";
+import { panelMessages } from "./panel-messages";
 import { prebillMessages, type PrebillMessages } from "./messages";
 import { useGet } from "./use-get";
 
@@ -119,6 +122,20 @@ export type GridEditing = {
     why: (scope: "line" | "selection", lines: readonly PrebillLine[]) => string | undefined;
     open: (scope: "line" | "selection", lines: readonly PrebillLine[]) => void;
   };
+};
+
+/**
+ * The detail panel beside the grid (docs/specs/prebill-review-ux-v2.md §2.4): whether it is open, how to toggle it (the Detalhes button
+ * and the `I` key), the element the grid fills with the focused line's Lançamento tab (null while another tab shows), and whether the
+ * screen is narrow enough that the optional columns (Cat., Taxa and the ones the User added) hide so the grid never scrolls sideways.
+ */
+export type GridPanel = {
+  open: boolean;
+  onToggle: () => void;
+  host: HTMLElement | null;
+  narrow: boolean;
+  /** Why the User can't write this section's line instructions (undefined: they can). */
+  instructionsWhy: string | undefined;
 };
 
 /**
@@ -177,6 +194,7 @@ export function LinesGrid({
   categories,
   version,
   editing,
+  panel,
 }: {
   prebillId: string;
   scope: GridScope;
@@ -189,6 +207,7 @@ export function LinesGrid({
   /** Changes after an edit: the totals row is read again. */
   version: unknown;
   editing?: GridEditing;
+  panel?: GridPanel;
 }) {
   const api = useApiClient();
   const preferences = usePreferences();
@@ -199,6 +218,7 @@ export function LinesGrid({
   const { m: g } = useI18n(gridLineMessages);
   const { m: gm } = useI18n(gridMessages);
   const { m: cm, format: cformat } = useI18n(changeMessages);
+  const { m: pm } = useI18n(panelMessages);
   const grid = useRef<DataGridHandle>(null);
   const view = useGridView(GRID_KIND, OPTIONAL);
   const shortDate = useMemo(() => {
@@ -928,6 +948,7 @@ export function LinesGrid({
     grid.current?.focus();
   }
 
+  const narrow = panel?.open === true && panel.narrow;
   // The columns: the 14 of §3 (Taxa and Valor only with amounts; the checkbox only where the User may act), then the optional ones
   // the User turned on.
   const columns = buildColumns({
@@ -943,7 +964,9 @@ export function LinesGrid({
     amounts,
     currency,
     categories,
-    shown: view.shown,
+    // With the panel open on a narrow screen, the optional columns hide first (§2), so the grid never scrolls sideways.
+    shown: narrow ? NONE : view.shown,
+    narrow,
     selectable: canEdit,
     matterCode: (position) =>
       scope.kind === "all" ? (scope.sections.find((s) => s.position === position)?.code ?? "") : scope.code,
@@ -1103,6 +1126,9 @@ export function LinesGrid({
     if (key === "?" && singleKeys) {
       event.preventDefault();
       setHelp((h) => !h);
+    } else if ((key === "i" || key === "I") && singleKeys && panel && !ctrl && !event.altKey) {
+      event.preventDefault();
+      panel.onToggle();
     } else if (key === "Escape") {
       setSelected(new Map());
       setHelp(false);
@@ -1386,6 +1412,26 @@ export function LinesGrid({
           </div>
         )}
         <div className="ml-auto flex items-center gap-1">
+          {narrow && (
+            <span className="hidden text-xs text-muted-foreground xl:inline" data-testid="lines-narrow">
+              {pm.narrowColumns}
+            </span>
+          )}
+          {panel && (
+            <Button
+              variant={panel.open ? "secondary" : "ghost"}
+              size="sm"
+              aria-pressed={panel.open}
+              aria-controls="workspace-detail-panel"
+              title={pm.toggleHint}
+              onClick={panel.onToggle}
+              data-testid="lines-details"
+              data-tour="lines-details"
+            >
+              <Icon name="view_sidebar" size="sm" /> <span className="hidden xl:inline">{pm.toggle}</span>
+              <kbd className="hidden text-[10px] text-muted-foreground xl:inline">I</kbd>
+            </Button>
+          )}
           <DensityMenu density={view.density} onChange={view.setDensity} tour="lines-density" />
           <ColumnsMenu
             columns={OPTIONAL.filter((c) => amounts || c !== "originalValue").map((c) => ({
@@ -1503,9 +1549,37 @@ export function LinesGrid({
           {e.reload}
         </Button>
       )}
+      {panel?.open &&
+        panel.host &&
+        editing &&
+        createPortal(
+          <LinePanel
+            prebillId={prebillId}
+            matterId={editing.matterId}
+            line={focused ?? null}
+            formats={formats}
+            editing={editing.ctx}
+            busy={busy}
+            amounts={amounts}
+            currency={currency}
+            hours={hours}
+            date={date}
+            category={(id) => (id ? (categories.get(id)?.name ?? "—") : "—")}
+            instructionsWhy={panel.instructionsWhy}
+            onRestore={(fields) => focused && void restore([latest.current.get(focused.id) ?? focused], fields)}
+            onNarrative={(text) =>
+              focused
+                ? commitValue(latest.current.get(focused.id) ?? focused, "narrative", { narrative: text })
+                : Promise.resolve({ ok: false, quiet: true, message: "" })
+            }
+          />,
+          panel.host,
+        )}
     </div>
   );
 }
+
+const NONE: ReadonlySet<string> = new Set();
 
 /** The justification of a cut, asked under its cell (§4.2, `timeExpense.justifyBillableCuts`): Enter saves both, Esc drops the cut. */
 function JustifyPrompt({
@@ -1599,6 +1673,8 @@ type ColumnContext = {
   currency: string;
   categories: ReadonlyMap<string, Category>;
   shown: ReadonlySet<string>;
+  /** The panel is open on a narrow screen: Cat. and Taxa hide too (§2). */
+  narrow: boolean;
   selectable: boolean;
   matterCode: (position: number) => string;
   offsetOf: (index: number) => number;
@@ -1717,7 +1793,7 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
           : (line.billedAs ?? undefined),
       changed: (line) => c.was(line, "billedAs"),
     },
-    {
+    !c.narrow && {
       id: "cat",
       header: g["col.cat"],
       title: g["col.cat.title"],
@@ -1814,15 +1890,16 @@ function buildColumns(c: ColumnContext): GridColumn<PrebillLine>[] {
         c.edit(line, index, "productive", <span data-testid="line-productive">{time(line.productiveMinutes)}</span>),
       changed: (line) => c.was(line, "productive"),
     },
-    c.amounts && {
-      id: "rate",
-      header: g["col.rate"],
-      title: g["col.rate.title"],
-      width: 62,
-      align: "end",
-      cell: (line) => (line.rate === null ? "" : number(line.rate, 2)),
-      cellTitle: (line) => (line.rate === null ? undefined : money(line.rate, lineCurrency(line))),
-    },
+    c.amounts &&
+      !c.narrow && {
+        id: "rate",
+        header: g["col.rate"],
+        title: g["col.rate.title"],
+        width: 62,
+        align: "end",
+        cell: (line) => (line.rate === null ? "" : number(line.rate, 2)),
+        cellTitle: (line) => (line.rate === null ? undefined : money(line.rate, lineCurrency(line))),
+      },
     c.amounts && {
       id: "value",
       header: g["col.value"],

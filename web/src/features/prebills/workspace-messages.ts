@@ -66,7 +66,6 @@ export const workspaceMessages = defineMessages({
     reopen: "Reabrir",
     autoAdvance: "Abrir o próximo caso ao concluir",
     autoAdvanceHelp: "Depois de Concluir, Passar, Devolver ou Delegar, o seu próximo caso abre sozinho.",
-    details: "Totais, pagadores e instruções",
     readOnly: "Somente leitura: o revisor atual é {name}. Você pode ver tudo; editar só quando for a sua vez.",
     readOnlyNone:
       "Somente leitura: este caso está sem revisor. Quem pode delegar escolhe um revisor em Mais › Assumir ou em Delegar.",
@@ -159,7 +158,6 @@ export const workspaceMessages = defineMessages({
     reopen: "Reopen",
     autoAdvance: "Open the next matter when I mark one done",
     autoAdvanceHelp: "After Mark done, Pass, Send back or Reassign, your next matter opens by itself.",
-    details: "Totals, payors and instructions",
     readOnly: "Read-only: the current reviewer is {name}. You can see everything; you can edit when it is your turn.",
     readOnlyNone:
       "Read-only: this matter has no reviewer. Someone who may reassign picks one under More › Take over or Reassign.",
@@ -253,7 +251,6 @@ export const workspaceMessages = defineMessages({
     reopen: "Reabrir",
     autoAdvance: "Abrir el siguiente asunto al concluir",
     autoAdvanceHelp: "Después de Concluir, Pasar, Devolver o Delegar, tu siguiente asunto se abre solo.",
-    details: "Totales, pagadores e instrucciones",
     readOnly: "Solo lectura: el revisor actual es {name}. Puedes ver todo; editar solo cuando sea tu turno.",
     readOnlyNone:
       "Solo lectura: este asunto no tiene revisor. Quien puede delegar elige un revisor en Más › Asumir o en Delegar.",

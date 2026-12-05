@@ -416,6 +416,79 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         Assert.False((await DriftAsync(s, prebill)).Any);
     }
 
+    private const string HistoryBudget = "GET /api/prebills/{id}/lines/{lineId}/history";
+
+    /// <summary>
+    /// The review panel's line history (docs/specs/prebill-review-ux-v2.md §2.4, §11 "Detail panel"): the entry's history rows, newest first,
+    /// keyset pages, each change with what it was and became, the ids named (billed-as, Activity Type), and the Pre-bill it was made on. A line
+    /// of another Pre-bill is 404, a page link the server didn't write 400. A section's Payors carry their billing office.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    [QueryBudget(HistoryBudget)]
+    public async Task A_line_s_history_is_paged_newest_first_with_names()
+    {
+        var s = await SetupAsync("pr_line_history");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var prebill = await GenerateAsync(s);
+        var carla = s.As("carla.partner");
+        var diego = s.As("diego.billing");
+        var (first, _) = await TwoLinesAsync(s.Admin, prebill, s.M1);
+        var number = (long)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["number"]!;
+
+        await ReviewAsync(carla, prebill, new { action = "set-billable-time", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), minutes = 30 }, HttpStatusCode.OK);
+        await ReviewAsync(diego, prebill, new { action = "set-billed-as", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), professionalId = s.Carla }, HttpStatusCode.OK);
+        await ReviewAsync(diego, prebill, new { action = "set-activity-type", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), activityTypeId = s.Courtesy }, HttpStatusCode.OK);
+        await ReviewAsync(carla, prebill, new { action = "edit-narrative", lineIds = new[] { first }, sectionVersions = Versions(s.M1, await VersionAsync(s.Admin, prebill, s.M1)), narrative = "Pesquisa revisada" }, HttpStatusCode.OK);
+
+        async Task<JsonObject> PageAsync(HttpClient client, string query)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/prebills/{prebill}/lines/{first}/history{query}");
+            return await client.MeasuredAsync(HistoryBudget, request, ct).OkAsync(ct);
+        }
+
+        // Carla (M1's Section Reviewer, no prebills.view needed to see her Pre-bill) reads the first page of two: the newest acts.
+        var page = await PageAsync(carla, "?pageSize=2");
+        var items = page["items"]!.AsArray();
+        Assert.Equal(["edit-narrative", "set-activity-type"], items.Select(i => (string)i!["action"]!));
+        Assert.Equal([("Prebill", number, "carla.partner"), ("Prebill", number, "diego.billing")],
+            items.Select(i => ((string)i!["kind"]!, (long)i["prebillNumber"]!, (string)i["changedBy"]!)));
+        var narrative = Assert.Single(items[0]!["changes"]!.AsArray());
+        Assert.Equal(("narrative", "Pesquisa fictícia", "Pesquisa revisada"), ((string)narrative!["field"]!, (string)narrative["before"]!, (string)narrative["after"]!));
+        var type = items[1]!["changes"]!.AsArray().First(c => (string)c!["field"]! == "activityTypeId")!;
+        Assert.Equal(("Pesquisa", "Cortesia"), ((string)type["beforeLabel"]!, (string)type["afterLabel"]!));
+        Assert.Contains(items[1]!["changes"]!.AsArray(), c => (string)c!["field"]! == "billableMinutes"); // Cortesia zeroes the Billable Time
+        Assert.DoesNotContain(items.SelectMany(i => i!["changes"]!.AsArray()), c => (string)c!["field"]! is "prebill" or "source");
+
+        // The next page, by its link: the billed-as change with both names, then the cut.
+        var more = await PageAsync(s.Admin, $"?pageSize=2&after={page["next"]}");
+        var older = more["items"]!.AsArray();
+        Assert.Equal(["set-billed-as", "set-billable-time"], older.Select(i => (string)i!["action"]!));
+        var billedAs = Assert.Single(older[0]!["changes"]!.AsArray())!;
+        Assert.Equal(("CF · Carlos Fictício", "CA · Carla Fictícia"), ((string)billedAs["beforeLabel"]!, (string)billedAs["afterLabel"]!));
+        var cut = Assert.Single(older[1]!["changes"]!.AsArray())!;
+        Assert.Equal(("billableMinutes", null, 30), ((string)cut["field"]!, (int?)cut["before"], (int)cut["after"]!)); // null: it followed the Worked Time
+        // Older rows (the entry's life before this Pre-bill: approval, its review) follow, never this Pre-bill's again; the pages end.
+        var after = (string?)more["next"];
+        for (var n = 0; after is not null && n < 10; n++)
+        {
+            var older2 = await PageAsync(s.Admin, $"?pageSize=2&after={after}");
+            Assert.DoesNotContain(older2["items"]!.AsArray(), i => (long?)i!["prebillNumber"] == number);
+            after = (string?)older2["next"];
+        }
+
+        Assert.Null(after);
+
+        // Not this Pre-bill's line, or a page link the server didn't write.
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Admin.GetAsync($"/api/prebills/{prebill}/lines/{Guid.NewGuid()}/history", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await s.Admin.GetAsync($"/api/prebills/{prebill}/lines/{first}/history?after=nonsense", ct)).StatusCode);
+
+        // The section's Payors name the office their documents are numbered in (frozen at generation, #310), as the Pre-bill's for a Payor without its own.
+        var office = (string?)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["billingOfficeId"];
+        var section = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters/{s.M1}", ct))!;
+        Assert.All(section["payors"]!["items"]!.AsArray(), p => Assert.Equal(office, (string?)p!["billingOfficeId"]));
+    }
+
     private const string ManyBudget = "POST /api/prebills/{id}/review (200 lines, one section)";
 
     private static Dictionary<string, int> Versions(string matter, int version) => new() { [matter] = version };
