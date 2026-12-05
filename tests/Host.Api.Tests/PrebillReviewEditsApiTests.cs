@@ -460,6 +460,14 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         Assert.Contains(items[1]!["changes"]!.AsArray(), c => (string)c!["field"]! == "billableMinutes"); // Cortesia zeroes the Billable Time
         Assert.DoesNotContain(items.SelectMany(i => i!["changes"]!.AsArray()), c => (string)c!["field"]! is "prebill" or "source");
 
+        // Who made each change shows by name when they are a Professional (Carla and Diego are).
+        Assert.Equal(["Carla Fictícia", "Diego Fictício"], items.Select(i => (string)i!["changedByName"]!));
+
+        // The worst page for the budget: Carla (visibility through her section) reading the four acts at once, naming billed-as
+        // Professionals, Activity Types and two Users.
+        var all = (await PageAsync(carla, "?pageSize=4"))["items"]!.AsArray();
+        Assert.Equal(["edit-narrative", "set-activity-type", "set-billed-as", "set-billable-time"], all.Select(i => (string)i!["action"]!));
+
         // The next page, by its link: the billed-as change with both names, then the cut.
         var more = await PageAsync(s.Admin, $"?pageSize=2&after={page["next"]}");
         var older = more["items"]!.AsArray();
@@ -479,7 +487,12 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
 
         Assert.Null(after);
 
-        // Not this Pre-bill's line, or a page link the server didn't write.
+        // Who may read it is who may see the Pre-bill (prebill-review §3.2): Bruno, M2's reviewer, reads M1's line too (read-only);
+        // Gabi (Advogado, reviewing nothing on it) may not.
+        Assert.Equal(HttpStatusCode.OK, (await s.As("bruno.lawyer").GetAsync($"/api/prebills/{prebill}/lines/{first}/history", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await s.As("gabi.paralegal").GetAsync($"/api/prebills/{prebill}/lines/{first}/history", ct)).StatusCode);
+
+        // Not this Pre-bill's line (a real line of another Pre-bill, or no line), or a page link the server didn't write.
         Assert.Equal(HttpStatusCode.NotFound, (await s.Admin.GetAsync($"/api/prebills/{prebill}/lines/{Guid.NewGuid()}/history", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await s.Admin.GetAsync($"/api/prebills/{prebill}/lines/{first}/history?after=nonsense", ct)).StatusCode);
 
@@ -487,6 +500,13 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         var office = (string?)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["billingOfficeId"];
         var section = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}/matters/{s.M1}", ct))!;
         Assert.All(section["payors"]!["items"]!.AsArray(), p => Assert.Equal(office, (string?)p!["billingOfficeId"]));
+
+        // Canceled and generated again: the new Pre-bill doesn't answer for a real line of the old one.
+        var version = (int)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{prebill}", ct))!["version"]!;
+        await s.Admin.PostAsJsonAsync($"/api/prebills/{prebill}/cancel", new { version, reason = "Gerar de novo" }, ct).OkAsync(ct);
+        var again = await BatchAsync(s, (string)(await s.Admin.OwnArrangementAsync(s.M1, ct))["id"]!);
+        Assert.NotEqual(prebill, again);
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Admin.GetAsync($"/api/prebills/{again}/lines/{first}/history", ct)).StatusCode);
     }
 
     private const string ManyBudget = "POST /api/prebills/{id}/review (200 lines, one section)";
@@ -612,6 +632,13 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
             }, ct).OkAsync(ct, HttpStatusCode.Created);
         }
 
+        return await BatchAsync(s, id);
+    }
+
+    /// <summary>Runs a batch for the arrangement up to October and returns the Pre-bill it generated.</summary>
+    private static async Task<Guid> BatchAsync(Setup s, string id)
+    {
+        var ct = s.Ct;
         var batch = (string)(await s.Admin.PostAsJsonAsync("/api/prebill-batches", new { arrangementIds = new[] { id }, feesTo = "2026-10-31" }, ct).OkAsync(ct, HttpStatusCode.Accepted))["id"]!;
         var runner = s.Factory.Services.GetRequiredService<JobRunner>();
         for (var pass = 0; pass < 50; pass++)
@@ -620,7 +647,8 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
             await runner.DrainAsync();
             if ((string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}", ct))!["state"]! == "Finished")
             {
-                return Guid.Parse((string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]![0]!["id"]!);
+                var items = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={id}", ct))!["items"]!.AsArray();
+                return Guid.Parse((string)items.First(p => (string?)p!["state"] != "Canceled")!["id"]!); // the live one, after a cancel
             }
 
             await Task.Delay(100, ct);

@@ -67,6 +67,7 @@ import { reviewMessages } from "./review-messages";
 import { prebillTone, reviewedLabel, type ActDone } from "./review";
 import { SectionBar } from "./section-bar";
 import { DetailPanel, type PanelTab } from "./detail-panel";
+import { useWidth } from "./use-width";
 import { panelMessages } from "./panel-messages";
 import { SectionDetails } from "./section-details";
 import { useGet } from "./use-get";
@@ -83,8 +84,14 @@ export const AUTO_ADVANCE_PREFERENCE = "prebills.auto-advance";
 /** The User Preference that remembers the detail panel open ("on") or closed ("off"); unset: open on screens of 1500 px or more (§2). */
 export const DETAIL_PANEL_PREFERENCE = "prebills.detail-panel";
 
-/** At or above this width the panel is open by default and the optional columns fit beside it (§2). */
+/** At or above this width the panel is open by default (§2). */
 const WIDE = "(min-width: 1500px)";
+
+/**
+ * The panel sits beside the grid only when the workspace leaves the grid this much next to it (its 320 px included): the core columns
+ * at their narrowest (lines-grid `fitColumns`). Narrower, it opens as a dialog over the workspace, for this visit only.
+ */
+const DOCKED_MIN = 320 + 700;
 
 /** Whether the screen is at least 1500 px wide, followed as the window is resized. */
 function useWide(): boolean {
@@ -173,18 +180,27 @@ export function PrebillPage() {
   const [dialog, setDialog] = useState<"cancel" | "regenerate" | "retry" | null>(null);
   const [regenerateKey] = useState(() => crypto.randomUUID());
   const [retry, setRetry] = useState<string | null>(null);
-  // null: the navigator follows the screen (hidden while the detail panel is open below 1500 px, so the grid keeps its width);
+  // null: the navigator follows the panel (folded while the detail panel sits beside the grid, so the grid keeps its width);
   // true/false once the User hides or shows it ([ or the menu button).
   const [navChoice, setNavChoice] = useState<boolean | null>(null);
   const [navDrawer, setNavDrawer] = useState(false);
-  // The detail panel (§2.4): remembered per User; unset, open on wide screens. Its Lançamento tab is filled by the grid (a portal).
+  // The detail panel (§2.4). Beside the grid when the workspace is wide enough: remembered per User, and unset, open on screens of
+  // 1500 px or more. Otherwise a dialog over the workspace, opened for this visit only, so a choice made on a wide screen never covers
+  // a small one. Its Lançamento tab is filled by the grid (a portal).
   const wide = useWide();
+  const [workspace, setWorkspace] = useState<HTMLDivElement | null>(null);
+  const workspaceWidth = useWidth(workspace);
+  const docked = workspaceWidth >= DOCKED_MIN;
   const panelPreference = preferences.values[DETAIL_PANEL_PREFERENCE];
-  const panelOpen = panelPreference === "on" || (panelPreference !== "off" && wide);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const panelOpen = docked ? panelPreference === "on" || (panelPreference !== "off" && wide) : sheetOpen;
   const [panelTab, setPanelTab] = useState<PanelTab>("line");
   const [lineHost, setLineHost] = useState<HTMLDivElement | null>(null);
-  const navHidden = navChoice ?? (panelOpen && !wide);
-  const togglePanel = () => preferences.set(DETAIL_PANEL_PREFERENCE, panelOpen ? "off" : "on");
+  const navHidden = navChoice ?? (panelOpen && docked);
+  const togglePanel = () => {
+    if (docked) preferences.set(DETAIL_PANEL_PREFERENCE, panelOpen ? "off" : "on");
+    else setSheetOpen(!panelOpen);
+  };
   const autoAdvance = preferences.values[AUTO_ADVANCE_PREFERENCE] !== "off";
   const singleKeys = preferences.values[SINGLE_KEY_PREFERENCE] !== "off";
   const drawerOpener = useRef<HTMLButtonElement>(null);
@@ -866,7 +882,7 @@ export function PrebillPage() {
 
       <IssuePanel prebill={prebill} version={reload} onChanged={() => setReload((n) => n + 1)} />
 
-      <div className="flex min-h-0 flex-1" data-workspace>
+      <div className="flex min-h-0 flex-1" data-workspace ref={setWorkspace}>
         {!navHidden && (
           <aside className="hidden min-h-0 w-64 shrink-0 flex-col border-r lg:flex" data-testid="workspace-nav">
             {navigator}
@@ -1073,9 +1089,9 @@ export function PrebillPage() {
                   }}
                   panel={{
                     open: panelOpen,
+                    docked,
                     onToggle: togglePanel,
                     host: panelTab === "line" ? lineHost : null,
-                    narrow: !wide,
                     instructionsWhy:
                       prebill.state !== "InReview"
                         ? im.closed
@@ -1253,13 +1269,10 @@ export function PrebillPage() {
         </div>
         {tab === "review" && detail && detail.section.review && panelOpen && (
           <DetailPanel
+            modal={!docked}
             tab={panelTab}
             onTab={setPanelTab}
-            onClose={() => {
-              togglePanel();
-              // Focus goes back to the toggle the panel came from (WCAG 2.4.3), not to the page's start.
-              requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-tour='lines-details']")?.focus());
-            }}
+            onClose={togglePanel}
             lineHost={setLineHost}
             caseContent={
               <SectionDetails

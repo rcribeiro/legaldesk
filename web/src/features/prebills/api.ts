@@ -264,6 +264,8 @@ export type LineHistoryRow = {
   reasons: string | null;
   text: string | null;
   changedBy: string;
+  /** Who changed it, when they are a Professional; otherwise show `changedBy` (the sign-in name). */
+  changedByName?: string | null;
   changedAt: string;
   prebillNumber: number | null;
   /** The act it came from (`edit-total`, `undo`, `prebill-conclude:N`), when not a plain edit. */

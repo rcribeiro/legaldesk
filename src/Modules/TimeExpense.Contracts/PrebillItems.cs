@@ -95,7 +95,8 @@ public interface IPrebillItems
     /// One page of a Time Entry's history, newest first, for the review panel's line history (docs/specs/prebill-review-ux-v2.md §2.4,
     /// §11 "Detail panel"): every row of the entry's review history (quality, billing and Pre-bill), by keyset on (changed at, id)
     /// descending over the <c>(time_entry_id, changed_at)</c> index, never OFFSET; at most <see cref="PrebillEntryHistory.MaxPage"/> rows.
-    /// The Activity Types the rows name come with their names, in one more query only when a row names one.
+    /// The Activity Types the rows name come with their names, in one more query only when a row names one; the billed-as
+    /// Professionals and the Users who made the changes, in one query for Professionals and one for their Persons' names.
     /// </summary>
     Task<PrebillEntryHistory> HistoryAsync(Guid entryId, PrebillHistoryCursor? after, int pageSize, CancellationToken cancellationToken);
 }
@@ -110,8 +111,14 @@ public sealed record PrebillHistoryCursor(DateTimeOffset At, Guid Id);
 public sealed record PrebillEntryHistoryRow(
     Guid Id, string Kind, string Action, string Status, string? Reasons, string? Text, string ChangedBy, DateTimeOffset ChangedAt, string? Changes);
 
-/// <summary>A page of an entry's history; <paramref name="More"/> when older rows follow; the names of the Activity Types it names.</summary>
-public sealed record PrebillEntryHistory(IReadOnlyList<PrebillEntryHistoryRow> Rows, bool More, IReadOnlyDictionary<Guid, string> ActivityTypeNames)
+/// <summary>
+/// A page of an entry's history; <paramref name="More"/> when older rows follow; the names of the Activity Types and billed-as
+/// Professionals (<c>"Initials · Name"</c>) its changes name; and the names of the Users who made them, by lower-case sign-in name, for
+/// those who are Professionals (any other User shows by sign-in name).
+/// </summary>
+public sealed record PrebillEntryHistory(
+    IReadOnlyList<PrebillEntryHistoryRow> Rows, bool More, IReadOnlyDictionary<Guid, string> ActivityTypeNames,
+    IReadOnlyDictionary<Guid, string> ProfessionalNames, IReadOnlyDictionary<string, string> UserNames)
 {
     public const int MaxPage = 50;
 }

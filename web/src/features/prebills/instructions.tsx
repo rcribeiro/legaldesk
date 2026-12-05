@@ -10,6 +10,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Checkbox, Field, Select, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/i18n";
 
 import type { Page } from "./api";
@@ -171,15 +172,22 @@ export function InstructionsPanel({
   const trimmed = text.trim();
   return (
     <section
-      className="flex flex-col gap-3"
+      className={cn("flex flex-col", matterId ? "gap-2" : "gap-3")}
       aria-labelledby={`instructions-${matterId ?? "prebill"}`}
       data-tour="instructions"
     >
-      <h2 id={`instructions-${matterId ?? "prebill"}`} className="text-base font-semibold">
-        {matterId ? m.sectionTitle : m.title}
-      </h2>
-      <p className="text-sm text-muted-foreground">{m.intro}</p>
-      {matterId && <p className="text-sm text-muted-foreground">{m.sectionIntro}</p>}
+      {/* A section's instructions live in the detail panel's Caso tab: its headings and notes there are the panel's (§2.4). */}
+      {matterId ? (
+        <h3 id={`instructions-${matterId}`} className="text-xs font-semibold text-muted-foreground uppercase">
+          {m.sectionTitle}
+        </h3>
+      ) : (
+        <h2 id="instructions-prebill" className="text-base font-semibold">
+          {m.title}
+        </h2>
+      )}
+      <p className={cn("text-muted-foreground", matterId ? "text-xs" : "text-sm")}>{m.intro}</p>
+      {matterId && <p className="text-xs text-muted-foreground">{m.sectionIntro}</p>}
       {banner && <Banner error={banner.error}>{banner.text}</Banner>}
 
       <form

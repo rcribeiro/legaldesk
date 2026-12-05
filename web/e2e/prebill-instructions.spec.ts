@@ -43,8 +43,8 @@ test("the Faturista writes instructions and invoice texts; a reviewing partner o
   await page.getByRole("alertdialog").getByRole("button", { name: "Replicar para os casos" }).click();
   await expect(panel.getByRole("status").filter({ hasText: /Texto replicado: 1 casos receberam/ })).toBeVisible();
 
-  // The Matter's text, edited in place on the detail panel's Caso tab (ux-v2 §2.4). By the Administrador de faturamento, who also
-  // reviews any Pre-bill: the panel is remembered per User, so the Faturista's grid in other specs keeps its columns.
+  // The Matter's text, edited in place on the detail panel's Caso tab (ux-v2 §2.4), by the Administrador de faturamento, who also
+  // reviews any Pre-bill. At this width the panel opens as a dialog, for this visit only.
   const billingAdmin = await browser.newPage();
   await signIn(billingAdmin, "elisa.billingadmin");
   await billingAdmin.goto(`/prebills/${prebillId}?view=all&show=matters`);
@@ -59,7 +59,7 @@ test("the Faturista writes instructions and invoice texts; a reviewing partner o
   await section.getByRole("textbox", { name: "Texto" }).last().fill("Honorários fixos de janeiro e fevereiro");
   await section.getByRole("button", { name: "Salvar" }).click();
   await expect(section.getByTestId("instructions-list")).toContainText("Honorários fixos de janeiro e fevereiro");
-  await billingAdmin.getByTestId("lines-details").click(); // closed again, as it starts at this width
+  await detailPanel.getByTestId("detail-close").click(); // at this width the panel is a dialog over the workspace
   await expect(detailPanel).toHaveCount(0);
   await billingAdmin.close();
 

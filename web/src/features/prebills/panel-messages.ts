@@ -31,7 +31,8 @@ export const panelMessages = defineMessages({
     category: "Categoria",
     narrative: "Descrição",
     narrativeSave: "Salvar descrição",
-    narrativeHint: "Ctrl+Enter salva. O texto vai para o lançamento de horas, como na célula da grade.",
+    narrativeHint:
+      "Ctrl+Enter ou sair da caixa salva. O texto vai para o lançamento de horas, como na célula da grade.",
     narrativeCount: "{n} de {max} caracteres",
     instructions: "Instruções do lançamento",
     instructionsEmpty:
@@ -76,7 +77,7 @@ export const panelMessages = defineMessages({
     "field.billableMinutes": "Tempo revisado",
     "field.productiveMinutes": "Tempo produtivo",
     "field.billable": "Situação",
-    "field.billedAsProfessionalId": "Profissional revisado",
+    "field.billedAsProfessionalId": "Cobrar como",
     "field.workedOn": "Data",
     "field.activityTypeId": "Tipo de atividade",
     "field.narrative": "Descrição",
@@ -121,7 +122,7 @@ export const panelMessages = defineMessages({
     category: "Category",
     narrative: "Narrative",
     narrativeSave: "Save narrative",
-    narrativeHint: "Ctrl+Enter saves. The text goes to the time entry, as in the grid cell.",
+    narrativeHint: "Ctrl+Enter or leaving the box saves. The text goes to the time entry, as in the grid cell.",
     narrativeCount: "{n} of {max} characters",
     instructions: "Entry instructions",
     instructionsEmpty:
@@ -167,7 +168,7 @@ export const panelMessages = defineMessages({
     "field.billableMinutes": "Billable time",
     "field.productiveMinutes": "Productive time",
     "field.billable": "Status",
-    "field.billedAsProfessionalId": "Billed as",
+    "field.billedAsProfessionalId": "Bill as",
     "field.workedOn": "Date",
     "field.activityTypeId": "Activity type",
     "field.narrative": "Narrative",
@@ -211,7 +212,8 @@ export const panelMessages = defineMessages({
     category: "Categoría",
     narrative: "Descripción",
     narrativeSave: "Guardar descripción",
-    narrativeHint: "Ctrl+Enter guarda. El texto va al registro de horas, como en la celda de la grilla.",
+    narrativeHint:
+      "Ctrl+Enter o salir del cuadro guarda. El texto va al registro de horas, como en la celda de la grilla.",
     narrativeCount: "{n} de {max} caracteres",
     instructions: "Instrucciones del registro",
     instructionsEmpty:
@@ -257,7 +259,7 @@ export const panelMessages = defineMessages({
     "field.billableMinutes": "Tiempo facturable",
     "field.productiveMinutes": "Tiempo productivo",
     "field.billable": "Situación",
-    "field.billedAsProfessionalId": "Profesional facturado",
+    "field.billedAsProfessionalId": "Facturar como",
     "field.workedOn": "Fecha",
     "field.activityTypeId": "Tipo de actividad",
     "field.narrative": "Descripción",

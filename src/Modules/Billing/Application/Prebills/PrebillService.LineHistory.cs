@@ -46,10 +46,8 @@ internal sealed partial class PrebillService
         var history = await items.HistoryAsync(line.SourceId, cursor is { } c ? new PrebillHistoryCursor(c.At, c.Id) : null, pageSize, ct);
         var parsed = history.Rows.Select(r => (Row: r, Changes: ChangesOf(r.Changes))).ToList();
 
-        // The Professionals and Matters the page names: one directory call each, only when named.
-        var professionalIds = IdsNamed(parsed.SelectMany(p => p.Changes), PrebillRestoreFields.BilledAs);
+        // The Matters a transfer names: one directory call, only when named (Professionals and Users come named with the history).
         var matterIds = IdsNamed(parsed.SelectMany(p => p.Changes), "matterId");
-        var people = professionalIds.Count == 0 ? new Dictionary<Guid, ProfessionalSummary>() : await professionals.GetAsync(professionalIds, clock.Today, ct);
         var codes = matterIds.Count == 0 ? new Dictionary<Guid, Legal.Contracts.MatterSummary>() : await matters.GetAsync(matterIds, ct);
 
         string? Label(string field, JsonNode? value)
@@ -61,7 +59,7 @@ internal sealed partial class PrebillService
 
             return field switch
             {
-                PrebillRestoreFields.BilledAs => people.GetValueOrDefault(key) is { } p ? $"{p.Initials} · {p.Name}" : null,
+                PrebillRestoreFields.BilledAs => history.ProfessionalNames.GetValueOrDefault(key),
                 PrebillRestoreFields.ActivityType => history.ActivityTypeNames.GetValueOrDefault(key),
                 "matterId" => codes.GetValueOrDefault(key)?.Code,
                 _ => null,
@@ -89,7 +87,9 @@ internal sealed partial class PrebillService
                 }
             }
 
-            return new PrebillLineHistoryRow(p.Row.Kind, p.Row.Action, p.Row.Status, p.Row.Reasons, p.Row.Text, p.Row.ChangedBy, p.Row.ChangedAt, number, source, shown);
+            var by = history.UserNames.GetValueOrDefault(p.Row.ChangedBy.Trim().ToLowerInvariant());
+            return new PrebillLineHistoryRow(
+                p.Row.Kind, p.Row.Action, p.Row.Status, p.Row.Reasons, p.Row.Text, p.Row.ChangedBy, p.Row.ChangedAt, number, source, shown, by);
         }).ToList();
         var last = history.Rows.Count > 0 ? history.Rows[^1] : null;
         var next = history.More && last is not null ? new Cursor(last.ChangedAt, last.Id).ToString() : null;
@@ -143,10 +143,11 @@ public sealed record PrebillLineChangeView(string Field, JsonNode? Before, JsonN
 /// <summary>
 /// One step of a line's history: its kind (<c>Quality</c>, <c>Billing</c>, <c>Prebill</c>), the action, the approval status it left, the
 /// rejection reasons, the note or justification, who and when, the Pre-bill it was made on and the act it came from (<c>edit-total</c>,
-/// <c>undo</c>, <c>prebill-conclude:N</c>), and the fields changed.
+/// <c>undo</c>, <c>prebill-conclude:N</c>), the fields changed, and the name of who changed it when they are a Professional (else
+/// <paramref name="ChangedBy"/>, the sign-in name, is shown).
 /// </summary>
 public sealed record PrebillLineHistoryRow(
     string Kind, string Action, string Status, string? Reasons, string? Text, string ChangedBy, DateTimeOffset ChangedAt, long? PrebillNumber, string? Source,
-    IReadOnlyList<PrebillLineChangeView> Changes);
+    IReadOnlyList<PrebillLineChangeView> Changes, string? ChangedByName = null);
 
 public sealed record PrebillLineHistoryPage(IReadOnlyList<PrebillLineHistoryRow> Items, string? Next, int PageSize);

@@ -1,3 +1,4 @@
+import { Dialog as Radix } from "radix-ui";
 import { useState, type ReactNode } from "react";
 
 import { useApiClient } from "@/api/http";
@@ -27,19 +28,27 @@ const NARRATIVE_MAX = 4000;
 /** The two tabs of the panel (docs/specs/prebill-review-ux-v2.md §2.4). */
 export type PanelTab = "line" | "case";
 
+/** Puts focus back on the Detalhes toggle the panel came from (WCAG 2.4.3), after the panel has gone. */
+function focusToggle() {
+  requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-tour='lines-details']")?.focus());
+}
+
 /**
  * The review workspace's detail panel (docs/specs/prebill-review-ux-v2.md §2.4): 320 px on the right of the grid, beside it and never
  * instead of it (§9.8), so the grid keeps its place, focus and selection. Two tabs: **Lançamento** (the focused line, filled by the grid
- * through `lineHost`) and **Caso** (`caseContent`). Its body is a side region with a scroll of its own, as the navigator; the page never
- * scrolls. Below 1024 px it covers the workspace and closes with ✕ or Esc.
+ * through `lineHost`) and **Caso** (`caseContent`). Its body scrolls on its own, as the navigator; the page never scrolls. When the
+ * workspace is too narrow for both (`modal`), it is a dialog on the right instead: focus moves into it and stays there, Esc or ✕ close
+ * it, and focus goes back to Detalhes.
  */
 export function DetailPanel({
+  modal,
   tab,
   onTab,
   onClose,
   lineHost,
   caseContent,
 }: {
+  modal: boolean;
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
   onClose: () => void;
@@ -48,20 +57,12 @@ export function DetailPanel({
   caseContent: ReactNode;
 }) {
   const { m: p } = useI18n(panelMessages);
-  return (
-    <aside
-      id="workspace-detail-panel"
-      aria-label={p.label}
-      className="fixed inset-0 z-40 flex min-h-0 flex-col bg-background lg:static lg:z-auto lg:w-80 lg:shrink-0 lg:border-l"
-      data-testid="detail-panel"
-      data-tour="detail-panel"
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !(e.target as HTMLElement).closest("textarea, input")) {
-          e.preventDefault();
-          onClose();
-        }
-      }}
-    >
+  const close = () => {
+    onClose();
+    focusToggle();
+  };
+  const body = (
+    <>
       <div className="flex shrink-0 items-center gap-1 border-b px-2">
         <div role="tablist" aria-label={p.tabs} className="flex flex-1">
           {(["line", "case"] as const).map((t) => (
@@ -86,7 +87,14 @@ export function DetailPanel({
             </button>
           ))}
         </div>
-        <Button variant="ghost" size="sm" onClick={onClose} aria-label={p.close} title={p.close}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={close}
+          aria-label={p.close}
+          title={p.close}
+          data-testid="detail-close"
+        >
           <Icon name="close" size="sm" />
         </Button>
       </div>
@@ -98,6 +106,47 @@ export function DetailPanel({
       >
         {tab === "line" ? <div ref={lineHost} /> : caseContent}
       </div>
+    </>
+  );
+  if (modal) {
+    return (
+      <Radix.Root open onOpenChange={(open) => !open && onClose()}>
+        <Radix.Portal>
+          <Radix.Overlay className="fixed inset-0 z-50 bg-[color-mix(in_srgb,var(--ds-background-backdrop)_30%,transparent)]" />
+          <Radix.Content
+            id="workspace-detail-panel"
+            aria-describedby={undefined}
+            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-sm flex-col border-l bg-background shadow-lg"
+            data-testid="detail-panel"
+            data-tour="detail-panel"
+            data-modal=""
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              focusToggle();
+            }}
+          >
+            <Radix.Title className="sr-only">{p.label}</Radix.Title>
+            {body}
+          </Radix.Content>
+        </Radix.Portal>
+      </Radix.Root>
+    );
+  }
+  return (
+    <aside
+      id="workspace-detail-panel"
+      aria-label={p.label}
+      className="flex min-h-0 w-80 shrink-0 flex-col border-l bg-background"
+      data-testid="detail-panel"
+      data-tour="detail-panel"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !(e.target as HTMLElement).closest("textarea, input, select, [role=combobox]")) {
+          e.preventDefault();
+          close();
+        }
+      }}
+    >
+      {body}
     </aside>
   );
 }
@@ -139,7 +188,7 @@ export function LinePanel(props: LinePanelProps) {
     );
   }
   // A new line, or the same line saved again: the editors start from what the server answered.
-  return <LineDetails key={`${line.id}:${line.entryVersion ?? ""}`} {...props} line={line} />;
+  return <LineDetails key={line.id} {...props} line={line} />;
 }
 
 function LineDetails({
@@ -173,7 +222,7 @@ function LineDetails({
   const minutes = (value: number | null) => (value === null ? "—" : hours(value));
   const fields: { column: string; label: string; value: string; testId: string }[] = [
     { column: "day", label: c["field.day"], value: date(line.day), testId: "day" },
-    { column: "billedAs", label: c["field.billedAs"], value: line.billedAs ?? "—", testId: "billedAs" },
+    { column: "billedAs", label: g["col.billedAs"], value: line.billedAs ?? "—", testId: "billedAs" },
     ...(line.workedBy && line.professionalId !== line.billedAsId
       ? [{ column: "worker", label: p.workedBy, value: line.workedBy, testId: "worker" }]
       : []),
@@ -290,7 +339,10 @@ function LineDetails({
         />
       )}
       {time && <LineInstructions prebillId={prebillId} matterId={matterId} lineId={line.id} why={instructionsWhy} />}
-      {time && <LineHistory prebillId={prebillId} lineId={line.id} hours={hours} date={date} />}
+      {time && (
+        // Read again after every save of the entry (its version moves), newest first.
+        <LineHistory key={line.entryVersion ?? ""} prebillId={prebillId} lineId={line.id} hours={hours} date={date} />
+      )}
     </div>
   );
 }
@@ -307,7 +359,14 @@ function NarrativeEditor({
 }) {
   const { m: p, format, count } = useI18n(panelMessages);
   const { m: e } = useI18n(editMessages);
-  const [text, setText] = useState(line.narrative ?? "");
+  // The draft survives a save of the line by anyone (the line's version moves): it follows the saved text only while untouched.
+  const saved = line.narrative ?? "";
+  const [base, setBase] = useState(saved);
+  const [text, setText] = useState(saved);
+  if (saved !== base) {
+    setBase(saved);
+    if (text === base) setText(saved);
+  }
   const [state, setState] = useState<{ saving: boolean; error: string | null }>({ saving: false, error: null });
   const reason = why ? e[`why.${why}`] : undefined;
   const changed = text.trim() !== (line.narrative ?? "").trim();
@@ -334,6 +393,8 @@ function NarrativeEditor({
         readOnly={reason !== undefined}
         aria-describedby="detail-narrative-hint"
         onChange={(ev) => setText(ev.target.value)}
+        // Leaving the box saves, as a grid cell does, so moving to another line or tab never drops what was typed.
+        onBlur={() => void save()}
         onKeyDown={(ev) => {
           if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) {
             ev.preventDefault();
@@ -495,6 +556,9 @@ function InstructionList({
 }
 
 /** The line's history (§2.4), newest first, 20 at a time: who changed what, from what to what, on which Pre-bill. */
+const isApproval = (status: string): status is "Pending" | "Approved" | "Rejected" =>
+  status === "Pending" || status === "Approved" || status === "Rejected";
+
 function LineHistory({
   prebillId,
   lineId,
@@ -533,11 +597,11 @@ function LineHistory({
             )}
             {h.source && <span className="text-muted-foreground"> {sourceLabel(p, h.source)}</span>}
             <span className="block text-xs text-muted-foreground">
-              {h.changedBy} · {dateTime(h.changedAt)}
-              {h.kind === "Quality" && h.status && (
+              {h.changedByName ?? h.changedBy} · {dateTime(h.changedAt)}
+              {h.kind === "Quality" && isApproval(h.status) && (
                 <>
                   {" "}
-                  · <Badge className="px-1 py-0">{h.status}</Badge>
+                  · <Badge className="px-1 py-0">{m[`approval.${h.status}`]}</Badge>
                 </>
               )}
             </span>

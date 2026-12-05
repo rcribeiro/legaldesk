@@ -15,7 +15,9 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// Reads and writes are set-based: pages by keyset over <c>(matter_id, worked_on, id)</c>, served by the <c>(matter_id, worked_on)</c>
 /// index, Matters OR-ed 100 at a time; links and unlinks in IN lists of 500 (Oracle's limit is 1,000).
 /// </summary>
-internal sealed class PrebillItems(TimeExpenseDbContext db, LegalDesk.Platform.Configuration.Contracts.ITenantSettings settings) : IPrebillItems
+internal sealed class PrebillItems(
+    TimeExpenseDbContext db, LegalDesk.Platform.Configuration.Contracts.ITenantSettings settings, LegalDesk.Modules.Legal.Contracts.IPersonDirectory persons)
+    : IPrebillItems
 {
     public const int MattersPerQuery = 100;
     public const int MaxPageSize = 5_000;
@@ -371,7 +373,22 @@ internal sealed class PrebillItems(TimeExpenseDbContext db, LegalDesk.Platform.C
         var names = typeIds.Count == 0
             ? new Dictionary<Guid, string>()
             : await db.ActivityTypes.AsNoTracking().Where(t => typeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, ct);
-        return new PrebillEntryHistory(page, more, names);
+
+        // Who the page names, in one query: the billed-as Professionals of its changes and the Professionals of the Users who made
+        // them (by sign-in name); then their Persons' names (Legal), one query, only for those without a display name.
+        var professionalIds = page.SelectMany(r => IdsOf(r.Changes, PrebillRestoreFields.BilledAs)).Distinct().ToList();
+        var logins = page.Select(r => Professional.NormalizeLogin(r.ChangedBy)).OfType<string>().Distinct().ToList();
+        var found = await db.Professionals.AsNoTracking()
+            .Where(p => professionalIds.Contains(p.Id) || (p.Login != null && logins.Contains(p.Login)))
+            .Select(p => new { p.Id, p.Login, p.Initials, p.DisplayName, p.PersonId }).ToListAsync(ct);
+        var unnamed = found.Where(p => p.DisplayName == null).Select(p => p.PersonId).Distinct().ToList();
+        var people = unnamed.Count == 0 ? new Dictionary<Guid, LegalDesk.Modules.Legal.Contracts.PersonSummary>() : await persons.GetAsync(unnamed, ct);
+        string NameOf(Guid personId, string? displayName, string initials) => displayName ?? people.GetValueOrDefault(personId)?.Name ?? initials;
+        var professionalNames = found.Where(p => professionalIds.Contains(p.Id))
+            .ToDictionary(p => p.Id, p => $"{p.Initials} · {NameOf(p.PersonId, p.DisplayName, p.Initials)}");
+        var userNames = found.Where(p => p.Login != null && logins.Contains(p.Login))
+            .GroupBy(p => p.Login!).ToDictionary(g => g.Key, g => NameOf(g.First().PersonId, g.First().DisplayName, g.First().Initials), StringComparer.Ordinal);
+        return new PrebillEntryHistory(page, more, names, professionalNames, userNames);
     }
 
     /// <summary>The ids a history row's change of <paramref name="field"/> names, before and after.</summary>
