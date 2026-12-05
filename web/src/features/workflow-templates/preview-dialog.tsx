@@ -50,7 +50,7 @@ export function PreviewDialog({
   useEffect(() => {
     const controller = new AbortController();
     const request = interview
-      ? api.post<Preview>(`/api/workflow-templates/${template.key}/preview`, interview)
+      ? api.post<Preview>(`/api/workflow-templates/${template.key}/preview`, interview, undefined, controller.signal)
       : api.get<Preview>(`/api/workflow-templates/${template.key}/preview`, controller.signal);
     void request.then((result) => {
       if (controller.signal.aborted) return;

@@ -112,6 +112,42 @@ public sealed class WorkflowTemplateInterviewTests
         Assert.Contains(Permissions.InvoicesView, template.Grants[BuiltInProfiles.Lawyer]);
     }
 
+    /// <summary>
+    /// What each released interview version plans, for every answer combination, over the shipped Permissions (§3.10, ADR-0059 §9):
+    /// a change to the file's mapping, or a key leaving its <c>pending</c> list, changes this hash and needs a new <c>version</c>,
+    /// recorded here (keep the old entries).
+    /// </summary>
+    private static readonly Dictionary<int, string> Released = new()
+    {
+        [1] = "7759846644B2C6591CD8DE4878CD243EADB3BC9BAD918CB294F555796611AB2B",
+    };
+
+    [Fact]
+    public void What_a_released_interview_version_plans_never_changes_without_a_new_version()
+    {
+        var plans = new System.Text.StringBuilder();
+        foreach (var row in Combinations())
+        {
+            var (q1, q2, q3, q4, q5) = row.Data;
+            var answers = Answers(q1, q2, q3, q4, q5);
+            var plan = Interview.Plan(answers, Catalog);
+            plans.Append(string.Join('/', answers.Values)).Append(" => ").Append(plan.TemplateKey);
+            foreach (var a in plan.Adjustments)
+            {
+                plans.Append(';').Append(a.Question).Append(':').Append(a.Profile)
+                    .Append(string.Concat(a.Add.Select(k => " +" + k))).Append(string.Concat(a.Remove.Select(k => " -" + k)));
+            }
+
+            plans.Append('\n');
+        }
+
+        // The texts are part of what a version shows, so they count too.
+        var texts = JsonSerializer.Serialize(Interview.File.Questions.Select(q => new { q.Key, q.Text, q.PendingNote, Answers = q.Answers.Select(a => new { a.Key, a.Text, a.Explanation }) }));
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(plans + texts)));
+        Assert.True(Released.TryGetValue(Interview.Version, out var expected), $"Record version {Interview.Version}: {hash}");
+        Assert.True(expected == hash, $"interview.json version {Interview.Version} now plans differently ({hash}): raise its version and record the new hash.");
+    }
+
     [Fact]
     public void An_unknown_or_missing_answer_is_refused()
     {

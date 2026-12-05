@@ -2,12 +2,12 @@
   "$schema": "./workflow-template-interview.schema.json",
   "version": 1,
   "pending": {
-    "prebills.lower-total": "#313 (Edit Total)",
-    "prebills.raise-total": "#313 (Edit Total)",
-    "prebill-batches.skip-review": "prebill-review.md batches plan step",
-    "time-entries.write-off": "time-entries write-off plan step",
-    "invoices.issue": "invoices.md plan step 7",
-    "invoices.send": "invoices.md plan step 7",
+    "prebills.lower-total": "prebill-review.md plan step 10 (PR #313)",
+    "prebills.raise-total": "prebill-review.md plan step 10 (PR #313)",
+    "prebill-batches.skip-review": "prebill-batches.md plan step 12",
+    "time-entries.write-off": "prebill-review.md plan step 9",
+    "invoices.issue": "invoices.md plan step 4",
+    "invoices.send": "invoices.md plan step 6",
     "invoices.reissue": "invoices.md plan step 7",
     "invoices.cancel": "invoices.md plan step 7",
     "payments.*": "receivables plan (M6)",
@@ -70,7 +70,7 @@
           "key": "partners",
           "text": {
             "pt-BR": "Sócios e gestores (Sócio revisor, Gerente jurídico, Coordenador)",
-            "en": "Partners and managers (Reviewing partner, Practice group leader, Coordinator)",
+            "en": "Partners and managers (Reviewing partner, Practice group leader, Supervising attorney)",
             "es": "Socios y gestores (Socio revisor, Gerente jurídico, Coordinador)"
           },
           "explanation": {

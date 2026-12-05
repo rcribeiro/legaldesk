@@ -44,8 +44,11 @@ export function InterviewDialog({
   const { permissionLabel } = useLabels();
   const total = interview.questions.length;
   const question = step < total ? interview.questions[step] : undefined;
-  const [plan, setPlan] = useState<InterviewPlan | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  // The plan (or failure) of the answers it was asked for: once an answer changes, the old one is neither shown nor previewed.
+  const asked = JSON.stringify(answers);
+  const [result, setResult] = useState<{ asked: string; plan?: InterviewPlan; failed?: string } | null>(null);
+  const plan = result?.asked === asked ? (result.plan ?? null) : null;
+  const failed = result?.asked === asked ? (result.failed ?? null) : null;
   const first = useRef<HTMLInputElement>(null);
 
   // The first answer of each step takes the focus (§3.10: keyboard first).
@@ -56,17 +59,24 @@ export function InterviewDialog({
   // The summary asks the server for the plan: the mapping is a reviewed file, never computed in the browser.
   useEffect(() => {
     if (question) return;
-    let alive = true;
+    const controller = new AbortController();
+    const request = JSON.stringify(answers);
     void api
-      .post<InterviewPlan>("/api/workflow-templates/interview/plan", { version: interview.version, answers })
-      .then((result) => {
-        if (!alive) return;
-        if (result.ok) setPlan(result.data);
-        else setFailed(result.problems[0]?.message ?? result.message);
+      .post<InterviewPlan>(
+        "/api/workflow-templates/interview/plan",
+        { version: interview.version, answers },
+        undefined,
+        controller.signal,
+      )
+      .then((answer) => {
+        if (controller.signal.aborted) return;
+        setResult(
+          answer.ok
+            ? { asked: request, plan: answer.data }
+            : { asked: request, failed: answer.problems[0]?.message ?? answer.message },
+        );
       });
-    return () => {
-      alive = false;
-    };
+    return () => controller.abort();
   }, [api, question, interview.version, answers]);
 
   const template = plan ? templates.find((t) => t.key === plan.templateKey) : undefined;

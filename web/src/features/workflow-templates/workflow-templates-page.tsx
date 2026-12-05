@@ -422,7 +422,7 @@ function HistoryRow({
           {open ? m.historyHideItems : m.historyShowItems}
         </Button>
       </div>
-      {open && application.interviewAnswers && (
+      {open && application.interviewAnswers && interview.status === "ok" && (
         <p className="text-muted-foreground" data-testid="workflow-template-answers">
           {m.historyAnswers}:{" "}
           {Object.entries(application.interviewAnswers)
@@ -430,8 +430,9 @@ function HistoryRow({
               const q =
                 interview.status === "ok" ? interview.data.questions.find((x) => x.key === question) : undefined;
               const a = q?.answers.find((x) => x.key === answer);
-              return q && a ? `${text(q.text)} ${text(a.text)}` : `${question}: ${answer}`;
+              return q && a ? `${text(q.text)} ${text(a.text)}` : null;
             })
+            .filter((line) => line !== null)
             .join(" · ")}
         </p>
       )}
