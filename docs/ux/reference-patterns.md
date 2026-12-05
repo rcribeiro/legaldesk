@@ -11,20 +11,20 @@ LegalDesk's interaction conventions, with the juriTIs DS Core look. Goal 4 of th
 | Pattern | What we do |
 |---|---|
 | Left sidebar grouped by business area, with starred favourites | **Sidebar with group headings** (Início; Jurídico: Clientes, Casos; Tempo: Timesheet, Profissionais; Administração: Categorias, Tipos de atividade, Pendências; later Faturamento, Financeiro…). Favourites: P2 |
-| Global **"+ Novo ▾"** in the top bar listing everything creatable, with shortcuts (Alt+L new client) | **"+ Novo" menu** in the top bar (Cliente, Caso, Profissional, Lançamento de horas). Shortcuts: P2 |
-| "Ajuda" link in the top bar | **Done:** "Ajuda" (?) in the top bar opens the help panel: this page's Guided Tour, its field help and its Feature Guide (ADR-0013) |
+| A global **create menu** in the top bar listing everything creatable, with keyboard shortcuts | **"+ Novo" menu** in the top bar (Cliente, Caso, Profissional, Lançamento de horas). Shortcuts: P2 |
+| A help link in the top bar | **Done:** "Ajuda" (?) in the top bar opens the help panel: this page's Guided Tour, its field help and its Feature Guide (ADR-0013) |
 | (LegalDesk 12 and juriTIs DS Core) Fixed header, menu searchable and collapsible to icons | **Done:** only the content scrolls; menu search (Ctrl+K or /, accent-insensitive); icon rail remembered per User; drawer on small screens |
 
 ### List pages
 | Pattern | What we do |
 |---|---|
-| Toolbar: primary "Novo cliente" first, then Exportar ▾ / Imprimir / Mais ações ▾ | **Page header with the primary "Novo …" button** and **"Exportar"** (CSV of the filtered, sorted list; docs/ux/list-parity.md) |
-| **One search box** with a clear (×) button and a search button; **"Mais filtros ▾"** listing filterable fields; **"Limpar filtros"** | **Filter bar**: search with a clear button, "Mais filtros" for the common quick filters, and **"Filtro avançado"** for combined conditions with operators per field type (LegalDesk 12 parity, docs/ux/list-parity.md); all kept in the URL |
-| **Applied filters as removable chips** ("Recorrência: Sim ×") | **Filter chips** for each active filter |
-| **Status tabs with counts** (Ativo 35332 / Inativo 250 / Todos 35582); in finance, tabs with totals that act as filters | **Status tabs with counts** for Clients and Matters; totals tabs for money lists (Billing, Receivables) |
-| Status as a coloured pill ("Ativo") | **Status badge**, using DS success, neutral and warning colours |
-| Per-row **"Ações ▾"** menu, including next steps ("Vender", "Orçar") | **Row actions menu** with next steps: Client → "Novo caso"; Matter → "Lançar horas" (disabled with the reason when time entries are blocked) |
-| Checkbox column and a selection bar ("0 registro(s) selecionado(s)" Excluir / Inativar) | Bulk actions: **P2** (useful for post-migration clean-up) |
+| Toolbar: the primary create action first, then export, print and more actions | **Page header with the primary "Novo …" button** and **"Exportar"** (CSV of the filtered, sorted list; docs/ux/list-parity.md) |
+| **One search box** with a clear button; a **more-filters menu** listing filterable fields; **clear filters** | **Filter bar**: search with a clear button, "Mais filtros" for the common quick filters, and **"Filtro avançado"** for combined conditions with operators per field type (LegalDesk 12 parity, docs/ux/list-parity.md); all kept in the URL |
+| **Applied filters as removable chips** (field: value, with an ×) | **Filter chips** for each active filter |
+| **Status tabs with counts** (Active, Inactive, All, each with its count); in finance, tabs with totals that act as filters | **Status tabs with counts** for Clients and Matters; totals tabs for money lists (Billing, Receivables) |
+| Status as a coloured pill | **Status badge**, using DS success, neutral and warning colours |
+| Per-row **actions menu**, including the next steps of the record | **Row actions menu** with next steps: Client → "Novo caso"; Matter → "Lançar horas" (disabled with the reason when time entries are blocked) |
+| Checkbox column and a selection bar with the count and the bulk actions | Bulk actions: **P2** (useful for post-migration clean-up) |
 | Sortable column headers | **Sortable headers** (server-side; Shift+click for more keys; `aria-sort`), docs/ux/list-parity.md |
 | Skeleton rows while loading | **Skeleton rows** |
 | Empty Clients screen: illustration, message and actions (new, import) | **Empty state** with the primary action (import: P2) |
@@ -45,11 +45,11 @@ LegalDesk 12 users compare density and navigation: a list or grid never scrolls 
 ### Forms
 | Pattern | What we do |
 |---|---|
-| "Novo cadastro" with **Tipo de pessoa first**, then the document (CPF/CNPJ) and the name; fields adapt to the type | Already so (our default Layout). PJ-only fields can be hidden with Conditions |
+| A "new record" form with **Tipo de pessoa first**, then the document (CPF/CNPJ) and the name; fields adapt to the type | Already so (our default Layout). PJ-only fields can be hidden with Conditions |
 | **"Buscar dados"** next to the CNPJ, filling data from the Receita; two failure messages (not found → fill by hand; service unavailable → try later) | **Done** (ADR-0027): "Buscar dados" next to the CNPJ for companies |
-| (?) help icon next to labels | Field help **stays visible under the field** (better for accessibility, and it is the Feature Guide's field help, ADR-0013) |
+| A help icon next to labels | Field help **stays visible under the field** (better for accessibility, and it is the Feature Guide's field help, ADR-0013) |
 | Duplicate CPF/CNPJ: a warning, and the user decides | **Intentional difference:** a Person is unique by tax ID in our model (ADR-0024), so the duplicate is refused, **with a one-click "use the existing person" (branch) action** instead of a dead end |
-| Few required fields, with an inline "Campo obrigatório" | Required fields are marked and messages appear inline (done) |
+| Few required fields, with an inline required-field message | Required fields are marked and messages appear inline (done) |
 
 ### Actions, feedback and copy
 | Pattern | What we do |
@@ -63,7 +63,7 @@ LegalDesk 12 users compare density and navigation: a list or grid never scrolls 
 ### Onboarding
 | Pattern | What we do |
 |---|---|
-| "Primeiros Passos" checklist of missions with a progress bar, which can be resumed | The **Setup Checklist** (glossary): P2 |
+| A getting-started checklist of missions with a progress bar, which can be resumed | The **Setup Checklist** (glossary): P2 |
 | Spreadsheet import from a template, skipping existing documents | P2, together with the migration tooling |
 | (Ours; LegalDesk 12 had none) | **Assisted first use:** each page's Guided Tour starts by itself on the User's first visit (stored per User on the server, so it follows them across browsers); "Ajuda" replays it; "Mostrar os tours de novo" offers every tour again |
 
