@@ -130,13 +130,15 @@ export function DraftInvoicePage() {
         : {
             kind: "error",
             text:
-              anyway && (r.status === 403 || code === "forbidden")
-                ? m["issueError.anyway-forbidden"]
-                : anyway && (code === "draft-not-approved" || code === "unknown")
-                  ? m["issueError.anyway-changed"]
-                  : code === "draft-not-approved" || code === "invalid-state" || code === "items-still-marking"
-                    ? m[`issueError.${code}`]
-                    : m.actionError,
+              anyway && code === "no-active-profile"
+                ? m["issueError.no-active-profile"]
+                : anyway && (r.status === 403 || code === "forbidden")
+                  ? m["issueError.anyway-forbidden"]
+                  : anyway && (code === "draft-not-approved" || code === "unknown")
+                    ? m["issueError.anyway-changed"]
+                    : code === "draft-not-approved" || code === "invalid-state" || code === "items-still-marking"
+                      ? m[`issueError.${code}`]
+                      : m.actionError,
           },
     );
     setReload((n) => n + 1);

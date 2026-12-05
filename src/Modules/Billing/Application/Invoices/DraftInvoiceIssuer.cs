@@ -766,15 +766,13 @@ internal sealed class DraftInvoiceIssuer(
     {
         var prebillId = unit.PrebillId;
         await AtAsync(IssueCheckpoint.BeforeCommit, prebillId);
+        // Emitir mesmo assim (§3.4.6): whether the issuer still holds both Permissions with the request's Active Profile, read before any
+        // lock (an Identity read, like an Export's, ADR-0048 §8) and decided under the Drafts' locks, only if a Draft is actually skipped.
+        var mayStillSkip = true;
         if (unit.UnapprovedConfirmed is not null)
         {
-            // Emitir mesmo assim (§3.4.6): the issuer still holds both Permissions with the request's Active Profile, read before any lock
-            // (an Identity read, like an Export's, ADR-0048 §8). The confirmed list alone never skips approval.
             var snapshot = unit.IssuerProfileId is { } profileId ? await access.AsProfileAsync(user, profileId, ct) : null;
-            if (snapshot is null || !snapshot.Has(Permissions.InvoicesIssue) || !snapshot.Has(Permissions.InvoicesIssueUnapproved))
-            {
-                return new(PermissionLost, []);
-            }
+            mayStillSkip = snapshot is not null && snapshot.Has(Permissions.InvoicesIssue) && snapshot.Has(Permissions.InvoicesIssueUnapproved);
         }
 
         db.ChangeTracker.Clear();
@@ -828,6 +826,13 @@ internal sealed class DraftInvoiceIssuer(
                 if (skipped.Any(d => !confirmed.Contains(d.Id)))
                 {
                     return new(DraftNotApproved, []);
+                }
+
+                // The confirmed list alone never skips approval: the issuer must still hold the Permission. Nothing skipped (every named
+                // Draft approved since), nothing to check.
+                if (skipped.Count > 0 && !mayStillSkip)
+                {
+                    return new(PermissionLost, []);
                 }
             }
         }
