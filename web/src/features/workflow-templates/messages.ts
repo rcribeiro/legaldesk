@@ -188,7 +188,7 @@ export const workflowTemplateMessages = defineMessages({
     "builtInName.administrator": "Administrator",
     "builtInName.partner": "Reviewing partner",
     "builtInName.practice-group-leader": "Practice group leader",
-    "builtInName.coordinator": "Coordinator",
+    "builtInName.coordinator": "Supervising attorney",
     "builtInName.lawyer": "Lawyer",
     "builtInName.paralegal": "Paralegal",
     "builtInName.trainee": "Law clerk",
