@@ -1120,6 +1120,7 @@ export function PrebillPage() {
                   categories={categoriesList}
                   professionals={choicesResult.status === "ok" ? choicesResult.data.professionals : []}
                   matters={null}
+                  lineFacts={prebill.lineFacts ?? false}
                   openRef={openLineFilter}
                 />
                 <LinesGrid
@@ -1226,6 +1227,7 @@ export function PrebillPage() {
                 categories={categoriesList}
                 professionals={choicesResult.status === "ok" ? choicesResult.data.professionals : []}
                 matters={allMatters}
+                lineFacts={prebill.lineFacts ?? false}
                 openRef={openLineFilter}
               />
               <LinesGrid

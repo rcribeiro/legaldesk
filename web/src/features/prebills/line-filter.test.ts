@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { apiCondition, freeSlot, linesApi, savedFilters, SAVED_FILTER_PREFIX } from "./line-filter.ts";
+import {
+  apiCondition,
+  BUILT_IN_FILTERS,
+  FACT_FIELDS,
+  filterFailure,
+  freeSlot,
+  lineFields,
+  linesApi,
+  savedFilters,
+  SAVED_FILTER_PREFIX,
+  type LineFieldText,
+  usesFacts,
+} from "./line-filter.ts";
 
 test("hours in the address are sent in whole minutes", () => {
   assert.equal(apiCondition({ field: "billableHours", op: "gt", value: "1.5" }), "billableMinutes:gt:90");
@@ -55,4 +67,51 @@ test("saved filters: one per preference, values that are not filters skipped, th
   assert.equal(freeSlot({}), `${SAVED_FILTER_PREFIX}1`);
   const full = Object.fromEntries(Array.from({ length: 20 }, (_, n) => [`${SAVED_FILTER_PREFIX}${n + 1}`, "x"]));
   assert.equal(freeSlot(full), null);
+});
+
+test("the Time Entry's facts: Productive Time in minutes, approval as one condition, offered only with lineFacts", () => {
+  assert.equal(apiCondition({ field: "productiveHours", op: "lt", value: "0.75" }), "productiveMinutes:lt:45");
+  assert.equal(linesApi([], "and", [{ field: "productiveHours", descending: false }]), "sort=productiveMinutes");
+  assert.equal(
+    linesApi([{ field: "approval", op: "in", value: "Approved,Rejected" }], "and"),
+    "f=approval%3Ain%3AApproved%2CRejected",
+  );
+  const text = new Proxy({}, { get: (_, key) => (key === "changed" || key === "approvalStates" ? {} : String(key)) });
+  const options = {
+    amounts: false,
+    categories: [],
+    professionals: [],
+    matters: null,
+    activityTypes: [{ id: "a", name: "Audiência" }],
+  };
+  const keys = (lineFacts: boolean) => lineFields(text as LineFieldText, { ...options, lineFacts }).map((f) => f.key);
+  assert.deepEqual(
+    keys(true).filter((k) => FACT_FIELDS.has(k)),
+    ["workedBy", "activityType", "productiveHours", "billingReviewed", "approval"],
+  );
+  assert.deepEqual(
+    keys(false).filter((k) => FACT_FIELDS.has(k)),
+    [],
+  );
+  // "Não revisados" reads the facts; the other built-in filters don't.
+  assert.deepEqual(
+    BUILT_IN_FILTERS.filter((f) => f.facts).map((f) => f.conditions),
+    [["billingReviewed:eq:false"]],
+  );
+});
+
+test("a saved filter on the entry's facts is told apart, so an older Pre-bill disables it with the reason", () => {
+  assert.equal(usesFacts(["workedBy:in:a", "edited:eq:true"]), true);
+  assert.equal(usesFacts(["approval:notIn:Approved"]), true);
+  assert.equal(usesFacts(["productiveHours:gt:1"]), true);
+  assert.equal(usesFacts(["edited:eq:true", "billableHours:gt:1"]), false);
+  assert.equal(usesFacts([]), false);
+  assert.equal(usesFacts(BUILT_IN_FILTERS.find((f) => f.id === "notReviewed")!.conditions), true);
+});
+
+test("a 422 line-facts-missing says why; a 400 is a refused filter; anything else an error", () => {
+  assert.equal(filterFailure(422, "line-facts-missing"), "factsMissing");
+  assert.equal(filterFailure(422, "other"), "error");
+  assert.equal(filterFailure(400), "refused");
+  assert.equal(filterFailure(500), "error");
 });

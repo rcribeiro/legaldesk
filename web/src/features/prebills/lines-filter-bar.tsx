@@ -1,4 +1,7 @@
-import { useMemo, useState, type MutableRefObject } from "react";
+import { useCallback, useMemo, useState, type MutableRefObject } from "react";
+
+import { useApiClient } from "@/api/http";
+import { useResolvedOptions } from "@/components/list/async-options";
 
 import { GridFilter } from "@/components/list/grid-filter";
 import { parseCondition, type Condition } from "@/components/list/list-query";
@@ -18,6 +21,7 @@ import { usePreferences } from "@/shell/preferences-context";
 
 import type { useGridQuery } from "./grid-query";
 import {
+  APPROVAL_STATES,
   BUILT_IN_FILTERS,
   CHANGED_FIELDS,
   freeSlot,
@@ -25,9 +29,17 @@ import {
   MAX_SAVED_FILTERS,
   MAX_SAVED_LENGTH,
   savedFilters,
+  usesFacts,
+  type ApprovalState,
   type ChangedField,
 } from "./line-filter";
 import { lineFilterMessages } from "./line-filter-messages";
+import { useGet } from "./use-get";
+
+/** A Professional as `/api/professionals` lists it, for the Timekeeper field. */
+type Person = { id: string; initials: string; name: string; displayName: string | null };
+const personLabel = (p: Person) => `${p.initials} · ${p.displayName || p.name}`;
+const NO_OPTIONS: readonly { value: string; label: string }[] = [];
 
 /**
  * The entries' filter bar (docs/specs/prebill-review-ux-v2.md §6, step 8b1), above the grid of a section or of Todos os casos: the
@@ -40,6 +52,7 @@ export function LinesFilterBar({
   categories,
   professionals,
   matters,
+  lineFacts,
   openRef,
 }: {
   query: ReturnType<typeof useGridQuery>;
@@ -48,12 +61,44 @@ export function LinesFilterBar({
   professionals: readonly { id: string; initials: string; name: string }[];
   /** Todos os casos: the listed Matters (the "Caso" field); null in one section. */
   matters: readonly { id: string; label: string }[] | null;
+  /** The Pre-bill's lines carry the entry's facts (step 8b2a); false on older Pre-bills, which say why they don't offer them. */
+  lineFacts: boolean;
   openRef?: MutableRefObject<(() => void) | null>;
 }) {
   const { m, format } = useI18n(lineFilterMessages);
   const preferences = usePreferences();
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
+  const api = useApiClient();
+  // The entry's facts keep what was true when the time was worked: every Activity Type (inactive ones named so) and every
+  // Professional (those who have left too, searched on the server; #331 review). Activity Types are a short list (≤ a few hundred).
+  const types = useGet<{ id: string; name: string; active: boolean }[]>(lineFacts ? "/api/activity-types" : null);
+  const activityTypes = useMemo(
+    () =>
+      types.status === "ok"
+        ? types.data.map((a) => ({ id: a.id, name: a.active ? a.name : format(m.inactive, { name: a.name }) }))
+        : [],
+    [types, format, m.inactive],
+  );
+  const resolvePeople = useCallback(
+    async (ids: string[]) => {
+      const r = await api.get<{ items: Person[] }>(
+        `/api/professionals?pageSize=100${ids.map((id) => `&ids=${encodeURIComponent(id)}`).join("")}`,
+      );
+      return r.ok ? r.data.items.map((p) => ({ value: p.id, label: personLabel(p) })) : [];
+    },
+    [api],
+  );
+  const searchPeople = useCallback(
+    async (text: string) => {
+      const r = await api.get<{ items: Person[] }>(`/api/professionals?pageSize=8&search=${encodeURIComponent(text)}`);
+      return r.ok ? r.data.items.map((p) => ({ value: p.id, label: personLabel(p) })) : [];
+    },
+    [api],
+  );
+  const workedByChosen = useResolvedOptions(query.conditions, "workedBy", resolvePeople);
+  const workedByOptions = workedByChosen.length > 0 ? workedByChosen : NO_OPTIONS; // stable while nothing is chosen
+  const workedBy = useMemo(() => ({ options: workedByOptions, search: searchPeople }), [workedByOptions, searchPeople]);
   const fields = useMemo(
     () =>
       lineFields(
@@ -76,10 +121,19 @@ export function LinesFilterBar({
           >,
           aboveWorked: m.aboveWorked,
           instruction: m.instruction,
+          workedBy: m.workedBy,
+          activityType: m.activityType,
+          productiveHours: m.productiveHours,
+          billingReviewed: m.billingReviewed,
+          approval: m.approval,
+          approvalStates: Object.fromEntries(APPROVAL_STATES.map((s) => [s, m[`approval.${s}`]])) as Record<
+            ApprovalState,
+            string
+          >,
         },
-        { amounts, categories, professionals, matters },
+        { amounts, categories, professionals, matters, lineFacts, activityTypes, workedBy },
       ),
-    [m, amounts, categories, professionals, matters],
+    [m, amounts, categories, professionals, matters, lineFacts, activityTypes, workedBy],
   );
   const saved = savedFilters(preferences.values);
   const slot = freeSlot(preferences.values);
@@ -147,7 +201,13 @@ export function LinesFilterBar({
             <DropdownMenuContent align="start" className="max-w-80">
               <p className="px-2 py-1 text-xs font-semibold text-muted-foreground">{m.builtIn}</p>
               {BUILT_IN_FILTERS.map((f) => (
-                <DropdownMenuItem key={f.id} onSelect={() => apply(f.conditions, f.join)} data-testid="lines-built-in">
+                <DropdownMenuItem
+                  key={f.id}
+                  disabled={f.facts && !lineFacts}
+                  reason={f.facts && !lineFacts ? m.factsMissing : undefined}
+                  onSelect={() => apply(f.conditions, f.join)}
+                  data-testid="lines-built-in"
+                >
                   {m[`builtIn.${f.id}`]}
                 </DropdownMenuItem>
               ))}
@@ -157,6 +217,8 @@ export function LinesFilterBar({
                 <div key={at} className="flex items-center">
                   <DropdownMenuItem
                     className="flex-1"
+                    disabled={!lineFacts && usesFacts(filter.conditions)}
+                    reason={!lineFacts && usesFacts(filter.conditions) ? m.factsMissing : undefined}
                     onSelect={() => apply(filter.conditions, filter.join)}
                     data-testid="lines-saved-filter"
                   >
@@ -183,6 +245,12 @@ export function LinesFilterBar({
           </DropdownMenu>
         }
       />
+      {!lineFacts && (
+        <span className="flex items-center gap-1 text-muted-foreground" data-testid="lines-facts-missing">
+          <Icon name="info" size="sm" />
+          {m.factsMissing}
+        </span>
+      )}
       <Dialog
         open={naming}
         onOpenChange={setNaming}

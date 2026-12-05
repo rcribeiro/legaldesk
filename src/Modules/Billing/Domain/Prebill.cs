@@ -156,6 +156,13 @@ public sealed class Prebill : IVersioned
     /// <summary>A line's Time Entry was revalued while the Pre-bill is in review (ADR-0041 §5); the line keeps its value.</summary>
     public bool ValuesChanged { get; private set; }
 
+    /// <summary>
+    /// Its time lines carry the Time Entry's facts the entries' filter reads (<see cref="PrebillLine.WorkedById"/>; ux-v2 §11, step
+    /// 8b2a): true for every Pre-bill generated since. False on older ones (the column's default), whose filter doesn't offer those
+    /// fields; "Cancelar e gerar de novo" brings them. Not backfilled: no Tenant was live and Pre-bills are generated monthly.
+    /// </summary>
+    public bool LineFacts { get; private set; }
+
     /// <summary>The difference the revaluations would make, in the Pre-bill's currency.</summary>
     public decimal? ValuesChangedBy { get; private set; }
 
@@ -303,6 +310,7 @@ public sealed class Prebill : IVersioned
             GeneratedBy = user,
             GeneratedAt = now,
             Version = 1,
+            LineFacts = true,
         };
 
     /// <summary>Totals are sums of the stored, rounded amounts of the sections; never rounded again (spec §3.6 step 7).</summary>
@@ -731,6 +739,19 @@ public sealed class PrebillLine
     /// <summary>For an instalment: "3/12", its reference period, base value and description (billing-arrangements §4.1).</summary>
     public string? Instalment { get; private set; }
 
+    /// <summary>
+    /// A read-only mirror of the Time Entry's facts for the entries' filter (docs/specs/prebill-review-ux-v2.md §11 "The Time Entry's
+    /// facts", step 8b2a): who worked, the Activity Type and the Productive Time in effect. Written at generation from the Item Stage
+    /// and rewritten by every review edit from the entry it just saved, in the same transaction; nothing reads them as the source
+    /// (the lines page, panel, exports and issue read the entry). Who worked never changes on a Pre-bill. Null on lines that aren't
+    /// time and on lines generated before step 8b2a (those Pre-bills don't offer these fields).
+    /// </summary>
+    public Guid? WorkedById { get; private set; }
+
+    public Guid? ActivityTypeId { get; private set; }
+
+    public int? ProductiveMinutes { get; private set; }
+
     internal static PrebillLine Create(Guid prebillId, int matterPosition, int lineOrdinal, PrebillDraftLine line, DateTimeOffset now) => new()
     {
         LineOrdinal = lineOrdinal,
@@ -754,6 +775,9 @@ public sealed class PrebillLine
         Fingerprint = line.Fingerprint,
         ReviewState = line.ReviewState,
         Instalment = line.Instalment,
+        WorkedById = line.WorkedById,
+        ActivityTypeId = line.ActivityTypeId,
+        ProductiveMinutes = line.ProductiveMinutes,
     };
 
     /// <summary>
@@ -770,6 +794,7 @@ public sealed class PrebillLine
         State = after.Billable ? PrebillLineState.Billable : PrebillLineState.NonBillable;
         (Minutes, BilledAsId, Day, CategoryId, InvoiceCategoryId, Rate, RateCurrency, Value, Fingerprint, ReviewState) =
             (after.EffectiveMinutes, after.BilledAsId, after.Day, categoryId, invoiceCategoryId, rate, rateCurrency, value, fingerprint, reviewState);
+        Mirror(after);
         Compare(after, acted, backToOriginal);
         return was;
     }
@@ -780,9 +805,14 @@ public sealed class PrebillLine
         var was = Edited;
         Keep(before);
         ReviewState = reviewState;
+        Mirror(after);
         Compare(after, acted, backToOriginal);
         return was;
     }
+
+    /// <summary>The filter's mirror of the entry just saved (<see cref="WorkedById"/>): its Activity Type and Productive Time in effect.</summary>
+    private void Mirror(PrebillLineFacts after) =>
+        (ActivityTypeId, ProductiveMinutes) = (after.ActivityTypeId, after.ProductiveMinutes ?? after.WorkedMinutes);
 
     /// <summary>The originals, at the first edit (the entry's values before it).</summary>
     private void Keep(PrebillLineFacts before)

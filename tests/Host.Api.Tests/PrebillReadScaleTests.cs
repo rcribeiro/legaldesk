@@ -518,6 +518,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         // The reviewer filter (a column condition: the sort by reviewer is by name, refused above 400 sections), sorted by amount.
         var (ofReviewer, reviewerP95, reviewerMedian) = await TimeAsync($"/api/prebills/{id}/sections/nav?f=reviewer:in:{reviewers[3]}&sort=-net");
         Assert.Equal(PrebillNavPage, ofReviewer["items"]!.AsArray().Count);
+        Assert.All(ofReviewer["items"]!.AsArray(), x => Assert.Equal(reviewers[3].ToString(), (string?)x!["reviewerId"]));
         report.Add($"f=reviewer:in:x&sort=-net: median {reviewerMedian:F0} ms, p95 {reviewerP95:F0} ms");
         Assert.True(reviewerP95 < NavSortP95, $"reviewer filter: p95 {reviewerP95:F0} ms over {NavSortP95} ms.");
         foreach (var line in report)
@@ -670,10 +671,73 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
             Assert.True(commands <= 2, $"A kept 'unavailable' ran {commands} commands.");
         }
 
+        // The entry's facts mirrored on the lines (step 8b2a; #331 review): each field in the lines' budget, a keyset walk by
+        // Productive Time, and the filtered totals in theirs, the facts flag read with the versions. Section 6 per place l (0..19):
+        // Productive Time 45/60/75 in turn, every fourth reviewed, the next Recusado, Activity Types alternating, one Professional each.
+        Guid worker;
+        await using (var scope = api.Services.CreateTenantScope(tenant))
+        {
+            worker = (await scope.ServiceProvider.GetRequiredService<BillingDbContext>().PrebillLines.AsNoTracking()
+                .Where(l => l.PrebillId == id && l.MatterPosition == 6 && l.LineOrdinal == 1).Select(l => l.WorkedById).FirstAsync(ct))!.Value;
+        }
+
+        foreach (var (filter, count) in new[]
+        {
+            ($"workedBy:in:{worker}", 1), ($"activityType:in:{ScaleActivityTypes[0]}", 10), ("productiveMinutes:gt:60", 6), ("productiveMinutes:between:45,45", 7),
+            ("billingReviewed:eq:true", 5), ("billingReviewed:eq:false", 15), ("approval:in:Rejected", 5), ("approval:notIn:Rejected", 15),
+        })
+        {
+            var page = await MeasureAsync(admin, lines, "lines", $"/api/prebills/{id}/lines?matterPosition=6&pageSize=100&f={filter}", ct);
+            Assert.True(count == page["items"]!.AsArray().Count, filter);
+        }
+
+        foreach (var sort in new[] { "productiveMinutes", "-productiveMinutes" })
+        {
+            var seen = new List<string>();
+            string? next = null;
+            do
+            {
+                var page = await MeasureAsync(admin, lines, "lines", $"/api/prebills/{id}/lines?matterPosition=6&pageSize=3&sort={sort}{(next is null ? "" : $"&after={Uri.EscapeDataString(next)}")}", ct);
+                seen.AddRange(page["items"]!.AsArray().Select(l => (string)l!["id"]!));
+                next = (string?)page["next"];
+            }
+            while (next is not null);
+            Assert.True(seen.Distinct().Count() == 20, sort);
+        }
+
+        var facts = await MeasureAsync(admin, totals, "lines-summary", $"/api/prebills/{id}/lines/summary?f=approval:in:Rejected&f=billingReviewed:eq:false&f=productiveMinutes:gt:0", ct);
+        Assert.Equal(Sections * 5, (int)facts["rows"]!);
+
+        // A line that isn't time has no review state: "Não revisados" never lists it (#331 review). Section 7's last line becomes an
+        // instalment, as a fixed fee's would be.
+        await using (var scope = api.Services.CreateTenantScope(tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            await db.PrebillLines.Where(l => l.PrebillId == id && l.MatterPosition == 7 && l.LineOrdinal == LinesPerSection)
+                .ExecuteUpdateAsync(u => u.SetProperty(l => l.Kind, PrebillLineKind.Instalment).SetProperty(l => l.ReviewState, (string?)null).SetProperty(l => l.ProductiveMinutes, (int?)null), ct);
+            await db.PrebillMatters.Where(s => s.PrebillId == id && s.Position == 7).ExecuteUpdateAsync(u => u.SetProperty(s => s.ContentVersion, s => s.ContentVersion + 1), ct);
+        }
+
+        var notReviewed = await MeasureAsync(admin, lines, "lines", $"/api/prebills/{id}/lines?matterPosition=7&pageSize=100&f=billingReviewed:eq:false", ct);
+        Assert.Equal(14, notReviewed["items"]!.AsArray().Count);
+        Assert.Equal(14, (int)(await MeasureAsync(admin, totals, "lines-summary", $"/api/prebills/{id}/lines/summary?positions=7&f=billingReviewed:eq:false", ct))["rows"]!);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1&f=billingReviewed:ne:true", ct)).StatusCode);
+
         // "Editado no campo" counts toward the cap of 20 conditions.
         var many = string.Concat(Enumerable.Range(0, 20).Select(n => "&f=edited:eq:true")) + "&f=changedFields:in:day";
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/lines?matterPosition=1{many}", ct)).StatusCode);
     }
+
+    /// <summary>The seeded lines' mirrored Activity Types (step 8b2a): the even places have the first, the odd the second.</summary>
+    private static readonly Guid[] ScaleActivityTypes = [Guid.Parse("0193a000-0000-7000-8000-00000000a001"), Guid.Parse("0193a000-0000-7000-8000-00000000a002")];
+
+    /// <summary>The seeded lines' review state: every fourth Reviewed, the next Recusado, the rest Approved and not yet reviewed.</summary>
+    private static string ScaleReviewState(int place) => (place % 4) switch
+    {
+        0 => "Approved/Reviewed",
+        1 => "Rejected/Pending",
+        _ => "Approved/Pending",
+    };
 
     private const int PrebillNavPage = 400;
 
@@ -923,7 +987,8 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
                 var billedAs = professionals[(m + l) % professionals.Count];
                 db.PrebillLines.Add(PrebillLine.Create(prebill.Id, m + 1, l + 1, new PrebillDraftLine(
                     PrebillLineKind.Time, Guid.NewGuid(), matterId, new DateOnly(2026, 10, 1 + (l % 28)), rate, Minutes: 60, Rate: rate, RateCurrency: "BRL",
-                    BilledAsId: billedAs, CategoryId: categories[(m + l) % professionals.Count % 2], ReviewState: "Approved/Pending", WorkedMinutes: 75), now));
+                    BilledAsId: billedAs, CategoryId: categories[(m + l) % professionals.Count % 2], ReviewState: ScaleReviewState(l), WorkedMinutes: 75,
+                    WorkedById: billedAs, ActivityTypeId: ScaleActivityTypes[l % 2], ProductiveMinutes: 45 + (l % 3 * 15)), now));
                 var key = new PrebillGroupKey(matterId, billedAs, rate, null, "BRL", 1m, new DateOnly(2026, 10, 1), null);
                 var sum = groups.GetValueOrDefault(key);
                 groups[key] = (sum.Lines + 1, sum.Value + rate);

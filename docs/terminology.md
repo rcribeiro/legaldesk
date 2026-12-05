@@ -252,7 +252,7 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | Grace Window | Prazo para correção (CORTE_FLUXO_REVISAO) | Plazo de corrección | en: "Days to fix rejected entries". |
 | Firm Holiday | Feriado do escritório (cadastro de feriados, CAD_FERIADO) | Feriado del estudio | en: "Firm holiday". A dated or yearly day off of the firm; with weekends it decides business days. |
 | Business Day | Dia útil | Día hábil | en: "Business day". Monday to Friday minus Firm Holidays (not court days: those are the Court Holiday Calendar's). |
-| Time Approval | Revisão (Pendente / Aprovado / Recusado) | Aprobación (pendiente / aprobado / rechazado) | en: *Approval* (Approve / Reject). Not "review", which North American billing uses for pre-bill review. |
+| Time Approval | Revisão (Pendente / Aprovado / Recusado) | Aprobación (pendiente / aprobado / rechazado) | en: *Approval* (Approve / Reject). Not "review", which North American billing uses for pre-bill review. On the Pre-bill review screen (entries' filter, line panel) the pt-BR label is *Aprovação* (Pendente / Aprovado / Recusado), because there "Revisão" would read as the Pre-bill review or Billing Review ("Marcado como revisado"). |
 | Work Group | Grupo de Trabalho (CAD); Responsável / Integrante | Grupo de trabajo; responsable / integrante | en: Work group; *Leader* / *Member*. Not *Grupo Jurídico*, which is a practice group. |
 | Rejection reason | Motivo Reprovação | Motivo de rechazo | |
 | Professional's justification | Justificativa do Profissional; JUSTIFICAR | Justificación | |

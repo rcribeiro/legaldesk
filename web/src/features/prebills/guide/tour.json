@@ -306,9 +306,9 @@
             "es": "Filtrar los registros"
           },
           "body": {
-            "pt-BR": "Escolha a situação (todos, cobráveis ou não cobráveis) ou clique em Filtrar (ou tecle F) para montar condições: data, cobrar como, categoria, tempos, valor, editado e em qual campo, revisado acima do trabalhado, com instrução. As condições valem todas (E) ou basta uma (OU); cada uma vira um chip. Os totais e o rodapé contam só os lançamentos do filtro.",
-            "en": "Pick a status (all, billable or non-billable) or click Filter (or press F) to build conditions: date, bill as, classification, times, amount, edited and in which field, billed above worked, with an instruction. Every condition must hold (AND) or any one is enough (OR); each becomes a chip. The totals and the footer count only the filtered entries.",
-            "es": "Elige la situación (todos, facturables o no facturables) o haz clic en Filtrar (o pulsa F) para armar condiciones: fecha, facturar como, categoría, tiempos, valor, editado y en qué campo, facturable por encima de lo trabajado, con instrucción. Se cumplen todas (Y) o basta una (O); cada una se vuelve un chip. Los totales y el pie cuentan solo los registros del filtro."
+            "pt-BR": "Escolha a situação (todos, cobráveis ou não cobráveis) ou clique em Filtrar (ou tecle F) para montar condições: data, cobrar como, categoria, tempos, valor, editado e em qual campo, revisado acima do trabalhado, com instrução, e do lançamento de horas: quem trabalhou, tipo de atividade, tempo produtivo, marcado como revisado, aprovação. As condições valem todas (E) ou basta uma (OU); cada uma vira um chip. Os totais e o rodapé contam só os lançamentos do filtro.",
+            "en": "Pick a status (all, billable or non-billable) or click Filter (or press F) to build conditions: date, bill as, classification, times, amount, edited and in which field, billed above worked, with an instruction, and the time entry's timekeeper, activity type, productive time, marked reviewed and approval. Every condition must hold (AND) or any one is enough (OR); each becomes a chip. The totals and the footer count only the filtered entries.",
+            "es": "Elige la situación (todos, facturables o no facturables) o haz clic en Filtrar (o pulsa F) para armar condiciones: fecha, facturar como, categoría, tiempos, valor, editado y en qué campo, facturable por encima de lo trabajado, con instrucción, y del registro de horas: quién trabajó, tipo de actividad, tiempo productivo, marcado como revisado, aprobación. Se cumplen todas (Y) o basta una (O); cada una se vuelve un chip. Los totales y el pie cuentan solo los registros del filtro."
           },
           "optional": true
         },
@@ -320,9 +320,9 @@
             "es": "Filtros guardados"
           },
           "body": {
-            "pt-BR": "Use um filtro pronto (Revisado acima do trabalhado, Editados) ou salve o filtro atual com um nome; ele fica nos seus filtros em qualquer pré-fatura.",
-            "en": "Use a built-in filter (Billed above worked, Edited) or save the current filter under a name; it stays in your filters on any pre-bill.",
-            "es": "Usa un filtro listo (Facturable por encima de lo trabajado, Editados) o guarda el filtro actual con un nombre; queda en tus filtros en cualquier prefactura."
+            "pt-BR": "Use um filtro pronto (Não revisados, Revisado acima do trabalhado, Editados) ou salve o filtro atual com um nome; ele fica nos seus filtros em qualquer pré-fatura.",
+            "en": "Use a built-in filter (Not reviewed, Billed above worked, Edited) or save the current filter under a name; it stays in your filters on any pre-bill.",
+            "es": "Usa un filtro listo (No revisados, Facturable por encima de lo trabajado, Editados) o guarda el filtro actual con un nombre; queda en tus filtros en cualquier prefactura."
           },
           "optional": true
         },
@@ -928,9 +928,9 @@
             "es": "Filtrar los registros"
           },
           "body": {
-            "pt-BR": "Escolha a situação (todos, cobráveis ou não cobráveis) ou clique em Filtrar (ou tecle F) para montar condições: data, cobrar como, categoria, tempos, valor, editado e em qual campo, revisado acima do trabalhado, com instrução. As condições valem todas (E) ou basta uma (OU); cada uma vira um chip. Os totais e o rodapé contam só os lançamentos do filtro.",
-            "en": "Pick a status (all, billable or non-billable) or click Filter (or press F) to build conditions: date, bill as, classification, times, amount, edited and in which field, billed above worked, with an instruction. Every condition must hold (AND) or any one is enough (OR); each becomes a chip. The totals and the footer count only the filtered entries.",
-            "es": "Elige la situación (todos, facturables o no facturables) o haz clic en Filtrar (o pulsa F) para armar condiciones: fecha, facturar como, categoría, tiempos, valor, editado y en qué campo, facturable por encima de lo trabajado, con instrucción. Se cumplen todas (Y) o basta una (O); cada una se vuelve un chip. Los totales y el pie cuentan solo los registros del filtro."
+            "pt-BR": "Escolha a situação (todos, cobráveis ou não cobráveis) ou clique em Filtrar (ou tecle F) para montar condições: data, cobrar como, categoria, tempos, valor, editado e em qual campo, revisado acima do trabalhado, com instrução, e do lançamento de horas: quem trabalhou, tipo de atividade, tempo produtivo, marcado como revisado, aprovação. As condições valem todas (E) ou basta uma (OU); cada uma vira um chip. Os totais e o rodapé contam só os lançamentos do filtro.",
+            "en": "Pick a status (all, billable or non-billable) or click Filter (or press F) to build conditions: date, bill as, classification, times, amount, edited and in which field, billed above worked, with an instruction, and the time entry's timekeeper, activity type, productive time, marked reviewed and approval. Every condition must hold (AND) or any one is enough (OR); each becomes a chip. The totals and the footer count only the filtered entries.",
+            "es": "Elige la situación (todos, facturables o no facturables) o haz clic en Filtrar (o pulsa F) para armar condiciones: fecha, facturar como, categoría, tiempos, valor, editado y en qué campo, facturable por encima de lo trabajado, con instrucción, y del registro de horas: quién trabajó, tipo de actividad, tiempo productivo, marcado como revisado, aprobación. Se cumplen todas (Y) o basta una (O); cada una se vuelve un chip. Los totales y el pie cuentan solo los registros del filtro."
           }
         },
         {
@@ -941,9 +941,9 @@
             "es": "Filtros guardados"
           },
           "body": {
-            "pt-BR": "Use um filtro pronto (Revisado acima do trabalhado, Editados) ou salve o filtro atual com um nome; ele fica nos seus filtros em qualquer pré-fatura.",
-            "en": "Use a built-in filter (Billed above worked, Edited) or save the current filter under a name; it stays in your filters on any pre-bill.",
-            "es": "Usa un filtro listo (Facturable por encima de lo trabajado, Editados) o guarda el filtro actual con un nombre; queda en tus filtros en cualquier prefactura."
+            "pt-BR": "Use um filtro pronto (Não revisados, Revisado acima do trabalhado, Editados) ou salve o filtro atual com um nome; ele fica nos seus filtros em qualquer pré-fatura.",
+            "en": "Use a built-in filter (Not reviewed, Billed above worked, Edited) or save the current filter under a name; it stays in your filters on any pre-bill.",
+            "es": "Usa un filtro listo (No revisados, Facturable por encima de lo trabajado, Editados) o guarda el filtro actual con un nombre; queda en tus filtros en cualquier prefactura."
           },
           "optional": true
         },

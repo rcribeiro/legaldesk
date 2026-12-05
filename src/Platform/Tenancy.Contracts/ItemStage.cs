@@ -18,12 +18,13 @@ namespace LegalDesk.Platform.Tenancy.Contracts;
 public static class ItemStage
 {
     /// <summary>The columns, in the order <c>INSERT INTO item_stage (…)</c> lists them.</summary>
-    public const string Columns = "id, item_version, matter_id, worked_on, worked_month, professional_id, billed_as_id, billable_minutes, approval_status, review_status, deferred, worked_minutes";
+    public const string Columns = "id, item_version, matter_id, worked_on, worked_month, professional_id, billed_as_id, billable_minutes, approval_status, review_status, deferred, worked_minutes, activity_type_id, productive_minutes";
 
     private const string PostgreSqlDdl =
         "CREATE TEMP TABLE IF NOT EXISTS item_stage (id uuid PRIMARY KEY, item_version integer NOT NULL, matter_id uuid NOT NULL, worked_on date NOT NULL, worked_month date NOT NULL, "
         + "professional_id uuid NOT NULL, billed_as_id uuid NOT NULL, billable_minutes integer NOT NULL, approval_status varchar(10) NOT NULL, "
-        + "review_status varchar(10) NOT NULL, deferred boolean NOT NULL, rounding_period date NULL, worked_minutes integer NULL) ON COMMIT DROP";
+        + "review_status varchar(10) NOT NULL, deferred boolean NOT NULL, rounding_period date NULL, worked_minutes integer NULL, "
+        + "activity_type_id uuid NULL, productive_minutes integer NULL) ON COMMIT DROP";
 
     /// <summary>
     /// The Oracle global temporary table, created once per Tenant schema by a migration. Days are <c>NVARCHAR2(10)</c> (<c>yyyy-MM-dd</c>),
@@ -40,6 +41,12 @@ public static class ItemStage
     /// Oracle table by a later migration (<see cref="OracleDdl"/> stays as its first migration created it).
     /// </summary>
     public const string OracleAddWorkedMinutes = "ALTER TABLE ITEM_STAGE ADD (WORKED_MINUTES NUMBER(10) NULL)";
+
+    /// <summary>
+    /// The entry's Activity Type and Productive Time, which the Pre-bill line keeps as a read-only mirror for the entries' filter
+    /// (prebill-review-ux-v2.md §11 "The Time Entry's facts", step 8b2a): added to the Oracle table by a later migration.
+    /// </summary>
+    public const string OracleAddFilterFacts = "ALTER TABLE ITEM_STAGE ADD (ACTIVITY_TYPE_ID RAW(16) NULL, PRODUCTIVE_MINUTES NUMBER(10) NULL)";
 
     /// <summary>
     /// An empty stage for this transaction: created on PostgreSQL (dropped at commit or rollback, so it is new in every transaction); on

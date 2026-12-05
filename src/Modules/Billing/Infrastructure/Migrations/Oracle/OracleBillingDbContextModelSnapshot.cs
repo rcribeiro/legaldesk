@@ -2805,6 +2805,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("LINE_COUNT");
 
+                    b.Property<bool>("LineFacts")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("LINE_FACTS");
+
                     b.Property<string>("MathTerms")
                         .HasColumnType("CLOB")
                         .HasColumnName("MATH_TERMS");
@@ -3520,6 +3524,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("ID");
 
+                    b.Property<Guid?>("ActivityTypeId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ACTIVITY_TYPE_ID");
+
                     b.Property<Guid?>("BilledAsId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("BILLED_AS_ID");
@@ -3624,6 +3632,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("PREBILL_ID");
 
+                    b.Property<int?>("ProductiveMinutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("PRODUCTIVE_MINUTES");
+
                     b.Property<decimal?>("Rate")
                         .HasPrecision(24, 10)
                         .HasColumnType("DECIMAL(24,10)")
@@ -3659,6 +3671,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasPrecision(24, 10)
                         .HasColumnType("DECIMAL(24,10)")
                         .HasColumnName("LINE_VALUE");
+
+                    b.Property<Guid?>("WorkedById")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("WORKED_BY_ID");
 
                     b.Property<int?>("WorkedMinutes")
                         .HasColumnType("NUMBER(10)")

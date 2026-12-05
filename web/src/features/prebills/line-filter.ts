@@ -8,11 +8,46 @@ type Join = "and" | "or";
  * The advanced filter of the Pre-bill's entries (docs/specs/prebill-review-ux-v2.md §6, step 8b1): the fields the lines hold, the
  * conditions kept in the address (`lf`, `ljoin`, `lsort`), the built-in filters and the User's saved ones. Times are typed in hours
  * (the address keeps them so, as the chips show them) and sent in whole minutes, the API's unit. The Time Entry's own fields (who
- * worked, Activity Type, Narrative, reviewed, approval) come in step 8b2.
+ * worked, Activity Type, Productive Time, reviewed, approval; step 8b2a) are a mirror the line keeps since then: a Pre-bill generated
+ * before has `lineFacts` false and the builder doesn't offer them (`FACT_FIELDS`).
  */
 
 /** The fields typed in hours in the address and sent in minutes. */
-const HOURS: Record<string, string> = { billableHours: "billableMinutes", workedHours: "workedMinutes" };
+const HOURS: Record<string, string> = {
+  billableHours: "billableMinutes",
+  workedHours: "workedMinutes",
+  productiveHours: "productiveMinutes",
+};
+
+/** The fields that read the Time Entry's facts on the line (step 8b2a): only on a Pre-bill with `lineFacts`. */
+export const FACT_FIELDS: ReadonlySet<string> = new Set([
+  "workedBy",
+  "activityType",
+  "productiveHours",
+  "billingReviewed",
+  "approval",
+]);
+
+/** The saved or built-in filter's conditions (`field:op:value`) read the entry's facts, so it needs a Pre-bill with `lineFacts`. */
+export function usesFacts(conditions: readonly string[]): boolean {
+  return conditions.some((c) => FACT_FIELDS.has(c.split(":", 1)[0] ?? ""));
+}
+
+/** The problem code of a filter on the entry's facts over a Pre-bill generated before its lines kept them (422). */
+export const LINE_FACTS_MISSING = "line-facts-missing";
+
+/**
+ * What a failed filtered read says: the entry's facts are missing on this Pre-bill (422 `line-facts-missing`, e.g. a pasted link
+ * or a saved filter), the server refuses the filter (400), or the read failed.
+ */
+export function filterFailure(httpStatus: number, code?: string): "factsMissing" | "refused" | "error" {
+  if (httpStatus === 422 && code === LINE_FACTS_MISSING) return "factsMissing";
+  return httpStatus === 400 ? "refused" : "error";
+}
+
+/** The Time Approval states the "Aprovação" field offers (`approval:in|notIn:…`, one condition like `changedFields`). */
+export const APPROVAL_STATES = ["Pending", "Approved", "Rejected"] as const;
+export type ApprovalState = (typeof APPROVAL_STATES)[number];
 
 /**
  * The edited fields "Editado no campo" (`changedFields`) offers. The API reads the field as one condition over the line's bit mask,
@@ -55,6 +90,7 @@ export const LINE_SORTS: ReadonlySet<string> = new Set([
   "day",
   "billableHours",
   "workedHours",
+  "productiveHours",
   "value",
   "state",
   "edited",
@@ -102,10 +138,11 @@ export function freeSlot(values: Readonly<Record<string, string>>): string | nul
   return null;
 }
 
-/** The built-in filters (§6), in the address's grammar. "Não revisados" needs the Time Entry's review flag and comes with step 8b2. */
+/** The built-in filters (§6), in the address's grammar; `facts`: reads the entry's facts, so only with `lineFacts`. */
 export const BUILT_IN_FILTERS = [
-  { id: "aboveWorked", conditions: ["aboveWorked:eq:true"], join: "and" as Join },
-  { id: "edited", conditions: ["edited:eq:true"], join: "and" as Join },
+  { id: "notReviewed", conditions: ["billingReviewed:eq:false"], join: "and" as Join, facts: true },
+  { id: "aboveWorked", conditions: ["aboveWorked:eq:true"], join: "and" as Join, facts: false },
+  { id: "edited", conditions: ["edited:eq:true"], join: "and" as Join, facts: false },
 ] as const;
 
 /** The labels and choices the builder shows; the screen fills them in its language. */
@@ -125,6 +162,12 @@ export type LineFieldText = {
   changed: Record<ChangedField, string>;
   aboveWorked: string;
   instruction: string;
+  workedBy: string;
+  activityType: string;
+  productiveHours: string;
+  billingReviewed: string;
+  approval: string;
+  approvalStates: Record<ApprovalState, string>;
 };
 
 /**
@@ -138,6 +181,18 @@ export function lineFields(
     categories: readonly { id: string; code: string; name: string }[];
     professionals: readonly { id: string; initials: string; name: string }[];
     matters: readonly { id: string; label: string }[] | null;
+    /** The Pre-bill's lines carry the entry's facts (step 8b2a); false on older Pre-bills, which don't offer those fields. */
+    lineFacts: boolean;
+    /** Every Activity Type, inactive ones too (a line keeps the type it was worked with), named by the screen. */
+    activityTypes: readonly { id: string; name: string }[];
+    /**
+     * Who worked: every Professional, those who have left too, searched on the server, with the labels of the values chosen;
+     * the billed-as list when absent.
+     */
+    workedBy?: {
+      options: readonly { value: string; label: string }[];
+      search: (text: string) => Promise<{ value: string; label: string }[]>;
+    };
   },
 ): FilterField[] {
   const searchIn = (list: readonly { value: string; label: string }[]) => async (text: string) => {
@@ -185,5 +240,28 @@ export function lineFields(
     { key: "aboveWorked", label: t.aboveWorked, type: "boolean" },
     { key: "instruction", label: t.instruction, type: "boolean" },
   );
+  if (options.lineFacts) {
+    const types = options.activityTypes.map((a) => ({ value: a.id, label: a.name }));
+    fields.push(
+      options.workedBy
+        ? {
+            key: "workedBy",
+            label: t.workedBy,
+            type: "reference",
+            options: [...options.workedBy.options],
+            search: options.workedBy.search,
+          }
+        : { key: "workedBy", label: t.workedBy, type: "reference", options: people, search: searchIn(people) },
+      { key: "activityType", label: t.activityType, type: "reference", options: types, search: searchIn(types) },
+      { key: "productiveHours", label: t.productiveHours, type: "number" },
+      { key: "billingReviewed", label: t.billingReviewed, type: "boolean" },
+      {
+        key: "approval",
+        label: t.approval,
+        type: "enum",
+        options: APPROVAL_STATES.map((s) => ({ value: s, label: t.approvalStates[s] })),
+      },
+    );
+  }
   return fields;
 }

@@ -258,7 +258,7 @@ public sealed record MatterDays(Guid MatterId, DateOnly? From, DateOnly To);
 /// </summary>
 public sealed record PrebillTimeItem(
     Guid Id, Guid MatterId, DateOnly WorkedOn, int BillableMinutes, Guid ProfessionalId, Guid BilledAsProfessionalId, string ApprovalStatus, int Version,
-    string BillingReviewStatus = "", DateOnly? DeferredUntil = null, int? WorkedMinutes = null)
+    string BillingReviewStatus = "", DateOnly? DeferredUntil = null, int? WorkedMinutes = null, Guid? ActivityTypeId = null, int? ProductiveMinutes = null)
 {
     public PrebillTimeCursor Cursor => new(MatterId, WorkedOn, Id);
 }

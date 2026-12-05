@@ -46,11 +46,12 @@ internal static class StagedLines
         var last = parameters.Count;
         parameters.Add(prebillId);
         var sql =
-            $"INSERT INTO {N("prebill_line")} ({N("id, prebill_id, kind, source_id, matter_id, matter_position, line_ordinal, day, billed_as_id, category_id, invoice_category_id, minutes, worked_minutes, rate, rate_currency, line_value, factor, fingerprint, review_state")}) "
+            $"INSERT INTO {N("prebill_line")} ({N("id, prebill_id, kind, source_id, matter_id, matter_position, line_ordinal, day, billed_as_id, category_id, invoice_category_id, minutes, worked_minutes, rate, rate_currency, line_value, factor, fingerprint, review_state, worked_by_id, activity_type_id, productive_minutes")}) "
             + $"SELECT {ItemStage.NewId(db)}, {{0}}, {{1}}, {N("s.id, s.matter_id, pm.position")}, "
             + $"{offset} + ROW_NUMBER() OVER (PARTITION BY {N("s.matter_id")} ORDER BY {ItemStage.LineOrder(db, N("s.worked_on"), N("s.id"))}), "
             + $"{N("s.worked_on, s.billed_as_id, v.category_id, v.invoice_category_id, s.billable_minutes, s.worked_minutes, v.rate_value, v.currency")}, "
-            + (time ? N("v.entry_value") : "0") + $", {factor}, {N("v.fingerprint")}, {N("s.approval_status")} || '/' || {N("s.review_status")} "
+            + (time ? N("v.entry_value") : "0") + $", {factor}, {N("v.fingerprint")}, {N("s.approval_status")} || '/' || {N("s.review_status")}, "
+            + $"{N("s.professional_id, s.activity_type_id, s.productive_minutes")} "
             + $"FROM {N("item_stage")} s JOIN {N("prebill_matter")} pm ON {N("pm.prebill_id")} = {{{last}}} AND {N("pm.matter_id")} = {N("s.matter_id")} "
             + (time ? "" : "LEFT ") + $"JOIN {N("time_entry_valuation")} v ON {N("v.time_entry_id")} = {N("s.id")}";
         return db.Database.ExecuteSqlRawAsync(sql, parameters, ct); // each placeholder once: Oracle binds by position
