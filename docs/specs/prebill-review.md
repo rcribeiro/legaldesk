@@ -837,7 +837,7 @@ New keys join `Permissions` (`Identity.Contracts`) with labels in three language
 | `prebills.review-edit` (new) | Revisar qualquer pré-fatura | Review any prebill | Revisar cualquier prefactura | act on every section's lines, instructions and states (conclude, reopen), with the per-action Permission; Pre-bill-level instructions; Atualizar / Manter valores. Also enters reviewer flows and may be delegated to |
 | `prebills.lower-total` (new) | Reduzir total na revisão | Reduce totals in review | Reducir totales en la revisión | Edit Total downward; reviewer discount lines |
 | `prebills.raise-total` (new) | Aumentar total na revisão | Increase totals in review | Aumentar totales en la revisión | Edit Total upward; surcharge lines |
-| `prebills.defer-total` (new, owner 2026-12-05) | Adiar os mais recentes na revisão | Hold recent work for later in review | Diferir lo más reciente en la revisión | Edit Total's *Adiar os mais recentes* (§3.6 *Above an amount*). *Default, owner to confirm:* granted with `lower-total` (Sócio revisor, Faturista, Administrador de faturamento) |
+| `prebills.defer-total` (new, owner 2026-12-05) | Adiar os mais recentes na revisão | Hold recent work for later in review | Diferir lo más reciente en la revisión | Edit Total's *Adiar os mais recentes* (§3.6 *Above an amount*). Built-in grants (owner, 2026-12-05): the same as `lower-total`: Sócio revisor, Faturista, Administrador de faturamento |
 | `prebills.delegate` (new) | Delegar revisão de outros | Reassign reviews | Delegar revisiones de otros | delegate sections reviewed by someone else, and *Assumir* (one's own section, and moving it along its flow, need `prebills.review-own` or `prebills.review-edit` instead, *Owner decision 2026-12-04*) |
 | `prebills.forward` (new) | Encaminhar pré-faturas | Release prebills | Enviar prefacturas | forward a reviewed Pre-bill for draft invoice or billing |
 | `prebills.recall` (new) | Recolher e devolver pré-faturas | Recall and return prebills | Retirar y devolver prefacturas | recall a forwarded Pre-bill; *Solicitar ajuste*; return a section to its reviewer |
@@ -1366,7 +1366,7 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
 9. **Remove, defer, write-off, transfer, add** *(feature)*:
    - `write_off` and `time-entries.write-off` on both screens;
    - Defer with split and `deferred_until` in the unit's item query;
-   - Edit Total's **Adiar os mais recentes** (§3.6 *Above an amount*, owner 2026-12-05): the dialog's second choice, only when lowering, for a Matter, the Pre-bill and the checked lines, ≤ 500 lines synchronous; its Permission `prebills.defer-total`;
+   - Edit Total's **Adiar os mais recentes** (§3.6 *Above an amount*, owner 2026-12-05): the dialog's second choice, only when lowering, for a Matter, the Pre-bill and the checked lines, ≤ 500 lines synchronous; its Permission `prebills.defer-total`, granted to the Sócio revisor, Faturista and Administrador de faturamento (owner 2026-12-05) and added next to `prebills.lower-total` in the Workflow Templates (`src/Platform/Configuration/WorkflowTemplates/centralized-billing.json`, `small-firm.json`, `interview.json`);
    - transfer in and out;
    - candidates and add;
    - `last-billable-line`.
