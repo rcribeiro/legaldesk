@@ -1,4 +1,5 @@
 using System.Globalization;
+using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Application;
 using LegalDesk.Modules.TimeExpense.Domain;
@@ -15,7 +16,8 @@ namespace LegalDesk.Modules.TimeExpense.Preload;
 /// each batch is matched by legacy key, saved, its Data Issues synchronised and the change tracker cleared, so memory stays
 /// flat. Reports carry codes and legacy IDs only, never narratives (ADR-0025).
 /// </summary>
-internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClock clock, IDataIssues dataIssues, IMatterDirectory matters) : IPreloadStep
+internal sealed class TimeEntriesPreload(
+    TimeExpenseDbContext db, TimeExpenseClock clock, IDataIssues dataIssues, IMatterDirectory matters, IPlatformPrebillItems prebillItems) : IPreloadStep
 {
     /// <summary>Rows per batch: at most 1,000 legacy keys per lookup, as Oracle's IN lists allow.</summary>
     internal const int BatchSize = 1000;
@@ -55,7 +57,14 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         new("justified-rejection-pending", "adr-0042"),
         new("billable-time-explicit", "adr-0053"),
         new("approval-route-unknown", "adr-0053"),
+        new("entry-owned-by-platform", "spec:prebill-emission"),
     ];
+
+    /// <summary>
+    /// A re-run found the legacy row changed for an entry the platform owns, one of our Pre-bills holds or our Invoices billed
+    /// (<see cref="OwnedAsync"/>): the entry keeps the platform's state, and the legacy change is reported by its legacy id only.
+    /// </summary>
+    internal const string PlatformOwnedEntry = "entry-owned-by-platform";
 
     /// <summary>
     /// The legacy tables of time entries and Activity Types, archived with every column (ADR-0030;
@@ -260,6 +269,8 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
     {
         var report = context.Report.For("time-entry-rejection-reason");
         var batch = new List<(string Entry, string Reason)>(BatchSize);
+        var billed = new HashSet<Guid>();
+        var onPrebill = new List<Guid>();
         async Task FlushAsync()
         {
             if (context.DryRun)
@@ -274,11 +285,33 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
             foreach (var chunk in keys.Chunk(500))
             {
                 foreach (var e in await db.TimeEntries.AsNoTracking().Where(e => e.LegacySource == TimeEntrySource && chunk.Contains(e.LegacyId!))
-                    .Select(e => new { e.LegacyId, e.Id }).ToListAsync(ct))
+                    .Select(e => new { e.LegacyId, e.Id, e.OnPreBill, e.InvoiceRef }).ToListAsync(ct))
                 {
                     entries[e.LegacyId!] = e.Id;
+                    if (e.InvoiceRef is not null)
+                    {
+                        billed.Add(e.Id);
+                    }
+                    else if (e.OnPreBill)
+                    {
+                        onPrebill.Add(e.Id);
+                    }
                 }
             }
+
+            // An entry the platform owns kept its reasons (LoadBatchAsync didn't clear them): none are written again.
+            if (onPrebill.Count > 0)
+            {
+                billed.UnionWith(await prebillItems.HeldAsync(onPrebill, ct));
+            }
+
+            foreach (var legacyId in entries.Where(e => billed.Contains(e.Value)).Select(e => e.Key).ToList())
+            {
+                entries.Remove(legacyId);
+            }
+
+            billed.Clear();
+            onPrebill.Clear();
 
             foreach (var (entry, reason) in batch.Distinct())
             {
@@ -336,6 +369,9 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
             }
         }
 
+        // Entries the platform owns stay as the platform has them (#331 review; as #323 does for instalments): no field, approval,
+        // rejection reason or Data Issue of theirs changes on a re-run.
+        var owned = await OwnedAsync(existing.Values, ct);
         var issues = new List<DataIssueInput>();
         var migrated = new List<Guid>();
         foreach (var row in rows)
@@ -399,7 +435,20 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
                 onPreBill |= prebill.Locked;
             }
 
-            if (existing.TryGetValue(legacyId, out var entry))
+            if (existing.TryGetValue(legacyId, out var entry) && owned.Contains(entry.Id))
+            {
+                // Compared on the legacy's facts only: the billing state (on a Pre-bill, billed, reviewed) is the platform's own.
+                if (!Same(entry, data, billedAs, entry.BillingStatus, reviewed, entry.OnPreBill, billableMinutes, productiveMinutes, entry.BillingReviewed)
+                    || !SameApproval(entry, approval))
+                {
+                    report.Warning("entry-owned-by-platform", legacyId);
+                }
+
+                report.Count(PlatformOwnedEntry);
+                continue;
+            }
+
+            if (entry is not null)
             {
                 if (!Same(entry, data, billedAs, status, reviewed, onPreBill, billableMinutes, productiveMinutes, approval.Status == ApprovalStatus.Approved))
                 {
@@ -436,7 +485,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         {
             // The current rejection reasons follow the legacy rows: cleared here, in the batch's transaction, and written again
             // by LoadEntryReasonsAsync.
-            var existingIds = existing.Values.Select(e => e.Id).ToList();
+            var existingIds = existing.Values.Where(e => !owned.Contains(e.Id)).Select(e => e.Id).ToList();
             await using (var transaction = await db.Database.BeginTransactionAsync(ct))
             {
                 if (existingIds.Count > 0)
@@ -454,6 +503,35 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         }
 
         context.Progress($"time-entry: {report.Read} read");
+    }
+
+    /// <summary>
+    /// Of these existing entries, those the platform owns: billed by our Invoices (<see cref="TimeEntry.InvoiceRef"/>), or on one of our
+    /// Pre-bills. <c>OnPreBill</c> alone can't tell ours from a legacy pre-bill's, so Billing is asked about those (one indexed query
+    /// per 500, only for entries with the flag).
+    /// </summary>
+    private async Task<IReadOnlySet<Guid>> OwnedAsync(IEnumerable<TimeEntry> entries, CancellationToken ct)
+    {
+        var owned = new HashSet<Guid>();
+        var onPrebill = new List<Guid>();
+        foreach (var e in entries)
+        {
+            if (e.InvoiceRef is not null)
+            {
+                owned.Add(e.Id);
+            }
+            else if (e.OnPreBill)
+            {
+                onPrebill.Add(e.Id);
+            }
+        }
+
+        if (onPrebill.Count > 0)
+        {
+            owned.UnionWith(await prebillItems.HeldAsync(onPrebill, ct));
+        }
+
+        return owned;
     }
 
     private static string? Missing(
@@ -739,4 +817,11 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         public DateOnly? Date(string column) =>
             Text(column) is { } s && DateOnly.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
     }
+}
+
+/// <summary>Time &amp; Expense alone (no Billing module): no platform Pre-bill holds anything. Billing replaces it.</summary>
+internal sealed class NoPlatformPrebillItems : IPlatformPrebillItems
+{
+    public Task<IReadOnlySet<Guid>> HeldAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
 }

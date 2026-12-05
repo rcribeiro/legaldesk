@@ -77,6 +77,7 @@ public static class BillingModule
         services.AddListExportSource<Api.FeeTypeExportSource>();
         services.AddScoped<EbillingProfileService>();
         services.AddScoped<IEbillingProfiles, EbillingProfiles>(); // replaces Time & Expense's fallback (ADR-0037 §2)
+        services.AddScoped<IPlatformPrebillItems, Application.Prebills.PlatformPrebillItems>(); // replaces Time & Expense's fallback (its Pre-load asks)
         services.AddListExportSource<Api.BillingIssueExportSource>();
         services.AddScoped<FixedFeeService>();
         services.AddScoped<CapLedgerService>();

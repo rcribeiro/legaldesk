@@ -371,6 +371,23 @@ Pre-bills that are open at the Cutover (SISJURI `RCR.PRE_FATURA` in situations 1
 
 Why not migrate them: SISJURI rebuilds a pre-bill on every change (`pdGeraPreFatura` deletes and re-inserts it, OBJ:9367-9372), its totals depend on its per-user working tables (`FAT_CASOSTMP_FATURA_PREFAT`, `FAT_PASTAFATURAMENTO`), and its eleven situations and LegalDesk 12's revisions have no faithful image in a Pre-bill *Em revisão* without its review history; regenerating from migrated entries gives a correct, explained Pre-bill at the cost of redoing pre-bill-level notes.
 
+### 6.4 Time entries the platform owns: a re-run leaves them alone (added 2026-12-05)
+
+The Time Entries Pre-load runs again until the Cutover (ADR-0017), and on each run it rewrites an existing entry from its legacy row: worker, Activity Type, times, approval, Billing Review, the legacy pre-bill lock and the rejection reasons. Once one of our Pre-bills holds an entry, or one of our Invoices billed it, the entry is the platform's, as #323 decided for instalments (§6.1, `OwnedByPlatform`). The Pre-bill's line keeps a mirror of the entry's facts for the review filter (`docs/specs/prebill-review-ux-v2.md` §11), and the entry is locked by that Pre-bill. So a re-run:
+
+- **leaves such an entry as it is:** its fields, its approval, its rejection reasons and its Data Issues;
+- **while the legacy row differs from it, reports it on every run** as the Intentional Divergence `entry-owned-by-platform`, with the legacy id only (ADR-0025). The Migration Report explains it: the change should be made in LegalDesk (the Pre-bill review, or Cancelar e gerar de novo);
+- counts it in the run's `entry-owned-by-platform` total.
+
+What counts as the platform's:
+- `time_entry.invoice_ref` is set (our Invoice billed it, invoices.md §3.4);
+- or the entry is on a Pre-bill of ours in any state but Canceled. `OnPreBill` alone can't tell, because the legacy pre-bill lock (§6.3) sets it too. So Time & Expense asks Billing through `IPlatformPrebillItems.HeldAsync` (`Billing.Contracts`), and only about entries with `OnPreBill`.
+
+**Volumes and performance.**
+- **Queries:** per batch of 5,000 legacy rows, one indexed query per 500 entries with `OnPreBill` (`prebill_line.source_id`, existing index, joined to the Pre-bill's state). Before any platform Pre-bill exists those queries find nothing; there are none when no entry has the flag. The rejection-reason pass asks the same once per batch of 5,000.
+- **Memory:** the batch's owned ids, ≤ 5,000 Guids (80 KB).
+- **Tests:** `TimeEntriesPreloadTests` on PostgreSQL and Oracle (CI) generates a Pre-bill over migrated entries, changes their legacy rows and runs the Pre-load again. The entries keep the Pre-bill's state, the divergence names their legacy ids, and an entry not on the Pre-bill takes the change.
+
 ## 7. Pre-bill Parity Run (Parity Report v1)
 
 **Goal.** Prove before Cutover that the platform's Pre-bill arithmetic reaches the amounts SISJURI invoiced, and explain every difference, for the methods M2 supports. It runs at the end of the Billing Pre-load (and in a Readiness Scan, in memory), after the arrangements, instalments and valuations (RV's Parity Run) are loaded.
