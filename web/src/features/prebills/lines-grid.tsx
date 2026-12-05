@@ -100,6 +100,8 @@ import { useWidth } from "./use-width";
 import { panelMessages } from "./panel-messages";
 import { prebillMessages, type PrebillMessages } from "./messages";
 import { useGet } from "./use-get";
+import { filterFailure } from "./line-filter";
+import { lineFilterMessages } from "./line-filter-messages";
 
 /** What the grid needs to edit lines (docs/specs/prebill-review.md §3.4, §3.15); without it the grid is read-only. */
 export type GridEditing = {
@@ -240,6 +242,7 @@ export function LinesGrid({
   const { m: gm } = useI18n(gridMessages);
   const { m: cm, format: cformat } = useI18n(changeMessages);
   const { m: pm } = useI18n(panelMessages);
+  const { m: lf } = useI18n(lineFilterMessages);
   const grid = useRef<DataGridHandle>(null);
   // The grid's own width, so its columns give way to the detail panel by what is really left (§2.4), not by the screen's width.
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
@@ -284,7 +287,8 @@ export function LinesGrid({
 
   const [pages, setPages] = useState<ReadonlyMap<string, PrebillLine[]>>(new Map());
   const [cursors, setCursors] = useState<ReadonlyMap<string, ReadonlyMap<number, string>>>(new Map());
-  const [error, setError] = useState(false);
+  // why the last page read failed (`filterFailure`): its message says what to do; false while none failed
+  const [error, setError] = useState<false | ReturnType<typeof filterFailure>>(false);
   const loading = useRef(new Set<string>());
   const [range, setRange] = useState({ first: 0, last: -1 });
   const [viewRows, setViewRows] = useState({ top: 0, bottom: 0 });
@@ -373,7 +377,7 @@ export function LinesGrid({
     void api.get<PrebillLinePage>(`/api/prebills/${prebillId}/lines?${path}`).then((r) => {
       for (const key of keys) loading.current.delete(key);
       if (!r.ok) {
-        setError(true);
+        setError(filterFailure(r.status, r.problems[0]?.code ?? r.code));
         return;
       }
       if (read.kind === "section" && r.data.next) {
@@ -385,7 +389,7 @@ export function LinesGrid({
           ? new Map([[read.page.key, r.data.items]])
           : splitRead(r.data.items, read.pages, (position) => rowsOf.get(position) ?? 0);
       if (read.kind === "from" && !got.has(read.pages[0]!.key)) {
-        setError(true); // the first section came back short: never ask again in a loop
+        setError("error"); // the first section came back short: never ask again in a loop
         return;
       }
       setPages((p) => {
@@ -1450,7 +1454,13 @@ export function LinesGrid({
   if (filtered && summary.status !== "ok") {
     return (
       <p role="status" className="text-sm text-muted-foreground" data-testid="lines-filter-state">
-        {summary.status === "error" ? (summary.httpStatus === 400 ? g.filterRefused : m.linesError) : g.filterCounting}
+        {summary.status === "error"
+          ? {
+              factsMissing: lf.factsMissing,
+              refused: g.filterRefused,
+              error: m.linesError,
+            }[filterFailure(summary.httpStatus, summary.code)]
+          : g.filterCounting}
       </p>
     );
   }
@@ -1471,7 +1481,7 @@ export function LinesGrid({
   if (error || (grouped && summary.status === "error")) {
     return (
       <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
-        {m.linesError}
+        {error === "factsMissing" ? lf.factsMissing : error === "refused" ? g.filterRefused : m.linesError}
         <Button
           variant="outline"
           size="sm"

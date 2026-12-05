@@ -1,4 +1,7 @@
-import { useMemo, useState, type MutableRefObject } from "react";
+import { useCallback, useMemo, useState, type MutableRefObject } from "react";
+
+import { useApiClient } from "@/api/http";
+import { useResolvedOptions } from "@/components/list/async-options";
 
 import { GridFilter } from "@/components/list/grid-filter";
 import { parseCondition, type Condition } from "@/components/list/list-query";
@@ -26,10 +29,17 @@ import {
   MAX_SAVED_FILTERS,
   MAX_SAVED_LENGTH,
   savedFilters,
+  usesFacts,
   type ApprovalState,
   type ChangedField,
 } from "./line-filter";
 import { lineFilterMessages } from "./line-filter-messages";
+import { useGet } from "./use-get";
+
+/** A Professional as `/api/professionals` lists it, for the Timekeeper field. */
+type Person = { id: string; initials: string; name: string; displayName: string | null };
+const personLabel = (p: Person) => `${p.initials} · ${p.displayName || p.name}`;
+const NO_OPTIONS: readonly { value: string; label: string }[] = [];
 
 /**
  * The entries' filter bar (docs/specs/prebill-review-ux-v2.md §6, step 8b1), above the grid of a section or of Todos os casos: the
@@ -43,7 +53,6 @@ export function LinesFilterBar({
   professionals,
   matters,
   lineFacts,
-  activityTypes,
   openRef,
 }: {
   query: ReturnType<typeof useGridQuery>;
@@ -54,13 +63,42 @@ export function LinesFilterBar({
   matters: readonly { id: string; label: string }[] | null;
   /** The Pre-bill's lines carry the entry's facts (step 8b2a); false on older Pre-bills, which say why they don't offer them. */
   lineFacts: boolean;
-  activityTypes: readonly { id: string; name: string }[];
   openRef?: MutableRefObject<(() => void) | null>;
 }) {
   const { m, format } = useI18n(lineFilterMessages);
   const preferences = usePreferences();
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
+  const api = useApiClient();
+  // The entry's facts keep what was true when the time was worked: every Activity Type (inactive ones named so) and every
+  // Professional (those who have left too, searched on the server; #331 review). Activity Types are a short list (≤ a few hundred).
+  const types = useGet<{ id: string; name: string; active: boolean }[]>(lineFacts ? "/api/activity-types" : null);
+  const activityTypes = useMemo(
+    () =>
+      types.status === "ok"
+        ? types.data.map((a) => ({ id: a.id, name: a.active ? a.name : format(m.inactive, { name: a.name }) }))
+        : [],
+    [types, format, m.inactive],
+  );
+  const resolvePeople = useCallback(
+    async (ids: string[]) => {
+      const r = await api.get<{ items: Person[] }>(
+        `/api/professionals?pageSize=100${ids.map((id) => `&ids=${encodeURIComponent(id)}`).join("")}`,
+      );
+      return r.ok ? r.data.items.map((p) => ({ value: p.id, label: personLabel(p) })) : [];
+    },
+    [api],
+  );
+  const searchPeople = useCallback(
+    async (text: string) => {
+      const r = await api.get<{ items: Person[] }>(`/api/professionals?pageSize=8&search=${encodeURIComponent(text)}`);
+      return r.ok ? r.data.items.map((p) => ({ value: p.id, label: personLabel(p) })) : [];
+    },
+    [api],
+  );
+  const workedByChosen = useResolvedOptions(query.conditions, "workedBy", resolvePeople);
+  const workedByOptions = workedByChosen.length > 0 ? workedByChosen : NO_OPTIONS; // stable while nothing is chosen
+  const workedBy = useMemo(() => ({ options: workedByOptions, search: searchPeople }), [workedByOptions, searchPeople]);
   const fields = useMemo(
     () =>
       lineFields(
@@ -93,9 +131,9 @@ export function LinesFilterBar({
             string
           >,
         },
-        { amounts, categories, professionals, matters, lineFacts, activityTypes },
+        { amounts, categories, professionals, matters, lineFacts, activityTypes, workedBy },
       ),
-    [m, amounts, categories, professionals, matters, lineFacts, activityTypes],
+    [m, amounts, categories, professionals, matters, lineFacts, activityTypes, workedBy],
   );
   const saved = savedFilters(preferences.values);
   const slot = freeSlot(preferences.values);
@@ -179,6 +217,8 @@ export function LinesFilterBar({
                 <div key={at} className="flex items-center">
                   <DropdownMenuItem
                     className="flex-1"
+                    disabled={!lineFacts && usesFacts(filter.conditions)}
+                    reason={!lineFacts && usesFacts(filter.conditions) ? m.factsMissing : undefined}
                     onSelect={() => apply(filter.conditions, filter.join)}
                     data-testid="lines-saved-filter"
                   >

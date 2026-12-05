@@ -171,7 +171,7 @@ public sealed class PrebillSetBasedTests(DatabaseFixture database)
             {
                 read.Add($"prebill {p.ArrangementId} {p.FeesGross} {p.Discounts} {p.FeesNet} {p.LineCount} {p.Minutes} {p.MatterCount} {p.MathTerms is not null}");
                 read.AddRange((await db.PrebillLines.AsNoTracking().Where(l => l.PrebillId == p.Id).ToListAsync(ct))
-                    .Select(l => $"line {l.Kind} {l.SourceId} {l.MatterId} {l.MatterPosition} {l.Day} {l.Value} {l.Minutes} {l.Rate} {l.RateCurrency} {l.CategoryId} {l.InvoiceCategoryId} {l.Factor} {l.Fingerprint} {l.ReviewState} {l.Instalment}")
+                    .Select(l => $"line {l.Kind} {l.SourceId} {l.MatterId} {l.MatterPosition} {l.Day} {l.Value} {l.Minutes} {l.Rate} {l.RateCurrency} {l.CategoryId} {l.InvoiceCategoryId} {l.Factor} {l.Fingerprint} {l.ReviewState} {l.Instalment} {l.WorkedMinutes} {l.WorkedById} {l.ActivityTypeId} {l.ProductiveMinutes}")
                     .Order(StringComparer.Ordinal));
                 read.AddRange((await db.PrebillMatters.AsNoTracking().Where(s => s.PrebillId == p.Id).ToListAsync(ct))
                     .Select(s => $"section {s.MatterId} {s.Position} {s.FeesGross} {s.Discounts} {s.FeesNet} {s.Lines} {s.Minutes}").Order(StringComparer.Ordinal));

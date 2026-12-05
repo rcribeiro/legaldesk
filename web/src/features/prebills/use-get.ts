@@ -24,7 +24,7 @@ export function useGet<T>(path: string | null, version: unknown = 0, keep = fals
           ? { status: "ok", data: r.data, path, version }
           : keep && previous.status === "ok"
             ? { ...previous, stale: true }
-            : { status: "error", httpStatus: r.status },
+            : { status: "error", httpStatus: r.status, code: r.problems[0]?.code ?? r.code },
       );
     });
     return () => controller.abort();

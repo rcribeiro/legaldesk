@@ -5,12 +5,14 @@ import {
   apiCondition,
   BUILT_IN_FILTERS,
   FACT_FIELDS,
+  filterFailure,
   freeSlot,
   lineFields,
   linesApi,
   savedFilters,
   SAVED_FILTER_PREFIX,
   type LineFieldText,
+  usesFacts,
 } from "./line-filter.ts";
 
 test("hours in the address are sent in whole minutes", () => {
@@ -96,4 +98,20 @@ test("the Time Entry's facts: Productive Time in minutes, approval as one condit
     BUILT_IN_FILTERS.filter((f) => f.facts).map((f) => f.conditions),
     [["billingReviewed:eq:false"]],
   );
+});
+
+test("a saved filter on the entry's facts is told apart, so an older Pre-bill disables it with the reason", () => {
+  assert.equal(usesFacts(["workedBy:in:a", "edited:eq:true"]), true);
+  assert.equal(usesFacts(["approval:notIn:Approved"]), true);
+  assert.equal(usesFacts(["productiveHours:gt:1"]), true);
+  assert.equal(usesFacts(["edited:eq:true", "billableHours:gt:1"]), false);
+  assert.equal(usesFacts([]), false);
+  assert.equal(usesFacts(BUILT_IN_FILTERS.find((f) => f.id === "notReviewed")!.conditions), true);
+});
+
+test("a 422 line-facts-missing says why; a 400 is a refused filter; anything else an error", () => {
+  assert.equal(filterFailure(422, "line-facts-missing"), "factsMissing");
+  assert.equal(filterFailure(422, "other"), "error");
+  assert.equal(filterFailure(400), "refused");
+  assert.equal(filterFailure(500), "error");
 });

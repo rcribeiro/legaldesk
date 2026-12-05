@@ -3,15 +3,20 @@ namespace LegalDesk.Architecture.Tests;
 /// <summary>
 /// A Pre-bill line keeps a read-only mirror of its Time Entry's facts for the entries' filter (docs/specs/prebill-review-ux-v2.md §11
 /// "The Time Entry's facts", step 8b2a): who worked, Activity Type, Productive Time, approval and Billing Review. It stays true because
-/// an entry on a Pre-bill changes only through Billing's review acts, which refresh the line in the same transaction:
+/// an entry on a Pre-bill changes only through Billing's review acts, which refresh the line in the same transaction. These rules are
+/// tripwires over the source, so a new writer is seen in review:
 /// <list type="bullet">
-/// <item>the domain refuses every change to a locked entry unless the call says it comes through the Pre-bill (<c>viaPrebill: true</c>
-/// or a Time Entry's <c>…OnPrebill</c> method), and only <c>PrebillEntryEdits</c> (the review edits Billing calls) may say so;</item>
+/// <item>the domain's edits refuse a locked entry unless the call says it comes through the Pre-bill (<c>viaPrebill: true</c> or a Time
+/// Entry's <c>…OnPrebill</c> method), and only <c>PrebillEntryEdits</c> (the review edits Billing calls) may say so;</item>
 /// <item>a set-based update of those facts bypasses the domain, so only <c>PrebillItems</c> (the section's Billing Review, which Billing
-/// mirrors in the same transaction) may write one.</item>
+/// mirrors in the same transaction) may write one;</item>
+/// <item>the domain's approval acts (<c>Approve</c>, <c>Reject</c>, <c>Undo</c>) don't check the lock themselves: only
+/// <c>TimeApprovalService</c> may call them, and it refuses a pre-billed entry (<c>entry-locked</c>), so no approval callback is needed;</item>
+/// <item>the Pre-load rewrites an entry from its legacy row (<c>ApplyLegacy</c>, <c>ApplyLegacyApproval</c>, approval and
+/// <c>OnPreBill</c> included): only <c>TimeEntriesPreload</c> may, and it must leave an entry on a platform Pre-bill or billed alone
+/// (the spec's "Who else can change these facts").</item>
 /// </list>
-/// Time Approval refuses a pre-billed entry (<c>entry-locked</c>), so no approval callback is needed. A new path that changes these facts
-/// on a pre-billed entry must refresh the line in its transaction and be added here.
+/// A new path that changes these facts on a pre-billed entry must refresh the line in its transaction and be added here.
 /// </summary>
 public sealed class PrebillLineMirrorBoundaryTests
 {
@@ -33,6 +38,16 @@ public sealed class PrebillLineMirrorBoundaryTests
             Path.Combine(root, "src", "Modules", "TimeExpense", "Domain", "TimeEntry.cs"),
         };
         Assert.Empty(Offenders(root, ViaPrebill, allowed));
+    }
+
+    [Fact]
+    public void Only_Time_Approval_and_the_Pre_load_change_an_entry_s_approval()
+    {
+        var root = RepositoryRoot();
+        var timeExpense = Path.Combine(root, "src", "Modules", "TimeExpense");
+        Assert.Empty(Offenders(root, ["entry.Approve(", "entry.Reject(", "entry.Undo()"], [Path.Combine(timeExpense, "Application", "TimeApprovalService.cs")]));
+        Assert.Empty(Offenders(root, ["ApplyLegacyApproval("],
+            [Path.Combine(timeExpense, "Preload", "TimeEntriesPreload.cs"), Path.Combine(timeExpense, "Domain", "TimeEntry.cs")]));
     }
 
     [Fact]

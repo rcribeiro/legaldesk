@@ -349,11 +349,6 @@ internal sealed partial class PrebillService(
 
         if (view is { Active: true })
         {
-            if (await FactsMissingAsync(id, view, ct))
-            {
-                return Outcome<PrebillLinePage>.Invalid("f", LineFactsMissing, LineFactsMissingMessage);
-            }
-
             return await FilteredLinesAsync(id, matterPosition!.Value, view, after, pageSize, actor, ct);
         }
 

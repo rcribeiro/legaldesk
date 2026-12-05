@@ -771,19 +771,30 @@ Decided 2026-12-05: the Time Entry facts copied onto the line (coordinator, deci
     - The item-by-item path reads them from the `PrebillTimeItem` page it already reads, which gets `ActivityTypeId` and `ProductiveMinutes` from the same query.
   - **Review edits** (`PrebillEntryEdits`, `POST …/review`): the act already saves the line's `minutes`, `changed_fields` and `edited` in its transaction. The facts it changes (activity type, productive time, billing review) go into the same UPDATE, so no extra statement and the budgets stay 42 / 43.
   - **Billing Review by section** (`IPrebillItems` marking a section's entries Reviewed, `PrebillItems.cs` "mark reviewed") runs under the section's lock. Billing then turns `…/Pending` into `…/Reviewed` in `review_state` on the same lines (time, not Rejected) with one UPDATE by `(prebill_id, matter_position)` in that transaction. Before 8b2a the lines kept "Pending" after a Conclude; only the filter reads it. The Conclude budget goes from 22 to 23 for this UPDATE.
-  - **Who else can change these facts while an entry is on a Pre-bill: nobody.**
-    - `TimeEntry.Locked` is true while `OnPreBill`, and every Time & Expense edit refuses a locked entry (`entry-locked`).
-    - Time Approval refuses it too (`TimeApprovalService`, "billed, written off, reviewed or on a pre-bill: its approval can't change"). So the Time Approval callback the decision allowed for is not needed: approval is frozen while the line exists, and the copy taken at generation stays true.
-    - The only writers are Billing's own review acts above.
+  - **Who else can change these facts while an entry is on a Pre-bill (corrected after the #331 review):**
+    - `TimeEntry.Locked` is true while `OnPreBill`. The domain's edits (`Update`, the Billing Review) refuse a locked entry unless the call comes through the Pre-bill (`viaPrebill: true`, `…OnPrebill`), and only `PrebillEntryEdits` says so.
+    - Time Approval: the domain's `Approve`, `Reject` and `Undo` don't check `Locked` themselves. `TimeApprovalService`, the only caller, refuses a locked entry ("billed, written off, reviewed or on a pre-bill: its approval can't change", `entry-locked`). So approval is frozen while the line exists, and the Time Approval callback the decision allowed for is not needed.
+    - **The Pre-load** (`TimeEntriesPreload`, ADR-0017: it runs again until the Cutover) rewrites an existing entry from the legacy row through `ApplyLegacy` / `ApplyLegacyApproval`: worker, Activity Type, Productive Time, approval, Billing Review and `OnPreBill` itself. Before #335, a re-run on a Tenant that already had platform Pre-bills could change an entry on one, so its line would drift and the entry would unlock. #335 makes a re-run leave an entry alone when it is on a platform Pre-bill or billed by a platform Invoice, and report it as a divergence with legacy ids only. Until it merges, the mirror can be wrong only after a Pre-load re-run on such a Tenant, and no Tenant is live.
+    - Otherwise the only writers are Billing's own review acts above.
     - A Person merge moves Professionals to another Person but keeps the Professional ids the lines hold.
-    - `ArchitectureTests` gets a rule (`PrebillLineMirrorBoundaryTests`): only `PrebillEntryEdits` may call the Time Entry's Pre-bill edits (`viaPrebill: true`, `SetDayOnPrebill`, `SetActivityTypeOnPrebill`), and only `PrebillItems` may update those facts set-based. A test changes each fact through every path and compares the mirror with the entry.
+    - `ArchitectureTests` has a rule (`PrebillLineMirrorBoundaryTests`):
+      - only `PrebillEntryEdits` may call the Time Entry's Pre-bill edits (`viaPrebill: true`, `SetDayOnPrebill`, `SetActivityTypeOnPrebill`);
+      - only `PrebillItems` may update those facts set-based;
+      - only `TimeApprovalService` may call the approval acts, and only `TimeEntriesPreload` may call `ApplyLegacyApproval`.
+    - A test changes each fact through every path and compares the mirror with the entry.
   - **No backfill** (coordinator, 2026-12-05): no Tenant is live and Pre-bills are generated monthly.
     - `prebill.line_facts` (bool, false on existing rows by the migration's default) is set at generation. The Pre-bill's read returns it as `lineFacts`.
-    - On a Pre-bill without it, the builder doesn't offer the new fields and says why: generated before they existed; "Cancelar e gerar de novo" brings them. The API refuses a filter or sort on them with 422 `line-facts-missing`, one query only when such a field is used.
+    - On a Pre-bill without it, the builder doesn't offer the new fields and says why: generated before they existed; "Cancelar e gerar de novo" brings them. The API refuses a filter or sort on them with 422 `line-facts-missing`, with no round trip of its own (#331 review):
+      - the filtered summary reads the flag in the query that reads the sections' versions;
+      - a lines page keeps only lines of a Pre-bill with `line_facts` (an `EXISTS` in the page's own query) and asks for the flag only when that page comes back empty.
+    - On the screen, the built-in and saved filters that use these fields are disabled with the same reason, and a pasted link that uses them shows it instead of the grid.
     - No Pre-load or Cutover path creates Pre-bills: the Pre-bill Parity Run (`PrebillParityPreload`) only compares SISJURI's open pre-bills with the money function and stores its results. So generation is the only writer of lines, and the only one that must write the facts.
 - **New filter fields** (8b2a):
-  - Profissional que trabalhou (`workedBy`), Tipo de atividade (`activityType`), Tempo produtivo (`productiveMinutes`, sortable), Marcada como revisada (`billingReviewed`): each a column of the line.
-  - Aprovação: `approval:in|notIn:Pending,Approved,Rejected`, one condition over `review_state` like `changedFields`. It counts toward the 20 conditions.
+  - Profissional que trabalhou (`workedBy`), Tipo de atividade (`activityType`), Tempo produtivo (`productiveMinutes`, sortable): each a column of the line.
+    - Their choices are what the lines may hold, not only what an edit may pick: every Activity Type, inactive ones named "(inativo)", and every Professional, those who have left too, searched on the server (`/api/professionals?search=`, the chosen ones named by `?ids=`).
+    - A line that isn't time (an instalment, a fixed fee, an adjustment) has no Productive Time and counts as 0 minutes, as it already does for Tempo revisado and Tempo trabalhado. So "Tempo produtivo menor que 1 h" also lists those lines; combine it with Aprovação or Marcado como revisado to keep only time.
+  - Marcado como revisado (`billingReviewed:eq:true|false`): one condition over `review_state`, true when it ends `/Reviewed`. **Only time lines match either value** (#331 review): a line that isn't time has no review state, so "Não revisados" lists only what someone can still mark reviewed.
+  - Aprovação: `approval:in|notIn:Pending,Approved,Rejected`, one condition over `review_state` like `changedFields` (only time lines match). It counts toward the 20 conditions. Its pt-BR label is "Aprovação" with Pendente / Aprovado / Recusado; on this screen the glossary's "Revisão" would read as the Pre-bill review (`docs/terminology.md`).
   - Escritório and Grupo jurídico: the Professional Period of the line's month, resolved to the set of Professional ids per value through `IProfessionalDirectory` (≤ 2,000 Professionals) and matched against `worked_by_id`, with an `IN` chunked by 500.
   - Built-in "Não revisados": `billingReviewed:eq:false`.
 - **Descrição** (8b2b): only inside one section (≤ 100,000 lines), never copied.
@@ -812,6 +823,7 @@ Decided 2026-12-05: the Time Entry facts copied onto the line (coordinator, deci
   - Navigator: 8, or fewer once the directory scan goes.
   - `POST …/review`: 42 / 43 (unchanged).
 - **Folded from #328's review:**
+  - Done in 8b2a (#331 review): `PrebillReadScaleTests.Filtered_lines_and_their_totals_stay_inside_the_sections_ranges` measures every new field on both databases under the unchanged lines (4) and filtered summary keys: `workedBy`, `activityType`, `productiveMinutes` (`gt`, `between`, and keyset walks sorted both ways in pages of 3), `billingReviewed` both values, `approval` `in`/`notIn`, and the filtered totals over all 300 sections on three of them. An instalment line in a section of Approved entries shows that "Não revisados" leaves it out. `PrebillSetBasedTests` and `PrebillSetBasedPropertyTests` compare `worked_minutes`, `worked_by_id`, `activity_type_id` and `productive_minutes` between the set-based and item-by-item paths.
   - Done in 8b2a: the §11 20,000-section numbers match the CI log exactly (PostgreSQL medians 13–27 ms, p95 11–74 ms; Oracle p95 10–21 ms).
   - `oracle-shard-timings.tsv` gets PrebillReadScaleTests ≈ 417 s.
   - The reviewer-filter case asserts that every item belongs to that reviewer.

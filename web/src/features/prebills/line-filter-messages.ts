@@ -38,6 +38,7 @@ export const lineFilterMessages = defineMessages({
     "approval.Approved": "Aprovado",
     "approval.Rejected": "Recusado",
     "builtIn.notReviewed": "Não revisados",
+    inactive: "{name} (inativo)",
     factsMissing:
       "Profissional que trabalhou, Tipo de atividade, Tempo produtivo, Marcado como revisado e Aprovação não aparecem no filtro: esta pré-fatura foi gerada antes deles. Para tê-los, use Cancelar e gerar de novo.",
     "builtIn.edited": "Editados",
@@ -90,6 +91,7 @@ export const lineFilterMessages = defineMessages({
     "approval.Approved": "Approved",
     "approval.Rejected": "Rejected",
     "builtIn.notReviewed": "Not reviewed",
+    inactive: "{name} (inactive)",
     factsMissing:
       "Timekeeper, Activity type, Productive time, Marked reviewed and Approval aren't in the filter: this pre-bill was generated before them. To get them, use Cancel and generate again.",
     "builtIn.edited": "Edited",
@@ -142,6 +144,7 @@ export const lineFilterMessages = defineMessages({
     "approval.Approved": "Aprobado",
     "approval.Rejected": "Rechazado",
     "builtIn.notReviewed": "No revisados",
+    inactive: "{name} (inactivo)",
     factsMissing:
       "Profesional que trabajó, Tipo de actividad, Tiempo productivo, Marcado como revisado y Aprobación no aparecen en el filtro: esta prefactura se generó antes de ellos. Para tenerlos, usa Cancelar y generar de nuevo.",
     "builtIn.edited": "Editados",

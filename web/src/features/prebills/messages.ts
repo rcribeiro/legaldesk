@@ -171,7 +171,7 @@ export const prebillMessages = defineMessages({
     net: "Líquido",
     "approval.Pending": "Aprovação pendente",
     "approval.Approved": "Aprovado",
-    "approval.Rejected": "Rejeitado",
+    "approval.Rejected": "Recusado",
     "billingReview.Pending": "Revisão por caso pendente",
     "billingReview.Reviewed": "Revisado por caso",
     issuesTitle: "Pendências",
