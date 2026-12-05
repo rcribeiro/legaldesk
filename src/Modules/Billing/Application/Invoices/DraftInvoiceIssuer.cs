@@ -260,7 +260,7 @@ internal sealed class DraftInvoiceIssuer(
 
             try
             {
-                return await RunUnitAsync(requestId, user, document, unit, attempt, ct, fromDrafts);
+                return await RunUnitAsync(requestId, user, document, unit, fromDrafts, attempt, ct);
             }
             catch (Exception e) when (e is not IssueFencedException && !ct.IsCancellationRequested)
             {
@@ -271,9 +271,12 @@ internal sealed class DraftInvoiceIssuer(
         }
     }
 
-    /// <summary>One Pre-bill. Returns its Issuance, the refusal code (null when issued) and the numbers taken.</summary>
+    /// <summary>
+    /// One Pre-bill. Returns its Issuance, the refusal code (null when issued) and the numbers taken. <paramref name="fromDrafts"/> is the
+    /// request's <see cref="IssueRequest.FromDrafts"/>: required, so no caller runs a unit from Drafts as a direct issue by default.
+    /// </summary>
     internal async Task<(Guid? Issuance, string? Refusal, IReadOnlyList<(long Number, Guid SeriesId)> Numbers)> RunUnitAsync(
-        Guid requestId, string user, SeriesDocument document, IssueRequestUnit unit, int attempt, CancellationToken ct, bool fromDrafts = false)
+        Guid requestId, string user, SeriesDocument document, IssueRequestUnit unit, bool fromDrafts, int attempt, CancellationToken ct)
     {
         Guid? issuanceId = null;
         try
@@ -447,7 +450,7 @@ internal sealed class DraftInvoiceIssuer(
         {
             var live = await db.DraftInvoices.AsNoTracking()
                 .Where(d => d.PrebillId == prebillId && (d.State == DraftInvoiceState.AwaitingApproval || d.State == DraftInvoiceState.Approved))
-                .Select(d => new { d.IssuanceId, d.State }).ToListAsync(ct);
+                .Select(d => new { d.Id, d.IssuanceId, d.State }).ToListAsync(ct);
             var sources = live.Select(d => d.IssuanceId).Distinct().ToList();
             if (sources.Count != 1)
             {
@@ -455,8 +458,10 @@ internal sealed class DraftInvoiceIssuer(
             }
 
             // Unlocked, before the Pre-bill goes Emitindo: a bulk request refuses an unapproved Pre-bill here, without an Issuance or a
-            // trip through Emitindo; the commit checks again under the Drafts' locks and stays the authority.
-            if (live.Any(d => d.State != DraftInvoiceState.Approved) && (await settings.GetAsync(ct)).Boolean(InvoiceSettings.DraftApprovalRequired))
+            // trip through Emitindo; the commit checks again under the Drafts' locks and stays the authority. A Draft the issuer confirmed
+            // issuing without approval (Emitir mesmo assim, §3.4.6) does not refuse it.
+            var confirmed = unit.ConfirmedUnapproved();
+            if (live.Any(d => d.State != DraftInvoiceState.Approved && !confirmed.Contains(d.Id)) && (await settings.GetAsync(ct)).Boolean(InvoiceSettings.DraftApprovalRequired))
             {
                 return new(null, DraftNotApproved);
             }
@@ -737,6 +742,7 @@ internal sealed class DraftInvoiceIssuer(
     private async Task<Committed> CommitAsync(IssueRequestUnit unit, Guid issuanceId, Prepared prepared, string user, int attempt, CancellationToken ct)
     {
         var prebillId = unit.PrebillId;
+        await AtAsync(IssueCheckpoint.BeforeCommit, prebillId);
         db.ChangeTracker.Clear();
         var tenantCalendar = await businessDays.GetAsync(ct); // before any lock: cached, but never read while the series is held
         var approvalRequired = (await settings.GetAsync(ct)).Boolean(InvoiceSettings.DraftApprovalRequired);
@@ -766,6 +772,7 @@ internal sealed class DraftInvoiceIssuer(
         // Level 2a (§3.4 step 6, plan step 4d): the live Draft Invoices it issues from, in number order, each re-checked under its lock,
         // which closes the race with Desfazer aprovação (PR §3.8.8 "Approval against issue").
         List<DraftInvoice> sourceDrafts = [];
+        List<DraftInvoice> skipped = []; // invoiced still awaiting the approval the Tenant requires: confirmed by the issuer (§3.4.6)
         if (issuance.AmountsIssuanceId is not null)
         {
             await PrebillLocks.DraftsAsync(db, prebillId, ct);
@@ -778,9 +785,16 @@ internal sealed class DraftInvoiceIssuer(
                 return new("invalid-state", []);
             }
 
-            if (approvalRequired && sourceDrafts.Any(d => d.State != DraftInvoiceState.Approved))
+            if (approvalRequired)
             {
-                return new(DraftNotApproved, []);
+                // Every Draft not Aprovada under its lock must be one the issuer confirmed (Emitir mesmo assim, §3.4.6); a Draft whose
+                // approval was undone after the confirmation was never shown to them, so it refuses the unit.
+                var confirmed = unit.ConfirmedUnapproved();
+                skipped = sourceDrafts.Where(d => d.State != DraftInvoiceState.Approved).ToList();
+                if (skipped.Any(d => !confirmed.Contains(d.Id)))
+                {
+                    return new(DraftNotApproved, []);
+                }
             }
         }
 
@@ -863,6 +877,11 @@ internal sealed class DraftInvoiceIssuer(
                 draft.Invoiced(replacing.Id);
                 db.InvoiceEvents.Add(InvoiceEvent.Record(draft.Id, SeriesDocument.Draft, InvoiceEventKind.Invoiced, user, now, null,
                     JsonSerializer.Serialize(new { issuanceId, invoiceId = replacing.Id, number = replacing.Number })));
+                if (skipped.Contains(draft))
+                {
+                    db.InvoiceEvents.Add(InvoiceEvent.Record(draft.Id, SeriesDocument.Draft, InvoiceEventKind.ApprovalSkipped, user, now, null,
+                        JsonSerializer.Serialize(new { issuanceId, invoiceId = replacing.Id, number = replacing.Number })));
+                }
             }
             await InvoicedEffectsAsync(prebill, user, now, ct);
             prebill.InvoicesIssued();
@@ -914,6 +933,13 @@ internal sealed class DraftInvoiceIssuer(
                 issueDate = issuance.IssueDate,
                 redatedFrom,
             })));
+        if (skipped.Count > 0)
+        {
+            // Who issued without the Client's approval, and which Drafts (§3.4.6): ≤ 100 numbers, well inside the event's detail.
+            db.PrebillEvents.Add(PrebillEvent.Record(prebillId, PrebillEventKind.ApprovalSkipped, user, now, prebill.Version, null,
+                JsonSerializer.Serialize(new { issuanceId, drafts = skipped.Select(d => d.Number) })));
+        }
+
         await db.SaveChangesAsync(ct);
         await AtAsync(IssueCheckpoint.AfterSave, prebillId);
         await transaction.CommitAsync(ct);

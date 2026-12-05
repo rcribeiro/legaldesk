@@ -13,6 +13,9 @@ internal interface IIssueCheckpoints
 /// <summary>The checkpoints of <see cref="IIssueCheckpoints"/>.</summary>
 internal static class IssueCheckpoint
 {
+    /// <summary>The unit's rows written, before the commit's transaction and its first lock (the Pre-bill's header).</summary>
+    public const string BeforeCommit = "before-commit";
+
     /// <summary>In the commit transaction, under the Pre-bill's locks, before the series is locked.</summary>
     public const string BeforeTake = "before-take";
 

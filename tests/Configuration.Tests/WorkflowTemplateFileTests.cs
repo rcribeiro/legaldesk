@@ -118,6 +118,8 @@ public sealed class WorkflowTemplateFileTests
         ["small-firm@2"] = "FDD958C61AB3132FAB0645F2037C244C6B2E97CD713C5A6477C4583DF48D902B",
         ["centralized-billing@3"] = "E7BD591F0547CFF72E474696ED827529A90BEC4AA82E3534BCC2147E3F6A6C65", // invoices.md step 4b: invoices.issue shipped
         ["small-firm@3"] = "8FC0A43F21C33D44ED8F0DB34859DC2BF69277CCADBAE173853B81D431418C0E",
+        ["centralized-billing@4"] = "1175BD94AFC7A697D972605EF8A5D9BA10DF80D0847CD59BED8540EB5690E749", // invoices.md §3.4.6: invoices.issue-unapproved
+        ["small-firm@4"] = "E614F2F516A1262F0827113760F3BEE2ED817A0EE9F7E084255D8126CD9C47E4",
     };
 
     [Theory]

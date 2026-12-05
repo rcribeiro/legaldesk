@@ -1940,7 +1940,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_INVOICE_EVENT_DOCUMENT", "document IN ('Invoice', 'Draft')");
 
-                            t.HasCheckConstraint("CK_INVOICE_EVENT_KIND", "kind IN ('Issued', 'Approved', 'ApprovalUndone', 'Canceled', 'Invoiced')");
+                            t.HasCheckConstraint("CK_INVOICE_EVENT_KIND", "kind IN ('Issued', 'Approved', 'ApprovalUndone', 'Canceled', 'Invoiced', 'ApprovalSkipped')");
                         });
                 });
 
@@ -2529,6 +2529,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.Property<int>("PrebillVersion")
                         .HasColumnType("integer")
                         .HasColumnName("prebill_version");
+
+                    b.Property<string>("UnapprovedConfirmed")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("unapproved_confirmed");
 
                     b.HasKey("RequestId", "Seq")
                         .HasName("pk_issue_request_unit");
@@ -3186,7 +3191,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.ToTable("prebill_event", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PREBILL_EVENT_KIND", "kind IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction', 'SectionConcluded', 'SectionReopened', 'SectionReturned', 'ReviewerChanged', 'RolledUp', 'Edited', 'Forwarded', 'Recalled', 'ReturnedToReview', 'Issuing', 'DraftsIssued', 'IssueFailed', 'DraftsCanceled', 'SecondReviewRequested', 'InvoicesIssued')");
+                            t.HasCheckConstraint("CK_PREBILL_EVENT_KIND", "kind IN ('Generated', 'ValuesChanged', 'Canceled', 'Instruction', 'SectionConcluded', 'SectionReopened', 'SectionReturned', 'ReviewerChanged', 'RolledUp', 'Edited', 'Forwarded', 'Recalled', 'ReturnedToReview', 'Issuing', 'DraftsIssued', 'IssueFailed', 'DraftsCanceled', 'SecondReviewRequested', 'InvoicesIssued', 'ApprovalSkipped')");
                         });
                 });
 

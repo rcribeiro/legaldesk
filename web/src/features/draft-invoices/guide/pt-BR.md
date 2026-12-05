@@ -42,18 +42,30 @@ Na lista de minutas, marque as minutas aguardando aprovação ou aprovadas (até
 
 Se o escritório exige a aprovação da minuta pelo cliente (configuração **Exigir aprovação da minuta pelo cliente**), todas as minutas da pré-fatura precisam estar **Aprovadas**; uma aprovação desfeita antes de a emissão terminar faz a emissão ser recusada, sem usar número, e a pré-fatura volta a **Minuta emitida**. Sem essa exigência, as minutas que aguardam aprovação também viram faturas. Uma pré-fatura tem no máximo uma fatura emitida por pagador.
 
+### Emitir mesmo assim, sem a aprovação do cliente
+
+Quando o escritório exige a aprovação e alguma minuta da pré-fatura ainda aguarda o cliente, **Emitir fatura** fica indisponível. Quem tem a permissão **Emitir faturas de minutas não aprovadas** (por padrão, só o Administrador de faturamento) vê no lugar **Emitir mesmo assim**:
+
+- a confirmação lista, por número e pagador, todas as minutas da pré-fatura que aguardam aprovação; confira antes de confirmar;
+- as faturas saem com os mesmos valores das minutas, como numa emissão normal;
+- fica registrado com o seu nome: o histórico da pré-fatura mostra **Faturas emitidas sem aprovação do cliente**, e o de cada uma dessas minutas, **Faturada sem aprovação do cliente**.
+
+Se outra minuta perder a aprovação depois que você abriu a página, a emissão é recusada sem usar número: confira a lista atualizada e confirme de novo. **Emitir faturas** na lista de minutas nunca emite sem aprovação; para isso, abra uma minuta da pré-fatura. Com mais de 100 minutas aguardando aprovação na mesma pré-fatura, registre as aprovações antes de emitir.
+
 ## Cancelar minutas e ajustar
 
 Se o cliente pedir mudanças, abra a pré-fatura e escolha **Cancelar minutas e ajustar**. **Todas** as minutas daquela pré-fatura são canceladas (os números ficam guardados) e a pré-fatura passa a **Em ajuste**, com a sua instrução. Depois, **Retornar à revisão** a reabre para ser ajustada, encaminhada de novo e ter novas minutas emitidas, com novos números.
 
 ## Quem pode
 
-| Ação                                  | Permissão                                               |
-| ------------------------------------- | ------------------------------------------------------- |
-| Ver todas as minutas                  | Ver faturas e minutas, ou qualquer permissão de minutas |
-| Encaminhar uma pré-fatura para minuta | Encaminhar pré-faturas                                  |
-| Emitir minutas                        | Emitir minutas                                          |
-| Registrar ou desfazer uma aprovação   | Registrar aprovação de minutas                          |
-| Cancelar minutas e ajustar            | Cancelar minutas                                        |
+| Ação                                           | Permissão                                                |
+| ---------------------------------------------- | -------------------------------------------------------- |
+| Ver todas as minutas                           | Ver faturas e minutas, ou qualquer permissão de minutas  |
+| Encaminhar uma pré-fatura para minuta          | Encaminhar pré-faturas                                   |
+| Emitir minutas                                 | Emitir minutas                                           |
+| Registrar ou desfazer uma aprovação            | Registrar aprovação de minutas                           |
+| Emitir as faturas das minutas                  | Emitir faturas                                           |
+| Emitir mesmo assim, sem a aprovação do cliente | Emitir faturas e Emitir faturas de minutas não aprovadas |
+| Cancelar minutas e ajustar                     | Cancelar minutas                                         |
 
 Sem essas permissões, você vê as minutas das pré-faturas que revisa, ou das quais é o advogado responsável pelo faturamento.

@@ -43,6 +43,11 @@ export type DraftInvoice = Omit<DraftInvoiceRow, "net" | "netPayorCurrency" | "a
   invoiceId?: string | null;
   /** Why *Emitir fatura* would be refused now: `draft-not-approved` while approval is required and a Draft of the issue awaits it. */
   issueBlockedBy?: "draft-not-approved" | null;
+  /**
+   * While `issueBlockedBy` is `draft-not-approved`: the Drafts of the issue awaiting approval, which *Emitir mesmo assim* names in its
+   * confirmation (invoices.md §3.4.6); more than 100 means it is not offered.
+   */
+  unapprovedDrafts?: { id: string; number: number; prefix: string | null; payorName: string | null }[] | null;
   payorId: string;
   personId: string;
   billingAttorneyId: string | null;

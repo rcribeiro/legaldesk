@@ -19,12 +19,15 @@ import { draftMessages } from "./messages";
 
 const APPROVER_MAX = 200;
 const TEXT_MAX = 2000;
+/** The most Drafts one *Emitir mesmo assim* confirmation may name (`IssueRequestUnit.MaxUnapprovedConfirmed`). */
+const ANYWAY_MAX = 100;
 
 /**
  * A Draft Invoice (docs/specs/invoices.md §3.14 "Draft Invoice page"): its header and state, the Payor data frozen at issue, the
  * amounts and the rates kept, its Matters (keyset pages) and its history; *Registrar aprovação* and *Desfazer aprovação* with
  * `draft-invoices.approve`; *Emitir fatura* from approved Drafts with `invoices.issue` (plan step 4d: the Pre-bill's Drafts together, one
- * Invoice each). Every act confirms with a banner; a refusal says why.
+ * Invoice each); *Emitir mesmo assim* with `invoices.issue-unapproved` too, after a confirmation naming the Drafts still awaiting
+ * approval (§3.4.6). Every act confirms with a banner; a refusal says why.
  */
 export function DraftInvoicePage() {
   const { id = "" } = useParams();
@@ -68,23 +71,57 @@ export function DraftInvoicePage() {
       ? m.notAwaiting
       : undefined;
   const undoReason = !canApprove ? m.noApprovePermission : d.state !== "Approved" ? m.notApproved : undefined;
+  // Emitir mesmo assim (§3.4.6): only when approval blocks the issue, the User holds both Permissions and the list fits one confirmation.
+  const unapproved = d.issueBlockedBy === "draft-not-approved" ? (d.unapprovedDrafts ?? []) : [];
+  const anyway =
+    unapproved.length > 0 &&
+    can("invoices.issue") &&
+    can("invoices.issue-unapproved") &&
+    unapproved.length <= ANYWAY_MAX;
   const issueReason = !can("invoices.issue")
     ? m.noIssuePermission
     : d.state !== "Approved" && d.state !== "AwaitingApproval"
       ? m.notIssuable
-      : d.issueBlockedBy === "draft-not-approved"
-        ? m["issueError.draft-not-approved"]
+      : d.issueBlockedBy === "draft-not-approved" && !anyway
+        ? unapproved.length > ANYWAY_MAX && can("invoices.issue-unapproved")
+          ? format(m.issueAnywayTooMany, { max: String(ANYWAY_MAX) })
+          : m["issueError.draft-not-approved"]
         : undefined;
   async function issueInvoices() {
-    const ok = await confirm({
-      title: format(m.issueTitle, { prebill: String(d.prebillNumber) }),
-      description: m.issueBody,
-      confirmLabel: m.issueInvoice,
-    });
+    const ok = await confirm(
+      anyway
+        ? {
+            title: format(m.issueAnywayTitle, { prebill: String(d.prebillNumber) }),
+            description: (
+              <div className="flex flex-col gap-2" data-testid="issue-anyway-confirm">
+                <p>{m.issueAnywayBody}</p>
+                <ul className="max-h-48 list-disc overflow-y-auto pl-5">
+                  {unapproved.map((u) => (
+                    <li key={u.id}>
+                      {documentNumber(u)}
+                      {u.payorName && ` · ${u.payorName}`}
+                    </li>
+                  ))}
+                </ul>
+                <p>{m.issueAnywayRecord}</p>
+              </div>
+            ),
+            confirmLabel: m.issueAnyway,
+            destructive: true,
+          }
+        : {
+            title: format(m.issueTitle, { prebill: String(d.prebillNumber) }),
+            description: m.issueBody,
+            confirmLabel: m.issueInvoice,
+          },
+    );
     if (!ok) return;
     setIssuing(true);
     const r = await api
-      .post("/api/draft-invoices/issue-invoices", { draftIds: [d.id] })
+      .post(
+        "/api/draft-invoices/issue-invoices",
+        anyway ? { draftIds: [d.id], unapprovedConfirmed: unapproved.map((u) => u.id) } : { draftIds: [d.id] },
+      )
       .finally(() => setIssuing(false));
     const code = r.ok ? undefined : (r.code ?? r.problems[0]?.code);
     setBanner(
@@ -93,9 +130,11 @@ export function DraftInvoicePage() {
         : {
             kind: "error",
             text:
-              code === "draft-not-approved" || code === "invalid-state" || code === "items-still-marking"
-                ? m[`issueError.${code}`]
-                : m.actionError,
+              anyway && (code === "draft-not-approved" || code === "unknown")
+                ? m["issueError.anyway-changed"]
+                : code === "draft-not-approved" || code === "invalid-state" || code === "items-still-marking"
+                  ? m[`issueError.${code}`]
+                  : m.actionError,
           },
     );
     setReload((n) => n + 1);
@@ -160,7 +199,7 @@ export function DraftInvoicePage() {
                 onClick={() => void issueInvoices()}
                 data-testid="draft-issue-invoice"
               >
-                <Icon name="receipt_long" size="sm" /> {m.issueInvoice}
+                <Icon name="receipt_long" size="sm" /> {anyway ? m.issueAnyway : m.issueInvoice}
               </Button>
             </span>
           )}
@@ -364,7 +403,8 @@ export function DraftInvoicePage() {
                 e.kind === "Approved" ||
                 e.kind === "ApprovalUndone" ||
                 e.kind === "Canceled" ||
-                e.kind === "Invoiced"
+                e.kind === "Invoiced" ||
+                e.kind === "ApprovalSkipped"
                   ? m[`event.${e.kind}`]
                   : e.kind}
                 {e.reason && <span className="text-muted-foreground">: {e.reason}</span>}

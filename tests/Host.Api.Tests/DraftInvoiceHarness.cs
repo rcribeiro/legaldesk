@@ -33,8 +33,8 @@ internal static class DraftInvoiceHarness
         var issuer = scope.ServiceProvider.GetServices<LegalDesk.Platform.Jobs.Contracts.IJobHandler>().OfType<DraftInvoiceIssuer>().Single();
         var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
         var unit = await db.IssueRequestUnits.AsNoTracking().SingleAsync(u => u.RequestId == requestId, TestContext.Current.CancellationToken);
-        var document = await db.IssueRequests.AsNoTracking().Where(r => r.Id == requestId).Select(r => r.Document).SingleAsync(TestContext.Current.CancellationToken);
-        return await issuer.RunUnitAsync(requestId, "diego.billing", document, unit, attempt, TestContext.Current.CancellationToken);
+        var request = await db.IssueRequests.AsNoTracking().Where(r => r.Id == requestId).Select(r => new { r.Document, r.FromDrafts }).SingleAsync(TestContext.Current.CancellationToken);
+        return await issuer.RunUnitAsync(requestId, "diego.billing", request.Document, unit, request.FromDrafts, attempt, TestContext.Current.CancellationToken);
     }
 
     /// <summary>A Client's Person with an address, to be a Payor.</summary>

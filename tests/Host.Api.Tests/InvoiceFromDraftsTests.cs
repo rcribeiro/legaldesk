@@ -234,6 +234,179 @@ public sealed class InvoiceFromDraftsTests(DatabaseFixture database)
         Assert.Equal(1001L, await db.InvoiceSeries.AsNoTracking().Where(x => x.Document == SeriesDocument.Invoice).Select(x => x.NextNumber).SingleAsync(ct));
     }
 
+    /// <summary>
+    /// <i>Emitir mesmo assim</i> (§3.4.6, owner decision 2026-12-05 option B): with <c>invoices.issue-unapproved</c> (Administrador de
+    /// faturamento) and a confirmation naming the Drafts still awaiting approval, they are invoiced; the Pre-bill and each such Draft
+    /// record who skipped the approval. Without the Permission, or without naming every such Draft, the strict refusal stays.
+    /// </summary>
+    [Fact(Timeout = 300_000)]
+    [QueryBudget(IssueBudget)]
+    public async Task Issuing_anyway_invoices_the_confirmed_unapproved_drafts_and_records_who_skipped_approval()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SetupAsync(database, "ifd_anyway");
+        var diego = s.As("diego.billing");
+        var elisa = s.As("elisa.billingadmin");
+        await InvoiceSeriesAsync(s);
+        var prebill = await DraftsIssuedAsync(s, diego);
+        var drafts = await DraftsAsync(s, prebill);
+        await ApproveAsync(diego, drafts[0].Id);
+
+        // The Draft page names the Drafts the confirmation will list (only those awaiting approval).
+        var view = (await elisa.GetFromJsonAsync<JsonObject>($"/api/draft-invoices/{drafts[0].Id}", ct))!;
+        Assert.Equal(DraftInvoiceIssuer.DraftNotApproved, (string)view["issueBlockedBy"]!);
+        Assert.Equal([drafts[1].Id.ToString()], view["unapprovedDrafts"]!.AsArray().Select(d => (string)d!["id"]!));
+
+        // The Faturista lacks the Permission: 403, whatever the body says; without naming the Draft, the strict refusal.
+        var anyway = new { draftIds = new[] { drafts[0].Id }, unapprovedConfirmed = new[] { drafts[1].Id } };
+        Assert.Equal(HttpStatusCode.Forbidden, (await diego.PostAsJsonAsync("/api/draft-invoices/issue-invoices", anyway, ct)).StatusCode);
+        Assert.Equal(DraftInvoiceIssuer.DraftNotApproved, await ConflictAsync(elisa, "/api/draft-invoices/issue-invoices", new { draftIds = new[] { drafts[0].Id } }));
+        // A Draft not of this Pre-bill, or more than one Pre-bill: 422.
+        await PostAsync(elisa, "/api/draft-invoices/issue-invoices", new { draftIds = new[] { drafts[0].Id }, unapprovedConfirmed = new[] { drafts[1].Id, Guid.NewGuid() } },
+            HttpStatusCode.UnprocessableEntity);
+        await PostAsync(elisa, "/api/draft-invoices/issue-invoices", new { prebillIds = new[] { prebill, Guid.NewGuid() }, unapprovedConfirmed = new[] { drafts[1].Id } },
+            HttpStatusCode.UnprocessableEntity);
+
+        await PostAsync(elisa, "/api/draft-invoices/issue-invoices", anyway, HttpStatusCode.Accepted, IssueBudget);
+        await RunJobsAsync(s);
+
+        Assert.Equal("Invoiced", (string)(await IssueViewAsync(elisa, prebill))["state"]!);
+        Assert.All(await DraftsAsync(s, prebill), d => Assert.Equal(DraftInvoiceState.Invoiced, d.State));
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        Assert.Equal([1001L, 1002L], await db.Invoices.AsNoTracking().Where(i => i.PrebillId == prebill).OrderBy(i => i.Number).Select(i => i.Number).ToListAsync(ct));
+        var skipped = await db.InvoiceEvents.AsNoTracking().Where(e => e.Kind == InvoiceEventKind.ApprovalSkipped).ToListAsync(ct);
+        Assert.Equal([(drafts[1].Id, "elisa.billingadmin")], skipped.Select(e => (e.DocumentId, e.By)));
+        var onPrebill = await db.PrebillEvents.AsNoTracking().SingleAsync(e => e.PrebillId == prebill && e.Kind == PrebillEventKind.ApprovalSkipped, ct);
+        Assert.Equal("elisa.billingadmin", onPrebill.By);
+        Assert.Equal(drafts[1].Number, (long)JsonNode.Parse(onPrebill.Detail!)!["drafts"]![0]!);
+    }
+
+    /// <summary>
+    /// The commit's own check under the Drafts' locks (level 2a), reached by an approval undone after the unit's start and before the
+    /// commit's first lock: refused <c>draft-not-approved</c>, the Issuance failed, the Pre-bill back to <i>Minuta emitida</i>, no number
+    /// used. With <i>Emitir mesmo assim</i>, a Draft whose approval is undone after the confirmation was never named, so it refuses too.
+    /// </summary>
+    [Theory(Timeout = 300_000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_approval_undone_just_before_the_commit_refuses_the_unit_at_the_commit(bool anyway)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SetupAsync(database, anyway ? "ifd_commit_any" : "ifd_commit");
+        var diego = s.As("diego.billing");
+        var issuer = anyway ? s.As("elisa.billingadmin") : diego;
+        await InvoiceSeriesAsync(s);
+        var prebill = await DraftsIssuedAsync(s, diego);
+        var drafts = await DraftsAsync(s, prebill);
+        await ApproveAsync(diego, drafts[0].Id);
+        if (!anyway)
+        {
+            await ApproveAsync(diego, drafts[1].Id);
+        }
+
+        // Undone: the approved Draft the confirmation did not name (anyway), or the second one.
+        var undone = anyway ? drafts[0] : drafts[1];
+        var version = (int)(await diego.GetFromJsonAsync<JsonObject>($"/api/draft-invoices/{undone.Id}", ct))!["version"]!;
+        var fired = false;
+        s.Checkpoints.At = async (point, id) =>
+        {
+            if (point == IssueCheckpoint.BeforeCommit && id == prebill && !fired)
+            {
+                fired = true;
+                await PostAsync(diego, $"/api/draft-invoices/{undone.Id}/undo-approval", new { version, reason = "Cliente pediu revisão" }, HttpStatusCode.OK);
+            }
+        };
+        string job;
+        try
+        {
+            job = (string)(await PostAsync(issuer, "/api/draft-invoices/issue-invoices",
+                anyway ? new { prebillIds = new[] { prebill }, unapprovedConfirmed = new[] { drafts[1].Id } } : new { prebillIds = new[] { prebill }, unapprovedConfirmed = Array.Empty<Guid>() },
+                HttpStatusCode.Accepted))["jobId"]!;
+            await RunJobsAsync(s);
+        }
+        finally
+        {
+            s.Checkpoints.At = null;
+        }
+
+        Assert.True(fired);
+        Assert.Contains(DraftInvoiceIssuer.DraftNotApproved, (await diego.GetFromJsonAsync<JsonObject>($"/api/invoice-jobs/{job}", ct))!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Equal("DraftIssued", (string)(await IssueViewAsync(diego, prebill))["state"]!);
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        var own = await db.Issuances.AsNoTracking().SingleAsync(i => i.PrebillId == prebill && i.Document == SeriesDocument.Invoice, ct);
+        Assert.Equal((IssuanceState.Failed, DraftInvoiceIssuer.DraftNotApproved), (own.State, own.FailureCode));
+        Assert.False(await db.Invoices.AnyAsync(i => i.PrebillId == prebill, ct));
+        Assert.Equal(1001L, await db.InvoiceSeries.AsNoTracking().Where(x => x.Document == SeriesDocument.Invoice).Select(x => x.NextNumber).SingleAsync(ct));
+        Assert.False(await db.InvoiceEvents.AnyAsync(e => e.Kind == InvoiceEventKind.ApprovalSkipped, ct));
+        Assert.All(await DraftsAsync(s, prebill), d => Assert.NotEqual(DraftInvoiceState.Invoiced, d.State));
+    }
+
+    /// <summary>
+    /// The commit's structural guards (§3.4 "Issue from approved Draft Invoices"), reachable only by a defect, written here behind the API:
+    /// a live Draft of another Issuance refuses <c>invalid-state</c>; a Payor with amount rows in the Drafts' Issuance but no live Draft
+    /// refuses <c>amounts-mismatch</c>. Both before the take: no number used, the Pre-bill back to <i>Minuta emitida</i>.
+    /// </summary>
+    [Theory(Timeout = 300_000)]
+    [InlineData("invalid-state")]
+    [InlineData("amounts-mismatch")]
+    public async Task A_draft_of_another_issuance_or_a_payor_without_a_live_draft_refuses_the_commit(string expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SetupAsync(database, expected == "invalid-state" ? "ifd_guard_issuance" : "ifd_guard_payor");
+        var diego = s.As("diego.billing");
+        await InvoiceSeriesAsync(s);
+        var prebill = await DraftsIssuedAsync(s, diego);
+        var drafts = await DraftsAsync(s, prebill);
+        foreach (var d in drafts)
+        {
+            await ApproveAsync(diego, d.Id);
+        }
+
+        var job = (string)(await PostAsync(diego, "/api/draft-invoices/issue-invoices", new { prebillIds = new[] { prebill } }, HttpStatusCode.Accepted))["jobId"]!;
+        if (expected == "amounts-mismatch")
+        {
+            // The second Payor's Draft no longer live before the unit starts: its amount rows stay in the Drafts' Issuance.
+            await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().DraftInvoices.Where(d => d.Id == drafts[1].Id)
+                .ExecuteUpdateAsync(u => u.SetProperty(d => d.State, DraftInvoiceState.Canceled), ct);
+        }
+        else
+        {
+            // After the unit's rows, before the commit: the second Draft now names the unit's own Issuance.
+            s.Checkpoints.At = async (point, id) =>
+            {
+                if (point == IssueCheckpoint.BeforeCommit && id == prebill)
+                {
+                    await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+                    var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+                    var own = await db.Issuances.AsNoTracking().Where(i => i.PrebillId == prebill && i.Document == SeriesDocument.Invoice && i.State == IssuanceState.Preparing)
+                        .Select(i => i.Id).SingleAsync(ct);
+                    await db.DraftInvoices.Where(d => d.Id == drafts[1].Id).ExecuteUpdateAsync(u => u.SetProperty(d => d.IssuanceId, own), ct);
+                }
+            };
+        }
+
+        try
+        {
+            await RunJobsAsync(s);
+        }
+        finally
+        {
+            s.Checkpoints.At = null;
+        }
+
+        Assert.Contains($"\"{expected}\"", (await diego.GetFromJsonAsync<JsonObject>($"/api/invoice-jobs/{job}", ct))!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Equal("DraftIssued", (string)(await IssueViewAsync(diego, prebill))["state"]!);
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            Assert.False(await db.Invoices.AnyAsync(i => i.PrebillId == prebill, ct));
+            Assert.Equal(1001L, await db.InvoiceSeries.AsNoTracking().Where(x => x.Document == SeriesDocument.Invoice).Select(x => x.NextNumber).SingleAsync(ct));
+        }
+    }
+
     [Fact(Timeout = 300_000)]
     [QueryBudget(IssueBudget)]
     public async Task Without_required_approval_drafts_awaiting_approval_are_invoiced()

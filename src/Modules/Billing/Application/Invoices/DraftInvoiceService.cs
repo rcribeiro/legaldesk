@@ -221,12 +221,24 @@ internal sealed class DraftInvoiceService(
     /// </summary>
     public async Task<Outcome<IssueRequestView>> IssueAsync(
         SeriesDocument document, IReadOnlyList<Guid> prebillIds, int? version, IReadOnlyDictionary<int, DateOnly>? dueDates, Actor actor, CancellationToken ct,
-        bool fromDrafts = false)
+        bool fromDrafts = false, IReadOnlyList<Guid>? unapprovedConfirmed = null)
     {
         var ids = prebillIds.Distinct().ToList();
         if (ids.Count == 0 || ids.Count > IssueRequest.MaxPrebills)
         {
             return Outcome<IssueRequestView>.Invalid("prebillIds", "count", $"Issue between 1 and {IssueRequest.MaxPrebills} prebills at a time.");
+        }
+
+        // Emitir mesmo assim (§3.4.6): one Pre-bill, from its Drafts, naming at most 100 of them (the endpoint checked the Permission).
+        var confirmed = (unapprovedConfirmed ?? []).Distinct().ToList();
+        if (confirmed.Count > 0 && (!fromDrafts || ids.Count != 1))
+        {
+            return Outcome<IssueRequestView>.Invalid("unapprovedConfirmed", "single-only", "Invoices can be issued without approval only for one prebill at a time.");
+        }
+
+        if (confirmed.Count > IssueRequestUnit.MaxUnapprovedConfirmed)
+        {
+            return Outcome<IssueRequestView>.Invalid("unapprovedConfirmed", "count", $"Confirm at most {IssueRequestUnit.MaxUnapprovedConfirmed} draft invoices at a time.");
         }
 
         var today = (await businessDays.GetAsync(ct)).DayOf(clock.Now);
@@ -265,10 +277,27 @@ internal sealed class DraftInvoiceService(
                 return RefusedIssue("invalid-state", "Only a prebill whose draft invoices were issued can have its invoices issued from them.");
             }
 
-            if (fromDrafts && (await settings.GetAsync(ct)).Boolean(InvoiceSettings.DraftApprovalRequired)
-                && await db.DraftInvoices.AsNoTracking().AnyAsync(d => d.PrebillId == one.Id && d.State == DraftInvoiceState.AwaitingApproval, ct))
+            if (fromDrafts && (await settings.GetAsync(ct)).Boolean(InvoiceSettings.DraftApprovalRequired))
             {
-                return RefusedIssue(DraftInvoiceIssuer.DraftNotApproved, "Every draft invoice of this prebill must be approved before its invoices are issued.");
+                // The Pre-bill's live Drafts (≤ its Payors): every one awaiting approval must be one the issuer confirmed (§3.4.6).
+                var live = await db.DraftInvoices.AsNoTracking()
+                    .Where(d => d.PrebillId == one.Id && (d.State == DraftInvoiceState.AwaitingApproval || d.State == DraftInvoiceState.Approved))
+                    .Select(d => new { d.Id, d.State }).ToListAsync(ct);
+                if (confirmed.Any(c => live.All(d => d.Id != c)))
+                {
+                    return Outcome<IssueRequestView>.Invalid("unapprovedConfirmed", "unknown", "Name only draft invoices of this prebill that can still be invoiced.");
+                }
+
+                if (live.Any(d => d.State == DraftInvoiceState.AwaitingApproval && !confirmed.Contains(d.Id)))
+                {
+                    return confirmed.Count == 0
+                        ? RefusedIssue(DraftInvoiceIssuer.DraftNotApproved, "Every draft invoice of this prebill must be approved before its invoices are issued.")
+                        : RefusedIssue(DraftInvoiceIssuer.DraftNotApproved, "Another draft invoice of this prebill now awaits approval. Review the list and confirm again.");
+                }
+            }
+            else
+            {
+                confirmed = []; // approval not required (or not from Drafts): nothing is issued without it
             }
 
             if (!fromDrafts && one.State != PrebillStates.ForwardedFor(document))
@@ -289,7 +318,7 @@ internal sealed class DraftInvoiceService(
         db.IssueRequests.Add(request);
         // Each unit keeps the version its Pre-bill had now: the job refuses it stale if the Pre-bill changes while the request waits.
         var versions = found.ToDictionary(p => p.Id, p => p.Version);
-        db.IssueRequestUnits.AddRange(ids.Select((id, i) => IssueRequestUnit.Create(request.Id, i + 1, id, versions[id], typed)));
+        db.IssueRequestUnits.AddRange(ids.Select((id, i) => IssueRequestUnit.Create(request.Id, i + 1, id, versions[id], typed, confirmed)));
         await SaveWithJobsAsync([request], actor, ct);
         return Outcome<IssueRequestView>.Ok((await RequestAsync(request.Id, actor, ct))!);
     }
@@ -300,7 +329,8 @@ internal sealed class DraftInvoiceService(
     /// checked here (state, version, approval); a bulk request by each unit, and every unit again under the Drafts' locks at its commit.
     /// </summary>
     public async Task<Outcome<IssueRequestView>> IssueFromDraftsAsync(
-        IReadOnlyList<Guid>? prebillIds, IReadOnlyList<Guid>? draftIds, int? version, IReadOnlyDictionary<int, DateOnly>? dueDates, Actor actor, CancellationToken ct)
+        IReadOnlyList<Guid>? prebillIds, IReadOnlyList<Guid>? draftIds, int? version, IReadOnlyDictionary<int, DateOnly>? dueDates, Actor actor, CancellationToken ct,
+        IReadOnlyList<Guid>? unapprovedConfirmed = null)
     {
         var ids = (prebillIds ?? []).ToList();
         if (draftIds is { Count: > 0 })
@@ -322,7 +352,7 @@ internal sealed class DraftInvoiceService(
             ids.AddRange(found.Select(d => d.PrebillId).Distinct().Where(p => !ids.Contains(p)));
         }
 
-        return await IssueAsync(SeriesDocument.Invoice, ids, version, dueDates, actor, ct, fromDrafts: true);
+        return await IssueAsync(SeriesDocument.Invoice, ids, version, dueDates, actor, ct, fromDrafts: true, unapprovedConfirmed);
     }
 
     /// <summary>
@@ -724,6 +754,15 @@ internal sealed class DraftInvoiceService(
         var blockedBy = live && issued?.Awaiting > 0 && (await settings.GetAsync(ct)).Boolean(InvoiceSettings.DraftApprovalRequired)
             ? DraftInvoiceIssuer.DraftNotApproved
             : null;
+        // Emitir mesmo assim (§3.4.6): the Drafts awaiting approval the confirmation names, only while they block (≤ 101 read).
+        IReadOnlyList<UnapprovedDraft>? unapproved = null;
+        if (blockedBy is not null)
+        {
+            unapproved = await db.DraftInvoices.AsNoTracking().Where(d => d.IssuanceId == draft.IssuanceId && d.State == DraftInvoiceState.AwaitingApproval)
+                .OrderBy(d => d.PayorPosition).Take(IssueRequestUnit.MaxUnapprovedConfirmed + 1)
+                .Select(d => new UnapprovedDraft(d.Id, d.Number, d.Prefix, d.PayorName)).ToListAsync(ct);
+        }
+
         var matterCount = await db.IssuanceAmounts.AsNoTracking().CountAsync(a => a.IssuanceId == draft.IssuanceId && a.PayorPosition == draft.PayorPosition, ct);
         return new DraftInvoiceView(
             draft.Id, draft.Number, draft.Prefix, draft.State, draft.PrebillId, draft.PrebillNumber,
@@ -735,6 +774,7 @@ internal sealed class DraftInvoiceService(
         {
             InvoiceId = draft.InvoiceId,
             IssueBlockedBy = blockedBy,
+            UnapprovedDrafts = unapproved,
         };
     }
 
@@ -1072,7 +1112,17 @@ public sealed record DraftInvoiceView(
     /// Draft of the same issue still awaits it; null otherwise (the request and the commit check again).
     /// </summary>
     public string? IssueBlockedBy { get; init; }
+
+    /// <summary>
+    /// While <see cref="IssueBlockedBy"/> is <c>draft-not-approved</c>: the Issuance's Drafts awaiting approval, in Payor order, that
+    /// <i>Emitir mesmo assim</i> names in its confirmation (§3.4.6); more than <see cref="IssueRequestUnit.MaxUnapprovedConfirmed"/> are
+    /// never issued that way (the list then holds one more). Null otherwise.
+    /// </summary>
+    public IReadOnlyList<UnapprovedDraft>? UnapprovedDrafts { get; init; }
 }
+
+/// <summary>A Draft Invoice awaiting approval, as <i>Emitir mesmo assim</i> names it (§3.4.6).</summary>
+public sealed record UnapprovedDraft(Guid Id, long Number, string? Prefix, string? PayorName);
 
 public sealed record DraftDiscountRow(string Label, string Source, decimal? Percent, decimal? Amount);
 

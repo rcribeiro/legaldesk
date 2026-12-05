@@ -443,6 +443,12 @@ public enum InvoiceEventKind
 
     /// <summary>A Draft Invoice replaced by its Payor's Invoice (plan step 4d).</summary>
     Invoiced,
+
+    /// <summary>
+    /// Invoiced while still awaiting the Client's approval, which the Tenant requires (invoices.md §3.4.6): by whom (the issuer, who holds
+    /// <c>invoices.issue-unapproved</c> and confirmed it); detail: the Issuance and the Invoice. Written with <see cref="Invoiced"/>.
+    /// </summary>
+    ApprovalSkipped,
 }
 
 /// <summary>One change of a Draft Invoice or Invoice, append-only (<c>invoice_event</c>, invoices.md §3.16).</summary>
@@ -593,7 +599,17 @@ public sealed class IssueRequestUnit
     /// <summary>Starts of one unit before it is refused <c>failed</c>.</summary>
     public const int MaxAttempts = 3;
 
-    internal static IssueRequestUnit Create(Guid requestId, int seq, Guid prebillId, int prebillVersion, string? dueDates) => new()
+    /// <summary>
+    /// <i>Emitir mesmo assim</i> (invoices.md §3.4.6): the Draft Invoices awaiting approval that the issuer confirmed issuing without it
+    /// (JSON array of ids, at most <see cref="MaxUnapprovedConfirmed"/>), single Pre-bill only; null: every Draft must be <i>Aprovada</i>
+    /// when the Tenant requires it. The start and the commit refuse <c>draft-not-approved</c> when a Draft not in this list awaits approval.
+    /// </summary>
+    public string? UnapprovedConfirmed { get; private set; }
+
+    /// <summary>Drafts one confirmation may name: 100 ids fit the column's 4,000 characters.</summary>
+    public const int MaxUnapprovedConfirmed = 100;
+
+    internal static IssueRequestUnit Create(Guid requestId, int seq, Guid prebillId, int prebillVersion, string? dueDates, IReadOnlyCollection<Guid>? unapprovedConfirmed = null) => new()
     {
         RequestId = requestId,
         Seq = seq,
@@ -601,7 +617,12 @@ public sealed class IssueRequestUnit
         PrebillVersion = prebillVersion,
         Outcome = IssueUnitOutcome.Pending,
         DueDates = dueDates,
+        UnapprovedConfirmed = unapprovedConfirmed is { Count: > 0 } ? System.Text.Json.JsonSerializer.Serialize(unapprovedConfirmed.Order()) : null,
     };
+
+    /// <summary>The ids of <see cref="UnapprovedConfirmed"/>; empty when none.</summary>
+    public IReadOnlySet<Guid> ConfirmedUnapproved() =>
+        UnapprovedConfirmed is null ? new HashSet<Guid>() : System.Text.Json.JsonSerializer.Deserialize<HashSet<Guid>>(UnapprovedConfirmed)!;
 
     /// <param name="last">The last number, in Payor order; null when the Drafts took numbers of more than one office's series (invoices.md §3.3).</param>
     internal void Issued(Guid issuanceId, long first, long? last)

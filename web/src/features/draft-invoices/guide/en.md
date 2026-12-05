@@ -42,18 +42,30 @@ In the list of draft invoices, check the draft invoices awaiting approval or app
 
 If the firm requires client approval of the draft invoice (setting **Require client approval of the draft invoice**), every draft invoice of the prebill must be **Approved**; an approval undone before the issue finishes makes the issue be refused, without using a number, and the prebill goes back to **Draft invoice issued**. Without that requirement, draft invoices awaiting approval become invoices too. A prebill has at most one issued invoice per payor.
 
+### Issue anyway, without client approval
+
+When your firm requires approval and a draft invoice of the prebill still awaits the client, **Issue invoice** is unavailable. Users with the permission **Issue invoices from unapproved draft invoices** (by default, only the Administrador de faturamento role) see **Issue anyway** instead:
+
+- the confirmation lists, by number and payor, every draft invoice of the prebill awaiting approval; check it before you confirm;
+- the invoices carry the draft invoices' amounts, as in a normal issue;
+- it is recorded under your name: the prebill's history shows **Invoices issued without client approval**, and each of those draft invoices' history shows **Billed without client approval**.
+
+If another draft invoice loses its approval after you opened the page, the issue is refused without using a number: check the refreshed list and confirm again. **Issue invoices** on the draft invoices list never issues without approval; open a draft invoice of the prebill instead. With more than 100 draft invoices awaiting approval on one prebill, record the approvals before issuing.
+
 ## Cancel draft invoices and adjust
 
 If the client asks for changes, open the pre-bill and choose **Cancel drafts and adjust**. **Every** draft of that pre-bill is canceled (their numbers are kept) and the pre-bill goes to **Returned for changes** with your instruction. Then **Return to review** reopens it to be changed, released again and issued again with new numbers.
 
 ## Who can
 
-| Action                               | Permission                                                        |
-| ------------------------------------ | ----------------------------------------------------------------- |
-| See every draft invoice              | View invoices and draft invoices, or any draft invoice permission |
-| Release a pre-bill for draft invoice | Release prebills                                                  |
-| Issue draft invoices                 | Issue draft invoices                                              |
-| Record or undo an approval           | Record draft approvals                                            |
-| Cancel drafts and adjust             | Cancel draft invoices                                             |
+| Action                                | Permission                                                        |
+| ------------------------------------- | ----------------------------------------------------------------- |
+| See every draft invoice               | View invoices and draft invoices, or any draft invoice permission |
+| Release a pre-bill for draft invoice  | Release prebills                                                  |
+| Issue draft invoices                  | Issue draft invoices                                              |
+| Record or undo an approval            | Record draft approvals                                            |
+| Issue the invoices of draft invoices  | Issue invoices                                                    |
+| Issue anyway, without client approval | Issue invoices and Issue invoices from unapproved draft invoices  |
+| Cancel drafts and adjust              | Cancel draft invoices                                             |
 
 Without these, you see the drafts of the pre-bills you review, or of which you're the billing attorney.
