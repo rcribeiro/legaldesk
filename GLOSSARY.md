@@ -689,7 +689,7 @@ How an **Invoice**'s due date is computed from its issue date: days after issue 
 _Avoid_: Prazo (that is a **Deadline**), vencimento (the date, not the rule), condição de pagamento (the payment method)
 
 **Invoice Template** (pt-BR: Modelo de fatura; es: Modelo de factura):
-The layout an **Invoice** and its **Draft Invoice** are printed with: a Telerik Reporting report per language, with optional time detail and cover letter, bound only to the **Invoice Print Model**, never to SQL. Chosen on the **Billing Arrangement**, overridable per **Payor** and per **Pre-bill Batch** Edited by Tenant administrators in the embedded report designer as a draft that is then published; only the published version prints (LegalDesk 12 "Tipo de relatório").
+The layout an **Invoice** and its **Draft Invoice** are printed with: a Telerik Reporting report per language, with optional time detail and cover letter, bound only to the **Invoice Print Model**, never to SQL. Chosen on the **Billing Arrangement**, overridable per **Payor** and per **Pre-bill Batch**. Edited by Tenant administrators in the embedded report designer as a draft that is then published; only the published version prints (LegalDesk 12 "Tipo de relatório").
 _Avoid_: Layout (a screen arrangement), relatório (unqualified), report
 
 **Invoice Print Model** (internal; pt-BR UI: Dados da fatura para impressão; es UI: Datos de la factura para impresión):
