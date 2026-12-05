@@ -38,7 +38,12 @@ public sealed class MatterReviewer
         Guid matterId, Guid professionalId, int position, string user, DateTimeOffset now, string? legacySource = null, string? legacyId = null) =>
         new()
         {
-            MatterId = matterId, ProfessionalId = professionalId, Position = position, AddedBy = user, AddedAt = now, LegacySource = legacySource,
+            MatterId = matterId,
+            ProfessionalId = professionalId,
+            Position = position,
+            AddedBy = user,
+            AddedAt = now,
+            LegacySource = legacySource,
             LegacyId = legacyId,
         };
 

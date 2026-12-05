@@ -80,8 +80,7 @@ public sealed class OtherReviewersApiTests(DatabaseFixture database)
         m1 = await JsonAsync(await api.PutAsJsonAsync($"/api/matters/{m1["id"]}", Edit(m1, new[] { bruno, elisa }), ct), ct);
         Assert.Equal(["BF", "EF"], (await JsonAsync(await api.GetAsync($"/api/matters/{m1["id"]}", ct), ct))["otherReviewers"]!.AsArray().Select(r => (string)r!["initials"]!));
         m1 = await JsonAsync(await api.PutAsJsonAsync($"/api/matters/{m1["id"]}", Edit(m1, new[] { elisa, bruno }), ct), ct);
-        var listed = (await JsonAsync(await api.GetAsync($"/api/matters?f=reviewerAny:in:{bruno}", ct), ct))["items"]!.AsArray().Single()!;
-        Assert.Equal(["EF", "BF"], listed["otherReviewers"]!.AsArray().Select(r => (string)r!["initials"]!));
+        Assert.Contains("Elisa Fictícia; Bruno Fictício", await api.ExportStringAsync("matters", $"f=reviewerAny:in:{bruno}", ct), StringComparison.Ordinal);
         await using (var ordered = factory.Services.CreateTenantScope("other_reviewers"))
         {
             var m1Route = (await ordered.ServiceProvider.GetRequiredService<IMatterDirectory>().ReviewersAsync([Guid.Parse((string)m1["id"]!)], ct)).Single().Value;
