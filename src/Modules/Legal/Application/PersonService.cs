@@ -358,6 +358,7 @@ internal sealed class MatterDirectory(LegalDbContext db) : IMatterDirectory
         foreach (var chunk in matterIds.Distinct().Chunk(500)) // Oracle allows at most 1,000 values in an IN list
         {
             var others = (await db.MatterReviewers.AsNoTracking().Where(r => chunk.Contains(r.MatterId))
+                .OrderBy(r => r.MatterId).ThenBy(r => r.Position).ThenBy(r => r.ProfessionalId) // the stored order (prebill-review.md §3.2)
                 .Select(r => new { r.MatterId, r.ProfessionalId }).ToListAsync(ct)).ToLookup(r => r.MatterId, r => r.ProfessionalId);
             foreach (var m in await db.Matters.AsNoTracking().Where(m => chunk.Contains(m.Id))
                 .Select(m => new { m.Id, m.Code, m.ClientId, m.ResponsiblePartnerId, m.ReviewerProfessionalId }).ToListAsync(ct))

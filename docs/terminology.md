@@ -305,6 +305,9 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | Cancel pre-bill | Cancelar pré-fatura | Cancelar prefactura | Permission `prebills.cancel` (ADR-0055). |
 | Forward / recall / return to review | Encaminhar / Recolher / Retornar à revisão | Enviar / retirar / devolver a revisión | |
 | Section reviewer (pre-bill) | Revisor do caso na pré-fatura (LD12 "Revisor") | Revisor del asunto en la prefactura | Glossary **Section Reviewer** (ADR-0057). en UI: *Matter reviewer* on the prebill screens. |
+| Pre-bill reviewers (arrangement) | Revisores da pré-fatura (aba Revisão da regra) | Revisores de la prefactura | Glossary **Pre-bill Reviewers** (ADR-0060). en UI: *Prebill reviewers*. |
+| Default prebill reviewer | Revisor padrão de pré-faturas | Revisor predeterminado de prefacturas | Glossary **Default Pre-bill Reviewer** (ADR-0060); a Tenant Setting. |
+| Reviewer origin | Origem do revisor («pelo revisor do caso», «pela regra», «pelo sócio do cliente», «pelo padrão do escritório») | Origen del revisor («por el revisor del asunto», «por el acuerdo», «por el socio del cliente», «por el predeterminado del estudio») | Glossary **Reviewer Origin** (ADR-0060). en: «from the matter», «from the parent matter», «from the arrangement», «from the client's attorney», «firm default». |
 | Section states | Pendente / Em revisão / Devolvida / Concluída / Concluída com restrições | Pendiente / En revisión / Devuelta / Concluida / Concluida con restricciones | en: Not started / In review / Returned / Done / Done with exceptions. |
 | Edit total | Editar total (LD12 "Alterar total do caso / da pré-fatura") | Ajustar total | Glossary **Edit Total**. en: *Adjust total* (proposal; not yet checked against a North American prebill product). |
 | Defer | Acumular (LD12 "Acumular lançamento") | Diferir | Glossary **Defer**. en: *Hold for later* (proposal, unverified); avoid *accumulate*. |

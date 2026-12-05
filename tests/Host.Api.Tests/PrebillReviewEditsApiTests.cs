@@ -879,8 +879,9 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
             clientId = client,
             title = "Tributário Fictício",
             openedOn = "2026-01-05",
-            responsiblePartnerId = marina,
-            reviewerProfessionalId = bruno,
+            // Flow (Matter Reviewer, Responsible Partner, Other Reviewers; owner decision 2026-12-05): Marina → Bruno → (Xavier) → Carla.
+            responsiblePartnerId = bruno,
+            reviewerProfessionalId = marina,
             otherReviewerIds = new[] { xavier, carla },
         }, ct), ct);
         var activity = await Id(api.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct), ct);

@@ -64,9 +64,9 @@
             "es": "Otros revisores"
           },
           "body": {
-            "pt-BR": "Outros profissionais que revisam as horas do caso, além do sócio responsável e do revisor do caso.",
-            "en": "Other timekeepers who review the matter's time, besides the responsible attorney and the matter reviewer.",
-            "es": "Otros profesionales que revisan las horas del asunto, además del socio responsable y el revisor del asunto."
+            "pt-BR": "Outros profissionais que revisam as horas do caso, além do sócio responsável e do revisor do caso. A ordem conta na pré-fatura: use ↑ e ↓ para mudá-la.",
+            "en": "Other timekeepers who review the matter's time, besides the responsible attorney and the matter reviewer. The order counts on pre-bills: use ↑ and ↓ to change it.",
+            "es": "Otros profesionales que revisan las horas del asunto, además del socio responsable y el revisor del asunto. El orden cuenta en la prefactura: usa ↑ y ↓ para cambiarlo."
           }
         },
         {

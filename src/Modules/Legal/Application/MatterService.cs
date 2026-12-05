@@ -287,15 +287,16 @@ internal sealed partial class MatterService(
 
         var ids = items.Select(i => i.Id).ToList();
         var rows = await db.MatterReviewers.AsNoTracking().Where(r => ids.Contains(r.MatterId))
+            .OrderBy(r => r.MatterId).ThenBy(r => r.Position).ThenBy(r => r.ProfessionalId)
             .Select(r => new { r.MatterId, r.ProfessionalId }).ToListAsync(ct);
         var people = await professionals.GetAsync(rows.Select(r => r.ProfessionalId).Distinct().ToList(), clock.Today, ct);
         var byMatter = rows.ToLookup(r => r.MatterId, r => r.ProfessionalId);
         return items.Select(i => i with { OtherReviewers = OtherReviewerRefs(byMatter[i.Id], people) }).ToList();
     }
 
-    /// <summary>The Other Reviewers' names, sorted by initials.</summary>
+    /// <summary>The Other Reviewers' names, in their stored order (the order a Pre-bill's reviewer flow follows).</summary>
     private static List<ProfessionalRef> OtherReviewerRefs(IEnumerable<Guid> ids, IReadOnlyDictionary<Guid, ProfessionalSummary> people) =>
-        ids.Select(id => ProfessionalRef.Of(id, people)).OfType<ProfessionalRef>().OrderBy(p => p.Initials, StringComparer.Ordinal).ToList();
+        ids.Select(id => ProfessionalRef.Of(id, people)).OfType<ProfessionalRef>().ToList();
 
     private static readonly Expression<Func<Matter, MatterListItem>> ToListItem = m => new MatterListItem(
         m.Id, m.Code, m.Number, m.Title, m.ClientId, m.Client.Code, m.Client.Person.Name, m.Status, m.Active,
@@ -366,7 +367,7 @@ internal sealed partial class MatterService(
     {
         var people = await professionals.GetAsync(
             new[] { m.ResponsiblePartnerId, m.RequestingProfessionalId, m.OriginatingProfessionalId, m.ReviewerProfessionalId }.OfType<Guid>()
-                .Concat(m.OtherReviewers.Select(r => r.ProfessionalId)).ToList(), clock.Today, ct);
+                .Concat(m.OtherReviewerIdsInOrder()).ToList(), clock.Today, ct);
         async Task<EntryRef?> Entry(ReferenceList list, Guid? id) => id is { } i
             ? await ReferenceListDirectory.Entries(db, list).Where(e => e.Id == i).Select(e => new EntryRef(e.Id, e.Code, e.Name, e.NameEn, e.NameEs)).FirstOrDefaultAsync(ct)
             : null;
@@ -375,7 +376,7 @@ internal sealed partial class MatterService(
             ProfessionalRef.Of(m.OriginatingProfessionalId, people), ProfessionalRef.Of(m.ReviewerProfessionalId, people),
             await Entry(ReferenceList.Office, m.OfficeId), await Entry(ReferenceList.PracticeArea, m.PracticeAreaId),
             await Entry(ReferenceList.PracticeSubarea, m.PracticeSubareaId),
-            OtherReviewerRefs(m.OtherReviewers.Select(r => r.ProfessionalId), people));
+            OtherReviewerRefs(m.OtherReviewerIdsInOrder(), people));
     }
 
     public async Task<Outcome<Matter>> CreateAsync(Guid clientId, MatterData data, Actor actor, CancellationToken ct, string? typedNumber = null)
@@ -480,7 +481,7 @@ internal sealed partial class MatterService(
         if (!othersSent)
         {
             // Left out: kept, without the Responsible Partner or Matter Reviewer if one of them became that (Matter.SetOtherReviewers).
-            data = data with { OtherReviewerIds = matter.OtherReviewers.Select(r => r.ProfessionalId).ToList() };
+            data = data with { OtherReviewerIds = matter.OtherReviewerIdsInOrder() };
         }
 
         if (matter.Version != version)
@@ -740,7 +741,7 @@ internal sealed partial class MatterService(
         return problems;
     }
 
-    /// <summary>What the Matter review route reads from a Matter, as one comparable text.</summary>
+    /// <summary>What the Matter review route reads from a Matter, as one comparable text (it ignores the Other Reviewers' order).</summary>
     private static string RouteKey(Matter m) =>
         $"{m.ResponsiblePartnerId}|{m.ReviewerProfessionalId}|{string.Join(",", m.OtherReviewers.Select(r => r.ProfessionalId).Order())}|{m.Code}|{m.ClientId}";
 

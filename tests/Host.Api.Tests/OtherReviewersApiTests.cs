@@ -5,6 +5,7 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -73,7 +74,19 @@ public sealed class OtherReviewersApiTests(DatabaseFixture database)
             await ProblemAsync(await api.PutAsJsonAsync($"/api/matters/{m1["id"]}", Edit(m1, Enumerable.Range(0, 21).Select(_ => Guid.NewGuid()).ToArray()), ct), ct));
         Assert.Equal("otherReviewerIds:not-found", await ProblemAsync(await api.PutAsJsonAsync($"/api/matters/{m1["id"]}", Edit(m1, new[] { Guid.NewGuid() }), ct), ct));
         m1 = await JsonAsync(await api.PutAsJsonAsync($"/api/matters/{m1["id"]}", Edit(m1, new[] { elisa, bruno }), ct), ct);
-        Assert.Equal(["BF", "EF"], m1["otherReviewers"]!.AsArray().Select(r => (string)r!["initials"]!));
+        Assert.Equal(["EF", "BF"], m1["otherReviewers"]!.AsArray().Select(r => (string)r!["initials"]!)); // in the order sent, not by name
+
+        // Reordering is a save with the same people in another order (prebill-review.md §3.2: the flow follows it); the list shows it.
+        m1 = await JsonAsync(await api.PutAsJsonAsync($"/api/matters/{m1["id"]}", Edit(m1, new[] { bruno, elisa }), ct), ct);
+        Assert.Equal(["BF", "EF"], (await JsonAsync(await api.GetAsync($"/api/matters/{m1["id"]}", ct), ct))["otherReviewers"]!.AsArray().Select(r => (string)r!["initials"]!));
+        m1 = await JsonAsync(await api.PutAsJsonAsync($"/api/matters/{m1["id"]}", Edit(m1, new[] { elisa, bruno }), ct), ct);
+        var listed = (await JsonAsync(await api.GetAsync($"/api/matters?f=reviewerAny:in:{bruno}", ct), ct))["items"]!.AsArray().Single()!;
+        Assert.Equal(["EF", "BF"], listed["otherReviewers"]!.AsArray().Select(r => (string)r!["initials"]!));
+        await using (var ordered = factory.Services.CreateTenantScope("other_reviewers"))
+        {
+            var m1Route = (await ordered.ServiceProvider.GetRequiredService<IMatterDirectory>().ReviewersAsync([Guid.Parse((string)m1["id"]!)], ct)).Single().Value;
+            Assert.Equal([Guid.Parse(elisa), Guid.Parse(bruno)], m1Route.OtherReviewerIds);
+        }
 
         // Left out of a PUT: kept. An empty list clears them; a GET shows what is saved.
         m1 = await JsonAsync(await api.PutAsJsonAsync($"/api/matters/{m1["id"]}", Edit(m1, null), ct), ct);
@@ -112,6 +125,34 @@ public sealed class OtherReviewersApiTests(DatabaseFixture database)
         Assert.Equal((MatterReviewRole?)MatterReviewRole.Responsible, route.RoleOf(Guid.Parse(diego)));
         Assert.Null(route.RoleOf(Guid.Parse(elisa)));
         Assert.Equal([MatterReviewRole.Responsible, MatterReviewRole.Other], route.Route().Select(r => r.Role));
+
+        // The Pre-load keeps the legacy order (ORDEM_REVISAO, then the legacy id), and rows added here follow the migrated ones;
+        // a rerun with another legacy order reorders them.
+        var legal = tenant.ServiceProvider.GetRequiredService<LegalDesk.Modules.Legal.Infrastructure.LegalDbContext>();
+        var m2Id = Guid.Parse((string)m2["id"]!);
+        async Task<IReadOnlyList<Guid>> MigratedAsync(params (string Id, string Legacy)[] rows)
+        {
+            var tracked = await legal.Matters.Include(m => m.OtherReviewers).SingleAsync(m => m.Id == m2Id, ct);
+            tracked.ApplyLegacyReviewers(rows.Select(r => (Guid.Parse(r.Id), r.Legacy)).ToList(), "ldesk.cad_caso_revisores", "migration", DateTimeOffset.UtcNow);
+            await legal.SaveChangesAsync(ct);
+            legal.ChangeTracker.Clear();
+            return (await tenant.ServiceProvider.GetRequiredService<IMatterDirectory>().ReviewersAsync([m2Id], ct))[m2Id].OtherReviewerIds;
+        }
+
+        Assert.Equal([Guid.Parse(bruno), Guid.Parse(elisa), Guid.Parse(carla)], await MigratedAsync((bruno, "rev-b"), (elisa, "rev-e")));
+        Assert.Equal([Guid.Parse(elisa), Guid.Parse(bruno), Guid.Parse(carla)], await MigratedAsync((elisa, "rev-e"), (bruno, "rev-b")));
+        Assert.Equal([Guid.Parse(bruno), Guid.Parse(carla)], await MigratedAsync((bruno, "rev-b")));
+    }
+
+    [Fact]
+    public void A_Pre_bill_flow_puts_the_Matter_Reviewer_first_then_the_Responsible_Partner_then_the_Other_Reviewers_in_order()
+    {
+        // Owner decision 2026-12-05, Q1 (SISJURI NVL(revisor, socio_responsavel)); each Professional once.
+        Guid rp = Guid.NewGuid(), reviewer = Guid.NewGuid(), first = Guid.NewGuid(), second = Guid.NewGuid();
+        var route = new MatterReviewers(Guid.NewGuid(), "0001", Guid.NewGuid(), rp, reviewer, [second, first, rp, second]);
+        Assert.Equal([reviewer, rp, second, first], route.PrebillFlowOrder());
+        Assert.Equal([rp, second, first], (route with { ReviewerProfessionalId = null }).PrebillFlowOrder());
+        Assert.Equal([rp, second, first], (route with { ReviewerProfessionalId = rp }).PrebillFlowOrder());
     }
 
     private static async Task<string> ProfessionalAsync(HttpClient api, string category, string initials, string name, string cpf, bool partner, CancellationToken ct)

@@ -637,8 +637,20 @@ The set of billable time, expenses and fees of the **Matters** of one **Billing 
 _Avoid_: Pre-invoice (a calque of Pré-fatura; North American legal billing says prebill), Minuta, draft invoice, pro-forma
 
 **Section Reviewer** (pt-BR: Revisor do caso na pré-fatura; es: Revisor del asunto en la prefactura; English UI: Matter reviewer):
-The **Professional** reviewing one **Matter**'s section of a **Pre-bill**: the current step of an ordered reviewer flow taken from the Matter's route at generation (only Professionals whose User may review Pre-bills, Permission `prebills.review-own` or `prebills.review-edit`), which can be passed on, delegated, taken over or sent for a second review. Concluding every section makes the Pre-bill *Revisada* (LegalDesk 12 `FAT_PREFATURA_REVISORES`; ADR-0057).
+The **Professional** reviewing one **Matter**'s section of a **Pre-bill**: the current step of an ordered reviewer flow taken at generation from the Matter's route (Matter Reviewer, Responsible Partner, Other Reviewers in their order) or, when it gives nobody who may review, from the next **Reviewer Origin** (only Professionals whose User may review Pre-bills, Permission `prebills.review-own` or `prebills.review-edit`), which can be passed on, delegated, taken over or sent for a second review. Concluding every section makes the Pre-bill *Revisada* (LegalDesk 12 `FAT_PREFATURA_REVISORES`; ADR-0057).
 _Avoid_: Matter Reviewer (the Matter's field, which seeds it), revisor (unqualified), approver
+
+**Reviewer Origin** (pt-BR: Origem do revisor; es: Origen del revisor):
+Where a **Pre-bill** section's reviewer flow came from at generation: the **Matter**'s route, its parent Matter's route, the **Billing Arrangement**'s **Pre-bill Reviewers**, the Client's **Responsible Partner**, the **Default Pre-bill Reviewer**, or none (*Sem revisor*). The first that gives someone who may review is used (ADR-0060).
+_Avoid_: reviewer source, fallback
+
+**Pre-bill Reviewers** (pt-BR: Revisores da pré-fatura; es: Revisores de la prefactura; English UI: Pre-bill reviewers):
+The ordered list of **Professionals** on a **Billing Arrangement** who review a section of its **Pre-bill** whose **Matter** route gives nobody who may review; it replaces the route, it is not a final sign-off (ADR-0060).
+_Avoid_: arrangement reviewers, billing partner (LegalDesk 12's `ID_PROFISSIONAL_RESP` only seeds it), approvers
+
+**Default Pre-bill Reviewer** (pt-BR: Revisor padrão de pré-faturas; es: Revisor predeterminado de prefacturas; English UI: Default prebill reviewer):
+The **Professional**, a **Tenant Setting**, who reviews a **Pre-bill** section when nothing before it in the **Reviewer Origin** order gives someone who may review. Required before the first **Pre-bill Batch** (ADR-0060).
+_Avoid_: firm reviewer, fallback reviewer
 
 **Edit Total** (pt-BR: Editar total; es: Ajustar total; English UI: Adjust total):
 Typing the amount a **Pre-bill** line, Matter section, Professional's work or the whole Pre-bill should come to; the platform spreads the difference over the lines' **Billable Time** in proportion to their value, rounded to the **Billing Increment**, leaving protected Activity Types alone (LegalDesk 12 "Alterar total do caso"; `docs/specs/prebill-review.md`).

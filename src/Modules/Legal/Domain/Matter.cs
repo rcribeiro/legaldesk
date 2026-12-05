@@ -195,31 +195,67 @@ public sealed class Matter : IVersioned
         UpdatedAt = now;
     }
 
+    /// <summary>The Other Reviewers' Professionals in their stored order (<see cref="MatterReviewer.Position"/>, then id).</summary>
+    public IReadOnlyList<Guid> OtherReviewerIdsInOrder() =>
+        otherReviewers.OrderBy(r => r.Position).ThenBy(r => r.ProfessionalId).Select(r => r.ProfessionalId).ToList();
+
     /// <summary>
-    /// Replaces the Other Reviewers with <paramref name="ids"/> (already validated; the Responsible Partner and the Matter
-    /// Reviewer are left out): kept ones keep who added them and when.
+    /// Replaces the Other Reviewers with <paramref name="ids"/>, in that order (already validated; the Responsible Partner and the
+    /// Matter Reviewer are left out): kept ones keep who added them and when, and take their new position.
     /// </summary>
     internal void SetOtherReviewers(IEnumerable<Guid> ids, string user, DateTimeOffset now)
     {
         var wanted = ids.Where(id => id != ResponsiblePartnerId && id != ReviewerProfessionalId).Distinct().ToList();
         otherReviewers.RemoveAll(r => !wanted.Contains(r.ProfessionalId));
-        foreach (var id in wanted.Where(id => otherReviewers.All(r => r.ProfessionalId != id)))
+        for (var i = 0; i < wanted.Count; i++)
         {
-            otherReviewers.Add(MatterReviewer.Of(Id, id, user, now));
+            if (otherReviewers.Find(r => r.ProfessionalId == wanted[i]) is { } kept)
+            {
+                if (kept.Position != i)
+                {
+                    kept.MoveTo(i);
+                }
+            }
+            else
+            {
+                otherReviewers.Add(MatterReviewer.Of(Id, wanted[i], i, user, now));
+            }
         }
     }
 
     /// <summary>
-    /// Pre-load only: the migrated Other Reviewers become <paramref name="migrated"/> (by Professional, with the legacy key);
-    /// rows added on the platform are kept.
+    /// Pre-load only: the migrated Other Reviewers become <paramref name="migrated"/>, in that order (the legacy order, by
+    /// Professional, with the legacy key); rows added on the platform are kept, after them, in their own order.
     /// </summary>
     internal void ApplyLegacyReviewers(IReadOnlyList<(Guid ProfessionalId, string LegacyId)> migrated, string source, string user, DateTimeOffset now)
     {
-        migrated = migrated.Where(m => m.ProfessionalId != ResponsiblePartnerId && m.ProfessionalId != ReviewerProfessionalId).ToList();
+        migrated = migrated.Where(m => m.ProfessionalId != ResponsiblePartnerId && m.ProfessionalId != ReviewerProfessionalId)
+            .DistinctBy(m => m.ProfessionalId).ToList();
         otherReviewers.RemoveAll(r => r.LegacySource == source && migrated.All(m => m.ProfessionalId != r.ProfessionalId));
-        foreach (var (professionalId, legacyId) in migrated.Where(m => otherReviewers.All(r => r.ProfessionalId != m.ProfessionalId)))
+        var platformOnes = otherReviewers.Where(r => migrated.All(m => m.ProfessionalId != r.ProfessionalId))
+            .OrderBy(r => r.Position).ThenBy(r => r.ProfessionalId).ToList();
+        for (var i = 0; i < migrated.Count; i++)
         {
-            otherReviewers.Add(MatterReviewer.Of(Id, professionalId, user, now, source, legacyId));
+            var (professionalId, legacyId) = migrated[i];
+            if (otherReviewers.Find(r => r.ProfessionalId == professionalId) is { } kept)
+            {
+                if (kept.Position != i)
+                {
+                    kept.MoveTo(i);
+                }
+            }
+            else
+            {
+                otherReviewers.Add(MatterReviewer.Of(Id, professionalId, i, user, now, source, legacyId));
+            }
+        }
+
+        for (var i = 0; i < platformOnes.Count; i++)
+        {
+            if (platformOnes[i].Position != migrated.Count + i)
+            {
+                platformOnes[i].MoveTo(migrated.Count + i);
+            }
         }
     }
 
