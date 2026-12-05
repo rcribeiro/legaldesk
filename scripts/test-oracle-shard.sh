@@ -29,7 +29,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-SHARDS=8          # keep in sync with the backend-oracle matrix (and the Pre-load step's shard) in .github/workflows/ci.yml
+# TEST_DB=postgres runs the same packing against PostgreSQL (`make test-shard`): the Oracle timings are only weights there,
+# since PostgreSQL's per-class times keep roughly the same proportions, so a PostgreSQL shard runs about a third of the work.
+TEST_DB=${TEST_DB:-oracle}
+if [[ "$TEST_DB" == postgres ]]; then
+  SHARDS=3        # keep in sync with the backend-postgres matrix in .github/workflows/ci.yml
+  LABEL=pg
+else
+  SHARDS=8        # keep in sync with the backend-oracle matrix (and the Pre-load step's shard) in .github/workflows/ci.yml
+  LABEL=oracle
+fi
 WARN_MINUTES=22   # a shard's tests past this: refresh the timings file (or add a shard); the CI step's timeout is 34
 TIMINGS=scripts/oracle-shard-timings.tsv
 HOST=Host.Api.Tests  # its rows are the bare class name
@@ -134,8 +143,8 @@ report_times() {
 run_shard() {
   local shard=$1; shift
   [[ "$shard" =~ ^[0-9]+$ ]] && ((shard >= 1 && shard <= SHARDS)) || { echo "unknown shard $shard (1..$SHARDS)" >&2; exit 2; }
-  export LEGALDESK_TEST_DATABASE=oracle
-  local results="$PWD/TestResults/oracle-shard-$shard" status=0 start=$SECONDS
+  [[ "$TEST_DB" == oracle ]] && export LEGALDESK_TEST_DATABASE=oracle
+  local results="$PWD/TestResults/$LABEL-shard-$shard" status=0 start=$SECONDS
   rm -rf "$results"; mkdir -p "$results"
 
   local packing host=() mig=()
@@ -160,18 +169,19 @@ run_shard() {
     echo "$(date -u +%H:%M:%S) tests/$p starts ($((${#f[@]} / 2)) classes)"
     # The Pre-load tests read the synthetic legacy Oracle (LEGALDESK_TEST_LEGACY=1); Host.Api.Tests runs without it.
     envs=()
-    [[ "$p" == "$MIG" ]] && envs=(LEGALDESK_TEST_LEGACY=1)
-    env "${envs[@]}" dotnet test --project "tests/$p" "${f[@]}" \
+    [[ "$p" == "$MIG" && "$TEST_DB" == oracle ]] && envs=(LEGALDESK_TEST_LEGACY=1)
+    env ${envs[@]+"${envs[@]}"} dotnet test --project "tests/$p" "${f[@]}" \
       --results-directory "$results" --report-xunit-xml --report-xunit-xml-filename "$p.xml" "${diagnose[@]}" "$@" || status=1
     echo "$(date -u +%H:%M:%S) tests/$p ends"
   done
   if ((shard == SHARDS)); then
     echo "Shard $shard also runs every other test project."
+    local legacy=(); [[ "$TEST_DB" == oracle ]] && legacy=(LEGALDESK_TEST_LEGACY=1)
     for p in tests/*/*.csproj; do
       d=$(dirname "$p")
       [[ "$d" == "tests/$HOST" || "$d" == "tests/$MIG" || "$d" == tests/TestSupport ]] && continue
       echo "$(date -u +%H:%M:%S) $d starts"
-      LEGALDESK_TEST_LEGACY=1 dotnet test --project "$d" --results-directory "$results" \
+      env ${legacy[@]+"${legacy[@]}"} dotnet test --project "$d" --results-directory "$results" \
         --report-xunit-xml --report-xunit-xml-filename "$(basename "$d").xml" "${diagnose[@]}" "$@" || status=1
       echo "$(date -u +%H:%M:%S) $d ends"
     done
@@ -186,7 +196,7 @@ run_shard() {
   fi
   echo "Shard $shard took $minutes min (warning past $WARN_MINUTES)."
   if ((minutes > WARN_MINUTES)); then
-    echo "::warning title=Oracle shard $shard took $minutes min::Refresh $TIMINGS from recent runs' oracle-timings-* artifacts (scripts/test-oracle-shard.sh timings), or raise SHARDS."
+    echo "::warning title=$TEST_DB shard $shard took $minutes min::Refresh $TIMINGS from recent runs' oracle-timings-* artifacts (scripts/test-oracle-shard.sh timings), or raise SHARDS."
   fi
   return $status
 }

@@ -43,7 +43,7 @@ BUILD_SERVERS_DOWN = true
 endif
 DOTNET = $(TOOL) env $(DEV_ENV) dotnet
 
-.PHONY: test-oracle-shard help up preview realm-sync down logs build test test-performance lint format seed seed-volume migrate e2e reset legacy legacy-structure legacy-settings
+.PHONY: test-shard test-web test-oracle-shard help up preview realm-sync down logs build test test-performance lint format seed seed-volume migrate e2e reset legacy legacy-structure legacy-settings
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -93,7 +93,13 @@ build: web/node_modules ## Build backend and web
 
 test: web/node_modules ## Run backend tests (xUnit + Testcontainers) and web unit tests
 	$(TEST_BUILD) $(DOTNET) test --solution LegalDesk.sln $(TEST_NO_BUILD); rc=$$?; $(BUILD_SERVERS_DOWN); exit $$rc
+	$(MAKE) test-web
+
+test-web: web/node_modules ## Run the web unit tests only
 	$(TOOL) npm --prefix web test
+
+test-shard: ## One PostgreSQL backend shard as CI runs it: SHARD=1..3 (same packing as the Oracle shards, 3 adds the other projects; SHARD=plan shows it)
+	$(TOOL) env $(DEV_ENV) TEST_DB=postgres bash scripts/test-oracle-shard.sh $(SHARD); rc=$$?; $(BUILD_SERVERS_DOWN); exit $$rc
 
 test-oracle: ## Run backend tests on Oracle Database Free instead of PostgreSQL (ADR-0026; first run pulls a large image)
 	@# One test project at a time: each starts its own Oracle (the Pre-load tests start two), and several at once

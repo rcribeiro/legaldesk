@@ -3,10 +3,10 @@
 #   commit is always tested in full, and it contains the cancelled ones.
 # - "Feature Guides" always runs and also classifies the PR's files (merge commit vs its base):
 #     docs only (docs/**, *.md outside web/)       -> guide check only; the other jobs are skipped
-#     web/**                                       -> + make lint test e2e
-#     src/**, tests/**, infra/**, *.props, sln,    -> + make lint test e2e and the Oracle job
+#     web/**                                       -> + make lint test e2e (lint, web unit tests, e2e; no backend tests)
+#     src/**, tests/**, infra/**, *.props, sln,    -> + make lint test e2e, the PostgreSQL and the Oracle shards
 #     global.json, .config/**, Makefile, compose.yaml, .github/workflows/**
-#     anything else                                -> + make lint test e2e (when in doubt, test)
+#     anything else                                -> + make lint test e2e and the backend shards (when in doubt, test)
 #   Pushes to main always run every job. A job skipped by `if:` reports Success, so the same check
 #   names can be required by branch protection.
 # - NuGet packages and Playwright's Chromium are cached (saved from main only, restored everywhere);
@@ -62,7 +62,7 @@ jobs:
                 docs/* | *.md) ;;
                 src/* | tests/* | infra/* | Directory.*.props | global.json | LegalDesk.sln | .config/* | Makefile | compose.yaml | .github/workflows/*)
                   code=true backend=true ;;
-                *) code=true ;;
+                *) code=true backend=true ;;
               esac
             done <<< "$changed"
             echo "$changed"
@@ -83,9 +83,9 @@ jobs:
     needs: feature-guides
     if: ${{ !cancelled() && needs.feature-guides.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
-    # Lint ~3 min + PostgreSQL tests ~20 min + stack ~2 min + e2e ~5 min reached 30 on 2026-12-02,
-    # cancelling e2e on every PR. Next step when this gets close again: shard the PostgreSQL tests.
-    timeout-minutes: 45
+    # Lint + web unit tests + stack + e2e. The PostgreSQL backend tests run in the backend-postgres shards below, in
+    # parallel (unsharded, lint + tests + e2e passed 45 minutes on 2026-12-03 and cancelled e2e on every PR).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -141,8 +141,8 @@ jobs:
       - name: Lint
         run: make lint
 
-      - name: Test (xUnit + Testcontainers)
-        run: make test
+      - name: Web unit tests
+        run: make test-web
 
       - name: Wait for the background image pull and Playwright install
         run: |
@@ -194,6 +194,51 @@ jobs:
             compose-logs
             web/playwright-report
             web/test-results
+          retention-days: 7
+
+  backend-postgres:
+    # Three shards in parallel with the same packing as the Oracle ones (scripts/test-oracle-shard.sh with TEST_DB=postgres;
+    # `make test-shard SHARD=n` runs one locally; the Oracle timings file only weights the classes). The last shard also runs
+    # every other test project. `make test` still runs everything in one go.
+    name: Backend tests on PostgreSQL (shard ${{ matrix.shard }})
+    needs: feature-guides
+    if: ${{ !cancelled() && needs.feature-guides.outputs.backend == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3] # SHARDS for TEST_DB=postgres in scripts/test-oracle-shard.sh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore the NuGet cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/nuget
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '.config/dotnet-tools.json', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Build
+        run: dotnet build LegalDesk.sln
+
+      - name: Test on PostgreSQL, shard ${{ matrix.shard }} (xUnit + Testcontainers)
+        timeout-minutes: 20
+        run: make test-shard SHARD=${{ matrix.shard }}
+
+      - name: Upload hang dumps
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pg-hang-${{ matrix.shard }}
+          path: |
+            TestResults/pg-shard-${{ matrix.shard }}/**/*.dmp
+            TestResults/pg-shard-${{ matrix.shard }}/**/*hang*
+          if-no-files-found: ignore
           retention-days: 7
 
   backend-oracle:
