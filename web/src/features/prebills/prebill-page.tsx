@@ -126,7 +126,7 @@ type Message = {
   undoAct?: { eventId: string };
 };
 
-/** The Edit Total dialog open: its scope, its title and what the screen knows of the scope's gross. */
+/** The Edit Total dialog open: its scope and its title (the dialog reads the current total from the server). */
 type EditTotalOpen = { scope: EditTotalScope; title: string };
 
 /**
