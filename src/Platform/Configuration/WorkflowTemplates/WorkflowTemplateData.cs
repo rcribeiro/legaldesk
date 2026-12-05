@@ -49,7 +49,8 @@ public sealed class WorkflowTemplateApplication
     public string? IdempotencyKey { get; private set; }
 
     public static WorkflowTemplateApplication Record(
-        WorkflowTemplate template, string user, DateTimeOffset now, string itemsApplied, string itemsKept, string resultingState, int configurationVersion, string? idempotencyKey) => new()
+        WorkflowTemplate template, string user, DateTimeOffset now, string itemsApplied, string itemsKept, string resultingState, int configurationVersion, string? idempotencyKey,
+        int? interviewVersion = null, string? interviewAnswers = null) => new()
         {
             Id = Guid.CreateVersion7(now),
             TemplateKey = template.Key,
@@ -62,6 +63,8 @@ public sealed class WorkflowTemplateApplication
             ResultingState = resultingState,
             ConfigurationVersion = configurationVersion,
             IdempotencyKey = idempotencyKey,
+            InterviewVersion = interviewVersion,
+            InterviewAnswers = interviewAnswers,
         };
 }
 

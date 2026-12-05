@@ -36,6 +36,9 @@ export function WorkflowTemplateBanner() {
       <Button asChild>
         <Link to="/admin/workflow-template">{m.bannerChoose}</Link>
       </Button>
+      <Button variant="outline" asChild>
+        <Link to="/admin/workflow-template?interview=1">{m.interviewStart}</Link>
+      </Button>
       <Button variant="outline" onClick={() => preferences.set(BANNER_PREFERENCE, "later")}>
         {m.bannerLater}
       </Button>

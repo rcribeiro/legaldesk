@@ -98,6 +98,56 @@ test("first use: Início asks a Tenant Admin how the firm bills, and the banner 
   await expect(page.getByRole("heading", { name: "Modelo de operação", level: 1 })).toBeVisible();
 });
 
+test("the Início banner opens the five questions", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  await page.getByTestId("workflow-template-banner").getByRole("link", { name: "Responder 5 perguntas" }).click();
+  await expect(page.getByRole("dialog", { name: "Como o escritório fatura?" })).toContainText(
+    "Quem gera as pré-faturas?",
+  );
+});
+
+test("Example 16: the five questions suggest Escritório enxuto, and the apply sends the answers, never adjustments", async ({
+  page,
+}) => {
+  await signIn(page, "ana.admin");
+  // The plan and preview are real; the apply and the history after it are answered from the network (see the top of this file).
+  let applied: Record<string, unknown> | null = null;
+  await page.route("**/api/workflow-templates/small-firm/apply", (route) => {
+    applied = route.request().postDataJSON() as Record<string, unknown>;
+    return route.fulfill({
+      json: {
+        applicationId: "0193a000-0000-7000-8000-000000000016",
+        permissionsChanged: 4,
+        profilesChanged: 2,
+        settingsChanged: 0,
+        kept: 0,
+        configurationVersion: 3,
+      },
+    });
+  });
+  await page.goto("/admin/workflow-template");
+  await page.getByRole("button", { name: "Responder 5 perguntas" }).click();
+  const dialog = page.getByRole("dialog", { name: "Como o escritório fatura?" });
+  const answer = async (text: string) => {
+    await dialog.getByRole("radio", { name: text }).check();
+    await dialog.getByRole("button", { name: "Avançar" }).click();
+  };
+  await expect(dialog).toContainText("Pergunta 1 de 5");
+  await answer("Os próprios advogados e sócios");
+  await answer("O advogado ou sócio responsável pelo caso");
+  await answer("Não, quem gera pode dispensar a revisão");
+  await answer("Os sócios");
+  await answer("Não, há equipe financeira");
+  await expect(dialog.getByTestId("interview-summary")).toContainText(/Sugerimos Escritório enxuto com \d+ ajustes/);
+  await dialog.getByRole("button", { name: "Ver prévia" }).click();
+
+  const preview = page.getByRole("dialog", { name: "Aplicar Escritório enxuto" });
+  await expect(preview.getByTestId("preview-counter")).toBeVisible();
+  await preview.getByRole("button", { name: "Aplicar" }).click();
+  await expect(page.getByTestId("result-banner")).toBeVisible();
+  expect(applied).toMatchObject({ answers: { generates: "lawyers", issues: "partners" } });
+});
+
 test("Example 6: without the two Permissions there is no Modelo de operação", async ({ page }) => {
   await signIn(page, "elisa.billingadmin");
   await expect(page.getByRole("link", { name: "Perfis" })).toHaveCount(0);

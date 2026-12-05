@@ -22,6 +22,22 @@ The top of the page says which template is applied, which version, when and by w
 
 On each card, **Who does what** shows the roles for each step, and **See details** opens each role's full list of permissions, with the same names as the Roles page.
 
+## Answering the questions
+
+Not sure which template to choose? Click **Answer 5 questions** (here or in the notice on Home). There are five questions, one at a time:
+
+1. Who generates prebills?
+2. Who reviews each matter's prebill?
+3. Must every prebill be reviewed before invoicing?
+4. Who issues draft invoices and invoices?
+5. Will lawyers and partners also record payments and handle collections?
+
+The first answer picks the template; the others adjust what each role can do. At the end, LegalDesk shows its suggestion (the template and each adjustment, with the role and the permission), and **See preview** opens the usual preview: nothing changes until you apply, and you can uncheck any item.
+
+Some answers take effect only once the matching feature is available; the question says so when that's the case. The same answers always give the same suggestion.
+
+Adjustments that come from your answers are marked as **firm adjustments**: if you later apply the template without answering the questions, they start unchecked and are undone only if you check them. To change an answer, answer the questions again. The history shows the answers of each application.
+
 ## Choosing or switching templates
 
 1. Click **Choose this template** (or **Apply again** on the template already applied).

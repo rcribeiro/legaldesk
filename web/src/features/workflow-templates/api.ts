@@ -89,7 +89,33 @@ export type Application = {
   configurationVersion: number;
   applied: AppliedItem[];
   kept: AppliedItem[];
+  interviewVersion: number | null;
+  interviewAnswers: Record<string, string> | null;
 };
 
 /** A keyset page (ADR-0048), newest first; the count only on the first page. */
 export type ApplicationPage = { items: Application[]; total: number | null; next: string | null; pageSize: number };
+
+/** The interview (docs/specs/workflow-templates.md §3.10): five questions, their answers and, while keys are pending, a note. */
+export type InterviewView = {
+  version: number;
+  questions: {
+    key: string;
+    text: LocalizedText;
+    pendingNote: LocalizedText | null;
+    answers: { key: string; text: LocalizedText; explanation: LocalizedText }[];
+  }[];
+};
+
+export type InterviewAdjustment = {
+  question: string;
+  answer: string;
+  profile: string;
+  add: string[];
+  remove: string[];
+};
+
+export type InterviewPlan = { templateKey: string; permissions: number; adjustments: InterviewAdjustment[] };
+
+/** What the preview and apply carry when the template came from the interview: the answers, never adjustments. */
+export type InterviewAnswers = { version: number; answers: Record<string, string> };

@@ -12,7 +12,18 @@ namespace LegalDesk.Platform.Configuration.WorkflowTemplates;
 
 /// <summary>An apply as the client sends it (docs/specs/workflow-templates.md §3.5).</summary>
 public sealed record ApplyRequest(
-    int? Version, IReadOnlyList<string>? SelectedItemIds, long? AccessGeneration, IReadOnlyDictionary<Guid, int>? ProfileVersions, int? ConfigurationVersion);
+    int? Version, IReadOnlyList<string>? SelectedItemIds, long? AccessGeneration, IReadOnlyDictionary<Guid, int>? ProfileVersions, int? ConfigurationVersion,
+    int? InterviewVersion = null, IReadOnlyDictionary<string, string>? Answers = null);
+
+/// <summary>Interview answers sent with a preview or a plan (docs/specs/workflow-templates.md §3.10). Never adjustments: the server plans.</summary>
+public sealed record InterviewAnswers(int? Version, IReadOnlyDictionary<string, string>? Answers);
+
+/// <summary>The interview as the screen shows it: the questions, each with its answers and, while its keys are pending, its note.</summary>
+public sealed record InterviewView(int Version, IReadOnlyList<InterviewQuestionView> Questions);
+
+public sealed record InterviewQuestionView(string Key, LocalizedText Text, LocalizedText? PendingNote, IReadOnlyList<InterviewAnswerView> Answers);
+
+public sealed record InterviewAnswerView(string Key, LocalizedText Text, LocalizedText Explanation);
 
 public enum ApplyOutcome
 {
@@ -56,7 +67,7 @@ public sealed record TemplatesView(IReadOnlyList<TemplateSummary> Templates, App
 /// </summary>
 internal sealed class WorkflowTemplateService(
     ConfigurationDbContext db, ConfigurationService configuration, ConfigurationValidator validator, IProfileGrants grants,
-    WorkflowTemplateCatalog catalog, TimeProvider clock)
+    WorkflowTemplateCatalog catalog, WorkflowTemplateInterview interview, TimeProvider clock)
 {
     private const int PageSize = 25;
     private const string IdempotencyIndex = "IX_WORKFLOW_TEMPLATE_APPLICATION_IDEMPOTENCY_KEY";
@@ -90,6 +101,63 @@ internal sealed class WorkflowTemplateService(
             ? WorkflowTemplatePlanner.Preview(template, catalog.Centralized, await InputAsync(actor, null, cached: true, ct))
             : null;
 
+    /// <summary>The questions and answers in the three languages; a pending note only while its keys haven't shipped.</summary>
+    public InterviewView Interview() => new(interview.Version, interview.File.Questions.Select(q => new InterviewQuestionView(
+        q.Key, q.Text, WorkflowTemplateInterview.StillPending(q) ? q.PendingNote : null,
+        q.Answers.Select(a => new InterviewAnswerView(a.Key, a.Text, a.Explanation)).ToList())).ToList());
+
+    /// <summary>The template and adjustments the answers give; refused for an old interview version or an unknown answer.</summary>
+    public ApplyResult? Plan(InterviewAnswers request, out InterviewPlan? plan)
+    {
+        plan = null;
+        if (request.Version != interview.Version)
+        {
+            return new(ApplyOutcome.Stale, Message: "A newer version of the questions was released. Answer them again.");
+        }
+
+        plan = interview.Plan(request.Answers, catalog);
+        return plan.Problem is { } problem ? Invalid("answers", "invalid-answer", problem) : null;
+    }
+
+    /// <summary>
+    /// The template as these answers adjust it (or as released, without answers); a refusal when the answers are stale, invalid or point
+    /// to another template.
+    /// </summary>
+    private (WorkflowTemplate? Template, ApplyResult? Refusal) Resolve(WorkflowTemplate template, int? interviewVersion, IReadOnlyDictionary<string, string>? answers)
+    {
+        if (answers is null)
+        {
+            return (template, null);
+        }
+
+        if (Plan(new(interviewVersion, answers), out var plan) is { } refusal)
+        {
+            return (null, refusal);
+        }
+
+        return plan!.TemplateKey == template.Key
+            ? (template.WithAdjustments(plan.Adjustments), null)
+            : (null, Invalid("answers", "invalid-answer", $"These answers choose '{plan.TemplateKey}', not '{template.Key}'."));
+    }
+
+    /// <summary>The preview of a template as the interview's answers adjust it (§3.10).</summary>
+    public async Task<(WorkflowTemplatePreview? Preview, ApplyResult? Refusal)> PreviewAsync(string key, InterviewAnswers request, ProfileGrantsActor actor, CancellationToken ct)
+    {
+        if (catalog.Find(key) is not { } released)
+        {
+            return (null, new(ApplyOutcome.NotFound));
+        }
+
+        var (template, refusal) = Resolve(released, request.Version, request.Answers ?? new Dictionary<string, string>());
+        if (refusal is not null)
+        {
+            return (null, refusal);
+        }
+
+        var input = await InputAsync(actor, null, cached: true, ct) with { FromInterview = true };
+        return (WorkflowTemplatePlanner.Preview(template!, catalog.Centralized, input), null);
+    }
+
     public async Task<ApplyResult> ApplyAsync(string key, ApplyRequest request, ProfileGrantsActor actor, string? idempotencyKey, CancellationToken ct)
     {
         if (catalog.Find(key) is not { } template)
@@ -118,11 +186,20 @@ internal sealed class WorkflowTemplateService(
             return new(ApplyOutcome.Stale, Message: "A newer version of this template was released since the preview.");
         }
 
+        var fromInterview = request.Answers is not null;
+        var (adjusted, refusal) = Resolve(template, request.InterviewVersion, request.Answers);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        template = adjusted!;
+
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var dbTransaction = transaction.GetDbTransaction();
 
         // Recompute the preview from the state read in this transaction: the client sends only the ids it ticked, never items.
-        var input = await InputAsync(actor, dbTransaction, cached: false, ct);
+        var input = await InputAsync(actor, dbTransaction, cached: false, ct) with { FromInterview = fromInterview };
         var preview = WorkflowTemplatePlanner.Preview(template, catalog.Centralized, input);
         var byId = preview.Items.ToDictionary(i => i.Id, StringComparer.Ordinal);
         var selected = (request.SelectedItemIds ?? []).Distinct(StringComparer.Ordinal).ToList();
@@ -187,7 +264,8 @@ internal sealed class WorkflowTemplateService(
         // 4. The application row and the baselines.
         var kept = preview.Items.Where(i => !selected.Contains(i.Id)).ToList();
         var application = WorkflowTemplateApplication.Record(
-            template, actor.Login, now, Serialize(chosen), Serialize(kept), ResultingState(template, input, chosen), configurationVersion, composite);
+            template, actor.Login, now, Serialize(chosen), Serialize(kept), ResultingState(template, input, chosen), configurationVersion, composite,
+            fromInterview ? interview.Version : null, fromInterview ? JsonSerializer.Serialize(request.Answers, ConfigurationDbContext.Json) : null);
         db.Add(application);
         await RecordBaselinesAsync(template, input, kept, application.Id, now, ct);
         try
@@ -276,7 +354,10 @@ internal sealed class WorkflowTemplateService(
                 db.Add(row);
             }
 
-            row.Set(value, BaselineOrigin.Template, now, applicationId);
+            var origin = subject != WorkflowTemplateBaseline.SettingsSubject && template.InterviewItems.Contains((subject, item))
+                ? BaselineOrigin.Interview
+                : BaselineOrigin.Template;
+            row.Set(value, origin, now, applicationId);
         }
 
         foreach (var profile in input.Profiles.Profiles.Where(p => template.Grants.ContainsKey(p.BuiltInKey)))

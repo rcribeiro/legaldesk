@@ -10,7 +10,7 @@ import { Icon } from "@/components/ui/icon";
 import { Notice } from "@/components/ui/notice";
 import { useI18n } from "@/i18n/i18n";
 
-import type { ApplyResult, Preview, PreviewItem, TemplateSummary } from "./api";
+import type { ApplyResult, InterviewAnswers, Preview, PreviewItem, TemplateSummary } from "./api";
 import { useLabels } from "./labels";
 import { workflowTemplateMessages } from "./messages";
 import { initialSelection, selectedIds, toggle } from "./selection";
@@ -26,7 +26,10 @@ export function PreviewDialog({
   onClose,
   onApplied,
   profileName,
+  interview,
 }: {
+  /** The interview's answers, when the template came from it: the server adjusts the preview and the apply from them (§3.10). */
+  interview?: InterviewAnswers;
   template: TemplateSummary;
   onClose: () => void;
   onApplied: (result: ApplyResult) => void;
@@ -46,7 +49,10 @@ export function PreviewDialog({
 
   useEffect(() => {
     const controller = new AbortController();
-    void api.get<Preview>(`/api/workflow-templates/${template.key}/preview`, controller.signal).then((result) => {
+    const request = interview
+      ? api.post<Preview>(`/api/workflow-templates/${template.key}/preview`, interview)
+      : api.get<Preview>(`/api/workflow-templates/${template.key}/preview`, controller.signal);
+    void request.then((result) => {
       if (controller.signal.aborted) return;
       if (!result.ok) return setFailed(true);
       setFailed(false);
@@ -55,7 +61,7 @@ export function PreviewDialog({
       setIdempotencyKey(crypto.randomUUID());
     });
     return () => controller.abort();
-  }, [api, template.key, reload]);
+  }, [api, template.key, reload, interview]);
 
   const items = preview?.items ?? [];
   const byId = new Map(items.map((i) => [i.id, i]));
@@ -93,6 +99,7 @@ export function PreviewDialog({
         accessGeneration: preview.versions.accessGeneration,
         profileVersions: preview.versions.profileVersions,
         configurationVersion: preview.versions.configurationVersion,
+        ...(interview ? { interviewVersion: interview.version, answers: interview.answers } : {}),
       },
       { "Idempotency-Key": idempotencyKey },
     );

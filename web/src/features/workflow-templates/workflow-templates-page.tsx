@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
@@ -8,10 +8,20 @@ import { Icon } from "@/components/ui/icon";
 import { Notice } from "@/components/ui/notice";
 import { Table, Td, Th } from "@/components/ui/table";
 import type { Profile } from "@/features/profiles/api";
+import { useAssistance } from "@/help/assistance-context";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
-import type { Application, ApplicationPage, ApplyResult, TemplateSummary, TemplatesView } from "./api";
+import type {
+  Application,
+  ApplicationPage,
+  ApplyResult,
+  InterviewAnswers,
+  InterviewView,
+  TemplateSummary,
+  TemplatesView,
+} from "./api";
+import { InterviewDialog } from "./interview-dialog";
 import { workflowTemplateMessages } from "./messages";
 import { useLabels } from "./labels";
 import { PreviewDialog } from "./preview-dialog";
@@ -34,6 +44,18 @@ export function WorkflowTemplatesPage() {
   const list = useApi<TemplatesView>(`/api/workflow-templates?r=${refresh}`);
   const profiles = useApi<Profile[]>(`/api/access/profiles?r=${refresh}`);
   const [previewing, setPreviewing] = useState<TemplateSummary | null>(null);
+  // The interview (§3.10): opened from here or from the Início banner (?interview=1); its answers survive closing the dialog.
+  const [params, setParams] = useSearchParams();
+  const [interviewing, setInterviewing] = useState(params.get("interview") === "1");
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [step, setStep] = useState(0);
+  const [fromInterview, setFromInterview] = useState<InterviewAnswers | undefined>(undefined);
+  const interview = useApi<InterviewView>(interviewing ? "/api/workflow-templates/interview" : null);
+  const assistance = useAssistance();
+  const closeInterview = () => {
+    setInterviewing(false);
+    if (params.has("interview")) setParams({}, { replace: true });
+  };
   const [banner, setBanner] = useState<string | null>(null);
 
   const names = new Map(
@@ -46,6 +68,9 @@ export function WorkflowTemplatesPage() {
 
   const onApplied = (result: ApplyResult) => {
     setPreviewing(null);
+    setFromInterview(undefined);
+    setAnswers({});
+    setStep(0);
     setBanner(
       format(m.appliedBanner, {
         n: String(result.permissionsChanged),
@@ -100,6 +125,13 @@ export function WorkflowTemplatesPage() {
         </Notice>
       )}
 
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
+        <span className="mr-auto">{m.interviewIntro}</span>
+        <Button variant="outline" onClick={() => setInterviewing(true)} data-tour="workflow-template-interview">
+          <Icon name="quiz" /> {m.interviewStart}
+        </Button>
+      </div>
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2" data-tour="workflow-template-cards">
         {/* Cards name the Tenant's built-in Profiles: wait for them, so a Profile never reads as deleted while loading. */}
         {(list.status === "loading" || profiles.status === "loading") &&
@@ -115,6 +147,7 @@ export function WorkflowTemplatesPage() {
               profileName={profileName}
               onChoose={() => {
                 setBanner(null);
+                setFromInterview(undefined);
                 setPreviewing(template);
               }}
             />
@@ -123,9 +156,34 @@ export function WorkflowTemplatesPage() {
 
       <History key={refresh} templates={list.status === "ok" ? list.data.templates : []} />
 
+      {interviewing && interview.status === "ok" && list.status === "ok" && (
+        <InterviewDialog
+          interview={interview.data}
+          templates={list.data.templates}
+          answers={answers}
+          onAnswers={setAnswers}
+          step={step}
+          onStep={setStep}
+          onClose={closeInterview}
+          onWhy={() => {
+            closeInterview();
+            assistance.setHelpOpen(true);
+          }}
+          onPreview={(template, request) => {
+            closeInterview();
+            setBanner(null);
+            setFromInterview(request);
+            setPreviewing(template);
+          }}
+          profileName={profileName}
+        />
+      )}
+      {interviewing && interview.status === "error" && <Banner error>{m.loadError}</Banner>}
+
       {previewing && (
         <PreviewDialog
           template={previewing}
+          interview={fromInterview}
           onClose={() => setPreviewing(null)}
           onApplied={onApplied}
           profileName={profileName}
@@ -326,9 +384,13 @@ function HistoryRow({
   format: (text: string, values: Record<string, string>) => string;
   dateTime: (iso: string) => string;
 }) {
-  const { m } = useI18n(workflowTemplateMessages);
+  const { m, text } = useI18n(workflowTemplateMessages);
   const { itemText } = useLabels();
   const [open, setOpen] = useState(false);
+  // The questions, to show the answers in words; read only when an interview application is opened.
+  const interview = useApi<InterviewView>(
+    open && application.interviewAnswers ? "/api/workflow-templates/interview" : null,
+  );
   const list = (items: Application["applied"]) =>
     items.length ? (
       <ul className="list-disc pl-6">
@@ -360,6 +422,19 @@ function HistoryRow({
           {open ? m.historyHideItems : m.historyShowItems}
         </Button>
       </div>
+      {open && application.interviewAnswers && (
+        <p className="text-muted-foreground" data-testid="workflow-template-answers">
+          {m.historyAnswers}:{" "}
+          {Object.entries(application.interviewAnswers)
+            .map(([question, answer]) => {
+              const q =
+                interview.status === "ok" ? interview.data.questions.find((x) => x.key === question) : undefined;
+              const a = q?.answers.find((x) => x.key === answer);
+              return q && a ? `${text(q.text)} ${text(a.text)}` : `${question}: ${answer}`;
+            })
+            .join(" · ")}
+        </p>
+      )}
       {open && (
         <div className="grid gap-2 md:grid-cols-2">
           <div>

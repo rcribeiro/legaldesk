@@ -22,6 +22,22 @@ O cabeçalho da tela diz qual modelo está aplicado, em que versão, quando e po
 
 Em cada cartão, **Quem faz o quê** mostra os perfis de cada passo e **Ver detalhes** abre a lista completa de permissões de cada perfil, com os mesmos nomes da tela de Perfis.
 
+## Responder às perguntas
+
+Não sabe qual modelo escolher? Clique em **Responder 5 perguntas** (aqui ou no aviso do Início). São cinco perguntas, uma por vez:
+
+1. Quem gera as pré-faturas?
+2. Quem revisa a pré-fatura de cada caso?
+3. Toda pré-fatura precisa ser revisada antes da fatura?
+4. Quem emite minutas e faturas?
+5. Os advogados e sócios também vão registrar recebimentos e fazer a cobrança?
+
+A primeira resposta escolhe o modelo; as outras ajustam o que cada perfil pode fazer. No fim, o LegalDesk mostra a sugestão (o modelo e cada ajuste, com o perfil e a permissão) e **Ver prévia** abre a mesma prévia de sempre: nada muda até você aplicar, e você pode desmarcar qualquer item.
+
+Algumas respostas só passam a valer quando a função correspondente estiver disponível; a pergunta avisa quando é o caso. As mesmas respostas dão sempre a mesma sugestão.
+
+Os ajustes vindos das respostas ficam marcados como **ajuste do escritório**: se depois você aplicar o modelo sem responder às perguntas, eles começam desmarcados e só são desfeitos se você marcar. Para mudar uma resposta, responda às perguntas de novo. O histórico mostra as respostas de cada aplicação.
+
 ## Escolher ou trocar o modelo
 
 1. Clique em **Escolher este modelo** (ou **Aplicar de novo**, no modelo já aplicado).

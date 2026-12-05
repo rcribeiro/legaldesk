@@ -16,7 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace LegalDesk.Host.Api.Tests;
 
 /// <summary>
-/// Workflow Templates: preview, apply and their audit (ADR-0059; docs/specs/workflow-templates.md §3.5-§3.6, §5 Examples 1-8, 12-14).
+/// Workflow Templates: preview, apply and their audit (ADR-0059; docs/specs/workflow-templates.md §3.5-§3.6, §5 Examples 1-8, 12-14, 16-18).
 /// Synthetic Tenants and Users only.
 /// </summary>
 public sealed class WorkflowTemplateApiTests(DatabaseFixture database)
@@ -292,6 +292,75 @@ public sealed class WorkflowTemplateApiTests(DatabaseFixture database)
 
     /// <summary>The released version of a template, so the tests don't change when a key ships and the version is raised.</summary>
     private static int Released(string key) => new WorkflowTemplateCatalog(WorkflowTemplateCatalog.EmbeddedFiles()).Find(key)!.Version;
+
+    [Fact]
+    public async Task The_interview_plans_previews_and_applies_its_answers_and_a_plain_template_never_undoes_them()
+    {
+        // Examples 16-18 (docs/specs/workflow-templates.md §3.10).
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new ApiFactory(database);
+        var admin = await StartAsync(factory, "wt_interview", ct);
+        var interview = await WorkGroupTeam.JsonAsync(await admin.GetAsync("/api/workflow-templates/interview", ct), ct);
+        var version = (int)interview["version"]!;
+        Assert.Equal(5, interview["questions"]!.AsArray().Count);
+        object Answers(string q4) => new Dictionary<string, string>
+        {
+            ["generates"] = "lawyers",
+            ["reviews"] = "matter-lawyers",
+            ["reviewRequired"] = "optional",
+            ["issues"] = q4,
+            ["finance"] = "no",
+        };
+
+        // An unknown answer is 422 invalid-answer; an old interview version is 409 stale.
+        var invalid = await admin.PostAsJsonAsync("/api/workflow-templates/interview/plan", new { version, answers = new { generates = "nobody" } }, ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
+        Assert.Contains("invalid-answer", await invalid.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync("/api/workflow-templates/interview/plan", new { version = version + 1, answers = Answers("partners") }, ct)).StatusCode);
+
+        // Example 16: Escritório enxuto with the adjustments that ship today (the lawyer reviews only their Matters and doesn't issue).
+        var plan = await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/workflow-templates/interview/plan", new { version, answers = Answers("partners") }, ct), ct);
+        Assert.Equal((Small, 4), ((string)plan["templateKey"]!, (int)plan["permissions"]!));
+        var preview = await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync($"/api/workflow-templates/{Small}/preview", new { version, answers = Answers("partners") }, ct), ct);
+        var ids = preview["items"]!.AsArray().Select(i => (string)i!["id"]!).ToList();
+        Assert.Contains("grant:lawyer:prebill-batches.run", ids);
+        Assert.DoesNotContain("grant:lawyer:prebills.review-edit", ids);
+        Assert.DoesNotContain("grant:lawyer:draft-invoices.issue", ids);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.PostAsJsonAsync($"/api/workflow-templates/{Centralized}/preview", new { version, answers = Answers("partners") }, ct)).StatusCode);
+
+        // The client never sends adjustments: an extra field is ignored and the server plans from the answers.
+        var body = new Dictionary<string, object?>
+        {
+            ["version"] = (int)preview["templateVersion"]!,
+            ["selectedItemIds"] = Selected(preview),
+            ["accessGeneration"] = (long)preview["versions"]!["accessGeneration"]!,
+            ["profileVersions"] = preview["versions"]!["profileVersions"],
+            ["configurationVersion"] = (int)preview["versions"]!["configurationVersion"]!,
+            ["interviewVersion"] = version,
+            ["answers"] = Answers("partners"),
+            ["adjustments"] = new[] { new { profile = "lawyer", add = new[] { "profiles.manage" } } },
+        };
+        await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync($"/api/workflow-templates/{Small}/apply", body, ct), ct);
+        var lawyer = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!.First(p => (string?)p!["builtInKey"] == BuiltInProfiles.Lawyer)!;
+        var granted = lawyer["permissions"]!.AsArray().Select(p => (string)p!).ToList();
+        Assert.Contains(Permissions.PrebillBatchesRun, granted);
+        Assert.DoesNotContain(Permissions.ProfilesManage, granted);
+        Assert.DoesNotContain(Permissions.DraftInvoicesIssue, granted);
+        var history = await WorkGroupTeam.JsonAsync(await admin.GetAsync("/api/workflow-templates/applications", ct), ct);
+        Assert.Equal(("lawyers", "partners", version), ((string)history["items"]![0]!["interviewAnswers"]!["generates"]!, (string)history["items"]![0]!["interviewAnswers"]!["issues"]!, (int)history["items"]![0]!["interviewVersion"]!));
+
+        // Example 17: the plain template never undoes an answer by default.
+        var plain = await PreviewAsync(admin, Small, ct);
+        var reviewEdit = plain["items"]!.AsArray().Single(i => (string)i!["id"]! == "grant:lawyer:prebills.review-edit")!;
+        Assert.Equal(("Interview", false), ((string)reviewEdit["custom"]!["reason"]!, (bool)reviewEdit["selected"]!));
+
+        // Example 18: answering again with Q4 "lawyers" supersedes the old answer: the issue items are ticked; Q2's item doesn't appear.
+        var again = await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync($"/api/workflow-templates/{Small}/preview", new { version, answers = Answers("lawyers") }, ct), ct);
+        var items = again["items"]!.AsArray();
+        Assert.True((bool)items.Single(i => (string)i!["id"]! == "grant:lawyer:draft-invoices.issue")!["selected"]!);
+        Assert.Null(items.Single(i => (string)i!["id"]! == "grant:lawyer:draft-invoices.issue")!["custom"]);
+        Assert.DoesNotContain(items, i => (string)i!["id"]! == "grant:lawyer:prebills.review-edit");
+    }
 
     private static async Task<HttpClient> StartAsync(WebApplicationFactory<Program> factory, string tenant, CancellationToken ct)
     {
