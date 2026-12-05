@@ -68,7 +68,7 @@ export function WorkflowTemplatesPage() {
       </h1>
       <p className="text-sm text-muted-foreground">{m.intro}</p>
       {banner && <Banner error={false}>{banner}</Banner>}
-      {list.status === "error" && <Banner error>{m.loadError}</Banner>}
+      {(list.status === "error" || profiles.status === "error") && <Banner error>{m.loadError}</Banner>}
 
       <div data-tour="workflow-template-state" data-testid="workflow-template-state">
         {list.status === "loading" && <div className="h-6 w-2/3 animate-pulse rounded bg-muted" />}
@@ -101,9 +101,11 @@ export function WorkflowTemplatesPage() {
       )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2" data-tour="workflow-template-cards">
-        {list.status === "loading" &&
+        {/* Cards name the Tenant's built-in Profiles: wait for them, so a Profile never reads as deleted while loading. */}
+        {(list.status === "loading" || profiles.status === "loading") &&
           [0, 1].map((i) => <div key={i} className="h-56 animate-pulse rounded-lg border bg-muted" />)}
         {list.status === "ok" &&
+          profiles.status === "ok" &&
           list.data.templates.map((template, index) => (
             <TemplateCard
               key={template.key}

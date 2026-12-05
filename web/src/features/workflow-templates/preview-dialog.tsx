@@ -4,6 +4,7 @@ import { useApiClient } from "@/api/http";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { DisabledReason } from "@/components/ui/disabled-reason";
 import { Checkbox } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Notice } from "@/components/ui/notice";
@@ -97,7 +98,7 @@ export function PreviewDialog({
     );
     setBusy(false);
     if (result.ok) return onApplied(result.data);
-    if (result.status === 409) {
+    if (result.status === 409 && result.code === "stale") {
       setMessage({ error: true, text: m.stale });
       setReload((r) => r + 1);
       return;
@@ -163,9 +164,11 @@ export function PreviewDialog({
             {items.length > 0 ? m.cancel : m.close}
           </Button>
           {items.length > 0 && (
-            <Button onClick={() => void apply()} disabled={busy || !preview}>
-              {busy ? m.applying : m.apply}
-            </Button>
+            <DisabledReason reason={selected.size === 0 ? m.applyNothingTicked : undefined}>
+              <Button onClick={() => void apply()} disabled={busy || !preview}>
+                {busy ? m.applying : m.apply}
+              </Button>
+            </DisabledReason>
           )}
         </>
       }

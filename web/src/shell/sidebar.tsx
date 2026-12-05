@@ -284,11 +284,20 @@ export function Sidebar({
                         return (
                           <DropdownMenuItem
                             key={item.to}
-                            disabled={!!reason}
-                            title={reason ? label(reason) : undefined}
-                            onSelect={() => navigate(item.to)}
+                            // A disabled item stays focusable and shows why, for keyboard and touch Users too.
+                            aria-disabled={reason ? true : undefined}
+                            onSelect={(e) => (reason ? e.preventDefault() : navigate(item.to))}
+                            className={reason ? "items-start text-muted-foreground" : undefined}
                           >
-                            <Icon name={reason ? "lock" : item.icon} /> {label(item.label)}
+                            <Icon name={reason ? "lock" : item.icon} />
+                            {reason ? (
+                              <span className="flex max-w-64 flex-col">
+                                <span>{label(item.label)}</span>
+                                <span className="text-xs whitespace-normal">{label(reason)}</span>
+                              </span>
+                            ) : (
+                              label(item.label)
+                            )}
                           </DropdownMenuItem>
                         );
                       })}
