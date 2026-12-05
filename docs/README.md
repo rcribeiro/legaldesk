@@ -22,7 +22,7 @@ The ADR and Spec indexes and the database pages are **generated** and checked by
 
 - [Plan](PLAN.en.md) ([pt-BR, reference](PLAN.md)): scope, MVP, roadmap, team, environments.
 - [Specs](specs/INDEX.md): what each Feature does, with status and date. How a Spec is written: [specs/README.md](specs/README.md).
-- UX: [reference patterns](ux/reference-patterns.md) (Conta Azul's interactions, juriTIs DS Core's look), [Design System fidelity](ux/ds-fidelity.md), [list parity with LegalDesk 12](ux/list-parity.md), [clickable prototypes](ux/prototypes/README.md).
+- UX: [UX patterns](ux/reference-patterns.md) (our interactions, juriTIs DS Core's look), [Design System fidelity](ux/ds-fidelity.md), [list parity with LegalDesk 12](ux/list-parity.md), [clickable prototypes](ux/prototypes/README.md).
 - [Terminology](terminology.md): pt-BR, en and es wording for the UI.
 - Feature Guides (user help in three languages) live with each Feature in `web/src/features/<feature>/guide/` (ADR-0013).
 

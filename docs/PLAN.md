@@ -39,7 +39,7 @@ Ativos reaproveitados como especificação: as 298 regras de `.ia\rules.md`, 4.5
 1. Uma plataforma única (back-office + front-office) em PostgreSQL, sem dependência de Oracle.
 2. Migrar 100% dos clientes atuais, de forma previsível e com janela curta.
 3. Rodar em SaaS multi-Tenant (AWS) e instalada em qualquer nuvem ou on-premises, com o mesmo artefato.
-4. Experiência moderna (referência Conta Azul) com a identidade LegalDesk/juriTIs ("distribuído pela TOTVS" onde for revendido).
+4. Experiência moderna e simples com a identidade LegalDesk/juriTIs ("distribuído pela TOTVS" onde for revendido).
 5. Multi-idioma (pt-BR, en, es) e multimoeda; fiscal e bancário somente Brasil.
 6. Confiável, escalável, leve e performática, com custo mínimo de licenças.
 

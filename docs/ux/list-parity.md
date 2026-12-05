@@ -1,6 +1,6 @@
 # List parity with LegalDesk 12
 
-The product owner asked for at least the basic list features LegalDesk 12 already gives users (sorting by column, combined filters), made easy and intuitive rather than copied. This file lists what LegalDesk 12's grids offer, what we have, and what comes later. Interaction patterns follow `docs/ux/reference-patterns.md` (Conta Azul's patterns, juriTIs DS Core's look).
+The product owner asked for at least the basic list features LegalDesk 12 already gives users (sorting by column, combined filters), made easy and intuitive rather than copied. This file lists what LegalDesk 12's grids offer, what we have, and what comes later. Interaction patterns follow `docs/ux/reference-patterns.md` (our interaction patterns, juriTIs DS Core's look).
 
 ## What LegalDesk 12 offers (researched 2026-11-29)
 

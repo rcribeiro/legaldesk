@@ -317,7 +317,7 @@ public sealed class InvoiceLimits
     public int BulkIssueChunk { get; set; } = IssueRequest.MaxPrebills;
 }
 
-/// <summary>A tab's totals in one currency (Conta Azul's totals tabs): its Invoices and their amounts (null without <c>billing.view-amounts</c>).</summary>
+/// <summary>A tab's totals in one currency (the list's totals tabs): its Invoices and their amounts (null without <c>billing.view-amounts</c>).</summary>
 public sealed record InvoiceTotal(string Currency, int Count, decimal? Gross, decimal? Discounts, decimal? Net);
 
 /// <param name="TotalsCapped">The filter holds more than <see cref="InvoiceLimits.CountMaxRows"/> Invoices: no totals until a filter narrows it.</param>
