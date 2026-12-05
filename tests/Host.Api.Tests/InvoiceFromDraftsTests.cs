@@ -278,6 +278,15 @@ public sealed class InvoiceFromDraftsTests(DatabaseFixture database)
         Assert.Contains(Invoice.LiveIndex, LegalDesk.Platform.Tenancy.Contracts.DbErrors.UniqueIndexOf(e) ?? "", StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void An_oracle_unique_violation_names_its_index_alone_or_inside_an_array_dml_error()
+    {
+        Assert.Equal("UX_INVOICE_LIVE_PAYOR", LegalDesk.Platform.Tenancy.Contracts.DbErrors.OracleUniqueName(
+            "ORA-00001: unique constraint (TENANT_X.UX_INVOICE_LIVE_PAYOR) violated on table TENANT_X.INVOICE columns (A, B)"));
+        Assert.Equal("UX_INVOICE_LIVE_PAYOR", LegalDesk.Platform.Tenancy.Contracts.DbErrors.OracleUniqueName(
+            "ORA-24381: error(s) in array DML\nORA-00001: unique constraint (TENANT_X.UX_INVOICE_LIVE_PAYOR) violated on table TENANT_X.INVOICE columns (A, B)"));
+    }
+
     private const string IssueBudget = "POST /api/draft-invoices/issue-invoices";
 
     private static async Task DrainAsync(Setup s, string kind)

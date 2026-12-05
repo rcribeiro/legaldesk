@@ -16,11 +16,21 @@ public static partial class DbErrors
     public static string? UniqueIndexOf(DbUpdateException error) => error.InnerException switch
     {
         Npgsql.PostgresException { SqlState: "23505" } pg => (pg.ConstraintName ?? "").ToUpperInvariant(),
-        Oracle.ManagedDataAccess.Client.OracleException { Number: 1 } ora => OracleConstraint().Match(ora.Message) is { Success: true } m
-            ? m.Groups["name"].Value.ToUpperInvariant()
-            : "",
+        // ORA-00001 itself, or wrapped in ORA-24381 "error(s) in array DML" when EF batches the inserts (Oracle's array binding).
+        Oracle.ManagedDataAccess.Client.OracleException ora when ora.Number == 1 || ora.Message.Contains("ORA-00001", StringComparison.Ordinal)
+            => OracleUniqueName(ora.Message),
         _ => null,
     };
+
+    /// <summary>
+    /// The constraint named in an Oracle message's ORA-00001 line (<c>unique constraint (SCHEMA.NAME) violated</c>), upper case, or ""
+    /// when none is named; the search starts at that line, so an earlier parenthesis (ORA-24381's "error(s)") is never taken for it.
+    /// </summary>
+    public static string OracleUniqueName(string message)
+    {
+        var at = message.IndexOf("ORA-00001", StringComparison.Ordinal);
+        return OracleConstraint().Match(at >= 0 ? message[at..] : message) is { Success: true } m ? m.Groups["name"].Value.ToUpperInvariant() : "";
+    }
 
     /// <summary>
     /// The database broke a lock cycle (PostgreSQL 40P01 deadlock_detected, Oracle ORA-00060): the request can be retried, so
