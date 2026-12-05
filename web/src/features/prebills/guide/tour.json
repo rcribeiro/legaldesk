@@ -572,9 +572,9 @@
             "es": "Ajustar total"
           },
           "body": {
-            "pt-BR": "Digite quanto a pré-fatura deve somar: a diferença é distribuída pelo tempo revisado dos lançamentos, na proporção do valor de cada um. Uma prévia mostra o resultado antes de aplicar, e o aviso traz Desfazer. Sem permissão, o botão diz por quê.",
-            "en": "Type what the prebill should come to: the difference is spread over the entries' billable time in proportion to each one's amount. A preview shows the result before you apply, and the message has Undo. Without permission, the button says why.",
-            "es": "Escribe cuánto debe sumar la prefactura: la diferencia se reparte en el tiempo facturable de los registros, en proporción al valor de cada uno. Una vista previa muestra el resultado antes de aplicar, y el aviso trae Deshacer. Sin permiso, el botón dice por qué."
+            "pt-BR": "Digite quanto a pré-fatura deve somar: a diferença é distribuída pelo tempo revisado dos lançamentos, na proporção do valor de cada um. Uma prévia mostra o resultado antes de aplicar, e o aviso traz Desfazer. Quando não está disponível (sem permissão, ou mais de 500 lançamentos), clique no botão para ver o motivo.",
+            "en": "Type what the prebill should come to: the difference is spread over the entries' billable time in proportion to each one's amount. A preview shows the result before you apply, and the message has Undo. When it's unavailable (no permission, or more than 500 entries), click the button to see why.",
+            "es": "Escribe cuánto debe sumar la prefactura: la diferencia se reparte en el tiempo facturable de los registros, en proporción al valor de cada uno. Una vista previa muestra el resultado antes de aplicar, y el aviso trae Deshacer. Cuando no está disponible (sin permiso, o más de 500 registros), haz clic en el botón para ver el motivo."
           }
         },
         {
@@ -672,9 +672,9 @@
             "es": "Ajustar total"
           },
           "body": {
-            "pt-BR": "Digite quanto a pré-fatura deve somar: a diferença é distribuída pelo tempo revisado dos lançamentos, na proporção do valor de cada um. Uma prévia mostra o resultado antes de aplicar, e o aviso traz Desfazer. Sem permissão, o botão diz por quê.",
-            "en": "Type what the prebill should come to: the difference is spread over the entries' billable time in proportion to each one's amount. A preview shows the result before you apply, and the message has Undo. Without permission, the button says why.",
-            "es": "Escribe cuánto debe sumar la prefactura: la diferencia se reparte en el tiempo facturable de los registros, en proporción al valor de cada uno. Una vista previa muestra el resultado antes de aplicar, y el aviso trae Deshacer. Sin permiso, el botón dice por qué."
+            "pt-BR": "Digite quanto a pré-fatura deve somar: a diferença é distribuída pelo tempo revisado dos lançamentos, na proporção do valor de cada um. Uma prévia mostra o resultado antes de aplicar, e o aviso traz Desfazer. Quando não está disponível (sem permissão, ou mais de 500 lançamentos), clique no botão para ver o motivo.",
+            "en": "Type what the prebill should come to: the difference is spread over the entries' billable time in proportion to each one's amount. A preview shows the result before you apply, and the message has Undo. When it's unavailable (no permission, or more than 500 entries), click the button to see why.",
+            "es": "Escribe cuánto debe sumar la prefactura: la diferencia se reparte en el tiempo facturable de los registros, en proporción al valor de cada uno. Una vista previa muestra el resultado antes de aplicar, y el aviso trae Deshacer. Cuando no está disponible (sin permiso, o más de 500 registros), haz clic en el botón para ver el motivo."
           }
         },
         {
@@ -1105,9 +1105,9 @@
             "es": "Ajustar total de los seleccionados"
           },
           "body": {
-            "pt-BR": "Com lançamentos marcados, digite quanto eles devem somar (até 500). Para um lançamento só, Editar valor do lançamento transforma o valor digitado em tempo revisado.",
-            "en": "With entries checked, type what they should come to (up to 500). For one entry, Adjust entry amount turns the amount typed into billable time.",
-            "es": "Con registros marcados, escribe cuánto deben sumar (hasta 500). Para un solo registro, Ajustar valor del registro convierte el valor escrito en tiempo facturable."
+            "pt-BR": "Com lançamentos marcados, digite quanto eles devem somar (até 500): a diferença é distribuída só entre os marcados; os outros não mudam. Para um lançamento só, Editar valor do lançamento transforma o valor digitado em tempo revisado.",
+            "en": "With entries checked, type what they should come to (up to 500): the difference is spread only over the checked ones; the others don't change. For one entry, Adjust entry amount turns the amount typed into billable time.",
+            "es": "Con registros marcados, escribe cuánto deben sumar (hasta 500): la diferencia se reparte solo entre los marcados; los demás no cambian. Para un solo registro, Ajustar valor del registro convierte el valor escrito en tiempo facturable."
           },
           "optional": true
         },

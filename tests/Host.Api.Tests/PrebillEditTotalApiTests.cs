@@ -30,9 +30,11 @@ namespace LegalDesk.Host.Api.Tests;
 public sealed class PrebillEditTotalApiTests(DatabaseFixture database)
 {
     private const string Budget = "POST /api/prebills/{id}/edit-total (one section)";
+    private const string CurrentBudget = "GET /api/prebills/{id}/edit-total/current";
 
     [Fact(Timeout = 240_000)]
     [QueryBudget(Budget)]
+    [QueryBudget(CurrentBudget)]
     public async Task Edit_total_spreads_a_target_over_the_billable_time_and_undoes()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -51,6 +53,11 @@ public sealed class PrebillEditTotalApiTests(DatabaseFixture database)
         Assert.Equal("activity-protected", (string)Assert.Single(preview["protected"]!.AsArray())!["reason"]!);
         Assert.Equal(2600m, await GrossAsync(s, prebill));
         Assert.Equal([120, 90, 60], await BillableMinutesAsync(s));
+
+        // The dialog opens with the scope's total before any change, from the stored groups: the preview's grossBefore (measured after
+        // Carla's first request, which also warms her session's caches).
+        Assert.Equal((2200m, 3, false), await CurrentAsync(carla, prebill, $"scope=section&matterId={s.M3}"));
+        Assert.Equal((2600m, 4, false), await CurrentAsync(carla, prebill, "scope=prebill"));
 
         // Applying: the entries keep the revised time (Worked Time stays), each with a history row naming Edit Total; the layers equal a full run.
         var versions = preview["sectionVersions"]!;
@@ -115,6 +122,8 @@ public sealed class PrebillEditTotalApiTests(DatabaseFixture database)
         Assert.Equal(2, ((JsonArray)whole["protected"]!).Count);
         Assert.Equal([78, 60, 60], await BillableMinutesAsync(s));
         Assert.Equal(1980m, await GrossAsync(s, prebill));
+        Assert.Equal((1980m, 4, false), await CurrentAsync(diego, prebill, "scope=prebill"));
+        Assert.Equal((1580m, 3, false), await CurrentAsync(diego, prebill, $"scope=section&matterId={s.M3}"));
 
         // M2 was only checked (its meeting fed P): locked and its version compared, but nothing of it written, so other reviewers aren't made stale.
         Assert.Equal(m2Before, await SectionVersionsAsync(s, prebill, s.M2));
@@ -178,6 +187,15 @@ public sealed class PrebillEditTotalApiTests(DatabaseFixture database)
             new { scope = "section", matterId = s.M3, target = 100m, preview = true }, HttpStatusCode.Forbidden))["code"]!);
         Assert.Equal("too-many", Problem(await EditTotalAsync(carla, prebill,
             new { scope = "selection", lineIds = Enumerable.Range(0, 501).Select(_ => Guid.NewGuid()).ToArray(), target = 1m, preview = true }, HttpStatusCode.UnprocessableEntity)));
+    }
+
+    /// <summary><c>GET …/edit-total/current</c> under its query budget: the gross, the scope's line count and whether it is too large.</summary>
+    private static async Task<(decimal? Gross, int Lines, bool TooMany)> CurrentAsync(HttpClient client, Guid prebill, string query)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/prebills/{prebill}/edit-total/current?{query}");
+        var answer = await client.MeasuredAsync(CurrentBudget, request, ct).OkAsync(ct);
+        return ((decimal?)answer["gross"], (int)answer["lines"]!, (bool)answer["tooMany"]!);
     }
 
     private static async Task ReviewAsync(HttpClient client, Guid prebill, object body)

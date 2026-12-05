@@ -13,14 +13,17 @@ import { formatDuration } from "@/features/time-entries/duration";
 import { useI18n } from "@/i18n/i18n";
 
 import {
+  currentTotalPath,
   directionWhyNot,
   editTotalBody,
   editTotalCode,
   firstOf,
+  introOf,
   PROTECTED_REASONS,
   refusedLines,
   residueOf,
   validTarget,
+  type EditTotalCurrent,
   type EditTotalResult,
   type EditTotalScope,
 } from "./edit-total";
@@ -59,7 +62,7 @@ export function EditTotalDialog({
   currency: string;
   scope: EditTotalScope;
   title: string;
-  /** What the screen knows of the scope's gross (null: unknown until the first preview). */
+  /** What the screen knows of the scope's gross (null: a Matter or the Pre-bill read it from the server as the dialog opens). */
   current: number | null;
   /** The Pre-bill's net now: when the preview leaves it unchanged, Aplicar asks first (§3.5 rule 7). */
   netBefore: number | null;
@@ -68,7 +71,7 @@ export function EditTotalDialog({
 }) {
   const api = useApiClient();
   const { can } = useAccess();
-  const { m, format, money, date, locale } = useI18n(editTotalMessages);
+  const { m, format, money, date, locale, count } = useI18n(editTotalMessages);
   const { confirm, dialog: confirmDialog } = useConfirm();
   const [text, setText] = useState("");
   const [justification, setJustification] = useState("");
@@ -80,6 +83,18 @@ export function EditTotalDialog({
   const inFlight = useRef(false);
   const queued = useRef<number | null>(null);
   const latestTarget = useRef<number | null>(null);
+  // The current total, shown as the dialog opens (owner, 2026-12-05): a Matter or the Pre-bill reads it from the stored totals.
+  const currentPath = current === null ? currentTotalPath(prebillId, scope) : null;
+  const [fetched, setFetched] = useState<number | "loading" | "failed">(currentPath ? "loading" : "failed");
+  useEffect(() => {
+    if (!currentPath) return;
+    const controller = new AbortController();
+    void api.get<EditTotalCurrent>(currentPath, controller.signal).then((r) => {
+      if (!controller.signal.aborted) setFetched(r.ok && r.data.gross !== null ? r.data.gross : "failed");
+    });
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once, as the dialog opens
+  }, []);
 
   const parsed = parseDecimalInput(text, locale);
   const target = validTarget(parsed !== null && Number.isNaN(parsed) ? null : parsed);
@@ -200,13 +215,20 @@ export function EditTotalDialog({
     onApplied({ result: done, text: parts.join(" ") });
   }
 
-  const shownGross = preview?.grossBefore ?? current;
+  const shownGross = preview?.grossBefore ?? current ?? (typeof fetched === "number" ? fetched : null);
+  const intro = introOf(scope);
+  const introText = [
+    format(m[intro.key], { ...intro.values, ...(intro.values.n ? { n: count(Number(intro.values.n)) } : {}) }),
+    scope.scope === "line" ? null : m["intro.kept"],
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
       title={title}
-      description={m.intro}
+      description={introText}
       closeLabel={m.close}
       className="max-w-3xl"
       tour="edit-total-dialog"
@@ -233,7 +255,7 @@ export function EditTotalDialog({
       <p className="text-sm" data-testid="edit-total-current">
         <span className="text-muted-foreground">{m.current}: </span>
         <span className="font-semibold tabular-nums">
-          {shownGross === null ? m.currentUnknown : amount(shownGross)}
+          {shownGross !== null ? amount(shownGross) : fetched === "loading" ? m.currentLoading : m.currentUnknown}
         </span>
       </p>
       <form

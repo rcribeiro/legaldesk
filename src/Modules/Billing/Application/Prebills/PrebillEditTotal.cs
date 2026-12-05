@@ -39,6 +39,12 @@ public sealed record EditTotalView(
     IReadOnlyList<EditTotalProtectedLine> Protected, IReadOnlyDictionary<Guid, int> SectionVersions, IReadOnlyList<ReviewSectionView> Sections, ReviewTotalsView? Totals,
     IReadOnlyList<PayorTotalChange> Payors, Guid? EventId);
 
+/// <summary>
+/// A scope's time fees gross before any change (<c>GET …/edit-total/current</c>): what the dialog shows as it opens. <see cref="Gross"/>
+/// is null when the scope has more than 500 lines (<see cref="TooMany"/>), which Edit Total refuses.
+/// </summary>
+public sealed record EditTotalCurrentView(string Scope, string Currency, int Lines, bool TooMany, decimal? Gross);
+
 /// <summary>How an Edit Total or an undo ended.</summary>
 public sealed record EditTotalOutcome(
     ReviewEditStatus Status, EditTotalView? View = null, ReviewEditResult? Undone = null, string? Code = null, string? Message = null, string? Path = null,
@@ -278,6 +284,65 @@ internal sealed class PrebillEditTotal(
 
         var result = outcome.Result!;
         return new(ReviewEditStatus.Ok, Build(edits.PlannedLines, result.Sections, result.Totals, result.Payors, request.Preview ? null : edits.PlannedEventId, request.Preview));
+    }
+
+    /// <summary>
+    /// The scope's time fees gross before any change, for the dialog to show as it opens (docs/specs/prebill-review.md §3.5, "As built",
+    /// 2026-12-05): a Matter section or the whole Pre-bill, from the stored rounding groups (<c>prebill_group</c>), never from the lines.
+    /// Each rounding group is summed over its months and rounded once, as <see cref="Gross"/> rounds the lines, so it is the
+    /// <c>grossBefore</c> a preview answers. A scope above <see cref="MaxLines"/> lines answers its count and no gross: Edit Total
+    /// refuses it anyway. Two queries: the header with the scope's row (its line count), and the groups' sums.
+    /// </summary>
+    public async Task<(EditTotalOutcome? Problem, EditTotalCurrentView? View)> CurrentAsync(Guid prebillId, string? scope, Guid? matterId, Actor actor, CancellationToken ct)
+    {
+        if (scope is not ("section" or "prebill"))
+        {
+            return (Problem("scope", "invalid-scope", "Choose section or prebill."), null);
+        }
+
+        if (scope == "section" && matterId is null)
+        {
+            return (Problem("matterId", "required", "Choose the Matter."), null);
+        }
+
+        if (!actor.Can(Permissions.BillingViewAmounts))
+        {
+            return (Forbidden("amounts-not-permitted", "Seeing a total needs a profile that sees billing amounts."), null);
+        }
+
+        // One query: the header's currency with the scope's row (the section's position and lines, or the Pre-bill's line count).
+        var head = await db.Prebills.AsNoTracking().Where(h => h.Id == prebillId).Select(h => new
+        {
+            h.Currency,
+            Section = db.PrebillMatters.Where(s => s.PrebillId == prebillId && s.MatterId == matterId).Select(s => new { s.Position, s.Lines }).FirstOrDefault(),
+            PrebillLines = db.PrebillTotals.Where(t => t.PrebillId == prebillId).Select(t => (int?)t.LineCount).FirstOrDefault(),
+        }).FirstOrDefaultAsync(ct);
+        if (head is null || (scope == "section" && head.Section is null))
+        {
+            return (new(ReviewEditStatus.NotFound), null);
+        }
+
+        var currency = head.Currency;
+        var (position, lineCount) = scope == "section" ? ((int?)head.Section!.Position, head.Section.Lines) : (null, head.PrebillLines ?? 0);
+
+        if (lineCount > MaxLines)
+        {
+            return (null, new EditTotalCurrentView(scope, currency, lineCount, true, null));
+        }
+
+        var groups = db.PrebillGroups.AsNoTracking().Where(g => g.PrebillId == prebillId);
+        if (position is { } p)
+        {
+            groups = groups.Where(g => g.MatterPosition == p);
+        }
+
+        // One row per rounding group (the key without the month), at most one per line: the scope has ≤ 500 lines here.
+        var sums = await groups
+            .GroupBy(g => new { g.MatterId, g.BilledAsId, g.Rate, g.InvoiceCategoryId, g.RateCurrency, g.Factor, g.RoundingPeriod })
+            .Select(g => new { g.Key.Factor, Value = g.Sum(x => x.ValueSum) })
+            .ToListAsync(ct);
+        var gross = sums.Sum(g => Money.Round(g.Value * g.Factor));
+        return (null, new EditTotalCurrentView(scope, currency, lineCount, false, gross));
     }
 
     /// <summary>

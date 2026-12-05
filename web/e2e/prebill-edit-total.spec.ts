@@ -7,7 +7,8 @@ import { signIn } from "./sign-in";
  * Edit Total (docs/specs/prebill-review.md §3.5, §3.8.6, §3.8.7; prebill-review-ux-v2 §2.2, §5.3): the Faturista, who may lower
  * totals, opens the matter's Mais › Editar total do caso…, previews R$ 400,00 for a matter of two 1-hour entries at R$ 400,00 (each
  * goes to half an hour: 30 minutes is a whole number of any usual Billing Increment, so the total lands on the target), applies it,
- * sees the confirmation with Desfazer and undoes it: both entries are back to an hour. An hourly arrangement set up through the API
+ * sees the confirmation with Desfazer and undoes it: both entries are back to an hour. The dialogs of the matter and of the
+ * whole Pre-bill open with the current total already shown (owner, 2026-12-05). An hourly arrangement set up through the API
  * with an administrator's session, in March 2025, with unique names. Synthetic data only.
  */
 test("the Faturista lowers a matter's total with a preview, applies it and undoes it", async ({ browser, page }) => {
@@ -28,6 +29,9 @@ test("the Faturista lowers a matter's total with a preview, applies it and undoe
   await page.getByTestId("section-edit-total").click();
   const dialog = page.getByRole("dialog", { name: /Editar total do caso/ });
   await expect(dialog).toBeVisible();
+  // It opens with the current total, read from the stored totals before anything is typed, and says what changes for a matter.
+  await expect(dialog.getByTestId("edit-total-current")).toContainText("800,00");
+  await expect(dialog).toContainText("todos os lançamentos de horas do caso");
 
   // Applying needs a preview of the amount typed: disabled until then.
   await expect(dialog.getByTestId("edit-total-apply")).toBeDisabled();
@@ -53,4 +57,12 @@ test("the Faturista lowers a matter's total with a preview, applies it and undoe
   await expect(message).toContainText("Ajuste de total desfeito");
   await expect(lines.first().getByTestId("line-minutes")).toHaveText("1,00");
   await expect(lines.nth(1).getByTestId("line-minutes")).toHaveText("1,00");
+
+  // The whole Pre-bill (2 lines here, so available) opens with its current total too.
+  await page.getByTestId("prebill-edit-total").click();
+  const whole = page.getByRole("dialog", { name: /Editar total da pré-fatura/ });
+  await expect(whole.getByTestId("edit-total-current")).toContainText("800,00");
+  await expect(whole).toContainText("todos os lançamentos de horas de todos os casos");
+  await whole.getByRole("button", { name: "Cancelar" }).click();
+  await expect(whole).toBeHidden();
 });

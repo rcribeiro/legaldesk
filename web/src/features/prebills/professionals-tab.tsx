@@ -11,6 +11,7 @@ import { Link } from "react-router";
 
 import type { Prebill, PrebillProfessional, PrebillProfessionalTotals } from "./api";
 import { editTotalMessages } from "./edit-total-messages";
+import { EDIT_TOTAL_ITEM, EditTotalMenuLabel } from "./edit-total-trigger";
 import { prebillMessages } from "./messages";
 import { useGridQuery } from "./grid-query";
 import { professionalsMessages } from "./professionals-messages";
@@ -178,9 +179,11 @@ export function ProfessionalsTab({
                           disabled={editTotal.why(p) !== undefined}
                           reason={editTotal.why(p)}
                           onSelect={() => editTotal.open(p)}
+                          className={EDIT_TOTAL_ITEM}
                           data-testid="professional-edit-total"
                         >
-                          <Icon name="calculate" size="sm" /> {et["menu.professional"]}
+                          <Icon name="calculate" size="sm" />{" "}
+                          <EditTotalMenuLabel label={et["menu.professional"]} why={editTotal.why(p)} />
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
