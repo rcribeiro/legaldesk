@@ -96,7 +96,7 @@ Cada asunto de la prefactura muestra sus honorarios brutos, los **descuentos** e
 Cuando el acuerdo tiene más de un **pagador**, cada asunto tiene una parte para cada uno, según su participación. Un pagador con descuento propio lo tiene calculado sobre su parte, en lugar de los descuentos porcentuales del acuerdo.
 
 - Arriba en la prefactura, **Principales pagadores** muestra los pagadores con los mayores importes netos.
-- La pestaña **Pagadores** los lista a todos, con participación, descuento propio y totales, y ordena por importe neto. **Ver asuntos y condiciones** abre la moneda y el idioma de la factura del pagador (con la indicación **del acuerdo** o **propio de este pagador**), el contacto principal y su parte en cada asunto.
+- La pestaña **Pagadores** los lista a todos, con participación, descuento propio y totales. Haz clic en el nombre de una columna para ordenar (de nuevo la invierte, una tercera vez la quita; con **Shift** suma una segunda columna) y usa **Filtrar** para ver solo los pagadores que cumplen las condiciones: pagador, participación, descuento propio, oficina de facturación y, si ves importes, bruto, descuentos y neto. El orden y el filtro quedan en la dirección de la página. **Ver asuntos y condiciones** abre la moneda y el idioma de la factura del pagador (con la indicación **del acuerdo** o **propio de este pagador**), el contacto principal y su parte en cada asunto.
 - En la página de un asunto, **Ver la parte de cada pagador** muestra cuánto corresponde a cada pagador en ese asunto.
 
 La parte de cada pagador en cada asunto se calcula con la misma regla que generó la prefactura, cada vez que la abres, por eso siempre cuadra con los totales del asunto y del pagador.
@@ -140,7 +140,7 @@ Las otras pestañas usan el mismo centro:
 - **Profesionales**: el resumen por profesional de toda la prefactura (mira abajo).
 - **Pagadores**: mira arriba.
 - **Instrucciones**: las instrucciones a facturación y los textos de la factura (ver abajo).
-- **Historial**: lo que pasó con la prefactura, del más reciente al más antiguo; **Cargar más** trae los anteriores.
+- **Historial**: lo que pasó con la prefactura, del más reciente al más antiguo; **Cargar más** trae los anteriores. En **Ordenar**, elige fecha y hora, evento o quién lo hizo; **Filtrar** muestra solo algunos eventos (por ejemplo, solo **Asunto concluido**) o solo los de una persona.
 
 La pantalla trae una página por vez de cada pestaña, para seguir rápida aun en una prefactura con cientos de asuntos y pagadores.
 
@@ -297,6 +297,8 @@ En la pestaña **Instrucciones** de la prefactura y en la página de cada asunto
 **Replicar a los asuntos** copia el texto de la factura de la prefactura a sus asuntos. El asunto que ya tiene texto propio lo conserva, salvo que marques **Reemplazar también el texto de los asuntos que ya tienen uno**.
 
 Cada instrucción muestra quién la escribió y cuándo. Las ediciones y eliminaciones quedan en el **Historial** de la prefactura, con un extracto del texto antes y después. Solo puedes escribir mientras la prefactura está en revisión.
+
+En la pestaña **Instrucciones**, **Ordenar** pone la lista por fecha, tipo, nivel o quién escribió, y **Filtrar** muestra solo un nivel (prefactura, asunto, registro, pagador o cuota), un tipo, quién escribió o un trozo del texto. El orden y el filtro quedan en la dirección de la página; la prefactura conserva todas las instrucciones.
 
 ## Exportar
 

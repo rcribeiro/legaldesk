@@ -582,33 +582,39 @@ export function summaryPath(prebillId: string, positions: readonly number[] | nu
   return positions === null ? base : `${base}?positions=${positions.join(",")}`;
 }
 
+/** Every kind of Pre-bill event the server writes (`PrebillEventKind`), in its order: the Histórico filter offers them all. */
+export const PREBILL_EVENT_KINDS = [
+  "Generated",
+  "ValuesChanged",
+  "Canceled",
+  "Instruction",
+  "SectionConcluded",
+  "SectionReopened",
+  "SectionReturned",
+  "ReviewerChanged",
+  "RolledUp",
+  "Edited",
+  "Forwarded",
+  "Recalled",
+  "ReturnedToReview",
+  "Issuing",
+  "DraftsIssued",
+  "IssueFailed",
+  "DraftsCanceled",
+  "SecondReviewRequested",
+  "InvoicesIssued",
+  "ApprovalSkipped",
+] as const;
+
 export type PrebillEvent = {
-  kind:
-    | "Generated"
-    | "ValuesChanged"
-    | "Canceled"
-    | "Instruction"
-    | "SectionConcluded"
-    | "SectionReopened"
-    | "SectionReturned"
-    | "ReviewerChanged"
-    | "SecondReviewRequested"
-    | "RolledUp"
-    | "Edited"
-    | "Forwarded"
-    | "Recalled"
-    | "ReturnedToReview"
-    | "Issuing"
-    | "DraftsIssued"
-    | "IssueFailed"
-    | "DraftsCanceled"
-    | "InvoicesIssued"
-    | "ApprovalSkipped";
+  kind: (typeof PREBILL_EVENT_KINDS)[number];
   at: string;
   by: string;
   version: number;
   reason: string | null;
   detail: string | null;
+  /** The event's id: a stable key for the list. */
+  id: string;
 };
 
 /** The history, newest first, by keyset (prebill-review §3.14). */

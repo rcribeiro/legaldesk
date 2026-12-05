@@ -31,7 +31,7 @@ test("the Faturista writes instructions and invoice texts; a reviewing partner o
   await expect(panel.getByRole("status").filter({ hasText: "Instrução salva." })).toBeVisible();
   await expect(panel.getByTestId("instructions-list")).toContainText("Faturar só depois do aceite do cliente");
 
-  await panel.getByLabel("Tipo").selectOption("InvoiceText");
+  await panel.getByLabel("Tipo", { exact: true }).selectOption("InvoiceText");
   await panel.getByTestId("instruction-text").fill("Honorários fixos do período");
   await panel.getByRole("button", { name: "Adicionar" }).click();
   await expect(panel.getByTestId("instructions-list")).toContainText("Honorários fixos do período");

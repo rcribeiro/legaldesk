@@ -95,6 +95,21 @@ public sealed class PrebillInstructionsApiTests(DatabaseFixture database)
         Assert.Single((await s.Fabio.GetFromJsonAsync<JsonObject>($"{url}?kind=InvoiceText", ct))!["items"]!.AsArray());
         Assert.Empty((await s.Carla.GetFromJsonAsync<JsonObject>($"{url}?matterId={Guid.NewGuid()}", ct))!["items"]!.AsArray()); // prebills.view reads
 
+        // The Instruções tab's sort and filter (ux-v2 §6, step 8c): in the list grammar, keyset in any order, within the same budget.
+        var byKind = (await s.Fabio.MeasuredGetAsync("GET /api/prebills/{id}/instructions", $"{url}?sort=-kind,at&pageSize=2", ct).OkAsync(ct))!;
+        var byKindRest = (await s.Fabio.MeasuredGetAsync("GET /api/prebills/{id}/instructions", $"{url}?sort=-kind,at&after={byKind["next"]}", ct).OkAsync(ct))!;
+        var kinds = byKind["items"]!.AsArray().Concat(byKindRest["items"]!.AsArray()).Select(i => (string)i!["kind"]!).ToList();
+        Assert.Equal(5, kinds.Count);
+        Assert.Equal(kinds.OrderByDescending(k => k, StringComparer.Ordinal), kinds); // declaration order, which is also the names' order here
+        var invoiceTexts = (await s.Fabio.MeasuredGetAsync("GET /api/prebills/{id}/instructions", $"{url}?f=kind:in:InvoiceText", ct).OkAsync(ct))!;
+        Assert.Equal(["InvoiceText"], invoiceTexts["items"]!.AsArray().Select(i => (string)i!["kind"]!).Distinct());
+        var lineLevel = (await s.Fabio.GetFromJsonAsync<JsonObject>($"{url}?f=level:in:Line&f=by:eq:fabio.billing", ct))!["items"]!.AsArray();
+        Assert.NotEmpty(lineLevel);
+        Assert.All(lineLevel, i => Assert.Equal(("Line", "fabio.billing"), ((string)i!["level"]!, (string)i["createdBy"]!)));
+        Assert.Empty((await s.Fabio.GetFromJsonAsync<JsonObject>($"{url}?f=by:eq:ninguem", ct))!["items"]!.AsArray());
+        Assert.Equal(HttpStatusCode.BadRequest, (await s.Fabio.GetAsync($"{url}?sort=text", ct)).StatusCode); // the text filters, never sorts
+        Assert.Equal(HttpStatusCode.BadRequest, (await s.Fabio.GetAsync($"{url}?sort=at&after=not-a-cursor", ct)).StatusCode);
+
         // Compose: the section's Narratives in day order, joined by ". ", never saved; or the arrangement's Redação.
         var composed = (await s.Fabio.PostAsJsonAsync($"{url}/compose", new { matterId = s.M1 }, ct).OkAsync(ct))!;
         Assert.Equal(("Pesquisa de jurisprudência. Minuta do parecer. Reunião com o cliente.", 3, false),

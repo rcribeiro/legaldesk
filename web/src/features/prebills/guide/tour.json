@@ -481,6 +481,48 @@
           "optional": true
         },
         {
+          "target": "[data-tour='prebill-payors-filter']",
+          "title": {
+            "pt-BR": "Filtrar e ordenar pagadores",
+            "en": "Filter and sort payors",
+            "es": "Filtrar y ordenar pagadores"
+          },
+          "body": {
+            "pt-BR": "Na aba Pagadores, clique no nome de uma coluna para ordenar e use Filtrar para ver só os pagadores que atendem às condições.",
+            "en": "On the Payors tab, click a column name to sort and use Filter to see only the payors that meet the conditions.",
+            "es": "En la pestaña Pagadores, haz clic en el nombre de una columna para ordenar y usa Filtrar para ver solo los pagadores que cumplen las condiciones."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='instructions-view']",
+          "title": {
+            "pt-BR": "Ordenar e filtrar instruções",
+            "en": "Sort and filter instructions",
+            "es": "Ordenar y filtrar instrucciones"
+          },
+          "body": {
+            "pt-BR": "Na aba Instruções, ordene por data, tipo, nível ou quem escreveu, e filtre por nível, tipo, autor ou um trecho do texto.",
+            "en": "On the Instructions tab, sort by date, type, level or writer, and filter by level, type, writer or a piece of the text.",
+            "es": "En la pestaña Instrucciones, ordena por fecha, tipo, nivel o quién escribió, y filtra por nivel, tipo, autor o un trozo del texto."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='prebill-history-view']",
+          "title": {
+            "pt-BR": "Ordenar e filtrar o histórico",
+            "en": "Sort and filter the history",
+            "es": "Ordenar y filtrar el historial"
+          },
+          "body": {
+            "pt-BR": "Na aba Histórico, ordene por data e hora, evento ou quem fez, e filtre por evento ou pessoa.",
+            "en": "On the History tab, sort by date and time, event or who did it, and filter by event or person.",
+            "es": "En la pestaña Historial, ordena por fecha y hora, evento o quién lo hizo, y filtra por evento o persona."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='prebill-professional-entries']",
           "title": {
             "pt-BR": "Lançamentos do profissional",

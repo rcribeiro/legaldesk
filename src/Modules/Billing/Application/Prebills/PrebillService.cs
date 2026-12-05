@@ -6,6 +6,7 @@ using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -510,9 +511,15 @@ internal sealed partial class PrebillService(
     /// The Pre-bill's events, newest first, by keyset on (at, id), 50 a page (prebill-review §3.14: review adds one per act). Without
     /// <c>billing.view-amounts</c> each detail keeps only <see cref="EventDetailWithoutAmounts"/>.
     /// </summary>
-    public async Task<Outcome<PrebillEventPage>> HistoryAsync(Guid id, string? after, int pageSize, Actor actor, CancellationToken ct)
+    public async Task<Outcome<PrebillEventPage>> HistoryAsync(
+        Guid id, string? after, int pageSize, Actor actor, CancellationToken ct, ListCriteria<PrebillEvent>? criteria = null)
     {
         pageSize = Math.Clamp(pageSize, 1, 100);
+        if (criteria is not null)
+        {
+            return await ArrangedHistoryAsync(id, criteria, after, pageSize, actor, ct);
+        }
+
         var cursor = Cursor.Parse(after);
         if (cursor is null && !string.IsNullOrEmpty(after))
         {
@@ -526,7 +533,7 @@ internal sealed partial class PrebillService(
         }
 
         var rows = await query.OrderByDescending(e => e.At).ThenByDescending(e => e.Id).Take(pageSize + 1)
-            .Select(e => new { e.Id, View = new PrebillEventView(e.Kind, e.At, e.By, e.Version, e.Reason, e.Detail) }).ToListAsync(ct);
+            .Select(e => new { e.Id, View = new PrebillEventView(e.Kind, e.At, e.By, e.Version, e.Reason, e.Detail, e.Id) }).ToListAsync(ct);
         if (rows.Count == 0 && !await db.Prebills.AnyAsync(p => p.Id == id, ct))
         {
             return Outcome<PrebillEventPage>.Missing();
@@ -536,6 +543,37 @@ internal sealed partial class PrebillService(
         var amounts = actor.Can(ViewAmounts);
         var next = rows.Count > pageSize ? new Cursor(page[^1].View.At, page[^1].Id).ToString() : null;
         return Outcome<PrebillEventPage>.Ok(new PrebillEventPage(page.Select(e => amounts ? e.View : e.View with { Detail = Gate(e.View.Detail, EventDetailWithoutAmounts) }).ToList(), next, pageSize));
+    }
+
+    /// <summary>
+    /// The Histórico tab's sort and filter (ux-v2 §6 "Other grids", step 8c): the event, who and when, in the database over the
+    /// Pre-bill's events (its range of the <c>(prebill_id, at, id)</c> index; a few thousand at most), keyset in any order (ADR-0048).
+    /// When sorts but doesn't filter (the list grammar has no instant conditions).
+    /// </summary>
+    public static readonly ListFields<PrebillEvent> HistoryFields = new ListFields<PrebillEvent>()
+        .Enum("kind", e => e.Kind)
+        .Text("by", e => e.By)
+        .Instant("at", e => e.At)
+        .ThenBy(e => e.Id);
+
+    /// <summary>A filtered or sorted read of the history (newest first when only filtered): one query, two when the page is empty.</summary>
+    private async Task<Outcome<PrebillEventPage>> ArrangedHistoryAsync(Guid id, ListCriteria<PrebillEvent> criteria, string? after, int pageSize, Actor actor, CancellationToken ct)
+    {
+        if (criteria.CursorProblems(after).Count > 0)
+        {
+            return InvalidCursor<PrebillEventPage>();
+        }
+
+        var query = criteria.Filter(db.PrebillEvents.AsNoTracking().Where(e => e.PrebillId == id));
+        var page = await criteria.PageAsync(query, db.Database, e => new PrebillEventView(e.Kind, e.At, e.By, e.Version, e.Reason, e.Detail, e.Id), after, pageSize, ct);
+        if (page.Items.Count == 0 && after is null && !await db.Prebills.AnyAsync(p => p.Id == id, ct))
+        {
+            return Outcome<PrebillEventPage>.Missing();
+        }
+
+        var amounts = actor.Can(ViewAmounts);
+        return Outcome<PrebillEventPage>.Ok(new PrebillEventPage(
+            page.Items.Select(e => amounts ? e : e with { Detail = Gate(e.Detail, EventDetailWithoutAmounts) }).ToList(), page.Next, pageSize));
     }
 
     /// <summary>
@@ -882,6 +920,6 @@ public sealed record PrebillLineView(
 
 public sealed record PrebillLinePage(IReadOnlyList<PrebillLineView> Items, string? Next, int PageSize);
 
-public sealed record PrebillEventView(PrebillEventKind Kind, DateTimeOffset At, string By, int Version, string? Reason, string? Detail);
+public sealed record PrebillEventView(PrebillEventKind Kind, DateTimeOffset At, string By, int Version, string? Reason, string? Detail, Guid Id);
 
 public sealed record PrebillEventPage(IReadOnlyList<PrebillEventView> Items, string? Next, int PageSize);

@@ -2,6 +2,7 @@ using LegalDesk.Modules.Billing.Application;
 using LegalDesk.Modules.Billing.Application.Prebills;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -22,11 +23,28 @@ internal static class PrebillInstructionEndpoints
         // Reads and section-level writes: whoever may see the Pre-bill (prebills.view, a review Permission, or a Section Reviewer of one of
         // its sections, prebill-review §3.2); the service decides who writes at each level (a section's own reviewer included).
         var group = endpoints.MapGroup("/api/prebills/{id:guid}/instructions").WithTags("Pre-bills");
+        // sort and f (ux-v2 §6, step 8c): the list grammar over level, kind, text, who and when; oldest first when only filtered.
         group.MapGet("/", async (Guid id, PrebillInstructionLevel? level, PrebillInstructionKind? kind, Guid? matterId, Guid? lineId, string? after, int? pageSize,
-            PrebillInstructions service, CancellationToken ct) =>
-            await service.ListAsync(id, new PrebillInstructionQuery(level, kind, matterId, lineId, after, pageSize ?? PrebillInstructions.PageSizeMax), ct) is { } page
+            string? sort, string[]? f, PrebillInstructions service, CancellationToken ct) =>
+        {
+            ListCriteria<PrebillInstruction>? criteria = null;
+            if (!string.IsNullOrEmpty(sort) || f is { Length: > 0 })
+            {
+                if (!PrebillInstructions.Fields.TryParse(string.IsNullOrEmpty(sort) ? "at" : sort, f, out criteria, out var problems))
+                {
+                    return ListResults.Problems(problems);
+                }
+
+                if (criteria.CursorProblems(after) is { Count: > 0 } bad)
+                {
+                    return ListResults.Problems(bad);
+                }
+            }
+
+            return await service.ListAsync(id, new PrebillInstructionQuery(level, kind, matterId, lineId, after, pageSize ?? PrebillInstructions.PageSizeMax, criteria), ct) is { } page
                 ? Results.Ok(page)
-                : Results.NotFound())
+                : Results.NotFound();
+        })
             .RequireAuthorization().AddEndpointFilter(PrebillEndpoints.Visible);
         group.MapPost("/", async (Guid id, CreateInstruction request, PrebillInstructions service, HttpContext http, CancellationToken ct) =>
             Http(await service.CreateAsync(id, request, IdempotencyKey(http), await ActorAsync(http), ct), created: true))

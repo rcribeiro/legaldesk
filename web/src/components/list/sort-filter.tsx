@@ -108,10 +108,14 @@ export function SortButton({
   const at = sort.findIndex((k) => k.field === field);
   const key = at >= 0 ? sort[at] : undefined;
   const hint = disabledReason ?? (title ? `${title} ${m.sortHint}` : m.sortHint);
+  // The active key and its direction are said in words (WCAG 4.1.2): outside a table header there is no aria-sort to carry them.
+  const described = useId();
   return (
     <button
       type="button"
       title={hint}
+      aria-pressed={key ? true : false}
+      aria-describedby={key ? described : undefined}
       aria-label={format(m.sortBy, { name: label }) + (disabledReason ? ` (${disabledReason})` : "")}
       aria-disabled={disabledReason ? true : undefined}
       data-sort-button={field}
@@ -134,9 +138,14 @@ export function SortButton({
         />
       )}
       {key && sort.length > 1 && (
-        <span className="text-[10px] tabular-nums">
-          <span aria-hidden="true">{at + 1}</span>
-          <span className="sr-only">, {format(m.sortOrder, { n: at + 1 })}</span>
+        <span className="text-[10px] tabular-nums" aria-hidden="true">
+          {at + 1}
+        </span>
+      )}
+      {key && (
+        <span id={described} className="sr-only">
+          {key.descending ? m.sortedDescending : m.sortedAscending}
+          {sort.length > 1 ? `, ${format(m.sortOrder, { n: at + 1 })}` : ""}
         </span>
       )}
     </button>
