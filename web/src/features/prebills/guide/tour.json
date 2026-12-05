@@ -863,6 +863,20 @@
           }
         },
         {
+          "target": "[data-tour='selection-bar']",
+          "title": {
+            "pt-BR": "Barra de seleção",
+            "en": "Selection bar",
+            "es": "Barra de selección"
+          },
+          "body": {
+            "pt-BR": "Com lançamentos marcados, a barra mostra quantos são, o tempo revisado e o valor cobrável deles, e as ações para todos de uma vez: Revisado (R), Não cobrável (N), Tipo de atividade, Cobrar como, Zerar (Del, com Desfazer) e Voltar ao original (O). Mais de 20 lançamentos pedem confirmação. Esc limpa a seleção.",
+            "en": "With entries checked, the bar shows how many, their billable time and amount, and the actions for all of them at once: Reviewed (R), Non-billable (N), Activity type, Bill as, No charge (Del, with Undo) and Restore original (O). More than 20 entries ask first. Esc clears the selection.",
+            "es": "Con registros marcados, la barra muestra cuántos son, su tiempo facturable y su valor, y las acciones para todos a la vez: Revisado (R), No facturable (N), Tipo de actividad, Facturar como, Sin cargo (Supr, con Deshacer) y Volver al original (O). Más de 20 registros piden confirmación. Esc limpia la selección."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='lines-more']",
           "title": {
             "pt-BR": "Mais ações",

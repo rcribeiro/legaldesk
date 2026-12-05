@@ -1,5 +1,5 @@
 import { Dialog as Radix } from "radix-ui";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { useApiClient } from "@/api/http";
 import type { CellOutcome } from "@/components/grid/use-cell-commit";
@@ -24,6 +24,22 @@ import { useAppendPages } from "./use-keyset";
 
 /** The Narrative's limit, the Time Entry's (`TimeEntry.NarrativeMaxLength`). */
 const NARRATIVE_MAX = 4000;
+
+/**
+ * How long the focus must rest on a line before the panel reads its instructions and history (#320 review): holding ↓ through the grid
+ * then costs nothing on the server, whatever the key repeat; the fields come from the grid and show at once.
+ */
+const SETTLE_MS = 200;
+
+/** False until `ms` have passed since the component mounted (it remounts per line), so a line passed over is never read. */
+function useSettled(ms: number): boolean {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), ms);
+    return () => clearTimeout(timer);
+  }, [ms]);
+  return settled;
+}
 
 /** The two tabs of the panel (docs/specs/prebill-review-ux-v2.md §2.4). */
 export type PanelTab = "line" | "case";
@@ -213,6 +229,7 @@ function LineDetails({
   const { m: e } = useI18n(editMessages);
   const { m: g } = useI18n(gridLineMessages);
   const time = line.kind === "Time" || line.kind === "TimeInFixedFee";
+  const settled = useSettled(SETTLE_MS);
   const states = reviewStates(line.reviewState);
   const label = (kind: "approval" | "billingReview", value: string | null) => {
     if (!value) return "—";
@@ -338,10 +355,25 @@ function LineDetails({
           onSave={onNarrative}
         />
       )}
-      {time && <LineInstructions prebillId={prebillId} matterId={matterId} lineId={line.id} why={instructionsWhy} />}
+      {time && (
+        <LineInstructions
+          prebillId={prebillId}
+          matterId={matterId}
+          lineId={line.id}
+          why={instructionsWhy}
+          settled={settled}
+        />
+      )}
       {time && (
         // Read again after every save of the entry (its version moves), newest first.
-        <LineHistory key={line.entryVersion ?? ""} prebillId={prebillId} lineId={line.id} hours={hours} date={date} />
+        <LineHistory
+          key={line.entryVersion ?? ""}
+          prebillId={prebillId}
+          lineId={line.id}
+          hours={hours}
+          date={date}
+          settled={settled}
+        />
       )}
     </div>
   );
@@ -436,11 +468,14 @@ function LineInstructions({
   matterId,
   lineId,
   why,
+  settled,
 }: {
   prebillId: string;
   matterId: string;
   lineId: string;
   why: string | undefined;
+  /** The focus rested on the line: read its instructions (§11). */
+  settled: boolean;
 }) {
   const api = useApiClient();
   const { m: p, format, dateTime } = useI18n(panelMessages);
@@ -457,7 +492,7 @@ function LineInstructions({
       </h3>
       <InstructionList
         key={version}
-        path={path}
+        path={settled ? path : null}
         empty={p.instructionsEmpty}
         by={(i) => format(p.instructionBy, { by: i.createdBy, at: dateTime(i.createdAt) })}
         loadMore={m.loadMore}
@@ -523,13 +558,14 @@ function InstructionList({
   by,
   loadMore,
 }: {
-  path: string;
+  /** Null until the focus settles: nothing is read yet. */
+  path: string | null;
   empty: string;
   by: (i: PrebillInstruction) => string;
   loadMore: string;
 }) {
   const pages = useAppendPages<PrebillInstruction>(path);
-  if (pages.loading && pages.items.length === 0)
+  if (path === null || (pages.loading && pages.items.length === 0))
     return (
       <p className="text-xs text-muted-foreground" aria-busy>
         …
@@ -564,16 +600,19 @@ function LineHistory({
   lineId,
   hours,
   date,
+  settled,
 }: {
   prebillId: string;
   lineId: string;
   hours: (minutes: number) => string;
   date: (iso: string) => string;
+  /** The focus rested on the line: read its history (§11). */
+  settled: boolean;
 }) {
   const { m: p, format, dateTime } = useI18n(panelMessages);
   const { m: c } = useI18n(changeMessages);
   const { m } = useI18n(prebillMessages);
-  const pages = useAppendPages<LineHistoryRow>(`/api/prebills/${prebillId}/lines/${lineId}/history`);
+  const pages = useAppendPages<LineHistoryRow>(settled ? `/api/prebills/${prebillId}/lines/${lineId}/history` : null);
   const valueOf = (change: LineHistoryChange, side: "before" | "after") =>
     historyValue(change, side, { p, hours, date, billable: c.billable, nonBillable: c.nonBillable });
   return (
@@ -582,7 +621,12 @@ function LineHistory({
         {p.history}
       </h3>
       {pages.error && <p className="text-xs text-destructive">{p.historyError}</p>}
-      {!pages.loading && !pages.error && pages.items.length === 0 && (
+      {!settled && (
+        <p className="text-xs text-muted-foreground" aria-busy>
+          …
+        </p>
+      )}
+      {settled && !pages.loading && !pages.error && pages.items.length === 0 && (
         <p className="text-xs text-muted-foreground">{p.historyEmpty}</p>
       )}
       <ol className="flex flex-col gap-1.5" data-testid="detail-history">

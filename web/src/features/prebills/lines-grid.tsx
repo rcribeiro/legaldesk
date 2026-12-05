@@ -62,6 +62,9 @@ import { gridLineMessages, type GridLineMessages } from "./grid-messages";
 import { changeIn, originalText, type OriginalFormats, type RestoreField } from "./line-changes";
 import { LineChangesMenu } from "./line-changes-menu";
 import { LineEditDialog, type DialogAction } from "./line-edit-dialog";
+import { SelectionInstructionDialog } from "./selection-instruction-dialog";
+import { selectionMessages } from "./selection-messages";
+import { selectionSummary, zeroUndoPlan } from "./selection";
 import {
   billingReview,
   CELL_FIELDS,
@@ -217,6 +220,7 @@ export function LinesGrid({
   const { m, format, date, money, number, count, locale } = useI18n(prebillMessages);
   const { m: e } = useI18n(editMessages);
   const { m: et } = useI18n(editTotalMessages);
+  const { m: sm } = useI18n(selectionMessages);
   const { m: g } = useI18n(gridLineMessages);
   const { m: gm } = useI18n(gridMessages);
   const { m: cm, format: cformat } = useI18n(changeMessages);
@@ -269,6 +273,9 @@ export function LinesGrid({
   const [editor, setEditor] = useState<{ lineId: string; field: CellField; seed: string | null } | null>(null);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [dialog, setDialog] = useState<DialogAction | null>(null);
+  /** The lines *Instrução…* on the selection bar writes to, while its dialog is open. */
+  const [instructionFor, setInstructionFor] = useState<string[] | null>(null);
+  const [panelRead, setPanelRead] = useState(0);
   const [message, setMessage] = useState<{
     text: string;
     error: boolean;
@@ -379,6 +386,9 @@ export function LinesGrid({
   };
   const focused = lineAt(focus.row);
   const targets = selected.size > 0 ? [...selected.values()] : focused ? [focused] : [];
+  /** Lines are checked: the toolbar becomes the selection bar (prebill-review-ux-v2 §2.3). */
+  const selecting = selected.size > 0;
+  const selection = useMemo(() => selectionSummary([...selected.values()]), [selected]);
   const sectionWhy = editing ? sectionWhyNot(editing.ctx) : null;
   const canEdit = editing !== undefined && !sectionWhy;
 
@@ -521,7 +531,14 @@ export function LinesGrid({
   }
 
   /** Sends one act on the checked lines (or the focused one); true when the dialog that asked for it may close. */
-  async function act(action: LineEditAction, lines: readonly PrebillLine[], value: EditValue, actionLabel: string) {
+  async function act(
+    action: LineEditAction,
+    lines: readonly PrebillLine[],
+    value: EditValue,
+    actionLabel: string,
+    /** Offers Desfazer on the confirmation, given the answer (the lines it changed). */
+    undoOf?: (result: ReviewEditResult) => (() => void) | undefined,
+  ) {
     if (!editing || busy || lines.length === 0) return false;
     setBusy(true);
     const before = sectionGross.current;
@@ -592,7 +609,11 @@ export function LinesGrid({
     for (const refused of refusals(result.results)) {
       parts.push(format(e.refused, { n: String(refused.count), reason: refusalText(refused.code, refused.message) }));
     }
-    setMessage({ text: parts.join(" "), error: result.done === 0 });
+    setMessage({
+      text: parts.join(" "),
+      error: result.done === 0,
+      undo: result.done > 0 ? undoOf?.(result) : undefined,
+    });
     return result.done > 0;
   }
 
@@ -613,8 +634,8 @@ export function LinesGrid({
     void act(action, lines, value, actionLabel);
   }
 
-  /** A keyboard act on more than this many lines asks first, with the count (R and N act at once on fewer). */
-  const CONFIRM_ABOVE = 50;
+  /** An act on more than this many lines asks first, with the count (prebill-review-ux-v2 §2.3: over 20 lines, never at once). */
+  const CONFIRM_ABOVE = 20;
 
   async function confirmed(lines: readonly PrebillLine[], actionLabel: string): Promise<boolean> {
     if (lines.length <= CONFIRM_ABOVE) return true;
@@ -629,6 +650,73 @@ export function LinesGrid({
     const reviewed = lines.length > 0 && lines.every((l) => billingReview(l) === "Reviewed");
     const action = reviewed ? "undo-review" : "mark-reviewed";
     if (await confirmed(lines, labelOf(action))) run(action, lines);
+  }
+
+  /**
+   * *Zerar* (Delete): Billable Time 0 on the lines, confirmed with Desfazer, which puts each line's time back as it was (the original
+   * restored, or the earlier edited time set again); a line changed by someone else meanwhile is refused and left as it is.
+   */
+  async function zero(lines: readonly PrebillLine[]) {
+    if (!editing || busy) return;
+    const label = e["action.zero"];
+    const why = whyNot("set-billable-time", lines, editing.ctx);
+    if (why) {
+      setMessage({ text: whyText(why, "set-billable-time"), error: true });
+      return;
+    }
+    if (!(await confirmed(lines, label))) return;
+    const before = lines.map((l) => latest.current.get(l.id) ?? l);
+    await act("set-billable-time", lines, { minutes: 0 }, label, (result) => {
+      const done = new Set(result.results.filter((r) => r.ok).map((r) => r.lineId));
+      const back = before.filter((l) => done.has(l.id));
+      return back.length > 0 ? () => void undoZero(back) : undefined;
+    });
+  }
+
+  async function undoZero(before: readonly PrebillLine[]) {
+    setMessage(null);
+    setBusy(true);
+    const plan = zeroUndoPlan(before);
+    const steps: { action: LineEditAction; lines: PrebillLine[]; value: EditValue }[] = [
+      ...(plan.restore.length > 0
+        ? [
+            {
+              action: "restore-original" as const,
+              lines: plan.restore,
+              value: { fields: ["billableMinutes" as const] },
+            },
+          ]
+        : []),
+      ...plan.set.map((step) => ({
+        action: "set-billable-time" as const,
+        lines: step.lines,
+        value: { minutes: step.minutes },
+      })),
+    ];
+    let done = 0;
+    for (const step of steps) {
+      const r = await send(
+        step.action,
+        step.lines.map((l) => latest.current.get(l.id) ?? l),
+        step.value,
+        false,
+      );
+      if (!r.ok) {
+        setBusy(false);
+        setMessage({ text: failureText(r), error: true });
+        if (r.code === "stale") reload();
+        return;
+      }
+      done += r.data.done;
+    }
+    setBusy(false);
+    setMessage({
+      text:
+        done === before.length
+          ? format(sm.zeroUndone, { n: String(done) })
+          : format(sm.zeroUndonePartly, { n: String(done), total: String(before.length) }),
+      error: done === 0,
+    });
   }
 
   async function toggleBillable(lines: readonly PrebillLine[]) {
@@ -1169,6 +1257,9 @@ export function LinesGrid({
     } else if (key === "o" || key === "O") {
       event.preventDefault();
       void restore(targets);
+    } else if (key === "Delete") {
+      event.preventDefault();
+      void zero(targets);
     }
   }
 
@@ -1290,6 +1381,19 @@ export function LinesGrid({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5" ref={setRoot}>
       {confirmDialog}
+      {instructionFor && (
+        <SelectionInstructionDialog
+          prebillId={prebillId}
+          lineIds={instructionFor}
+          onClose={() => setInstructionFor(null)}
+          onDone={(text, error) => {
+            setInstructionFor(null);
+            setMessage({ text, error });
+            // The panel reads its line's instructions again (the focused line may be one of them).
+            setPanelRead((n) => n + 1);
+          }}
+        />
+      )}
       <div className="flex shrink-0 flex-wrap items-center gap-2" data-tour="lines-toolbar">
         {editing && sectionWhy && (
           <p className="text-xs text-muted-foreground" data-testid="lines-read-only">
@@ -1302,10 +1406,30 @@ export function LinesGrid({
           </p>
         )}
         {canEdit && editing && (
-          <div role="toolbar" aria-label={e.toolbar} className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-muted-foreground" data-testid="lines-selected">
-              {selected.size > 0 ? format(e.selected, { n: String(selected.size) }) : e.focusedLine}
-            </span>
+          <div
+            role="toolbar"
+            aria-label={selecting ? sm.bar : e.toolbar}
+            className={cn(
+              "flex flex-wrap items-center gap-2",
+              selecting && "rounded-md border border-primary bg-secondary px-2 py-1",
+            )}
+            data-testid={selecting ? "selection-bar" : undefined}
+            data-tour={selecting ? "selection-bar" : undefined}
+          >
+            {selecting ? (
+              <span className="text-xs font-semibold" title={sm.summaryHint} data-testid="lines-selected">
+                {format(sm.count, { n: String(selection.count) })}
+                {" · "}
+                {format(sm.hours, { hours: hours(selection.minutes) })}
+                {amounts && selection.value !== null && (
+                  <> · {format(sm.value, { value: money(selection.value, currency) })}</>
+                )}
+              </span>
+            ) : (
+              <span className="text-xs text-muted-foreground" data-testid="lines-selected">
+                {e.focusedLine}
+              </span>
+            )}
             <ActButton
               text={e["action.mark-reviewed"]}
               icon="task_alt"
@@ -1313,13 +1437,15 @@ export function LinesGrid({
               why={whyOf("mark-reviewed")}
               onClick={() => void toggleReviewed(targets)}
               testId="line-mark-reviewed"
+              kbd={singleKeys ? "R" : undefined}
             />
             <ActButton
               text={e["action.zero"]}
               icon="timer_off"
               busy={busy}
               why={whyOf("set-billable-time")}
-              onClick={() => run("set-billable-time", targets, { minutes: 0 }, e["action.zero"])}
+              onClick={() => void zero(targets)}
+              kbd={sm.zeroKey}
               testId="line-zero"
             />
             <ActButton
@@ -1333,7 +1459,37 @@ export function LinesGrid({
               why={whyOf("set-billable")}
               onClick={() => void toggleBillable(targets)}
               testId="line-billable"
+              kbd={singleKeys ? "N" : undefined}
             />
+            {selecting && (
+              <>
+                <ActButton
+                  text={sm.activity}
+                  icon="category"
+                  busy={busy}
+                  why={whyOf("set-activity-type")}
+                  onClick={() => editFromMenu("set-activity-type")}
+                  testId="selection-activity"
+                />
+                <ActButton
+                  text={sm.billedAs}
+                  icon="badge"
+                  busy={busy}
+                  why={whyOf("set-billed-as")}
+                  onClick={() => editFromMenu("set-billed-as")}
+                  testId="selection-billed-as"
+                />
+                <ActButton
+                  text={labelOf("restore-original")}
+                  icon="settings_backup_restore"
+                  busy={busy}
+                  why={whyOf("restore-original")}
+                  onClick={() => void restore(targets)}
+                  testId="selection-restore"
+                  kbd={singleKeys ? "O" : undefined}
+                />
+              </>
+            )}
             <span data-tour="lines-more">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -1354,8 +1510,8 @@ export function LinesGrid({
                       "edit-narrative",
                       "set-productive-time",
                       "set-day",
-                      "set-activity-type",
-                      "set-billed-as",
+                      // On the selection bar itself while lines are checked.
+                      ...(selecting ? [] : (["set-activity-type", "set-billed-as"] as const)),
                     ] as const
                   ).map((action) => {
                     const why = reasonOf(whyNot(action, targets, editing.ctx), action);
@@ -1400,20 +1556,40 @@ export function LinesGrid({
                       </DropdownMenuItem>
                     </>
                   )}
-                  <DropdownMenuItem
-                    disabled={whyNot("restore-original", targets, editing.ctx) !== null}
-                    reason={reasonOf(whyNot("restore-original", targets, editing.ctx), "restore-original")}
-                    onSelect={() => run("restore-original", targets)}
-                    data-testid="line-restore-original"
-                  >
-                    {labelOf("restore-original")}
-                  </DropdownMenuItem>
+                  {!selecting && (
+                    <DropdownMenuItem
+                      disabled={whyNot("restore-original", targets, editing.ctx) !== null}
+                      reason={reasonOf(whyNot("restore-original", targets, editing.ctx), "restore-original")}
+                      onSelect={() => run("restore-original", targets)}
+                      data-testid="line-restore-original"
+                    >
+                      {labelOf("restore-original")}
+                    </DropdownMenuItem>
+                  )}
+                  {selecting && panel && (
+                    <DropdownMenuItem
+                      disabled={panel.instructionsWhy !== undefined}
+                      reason={panel.instructionsWhy}
+                      onSelect={() => setInstructionFor([...selected.keys()])}
+                      data-testid="selection-instruction"
+                      data-tour="selection-instruction"
+                    >
+                      {sm.instruction}
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             </span>
-            {selected.size > 0 && (
-              <Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>
-                {e.clearSelection}
+            {selecting && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSelected(new Map())}
+                aria-keyshortcuts="Escape"
+                data-testid="selection-clear"
+              >
+                <Icon name="close" size="sm" /> {sm.clear}
+                <kbd className="hidden text-[10px] text-muted-foreground xl:inline">Esc</kbd>
               </Button>
             )}
           </div>
@@ -1483,6 +1659,12 @@ export function LinesGrid({
           {shortcuts.map((k) => (
             <li key={k}>{e[`shortcut.${k}`]}</li>
           ))}
+          {canEdit && singleKeys && (
+            <>
+              <li>{sm["shortcut.zero"]}</li>
+              <li>{sm["shortcut.restore"]}</li>
+            </>
+          )}
           {canEdit && <li>{cm.shortcut}</li>}
         </ul>
       )}
@@ -1562,6 +1744,7 @@ export function LinesGrid({
         editing &&
         createPortal(
           <LinePanel
+            key={panelRead}
             prebillId={prebillId}
             matterId={editing.matterId}
             line={focused ?? null}
@@ -1657,6 +1840,7 @@ function ActButton({
   why,
   onClick,
   testId,
+  kbd,
 }: {
   text: string;
   icon: string;
@@ -1664,6 +1848,8 @@ function ActButton({
   why: string | undefined;
   onClick: () => void;
   testId: string;
+  /** The key that does the same in the grid, shown beside the label on wide screens. */
+  kbd?: string;
 }) {
   const whyId = useId();
   return (
@@ -1678,6 +1864,7 @@ function ActButton({
         data-testid={testId}
       >
         <Icon name={icon} size="sm" /> {text}
+        {kbd && <kbd className="hidden text-[10px] text-muted-foreground xl:inline">{kbd}</kbd>}
       </Button>
       {why && (
         <span id={whyId} hidden>

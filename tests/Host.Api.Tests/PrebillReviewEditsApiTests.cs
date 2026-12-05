@@ -474,9 +474,9 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
         // Who made each change shows by name when they are a Professional (Carla and Diego are).
         Assert.Equal(["Carla Fictícia", "Diego Fictício"], items.Select(i => (string)i!["changedByName"]!));
 
-        // The worst page for the budget: Bruno, a Section Reviewer without prebills.view (visibility through M2's reviewers: his
-        // Professional, then the Pre-bill's reviewers), reading the four acts and the transfer at once, naming billed-as Professionals,
-        // Activity Types, Users and Matters.
+        // The worst page for the budget: Bruno (an Advogado granted review-own in this setup, not the built-in Profile), a Section
+        // Reviewer without prebills.view (visibility through M2's reviewers: his Professional, then the Pre-bill's reviewers), reading the
+        // four acts and the transfer at once, naming billed-as Professionals, Activity Types, Users and Matters.
         var bruno = s.As("bruno.lawyer");
         await bruno.GetAsync($"/api/prebills/{prebill}", ct).OkAsync(ct); // his first request records him as a User; not this endpoint's work
         var all = (await PageAsync(bruno, "?pageSize=5"))["items"]!.AsArray();
@@ -505,8 +505,8 @@ public sealed class PrebillReviewEditsApiTests(DatabaseFixture database)
 
         Assert.Null(after);
 
-        // Who may read it is who may see the Pre-bill (prebill-review §3.2): Bruno, M2's reviewer, reads M1's line too (read-only);
-        // Gabi (Advogado, reviewing nothing on it) may not.
+        // Who may read it is who may see the Pre-bill (prebill-review §3.2): Bruno, M2's reviewer (an Advogado granted review-own in
+        // this setup), reads M1's line too (read-only); Gabi (Advogado, reviewing nothing on it) may not.
         Assert.Equal(HttpStatusCode.OK, (await s.As("bruno.lawyer").GetAsync($"/api/prebills/{prebill}/lines/{first}/history", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await s.As("gabi.paralegal").GetAsync($"/api/prebills/{prebill}/lines/{first}/history", ct)).StatusCode);
 
