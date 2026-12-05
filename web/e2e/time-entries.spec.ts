@@ -616,7 +616,7 @@ test("the vacations page opens the form to schedule a vacation", async ({ page }
   await expect(from).toHaveValue("05/01/2027");
   await form.getByRole("button", { name: "Escolher no calendário" }).first().click();
   const calendar = page.getByRole("group", { name: "Calendário" });
-  await expect(calendar).toContainText("janeiro de 2027");
+  await expect(calendar).toContainText("Janeiro de 2027");
   await expect(calendar.getByRole("button", { name: /, 5 de janeiro de 2027$/ })).toHaveAttribute(
     "aria-pressed",
     "true",
