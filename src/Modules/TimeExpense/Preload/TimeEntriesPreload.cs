@@ -479,10 +479,13 @@ internal sealed class TimeEntriesPreload(
             // by LoadEntryReasonsAsync, never for an entry the platform owns.
             await using (var transaction = await db.Database.BeginTransactionAsync(ct))
             {
-                // Ownership again, inside the transaction: an entry a Pre-bill took since the first read is left alone too (its
-                // pending writes dropped, its reasons and Data Issues untouched). A link committed after this read still can't be
-                // overwritten: the entry's Version (a concurrency token) fails the save, and the batch is run again (ADR-0017).
-                foreach (var taken in await OwnedNowAsync(existing.Values.Where(e => !owned.Contains(e.Id)).Select(e => e.Id).ToList(), ct))
+                // Ownership again, inside the transaction and under the entries' row locks: an entry a Pre-bill took since the first
+                // read is left alone too (its pending writes dropped, its reasons and Data Issues untouched), and no link can commit
+                // between this read and the reasons' delete and the save, since linking writes the same rows. A save that still fails
+                // (a deadlock, a concurrency token) fails the run, which the operator runs again (ADR-0017); nothing retries by itself.
+                var unowned = existing.Values.Where(e => !owned.Contains(e.Id)).Select(e => e.Id).Order().ToList();
+                await LockAsync(unowned, ct);
+                foreach (var taken in await OwnedNowAsync(unowned, ct))
                 {
                     owned.Add(taken);
                     db.Entry(existing.Values.First(e => e.Id == taken)).State = EntityState.Detached;
@@ -536,6 +539,19 @@ internal sealed class TimeEntriesPreload(
         }
 
         return owned;
+    }
+
+    /// <summary>
+    /// The entries' row locks until the batch commits: a no-op UPDATE of their Version, the same on PostgreSQL and Oracle (the
+    /// <c>TimerService.LockAsync</c> pattern), in id order, 500 a statement. Linking an entry to a Pre-bill updates the same row, so it
+    /// waits for this batch.
+    /// </summary>
+    private async Task LockAsync(IReadOnlyList<Guid> ids, CancellationToken ct)
+    {
+        foreach (var chunk in ids.Chunk(500))
+        {
+            await db.TimeEntries.Where(e => chunk.Contains(e.Id)).ExecuteUpdateAsync(u => u.SetProperty(e => e.Version, e => e.Version), ct);
+        }
     }
 
     /// <summary>

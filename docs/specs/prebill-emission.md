@@ -385,12 +385,14 @@ The Time Entries Pre-load runs again until the Cutover (ADR-0017), and on each r
 - `time_entry.invoice_ref` is set (our Invoice billed it, invoices.md §3.4);
 - or the entry is on a Pre-bill of ours in any state but Canceled. `OnPreBill` alone can't tell, because the legacy pre-bill lock (§6.3) sets it too. So Time & Expense asks Billing through `IPlatformPrebillItems.HeldAsync` (`Billing.Contracts`), and only about entries with `OnPreBill`.
 
-**Concurrency.** Ownership is read when the batch loads and again inside the batch's transaction, just before the rejection reasons are cleared and the changes saved. An entry a Pre-bill took in between is left alone: its pending changes are dropped, and its reasons and Data Issues aren't touched. A link committed after that second read can't be overwritten either: the entry's `Version` is a concurrency token, so the save fails, and the Pre-load is run again (ADR-0017). The rejection-reason pass after the batches skips every entry found owned.
+**Concurrency.** Ownership is read when the batch loads and again inside the batch's transaction, under the batch's row locks on its entries (a no-op update of their `Version`, in id order, 500 a statement), just before the rejection reasons are cleared and the changes saved. Linking an entry to a Pre-bill updates the same row, so a link either committed before that read, and the entry is left alone (its pending changes dropped, its reasons and Data Issues untouched), or waits for the batch to commit. The rejection-reason pass after the batches skips every entry found owned.
+
+**A failed save fails the run.** A save that still fails (a deadlock with Pre-bill generation, or an entry's `Version` concurrency token) fails the whole Pre-load run with the error, and the batches already committed stay. The operator runs it again (ADR-0017: every run is a re-run, matched by legacy key); nothing retries by itself.
 
 **Volumes and performance.**
 - **Queries:** batches of 1,000 legacy rows (`BatchSize`). Per batch:
   - at load, ≤ 2 `HeldAsync` queries of 500 ids (`prebill_line.source_id`, existing index, plus the Pre-bill's state by primary key), only for entries with `OnPreBill` and no `invoice_ref`;
-  - in the transaction, ≤ 2 reads of the entries' flags by primary key (500 ids each) and ≤ 2 more `HeldAsync`.
+  - in the transaction, ≤ 2 lock updates and ≤ 2 reads of the entries' flags by primary key (500 ids each), and ≤ 2 more `HeldAsync`.
   - With no flagged entry there are no `HeldAsync` queries.
 - **Writes:** one column more on created and changed entries (32 B a row); the first run after this change writes the fingerprint once on every existing entry.
 - **Memory:** a batch's owned ids (≤ 1,000 Guids, 16 KB). The run keeps every owned id for the reasons pass: ≤ the Tenant's pre-billed and platform-billed entries, ≈ 40 B each (≈ 4 MB for 100,000).
