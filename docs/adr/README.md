@@ -2,7 +2,7 @@
 
 # Architecture Decision Records
 
-59 ADRs. They are binding (CLAUDE.md): to change one, write a new ADR that supersedes or amends it. Status and date come from each ADR's **Status** line; "—" means the ADR has none (the early ones, accepted when merged).
+60 ADRs. They are binding (CLAUDE.md): to change one, write a new ADR that supersedes or amends it. Status and date come from each ADR's **Status** line; "—" means the ADR has none (the early ones, accepted when merged).
 
 [Docs hub](../README.md)
 
@@ -67,3 +67,4 @@
 | [0057](0057-prebill-review-edits-the-entries-per-matter-sections.md) | Pre-bill review edits the Time Entries, per Matter section, on stored layered totals | Proposed | 2026-12-02 |
 | [0058](0058-edge-security-and-platform-hardening.md) | Edge security and platform hardening | Accepted | 2026-12-04 |
 | [0059](0059-workflow-templates.md) | Workflow Templates: a starting set of Profile grants and template-eligible Tenant Settings, chosen per Tenant | Accepted | 2026-12-04 |
+| [0060](0060-prebill-reviewers-resolve-from-matter-arrangement-client-firm.md) | Pre-bill reviewers resolve from the Matter route, then the Billing Arrangement, the Client and the firm | Accepted | 2026-12-05 |
