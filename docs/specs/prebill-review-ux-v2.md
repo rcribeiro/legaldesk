@@ -760,7 +760,7 @@ Rows per Tenant: `prebill_line` holds every line of every open Pre-bill, about 1
 
 **The Time Entry's facts and the names on the Pre-bill (step 8b2; volumes written 2026-12-05 before any code):**
 
-Decided 2026-12-05: the Time Entry facts copied onto the line (coordinator, decision 1) and the names copied onto the section (owner, option B). Both copies are a **read-only mirror for sorting and filtering**. Nothing reads them as the source of truth: the lines page, the panel, the PDF and the issue keep reading the Time Entry and the directories. Review edits keep writing to the Time Entry (prebill-review.md O1) and refresh the mirror in the same transaction.
+Decided 2026-12-05: the Time Entry facts copied onto the line (coordinator, decision 1) and the names copied onto the section (owner, option B). This design was approved by the coordinator on 2026-12-05, including no Time Approval callback (with the architecture rule and the mirror-parity test) and Legal's new `matter-changed` outbox event. Both copies are a **read-only mirror for sorting and filtering**. Nothing reads them as the source of truth: the lines page, the panel, the PDF and the issue keep reading the Time Entry and the directories. Review edits keep writing to the Time Entry (prebill-review.md O1) and refresh the mirror in the same transaction.
 
 - **Line facts (`prebill_line`, new columns, both migrations):**
   - Columns: `worked_by_id uuid`, `activity_type_id uuid`, `productive_minutes int`, `billing_reviewed bool`, `approval varchar(10)` (`Pending`, `Approved`, `Rejected`, with `HasAllowedValues`).
