@@ -1331,6 +1331,11 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("INVOICE_REF");
 
+                    b.Property<string>("LegacyFingerprint")
+                        .HasMaxLength(32)
+                        .HasColumnType("NVARCHAR2(32)")
+                        .HasColumnName("LEGACY_FINGERPRINT");
+
                     b.Property<string>("LegacyId")
                         .HasMaxLength(100)
                         .HasColumnType("NVARCHAR2(100)")

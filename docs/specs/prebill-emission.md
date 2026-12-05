@@ -371,6 +371,39 @@ Pre-bills that are open at the Cutover (SISJURI `RCR.PRE_FATURA` in situations 1
 
 Why not migrate them: SISJURI rebuilds a pre-bill on every change (`pdGeraPreFatura` deletes and re-inserts it, OBJ:9367-9372), its totals depend on its per-user working tables (`FAT_CASOSTMP_FATURA_PREFAT`, `FAT_PASTAFATURAMENTO`), and its eleven situations and LegalDesk 12's revisions have no faithful image in a Pre-bill *Em revisão* without its review history; regenerating from migrated entries gives a correct, explained Pre-bill at the cost of redoing pre-bill-level notes.
 
+### 6.4 Time entries the platform owns: a re-run leaves them alone (added 2026-12-05)
+
+The Time Entries Pre-load runs again until the Cutover (ADR-0017), and on each run it rewrites an existing entry from its legacy row: worker, Activity Type, times, approval, Billing Review, the legacy pre-bill lock and the rejection reasons. Once one of our Pre-bills holds an entry, or one of our Invoices billed it, the entry is the platform's, as #323 decided for instalments (§6.1, `OwnedByPlatform`). The Pre-bill's line keeps a mirror of the entry's facts for the review filter (`docs/specs/prebill-review-ux-v2.md` §11), and the entry is locked by that Pre-bill. So a re-run:
+
+- **leaves such an entry as it is:** its fields, its approval, its rejection reasons and its Data Issues;
+- **counts it as updated**, as the instalments do, so the step's reconciliation (read = created + updated + merged + problems) still balances, and in the run's `entry-owned-by-platform` total;
+- **reports a change in the legacy** as the Intentional Divergence `entry-owned-by-platform`, with the legacy id only (ADR-0025). The Migration Report explains it: the change should be made in LegalDesk (the Pre-bill review, or Cancelar e gerar de novo).
+
+**What "a change in the legacy" means.** Every run stores on the entry a fingerprint of the legacy row's facts it applied (`time_entry.legacy_fingerprint`: 32 hex characters of a SHA-256 over the worker, Matter, Activity Type, day, times, Narrative, note, billable, billed-as, status, Billing Review, legacy lock and approval). For an owned entry the run compares the row's fingerprint with the stored one, never with the entry. A Pre-bill review edit made here is therefore not reported. A legacy change is reported on every run until the legacy row is as it was. An entry loaded before fingerprints existed has none and reports nothing (no Tenant is live).
+
+**What counts as the platform's:**
+- `time_entry.invoice_ref` is set (our Invoice billed it, invoices.md §3.4);
+- or the entry is on a Pre-bill of ours in any state but Canceled. `OnPreBill` alone can't tell, because the legacy pre-bill lock (§6.3) sets it too. So Time & Expense asks Billing through `IPlatformPrebillItems.HeldAsync` (`Billing.Contracts`), and only about entries with `OnPreBill`.
+
+**Concurrency.** Ownership is read when the batch loads. The one write the entry's `Version` doesn't guard is the delete of its rejection reasons, so inside the batch's transaction the entries that have reasons, and only those, are locked (a no-op update of their `Version`, in id order, 500 a statement) and their ownership read again before the delete. Linking an entry to a Pre-bill updates the same row, so a link either committed before that read, and the entry is left alone (its pending changes dropped, its reasons and Data Issues untouched), or waits for the batch to commit. An entry without reasons takes no lock: its field writes are guarded by its `Version` (a concurrency token), so a link committed in between fails the save. The rejection-reason pass after the batches skips every entry found owned.
+
+**A failed save fails the run.** A save that still fails (a deadlock with Pre-bill generation, or an entry's `Version` concurrency token) fails the whole Pre-load run with the error, and the batches already committed stay. The operator runs it again (ADR-0017: every run is a re-run, matched by legacy key); nothing retries by itself.
+
+**Volumes and performance.**
+- **Queries:** batches of 1,000 legacy rows (`BatchSize`). Per batch:
+  - at load, ≤ 2 `HeldAsync` queries of 500 ids (`prebill_line.source_id`, existing index, plus the Pre-bill's state by primary key), only for entries with `OnPreBill` and no `invoice_ref`;
+  - in the transaction, ≤ 2 reads of which entries have rejection reasons (the reasons' primary key, which leads with `time_entry_id`, 500 ids each). Then, only for those entries: ≤ 2 lock updates, ≤ 2 reads of their flags by primary key, ≤ 2 `HeldAsync` and ≤ 2 deletes of their reasons.
+  - With no flagged entry there are no `HeldAsync` queries; with no rejected entry, no lock, no re-read and no delete.
+- **Writes:** a re-run writes only what changed: an entry whose legacy row is as the last run applied it is not written (the test checks the commands), and its open-Data-Issue count is updated only when it changes. One column more on created and changed entries (32 B a row); the first run after this change writes the fingerprint once on every existing entry. The worst case is every entry rejected with reasons (LegalDesk 12's approval flow): each run then locks those rows (an update that changes no value) and deletes and writes their reasons again, as the reasons pass did before this change, at most 1,000 rows a transaction.
+- **Memory:** a batch's owned ids (≤ 1,000 Guids, 16 KB). The run keeps every owned id for the reasons pass: ≤ the Tenant's pre-billed and platform-billed entries, ≈ 40 B each (≈ 4 MB for 100,000).
+- **Tests:** `TimeEntriesPreloadOwnedTests.A_rerun_leaves_the_entries_the_platform_owns_alone`, on PostgreSQL and Oracle (CI), with a fake legacy source and real Pre-bill generation:
+  - M2's Pre-bill is generated and canceled; M1's Pre-bill takes ts-1; ts-2 is marked billed by an Invoice (`invoice_ref`);
+  - a review edit on ts-1 with an unchanged legacy row reports nothing;
+  - a legacy change reports ts-1 and ts-2 and keeps their fields, approval, rejection reason and open Data Issue;
+  - ts-3 (legacy-locked, only on the canceled Pre-bill) and ts-4 follow the legacy;
+  - the reconciliation balances on every run;
+  - the re-run with the legacy unchanged writes no row of `time_entry` or `time_entry_rejection_reason` (every insert, update or delete it sends affects 0 rows).
+
 ## 7. Pre-bill Parity Run (Parity Report v1)
 
 **Goal.** Prove before Cutover that the platform's Pre-bill arithmetic reaches the amounts SISJURI invoiced, and explain every difference, for the methods M2 supports. It runs at the end of the Billing Pre-load (and in a Readiness Scan, in memory), after the arrangements, instalments and valuations (RV's Parity Run) are loaded.

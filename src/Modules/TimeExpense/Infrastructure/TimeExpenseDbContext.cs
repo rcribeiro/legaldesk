@@ -291,6 +291,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         entry.Property(e => e.LegacySource).HasMaxLength(60);
         entry.Property(e => e.LegacyId).HasMaxLength(100);
         entry.HasIndex(e => new { e.LegacySource, e.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+        entry.Property(e => e.LegacyFingerprint).HasMaxLength(TimeEntry.LegacyFingerprintLength);
         entry.Property(e => e.Version).IsConcurrencyToken();
 
         // Time Approval (ADR-0042 §5): Rejection Reasons, the current reasons of an entry, and its approval history.

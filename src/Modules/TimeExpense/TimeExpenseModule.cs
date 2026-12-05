@@ -63,6 +63,7 @@ public static class TimeExpenseModule
         services.AddScoped<EbillingCodeCheck>();
         services.AddScoped<IEbillingCodeSets, EbillingCodeSetDirectory>();
         services.TryAddScoped<LegalDesk.Modules.Billing.Contracts.IEbillingProfiles, NoEbillingProfiles>();
+        services.TryAddScoped<LegalDesk.Modules.Billing.Contracts.IPlatformPrebillItems, Preload.NoPlatformPrebillItems>(); // Billing replaces it
         services.AddScoped<IUnbilledWork, UnbilledWork>();
         services.AddScoped<ICategoryDirectory, CategoryDirectory>();
         services.AddScoped<IProfessionalPeriods, ProfessionalPeriods>();

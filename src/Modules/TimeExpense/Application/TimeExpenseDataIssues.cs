@@ -338,7 +338,8 @@ internal sealed class TimeExpenseDataIssueRecords(TimeExpenseDbContext db, IPers
                 foreach (var chunk in group.Select(r => r.Key).Chunk(500))
                 {
                     var count = group.Key;
-                    await db.TimeEntries.Where(e => chunk.Contains(e.Id)).ExecuteUpdateAsync(s => s.SetProperty(e => e.OpenDataIssues, count), ct);
+                    // Only the rows whose count differs: a Pre-load re-run syncs every migrated entry, and most keep their count.
+                    await db.TimeEntries.Where(e => chunk.Contains(e.Id) && e.OpenDataIssues != count).ExecuteUpdateAsync(s => s.SetProperty(e => e.OpenDataIssues, count), ct);
                 }
             }
 
@@ -355,7 +356,7 @@ internal sealed class TimeExpenseDataIssueRecords(TimeExpenseDbContext db, IPers
             foreach (var chunk in group.Select(r => r.Key).Chunk(500))
             {
                 var count = group.Key;
-                await db.Professionals.Where(p => chunk.Contains(p.Id)).ExecuteUpdateAsync(s => s.SetProperty(p => p.OpenDataIssues, count), ct);
+                await db.Professionals.Where(p => chunk.Contains(p.Id) && p.OpenDataIssues != count).ExecuteUpdateAsync(s => s.SetProperty(p => p.OpenDataIssues, count), ct);
             }
         }
     }

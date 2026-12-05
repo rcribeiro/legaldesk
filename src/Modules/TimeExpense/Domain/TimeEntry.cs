@@ -201,6 +201,15 @@ public sealed class TimeEntry : IVersioned
     /// <summary>The legacy primary key; with <see cref="LegacySource"/> it makes the Pre-load re-runnable.</summary>
     public string? LegacyId { get; private set; }
 
+    /// <summary>
+    /// Pre-load only: a fingerprint of the legacy row's facts the last run applied (<see cref="LegacyFingerprintLength"/> hex characters
+    /// of a SHA-256). A re-run that leaves an entry the platform owns alone compares the legacy row with it, so a change made here (a
+    /// Pre-bill review edit) is never reported as a change in the legacy (docs/specs/prebill-emission.md §6.4).
+    /// </summary>
+    public string? LegacyFingerprint { get; private set; }
+
+    public const int LegacyFingerprintLength = 32;
+
     public string CreatedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public string UpdatedBy { get; private set; }
@@ -574,6 +583,9 @@ public sealed class TimeEntry : IVersioned
     /// </summary>
     internal void SetLegacyRecorder(string? login) =>
         CreatedBy = Professional.NormalizeLogin(login) is { } normalized && normalized.Length <= 200 ? normalized : "migration";
+
+    /// <summary>Pre-load only: the fingerprint of the legacy facts just applied (<see cref="LegacyFingerprint"/>).</summary>
+    internal void SetLegacyFingerprint(string fingerprint) => LegacyFingerprint = fingerprint;
 
     /// <summary>Pre-load only: the legacy values, unvalidated and unrounded (ADR-0017).</summary>
     internal void ApplyLegacy(

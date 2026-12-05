@@ -471,6 +471,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:justified-rejection-pending": "Recusa justificada aguardando decisão",
     "divergence:justified-rejection-pending.help":
       "No sistema anterior, o profissional respondeu à recusa deste lançamento com uma justificativa, e o revisor ainda não tinha decidido. No LegalDesk, responder a uma recusa é reenviar o lançamento: ele chega pendente, com a justificativa como resposta, e o revisor o aprova ou recusa de novo em Revisão de horas (filtro Com resposta).",
+    "divergence:entry-owned-by-platform": "Lançamento já numa pré-fatura do LegalDesk",
+    "divergence:entry-owned-by-platform.help":
+      "Este lançamento de horas está numa pré-fatura gerada no LegalDesk ou já foi faturado por uma fatura do LegalDesk, mas mudou no sistema anterior depois da carga. O LegalDesk mantém o lançamento como está, porque a pré-fatura ou a fatura já o usa. Se a mudança deve valer, faça-a no LegalDesk: na revisão da pré-fatura ou, se for preciso, use Cancelar e gerar de novo.",
     "divergence:approval-route-unknown": "Aprovado também como revisado por caso",
     "divergence:approval-route-unknown.help":
       "No sistema anterior, a revisão de horas e a revisão por caso gravavam a mesma situação, sem dizer qual tela aprovou. No LegalDesk são duas revisões independentes; os lançamentos aprovados foram trazidos aprovados e revisados por caso, tão travados quanto estavam.",
@@ -1004,6 +1007,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:justified-rejection-pending": "Justified rejection awaiting a decision",
     "divergence:justified-rejection-pending.help":
       "In the legacy system, the timekeeper answered this entry's rejection with a justification and the reviewer hadn't decided yet. In LegalDesk, answering a rejection resubmits the entry: it arrives pending, with the justification as its response, and the reviewer approves or rejects it again in Time approval (With response filter).",
+    "divergence:entry-owned-by-platform": "Time entry already on a LegalDesk pre-bill",
+    "divergence:entry-owned-by-platform.help":
+      "This time entry is on a pre-bill generated in LegalDesk, or a LegalDesk invoice already billed it, but it changed in the legacy system after the load. LegalDesk keeps the entry as it is, because the pre-bill or invoice already uses it. If the change should apply, make it in LegalDesk: in the pre-bill review or, if needed, with Cancel and generate again.",
     "divergence:approval-route-unknown": "Approved also counts as matter-reviewed",
     "divergence:approval-route-unknown.help":
       "In the legacy system, time approval and matter review wrote the same status, without saying which screen approved. In LegalDesk they are two independent reviews; approved entries were brought over approved and matter-reviewed, as frozen as they were.",
@@ -1541,6 +1547,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:justified-rejection-pending": "Rechazo justificado pendiente de decisión",
     "divergence:justified-rejection-pending.help":
       "En el sistema anterior, el profesional respondió al rechazo de este registro con una justificación y el revisor aún no había decidido. En LegalDesk, responder a un rechazo es reenviar el registro: llega pendiente, con la justificación como respuesta, y el revisor lo aprueba o lo rechaza de nuevo en Aprobación de horas (filtro Con respuesta).",
+    "divergence:entry-owned-by-platform": "Registro ya en una prefactura de LegalDesk",
+    "divergence:entry-owned-by-platform.help":
+      "Este registro de horas está en una prefactura generada en LegalDesk, o una factura de LegalDesk ya lo facturó, pero cambió en el sistema anterior después de la carga. LegalDesk mantiene el registro como está, porque la prefactura o la factura ya lo usa. Si el cambio debe valer, hazlo en LegalDesk: en la revisión de la prefactura o, si hace falta, con Cancelar y generar de nuevo.",
     "divergence:approval-route-unknown": "Aprobado también como revisado por asunto",
     "divergence:approval-route-unknown.help":
       "En el sistema anterior, la aprobación de horas y la revisión por asunto grababan el mismo estado, sin decir qué pantalla aprobó. En LegalDesk son dos revisiones independientes; los registros aprobados se trajeron aprobados y revisados por asunto, tan bloqueados como estaban.",
