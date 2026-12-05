@@ -28,6 +28,8 @@ Abbreviations:
 |---|---|
 | `LD` | `/mnt/e/Projetos/_trunk/LegalDesk` |
 | `REVJS` | `LD/Web/Areas/Faturamento/Scripts/RevisaoPreFaturas/revisao.js` |
+| `MODAL` | `LD/Web/Areas/Faturamento/Views/RevisaoPreFaturas/Modal` |
+| `MODJS` | `LD/Web/Areas/Faturamento/Scripts/RevisaoPreFaturas/Modal` |
 | `TSCTRL` | `LD/WebAPI/Controllers/OData/PreFaturaTimesheetViewsController.cs` |
 | `CASOCTRL` | `LD/WebAPI/Controllers/OData/PreFaturaCasoViewsController.cs` |
 | `CALC` | `LD/Web/Utils/Faturamento/Calculations.cs` |
@@ -38,6 +40,7 @@ Abbreviations:
 | `S11` | `/mnt/e/Projetos/sisjuriv11` |
 | `BF` | `S11/BCSFaturamento` |
 | `OPF` | `BF/Forms/OperacaoPreFaturaF.pas` |
+| `FPA` | `SSJR.FAT_PD_ALTERAVALOR`, SISJURI's procedure as printed by `make legacy-structure` (code only, no rows) |
 | `REVR` | `BF/Frames/OperacaoPreFatRevisaoResumidaFA.pas` |
 | `UFOP` | `BF/Units/uFuncoesOperacaoPreFatura.pas` |
 | `UFAT` | `BF/Units/uFaturamento.pas` |
@@ -446,7 +449,7 @@ Rule (as BackOffice `BKO/11-calculos.md` §4-§6, in exact decimals):
    
    Applying is still allowed, because hours are what the Client sees, but the dialog asks for confirmation when the net doesn't move.
 8. **Instalment lines.** Edit Total over instalments sets an **override on this Pre-bill's instalment lines** (`billed_value`, with the original kept). The arrangement's terms and the `fixed_fee_instalment` rows don't change. *Cancelar e gerar de novo* **does not carry it**: the instalment goes back to *pending* with its own value, and the new Pre-bill bills that value. An instalment override is a decision about one Pre-bill, not about the work, and the arrangement is where a lasting change of an instalment belongs. The cancel dialog warns "2 parcelas tinham valor alterado na revisão; a nova pré-fatura usará o valor da regra".
-9. **Scale.** Edit Total on a section is one request. On a Professional across the Pre-bill, or on the whole Pre-bill, it touches every Matter, so it runs in the worker (§3.9) whenever its lines exceed 500.
+9. **Scale.** Edit Total on a section is one request. On a Professional across the Pre-bill, or on the whole Pre-bill, it touches every Matter, so it runs in the worker (§3.9) whenever its lines exceed 500 (design: §8 step 11, owner 2026-12-05).
    *As built (plan step 10, 2026-12-04):* every scope runs synchronously up to 500 billable time lines, in one transaction through the review edit path (§3.8.2), all or nothing; a larger scope is refused with `too-many-lines` ("narrow it to a Matter, a Professional or a selection") until the background bulk of plan step 11 takes it. Lines a User can't edit (a concluded section, another reviewer's section without `prebills.review-edit`) are kept like protected lines, with the reason `section-not-editable`. The instalment scope (rule 8) comes with step 11. Undo (§3.8.7) ships for Edit Total: `POST …/acts/{eventId}/undo` puts back each entry's Billable Time before the act, from its history rows by request key and this Pre-bill's number (an Idempotency-Key is unique only per Pre-bill), and needs the act's direction's Permission. Undo is exempt from `timeExpense.justifyBillableCuts`: it restores the time the entries had before the act (§3.8.7, "applies the act's `before` values"), so it cuts nothing that wasn't already there; the act's own justification, if any, is kept with it. Its refusals keep their codes: `undo-conflict` only when a later act changed one of the entries, `undo-refused` with each line's own code otherwise (a concluded section, a valuation problem), and `stale`, `busy` or `prebill-not-in-review` as any act. Every section of the scope (those with a changed line and those whose lines are all protected or unchanged, since they fed *P*) is locked and checked against the version the preview returned; a section with no changed line is only checked (`SectionEdit.CheckOnly`): nothing of it is written, so its `content_version` and `amounts_version` stay and other reviewers aren't made stale; the preview reads the sections' versions before the lines. The web disables Edit Total on a section, a Professional's row or the Pre-bill whose stored line count is above 500, and says why. *Eyeball fixes (2026-12-05):* the reason is readable without hovering. In a menu (the section's *Mais*, a Professional's row) it is written under the action; on the Pre-bill header's button, which has no room for a note, a click opens it in a popover (the button stays focusable, `aria-disabled`). The scope's line count is in the reason ("Aqui há 90.000 lançamentos…"). The dialog opens with the **current total**, the server's figure for every scope (the browser never adds amounts up: a line's value is in its rate's currency, and the Pre-bill rounds per rounding group): `POST …/edit-total/current` takes Edit Total's own body without a target (a POST because a selection's 500 line ids don't fit a URL; it saves nothing) and answers the preview's `grossBefore` in the Pre-bill's currency. A Matter section and the whole Pre-bill sum their stored rounding groups (`prebill_group`, each group summed over its months and rounded once) without reading a line; a line, a selection and a Professional's row read their ≤ 500 lines and group them as the preview does. Above 500 lines it answers the count and no gross, and the dialog shows the same reason as the menus (the count may have grown since the page loaded). It needs `billing.view-amounts` (403 `amounts-not-permitted`); a Matter not on the Pre-bill is 404. The dialog's opening text says, per scope, which lines share the difference (for a selection: only the checked lines; the others don't change).
 
 **Reviewer discount line** (`POST …/discounts`):
@@ -485,18 +488,31 @@ Two forms:
   - From then on, it selects the entry **whatever the batch's `from`**: a deferred entry is pending work of its arrangement, as LegalDesk 12's "acumulado" is picked up by the next pre-bill (`SYNC:23716-23727`).
   - Coverage still routes it by its own day.
   - This adds a predicate to the unit's item query (PE §3.4 step 3). `time_entry.deferred_until` is a new nullable column in Time & Expense, in both migrations; it goes in the Time entries list's fields (filter, sort, export "Acumulado até").
-- *Above an amount* (*Acumular acima de*). For a section, or for the Pre-bill (then per Matter in position order), the reviewer types *X*:
-  - Billable lines are taken in order (day, then creation, then id; BackOffice's single queue, `BKO/10-estados-e-regras.md:90-98`).
-  - Lines are kept while their cumulative value ≤ *X*.
+- *Above an amount* (*Acumular acima de*; owner decisions 2026-12-05). LegalDesk 12's **Acumular**, the third operation of its *Editar total* dialogs (radios Redução / Acréscimo / Acumular, `MODAL/_EditarTotalCasoModal.cshtml`, `MODAL/_EditarTotalPreFaturaModal.cshtml`; `CALC:3656-3804` `AcumularPreFatura`, `CALC:3806-4130` `AcumularCaso`). It is offered in the Edit Total dialog (§3.5) as a second choice next to **Distribuir proporcionalmente**, the default:
+  - **Adiar os mais recentes** (en *Hold recent work for later*, es *Diferir lo más reciente*): "Mantém os lançamentos mais antigos e adia o que passa do novo total para a próxima pré-fatura, do mais recente para o mais antigo. O lançamento na divisa é dividido."
+  - **Only when lowering.** With a target at or above the current total the choice is disabled and says why ("Adiar só reduz o total"). LegalDesk 12 allows only lowering too (`MODJS/editar.total.caso.modal.js:66-72, 203-205`).
+  - **Scopes:** a Matter section, the whole Pre-bill and the checked lines (only they queue; the others don't change). Not a Professional's row: LegalDesk 12's Professionals dialog has no Acumular (`CALC:1201-1290`).
+  - **Permission:** its own, `prebills.defer-total` (§3.13), as LegalDesk 12 grants Acumular apart from Redução (`TotalPreFaturaCasoAcumular`, `TotalPreFaturaAcumular`; `REVJS:2815, 2916`). It also needs `time-entries.edit-billable-time`, as every defer.
+  - The reviewer types *X*, the scope's new time fees gross, in the Pre-bill's currency.
+  - **One queue** for the whole scope, across Matters for the Pre-bill (LegalDesk 12 `CALC:3676-3699`; BackOffice `BKO/11-calculos.md:302`). Recent work of whole Matters can leave the Pre-bill; the preview shows it per Matter.
+  - **Order:** day, then when the entry joined the Pre-bill, then id, ascending (`CALC:3697-3699`, `CALC:3821-3823`).
+  - Lines are kept while their cumulative value ≤ *X* (equality fits, `BKO/11-calculos.md:296-341`).
   - The first line that crosses *X* is **split** (ADR-0057 §4). Only **Billable Time** is split:
-    - **The original entry** keeps its Worked Time, Productive Time and everything else. Its Billable Time becomes the kept part: the largest whole number of increments whose value ≤ *X* − the cumulative value before it.
-    - **A new entry** gets Worked Time **0** and Productive Time 0, with Billable Time = the original Billable Time − the kept part. Its Professional, day, Matter, Activity Type, billed-as, Narrative, internal note and e-billing codes are copied. Its approval and Billing Review states are copied too: the work was already checked. It is deferred like a whole line.
+    - **The original entry** keeps its Worked Time, Productive Time and everything else. Its Billable Time becomes the kept part, **rounded up** to the Billing Increment: the smallest whole number of increments whose value ≥ *X* − the cumulative value before it (LegalDesk 12 `CEILING`, `CALC:3746-3748`; `BKO/11-calculos.md:309-312`). When that is at least the line's Billable Time, the line stays whole and untouched. So the total reached may pass *X* by less than one increment of the boundary line; the preview shows it as the residue ("o tempo anda em unidades de *n* minutos"), as BackOffice's `excessoSobreOTeto` does (`BKO/11-calculos.md:475`).
+    - When nothing of the boundary line fits (*X* − the cumulative value before it ≤ 0), it is deferred whole.
+    - **A new entry** gets Worked Time **0** and Productive Time 0, with Billable Time = the original Billable Time − the kept part (not rounded up again, unlike classic LegalDesk 12, so the two add up to the original). Its Professional, day, Matter, Activity Type, billed-as, Narrative, internal note and e-billing codes are copied. Its approval and Billing Review states are copied too: the work was already checked. It is deferred like a whole line.
     - **Totals:** daily totals, the 24-hour rule, the Daily Hour Limit and productivity reports are unchanged, because Worked Time and Productive Time moved nowhere. Billable Time adds up to the original.
     - **Cut-off:** not checked. It is a billing action (§3.4 Day, ADR-0057 §2b), and the new entry carries the original's day.
     - **Legacy key:** the new entry has none. Its history row `split-from` names the original. A Pre-load re-run matches legacy rows by legacy key only, so it never overwrites or recreates the new entry. For a migrated original, the re-run's mapping of `HORA_REVISADA` is skipped once a `prebill` or `split` history row exists (Data Issue `billable-time-changed-after-preload`, never an overwrite).
-  - Protected Activity Types (§3.5) are never deferred by this form.
+  - **Protected Activity Types** (§3.5) are never deferred: they stay out of the queue and out of *X*'s sum, kept whole (BackOffice `BKO/11-calculos.md:343-351`; SISJURI too). Classic LegalDesk 12 queued them (`CALC:3678-3693`), which BackOffice fixed.
   - Every later line is deferred whole.
-  - The original's history says `split` with the new entry's id, and the new entry's says `split-from`. Undo (§3.8.7) deletes the new entry and gives its Billable Time back to the original.
+  - The cut work **stays on the Pre-bill as deferred** until forward, as every defer, and the Pre-bill's period is unchanged.
+  - The original's history says `split` with the new entry's id, and the new entry's says `split-from`. Undo (§3.8.7) deletes the new entry and gives its Billable Time back to the original, and brings the deferred lines back.
+  - **SISJURI** has the same act as *Alterar Período?* (`BF/Frames/OperacaoPreFaturaAltPreFaturaFA.dfm:185-190`, refused when raising at `OperacaoPreFaturaAltPreFaturaFA.pas:89-94`; it calls `SSJR.FAT_PD_ALTERAVALOR` with `vpiCalculo = 4`, `BF/Units/uFuncoesOperacaoPreFatura.pas:145-170, 436-460`). The procedure's body was read from its exported code, 2026-12-05 (`FPA`, line numbers of that export: universe `FPA:200-229`, order `FPA:212`, split `FPA:528-548`, release `FPA:558-563`, period end `FPA:552-554`). Known divergences, kept on purpose:
+    - SISJURI splits the boundary entry **exactly** by value, with fractional time, so its total equals the target. Ours moves in whole Billing Increments and rounds up, as LegalDesk 12.
+    - SISJURI's queue order is day, lawyer, entry number (within the Client). Ours is LegalDesk 12's.
+    - *Not adopted:* SISJURI **releases** the cut work at once (the entries leave the pre-bill, back to unbilled) and, for the whole pre-bill, moves the pre-bill's hours period end to the boundary entry's day. Ours keeps the work visible as deferred until forward, undoable, and leaves the period as generated (a period edit would change what a re-run selects).
+  - **Above 500 lines** it runs as plan step 11's background act (§8 step 11).
 
 **Remove** (*Retirar da pré-fatura*). As Defer with no date: the line shows "Retirado" until forward, then the entry is Unbilled and the next batch for its period takes it again.
 
@@ -821,6 +837,7 @@ New keys join `Permissions` (`Identity.Contracts`) with labels in three language
 | `prebills.review-edit` (new) | Revisar qualquer pré-fatura | Review any prebill | Revisar cualquier prefactura | act on every section's lines, instructions and states (conclude, reopen), with the per-action Permission; Pre-bill-level instructions; Atualizar / Manter valores. Also enters reviewer flows and may be delegated to |
 | `prebills.lower-total` (new) | Reduzir total na revisão | Reduce totals in review | Reducir totales en la revisión | Edit Total downward; reviewer discount lines |
 | `prebills.raise-total` (new) | Aumentar total na revisão | Increase totals in review | Aumentar totales en la revisión | Edit Total upward; surcharge lines |
+| `prebills.defer-total` (new, owner 2026-12-05) | Adiar os mais recentes na revisão | Hold recent work for later in review | Diferir lo más reciente en la revisión | Edit Total's *Adiar os mais recentes* (§3.6 *Above an amount*). *Default, owner to confirm:* granted with `lower-total` (Sócio revisor, Faturista, Administrador de faturamento) |
 | `prebills.delegate` (new) | Delegar revisão de outros | Reassign reviews | Delegar revisiones de otros | delegate sections reviewed by someone else, and *Assumir* (one's own section, and moving it along its flow, need `prebills.review-own` or `prebills.review-edit` instead, *Owner decision 2026-12-04*) |
 | `prebills.forward` (new) | Encaminhar pré-faturas | Release prebills | Enviar prefacturas | forward a reviewed Pre-bill for draft invoice or billing |
 | `prebills.recall` (new) | Recolher e devolver pré-faturas | Recall and return prebills | Retirar y devolver prefacturas | recall a forwarded Pre-bill; *Solicitar ajuste*; return a section to its reviewer |
@@ -1349,6 +1366,7 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
 9. **Remove, defer, write-off, transfer, add** *(feature)*:
    - `write_off` and `time-entries.write-off` on both screens;
    - Defer with split and `deferred_until` in the unit's item query;
+   - Edit Total's **Adiar os mais recentes** (§3.6 *Above an amount*, owner 2026-12-05): the dialog's second choice, only when lowering, for a Matter, the Pre-bill and the checked lines, ≤ 500 lines synchronous; its Permission `prebills.defer-total`;
    - transfer in and out;
    - candidates and add;
    - `last-billable-line`.
@@ -1361,6 +1379,12 @@ Each step ships both migrations where it touches the schema, its Feature Guide s
    
    Examples 1–3.
 11. **Bulk by filter in the background, preview and undo** *(feature)*: job `prebill-bulk`, count check, progress, `recalculating`, refusal export, `preview` on every action (§3.8.6), act undo (§3.8.7), keyboard shortcuts. A performance case for a 100,000-line write-off.
+   - **Edit Total above 500 lines** (owner 2026-12-05), both choices (proportional and *Adiar os mais recentes*), on a Professional's row, a Matter or the whole Pre-bill:
+     - the spread is a pure function of the scope's lines, computed in two streaming passes (Σ values, then the shares), so the preview needs no lock: totals, per-Matter before → after, and the line detail paged;
+     - applying **claims** the scope's sections with a version check against the preview (a claimed section refuses other acts with `busy`, without holding a database lock), then writes in **batches of 2,000 lines with a resumable cursor**, each batch its own transaction, so a worker restart resumes where it stopped (inside a batch, the review path and Time & Expense take ≤ 500 entries at a time, `PrebillEntryEdits.MaxEntries`, and Oracle's IN lists ≤ 1,000);
+     - **undo is one act**: it puts back every entry's time before, by the act's id, through the same batches;
+     - progress on the header (`recalculating`, "aplicado em *n* de *m* casos"), released claims at the end;
+     - *Adiar os mais recentes* at scale: the queue is read in order with a keyset cursor (day, joined, id), so the boundary is found in one pass.
 12. **Demo data at scale** *(internal, owner decision 2026-12-02)*. `make seed-volume`, opt-in, so that `make seed` stays fast. It adds synthetic Pre-bills to the demo Tenant for the owner to eyeball-test, built by set-based SQL inserts (`INSERT … SELECT` over `generate_series` on PostgreSQL, `CONNECT BY` on Oracle), never row by row:
     - **Large:** one Pre-bill with about 300 Matters, about 300 Payors and about 200,000 entries;
     - **Deep:** one Pre-bill with a single Matter of about 30,000 entries.
