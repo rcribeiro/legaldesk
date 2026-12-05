@@ -42,8 +42,10 @@ TEST_NO_BUILD :=
 BUILD_SERVERS_DOWN = true
 endif
 DOTNET = $(TOOL) env $(DEV_ENV) dotnet
+# The docs generators (db-diagram, docs-index) need only Node: use the host's when it has one, else the dev container's.
+NODE = $(if $(shell command -v node 2>/dev/null),node,$(TOOL) node)
 
-.PHONY: test-shard test-web test-oracle-shard help up preview realm-sync down logs build test test-performance lint format seed seed-volume migrate e2e reset legacy legacy-structure legacy-settings
+.PHONY: db-diagram docs-index test-shard test-web test-oracle-shard help up preview realm-sync down logs build test test-performance lint format seed seed-volume migrate e2e reset legacy legacy-structure legacy-settings
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -81,6 +83,15 @@ logs: ## Follow service logs (make logs s=api for one service)
 migrate: ## Apply every module's migrations to every Tenant schema
 	$(COMPOSE) exec -T api dotnet run --no-build --no-launch-profile --project src/Host.Api -- migrate
 
+db-diagram: $(ENV_FILE) ## Regenerate the database diagrams in docs/architecture/database from the migrated local schema (after make migrate); commit them with every schema change (CI checks)
+	@mkdir -p .cache
+	$(COMPOSE) exec -T postgres sh -c 'psql -X -q -A -t -v ON_ERROR_STOP=1 -v schemas=platform,$(or $(TENANT),tenant_demo) -U "$$POSTGRES_USER" -d legaldesk' \
+		< scripts/db-diagram/schema.sql > .cache/db-schema.json
+	$(NODE) scripts/db-diagram/render.mjs .cache/db-schema.json
+
+docs-index: ## Regenerate the ADR and Spec indexes (docs/adr/README.md, docs/specs/INDEX.md) the docs hub links; CI checks them
+	$(NODE) scripts/docs-index.mjs
+
 seed: ## Provision the demo Tenant with SYNTHETIC data only (never real customer data)
 	$(COMPOSE) exec -T api dotnet run --no-build --no-launch-profile --project src/Host.Api -- seed
 
@@ -117,6 +128,7 @@ lint: web/node_modules ## Check formatting and lint rules (dotnet format, ESLint
 	$(DOTNET) format LegalDesk.sln --verify-no-changes; rc=$$?; $(BUILD_SERVERS_DOWN); exit $$rc
 	$(TOOL) npm --prefix web run lint
 	sh scripts/test-agent-model-hook.sh
+	$(NODE) scripts/docs-index.mjs --check
 
 format: web/node_modules ## Fix formatting (dotnet format, Prettier)
 	$(DOTNET) format LegalDesk.sln

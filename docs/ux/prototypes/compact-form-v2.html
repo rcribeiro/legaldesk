@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formulário compacto v2</title>
+<style>
+:root{
+  --bg:#ffffff; --bg2:#f9fafa; --bg3:#e3e6e8; --bg4:#eef1f3;
+  --fg:#454d54; --fg2:#66727d; --brand:#274059; --brand-tint:#3f678d; --brand-em:#dce6ef;
+  --emph:#0646ce; --danger:#801919; --danger-em:#f7d4d4; --warn:#826517; --warn-em:#f7eed4;
+  --succ:#287149; --succ-em:#d9f2e4; --bd:#878f97; --bd2:#e3e6e8; --focus:#171a1c; --chg:#b7791f;
+  font-family:"Open Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--fg);font-size:13px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+kbd{font:600 10px/1 ui-monospace,Consolas,monospace;border:1px solid #fff8;border-bottom-width:2px;border-radius:3px;padding:1px 4px}
+.btn{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border:1px solid var(--bd);border-radius:4px;background:var(--bg);white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--bg4)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.sm{height:24px;padding:0 7px;font-size:12px}
+.btn.ghost{border-color:transparent;background:transparent}
+.badge{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:9px;font-size:11px;font-weight:600}
+.b-succ{background:var(--succ-em);color:var(--succ)}.b-warn{background:var(--warn-em);color:var(--warn)}.b-neu{background:var(--bg3)}
+#app{height:100dvh;display:grid;grid-template-rows:36px auto 1fr auto}
+.appbar{display:flex;align-items:center;gap:12px;padding:0 12px;background:var(--brand);color:#fff}
+.rhead{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:8px 16px;border-bottom:1px solid var(--bd2);background:var(--bg2)}
+.rhead a{color:var(--fg2);font-size:12px}
+.rhead h1{font-size:16px;margin:0;display:flex;gap:8px;align-items:center}
+.rhead .sp{flex:1}
+.body{display:grid;grid-template-columns:190px minmax(0,1fr) 260px;min-height:0}
+.jump{border-right:1px solid var(--bd2);padding:10px 0;overflow:auto;background:var(--bg2)}
+.jump a{display:flex;justify-content:space-between;align-items:center;padding:5px 14px;color:var(--fg);text-decoration:none;border-left:3px solid transparent}
+.jump a:hover{background:var(--bg4)}
+.jump a[aria-current=true]{border-left-color:var(--brand);background:var(--brand-em);color:var(--brand);font-weight:600}
+.jump .k{font-size:10px;color:var(--fg2)}
+.jump .err{background:var(--danger);color:#fff;border-radius:8px;padding:0 5px;font-size:10px;font-weight:700}
+.jump .dot{width:7px;height:7px;border-radius:50%;background:var(--chg);display:inline-block}
+.form{overflow:auto;padding:4px 20px 40px;scroll-behavior:smooth}
+.sec{border-bottom:1px solid var(--bd2);padding:10px 0 14px}
+.sec h2{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--brand);margin:4px 0 8px;display:flex;gap:8px;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px}
+.f{display:flex;flex-direction:column;gap:2px;min-width:0}
+.f.full{grid-column:1/-1}
+.f label{font-size:11px;font-weight:600;color:var(--fg2)}
+.f label .req{color:var(--danger)}
+.f input,.f select,.f textarea{height:28px;border:1px solid var(--bd);border-radius:4px;padding:0 7px;background:#fff;width:100%}
+.f textarea{height:52px;padding:5px 7px;resize:vertical}
+.f input[readonly]{background:var(--bg2);border-style:dashed}
+.f .help{font-size:11px;color:var(--fg2)}
+.f .msg{font-size:11px;color:var(--danger);font-weight:600}
+.f.bad input,.f.bad select{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger)}
+.f.chg label::after{content:" ●";color:var(--chg)}
+.inline{display:flex;gap:6px;align-items:center}
+.check{flex-direction:row;align-items:center;gap:6px;padding-top:16px}
+.check input{width:auto;height:auto}
+table.child{width:100%;border-collapse:collapse;font-size:12px}
+table.child th{background:var(--bg3);text-align:left;font-size:11px;padding:4px 6px}
+table.child td{border-bottom:1px solid var(--bd2);padding:2px 6px;height:28px}
+table.child td input,table.child td select{height:24px;border:1px solid transparent;background:transparent;width:100%;padding:0 4px}
+table.child td input:hover,table.child td select:hover{border-color:var(--bd2)}
+table.child td input:focus,table.child td select:focus{border-color:var(--emph);background:#fff}
+.card{border:1px solid var(--bd2);border-radius:6px;padding:8px 10px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 12px;font-size:12px}
+.card b{display:block;font-size:13px}
+.card span{color:var(--fg2);font-size:11px}
+.side{border-left:1px solid var(--bd2);overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:10px;background:var(--bg2)}
+.side h3{font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--fg2);margin:0 0 4px}
+.side .kpi{display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px dotted var(--bd2)}
+.savebar{display:flex;align-items:center;gap:10px;padding:8px 16px;border-top:1px solid var(--bd);background:var(--bg);box-shadow:0 -2px 8px rgba(0,0,0,.06)}
+.savebar.dirty{background:#fffaf0}
+.savebar .sp{flex:1}
+.savebar .errs a{color:var(--danger);font-weight:600;margin-right:8px}
+.toasts{position:fixed;right:12px;bottom:60px;z-index:60;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.toast{background:var(--fg);color:#fff;padding:7px 10px;border-radius:5px}
+.scrim{position:fixed;inset:0;background:rgba(23,26,28,.35);z-index:40;display:flex;align-items:flex-start;justify-content:center;padding-top:14vh}
+.modal{background:#fff;border-radius:8px;width:min(460px,92vw);padding:14px 16px}
+@media (max-width:1100px){.body{grid-template-columns:170px minmax(0,1fr)}.side{display:none}}
+@media (max-width:760px){
+  .body{grid-template-columns:minmax(0,1fr)}
+  .jump{display:flex;overflow-x:auto;padding:0;border-right:0;border-bottom:1px solid var(--bd2);position:sticky;top:0}
+  .jump a{border-left:0;border-bottom:3px solid transparent;white-space:nowrap;gap:6px}
+  .jump a[aria-current=true]{border-bottom-color:var(--brand)}
+  .jump .k{display:none}
+  .body{grid-template-rows:auto 1fr}
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .form{padding:4px 12px 30px}
+  .card{grid-template-columns:1fr 1fr}
+  .hide-phone{display:none!important}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="appbar"><b>LegalDesk</b><span style="opacity:.85">Jurídico › Casos</span></div>
+  <div class="rhead">
+    <div><a href="#" id="back">← Casos de Horizonte Metalurgia S.A.</a>
+      <h1>0412/0003 · Contrato de fornecimento – revisão <span class="badge b-succ">Aberto</span> <span class="badge b-warn">Confidencial</span></h1></div>
+    <span class="sp"></span>
+    <button class="btn sm">⏱ Lançar horas</button><button class="btn sm hide-phone">Bloquear lançamentos</button><button class="btn sm hide-phone">Encerrar caso</button><button class="btn sm">Mais ▾</button>
+  </div>
+  <div class="body">
+    <nav class="jump" id="jump" aria-label="Seções do formulário"></nav>
+    <form class="form" id="form" novalidate>
+      <section class="sec" id="s-ident" data-title="Identificação"><h2>Identificação</h2>
+        <div class="grid">
+          <div class="f"><label>Cliente</label><input value="0412 · Horizonte Metalurgia S.A." readonly><span class="help">O cliente de um caso não muda; transfira os lançamentos para outro caso.</span></div>
+          <div class="f"><label for="parent">Caso principal</label><select id="parent"><option>Nenhum</option><option>0412/0001 · Reclamação trabalhista – J. Pereira</option></select></div>
+          <div class="f"><label>Número</label><input value="0003" readonly></div>
+          <div class="f"><label for="opened">Aberto em <span class="req">*</span></label><input id="opened" type="date" value="2025-03-12" required></div>
+          <div class="f full"><label for="title">Título <span class="req">*</span></label><input id="title" value="Contrato de fornecimento – revisão" required maxlength="200"></div>
+          <div class="f full"><label for="desc">Descrição</label><textarea id="desc">Revisão do contrato de fornecimento de aço com a Siderúrgica Norte e aditivos 1 a 4.</textarea></div>
+          <div class="f"><label for="area">Área</label><select id="area"><option>Contratos</option><option>Contencioso cível</option><option>Trabalhista</option><option>Tributário</option></select></div>
+          <div class="f"><label for="office">Escritório</label><select id="office"><option>São Paulo – Paulista</option><option>Rio de Janeiro</option><option>Curitiba</option></select></div>
+          <div class="f check"><input id="conf" type="checkbox" checked><label for="conf" style="font-size:13px;color:var(--fg);font-weight:400">Confidencial: só a equipe do caso vê</label></div>
+        </div></section>
+      <section class="sec" id="s-people" data-title="Pessoas"><h2>Pessoas e revisores</h2>
+        <div class="grid">
+          <div class="f"><label for="partner">Sócio responsável <span class="req">*</span></label><select id="partner" required><option value="">Escolha…</option><option selected>Carla Souza</option><option>Marina Barros</option></select></div>
+          <div class="f"><label for="rev">Revisor do caso</label><select id="rev"><option>Bruno Lima</option><option>Renata Nogueira</option><option>Lucas Coelho</option></select><span class="help">Revisa as horas antes da pré-fatura (Revisão por caso).</span></div>
+          <div class="f full"><label>Outros revisores <span class="help" style="font-weight:400">· na ordem do fluxo da pré-fatura; Enter na última linha adiciona outra</span></label>
+            <table class="child" id="others"><thead><tr><th style="width:30px">#</th><th>Profissional</th><th>Papel</th><th style="width:40px"></th></tr></thead><tbody></tbody></table>
+            <div><button type="button" class="btn sm" id="addOther">+ Revisor</button></div></div>
+        </div></section>
+      <section class="sec" id="s-billing" data-title="Faturamento"><h2>Faturamento</h2>
+        <div class="card"><div><span>Arranjo</span><b>Horas – tabela 2026</b></div><div><span>Pagadores</span><b>2 (70% / 30%)</b></div><div><span>Cobertura</span><b>Horas desde 03/2025</b></div>
+          <div><span>Moeda</span><b>BRL</b></div><div><span>Desconto</span><b>5% sobre honorários</b></div><div><a href="#">Abrir o arranjo ›</a></div></div>
+        <div class="grid" style="margin-top:8px">
+          <div class="f"><label for="lang">Idioma da fatura</label><select id="lang"><option>Português</option><option>Inglês</option><option>Espanhol</option></select></div>
+          <div class="f"><label for="po">Pedido de compra (PO)</label><input id="po" placeholder="opcional"></div>
+          <div class="f check"><input id="blk" type="checkbox"><label for="blk" style="font-size:13px;color:var(--fg);font-weight:400">Lançamentos de horas bloqueados</label></div>
+          <div class="f check"><input id="exp" type="checkbox"><label for="exp" style="font-size:13px;color:var(--fg);font-weight:400">Despesas bloqueadas</label></div>
+        </div></section>
+      <section class="sec" id="s-ebill" data-title="E-billing"><h2>E-billing</h2>
+        <div class="grid"><div class="f"><label for="ebp">Perfil de e-billing</label><select id="ebp"><option>Herdar do cliente (nenhum)</option><option>LEDES 1998B – UTBMS</option></select></div>
+        <div class="f"><label for="matterid">ID do caso no cliente</label><input id="matterid"></div></div></section>
+      <section class="sec" id="s-custom" data-title="Campos personalizados"><h2>Campos personalizados <span class="help" style="text-transform:none;font-weight:400;color:var(--fg2)">· configurados pelo administrador</span></h2>
+        <div class="grid"><div class="f"><label for="cf1">Centro de custo do cliente</label><input id="cf1" value="CC-2231"></div>
+        <div class="f"><label for="cf2">Valor estimado da causa (R$)</label><input id="cf2" value="1.250.000,00" style="text-align:right"></div>
+        <div class="f"><label for="cf3">Prioridade</label><select id="cf3"><option>Normal</option><option>Alta</option></select></div>
+        <div class="f"><label for="cf4">Data-limite interna</label><input id="cf4" type="date"></div></div></section>
+      <section class="sec" id="s-hist" data-title="Histórico"><h2>Histórico</h2>
+        <table class="child"><thead><tr><th>Quando</th><th>Quem</th><th>O quê</th></tr></thead><tbody>
+          <tr><td>02/12/2026 18:40</td><td>Diego Faria</td><td>Revisor do caso: Renata Nogueira → Bruno Lima</td></tr>
+          <tr><td>15/09/2026 10:02</td><td>Carla Souza</td><td>Confidencial: não → sim</td></tr>
+          <tr><td>12/03/2025 09:15</td><td>Ana Admin</td><td>Caso aberto</td></tr></tbody></table></section>
+    </form>
+    <aside class="side" aria-label="Resumo do caso">
+      <div><h3>Resumo</h3><div class="kpi"><span>Horas não faturadas</span><b>142,30 h</b></div><div class="kpi"><span>Valor não faturado</span><b>R$ 98.410,00</b></div><div class="kpi"><span>Última pré-fatura</span><b>Nº 9 · em revisão</b></div><div class="kpi"><span>Lançamentos no mês</span><b>214</b></div></div>
+      <div><h3>Pendências</h3><span style="color:var(--warn)">1 dado migrado a corrigir: telefone do contato.</span></div>
+      <div><h3>Atalhos</h3><div style="font-size:12px;line-height:1.7"><b>Ctrl+S</b> salvar · <b>Esc</b> descartar (confirma)<br><b>Alt+1…6</b> ir à seção<br><b>Alt+↓/↑</b> próxima/anterior seção</div></div>
+    </aside>
+  </div>
+  <div class="savebar" id="savebar" role="region" aria-label="Salvar"></div>
+</div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const PROFS=["Bruno Lima","Renata Nogueira","Lucas Coelho","Marina Barros","Gabriela Paes"];
+let others=[{p:"Lucas Coelho",r:"Revisor de horas"}];
+const initial={};let savedAt="10:42";
+function snapshot(){const o={};$$("#form input,#form select,#form textarea").forEach((el,i)=>{if(!el.readOnly)o[el.id||"x"+i]=el.type==="checkbox"?el.checked:el.value});o.others=JSON.stringify(others);return o}
+function drawOthers(){$("#others tbody").innerHTML=others.map((o,i)=>`<tr><td>${i+1}</td><td><select data-o="${i}" data-f="p" aria-label="Profissional">${PROFS.map(p=>`<option ${p===o.p?"selected":""}>${p}</option>`).join("")}</select></td>
+  <td><input data-o="${i}" data-f="r" value="${o.r}" aria-label="Papel"></td><td><button type="button" class="btn ghost sm" data-del="${i}" aria-label="Remover">✕</button></td></tr>`).join("")}
+function changedIds(){const now=snapshot();return Object.keys(now).filter(k=>now[k]!==initial[k])}
+function errors(){const e=[];if(!$("#title").value.trim())e.push(["title","Título"]);if(!$("#partner").value)e.push(["partner","Sócio responsável"]);if(!$("#opened").value)e.push(["opened","Aberto em"]);return e}
+function renderState(touchedOnly){
+  const ch=changedIds(),er=errors();
+  $$(".f").forEach(f=>{const el=f.querySelector("input,select,textarea");if(!el)return;f.classList.toggle("chg",ch.includes(el.id));
+    const bad=er.find(x=>x[0]===el.id)&&(!touchedOnly||el.dataset.touched);f.classList.toggle("bad",!!bad);
+    let m=f.querySelector(".msg");if(bad&&!m){m=document.createElement("span");m.className="msg";m.textContent="Obrigatório";f.appendChild(m)}if(!bad&&m)m.remove()});
+  const secs=$$(".sec");
+  $("#jump").innerHTML=secs.map((s,i)=>{const ids=$$(`#${s.id} input,#${s.id} select,#${s.id} textarea`).map(x=>x.id);const ne=er.filter(x=>ids.includes(x[0])&&($(`#${x[0]}`).dataset.touched||!touchedOnly)).length;const nc=ch.filter(c=>ids.includes(c)||(c==="others"&&s.id==="s-people")).length;
+    return `<a href="#${s.id}" data-sec="${s.id}" aria-current="false"><span>${s.dataset.title}</span><span>${ne?`<span class="err" title="${ne} campo(s) com erro">${ne}</span>`:nc?`<span class="dot" title="Alterado"></span>`:`<span class="k">Alt+${i+1}</span>`}</span></a>`}).join("");
+  spy();
+  const sb=$("#savebar");sb.className="savebar"+(ch.length?" dirty":"");
+  sb.innerHTML=ch.length?`<b>${ch.length} alteraç${ch.length>1?"ões":"ão"} não salva${ch.length>1?"s":""}</b>${er.length?`<span class="errs">Falta: ${er.map(x=>`<a href="#" data-go="${x[0]}">${x[1]}</a>`).join("")}</span>`:""}<span class="sp"></span>
+    <button class="btn" id="discard" type="button">Descartar</button><button class="btn primary" id="save" type="button" ${er.length?`aria-describedby="why"`:""}>Salvar <kbd>Ctrl+S</kbd></button>`
+   :`<span style="color:var(--succ)">✓ Tudo salvo às ${savedAt}</span><span class="sp"></span><span class="hide-phone" style="color:var(--fg2);font-size:12px">Os botões ficam sempre aqui, visíveis, em qualquer ponto do formulário.</span><button class="btn" type="button" disabled title="Nada para salvar">Salvar</button>`;
+}
+function spy(){const f=$("#form");let cur=$$(".sec")[0].id;for(const s of $$(".sec")){if(s.offsetTop-f.offsetTop-40<=f.scrollTop)cur=s.id}if(f.scrollTop+f.clientHeight>=f.scrollHeight-4)cur=$$(".sec").at(-1).id;$$("#jump a").forEach(a=>a.setAttribute("aria-current",String(a.dataset.sec===cur)))}
+function go(id){const el=$("#"+id);const s=el.closest(".sec")||el;$("#form").scrollTop=s.offsetTop-$("#form").offsetTop-4;setTimeout(()=>{(el.matches("input,select,textarea")?el:s.querySelector("input:not([readonly]),select,textarea"))?.focus({preventScroll:true})},250)}
+function toast(t){const d=document.createElement("div");d.className="toast";d.textContent=t;$("#toasts").appendChild(d);setTimeout(()=>d.remove(),3500)}
+function save(){$$("#form input,#form select").forEach(x=>x.dataset.touched=1);const er=errors();if(er.length){renderState(false);toast("Corrija: "+er.map(x=>x[1]).join(", "));go(er[0][0]);return}
+  const n=changedIds().length;if(!n)return;Object.assign(initial,snapshot());const d=new Date();savedAt=`${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;renderState(true);toast(`Caso salvo (${n} alteraç${n>1?"ões":"ão"}).`)}
+function discard(){const s=document.createElement("div");s.className="scrim";s.innerHTML=`<div class="modal" role="dialog" aria-label="Descartar"><b>Descartar ${changedIds().length} alteração(ões)?</b><p>Os campos voltam ao que estava salvo às ${savedAt}.</p><div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn" data-x>Continuar editando</button><button class="btn primary" data-ok style="background:var(--danger);border-color:var(--danger)">Descartar</button></div></div>`;
+  document.body.appendChild(s);s.querySelector("[data-x]").focus();s.onclick=e=>{if(e.target===s||e.target.closest("[data-x]"))s.remove();if(e.target.closest("[data-ok]")){s.remove();location.reload()}};s.onkeydown=e=>{if(e.key==="Escape")s.remove()}}
+drawOthers();Object.assign(initial,snapshot());renderState(true);
+document.addEventListener("input",e=>{const o=e.target.dataset.o;if(o!=null){others[+o][e.target.dataset.f]=e.target.value}renderState(true)});
+document.addEventListener("change",e=>{const o=e.target.dataset.o;if(o!=null){others[+o][e.target.dataset.f]=e.target.value}renderState(true)});
+document.addEventListener("focusout",e=>{if(e.target.matches("#form input,#form select,#form textarea")){e.target.dataset.touched=1;renderState(true)}});
+document.addEventListener("click",e=>{const t=e.target;
+  const a=t.closest("#jump a");if(a){e.preventDefault();go(a.dataset.sec);return}
+  const g=t.closest("[data-go]");if(g){e.preventDefault();go(g.dataset.go);return}
+  if(t.closest("#save")){save();return}if(t.closest("#discard")){discard();return}
+  if(t.id==="addOther"){others.push({p:PROFS[0],r:"Revisor de horas"});drawOthers();renderState(true);$(`#others tbody tr:last-child select`).focus();return}
+  const d=t.closest("[data-del]");if(d){others.splice(+d.dataset.del,1);drawOthers();renderState(true);return}
+  if(t.id==="back"){e.preventDefault();if(changedIds().length)discard();else toast("Voltaria à lista de casos.");return}
+  if(t.closest(".rhead .btn"))toast("Protótipo: ação do caso.");
+});
+document.addEventListener("keydown",e=>{
+  if((e.ctrlKey||e.metaKey)&&(e.key==="s"||e.key==="S")){e.preventDefault();save();return}
+  if(e.altKey&&/^[1-9]$/.test(e.key)){const s=$$(".sec")[+e.key-1];if(s){e.preventDefault();go(s.id)}return}
+  if(e.altKey&&(e.key==="ArrowDown"||e.key==="ArrowUp")){e.preventDefault();const secs=$$(".sec"),cur=$("#jump a[aria-current=true]")?.dataset.sec;const i=secs.findIndex(s=>s.id===cur)+(e.key==="ArrowDown"?1:-1);if(secs[i])go(secs[i].id);return}
+  if(e.key==="Enter"&&e.target.closest("#others")&&e.target.closest("tr")===$("#others tbody tr:last-child")){e.preventDefault();$("#addOther").click();return}
+  if(e.key==="Escape"&&!document.querySelector(".scrim")&&changedIds().length){discard()}
+});
+$("#form").addEventListener("scroll",spy);
+addEventListener("beforeunload",e=>{if(changedIds().length){e.preventDefault();e.returnValue=""}});
+</script>
+</body>
+</html>
