@@ -2,7 +2,10 @@ import { useState } from "react";
 
 import { useApiClient } from "@/api/http";
 import { useAccess } from "@/auth/access";
-import { EmptyState, SkeletonRows } from "@/components/list/list-controls";
+import { GridFilter } from "@/components/list/grid-filter";
+import { EmptyState, ListError, SkeletonRows } from "@/components/list/list-controls";
+import type { FilterField } from "@/components/list/list-query";
+import { SortButton } from "@/components/list/sort-filter";
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
@@ -14,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/i18n";
 
 import type { Page } from "./api";
+import { useGridQuery } from "./grid-query";
 import { instructionMessages, type InstructionMessages } from "./instruction-messages";
 import { instructionFailure } from "./instruction-outcome";
 import { useGet } from "./use-get";
@@ -42,6 +46,7 @@ export type PrebillInstruction = {
 };
 
 const KINDS: InstructionKind[] = ["Instruction", "InvoiceText", "ServicePhrase"];
+const LEVELS: InstructionLevel[] = ["Prebill", "Matter", "Line", "Payor", "Instalment"];
 const MAX = 4000;
 
 /**
@@ -70,8 +75,28 @@ export function InstructionsPanel({
   const [version, setVersion] = useState(0);
   const [banner, setBanner] = useState<{ error: boolean; text: string } | null>(null);
   const base = `/api/prebills/${prebillId}/instructions`;
-  const path = matterId ? `${base}?matterId=${matterId}` : base;
+  // The tab (not a section's panel) sorts and filters on the server (ux-v2 §6 "Other grids", step 8c); the state is in the address.
+  const view = useGridQuery("i");
+  const filtered = !matterId && view.active;
+  const path = matterId ? `${base}?matterId=${matterId}` : filtered ? `${base}?${view.api}` : base;
   const list = useInstructionPages(path, version);
+  const fields: FilterField[] = [
+    {
+      key: "level",
+      label: m.level,
+      type: "enum",
+      options: LEVELS.map((l) => ({ value: l, label: m[`levelName.${l}`] })),
+    },
+    { key: "kind", label: m.kind, type: "enum", options: KINDS.map((k) => ({ value: k, label: m[`kind.${k}`] })) },
+    { key: "text", label: m.filterText, type: "text" },
+    { key: "by", label: m.filterBy, type: "text" },
+  ];
+  const sortColumns = [
+    { field: "at", label: m.filterAt },
+    { field: "kind", label: m.kind },
+    { field: "level", label: m.level },
+    { field: "by", label: m.filterBy },
+  ];
   const mayWrite = can("prebills.review-edit") || (matterId !== undefined && sectionReviewer);
   const writable = mayWrite && inReview;
   const reason = !mayWrite ? m.noPermission : !inReview ? m.closed : undefined;
@@ -298,13 +323,43 @@ export function InstructionsPanel({
         </div>
       )}
 
-      {list.error && <p className="text-sm text-destructive">{m.loadError}</p>}
+      {!matterId && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1" data-tour="instructions-view">
+          <div
+            role="group"
+            aria-label={m.sortLabel}
+            className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"
+            data-testid="instructions-sort"
+          >
+            <span aria-hidden>{m.sortLabel}:</span>
+            {sortColumns.map((col) => (
+              <SortButton
+                key={col.field}
+                field={col.field}
+                label={col.label}
+                sort={view.sort}
+                onSort={view.setSort}
+                className="font-normal"
+              />
+            ))}
+          </div>
+          <GridFilter fields={fields} conditions={view.conditions} onChange={view.setConditions} />
+        </div>
+      )}
+      {list.error &&
+        (filtered ? (
+          <ListError message={m.loadError} onClear={view.clear} />
+        ) : (
+          <p className="text-sm text-destructive">{m.loadError}</p>
+        ))}
       {list.loading && list.items.length === 0 ? (
         <Table>
           <tbody>
             <SkeletonRows columns={2} />
           </tbody>
         </Table>
+      ) : list.items.length === 0 && !list.error && filtered ? (
+        <EmptyState icon="filter_alt_off" title={m.emptyFilter} />
       ) : list.items.length === 0 && !list.error ? (
         <EmptyState
           icon="sticky_note_2"
@@ -437,10 +492,12 @@ function levelText(
  * The instructions of `path`, first page again whenever `version` changes (after a save), more pages appended on *Carregar mais*.
  * Bounded: 50 a page, at most 5,000 per Pre-bill.
  */
-function useInstructionPages(path: string, version: number) {
+function useInstructionPages(path: string, saved: number) {
   const api = useApiClient();
-  const first = useGet<Page<PrebillInstruction>>(path, version);
-  const [more, setMore] = useState<{ version: number; pages: Page<PrebillInstruction>[] }>({ version, pages: [] });
+  const first = useGet<Page<PrebillInstruction>>(path, saved);
+  // The pages read after the first belong to this path and save: a new sort or filter starts again from its first page.
+  const version = `${saved}|${path}`;
+  const [more, setMore] = useState<{ version: string; pages: Page<PrebillInstruction>[] }>({ version, pages: [] });
   const [busy, setBusy] = useState(false);
   const pages = first.status === "ok" ? [first.data, ...(more.version === version ? more.pages : [])] : [];
   const last = pages.at(-1);

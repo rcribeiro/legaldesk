@@ -8,6 +8,17 @@ import { defineMessages } from "@/i18n/locale";
 export const instructionMessages = defineMessages({
   "pt-BR": {
     title: "Instruções e textos da fatura",
+    level: "Nível",
+    "levelName.Prebill": "Pré-fatura",
+    "levelName.Matter": "Caso",
+    "levelName.Line": "Lançamento",
+    "levelName.Payor": "Pagador",
+    "levelName.Instalment": "Parcela",
+    filterText: "Texto",
+    filterBy: "Escrita por",
+    filterAt: "Data",
+    sortLabel: "Ordenar",
+    emptyFilter: "Nenhuma instrução ou texto atende ao filtro. Remova um chip ou use Limpar filtros.",
     tab: "Instruções",
     intro:
       "Instruções ao faturamento ficam só para a equipe de faturamento. O texto da fatura e a frase de serviço vão impressos na fatura.",
@@ -74,6 +85,17 @@ export const instructionMessages = defineMessages({
   },
   en: {
     title: "Instructions and invoice texts",
+    level: "Level",
+    "levelName.Prebill": "Pre-bill",
+    "levelName.Matter": "Matter",
+    "levelName.Line": "Time entry",
+    "levelName.Payor": "Payor",
+    "levelName.Instalment": "Installment",
+    filterText: "Text",
+    filterBy: "Written by",
+    filterAt: "Date",
+    sortLabel: "Sort",
+    emptyFilter: "No instruction or text meets the filter. Remove a chip or use Clear filters.",
     tab: "Instructions",
     intro:
       "Billing instructions are for the billing team only. The invoice text and the service phrase print on the invoice.",
@@ -140,6 +162,17 @@ export const instructionMessages = defineMessages({
   },
   es: {
     title: "Instrucciones y textos de la factura",
+    level: "Nivel",
+    "levelName.Prebill": "Prefactura",
+    "levelName.Matter": "Asunto",
+    "levelName.Line": "Registro",
+    "levelName.Payor": "Pagador",
+    "levelName.Instalment": "Cuota",
+    filterText: "Texto",
+    filterBy: "Escrita por",
+    filterAt: "Fecha",
+    sortLabel: "Ordenar",
+    emptyFilter: "Ninguna instrucción o texto cumple el filtro. Quita un chip o usa Borrar filtros.",
     tab: "Instrucciones",
     intro:
       "Las instrucciones a facturación son solo para el equipo de facturación. El texto de la factura y la frase de servicio se imprimen en la factura.",

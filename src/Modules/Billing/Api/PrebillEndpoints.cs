@@ -59,8 +59,20 @@ internal static class PrebillEndpoints
         prebills.MapGet("/{id:guid}/exchange-rates", async (Guid id, PrebillService service, CancellationToken ct) =>
             await service.ExchangeRatesAsync(id, ct) is { } rates ? Results.Ok(rates) : Results.NotFound())
             .RequireAuthorization().AddEndpointFilter(Visible);
-        prebills.MapGet("/{id:guid}/history", async (Guid id, string? after, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
-            Read(await service.HistoryAsync(id, after, pageSize ?? 50, await ActorAsync(http), ct)))
+        // Histórico: newest first by keyset; with sort or f, the list grammar over the event, who and when (ux-v2 §6, step 8c).
+        prebills.MapGet("/{id:guid}/history", async (Guid id, string? after, int? pageSize, string? sort, string[]? f, PrebillService service, HttpContext http, CancellationToken ct) =>
+        {
+            var actor = await ActorAsync(http);
+            if (string.IsNullOrEmpty(sort) && (f is null || f.Length == 0))
+            {
+                return Read(await service.HistoryAsync(id, after, pageSize ?? 50, actor, ct));
+            }
+
+            // Only filtered: newest first, as the plain read.
+            return PrebillService.HistoryFields.TryParse(string.IsNullOrEmpty(sort) ? "-at" : sort, f, out var criteria, out var problems)
+                ? Read(await service.HistoryAsync(id, after, pageSize ?? 50, actor, ct, criteria))
+                : ListResults.Problems(problems);
+        })
             .RequireAuthorization().AddEndpointFilter(Visible);
         prebills.MapGet("/{id:guid}/matters", async (Guid id, string? sort, string? dir, string? after, int? pageSize, string? state, string? reviewer, PrebillService service, HttpContext http, CancellationToken ct) =>
             Read(await service.SectionsAsync(id, sort, dir, after, pageSize ?? PrebillService.SectionsPage, await ActorAsync(http), ct, state, reviewer)))
@@ -94,8 +106,19 @@ internal static class PrebillEndpoints
                 : ListResults.Problems(problems);
         })
             .RequireAuthorization().AddEndpointFilter(Visible);
-        prebills.MapGet("/{id:guid}/payors", async (Guid id, string? sort, string? dir, string? after, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
-            Read(await service.PayorsAsync(id, sort, dir, after, pageSize ?? PrebillService.PayorsPage, await ActorAsync(http), ct)))
+        // The Pagadores tab: by position (or net with dir) by keyset; any other sort, or f, in the list grammar (ux-v2 §6, step 8c).
+        prebills.MapGet("/{id:guid}/payors", async (Guid id, string? sort, string? dir, string[]? f, string? after, int? pageSize, PrebillService service, HttpContext http, CancellationToken ct) =>
+        {
+            var actor = await ActorAsync(http);
+            if ((f is null || f.Length == 0) && sort is null or "" or "position" or "net")
+            {
+                return Read(await service.PayorsAsync(id, sort, dir, after, pageSize ?? PrebillService.PayorsPage, actor, ct));
+            }
+
+            return PrebillService.PayorFieldsFor(actor.Can(PrebillService.ViewAmounts)).TryParse(sort, f, out var criteria, out var problems)
+                ? Read(await service.ArrangedPayorsAsync(id, criteria, after, pageSize ?? PrebillService.PayorsPage, actor, ct))
+                : ListResults.Problems(problems);
+        })
             .RequireAuthorization().AddEndpointFilter(Visible);
         prebills.MapGet("/{id:guid}/payors/{position:int}", async (Guid id, int position, PrebillService service, HttpContext http, CancellationToken ct) =>
             await service.PayorAsync(id, position, await ActorAsync(http), ct) is { } payor ? Results.Ok(payor) : Results.NotFound())

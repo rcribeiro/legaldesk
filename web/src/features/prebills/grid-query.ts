@@ -15,9 +15,10 @@ import {
  * The sort and filter of one of the review workspace's grids, kept in the address (docs/specs/prebill-review-ux-v2.md §6 "Other
  * grids"), so a link or a reload shows the same view: `<prefix>sort` and repeated `<prefix>f`, in the list grammar
  * (list-query.ts). Prefixes: `n` the navigator, `p` Profissionais, `y` the Caso tab's Payors, `l` the entries (which also keep
- * `ljoin=or` when any condition is enough, §6). Changes replace the history entry.
+ * `ljoin=or` when any condition is enough, §6), and (step 8c) `g` Pagadores, `i` Instruções, `h` Histórico. Changes replace the
+ * history entry.
  */
-export function useGridQuery(prefix: "n" | "p" | "y" | "l") {
+export function useGridQuery(prefix: "n" | "p" | "y" | "l" | "g" | "i" | "h") {
   const [search, setSearch] = useSearchParams();
   const sortParam = search.get(`${prefix}sort`) ?? "";
   const filterParams = search.getAll(`${prefix}f`).join("\n");

@@ -3,9 +3,10 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { useApiClient } from "@/api/http";
 
-import { EmptyState, KeysetPager, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
-import type { SortKey } from "@/components/list/list-query";
-import { SortableTh } from "@/components/list/sort-filter";
+import { GridFilter } from "@/components/list/grid-filter";
+import { EmptyState, KeysetPager, ListError, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
+import type { FilterField, SortKey } from "@/components/list/list-query";
+import { SortableTh, SortButton } from "@/components/list/sort-filter";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -13,11 +14,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/component
 import { Field, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
+import { entryLabel, type ReferenceEntryPage } from "@/features/reference-lists/reference-lists";
 import { useI18n } from "@/i18n/i18n";
 
 import {
   isOpenPrebill,
   payorLabel,
+  PREBILL_EVENT_KINDS,
   SECTION_STATES,
   sectionWhyNot,
   type Prebill,
@@ -29,7 +32,9 @@ import {
   type PrebillSectionRow,
 } from "./api";
 import { editMessages } from "./edit-messages";
+import { useGridQuery } from "./grid-query";
 import { prebillMessages, type PrebillMessages } from "./messages";
+import { panelMessages } from "./panel-messages";
 import { reviewMessages } from "./review-messages";
 import { actError, useReviewPermissions, whyText } from "./review";
 import { DelegateDialog, SectionStateBadge, TextDialog } from "./section-review";
@@ -420,54 +425,106 @@ export function SectionsTab({ prebill, amount, hours, me = null, onChanged }: Sh
  * *Pagadores*: the Payors' totals, by position or net, 50 a page. A row opens that Payor's terms and its part of each Matter,
  * fetched only then and paged (§3.8.9: the server splits the page's Matters on read).
  */
+/**
+ * *Pagadores*: the Payors' totals, 50 a page. A header click sorts (again reverses, a third time clears; Shift+click adds one) and
+ * "Filtrar" adds conditions shown as chips (ux-v2 §6 "Other grids", step 8c): the server sorts and filters every Payor of the
+ * Pre-bill; the amounts only with `billing.view-amounts`. The state is in the address (`gsort`, `gf`).
+ */
 export function PayorsTab({ prebill, amount }: Shared) {
-  const { m, number } = useI18n(prebillMessages);
+  const { m, number, locale } = useI18n(prebillMessages);
+  const { m: p } = useI18n(panelMessages);
   const amounts = prebill.totals !== null;
-  const [byNet, setByNet] = useState(false);
+  const view = useGridQuery("g");
   const [open, setOpen] = useState<number | null>(null);
-  const keyset = useKeyset<PrebillPayor>(
-    `/api/prebills/${prebill.id}/payors?${byNet && amounts ? "sort=net&dir=desc" : "sort=position"}`,
+  const keyset = useKeyset<PrebillPayor, { rows?: number | null }>(
+    `/api/prebills/${prebill.id}/payors${view.api ? `?${view.api}` : ""}`,
   );
-  const rows = keyset.page.status === "ok" ? keyset.page.data.items : null;
+  // The billing offices for the filter: a firm has a few dozen, read once.
+  const offices = useGet<ReferenceEntryPage>("/api/reference-lists/offices?pageSize=100&sort=name");
+  const officeEntries = offices.status === "ok" ? offices.data.items : [];
+  const fields: FilterField[] = [
+    { key: "payor", label: p["payorSort.payor"], type: "text" },
+    { key: "share", label: p["payorFilter.share"], type: "number" },
+    { key: "ownDiscount", label: m.ownDiscount, type: "number" },
+    ...(officeEntries.length > 0
+      ? [
+          {
+            key: "billingOffice",
+            label: p.billingOffice,
+            type: "reference" as const,
+            nullable: true,
+            options: officeEntries.map((o) => ({ value: o.id, label: entryLabel(o, locale) })),
+          },
+        ]
+      : []),
+    ...(amounts
+      ? [
+          { key: "gross", label: m.gross, type: "number" as const },
+          { key: "discounts", label: m.discounts, type: "number" as const },
+          { key: "net", label: p["payorFilter.net"], type: "number" as const },
+        ]
+      : []),
+  ];
+  const page = keyset.page.status === "ok" ? keyset.page.data : null;
+  const rows = page?.items ?? null;
   const percent = (v: number | null) => (v === null ? "—" : `${number(v, v % 1 === 0 ? 0 : 2)}%`);
-  if (keyset.page.status === "error") return <p className="text-sm text-destructive">{m.partError}</p>;
-  if (rows && rows.length === 0 && !keyset.hasPrevious) return <EmptyState icon="group_off" title={m.payorsEmpty} />;
-  const sort: SortKey[] = byNet ? [{ field: "net", descending: true }] : [];
+  const th = (field: string, label: string, right = true) => (
+    <SortableTh field={field} label={label} sort={view.sort} onSort={view.setSort} align={right ? "right" : "left"} />
+  );
+  if (keyset.page.status === "error")
+    // A sort or filter the server refuses (a link from another version, an amount without the permission): words and a way out.
+    return view.active ? (
+      <div className="text-sm" data-testid="payors-refused">
+        <ListError message={`HTTP ${keyset.page.httpStatus}`} onClear={view.clear} />
+      </div>
+    ) : (
+      <p className="text-sm text-destructive">{m.partError}</p>
+    );
+  if (rows && rows.length === 0 && !keyset.hasPrevious && !view.active)
+    return <EmptyState icon="group_off" title={m.payorsEmpty} />;
   return (
     <div className="flex flex-col gap-2">
-      <Table scroll="page" data-testid="prebill-payors">
-        <thead>
-          <tr>
-            <Th>{m.payorsTitle}</Th>
-            <Th className="text-right">{m.share}</Th>
-            <Th className="text-right">{m.ownDiscount}</Th>
-            {amounts && <Th className="text-right">{m.gross}</Th>}
-            {amounts && <Th className="text-right">{m.discounts}</Th>}
-            {amounts && (
-              <SortableTh field="net" label={m.net} sort={sort} onSort={(k) => setByNet(k.length > 0)} align="right" />
-            )}
-            <Th>
-              <span className="sr-only">{m.showPayorMatters}</span>
-            </Th>
-          </tr>
-        </thead>
-        <tbody>
-          {!rows && <SkeletonRows columns={amounts ? 7 : 4} rows={5} />}
-          {rows?.map((p) => (
-            <PayorRow
-              key={p.payorId}
-              prebill={prebill}
-              payor={p}
-              open={open === p.position}
-              onToggle={() => setOpen((o) => (o === p.position ? null : p.position))}
-              amount={amount}
-              percent={percent}
-              columns={amounts ? 7 : 4}
-            />
-          ))}
-        </tbody>
-      </Table>
-      <Pager m={m} keyset={keyset} total={prebill.payors} />
+      <GridFilter
+        fields={fields}
+        conditions={view.conditions}
+        onChange={view.setConditions}
+        tour="prebill-payors-filter"
+      />
+      {rows && rows.length === 0 && !keyset.hasPrevious ? (
+        <EmptyState icon="filter_alt_off" title={p.payorsEmptyFilter} />
+      ) : (
+        <Table scroll="page" data-testid="prebill-payors">
+          <thead>
+            <tr>
+              {th("payor", m.payorsTitle, false)}
+              {th("share", m.share)}
+              {th("ownDiscount", m.ownDiscount)}
+              {amounts && th("gross", m.gross)}
+              {amounts && th("discounts", m.discounts)}
+              {amounts && th("net", m.net)}
+              <Th>
+                <span className="sr-only">{m.showPayorMatters}</span>
+              </Th>
+            </tr>
+          </thead>
+          <tbody>
+            {!rows && <SkeletonRows columns={amounts ? 7 : 4} rows={5} />}
+            {rows?.map((row) => (
+              <PayorRow
+                key={row.payorId}
+                prebill={prebill}
+                payor={row}
+                open={open === row.position}
+                onToggle={() => setOpen((o) => (o === row.position ? null : row.position))}
+                amount={amount}
+                percent={percent}
+                columns={amounts ? 7 : 4}
+              />
+            ))}
+          </tbody>
+        </Table>
+      )}
+      <Pager m={m} keyset={keyset} total={view.active ? (page?.rows ?? null) : prebill.payors} />
     </div>
   );
 }
@@ -617,25 +674,89 @@ function PayorPanel({
   );
 }
 
-/** *Histórico*: newest first, 50 at a time with *Carregar mais*. */
+/**
+ * *Histórico*: newest first, 50 at a time with *Carregar mais*. Sorted by when, event or who, and filtered by event and who, on the
+ * server over the whole history (ux-v2 §6 "Other grids", step 8c); the state is in the address (`hsort`, `hf`).
+ */
 export function HistoryTab({ prebill, version }: { prebill: Prebill; version: number }) {
   const { m, dateTime } = useI18n(prebillMessages);
-  return <HistoryList key={`${prebill.id}-${version}`} prebillId={prebill.id} m={m} dateTime={dateTime} />;
+  const view = useGridQuery("h");
+  const fields: FilterField[] = [
+    {
+      key: "kind",
+      label: m.historyKind,
+      type: "enum",
+      options: PREBILL_EVENT_KINDS.map((k) => ({ value: k, label: m[`event.${k}`] })),
+    },
+    { key: "by", label: m.historyBy, type: "text" },
+  ];
+  const columns = [
+    { field: "at", label: m.historyAt },
+    { field: "kind", label: m.historyKind },
+    { field: "by", label: m.historyBy },
+  ];
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1" data-tour="prebill-history-view">
+        <div
+          role="group"
+          aria-label={m.sortLabel}
+          className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"
+          data-testid="history-sort"
+        >
+          <span aria-hidden>{m.sortLabel}:</span>
+          {columns.map((col) => (
+            <SortButton
+              key={col.field}
+              field={col.field}
+              label={col.label}
+              sort={view.sort}
+              onSort={view.setSort}
+              className="font-normal"
+            />
+          ))}
+        </div>
+        <GridFilter fields={fields} conditions={view.conditions} onChange={view.setConditions} />
+      </div>
+      <HistoryList
+        key={`${prebill.id}-${version}-${view.api}`}
+        path={`/api/prebills/${prebill.id}/history${view.api ? `?${view.api}` : ""}`}
+        filtered={view.active}
+        clear={view.clear}
+        m={m}
+        dateTime={dateTime}
+      />
+    </div>
+  );
 }
 
 function HistoryList({
-  prebillId,
+  path,
+  filtered,
+  clear,
   m,
   dateTime,
 }: {
-  prebillId: string;
+  path: string;
+  filtered: boolean;
+  clear: () => void;
   m: PrebillMessages;
   dateTime: (iso: string) => string;
 }) {
-  const history = useAppendPages<PrebillEvent>(`/api/prebills/${prebillId}/history`);
-  if (history.error) return <p className="text-sm text-destructive">{m.partError}</p>;
+  const history = useAppendPages<PrebillEvent>(path);
+  if (history.error)
+    // A sort or filter the server refuses (a link from another version): words and a way out.
+    return filtered ? (
+      <ListError message={m.partError} onClear={clear} />
+    ) : (
+      <p className="text-sm text-destructive">{m.partError}</p>
+    );
   if (!history.loading && history.items.length === 0)
-    return <p className="text-sm text-muted-foreground">{m.historyEmpty}</p>;
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="history-empty">
+        {filtered ? m.historyEmptyFilter : m.historyEmpty}
+      </p>
+    );
   return (
     <div className="flex flex-col gap-2">
       <ol className="flex flex-col gap-2 text-sm" data-testid="prebill-history">

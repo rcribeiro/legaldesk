@@ -96,7 +96,7 @@ Cada caso da pré-fatura mostra seus honorários brutos, os **descontos** em lin
 Quando a regra tem mais de um **pagador**, cada caso tem uma parte para cada um, pela participação. Um pagador com desconto próprio tem o desconto calculado sobre a parte dele, no lugar dos descontos percentuais da regra.
 
 - No topo da pré-fatura, **Maiores pagadores** mostra os pagadores com os maiores valores líquidos.
-- A aba **Pagadores** lista todos, com participação, desconto próprio e totais, e ordena por valor líquido. **Ver casos e condições** abre a moeda e o idioma da fatura do pagador (com a indicação **da regra** ou **deste pagador**), o contato principal e a parte dele em cada caso.
+- A aba **Pagadores** lista todos, com participação, desconto próprio e totais. Clique no nome de uma coluna para ordenar (de novo inverte, uma terceira vez desfaz; com **Shift** soma uma segunda coluna) e use **Filtrar** para ver só os pagadores que atendem às condições: pagador, parcela, desconto próprio, escritório faturador e, se você vê valores, bruto, descontos e líquido. A ordem e o filtro ficam no endereço da página. **Ver casos e condições** abre a moeda e o idioma da fatura do pagador (com a indicação **da regra** ou **deste pagador**), o contato principal e a parte dele em cada caso.
 - Na página de um caso, **Ver a parte de cada pagador** mostra quanto cabe a cada pagador naquele caso.
 
 A parte de cada pagador em cada caso é calculada pela mesma regra que gerou a pré-fatura, sempre que você a abre, e por isso sempre fecha com os totais do caso e do pagador.
@@ -140,7 +140,7 @@ As outras abas usam o mesmo centro:
 - **Profissionais**: o resumo por profissional da pré-fatura inteira (veja abaixo).
 - **Pagadores**: veja acima.
 - **Instruções**: as instruções ao faturamento e os textos da fatura (veja abaixo).
-- **Histórico**: o que aconteceu com a pré-fatura, do mais recente ao mais antigo; **Carregar mais** traz os anteriores.
+- **Histórico**: o que aconteceu com a pré-fatura, do mais recente ao mais antigo; **Carregar mais** traz os anteriores. Em **Ordenar**, escolha data e hora, evento ou quem fez; **Filtrar** mostra só alguns eventos (por exemplo, só **Caso concluído**) ou só os de uma pessoa.
 
 A tela traz uma página por vez de cada aba, para continuar rápida mesmo numa pré-fatura com centenas de casos e pagadores.
 
@@ -297,6 +297,8 @@ Na aba **Instruções** da pré-fatura e na página de cada caso você deixa tr�
 **Replicar para os casos** copia o texto da fatura da pré-fatura para os casos. Quem já tem texto próprio fica com ele, a menos que você marque **Substituir também o texto dos casos que já têm um**.
 
 Cada instrução mostra quem a escreveu e quando. Editar ou excluir fica registrado no **Histórico** da pré-fatura, com o trecho do texto antes e depois. Só é possível escrever enquanto a pré-fatura está em revisão.
+
+Na aba **Instruções**, **Ordenar** põe a lista por data, tipo, nível ou quem escreveu, e **Filtrar** mostra só um nível (pré-fatura, caso, lançamento, pagador ou parcela), um tipo, quem escreveu ou um trecho do texto. A ordem e o filtro ficam no endereço da página, e a pré-fatura continua com todas as instruções.
 
 ## Exportar
 

@@ -161,6 +161,21 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         var payorMatters = await MeasureAsync(admin, "GET /api/prebills/{id}/payors/{position}/matters", "payor-matters", $"/api/prebills/{id}/payors/10/matters", ct);
         Assert.Equal(50, payorMatters["items"]!.AsArray().Count);
         await MeasureAsync(admin, "GET /api/prebills/{id}/payors/{position}/matters", "payor-matters", $"/api/prebills/{id}/payors/10/matters?after={payorMatters["next"]}", ct);
+        // The Pagadores tab's sort and filter (ux-v2 §6, step 8c): every Payor in memory, within the same budget; the next page goes on
+        // in that order, with no Payor twice.
+        var tabShare = await MeasureAsync(admin, "GET /api/prebills/{id}/payors", "payors", $"/api/prebills/{id}/payors?sort=-share,payor", ct);
+        var tabShareRest = await MeasureAsync(admin, "GET /api/prebills/{id}/payors", "payors", $"/api/prebills/{id}/payors?sort=-share,payor&after={tabShare["next"]}", ct);
+        var shares = tabShare["items"]!.AsArray().Concat(tabShareRest["items"]!.AsArray()).Select(p => (decimal?)p!["share"] ?? 0m).ToList();
+        Assert.Equal(100, shares.Count);
+        Assert.Equal(shares.OrderByDescending(x => x), shares);
+        Assert.Equal(100, tabShare["items"]!.AsArray().Concat(tabShareRest["items"]!.AsArray()).Select(p => (int)p!["position"]!).Distinct().Count());
+        var bigShare = shares[10];
+        var big = await MeasureAsync(admin, "GET /api/prebills/{id}/payors", "payors",
+            $"/api/prebills/{id}/payors?f=share:gte:{bigShare.ToString(System.Globalization.CultureInfo.InvariantCulture)}", ct);
+        Assert.All(big["items"]!.AsArray(), p => Assert.True((decimal)p!["share"]! >= bigShare));
+        Assert.True((int)big["rows"]! >= 11);
+        Assert.Equal(Payors, (int)(await MeasureAsync(admin, "GET /api/prebills/{id}/payors", "payors", $"/api/prebills/{id}/payors?sort=-net", ct))["rows"]!);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/payors?f=position:eq:1", ct)).StatusCode);
         var detail = (await admin.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}/payors/10", ct))!;
         Assert.Equal(2, detail["contacts"]!.AsArray().Count);
 
@@ -224,7 +239,7 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         Assert.All(hidden["items"]!.AsArray(), p => Assert.NotNull((decimal?)p!["share"])); // of the hours: tells no amount
         AssertNoAmount((string)hidden["next"]!);
         // Nor may they sort or filter by an amount: the fields aren't theirs (a 400, not an order that would tell the amounts).
-        foreach (var path in new[] { "professionals?sort=-value", "professionals?f=rate:gt:375", "sections/nav?sort=net", $"matters/{matterId}/payors?sort=net" })
+        foreach (var path in new[] { "professionals?sort=-value", "professionals?f=rate:gt:375", "sections/nav?sort=net", $"matters/{matterId}/payors?sort=net", "payors?sort=-net", "payors?f=gross:gt:0" })
         {
             Assert.Equal(HttpStatusCode.BadRequest, (await lawyer.GetAsync($"/api/prebills/{id}/{path}", ct)).StatusCode);
         }
@@ -247,6 +262,15 @@ public sealed class PrebillReadScaleTests(DatabaseFixture database)
         var history = await MeasureAsync(admin, "GET /api/prebills/{id}/history", "history", $"/api/prebills/{id}/history", ct);
         Assert.Equal(50, history["items"]!.AsArray().Count);
         await MeasureAsync(admin, "GET /api/prebills/{id}/history", "history", $"/api/prebills/{id}/history?after={history["next"]}", ct);
+        // The Histórico tab's sort and filter (step 8c): oldest first by keyset, and by kind, in the same budget.
+        var oldest = await MeasureAsync(admin, "GET /api/prebills/{id}/history", "history", $"/api/prebills/{id}/history?sort=at", ct);
+        var older = await MeasureAsync(admin, "GET /api/prebills/{id}/history", "history", $"/api/prebills/{id}/history?sort=at&after={oldest["next"]}", ct);
+        var times = oldest["items"]!.AsArray().Concat(older["items"]!.AsArray()).Select(e => (DateTimeOffset)e!["at"]!).ToList();
+        Assert.Equal(times.Order(), times);
+        var kind = (string)oldest["items"]![0]!["kind"]!;
+        var ofKind = await MeasureAsync(admin, "GET /api/prebills/{id}/history", "history", $"/api/prebills/{id}/history?f=kind:in:{kind}", ct);
+        Assert.Equal([kind], ofKind["items"]!.AsArray().Select(e => (string)e!["kind"]!).Distinct());
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/prebills/{id}/history?f=reason:eq:x", ct)).StatusCode);
 
         // Response compression: Brotli when asked, several times smaller.
         using var compressed = new HttpRequestMessage(HttpMethod.Get, $"/api/prebills/{id}/matters?pageSize=100");

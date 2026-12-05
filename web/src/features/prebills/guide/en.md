@@ -96,7 +96,7 @@ Each matter on the pre-bill shows its gross fees, the **discounts** on separate 
 When the arrangement has more than one **payor**, each matter has a part for each one, by share. A payor with its own discount has it computed on its part, instead of the arrangement's percentage discounts.
 
 - At the top of the pre-bill, **Top payors** shows the payors with the largest net amounts.
-- The **Payors** tab lists all of them, with share, own discount and totals, and sorts by net amount. **Show matters and terms** opens the payor's currency and invoice language (marked **from the arrangement** or **this payor's own**), the primary contact and its part of each matter.
+- The **Payors** tab lists all of them, with share, own discount and totals. Click a column name to sort (again reverses it, a third time clears it; **Shift** adds a second column) and use **Filter** to see only the payors that meet your conditions: payor, share, own discount, billing office and, if you see amounts, gross, discounts and net. The sort and filter are part of the page address. **Show matters and terms** opens the payor's currency and invoice language (marked **from the arrangement** or **this payor's own**), the primary contact and its part of each matter.
 - On a matter's page, **Show each payor's part** shows how much falls to each payor on that matter.
 
 Each payor's part of each matter is computed by the same rule that generated the pre-bill, every time you open it, so it always adds up to the matter's and the payor's totals.
@@ -140,7 +140,7 @@ The other tabs use the same center:
 - **Timekeepers**: the timekeeper summary of the whole pre-bill (see below).
 - **Payors**: see above.
 - **Instructions**: billing instructions and invoice texts (see below).
-- **History**: what happened to the pre-bill, newest first; **Load more** brings the earlier events.
+- **History**: what happened to the pre-bill, newest first; **Load more** brings the earlier events. Under **Sort**, pick date and time, event or who did it; **Filter** shows only some events (only **Matter marked done**, for example) or only one person's.
 
 The page fetches one page of each tab at a time, so it stays fast even on a pre-bill with hundreds of matters and payors.
 
@@ -297,6 +297,8 @@ On the pre-bill's **Instructions** tab and on each matter's page you can leave t
 **Copy to matters** copies the pre-bill's invoice text to its matters. A matter that already has its own text keeps it, unless you tick **Also replace the text of matters that already have one**.
 
 Each instruction shows who wrote it and when. Edits and deletions are recorded in the pre-bill's **History**, with an excerpt of the text before and after. You can write only while the pre-bill is in review.
+
+On the **Instructions** tab, **Sort** orders the list by date, type, level or who wrote it, and **Filter** shows only one level (pre-bill, matter, time entry, payor or installment), one type, one writer or a piece of the text. The sort and filter are part of the page address; the pre-bill keeps every instruction.
 
 ## Export
 

@@ -6,6 +6,7 @@ using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Billing.Application.Prebills;
@@ -25,6 +26,19 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
     PrebillReviewOptions options)
 {
     public const int PageSizeMax = 50;
+
+    /// <summary>
+    /// The Instruções tab's sort and filter (ux-v2 §6 "Other grids", step 8c): level, kind, the text (contains), who wrote it and when,
+    /// in the database over the Pre-bill's instructions (≤ 5,000), keyset in any order (ADR-0048). The text filters but does not
+    /// sort; when sorts but doesn't filter (the list grammar has no instant conditions).
+    /// </summary>
+    public static readonly ListFields<PrebillInstruction> Fields = new ListFields<PrebillInstruction>()
+        .Enum("level", i => i.Level)
+        .Enum("kind", i => i.Kind)
+        .Text("text", i => i.Text, sortable: false)
+        .Text("by", i => i.CreatedBy)
+        .Instant("at", i => i.CreatedAt)
+        .ThenBy(i => i.Id);
 
     /// <summary>Lines in one request (spec §3.4: ≤ 500 synchronous; a filter in the background arrives with plan step 11).</summary>
     public const int MaxLines = 500;
@@ -68,6 +82,13 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
         if (q.Kind is { } kind)
         {
             query = query.Where(i => i.Kind == kind);
+        }
+
+        if (q.Criteria is { } criteria)
+        {
+            // A sort or filter (step 8c): the same page size and views; the caller checked the cursor (CursorProblems).
+            var keyed = await criteria.PageAsync(criteria.Filter(query), db.Database, i => i, q.After, pageSize, ct);
+            return new PrebillInstructionPage(await ViewsAsync(keyed.Items.ToList(), ct), keyed.Next, pageSize);
         }
 
         if (Cursor.Parse(q.After) is { } c)
@@ -784,7 +805,8 @@ internal sealed class PrebillInstructions(BillingDbContext db, IMatterDirectory 
     }
 }
 
-public sealed record PrebillInstructionQuery(PrebillInstructionLevel? Level, PrebillInstructionKind? Kind, Guid? MatterId, Guid? LineId, string? After, int PageSize);
+public sealed record PrebillInstructionQuery(
+    PrebillInstructionLevel? Level, PrebillInstructionKind? Kind, Guid? MatterId, Guid? LineId, string? After, int PageSize, ListCriteria<PrebillInstruction>? Criteria = null);
 
 public sealed record PrebillInstructionView(
     Guid Id, PrebillInstructionLevel Level, PrebillInstructionKind Kind, Guid? MatterId, string? MatterCode, Guid? LineId, Guid? SourceId, int? PayorPosition,

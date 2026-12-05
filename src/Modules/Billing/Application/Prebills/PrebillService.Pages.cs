@@ -223,6 +223,63 @@ internal sealed partial class PrebillService
     }
 
     /// <summary>
+    /// The Pagadores tab's sort and filter (ux-v2 §6 "Other grids", step 8c): in memory over the Pre-bill's Payor totals (≤ 500 Payors,
+    /// prebill-review §8), as the Caso tab's Payors. Escritório de cobrança filters but does not sort (its names are the Reference
+    /// Lists'); the amounts only with <c>billing.view-amounts</c>.
+    /// </summary>
+    private static ListFields<PrebillPayorListRow> PayorFieldsOf(bool amounts)
+    {
+        var fields = new ListFields<PrebillPayorListRow>()
+            .Text("payor", r => r.View.Name)
+            .Number("share", r => r.View.Share ?? 0m)
+            .Number("ownDiscount", r => r.View.OwnDiscountPercent ?? 0m)
+            .Reference("billingOffice", r => r.BillingOfficeId);
+        if (amounts)
+        {
+            fields = fields.Number("gross", r => r.View.Gross ?? 0m).Number("discounts", r => r.View.Discounts ?? 0m).Number("net", r => r.View.Net ?? 0m);
+        }
+
+        return fields.ThenBy(r => r.View.Position);
+    }
+
+    private static readonly ListFields<PrebillPayorListRow> PayorFieldsWithAmounts = PayorFieldsOf(amounts: true);
+
+    private static readonly ListFields<PrebillPayorListRow> PayorFieldsWithoutAmounts = PayorFieldsOf(amounts: false);
+
+    /// <summary>The Pagadores fields a User may sort and filter by: the amounts only with amounts.</summary>
+    internal static ListFields<PrebillPayorListRow> PayorFieldsFor(bool amounts) => amounts ? PayorFieldsWithAmounts : PayorFieldsWithoutAmounts;
+
+    /// <summary>
+    /// The Payors in a User's sort and filter (step 8c): every Payor total of the Pre-bill (≤ 500) and their names, then filtered,
+    /// ordered and paged in memory; the cursor is the last Payor shown (the page goes on after its place in this order). 2 queries
+    /// (3 when there is no Payor), as the unsorted read. <see cref="PrebillPayorPage.Rows"/> is how many Payors the filter keeps.
+    /// </summary>
+    internal async Task<Outcome<PrebillPayorPage>> ArrangedPayorsAsync(
+        Guid id, ListCriteria<PrebillPayorListRow> criteria, string? after, int pageSize, Actor actor, CancellationToken ct)
+    {
+        pageSize = Math.Clamp(pageSize, 10, 100);
+        if (!PositionCursor.TryParse(after, out var from))
+        {
+            return InvalidCursor<PrebillPayorPage>();
+        }
+
+        var totals = await db.PrebillPayorTotals.AsNoTracking().Where(t => t.PrebillId == id).ToListAsync(ct);
+        if (totals.Count == 0 && !await db.Prebills.AnyAsync(p => p.Id == id, ct))
+        {
+            return Outcome<PrebillPayorPage>.Missing();
+        }
+
+        var amounts = actor.Can(ViewAmounts);
+        var names = await PersonNamesAsync(totals.Where(t => t.PersonId is not null).Select(t => t.PersonId!.Value), ct);
+        var kept = criteria.Filter(totals.Select(t => new PrebillPayorListRow(PayorView(t, names, amounts), t.BillingOfficeId)));
+        var ordered = (criteria.Sort.Count > 0 ? criteria.Order(kept, ListText.Comparer) : kept.OrderBy(r => r.View.Position)).ToList();
+        var start = from is { } a ? ordered.FindIndex(r => r.View.Position == a) is var at and >= 0 ? at + 1 : ordered.Count : 0;
+        var page = ordered.Skip(start).Take(pageSize).Select(r => r.View).ToList();
+        var next = start + pageSize < ordered.Count ? PositionCursor.Of(page[^1].Position) : null;
+        return Outcome<PrebillPayorPage>.Ok(new PrebillPayorPage(page, next, pageSize) { Rows = ordered.Count });
+    }
+
+    /// <summary>
     /// One Payor as the snapshot keeps it (its terms with their origin and its Invoice Contacts, gated by the snapshot's allow-list)
     /// and its totals. Read only when a User opens the Payor. 3 queries.
     /// </summary>
@@ -802,7 +859,14 @@ public sealed record PrebillPayorView(
 public sealed record PrebillExchangeRateView(
     string From, string To, decimal Rate, DateOnly ReferenceDate, DateOnly RateDate, string Source, string? Bulletin, bool Inverted, int LookbackDays);
 
-public sealed record PrebillPayorPage(IReadOnlyList<PrebillPayorView> Items, string? Next, int PageSize);
+public sealed record PrebillPayorPage(IReadOnlyList<PrebillPayorView> Items, string? Next, int PageSize)
+{
+    /// <summary>How many Payors a sorted or filtered read keeps (null on the plain read: the Pre-bill's count).</summary>
+    public int? Rows { get; init; }
+}
+
+/// <summary>A Payor and its billing office, for the Pagadores tab's sort and filter (<see cref="PrebillService.PayorFieldsFor"/>).</summary>
+internal sealed record PrebillPayorListRow(PrebillPayorView View, Guid? BillingOfficeId);
 
 /// <summary>
 /// A Payor's part of one section, with the office that numbers and dates its documents (frozen at generation, invoices.md §3.3; null only on
