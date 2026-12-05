@@ -100,7 +100,7 @@ Modules with no tables of their own yet: Automation, Audit, Receivables & Payabl
 | [currency](indicators.md#currency) | Indicators | 11 | 0 |
 | [cutoff_unlock](time-expense.md#cutoff_unlock) | Time & Expense | 13 | 1 |
 | [data_issue](data-issues.md#data_issue) | Data Issues | 13 | 0 |
-| [draft_invoice](billing.md#draft_invoice) | Billing | 37 | 6 |
+| [draft_invoice](billing.md#draft_invoice) | Billing | 38 | 7 |
 | [ebilling_code](time-expense.md#ebilling_code) | Time & Expense | 7 | 2 |
 | [ebilling_code_set](time-expense.md#ebilling_code_set) | Time & Expense | 14 | 0 |
 | [ebilling_profile](billing.md#ebilling_profile) | Billing | 12 | 2 |
@@ -119,12 +119,12 @@ Modules with no tables of their own yet: Automation, Audit, Receivables & Payabl
 | [invoice_series](billing.md#invoice_series) | Billing | 18 | 1 |
 | [invoice_series_change](billing.md#invoice_series_change) | Billing | 6 | 1 |
 | [invoice_series_reserved](billing.md#invoice_series_reserved) | Billing | 8 | 1 |
-| [issuance](billing.md#issuance) | Billing | 13 | 1 |
+| [issuance](billing.md#issuance) | Billing | 14 | 2 |
 | [issuance_amount](billing.md#issuance_amount) | Billing | 10 | 1 |
 | [issuance_discount](billing.md#issuance_discount) | Billing | 12 | 1 |
 | [issuance_exchange_rate](billing.md#issuance_exchange_rate) | Billing | 11 | 1 |
-| [issue_request](billing.md#issue_request) | Billing | 10 | 0 |
-| [issue_request_unit](billing.md#issue_request_unit) | Billing | 11 | 2 |
+| [issue_request](billing.md#issue_request) | Billing | 11 | 0 |
+| [issue_request_unit](billing.md#issue_request_unit) | Billing | 13 | 2 |
 | [legacy_archive_row](migration.md#legacy_archive_row) | Migration | 9 | 0 |
 | [matter](legal.md#matter) | Legal | 35 | 9 |
 | [matter_rate_terms](billing.md#matter_rate_terms) | Billing | 14 | 2 |

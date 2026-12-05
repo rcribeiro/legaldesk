@@ -104,6 +104,7 @@ erDiagram
     uuid client_id FK
     uuid office_id FK
     uuid series_id FK
+    uuid invoice_id FK "null"
     etc more_columns "30 more"
   }
   ebilling_profile {
@@ -157,6 +158,7 @@ erDiagram
   issuance {
     uuid id PK
     uuid prebill_id FK
+    uuid amounts_issuance_id FK "null"
     etc more_columns "11 more"
   }
   issuance_amount {
@@ -176,13 +178,13 @@ erDiagram
   }
   issue_request {
     uuid id PK
-    etc more_columns "9 more"
+    etc more_columns "10 more"
   }
   issue_request_unit {
     uuid request_id PK, FK
     int seq PK
     uuid prebill_id FK
-    etc more_columns "8 more"
+    etc more_columns "10 more"
   }
   matter_rate_terms {
     uuid id PK
@@ -364,6 +366,7 @@ erDiagram
   billing_arrangement ||--o{ draft_invoice : "arrangement_id"
   client ||--o{ draft_invoice : "client_id"
   invoice_series ||--o{ draft_invoice : "series_id"
+  invoice |o--o{ draft_invoice : "invoice_id"
   issuance ||--o{ draft_invoice : "issuance_id"
   office ||--o{ draft_invoice : "office_id"
   prebill ||--o{ draft_invoice : "prebill_id"
@@ -381,6 +384,7 @@ erDiagram
   office ||--o{ invoice_series : "office_id"
   invoice_series ||--o{ invoice_series_change : "series_id"
   invoice_series ||--o{ invoice_series_reserved : "series_id"
+  issuance |o--o{ issuance : "amounts_issuance_id"
   prebill ||--o{ issuance : "prebill_id"
   issuance ||--o{ issuance_amount : "issuance_id"
   issuance ||--o{ issuance_discount : "issuance_id"
@@ -844,6 +848,7 @@ Checks:
 | `created_by` | character varying(200) |  |  |  |
 | `created_at` | timestamp with time zone |  |  |  |
 | `version` | integer |  |  |  |
+| `invoice_id` | uuid | yes | FK | [invoice](#invoice).id (on delete restrict) |
 
 Unique: `series_id, draft_number`.
 
@@ -973,7 +978,7 @@ Checks:
 | `created_at` | timestamp with time zone |  |  |  |
 | `version` | integer |  |  |  |
 
-Unique: `issuance_id, payor_position`; `legacy_key`; `office_id, invoice_number`; `series_id, invoice_number`.
+Unique: `prebill_id, payor_position` where `(((state)::text = 'Issued'::text) AND (legacy_key IS NULL))`; `issuance_id, payor_position`; `legacy_key`; `office_id, invoice_number`; `series_id, invoice_number`.
 
 Checks:
 
@@ -1075,6 +1080,7 @@ Checks:
 | `ended_at` | timestamp with time zone | yes |  |  |
 | `redated_at` | timestamp with time zone | yes |  |  |
 | `run_attempt` | integer |  |  |  |
+| `amounts_issuance_id` | uuid | yes | FK | [issuance](#issuance).id (on delete restrict) |
 
 Checks:
 
@@ -1145,6 +1151,7 @@ Unique: `issuance_id, payor_position, matter_position, item_kind`.
 | `created_at` | timestamp with time zone |  |  |  |
 | `ended_at` | timestamp with time zone | yes |  |  |
 | `end_code` | character varying(60) | yes |  |  |
+| `from_drafts` | boolean |  |  |  |
 
 Checks:
 
@@ -1166,6 +1173,8 @@ Checks:
 | `due_dates` | character varying(4000) | yes |  |  |
 | `prebill_version` | integer |  |  |  |
 | `attempts` | integer |  |  |  |
+| `issuer_profile_id` | uuid | yes |  |  |
+| `unapproved_confirmed` | character varying(4000) | yes |  |  |
 
 Checks:
 
