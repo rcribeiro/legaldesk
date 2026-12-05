@@ -581,7 +581,7 @@ For a minimum-value **Billing Arrangement**, the months whose hours are compared
 _Avoid_: DATAREFINI/DATAREFFIM, reference period (an instalment's)
 
 **Cap Ledger** (pt-BR: Movimentos do limite; es: Movimientos del tope):
-The record of what each **Pre-bill** reserved, and each cancellation gave back, of a **Billing Arrangement**'s overall cap or carried-over amount (`docs/specs/billing-methods-m3.md`, proposed).
+The record of what each **Pre-bill** reserved, and each cancellation gave back, of a **Billing Arrangement**'s overall cap or carried-over amount, and of each reservation an **Invoice** turned into consumption (`Consume`, leaving what remains unchanged) or a *Cancelar e corrigir* turned back into a reservation (`Unconsume`) (`docs/specs/billing-methods-m3.md`, `docs/specs/invoices.md` §3.4, §3.7, proposed).
 _Avoid_: Bank of hours (the carried-over amount it records), saldo limite
 
 **Carried Balance** (pt-BR: Saldo a faturar; es: Saldo a facturar):

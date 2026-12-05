@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 {
     [DbContext(typeof(BillingDbContext))]
-    [Migration("20261205074113_InvoicesFromPrebill")]
+    [Migration("20261205100459_InvoicesFromPrebill")]
     partial class InvoicesFromPrebill
     {
         /// <inheritdoc />
@@ -1546,6 +1546,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("base_value");
 
+                    b.Property<Guid?>("BilledPrebillId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("billed_prebill_id");
+
                     b.Property<decimal?>("CorrectedValue")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -1821,9 +1825,6 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_invoice");
 
-                    b.HasIndex("IssuanceId")
-                        .HasDatabaseName("ix_invoice_issuance_id");
-
                     b.HasIndex("LegacyKey")
                         .IsUnique()
                         .HasDatabaseName("ix_invoice_legacy_key");
@@ -1831,8 +1832,16 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.HasIndex("DueDate", "Id")
                         .HasDatabaseName("ix_invoice_due_date_id");
 
+                    b.HasIndex("IssuanceId", "PayorPosition")
+                        .IsUnique()
+                        .HasDatabaseName("ix_invoice_issuance_id_payor_position");
+
                     b.HasIndex("IssueDate", "Id")
                         .HasDatabaseName("ix_invoice_issue_date_id");
+
+                    b.HasIndex("OfficeId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_invoice_office_id_invoice_number");
 
                     b.HasIndex("PrebillId", "Number")
                         .HasDatabaseName("ix_invoice_prebill_id_invoice_number");
@@ -1858,7 +1867,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.ToTable("invoice", null, t =>
                         {
-                            t.HasCheckConstraint("CK_INVOICE_SERIES_KIND", "series_kind IN ('Standard', 'ForeignCurrency', 'ExpensesOnly', 'FeesOnly')");
+                            t.HasCheckConstraint("CK_INVOICE_KIND_OF_SERIES", "series_kind IN ('Standard', 'ForeignCurrency', 'ExpensesOnly', 'FeesOnly')");
 
                             t.HasCheckConstraint("CK_INVOICE_STATE", "state IN ('Issued', 'Canceled')");
                         });

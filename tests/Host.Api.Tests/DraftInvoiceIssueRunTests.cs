@@ -481,6 +481,10 @@ public sealed class DraftInvoiceIssueRunTenant(DatabaseFixture database) : IAsyn
         }
 
         // Two weekdays of October per test, so the shared Professional's days stay under 24 hours (the scale test records 20 h a day).
-        return s with { Office = office, FirstDay = Days[Interlocked.Increment(ref tests) % Days.Length] };
+        // Never reused: a day shared with another test could pass 24 h and fail far from the cause; add a day for a new test.
+        var n = Interlocked.Increment(ref tests);
+        return n < Days.Length
+            ? s with { Office = office, FirstDay = Days[n] }
+            : throw new InvalidOperationException($"DraftInvoiceIssueRunTests has more tests than days in Days ({Days.Length}): add a day.");
     }
 }

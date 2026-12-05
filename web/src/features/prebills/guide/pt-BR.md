@@ -327,10 +327,10 @@ Quando várias pré-faturas são emitidas juntas, cada uma é emitida ou recusad
 Quando a pré-fatura revisada não precisa de minuta, **Encaminhar para faturar** a deixa **Encaminhada para faturar**: a revisão fica fechada e quem fatura emite as faturas direto, sem minuta. Uma pré-fatura cuja regra pede minuta antes da fatura só pode ser encaminhada para minuta.
 
 - **Emitir faturas** abre a mesma janela das minutas: uma fatura por pagador, com o valor líquido, o vencimento, a série e o primeiro número. A série é a de faturas do escritório faturador: a de moeda estrangeira quando a pré-fatura não está em reais e o escritório numera essas faturas à parte, a de honorários quando ele numera honorários à parte, senão a série padrão. As faturas são emitidas em segundo plano, todos os pagadores juntos, e a pré-fatura passa a **Faturada**, com os números das faturas na página.
-- Ao emitir, as parcelas de honorário fixo e os períodos de valor mínimo da pré-fatura ficam faturados e não voltam em outra pré-fatura; o que ela reservou do limite geral passa a ser consumo do limite, sem mudar o que resta.
+- Ao emitir, as parcelas de honorário fixo, os períodos de valor mínimo e os períodos de excedente (regra mista) da pré-fatura ficam faturados e não voltam em outra pré-fatura; o que ela reservou do limite geral passa a ser consumo do limite, sem mudar o que resta.
 - **Recolher** também leva uma pré-fatura encaminhada para faturar a **Em ajuste**, com a instrução do que ajustar.
 
-O número de uma fatura é definitivo, e numa série um número maior nunca tem data de emissão anterior. A emissão é com a data do dia: se o dia virar enquanto as faturas são emitidas, elas levam o novo dia, mas nunca passam para o mês seguinte; nesse caso a emissão é recusada, sem usar número, e basta emitir de novo. Uma pré-fatura faturada não pode ser cancelada.
+O número de uma fatura é definitivo, e numa série um número maior nunca tem data de emissão anterior. A emissão é com a data do dia pelo relógio do servidor (nos últimos minutos antes da meia-noite, a fatura pode já levar o dia seguinte, quando a série já numerou esse dia). Se o dia virar enquanto as faturas são emitidas, elas levam o novo dia, mas hoje uma fatura nunca passa para o mês seguinte: nesse caso a emissão é recusada, sem usar número, e basta emitir de novo no novo mês. Uma pré-fatura faturada não pode ser cancelada.
 
 ## Quem pode
 

@@ -35,11 +35,13 @@ public static class PortableModel
     /// <summary>
     /// A CHECK constraint that a text column holds one of an enum's names (enums are stored as text). Integrity only, not
     /// business logic (ADR-0003): it stops a bad migration or a manual SQL fix from writing a value the code cannot read.
+    /// <paramref name="name"/> overrides the default <c>CK_{TABLE}_{COLUMN}</c> when that would equal another table's constraint
+    /// (Oracle's constraint names are unique per schema, PostgreSQL's per table, so both databases keep the same names).
     /// </summary>
-    public static void HasAllowedValues<TEnum>(this TableBuilder table, DbContext context, string column)
+    public static void HasAllowedValues<TEnum>(this TableBuilder table, DbContext context, string column, string? name = null)
         where TEnum : struct, Enum =>
         table.HasCheckConstraint(
-            CheckName(table.Metadata.GetTableName()!, column),
+            name ?? CheckName(table.Metadata.GetTableName()!, column),
             $"{Name(context, column)} IN ({string.Join(", ", Enum.GetNames<TEnum>().Select(n => $"'{n}'"))})");
 
     /// <summary>A CHECK constraint that a numeric column stays within a range (integrity only, ADR-0003).</summary>

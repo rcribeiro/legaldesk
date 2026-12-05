@@ -78,6 +78,8 @@ public sealed class InvoiceSeriesPreloadTests(DatabaseFixture database, LegacyOr
             var changes = row.Change(10_000, 400_000, "SP-", active: true, "test", DateTimeOffset.UtcNow);
             db.InvoiceSeriesChanges.Add(InvoiceSeriesChange.Of(row.Id, "changed", string.Join("; ", changes), "test", DateTimeOffset.UtcNow));
             await db.SaveChangesAsync(ct);
+            // A series loaded before the last legacy invoice: the re-run raises its last issue date, with a history line.
+            await db.InvoiceSeries.Where(s => s.Id == foreign.Id).ExecuteUpdateAsync(u => u.SetProperty(s => s.LastIssueDate, (DateOnly?)new DateOnly(2025, 1, 2)), ct);
         }
 
         await PreloadRunner.RunAsync(services, "series_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
@@ -87,5 +89,13 @@ public sealed class InvoiceSeriesPreloadTests(DatabaseFixture database, LegacyOr
         Assert.Equal((10_000L, "SP-", 400_000L), (standardAgain.NextNumber, standardAgain.Prefix, standardAgain.LastNumber!.Value));
         Assert.Equal(2, standardAgain.Reserved.Count);
         Assert.Equal(813L, again.Single(s => s.Id == draft.Id).NextNumber);
+        Assert.Equal(new DateOnly(2025, 2, 10), standardAgain.LastIssueDate);
+        Assert.Equal(new DateOnly(2025, 2, 11), again.Single(s => s.Id == foreign.Id).LastIssueDate);
+        await using (var tenant = services.CreateTenantScope("series_preload"))
+        {
+            var history = await tenant.ServiceProvider.GetRequiredService<BillingDbContext>().InvoiceSeriesChanges.AsNoTracking()
+                .Where(c => c.SeriesId == foreign.Id && c.Action == "preloaded").Select(c => c.Detail).ToListAsync(ct);
+            Assert.Contains("last issue date 2025-01-02 → 2025-02-11", history);
+        }
     }
 }

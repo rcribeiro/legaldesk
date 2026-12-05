@@ -327,10 +327,10 @@ When several pre-bills are issued together, each one is issued or refused on its
 When a reviewed pre-bill doesn't need a draft, **Release to invoice** makes it **Ready to invoice**: review is closed and billing issues its invoices directly, without a draft. A pre-bill whose arrangement requires a draft invoice first can only be released for draft invoice.
 
 - **Issue invoices** opens the same dialog as drafts: one invoice per payor, with its net amount, due date, series and first number. The series is the billing office's invoice series: its foreign-currency series when the pre-bill isn't in reais and the office numbers those invoices apart, its fees series when it numbers fees apart, otherwise its standard series. The invoices are issued in the background, all payors together, and the pre-bill becomes **Invoiced**, with the invoices' numbers on its page.
-- On issue, the pre-bill's flat fee installments and minimum fee periods are billed and never come back on another pre-bill; what it reserved of the overall cap becomes consumption of the cap, without changing what remains.
+- On issue, the pre-bill's flat fee installments, minimum fee periods and excess periods (mixed fee) are billed and never come back on another pre-bill; what it reserved of the overall cap becomes consumption of the cap, without changing what remains.
 - **Recall** also takes a pre-bill ready to invoice back to **Returned for changes**, with an instruction of what to change.
 
-An invoice number is final, and in a series a higher number never has an earlier issue date. Invoices are dated the day they are issued: if the day turns while they are being issued, they take the new day, but never move into the next month; then the issue is refused, without using a number, and you just issue again. An invoiced pre-bill can't be canceled.
+An invoice number is final, and in a series a higher number never has an earlier issue date. Invoices are dated the day they are issued, by the server's clock (in the last few minutes before midnight, an invoice may already take the next day, when its series has already numbered that day). If the day turns while they are being issued, they take the new day, but an invoice currently never moves into the next month: then the issue is refused, without using a number, and you just issue again in the new month. An invoiced pre-bill can't be canceled.
 
 ## Who can
 

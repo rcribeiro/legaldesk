@@ -18,6 +18,8 @@ A Brazilian law firm issues an **invoice** (_fatura_), never a _duplicata_: the 
 4. Enter the **first number**. Optionally, the **last number allowed** (the series issues nothing above it, and issuing is refused until someone raises the limit) and a **prefix** of up to 10 characters, such as _SP-_, printed on the invoice and in the LEDES file before the number.
 5. Click **Save**: the page confirms and shows the series in the list.
 
+An office never repeats an invoice number, in any of its series. So an office's invoice series can't share numbers: before creating an optional series, set the standard series' **last number allowed** below the new series' first number. A new series, or a changed last number, that would share numbers with another series of the office is refused, and the screen says which range.
+
 Draft invoices have a single series per office, separate from invoices.
 
 ## Continuing the previous system's numbers

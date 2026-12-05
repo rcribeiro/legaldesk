@@ -191,9 +191,17 @@ public sealed class BillingPeriod
         UpdatedAt = now;
     }
 
-    /// <summary>The Pre-load: a period SISJURI already invoiced (ADR-0016: matched by legacy key on re-runs).</summary>
+    /// <summary>
+    /// The Pre-load: a period SISJURI already invoiced (ADR-0016: matched by legacy key on re-runs). Never one on or billed by one of our
+    /// Pre-bills (<see cref="PrebillId"/> set): the platform decides that one's state, so a re-run never offers it again (no double billing).
+    /// </summary>
     internal void ApplyLegacy(string source, string id, decimal? billedAmount, DateTimeOffset now)
     {
+        if (PrebillId is not null)
+        {
+            throw new InvalidOperationException($"Billing Period {Id} is on or billed by Pre-bill {PrebillId}; the Pre-load must not apply the legacy's state.");
+        }
+
         LegacySource = source;
         LegacyId = id;
         State = BillingPeriodState.Billed;

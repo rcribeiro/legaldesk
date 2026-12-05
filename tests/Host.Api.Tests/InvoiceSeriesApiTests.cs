@@ -157,9 +157,10 @@ public sealed class InvoiceSeriesApiTests(DatabaseFixture database)
         var ct = TestContext.Current.CancellationToken;
         var s = await StartAsync("series_budget", ct);
         await using var _ = s.Factory;
-        foreach (var (document, kind, first) in new[] { ("Invoice", "Standard", 1), ("Invoice", "ForeignCurrency", 900000), ("Draft", "Standard", 1) })
+        // An office's Invoice series never overlap (series-overlaps): the standard one stops below the foreign-currency one.
+        foreach (var (document, kind, first, last) in new[] { ("Invoice", "Standard", 1, (int?)899999), ("Invoice", "ForeignCurrency", 900000, null), ("Draft", "Standard", 1, null) })
         {
-            var created = await JsonAsync(await s.BillingAdmin.PostAsJsonAsync("/api/invoice-series", new { officeId = s.Office, document, kind, firstNumber = first }, ct), ct, HttpStatusCode.Created);
+            var created = await JsonAsync(await s.BillingAdmin.PostAsJsonAsync("/api/invoice-series", new { officeId = s.Office, document, kind, firstNumber = first, lastNumber = last }, ct), ct, HttpStatusCode.Created);
             await JsonAsync(await s.BillingAdmin.PostAsJsonAsync($"/api/invoice-series/{(string)created["id"]!}/reserved", new { version = (int)created["version"]!, from = first + 100, to = first + 110 }, ct), ct);
         }
 

@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleBillingDbContext))]
-    [Migration("20261205074117_InvoicesFromPrebill")]
+    [Migration("20261205100503_InvoicesFromPrebill")]
     partial class InvoicesFromPrebill
     {
         /// <inheritdoc />
@@ -1566,6 +1566,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("DECIMAL(18,2)")
                         .HasColumnName("BASE_VALUE");
 
+                    b.Property<Guid?>("BilledPrebillId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("BILLED_PREBILL_ID");
+
                     b.Property<decimal?>("CorrectedValue")
                         .HasPrecision(18, 2)
                         .HasColumnType("DECIMAL(18,2)")
@@ -1847,9 +1851,6 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.HasKey("Id")
                         .HasName("PK_INVOICE");
 
-                    b.HasIndex("IssuanceId")
-                        .HasDatabaseName("IX_INVOICE_ISSUANCE_ID");
-
                     b.HasIndex("LegacyKey")
                         .IsUnique()
                         .HasDatabaseName("IX_INVOICE_LEGACY_KEY")
@@ -1858,8 +1859,16 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.HasIndex("DueDate", "Id")
                         .HasDatabaseName("IX_INVOICE_DUE_DATE_ID");
 
+                    b.HasIndex("IssuanceId", "PayorPosition")
+                        .IsUnique()
+                        .HasDatabaseName("IX_INVOICE_ISSUANCE_ID_PAYOR_POSITION");
+
                     b.HasIndex("IssueDate", "Id")
                         .HasDatabaseName("IX_INVOICE_ISSUE_DATE_ID");
+
+                    b.HasIndex("OfficeId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("IX_INVOICE_OFFICE_ID_INVOICE_NUMBER");
 
                     b.HasIndex("PrebillId", "Number")
                         .HasDatabaseName("IX_INVOICE_PREBILL_ID_INVOICE_NUMBER");
@@ -1887,7 +1896,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         {
                             t.HasCheckConstraint("CK_INVOICE_ADDRESSEE", "ADDRESSEE IS JSON");
 
-                            t.HasCheckConstraint("CK_INVOICE_SERIES_KIND", "SERIES_KIND IN ('Standard', 'ForeignCurrency', 'ExpensesOnly', 'FeesOnly')");
+                            t.HasCheckConstraint("CK_INVOICE_KIND_OF_SERIES", "SERIES_KIND IN ('Standard', 'ForeignCurrency', 'ExpensesOnly', 'FeesOnly')");
 
                             t.HasCheckConstraint("CK_INVOICE_STATE", "STATE IN ('Issued', 'Canceled')");
                         });
@@ -2052,8 +2061,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                             t.HasCheckConstraint("CK_INVOICE_SERIES_FIRST_NUMBER", "FIRST_NUMBER BETWEEN 1 AND 9999999999");
 
-                            t.HasCheckConstraint("CK_INVOICE_SERIES_KIND", "KIND IN ('Standard', 'ForeignCurrency', 'ExpensesOnly', 'FeesOnly')")
-                                .HasName("CK_INVOICE_SERIES_KIND1");
+                            t.HasCheckConstraint("CK_INVOICE_SERIES_KIND", "KIND IN ('Standard', 'ForeignCurrency', 'ExpensesOnly', 'FeesOnly')");
 
                             t.HasCheckConstraint("CK_INVOICE_SERIES_NEXT_NUMBER", "NEXT_NUMBER BETWEEN 1 AND 10000000000");
                         });

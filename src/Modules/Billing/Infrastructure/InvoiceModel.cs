@@ -107,7 +107,8 @@ internal static class InvoiceModel
         invoice.ToTable(context.PortableTable("invoice"), t =>
         {
             t.HasAllowedValues<InvoiceState>(context, "state");
-            t.HasAllowedValues<SeriesKind>(context, "series_kind");
+            // CK_INVOICE_SERIES_KIND is invoice_series.kind's (Oracle names constraints per schema).
+            t.HasAllowedValues<SeriesKind>(context, "series_kind", "CK_INVOICE_KIND_OF_SERIES");
         });
         invoice.Property(i => i.Id).ValueGeneratedNever();
         invoice.Property(i => i.Number).HasPortableName(context, "invoice_number"); // NUMBER is reserved on Oracle
@@ -134,6 +135,9 @@ internal static class InvoiceModel
         invoice.HasOne<BillingArrangement>().WithMany().HasForeignKey(i => i.ArrangementId).OnDelete(DeleteBehavior.Restrict);
         // Gapless and unique per series (§3.3): the integrity check, never expected to fire.
         invoice.HasIndex(i => new { i.SeriesId, i.Number }).IsUnique();
+        // Continuous per billing office (§3.3, D3): never one number twice in an office, whatever series took it (SISJURI -20051,
+        // ATU:10817-10834). The series admin keeps an office's Invoice series' ranges apart (series-overlaps), so it never fires.
+        invoice.HasIndex(i => new { i.OfficeId, i.Number }).IsUnique();
         // The Faturas list (§4, plan step 4b-2): keyset (issue date desc, id) per tab and filter; counts per state.
         invoice.HasIndex(i => new { i.State, i.IssueDate, i.Id });
         invoice.HasIndex(i => new { i.IssueDate, i.Id });
@@ -143,7 +147,8 @@ internal static class InvoiceModel
         invoice.HasIndex(i => new { i.BillingAttorneyId, i.IssueDate, i.Id });
         invoice.HasIndex(i => new { i.DueDate, i.Id });
         invoice.HasIndex(i => new { i.PrebillId, i.Number });
-        invoice.HasIndex(i => i.IssuanceId);
+        // One Invoice per Payor of an Issuance: never fires (the header lock and state hold any second issue), a structural guard.
+        invoice.HasIndex(i => new { i.IssuanceId, i.PayorPosition }).IsUnique();
         invoice.HasIndex(i => i.LegacyKey).IsUnique(); // the history Pre-load (plan step 9); a platform Invoice has none (NULLs never collide on either database)
 
         var invoiceEvent = modelBuilder.Entity<InvoiceEvent>();

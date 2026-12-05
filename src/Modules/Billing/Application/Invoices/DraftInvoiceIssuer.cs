@@ -51,6 +51,9 @@ internal sealed class DraftInvoiceIssuer(
     /// </summary>
     public const string ClockAhead = "clock-ahead";
 
+    /// <summary>How far a worker's clock (or a series' last date) may run ahead of the database's clock across midnight (§3.4.4).</summary>
+    internal static readonly TimeSpan ClockAheadTolerance = TimeSpan.FromMinutes(5);
+
     /// <summary>The arrangement's snapshot asks for a Draft Invoice before the Invoice (§3.1): <i>Emitir fatura</i> from the Pre-bill is refused.</summary>
     public const string DraftRequired = "draft-required";
 
@@ -168,7 +171,8 @@ internal sealed class DraftInvoiceIssuer(
 
     /// <summary>
     /// Fails a unit's <c>preparing</c> Issuance at the job's end. The job has already ended for good, so nothing would retry it: a
-    /// <c>busy</c> (a commit holding the header or the Issuance row past 5 s) is tried again a few times, a second apart and more,
+    /// <c>busy</c> (a commit holding the header or the Issuance row past 5 s each, so a try waits up to about 10 s) is tried again a
+    /// few times, a second apart and more,
     /// before it escapes to the runner's log with the Pre-bill still <i>Emitindo</i> (invoices.md §3.4.3, "Bookkeeping").
     /// </summary>
     private async Task FailEndedAsync(Guid requestId, Guid prebillId, Guid issuanceId, string user, CancellationToken ct)
@@ -249,6 +253,14 @@ internal sealed class DraftInvoiceIssuer(
             var started = await StartAsync(requestId, unit, document, user, attempt, ct);
             if (started.Refusal is { } refused)
             {
+                if (started.IssuanceId is { } resumedId)
+                {
+                    // A resumed unit refused before it writes again (an Invoice resumed in the next month): failed, no number kept.
+                    issuanceId = resumedId;
+                    await FailAsync(unit.PrebillId, resumedId, refused, user, attempt, ct);
+                    return (resumedId, refused, []);
+                }
+
                 return (null, refused, []);
             }
 
@@ -345,10 +357,17 @@ internal sealed class DraftInvoiceIssuer(
             await db.Issuances.Where(i => i.Id == resumed.Id).ExecuteUpdateAsync(u => u.SetProperty(i => i.RunAttempt, attempt), ct);
             await DeleteRowsAsync(resumed.Id, ct);
             var resumedOn = (await businessDays.GetAsync(ct)).DayOf(now);
-            if (resumedOn > resumed.IssueDate && IssueDateRule.MayRedate(document, resumed.IssueDate, resumedOn))
+            if (resumedOn > resumed.IssueDate && !IssueDateRule.MayRedate(document, resumed.IssueDate, resumedOn))
+            {
+                // An Invoice resumed in the next month: refused here, before its rows are written again only for the commit to refuse
+                // it (IssueDateRule, provisional); the caller fails it, no number kept.
+                await transaction.CommitAsync(ct);
+                return new(resumed.Id, IssueDateChanged);
+            }
+
+            if (resumedOn > resumed.IssueDate)
             {
                 // Resumed on a later day: dated today now rather than materialised twice (the commit would re-date it anyway). Never back.
-                // An Invoice that would cross into another month keeps its date: the commit refuses it (IssueDateRule).
                 await db.Issuances.Where(i => i.Id == resumed.Id)
                     .ExecuteUpdateAsync(u => u.SetProperty(i => i.IssueDate, resumedOn).SetProperty(i => i.RedatedAt, (DateTimeOffset?)now), ct);
             }
@@ -635,13 +654,18 @@ internal sealed class DraftInvoiceIssuer(
         await AtAsync(IssueCheckpoint.AfterTake, prebillId);
 
         // Chronological per series (§3.3, §3.4.3 item ii), whatever each worker's clock says: holding every series row this unit numbers
-        // in, the unit's date must be at least the latest date any of them was numbered on (written by the take, below) and at least
-        // today by this worker's clock. Earlier: rolled back (no number kept), re-dated forward and run again. A date ahead of this
-        // worker's clock (a faster worker's start) is kept: never dated back.
-        var required = seriesOf.Select(x => x.LastIssueDate).Append(tenantCalendar.DayOf(clock.Now)).OfType<DateOnly>().Max();
+        // in, the unit's date must be at least the latest date any of them was numbered on (written by the take, below), today by this
+        // worker's clock and today by the database's clock (one clock for every worker, so a worker running behind never dates an
+        // Invoice into the previous month, §3.4.4). Earlier: rolled back (no number kept), re-dated forward and run again. A date ahead
+        // of the clocks (a faster worker's start) is kept: never dated back.
+        var databaseNow = await databaseClock.NowAsync(db, ct);
+        var databaseToday = tenantCalendar.DayOf(databaseNow);
+        var required = seriesOf.Select(x => x.LastIssueDate).Append(tenantCalendar.DayOf(clock.Now)).Append(databaseToday).OfType<DateOnly>().Max();
         var dated = issuance.IssueDate > required ? issuance.IssueDate : required;
-        // Bounded by the database's clock, one clock for every worker (§3.4.4): a date more than a day ahead of it never reaches a series.
-        if (dated > tenantCalendar.DayOf(await databaseClock.NowAsync(db, ct)).AddDays(1))
+        // Bounded above by the database's clock too (§3.4.4): a date later than the database's day a few minutes from now (a worker or
+        // series slightly ahead just before midnight) never reaches a series, so a fast worker can't push an office's series into
+        // tomorrow, or into the next month, while the database is still on today.
+        if (dated > tenantCalendar.DayOf(databaseNow + ClockAheadTolerance))
         {
             log.LogError("Issuance {Issuance} of Pre-bill {Prebill}: dated {Dated}, more than a day ahead of the database clock.", issuanceId, prebillId, dated);
             return new(ClockAhead, []);
@@ -735,7 +759,7 @@ internal sealed class DraftInvoiceIssuer(
             .ToListAsync(ct);
         foreach (var instalment in instalments)
         {
-            instalment.MarkBilled(user, now);
+            instalment.MarkBilled(prebill.Id, user, now);
         }
 
         foreach (var period in await db.BillingPeriods.Where(p => p.PrebillId == prebillId && p.State == BillingPeriodState.OnPrebill).ToListAsync(ct))

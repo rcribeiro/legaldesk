@@ -154,6 +154,15 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
             await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET situacao = 'N', woncodigo = NULL WHERE cod_cliente = 103 AND pasta = 3 AND sequencia = 1", ct);
             // (The test login may only update: the row "goes away" by taking another sequence, restored below.)
             await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET sequencia = 91 WHERE cod_cliente = 103 AND pasta = 1 AND sequencia = 1", ct);
+            // Meanwhile one of our Invoices billed 103/1/2, still pending in SISJURI (invoices.md §3.4.4): the delta never makes it pending
+            // again, or the next generation would bill it twice.
+            var ourPrebill = Guid.CreateVersion7();
+            await using (var tenant = services.CreateTenantScope("si_s"))
+            {
+                await tenant.ServiceProvider.GetRequiredService<BillingDbContext>().Instalments.Where(i => i.LegacyId == "103/1/2")
+                    .ExecuteUpdateAsync(u => u.SetProperty(i => i.Status, InstalmentStatus.Billed).SetProperty(i => i.BilledPrebillId, (Guid?)ourPrebill), ct);
+            }
+
             var delta = await PreloadRunner.RunAsync(services, "si_s", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
             Assert.Equal(["instalment-removed-in-legacy:103/1/1"],
                 delta.For("fixed-fee-instalment").Issues.Where(i => i.Code == "instalment-removed-in-legacy").Select(i => $"{i.Code}:{i.LegacyId}"));
@@ -162,6 +171,8 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
                 var reverted = await tenant.ServiceProvider.GetRequiredService<BillingDbContext>().Instalments.AsNoTracking()
                     .Where(i => i.LegacyId == "103/1/3" || i.LegacyId == "103/3/1").OrderBy(i => i.LegacyId).Select(i => new { i.LegacyId, i.Status, i.LegacyInvoiceKey, i.Number }).ToListAsync(ct);
                 Assert.Equal(["103/1/3:Pending::4", "103/3/1:Pending::2"], reverted.Select(r => $"{r.LegacyId}:{r.Status}:{r.LegacyInvoiceKey}:{r.Number}"));
+                var ours = await tenant.ServiceProvider.GetRequiredService<BillingDbContext>().Instalments.AsNoTracking().SingleAsync(i => i.LegacyId == "103/1/2", ct);
+                Assert.Equal((InstalmentStatus.Billed, (Guid?)ourPrebill), (ours.Status, ours.BilledPrebillId));
             }
         }
         finally

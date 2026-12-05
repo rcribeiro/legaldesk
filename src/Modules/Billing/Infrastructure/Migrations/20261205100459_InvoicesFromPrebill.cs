@@ -23,6 +23,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 name: "CK_CAP_LEDGER_KIND",
                 table: "cap_ledger");
 
+            migrationBuilder.AddColumn<Guid>(
+                name: "billed_prebill_id",
+                table: "fixed_fee_instalment",
+                type: "uuid",
+                nullable: true);
+
             migrationBuilder.CreateTable(
                 name: "invoice",
                 columns: table => new
@@ -65,7 +71,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_invoice", x => x.id);
-                    table.CheckConstraint("CK_INVOICE_SERIES_KIND", "series_kind IN ('Standard', 'ForeignCurrency', 'ExpensesOnly', 'FeesOnly')");
+                    table.CheckConstraint("CK_INVOICE_KIND_OF_SERIES", "series_kind IN ('Standard', 'ForeignCurrency', 'ExpensesOnly', 'FeesOnly')");
                     table.CheckConstraint("CK_INVOICE_STATE", "state IN ('Issued', 'Canceled')");
                     table.ForeignKey(
                         name: "fk_invoice_billing_arrangement_arrangement_id",
@@ -129,9 +135,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 columns: new[] { "due_date", "id" });
 
             migrationBuilder.CreateIndex(
-                name: "ix_invoice_issuance_id",
+                name: "ix_invoice_issuance_id_payor_position",
                 table: "invoice",
-                column: "issuance_id");
+                columns: new[] { "issuance_id", "payor_position" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_invoice_issue_date_id",
@@ -142,6 +149,12 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 name: "ix_invoice_legacy_key",
                 table: "invoice",
                 column: "legacy_key",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_invoice_office_id_invoice_number",
+                table: "invoice",
+                columns: new[] { "office_id", "invoice_number" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -164,7 +177,6 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 name: "ix_invoice_state_issue_date_id",
                 table: "invoice",
                 columns: new[] { "state", "issue_date", "id" });
-
             InvoicesFromPrebillSql.Up(migrationBuilder, oracle: false);
         }
 
@@ -187,6 +199,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
             migrationBuilder.DropCheckConstraint(
                 name: "CK_CAP_LEDGER_KIND",
                 table: "cap_ledger");
+
+            migrationBuilder.DropColumn(
+                name: "billed_prebill_id",
+                table: "fixed_fee_instalment");
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_PREBILL_EVENT_KIND",

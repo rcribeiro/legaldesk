@@ -19,12 +19,14 @@ public partial class InvoicesFromPrebill : Migration
             table: "PREBILL");
 
         migrationBuilder.DropCheckConstraint(
-            name: "CK_INVOICE_SERIES_KIND",
-            table: "INVOICE_SERIES");
-
-        migrationBuilder.DropCheckConstraint(
             name: "CK_CAP_LEDGER_KIND",
             table: "CAP_LEDGER");
+
+        migrationBuilder.AddColumn<Guid>(
+            name: "BILLED_PREBILL_ID",
+            table: "FIXED_FEE_INSTALMENT",
+            type: "RAW(16)",
+            nullable: true);
 
         migrationBuilder.CreateTable(
             name: "INVOICE",
@@ -69,7 +71,7 @@ public partial class InvoicesFromPrebill : Migration
             {
                 table.PrimaryKey("PK_INVOICE", x => x.ID);
                 table.CheckConstraint("CK_INVOICE_ADDRESSEE", "ADDRESSEE IS JSON");
-                table.CheckConstraint("CK_INVOICE_SERIES_KIND", "SERIES_KIND IN ('Standard', 'ForeignCurrency', 'ExpensesOnly', 'FeesOnly')");
+                table.CheckConstraint("CK_INVOICE_KIND_OF_SERIES", "SERIES_KIND IN ('Standard', 'ForeignCurrency', 'ExpensesOnly', 'FeesOnly')");
                 table.CheckConstraint("CK_INVOICE_STATE", "STATE IN ('Issued', 'Canceled')");
                 table.ForeignKey(
                     name: "FK_INVOICE_BILLING_ARRANGEMENT_ARRANGEMENT_ID",
@@ -108,11 +110,6 @@ public partial class InvoicesFromPrebill : Migration
             sql: "STATE IN ('InReview', 'Canceled', 'Reviewed', 'ReviewedWithRestrictions', 'ForwardedDraft', 'Issuing', 'DraftIssued', 'Adjusting', 'ForwardedInvoice', 'Invoiced')");
 
         migrationBuilder.AddCheckConstraint(
-            name: "CK_INVOICE_SERIES_KIND1",
-            table: "INVOICE_SERIES",
-            sql: "KIND IN ('Standard', 'ForeignCurrency', 'ExpensesOnly', 'FeesOnly')");
-
-        migrationBuilder.AddCheckConstraint(
             name: "CK_CAP_LEDGER_KIND",
             table: "CAP_LEDGER",
             sql: "KIND IN ('Reserve', 'Release', 'Carry', 'Draw', 'Consume')");
@@ -138,9 +135,10 @@ public partial class InvoicesFromPrebill : Migration
             columns: new[] { "DUE_DATE", "ID" });
 
         migrationBuilder.CreateIndex(
-            name: "IX_INVOICE_ISSUANCE_ID",
+            name: "IX_INVOICE_ISSUANCE_ID_PAYOR_POSITION",
             table: "INVOICE",
-            column: "ISSUANCE_ID");
+            columns: new[] { "ISSUANCE_ID", "PAYOR_POSITION" },
+            unique: true);
 
         migrationBuilder.CreateIndex(
             name: "IX_INVOICE_ISSUE_DATE_ID",
@@ -153,6 +151,12 @@ public partial class InvoicesFromPrebill : Migration
             column: "LEGACY_KEY",
             unique: true,
             filter: "\"LEGACY_KEY\" IS NOT NULL");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_INVOICE_OFFICE_ID_INVOICE_NUMBER",
+            table: "INVOICE",
+            columns: new[] { "OFFICE_ID", "INVOICE_NUMBER" },
+            unique: true);
 
         migrationBuilder.CreateIndex(
             name: "IX_INVOICE_OFFICE_ID_ISSUE_DATE_ID",
@@ -174,7 +178,6 @@ public partial class InvoicesFromPrebill : Migration
             name: "IX_INVOICE_STATE_ISSUE_DATE_ID",
             table: "INVOICE",
             columns: new[] { "STATE", "ISSUE_DATE", "ID" });
-
         InvoicesFromPrebillSql.Up(migrationBuilder, oracle: true);
     }
 
@@ -195,12 +198,12 @@ public partial class InvoicesFromPrebill : Migration
             table: "PREBILL");
 
         migrationBuilder.DropCheckConstraint(
-            name: "CK_INVOICE_SERIES_KIND1",
-            table: "INVOICE_SERIES");
-
-        migrationBuilder.DropCheckConstraint(
             name: "CK_CAP_LEDGER_KIND",
             table: "CAP_LEDGER");
+
+        migrationBuilder.DropColumn(
+            name: "BILLED_PREBILL_ID",
+            table: "FIXED_FEE_INSTALMENT");
 
         migrationBuilder.AddCheckConstraint(
             name: "CK_PREBILL_EVENT_KIND",
@@ -211,11 +214,6 @@ public partial class InvoicesFromPrebill : Migration
             name: "CK_PREBILL_STATE",
             table: "PREBILL",
             sql: "STATE IN ('InReview', 'Canceled', 'Reviewed', 'ReviewedWithRestrictions', 'ForwardedDraft', 'Issuing', 'DraftIssued', 'Adjusting')");
-
-        migrationBuilder.AddCheckConstraint(
-            name: "CK_INVOICE_SERIES_KIND",
-            table: "INVOICE_SERIES",
-            sql: "KIND IN ('Standard', 'ForeignCurrency', 'ExpensesOnly', 'FeesOnly')");
 
         migrationBuilder.AddCheckConstraint(
             name: "CK_CAP_LEDGER_KIND",

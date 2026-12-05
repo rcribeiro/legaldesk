@@ -191,6 +191,8 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
             var legacyKey = $"sisjuri:{Show(w.Code)}/{w.Document}/{w.Kind}";
             var series = existing.FirstOrDefault(s => s.OfficeId == w.Office && s.Document == w.Document && s.Kind == w.Kind);
             var next = Next(w.First, w.Highest, w.Reserved);
+            var updated = false;
+            var created = series is null;
             if (series is null)
             {
                 series = InvoiceNumberingSeries.Create(w.Office, w.Document, w.Kind, w.First, w.Last, prefix: null, User, now, legacyKey);
@@ -205,13 +207,25 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
             {
                 db.InvoiceSeriesChanges.Add(InvoiceSeriesChange.Of(series.Id, "preloaded", Detail(w.Highest, series.NextNumber), User, now));
                 report.CountUpdated();
+                updated = true;
             }
 
             // The latest day the band issued on (§3.4.3 item ii): the platform's first Invoice of the series is never dated before it. Raised
-            // only (Dated never lowers it), so a run after the platform issued keeps the platform's day.
+            // only (Dated never lowers it), so a run after the platform issued keeps the platform's day. A raise on an existing series is
+            // recorded in its history and counted, like any other change of the run.
             if (w.LastDate is { } lastDate)
             {
+                var before = series.LastIssueDate;
                 series.Dated(lastDate);
+                if (!created && series.LastIssueDate != before)
+                {
+                    db.InvoiceSeriesChanges.Add(InvoiceSeriesChange.Of(series.Id, "preloaded",
+                        string.Create(CultureInfo.InvariantCulture, $"last issue date {before:yyyy-MM-dd} → {lastDate:yyyy-MM-dd}"), User, now));
+                    if (!updated)
+                    {
+                        report.CountUpdated();
+                    }
+                }
             }
 
             foreach (var range in w.Reserved)

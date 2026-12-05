@@ -67,6 +67,10 @@ public sealed class InvoiceApiTests(DatabaseFixture database)
         var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
         Assert.True(await db.PrebillEvents.AnyAsync(e => e.PrebillId == prebill && e.Kind == PrebillEventKind.InvoicesIssued, ct));
         Assert.Equal(2, await db.InvoiceEvents.CountAsync(e => e.Document == SeriesDocument.Invoice && e.Kind == InvoiceEventKind.Issued, ct));
+
+        // The production database clock (the harness replaces it with one following the fixed clock): the server's now, on either database.
+        var serverNow = await new DatabaseClock().NowAsync(db, ct);
+        Assert.InRange(serverNow, DateTimeOffset.UtcNow.AddMinutes(-2), DateTimeOffset.UtcNow.AddMinutes(2));
     }
 
     [Fact(Timeout = 240_000)]
@@ -103,6 +107,49 @@ public sealed class InvoiceApiTests(DatabaseFixture database)
         var view = await IssueViewAsync(diego, p[1]);
         Assert.Equal(("ForwardedInvoice", "Refused", DraftInvoiceIssuer.DraftRequired), ((string)view["state"]!, (string)view["lastIssue"]!["outcome"]!, (string)view["lastIssue"]!["code"]!));
         Assert.Empty(view["invoices"]!.AsArray());
+    }
+
+    /// <summary>
+    /// The issue route admits either permission; the handler requires the document's own (§3.4.4): a profile with only
+    /// <c>draft-invoices.issue</c> can't issue Invoices, single or bulk, and one with only <c>invoices.issue</c> can't issue Drafts.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task Issuing_Drafts_and_issuing_Invoices_are_separate_permissions()
+    {
+        await using var s = await DraftInvoiceHarness.SetupAsync(database, "inv_perm");
+        var ct = TestContext.Current.CancellationToken;
+        await InvoiceSeriesAsync(s, s.Office, 1);
+        var diego = s.As("diego.billing");
+        var p = await ForwardedAsync(s, diego, ["Ana Fictícia"], "invoice");
+        var admin = s.Factory.CreateClient().As("ana.admin", s.Tenant, "tenant-admin", "user");
+        async Task<HttpClient> HolderAsync(string login, string name, string issue)
+        {
+            var profile = (string)(await admin.PostAsJsonAsync("/api/access/profiles",
+                new { name, permissions = new[] { "prebills.view", "billing.view-amounts", issue } }, ct).OkAsync(ct, HttpStatusCode.Created))["id"]!;
+            await admin.PutAsJsonAsync($"/api/access/users/{login}/profiles", new { profileIds = new[] { profile } }, ct).OkAsync(ct);
+            return s.Factory.CreateClient().As(login, s.Tenant, "user");
+        }
+
+        var draftsOnly = await HolderAsync("fiona.minutas", "Só minutas", "draft-invoices.issue");
+        var invoicesOnly = await HolderAsync("gael.faturas", "Só faturas", "invoices.issue");
+        var version = await VersionAsync(s, p[0]);
+
+        async Task ForbiddenAsync(HttpClient who, string path, object body)
+        {
+            var response = await who.PostAsJsonAsync(path, body, ct);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            Assert.Equal("forbidden", (string)JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!["code"]!);
+        }
+
+        await ForbiddenAsync(draftsOnly, $"/api/prebills/{p[0]}/issue", new { version, document = "invoice" });
+        await ForbiddenAsync(draftsOnly, "/api/prebills/issue", new { prebillIds = new[] { p[0] }, document = "invoice" });
+        await ForbiddenAsync(invoicesOnly, $"/api/prebills/{p[0]}/issue", new { version, document = "draft" });
+        await ForbiddenAsync(invoicesOnly, "/api/prebills/issue", new { prebillIds = new[] { p[0] } }); // the default document is a Draft
+
+        // Each with its own: the Invoice holder issues it.
+        await IssueAsync(invoicesOnly, p[0], "invoice");
+        await RunJobsAsync(s);
+        Assert.Equal("Invoiced", (string)(await IssueViewAsync(diego, p[0]))["state"]!);
     }
 
     /// <summary>
@@ -158,9 +205,10 @@ public sealed class InvoiceApiTests(DatabaseFixture database)
     }
 
     /// <summary>
-    /// The issue date's bounds for an Invoice (§3.4.4): a unit dated more than a day ahead of the database clock is refused
-    /// <c>clock-ahead</c>; a series a day ahead re-dates the Invoice within its month; one whose day is in the next month refuses it
-    /// <c>issue-date-changed</c> (provisional rule, §7), keeping no number.
+    /// The issue date's bounds for an Invoice (§3.4.4): a unit dated later than the database's day (give or take five minutes around
+    /// midnight) is refused <c>clock-ahead</c>; a series a few minutes ahead re-dates the Invoice within its month; one whose day is in
+    /// the next month refuses it <c>issue-date-changed</c> (§7 Q1), keeping no number; a worker behind the database never dates an
+    /// Invoice into the month that ended; and a unit resumed in the next month is refused at its resume, before it writes again.
     /// </summary>
     [Fact(Timeout = 240_000)]
     public async Task An_invoice_is_never_dated_ahead_of_the_database_clock_and_is_re_dated_only_within_its_month()
@@ -169,7 +217,9 @@ public sealed class InvoiceApiTests(DatabaseFixture database)
         var ct = TestContext.Current.CancellationToken;
         var series = await InvoiceSeriesAsync(s, s.Office, 1);
         var diego = s.As("diego.billing");
-        var p = await ForwardedAsync(s, diego, ["Ana Fictícia", "Beto Fictício", "Caio Fictício"], "invoice");
+        var p = await ForwardedAsync(s, diego, ["Ana Fictícia", "Beto Fictício", "Caio Fictício", "Dora Fictícia"], "invoice");
+        static DateTimeOffset At(int month, int day, int hour, int minute) =>
+            new DateTimeOffset(2027, month, day, hour, minute, 0, TimeSpan.FromHours(-3)).ToUniversalTime();
 
         // The database clock three days behind this worker: refused, no number, back to para faturar.
         s.DatabaseClock.Behind = TimeSpan.FromDays(3);
@@ -177,17 +227,27 @@ public sealed class InvoiceApiTests(DatabaseFixture database)
         await RunJobsAsync(s);
         var refused = await IssueViewAsync(diego, p[0]);
         Assert.Equal(("ForwardedInvoice", DraftInvoiceIssuer.ClockAhead), ((string)refused["state"]!, (string)refused["lastIssue"]!["code"]!));
+
+        // A worker only an hour ahead late in the evening (its clock past midnight, the database's at 23:30) is refused too: it never
+        // moves the series into tomorrow while the database is still on today.
+        s.Clock.Now = At(1, 6, 0, 30);
+        s.DatabaseClock.Behind = TimeSpan.FromHours(1);
+        await IssueAsync(diego, p[0], "invoice");
+        await RunJobsAsync(s);
+        Assert.Equal(DraftInvoiceIssuer.ClockAhead, (string)(await IssueViewAsync(diego, p[0]))["lastIssue"]!["code"]!);
         s.DatabaseClock.Behind = TimeSpan.Zero;
 
-        // The series numbered tomorrow already (a worker a few hours ahead): dated tomorrow, the same month.
+        // Two minutes before midnight, the series already numbered tomorrow (a worker a few minutes ahead): dated tomorrow, the same month.
+        s.Clock.Now = At(1, 5, 23, 58);
         await SeriesDayAsync(s, series, new DateOnly(2027, 1, 6));
         await IssueAsync(diego, p[0], "invoice");
         await RunJobsAsync(s);
         var redated = await IssueViewAsync(diego, p[0]);
         Assert.Equal(("Invoiced", 1L, "2027-01-06"), ((string)redated["state"]!, (long)redated["invoices"]![0]!["number"]!, (string)redated["invoices"]![0]!["issueDate"]!));
 
-        // On the 31st, the series already on 1 February: the Invoice would move into another month, so it is refused, no number kept.
-        s.Clock.Now = new DateTimeOffset(2027, 1, 31, 23, 0, 0, TimeSpan.FromHours(-3)).ToUniversalTime();
+        // On the 31st, two minutes before midnight, the series already on 1 February: the Invoice would move into another month, so it is
+        // refused, no number kept.
+        s.Clock.Now = At(1, 31, 23, 58);
         await SeriesDayAsync(s, series, new DateOnly(2027, 2, 1));
         await IssueAsync(diego, p[1], "invoice");
         await RunJobsAsync(s);
@@ -199,15 +259,153 @@ public sealed class InvoiceApiTests(DatabaseFixture database)
         Assert.False(IssueDateRule.MayRedate(SeriesDocument.Invoice, new DateOnly(2027, 1, 31), new DateOnly(2027, 2, 1)));
 
         // The next day the Invoice issues with the next number: the refused unit kept none.
-        s.Clock.Now = new DateTimeOffset(2027, 2, 1, 10, 0, 0, TimeSpan.FromHours(-3)).ToUniversalTime();
+        s.Clock.Now = At(2, 1, 10, 0);
         await IssueAsync(diego, p[1], "invoice");
         await RunJobsAsync(s);
         var next = await IssueViewAsync(diego, p[1]);
         Assert.Equal(("Invoiced", 2L, "2027-02-01"), ((string)next["state"]!, (long)next["invoices"]![0]!["number"]!, (string)next["invoices"]![0]!["issueDate"]!));
+
+        // A worker five minutes behind the database at 00:03 on 1 March still reads 28 February: the database's day is required, so the
+        // Invoice is never dated in the month that ended (here refused, since it would cross into March).
+        s.Clock.Now = At(2, 28, 23, 58);
+        s.DatabaseClock.Behind = -TimeSpan.FromMinutes(5);
+        await IssueAsync(diego, p[2], "invoice");
+        await RunJobsAsync(s);
+        var slow = await IssueViewAsync(diego, p[2]);
+        Assert.Equal(("ForwardedInvoice", DraftInvoiceIssuer.IssueDateChanged), ((string)slow["state"]!, (string)slow["lastIssue"]!["code"]!));
+        s.DatabaseClock.Behind = TimeSpan.Zero;
+
+        // A unit dated 28 February whose worker dies after its writes and is resumed on 1 March: refused at the resume, before its rows
+        // are written again (no BeforeRows on the second run), no number kept.
+        s.Clock.Now = At(2, 28, 23, 50);
+        var died = 0;
+        var rowsAfterDeath = 0;
+        s.Checkpoints.At = (point, id) =>
+        {
+            if (id != p[3])
+            {
+                return Task.CompletedTask;
+            }
+
+            if (point == IssueCheckpoint.BeforeRows && Volatile.Read(ref died) == 1)
+            {
+                Interlocked.Increment(ref rowsAfterDeath);
+            }
+
+            if (point == IssueCheckpoint.AfterSave && Interlocked.Exchange(ref died, 1) == 0)
+            {
+                s.Clock.Now = At(3, 1, 0, 1);
+                throw new InvalidOperationException("simulated: the worker dies before its commit; the unit resumes in March");
+            }
+
+            return Task.CompletedTask;
+        };
+        try
+        {
+            await IssueAsync(diego, p[3], "invoice");
+            await RunJobsAsync(s);
+        }
+        finally
+        {
+            s.Checkpoints.At = null;
+        }
+
+        var resumed = await IssueViewAsync(diego, p[3]);
+        Assert.Equal(("ForwardedInvoice", DraftInvoiceIssuer.IssueDateChanged, 0), ((string)resumed["state"]!, (string)resumed["lastIssue"]!["code"]!, rowsAfterDeath));
+
+        // On 1 March both issue, numbered after the last: no number was kept by any refusal.
+        s.Clock.Now = At(3, 1, 9, 0);
+        await IssueAsync(diego, p[2], "invoice");
+        await IssueAsync(diego, p[3], "invoice");
+        await RunJobsAsync(s);
+        var numbers = new List<long>();
+        foreach (var prebill in new[] { p[2], p[3] })
+        {
+            numbers.Add((long)(await IssueViewAsync(diego, prebill))["invoices"]![0]!["number"]!);
+        }
+
+        Assert.Equal([3L, 4L], numbers.Order());
     }
 
-    private static async Task<Guid> InvoiceSeriesAsync(DraftInvoiceHarness.Setup s, string office, long firstNumber) =>
-        Guid.Parse((string)(await s.Admin.PostAsJsonAsync("/api/invoice-series", new { officeId = office, document = "Invoice", kind = "Standard", firstNumber }, s.Ct)
+    /// <summary>
+    /// The Series Kind of an Invoice, end to end (§3.3, D3 = A): with Standard, With fees and Foreign currency series in the office, a
+    /// Pre-bill in reais with fees takes With fees, one in dollars takes Foreign currency (it wins over fees), and with With fees
+    /// deactivated a Pre-bill in reais falls back to Standard; each time the preview names the series the commit takes. The ranges
+    /// are apart, as the series admin requires.
+    /// </summary>
+    [Fact(Timeout = 300_000)]
+    public async Task An_invoice_takes_its_kinds_series_and_the_preview_names_the_one_the_commit_takes()
+    {
+        await using var s = await DraftInvoiceHarness.SetupAsync(database, "inv_kinds");
+        var ct = TestContext.Current.CancellationToken;
+        var standard = await InvoiceSeriesAsync(s, s.Office, 1, 99_999);
+        var fees = await InvoiceSeriesAsync(s, s.Office, 500_000, 899_999, "FeesOnly");
+        var foreign = await InvoiceSeriesAsync(s, s.Office, 900_000, null, "ForeignCurrency");
+        var diego = s.As("diego.billing");
+        var p = await ForwardedAsync(s, diego, ["Ana Fictícia", "Beto Fictício", "Caio Fictício"], "invoice");
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            // A Pre-bill in dollars, written behind the API (the kind depends only on its currency against the Functional Currency).
+            await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Prebills.Where(x => x.Id == p[1])
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.Currency, "USD"), ct);
+        }
+
+        async Task<(string Kind, long Number, Guid Series)> IssueOneAsync(Guid prebill)
+        {
+            var preview = await PostAsync(diego, $"/api/prebills/{prebill}/issue/preview", new { }, HttpStatusCode.OK);
+            var previewed = Guid.Parse((string)preview["series"]!["seriesId"]!);
+            await IssueAsync(diego, prebill, "invoice");
+            await RunJobsAsync(s);
+            var invoice = (await IssueViewAsync(diego, prebill))["invoices"]![0]!;
+            await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+            var taken = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Invoices.AsNoTracking()
+                .Where(i => i.PrebillId == prebill).Select(i => i.SeriesId).SingleAsync(ct);
+            Assert.Equal(previewed, taken);
+            return ((string)invoice["seriesKind"]!, (long)invoice["number"]!, taken);
+        }
+
+        Assert.Equal(("FeesOnly", 500_000L, fees), await IssueOneAsync(p[0]));
+        Assert.Equal(("ForeignCurrency", 900_000L, foreign), await IssueOneAsync(p[1]));
+
+        var row = (await s.Admin.GetFromJsonAsync<JsonArray>("/api/invoice-series", ct))!.Single(x => (string)x!["id"]! == fees.ToString())!;
+        await s.Admin.PutAsJsonAsync($"/api/invoice-series/{fees}", new { version = (int)row["version"]!, nextNumber = (long)row["nextNumber"]!, lastNumber = 899_999, active = false }, ct).OkAsync(ct);
+        Assert.Equal(("Standard", 1L, standard), await IssueOneAsync(p[2]));
+    }
+
+    /// <summary>
+    /// Numbers are continuous per billing office (§3.3, D3): an office's Invoice series never share a number, so a new series, or a
+    /// ceiling raised, that would overlap another is refused <c>series-overlaps</c>; Draft series are apart from Invoices.
+    /// </summary>
+    [Fact(Timeout = 120_000)]
+    public async Task An_offices_invoice_series_never_overlap()
+    {
+        await using var s = await DraftInvoiceHarness.SetupAsync(database, "inv_overlap");
+        var ct = TestContext.Current.CancellationToken;
+        await InvoiceSeriesAsync(s, s.Office, 1); // open-ended: up to the maximum
+        async Task<string> RefusedAsync(Task<HttpResponseMessage> call)
+        {
+            var response = await call;
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+            return (string)JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!["problems"]![0]!["code"]!;
+        }
+
+        Assert.Equal("series-overlaps", await RefusedAsync(s.Admin.PostAsJsonAsync("/api/invoice-series",
+            new { officeId = s.Office, document = "Invoice", kind = "ForeignCurrency", firstNumber = 900_000 }, ct)));
+        var standard = (await s.Admin.GetFromJsonAsync<JsonArray>("/api/invoice-series", ct))!.Single(x => (string)x!["document"]! == "Invoice")!;
+        await s.Admin.PutAsJsonAsync($"/api/invoice-series/{(string)standard["id"]!}",
+            new { version = (int)standard["version"]!, nextNumber = (long)standard["nextNumber"]!, lastNumber = 899_999, active = true }, ct).OkAsync(ct);
+        await InvoiceSeriesAsync(s, s.Office, 900_000, null, "ForeignCurrency");
+
+        // Raising the standard ceiling into the foreign band is refused; a Draft series may use any numbers.
+        standard = (await s.Admin.GetFromJsonAsync<JsonArray>("/api/invoice-series", ct))!.Single(x => (string)x!["id"]! == (string)standard["id"]!)!;
+        Assert.Equal("series-overlaps", await RefusedAsync(s.Admin.PutAsJsonAsync($"/api/invoice-series/{(string)standard["id"]!}",
+            new { version = (int)standard["version"]!, nextNumber = (long)standard["nextNumber"]!, lastNumber = 950_000, active = true }, ct)));
+        Assert.Equal("series-overlaps", await RefusedAsync(s.Admin.PostAsJsonAsync("/api/invoice-series",
+            new { officeId = s.Office, document = "Invoice", kind = "FeesOnly", firstNumber = 899_000, lastNumber = 899_999 }, ct)));
+    }
+
+    private static async Task<Guid> InvoiceSeriesAsync(DraftInvoiceHarness.Setup s, string office, long firstNumber, long? lastNumber = null, string kind = "Standard") =>
+        Guid.Parse((string)(await s.Admin.PostAsJsonAsync("/api/invoice-series", new { officeId = office, document = "Invoice", kind, firstNumber, lastNumber }, s.Ct)
             .OkAsync(s.Ct, HttpStatusCode.Created))["id"]!);
 
     /// <summary>Puts the series' last issue date where a worker ahead would have left it (behind the API: only the issue writes it).</summary>
