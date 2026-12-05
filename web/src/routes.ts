@@ -48,6 +48,7 @@ export const PAGES = {
   "/profiles": "features/profiles/profiles-page",
   "/profiles/new": "features/profiles/profile-editor",
   "/profiles/:id": "features/profiles/profile-editor",
+  "/admin/workflow-template": "features/workflow-templates/workflow-templates-page",
   "/settings": "features/tenant-settings/settings-page",
   "/firm-holidays": "features/firm-holidays/firm-holidays-page",
   "/invoice-series": "features/invoice-series/invoice-series-page",

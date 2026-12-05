@@ -21,6 +21,7 @@ export const PAGE_PERMISSIONS: Partial<Record<PagePath, readonly Permission[]>> 
   "/profiles": ["profiles.manage"],
   "/profiles/new": ["profiles.manage"],
   "/profiles/:id": ["profiles.manage"],
+  "/admin/workflow-template": ["profiles.manage", "configuration.manage"],
   "/persons/merge": ["persons.merge"],
   "/migration-report": ["migration-report.manage"],
   "/data-issues": ["data-issues.manage"],
@@ -36,11 +37,28 @@ export const PAGE_PERMISSIONS: Partial<Record<PagePath, readonly Permission[]>> 
   "/rates/rules": RATES,
 };
 
-/** The Permissions the page needs that the User lacks (all of them, any one is enough), or null when they may open it. */
+/**
+ * Pages that need every one of these Permissions, not any one: applying a Workflow Template changes Profiles and Settings, so it needs
+ * both `profiles.manage` and `configuration.manage` (docs/specs/workflow-templates.md §3.8). The page also appears in PAGE_PERMISSIONS,
+ * so the menu shows it (disabled, with the reason) to a User who holds one of them.
+ */
+export const PAGE_ALL_PERMISSIONS: Partial<Record<PagePath, readonly Permission[]>> = {
+  "/admin/workflow-template": ["profiles.manage", "configuration.manage"],
+};
+
+/**
+ * The Permissions the page needs that the User lacks, or null when they may open it: for a page of PAGE_PERMISSIONS all of them
+ * (any one is enough); for a page of PAGE_ALL_PERMISSIONS the ones the User doesn't hold.
+ */
 export function missingPermissions(
   path: PagePath,
   can: (permission: Permission) => boolean,
 ): readonly Permission[] | null {
+  const all = PAGE_ALL_PERMISSIONS[path];
+  if (all) {
+    const lacking = all.filter((p) => !can(p));
+    return lacking.length ? lacking : null;
+  }
   const needed = PAGE_PERMISSIONS[path];
   return needed && !needed.some(can) ? needed : null;
 }

@@ -1,0 +1,67 @@
+{
+  "feature": "workflow-templates",
+  "pages": ["/admin/workflow-template"],
+  "tours": [
+    {
+      "id": "page",
+      "routes": ["/admin/workflow-template"],
+      "steps": [
+        {
+          "target": "[data-tour='workflow-template-state']",
+          "title": { "pt-BR": "Modelo aplicado", "en": "Applied template", "es": "Modelo aplicado" },
+          "body": {
+            "pt-BR": "Aqui você vê qual modelo o escritório aplicou, quando e por quem, e quantos ajustes o escritório fez desde então.",
+            "en": "See which template your firm applied, when and by whom, and how many adjustments your firm made since.",
+            "es": "Aquí ves qué modelo aplicó el estudio, cuándo y por quién, y cuántos ajustes hizo el estudio desde entonces."
+          }
+        },
+        {
+          "target": "[data-tour='workflow-template-cards']",
+          "title": { "pt-BR": "Os modelos", "en": "The templates", "es": "Los modelos" },
+          "body": {
+            "pt-BR": "Cada cartão diz como o escritório fatura com aquele modelo e quem gera, revisa e emite.",
+            "en": "Each card says how your firm bills with that template and who generates, reviews and issues.",
+            "es": "Cada tarjeta dice cómo factura el estudio con ese modelo y quién genera, revisa y emite."
+          }
+        },
+        {
+          "target": "[data-tour='workflow-template-details']",
+          "title": { "pt-BR": "Ver detalhes", "en": "See details", "es": "Ver detalles" },
+          "body": {
+            "pt-BR": "Abre as permissões de cada perfil no modelo, com os mesmos nomes da tela de Perfis.",
+            "en": "Opens each role's permissions in the template, with the same names as the Roles page.",
+            "es": "Abre los permisos de cada perfil en el modelo, con los mismos nombres de la pantalla de Perfiles."
+          }
+        },
+        {
+          "target": "[data-tour='workflow-template-choose']",
+          "title": { "pt-BR": "Escolher o modelo", "en": "Choose the template", "es": "Elegir el modelo" },
+          "body": {
+            "pt-BR": "Mostra antes cada alteração; você desmarca o que não quiser e só então aplica.",
+            "en": "Shows every change first; you uncheck what you don't want and only then apply.",
+            "es": "Muestra antes cada cambio; desmarcas lo que no quieras y recién entonces aplicas."
+          }
+        },
+        {
+          "target": "[data-tour='workflow-template-custom']",
+          "optional": true,
+          "title": { "pt-BR": "Ajustes do escritório", "en": "Firm adjustments", "es": "Ajustes del estudio" },
+          "body": {
+            "pt-BR": "O que o escritório mudou à mão, ou trouxe do sistema anterior, começa desmarcado: o modelo só desfaz se você marcar.",
+            "en": "What your firm changed by hand, or brought from the previous system, starts unchecked: the template undoes it only if you check it.",
+            "es": "Lo que el estudio cambió a mano, o trajo del sistema anterior, empieza desmarcado: el modelo solo lo deshace si lo marcas."
+          }
+        },
+        {
+          "target": "[data-tour='workflow-template-history']",
+          "title": { "pt-BR": "Histórico", "en": "History", "es": "Historial" },
+          "body": {
+            "pt-BR": "Cada aplicação, com quem aplicou, quando, o que foi aplicado e o que foi mantido.",
+            "en": "Every application, with who applied it, when, what was applied and what was kept.",
+            "es": "Cada aplicación, con quién la aplicó, cuándo, qué se aplicó y qué se mantuvo."
+          }
+        }
+      ]
+    }
+  ]
+}

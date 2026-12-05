@@ -72,6 +72,11 @@ test("24 Widgets load in one batch above the fold and a few lazy batches below i
     return route.fulfill({ contentType: "application/x-ndjson", body: `${body}\n` });
   });
 
+  // The demo Tenant never applies a Workflow Template in e2e, so Início would show its first-use banner above the grid and push one
+  // more row of Widgets below the fold; this test measures the batching of a fixed grid, so the Tenant answers as if one was applied.
+  await page.route("**/api/workflow-templates", (route) =>
+    route.fulfill({ json: { templates: [], applied: { key: "centralized-billing" } } }),
+  );
   const first = page.waitForRequest("**/api/dashboard/data");
   await signIn(page, "ana.admin");
   await first;

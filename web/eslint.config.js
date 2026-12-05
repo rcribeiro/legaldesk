@@ -60,6 +60,26 @@ export default defineConfig([
     },
   },
   {
+    // No screen branches on the Workflow Template a Tenant applied (ADR-0059 §1; docs/specs/workflow-templates.md §4): only the Feature
+    // reads its API shapes (the `applied` field); behaviour comes from Permissions and Tenant Settings.
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/features/workflow-templates/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@/features/workflow-templates/api", "**/workflow-templates/api"],
+              message:
+                "Only features/workflow-templates reads the applied template: decide by Permissions (useAccess().can) or Tenant Settings.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // shadcn/ui components export variants next to components by design.
     files: ["src/components/ui/**/*.tsx"],
     rules: { "react-refresh/only-export-components": "off" },
