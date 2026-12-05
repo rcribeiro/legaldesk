@@ -1,0 +1,1186 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revisão da pré-fatura v2</title>
+<style>
+:root{
+  --bg:#ffffff; --bg2:#f9fafa; --bg3:#e3e6e8; --bg4:#eef1f3;
+  --fg:#454d54; --fg2:#66727d; --brand:#274059; --brand-tint:#3f678d; --brand-em:#dce6ef; --brand-bd:#b8cde0;
+  --emph:#0646ce; --danger:#801919; --danger-em:#f7d4d4; --warn:#826517; --warn-em:#f7eed4;
+  --succ:#287149; --succ-em:#d9f2e4; --bd:#878f97; --bd2:#e3e6e8; --focus:#171a1c;
+  --edited:#b7791f; --edited-em:#fdf3e1; --sel:#e8f0fb; --row-h:24px; --fs:12px;
+  font-family:"Open Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--fg);font-size:var(--fs)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.muted{color:var(--fg2)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+kbd{font:600 10px/1 ui-monospace,Consolas,monospace;border:1px solid var(--bd);border-bottom-width:2px;border-radius:3px;padding:1px 4px;background:var(--bg);color:var(--fg)}
+.btn{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 9px;border:1px solid var(--bd);border-radius:4px;background:var(--bg);white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--bg4)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.primary:hover:not(:disabled){background:var(--brand-tint)}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.sm{height:22px;padding:0 6px}
+.btn .k{opacity:.75;font-size:10px}
+.badge{display:inline-flex;align-items:center;gap:3px;height:18px;padding:0 6px;border-radius:9px;font-size:11px;font-weight:600;white-space:nowrap}
+.b-warn{background:var(--warn-em);color:var(--warn)}.b-succ{background:var(--succ-em);color:var(--succ)}
+.b-dang{background:var(--danger-em);color:var(--danger)}.b-neu{background:var(--bg3);color:var(--fg)}.b-brand{background:var(--brand-em);color:var(--brand)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.d-pending{background:#9aa5ae}.d-review{background:#d29a17}.d-returned{background:var(--danger)}.d-done{background:var(--succ)}.d-doneR{background:var(--succ);box-shadow:0 0 0 2px var(--warn-em) inset}
+
+/* ---------- layout: one viewport, no page scroll ---------- */
+#app{height:100dvh;display:grid;grid-template-rows:36px auto 1fr}
+.appbar{display:flex;align-items:center;gap:12px;padding:0 12px;background:var(--brand);color:#fff}
+.appbar .logo{font-weight:700;letter-spacing:.3px}
+.appbar .crumb{opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.appbar .crumb a{color:#fff}
+.appbar .sp{flex:1}
+.appbar select{background:var(--brand-tint);border:1px solid #6d8bab;color:#fff;border-radius:4px;height:24px}
+.pbhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:6px 12px;border-bottom:1px solid var(--bd2);background:var(--bg2)}
+.pbhead h1{font-size:15px;margin:0;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.pbmeta{display:flex;gap:14px;flex-wrap:wrap;color:var(--fg2)}
+.pbmeta b{color:var(--fg);font-weight:600}
+.kpis{display:flex;gap:14px}
+.kpi{display:flex;flex-direction:column;line-height:1.15}
+.kpi span{font-size:10px;color:var(--fg2);text-transform:uppercase;letter-spacing:.3px}
+.kpi b{font-size:13px;font-variant-numeric:tabular-nums}
+.tabs{display:flex;gap:2px}
+.tab{height:26px;padding:0 10px;border:0;border-bottom:2px solid transparent;background:none;color:var(--fg2)}
+.tab[aria-selected=true]{color:var(--brand);border-bottom-color:var(--brand);font-weight:600}
+.pbhead .sp{flex:1}
+
+.ws{display:grid;grid-template-columns:var(--nav-w,264px) minmax(0,1fr) var(--panel-w,0px);min-height:0}
+.ws.nonav{--nav-w:0px}.ws.withpanel{--panel-w:320px}
+
+/* ---------- navigator ---------- */
+.nav{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--bd2);background:var(--bg2);overflow:hidden}
+.nav .top{padding:6px 8px;display:flex;flex-direction:column;gap:5px;border-bottom:1px solid var(--bd2)}
+.nav input[type=search]{width:100%;height:24px;border:1px solid var(--bd);border-radius:4px;padding:0 6px;background:var(--bg)}
+.seg{display:flex;border:1px solid var(--bd);border-radius:4px;overflow:hidden}
+.seg button{flex:1;height:22px;border:0;border-right:1px solid var(--bd2);background:var(--bg);font-size:11px;padding:0 2px;white-space:nowrap}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--brand);color:#fff;font-weight:600}
+.myprog{font-size:11px;display:flex;flex-direction:column;gap:3px}
+.bar{height:4px;background:var(--bg3);border-radius:2px;overflow:hidden}.bar i{display:block;height:100%;background:var(--succ)}
+.navrow{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--fg2)}
+.navrow select{height:20px;font-size:11px;border:1px solid var(--bd2);border-radius:3px;background:var(--bg)}
+.mlist{flex:1;overflow:auto;min-height:0}
+.mi{display:grid;grid-template-columns:10px 1fr auto;column-gap:6px;row-gap:1px;padding:4px 8px;border-bottom:1px solid var(--bd2);cursor:pointer;align-items:center}
+.mi:hover{background:var(--bg4)}
+.mi[aria-current=true]{background:var(--brand-em);box-shadow:inset 3px 0 0 var(--brand)}
+.mi .c{font-weight:600;white-space:nowrap}
+.mi .t{grid-column:2/4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--fg2)}
+.mi .rv{font-size:10px;color:var(--fg2);white-space:nowrap}
+.mi .a{grid-column:2/4;display:flex;justify-content:space-between;gap:6px;font-size:11px;font-variant-numeric:tabular-nums}.mi .a>span{white-space:nowrap}.mi .a>span:first-child{overflow:hidden;text-overflow:ellipsis}
+.mi .mine{color:var(--brand);font-weight:700}
+.mi.all{background:var(--bg);position:sticky;top:0;z-index:1;border-bottom:1px solid var(--bd)}
+.mi .att{color:var(--warn);font-weight:600}
+
+/* ---------- center ---------- */
+.center{display:flex;flex-direction:column;min-width:0;min-height:0}
+.secbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:5px 10px;border-bottom:1px solid var(--bd2);background:var(--bg)}
+.secbar h2{font-size:13px;margin:0;display:flex;align-items:center;gap:6px;min-width:0}
+.secbar h2 .tt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:360px;font-weight:400;color:var(--fg2)}
+.flow{display:flex;align-items:center;gap:3px;font-size:11px;color:var(--fg2);white-space:nowrap}
+.flow .p{padding:1px 5px;border-radius:3px;border:1px solid var(--bd2)}
+.flow .p.cur{border-color:var(--brand);background:var(--brand-em);color:var(--brand);font-weight:700}
+.flow .p.past{text-decoration:line-through;opacity:.7}
+.secbar .sp{flex:1}
+.actions{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.why{font-size:11px;color:var(--fg2);max-width:320px}
+.banner{padding:4px 10px;font-size:12px;border-bottom:1px solid var(--bd2)}.banner .btn{margin-left:6px}
+.banner.turn{background:var(--brand-em);color:var(--brand)}
+.banner.ret{background:var(--danger-em);color:var(--danger)}
+.banner.ro{background:var(--bg3)}
+.banner.sort{background:var(--warn-em);color:var(--warn)}
+.toolbar{display:flex;align-items:center;gap:6px;padding:4px 10px;border-bottom:1px solid var(--bd2);min-height:34px;flex-wrap:wrap}
+.toolbar input[type=search]{height:24px;width:220px;border:1px solid var(--bd);border-radius:4px;padding:0 6px}
+.chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 4px 0 8px;border-radius:11px;background:var(--brand-em);color:var(--brand);font-size:11px;white-space:nowrap}
+.chip button{border:0;background:none;color:inherit;width:16px;height:16px;border-radius:50%;padding:0;line-height:1}
+.chip button:hover{background:var(--brand-bd)}
+.toolbar .sp{flex:1}
+.selbar{background:var(--brand);color:#fff}
+.selbar .btn{background:transparent;color:#fff;border-color:#8aa6c3}
+.selbar .btn:hover:not(:disabled){background:var(--brand-tint)}
+.selbar a{color:#fff}
+
+/* ---------- grid ---------- */
+.gridwrap{flex:1;min-height:0;position:relative}
+.scroller{position:absolute;inset:0;overflow:auto;outline:none}
+.scroller:focus-visible{box-shadow:inset 0 0 0 2px var(--focus);outline:0}
+.g{display:grid;grid-template-columns:var(--cols);min-width:var(--minw)}
+.ghead{position:sticky;top:0;z-index:3;background:var(--bg3);font-weight:600;font-size:11px;border-bottom:1px solid var(--bd)}
+.ghead>div{padding:0 5px;height:26px;display:flex;align-items:center;gap:3px;border-right:1px solid #cfd4d8;white-space:nowrap;overflow:hidden;user-select:none}
+.ghead>div.sortable{cursor:pointer}.ghead>div.sortable:hover{background:#d6dade}
+.ghead>div.num{justify-content:flex-end}
+.gfoot{position:sticky;bottom:0;z-index:3;background:var(--bg3);font-weight:700;border-top:1px solid var(--bd)}
+.gfoot>div{padding:0 5px;height:24px;display:flex;align-items:center;white-space:nowrap;overflow:hidden}
+.gfoot>div.num{justify-content:flex-end}
+.r{height:var(--row-h);border-bottom:1px solid var(--bd2);background:var(--bg)}
+.r:nth-child(even){background:#fbfcfc}
+.r>div{padding:0 5px;display:flex;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-right:1px solid #f0f2f3;position:relative;min-width:0}
+.r>div.num{justify-content:flex-end}
+.r>div>.tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r.sel{background:var(--sel)!important}
+.r.focus{box-shadow:inset 0 0 0 1px var(--brand-tint)}
+.r.ed>div:first-child{box-shadow:inset 3px 0 0 var(--edited)}
+.r.out>div.str{text-decoration:line-through;color:var(--fg2)}
+.r.ro>div{color:#5e676f}
+.r .cell-focus{outline:2px solid var(--focus);outline-offset:-2px;z-index:1}
+.r>div.chg{background:var(--edited-em)}
+.r>div.chg::after{content:"";position:absolute;top:0;right:0;border-style:solid;border-width:0 6px 6px 0;border-color:transparent var(--edited) transparent transparent}
+.r>div.edit{padding:0;overflow:visible}
+.r>div.edit input{width:100%;height:100%;border:2px solid var(--emph);padding:0 4px;outline:0;background:#fff}
+.r>div.edit input.num{text-align:right}
+.r.grp{background:var(--bg4)!important;font-weight:600;cursor:pointer}
+.r.grp>div{border-right:0}
+.r.dragover{box-shadow:inset 0 2px 0 var(--emph)}
+.handle{cursor:grab;color:#a0a8b0;margin-right:3px;font-size:11px}
+.r:hover .handle{color:var(--fg)}
+.ck{width:13px;height:13px;border:1px solid var(--bd);border-radius:2px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;line-height:1;background:#fff;color:#fff;cursor:pointer}
+.ck.on{background:var(--brand);border-color:var(--brand)}
+.ck.mixed{background:var(--brand);border-color:var(--brand)}
+.fl{display:flex;gap:2px;font-size:11px}
+.f-ed{color:var(--edited)}.f-rev{color:var(--succ);font-weight:700}.f-ins{color:var(--emph)}
+.above{color:var(--danger);font-weight:600}
+.sit{font-size:10px;height:16px;padding:0 5px}
+.wk{color:var(--fg2);font-size:10px;margin-left:3px}
+body.d-normal{--row-h:30px;--fs:13px}
+body.d-comfy{--row-h:44px;--fs:13px}
+body.d-comfy .r>div.narr .tx{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35}
+
+/* ---------- pager (always visible) ---------- */
+.pager{display:flex;align-items:center;gap:8px;padding:3px 10px;border-top:1px solid var(--bd);background:var(--bg2);font-size:11px;min-height:30px;flex-wrap:wrap}
+.pager .sp{flex:1}
+.pager input{width:64px;height:22px;border:1px solid var(--bd);border-radius:3px;padding:0 4px}
+
+/* ---------- panel ---------- */
+.panel{border-left:1px solid var(--bd2);display:flex;flex-direction:column;min-height:0;background:var(--bg);overflow:hidden}
+.panel .ptabs{display:flex;border-bottom:1px solid var(--bd2);align-items:center;padding-right:4px}
+.panel .pbody{flex:1;overflow:auto;padding:8px 10px;display:flex;flex-direction:column;gap:10px}
+.panel h3{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--fg2);margin:0 0 3px}
+.kv{display:grid;grid-template-columns:96px 1fr auto;gap:2px 6px;align-items:center;font-size:12px}
+.kv dt{color:var(--fg2)}.kv dd{margin:0}
+.kv .o{font-size:11px;color:var(--edited)}
+.panel textarea{width:100%;min-height:90px;border:1px solid var(--bd);border-radius:4px;padding:5px;resize:vertical}
+.hist{font-size:11px;display:flex;flex-direction:column;gap:4px}
+.hist div{border-left:2px solid var(--bd2);padding-left:6px}
+.note{background:var(--warn-em);color:var(--warn);padding:6px;border-radius:4px;font-size:12px}
+table.mini{width:100%;border-collapse:collapse;font-size:12px}
+table.mini td,table.mini th{padding:2px 4px;border-bottom:1px solid var(--bd2);text-align:left}
+table.mini .num{text-align:right}
+
+/* ---------- popovers, modals, toasts ---------- */
+.pop{position:fixed;z-index:50;background:var(--bg);border:1px solid var(--bd);border-radius:6px;box-shadow:0 6px 24px rgba(0,0,0,.18);padding:6px;min-width:220px}
+.pop .opt{padding:4px 8px;border-radius:3px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;white-space:nowrap}
+.pop .opt[aria-selected=true]{background:var(--brand-em);color:var(--brand)}
+.pop .opt small{color:var(--fg2)}
+.pop .list{max-height:240px;overflow:auto}
+.scrim{position:fixed;inset:0;background:rgba(23,26,28,.35);z-index:40;display:flex;align-items:flex-start;justify-content:center;padding-top:8vh}
+.modal{background:var(--bg);border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.3);width:min(720px,94vw);max-height:84vh;display:flex;flex-direction:column}
+.modal header{padding:10px 14px;border-bottom:1px solid var(--bd2);font-weight:700;font-size:14px;display:flex;justify-content:space-between}
+.modal .mb{padding:10px 14px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.modal footer{padding:8px 14px;border-top:1px solid var(--bd2);display:flex;justify-content:flex-end;gap:6px}
+.cond{display:grid;grid-template-columns:44px 1.3fr 1fr 1.4fr 24px;gap:6px;align-items:center}
+.cond select,.cond input,.modal select,.modal input[type=text],.modal input[type=number],.modal textarea{height:26px;border:1px solid var(--bd);border-radius:4px;padding:0 5px;width:100%;background:#fff}
+.modal textarea{height:64px;padding:5px}
+.toasts{position:fixed;right:12px;bottom:40px;z-index:60;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.toast{background:var(--fg);color:#fff;padding:7px 10px;border-radius:5px;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;gap:10px;align-items:center;max-width:520px;font-size:12px}
+.toast.err{background:var(--danger)}
+.toast button{background:none;border:1px solid #fff8;color:#fff;border-radius:3px;height:22px;padding:0 6px}
+.help{columns:2;column-gap:24px;font-size:12px}
+.help div{break-inside:avoid;display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px dotted var(--bd2)}
+.help h4{margin:6px 0 2px;font-size:11px;text-transform:uppercase;color:var(--fg2);break-after:avoid}
+.prev{font-size:12px}
+.prev table{width:100%;border-collapse:collapse}.prev td,.prev th{padding:3px 6px;border-bottom:1px solid var(--bd2)}
+.delta-neg{color:var(--danger)}.delta-pos{color:var(--succ)}
+
+/* ---------- small screens: same single scroll, cards instead of columns ---------- */
+.only-phone{display:none}
+@media (max-width:1100px){ .pbmeta .opt{display:none} }
+@media (max-width:760px){
+  #app{grid-template-rows:36px auto 1fr}
+  .appbar .crumb{display:none}
+  .pbhead{gap:4px 10px}.kpis .kpi:nth-child(n+3){display:none}.pbmeta{display:none}
+  .ws,.ws.withpanel{grid-template-columns:minmax(0,1fr)}
+  .nav{position:fixed;inset:36px 0 0 0;z-index:30;display:none}
+  .ws.navopen .nav{display:flex}
+  .panel{display:none}
+  .only-phone{display:inline-flex}
+  .hide-phone{display:none!important}
+  .toolbar input[type=search]{width:100%}
+  body{--row-h:58px}
+  .g{min-width:0}
+  .ghead,.gfoot{display:none}
+  .r{display:grid;grid-template-columns:20px 1fr auto;grid-template-rows:auto auto auto;padding:3px 6px;row-gap:1px}
+  .r>div{display:none;border:0;padding:0}
+  .r>div.c-sel{display:flex;grid-row:1/4}
+  .r>div.c-day,.r>div.c-prof,.r>div.c-act{display:inline-flex}
+  .r>div.c-day{grid-column:2}
+  .r>div.c-value{display:flex;grid-column:3;grid-row:1;font-weight:700}
+  .r>div.c-prof{grid-column:2;grid-row:2}
+  .r>div.c-bill{display:flex;grid-column:3;grid-row:2}
+  .r>div.c-narr{display:flex;grid-column:2/4;grid-row:3;color:var(--fg2)}
+  .r>div.c-act{display:none}
+  .r.grp{display:flex;align-items:center}.r.grp>div{display:flex}
+  .actions .btn .k{display:none}
+}
+</style>
+</head>
+<body class="d-compact">
+<div id="app">
+  <div class="appbar">
+    <span class="logo">LegalDesk</span>
+    <span class="crumb">Faturamento › <a href="#" id="crumbList">Pré-faturas</a> › <span id="crumbTab">Minhas revisões</span> › Nº 9</span>
+    <span class="sp"></span>
+    <label class="hide-phone" style="font-size:11px;opacity:.85" for="persona">Entrar como</label>
+    <select id="persona" aria-label="Entrar como">
+      <option value="BLI">Bruno Lima (Advogado)</option>
+      <option value="CSO">Carla Souza (Sócia revisora)</option>
+      <option value="DIE">Diego Faria (Faturista)</option>
+    </select>
+    <button class="btn sm" id="helpBtn" style="background:transparent;color:#fff;border-color:#8aa6c3" title="Atalhos (?)">?</button>
+  </div>
+
+  <div class="pbhead">
+    <h1>Pré-fatura 9 <span class="badge b-warn" id="pbState">Em revisão</span></h1>
+    <div class="pbmeta">
+      <span>Cliente <b>Grupo Horizonte Industrial</b></span>
+      <span class="opt">Arranjo <b>Horas – tabela 2026</b></span>
+      <span>Período <b>01/11/2026 – 30/11/2026</b></span>
+      <span class="opt">Moeda <b>BRL</b></span>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <span class="sp"></span>
+    <div class="tabs" role="tablist" aria-label="Visões da pré-fatura">
+      <button class="tab" role="tab" aria-selected="true">Revisão</button>
+      <button class="tab hide-phone" role="tab" aria-selected="false" data-na>Profissionais</button>
+      <button class="tab hide-phone" role="tab" aria-selected="false" data-na>Pagadores</button>
+      <button class="tab hide-phone" role="tab" aria-selected="false" data-na>Instruções (3)</button>
+      <button class="tab hide-phone" role="tab" aria-selected="false" data-na>Histórico</button>
+    </div>
+    <span id="fwdWrap"></span>
+  </div>
+
+  <div class="ws withpanel" id="ws">
+    <aside class="nav" aria-label="Casos da pré-fatura">
+      <div class="top">
+        <input type="search" id="navQ" placeholder="Buscar caso (código ou nome)" aria-label="Buscar caso">
+        <div class="seg" role="group" aria-label="Mostrar casos" id="navSeg"></div>
+        <div class="myprog" id="myprog"></div>
+        <div class="navrow"><span id="navCount"></span>
+          <label>Ordenar <select id="navSort"><option value="code">Código</option><option value="value">Valor</option><option value="lines">Linhas</option><option value="att">Atenção</option></select></label></div>
+      </div>
+      <div class="mlist" id="mlist" role="listbox" aria-label="Casos"></div>
+    </aside>
+
+    <section class="center" aria-label="Lançamentos">
+      <div class="secbar" id="secbar"></div>
+      <div id="banners"></div>
+      <div class="toolbar" id="toolbar"></div>
+      <div class="gridwrap">
+        <div class="scroller" id="scroller" tabindex="0" role="grid" aria-label="Lançamentos do caso" aria-multiselectable="true">
+          <div class="g ghead" id="ghead" role="row"></div>
+          <div id="padTop"></div>
+          <div id="rows"></div>
+          <div id="padBot"></div>
+          <div class="g gfoot" id="gfoot" role="row"></div>
+        </div>
+      </div>
+      <div class="pager" id="pager"></div>
+    </section>
+
+    <aside class="panel" id="panel" aria-label="Detalhes"></aside>
+  </div>
+</div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ================= synthetic data (fictional) ================= */
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const R=rng(20261203);
+const pick=(a,r=R)=>a[Math.floor(r()*a.length)];
+const PROFS=[
+ {id:"CSO",name:"Carla Souza",cat:"Sócia",cs:"Sóc.",rate:1150},
+ {id:"MRB",name:"Marina Barros",cat:"Sócia",cs:"Sóc.",rate:1150},
+ {id:"LCO",name:"Lucas Coelho",cat:"Coordenador",cs:"Coord.",rate:820},
+ {id:"BLI",name:"Bruno Lima",cat:"Associado sênior",cs:"As. Sr",rate:720},
+ {id:"RNO",name:"Renata Nogueira",cat:"Associada sênior",cs:"As. Sr",rate:720},
+ {id:"GPA",name:"Gabriela Paes",cat:"Associada",cs:"Assoc.",rate:480},
+ {id:"FRT",name:"Felipe Rocha",cat:"Associado",cs:"Assoc.",rate:480},
+ {id:"TMA",name:"Thiago Matos",cat:"Associado",cs:"Assoc.",rate:480},
+ {id:"ISA",name:"Isabela Antunes",cat:"Paralegal",cs:"Paral.",rate:260},
+ {id:"HTR",name:"Heitor Ramos",cat:"Estagiário",cs:"Estag.",rate:190},
+ {id:"DIE",name:"Diego Faria",cat:"Faturista",cs:"Fat.",rate:0}
+];
+const P=Object.fromEntries(PROFS.map(p=>[p.id,p]));
+const ACTS=[
+ {id:"REU",name:"Reunião",bill:true},{id:"AUD",name:"Audiência",bill:true},{id:"PEC",name:"Elaboração de peça",bill:true},
+ {id:"PES",name:"Pesquisa",bill:true},{id:"ANA",name:"Análise de documentos",bill:true},{id:"PAR",name:"Consultivo – parecer",bill:true},
+ {id:"DIL",name:"Diligência",bill:true},{id:"NEG",name:"Negociação",bill:true},{id:"REV",name:"Revisão de minuta",bill:true},
+ {id:"DES",name:"Deslocamento",bill:true,zero:true},{id:"ADM",name:"Administrativo interno",bill:false}
+];
+const A=Object.fromEntries(ACTS.map(a=>[a.id,a]));
+const NARR={
+ REU:["Reunião com o cliente para alinhar a estratégia processual","Reunião interna sobre o cronograma de entregas","Call com a diretoria jurídica sobre o andamento","Reunião com o perito assistente sobre o laudo"],
+ AUD:["Audiência de instrução na 3ª Vara do Trabalho","Audiência de conciliação no CEJUSC","Sustentação oral na 2ª Câmara de Direito Privado"],
+ PEC:["Elaboração de contestação","Elaboração de recurso ordinário","Minuta de embargos de declaração","Elaboração de réplica à contestação","Petição de juntada de documentos"],
+ PES:["Pesquisa de jurisprudência no STJ sobre prescrição intercorrente","Pesquisa sobre o Tema 1.046 do STF","Levantamento de precedentes do TRT-2"],
+ ANA:["Análise do contrato de fornecimento e aditivos","Análise de documentos enviados pelo RH","Conferência dos cálculos de liquidação"],
+ PAR:["Parecer sobre a cláusula de reajuste do contrato","Parecer sobre a incidência de ISS na operação"],
+ DIL:["Diligência ao cartório para extração de cópias","Protocolo de petição no fórum"],
+ NEG:["Negociação de acordo com o patrono da parte contrária","E-mails com a contraparte sobre a minuta de acordo"],
+ REV:["Revisão de minuta de acordo","Revisão do contrato social e alterações"],
+ DES:["Deslocamento ao fórum de Guarulhos","Deslocamento à sede do cliente"],
+ ADM:["Organização interna da pasta","Atualização do sistema de acompanhamento"]
+};
+const CLIENTS=["Horizonte Metalurgia S.A.","Horizonte Logística Ltda.","Horizonte Energia S.A."];
+const TITLES=["Reclamação trabalhista – J. Pereira","Execução fiscal – ICMS 2019","Contrato de fornecimento – revisão","Ação de cobrança – Transportes Ômega","Mandado de segurança – PIS/COFINS","Consultoria societária recorrente","Reclamação trabalhista – M. Andrade","Ação indenizatória – acidente de trajeto","Defesa administrativa – Procon","Due diligence – aquisição Usina Sul","Recuperação judicial – Fornecedor Beta","Ação revisional – leasing","Consultoria trabalhista mensal","Auto de infração – IBAMA","Execução de título – Comercial Delta","Reclamação trabalhista – R. Fontes","Ação anulatória – multa ANTT","Arbitragem – contrato EPC","Consultoria tributária – reforma","Inventário de contingências","Ação civil pública – ruído","Reclamação trabalhista – A. Carvalho","Embargos à execução – Banco Sigma","Licenciamento ambiental – planta 3","Contratos de locação – CDs","Compliance – canal de denúncias","Ação de despejo – galpão Osasco","Reclamação trabalhista – coletiva","Planejamento sucessório – holding","Impugnação – crédito de ICMS"];
+const SIZES=[214,1380,96,640,31512,58,412,2210,37,4806,188,73,912,24,355,129,1650,88,267,15,742,301,9,1104,64,47,520,2930,33,171];
+const STATES=["review","pending","review","done","pending","pending","returned","review","done","pending","doneR","pending","pending","done","review","pending","pending","done","pending","done","review","pending","done","pending","pending","done","pending","review","done","pending"];
+const MATTERS=TITLES.map((t,k)=>{
+  const r=rng(1000+k);
+  const flow=[pick(["CSO","MRB"],r)];
+  if(r()<.85)flow.push(pick(["BLI","RNO","LCO"],r));
+  if(r()<.25)flow.push(pick(["LCO","RNO"],r));
+  const uniq=[...new Set(flow)];
+  let cur=uniq.length>1?1:0;
+  if([0,2,4,7,9,14,20].includes(k)){ if(!uniq.includes("BLI"))uniq.splice(1,0,"BLI"); cur=uniq.indexOf("BLI"); }
+  const team=[...new Set([...uniq,pick(["GPA","FRT","TMA"],r),pick(["HTR","ISA","GPA"],r),pick(["FRT","TMA","RNO"],r)])];
+  return {k,id:"m"+k,code:`${String(412+Math.floor(k/12)).padStart(4,"0")}/${String(k%12+1).padStart(4,"0")}`,title:t,client:CLIENTS[k%3],
+    flow:uniq,cur,state:STATES[k],size:SIZES[k],team,rows:null,custom:null,restr:"",retInstr:k===6?"Rever as horas de estagiário acima de 4 h por dia antes de concluir. — Diego Faria":"",
+    notes:k%4===0?"Cliente pede descrições sem siglas e sem nomes de partes contrárias.":"",instr:k%5===0?1:0};
+});
+function genRows(m){
+  const r=rng(5000+m.k), rows=[];
+  for(let i=0;i<m.size;i++){
+    const worker=pick(m.team,r);
+    const act=r()<.04?"DES":r()<.03?"ADM":pick(["REU","AUD","PEC","PES","ANA","PAR","DIL","NEG","REV","PEC","ANA","REU"],r);
+    const worked=Math.max(6,Math.round((r()<.7?r()*180:r()*480)/6)*6);
+    const day=1+Math.floor(r()*30);
+    const row={i,ord:0,day,billedAs:worker,worker,act,narr:pick(NARR[act],r),worked,bill:A[act].zero?0:worked,prod:worked,
+      st:A[act].bill?"B":"NC",rev:r()<.28,instr:r()<.02?1:0,from:null};
+    row.orig={billedAs:row.billedAs,act:row.act,narr:row.narr,bill:row.bill,prod:row.prod,day:row.day,st:row.st};
+    rows.push(row);
+  }
+  rows.sort((a,b)=>a.day-b.day||a.i-b.i); rows.forEach((x,n)=>x.ord=n+1);
+  // a few lines already edited, to show the marker
+  for(const x of rows){ if(r()<.035 && x.st==="B"){ x.bill=Math.max(0,x.bill-Math.ceil(x.worked*.25/6)*6); } }
+  return rows;
+}
+MATTERS.forEach(m=>{m.rows=genRows(m)});
+
+/* ================= helpers ================= */
+const money=new Intl.NumberFormat("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+const brl=v=>"R$ "+money.format(v);
+const intf=new Intl.NumberFormat("pt-BR");
+const hrs=min=>money.format(min/60);
+const dd=d=>String(d).padStart(2,"0")+"/11/26";
+const rateOf=id=>P[id].rate;
+const value=x=>x.st==="B"?Math.round(x.bill/60*rateOf(x.billedAs)*100)/100:0;
+const origValue=x=>x.orig.st==="B"?Math.round(x.orig.bill/60*rateOf(x.orig.billedAs)*100)/100:0;
+const FIELDS=["billedAs","act","narr","bill","prod","day","st"];
+const changed=(x,f)=>x[f]!==x.orig[f];
+const isEdited=x=>FIELDS.some(f=>changed(x,f))||!!x.from;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function parseTime(s){
+  s=String(s).trim().toLowerCase().replace(/\s/g,""); if(s==="")return null;
+  let m;
+  if((m=s.match(/^(\d{1,2}):(\d{1,2})$/)))return +m[1]*60+ +m[2];
+  if((m=s.match(/^(\d+)m(in)?$/)))return +m[1];
+  if((m=s.match(/^(\d+)h(\d{1,2})?m?$/)))return +m[1]*60+(m[2]?+m[2]:0);
+  if((m=s.match(/^\d+([.,]\d+)?$/)))return Math.round(parseFloat(s.replace(",","."))*60);
+  return NaN;
+}
+const roundUp=min=>Math.ceil(min/6)*6; // Billing Increment: 6 minutes (Tenant Setting)
+function mTotals(m){
+  let n=0,v=0,b=0,att=0,ed=0;
+  for(const x of m.rows){n++;v+=value(x);b+=x.st==="B"?x.bill:0;if(x.bill>x.worked||x.instr)att++;if(isEdited(x))ed++;}
+  return {n,v,b,att,ed};
+}
+
+/* ================= state ================= */
+const S={
+  persona:"BLI", navFilter:"mine", navQ:"", navSort:"code",
+  cur:null,       // matter or "all"
+  q:"", conds:[], condJoin:"E", saved:[
+    {name:"Revisado acima do trabalhado",conds:[{f:"aboveWorked",op:"é",v:"sim"}]},
+    {name:"Estagiários > 4 h no lançamento",conds:[{f:"cat",op:"é",v:"Estag."},{f:"worked",op:">",v:"4"}]},
+    {name:"Editadas por mim",conds:[{f:"edited",op:"é",v:"sim"}]}],
+  sort:null,      // {key,dir} view-only sort
+  sel:new Set(), anchor:null, fi:0, fc:"bill",
+  editing:null,   // {fi, col, value}
+  density:"compact", panelOn:innerWidth>=1500, panelTab:"line", undo:[], cache:null
+};
+const canEdit=m=>m && m!=="all" && !["done","doneR"].includes(m.state) && (m.flow[m.cur]===S.persona || S.persona==="DIE");
+const isMine=m=>m.flow[m.cur]===S.persona;
+
+/* ================= columns ================= */
+const COLS=[
+ {key:"sel",label:"",w:"26px"},
+ {key:"ord",label:"#",w:"52px",num:true,title:"Posição na fatura"},
+ {key:"flags",label:"",w:"34px",title:"Editada · revisada · instrução"},
+ {key:"day",label:"Data",w:"62px",sort:true,edit:"day"},
+ {key:"prof",label:"Cobrar como",w:"minmax(118px,1.1fr)",sort:true,edit:"prof"},
+ {key:"cat",label:"Cat.",w:"50px",sort:true},
+ {key:"act",label:"Tipo de atividade",w:"minmax(118px,1fr)",sort:true,edit:"act"},
+ {key:"narr",label:"Descrição",w:"minmax(170px,3fr)",sort:false,edit:"text"},
+ {key:"worked",label:"Trab.",w:"50px",num:true,sort:true,title:"Tempo trabalhado (h)"},
+ {key:"bill",label:"Revis.",w:"54px",num:true,sort:true,edit:"time",title:"Tempo revisado (h) — o que se cobra"},
+ {key:"prod",label:"Prod.",w:"50px",num:true,sort:true,edit:"time",title:"Tempo produtivo (h)"},
+ {key:"rate",label:"Taxa",w:"62px",num:true,sort:true},
+ {key:"value",label:"Valor",w:"80px",num:true,sort:true},
+ {key:"sit",label:"Situação",w:"70px",sort:true}
+];
+const EDITABLE=COLS.filter(c=>c.edit).map(c=>c.key);
+document.documentElement.style.setProperty("--cols",COLS.map(c=>c.w).join(" "));
+document.documentElement.style.setProperty("--minw","1010px");
+
+/* ================= filter model ================= */
+const FF=[
+ {k:"day",label:"Data (dia)",t:"num",get:x=>x.day},
+ {k:"prof",label:"Cobrar como",t:"enum",opts:()=>PROFS.filter(p=>p.rate).map(p=>p.name),get:x=>P[x.billedAs].name},
+ {k:"worker",label:"Profissional que trabalhou",t:"enum",opts:()=>PROFS.filter(p=>p.rate).map(p=>p.name),get:x=>P[x.worker].name},
+ {k:"cat",label:"Categoria",t:"enum",opts:()=>[...new Set(PROFS.filter(p=>p.rate).map(p=>p.cs))],get:x=>P[x.billedAs].cs},
+ {k:"act",label:"Tipo de atividade",t:"enum",opts:()=>ACTS.map(a=>a.name),get:x=>A[x.act].name},
+ {k:"narr",label:"Descrição",t:"text",get:x=>x.narr},
+ {k:"worked",label:"Tempo trabalhado (h)",t:"num",get:x=>x.worked/60},
+ {k:"bill",label:"Tempo revisado (h)",t:"num",get:x=>x.bill/60},
+ {k:"prod",label:"Tempo produtivo (h)",t:"num",get:x=>x.prod/60},
+ {k:"value",label:"Valor (R$)",t:"num",get:x=>value(x)},
+ {k:"sit",label:"Situação",t:"enum",opts:()=>["Cobrável","Não cobrável","W.O.","Acumulado"],get:x=>SIT[x.st]},
+ {k:"edited",label:"Editada",t:"bool",get:x=>isEdited(x)},
+ {k:"reviewed",label:"Marcada como revisada",t:"bool",get:x=>x.rev},
+ {k:"aboveWorked",label:"Revisado acima do trabalhado",t:"bool",get:x=>x.bill>x.worked},
+ {k:"instr",label:"Com instrução",t:"bool",get:x=>!!x.instr}
+];
+const FFK=Object.fromEntries(FF.map(f=>[f.k,f]));
+const OPS={num:[">","≥","<","≤","=","≠","entre"],text:["contém","não contém","começa com","está vazia"],enum:["é","não é","é um de"],bool:["é"]};
+const SIT={B:"Cobrável",NC:"Não cobrável",WO:"W.O.",AC:"Acumulado"};
+function condOk(c,x){
+  const f=FFK[c.f]; const v=f.get(x);
+  switch(f.t){
+    case"num":{const a=parseFloat(String(c.v).replace(",","."));const b=parseFloat(String(c.v2||"").replace(",","."));
+      return c.op===">"?v>a:c.op==="≥"?v>=a:c.op==="<"?v<a:c.op==="≤"?v<=a:c.op==="="?Math.abs(v-a)<1e-9:c.op==="≠"?Math.abs(v-a)>1e-9:(v>=a&&v<=b);}
+    case"text":{const s=v.toLowerCase(),q=String(c.v).toLowerCase();return c.op==="contém"?s.includes(q):c.op==="não contém"?!s.includes(q):c.op==="começa com"?s.startsWith(q):s==="";}
+    case"enum":{const vs=String(c.v).split(";").map(s=>s.trim());return c.op==="é"?v===c.v:c.op==="não é"?v!==c.v:vs.includes(v);}
+    case"bool":return (c.v==="sim")===!!v;
+  }
+}
+const condLabel=c=>{const f=FFK[c.f];return f.t==="bool"?`${f.label}: ${c.v}`:c.op==="está vazia"?`${f.label} está vazia`:c.op==="entre"?`${f.label} entre ${c.v} e ${c.v2}`:`${f.label} ${c.op} ${c.v}`};
+function rowPasses(x){
+  if(S.q){const q=S.q.toLowerCase();if(!(x.narr.toLowerCase().includes(q)||P[x.billedAs].name.toLowerCase().includes(q)||A[x.act].name.toLowerCase().includes(q)))return false;}
+  if(!S.conds.length)return true;
+  return S.condJoin==="E"?S.conds.every(c=>condOk(c,x)):S.conds.some(c=>condOk(c,x));
+}
+
+/* ================= view (what the grid shows) ================= */
+function orderOf(m){return m.custom||m.rows}
+function sortKey(x,key){switch(key){case"day":return x.day;case"prof":return P[x.billedAs].name;case"cat":return P[x.billedAs].cs;case"act":return A[x.act].name;
+  case"worked":return x.worked;case"bill":return x.bill;case"prod":return x.prod;case"rate":return rateOf(x.billedAs);case"value":return value(x);case"sit":return x.st;default:return x.ord}}
+function buildView(){
+  const out=[]; let tot={n:0,w:0,b:0,p:0,v:0,ov:0,all:0};
+  const add=(m,list)=>{let arr=list.filter(rowPasses);
+    if(S.sort){const{key,dir}=S.sort;arr=arr.slice().sort((a,b)=>{const A1=sortKey(a,key),B1=sortKey(b,key);return(A1<B1?-1:A1>B1?1:a.ord-b.ord)*dir});}
+    for(const x of arr){out.push({m,x});tot.n++;tot.w+=x.worked;if(x.st==="B"){tot.b+=x.bill;}tot.p+=x.prod;tot.v+=value(x);tot.ov+=origValue(x);}
+    tot.all+=list.length; return arr.length;};
+  if(S.cur==="all"){
+    for(const m of navMatters()){const at=out.length;out.push({g:m});const n=add(m,orderOf(m));if(!n)out.splice(at,1);else out[at].n=n;}
+  } else add(S.cur,orderOf(S.cur));
+  S.cache={rows:out,tot};
+}
+const VIEW=()=>S.cache.rows;
+
+/* ================= navigator ================= */
+function navMatters(){
+  let list=MATTERS.slice();
+  if(S.navFilter==="mine")list=list.filter(m=>isMine(m)&&!["done","doneR"].includes(m.state));
+  else if(S.navFilter==="open")list=list.filter(m=>!["done","doneR"].includes(m.state));
+  else if(S.navFilter==="done")list=list.filter(m=>["done","doneR"].includes(m.state));
+  if(S.navQ){const q=S.navQ.toLowerCase();list=list.filter(m=>m.code.includes(q)||m.title.toLowerCase().includes(q)||m.client.toLowerCase().includes(q));}
+  const t=new Map(list.map(m=>[m,mTotals(m)]));
+  const by={code:(a,b)=>a.code.localeCompare(b.code),value:(a,b)=>t.get(b).v-t.get(a).v,lines:(a,b)=>t.get(b).n-t.get(a).n,att:(a,b)=>t.get(b).att-t.get(a).att};
+  return list.sort(by[S.navSort]);
+}
+const STL={pending:"Pendente",review:"Em revisão",returned:"Devolvida",done:"Concluída",doneR:"Concluída c/ restr."};
+const STB={pending:"b-neu",review:"b-warn",returned:"b-dang",done:"b-succ",doneR:"b-succ"};
+function renderNav(){
+  const counts={mine:MATTERS.filter(m=>isMine(m)&&!["done","doneR"].includes(m.state)).length,
+    open:MATTERS.filter(m=>!["done","doneR"].includes(m.state)).length,
+    done:MATTERS.filter(m=>["done","doneR"].includes(m.state)).length,all:MATTERS.length};
+  const lab={mine:"Meus",open:"A revisar",done:"Concluídos",all:"Todos"};
+  $("#navSeg").innerHTML=Object.keys(lab).map(k=>`<button aria-pressed="${S.navFilter===k}" data-nf="${k}">${lab[k]} ${counts[k]}</button>`).join("");
+  const myAll=MATTERS.filter(m=>m.flow.includes(S.persona)&&m.flow.indexOf(S.persona)<=m.cur||(m.flow[m.cur]===S.persona));
+  const myDone=MATTERS.filter(m=>m.flow.includes(S.persona)&&(m.flow.indexOf(S.persona)<m.cur||(isMine(m)&&["done","doneR"].includes(m.state))));
+  const tot=myAll.length||1;
+  $("#myprog").innerHTML=S.persona==="DIE"?`<span>Faturista: edita todos os casos (prebills.review-edit)</span>`:
+    `<span>Suas revisões nesta pré-fatura: <b>${myDone.length} de ${myAll.length}</b> feitas</span><div class="bar"><i style="width:${Math.round(myDone.length/tot*100)}%"></i></div>`;
+  const list=navMatters();
+  $("#navCount").textContent=`${list.length} caso${list.length===1?"":"s"}`;
+  const allT=MATTERS.reduce((s,m)=>{const t=mTotals(m);s.n+=t.n;s.v+=t.v;return s},{n:0,v:0});
+  let h=`<div class="mi all" role="option" data-m="all" aria-current="${S.cur==="all"}"><span class="dot" style="background:var(--brand)"></span><span class="c">Todos os casos da lista</span><span class="rv">${list.length}</span>
+     <span class="a"><span>${intf.format(list.reduce((s,m)=>s+m.rows.length,0))} linhas</span><span>${brl(list.reduce((s,m)=>s+mTotals(m).v,0))}</span></span></div>`;
+  for(const m of list){const t=mTotals(m);const rv=m.flow[m.cur];
+    h+=`<div class="mi" role="option" data-m="${m.id}" aria-current="${S.cur===m}" title="${esc(m.client)} · ${STL[m.state]}">
+      <span class="dot d-${m.state}" title="${STL[m.state]}"></span><span class="c">${m.code}</span>
+      <span class="rv ${rv===S.persona?"mine":""}" title="Revisor atual: ${P[rv].name}">${rv===S.persona?"● você":P[rv].id}</span>
+      <span class="t">${esc(m.title)}</span>
+      <span class="a"><span>${intf.format(t.n)} lin.${t.ed?` · <span style="color:var(--edited)">${t.ed} ed.</span>`:""}${t.att?` · <span class="att" title="Linhas que pedem atenção">⚑${t.att}</span>`:""}</span><span>${brl(t.v)}</span></span></div>`;}
+  if(!list.length)h+=`<div style="padding:14px 10px" class="muted">${S.navFilter==="mine"?"Nada pendente com você nesta pré-fatura. 🎉<br><br>Veja <a href='#' data-nf='all'>todos os casos</a>.":"Nenhum caso."}</div>`;
+  $("#mlist").innerHTML=h;
+}
+
+/* ================= header ================= */
+function renderHead(){
+  const t=MATTERS.reduce((s,m)=>{const x=mTotals(m);s.v+=x.v;s.n+=x.n;s.b+=x.b;return s},{v:0,n:0,b:0});
+  const done=MATTERS.filter(m=>["done","doneR"].includes(m.state)).length;
+  $("#kpis").innerHTML=`<div class="kpi"><span>Honorários</span><b>${brl(t.v)}</b></div><div class="kpi"><span>Descontos</span><b>${brl(0)}</b></div>
+   <div class="kpi"><span>Linhas</span><b>${intf.format(t.n)}</b></div><div class="kpi"><span>Horas revis.</span><b>${hrs(t.b)}</b></div>
+   <div class="kpi"><span>Casos concluídos</span><b>${done} / ${MATTERS.length}</b></div>`;
+  const open=MATTERS.length-done;
+  $("#fwdWrap").innerHTML=S.persona==="DIE"?`<button class="btn primary" ${open?"disabled":""} title="${open?`Faltam ${open} casos para concluir`:"Encaminhar para faturar"}">Encaminhar</button>${open?`<span class="why"> faltam ${open} casos</span>`:""}`:"";
+  $("#pbState").textContent=open?"Em revisão":"Revisada";$("#pbState").className="badge "+(open?"b-warn":"b-succ");
+}
+
+/* ================= section bar: reviewer actions always visible ================= */
+function renderSecbar(){
+  const m=S.cur;
+  if(m==="all"){
+    $("#secbar").innerHTML=`<h2>Todos os casos da lista <span class="tt">${navMatters().length} casos · agrupados por caso, na ordem do navegador</span></h2><span class="sp"></span>
+      <div class="actions"><span class="why">Ações de revisão do caso ficam no caso. Aqui: filtros e ações em lote sobre a pré-fatura inteira.</span></div>`;
+    $("#banners").innerHTML="";return;
+  }
+  const rv=m.flow[m.cur], mine=isMine(m), fat=S.persona==="DIE", done=["done","doneR"].includes(m.state);
+  const flow=m.flow.map((p,i)=>`<span class="p ${i===m.cur?"cur":""} ${i<m.cur?"past":""}" title="${P[p].name} — ${P[p].cat}">${i===m.cur?"▶ ":""}${P[p].name.split(" ")[0]}</span>`).join("›");
+  const next=m.flow[m.cur+1], prev=m.flow[m.cur-1];
+  const can=mine||fat;
+  const why=!can?`Somente leitura: o revisor atual é ${P[rv].name}.`:"";
+  let acts="";
+  if(!done){
+    acts+=`<button class="btn primary" data-act="conclude" ${can?"":"disabled"} title="Concluir a revisão deste caso (Ctrl+Enter)">✓ Concluir <span class="k">Ctrl+↵</span></button>`;
+    acts+=next?`<button class="btn" data-act="next" ${can?"":"disabled"} title="Entrega a revisão a ${P[next].name}; suas edições ficam">Passar a ${P[next].name.split(" ")[0]} ›</button>`
+             :`<button class="btn" disabled title="Você é o último revisor do fluxo">Passar ao próximo ›</button>`;
+    acts+=`<button class="btn" data-act="delegate" ${can||fat?"":"disabled"}>Delegar…</button>`;
+    acts+=`<button class="btn" data-act="secmore" ${can?"":"disabled"} title="Concluir com restrições, devolver ao revisor anterior, editar total, acumular acima de, instruções">Mais ▾</button>`;
+  } else acts+=`<span class="badge ${STB[m.state]}">✓ ${STL[m.state]}</span><button class="btn" data-act="reopen" ${mine||fat?"":"disabled"}>Reabrir</button>`;
+  const nextMine=nextMineMatter(m);
+  acts+=`<button class="btn ghost" data-act="go-next" title="Próximo caso da lista (Alt+↓)">↓ Próximo</button>`;
+  $("#secbar").innerHTML=`<button class="btn sm only-phone" data-act="nav">☰ Casos</button>
+   <h2><span class="dot d-${m.state}"></span>${m.code}<span class="tt" title="${esc(m.title)}">${esc(m.title)}</span><span class="badge ${STB[m.state]}">${STL[m.state]}</span></h2>
+   <span class="flow hide-phone" title="Fluxo de revisores">Fluxo: ${flow}</span><span class="sp"></span>
+   <div class="actions">${acts}</div>${why?`<span class="why" style="width:100%">${why}${fat?"":" Você pode ver tudo; editar só quando for a sua vez."}</span>`:""}`;
+  let b="";
+  if(m.state==="returned"&&m.retInstr)b+=`<div class="banner ret"><b>Devolvida:</b> ${esc(m.retInstr)}</div>`;
+  if(mine&&!done&&S.persona!=="DIE"){const left=MATTERS.filter(x=>isMine(x)&&!["done","doneR"].includes(x.state)).length;
+    b+=`<div class="banner turn">É a sua vez neste caso. Você tem <b>${left}</b> caso${left>1?"s":""} para revisar nesta pré-fatura${nextMine?` · depois: <a href="#" data-goto="${nextMine.id}">${nextMine.code}</a> (Alt+↓)`:""}. Ao concluir, o próximo abre sozinho.</div>`;}
+  if(m.notes)b+=`<div class="banner" style="background:var(--warn-em);color:var(--warn)"><b>Observação de faturamento do cliente:</b> ${esc(m.notes)}</div>`;
+  $("#banners").innerHTML=b;
+}
+function nextMineMatter(after){const l=MATTERS.filter(x=>isMine(x)&&!["done","doneR"].includes(x.state)&&x!==after);return l.find(x=>x.k>(after?.k??-1))||l[0]||null;}
+
+/* ================= toolbar / selection bar ================= */
+function renderToolbar(){
+  const tb=$("#toolbar"), v=VIEW(), m=S.cur;
+  if(S.sel.size){
+    const rows=selectedRows(); const t=rows.reduce((s,x)=>{s.b+=x.st==="B"?x.bill:0;s.v+=value(x);return s},{b:0,v:0});
+    const matchN=S.cache.tot.n;
+    tb.className="toolbar selbar";
+    tb.innerHTML=`<b>${intf.format(S.sel.size)} selecionada${S.sel.size>1?"s":""}</b><span>${hrs(t.b)} h · ${brl(t.v)}</span>
+     ${S.sel.size<matchN?`<a href="#" data-act="selall">Selecionar todas as ${intf.format(matchN)} do filtro</a>`:`<span>(todas do filtro)</span>`}
+     <span class="sp"></span>
+     <button class="btn sm" data-bulk="rev">✓ Revisado <kbd>R</kbd></button>
+     <button class="btn sm" data-bulk="nc">Não cobrável <kbd>N</kbd></button>
+     <button class="btn sm" data-bulk="wo">W.O.… <kbd>W</kbd></button>
+     <button class="btn sm" data-bulk="ac">Acumular <kbd>A</kbd></button>
+     <button class="btn sm" data-bulk="act">Tipo de atividade ▾</button>
+     <button class="btn sm" data-bulk="prof">Cobrar como ▾</button>
+     <button class="btn sm" data-bulk="zero">Zerar</button>
+     <button class="btn sm" data-bulk="transfer">Transferir…</button>
+     <button class="btn sm" data-bulk="orig">Voltar ao original <kbd>O</kbd></button>
+     <button class="btn sm" data-bulk="more">Mais ▾</button>
+     <button class="btn sm" data-act="clearsel" title="Esc">✕</button>`;
+    return;
+  }
+  tb.className="toolbar";
+  const chips=S.conds.map((c,i)=>`<span class="chip">${i?`<i style="opacity:.7">${S.condJoin==="E"?"e":"ou"}</i> `:""}${esc(condLabel(c))}<button aria-label="Remover filtro" data-rmc="${i}">×</button></span>`).join("");
+  const custom=m!=="all"&&m.custom;
+  tb.innerHTML=`<input type="search" id="q" placeholder="Buscar na descrição, profissional, atividade  ( / )" value="${esc(S.q)}" aria-label="Buscar lançamentos">
+    <button class="btn" data-act="filter" title="Filtro avançado (F)">⚲ Filtro${S.conds.length?` (${S.conds.length})`:""}</button>
+    <button class="btn hide-phone" data-act="saved">★ Filtros salvos ▾</button>
+    ${chips}${S.conds.length||S.q?`<button class="btn ghost sm" data-act="clearf">Limpar filtros</button>`:""}
+    <span class="sp"></span>
+    <span class="hide-phone muted" title="Ordem em que as linhas saem na fatura">Ordem da fatura: <b style="color:var(--fg)">${custom?"personalizada":"original"}</b></span>
+    ${m!=="all"?`<button class="btn sm hide-phone" data-act="restoreorder" ${custom?"":"disabled title='A ordem já é a original'"}>↺ Restaurar ordem original</button>`:""}
+    <button class="btn sm hide-phone" data-act="density" title="Densidade: ${{compact:"compacta",normal:"normal",comfy:"confortável"}[S.density]} (clique para trocar)">☰</button>
+    <button class="btn sm hide-phone" data-act="panel" title="Painel de detalhes (I)" aria-pressed="${S.panelOn}">${S.panelOn?"⇥":"⇤"} Detalhes</button>
+    <button class="btn sm" data-act="add">+ Lançamento</button>`;
+  const q=$("#q"); q.addEventListener("input",()=>{S.q=q.value;refresh({keepFocus:true});setTimeout(()=>{const n=$("#q");n.focus();n.setSelectionRange(n.value.length,n.value.length)})});
+}
+
+/* ================= grid ================= */
+function headHTML(){
+  const all=S.cache.tot.n>0&&S.sel.size>=S.cache.tot.n, some=S.sel.size>0;
+  return COLS.map(c=>{
+    if(c.key==="sel")return `<div role="columnheader"><span class="ck ${all?"on":some?"mixed":""}" data-act="selall" title="Selecionar todas do filtro (Ctrl+A)">${all?"✓":some?"–":""}</span></div>`;
+    const s=S.sort&&S.sort.key===c.key?(S.sort.dir>0?" ▲":" ▼"):"";
+    return `<div role="columnheader" class="${c.num?"num":""} ${c.sort?"sortable":""}" ${c.sort?`data-sort="${c.key}"`:""} title="${c.title||c.label}${c.sort?" — clique para ordenar a visualização":""}" aria-sort="${s?(S.sort.dir>0?"ascending":"descending"):"none"}">${c.label}${s}</div>`;
+  }).join("");
+}
+function cellHTML(c,x,m,vi,ro){
+  const ed=S.editing&&S.editing.fi===vi&&S.editing.col===c.key;
+  const foc=vi===S.fi&&c.key===S.fc?" cell-focus":"";
+  if(ed){const ty=c.edit==="time"||c.edit==="day"?"num":"";
+    return `<div class="edit c-${c.key}" role="gridcell"><input id="cellInput" class="${ty}" value="${esc(S.editing.value)}" aria-label="${c.label}" autocomplete="off"></div>`;}
+  let cls=`c-${c.key}${c.num?" num":""}${foc}`, html="", title="";
+  switch(c.key){
+    case"sel":html=`<span class="ck ${S.sel.has(x)?"on":""}" data-ck>${S.sel.has(x)?"✓":""}</span>`;break;
+    case"ord":html=`${ro||S.sort?"":`<span class="handle" draggable="true" data-drag title="Arraste para reordenar (Alt+Shift+↑/↓)">⠿</span>`}${x.ord}`;break;
+    case"flags":html=`<span class="fl">${isEdited(x)?`<span class="f-ed" title="Editada nesta pré-fatura">●</span>`:""}${x.rev?`<span class="f-rev" title="Marcada como revisada">✓</span>`:""}${x.instr?`<span class="f-ins" title="Tem instrução ao faturamento">✉</span>`:""}</span>`;break;
+    case"day":html=dd(x.day);if(changed(x,"day")){cls+=" chg";title=`Original: ${dd(x.orig.day)}`}break;
+    case"prof":html=`<span class="tx"><b>${x.billedAs}</b> ${P[x.billedAs].name}${x.worker!==x.billedAs?`<span class="wk">por ${x.worker}</span>`:""}</span>`;title=`Cobrar como ${P[x.billedAs].name}${x.worker!==x.billedAs?` · trabalhou: ${P[x.worker].name}`:""}`;
+      if(changed(x,"billedAs")){cls+=" chg";title+=` · Original: ${P[x.orig.billedAs].name}`}break;
+    case"cat":html=P[x.billedAs].cs;title=P[x.billedAs].cat;break;
+    case"act":html=`<span class="tx">${A[x.act].name}</span>`;title=A[x.act].name+(A[x.act].zero?" (zera o tempo revisado)":"");if(changed(x,"act")){cls+=" chg";title+=` · Original: ${A[x.orig.act].name}`}break;
+    case"narr":cls+=" narr str";html=`<span class="tx">${esc(x.narr)}</span>`;title=x.narr;if(changed(x,"narr")){cls+=" chg";title+=`\nOriginal: ${x.orig.narr}`}if(x.from)title+=`\nTransferida de ${x.from}`;break;
+    case"worked":html=hrs(x.worked);break;
+    case"bill":cls+=" str";html=x.bill>x.worked?`<span class="above" title="Acima do trabalhado">▲${hrs(x.bill)}</span>`:hrs(x.bill);if(changed(x,"bill")){cls+=" chg";title=`Original: ${hrs(x.orig.bill)} h`}break;
+    case"prod":html=hrs(x.prod);if(changed(x,"prod")){cls+=" chg";title=`Original: ${hrs(x.orig.prod)} h`}break;
+    case"rate":html=money.format(rateOf(x.billedAs));break;
+    case"value":cls+=" str";html=money.format(value(x));if(value(x)!==origValue(x)){cls+=" chg";title=`Valor original: ${brl(origValue(x))}`}break;
+    case"sit":{const b={B:"",NC:`<span class="badge sit b-neu">Não cobr.</span>`,WO:`<span class="badge sit b-dang">W.O.</span>`,AC:`<span class="badge sit b-warn">Acumulado</span>`}[x.st];
+      html=b||`<span class="muted">Cobrável</span>`;if(changed(x,"st")){cls+=" chg";title=`Original: ${SIT[x.orig.st]}`}break;}
+  }
+  return `<div class="${cls}" role="gridcell" data-col="${c.key}" ${title?`title="${esc(title)}"`:""}>${html}</div>`;
+}
+function rowHeight(){return parseFloat(getComputedStyle(document.body).getPropertyValue("--row-h"))||24}
+function renderRows(){
+  const sc=$("#scroller"), v=VIEW(), rh=rowHeight();
+  const headH=$("#ghead").offsetHeight||26, footH=$("#gfoot").offsetHeight||24;
+  const viewH=sc.clientHeight-headH-footH;
+  const first=Math.max(0,Math.floor(Math.max(0,sc.scrollTop)/rh)-6);
+  const count=Math.ceil(viewH/rh)+12;
+  const last=Math.min(v.length,first+count);
+  $("#padTop").style.height=first*rh+"px";
+  $("#padBot").style.height=Math.max(0,(v.length-last)*rh)+"px";
+  let h="";
+  for(let i=first;i<last;i++){
+    const it=v[i];
+    if(it.g){const t=mTotals(it.g);h+=`<div class="g r grp" role="row" data-goto="${it.g.id}" style="grid-template-columns:1fr"><div><span class="dot d-${it.g.state}"></span>&nbsp;${it.g.code} · ${esc(it.g.title)} <span class="muted">&nbsp;· ${intf.format(it.n)} linhas no filtro · ${brl(t.v)} · revisor ${P[it.g.flow[it.g.cur]].name} · ${STL[it.g.state]}</span></div></div>`;continue;}
+    const x=it.x, ro=!canEdit(it.m);
+    const cls=["g","r"]; if(S.sel.has(x))cls.push("sel"); if(i===S.fi)cls.push("focus"); if(isEdited(x))cls.push("ed"); if(x.st!=="B")cls.push("out"); if(ro)cls.push("ro");
+    h+=`<div class="${cls.join(" ")}" role="row" aria-rowindex="${i+2}" aria-selected="${S.sel.has(x)}" data-vi="${i}">${COLS.map(c=>cellHTML(c,x,it.m,i,ro)).join("")}</div>`;
+  }
+  $("#rows").innerHTML=h;
+  const inp=$("#cellInput"); if(inp){inp.focus();if(S.editing.selectAll)inp.select();else inp.setSelectionRange(inp.value.length,inp.value.length);bindEditor(inp);}
+  renderPager(first,last);
+}
+function renderFoot(){
+  const t=S.cache.tot, d=t.v-t.ov;
+  const cells={sel:"",ord:"",flags:"",day:"",prof:`${intf.format(t.n)} linhas${t.n<t.all?` <span class="muted" style="font-weight:400">&nbsp;(de ${intf.format(t.all)})</span>`:""}`,cat:"",act:"",
+    narr:`<span class="muted" style="font-weight:400">${Math.abs(d)>.004?`Valor original ${money.format(t.ov)} · <span class="${d<0?"delta-neg":"delta-pos"}">${d<0?"−":"+"}${money.format(Math.abs(d))}</span>`:"Sem diferença para o original"}</span>`,
+    worked:hrs(t.w),bill:hrs(t.b),prod:hrs(t.p),rate:"",value:money.format(t.v),sit:""};
+  $("#gfoot").innerHTML=COLS.map(c=>`<div class="${c.num?"num":""}" ${c.key==="narr"?'style="justify-content:flex-end"':""}>${cells[c.key]}</div>`).join("");
+}
+function renderPager(first,last){
+  const v=VIEW(), n=S.cache.tot.n, rh=rowHeight();
+  const sc=$("#scroller"); const topRow=Math.min(v.length,Math.floor(sc.scrollTop/rh)+1);
+  const visible=Math.max(1,Math.floor((sc.clientHeight-50)/rh));
+  const PS=100, page=Math.floor((topRow-1)/PS)+1, pages=Math.max(1,Math.ceil(v.length/PS));
+  const fr=S.cur!=="all"&&v[S.fi]?.x;
+  $("#pager").innerHTML=`<span>Linhas <b>${intf.format(Math.min(topRow,v.length))}–${intf.format(Math.min(v.length,topRow+visible-1))}</b> de <b>${intf.format(n)}</b>${n<S.cache.tot.all?` (filtradas de ${intf.format(S.cache.tot.all)})`:""}</span>
+   <button class="btn sm" data-pg="first" title="Primeira (Ctrl+Home)">⏮</button><button class="btn sm" data-pg="prev" title="Página anterior (PgUp)">‹</button>
+   <span>Página <b>${page}</b> de ${intf.format(pages)}</span>
+   <button class="btn sm" data-pg="next" title="Próxima página (PgDn)">›</button><button class="btn sm" data-pg="last" title="Última (Ctrl+End)">⏭</button>
+   <label class="hide-phone">Ir para a linha <input id="goLine" inputmode="numeric" aria-label="Ir para a linha"></label>
+   <span class="sp"></span>
+   <span class="muted hide-phone">${fr?`Linha focada: #${fr.ord} · `:""}<kbd>?</kbd> atalhos</span>`;
+}
+function refresh(o={}){
+  buildView();
+  if(S.fi>=VIEW().length)S.fi=Math.max(0,VIEW().length-1);
+  $("#ghead").innerHTML=headHTML();
+  renderFoot(); renderRows(); renderToolbar(); renderSecbar(); renderNav(); renderHead(); renderPanel();
+}
+
+/* ================= panel ================= */
+function renderPanel(){
+  if(!S.panelOn){$("#ws").classList.remove("withpanel");$("#panel").innerHTML="";return;}
+  $("#ws").classList.add("withpanel");
+  const it=VIEW()[S.fi], m=S.cur==="all"?(it?.m||it?.g):S.cur;
+  const tabs=`<div class="ptabs"><button class="tab" aria-selected="${S.panelTab==="line"}" data-ptab="line">Lançamento</button><button class="tab" aria-selected="${S.panelTab==="sec"}" data-ptab="sec">Caso</button><span style="flex:1"></span><button class="btn ghost sm" data-act="panel" title="Fechar (I)">✕</button></div>`;
+  let body="";
+  if(S.panelTab==="line"){
+    if(!it||!it.x){body=`<p class="muted">Foque uma linha para ver os detalhes.</p>`;}
+    else{const x=it.x, ro=!canEdit(it.m);
+      const row=(lab,cur,orig,f)=>`<dt>${lab}</dt><dd>${cur}</dd><dd>${orig!==null&&f&&changed(x,f)?`<span class="o" title="Original">era ${orig}</span> ${ro?"":`<button class="btn ghost sm" data-origf="${f}" title="Voltar este campo ao original">↺</button>`}`:""}</dd>`;
+      body=`<div><h3>Linha #${x.ord} ${isEdited(x)?`<span class="badge sit" style="background:var(--edited-em);color:var(--edited)">editada</span>`:""} ${x.rev?`<span class="badge sit b-succ">revisada</span>`:""}</h3>
+       <dl class="kv">${row("Data",dd(x.day),dd(x.orig.day),"day")}${row("Trabalhou",P[x.worker].name,null)}${row("Cobrar como",P[x.billedAs].name+" · "+P[x.billedAs].cat,P[x.orig.billedAs].name,"billedAs")}
+       ${row("Atividade",A[x.act].name,A[x.orig.act].name,"act")}${row("Trabalhado",hrs(x.worked)+" h",null)}${row("Revisado",hrs(x.bill)+" h",hrs(x.orig.bill)+" h","bill")}${row("Produtivo",hrs(x.prod)+" h",hrs(x.orig.prod)+" h","prod")}
+       ${row("Taxa",brl(rateOf(x.billedAs)),null)}<dt>Valor</dt><dd><b>${brl(value(x))}</b></dd><dd>${value(x)!==origValue(x)?`<span class="o">era ${brl(origValue(x))}</span>`:""}</dd>${row("Situação",SIT[x.st],SIT[x.orig.st],"st")}${x.from?`<dt>Transferida</dt><dd>de ${x.from}</dd><dd></dd>`:""}</dl></div>
+       <div><h3>Descrição ${changed(x,"narr")?`<span class="o" style="text-transform:none;color:var(--edited)">(editada)</span>`:""}</h3><textarea id="pnarr" ${ro?"readonly":""} aria-label="Descrição">${esc(x.narr)}</textarea>
+       <div style="display:flex;gap:6px;margin-top:4px">${ro?"":`<button class="btn sm" data-act="savenarr">Salvar descrição <span class="k">Ctrl+↵</span></button>`} ${isEdited(x)&&!ro?`<button class="btn sm" data-act="origline">↺ Voltar a linha ao original</button>`:""}</div></div>
+       <div><h3>Instrução ao faturamento</h3>${x.instr?`<div class="note">Cobrar apenas 50% desta reunião, conforme combinado com o cliente. — Carla Souza, 02/12</div>`:`<span class="muted">Nenhuma.</span> ${ro?"":`<button class="btn sm" data-act="addinstr">+ Instrução</button>`}`}</div>
+       <div><h3>Histórico da linha</h3><div class="hist"><div>02/12 18:40 · Bruno Lima · Tempo revisado 2,50 → 2,00</div><div>01/12 07:12 · Gerada na pré-fatura 9</div><div>28/11 · Aprovado por Lucas Coelho (revisão de qualidade)</div></div></div>`;}
+  } else {
+    if(!m||m==="all"){body=`<p class="muted">Escolha um caso.</p>`}
+    else{const t=mTotals(m);
+    body=`<div><h3>${m.code} · ${esc(m.title)}</h3><dl class="kv"><dt>Cliente</dt><dd>${esc(m.client)}</dd><dd></dd><dt>Situação</dt><dd>${STL[m.state]}</dd><dd></dd><dt>Revisor</dt><dd>${P[m.flow[m.cur]].name}</dd><dd></dd>
+      <dt>Linhas</dt><dd>${intf.format(t.n)} (${t.ed} editadas)</dd><dd></dd><dt>Horas revis.</dt><dd>${hrs(t.b)}</dd><dd></dd><dt>Bruto</dt><dd>${brl(t.v)}</dd><dd></dd><dt>Descontos</dt><dd>${brl(0)}</dd><dd></dd><dt>Líquido</dt><dd><b>${brl(t.v)}</b></dd><dd></dd></dl></div>
+      ${m.notes?`<div><h3>Observações de faturamento</h3><div class="note">${esc(m.notes)}</div></div>`:""}
+      <div><h3>Pagadores do caso</h3><table class="mini"><tr><th>Pagador</th><th class="num">%</th><th class="num">Valor</th></tr>
+      <tr><td>${esc(m.client)}</td><td class="num">70</td><td class="num">${money.format(t.v*.7)}</td></tr><tr><td>Seguradora Atlântica S.A.</td><td class="num">30</td><td class="num">${money.format(t.v*.3)}</td></tr></table></div>
+      <div><h3>Instruções do caso</h3>${m.instr?`<div class="note">Não faturar deslocamentos neste caso. — Marina Barros</div>`:`<span class="muted">Nenhuma.</span>`}</div>
+      <div><h3>Texto da fatura</h3><span class="muted">Padrão do arranjo.</span> <button class="btn sm">Compor a partir das descrições</button></div>
+      <div><h3>Fluxo de revisão</h3><div class="hist">${m.flow.map((p,i)=>`<div>${i+1}. ${P[p].name} — ${P[p].cat}${i===m.cur?" <b>(atual)</b>":i<m.cur?" · passou adiante":""}</div>`).join("")}</div></div>`;}
+  }
+  $("#panel").innerHTML=tabs+`<div class="pbody">${body}</div>`;
+}
+
+/* ================= selection & focus ================= */
+function selectedRows(){return [...S.sel]}
+function targets(){if(S.sel.size)return selectedRows();const it=VIEW()[S.fi];return it&&it.x?[it.x]:[]}
+function matterOf(x){return MATTERS.find(m=>m.rows.includes(x))}
+function ensureVisible(){
+  const sc=$("#scroller"), rh=rowHeight(), head=$("#ghead").offsetHeight, foot=$("#gfoot").offsetHeight;
+  const top=S.fi*rh, bot=top+rh;
+  if(top<sc.scrollTop)sc.scrollTop=top;
+  else if(bot>sc.scrollTop+sc.clientHeight-head-foot)sc.scrollTop=bot-(sc.clientHeight-head-foot);
+}
+function moveFocus(i,extend){
+  const v=VIEW(); if(!v.length)return;
+  i=Math.max(0,Math.min(v.length-1,i));
+  S.fi=i;
+  if(extend){if(S.anchor==null)S.anchor=S.fi;const a=Math.min(S.anchor,i),b=Math.max(S.anchor,i);S.sel=new Set();for(let k=a;k<=b;k++)if(v[k].x)S.sel.add(v[k].x);}
+  else S.anchor=i;
+  ensureVisible(); renderRows(); renderToolbar(); renderPanel();
+}
+function moveCol(d){const k=COLS.findIndex(c=>c.key===S.fc);let n=Math.max(1,Math.min(COLS.length-1,k+d));S.fc=COLS[n].key;renderRows();}
+
+/* ================= edits (each = one review request; server recomputes) ================= */
+function pushUndo(label,snap){S.undo.push({label,snap});if(S.undo.length>50)S.undo.shift();}
+function snapshot(rows){return rows.map(x=>({x,v:{billedAs:x.billedAs,act:x.act,narr:x.narr,bill:x.bill,prod:x.prod,day:x.day,st:x.st,rev:x.rev}}))}
+function restoreSnap(s){for(const {x,v} of s)Object.assign(x,v)}
+function startReview(m){if(m&&m!=="all"&&m.state==="pending")m.state="review"}
+function guard(rows){
+  const ms=new Set(rows.map(matterOf)); for(const m of ms){if(!canEdit(m)){toast(m.state==="done"||m.state==="doneR"?`O caso ${m.code} está concluído. Reabra para editar.`:`Somente leitura: o revisor atual de ${m.code} é ${P[m.flow[m.cur]].name}.`,"err");return false;}}
+  return true;
+}
+function apply(rows,label,fn,opts={}){
+  if(!rows.length)return; if(!guard(rows))return;
+  const before=rows.reduce((s,x)=>s+value(x),0), snap=snapshot(rows);
+  let refused=0, why="";
+  for(const x of rows){const r=fn(x);if(r){refused++;why=r;}}
+  rows.forEach(x=>startReview(matterOf(x)));
+  pushUndo(label,snap);
+  const after=rows.reduce((s,x)=>s+value(x),0);
+  const ok=rows.length-refused;
+  toast(`${label}: ${intf.format(ok)} linha${ok===1?"":"s"}${refused?` · ${refused} recusada${refused>1?"s":""} (${why})`:""}${Math.abs(after-before)>.004?` · ${brl(before)} → ${brl(after)}`:""}`,refused&&!ok?"err":"",true);
+  refresh();
+}
+function undo(){const u=S.undo.pop();if(!u){toast("Nada para desfazer.");return}restoreSnap(u.snap);toast(`Desfeito: ${u.label}`);refresh();}
+function setField(x,col,raw){
+  const m=matterOf(x);
+  if(col==="bill"||col==="prod"){
+    if(col==="bill"&&A[x.act].zero)return"a atividade zera o tempo revisado";
+    const min=parseTime(raw); if(min===null||isNaN(min))return"tempo inválido";
+    const v=roundUp(min); if(v<0||v>1440)return"fora de 0 a 24 h";
+    if(col==="prod"&&v>x.worked)return`produtivo acima do trabalhado (${hrs(x.worked)} h)`;
+    x[col]=v; return null;
+  }
+  if(col==="day"){const d=parseInt(raw,10);if(!(d>=1&&d<=30))return"dia fora do período da pré-fatura (01/11 a 30/11)";x.day=d;return null}
+  if(col==="narr"){if(!String(raw).trim())return"descrição em branco";x.narr=String(raw).slice(0,4000);return null}
+  if(col==="act"){const a=ACTS.find(a=>a.id===raw||a.name===raw);if(!a)return"atividade inexistente";x.act=a.id;if(a.zero)x.bill=0;if(!a.bill)x.st="NC";else if(x.st==="NC"&&!A[x.orig.act].bill)x.st="B";return null}
+  if(col==="prof"){const p=PROFS.find(p=>p.id===raw||p.name===raw);if(!p||!p.rate)return"profissional inválido";if(x.worker===S.persona)return"não se altera o 'cobrar como' do próprio tempo";x.billedAs=p.id;return null}
+  return"campo não editável";
+}
+const COLLABEL={bill:"Tempo revisado",prod:"Tempo produtivo",day:"Data",narr:"Descrição",act:"Tipo de atividade",prof:"Cobrar como"};
+function backToOriginal(x,f){
+  if(f){x[f]=x.orig[f];return null}
+  for(const k of FIELDS)x[k]=x.orig[k]; return null;
+}
+
+/* ================= inline editor ================= */
+function startEdit(initial){
+  const it=VIEW()[S.fi]; if(!it||!it.x)return;
+  const c=COLS.find(c=>c.key===S.fc);
+  if(!c.edit){const k=COLS.findIndex(c=>c.key==="bill");S.fc="bill";return startEdit(initial)}
+  if(!guard([it.x]))return;
+  if(c.edit==="act"||c.edit==="prof")return openCombo(it.x,c.edit,initial);
+  const cur={bill:hrs(it.x.bill),prod:hrs(it.x.prod),day:String(it.x.day),narr:it.x.narr}[c.key];
+  S.editing={fi:S.fi,col:c.key,value:initial!=null?initial:cur,selectAll:initial==null};
+  renderRows();
+}
+function bindEditor(inp){
+  inp.addEventListener("keydown",e=>{
+    if(e.key==="Enter"||e.key==="Tab"){e.preventDefault();e.stopPropagation();commitEdit(inp.value,e.key==="Tab"?(e.shiftKey?-1:1):0,e.key==="Enter"&&!e.shiftKey);}
+    else if(e.key==="Escape"){e.preventDefault();e.stopPropagation();S.editing=null;renderRows();$("#scroller").focus();}
+    e.stopPropagation();
+  });
+  inp.addEventListener("blur",()=>{if(S.editing&&document.activeElement!==inp)commitEdit(inp.value,0,false,true)});
+}
+function commitEdit(val,tab,down,blur){
+  const ed=S.editing; if(!ed)return; S.editing=null;
+  const it=VIEW()[ed.fi]; const x=it.x; const prev={bill:hrs(x.bill),prod:hrs(x.prod),day:String(x.day),narr:x.narr}[ed.col];
+  if(String(val)!==prev){
+    const m=matterOf(x), before=mTotals(m).v, snap=snapshot([x]);
+    const err=setField(x,ed.col,val);
+    if(err){toast(`${COLLABEL[ed.col]} não salvo: ${err}.`,"err");}
+    else{startReview(m);pushUndo(COLLABEL[ed.col],snap);const after=mTotals(m).v;
+      toast(`${COLLABEL[ed.col]} salvo${Math.abs(after-before)>.004?` · caso ${m.code}: ${brl(before)} → ${brl(after)}`:""}`,"",true);}
+  }
+  if(tab){const ek=EDITABLE;let k=ek.indexOf(ed.col)+tab;let fi=ed.fi;if(k>=ek.length){k=0;fi++}if(k<0){k=ek.length-1;fi--}S.fi=Math.max(0,Math.min(VIEW().length-1,fi));S.fc=ek[k];refresh();ensureVisible();const c=COLS.find(c=>c.key===S.fc);startEdit();return}
+  if(down)S.fi=Math.min(VIEW().length-1,ed.fi+1);
+  refresh(); if(!blur){ensureVisible();renderRows();$("#scroller").focus();}
+}
+let combo=null;
+function openCombo(x,kind,initial,bulkRows,anchorEl){
+  closeCombo();
+  const opts=kind==="act"?ACTS.map(a=>({id:a.id,label:a.name,hint:a.zero?"zera o revisado":!a.bill?"não cobrável":""}))
+                          :PROFS.filter(p=>p.rate).map(p=>({id:p.id,label:p.name,hint:`${p.cs} · ${money.format(p.rate)}`}));
+  const el=document.createElement("div");el.className="pop";el.setAttribute("role","dialog");
+  el.innerHTML=`<input type="text" aria-label="Buscar" style="width:100%;height:26px;border:2px solid var(--emph);border-radius:4px;padding:0 6px" value="${esc(initial||"")}"><div class="list" role="listbox"></div>
+   <div class="muted" style="font-size:10px;padding:4px 2px 0">↑↓ escolher · Enter aplicar · Tab aplicar e ir ao próximo campo · Esc cancelar${bulkRows?` · aplica em ${bulkRows.length} linhas`:""}</div>`;
+  document.body.appendChild(el);
+  const anchor=anchorEl||document.querySelector(`.r[data-vi="${S.fi}"] [data-col="${kind==="act"?"act":"prof"}"]`);
+  const rc=anchor?anchor.getBoundingClientRect():{left:200,bottom:200,top:200};
+  el.style.left=Math.min(rc.left,innerWidth-260)+"px";
+  el.style.top=(rc.bottom+260>innerHeight?Math.max(8,rc.top-290):rc.bottom)+"px";
+  const inp=el.querySelector("input"), list=el.querySelector(".list");
+  let hi=0, cur=[];
+  const currentId=x?(kind==="act"?x.act:x.billedAs):null;
+  const draw=()=>{const q=inp.value.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"");
+    cur=opts.filter(o=>o.label.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").includes(q)||o.id.toLowerCase().startsWith(q));
+    if(hi>=cur.length)hi=0;
+    list.innerHTML=cur.map((o,i)=>`<div class="opt" role="option" aria-selected="${i===hi}" data-i="${i}"><span>${o.id===currentId?"✓ ":""}${esc(o.label)}</span><small>${o.hint}</small></div>`).join("")||`<div class="muted" style="padding:6px">Nada encontrado</div>`;
+    list.querySelector('[aria-selected="true"]')?.scrollIntoView({block:"nearest"});};
+  const choose=(o,tab)=>{if(!o)return;closeCombo();
+    const rows=bulkRows||[x];
+    apply(rows,kind==="act"?"Tipo de atividade":"Cobrar como",r=>setField(r,kind==="act"?"act":"prof",o.id));
+    if(tab&&!bulkRows){const ek=EDITABLE;S.fc=ek[(ek.indexOf(kind==="act"?"act":"prof")+1)%ek.length];renderRows();startEdit();}
+    else $("#scroller").focus();};
+  if(x&&!initial){const ix=opts.findIndex(o=>o.id===currentId);hi=Math.max(0,ix);}
+  draw(); inp.focus(); inp.select();
+  inp.addEventListener("input",()=>{hi=0;draw()});
+  inp.addEventListener("keydown",e=>{e.stopPropagation();
+    if(e.key==="ArrowDown"){e.preventDefault();hi=Math.min(cur.length-1,hi+1);draw()}
+    else if(e.key==="ArrowUp"){e.preventDefault();hi=Math.max(0,hi-1);draw()}
+    else if(e.key==="Enter"||e.key==="Tab"){e.preventDefault();choose(cur[hi],e.key==="Tab")}
+    else if(e.key==="Escape"){e.preventDefault();closeCombo();$("#scroller").focus()}});
+  list.addEventListener("mousedown",e=>{const o=e.target.closest(".opt");if(o){e.preventDefault();choose(cur[+o.dataset.i])}});
+  combo=el;
+  setTimeout(()=>document.addEventListener("mousedown",outside),0);
+}
+function outside(e){if(combo&&!combo.contains(e.target))closeCombo()}
+function closeCombo(){if(combo){combo.remove();combo=null;document.removeEventListener("mousedown",outside)}}
+
+/* ================= bulk actions with preview ================= */
+function preview(title,rows,fn,{reason=false,extra=""}={}){
+  if(!rows.length||!guard(rows))return;
+  const before=rows.reduce((s,x)=>s+value(x),0);
+  const snap=snapshot(rows); let refused=0; rows.forEach(x=>{if(fn(x))refused++}); const after=rows.reduce((s,x)=>s+value(x),0);
+  const bySec=new Map(); for(const x of rows){const m=matterOf(x);bySec.set(m,(bySec.get(m)||0)+1)}
+  restoreSnap(snap);
+  const d=after-before;
+  modal(title,`<div class="prev"><p><b>${intf.format(rows.length)}</b> linha${rows.length>1?"s":""} em <b>${bySec.size}</b> caso${bySec.size>1?"s":""}${refused?` · <span class="delta-neg">${refused} serão recusadas</span>`:""}.</p>
+     <table><tr><th></th><th class="num">Antes</th><th class="num">Depois</th><th class="num">Diferença</th></tr>
+     <tr><td>Valor das linhas</td><td class="num">${money.format(before)}</td><td class="num">${money.format(after)}</td><td class="num ${d<0?"delta-neg":d>0?"delta-pos":""}">${d<0?"−":d>0?"+":""}${money.format(Math.abs(d))}</td></tr>
+     ${[...bySec].slice(0,4).map(([m,n])=>`<tr><td>${m.code} · ${n} linha${n>1?"s":""}</td><td colspan="3" class="muted">${esc(m.title)}</td></tr>`).join("")}${bySec.size>4?`<tr><td colspan="4" class="muted">e mais ${bySec.size-4} casos…</td></tr>`:""}</table>
+     ${extra}${reason?`<label>Motivo (obrigatório)<select id="why"><option value="">Escolha…</option><option>Acordo comercial com o cliente</option><option>Trabalho acima do orçado</option><option>Erro de lançamento</option><option>Outro</option></select></label>`:""}
+     <p class="muted">A prévia é calculada pelo servidor sem salvar. Depois de aplicar, <kbd>Ctrl+Z</kbd> desfaz.</p></div>`,
+    ()=>{if(reason&&!$("#why").value){toast("Escolha o motivo do W.O.","err");return false}apply(rows,title,fn);});
+}
+function bulk(kind,anchorEl){
+  const rows=targets(); if(!rows.length){toast("Selecione linhas (Espaço) ou foque uma.","err");return}
+  const allOn=(p)=>rows.every(p);
+  switch(kind){
+    case"rev":{const on=!allOn(x=>x.rev);apply(rows,on?"Marcado como revisado":"Revisão desfeita",x=>{x.rev=on});break}
+    case"nc":{const to=allOn(x=>x.st==="NC")?"B":"NC";if(rows.length>1)preview(to==="NC"?"Marcar não cobrável":"Voltar a cobrável",rows,x=>{if(to==="B"&&!A[x.act].bill)return"atividade não cobrável";x.st=to});else apply(rows,to==="NC"?"Não cobrável":"Cobrável",x=>{x.st=to});break}
+    case"wo":{const undoWo=allOn(x=>x.st==="WO");if(undoWo){apply(rows,"W.O. desfeito",x=>{x.st="B"});break}preview("Write-off (W.O.)",rows,x=>{x.st="WO"},{reason:true});break}
+    case"ac":{const to=allOn(x=>x.st==="AC")?"B":"AC";if(to==="B")apply(rows,"Volta da acumulação",x=>{x.st="B"});else preview("Acumular para a próxima pré-fatura",rows,x=>{x.st="AC"},{extra:`<label>Adiar até <select><option>Próxima pré-fatura</option><option>Janeiro/2027</option><option>Fevereiro/2027</option></select></label>`});break}
+    case"zero":preview("Zerar tempo revisado",rows,x=>setField(x,"bill","0"));break;
+    case"orig":{const ed=rows.filter(isEdited);if(!ed.length){toast("Nenhuma linha selecionada está editada.");break}
+      if(ed.length>1)preview("Voltar ao original",ed,x=>backToOriginal(x));else apply(ed,"Linha voltou ao original",x=>backToOriginal(x));break}
+    case"act":case"prof":openCombo(null,kind,"",rows,anchorEl);break;
+    case"transfer":{const opts=MATTERS.filter(m=>m!==matterOf(rows[0])).map(m=>`<option value="${m.id}">${m.code} · ${esc(m.title)}</option>`).join("");
+      modal("Transferir lançamentos",`<p>${rows.length} linha${rows.length>1?"s":""} para outro caso.</p><label>Caso de destino<select id="tgt">${opts}</select></label>
+      <p class="note">O caso de destino está nesta pré-fatura e o arranjo cobre novembro: as linhas ficam aqui, revalorizadas, na seção do destino.</p>`,()=>{
+        const t=MATTERS.find(m=>m.id===$("#tgt").value); if(!guard(rows))return false;
+        for(const x of rows){const m=matterOf(x);m.rows.splice(m.rows.indexOf(x),1);if(m.custom)m.custom.splice(m.custom.indexOf(x),1);x.from=m.code;x.ord=t.rows.length+1;t.rows.push(x);if(t.custom)t.custom.push(x);}
+        S.sel.clear();toast(`${rows.length} linha(s) transferidas para ${t.code}`,"",false);refresh();});break}
+    case"more":{const el=$("[data-bulk=more]");menu(el,[["Definir data…",()=>{modal("Definir data",`<label>Novo dia (01–30/11)<input type="number" id="nd" min="1" max="30" value="15"></label>`,()=>{const d=$("#nd").value;apply(rows,"Data",x=>setField(x,"day",d))})}],
+      ["Tempo produtivo = revisado",()=>apply(rows,"Tempo produtivo",x=>setField(x,"prod",hrs(Math.min(x.bill,x.worked))))],
+      ["Editar total das selecionadas…",()=>editTotal(rows)],["Adicionar instrução…",()=>apply(rows,"Instrução adicionada",x=>{x.instr=1})],
+      ["Retirar da pré-fatura",()=>preview("Retirar da pré-fatura",rows,x=>{x.st="AC"})],["Copiar como novo lançamento",()=>toast("Protótipo: abre o formulário com a linha copiada.")]]);break}
+  }
+}
+function editTotal(rows){
+  rows=rows||(S.cur==="all"?[]:S.cur.rows.filter(x=>x.st==="B"));
+  if(!rows.length||!guard(rows))return;
+  const cur=rows.reduce((s,x)=>s+value(x),0);
+  modal("Editar total",`<p>Total atual das ${intf.format(rows.length)} linhas cobráveis: <b>${brl(cur)}</b>.</p><label>Novo total (R$)<input type="text" id="nt" value="${money.format(Math.round(cur*0.9))}"></label>
+    <p class="muted">A diferença é distribuída nos tempos revisados, proporcional ao valor, arredondada para cima em 6 min. O resíduo do arredondamento aparece na prévia.</p>`,()=>{
+    const target=parseFloat($("#nt").value.replace(/\./g,"").replace(",","."));const f=target/cur;
+    apply(rows,"Editar total",x=>{if(x.st!=="B")return"fora do total";x.bill=roundUp(x.bill*f)});
+  });
+}
+
+/* ================= reorder ================= */
+function ensureCustom(m){if(!m.custom)m.custom=m.rows.slice();return m.custom}
+function renumber(m){(m.custom||m.rows).forEach((x,i)=>x.ord=i+1)}
+function moveRows(dir){
+  if(S.cur==="all"){toast("Reordene dentro de um caso.","err");return}
+  if(S.sort){toast("Para reordenar, tire a ordenação por coluna (ela é só de visualização).","err");return}
+  const m=S.cur; if(!guard(m.rows.slice(0,1)))return;
+  const rows=targets(); const arr=ensureCustom(m);
+  const idx=rows.map(x=>arr.indexOf(x)).sort((a,b)=>a-b);
+  if(dir<0&&idx[0]===0||dir>0&&idx[idx.length-1]===arr.length-1)return;
+  const list=dir<0?idx:idx.slice().reverse();
+  for(const i of list){const t=arr[i];arr[i]=arr[i+dir];arr[i+dir]=t;}
+  renumber(m); startReview(m);
+  const x=VIEW()[S.fi].x; buildView(); S.fi=VIEW().findIndex(v=>v.x===x); refresh(); ensureVisible(); renderRows();
+}
+function dropRows(dragged,target,m){
+  if(!guard([dragged]))return;
+  const arr=ensureCustom(m); const moving=S.sel.has(dragged)?arr.filter(x=>S.sel.has(x)):[dragged];
+  if(moving.includes(target))return;
+  for(const x of moving)arr.splice(arr.indexOf(x),1);
+  arr.splice(arr.indexOf(target),0,...moving);
+  renumber(m); toast(`${moving.length} linha(s) movida(s) para antes da #${target.ord}`,"",false); refresh();
+}
+
+/* ================= modal / menu / toast ================= */
+function modal(title,body,onOk,okLabel="Aplicar"){
+  closeModal();
+  const s=document.createElement("div");s.className="scrim";s.id="scrim";
+  s.innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header>${esc(title)}<button class="btn ghost sm" data-x aria-label="Fechar">✕</button></header><div class="mb">${body}</div>
+   <footer>${onOk?`<button class="btn" data-x>Cancelar</button><button class="btn primary" data-ok>${okLabel}</button>`:`<button class="btn primary" data-x>Fechar</button>`}</footer></div>`;
+  document.body.appendChild(s);
+  s.addEventListener("click",e=>{if(e.target===s||e.target.closest("[data-x]"))closeModal();if(e.target.closest("[data-ok]")){if(onOk()!==false)closeModal();}});
+  s.addEventListener("keydown",e=>{if(e.key==="Escape"){closeModal()}else if(e.key==="Enter"&&(e.ctrlKey||e.target.tagName!=="TEXTAREA")&&e.target.tagName!=="BUTTON"&&onOk&&!e.target.closest(".cond")){e.preventDefault();if(onOk()!==false)closeModal()}e.stopPropagation()});
+  setTimeout(()=>(s.querySelector("input,select,textarea")||s.querySelector("[data-ok]")||s.querySelector("[data-x]")).focus(),0);
+  return s;
+}
+function closeModal(){const s=$("#scrim");if(s){s.remove();$("#scroller").focus()}}
+function menu(anchor,items){
+  closeCombo();const el=document.createElement("div");el.className="pop";el.innerHTML=items.map((it,i)=>`<div class="opt" data-i="${i}" tabindex="-1">${it[0]}</div>`).join("");
+  document.body.appendChild(el);const rc=anchor.getBoundingClientRect();el.style.left=Math.min(rc.left,innerWidth-240)+"px";el.style.top=rc.bottom+2+"px";
+  el.addEventListener("mousedown",e=>{const o=e.target.closest(".opt");if(o){e.preventDefault();closeCombo();items[+o.dataset.i][1]()}});
+  combo=el;setTimeout(()=>document.addEventListener("mousedown",outside),0);
+}
+function toast(msg,kind="",withUndo=false){
+  const t=document.createElement("div");t.className="toast "+(kind||"");
+  t.innerHTML=`<span>${esc(msg)}</span>${withUndo?`<button>Desfazer</button>`:""}`;
+  if(withUndo)t.querySelector("button").onclick=()=>{undo();t.remove()};
+  $("#toasts").appendChild(t);setTimeout(()=>t.remove(),kind==="err"?6000:4500);
+}
+
+/* ================= filter builder ================= */
+function filterBuilder(){
+  let conds=S.conds.length?S.conds.map(c=>({...c})):[{f:"bill",op:">",v:"",v2:""}]; let join=S.condJoin;
+  const s=modal("Filtro avançado de lançamentos","<div id='fb'></div>",()=>{
+    const ok=conds.filter(c=>FFK[c.f].t==="bool"||c.op==="está vazia"||String(c.v).trim()!=="");S.conds=ok;S.condJoin=join;S.sel.clear();S.fi=0;$("#scroller").scrollTop=0;refresh();toast(`${intf.format(S.cache.tot.n)} linhas atendem ao filtro`);},"Aplicar filtro");
+  const draw=()=>{
+    const fb=$("#fb");
+    fb.innerHTML=conds.map((c,i)=>{const f=FFK[c.f];const ops=OPS[f.t];
+      const val=f.t==="bool"?`<select data-k="v" data-i="${i}"><option ${c.v==="sim"?"selected":""}>sim</option><option ${c.v==="não"?"selected":""}>não</option></select>`
+        :f.t==="enum"?`<select data-k="v" data-i="${i}"><option value="">Escolha…</option>${f.opts().map(o=>`<option ${o===c.v?"selected":""}>${esc(o)}</option>`).join("")}</select>`
+        :c.op==="entre"?`<span style="display:flex;gap:4px"><input type="text" data-k="v" data-i="${i}" value="${esc(c.v)}" placeholder="de"><input type="text" data-k="v2" data-i="${i}" value="${esc(c.v2||"")}" placeholder="até"></span>`
+        :c.op==="está vazia"?`<span></span>`:`<input type="text" data-k="v" data-i="${i}" value="${esc(c.v)}" placeholder="${f.t==="num"?"número":"texto"}">`;
+      return `<div class="cond"><span class="muted">${i===0?"Onde":`<select data-join>${["E","OU"].map(j=>`<option ${j===join?"selected":""}>${j}</option>`).join("")}</select>`}</span>
+       <select data-k="f" data-i="${i}">${FF.map(x=>`<option value="${x.k}" ${x.k===c.f?"selected":""}>${x.label}</option>`).join("")}</select>
+       <select data-k="op" data-i="${i}">${ops.map(o=>`<option ${o===c.op?"selected":""}>${o}</option>`).join("")}</select>${val}
+       <button class="btn ghost sm" data-del="${i}" aria-label="Remover condição">✕</button></div>`}).join("")+
+      `<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><button class="btn sm" data-addc>+ Condição</button><span class="sp" style="flex:1"></span>
+       <input type="text" id="saveName" placeholder="Nome para salvar este filtro" style="width:220px"><button class="btn sm" data-save>★ Salvar</button></div>
+       <p class="muted" style="margin:0">Vale para este caso, para "Todos os casos" e para ações em lote ("selecionar todas do filtro"). Filtros salvos são seus e servem em qualquer pré-fatura.</p>`;
+  };
+  draw();
+  const fb=$("#fb");
+  fb.addEventListener("change",e=>{const t=e.target;if(t.dataset.join!=null){join=t.value;return}const i=+t.dataset.i,k=t.dataset.k;if(k==null)return;conds[i][k]=t.value;
+    if(k==="f"){const ty=FFK[t.value].t;conds[i].op=OPS[ty][0];conds[i].v=ty==="bool"?"sim":"";}draw();});
+  fb.addEventListener("input",e=>{const t=e.target;if(t.dataset.k==="v"||t.dataset.k==="v2")conds[+t.dataset.i][t.dataset.k]=t.value;});
+  fb.addEventListener("click",e=>{if(e.target.closest("[data-addc]")){conds.push({f:"act",op:"é",v:""});draw()}
+    const d=e.target.closest("[data-del]");if(d){conds.splice(+d.dataset.del,1);if(!conds.length)conds.push({f:"bill",op:">",v:""});draw()}
+    if(e.target.closest("[data-save]")){const n=$("#saveName").value.trim();if(!n){toast("Dê um nome ao filtro.","err");return}S.saved.push({name:n,conds:conds.map(c=>({...c})),join});toast(`Filtro "${n}" salvo`);}});
+}
+
+/* ================= help ================= */
+const KEYS=[["Navegar",[["↑ ↓ ← →","Mover entre linhas e colunas"],["PgUp / PgDn","Página anterior / próxima"],["Ctrl+Home / End","Primeira / última linha"],["Alt+↓ / Alt+↑","Próximo / anterior caso"],["/","Buscar"],["F","Filtro avançado"],["[","Mostrar/ocultar casos"],["I","Painel de detalhes"]]],
+ ["Editar (célula focada)",[["Enter / F2","Editar a célula (Tipo de atividade e Cobrar como abrem a lista)"],["0–9","Começar a digitar o tempo (revisado/produtivo)"],["Tab / Shift+Tab","Salvar e ir ao próximo campo"],["Esc","Cancelar a edição"],["Ctrl+D","Copiar o valor da célula para as selecionadas"]]],
+ ["Selecionar e agir",[["Espaço","Selecionar a linha"],["Shift+↑ / ↓","Estender a seleção"],["Ctrl+A","Selecionar todas do filtro"],["R","Revisado / desfazer"],["N","Não cobrável / cobrável"],["W","Write-off (pede motivo)"],["A","Acumular / desfazer"],["O","Voltar ao original"],["Delete","Zerar o tempo revisado"],["Alt+Shift+↑ / ↓","Mover linha(s) na ordem da fatura"],["Ctrl+Z","Desfazer a última ação"]]],
+ ["Revisão do caso",[["Ctrl+Enter","Concluir e abrir o próximo caso seu"],["Ctrl+Shift+Enter","Passar ao próximo revisor"],["?","Esta ajuda"]]]];
+function help(){modal("Atalhos de teclado",`<div class="help">${KEYS.map(([g,l])=>`<h4>${g}</h4>`+l.map(([k,d])=>`<div><span>${d}</span><span>${k.split(" / ").map(s=>`<kbd>${s}</kbd>`).join(" / ")}</span></div>`).join("")).join("")}</div>
+  <p class="muted">Todo atalho também é um botão. Cada edição é salva na hora e pode ser desfeita.</p>`)}
+
+/* ================= section actions ================= */
+function gotoMatter(m,{focusGrid=true}={}){
+  S.cur=m; S.sel.clear(); S.fi=0; S.sort=null; S.editing=null; $("#scroller").scrollTop=0;
+  $("#ws").classList.remove("navopen"); refresh(); if(focusGrid)$("#scroller").focus();
+  const it=document.querySelector(".mi[aria-current=true]"); it?.scrollIntoView({block:"nearest"});
+}
+function stepMatter(d){const l=navMatters();if(!l.length)return;let i=S.cur==="all"?-1:l.indexOf(S.cur);
+  if(i<0&&S.cur!=="all"){const after=l.find(m=>m.k>S.cur.k);gotoMatter(d>0?(after||l[0]):l[l.length-1]);return}
+  i=Math.max(0,Math.min(l.length-1,i+d));gotoMatter(l[i]);}
+function afterHandOff(m,msg){
+  const nxt=nextMineMatter(m);
+  toast(msg+(nxt?` Abrindo ${nxt.code}.`:" Você terminou suas revisões nesta pré-fatura."),"",false);
+  if(nxt)gotoMatter(nxt); else refresh();
+}
+function secAction(a){
+  const m=S.cur;
+  switch(a){
+    case"conclude":{if(m==="all")return;if(!(isMine(m)||S.persona==="DIE")){toast("Somente o revisor atual conclui.","err");return}
+      const prev=m.state;m.state="done";m.rows.forEach(x=>{if(!x.rev)x.rev=true});
+      S.undo.push({label:`Conclusão de ${m.code}`,snap:[],fn:()=>{m.state=prev}});
+      afterHandOff(m,`Caso ${m.code} concluído.`);break}
+    case"restr":modal(`Concluir ${m.code} com restrições`,`<label>O que o faturamento precisa saber (obrigatório)<textarea id="rt" maxlength="2000" placeholder="Ex.: aguardando o cliente confirmar o desconto de 10%"></textarea></label>`,()=>{
+      const t=$("#rt").value.trim();if(!t){toast("Escreva a restrição.","err");return false}m.state="doneR";m.restr=t;afterHandOff(m,`Caso ${m.code} concluído com restrições.`);},"Concluir");break;
+    case"next":{const to=m.flow[m.cur+1];m.cur++;afterHandOff(m,`${m.code} passou para ${P[to].name}.`);break}
+    case"prev":{const to=m.flow[m.cur-1];m.cur--;m.state="returned";m.retInstr=`Devolvido por ${P[S.persona].name}.`;afterHandOff(m,`${m.code} devolvido a ${P[to].name}.`);break}
+    case"delegate":modal(`Delegar ${m.code}`,`<label>Para<select id="dp">${PROFS.filter(p=>p.rate&&p.id!==m.flow[m.cur]).map(p=>`<option value="${p.id}">${p.name} — ${p.cat}</option>`).join("")}</select></label>
+      <label>Motivo (opcional)<textarea id="dr" maxlength="500"></textarea></label><label><input type="checkbox"> Delegar também os outros <b>${MATTERS.filter(x=>isMine(x)&&x!==m&&!["done","doneR"].includes(x.state)).length}</b> casos meus desta pré-fatura</label>`,()=>{
+      const p=$("#dp").value;m.flow.splice(m.cur,1,p);afterHandOff(m,`${m.code} delegado a ${P[p].name}.`);},"Delegar");break;
+    case"reopen":m.state="review";toast(`${m.code} reaberto.`);refresh();break;
+    case"edittotal":editTotal();break;
+    case"go-next":stepMatter(1);break;
+    case"secmore":{const prev=m.flow[m.cur-1];menu($("[data-act=secmore]"),[["Concluir com restrições…",()=>secAction("restr")],
+      ...(prev?[[`Devolver a ${P[prev].name}`,()=>secAction("prev")]]:[]),["Editar total do caso…",()=>editTotal()],["Acumular acima de…",()=>toast("Protótipo: prévia lista linhas mantidas, divididas e acumuladas.")],
+      ["Instrução ao faturamento…",()=>toast("Protótipo: instrução do caso.")],["Voltar o caso ao original…",()=>preview("Voltar ao original",m.rows.filter(isEdited),x=>backToOriginal(x))],["Marcar todas como revisadas",()=>apply(m.rows,"Marcado como revisado",x=>{x.rev=true})]]);break}
+    case"nav":$("#ws").classList.toggle("navopen");break;
+  }
+}
+
+/* ================= events ================= */
+const $=s=>document.querySelector(s);
+document.addEventListener("click",e=>{
+  const t=e.target;
+  const nf=t.closest("[data-nf]");if(nf){e.preventDefault();S.navFilter=nf.dataset.nf;renderNav();return}
+  const mi=t.closest(".mi");if(mi){gotoMatter(mi.dataset.m==="all"?"all":MATTERS.find(m=>m.id===mi.dataset.m));return}
+  const go=t.closest("[data-goto]");if(go){e.preventDefault();gotoMatter(MATTERS.find(m=>m.id===go.dataset.goto));return}
+  const act=t.closest("[data-act]");
+  if(act&&!act.disabled){const a=act.dataset.act;
+    if(a==="selall"){e.preventDefault();if(S.sel.size>=S.cache.tot.n&&act.classList.contains("ck"))S.sel.clear();else VIEW().forEach(v=>v.x&&S.sel.add(v.x));refresh();return}
+    if(a==="clearsel"){S.sel.clear();refresh();return}
+    if(a==="filter"){filterBuilder();return}
+    if(a==="clearf"){S.conds=[];S.q="";refresh();return}
+    if(a==="saved"){menu(act,S.saved.map(s=>[`★ ${s.name}`,()=>{S.conds=s.conds.map(c=>({...c}));S.condJoin=s.join||"E";S.fi=0;$("#scroller").scrollTop=0;refresh();toast(`Filtro "${s.name}": ${intf.format(S.cache.tot.n)} linhas`)}]));return}
+    if(a==="restoreorder"){const m=S.cur;const snapOrder=m.custom;m.custom=null;renumber(m);S.undo.push({label:"Ordem original",snap:[],fn:()=>{m.custom=snapOrder;renumber(m)}});toast(`Ordem original restaurada em ${m.code}`,"",true);refresh();return}
+    if(a==="density"){S.density={compact:"normal",normal:"comfy",comfy:"compact"}[S.density];document.body.className="d-"+S.density;refresh();return}
+    if(a==="panel"){S.panelOn=!S.panelOn;refresh();return}
+    if(a==="add"){toast("Protótipo: “+ Lançamento” abre Escolher lançamentos não faturados / Novo / Copiar.");return}
+    if(a==="savenarr"){const it=VIEW()[S.fi];if(it?.x){const v=$("#pnarr").value;apply([it.x],"Descrição",x=>setField(x,"narr",v))}return}
+    if(a==="origline"){const it=VIEW()[S.fi];if(it?.x)apply([it.x],"Linha voltou ao original",x=>backToOriginal(x));return}
+    if(a==="addinstr"){const it=VIEW()[S.fi];if(it?.x)apply([it.x],"Instrução adicionada",x=>{x.instr=1});return}
+    secAction(a);return}
+  const of=t.closest("[data-origf]");if(of){const it=VIEW()[S.fi];const f=of.dataset.origf;apply([it.x],`${COLLABEL[{billedAs:"prof"}[f]||f]||"Campo"} voltou ao original`,x=>backToOriginal(x,f));return}
+  const bk=t.closest("[data-bulk]");if(bk&&!bk.disabled){bulk(bk.dataset.bulk,bk);return}
+  const rm=t.closest("[data-rmc]");if(rm){S.conds.splice(+rm.dataset.rmc,1);refresh();return}
+  const pt=t.closest("[data-ptab]");if(pt){S.panelTab=pt.dataset.ptab;renderPanel();return}
+  const pg=t.closest("[data-pg]");if(pg){const sc=$("#scroller"),rh=rowHeight(),v=VIEW().length;const top=Math.floor(sc.scrollTop/rh);
+    const to={first:0,last:Math.max(0,v-1),prev:Math.max(0,(Math.ceil(top/100)-1)*100),next:Math.min(v-1,(Math.floor(top/100)+1)*100)}[pg.dataset.pg];
+    S.fi=to;sc.scrollTop=to*rh;renderRows();renderPanel();return}
+  const sh=t.closest("[data-sort]");if(sh){const k=sh.dataset.sort;S.sort=!S.sort||S.sort.key!==k?{key:k,dir:1}:S.sort.dir>0?{key:k,dir:-1}:null;refresh();showSortBanner();return}
+  const na=t.closest("[data-na]");if(na){toast(`Aba "${na.textContent}" fora deste protótipo (existe hoje; ganha o mesmo layout de tela única).`);return}
+  const row=t.closest(".r[data-vi]");
+  if(row){const vi=+row.dataset.vi;const cell=t.closest("[data-col]");
+    if(t.closest("[data-ck]")){const x=VIEW()[vi].x;S.sel.has(x)?S.sel.delete(x):S.sel.add(x);S.fi=vi;S.anchor=vi;renderRows();renderToolbar();$("#ghead").innerHTML=headHTML();return}
+    if(e.shiftKey){moveFocus(vi,true);return}
+    if(e.ctrlKey||e.metaKey){const x=VIEW()[vi].x;S.sel.has(x)?S.sel.delete(x):S.sel.add(x);S.fi=vi;renderRows();renderToolbar();return}
+    S.fi=vi;S.anchor=vi;if(cell&&cell.dataset.col!=="sel")S.fc=cell.dataset.col;renderRows();renderPanel();$("#scroller").focus({preventScroll:true});}
+});
+function showSortBanner(){
+  if(!S.sort){$("#banners").querySelector(".sort")?.remove();return}
+  renderSecbar();
+  const b=document.createElement("div");b.className="banner sort";
+  b.innerHTML=`Ordenado por <b>${COLS.find(c=>c.key===S.sort.key).label}</b> só na tela. A fatura segue a ordem ${S.cur!=="all"&&S.cur.custom?"personalizada":"original"}. ${S.cur!=="all"&&canEdit(S.cur)?`<button class="btn sm" id="fixSort">Usar esta ordem na fatura</button>`:""} <button class="btn sm" id="clrSort">Tirar ordenação</button>`;
+  $("#banners").appendChild(b);
+  $("#clrSort").onclick=()=>{S.sort=null;refresh()};
+  const fx=$("#fixSort");if(fx)fx.onclick=()=>{const m=S.cur;const prev=m.custom;m.custom=VIEW().map(v=>v.x);const rest=m.rows.filter(x=>!m.custom.includes(x));m.custom.push(...rest);S.sort=null;renumber(m);S.undo.push({label:"Ordem da fatura",snap:[],fn:()=>{m.custom=prev;renumber(m)}});toast("A fatura passa a seguir esta ordem. “Restaurar ordem original” volta atrás.","",true);refresh();};
+}
+document.addEventListener("dblclick",e=>{const c=e.target.closest(".r[data-vi] [data-col]");if(c&&COLS.find(x=>x.key===c.dataset.col)?.edit){S.fc=c.dataset.col;startEdit()}});
+document.addEventListener("change",e=>{if(e.target.id==="persona"){S.persona=e.target.value;S.navFilter=S.persona==="DIE"?"open":"mine";const l=navMatters();gotoMatter(l[0]||MATTERS[0]);}
+  if(e.target.id==="navSort"){S.navSort=e.target.value;renderNav()}});
+$("#navQ")?.addEventListener("input",e=>{S.navQ=e.target.value;renderNav()});
+document.addEventListener("keydown",e=>{if(e.target.id==="goLine"&&e.key==="Enter"){const n=parseInt(e.target.value,10);const i=VIEW().findIndex(v=>v.x&&v.x.ord===n);if(i<0){toast(`Linha ${n} não está na lista filtrada.`,"err");return}S.fi=i;$("#scroller").scrollTop=i*rowHeight();renderRows();renderPanel();$("#scroller").focus();}},true);
+$("#scroller").addEventListener("scroll",()=>{if(S.editing){const sc=$("#scroller"),rh=rowHeight(),top=S.editing.fi*rh;if(top>=sc.scrollTop-rh&&top<=sc.scrollTop+sc.clientHeight)return;const inp=$("#cellInput");if(inp)commitEdit(inp.value,0,false,true)}renderRows()});
+addEventListener("resize",()=>renderRows());
+$("#helpBtn").onclick=help;
+$("#crumbList").onclick=e=>{e.preventDefault();toast("Volta à lista de pré-faturas, na aba Minhas revisões (contagem sempre recalculada ao limpar filtros).")};
+
+/* drag & drop reorder */
+let dragX=null;
+document.addEventListener("dragstart",e=>{const h=e.target.closest("[data-drag]");if(!h){return}const vi=+h.closest(".r").dataset.vi;dragX=VIEW()[vi];e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain","row");});
+document.addEventListener("dragover",e=>{if(!dragX)return;const r=e.target.closest(".r[data-vi]");if(!r)return;e.preventDefault();document.querySelectorAll(".dragover").forEach(x=>x.classList.remove("dragover"));r.classList.add("dragover");
+  const sc=$("#scroller"),rc=sc.getBoundingClientRect();if(e.clientY<rc.top+50)sc.scrollTop-=12;if(e.clientY>rc.bottom-40)sc.scrollTop+=12;});
+document.addEventListener("drop",e=>{if(!dragX)return;const r=e.target.closest(".r[data-vi]");e.preventDefault();if(r){const t=VIEW()[+r.dataset.vi];if(t.x&&t.m===dragX.m)dropRows(dragX.x,t.x,t.m)}dragX=null;});
+document.addEventListener("dragend",()=>{dragX=null;document.querySelectorAll(".dragover").forEach(x=>x.classList.remove("dragover"))});
+
+/* keyboard: spreadsheet-like grid + review shortcuts */
+document.addEventListener("keydown",e=>{
+  if($("#scrim")||combo)return;
+  const tag=e.target.tagName; const inField=tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT";
+  if(inField){if(e.target.id==="pnarr"&&e.key==="Enter"&&e.ctrlKey){e.preventDefault();$("[data-act=savenarr]")?.click()}if(e.key==="Escape"){e.target.blur();$("#scroller").focus()}return}
+  const k=e.key, v=VIEW();
+  const page=Math.max(1,Math.floor(($("#scroller").clientHeight-50)/rowHeight()));
+  if(k==="?"){e.preventDefault();help();return}
+  if(e.ctrlKey&&e.shiftKey&&k==="Enter"){e.preventDefault();const m=S.cur;if(m!=="all"&&canEdit(m)&&m.flow[m.cur+1])secAction("next");else toast("Não há próximo revisor neste caso, ou não é a sua vez.","err");return}
+  if(e.ctrlKey&&k==="Enter"){e.preventDefault();secAction("conclude");return}
+  if(e.ctrlKey&&(k==="z"||k==="Z")){e.preventDefault();const u=S.undo[S.undo.length-1];if(u&&u.fn){S.undo.pop();u.fn();toast(`Desfeito: ${u.label}`);refresh();}else undo();return}
+  if(e.ctrlKey&&(k==="a"||k==="A")){e.preventDefault();v.forEach(i=>i.x&&S.sel.add(i.x));refresh();return}
+  if(e.ctrlKey&&(k==="d"||k==="D")){e.preventDefault();fillDown();return}
+  if(e.altKey&&e.shiftKey&&(k==="ArrowUp"||k==="ArrowDown")){e.preventDefault();moveRows(k==="ArrowUp"?-1:1);return}
+  if(e.altKey&&(k==="ArrowDown"||k==="ArrowUp")){e.preventDefault();stepMatter(k==="ArrowDown"?1:-1);return}
+  if(e.ctrlKey&&k==="Home"){e.preventDefault();moveFocus(0,e.shiftKey);return}
+  if(e.ctrlKey&&k==="End"){e.preventDefault();moveFocus(v.length-1,e.shiftKey);return}
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  switch(k){
+    case"ArrowDown":e.preventDefault();moveFocus(S.fi+1,e.shiftKey);return;
+    case"ArrowUp":e.preventDefault();moveFocus(S.fi-1,e.shiftKey);return;
+    case"ArrowRight":e.preventDefault();moveCol(1);return;
+    case"ArrowLeft":e.preventDefault();moveCol(-1);return;
+    case"PageDown":e.preventDefault();moveFocus(S.fi+page,e.shiftKey);return;
+    case"PageUp":e.preventDefault();moveFocus(S.fi-page,e.shiftKey);return;
+    case"Home":e.preventDefault();S.fc="day";renderRows();return;
+    case"End":e.preventDefault();S.fc="sit";renderRows();return;
+    case" ":{e.preventDefault();const x=v[S.fi]?.x;if(x){S.sel.has(x)?S.sel.delete(x):S.sel.add(x);renderRows();renderToolbar();$("#ghead").innerHTML=headHTML();}return}
+    case"Enter":case"F2":e.preventDefault();if(v[S.fi]?.g){gotoMatter(v[S.fi].g);return}startEdit();return;
+    case"Escape":S.sel.clear();refresh();return;
+    case"/":e.preventDefault();$("#q")?.focus();return;
+    case"f":case"F":e.preventDefault();filterBuilder();return;
+    case"i":case"I":S.panelOn=!S.panelOn;refresh();return;
+    case"[":$("#ws").classList.toggle("nonav");renderRows();return;
+    case"r":case"R":bulk("rev");return;
+    case"n":case"N":bulk("nc");return;
+    case"w":case"W":bulk("wo");return;
+    case"a":case"A":bulk("ac");return;
+    case"o":case"O":bulk("orig");return;
+    case"Delete":bulk("zero");return;
+  }
+  if(/^[0-9]$/.test(k)&&(S.fc==="bill"||S.fc==="prod"||S.fc==="day")){e.preventDefault();startEdit(k);}
+});
+function fillDown(){
+  const it=VIEW()[S.fi]; if(!it?.x||!S.sel.size){toast("Ctrl+D: foque a célula de origem e selecione as linhas de destino.","err");return}
+  const src=it.x, col=S.fc, rows=selectedRows().filter(x=>x!==src);
+  const map={bill:()=>hrs(src.bill),prod:()=>hrs(src.prod),day:()=>String(src.day),narr:()=>src.narr,act:()=>src.act,prof:()=>src.billedAs};
+  if(!map[col]){toast("Esta coluna não é editável.","err");return}
+  const val=map[col]();
+  if(rows.length>20)preview(`${COLLABEL[col]} = valor da linha #${src.ord}`,rows,x=>setField(x,col,val));
+  else apply(rows,`${COLLABEL[col]} copiado`,x=>setField(x,col,val));
+}
+
+/* ================= boot ================= */
+const first=navMatters()[0]||MATTERS[0];
+S.cur=first; refresh(); $("#scroller").focus();
+setTimeout(()=>toast("Protótipo: dados fictícios. Pressione ? para ver os atalhos. Troque o usuário no canto superior direito."),400);
+</script>
+</body>
+</html>

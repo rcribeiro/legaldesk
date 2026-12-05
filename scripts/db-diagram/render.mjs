@@ -1,0 +1,291 @@
+#!/usr/bin/env node
+// Writes docs/architecture/database/ (Mermaid ER diagrams GitHub renders) from the migrated PostgreSQL schema.
+//
+//   node scripts/db-diagram/render.mjs <schema.json>      (make db-diagram runs it after reading schema.sql)
+//
+// Input: the JSON that schema.sql prints (pg_catalog only: tables, columns, keys, unique indexes, CHECKs; never rows).
+// Each table's module comes from the EF model: the PostgreSQL ModelSnapshot of every module (src/Platform/<Module>,
+// src/Modules/<Module>) maps its tables with ToTable("name"); a table mapped with ExcludeFromMigrations belongs to the
+// module that migrates it. A table no snapshot owns fails the run, so a new table can't slip out of the diagrams.
+// Output is deterministic (sorted, no timestamps): CI regenerates it and fails when the committed pages differ.
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const started = process.hrtime.bigint();
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const outDir = join(root, "docs", "architecture", "database");
+const input = process.argv[2];
+if (!input) {
+  console.error("usage: node scripts/db-diagram/render.mjs <schema.json>");
+  process.exit(2);
+}
+const { tables } = JSON.parse(readFileSync(input, "utf8"));
+if (!tables.length) {
+  console.error("db-diagram: the schema has no tables. Run `make migrate` (or `make up seed`) first.");
+  process.exit(1);
+}
+
+// GitHub renders Mermaid up to 50,000 characters per diagram (and 500 edges); stay well below.
+const MAX_DIAGRAM_CHARS = 30_000;
+// Above this many tables a diagram with every column is unreadable: show key columns only (every column is in the tables).
+const MAX_FULL_TABLES = 20;
+
+// ---------- modules, from the EF model snapshots ----------
+function* walk(dir) {
+  for (const entry of readdirSync(dir)) {
+    const path = join(dir, entry);
+    if (statSync(path).isDirectory()) {
+      if (entry !== "bin" && entry !== "obj" && entry !== "Oracle") yield* walk(path);
+    } else if (entry.endsWith("ModelSnapshot.cs")) yield path;
+  }
+}
+
+const owner = new Map(); // table -> module
+const moduleInfo = new Map(); // module -> { layer, dir, snapshot }
+for (const layer of ["Platform", "Modules"]) {
+  for (const snapshot of walk(join(root, "src", layer))) {
+    const module = relative(join(root, "src", layer), snapshot).split(/[\\/]/)[0];
+    const text = readFileSync(snapshot, "utf8");
+    const calls = [...text.matchAll(/\bb\d*\.ToTable\("([a-z0-9_]+)"/g)];
+    calls.forEach((m, i) => {
+      const end = i + 1 < calls.length ? calls[i + 1].index : text.length;
+      const block = text.slice(m.index, Math.min(end, m.index + 4000));
+      const excluded = /ExcludeFromMigrations\(\)/.test(block.slice(0, block.indexOf("});") + 3 || block.length));
+      if (excluded) return;
+      const previous = owner.get(m[1]);
+      if (previous && previous !== module) {
+        console.error(`db-diagram: table ${m[1]} is migrated by both ${previous} and ${module}.`);
+        process.exit(1);
+      }
+      owner.set(m[1], module);
+    });
+    moduleInfo.set(module, { layer, dir: `src/${layer}/${module}`, snapshot: relative(root, snapshot).replaceAll("\\", "/") });
+  }
+}
+
+// Module order: as ModuleRegistration lists them (dependency order), then any other alphabetically.
+const registration = readFileSync(join(root, "src", "Host.Api", "ModuleRegistration.cs"), "utf8");
+const body = registration.slice(registration.indexOf("AddLegalDeskModules"), registration.indexOf("MapLegalDeskModules"));
+const registered = [...body.matchAll(/\.Add(\w+?)(?:Module)?\(/g)].map((m) => m[1]);
+const rank = (m) => (registered.indexOf(m) < 0 ? 1000 : registered.indexOf(m));
+
+const NAMES = { TimeExpense: "Time & Expense", ReceivablesPayables: "Receivables & Payables" };
+const display = (m) => NAMES[m] ?? m.replace(/([a-z])([A-Z])/g, "$1 $2");
+const slug = (m) => m.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase();
+
+const unowned = tables.filter((t) => !owner.has(t.name)).map((t) => `${t.schema}.${t.name}`);
+if (unowned.length) {
+  console.error(
+    `db-diagram: no module's EF model snapshot maps ${unowned.join(", ")}.\n` +
+      "Map the table in its module's DbContext (ToTable(this.PortableTable(...))) and add the migration, or extend the mapping in scripts/db-diagram/render.mjs.",
+  );
+  process.exit(1);
+}
+
+const byName = new Map(tables.map((t) => [t.name, t]));
+const moduleOf = (name) => owner.get(name);
+const modules = [...new Set(tables.map((t) => moduleOf(t.name)))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+const tablesOf = (m) => tables.filter((t) => moduleOf(t.name) === m).sort((a, b) => a.name.localeCompare(b.name));
+const fksOf = (t) => t.foreignKeys ?? [];
+const allFks = tables.flatMap((t) => fksOf(t).map((fk) => ({ table: t, fk })));
+
+// ---------- helpers ----------
+const GENERATED =
+  "<!-- Generated by `make db-diagram` (scripts/db-diagram) from the migrated PostgreSQL schema. Do not edit: CI fails when this differs. -->";
+
+function shortType(type) {
+  const t = type
+    .replace(/^character varying/, "varchar")
+    .replace(/^timestamp with time zone/, "timestamptz")
+    .replace(/^timestamp without time zone/, "timestamp")
+    .replace(/^time without time zone/, "time")
+    .replace(/^double precision/, "float8")
+    .replace(/^integer/, "int")
+    .replace(/^boolean/, "bool")
+    .replace(/^character\b/, "char");
+  return t.replace(/\(.*\)/, "").replace(/\[\]$/, "_array").replace(/\s+/g, "_");
+}
+const cell = (s) => String(s).replaceAll("|", "\\|").replaceAll("\n", " ");
+const code = (s) => "`" + String(s).replaceAll("`", "'") + "`";
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const brief = (s, n = 160) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+
+function keyKinds(t) {
+  const pk = new Set(t.primaryKey ?? []);
+  const fk = new Set(fksOf(t).flatMap((f) => f.columns));
+  const uk = new Set((t.uniqueIndexes ?? []).filter((u) => !u.where && u.columns.length === 1).map((u) => u.columns[0]));
+  return (c) => [pk.has(c) && "PK", fk.has(c) && "FK", uk.has(c) && !pk.has(c) && "UK"].filter(Boolean);
+}
+
+function entity(t, keysOnly) {
+  const kinds = keyKinds(t);
+  const cols = t.columns.filter((c) => !keysOnly || kinds(c.name).length);
+  const lines = cols.map((c) => {
+    const k = kinds(c.name);
+    return `    ${shortType(c.type)} ${c.name}${k.length ? " " + k.join(", ") : ""}${c.nullable ? ' "null"' : ""}`;
+  });
+  if (keysOnly && cols.length < t.columns.length) lines.push(`    etc more_columns "${t.columns.length - cols.length} more"`);
+  return `  ${t.name} {\n${lines.join("\n")}\n  }`;
+}
+
+function relationship(t, fk) {
+  const nullable = fk.columns.some((c) => t.columns.find((x) => x.name === c)?.nullable);
+  const unique =
+    JSON.stringify([...(t.primaryKey ?? [])].sort()) === JSON.stringify([...fk.columns].sort()) ||
+    (t.uniqueIndexes ?? []).some((u) => !u.where && JSON.stringify([...u.columns].sort()) === JSON.stringify([...fk.columns].sort()));
+  return `  ${fk.refTable} ${nullable ? "|o" : "||"}--${unique ? "o|" : "o{"} ${t.name} : "${fk.columns.join(", ")}"`;
+}
+
+function diagram(group, keysOnly) {
+  const names = new Set(group.map((t) => t.name));
+  const rels = [];
+  for (const t of group) for (const fk of fksOf(t)) rels.push(relationship(t, fk));
+  // Tables of this module referencing the group from outside it (when a module is split) show as stubs.
+  for (const t of tables)
+    if (!names.has(t.name)) for (const fk of fksOf(t)) if (names.has(fk.refTable) && moduleOf(t.name) === moduleOf(fk.refTable)) rels.push(relationship(t, fk));
+  return ["```mermaid", "erDiagram", ...group.map((t) => entity(t, keysOnly)), ...[...new Set(rels)], "```"].join("\n");
+}
+
+// Splits a module's tables into diagrams that fit: all columns if possible, otherwise key columns only, otherwise
+// groups of tables (by name, so related prefixes stay together) with key columns only.
+function diagrams(group) {
+  const full = diagram(group, false);
+  if (group.length <= MAX_FULL_TABLES && full.length <= MAX_DIAGRAM_CHARS) return [{ text: full, keysOnly: false, tables: group }];
+  const keys = diagram(group, true);
+  if (keys.length <= MAX_DIAGRAM_CHARS) return [{ text: keys, keysOnly: true, tables: group }];
+  const parts = [];
+  let current = [];
+  for (const t of group) {
+    if (current.length && diagram([...current, t], true).length > MAX_DIAGRAM_CHARS) {
+      parts.push(current);
+      current = [];
+    }
+    current.push(t);
+  }
+  if (current.length) parts.push(current);
+  return parts.map((p) => ({ text: diagram(p, true), keysOnly: true, tables: p }));
+}
+
+const tableLink = (name, from) => {
+  const m = moduleOf(name);
+  const page = `${slug(m)}.md`;
+  return `[${name}](${m === from ? "" : page}#${name})`;
+};
+
+// ---------- module pages ----------
+rmSync(outDir, { recursive: true, force: true });
+mkdirSync(outDir, { recursive: true });
+
+const ON_DELETE = { c: "cascade", n: "set null", d: "set default", r: "restrict" };
+const summary = [];
+for (const m of modules) {
+  const group = tablesOf(m);
+  const info = moduleInfo.get(m);
+  const outgoing = group.flatMap((t) => fksOf(t).filter((fk) => moduleOf(fk.refTable) !== m).map((fk) => ({ t, fk })));
+  const incoming = allFks.filter(({ table, fk }) => moduleOf(fk.refTable) === m && moduleOf(table.name) !== m);
+  const parts = diagrams(group);
+  const out = [GENERATED, "", `# ${display(m)}: database tables`, ""];
+  out.push(
+    `${group.length} table${group.length === 1 ? "" : "s"} in ${group[0].schema === "platform" ? "the `platform` catalog schema" : "every Tenant's schema"}, migrated by the ${display(m)} module (\`${info.dir}\`; EF model: \`${info.snapshot}\`).`,
+    "Oracle has the same tables and columns from the module's Oracle migrations (ADR-0026); names are upper case there and types map as the Oracle provider does.",
+    "",
+    `[All modules](README.md)`,
+    "",
+  );
+  parts.forEach((p, i) => {
+    if (parts.length > 1) out.push(`## Diagram ${i + 1} of ${parts.length}: ${p.tables[0].name} … ${p.tables.at(-1).name}`, "");
+    else out.push("## Diagram", "");
+    if (p.keysOnly) out.push("Key columns only (primary, foreign and unique keys), so the diagram stays readable; every column is in the tables below.", "");
+    out.push(p.text, "");
+  });
+  if (outgoing.length || incoming.length) {
+    out.push("## Foreign keys across modules", "", "ADR-0031: written as raw SQL in the referencing module's migration.", "");
+    out.push("| From | Columns | To |", "| --- | --- | --- |");
+    for (const { t, fk } of outgoing) out.push(`| ${tableLink(t.name, m)} | ${code(fk.columns.join(", "))} | ${display(moduleOf(fk.refTable))} › ${tableLink(fk.refTable, m)} |`);
+    for (const { table, fk } of incoming)
+      out.push(`| ${display(moduleOf(table.name))} › ${tableLink(table.name, m)} | ${code(fk.columns.join(", "))} | ${tableLink(fk.refTable, m)} |`);
+    out.push("");
+  }
+  out.push("## Tables", "");
+  for (const t of group) {
+    const kinds = keyKinds(t);
+    const refs = new Map();
+    for (const fk of fksOf(t))
+      fk.columns.forEach((c, i) =>
+        refs.set(c, `${moduleOf(fk.refTable) !== m ? display(moduleOf(fk.refTable)) + " › " : ""}${tableLink(fk.refTable, m)}.${fk.refColumns[i]}${ON_DELETE[fk.onDelete] ? ` (on delete ${ON_DELETE[fk.onDelete]})` : ""}`),
+      );
+    out.push(`### ${t.name}`, "", "| Column | Type | Null | Key | References |", "| --- | --- | --- | --- | --- |");
+    for (const c of t.columns) out.push(`| ${code(c.name)} | ${cell(c.type)} | ${c.nullable ? "yes" : ""} | ${kinds(c.name).join(", ")} | ${refs.get(c.name) ?? ""} |`);
+    out.push("");
+    const uniques = t.uniqueIndexes ?? [];
+    if (uniques.length) {
+      out.push("Unique: " + uniques.map((u) => `${code(u.columns.join(", "))}${u.where ? ` where ${code(brief(u.where, 100))}` : ""}`).join("; ") + ".", "");
+    }
+    const checks = t.checks ?? [];
+    if (checks.length) {
+      out.push("Checks:", "");
+      for (const c of checks) out.push(`- ${code(c.name)}: ${code(brief(c.definition))}`);
+      out.push("");
+    }
+  }
+  writeFileSync(join(outDir, `${slug(m)}.md`), out.join("\n").replace(/\n+$/, "\n"));
+  summary.push({ m, group, outgoing, incoming });
+}
+
+// ---------- overview ----------
+const edges = new Map();
+for (const { table, fk } of allFks) {
+  const from = moduleOf(table.name);
+  const to = moduleOf(fk.refTable);
+  if (from !== to) edges.set(`${from}>${to}`, (edges.get(`${from}>${to}`) ?? 0) + 1);
+}
+const empty = [...moduleInfo.keys()].filter((m) => !modules.includes(m)).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+const totalCross = [...edges.values()].reduce((a, b) => a + b, 0);
+const readme = [
+  GENERATED,
+  "",
+  "# Database",
+  "",
+  `${tables.length} tables in ${modules.length} modules: one PostgreSQL schema per Tenant (\`tenant_<slug>\`, ADR-0002) plus the \`platform\` catalog. Each module owns its tables through its own DbContext and migrations, and references another module's table only by a foreign key written as raw SQL in its migration (ADR-0031). ${totalCross} such foreign keys cross modules.`,
+  "",
+  "**Oracle** (ADR-0026) uses the same model: every schema change ships a PostgreSQL and an Oracle migration of the same tables and columns, so these diagrams hold for both; names are upper case on Oracle and types are the Oracle provider's.",
+  "",
+  "**How these pages are made.** `make db-diagram` reads the migrated local schema through `pg_catalog` (structure only, never rows) and writes these pages; each table's module comes from its module's EF model snapshot. CI regenerates them on a freshly migrated database in the `make lint test e2e` job and fails when they differ from the committed ones: a schema change commits its regenerated pages. EF's migration history tables (`__ef_migrations_*`) are left out.",
+  "",
+  "## Modules and the foreign keys between them",
+  "",
+  "An arrow points from the module that holds the foreign key to the module it references; the label is the number of foreign keys.",
+  "",
+  "```mermaid",
+  "flowchart LR",
+  ...modules.map((m) => `  ${m}["${display(m)}<br/>${plural(tablesOf(m).length, "table")}"]`),
+  ...[...edges.entries()].sort().map(([k, n]) => {
+    const [from, to] = k.split(">");
+    return `  ${from} -->|${n}| ${to}`;
+  }),
+  "```",
+  "",
+  "## Modules",
+  "",
+  "| Module | Layer | Tables | References | Referenced by |",
+  "| --- | --- | --- | --- | --- |",
+  ...summary.map(
+    ({ m, group, outgoing, incoming }) =>
+      `| [${display(m)}](${slug(m)}.md) | ${moduleInfo.get(m).layer === "Platform" ? "Platform" : "Business"} | ${group.length} | ${[...new Set(outgoing.map(({ fk }) => display(moduleOf(fk.refTable))))].join(", ")} | ${[...new Set(incoming.map(({ table }) => display(moduleOf(table.name))))].join(", ")} |`,
+  ),
+  "",
+  ...(empty.length ? [`Modules with no tables of their own yet: ${empty.map(display).join(", ")}.`, ""] : []),
+  "## Tables",
+  "",
+  "| Table | Module | Columns | Foreign keys |",
+  "| --- | --- | --- | --- |",
+  ...[...tables]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((t) => `| [${t.name}](${slug(moduleOf(t.name))}.md#${t.name}) | ${display(moduleOf(t.name))} | ${t.columns.length} | ${fksOf(t).length} |`),
+  "",
+];
+writeFileSync(join(outDir, "README.md"), readme.join("\n"));
+
+const ms = Number(process.hrtime.bigint() - started) / 1e6;
+console.log(`db-diagram: ${tables.length} tables, ${modules.length} modules, ${totalCross} cross-module foreign keys → docs/architecture/database (${ms.toFixed(0)} ms)`);
