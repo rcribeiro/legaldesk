@@ -120,6 +120,7 @@ public sealed class WorkflowTemplateInterviewTests
     private static readonly Dictionary<int, string> Released = new()
     {
         [1] = "7759846644B2C6591CD8DE4878CD243EADB3BC9BAD918CB294F555796611AB2B",
+        [2] = "C32F255372E6DB3A1E66D996C14AF85EA6EDE815B2C55EDCD9B9EA0E7082CE82", // #313: Edit Total shipped
     };
 
     [Fact]
