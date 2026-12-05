@@ -225,13 +225,15 @@ public sealed class Matter : IVersioned
 
     /// <summary>
     /// Pre-load only: the migrated Other Reviewers become <paramref name="migrated"/>, in that order (the legacy order, by
-    /// Professional, with the legacy key); rows added on the platform are kept, after them, in their own order.
+    /// Professional, with the legacy key); rows added on the platform are kept, after them, in their own order. When a re-run adds,
+    /// removes or reorders anyone, the Matter itself is touched (<see cref="UpdatedAt"/>), so its version goes up and a User holding
+    /// the old version gets a conflict instead of saving the previous order back.
     /// </summary>
     internal void ApplyLegacyReviewers(IReadOnlyList<(Guid ProfessionalId, string LegacyId)> migrated, string source, string user, DateTimeOffset now)
     {
         migrated = migrated.Where(m => m.ProfessionalId != ResponsiblePartnerId && m.ProfessionalId != ReviewerProfessionalId)
             .DistinctBy(m => m.ProfessionalId).ToList();
-        otherReviewers.RemoveAll(r => r.LegacySource == source && migrated.All(m => m.ProfessionalId != r.ProfessionalId));
+        var changed = otherReviewers.RemoveAll(r => r.LegacySource == source && migrated.All(m => m.ProfessionalId != r.ProfessionalId)) > 0;
         var platformOnes = otherReviewers.Where(r => migrated.All(m => m.ProfessionalId != r.ProfessionalId))
             .OrderBy(r => r.Position).ThenBy(r => r.ProfessionalId).ToList();
         for (var i = 0; i < migrated.Count; i++)
@@ -242,11 +244,13 @@ public sealed class Matter : IVersioned
                 if (kept.Position != i)
                 {
                     kept.MoveTo(i);
+                    changed = true;
                 }
             }
             else
             {
                 otherReviewers.Add(MatterReviewer.Of(Id, professionalId, i, user, now, source, legacyId));
+                changed = true;
             }
         }
 
@@ -255,7 +259,14 @@ public sealed class Matter : IVersioned
             if (platformOnes[i].Position != migrated.Count + i)
             {
                 platformOnes[i].MoveTo(migrated.Count + i);
+                changed = true;
             }
+        }
+
+        if (changed)
+        {
+            UpdatedAt = now;
+            UpdatedBy = user;
         }
     }
 

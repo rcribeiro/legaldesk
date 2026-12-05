@@ -141,6 +141,14 @@ public sealed class OtherReviewersApiTests(DatabaseFixture database)
         Assert.Equal([Guid.Parse(bruno), Guid.Parse(elisa), Guid.Parse(carla)], await MigratedAsync((bruno, "rev-b"), (elisa, "rev-e")));
         Assert.Equal([Guid.Parse(elisa), Guid.Parse(bruno), Guid.Parse(carla)], await MigratedAsync((elisa, "rev-e"), (bruno, "rev-b")));
         Assert.Equal([Guid.Parse(bruno), Guid.Parse(carla)], await MigratedAsync((bruno, "rev-b")));
+
+        // A rerun that changes the order touches the Matter, so its version goes up (a stale save gets 409); one that changes nothing doesn't.
+        async Task<int> VersionAsync() => await legal.Matters.AsNoTracking().Where(m => m.Id == m2Id).Select(m => m.Version).SingleAsync(ct);
+        var before = await VersionAsync();
+        await MigratedAsync((bruno, "rev-b"));
+        Assert.Equal(before, await VersionAsync());
+        await MigratedAsync((elisa, "rev-e"), (bruno, "rev-b"));
+        Assert.Equal(before + 1, await VersionAsync());
     }
 
     [Fact]

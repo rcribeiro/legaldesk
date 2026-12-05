@@ -87,6 +87,16 @@ test("a Tenant Admin adds an additional reviewer to a matter", async ({ page }) 
   // The order counts on Pre-bills (prebill-review.md §3.2): GAB moves up, and the saved Matter keeps it.
   await page.getByRole("button", { name: "Subir GAB na ordem" }).click();
   await expect(reviewers.getByRole("listitem")).toHaveText([/1\.\s*GAB/, /2\.\s*LUC/]);
+  // From the keyboard (WCAG 2.2 SC 2.1.1, 2.4.3): focus stays on the moved row, on its other arrow once it reaches an end, and its
+  // new place is announced.
+  await expect(page.getByRole("button", { name: "Descer GAB na ordem" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(reviewers.getByRole("listitem")).toHaveText([/1\.\s*LUC/, /2\.\s*GAB/]);
+  await expect(page.getByRole("button", { name: "Subir GAB na ordem" })).toBeFocused();
+  await expect(page.getByTestId("other-reviewers-moved")).toHaveText("GAB: 2º de 2");
+  await page.keyboard.press("Enter");
+  await expect(reviewers.getByRole("listitem")).toHaveText([/1\.\s*GAB/, /2\.\s*LUC/]);
+  await expect(page.getByRole("button", { name: "Descer GAB na ordem" })).toBeFocused();
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Caso com revisores");
   await page.reload();
