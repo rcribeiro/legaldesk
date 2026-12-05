@@ -541,6 +541,13 @@ internal sealed class DraftInvoiceIssuer(
         await PrebillLocks.HeaderAsync(db, prebillId, ct);
         var prebill = await db.Prebills.FirstAsync(p => p.Id == prebillId, ct);
         var issuance = await db.Issuances.FirstAsync(i => i.Id == issuanceId, ct);
+        if (issuance.RunAttempt > attempt)
+        {
+            // A newer run resumed this unit (its stamp is written under the header, which this transaction now holds): stop before any
+            // state check, whatever the newer run has done since (§3.4.3 item i).
+            throw new IssueFencedException(issuanceId, attempt);
+        }
+
         if (prebill.State != PrebillState.Issuing || issuance.State != IssuanceState.Preparing)
         {
             return new("invalid-state", []);
