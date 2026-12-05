@@ -2766,6 +2766,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(100)")
                         .HasColumnName("ITEM_KINDS");
 
+                    b.Property<int>("ItemStatusDone")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("ITEM_STATUS_DONE");
+
+                    b.Property<int>("ItemStatusGeneration")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("ITEM_STATUS_GENERATION");
+
                     b.Property<int>("LineCount")
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("LINE_COUNT");

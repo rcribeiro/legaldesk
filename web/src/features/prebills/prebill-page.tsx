@@ -164,6 +164,13 @@ export function PrebillPage() {
       ? detailResult.data
       : null;
   const prebill = result.status === "ok" ? result.data : null;
+  // The entries' status is still being applied after an act (docs/specs/invoices.md §3.4.1): show how far, and look again every 5 s.
+  const marking = prebill?.itemStatus?.progress ?? null;
+  useEffect(() => {
+    if (marking === null) return;
+    const timer = setTimeout(() => setReload((n) => n + 1), 5000);
+    return () => clearTimeout(timer);
+  }, [marking, reload]);
   const seesArrangements = can("billing-arrangements.view") || can("billing-arrangements.edit");
   const reviewAny = can("prebills.review-edit");
   // The Section Reviewer acts on their sections only with "Revisar pré-faturas dos meus casos" (owner decision 2026-12-04).
@@ -890,6 +897,17 @@ export function PrebillPage() {
               <Icon name="refresh" size="sm" /> {m.regenerate}
             </Button>
           </span>
+        </div>
+      )}
+
+      {marking !== null && (
+        <div
+          role="status"
+          data-testid="items-marking"
+          className="flex shrink-0 items-center gap-2 rounded-sm border px-3 py-1.5 text-sm text-muted-foreground"
+        >
+          <Icon name="sync" size="sm" />
+          {format(m.itemsMarking, { progress: String(marking) })}
         </div>
       )}
 

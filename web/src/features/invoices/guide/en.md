@@ -4,7 +4,7 @@ An **invoice** is the firm's billing document. Each invoice comes from a [pre-bi
 
 ## List of invoices
 
-The tabs split invoices by status, each with its count: **Issued**, **Canceled** and **All**. Above the list, the **tab totals** add up the invoices in the tab and the chosen filters, one total per currency: the net amount and, under it, the gross fees and the discounts. When the filters find more than 50,000 invoices, the counts show as "50,000+" and the screen asks for a filter (for example by issue date) before it shows the totals.
+The tabs split invoices by status, each with its count: **Issued**, **Canceled** and **All**. Above the list, the **tab totals** add up the invoices in the tab and the chosen filters, one total per currency: the net amount and, under it, the gross fees and the discounts. When the filters find more than 50,000 invoices, **All** shows "50,000+", the other tabs show no count, and the screen asks for a filter (for example by issue date) before it shows the totals.
 
 Under **Advanced filter**, filter by number, series kind, billing office, client, billing arrangement, billing attorney, issue date, due date, currency, amounts, status or pre-bill number. Filters show as chips and stay in the page's address. Click **Number**, **Issue date** or **Due date** to sort; the list starts with the newest invoices. **Export** downloads every invoice in the open tab, with the same filters and order.
 

@@ -35,7 +35,13 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
     private const string User = "migration";
 
     private static readonly string[] Preferences =
-        ["DIFNUMFATINTER", "DIFNUMFATDESP", "DIFNUMFATHON", "NUMINIFATINTER", "NUMINIFATDESP", "NUMINIFATHON"];
+        ["DIFNUMFATINTER", "DIFNUMFATDESP", "DIFNUMFATHON", "NUMINIFATINTER", "NUMINIFATDESP", "NUMINIFATHON", MonthClosing];
+
+    /// <summary>
+    /// SISJURI's firm-wide month closing (<c>SSJR.FAT_FN_DATAEMICANCFATURA</c>, read without an office): <c>S</c> dates invoices on the
+    /// last day of the oldest open closing month. The platform dates Invoices today (invoices.md §7 Q1), so <c>S</c> is warned.
+    /// </summary>
+    private const string MonthClosing = "UTILFECHAMENTOFAT";
 
     public string Name => "billing.invoice-series";
 
@@ -68,6 +74,9 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
         // Two Invoice series of one office whose ranges overlap after the run (SISJURI bands against a series a Tenant Admin added or
         // changed): loaded as they are; the firm moves one range in Séries de faturas before issuing (invoices.md §3.3, §6.6).
         new("series-overlap", "spec:invoices"),
+        // UTILFECHAMENTOFAT = 'S': SISJURI dated invoices on the last day of the oldest open closing month; the platform dates them
+        // today until the month-closing back-dating Tenant setting exists (invoices.md §6.3, §7 Q1).
+        new("legacy-month-closing-dates", "spec:invoices"),
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -94,6 +103,10 @@ internal sealed class InvoiceSeriesPreload(BillingDbContext db, BillingClock clo
 
         var offices = await OfficesAsync(context, codes, ct);
         var preferences = await PreferencesAsync(context, ct);
+        if (preferences.TryGetValue(MonthClosing, out var closing) && string.Equals(closing.General?.Trim(), "S", StringComparison.OrdinalIgnoreCase))
+        {
+            report.Warning("legacy-month-closing-dates", MonthClosing);
+        }
         var reserved = new Dictionary<long, List<NumberRange>>();
         if (reservedTable)
         {

@@ -404,6 +404,42 @@ public sealed class InvoiceApiTests(DatabaseFixture database)
             new { officeId = s.Office, document = "Invoice", kind = "FeesOnly", firstNumber = 899_000, lastNumber = 899_999 }, ct)));
     }
 
+    [Fact(Timeout = 240_000)]
+    public async Task Two_overlapping_series_written_behind_the_API_refuse_the_second_issue_number_taken_and_use_no_number()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await DraftInvoiceHarness.SetupAsync(database, "inv_taken");
+        var diego = s.As("diego.billing");
+        await InvoiceSeriesAsync(s, s.Office, 1001);
+        var p = await ForwardedAsync(s, diego, ["Primeira Fictícia", "Segunda Fictícia"], "invoice");
+        await IssueAsync(diego, p[0], "invoice");
+        await RunJobsAsync(s);
+        Assert.Equal(1001L, (long)(await IssueViewAsync(diego, p[0]))["invoices"]![0]!["number"]!);
+
+        // A fees series over the same numbers, written directly (the API refuses series-overlaps), as two series created at the same
+        // instant could be: the next Invoice takes it, and the office's unique number refuses 1001.
+        Guid fees;
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var series = InvoiceNumberingSeries.Create(Guid.Parse(s.Office), SeriesDocument.Invoice, SeriesKind.FeesOnly, 1001, null, null, "test", DateTimeOffset.UtcNow);
+            db.InvoiceSeries.Add(series);
+            await db.SaveChangesAsync(ct);
+            fees = series.Id;
+        }
+
+        await IssueAsync(diego, p[1], "invoice");
+        await RunJobsAsync(s);
+        var refused = await IssueViewAsync(diego, p[1]);
+        Assert.Equal(("ForwardedInvoice", DraftInvoiceIssuer.NumberTaken, 0), ((string)refused["state"]!, (string)refused["lastIssue"]!["code"]!, refused["invoices"]!.AsArray().Count));
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            Assert.Equal(1001L, await db.InvoiceSeries.AsNoTracking().Where(x => x.Id == fees).Select(x => x.NextNumber).SingleAsync(ct));
+            Assert.Equal(1, await db.Invoices.CountAsync(ct));
+        }
+    }
+
     private static async Task<Guid> InvoiceSeriesAsync(DraftInvoiceHarness.Setup s, string office, long firstNumber, long? lastNumber = null, string kind = "Standard") =>
         Guid.Parse((string)(await s.Admin.PostAsJsonAsync("/api/invoice-series", new { officeId = office, document = "Invoice", kind, firstNumber, lastNumber }, s.Ct)
             .OkAsync(s.Ct, HttpStatusCode.Created))["id"]!);

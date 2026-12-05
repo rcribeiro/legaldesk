@@ -3,8 +3,8 @@ namespace LegalDesk.Modules.Billing.Domain;
 /// <summary>
 /// Whether an issue unit may be dated forward at its commit or resume (invoices.md §3.4.3 item ii, §3.4.4). A Draft Invoice always may:
 /// it has no fiscal effect. An Invoice may only within the month it was dated in; into a new month it is refused
-/// <c>issue-date-changed</c> and issued again by a User. <b>Provisional</b> (owner and Domain Expert to confirm, §7): answer (b). If the
-/// answer is (a), re-date across months too, this method returns true for every document; nothing else changes.
+/// <c>issue-date-changed</c> and issued again by a User. Decided by the owner on 2026-12-05 (§7 Q1 (b)): SISJURI dates an invoice today
+/// when the firm does not use its month closing (<c>UTILFECHAMENTOFAT = 'N'</c>), so the month it is issued in is the month it carries.
 /// </summary>
 public static class IssueDateRule
 {

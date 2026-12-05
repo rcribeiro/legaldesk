@@ -177,9 +177,36 @@ public sealed class Prebill : IVersioned
 
     public string? AdjustedBy { get; private set; }
     public DateTimeOffset? AdjustedAt { get; private set; }
+
+    /// <summary>
+    /// The item-status generation <i>g</i> (invoices.md §3.4.1): raised by each act that changes the status of the Pre-bill's Time Entries
+    /// after its commit (issue of Invoices, and later both Invoice cancels), with one <c>prebill-item-status</c> message.
+    /// </summary>
+    public int ItemStatusGeneration { get; private set; }
+
+    /// <summary>The last generation Time &amp; Expense finished applying (<i>d</i>); <see cref="ItemsMarking"/> while below <i>g</i>.</summary>
+    public int ItemStatusDone { get; private set; }
+
+    /// <summary>A generation is still being applied: every act that would start another is refused <c>items-still-marking</c>.</summary>
+    public bool ItemsMarking => ItemStatusDone < ItemStatusGeneration;
+
     public int Version { get; private set; }
 
     void IVersioned.IncrementVersion() => Version++;
+
+    /// <summary>
+    /// Starts the next item-status generation (§3.4.1), in the act's own commit under the header lock: only when the last one is done
+    /// (the caller refuses <c>items-still-marking</c> first; this is the second guard). Returns the new generation.
+    /// </summary>
+    internal int StartItemStatus()
+    {
+        if (ItemsMarking)
+        {
+            throw new InvalidOperationException($"Pre-bill {Number}: item-status generation {ItemStatusGeneration} is still being applied.");
+        }
+
+        return ++ItemStatusGeneration;
+    }
 
     /// <summary>
     /// <b>Encaminhar para minuta</b> or <b>para faturar</b>: <i>Revisada</i> (±) → <i>Encaminhada para minuta</i> or <i>para faturar</i>

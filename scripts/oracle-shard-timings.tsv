@@ -58,7 +58,7 @@ IndicatorsApiTests	340
 IndicatorsPreloadTests	133
 IntegrityApiTests	58
 IntentionalDivergenceCatalogueTests	88
-InvoiceApiTests	91
+InvoiceApiTests	120
 InvoiceContactPersonApiTests	184
 InvoiceContactsApiTests	353
 InvoiceListApiTests	500
@@ -126,6 +126,7 @@ PrebillEmissionVolumeTests	500
 PrebillEmissionPerformanceTests	0
 PrebillHoldTests	86
 PrebillInstructionsApiTests	42
+PrebillItemStatusTests	300
 PrebillLayersTests	3
 PrebillMathTests	5
 PrebillParityTests	0

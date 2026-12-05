@@ -42,6 +42,9 @@ public static class BillingModule
         services.AddScoped<ValuationChecks>();
         services.AddScoped<IValuationReadiness, ValuationReadiness>();
         services.AddOutboxHandler<ValuationOutboxHandler>();
+        // invoices.md §3.4.1 (plan step 4c): Time & Expense pages a Pre-bill's time lines and reports each generation done.
+        services.AddScoped<IPrebillLineSources, Application.Invoices.PrebillLineSources>();
+        services.AddOutboxHandler<Application.Invoices.PrebillItemStatusDoneHandler>();
         services.AddPeriodicJob<ValuationCheckJob>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.RatesPreload>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.ValuationParityPreload>();

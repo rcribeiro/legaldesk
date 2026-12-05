@@ -18,7 +18,7 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// </summary>
 internal sealed partial class PrebillService(
     BillingDbContext db, IClientDirectory clients, IMatterDirectory matters, IPersonDirectory persons, IPrebillItems items, IProfessionalDirectory professionals,
-    ICategoryDirectory categories, BillingClock clock)
+    ICategoryDirectory categories, BillingClock clock, IPrebillItemProgress itemProgress)
 {
     /// <summary>The Tenant's Pre-bill numbers (<c>billing_counter</c>).</summary>
     public const string NumberKey = "prebill";
@@ -271,7 +271,26 @@ internal sealed partial class PrebillService(
             amounts ? new PrebillTotals(prebill.FeesGross, prebill.Discounts, prebill.FeesNet, prebill.Expenses, prebill.Total) : null,
             prebill.MatterCount, prebill.LineCount, prebill.Minutes, payorCount, prebill.ValuesChanged, amounts ? prebill.ValuesChangedBy : null,
             snapshot, prebill.EngineVersion, top.Select(t => PayorView(t, names, amounts)).ToList(),
-            issues, prebill.BatchId, prebill.GeneratedBy, prebill.GeneratedAt, prebill.CanceledBy, prebill.CanceledAt, prebill.CancelReason, prebill.Version, sectionStates);
+            issues, prebill.BatchId, prebill.GeneratedBy, prebill.GeneratedAt, prebill.CanceledBy, prebill.CanceledAt, prebill.CancelReason, prebill.Version, sectionStates)
+        {
+            ItemStatus = await ItemStatusAsync(prebill, ct),
+        };
+    }
+
+    /// <summary>
+    /// The item-status generation and how far Time &amp; Expense got with it (invoices.md §3.4.1): the progress is read (one query by key
+    /// in Time &amp; Expense) only while a generation is being applied.
+    /// </summary>
+    private async Task<PrebillItemStatusView> ItemStatusAsync(Prebill prebill, CancellationToken ct)
+    {
+        int? progress = null;
+        if (prebill.ItemsMarking)
+        {
+            var applied = await itemProgress.GetAsync(prebill.Id, ct);
+            progress = applied is { } a && a.Generation == prebill.ItemStatusGeneration && a.Total > 0 ? (int)Math.Min(99L, a.Applied * 100L / a.Total) : 0;
+        }
+
+        return new PrebillItemStatusView(prebill.ItemStatusGeneration, prebill.ItemStatusDone, progress);
     }
 
     /// <summary>
@@ -772,7 +791,17 @@ public sealed record PrebillView(
     string Currency, Guid? BillingAttorneyId, Guid? BillingOfficeId, PrebillTotals? Totals, int Matters, int Lines, int Minutes, int Payors, bool ValuesChanged,
     decimal? ValuesChangedBy, JsonNode? Snapshot, string EngineVersion, IReadOnlyList<PrebillPayorView> TopPayors,
     IReadOnlyList<Guid> BillingIssueIds, Guid? BatchId, string GeneratedBy, DateTimeOffset GeneratedAt, string? CanceledBy, DateTimeOffset? CanceledAt,
-    string? CancelReason, int Version, PrebillSectionCounts? SectionStates = null);
+    string? CancelReason, int Version, PrebillSectionCounts? SectionStates = null)
+{
+    /// <summary>The item-status generation (invoices.md §3.4.1): the screens wait while <c>done</c> is below <c>generation</c>.</summary>
+    public PrebillItemStatusView? ItemStatus { get; init; }
+}
+
+/// <summary>
+/// A Pre-bill's item-status generation <paramref name="Generation"/>, the last one applied <paramref name="Done"/>, and while they differ
+/// the share of its time lines already applied, 0 to 99 (<paramref name="Progress"/>; null when none is being applied).
+/// </summary>
+public sealed record PrebillItemStatusView(int Generation, int Done, int? Progress);
 
 public sealed record PrebillLineView(
     Guid Id, PrebillLineKind Kind, Guid SourceId, Guid MatterId, int MatterPosition, DateOnly Day, Guid? BilledAsId, string? BilledAs, string? Narrative, string? ActivityType,

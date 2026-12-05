@@ -159,15 +159,15 @@ export function InvoicesPage() {
           {
             value: "issued",
             label: m.tabIssued,
-            count: shown?.counts.issued,
-            atLeast: shown?.counts.atLeast,
+            // Above the cap only Todas shows its bound ("50.000+"): a split of a capped count would read as exact.
+            count: shown?.counts.atLeast ? undefined : shown?.counts.issued,
             tone: "success",
           },
           {
             value: "canceled",
             label: m.tabCanceled,
-            count: shown?.counts.canceled,
-            atLeast: shown?.counts.atLeast,
+            // Above the cap only Todas shows its bound ("50.000+"): a split of a capped count would read as exact.
+            count: shown?.counts.atLeast ? undefined : shown?.counts.canceled,
             tone: "neutral",
           },
           { value: "all", label: m.tabAll, count: shown?.counts.all, atLeast: shown?.counts.atLeast },
